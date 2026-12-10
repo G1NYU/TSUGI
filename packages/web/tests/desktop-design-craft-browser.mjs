@@ -161,7 +161,9 @@ export async function verifyDesktopDesignCraftBrowser({browser,origin,installDes
         const theme=await hubs.evaluate(node=>{
           const css=(selector,pseudo)=>getComputedStyle(node.querySelector(selector),pseudo);
           return {
-            background:getComputedStyle(node).backgroundImage,
+            background:getComputedStyle(node,'::before').backgroundImage,
+            filter:css('.tsugi-streaming-panel').backdropFilter,
+            mastY:node.querySelector('.tsugi-streaming-mast').getBoundingClientRect().top,
             border:css('.tsugi-streaming-panel').borderColor,
             surface:css('.tsugi-streaming-feature').backgroundColor,
             check:css('[aria-pressed=true] .tsugi-watch-destination-check').backgroundColor,
@@ -171,6 +173,9 @@ export async function verifyDesktopDesignCraftBrowser({browser,origin,installDes
           };
         });
         assert.match(theme.background,/rgb\(16, 32, 33\)/,'Deep Tide canvas replaces the hardcoded chooser blue');
+        assert.match(theme.background,/home-ocean\.jpg/,'chooser keeps the same bundled ocean as Home');
+        assert.equal(theme.filter,'blur(20px) saturate(1.35)','chooser uses the shared Home glass material');
+        assert.equal(theme.mastY,0,'the mast surface reaches the real top');
         assert.equal(theme.border,'rgb(52, 81, 83)','panel uses the same base palette line');
         assert.equal(theme.surface,'rgb(24, 43, 44)','art fallback uses the same base palette surface');
         assert.equal(theme.check,'rgb(124, 222, 181)','selection uses Mint instead of fixed orange');

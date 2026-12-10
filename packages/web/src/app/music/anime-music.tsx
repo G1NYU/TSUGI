@@ -369,11 +369,12 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
       <div className="oto-anime-theme-pair">{category('OP', 'openings')}{category('ED', 'endings')}</div>
       <div className="oto-anime-section-head oto-anime-browse-footer">
         <div className="oto-anime-controls">
-          <button type="button" className="tsugi-read-action oto-anime-newer" aria-disabled={catalogue.pending||undefined} onClick={()=>{
+          <button type="button" className="tsugi-read-action oto-anime-newer" aria-disabled={catalogue.pending||undefined} aria-busy={catalogue.pending&&browseAttempt.current.scope==='newer'||undefined} onClick={()=>{
             if(catalogue.pending)return;
             focusNewer.current=true;
             loadBrowse(1,catalogue.value?.provider,'newer');
-          }}>{catalogue.pending&&browseAttempt.current.scope==='newer'?<Trans>Loading newer series…</Trans>:<Trans>Browse newer series</Trans>}</button>
+          }}><Trans>Browse newer series</Trans></button>
+          {catalogue.pending&&browseAttempt.current.scope==='newer'&&<span className="sr-only" role="status"><Trans>Loading newer series…</Trans></span>}
           {catalogue.value&&!useStarters&&<small>{catalogue.value.provider==='mal'?<Trans>MyAnimeList via Tenrai</Trans>:<Trans>Theme credits · AnimeThemes</Trans>}</small>}
         </div>
         <div className="oto-anime-controls" aria-label={t`Browse pages`}>

@@ -81,7 +81,7 @@ export function HomeMediaDesk({library,onOpen,onUpNext,onMovies}:{library:Librar
   }
   const loading=[library.booksStatus,library.mangaStatus,library.novelsStatus].includes('loading');
   return <section className="scene" aria-label={t`Continue your media`} data-ui="home-media-desk">
-    <article className="feature" data-ui="home-continue-watching" aria-labelledby="home-feature-title">
+    <article className="feature tsugi-desk-glass" data-ui="home-continue-watching" aria-labelledby="home-feature-title">
       {row&&<div className="art-layer" key={key} data-kind={row.target.kind}><DeskArt row={row} art={artFor(row)} watchArt={watchArt} hero/></div>}
       <div className="feature-top">
         <span className="kicker">{row?kicker(row):<Trans>Continue</Trans>}</span>
@@ -100,7 +100,7 @@ export function HomeMediaDesk({library,onOpen,onUpNext,onMovies}:{library:Librar
         </div>
       </div>
     </article>
-    <aside className="queue glass" aria-labelledby="home-queue-title">
+    <aside className="queue tsugi-desk-glass" aria-labelledby="home-queue-title">
       <div className="queue-head"><h2 id="home-queue-title"><Trans>Up next</Trans></h2>
         {home.length>0&&<span className="count num"><Plural value={itemCount} one="# item" other="# items"/></span>}</div>
       <div className="queue-list" aria-label={t`Choose an item to feature`}>

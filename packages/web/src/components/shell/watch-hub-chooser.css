@@ -23,8 +23,7 @@
   min-height:100dvh;
   min-width:0;
   color:var(--stream-ink);
-  background:radial-gradient(ellipse at 68% 4%,color-mix(in srgb,var(--stream-panel) 93%,var(--stream-ink)),transparent 58%),
-    radial-gradient(ellipse at 12% 48%,var(--stream-surface),transparent 61%),linear-gradient(180deg,var(--stream-surface),var(--stream-bg) 90%);
+  background:var(--stream-bg);
   font:400 14px/1.5 var(--tsugi-font,Inter,system-ui,sans-serif);
 }
 .tsugi-streaming-desk :is(h1,h2,p) {margin:0}
@@ -36,7 +35,7 @@
 .tsugi-streaming-desk svg {display:block;flex:none}
 .tsugi-streaming-mast {
   position:sticky;top:0;z-index:3;padding-block-start:var(--tsugi-hero-strip,0px);
-  border-bottom:1px solid var(--stream-rule);background:color-mix(in srgb,var(--stream-bg) 88%,transparent);backdrop-filter:blur(24px) saturate(130%);
+  border-bottom:1px solid var(--stream-rule);background:color-mix(in srgb,var(--stream-bg) 62%,transparent);backdrop-filter:blur(24px) saturate(125%);
 }
 .tsugi-streaming-mast-inner {
   width:min(100%,1600px);margin:auto;padding:10px var(--stream-gutter);
@@ -83,10 +82,7 @@
 .tsugi-streaming-profile small {font-size:10px;color:var(--stream-muted)}
 .tsugi-streaming-profile svg {width:13px;height:13px;color:var(--stream-muted);margin-inline-start:4px}
 .tsugi-streaming-panel {
-  border:1px solid var(--stream-rule);border-radius:24px;overflow:hidden;
-  background:radial-gradient(ellipse at 34% -20%,var(--stream-hover),transparent 62%),linear-gradient(145deg,color-mix(in srgb,var(--stream-panel) 86%,transparent),color-mix(in srgb,var(--stream-surface) 82%,transparent));
-  box-shadow:inset 0 1px var(--stream-glint),0 16px 55px #0005;
-  backdrop-filter:blur(20px) saturate(135%);
+  border-radius:24px;overflow:hidden;
 }
 .tsugi-streaming-stage {display:grid;grid-template-columns:minmax(274px,.64fr) minmax(0,1.26fr);gap:22px;align-items:stretch;padding:16px}
 .tsugi-streaming-list {padding:10px 0 6px 8px;min-width:0}
@@ -168,6 +164,8 @@
 .tsugi-streaming-desk:dir(rtl) :is(.tsugi-watch-chooser-footer svg,.tsugi-streaming-crumbs svg) {scale:-1 1}
 @media (prefers-reduced-motion:no-preference) {
   .tsugi-streaming-art img {transition:opacity .2s var(--stream-ease)}
+  .tsugi-streaming-desk :is(.tsugi-watch-chooser-settings button,.tsugi-watch-chooser-footer button) {transition:background-color .14s var(--stream-ease),color .14s var(--stream-ease),scale .14s var(--stream-ease)}
+  .tsugi-streaming-desk :is(.tsugi-watch-chooser-settings button,.tsugi-watch-chooser-footer button):active:not(:disabled) {scale:.96}
   .tsugi-streaming-desk .tsugi-watch-destination-check,
   .tsugi-streaming-desk .tsugi-watch-destination-check svg {transition:background-color .11s ease,border-color .11s ease,opacity .14s var(--stream-ease)}
 }
@@ -195,6 +193,13 @@
   .tsugi-streaming-desk .tsugi-watch-chooser-footer p {display:none}
 }
 @media (max-width:485px) {
+  /* The longer chooser heading crosses the bright moon at narrow widths.
+   * Keep the same crop and material, with a soft local wash behind the type. */
+  .tsugi-streaming-desk {
+    --desk-ocean-title-scrim:linear-gradient(to bottom,transparent 100px,
+      color-mix(in srgb,var(--stream-bg) 76%,transparent) 154px,
+      color-mix(in srgb,var(--stream-bg) 76%,transparent) 278px,transparent 412px);
+  }
   .tsugi-streaming-mast {position:relative;top:auto}
   .tsugi-streaming-mast-inner {flex-wrap:wrap;gap:0 10px;min-height:0;padding-block:6px}
   .tsugi-streaming-identity {gap:10px}
@@ -222,6 +227,8 @@
 @media (forced-colors:active) {
   .tsugi-streaming-panel,.tsugi-streaming-feature,.tsugi-watch-chooser-footer button {border:1px solid ButtonText}
   .tsugi-streaming-art {display:none}
+  .tsugi-streaming-mast {background:Canvas;backdrop-filter:none}
+  .tsugi-streaming-feature::before,.tsugi-streaming-feature::after {display:none}
   .tsugi-streaming-desk .tsugi-watch-destination[aria-pressed=true] {border:2px solid Highlight}
   .tsugi-streaming-desk button:focus-visible {outline-color:Highlight}
   .tsugi-streaming-desk .tsugi-watch-destination-check {border-color:ButtonText;color:ButtonText}

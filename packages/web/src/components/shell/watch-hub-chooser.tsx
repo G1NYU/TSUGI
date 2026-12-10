@@ -9,6 +9,7 @@ import { ownDirectionalKeys } from '@/lib/input/dispatch';
 import { WatchProfileAvatar } from './watch-profile-avatar';
 import { TsugiReleaseShortcut } from './tsugi-release-settings';
 import './watch-hub-chooser.css';
+import { deskOceanStyle } from './ocean-desk';
 
 const destinations = ['standalone', 'anime', 'aio'] as const;
 const directionKeys = ['ArrowDown','ArrowUp','ArrowLeft','ArrowRight'];
@@ -71,7 +72,7 @@ export function WatchHubChooser({titleId,profile,choice,canOpenServer,busy,onCho
     if(!next)return;
     event.preventDefault();onChoose(next);options.current[next]?.focus();
   }
-  return <section className="tsugi-watch-destinations tsugi-streaming-desk" data-ui="watch-hub-picker" aria-labelledby={titleId}>
+  return <section className="tsugi-watch-destinations tsugi-streaming-desk tsugi-ocean-desk" data-desk-wallpaper="ocean" style={deskOceanStyle} data-ui="watch-hub-picker" aria-labelledby={titleId}>
     <header className="tsugi-streaming-mast">
       <div className="tsugi-streaming-mast-inner">
         <div className="tsugi-streaming-identity">
@@ -96,7 +97,7 @@ export function WatchHubChooser({titleId,profile,choice,canOpenServer,busy,onCho
           <FiChevronDown aria-hidden/>
         </button>}
       </div>
-      <div className="tsugi-streaming-panel">
+      <div className="tsugi-streaming-panel tsugi-desk-glass">
         <div className="tsugi-streaming-stage">
           <div className="tsugi-streaming-list">
             <div className="tsugi-streaming-choice-heading"><h2 id={destinationsId}><Trans>Destinations</Trans></h2>

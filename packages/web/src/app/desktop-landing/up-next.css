@@ -47,8 +47,7 @@ dialog.tsugi-global-settings.tsugi-up-next[data-ui] > .un-header{
   text-align:start;overflow-wrap:anywhere;transition:background-color .15s var(--un-ease),color .15s var(--un-ease),scale .13s var(--un-ease);
 }
 .tsugi-up-next .un-action svg{flex:none;inline-size:15px;block-size:15px}
-.tsugi-up-next .un-action:not(:disabled):hover{background-color:var(--un-over);color:var(--tsugi-ink)}
-.tsugi-up-next .un-action:not(:disabled):active{scale:.95}
+.tsugi-up-next .un-action:not(:disabled):active{scale:.96}
 .tsugi-up-next .un-action:focus-visible{outline:2px solid var(--tsugi-focus,var(--tsugi-accent));outline-offset:1px}
 .tsugi-up-next .un-action:disabled{opacity:.55;cursor:not-allowed}
 .tsugi-up-next .un-icon{min-inline-size:38px;padding:0}
@@ -69,7 +68,7 @@ dialog.tsugi-global-settings.tsugi-up-next[data-ui] > .un-header{
   align-items:center;gap:10px;padding:7px 8px;min-block-size:64px;
   border-radius:9px;transition:background-color .15s var(--un-ease);
 }
-.tsugi-up-next .tsugi-up-next-row:not([data-current]):hover,.tsugi-up-next .tsugi-up-next-row:not([data-current]):focus-within{background:var(--un-over)}
+.tsugi-up-next .tsugi-up-next-row:not([data-current]):focus-within{background:var(--un-over)}
 .tsugi-up-next .tsugi-up-next-row + .tsugi-up-next-row{box-shadow:0 -1px color-mix(in srgb,var(--tsugi-line) 62%,transparent)}
 .tsugi-up-next[data-ui] .tsugi-up-next-row[data-current]{
   grid-template-columns:60px minmax(0,1fr) minmax(0,max-content);gap:12px;
@@ -112,7 +111,11 @@ dialog.tsugi-global-settings.tsugi-up-next[data-ui] > .un-header{
 .tsugi-up-next[data-ui] .tsugi-up-next-actions{display:flex;gap:2px;align-items:center;flex-wrap:nowrap}
 .tsugi-up-next .un-resume{color:var(--tsugi-ink);min-inline-size:38px}
 .tsugi-up-next [data-current] .un-resume{background:var(--tsugi-accent);color:var(--tsugi-on-accent,var(--tsugi-canvas))}
-.tsugi-up-next [data-current] .un-resume:hover:not(:disabled){background:color-mix(in srgb,var(--tsugi-accent) 83%,var(--tsugi-ink));color:var(--tsugi-on-accent,var(--tsugi-canvas))}
+@media(hover:hover) and (pointer:fine){
+  .tsugi-up-next .un-action:not(:disabled):hover{background-color:var(--un-over);color:var(--tsugi-ink)}
+  .tsugi-up-next .tsugi-up-next-row:not([data-current]):hover{background:var(--un-over)}
+  .tsugi-up-next [data-current] .un-resume:hover:not(:disabled){background:color-mix(in srgb,var(--tsugi-accent) 83%,var(--tsugi-ink));color:var(--tsugi-on-accent,var(--tsugi-canvas))}
+}
 .tsugi-up-next .un-setup{margin-block-start:6px}
 .tsugi-up-next[data-ui] .tsugi-up-next-note{
   display:flex;align-items:flex-start;gap:8px;padding:11px var(--un-gap) 13px;

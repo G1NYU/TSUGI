@@ -30,6 +30,13 @@ function installVaultControlsFixture(){
     const state={type:'download-state',folder:'Test downloads',jobs:native.vaultJobs.map(row=>({...row})),vault_rate_mib:0,aria2_available:true};
     for(const listener of listeners)listener(state);
   });
+  native.setVaultArchiveCount=count=>{
+    native.vaultJobs=native.vaultJobs.filter(row=>!row.id.startsWith('vault-archive-'));
+    native.vaultJobs.push(...Array.from({length:count},(_,index)=>({
+      id:'vault-archive-'+index,vault_title:'Archive track '+index+'.m4a',vault_direct:true,state:'done',bytes:4096,total:4096,
+    })));
+    emit();
+  };
   app.send=message=>{
     if(message.type==='download-control'){
       fixture.commands.push(message);
@@ -93,6 +100,62 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     await vault.getByRole('button',{name:'Show all downloads',exact:true}).click();
     assert.equal(await search.inputValue(),'');
     await row('vault-book-done').waitFor();
+
+    const archive=page.locator('#kura-completed-downloads');
+    const toggle=page.locator('[aria-controls="kura-completed-downloads"]');
+    assert.equal(await toggle.getAttribute('aria-expanded'),'true','small archives start open');
+    await toggle.focus();
+    await toggle.press('Enter');
+    await archive.waitFor({state:'hidden'});
+    assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+    assert.equal(await row('vault-audio-running').isVisible(),true,'active transfer is outside the archive');
+    await toggle.press('Space');
+    await row('vault-book-done').waitFor();
+    assert.equal(await toggle.evaluate(el=>document.activeElement===el),true);
+    await toggle.click();
+    await archive.waitFor({state:'hidden'});
+    await page.reload({waitUntil:'domcontentloaded'});
+    await row('vault-book-done').waitFor();
+
+    await page.evaluate(()=>window.__readerFixture.setVaultArchiveCount(1200));
+    await vault.getByRole('button',{name:'Show completed',exact:true}).waitFor();
+    assert.equal(await archive.locator('[data-vault-job-id]').count(),0,'large archives are not mounted while collapsed');
+    assert.equal(await row('vault-audio-running').isVisible(),true);
+    await toggle.click();
+    await row('vault-archive-28').waitFor();
+    assert.equal(await archive.locator('[data-vault-job-id]').count(),30);
+    const archivePages=vault.getByRole('group',{name:'Completed download pages'});
+    await archivePages.getByRole('button',{name:'Next',exact:true}).click();
+    await row('vault-archive-29').waitFor();
+    assert.equal(await row('vault-book-done').count(),0);
+    await archivePages.getByRole('button',{name:'Previous',exact:true}).click();
+    await row('vault-book-done').waitFor();
+    await toggle.click();
+    await search.fill('Archive track 1199.m4a');
+    await row('vault-archive-1199').waitFor();
+    assert.equal(await toggle.getAttribute('aria-expanded'),'true','search opens matches even when the archive was collapsed');
+    await search.fill('');
+    await archive.waitFor({state:'hidden'});
+    const completed=vault.getByRole('navigation',{name:'Download views'}).getByRole('button',{name:'Completed',exact:true});
+    await completed.click();
+    await row('vault-book-done').waitFor();
+    assert.equal(await toggle.getAttribute('aria-expanded'),'true','choosing Completed opens the archive directly');
+    await page.evaluate(()=>window.__readerFixture.setVaultArchiveCount(0));
+    await vault.getByRole('navigation',{name:'Download views'}).getByRole('button',{name:'All downloads',exact:true}).click();
+    if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();
+    await row('vault-book-done').waitFor();
+    assert.deepEqual((await counts()).commands,[],'archive visibility, paging and search do not alter the queue');
+    for(const width of [1440,390]){
+      await page.setViewportSize({width,height:900});
+      const header=vault.locator('#kura-transfers > header');
+      assert.equal(await header.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'Downloads heading and archive controls fit at '+width);
+      assert.equal(await search.evaluate(el=>el.getBoundingClientRect().width>80),true);
+      if(screenshotDir){
+        await mkdir(screenshotDir,{recursive:true});
+        await header.screenshot({path:join(screenshotDir,'vault-archive-header-'+width+'.png'),animations:'disabled'});
+      }
+    }
+    await page.setViewportSize({width:1440,height:950});
 
     const settings=controls.getByRole('button',{name:'Open transfer settings',exact:true});
     await settings.click();

@@ -10,6 +10,7 @@ import { storage } from '@/lib/storage';
 import { completeIntroduction, FirstBootAppearance, hasCompletedIntroduction } from './first-boot-appearance';
 import './worlds.css';
 import './home-desk.css';
+import { deskOceanArt, deskOceanStyle } from '@/components/shell/ocean-desk';
 import { TsugiReleaseShortcut } from '@/components/shell/tsugi-release-settings';
 import { HomeMediaDesk } from './home-media-desk';
 import { useHomeResumeLibrary } from './home-resume-library';
@@ -92,7 +93,8 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
     <p><Trans>Set up your streaming connections to watch movies and anime. Other services can be configured whenever you are ready.</Trans></p>
   </section>;
   const enterMovies=()=>enter(()=>openWatch?openWatch(introProfile):openVideo());
-  return <main data-page="desktop-landing" data-view={welcome?'welcome':'home'} data-motion={preferences.stillArtwork?'still':undefined} className="tsugi-home-desk">
+  return <main data-page="desktop-landing" data-view={welcome?'welcome':'home'} data-motion={preferences.stillArtwork?'still':undefined} className="tsugi-home-desk tsugi-ocean-desk"
+    data-desk-wallpaper={welcome?undefined:"ocean"} style={welcome?undefined:deskOceanStyle}>
     {openVault&&<FirstBootAppearance manual revisit={introRevisit} onProfileSelected={setIntroProfile} onFinished={()=>setWelcome(false)} appearanceExtra={personalization} stillArtwork={preferences.stillArtwork}/>}
     {desktopArea?.openResume&&<UpNext open={upNextOpen} onClose={()=>setUpNextOpen(false)} library={library}/>}
     <header className="mast"><div className="mast-inner tsugi-world-topbar">
@@ -108,7 +110,7 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
       <div className="titlebar"><div><h1><Trans>Home</Trans><span className="dot" aria-hidden>.</span></h1>
         <p>{welcome?<Trans>Start with the media you came for.</Trans>:displayName?<Trans>Welcome back, {displayName}.</Trans>:<Trans>Your library, right where you left it.</Trans>}</p></div></div>
       {welcome?<section className="firstrun tsugi-world-hero" data-ui="tsugi-world-hero" aria-labelledby="home-welcome-title">
-        <img src="/design/launch/home-ocean.jpg" alt="" decoding="async" className="home-welcome-art"/>
+        <img src={deskOceanArt} alt="" decoding="async" className="home-welcome-art"/>
         <div><span className="kicker"><Trans>Welcome to Tsugi.</Trans></span><h2 id="home-welcome-title"><Trans>Make yourself at home.</Trans></h2>
           <p><Trans>Start in Movies &amp; TV, Music, Read or Vault. What you play or open will appear here next time.</Trans></p>
           <div className="actions"><button type="button" className="primary" onClick={personalize}><Trans>Make it yours</Trans><FiArrowRight aria-hidden/></button>
@@ -117,7 +119,7 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
       <section aria-labelledby="home-media-hubs">
         <div className="hubs-head"><h2 id="home-media-hubs" ref={hubsHeading} tabIndex={-1}><Trans>Media hubs</Trans></h2>
           {openVault&&!welcome&&<button type="button" className="textbtn" onClick={personalize}><FiEdit2 aria-hidden/><Trans>Make it yours</Trans></button>}</div>
-        <nav className="dock glass tsugi-world-grid" aria-label={t({id:'Media sections',message:'Media sections'})}>
+        <nav className="dock tsugi-desk-glass tsugi-world-grid" aria-label={t({id:'Media sections',message:'Media sections'})}>
           {worlds.map(({id,label,detail,open})=><button key={id} type="button" className="hub tsugi-world-card" data-world={id} aria-label={label} onClick={()=>enter(open)}>
             <span className="hub-icon tsugi-world-card-top"><TsugiMediaIcon area={id}/></span>
             <span className="tsugi-world-card-copy"><strong className="tsugi-world-card-title">{label}</strong><small>{detail}</small></span>

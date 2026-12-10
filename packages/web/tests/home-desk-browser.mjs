@@ -18,6 +18,12 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
     });
     await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){
       if(window.top!==window)return;
+      const shell=window.aiostreamsApp,send=shell.send.bind(shell);
+      window.__homeWindowIntents=[];
+      shell.send=message=>{
+        if(['window-drag','window-resize','window-maximize'].includes(message.type))window.__homeWindowIntents.push(message.type);
+        return send(message);
+      };
       localStorage.setItem('tsugi-onboarding-complete-v1','true');
       localStorage.setItem('tsugi-startup-area-v1','"welcome"');
       localStorage.setItem('tsugi-remembered-watch-profile-v1','1');
@@ -36,9 +42,63 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
     const exact=hero.getByRole('heading',{name:'Neon After Rain',exact:true});
     await exact.waitFor();await page.locator('#splash').waitFor({state:'detached'});
     await page.waitForFunction(()=>!!document.querySelector('.art-layer img')?.naturalWidth);
+    assert.match(await hero.evaluate(node=>getComputedStyle(node,'::before').backgroundImage),/linear-gradient/,'actual title art retains its text scrim');
+    const wallpaper=await home.evaluate(async node=>{
+      const style=getComputedStyle(node,'::before');
+      const src=style.backgroundImage.match(/url\("([^"]+home-ocean\.jpg)"\)/)?.[1];
+      const image=new Image();
+      if(src){image.src=src;await image.decode();}
+      const mast=node.querySelector('.mast'),mastStart=mast.getBoundingClientRect().top;
+      const dragStrip=40;
+      const controls=document.querySelector('[data-ui="window-controls"]');
+      const button=controls?.querySelector('button');
+      const box=button?.getBoundingClientRect();
+      const aboveArt=box&&document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)?.closest('[data-ui="window-controls"]')===controls;
+      return {position:style.position,inset:style.inset,pointer:style.pointerEvents,fade:style.backgroundImage.includes('98%'),
+        intrinsic:[image.naturalWidth,image.naturalHeight],aboveArt,mastStart,toolbarBelowDragStrip:[...mast.querySelectorAll(".mast-inner button")].every(button=>button.getBoundingClientRect().top>dragStrip)};
+    });
+    assert.deepEqual(wallpaper,{position:'fixed',inset:'0px',pointer:'none',fade:true,intrinsic:[2048,1152],aboveArt:true,mastStart:0,toolbarBelowDragStrip:true},'the sea wallpaper and one continuous mast surface reach the top, with the controls still below the native drag strip');
+    await page.mouse.click(100,16);
+    await page.mouse.click(100,1);
+    await page.mouse.dblclick(100,16);
+    assert.deepEqual(await page.evaluate(()=>window.__homeWindowIntents),['window-drag','window-resize','window-drag','window-maximize'],'native shell receives the correct move, resize and double-click intents through the wallpaper');
+    await page.emulateMedia({forcedColors:'active'});
+    assert.equal(await home.evaluate(node=>getComputedStyle(node,'::before').backgroundImage),'none','forced-colors mode suppresses wallpaper');
+    await page.emulateMedia({forcedColors:'none'});
+    const introTool=home.getByRole('button',{name:'Introduction',exact:true});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    const beforeHover=await introTool.boundingBox();
+    const animation=await page.context().newCDPSession(page);
+    await animation.send('Animation.enable');
+    await animation.send('Animation.setPlaybackRate',{playbackRate:.1});
+    await introTool.hover();
+    const slowHover=await introTool.evaluate(button=>{
+      void getComputedStyle(button).backgroundColor;
+      const transitions=button.getAnimations();
+      for(const transition of transitions)transition.playbackRate=.1;
+      return transitions.map(transition=>transition.effect?.getTiming().duration);
+    });
+    assert.ok(slowHover.length>0&&slowHover.every(duration=>typeof duration==='number'&&duration<=150),'toolbar hover can slow to 10% without a long transition');
+    assert.deepEqual(await introTool.boundingBox(),beforeHover,'toolbar hover never moves or resizes the button');
+    await animation.send('Animation.setPlaybackRate',{playbackRate:1});
+    await animation.detach();
+    await page.mouse.move(10,180);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await introTool.hover();
+    assert.equal(await introTool.evaluate(button=>getComputedStyle(button).transitionDuration),'0s','the reduced-motion toolbar still changes state instantly');
+    await page.mouse.move(10,180);
     const bookOrSong=queue.getByRole('button',{name:/Recorded song/});
     await bookOrSong.press('Enter');
     await hero.getByRole('heading',{name:'Recorded song',exact:true}).waitFor();
+    const glass=await home.evaluate(node=>{
+      const feature=node.querySelector('.feature'),next=node.querySelector('.queue');
+      const heroStyle=getComputedStyle(feature),upNextStyle=getComputedStyle(next);
+      return {hero:heroStyle.backgroundImage,upNext:upNextStyle.backgroundImage,filter:heroStyle.backdropFilter,queueFilter:upNextStyle.backdropFilter,scrim:getComputedStyle(feature,'::before').content};
+    });
+    assert.equal(glass.hero,glass.upNext,'the feature fallback and Up Next use the same frosted fill');
+    assert.equal(glass.filter,glass.queueFilter);
+    assert.match(glass.filter,/blur\(20px\)/);
+    assert.equal(glass.scrim,'none','an empty media cover does not black out the wallpaper behind the glass');
     assert.equal(await bookOrSong.getAttribute('aria-pressed'),'true');
     assert.ok(await bookOrSong.evaluate(button=>document.activeElement===button),'selection does not steal focus');
     assert.equal(await hero.getByRole('progressbar').count(),0,'play history is not fabricated into playback progress');
@@ -80,26 +140,26 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
         canvas:paint().backgroundColor, atmospheric:paint(null,'::before').backgroundImage,
         mast:paint('.mast').backgroundColor, dock:paint('.dock').backgroundImage,
         ink:paint('.titlebar h1').color, accent:paint('.titlebar .dot').color,
-        feature:paint('.feature').backgroundColor, selected:paint('.queue-item[aria-pressed=true]').backgroundImage,
+        feature:paint('.feature').backgroundImage, queue:paint('.queue').backgroundImage, selected:paint('.queue-item[aria-pressed=true]').backgroundImage,
         primary:paint('.feature .primary').backgroundImage, onAccent:paint('.feature .primary').color,
       };
     });
     let previous;
-    for(const [label,id,canvas,ink,primarySurface] of [
-      ['Matte black','matte','rgb(8, 9, 11)','rgb(232, 232, 235)','rgb(16, 17, 20)'],
-      ['Mocha','mocha','rgb(17, 17, 27)','rgb(205, 214, 244)','rgb(24, 24, 37)'],
-      ['Ink','aio-dark','rgb(9, 13, 16)','rgb(232, 237, 240)','rgb(16, 20, 24)'],
-      ['Deep Tide','deep-tide','rgb(16, 32, 33)','rgb(231, 241, 236)','rgb(24, 43, 44)'],
+    for(const [label,id,canvas,ink] of [
+      ['Matte black','matte','rgb(8, 9, 11)','rgb(232, 232, 235)'],
+      ['Mocha','mocha','rgb(17, 17, 27)','rgb(205, 214, 244)'],
+      ['Ink','aio-dark','rgb(9, 13, 16)','rgb(232, 237, 240)'],
+      ['Deep Tide','deep-tide','rgb(16, 32, 33)','rgb(231, 241, 236)'],
     ]){
       await introduction.getByRole('button',{name:label,exact:true}).click();
       await page.waitForFunction(selected=>document.documentElement.dataset.tsugiTheme===selected,id);
       const actual=await homePaint();
       assert.equal(actual.canvas,canvas,`${label}: Home canvas changes while the modal stays open`);
       assert.equal(actual.ink,ink,`${label}: Home title follows theme ink`);
-      assert.equal(actual.feature,primarySurface,`${label}: Home feature fallback follows the palette surface`);
+      assert.equal(actual.feature,actual.queue,`${label}: both Home cards use the same palette-derived glass`);
       assert.notEqual(actual.atmospheric,'none','the prototype keeps its atmospheric canvas wash');
       assert.notEqual(actual.dock,'none','the prototype keeps its glass-like dock');
-      if(previous)for(const key of ['atmospheric','mast','dock','selected']){
+      if(previous)for(const key of ['atmospheric','mast','dock','feature','selected']){
         assert.notEqual(actual[key],previous[key],`${label}: Home ${key} also follows the palette live`);
       }
       previous=actual;
@@ -120,6 +180,8 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
     for(const width of [1440,1040,768,390]){
       await page.setViewportSize({width,height:996});
       await page.evaluate(()=>document.fonts.ready);
+      const oceanSize=await home.evaluate(node=>getComputedStyle(node,'::before').getPropertyValue('--desk-ocean-size').trim());
+      assert.equal(oceanSize==='cover',width<=760,'compact gets its own wallpaper crop');
       assert.ok(await home.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'home fits horizontally');
       assert.ok(await home.evaluate(el=>el.querySelector('.mast').getBoundingClientRect().bottom<=el.querySelector('h1').getBoundingClientRect().top),'the native titlebar and toolbar never cover the Home heading');
       assert.equal(await hero.locator('.primary').evaluate(el=>getComputedStyle(el).color),'rgb(16, 18, 20)','the accent action keeps its readable on-accent color');

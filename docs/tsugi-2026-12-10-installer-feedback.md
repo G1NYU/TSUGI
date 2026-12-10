@@ -76,3 +76,25 @@ The preview requests 100 entries at a time (up to 1,000), deduplicates exact vid
 - **Next episodes:** Add the shared card context menu to Watch Home's episode shelf. Offer exact episode navigation without automatic playback from the menu, and retain the original card click behavior and active profile.
 - **Music Search:** Replace the field-shaped header shortcut with an explicit navigation action that puts focus in the real search input. Hide the shortcut on the Search page itself. Preserve results, provider and playback when moving through search history.
 - **Anime Music:** Replace the external “Newer series” footer link with an in-app browse action. It prefers AnimeThemes and falls back to the current season and verified theme credits through Tenrai; pagination stays with the current catalogue. Align the Saved themes covers with their copy and keep the rules with the group headings rather than crowding the first rows.
+
+### Home and Streaming Hubs sea wallpaper follow-up
+
+- Returning Home uses the existing sea wallpaper as one full-window layer, extending behind the masthead and the native window controls. The Home, Introduction and Up next toolbar surface itself starts at the top of the window, while its buttons remain below the native drag strip. The wallpaper softly fades into the active dark canvas at the bottom. The compact crop leaves the Home heading clear. Media cards keep their own artwork; onboarding, other workspaces and native hit targets are unchanged. Forced-colors mode suppresses the decoration.
+- The Streaming Hubs chooser uses the same ocean layer and top-edge mast treatment. Its destination panel shares the exact frosted material with Home. Selecting Movies & TV, Anime Hub or AIOStreams still updates the separate sharp preview artwork.
+- The featured resume card uses the same frosted surface as Up Next. When no cover is available, the wallpaper can show through the glass. When a real cover is available, it still belongs to the selected media and keeps the text scrim.
+
+### Vault completed-download archive
+
+- **Show completed** / **Hide completed** collapses only the completed section, not live, pending or failed transfers. In broad views, 50 or more completed matches start collapsed. Search and the Completed view open the relevant results by default; the expanded list shows 30 per page. Opening a download from My Library reveals its exact page. Collapsing never clears or moves a file.
+
+### Interaction craft pass
+
+Scope: returning Home, the revised Streaming Hubs chooser, Up Next, the recent Anime Music controls, and the Vault archive. This is a focused pass over the revised surfaces, not another app-wide redesign.
+
+| Area | Inspect and verify |
+| --- | --- |
+| Typography | Keep bundled Inter, Home heading clearance, wrapping labels, and tabular progress counts. Keep the newer-series button wording stable while its request runs. |
+| Surfaces | Keep both toolbar surfaces continuous to the top edge and their controls below the native move/resize area. Keep 44px Home actions and existing state dividers. Check sticky chrome and compact cards do not overlap content. |
+| Motion | Keep the wallpaper stationary, use scoped 140ms hover feedback, and avoid animating layout or archive height. Check interactive hover at reduced playback speed, then with reduced motion enabled. |
+| Icons | Keep existing outlined glyphs, focus states, and tap targets. Hover-only tint is gated to a fine pointer; Up Next keyboard focus remains visible. |
+| Performance | Preserve a single decorative image and no extra theme lookup; use specific transition properties. Keep archive rendering bounded while avoiding focus or scroll traps. |
