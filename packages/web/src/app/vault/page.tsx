@@ -3,7 +3,6 @@ import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { BrushBook, BrushDisc, BrushDownload, BrushFolder, BrushPlus, BrushRight } from '@/components/tsugi-icons';
 import { useDesktopArea } from '@/lib/desktop-area';
-import { TsugiReleaseShortcut } from '@/components/shell/tsugi-release-settings';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { LandscapeDecoration } from '@/components/landscape-decoration';
 import { BrushHeading } from '@/components/brush-heading';
@@ -55,7 +54,6 @@ export function VaultPage({ track = null }: { track?: { id: string; title: strin
     <header className="tsugi-vault-page-header">
       <div className="kura-page-title"><p className="tsugi-feature-kicker"><Trans>Your space</Trans><span aria-hidden="true"> / </span><Trans>Download center</Trans></p><h1><Trans>Vault</Trans></h1></div>
       <div className="tsugi-vault-actions kura-library-links">
-        <TsugiReleaseShortcut className="tsugi-read-action" disabled={busy}/>
         {actions?.openBooks && <button className="tsugi-read-action" onClick={actions.openBooks} disabled={busy}><BrushBook aria-hidden/><Trans>Local books</Trans></button>}
         <button className="tsugi-read-action" onClick={actions?.openLocalMusic} disabled={busy || !actions?.openLocalMusic}><BrushDisc aria-hidden/><Trans>Local music</Trans></button>
         <button className="tsugi-read-action" onClick={actions?.openVideoDownloads} disabled={busy || !actions?.openVideoDownloads}><BrushDownload aria-hidden/><Trans>Video downloads</Trans></button>

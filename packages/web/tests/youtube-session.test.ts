@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { recentAudioCache, youtubeSession } from '../src/lib/music/youtube-session';
+import { recentAudioCache, vaultYouTubeSession, youtubeSession } from '../src/lib/music/youtube-session';
 import { nextNativeYouTubeTarget, shouldPrefetchNativeTrack, type YouTubeMusicRequest } from '../src/lib/music/youtube-music';
 
 describe('explicit native YouTube session', () => {
@@ -42,6 +42,27 @@ describe('native recent audio opt-in', () => {
     for (const reply of [null, [], {}, { enabled: 'true' }, { enabled: 1 }]) {
       await expect(recentAudioCache(async () => reply, 'status')).rejects.toThrow('unavailable');
     }
+  });
+});
+
+describe('Vault-only YouTube session bridge', () => {
+  it('uses the dedicated operation and projects only named modes', async () => {
+    const request = vi.fn<YouTubeMusicRequest>(async (_op, action) => ({
+      mode: action === 'status' ? 'follow' : action, effective: action === 'status' ? 'anonymous' : action,
+      profile: 'fixture-private', cookie: 'fixture-private',
+    }));
+    await expect(vaultYouTubeSession(request, 'status')).resolves.toEqual({mode:'follow',effective:'anonymous'});
+    await expect(vaultYouTubeSession(request, 'firefox')).resolves.toEqual({mode:'firefox',effective:'firefox'});
+    expect(request.mock.calls.map(call=>call.slice(0,2))).toEqual([['vault-auth','status'],['vault-auth','firefox']]);
+    await expect(vaultYouTubeSession(request, 'firefox:/private' as 'firefox')).rejects.toThrow('Invalid');
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+  it('does not trust an unsupported or inconsistent native response', async () => {
+    for (const result of [{mode:'follow'}, {mode:'chrome',effective:'firefox'}, {mode:'anonymous',effective:'firefox'}, null, []]) {
+      await expect(vaultYouTubeSession(async()=>result,'status')).rejects.toThrow('unavailable');
+    }
+    await expect(vaultYouTubeSession(async()=>({mode:'follow',effective:'firefox'}),'status'))
+      .resolves.toEqual({mode:'follow',effective:'firefox'});
   });
 });
 

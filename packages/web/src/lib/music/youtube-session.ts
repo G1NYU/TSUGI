@@ -2,6 +2,22 @@ import type { YouTubeMusicRequest } from './youtube-music';
 
 export type YouTubeSessionMode = 'anonymous' | 'firefox';
 export type YouTubeSessionAction = YouTubeSessionMode | 'status';
+export type VaultYouTubeSessionMode = YouTubeSessionMode | 'follow';
+export type VaultYouTubeSession = { mode: VaultYouTubeSessionMode; effective: YouTubeSessionMode };
+
+/** Separate Vault consent. Only one enumerated choice is sent or returned. */
+export async function vaultYouTubeSession(
+  request: YouTubeMusicRequest, action: VaultYouTubeSessionMode | 'status', signal?: AbortSignal,
+): Promise<VaultYouTubeSession> {
+  if (!['status', 'follow', 'anonymous', 'firefox'].includes(action)) throw new Error('Invalid Vault YouTube session choice.');
+  const result = await request('vault-auth', action, signal);
+  if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('YouTube download session controls are unavailable in this build.');
+  const { mode, effective } = result as Record<string, unknown>;
+  if (!(mode === 'follow' || mode === 'anonymous' || mode === 'firefox') ||
+      !(effective === 'anonymous' || effective === 'firefox') ||
+      (mode !== 'follow' && mode !== effective)) throw new Error('YouTube download session controls are unavailable in this build.');
+  return { mode, effective };
+}
 
 /** Only a native mode name crosses the bridge. Cookie values and profile paths
  * never enter React state, localStorage, diagnostics, or portable backups. */

@@ -8,8 +8,8 @@ sign-in or verification:
 1. Open **Music → Music sources → YouTube session**.
 2. Open the same track in a regular Firefox window. Complete YouTube's sign-in or
    verification there and confirm that Firefox can play it.
-3. Choose **Use Firefox for this session** in Tsugi, then retry the track or Vault
-   export. Tsugi uses the most recently used Firefox profile's normal session.
+3. Choose **Use Firefox for this session** in Tsugi, then retry playback. Tsugi
+   uses the most recently used Firefox profile's normal session.
 4. Choose **Stop using Firefox session** to return to anonymous access. Closing
    Tsugi also resets the choice.
 
@@ -20,9 +20,20 @@ it does not assert that YouTube accepted the account. YouTube can still refuse
 playback because of network, account, age, region or video restrictions. Never
 send cookies, a browser database, or sign-in details in a bug report.
 
-The session applies to both native YouTube playback and Vault audio exports.
-Changing it invalidates pending transfers and clears native playback/replay and
-prefetch state. Existing completed files remain ordinary user-owned exports.
+### Downloads without switching Music sources
+
+Open **YouTube download session** on a failed Vault YouTube download or in
+Vault's download controls. Vault follows an existing YouTube authorization by
+default. Choose **Use Firefox for Vault only** to opt in just for downloads, or
+**Use anonymous access** to keep Vault anonymous. Complete any sign-in or
+verification in YouTube itself, then explicitly retry in Vault. A refusal still
+stops the download. Eclipse and the active Music track, queue and source are not
+changed. Vault settings can stop an in-progress YouTube download but not Music.
+
+Changing the Music session still invalidates its own pending YouTube transfers
+and clears native playback/replay and prefetch state. Vault jobs with separate
+authorization are unaffected by Music session changes. Existing completed files
+remain ordinary user-owned exports.
 
 ## What changed in the transport
 
@@ -65,10 +76,12 @@ window cancel the old intent; shuffle and repeat-one never prefetch.
 
 ## Session data handling
 
-Only `status`, `anonymous`, or `firefox` crosses the web-to-native session API.
-Only the resulting mode is returned. Cookie values and profile paths are not
-stored in React state, local storage, app settings or portable backups. Session
-selection is process-local and is not restored on launch.
+Only fixed mode names or a status request cross the web-to-native session APIs.
+Vault can additionally follow the already-authorized Music setting. The reply
+contains only the selected and effective modes, never a claim of verification.
+Cookie values and profile paths are not stored in React state, local storage,
+app settings or portable backups. Session selection is process-local and is not
+restored on launch.
 
 The bundled yt-dlp uses its supported `--cookies-from-browser firefox::none`
 loader. Firefox's database is read locally; yt-dlp copies the database into

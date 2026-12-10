@@ -44,7 +44,7 @@ export function YouTubeSessionSettings({ trackId, onChanged }: { trackId?: strin
   return <section aria-labelledby="youtube-session-heading" className="tsugi-source-section">
     <h3 id="youtube-session-heading"><Trans>YouTube session</Trans></h3>
     <p className="text-sm text-[--tsugi-muted]"><Trans>If YouTube asks you to sign in or verify, open the track in a regular Firefox window and complete that step there. Then let Tsugi use the YouTube session from your most recently used Firefox profile. Private windows and containers are excluded.</Trans></p>
-    <p className="text-xs text-[--tsugi-muted]"><Trans>This applies to YouTube playback and Vault exports until Tsugi closes. The native tool reads Firefox cookies locally; sign-in data is excluded from app settings and backups. YouTube may still refuse access.</Trans></p>
+    <p className="text-xs text-[--tsugi-muted]"><Trans>This applies to YouTube playback and, unless you choose a separate setting in Vault, Vault exports until Tsugi closes. The native tool reads Firefox cookies locally; sign-in data is excluded from app settings and backups. YouTube may still refuse access.</Trans></p>
     {(mode !== null || !error) && <p role="status" className="text-sm">
       {mode === 'firefox' ? <Trans>Firefox session selected for this app session.</Trans>
         : mode === 'anonymous' ? <Trans>Anonymous access. No browser session is used.</Trans>

@@ -6,6 +6,8 @@ on:
     paths:
       - 'packages/desktop/core/src/backup_store.rs'
       - 'packages/desktop/core/src/downloads.rs'
+      - 'packages/desktop/core/src/music_resolver.rs'
+      - 'packages/desktop/core/src/player.rs'
       - 'packages/desktop/core/src/vault_gateway.rs'
       - 'packages/desktop/core/src/bridge.rs'
       - 'packages/desktop/app/src/main.rs'
@@ -44,3 +46,6 @@ jobs:
       - name: Validate Vault gateway socket and adaptive transfers
         working-directory: packages/desktop
         run: cargo test --locked -p aiostreams-desktop-core --lib vault_gateway::tests
+      - name: Validate isolated Vault and Music YouTube session choices
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib music_resolver::tests

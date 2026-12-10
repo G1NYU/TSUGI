@@ -13,7 +13,11 @@ type Output = JoinHandle<Result<Vec<u8>, &'static str>>;
 // An explicit choice for this process only. No browser is inspected until a
 // transfer is started after the user opts in. Never persist cookies or profiles.
 static SESSION: AtomicU64 = AtomicU64::new(0);
+// The low two bits hold the Vault mode. By default respect the existing
+// Music setting, whose consent explicitly covered Vault exports as well.
+static VAULT_SESSION: AtomicU64 = AtomicU64::new(0);
 const SESSION_CHANGED: &str = "YouTube session changed. Play the track or retry the export again.";
+const VAULT_SESSION_CHANGED: &str = "Vault YouTube session changed. Retry this download.";
 
 pub(crate) fn session_revision() -> u64 { SESSION.load(Ordering::Acquire) }
 
@@ -39,6 +43,73 @@ fn update_session(state: &AtomicU64, value: &str) -> Result<(&'static str, bool)
 
 pub(crate) fn session_request(value: &str) -> Result<(&'static str, bool), &'static str> {
     update_session(&SESSION, value)
+}
+
+const VAULT_FOLLOW: u64 = 0;
+const VAULT_ANONYMOUS: u64 = 1;
+const VAULT_FIREFOX: u64 = 2;
+const VAULT_MODE_MASK: u64 = 3;
+
+fn update_vault_session(state: &AtomicU64, value: &str) -> Result<u64, &'static str> {
+    let wanted = match value {
+        "status" => return Ok(state.load(Ordering::Acquire)),
+        "follow" => VAULT_FOLLOW,
+        "anonymous" => VAULT_ANONYMOUS,
+        "firefox" => VAULT_FIREFOX,
+        _ => return Err("Invalid Vault YouTube session choice."),
+    };
+    let mut current = state.load(Ordering::Acquire);
+    loop {
+        if current & VAULT_MODE_MASK == wanted { return Ok(current); }
+        let next = (current.wrapping_add(4) & !VAULT_MODE_MASK) | wanted;
+        match state.compare_exchange_weak(current, next, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) => return Ok(next),
+            Err(actual) => current = actual,
+        }
+    }
+}
+
+pub(crate) fn vault_session_request(value: &str) -> Result<(&'static str, &'static str), &'static str> {
+    let revision = update_vault_session(&VAULT_SESSION, value)?;
+    let mode = match revision & VAULT_MODE_MASK {
+        VAULT_FOLLOW => "follow",
+        VAULT_FIREFOX => "firefox",
+        _ => "anonymous",
+    };
+    let effective = if TransferSession::vault(revision, session_revision()).uses_firefox() { "firefox" } else { "anonymous" };
+    Ok((mode, effective))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum TransferSession {
+    Public,
+    Playback(u64),
+    Vault { revision: u64, inherited: Option<u64> },
+}
+
+impl TransferSession {
+    fn vault(revision: u64, playback: u64) -> Self {
+        Self::Vault {
+            revision,
+            inherited: (revision & VAULT_MODE_MASK == VAULT_FOLLOW).then_some(playback),
+        }
+    }
+    fn uses_firefox(self) -> bool {
+        match self {
+            Self::Public => false,
+            Self::Playback(revision) => revision & 1 == 1,
+            Self::Vault { revision, inherited } => revision & VAULT_MODE_MASK == VAULT_FIREFOX
+                || inherited.is_some_and(|session| session & 1 == 1),
+        }
+    }
+    fn validate(self, playback: u64, vault: u64) -> Result<(), &'static str> {
+        match self {
+            Self::Playback(expected) if playback != expected => Err(SESSION_CHANGED),
+            Self::Vault { revision, inherited } if revision != vault
+                || inherited.is_some_and(|expected| expected != playback) => Err(VAULT_SESSION_CHANGED),
+            _ => Ok(()),
+        }
+    }
 }
 
 const FIRST_AUDIO: usize = 64 * 1024;
@@ -355,7 +426,7 @@ fn read_audio(reader: impl Read, limit: u64, received: &AtomicU64) -> Result<Vec
 
 pub(crate) const TRANSIENT_YOUTUBE_NETWORK: &str = "Temporary YouTube network failure. Retry the track.";
 
-fn classify_error(stderr: &[u8], firefox: bool) -> &'static str {
+fn classify_error(stderr: &[u8], firefox: bool, vault: bool) -> &'static str {
     let error = String::from_utf8_lossy(stderr).to_ascii_lowercase();
     // A client warning can precede a different terminal failure. Prefer yt-dlp's
     // final error rather than attributing that failure to an earlier warning.
@@ -366,24 +437,33 @@ fn classify_error(stderr: &[u8], firefox: bool) -> &'static str {
         ["http error ", "http ", "status code ", "status code: "]
             .iter().any(|prefix| error.contains(&format!("{prefix}{code}")))
     };
-    if firefox && error.contains("firefox") && (error.contains("cookie") || error.contains("profile")) {
+    if vault && firefox && error.contains("firefox") && (error.contains("cookie") || error.contains("profile")) {
+        "Could not read the Firefox YouTube session. Check YouTube download session in Vault before retrying."
+    } else if firefox && error.contains("firefox") && (error.contains("cookie") || error.contains("profile")) {
         "Could not read the Firefox YouTube session. Open YouTube in Firefox, then retry. You can return to anonymous access in Music sources."
     } else if error.contains("not a bot") {
-        if firefox {
+        if vault && firefox {
+            "YouTube still requires verification. Complete it on YouTube in Firefox, then retry the download."
+        } else if vault {
+            "YouTube requires verification. Open YouTube download session in Vault before retrying."
+        } else if firefox {
             "YouTube still requires verification. Open this track in your most recently used Firefox profile, complete YouTube's verification there, then retry."
         } else {
             "YouTube requires verification. Open Music sources and choose a YouTube session, then retry this track."
         }
     } else if ["confirm your age", "age-restricted", "age restricted", "age-verification", "age verification", "age_verification_required", "age_check_required"]
         .iter().any(|reason| error.contains(reason)) {
-        "This YouTube track requires age verification. Verify access in Firefox, then choose its YouTube session in Music sources."
+        if vault { "This YouTube track requires age verification. Complete it on YouTube, then check YouTube download session in Vault." }
+        else { "This YouTube track requires age verification. Verify access in Firefox, then choose its YouTube session in Music sources." }
     } else if ["sign in", "sign-in", "log in", "login_required"]
         .iter().any(|reason| error.contains(reason)) {
-        "This YouTube track requires sign-in. Sign in to YouTube in Firefox, then choose its YouTube session in Music sources."
+        if vault { "This YouTube track requires sign-in. Sign in to YouTube, then check YouTube download session in Vault." }
+        else { "This YouTube track requires sign-in. Sign in to YouTube in Firefox, then choose its YouTube session in Music sources." }
     } else if http_status("403") {
         "YouTube refused access to this stream (HTTP 403)."
     } else if http_status("429") {
-        "YouTube is rate limiting playback (HTTP 429)."
+        if vault { "YouTube is rate limiting downloads (HTTP 429). Try again later." }
+        else { "YouTube is rate limiting playback (HTTP 429)." }
     } else if ["500", "502", "503", "504"].iter().any(|code| http_status(code))
         || ["connection reset by peer", "connection timed out", "read timed out", "remote end closed connection without response", "temporary failure in name resolution"]
             .iter().any(|reason| error.contains(reason))
@@ -528,7 +608,7 @@ pub(crate) struct Transfer {
     deadline: Instant,
     received: Arc<AtomicU64>,
     total: Arc<TransferLength>,
-    session: u64,
+    session: TransferSession,
     soundcloud: bool,
     story_search: bool,
     audio: Option<Arc<ProgressiveAudio>>,
@@ -566,7 +646,7 @@ impl Transfer {
 
     // An explicit authorized Vault export, distinct from the playback format.
     // No muxing, plugins, or post-processors. Uses only the explicitly chosen
-    // in-process YouTube session, exactly like playback.
+    // in-process Vault YouTube session without changing playback.
     pub(crate) fn start_export(value: &str) -> Result<Self, &'static str> {
         Self::start_with(value, "bestaudio[ext=m4a][protocol=https]", Duration::from_secs(120), TransferOutput::Memory, 0)
     }
@@ -600,13 +680,17 @@ impl Transfer {
         if !resolver.is_file() || (!soundcloud && !story_search && !runtime.is_file()) {
             return Err("Bundled music tools are missing from this installation.");
         }
-        let session = session_revision();
-        if expected_session.is_some_and(|expected| expected != session) { return Err(SESSION_CHANGED); }
+        let playback = session_revision();
+        if expected_session.is_some_and(|expected| expected != playback) { return Err(SESSION_CHANGED); }
+        let session = if soundcloud || story_search { TransferSession::Public }
+            else if matches!(&output, TransferOutput::File(_) | TransferOutput::Memory) {
+                TransferSession::vault(VAULT_SESSION.load(Ordering::Acquire), playback)
+            } else { TransferSession::Playback(playback) };
         let metadata = matches!(&output, TransferOutput::Metadata);
         #[cfg(windows)]
         let temporary = if soundcloud { Some(SessionTemporary::create_named("tsugi-soundcloud")?) }
             else if story_search { Some(SessionTemporary::create_named("tsugi-stories")?) }
-            else if session & 1 == 1 { Some(SessionTemporary::create()?) } else { None };
+            else if session.uses_firefox() { Some(SessionTemporary::create()?) } else { None };
         let mut command = if story_search {
             #[cfg(windows)]
             { crate::story_catalogue::search_command(&resolver, &temporary.as_ref().expect("owned story search directory").0, value) }
@@ -617,7 +701,7 @@ impl Transfer {
             { soundcloud_command(&resolver, &temporary.as_ref().expect("owned SoundCloud directory").0, value, search) }
             #[cfg(not(windows))]
             { return Err("SoundCloud is supported on Windows only."); }
-        } else { transport_command(&resolver, &runtime, value, format, metadata, session & 1 == 1, rate_mib, matches!(&output, TransferOutput::Playback)) };
+        } else { transport_command(&resolver, &runtime, value, format, metadata, session.uses_firefox(), rate_mib, matches!(&output, TransferOutput::Playback)) };
         #[cfg(windows)]
         let job = crate::read_runtime::ReadJob::new().map_err(|_| "Could not contain the YouTube music tool.")?;
         #[cfg(windows)]
@@ -700,7 +784,7 @@ impl Transfer {
     }
 
     fn poll_inner(&mut self) -> Result<Option<Vec<u8>>, &'static str> {
-        if !self.soundcloud && !self.story_search && self.session != session_revision() { return Err(SESSION_CHANGED); }
+        self.session.validate(session_revision(), VAULT_SESSION.load(Ordering::Acquire))?;
         self.total.validate(self.received_bytes(), false)?;
         if Instant::now() >= self.deadline {
             return Err(if self.story_search { "Story search timed out." } else if self.soundcloud { "SoundCloud request timed out." } else { "YouTube Music transfer timed out." });
@@ -732,7 +816,7 @@ impl Transfer {
         if !status.success() {
             return Err(if self.story_search { "YouTube story search did not complete." }
                 else if self.soundcloud { "SoundCloud could not complete the public media request." }
-                else { classify_error(&stderr, self.session & 1 == 1) });
+                else { classify_error(&stderr, self.session.uses_firefox(), matches!(self.session, TransferSession::Vault { .. })) });
         }
         self.total.validate(self.received_bytes(), true)?;
         stdout.map(Some)
@@ -919,6 +1003,53 @@ mod tests {
         assert!(state.load(Ordering::Acquire) > first);
         assert_eq!(update_session(&state, "firefox"), Ok(("firefox", true)));
         assert!(state.load(Ordering::Acquire) > first, "reselecting the same account never revives old transfers");
+    }
+
+    #[test]
+    fn vault_session_respects_inherited_consent_and_can_be_set_independently() {
+        let playback = AtomicU64::new(0);
+        let vault = AtomicU64::new(0);
+        let snapshot = || TransferSession::vault(vault.load(Ordering::Acquire), playback.load(Ordering::Acquire));
+        assert!(!snapshot().uses_firefox());
+        assert!(update_vault_session(&vault, "/private/profile").is_err());
+        update_session(&playback, "firefox").unwrap();
+        let prior_music = playback.load(Ordering::Acquire);
+        let inherited = snapshot();
+        assert!(inherited.uses_firefox(), "existing authorization already covers Vault");
+        let v = update_vault_session(&vault, "anonymous").unwrap();
+        assert!(!snapshot().uses_firefox());
+        assert_eq!(inherited.validate(prior_music, v), Err(VAULT_SESSION_CHANGED));
+        let v = update_vault_session(&vault, "firefox").unwrap();
+        assert_eq!(update_vault_session(&vault, "firefox"), Ok(v));
+        assert_eq!(playback.load(Ordering::Acquire), prior_music, "Vault never writes playback state");
+        assert_eq!(TransferSession::Playback(prior_music).validate(prior_music, v), Ok(()));
+        let explicit = snapshot();
+        update_session(&playback, "anonymous").unwrap();
+        let music = playback.load(Ordering::Acquire);
+        assert!(explicit.uses_firefox());
+        assert_eq!(explicit.validate(music, v), Ok(()));
+        let v = update_vault_session(&vault, "follow").unwrap();
+        assert_eq!(explicit.validate(music, v), Err(VAULT_SESSION_CHANGED));
+        let following = snapshot();
+        assert!(!following.uses_firefox());
+        update_session(&playback, "firefox").unwrap();
+        assert_eq!(following.validate(playback.load(Ordering::Acquire), v), Err(VAULT_SESSION_CHANGED));
+        assert_eq!(TransferSession::Public.validate(music, v), Ok(()));
+    }
+
+    #[test]
+    fn vault_access_errors_never_direct_the_listener_to_switch_music_sources() {
+        for reason in ["Sign in to confirm you are not a bot", "Sign in to confirm your age", "LOGIN_REQUIRED"] {
+            let message = classify_error(format!("ERROR: {reason}").as_bytes(), false, true);
+            assert!(message.contains("YouTube download session in Vault"));
+            assert!(!message.contains("Music sources"));
+            assert_ne!(message, TRANSIENT_YOUTUBE_NETWORK);
+        }
+        let verification = classify_error(b"ERROR: Sign in to confirm you are not a bot", true, true);
+        assert!(verification.contains("Complete it on YouTube"));
+        assert_ne!(verification, TRANSIENT_YOUTUBE_NETWORK);
+        assert_eq!(classify_error(b"ERROR: HTTP Error 403: Forbidden", true, true),
+            "YouTube refused access to this stream (HTTP 403).");
     }
 
     #[test]
@@ -1339,48 +1470,48 @@ mod tests {
     #[test]
     fn transient_network_diagnostics_do_not_retry_provider_refusals() {
         for reason in ["HTTP Error 503: Service Unavailable", "Connection reset by peer", "Read timed out"] {
-            assert_eq!(classify_error(format!("ERROR: {reason}").as_bytes(), false), TRANSIENT_YOUTUBE_NETWORK);
+            assert_eq!(classify_error(format!("ERROR: {reason}").as_bytes(), false, false), TRANSIENT_YOUTUBE_NETWORK);
         }
         for reason in ["HTTP Error 403: Forbidden", "HTTP Error 429: Too Many Requests", "Sign in to confirm you are not a bot", "Private video", "Unsupported format"] {
-            assert_ne!(classify_error(format!("ERROR: {reason}").as_bytes(), false), TRANSIENT_YOUTUBE_NETWORK);
+            assert_ne!(classify_error(format!("ERROR: {reason}").as_bytes(), false, false), TRANSIENT_YOUTUBE_NETWORK);
         }
-        assert_ne!(classify_error(b"WARNING: Read timed out\nERROR: HTTP Error 403: Forbidden", false), TRANSIENT_YOUTUBE_NETWORK);
+        assert_ne!(classify_error(b"WARNING: Read timed out\nERROR: HTTP Error 403: Forbidden", false, false), TRANSIENT_YOUTUBE_NETWORK);
     }
 
     #[test]
     fn errors_never_include_raw_provider_output() {
         assert_eq!(
-            classify_error(b"ERROR: Sign in to confirm you are not a bot", false),
+            classify_error(b"ERROR: Sign in to confirm you are not a bot", false, false),
             "YouTube requires verification. Open Music sources and choose a YouTube session, then retry this track."
         );
         assert_eq!(
-            classify_error(b"ERROR: HTTP Error 403: Forbidden", false),
+            classify_error(b"ERROR: HTTP Error 403: Forbidden", false, false),
             "YouTube refused access to this stream (HTTP 403)."
         );
-        assert!(!classify_error(b"https://example.test/?private=hidden", false).contains("hidden"));
+        assert!(!classify_error(b"https://example.test/?private=hidden", false, false).contains("hidden"));
     }
 
     #[test]
     fn distinguishes_access_restrictions_without_assuming_a_browser_session() {
         for reason in ["Sign in to confirm your age", "This video is age-restricted", "AGE_VERIFICATION_REQUIRED"] {
-            assert_eq!(classify_error(format!("ERROR: [youtube] abcdefghijk: {reason}").as_bytes(), false),
+            assert_eq!(classify_error(format!("ERROR: [youtube] abcdefghijk: {reason}").as_bytes(), false, false),
                 "This YouTube track requires age verification. Verify access in Firefox, then choose its YouTube session in Music sources.");
         }
         for reason in ["Private video. Sign in if you have access", "LOGIN_REQUIRED", "Please log in"] {
-            assert_eq!(classify_error(format!("ERROR: [youtube] abcdefghijk: {reason}").as_bytes(), false),
+            assert_eq!(classify_error(format!("ERROR: [youtube] abcdefghijk: {reason}").as_bytes(), false, false),
                 "This YouTube track requires sign-in. Sign in to YouTube in Firefox, then choose its YouTube session in Music sources.");
         }
-        assert_eq!(classify_error(b"ERROR: HTTP Error 429: Too Many Requests", false),
+        assert_eq!(classify_error(b"ERROR: HTTP Error 429: Too Many Requests", false, false),
             "YouTube is rate limiting playback (HTTP 429).");
     }
 
     #[test]
     fn terminal_failure_takes_priority_over_client_warnings_and_url_digits() {
-        assert_eq!(classify_error(b"WARNING: Earlier client required sign in to confirm you are not a bot\nERROR: unable to download audio data: HTTP Error 403: Forbidden", false),
+        assert_eq!(classify_error(b"WARNING: Earlier client required sign in to confirm you are not a bot\nERROR: unable to download audio data: HTTP Error 403: Forbidden", false, false),
             "YouTube refused access to this stream (HTTP 403).");
-        assert_eq!(classify_error(b"ERROR: HTTP Error 403: Forbidden\nERROR: HTTP Error 429: Too Many Requests", false),
+        assert_eq!(classify_error(b"ERROR: HTTP Error 403: Forbidden\nERROR: HTTP Error 429: Too Many Requests", false, false),
             "YouTube is rate limiting playback (HTTP 429).");
-        assert_eq!(classify_error(b"WARNING: Earlier client returned 429\nERROR: Could not read https://example.test/audio-403?private=hidden", false),
+        assert_eq!(classify_error(b"WARNING: Earlier client returned 429\nERROR: Could not read https://example.test/audio-403?private=hidden", false, false),
             "The bundled music transport could not complete the audio transfer.");
     }
 }

@@ -542,6 +542,17 @@ impl Player {
             });
             return;
         }
+        if operation == "vault-auth" {
+            let result = if cfg!(windows) {
+                crate::music_resolver::vault_session_request(&value).map(|(mode, effective)| serde_json::json!({ "mode": mode, "effective": effective }))
+            } else { Err("YouTube download sessions are supported on Windows only.") };
+            let (data, error) = match result {
+                Ok(data) => (Some(data), None),
+                Err(error) => (None, Some(error.to_string())),
+            };
+            (self.emit)(Outbound::YoutubeMusicResult { request, data, error });
+            return;
+        }
         if operation == "session" {
             let result = if cfg!(windows) {
                 crate::music_resolver::session_request(&value).map(|(mode, changed)| {

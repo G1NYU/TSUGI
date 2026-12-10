@@ -128,6 +128,14 @@ export async function verifyDesktopDesignCraftBrowser({browser,origin,installDes
       const vault=area(page,'vault'), vaultRail=rail(vault);
       const metrics=vault.locator('.tsugi-dashboard-metrics strong').first();
       await metrics.waitFor();
+      const vaultUpdates=vault.getByRole('button',{name:'Tsugi updates',exact:true});
+      assert.equal(await vaultUpdates.count(),1,'Vault keeps exactly one Updates shortcut');
+      assert.equal(await vaultRail.getByRole('button',{name:'Tsugi updates',exact:true}).count(),1,'Vault Updates stays in the shared rail');
+      assert.equal(await vault.locator('.tsugi-vault-page-header').getByRole('button',{name:'Tsugi updates',exact:true}).count(),0);
+      if(coarse)await vaultUpdates.tap();else await vaultUpdates.press('Enter');
+      await dialog.locator('[data-ui="tsugi-release-settings"]').waitFor();
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({state:'hidden'});
       const numbers=await metrics.evaluate(node=>getComputedStyle(node).fontVariantNumeric);
       await shot('vault');
       await button(vaultRail,'Movies & TV').press('Enter');

@@ -2,7 +2,7 @@
 
 The v0.1.22 installer from [run 48428793231](https://github.com/G1NYU/TSUGI/actions/runs/48428793231) passed packaging and Windows installation checks. The following are issues reported **after** testing that installer, not fixes present in it. The public release was not changed.
 
-## Checklist from the six screenshots
+## Checklist from the nine screenshots
 
 | Screen | Fix and acceptance check |
 | --- | --- |
@@ -13,6 +13,8 @@ The v0.1.22 installer from [run 48428793231](https://github.com/G1NYU/TSUGI/acti
 | Anime Hub preview | Restore the short accent eyebrow above the title, visually matching the existing AIOStreams eyebrow. Use the selected accent rather than fixed orange. |
 | Home and Introduction | The Appearance palette in Introduction visibly updates the Home background behind it and after dismissal. Effects and background shapes follow the base palette; real selected content keeps its original artwork. |
 | Light Novel text selection (follow-up screenshot) | Selecting a line or passage brings up a context menu. Add a visible highlight, bookmark the exact passage, or set it as the resume point. Reopening or jumping brings the same words into view after font/width changes. Check both regular and offline chapters. |
+| Vault header | Remove the redundant header Updates button. Keep the shared sidebar shortcut working in wide and compact views. |
+| Vault YouTube download | A pasted YouTube link must not require changing the active Music source. Reuse an existing session explicitly authorized for downloads; if YouTube requires verification or access is unavailable, provide a separate recovery path and explicit retry without interrupting playback. |
 
 ## Reader additions
 
@@ -36,3 +38,4 @@ The batch controls follow the existing Reader downloads layout. The behavior was
 - Books passed real EPUB search, stable CFI navigation, independent page tones, and PDF page-pixel preservation while its surround changed. Light Novels passed document-level palette changes, warm/dark paper overrides and late-arriving local voice discovery.
 - The manga and novel browser fixtures passed exact chapter selection, skipped locked/already-saved work and retry of only unfinished or failed chapters. Offline novel text and the rest of the user's saved progress stayed intact.
 - At 390px, Chromium exercised keyboard and right-click passage actions, painted a highlight on the selected text, and jumped to an exact bookmark. After auto-progress recorded a later paragraph and the app reloaded, the explicit line still reopened the original words offline. Existing note edit/export and the oversized selection guard also passed.
+- At 1440px and 390px, Vault displayed one Updates shortcut in the sidebar. Keyboard and touch opened the existing Updates panel; the other Vault header actions were unchanged.

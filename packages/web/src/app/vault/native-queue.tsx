@@ -20,6 +20,7 @@ import { readCompletedVaultFile } from './completed-file';
 import { VaultAudioImportReview, type AudioImportReview } from './audio-import-review';
 import { listVaultAudio, prepareVaultAudio, commitVaultAudio, vaultAudioImportPlan, vaultAudioType, VAULT_AUDIO_CHANGED, type VaultAudioEntry } from '@/lib/music/vault-audio';
 import { VaultBookImportReview, type BookImportReview } from './book-import-review';
+import { YouTubeDownloadSessionDialog } from './youtube-download-session';
 
 type Row = Extract<HostEvent, {type:'state'}>['jobs'][number] & {speed?:number};
 type Filter = 'all'|'active'|'queued'|'done';
@@ -29,6 +30,8 @@ const comicFile = (name: string) => /\.cbz$/i.test(name);
 const readingFile = (name: string) => bookFile(name) || comicFile(name);
 const matchingBooks = (books: BookEntry[], name: string) => books.filter(book => book.name.toLowerCase() === name.toLowerCase());
 const newId = () => ['vault',Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')].join('-');
+const youtubeAccessIssue = (row: Row) => row.vault_direct === false && row.state === 'failed' &&
+  /^(?:YouTube (?:requires verification|still requires verification)|This YouTube track requires (?:age verification|sign-in)|Could not read the Firefox YouTube session|Vault YouTube session changed)\b/u.test(row.error || '');
 
 function DiscardTransferDialog({row,onClose,onConfirm}:{row:Row;onClose:()=>void;onConfirm:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null);
@@ -130,6 +133,8 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
   const [importing,setImporting]=useState('');
   useEffect(()=>()=>activeImport.current?.abort(),[]);
   const supported = appBridge()?.platform === 'windows';
+  const youtubeAvailable = appBridge()?.youtubeMusic === true;
+  const [youtubeSessionOpen,setYoutubeSessionOpen] = useState(false);
   const [ready,setReady] = useState(false);
   const [persistenceError,setPersistenceError] = useState<'read'|'write'|undefined>();
   const [input,setInput] = useState(()=>{
@@ -375,7 +380,9 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
             <div className="tsugi-vault-input-header"><span className="kura-intake-destination"><BrushFolder aria-hidden/><Trans>Save to this PC</Trans></span><button type="button" className="tsugi-vault-quiet" aria-pressed={batch} disabled={!!pendingCount} onClick={()=>{setBatch(v=>!v);setTrackTitle('');setInput('');}}>{batch?<Trans>Single link</Trans>:<Trans>Batch links</Trans>}</button></div>
             {batch?<label><Trans>Download links (one per line)</Trans><textarea rows={4} maxLength={40000} value={input} disabled={!!pendingCount} onChange={event=>{setInput(event.target.value);setError('');}} placeholder={t`Up to 20 links`}/></label>:<>
               <label><span>{mode==='youtube'?<Trans>YouTube Music track link</Trans>:<Trans>Public file URL</Trans>}</span><input type="url" required value={input} disabled={!!pendingCount} placeholder={t`Paste a YouTube or direct file link`} onChange={event=>{setInput(event.target.value);setMode(detectVaultSource(event.target.value));setTrackTitle('');setError('');}}/></label>
-              <div className="tsugi-vault-source-info">{mode==='youtube'?<BrushDisc aria-hidden/>:<BrushFolder aria-hidden/>}<span>{trackTitle||(mode==='youtube'?t`YouTube · M4A audio`:t`Direct file · PDF, EPUB, CBZ or audio`)}</span></div>
+              <div className="tsugi-vault-source-info flex-wrap">{mode==='youtube'?<BrushDisc aria-hidden/>:<BrushFolder aria-hidden/>}<span className="min-w-0 break-words">{trackTitle||(mode==='youtube'?t`YouTube · M4A audio`:t`Direct file · PDF, EPUB, CBZ or audio`)}</span>
+                {mode==='youtube'&&youtubeAvailable&&<button type="button" className="tsugi-vault-quiet" onClick={()=>setYoutubeSessionOpen(true)}><Trans>YouTube download session</Trans></button>}
+              </div>
             </>}
             <div className="kura-local-folder" role="group" aria-labelledby="kura-local-folder-title">
               <div className="kura-local-folder-copy">
@@ -434,7 +441,9 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
             };
             return <CardContextMenu key={row.id} title={t`Completed media`} actions={shareActions}><div className="tsugi-vault-file-row tsugi-vault-task tsugi-dashboard-transfer" data-vault-job-id={row.id} data-state={row.state}>
             <div className="tsugi-vault-task-main"><div className="kura-file-icon" data-kind={readingFile(row.vault_title||'')?'book':'audio'}>{readingFile(row.vault_title||'')?<BrushBook aria-hidden/>:<BrushDisc aria-hidden/>}</div><div className="tsugi-vault-task-text"><strong title={row.vault_title}>{row.vault_title}</strong><p className="kura-task-meta"><span className="tsugi-vault-task-state" data-state={row.state}>{status(row)}</span>{(row.bytes>0||showTotal)&&<span>{byteText(row.bytes)}{showTotal&&<> / {byteText(totalBytes)}</>}</span>}{localOnly&&<span className="tsugi-dashboard-destination" title={row.vault_path||folder}><BrushFolder aria-hidden/><Trans>Local</Trans></span>}</p>
-              {row.error&&<p role="alert">{row.error}</p>}
+              {row.error&&<p role="alert">{youtubeAccessIssue(row)&&row.error.includes('Music sources')
+                ?<Trans>YouTube did not authorize this download. Check YouTube download session in Vault before retrying.</Trans>:row.error}</p>}
+              {youtubeAvailable&&youtubeAccessIssue(row)&&<button type="button" className="tsugi-read-action" onClick={()=>setYoutubeSessionOpen(true)}><Trans>YouTube download session</Trans></button>}
               {row.state==='done'&&bookFile(row.vault_title||'')&&(importedBookIds.has(row.id)?<p role="status" data-vault-import-state={bookImports[row.id]==='imported'?'imported':'existing'}>{bookImports[row.id]==='imported'?<Trans>Imported</Trans>:<Trans>Already in Books</Trans>}</p>:bookImports[row.id]==='failed'&&<p role="alert" data-vault-import-state="failed"><Trans>Import failed. Check that the file is a valid EPUB or PDF of at most 128 MiB and that Books storage is available. Retry import does not restart the download.</Trans></p>)}
               {row.state==='done'&&vaultAudioType(row.vault_title)&&(savedAudioJobs.has(row.id)?<p role="status" data-vault-audio-import-state={audioImports[row.id]==='imported'?'imported':'existing'}>{audioImports[row.id]==='imported'?<Trans>Audio saved</Trans>:<Trans>Already in Music</Trans>}</p>:audioImports[row.id]==='failed'&&<p role="alert" data-vault-audio-import-state="failed"><Trans>Audio import failed. Check the completed file, local audio support and available storage. Retry import does not restart the download.</Trans></p>)}
             </div></div>
@@ -483,12 +492,15 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
 
         <section className="tsugi-dashboard-panel kura-services-panel"><h3><Trans>Connected services</Trans></h3>
           <div className="tsugi-dashboard-service" data-ready={ready}><span><Trans>Direct files</Trans></span><small>{persistenceError?<Trans>Needs recovery</Trans>:ready?<Trans>Ready</Trans>:<Trans>Waiting</Trans>}</small></div>
-          <div className="tsugi-dashboard-service" data-ready={!!appBridge()?.youtubeMusic}><span><Trans>YouTube engine</Trans></span><small>{appBridge()?.youtubeMusic?<Trans>Available</Trans>:<Trans>Unavailable</Trans>}</small></div>
+          {youtubeAvailable?<button type="button" className="tsugi-dashboard-service" data-ready="true" onClick={()=>setYoutubeSessionOpen(true)}>
+            <span><Trans>YouTube download session</Trans></span><small><Trans>Manage</Trans></small>
+          </button>:<div className="tsugi-dashboard-service" data-ready="false"><span><Trans>YouTube engine</Trans></span><small><Trans>Unavailable</Trans></small></div>}
           <div className="tsugi-dashboard-service" data-ready={engineAvailable===true}><span><Trans>Aria2 Next</Trans></span><small>{engineAvailable===undefined?<Trans>Waiting</Trans>:engineAvailable?<Trans>Ready</Trans>:<Trans>Fallback</Trans>}</small></div>
           {supportsNativeTorBox()&&<button type="button" className="tsugi-dashboard-service" data-ready={torboxConnected===true} onClick={()=>{setDestination('torbox');capturePanel.current?.scrollIntoView({block:'start'});capturePanel.current?.focus({preventScroll:true});}}><span>TorBox</span><small>{torboxConnected===true?<Trans>Connected</Trans>:torboxConnected===false?<Trans>Connect</Trans>:<Trans>Unknown</Trans>}</small></button>}
         </section>
       </aside>
       {retryRow&&<RetryTransferDialog row={retryRow} onClose={()=>setRetryRow(null)} onQueued={()=>{setRetryRow(null);setQueueNotice(t`Download retry added to the local queue.`);}}/>}
+      {youtubeSessionOpen&&<YouTubeDownloadSessionDialog onClose={()=>setYoutubeSessionOpen(false)}/>}
       {discardRow&&<DiscardTransferDialog row={discardRow} onClose={()=>setDiscardId(null)} onConfirm={()=>{if(discardRow.state!=='done')shellDownloads.remove(discardRow.id,true);setDiscardId(null);}}/>}
       {audioReview&&<VaultAudioImportReview review={audioReview} busy={!!importing} onApply={()=>void confirmAudioImport()} onClose={()=>{if(!audioWriting.current)setAudioReview(null);}}/>}
       {bookReview&&<VaultBookImportReview review={bookReview} busy={!!importing} saving={savingBook} anotherCopy={anotherBookCopy} onAnotherCopy={setAnotherBookCopy} onApply={()=>void confirmBookImport()} onClose={cancelBookImport}/>}

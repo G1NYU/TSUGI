@@ -37,11 +37,12 @@ subsequently verified yt-dlp stdout playback on multiple tracks. Progressive
 buffering removes the full-file wait while retaining that proven transport. A
 fresh rewrite of the direct-range resolver would repeat the earlier failed path.
 
-An optional Firefox session uses yt-dlp's supported browser-cookie loader only
-after explicit selection inside Music. The option applies to playback and track
-exports for the current application session. It does not authorize new access or
-guarantee that YouTube accepts a particular account, track or network. Live
-verification is separate from controlled transport tests.
+An optional Firefox session uses the existing native session handling only after
+explicit selection. Vault can follow an existing Music authorization, stay
+anonymous, or use a separately authorized [Vault-only session](youtube-playback.md#downloads-without-switching-music-sources), without changing Music playback.
+It does not authorize new access or guarantee YouTube accepts a particular
+account, track or network. Live verification is separate from controlled
+transport tests.
 
 ## Reference implementation review
 
