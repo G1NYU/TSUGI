@@ -1,5 +1,7 @@
 import { ProviderRating } from '@/components/provider-mark';
 import React from 'react';
+import { useReducedMotion } from 'motion/react';
+import { FiPause, FiPlay } from 'react-icons/fi';
 import { watchPosterSources } from '@/lib/watch-poster-pattern';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
@@ -35,6 +37,16 @@ type Props={
   openTitle(item:Item,sourceId?:number):void; openHistory(progress:WatchProgress):void;clearTitle():void; openAddons():void;openPlaybackSettings?():void;
 };
 const artwork=['/design/anime/hero-kagezora.webp','/design/anime/art-neon.webp','/design/anime/art-torii.webp','/design/anime/art-train.webp'];
+const FEATURE_ROTATION_MS=6000; // Match the Movies & TV Home hero.
+function shuffleFeatured(items:PublicAnimeItem[],avoidFirst?:string){
+  const shuffled=[...items];
+  for(let i=shuffled.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]];
+  }
+  if(shuffled.length>1&&shuffled[0].id===avoidFirst)[shuffled[0],shuffled[1]]=[shuffled[1],shuffled[0]];
+  return shuffled;
+}
 const identity=(mediaType:string,id:string)=>JSON.stringify([mediaType,id]);
 
 function Shelf({title,rows,busy,onSelect,covers}:{title:string;rows:MalEntry[];busy:boolean;onSelect(row:MalEntry):void;covers:boolean}){
@@ -67,9 +79,72 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
   const [discoverEntry,setDiscoverEntry]=React.useState<{genre?:string;format?:string}>({});
   const [covers,setCovers]=React.useState(()=>storage.get<boolean>('tsugi-anime-cover-lookup-v1')===true);
   const coverEnabled=covers&&historyActive&&!setupOnly;
-  const [hero,setHero]=React.useState(0);
+  const [illustration,setIllustration]=React.useState(0);
   const [featured,setFeatured]=React.useState<PublicAnimeItem[]>([]);
-  const feature=featured.length?featured[hero%featured.length]:undefined;
+  const [featureId,setFeatureId]=React.useState<string>();
+  const featureIndex=Math.max(0,featured.findIndex(item=>item.id===featureId));
+  const feature=featured[featureIndex];
+  const featureKey=feature?.id;
+  const nextFeatureKey=featured.length>1?featured[(featureIndex+1)%featured.length]?.id:undefined;
+  const heroRef=React.useRef<HTMLElement>(null);
+  const navRef=React.useRef<HTMLElement>(null);
+  const [heroVisible,setHeroVisible]=React.useState(true);
+  const [documentVisible,setDocumentVisible]=React.useState(()=>typeof document==='undefined'||!document.hidden);
+  const [heroPaused,setHeroPaused]=React.useState(false);
+  const [heroHovered,setHeroHovered]=React.useState(false);
+  const [heroFocused,setHeroFocused]=React.useState(false);
+  const reducedMotion=useReducedMotion();
+  const overviewVisible=view==='home'&&!setupOnly&&!detailOpen&&historyActive;
+  const receiveFeatured=React.useCallback((items:PublicAnimeItem[])=>{
+    const randomized=shuffleFeatured(items);
+    setFeatured(previous=>{
+      // Reusing a cached season or opening title details should not reorder
+      // the deck midway through a visit. Only new titles enter the tail.
+      const byId=new Map(randomized.map(item=>[item.id,item]));
+      const next=previous.flatMap(item=>{
+        const current=byId.get(item.id);
+        byId.delete(item.id);
+        return current?[current]:[];
+      });
+      return [...next,...byId.values()];
+    });
+  },[]);
+  React.useEffect(()=>{
+    if(featureKey&&featureKey!==featureId)setFeatureId(featureKey);
+  },[featureId,featureKey]);
+  React.useLayoutEffect(()=>{
+    if(!overviewVisible)return;
+    const nav=navRef.current,hub=nav?.parentElement;
+    if(!nav||!hub)return;
+    const update=()=>{
+      const height=Math.ceil(nav.getBoundingClientRect().height);
+      if(height>0)hub.style.setProperty('--anime-nav-measured-height',`${height}px`);
+    };
+    update();
+    const observer=typeof ResizeObserver==='undefined'?null:new ResizeObserver(update);
+    observer?.observe(nav);
+    return()=>{observer?.disconnect();hub.style.removeProperty('--anime-nav-measured-height');};
+  },[overviewVisible]);
+  React.useEffect(()=>{
+    if(!overviewVisible){setHeroHovered(false);setHeroFocused(false);return;}
+    const node=heroRef.current;
+    const updateVisibility=()=>setDocumentVisible(!document.hidden);
+    updateVisibility();
+    document.addEventListener('visibilitychange',updateVisibility);
+    const observer=node&&typeof IntersectionObserver!=='undefined'
+      ?new IntersectionObserver(entries=>setHeroVisible(entries.some(entry=>entry.isIntersecting&&entry.intersectionRatio>=.2)),{threshold:[0,.2]}):null;
+    if(node&&observer)observer.observe(node);
+    return()=>{observer?.disconnect();document.removeEventListener('visibilitychange',updateVisibility);};
+  },[overviewVisible]);
+  React.useEffect(()=>{
+    if(!overviewVisible||busy||reducedMotion||heroPaused||heroHovered||heroFocused||!heroVisible||!documentVisible||!nextFeatureKey||nextFeatureKey===featureKey)return;
+    const timer=window.setTimeout(()=>setFeatureId(nextFeatureKey),FEATURE_ROTATION_MS);
+    return()=>window.clearTimeout(timer);
+  },[overviewVisible,busy,reducedMotion,heroPaused,heroHovered,heroFocused,heroVisible,documentVisible,nextFeatureKey,featureKey]);
+  function moveHero(direction:number){
+    if(featured.length)setFeatureId(featured[(featureIndex+direction+featured.length)%featured.length].id);
+    else setIllustration(index=>(index+direction+artwork.length)%artwork.length);
+  }
   const [selected,setSelected]=React.useState<number|null>(null);
   const [catalogue,setCatalogue]=React.useState('');
   const [query,setQuery]=React.useState('');
@@ -105,7 +180,14 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
   },[busy,historyActive,setupOnly,collection!==null]);
   React.useEffect(()=>{if(selected!==null){selectionRef.current?.focus({preventScroll:true});selectionRef.current?.scrollIntoView({block:'nearest'});}},[selected]);
   function reset(){setPage(null);setReview(null);setConfirmUnmatch(false);seen.current.clear();clearTitle();}
-  function navigate(next:View){setView(next);setDiscoverEntry({});setSelected(null);reset();}
+  function navigate(next:View){
+    if(next==='home'&&view!=='home'){
+      const shuffled=shuffleFeatured(featured,featureKey);
+      setFeatured(shuffled);
+      setFeatureId(shuffled[0]?.id);
+    }
+    setView(next);setDiscoverEntry({});setSelected(null);reset();
+  }
   function browse(filter:{genre?:string;format?:string}){navigate('discover');setDiscoverEntry(filter);}
   function choose(row:MalEntry){
     if(setupOnly)return;
@@ -133,7 +215,7 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
   const rows=collection?.entries??[];
   const importedCount=rows.length;
   return <section className="tsugi-anime-hub space-y-5" data-ui="mal-anime-library" data-anime-overview={view==='home'&&!setupOnly||undefined} hidden={detailOpen} inert={detailOpen}>
-    <nav className="tsugi-anime-nav" aria-label={t({id:'Anime Hub sections',message:'Anime Hub sections'})}>
+    <nav ref={navRef} className="tsugi-anime-nav" aria-label={t({id:'Anime Hub sections',message:'Anime Hub sections'})}>
       <div className="tsugi-anime-nav-inner"><strong className="tsugi-anime-nav-name"><Trans>Anime</Trans></strong><div className="tsugi-anime-nav-tabs">
       {(setupOnly?([
         ['list',t`MyAnimeList`],['import',t`Import lists`],['connections',t`Settings`]
@@ -167,18 +249,25 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
       </section>
     </section>}
     {view==='home'&&<>
-      <section className="tsugi-anime-hero" data-feature-id={feature?.id}>
-        {feature?<Artwork key={feature.id} eager src={[feature.background,feature.poster,...(feature.posterAlternatives??[])].filter((value):value is string=>!!value)} alt="" className={'tsugi-anime-backdrop tsugi-anime-title-art'+(!feature.background?' tsugi-anime-poster-backdrop':'')}/>:<LandscapeDecoration key={hero} fallback={artwork[hero]} className="tsugi-anime-backdrop" active={historyActive}/>}
-        <div className="tsugi-anime-hero-copy"><span className="tsugi-anime-eyebrow">{feature?<Trans>Featured anime</Trans>:<Trans>Anime</Trans>}</span>
+      <section ref={heroRef} className="tsugi-anime-hero" data-feature-id={featureKey} aria-label={feature?t`Featured anime`:undefined}
+        onFocusCapture={()=>setHeroFocused(true)} onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))setHeroFocused(false);}}>
+        {feature?<Artwork key={feature.id} eager src={[feature.background,feature.poster,...(feature.posterAlternatives??[])].filter((value):value is string=>!!value)} alt="" className={'tsugi-anime-backdrop tsugi-anime-title-art'+(!feature.background?' tsugi-anime-poster-backdrop':'')}/>:<LandscapeDecoration key={illustration} fallback={artwork[illustration]} className="tsugi-anime-backdrop" active={historyActive}/>}
+        <div className="tsugi-anime-hero-copy" onPointerEnter={()=>setHeroHovered(true)} onPointerLeave={()=>setHeroHovered(false)}><span className="tsugi-anime-eyebrow">{feature?<Trans>Featured anime</Trans>:<Trans>Anime</Trans>}</span>
           <h2 className="tsugi-anime-heading">{feature?feature.name:<Trans id="Anime Hub">Anime Hub</Trans>}</h2>
           {feature&&<div className="tsugi-anime-hero-meta">{feature.malRating!==undefined&&<span className="tsugi-anime-stats"><ProviderRating provider="mal" label={t`MAL`} value={feature.malRating.toFixed(1)+'/10'}/></span>}{feature?.year&&<span>{feature.year}</span>}{feature?.format&&<span>{feature.format}</span>}{feature?.genres?.length? <span>{feature.genres.slice(0,3).join(' · ')}</span>:null}</div>}
           {feature?.description?<p className="line-clamp-3">{feature.description}</p>:<p className="tsugi-watch-muted"><Trans>Browse anime, films and your imported MyAnimeList collection.</Trans></p>}
           <div className="tsugi-discover-actions">{feature&&<button type="button" className="tsugi-discover-button tsugi-discover-primary" disabled={busy} onClick={()=>openTitle(feature)}><MovieGlyph name="tv"/><Trans>Anime details</Trans></button>}<button type="button" className="tsugi-discover-button" disabled={busy} onClick={()=>navigate('discover')}><MovieGlyph name="discover"/><Trans id="Discover anime">Discover anime</Trans></button><button type="button" className="tsugi-discover-button" disabled={busy} onClick={()=>navigate('watchlist')}><MovieGlyph name="list"/><Trans>My library</Trans></button></div>
         </div>
         {feature?.poster&&!feature.background&&<div className="tsugi-anime-feature-poster"><Artwork key={feature.id} eager src={watchPosterSources(feature,posterPattern)} alt=""/></div>}
-        {(!feature||featured.length>1)&&<div className="tsugi-anime-hero-controls"><button type="button" aria-label={t({id:'Previous bundled illustration',message:'Previous bundled illustration'})} onClick={()=>setHero(i=>(i+(featured.length||artwork.length)-1)%(featured.length||artwork.length))}>‹</button><span>{hero%Math.max(1,featured.length||artwork.length)+1} / {featured.length||artwork.length}</span><button type="button" aria-label={t({id:'Next bundled illustration',message:'Next bundled illustration'})} onClick={()=>setHero(i=>(i+1)%(featured.length||artwork.length))}>›</button></div>}
+        {(!feature||featured.length>1)&&<div className="tsugi-anime-hero-controls" role="group" aria-label={feature?t`Featured titles`:t`Artwork controls`}
+          onPointerEnter={()=>setHeroHovered(true)} onPointerLeave={()=>setHeroHovered(false)}>
+          <button type="button" aria-label={feature?t`Previous featured title`:t`Previous bundled illustration`} disabled={busy} onClick={()=>moveHero(-1)}>‹</button>
+          <span>{(feature?featureIndex:illustration)+1} / {featured.length||artwork.length}</span>
+          <button type="button" aria-label={feature?t`Next featured title`:t`Next bundled illustration`} disabled={busy} onClick={()=>moveHero(1)}>›</button>
+          {feature&&!reducedMotion&&<button type="button" className="tsugi-anime-hero-autoplay" aria-label={heroPaused?t`Resume featured rotation`:t`Pause featured rotation`} disabled={busy} onClick={()=>setHeroPaused(value=>!value)}>{heroPaused?<FiPlay aria-hidden/>:<FiPause aria-hidden/>}</button>}
+        </div>}
       </section>
-      {!setupOnly&&!detailOpen&&<PublicAnimeDiscovery posterPattern={posterPattern} active={historyActive} busy={busy} cardActions={cardActions} openTitle={openTitle} onFeatured={setFeatured} overview={{resume:<HistoryShelf profileId={profileId} rows={animeHistory} busy={busy} open={openHistory} run={run} onChanged={setHistory} onViewAll={()=>navigate('continue')}/>,openDiscover:()=>navigate('discover'),openSeasonal:()=>navigate('seasonal'),openSchedule:()=>navigate('schedule'),openFilms:()=>browse({format:ANIME_MOVIE_FORMAT}),openGenre:genre=>browse({genre})}}/>}
+      {!setupOnly&&!detailOpen&&<PublicAnimeDiscovery posterPattern={posterPattern} active={historyActive} busy={busy} cardActions={cardActions} openTitle={openTitle} onFeatured={receiveFeatured} overview={{resume:<HistoryShelf profileId={profileId} rows={animeHistory} busy={busy} open={openHistory} run={run} onChanged={setHistory} onViewAll={()=>navigate('continue')}/>,openDiscover:()=>navigate('discover'),openSeasonal:()=>navigate('seasonal'),openSchedule:()=>navigate('schedule'),openFilms:()=>browse({format:ANIME_MOVIE_FORMAT}),openGenre:genre=>browse({genre})}}/>}
       <Shelf title={t({id:'Watching in My List',message:'Watching in My List'})} rows={rows.filter(row=>row.status==='active')} busy={busy} onSelect={choose} covers={coverEnabled}/>
       <Shelf title={t({id:'Anime films in My List',message:'Anime films in My List'})} rows={rows.filter(row=>row.format.toLowerCase()==='movie')} busy={busy} onSelect={choose} covers={coverEnabled}/>
       <Shelf title={t({id:'Plan to watch',message:'Plan to watch'})} rows={rows.filter(row=>row.status==='planned')} busy={busy} onSelect={choose} covers={coverEnabled}/>

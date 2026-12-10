@@ -52,6 +52,7 @@ import { verifySourceHealthBrowser } from './source-health-browser.mjs';
 import { verifyAnimeSeriesLinksBrowser } from './anime-series-links-browser.mjs';
 import { verifyLocalLibrarySearchBrowser } from './local-library-search-browser.mjs';
 import { verifyMyAiringBrowser } from './my-airing-browser.mjs';
+import { verifyAnimeFeaturedBrowser } from './anime-featured-browser.mjs';
 import { verifyPortableCataloguesBrowser } from './portable-catalogues-browser.mjs';
 import { verifyAsianDramaBrowser } from './watch-asian-drama-browser.mjs';
 import { verifyWatchAmvArchiveBrowser } from './watch-amv-archive-browser.mjs';
@@ -679,6 +680,7 @@ try {
   await verifyAnimeSeriesLinksBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyLocalLibrarySearchBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyMyAiringBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+  await verifyAnimeFeaturedBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyPortableCataloguesBrowser({ browser, origin, installDesktopFixture });
   // A genuinely empty profile still has a useful Home-to-Watch path.
   const emptyHome = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB' });

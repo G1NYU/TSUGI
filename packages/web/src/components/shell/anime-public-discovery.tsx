@@ -277,7 +277,9 @@ export function PublicAnimeDiscovery({posterPattern,initialGenre='',initialForma
     }).catch(()=>{if(!controller.signal.aborted)setGenreResult({genre,items:[],error:true});});},1250);
     return()=>{clearTimeout(timer);controller.abort();};
   },[active,remoteGenre,genre,genreRetry]);
-  React.useEffect(()=>{if(active&&onFeatured&&rows.airing!==undefined)onFeatured(rows.airing.filter(item=>item.airing===true).slice(0,4));},[active,onFeatured,rows.airing]);
+  // Reuse every confirmed airing title in the bounded current-season page.
+  // The hero does not need another provider request or invented filler.
+  React.useEffect(()=>{if(active&&onFeatured&&rows.airing!==undefined)onFeatured(rows.airing.filter(item=>item.airing===true));},[active,onFeatured,rows.airing]);
   const shared={posterPattern,busy,openTitle,cardActions};
   const basePool=uniqueItems((seasonal?[season]:feeds).flatMap(feed=>rows[feed]??[]));
   const chosenGenre=remoteGenre&&genreResult?.genre===genre?genreResult:null;

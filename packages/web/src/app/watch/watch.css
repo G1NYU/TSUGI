@@ -174,7 +174,6 @@
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub[data-watch-pane='anime']:has(>.tsugi-watch-content>.tsugi-anime-hub[data-anime-overview]:not([hidden])) {
   --anime-crumb-height:56px;
   --anime-nav-height:66px;
-  --anime-chrome-height:calc(var(--tsugi-hero-strip) + var(--anime-crumb-height) + var(--anime-nav-height));
   --anime-edge-inset:32px;
   --anime-feature-height:clamp(420px,42vw,620px);
 }
@@ -186,11 +185,12 @@
   grid-row:1;
 }
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-anime-hub[data-anime-overview]:not([hidden]) {
+  --anime-chrome-height:calc(var(--tsugi-hero-strip) + var(--anime-crumb-height) + var(--anime-nav-measured-height,var(--anime-nav-height)));
   position:relative;min-width:0;padding-block-start:calc(var(--tsugi-hero-strip) + var(--anime-crumb-height));
 }
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-anime-hub[data-anime-overview]:not([hidden])>.tsugi-anime-nav {
   /* Scroll with the cinematic composition, not across the title/poster. */
-  position:relative;top:auto;height:var(--anime-nav-height);box-sizing:border-box;margin-block:0;
+  position:relative;top:auto;min-block-size:var(--anime-nav-height);box-sizing:border-box;margin-block:0;
   background:color-mix(in srgb,var(--tsugi-canvas) 72%,transparent);backdrop-filter:none;
 }
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-anime-hub[data-anime-overview]:not([hidden])>.tsugi-watch-board[data-search-only] {
