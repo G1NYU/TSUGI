@@ -31,7 +31,7 @@
     }
     throw Error(message+' timed out');
   }
-  const visible=node=>Boolean(node && node.getClientRects().length && !node.disabled && !node.closest('[inert]'));
+  const visible=node=>Boolean(node && node.getClientRects().length && getComputedStyle(node).visibility==='visible' && !node.disabled && !node.closest('[inert]'));
   function named(scope,selector,label) {
     return Array.from(scope.querySelectorAll(selector)).find(node=>visible(node)&&
       ((node.getAttribute('aria-label')||node.textContent).trim()===label));
@@ -101,8 +101,17 @@
     if(!visible(reader.querySelector('.rd-inspector')))await click(reader,format==='EPUB'?'Reading settings':'Reading settings for this chapter');
     const settings=await until(()=>{const element=reader.querySelector('.rd-inspector');return visible(element)&&element;},'Reading settings');
     await click(settings,'Audio');
-    if(named(settings,'button','Download Pocket voices'))await click(settings,'Download Pocket voices');
-    const voice=await until(()=>Array.from(settings.querySelectorAll('select')).find(el=>Array.from(el.options).some(o=>o.value==='pocket:eve'&&!o.disabled)),'Native Pocket pack',420);
+    log('STEP '+format+' opened Audio');
+    const pocketVoice=()=>Array.from(settings.querySelectorAll('select'))
+      .find(el=>visible(el)&&Array.from(el.options).some(o=>o.value==='pocket:eve'&&!o.disabled));
+    const availability=await until(()=>{
+      if(pocketVoice())return {installed:true};
+      const download=named(settings,'button','Download Pocket voices');
+      return download?{download}:null;
+    },'Pocket voice pack or download');
+    if(availability.download)availability.download.click();
+    const voice=await until(pocketVoice,'Native Pocket pack',420);
+    log('STEP '+format+' Pocket pack is ready');
     voice.value=rate===2?'pocket:michael':'pocket:eve';
     voice.dispatchEvent(new Event('change',{bubbles:true}));
     const slider=await until(()=>named(settings,'input','Reading speed'),'Reading speed');
@@ -113,6 +122,7 @@
     starts.length=0;pending=[];
     const start=performance.now();
     await click(settings,'Read aloud');
+    log('STEP '+format+' requested '+rate+'x reading');
     await until(()=>starts.length>=6,format+' playing full chapter',60);
     await until(()=>!named(settings,'button','Stop reading'),format+' audio finished',90);
     await Promise.all(pending);
