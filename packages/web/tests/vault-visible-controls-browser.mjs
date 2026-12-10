@@ -121,10 +121,22 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     await row('vault-book-done').waitFor({state:'detached'});
     assert.deepEqual((await counts()).commands.at(-1),{type:'download-remove',id:'vault-book-done',files:false});
     assert.equal(await row('vault-audio-running').count(),1);
-    for(const width of [1440,760,390]){
+    for(const width of [2048,1440,900,760,390]){
       await page.setViewportSize({width,height:900});
       assert.equal(await controls.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'Vault controls fit at '+width);
       assert.equal(await search.evaluate(el=>el.getBoundingClientRect().width>80),true);
+      const geometry=await controls.evaluate(el=>{
+        const area=el.closest('.tsugi-vault-workspace');
+        const rect=el.getBoundingClientRect();
+        const metrics=area.querySelector('.tsugi-dashboard-metrics').getBoundingClientRect();
+        const inspector=area.querySelector('.kura-destination-panel').getBoundingClientRect();
+        const sharedTop=rect.bottom<=metrics.top&&rect.bottom<=inspector.top;
+        const aligned=Math.abs(metrics.top-inspector.top)<=1&&Math.abs(rect.right-inspector.right)<=1;
+        return {sharedTop,aligned,stacked:inspector.top>=metrics.bottom};
+      });
+      assert.equal(geometry.sharedTop,true,'Vault controls should precede both columns at '+width);
+      assert.equal(width>900?geometry.aligned:geometry.stacked,true,'Vault metrics and Save to alignment at '+width);
+
       if(screenshotDir){
         await mkdir(screenshotDir,{recursive:true});
         await controls.scrollIntoViewIfNeeded();

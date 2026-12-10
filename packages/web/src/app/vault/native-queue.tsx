@@ -457,20 +457,20 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
     </TsugiRail>
     {!supported ? <div className="kura-unavailable"><BrushFolder aria-hidden/><h2><Trans>Your downloads, together.</Trans></h2><p><Trans>Native Vault downloads require the Windows desktop application.</Trans></p></div> : <>
       <p className="kura-local-note"><Trans>New Vault and Watch downloads use this folder. Existing jobs keep their folders.</Trans></p>
-      <div className="tsugi-dashboard-center">
-        <div className="kura-controls" role="group" aria-label={t`Vault controls`}>
-          <div className="kura-control-group" role="group" aria-label={t`Add downloads`}>
-            <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={controlsDisabled||!!pendingCount} onClick={()=>showIntake()}><BrushPlus aria-hidden/><Trans>New download</Trans></button>
-            <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!!pendingCount||clipboardBusy} onClick={()=>void pasteLinks()}><BrushFile aria-hidden/><Trans>Paste links</Trans></button>
-            <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!!pendingCount} onClick={()=>showIntake(true)}><BrushList aria-hidden/><Trans>Batch download</Trans></button>
-          </div>
-          <div className="kura-control-group kura-queue-controls" role="group" aria-label={t`Local download queue`}>
-            <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!paused.length} onClick={()=>paused.forEach(row=>shellDownloads.control(row.id,'resume'))}><BrushPlay aria-hidden/><Trans>Resume all</Trans></button>
-            <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!active.length&&!queued.length} onClick={()=>[...active,...queued].forEach(row=>shellDownloads.control(row.id,'pause'))}><BrushPause aria-hidden/><Trans>Pause all</Trans></button>
-            <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!done.length} onClick={()=>setClearIds(done.map(row=>row.id))}><BrushTrash aria-hidden/><Trans>Clear completed</Trans></button>
-            <button type="button" className="tsugi-read-action" aria-label={t`Open transfer settings`} onClick={openTransferSettings}><BrushSliders aria-hidden/><Trans>Settings</Trans></button>
-          </div>
+      <div className="kura-controls" role="group" aria-label={t`Vault controls`}>
+        <div className="kura-control-group" role="group" aria-label={t`Add downloads`}>
+          <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={controlsDisabled||!!pendingCount} onClick={()=>showIntake()}><BrushPlus aria-hidden/><Trans>New download</Trans></button>
+          <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!!pendingCount||clipboardBusy} onClick={()=>void pasteLinks()}><BrushFile aria-hidden/><Trans>Paste links</Trans></button>
+          <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!!pendingCount} onClick={()=>showIntake(true)}><BrushList aria-hidden/><Trans>Batch download</Trans></button>
         </div>
+        <div className="kura-control-group kura-queue-controls" role="group" aria-label={t`Local download queue`}>
+          <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!paused.length} onClick={()=>paused.forEach(row=>shellDownloads.control(row.id,'resume'))}><BrushPlay aria-hidden/><Trans>Resume all</Trans></button>
+          <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!active.length&&!queued.length} onClick={()=>[...active,...queued].forEach(row=>shellDownloads.control(row.id,'pause'))}><BrushPause aria-hidden/><Trans>Pause all</Trans></button>
+          <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!done.length} onClick={()=>setClearIds(done.map(row=>row.id))}><BrushTrash aria-hidden/><Trans>Clear completed</Trans></button>
+          <button type="button" className="tsugi-read-action" aria-label={t`Open transfer settings`} onClick={openTransferSettings}><BrushSliders aria-hidden/><Trans>Settings</Trans></button>
+        </div>
+      </div>
+      <div className="tsugi-dashboard-center">
         <div className="tsugi-dashboard-metrics">
           <div className="kura-speed-metric"><small><Trans>Total speed</Trans></small><strong>{ready?vaultTransferRate(speed):'—'}</strong><span><Trans>Local transfers</Trans></span></div>
           <div><small><Trans>Active</Trans></small><strong>{ready?active.length:'—'}</strong><span>{queued.length} <Trans>queued</Trans></span></div>
