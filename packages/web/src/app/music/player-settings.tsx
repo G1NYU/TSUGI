@@ -17,6 +17,7 @@ import { GlobalAppearanceSettings } from '@/components/shell/global-settings';
 import type { AudioBadgePreferences } from '@/lib/music/audio-badge-pack';
 import { AudioBadgeSettings } from './audio-badge-settings';
 import { ListeningMascotSettings, SeekBarSettings, type VisualSettingsState } from './player-visuals';
+import { TransportThemeSettings } from './transport-settings';
 import { nativeCrossfadeSeconds, type NativeCrossfadeSeconds } from '@/lib/music/youtube-music';
 
 function VisualizerPreview({mode,colors,accent}: {mode: MatrixMode;colors?:readonly string[];accent:string}) {
@@ -45,7 +46,7 @@ export function PlayerSettings({
   onClose, stage, onStage, importedName, importError,
   showHeader, onShowHeader, studioContained, onStudioContained, onImport, matrixMode, onMatrixMode,
   audioProfile, onAudioProfile, eqEnabled, eqAvailable, onEqEnabled, eqError, visualSettings,
-  artworkAccentEnabled, onArtworkAccentEnabled, visualizerPrefs, visualizerColors, visualizerAccent, onVisualizerPrefs, seekPalette,
+  artworkAccentEnabled, onArtworkAccentEnabled, visualizerPrefs, visualizerColors, visualizerAccent, onVisualizerPrefs, seekPalette, transportPalette,
   crossfadeSeconds, crossfadeAvailable, onCrossfadeSeconds,
   badgePreferences, onBadgePreferences, badgeLightSurface,
 }: {
@@ -78,6 +79,7 @@ export function PlayerSettings({
   visualizerColors:readonly string[];
   visualizerAccent:string;
   seekPalette:PlayerPalette;
+  transportPalette:PlayerPalette;
   onVisualizerPrefs(value:ArtVisualPalette):void;
   artworkAccentEnabled: boolean;
   onArtworkAccentEnabled(value: boolean): void;
@@ -153,6 +155,7 @@ export function PlayerSettings({
           </div>
         </section>
 
+        <TransportThemeSettings state={visualSettings} palette={transportPalette} imported={stage === 'imported'} />
         <SeekBarSettings state={visualSettings} palette={seekPalette} imported={stage === 'imported'} />
 
         {stage !== 'imported' && <section className="tsugi-player-setting-group tsugi-player-visualizer" aria-label={t`Audio-reactive visuals`}>

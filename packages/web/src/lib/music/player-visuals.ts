@@ -9,6 +9,13 @@ export function isCustomMascot(value: unknown): value is CustomMascotSlot {
 export const SEEK_THEMES = ['pixel','wave','phantom','regular','dots','ferric','glass','splice'] as const;
 export type SeekTheme = typeof SEEK_THEMES[number];
 export const DEFAULT_SEEK_THEME: SeekTheme = 'wave';
+export const TRANSPORT_THEMES = ['classic', 'trace', 'mercury', 'keys', 'halo', 'split'] as const;
+export type TransportTheme = typeof TRANSPORT_THEMES[number];
+export const DEFAULT_TRANSPORT_THEME: TransportTheme = 'classic';
+export function parseTransportTheme(value: unknown): TransportTheme {
+  return typeof value === 'string' && (TRANSPORT_THEMES as readonly string[]).includes(value)
+    ? value as TransportTheme : DEFAULT_TRANSPORT_THEME;
+}
 export function musicTime(value: number): string {
   if (!Number.isFinite(value) || value < 0) return '0:00';
   const n = Math.floor(value);
@@ -31,12 +38,13 @@ export function seekColorInk(hex: string): '#000000' | '#ffffff' {
     ? '#000000' : '#ffffff';
 }
 
-export type PlayerVisuals = { seekMotion: boolean; seekTheme: SeekTheme; seekColor?: string; mascot: MascotMode };
+export type PlayerVisuals = { seekMotion: boolean; seekTheme: SeekTheme; seekColor?: string; transportTheme?: TransportTheme; mascot: MascotMode };
 export const PLAYER_VISUALS_KEY = 'tsugi-player-visuals-v1';
 export function parsePlayerVisuals(value: unknown): PlayerVisuals {
   const item = value && typeof value === 'object' && !Array.isArray(value) ? value as Partial<PlayerVisuals> : {};
   const seekColor = parseSeekColor(item.seekColor);
-  return { ...(seekColor ? { seekColor } : {}), seekMotion: item.seekMotion === undefined || item.seekMotion === true, seekTheme: parseSeekTheme(item.seekTheme),
+  const transportTheme = parseTransportTheme(item.transportTheme);
+  return { ...(seekColor ? { seekColor } : {}), ...(transportTheme !== DEFAULT_TRANSPORT_THEME ? { transportTheme } : {}), seekMotion: item.seekMotion === undefined || item.seekMotion === true, seekTheme: parseSeekTheme(item.seekTheme),
     mascot: item.mascot === 'builtin' || isCustomMascot(item.mascot) ? item.mascot : 'off' };
 }
 export function readPlayerVisuals(): PlayerVisuals { return parsePlayerVisuals(storage.get(PLAYER_VISUALS_KEY)); }
@@ -45,7 +53,7 @@ export function savePlayerVisuals(value: PlayerVisuals): boolean {
   storage.set(PLAYER_VISUALS_KEY, normalized);
   const saved = readPlayerVisuals();
   return saved.seekMotion === value.seekMotion && saved.seekTheme === value.seekTheme &&
-    saved.seekColor === normalized.seekColor && saved.mascot === value.mascot;
+    saved.seekColor === normalized.seekColor && saved.transportTheme === normalized.transportTheme && saved.mascot === value.mascot;
 }
 
 export const MAX_MASCOT_BYTES = 4 * 1024 * 1024;

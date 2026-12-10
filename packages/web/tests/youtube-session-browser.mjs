@@ -441,6 +441,17 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
         if (seekTheme==='splice') assert.equal(await themed.locator('.tsugi-seek-material-head').textContent(),'0:42');
       }
 
+      for (const transportTheme of ['trace','mercury','keys','halo','split']) {
+        await detached.evaluate(snapshot => window.__floatingFixture.publish({snapshot,pinned:false}),
+          {...current,title:'Floating fixture track',transportTheme,transportAccent:'#b395fb',seekTheme:'glass',position:42,duration:180});
+        const styled=surface.locator('[data-transport-theme="'+transportTheme+'"]');
+        await styled.waitFor();
+        assert.equal(await styled.evaluate(node=>node.style.getPropertyValue('--transport-theme-accent')),'#b395fb');
+        assert.equal(await styled.getByRole('button').count(),5);
+        assert.equal(await surface.locator('[data-seek-style="glass"]').getByRole('slider').getAttribute('aria-valuetext'),'0:42 of 3:00');
+        assert.ok(await surface.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'floating theme fits minimum width');
+      }
+
       await detached.evaluate(snapshot => window.__floatingFixture.publish({snapshot,pinned:false}),
         {...current,title:'Floating fixture track',seekTheme:'splice',seekColor:'#08080a',position:86399,duration:86400});
       const longHead = surface.locator('.tsugi-seek-material-head');

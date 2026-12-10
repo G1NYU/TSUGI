@@ -10,7 +10,12 @@ import { nativeMotionLevel, pcmMotionLevel, prepareMascot, readMascots, readPlay
   CUSTOM_MASCOT_SLOTS, isCustomMascot, writeMascots, type CustomMascotSlot, type MascotLibrary, type MascotRecord, type NativeMotionSample, type PlayerVisuals } from '@/lib/music/player-visuals';
 
 type MascotUrls = {image:string;poster:string};
-const VisualsContext = React.createContext<{prefs:PlayerVisuals;urls:MascotUrls|null}>({
+const VisualsContext = React.createContext<{
+  prefs: PlayerVisuals;
+  urls: MascotUrls | null;
+  /** The global app accent, separate from the optional Music artwork tint. */
+  transportAccent?: Pick<PlayerPalette, 'accent' | 'accentText'>;
+}>({
   prefs:{seekMotion:true,seekTheme:DEFAULT_SEEK_THEME,mascot:'off'},urls:null,
 });
 export const PlayerVisualsProvider = VisualsContext.Provider;
@@ -84,6 +89,7 @@ export function usePlayerVisualSettings() {
   const [urls,setUrls] = React.useState<MascotUrls|null>(null);
   const [busy,setBusy] = React.useState(true);
   const [seekError,setSeekError] = React.useState('');
+  const [transportError,setTransportError] = React.useState('');
   const [mascotError,setMascotError] = React.useState('');
   const pending = React.useRef(true);
   const mounted = React.useRef(false);
@@ -105,8 +111,8 @@ export function usePlayerVisualSettings() {
     return () => { URL.revokeObjectURL(image); URL.revokeObjectURL(poster); };
   },[record]);
 
-  function change(value: PlayerVisuals, area: 'seek' | 'mascot' = 'seek') {
-    const setError = area === 'seek' ? setSeekError : setMascotError;
+  function change(value: PlayerVisuals, area: 'seek' | 'transport' | 'mascot' = 'seek') {
+    const setError = area === 'seek' ? setSeekError : area === 'transport' ? setTransportError : setMascotError;
     if (savePlayerVisuals(value)) { setPrefs(readPlayerVisuals()); setError(''); }
     else setError(t`Could not save the player visual preferences.`);
   }
@@ -150,7 +156,7 @@ export function usePlayerVisualSettings() {
     } catch { if (mounted.current) setMascotError(t`Could not remove the saved mascot.`); }
     finally { pending.current = false; if (mounted.current) setBusy(false); }
   }
-  return {prefs,urls,library,unavailable,busy,seekError,mascotError,change,importImages,removeImage};
+  return {prefs,urls,library,unavailable,busy,seekError,transportError,mascotError,change,importImages,removeImage};
 
 }
 export type VisualSettingsState = ReturnType<typeof usePlayerVisualSettings>;

@@ -1,4 +1,4 @@
-import type { SeekTheme } from './player-visuals';
+import type { SeekTheme, TransportTheme } from './player-visuals';
 import { PLAYER_PALETTES, type PlayerPalette } from './player-theme';
 
 export type FloatingAction = { action: 'toggle' | 'next' | 'previous' | 'shuffle' | 'repeat' }
@@ -7,6 +7,7 @@ export type FloatingAction = { action: 'toggle' | 'next' | 'previous' | 'shuffle
 export type FloatingSnapshot = {
   epoch: number; available: boolean; title: string; artist: string; artwork: string | null;
   catalogueArtist?: string; catalogueAlbum?: string; seekTheme?: SeekTheme; seekColor?: string;
+  transportTheme?: TransportTheme; transportAccent?: string;
   paused: boolean; loading: boolean; duration: number; position: number; volume: number;
   shuffle: boolean; repeat: 'off' | 'all' | 'one'; palette: Omit<PlayerPalette, 'border'>;
 };

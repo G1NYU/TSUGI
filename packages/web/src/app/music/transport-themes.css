@@ -1,0 +1,264 @@
+/* Approved transport studies. Classic still uses the original glyph-only row.
+   The bank owns only the five transport controls; timeline and artwork stay put. */
+.oto-transport:has(> .tsugi-themed-transport-bank) {
+  min-inline-size: 0;
+  --transport-key-size: 36px;
+  --transport-key-play: 38px;
+  --transport-icon: 19px;
+  --transport-gap: 3px;
+  --transport-theme-ease: cubic-bezier(.22, 1, .36, 1);
+}
+.oto-transport[data-transport-density='large']:has(> .tsugi-themed-transport-bank) {
+  --transport-key-size: 44px;
+  --transport-key-play: 50px;
+  --transport-icon: 21px;
+  --transport-gap: 6px;
+}
+.tsugi-themed-transport-bank {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--transport-gap);
+  inline-size: max-content;
+  max-inline-size: 100%;
+  color: var(--transport-ink);
+  isolation: isolate;
+}
+/* Match existing mini window allocation without giving up the compact bank's hit targets. */
+:root[data-host='desktop'] .oto-mini-player .oto-transport[data-transport-density='compact']:has(> .tsugi-themed-transport-bank) {
+  height: auto;
+  min-height: 37px;
+}
+:root .oto-transport[data-transport-theme] .tsugi-themed-transport-key[data-transport-action] {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  position: relative;
+  flex: none;
+  inline-size: var(--transport-key-size);
+  block-size: var(--transport-key-size);
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: var(--transport-ink);
+  background: transparent;
+  box-shadow: none;
+  transition: background-color 140ms var(--transport-theme-ease), color 140ms var(--transport-theme-ease),
+    box-shadow 140ms var(--transport-theme-ease);
+  user-select: none;
+}
+:root .oto-transport[data-transport-theme] .tsugi-themed-transport-key[data-transport-action='toggle'] {
+  inline-size: var(--transport-key-play);
+  block-size: var(--transport-key-play);
+}
+:root .oto-transport[data-transport-theme] .tsugi-themed-transport-key .tsugi-transport-glyph {
+  inline-size: var(--transport-icon);
+  block-size: var(--transport-icon);
+  color: currentColor;
+}
+:root .oto-transport[data-transport-theme] .tsugi-themed-transport-key[data-transport-action='toggle'] .tsugi-transport-glyph {
+  inline-size: calc(var(--transport-icon) + 4px);
+  block-size: calc(var(--transport-icon) + 4px);
+}
+:root .oto-transport[data-transport-theme] .tsugi-themed-transport-key:is([aria-pressed='true'], [data-preview-pressed]) {
+  color: var(--transport-theme-accent);
+}
+.tsugi-themed-transport-key[data-preview-pressed] .tsugi-transport-state { opacity: 1; transform: none; }
+:root .oto-transport[data-transport-theme] button.tsugi-themed-transport-key:not(:disabled):hover {
+  background-color: color-mix(in srgb, currentColor 10%, transparent);
+}
+:root .oto-transport[data-transport-theme] .tsugi-themed-transport-key:focus-visible {
+  outline: 2px solid var(--transport-theme-accent);
+  outline-offset: 2px;
+}
+.tsugi-transport-key-label {
+  display: block;
+  max-inline-size: calc(100% - 4px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.15;
+}
+
+/* 01 · Trace — a quiet row with a neutral, clearly weighted play button. */
+.oto-transport[data-transport-theme='trace'] .tsugi-themed-transport-bank {
+  gap: calc(var(--transport-gap) + 2px);
+}
+:root .oto-transport[data-transport-theme='trace'] .tsugi-themed-transport-key[data-transport-action='toggle'] {
+  border-radius: 50%;
+  color: var(--tsugi-canvas, #101214);
+  background: var(--transport-ink);
+  box-shadow: 0 2px 12px #0005;
+}
+:root .oto-transport[data-transport-theme='trace'] button.tsugi-themed-transport-key[data-transport-action='toggle']:not(:disabled):hover {
+  background: color-mix(in srgb, var(--transport-ink) 90%, var(--transport-theme-accent));
+}
+
+/* 02 · Mercury — one frosted surface, with hairlines between actions and modes. */
+.oto-transport[data-transport-theme='mercury'] .tsugi-themed-transport-bank {
+  gap: 2px;
+  padding: 3px 4px;
+  border-radius: 999px;
+  background: linear-gradient(155deg, #ffffff1e, #ffffff0a 63%, #ffffff12);
+  box-shadow: inset 0 1px 1px #ffffff35, 0 1px 1px #0005, 0 5px 16px #0004;
+  backdrop-filter: blur(12px);
+}
+:root .oto-transport[data-transport-theme='mercury'] .tsugi-themed-transport-key {
+  border-radius: 50%;
+}
+:root .oto-transport[data-transport-theme='mercury'] .tsugi-themed-transport-key[data-transport-action='toggle'] {
+  --transport-face-light: color-mix(in srgb, var(--transport-theme-accent) 63%, white);
+  color: var(--transport-theme-on-accent);
+  background: linear-gradient(150deg, var(--transport-face-light), var(--transport-theme-accent) 65%);
+  box-shadow: inset 0 1px #ffffff85, 0 3px 9px #0005;
+}
+[data-transport-theme='mercury'] .tsugi-themed-transport-key:is([data-transport-action='shuffle'], [data-transport-action='repeat'])::after {
+  content: '';
+  position: absolute;
+  inset-block: 26%;
+  inline-size: 1px;
+  background: #ffffff20;
+  pointer-events: none;
+}
+[data-transport-theme='mercury'] [data-transport-action='shuffle']::after { inset-inline-end: -1px; }
+[data-transport-theme='mercury'] [data-transport-action='repeat']::after { inset-inline-start: -1px; }
+
+/* 03 · Keys — tactile keycaps, short labels only on the roomy row. */
+.oto-transport[data-transport-theme='keys'] .tsugi-themed-transport-bank {
+  padding: 3px;
+  gap: 3px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--tsugi-canvas, #111216) 76%, black);
+  box-shadow: inset 0 1px #000b, 0 1px #ffffff1c, 0 4px 13px #0004;
+}
+:root .oto-transport[data-transport-theme='keys'] .tsugi-themed-transport-key {
+  border-radius: 6px;
+  background: linear-gradient(180deg, #ffffff2a, #ffffff0e);
+  box-shadow: inset 0 1px #ffffff26, inset 0 -2px #0005, 0 1px 1px #0006;
+}
+:root .oto-transport[data-transport-theme='keys'] .tsugi-themed-transport-key[data-transport-action='toggle'] {
+  color: var(--transport-theme-on-accent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--transport-theme-accent) 66%, white), var(--transport-theme-accent));
+  box-shadow: inset 0 1px #ffffff9b, inset 0 -2px #0003;
+}
+[data-transport-theme='keys'] .tsugi-transport-key-label {
+  font: 600 8px/1.1 ui-monospace, Consolas, monospace;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  margin-block-start: 2px;
+}
+[data-transport-theme='keys'][data-transport-density='large'] .tsugi-themed-transport-bank {
+  --transport-key-size: 47px;
+  --transport-key-play: 51px;
+  --transport-icon: 18px;
+}
+
+/* 04 · Halo — an elevated central dial; a second modes row only in the full-size variant. */
+:root .oto-transport[data-transport-theme='halo'] .tsugi-themed-transport-key {
+  border-radius: 50%;
+}
+:root .oto-transport[data-transport-theme='halo'] .tsugi-themed-transport-key:is([data-transport-action='previous'], [data-transport-action='next']) {
+  background-color: #ffffff12;
+  box-shadow: inset 0 1px #ffffff18;
+}
+:root .oto-transport[data-transport-theme='halo'] .tsugi-themed-transport-key[data-transport-action='toggle'] {
+  color: var(--transport-theme-on-accent);
+  background: radial-gradient(circle at 44% 17%, color-mix(in srgb, var(--transport-theme-accent) 69%, white), var(--transport-theme-accent) 74%);
+  box-shadow: 0 0 0 1px #ffffff46 inset, 0 0 0 3px color-mix(in srgb, var(--transport-theme-accent) 23%, transparent), 0 4px 14px #0005;
+}
+.oto-transport[data-transport-theme='halo'][data-transport-density='large']:not([data-transport-primary], [data-transport-live]) .tsugi-themed-transport-bank {
+  display: grid;
+  grid-template-columns: 44px 58px 44px;
+  grid-template-rows: 52px 40px;
+  gap: 2px 8px;
+  justify-items: center;
+}
+:root .oto-transport[data-transport-theme='halo'][data-transport-density='large']:not([data-transport-primary], [data-transport-live]) .tsugi-themed-transport-key:is([data-transport-action='shuffle'], [data-transport-action='repeat']) {
+  grid-row: 2;
+  block-size: 40px;
+}
+[data-transport-theme='halo'][data-transport-density='large']:not([data-transport-primary], [data-transport-live]) [data-transport-action='shuffle'] { grid-column: 1; }
+[data-transport-theme='halo'][data-transport-density='large']:not([data-transport-primary], [data-transport-live]) [data-transport-action='repeat'] { grid-column: 3; }
+
+/* 05 · Split — a word and a glyph on play, navigation in the middle, modes outboard. */
+.oto-transport[data-transport-theme='split'] .tsugi-themed-transport-bank {
+  border-block: 1px solid #ffffff27;
+  padding-block: 2px;
+}
+:root .oto-transport[data-transport-theme='split'] .tsugi-themed-transport-key[data-transport-action='toggle'] {
+  color: var(--transport-theme-accent);
+}
+:root .oto-transport[data-transport-theme='split'][data-transport-density='large'] .tsugi-themed-transport-key[data-transport-action='toggle'] {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  inline-size: 90px;
+  block-size: var(--transport-key-size);
+  gap: 4px;
+  padding-inline: 5px;
+}
+[data-transport-theme='split'] .tsugi-transport-key-label {
+  font-size: 14px;
+  font-weight: 720;
+  letter-spacing: -.035em;
+}
+[data-transport-theme='split'] [data-transport-action='shuffle']::before {
+  content: '';
+  position: absolute;
+  inset-block: 24%;
+  inset-inline-start: -3px;
+  inline-size: 1px;
+  background: #ffffff26;
+  pointer-events: none;
+}
+
+.tsugi-player-transport-preview {
+  display: grid;
+  min-inline-size: 0;
+  min-block-size: 108px;
+  place-items: center;
+  padding: 6px;
+  border-radius: var(--tsugi-radius-control, 8px);
+  background: color-mix(in srgb, var(--tsugi-surface) 86%, var(--tsugi-canvas));
+  pointer-events: none;
+}
+.tsugi-player-transport-preview .oto-transport { max-inline-size: 100%; }
+
+@media (max-width: 580px) {
+  .oto-transport[data-transport-density='large']:has(> .tsugi-themed-transport-bank) {
+    --transport-key-size: 40px;
+    --transport-key-play: 44px;
+    --transport-gap: 3px;
+    --transport-icon: 18px;
+  }
+  [data-transport-theme='keys'][data-transport-density='large'] .tsugi-themed-transport-bank {
+    --transport-key-size: 43px;
+    --transport-key-play: 47px;
+  }
+  :root .oto-transport[data-transport-theme='split'][data-transport-density='large'] .tsugi-themed-transport-key[data-transport-action='toggle'] {
+    inline-size: 75px;
+  }
+}
+@media (max-width: 390px) {
+  .tsugi-player-transport-preview { padding-inline: 2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root .oto-transport[data-transport-theme] .tsugi-themed-transport-key[data-transport-action] { transition: none; }
+}
+@media (forced-colors: active) {
+  :root .oto-transport[data-transport-theme] .tsugi-themed-transport-key[data-transport-action] {
+    color: ButtonText;
+    background: ButtonFace;
+    box-shadow: none;
+    outline: 1px solid ButtonText;
+    outline-offset: -2px;
+  }
+  :root .oto-transport[data-transport-theme] .tsugi-themed-transport-key:is([aria-pressed='true'], [data-transport-action='toggle']) {
+    color: HighlightText;
+    background: Highlight;
+  }
+  :root .oto-transport[data-transport-theme] .tsugi-themed-transport-key:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+}

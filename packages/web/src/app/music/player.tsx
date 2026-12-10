@@ -1,5 +1,5 @@
 import { BrushDisc as BiDisc, BrushPlay as BiPlay, BrushDown as FiChevronDown, BrushHeart as FiHeart, BrushList as FiList, BrushExpand as FiMaximize2 } from '@/components/tsugi-icons';
-import { TransportGlyph } from './transport-glyph';
+import { Transport } from './transport';
 import { usePresentationMotion } from './presentation-motion';
 import React from 'react';
 import { t } from '@lingui/core/macro';
@@ -23,7 +23,7 @@ import { PlaybackQueue } from './playback-queue';
 import { AutoMixControl, type AutoMixState } from './automix-control';
 import { PlayerSettings } from './player-settings';
 import type { NativeCrossfadeSeconds } from '@/lib/music/youtube-music';
-import { PixelMatrix, type MatrixMode } from './pixel-matrix';
+import type { MatrixMode } from './pixel-matrix';
 import './offcut-type.css';
 import './offcut.css';
 import './player-title-polish.css';
@@ -121,35 +121,6 @@ function Artwork({ track, large = false, fade = false }: { track: EclipseTrack; 
     : <span className={`${size} flex items-center justify-center border border-[--tsugi-line] bg-[--tsugi-surface] text-[--tsugi-muted]`}>
         <BiDisc aria-hidden className={large ? 'text-8xl' : 'text-3xl'} />
       </span>;
-}
-
-export function Transport({ p, palette, large = false, spectrum = false, visualColors, primaryOnly = false }: { p: Pick<MusicPlayerProps, 'live' | 'shuffle' | 'onShuffle' | 'onPrevious' | 'onToggle' | 'paused' | 'loading' | 'onNext' | 'repeat' | 'onRepeat'> & Partial<Pick<MusicPlayerProps, 'track' | 'sourceId' | 'visible' | 'error' | 'analyser' | 'nativeMeter' | 'visualizerUnavailable'>>; palette: PlayerPalette; large?: boolean; spectrum?: boolean; visualColors?:readonly string[]; primaryOnly?: boolean }) {
-  const transportButton = `${buttonClass} tsugi-transport-button`;
-  return (
-    <div className={`oto-transport flex items-center justify-center ${large ? 'gap-3' : 'gap-1'}`} data-transport-spectrum={spectrum && !p.live ? 'on' : undefined}
-      style={{'--transport-ink':palette.foreground,'--transport-muted':palette.muted,'--transport-accent':palette.accent} as React.CSSProperties}>
-      {spectrum && !p.live && <PixelMatrix key={JSON.stringify([p.sourceId,p.track?.id])} mode="frequency" placement="transport" accent={palette.accent} visualColors={visualColors} paused={p.paused || p.loading || p.visible === false || !!p.error || !!p.visualizerUnavailable} analyser={p.analyser} nativeMeter={p.nativeMeter} />}
-      {!primaryOnly && <button type="button" disabled={p.live} onClick={() => p.onShuffle(!p.shuffle)} aria-label={t`Shuffle`}
-        aria-pressed={p.shuffle} data-transport-action="shuffle" className={transportButton}>
-        <TransportGlyph action="shuffle" className={large ? 'text-2xl' : 'text-xl'} />
-      </button>}
-      <button type="button" disabled={p.live} onClick={p.onPrevious} aria-label={t`Previous track`}
-        data-transport-action="previous" className={transportButton}><TransportGlyph action="previous" className={large ? 'text-2xl' : 'text-xl'} /></button>
-      <button type="button" disabled={p.loading && !p.live} onClick={p.onToggle}
-        aria-label={p.live ? (p.paused && !p.loading ? t`Tune in` : t`Stop broadcast`) : p.paused ? t`Play` : t`Pause`} data-transport-action="toggle"
-        className={`tsugi-transport-button tsugi-play-toggle inline-flex ${large ? 'size-[66px]' : 'size-11'} items-center justify-center disabled:opacity-50`}>
-        <TransportGlyph action="toggle" paused={p.paused && !(p.live && p.loading)} className={large ? 'text-4xl' : 'text-3xl'} />
-      </button>
-      <button type="button" disabled={p.live} onClick={() => p.onNext()} aria-label={t`Next track`}
-        data-transport-action="next" className={transportButton}><TransportGlyph action="next" className={large ? 'text-2xl' : 'text-xl'} /></button>
-      {!primaryOnly && <button type="button" disabled={p.live} onClick={() => p.onRepeat(p.repeat === 'off' ? 'all' : p.repeat === 'all' ? 'one' : 'off')}
-        aria-pressed={p.repeat !== 'off'} aria-label={t`Repeat`} data-transport-action="repeat"
-        aria-description={p.repeat === 'one' ? t`Repeat one` : p.repeat === 'all' ? t`Repeat all` : t`Repeat off`}
-        className={transportButton}>
-        <TransportGlyph action="repeat" repeatOne={p.repeat === 'one'} className={large ? 'text-2xl' : 'text-xl'} />
-      </button>}
-    </div>
-  );
 }
 
 export function Timeline({ p, palette, showDuration = false, ruler = false }: { p: Pick<MusicPlayerProps, 'position' | 'duration' | 'paused' | 'onSeek'> & Partial<Pick<MusicPlayerProps, 'live' | 'loading' | 'error'>>; palette: PlayerPalette; showDuration?: boolean; ruler?: boolean }) {
@@ -278,7 +249,7 @@ export function MusicPlayer({ p, dockAvailable = true, browseRoute, artworkAccen
     if(!p.openFloatingCatalogue?.(item))return false;
     setDockMode('closed');
     return true;
-  } : undefined }, palette, visualSettings.prefs);
+  } : undefined }, palette, visualSettings.prefs, basePalette);
   const matrixActive = visible && !p.live && nativeLayout && matrixMode !== 'off' && (p.expanded || matrixMode === 'frequency');
   const mascotVisible = visualSettings.prefs.mascot === 'builtin' ||
     (visualSettings.prefs.mascot === 'custom' && !!visualSettings.urls);
@@ -437,7 +408,7 @@ export function MusicPlayer({ p, dockAvailable = true, browseRoute, artworkAccen
               onEqEnabled={p.onEqEnabled} eqError={p.eqError}
               crossfadeSeconds={p.crossfadeSeconds} crossfadeAvailable={p.crossfadeAvailable} onCrossfadeSeconds={p.onCrossfadeSeconds}
               matrixMode={matrixMode} onMatrixMode={(value) => { setMatrixMode(value); saveMatrixMode(value); }}
-              visualSettings={visualSettings} visualizerPrefs={visualizerPrefs} visualizerColors={visualizerColors} visualizerAccent={palette.accent} seekPalette={palette} onVisualizerPrefs={onVisualizerPrefs}
+              visualSettings={visualSettings} visualizerPrefs={visualizerPrefs} visualizerColors={visualizerColors} visualizerAccent={palette.accent} seekPalette={palette} transportPalette={basePalette} onVisualizerPrefs={onVisualizerPrefs}
               artworkAccentEnabled={artworkAccentEnabled} onArtworkAccentEnabled={onArtworkAccentEnabled}
               showHeader={showHeader}
               studioContained={studioContained}
@@ -468,7 +439,7 @@ export function MusicPlayer({ p, dockAvailable = true, browseRoute, artworkAccen
     </div>
   </section>}{settingsOpen && p.visible !== false && dockAvailable && <div className="oto-workspace-player-settings">{playerSettings}</div>}</>;
   return (
-    <PlayerVisualsProvider value={{prefs:visualSettings.prefs,urls:visualSettings.urls}}>
+    <PlayerVisualsProvider value={{prefs:visualSettings.prefs,urls:visualSettings.urls,transportAccent:basePalette}}>
       {workspaceToolbar}
       {!p.expanded && settingsOpen && p.visible !== false && dockAvailable && <div className="oto-workspace-player-settings">{playerSettings}</div>}
       {!p.expanded && !dockNow && <section ref={motionRoot} aria-label={t`Music player`}
