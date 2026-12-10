@@ -34,13 +34,13 @@ function storedZip(entries) {
   end.writeUInt32LE(0x06054b50);end.writeUInt16LE(count,8);end.writeUInt16LE(count,10);end.writeUInt32LE(directory.length,12);end.writeUInt32LE(offset,16);
   return Buffer.concat([...local,directory,end]);
 }
-export function epubFixture({long = false} = {}) {
+export function epubFixture({long = false, title = 'Tsugi Original EPUB'} = {}) {
   const paragraphs = long ? Array.from({length: 80}, (_, i) => '<p>Paragraph '+(i+1)+'. Reading is the practice of stepping away from a noisy world for a little while. Soft light sat on the shelf as the story unfolded, a sentence at a time.</p>').join('') : '';
   const chapter=(title,body)=>'<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>'+title+'</title></head><body><h1>'+title+'</h1><p>'+body+'</p>'+paragraphs+'<script>document.body.setAttribute("data-unsafe-script-ran","yes")</script></body></html>';
   return storedZip({
     mimetype:'application/epub+zip',
     'META-INF/container.xml':'<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="EPUB/book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',
-    'EPUB/book.opf':'<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" unique-identifier="bookid" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="bookid">tsugi-original-fixture</dc:identifier><dc:title>Tsugi Original EPUB</dc:title><dc:language>en</dc:language><meta property="dcterms:modified">2026-01-01T00:00:00Z</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="one" href="one.xhtml" media-type="application/xhtml+xml"/><item id="two" href="two.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="one"/><itemref idref="two"/></spine></package>',
+    'EPUB/book.opf':'<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" unique-identifier="bookid" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="bookid">tsugi-original-fixture</dc:identifier><dc:title>'+title+'</dc:title><dc:language>en</dc:language><meta property="dcterms:modified">2026-01-01T00:00:00Z</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="one" href="one.xhtml" media-type="application/xhtml+xml"/><item id="two" href="two.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="one"/><itemref idref="two"/></spine></package>',
     'EPUB/nav.xhtml':'<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head><body><nav epub:type="toc"><ol><li><a href="one.xhtml">Chapter one</a></li><li><a href="two.xhtml">Chapter two</a></li></ol></nav></body></html>',
     'EPUB/one.xhtml':chapter('Chapter one','Original words for the first chapter.'),
     'EPUB/two.xhtml':chapter('Chapter two','Original words for the second chapter.'),

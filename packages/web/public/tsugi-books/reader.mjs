@@ -306,7 +306,7 @@ function clearSpokenPassage(){
   if(speechHighlight?.registry.get(SPEECH_RANGE)===speechHighlight?.entry)speechHighlight?.registry.delete(SPEECH_RANGE);
   speechHighlight=undefined;
 }
-function captureSpokenText(request){
+function captureSpokenText(request,prepared=false){
   if(!ready||!view?.renderer?.setStyles||typeof request!=='string'||!(/^[a-f0-9]{32}$/u.test(request)))return;
   clearSpokenPassage();
   const here=view.lastLocation, section=here?.section?.current;
@@ -314,6 +314,8 @@ function captureSpokenText(request){
   const element=start?.nodeType===1?start:start?.parentElement;
   const doc=element?.ownerDocument;
   const paragraphs=[],blocks=[];
+  const maxParagraphs=prepared?2000:60,maxText=prepared?48000:24000,maxBlock=prepared?24000:2500;
+  let limited=false;
   if(doc?.body && view.renderer.getContents().some(item=>item.index===section&&item.doc===doc)){
     const selector='h1,h2,h3,h4,p,li,blockquote,dd,dt';
     const current=element.closest(selector);
@@ -323,18 +325,24 @@ function captureSpokenText(request){
     for(let node=walker.nextNode();node&&walked++<12000;node=walker.nextNode()){
       if(node===current)atCurrent=true;
       if(!atCurrent||!node.matches(selector)||node.querySelector(selector)||node.closest('[hidden],[aria-hidden=true],nav,script,style'))continue;
-      if(paragraphs.length>=60||total>=24000)break;
-      const text=(node.textContent??'').trim().slice(0,Math.min(2500,24000-total));
-      if(!text)continue;
+      const source=(node.textContent??'').trim();
+      if(!source)continue;
+      if(paragraphs.length>=maxParagraphs||source.length>Math.min(maxBlock,maxText-total)){
+        if(prepared){limited=true;break;}
+        if(paragraphs.length>=maxParagraphs||total>=maxText)break;
+      }
+      const text=source.slice(0,Math.min(maxBlock,maxText-total));
       paragraphs.push(text);blocks.push(node);total+=text.length;
     }
+    if(prepared&&walked>=12000)limited=true;
     if(!paragraphs.length&&!candidates.length&&doc.body.innerText){
-      const text=doc.body.innerText.trim().slice(0,2500);
-      if(text)paragraphs.push(text);
+      const source=doc.body.innerText.trim();
+      if(prepared&&source.length>maxBlock)limited=true;
+      else if(source)paragraphs.push(source.slice(0,maxBlock));
     }
   }
   speechCapture={request,section,blocks};
-  send('desk-speech-excerpt',{request,section,paragraphs});
+  send('desk-speech-excerpt',{request,section,paragraphs,limited});
 }
 function highlightSpokenPassage(message){
   if(message.request!==speechCapture?.request)return;
@@ -395,7 +403,7 @@ async function handle(message) {
       break;
     case 'desk-search':await findPassages(message);break;
     case 'desk-search-cancel':searchSequence++;view?.clearSearch?.();break;
-    case 'desk-speech-text':captureSpokenText(message.request);break;
+    case 'desk-speech-text':captureSpokenText(message.request,message.prepared===true);break;
     case 'desk-speech-progress':highlightSpokenPassage(message);break;
     case 'desk-speech-clear':clearSpokenPassage();speechCapture=undefined;break;
     case 'desk-scroll-start':startAutoScroll(message.speed);break;

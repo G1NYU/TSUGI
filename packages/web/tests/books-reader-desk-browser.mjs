@@ -51,6 +51,17 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
         window.__kokoroBuffers.push(args);
         return makeBuffer.apply(this, args);
       };
+      window.__kokoroStarts = [];
+      const makeSource = AudioContext.prototype.createBufferSource;
+      AudioContext.prototype.createBufferSource = function () {
+        const node = makeSource.call(this);
+        const start = node.start.bind(node);
+        node.start = (...args) => {
+          if (node.buffer?.sampleRate === 24000) window.__kokoroStarts.push(node.buffer.duration);
+          return start(...args);
+        };
+        return node;
+      };
     });
     await page.route('**/*',route=>{
       const target=new URL(route.request().url());
@@ -70,6 +81,7 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
     await books.getByLabel('Choose ebook files').setInputFiles([
       {name:'Reader desk EPUB.epub',mimeType:'application/epub+zip',buffer:epubFixture({long:true})},
       {name:'Reader desk PDF.pdf',mimeType:'application/pdf',buffer:pdfFixture()},
+      ...(testKokoro?[{name:'Reader speech proof.epub',mimeType:'application/epub+zip',buffer:epubFixture({title:'Reader speech proof'})}]:[]),
     ]);
     await openBook('Reader desk EPUB');
     const engine=()=>page.frames().find(frame=>frame.url().startsWith(frameOrigin+'/tsugi-books/index.html'));
@@ -193,7 +205,32 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
       await nav.getByRole('button',{name:'Chapter one',exact:true}).click();
       await reader.locator('[data-ui=book-chapter]').getByText('Chapter one',{exact:true}).waitFor();
       await page.waitForFunction(()=>window.__kokoroWorkers.closed===2);
-      assert.equal(await prefs.getByRole('button',{name:'Stop reading',exact:true}).count(),0,'switching the EPUB chapter cancels the prepared narration');
+      assert.equal(await prefs.getByRole('button',{name:'Stop reading',exact:true}).count(),0,'switching the EPUB chapter cancels narration');
+
+      // The shared layout fixture has 80 paragraphs per chapter. Use an
+      // independent, small real book for full PCM preparation, not a cut-off.
+      await reader.getByRole('button',{name:'Back to books',exact:true}).click();
+      await openBook('Reader speech proof');
+      const readerSettings=reader.getByRole('button',{name:'Reading settings',exact:true});
+      if(await readerSettings.getAttribute('aria-expanded')!=='true')await readerSettings.click();
+      await prefs.getByRole('button',{name:'Audio',exact:true}).click();
+      const playback=prefs.getByRole('combobox',{name:'Playback',exact:true});
+      await playback.selectOption('prepared');
+      await page.evaluate(()=>{window.__kokoroStarts=[];window.__kokoroBuffers=[];});
+      await prefs.getByRole('button',{name:'Read aloud',exact:true}).click();
+      await prefs.getByRole('progressbar',{name:'Narration preparation',exact:true}).waitFor();
+      assert.equal(await page.evaluate(()=>window.__kokoroStarts.length),0,'EPUB preparation starts no early audio');
+      await page.waitForFunction(()=>window.__kokoroStarts.length===1,undefined,{timeout:120_000});
+      const prepared=await page.evaluate(()=>({buffers:window.__kokoroBuffers,starts:window.__kokoroStarts}));
+      assert.equal(prepared.buffers.length,1,'real pinned Kokoro produced one complete chapter buffer');
+      assert.ok(prepared.starts[0]>1 && prepared.starts[0]<30,'the prepared audio is the current small EPUB section');
+      const stopReady=prefs.getByRole('button',{name:'Stop reading',exact:true});
+      if(await stopReady.isVisible())await stopReady.click();
+      await playback.selectOption('quick');
+      await reader.getByRole('button',{name:'Back to books',exact:true}).click();
+      await openBook('Tsugi Original EPUB');
+      if(await readerSettings.getAttribute('aria-expanded')!=='true')await readerSettings.click();
+      await prefs.getByRole('button',{name:'Audio',exact:true}).click();
       // Restore the exact annotated position the unrelated layout checks use.
       await nav.getByRole('button',{name:'Marks',exact:true}).click();
       await nav.getByRole('button',{name:/Chapter two/}).click();
@@ -202,7 +239,7 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
       await downloadVoices.waitFor();
       assert.equal(await prefs.getByRole('button',{name:'Read aloud',exact:true}).count(),0);
       assert.equal(await page.evaluate(()=>window.__systemSpeechCalls),0,'never falls back to system speech');
-      console.log('PASS: pinned Kokoro EPUB preview, chapter-switch cancellation, and offline pack removal.');
+      console.log('PASS: pinned Kokoro EPUB preview, chapter-switch cancellation, uninterrupted prepared playback, and offline pack removal.');
     }
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-desk-books-audio-1440.png'),animations:'disabled'});
 

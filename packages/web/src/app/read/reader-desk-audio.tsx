@@ -9,20 +9,31 @@ import {
   KOKORO_VOICES, hasKokoroPack, installKokoroPack, kokoroVoice, removeKokoroPack,
   type KokoroVoice,
 } from './reader-kokoro-pack';
-import { openKokoroPlayback } from './reader-kokoro-playback';
+import { KokoroPreparationLimit, openKokoroPlayback, type PreparedKokoroAudio, type SpeechPart } from './reader-kokoro-playback';
 import './reader-desk-audio.css';
 
 const readAudio = () => {
   try { return readReaderAudio(globalThis.localStorage); } catch { return readReaderAudio(undefined); }
 };
 const chosenVoice = (id: string) => kokoroVoice(id) ?? KOKORO_VOICES[0];
+type NarrationPlaybackMode = 'quick' | 'prepared';
+const PLAYBACK_MODE_KEY = 'tsugi-reader-narration-playback-v1';
+function readPlaybackMode(): NarrationPlaybackMode {
+  try { return localStorage.getItem(PLAYBACK_MODE_KEY) === 'prepared' ? 'prepared' : 'quick'; }
+  catch { return 'quick'; }
+}
+const MAX_PREPARED_TEXT = 48_000;
+const MAX_PREPARED_PARTS = 2_000;
 
 /** Narration and previews use only the explicitly installed local Kokoro pack. */
 export function useReaderDeskSpeech(sessionKey: string, active: boolean, edition?: string) {
   const [settings, setSettings] = useState(readAudio);
   const [mode, setMode] = useState<'reading' | 'preview' | null>(null);
   const [paragraph, setParagraph] = useState<number | null>(null);
-  const [problem, setProblem] = useState(false);
+  const [problem, setProblem] = useState<'speech' | 'limit' | null>(null);
+  const [playbackMode, setPlaybackMode] = useState(readPlaybackMode);
+  const [preparing, setPreparing] = useState<number | null>(null);
+  const prepared = useRef<{ key: string; audio: PreparedKokoroAudio } | null>(null);
   const [packReady, setPackReady] = useState(false);
   const localPlayback = useRef<ReturnType<typeof openKokoroPlayback> | null>(null);
   const token = useRef(0);
@@ -32,14 +43,17 @@ export function useReaderDeskSpeech(sessionKey: string, active: boolean, edition
     localPlayback.current?.stop();
     localPlayback.current = null;
   }, []);
-  const finish = useCallback((failed = false) => {
+  const finish = useCallback((failure: 'speech' | 'limit' | null = null) => {
     cancel();
     setMode(null);
     setParagraph(null);
-    setProblem(failed);
+    setPreparing(null);
+    setProblem(failure);
   }, [cancel]);
   const stop = useCallback(() => finish(), [finish]);
+  const reportPreparationLimit = useCallback(() => finish('limit'), [finish]);
   useEffect(() => {
+    prepared.current = null;
     stop();
     if (!active) return;
     document.addEventListener('visibilitychange', onVisibility);
@@ -50,6 +64,7 @@ export function useReaderDeskSpeech(sessionKey: string, active: boolean, edition
   useEffect(() => {
     if (active) {
       setSettings(readAudio());
+      setPlaybackMode(readPlaybackMode());
       void refreshPack();
     }
   }, [active, edition, refreshPack]);
@@ -63,6 +78,12 @@ export function useReaderDeskSpeech(sessionKey: string, active: boolean, edition
     save(changeReaderAudio(settings, patch, target), target);
   }
   function reset() { if (edition) save(resetReaderEditionAudio(settings, edition), edition); }
+  function changePlaybackMode(value: NarrationPlaybackMode) {
+    stop();
+    setPlaybackMode(value);
+    try { localStorage.setItem(PLAYBACK_MODE_KEY, value); } catch { /* Session only when storage is disabled. */ }
+  }
+  useEffect(() => { if (!packReady) prepared.current = null; }, [packReady]);
 
   const available = packReady && typeof AudioContext === 'function' && typeof Worker === 'function';
   const prepareVoice = useCallback(() => {
@@ -70,34 +91,66 @@ export function useReaderDeskSpeech(sessionKey: string, active: boolean, edition
     if (!available) return false;
     try {
       localPlayback.current = openKokoroPlayback();
-      setProblem(false);
+      setProblem(null);
       return true;
-    } catch { finish(true); return false; }
+    } catch { finish('speech'); return false; }
   }, [available, cancel, finish]);
   const speak = useCallback((parts: Iterable<{ text: string; index: number }>, voice: KokoroVoice, rate: number, request: number, reading = false) => {
     const playback = localPlayback.current;
-    if (!playback) { finish(true); return; }
-    void playback.play(parts, voice, rate, index => {
+    if (!playback) { finish('speech'); return; }
+    const onAudible = (index: number) => {
       if (reading && request === token.current) setParagraph(index);
-    }).then(() => { if (request === token.current) finish(); })
-      .catch(() => { if (request === token.current) finish(true); });
-  }, [finish]);
+    };
+    void (async () => {
+      if (reading && playbackMode === 'prepared') {
+        setPreparing(0);
+        const selection: SpeechPart[] = [];
+        let length = 0;
+        for (const part of parts) {
+          length += part.text.length;
+          if (length > MAX_PREPARED_TEXT || selection.length >= MAX_PREPARED_PARTS) throw new KokoroPreparationLimit();
+          selection.push(part);
+        }
+        if (!selection.length) return;
+        // Exact voice, cadence, paragraph indices and source text. Cache only
+        // the latest selection in memory; no book text/audio written to disk.
+        const payload = JSON.stringify([voice.id, rate, selection.map(part => [part.index, part.text])]);
+        const key = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload)))).join(',');
+        if (request !== token.current) return;
+        if (prepared.current?.key !== key) prepared.current = null;
+        const audio = prepared.current?.audio ?? await playback.prepare(selection, voice, rate, (done, total) => {
+          if (request === token.current) setPreparing(Math.min(99, Math.floor(done / total * 100)));
+        });
+        if (!audio || request !== token.current) return;
+        prepared.current = { key, audio };
+        setPreparing(null);
+        await playback.playPrepared(audio, onAudible);
+      } else {
+        await playback.play(parts, voice, rate, onAudible);
+      }
+    })().then(() => { if (request === token.current) finish(); })
+      .catch(error => { if (request === token.current) finish(error instanceof KokoroPreparationLimit ? 'limit' : 'speech'); });
+  }, [finish, playbackMode]);
   const values = effectiveReaderAudio(settings, edition);
   const { voice, rate } = values;
   const start = useCallback((paragraphs: readonly string[], startIndex = 0) => {
     if (!active || !paragraphs.length || !prepareVoice()) return;
     const at = Math.max(0, Math.min(paragraphs.length - 1, Math.floor(startIndex)));
     const end = Math.min(paragraphs.length, at + 2000);
+    if (playbackMode === 'prepared' && (end !== paragraphs.length || paragraphs.slice(at).some(text => text.length > 24000))) {
+      reportPreparationLimit();
+      return;
+    }
     function* chunks() {
       for (let index = at; index < end; index++) {
-        for (const text of splitReaderSpeech(paragraphs[index] ?? '', 200)) yield { index, text };
+        for (const text of splitReaderSpeech(paragraphs[index] ?? '', playbackMode === 'prepared' ? 320 : 200)) yield { index, text };
       }
     }
     setMode('reading');
     setParagraph(null);
     const request = ++token.current;
     speak(chunks(), chosenVoice(voice), rate, request, true);
-  }, [active, prepareVoice, rate, speak, voice]);
+  }, [active, playbackMode, prepareVoice, rate, reportPreparationLimit, speak, voice]);
 
   const preview = (sample: ReaderAudioPreferences) => {
     if (!active || mode === 'reading') return;
@@ -112,11 +165,41 @@ export function useReaderDeskSpeech(sessionKey: string, active: boolean, edition
   return {
     available, packReady, refreshPack, settings, values, edition, change, reset,
     speaking: mode === 'reading', previewing: mode === 'preview', paragraph, problem, start, stop, preview, stopPreview,
+    playbackMode, changePlaybackMode, preparing, reportPreparationLimit,
   };
 }
 
 // eslint-disable-next-line lingui/no-unlocalized-strings -- Kokoro previews are deliberately in the voice's language.
 const previewText = 'This is a sample of the selected reading voice.';
+
+type ReaderSpeech = ReturnType<typeof useReaderDeskSpeech>;
+
+function NarrationProgress({ percent }: { percent: number }) {
+  return <div className="rd-narration-progress" data-ui="reader-narration-preparation">
+    <strong role="status"><Trans>Preparing audio…</Trans></strong>
+    <progress aria-label={t`Narration preparation`} max={100} value={percent}/>
+    <output aria-hidden="true">{percent}%</output>
+  </div>;
+}
+
+function NarrationProblem({ problem }: { problem: NonNullable<ReaderSpeech['problem']> }) {
+  return problem === 'limit'
+    ? <Trans>This section is too long to prepare at once. Start farther into it or choose Start right away.</Trans>
+    : <Trans>The voice could not start. Try previewing again or reinstall the voice pack.</Trans>;
+}
+
+export function ReaderNarrationNotice({ speech }: { speech: ReaderSpeech }) {
+  if (speech.preparing === null && !speech.problem) return null;
+  return <div className="rd-narration-notice">
+    {speech.preparing !== null ? <>
+      <NarrationProgress percent={speech.preparing}/>
+      <button type="button" className="rd-outline" onClick={speech.stop}><Trans>Cancel preparation</Trans></button>
+    </> : speech.problem && <>
+      <p role="status"><NarrationProblem problem={speech.problem}/></p>
+      <button type="button" className="rd-outline" onClick={speech.stop}><Trans>Dismiss</Trans></button>
+    </>}
+  </div>;
+}
 
 export function ReaderDeskAudioControls({ speech, onRead, editionLabel }: {
   speech: ReturnType<typeof useReaderDeskSpeech>; onRead: () => void; editionLabel: string;
@@ -136,13 +219,23 @@ export function ReaderDeskAudioControls({ speech, onRead, editionLabel }: {
     {!speech.packReady ? <KokoroPackControls speech={speech} /> : <>
       <div className="rd-setting-actions rd-audio-actions">
         <button type="button" className="rd-primary" disabled={!speech.available} onClick={speech.speaking ? speech.stop : onRead}>
-          {speech.speaking ? <Trans>Stop reading</Trans> : <Trans>Read aloud</Trans>}
+          {speech.preparing !== null ? <Trans>Cancel preparation</Trans> : speech.speaking ? <Trans>Stop reading</Trans> : <Trans>Read aloud</Trans>}
         </button>
         <button type="button" disabled={!speech.available || speech.speaking} onClick={() => speech.preview(values)}>
           {speech.previewing ? <Trans>Stop preview</Trans> : <Trans>Preview voice</Trans>}
         </button>
       </div>
-      {speech.problem && <p role="status" className="rd-hint"><Trans>The voice could not start. Try previewing again or reinstall the voice pack.</Trans></p>}
+      {speech.preparing !== null && <NarrationProgress percent={speech.preparing}/>}
+      {speech.problem && <p role="status" className="rd-hint"><NarrationProblem problem={speech.problem}/></p>}
+      <label className="rd-setting-row"><span className="rd-setting-label"><Trans>Playback</Trans></span>
+        <select value={speech.playbackMode} onChange={event => speech.changePlaybackMode(event.target.value === 'prepared' ? 'prepared' : 'quick')}>
+          <option value="quick"><Trans>Start right away</Trans></option>
+          <option value="prepared"><Trans>Prepare first</Trans></option>
+        </select>
+      </label>
+      <p className="rd-hint">{speech.playbackMode === 'prepared'
+        ? <Trans>Prepares the audio before reading so it cannot pause to generate more. The first wait depends on your computer.</Trans>
+        : <Trans>Starts sooner, but can pause if audio generation falls behind. Choose Prepare first to avoid those pauses.</Trans>}</p>
       {speech.edition && <div className="rd-audio-scope">
         <div className="rd-setting-actions" role="group" aria-label={t`Voice settings scope`}>
           <button type="button" aria-pressed={!thisEdition} onClick={() => { speech.stopPreview(); setScope('all'); }}><Trans>All reading</Trans></button>

@@ -12,7 +12,7 @@ import { isReadingQuote, readingSectionDigest } from './reading-note-anchor';
 import { loadReadingNotes, type ReadingNote } from './reading-notes';
 import { readBookMetadata } from './book-metadata';
 import { DeskBookCover, readBookMarks, ReaderShortcutList, updateBookMark, type BookMark } from './book-reader-prototype';
-import { useReaderDeskSpeech, ReaderDeskAudioControls } from './reader-desk-audio';
+import { useReaderDeskSpeech, ReaderDeskAudioControls, ReaderNarrationNotice } from './reader-desk-audio';
 import { ReaderDeskPresets } from './reader-desk-presets';
 import { ReaderDeskFrame } from './reader-desk';
 import './book-reader-prototype.css';
@@ -67,7 +67,7 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
   const [toc, setToc] = useState<TocItem[]>([]);
   const [chapter, setChapter] = useState('');
   const [sectionIndex, setSectionIndex] = useState<number|null>(null);
-  const speechRequest=useRef<{request:string;section:number|null}|null>(null);
+  const speechRequest=useRef<{request:string;section:number|null;prepared:boolean}|null>(null);
   const speechPlayback=useRef('');
   const [speechEmpty,setSpeechEmpty]=useState(false);
   const [noteEdition]=useState(()=>readingSectionDigest(JSON.stringify(['epub',entry.id])));
@@ -156,10 +156,11 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
     if(!speech.available||entry.format!=='epub'||!ready||!reflowable)return;
     const request=crypto.randomUUID().replaceAll('-','');
     send('desk-scroll-stop');
-    speechRequest.current={request,section:sectionIndex};
+    const prepared=speech.playbackMode==='prepared';
+    speechRequest.current={request,section:sectionIndex,prepared};
     speechPlayback.current='';
-    setSpeechEmpty(false);send('desk-speech-text',{request});
-  },[speech.available,entry.format,ready,reflowable,sectionIndex,send]);
+    setSpeechEmpty(false);send('desk-speech-text',{request,prepared});
+  },[speech.available,speech.playbackMode,entry.format,ready,reflowable,sectionIndex,send]);
   const toggleSpeech=useCallback(() => {
     if(speech.speaking||speechRequest.current){speechRequest.current=null;speech.stop();return;}
     requestRead();
@@ -325,9 +326,11 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
         const pending=speechRequest.current;
         if(!pending||pending.request!==message.request)return;
         speechRequest.current=null;
-        if(pending.section!==sectionIndex||message.section!==sectionIndex||!Array.isArray(message.paragraphs)||
-          message.paragraphs.length>60||message.paragraphs.some((text:unknown)=>typeof text!=='string'||text.length>2500)||
-          message.paragraphs.join('').length>24000)return;
+        if(pending.section!==sectionIndex||message.section!==sectionIndex||pending.prepared!==(speech.playbackMode==='prepared')||!Array.isArray(message.paragraphs)||
+          message.paragraphs.length>(pending.prepared?2000:60)||
+          message.paragraphs.some((text:unknown)=>typeof text!=='string'||text.length>(pending.prepared?24000:2500))||
+          message.paragraphs.join('').length>(pending.prepared?48000:24000))return;
+        if(pending.prepared&&message.limited===true){speech.reportPreparationLimit();return;}
         if(!message.paragraphs.length){setSpeechEmpty(true);return;}
         speechPlayback.current=message.request;speech.start(message.paragraphs);
       }
@@ -386,7 +389,7 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
     };
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, [entry.format, init, origin, persist, exitFullscreen, settingsOpen, navOpen, focusMode, dismissPanels, shortcut, noteEdition, sectionIndex, speech.start]);
+  }, [entry.format, init, origin, persist, exitFullscreen, settingsOpen, navOpen, focusMode, dismissPanels, shortcut, noteEdition, sectionIndex, speech.start, speech.playbackMode, speech.reportPreparationLimit]);
   useEffect(() => {
     if (ready || error || !origin) return;
     const timer = window.setTimeout(() => setError(t`The isolated ebook engine did not respond.`), 30000);
@@ -637,6 +640,7 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
           {outlineVisible&&<button className="rd-outline rd-book-chapter-step rd-compact-hit" type="button" aria-label={t`Next chapter`} title={t`Next chapter`} disabled={!nextChapter||closing} onClick={()=>nextChapter&&jump(nextChapter.target)}><span><Trans>Chapter</Trans></span><BrushNext aria-hidden/></button>}
         </div>
       </>}>
+        {!(settingsOpen&&settingsTab==='audio')&&<ReaderNarrationNotice speech={speech}/>}
         <dialog ref={detailsDialog} className="rd-book-details" aria-label={t`Book details`}><h2>{headerTitle}</h2>{authors&&<p>{authors}</p>}
           <p>{entry.name}</p><p>{readBookMetadata(entry.metadata)?.description}</p><button type="button" className="rd-primary" onClick={()=>detailsDialog.current?.close()}><Trans>Done</Trans></button></dialog>
     </ReaderDeskFrame>

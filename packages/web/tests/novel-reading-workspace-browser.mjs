@@ -67,7 +67,9 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
           const duration=preview?240000:24000;
           const timer=setTimeout(()=>{
             timers.delete(timer);
-            fixture.dispatchEvent(new MessageEvent('message',{data:{id:data.id,samples:new Float32Array(duration)}}));
+            const samples=new Float32Array(duration);
+            samples.fill(.03, 1200, duration-1200);
+            fixture.dispatchEvent(new MessageEvent('message',{data:{id:data.id,samples}}));
           },!preview&&request===2?1250:10);
           timers.add(timer);
         };
@@ -258,6 +260,28 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
     assert.equal(await voices.inputValue(),'kokoro:af_bella','reset inherits the global natural voice');
     assert.equal(await page.evaluate(()=>window.__readerSpeech.system),0,'never invokes operating-system speech');
     await screenshot('light-novel-audio-390.png');
+
+    const playback=modal.getByRole('combobox',{name:'Playback',exact:true});
+    await playback.selectOption('prepared');
+    await page.evaluate(()=>window.__readerSpeech.starts.splice(0));
+    const preparedStart=await page.evaluate(()=>window.__readerSpeech.calls.length);
+    await modal.getByRole('button',{name:'Read aloud',exact:true}).click();
+    await modal.getByRole('progressbar',{name:'Narration preparation',exact:true}).waitFor();
+    await page.waitForFunction(count=>window.__readerSpeech.calls.length>=count+2,preparedStart);
+    assert.equal(await page.evaluate(()=>window.__readerSpeech.starts.length),0,'prepared narration does not start with the slow second line still rendering');
+    await screenshot('light-novel-preparing-audio-390.png');
+    await modal.getByRole('button',{name:'Cancel preparation',exact:true}).click();
+    await modal.getByRole('progressbar',{name:'Narration preparation',exact:true}).waitFor({state:'hidden'});
+    assert.equal(await page.evaluate(()=>window.__readerSpeech.starts.length),0,'cancel never plays partially prepared speech');
+    const beforePreparedPlayback=await page.evaluate(()=>window.__readerSpeech.calls.length);
+    await modal.getByRole('button',{name:'Read aloud',exact:true}).click();
+    await page.waitForFunction(()=>window.__readerSpeech.starts.length===1);
+    const preparedTrace=await page.evaluate(count=>({calls:window.__readerSpeech.calls.slice(count),starts:window.__readerSpeech.starts}),beforePreparedPlayback);
+    assert.ok(preparedTrace.calls.length>2 && /Reading paragraph 41/.test(preparedTrace.calls.at(-1).text),'the exact remainder of the chapter is ready before the first sound');
+    assert.ok(preparedTrace.calls.every(call=>call.voice==='af_bella'&&call.rate===1.1),'prepared playback keeps the selected voice and cadence');
+    assert.equal(preparedTrace.starts.length,1,'prepared chapter is a single uninterrupted audio source');
+    await modal.getByRole('button',{name:'Stop reading',exact:true}).click();
+    await playback.selectOption('quick');
 
     await modal.getByRole('button',{name:'Presets',exact:true}).click();
     await modal.getByRole('button',{name:'Save current preset',exact:true}).click();

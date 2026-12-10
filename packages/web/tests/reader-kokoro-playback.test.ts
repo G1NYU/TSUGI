@@ -23,7 +23,8 @@ function localAudio() {
     resume = async () => {};
     close = close;
     createBuffer(_channels: number, length: number, sampleRate: number) {
-      return { duration: length / sampleRate, copyToChannel: vi.fn() };
+      const samples = new Float32Array(length);
+      return { duration: length / sampleRate, copyToChannel: vi.fn(), getChannelData: () => samples };
     }
     createBufferSource() {
       const node = new Source();
@@ -37,8 +38,9 @@ function localAudio() {
     return Object.assign(worker, { terminate, postMessage: (data: typeof calls[number]) => calls.push(data) });
   });
   vi.stubGlobal('location', { origin: 'https://reader.example' });
-  function result(request: number, length: number) {
+  function result(request: number, length: number, tone = false) {
     const samples = new Float32Array(length * KOKORO_SAMPLE_RATE);
+    if (tone) samples.fill(.2, KOKORO_SAMPLE_RATE, samples.length - KOKORO_SAMPLE_RATE);
     worker.dispatchEvent(new MessageEvent('message', { data: { id: calls[request].id, samples } }));
   }
   async function audioTime(value: number) {
@@ -148,6 +150,59 @@ describe('Local Kokoro narration playback', () => {
     env.result(6, .5);
     expect(env.nodes).toHaveLength(6);
     expect(env.nodes.slice(1).every(node => node.stop.mock.calls.length === 1)).toBe(true);
+    expect(env.terminate).toHaveBeenCalledOnce();
+  });
+
+  it('prepares every clip at the chosen cadence before starting one buffer, even if synthesis is much slower', async () => {
+    vi.useFakeTimers();
+    const env = localAudio();
+    const audible = vi.fn();
+    const progress = vi.fn();
+    const playback = openKokoroPlayback();
+    const render = playback.prepare(sample, voice, 1, progress);
+    for (let i = 0; i < sample.length; i++) {
+      expect(env.nodes).toHaveLength(0);
+      expect(env.calls[i]).toMatchObject({text:sample[i].text, voice:voice.id, rate:1});
+      await env.audioTime((i + 1) * 7);
+      // One second of speech surrounded by two seconds of generated silence.
+      env.result(i, 3, true);
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    const audio = (await render)!;
+    expect(progress.mock.calls).toEqual([[1,4],[2,4],[3,4],[4,4]]);
+    expect(env.terminate).toHaveBeenCalledOnce();
+    expect(audio.buffer.duration).toBeCloseTo(4 * 1.05 + 3 * .32, 4);
+    expect(audio.cues.map(cue => cue.index)).toEqual([4,5,6,7]);
+    expect(env.nodes).toHaveLength(0);
+    const played = playback.playPrepared(audio, audible);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(env.nodes).toHaveLength(1);
+    expect(env.nodes[0].start).toHaveBeenCalledWith(28.025);
+    await env.audioTime(28.03);
+    expect(audible.mock.calls).toEqual([[4]]);
+    await env.audioTime(29.4);
+    expect(audible.mock.calls).toEqual([[4],[5]]);
+    // No calls to the worker or extra start events during or after the long play.
+    await env.audioTime(35);
+    expect(env.calls).toHaveLength(4);
+    expect(env.nodes).toHaveLength(1);
+    env.nodes[0].onended?.();
+    await played;
+    playback.stop();
+    expect(env.nodes[0].disconnect).toHaveBeenCalledOnce();
+  });
+
+  it('can cancel preparation without starting audio or queueing further synthesis', async () => {
+    vi.useFakeTimers();
+    const env = localAudio();
+    const playback = openKokoroPlayback();
+    const rendering = playback.prepare(sample, voice, 1, vi.fn());
+    const rejected = expect(rendering).rejects.toThrow('Offline speech could not start');
+    playback.stop();
+    await rejected;
+    env.result(0, 3, true);
+    expect(env.calls).toHaveLength(1);
+    expect(env.nodes).toHaveLength(0);
     expect(env.terminate).toHaveBeenCalledOnce();
   });
 

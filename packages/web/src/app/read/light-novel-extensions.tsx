@@ -33,7 +33,7 @@ import { NovelPassageActions } from './novel-passage-actions';
 import { readingSectionDigest, resolveReadingQuote, type ReadingQuote } from './reading-note-anchor';
 import { noteTextRange, scrollReaderRange } from './reading-note-dom';
 import { ReaderDeskFrame } from './reader-desk';
-import { ReaderDeskAudioControls, useReaderDeskSpeech } from './reader-desk-audio';
+import { ReaderDeskAudioControls, ReaderNarrationNotice, useReaderDeskSpeech } from './reader-desk-audio';
 import { ReaderDeskPresets } from './reader-desk-presets';
 import { NOVEL_POSITION_MARKS_KEY, novelPositionMarkKey, readNovelPositionMarks, removeNovelPositionMark, saveNovelResumeLine, toggleNovelPositionMark, type NovelPositionMark } from './novel-reader-desk-marks';
 import './novel-reader-desk.css';
@@ -1587,7 +1587,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
               getScrollFrame={scrollFrame} active={active} blocked={(findOpen&&deskNav)||(compactDesk&&(settingsOpen||deskNav))||!!busy||speech.speaking}/>
             {reading.noteScope&&<div className="novel-desk-notebook" ref={notebookLauncher}><ReadingNotebook key={'notes:'+reading.noteScope.section} root={annotationBody} scope={reading.noteScope} actionsRef={notebookActions} onPassageJump={jumpFromNotebook}
               title={novelTitle} section={shownChapter}/></div>}
-            {speech.speaking&&<span className="rd-speech-indicator rd-active" role="status"><FiVolume2 aria-hidden/><Trans>Reading aloud</Trans></span>}
+            {speech.speaking&&speech.preparing===null&&<span className="rd-speech-indicator rd-active" role="status"><FiVolume2 aria-hidden/><Trans>Reading aloud</Trans></span>}
             <div className="novel-desk-time"><strong><Trans>{minutesLeft} min left</Trans></strong><small>{shownChapter}</small></div>
           </div>
           <div className="rd-footer-position"><span className="novel-desk-progress-label"><Trans>Chapter progress</Trans></span>
@@ -1608,6 +1608,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
               onClick={()=>void changeChapter(1)}><span><Trans>Chapter</Trans></span><FiSkipForward aria-hidden/></button>
           </div>
         </>}>
+        {!(settingsOpen&&deskSettingsTab==='audio')&&<ReaderNarrationNotice speech={speech}/>}
         {busy&&<div role="status" className="novel-desk-notice"><Trans>Loading chapter…</Trans></div>}
         {bookmarkNotice&&!busy&&!problem&&<div role="status" className="novel-desk-notice novel-passage-notice">{bookmarkNotice}</div>}
         {problem&&<div role="alert" className="novel-desk-notice">{problem}
