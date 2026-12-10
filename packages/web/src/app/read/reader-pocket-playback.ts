@@ -54,7 +54,7 @@ export function openPocketPlayback() {
       let final = false;
       let failBuffer: (() => void) | undefined;
       const underflow = new Promise<never>((_, reject) => {
-        failBuffer = () => reject(new PocketBufferUnderrun('The audio buffer ran out.'));
+        failBuffer = () => reject(new PocketBufferUnderrun());
       });
       rate = Math.min(2, Math.max(.6, rate));
 
@@ -71,7 +71,7 @@ export function openPocketPlayback() {
       function enqueue(clip: Clip) {
         if (abort.signal.aborted) return;
         const now = context.currentTime;
-        if (end && end < now - .02) throw new PocketBufferUnderrun('The audio buffer ran out.');
+        if (end && end < now - .02) throw new PocketBufferUnderrun();
         const node = context.createBufferSource();
         node.buffer = clip.buffer;
         node.connect(context.destination);

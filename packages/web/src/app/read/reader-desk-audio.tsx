@@ -12,6 +12,7 @@ import {
 import { KokoroPreparationLimit, openKokoroPlayback, type PreparedKokoroAudio, type SpeechPart } from './reader-kokoro-playback';
 import { inspectPocket, installPocket, pocketVoice, removePocket, type PocketStatus } from './reader-pocket';
 import { openPocketPlayback, PocketBufferUnderrun } from './reader-pocket-playback';
+import { POCKET_VOICE_NAMES } from './reader-pocket-voice';
 import './reader-desk-audio.css';
 
 const readAudio = () => {
@@ -253,8 +254,8 @@ export function ReaderDeskAudioControls({ speech, onRead, editionLabel }: {
       <label className="rd-setting-row"><span className="rd-setting-label"><Trans>Voice</Trans></span>
         <select value={voice} onChange={event => change({ voice: event.target.value })}>
           {(speech.pocket?.installed || pocketVoice(voice)) && <optgroup label={t`Pocket · US English`}>
-            <option value="pocket:eve" disabled={!speech.pocket?.installed}>Eve</option>
-            <option value="pocket:michael" disabled={!speech.pocket?.installed}>Michael</option>
+            <option value="pocket:eve" disabled={!speech.pocket?.installed}>{POCKET_VOICE_NAMES.eve}</option>
+            <option value="pocket:michael" disabled={!speech.pocket?.installed}>{POCKET_VOICE_NAMES.michael}</option>
           </optgroup>}
           <optgroup label={t`Kokoro · US English`} disabled={!speech.packReady}>
             {KOKORO_VOICES.filter(voice => voice.lang === 'en-US').map(voice => <option key={voice.id} value={`kokoro:${voice.id}`}>{voice.name}</option>)}
