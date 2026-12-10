@@ -37,13 +37,13 @@
     </td>
   </tr>
 </table>
-<p><sub>Windows test build screenshots. Click any image to view it full size.</sub></p>
+<p><sub>Windows app screenshots. Click any image to view it full size.</sub></p>
 
 | [01 / Movies & TV](#01--movies--tv) | [02 / Music](#02--music) | [03 / Read](#03--read) | [04 / Vault](#04--vault) |
 | :--- | :--- | :--- | :--- |
 | Movies, series, anime, Asian dramas and optional AMVs | YouTube Music, SoundCloud, Eclipse, local audio and anime themes | Mihon-compatible manga, LNReader sources, EPUB, PDF and CBZ | Direct HTTPS files, YouTube audio and optional TorBox |
 
-> **Public release: [v0.1.21](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.21).** The four workspace sections below describe the public build. The [v0.1.22 Windows test build](#windows-test-build) is listed separately; it is not the public installer.
+> **Public release: [v0.1.22](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.22).** See [what’s new](#whats-new-in-v0122) or [download the Windows x64 installer](https://github.com/G1NYU/TSUGI/releases/latest).
 
 ## Download & first launch
 
@@ -78,7 +78,7 @@ See the [Windows installation guide](https://g1nyu.github.io/TSUGI/download/) fo
 
 | Shelf | What you can do |
 | :--- | :--- |
-| **Manga** | Add a trusted Mihon/Tachiyomi-compatible repository such as [Keiyoushi](https://github.com/keiyoushi/extensions). Install extensions through the managed [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server) runtime, browse and search sources, organize categories, download supported chapters and read in single-page, two-page or vertical-scroll modes. TSUGI prepares the pinned runtime when needed; no separate reader server is required. |
+| **Manga** | Add a trusted Mihon/Tachiyomi-compatible repository such as [Keiyoushi](https://github.com/keiyoushi/extensions). Install extensions through the managed [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server) runtime, browse and search sources, organize categories, download supported chapters and read in single-page, two- or three-page spread, or vertical-scroll modes. TSUGI prepares the pinned runtime when needed; no separate reader server is required. |
 | **Light Novels** | Open the dedicated sidebar tab, add a compatible [LNReader plugin repository](https://github.com/LNReader/lnreader-plugins), install sources and open supported chapters inside TSUGI. Save MangaBaka catalogue entries without owning an ebook, track progress, or link a local EPUB/PDF edition. |
 | **Books & local comics** | Import your own EPUB, PDF and CBZ files or send compatible Vault downloads to Read. Use the supported formats' own reading controls and resume positions. EPUB and PDF rendering use Readest's Foliate fork and PDF.js. |
 
@@ -92,7 +92,7 @@ See the [Windows installation guide](https://g1nyu.github.io/TSUGI/download/) fo
 
 - Download supported direct HTTPS files such as PDF, EPUB, CBZ and audio. Eligible transfers can recover from interruptions when the server confirms the file hasn't changed.
 - Choose the Windows folder for **new** local downloads in **Vault → New download**. Existing jobs and files stay where they are. Pause, resume, retry and manage transfers, then send completed supported files to Music or Read.
-- Export supported individual YouTube audio tracks as M4A. TSUGI uses managed Aria2 Next, yt-dlp and FFmpeg tools for supported tasks; it is not a general-purpose video downloader. Provider access controls still apply.
+- Export supported individual YouTube audio tracks as M4A or load a supported playlist and choose the tracks to queue. TSUGI uses managed Aria2 Next, yt-dlp and FFmpeg tools for supported tasks; it is not a general-purpose video downloader. Provider access controls still apply.
 - Optional **TorBox** transfers use your own account and API key. TorBox is separate from the local queue and folder.
 
 ## One workspace
@@ -103,13 +103,13 @@ See the [Windows installation guide](https://g1nyu.github.io/TSUGI/download/) fo
 - **Stories:** opt into long-form YouTube stories, browse by theme, save videos, and resume where you stopped.
 - **Portable Backup:** review export and restore sections for supported settings, music, book positions and manga data. Backups have format-specific limits and don't copy downloaded media or secrets.
 
-## Windows test build
+## What’s new in v0.1.22
 
-**[v0.1.22 Windows test build](https://github.com/G1NYU/TSUGI/actions/runs/48551245008)** · build `756d1ac9` · **not a public release**
+[Release notes and download](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.22) · [Windows build checks](https://github.com/G1NYU/TSUGI/actions/runs/48551245008) · build `756d1ac9`
 
-This candidate passed browser, Windows compilation, packaging, and installer checks. It adds the following on top of v0.1.21:
+The public installer is the same one that passed browser, Windows compilation, packaging, and installer checks. Here’s what changed since v0.1.21:
 
-| Area | What's new in the test build |
+| Area | What's new |
 | :--- | :--- |
 | **Home & navigation** | Redesigned Home and Streaming Hubs with shared ocean artwork, frosted panels and theme support. Exact Up Next resume shortcuts, a redesigned resume menu and a cross-workspace My Library. |
 | **Watch & discovery** | Rotating Anime Hub spotlight, Followed anime and My Airing, local movie and series following, corrected Watch History layout, and Series Links to related works and anime themes. Anime Music has matching OP/ED shelves, improved artwork, and a Tenrai metadata fallback when AnimeThemes is unavailable. Legacy public Jikan lookups in the affected discovery and artwork flows were replaced. |
@@ -119,13 +119,13 @@ This candidate passed browser, Windows compilation, packaging, and installer che
 | **Vault** | Playlist previews with selectable YouTube audio tracks, paste and batch-download controls, reviewed retries, waiting-job priority, and a collapsible completed archive. |
 | **Sources, backups & Stories** | Labelled Source Health results distinguish a working catalogue from a source with chapter or stream errors; optional backups for Light Novel shelves, saved anime themes and AMV bookmarks; AI Slop Stories supports up to 14-hour videos with Parts navigation when supported segments are available. |
 
-See the [candidate scope](https://github.com/G1NYU/TSUGI/blob/756d1ac9b1d9b5ecb7dd1c4b8bb91e388b5ceb46/docs/tsugi-roadmap-test-candidate.md), [follow-up fixes](https://github.com/G1NYU/TSUGI/blob/756d1ac9b1d9b5ecb7dd1c4b8bb91e388b5ceb46/docs/tsugi-2026-12-10-installer-feedback.md) and [offline voice guide](https://github.com/G1NYU/TSUGI/blob/756d1ac9b1d9b5ecb7dd1c4b8bb91e388b5ceb46/docs/reader-offline-voices.md). Provider availability varies; automated install checks do not verify every external source. GitHub Actions test artifacts expire.
+See the [candidate scope](https://github.com/G1NYU/TSUGI/blob/756d1ac9b1d9b5ecb7dd1c4b8bb91e388b5ceb46/docs/tsugi-roadmap-test-candidate.md), [follow-up fixes](https://github.com/G1NYU/TSUGI/blob/756d1ac9b1d9b5ecb7dd1c4b8bb91e388b5ceb46/docs/tsugi-2026-12-10-installer-feedback.md) and [offline voice guide](https://github.com/G1NYU/TSUGI/blob/756d1ac9b1d9b5ecb7dd1c4b8bb91e388b5ceb46/docs/reader-offline-voices.md). Provider availability varies; automated install checks do not verify every external source.
 
 ## Source, support & credits
 
 **Tsugi** (次 / つぎ) means *next*. The alternate spelling 継ぎ evokes joining and continuation: the next film, song or chapter. TSUGI began as a fork of [AIOStreams](https://github.com/Viren070/AIOStreams) and is maintained independently by [giinyu](https://github.com/G1NYU).
 
-- **Source and development:** [public release source](https://github.com/G1NYU/TSUGI/tree/v0.1.21) · [active Reader development](https://github.com/G1NYU/TSUGI/tree/research/reader-compatibility) · [Windows development guide](https://github.com/G1NYU/TSUGI/blob/v0.1.21/docs/windows-development.md) · [feature roadmap](https://github.com/G1NYU/TSUGI/blob/756d1ac9b1d9b5ecb7dd1c4b8bb91e388b5ceb46/docs/tsugi-next-feature-roadmap.md).
+- **Source and development:** [public release source](https://github.com/G1NYU/TSUGI/tree/v0.1.22) · [active Reader development](https://github.com/G1NYU/TSUGI/tree/research/reader-compatibility) · [Windows development guide](https://github.com/G1NYU/TSUGI/blob/v0.1.21/docs/windows-development.md) · [feature roadmap](https://github.com/G1NYU/TSUGI/blob/756d1ac9b1d9b5ecb7dd1c4b8bb91e388b5ceb46/docs/tsugi-next-feature-roadmap.md).
 - **Architecture:** Rust and WebView2 for the Windows shell; React and TypeScript for the interface; mpv for native video; managed source, reading and transfer engines. See [all release notes](https://github.com/G1NYU/TSUGI/releases) for version-by-version changes and validation.
 - **Found a cicada?** Use **App Settings → Report bugs** or [open an issue](https://github.com/G1NYU/TSUGI/issues). Include your build number and reproduction steps. Keep API keys, credentials, private links and sensitive logs out of the report.
 - **License:** [GNU AGPL-3.0](LICENSE). Separately packaged components retain their own licenses; see the [third-party notices and corresponding source references](https://github.com/G1NYU/TSUGI/blob/v0.1.21/packages/desktop/THIRD-PARTY.md). TVmaze data is attributed under [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/).
