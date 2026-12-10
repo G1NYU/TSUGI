@@ -9,6 +9,7 @@ allowBuilds:
   cpu-features: false
   esbuild: true
   lfa-ponyfill: false
+  protobufjs: false
   sharp: true
   sqlite3: true
   ssh2: false

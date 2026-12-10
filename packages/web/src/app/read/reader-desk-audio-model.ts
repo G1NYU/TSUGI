@@ -1,3 +1,5 @@
+import { kokoroVoice } from './reader-kokoro-pack';
+
 export const READER_AUDIO_KEY = 'tsugi-reader-desk-audio-v1';
 const EDITION_KEY = 'tsugi-reader-desk-edition-audio-v1';
 const MAX_EDITIONS = 250;
@@ -5,13 +7,6 @@ const MAX_STORAGE = 160_000;
 
 export type ReaderAudioPreferences = { voice: string; rate: number; pitch: number };
 export const DEFAULT_READER_AUDIO: ReaderAudioPreferences = { voice: '', rate: 1, pitch: 1 };
-export const READER_TONES = {
-  balanced: { rate: 1, pitch: 1 },
-  calm: { rate: .9, pitch: .9 },
-  bright: { rate: 1.1, pitch: 1.2 },
-  deep: { rate: 1, pitch: .8 },
-} as const;
-export type ReaderTone = keyof typeof READER_TONES;
 export type ReaderAudioSettings = {
   defaults: ReaderAudioPreferences;
   editions: Map<string, Partial<ReaderAudioPreferences>>;
@@ -27,7 +22,7 @@ function normalize(value: unknown): ReaderAudioPreferences {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return { ...DEFAULT_READER_AUDIO };
   const { voice, rate, pitch } = value as Record<string, unknown>;
   return {
-    voice: typeof voice === 'string' ? voice.slice(0, 320) : '',
+    voice: typeof voice === 'string' && kokoroVoice(voice) ? voice : '',
     rate: bounded(rate, .6, 2),
     pitch: bounded(pitch, .7, 1.3),
   };
@@ -83,43 +78,15 @@ export function persistReaderAudio(storage: WriteStorage, settings: ReaderAudioS
   } else storage.setItem(READER_AUDIO_KEY, JSON.stringify(settings.defaults));
 }
 
-/** Never let a browser choose an implicit (possibly remote) voice. */
-export function deviceReaderVoices<T extends Pick<SpeechSynthesisVoice, 'localService' | 'voiceURI' | 'name' | 'lang'>>(voices: readonly T[]): T[] {
-  const seen = new Set<string>();
-  return voices.filter(voice => {
-    if (voice.localService !== true || !voice.voiceURI || voice.voiceURI.length > 320 || !voice.name || seen.has(voice.voiceURI)) return false;
-    seen.add(voice.voiceURI);
-    return true;
-  });
-}
-
-export function readerVoiceLanguage(language: unknown): string {
-  if (typeof language !== 'string' || language.length > 48 || !/^[a-z]{2,3}([_-][\da-z]{2,8})*$/i.test(language)) return '';
-  try { return Intl.getCanonicalLocales(language.replaceAll('_', '-'))[0] ?? ''; } catch { return ''; }
-}
-
-export function selectReaderVoice<T extends Pick<SpeechSynthesisVoice, 'localService' | 'voiceURI' | 'name' | 'lang' | 'default'>>(
-  voices: readonly T[], savedVoice: string, documentLanguage?: string, systemLanguage?: string,
-): T | undefined {
-  const local = deviceReaderVoices(voices);
-  const match = (language: unknown) => {
-    const canonical = readerVoiceLanguage(language);
-    const primary = canonical.split('-')[0];
-    if (!primary) return undefined;
-    const matching = local.filter(voice => readerVoiceLanguage(voice.lang).split('-')[0] === primary);
-    const exact = matching.filter(voice => readerVoiceLanguage(voice.lang) === canonical);
-    return exact.find(voice => voice.default) ?? exact[0] ?? matching.find(voice => voice.default) ?? matching[0];
-  };
-  return local.find(voice => savedVoice && voice.voiceURI === savedVoice) ?? match(documentLanguage) ??
-    local.find(voice => voice.default) ?? match(systemLanguage) ?? local[0];
-}
-
-export function splitReaderSpeech(text: string) {
+export function splitReaderSpeech(text: string, limit = 440) {
   let remainder = text.trim().slice(0, 24_000);
   const parts: string[] = [];
-  while (remainder.length > 440) {
-    const space = remainder.slice(0, 441).search(/\s\S*$/u);
-    let at = space >= 100 ? space : 440;
+  while (remainder.length > limit) {
+    const head = remainder.slice(0, limit + 1);
+    const boundary = limit < 440 ? Array.from(head.matchAll(/[.!?…][”'"]?\s/gu)).at(-1) : undefined;
+    const sentence = boundary ? boundary.index + boundary[0].length - 1 : 0;
+    const space = head.search(/\s\S*$/u);
+    let at = sentence >= limit / 3 ? sentence : space >= Math.min(100, limit / 3) ? space : limit;
     // Avoid splitting a supplementary-plane character across utterances.
     if (/[\uD800-\uDBFF]/.test(remainder[at - 1])) at--;
     parts.push(remainder.slice(0, at));

@@ -6,10 +6,16 @@
 }
 .tsugi-reader-desk .rd-audio .rd-audio-actions { margin-block-end: 14px; }
 .tsugi-reader-desk .rd-audio .rd-audio-reset { font-size: 11px; margin-block-start: 4px; }
-.tsugi-reader-desk .rd-audio-voices { padding-block-start: 10px; border-block-start: 1px solid var(--line); }
-.tsugi-reader-desk .rd-audio-voices summary { width: fit-content; color: var(--text); font-size: 12px; cursor: pointer; }
-.tsugi-reader-desk .rd-audio-voices summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.tsugi-reader-desk .rd-audio-pack {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  padding-block: 12px;
+  border-block-start: 1px solid var(--line);
+}
+.tsugi-reader-desk .rd-audio-pack strong { color: var(--text); font-size: 13px; font-weight: 600; }
+.tsugi-reader-desk .rd-audio-pack .rd-hint { margin: 0; }
+.tsugi-reader-desk .rd-audio-pack progress { inline-size: 100%; accent-color: var(--accent); }
 @media (max-width: 880px) {
-  .tsugi-reader-desk .rd-audio :is(button, select, summary) { min-block-size: 44px; }
-  .tsugi-reader-desk .rd-audio-voices summary { align-content: center; }
+  .tsugi-reader-desk .rd-audio :is(button, select) { min-block-size: 44px; }
 }

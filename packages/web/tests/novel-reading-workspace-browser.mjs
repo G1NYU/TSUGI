@@ -40,24 +40,28 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
       localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));
       localStorage.setItem('tsugi-onboarding-complete-v1','true');
       window.aiostreamsApp={...window.aiostreamsApp,novelSources:true};
-      const speechTrace={calls:[],stops:0};
+      const speechTrace={calls:[],stops:0,system:0};
       window.__readerSpeech=speechTrace;
-      class Utterance { constructor(text){this.text=text;} }
-      Object.defineProperty(window,'SpeechSynthesisUtterance',{value:Utterance,configurable:true});
-      const synth=new EventTarget();
-      const voices=[
-        {name:'Offline fixture voice',voiceURI:'offline-fixture',lang:'en-GB',localService:true,default:true},
-        {name:'Cloud fixture voice',voiceURI:'cloud-fixture',lang:'en-GB',localService:false},
-      ];
-      synth.getVoices=()=>voices;
-      window.__installReaderFixtureVoice=()=>voices.push({name:'French fixture voice',voiceURI:'new-french',lang:'fr-FR',localService:true,default:false});
-      synth.speak=utterance=>speechTrace.calls.push({text:utterance.text,voice:utterance.voice.voiceURI,rate:utterance.rate,pitch:utterance.pitch});
-      synth.cancel=()=>{speechTrace.stops++;};
-      Object.defineProperty(window,'speechSynthesis',{value:synth,configurable:true});
+      Object.defineProperty(speechSynthesis,'speak',{value:()=>{speechTrace.system++;}});
+      const ActualWorker=window.Worker;
+      window.Worker=function(url, options) {
+        if (new URL(url, location.href).pathname !== '/tsugi-kokoro/worker.mjs') return new ActualWorker(url, options);
+        const fixture = new EventTarget();
+        fixture.postMessage=data=>{
+          speechTrace.calls.push(data);
+          queueMicrotask(()=>fixture.dispatchEvent(new MessageEvent('message',{data:{id:data.id,samples:new Float32Array(240000)}})));
+        };
+        fixture.terminate=()=>{speechTrace.stops++;};
+        return fixture;
+      };
     }.toString()})();`});
     await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
     await visit();
     await page.evaluate(async()=>{
+      const pack=await caches.open('tsugi-reader-kokoro-en-v1');
+      const files=['verified','tokenizer.json','onnx/model_quantized.onnx',
+        ...['af_heart','af_bella','af_nicole','am_michael','am_fenrir','am_puck','bf_emma','bm_george'].map(id=>'voices/'+id+'.bin')];
+      for (const path of files) await pack.put('/tsugi-kokoro/pack/'+path,new Response('fixture'));
       const source={sourceKey:'proof',sourceOrigin:'https://fiction.example.org',digest:'b'.repeat(64),name:'Fixture Fiction'};
       const blocks=Array.from({length:42},(_,i)=>'Reading paragraph '+i+'. Rain made thick beads on the sill and followed the wood grain down. Behind the glass a small light shone.');
       const db=await new Promise((resolve,reject)=>{
@@ -194,37 +198,32 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
     await openSettings();
     await modal.getByRole('button',{name:'Audio',exact:true}).click();
     const voices=modal.getByRole('combobox',{name:'Voice',exact:true});
-    assert.deepEqual(await voices.locator('option').allTextContents(),['System default','Offline fixture voice (en-GB)']);
-    const tone=modal.getByRole('combobox',{name:'Tone',exact:true});
-    await tone.selectOption('bright');
+    assert.deepEqual(await voices.locator('option').allTextContents(),['Heart','Bella','Nicole','Michael','Fenrir','Puck','Emma','George']);
+    await voices.selectOption('kokoro:af_bella');
+    await modal.getByRole('slider',{name:'Reading speed',exact:true}).fill('1.1');
     const beforePreview=await jump.inputValue();
     await modal.getByRole('button',{name:'Preview voice',exact:true}).click();
+    await page.waitForFunction(()=>window.__readerSpeech.calls.length===1);
     const sample=await page.evaluate(()=>window.__readerSpeech.calls[0]);
     assert.match(sample.text,/sample/i);
-    assert.deepEqual([sample.voice,sample.rate,sample.pitch],['offline-fixture',1.1,1.2]);
+    assert.deepEqual([sample.voice,sample.rate],['af_bella',1.1]);
     assert.equal(await jump.inputValue(),beforePreview,'audition must not advance the reading position');
     await modal.getByRole('button',{name:'Stop preview',exact:true}).click();
-    await modal.getByRole('slider',{name:/Voice pitch/}).press('ArrowLeft');
-    assert.equal(await tone.inputValue(),'custom');
     await modal.getByRole('button',{name:'Read aloud',exact:true}).click();
+    await page.waitForFunction(()=>window.__readerSpeech.calls.length>1);
     const spoken=await page.evaluate(()=>window.__readerSpeech.calls[1]);
     assert.ok(spoken?.text.startsWith('Reading paragraph '),'speech starts on the actual local chapter');
-    assert.deepEqual([spoken.voice,spoken.rate,spoken.pitch],['offline-fixture',1.1,1.1]);
+    assert.deepEqual([spoken.voice,spoken.rate],['af_bella',1.1]);
     await modal.getByRole('button',{name:'Stop reading',exact:true}).click();
-    assert.ok(await page.evaluate(()=>window.__readerSpeech.stops>0),'pausing speech cancels the device utterance');
-    await modal.getByText('Add or refresh voices',{exact:true}).click();
-    await page.evaluate(()=>window.__installReaderFixtureVoice());
-    await modal.getByRole('button',{name:'Refresh voices',exact:true}).click();
-    await voices.getByRole('option',{name:'French fixture voice (fr-FR)',exact:true}).waitFor({state:'attached'});
+    assert.ok(await page.evaluate(()=>window.__readerSpeech.stops>1),'stop terminates the offline speech worker');
     await modal.getByRole('button',{name:'This novel',exact:true}).click();
-    await voices.selectOption('new-french');
+    await voices.selectOption('kokoro:bm_george');
     await modal.getByRole('button',{name:'Preview voice',exact:true}).click();
-    const french=await page.evaluate(()=>window.__readerSpeech.calls[2]);
-    assert.equal(french.voice,'new-french');
-    assert.match(french.text,/exemple/u);
+    await page.waitForFunction(()=>window.__readerSpeech.calls.some(call=>call.voice==='bm_george'));
     await modal.getByRole('button',{name:'Stop preview',exact:true}).click();
     await modal.getByRole('button',{name:'Use default voice settings',exact:true}).click();
-    assert.equal(await voices.inputValue(),'','reset inherits the global device selection');
+    assert.equal(await voices.inputValue(),'kokoro:af_bella','reset inherits the global natural voice');
+    assert.equal(await page.evaluate(()=>window.__readerSpeech.system),0,'never invokes operating-system speech');
     await screenshot('light-novel-audio-390.png');
 
     await modal.getByRole('button',{name:'Presets',exact:true}).click();

@@ -8,6 +8,9 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
   page.setDefaultTimeout(18000);
   const frameOrigin=origin.replace('127.0.0.1','localhost');
   const errors=[];
+  // Optional release acceptance: serve the ten pinned Kokoro files at this
+  // same-origin fixture path, with no external network allowed in this test.
+  const testKokoro = process.env.TSUGI_TEST_KOKORO === '1';
   page.on('pageerror',error=>errors.push(error.message));
   try {
     await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${(function(){
@@ -15,16 +18,29 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
       localStorage.setItem('tsugi-onboarding-complete-v1','true');
       localStorage.setItem('tsugi-startup-area-v1','"read"');
       window.__readerFixture.installed=true;
-      window.__readerVoices=[];
-      window.SpeechSynthesisUtterance=class {constructor(text){this.text=text;}};
-      const voice={name:'Local fixture voice',lang:'en-GB',voiceURI:'fixture-local',default:true,localService:true};
-      const remote={...voice,name:'Remote fixture voice',voiceURI:'fixture-remote',default:false,localService:false};
-      Object.defineProperty(speechSynthesis,'getVoices',{value:()=>[voice,remote]});
-      Object.defineProperty(speechSynthesis,'speak',{value:utterance=>{
-        window.__readerVoices.push({text:utterance.text,rate:utterance.rate,pitch:utterance.pitch,voice:utterance.voice.voiceURI});
-      }});
-      Object.defineProperty(speechSynthesis,'cancel',{value:()=>{window.__readerSpeechStopped=true;}});
+      window.__systemSpeechCalls=0;
+      Object.defineProperty(speechSynthesis,'speak',{value:()=>{window.__systemSpeechCalls++;}});
     }).toString()})();`});
+    if (testKokoro) await page.addInitScript(() => {
+      if (window.top !== window) return;
+      const canonicalFetch = window.fetch.bind(window);
+      const root = 'https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/73d73390d733dc015140aae0ccd665e54088a30d/';
+      window.__kokoroDownloads = [];
+      window.fetch = (input, options) => {
+        if (typeof input === 'string' && input.startsWith(root)) {
+          const path = input.slice(root.length);
+          window.__kokoroDownloads.push(path);
+          return canonicalFetch('/__kokoro_fixture/' + path, options);
+        }
+        return canonicalFetch(input, options);
+      };
+      window.__kokoroBuffers = [];
+      const makeBuffer = AudioContext.prototype.createBuffer;
+      AudioContext.prototype.createBuffer = function (...args) {
+        window.__kokoroBuffers.push(args);
+        return makeBuffer.apply(this, args);
+      };
+    });
     await page.route('**/*',route=>{
       const target=new URL(route.request().url());
       return target.origin===origin||target.origin===frameOrigin&&target.pathname.startsWith('/tsugi-books/')?route.continue():route.abort();
@@ -134,25 +150,34 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
     await prefs.getByRole('button',{name:'Save profile'}).click();
     await prefs.getByRole('button',{name:'Apply Custom study'}).waitFor();
     await prefs.getByRole('button',{name:'Audio',exact:true}).click();
-    await prefs.getByRole('combobox',{name:'Voice',exact:true}).getByRole('option',{name:'Local fixture voice (en-GB)'}).waitFor({state:'attached'});
-    assert.equal(await prefs.getByRole('combobox',{name:'Voice',exact:true}).getByRole('option',{name:'Remote fixture voice (en-GB)'}).count(),0);
-    const beforePreview = await locate();
-    await prefs.getByRole('button',{name:'This book',exact:true}).click();
-    await prefs.getByRole('combobox',{name:'Tone',exact:true}).selectOption('calm');
-    await prefs.getByRole('button',{name:'Preview voice',exact:true}).click();
-    await page.waitForFunction(()=>window.__readerVoices.length===1);
-    const preview=await page.evaluate(()=>window.__readerVoices[0]);
-    assert.deepEqual([preview.rate,preview.pitch,preview.voice],[.9,.9,'fixture-local']);
-    assert.match(preview.text,/sample/i);
-    assert.equal(await locate(),beforePreview,'a voice preview does not move the EPUB location');
-    await prefs.getByRole('button',{name:'Stop preview',exact:true}).click();
-    await prefs.getByRole('button',{name:'Read aloud',exact:true}).click();
-    await page.waitForFunction(()=>window.__readerVoices.length>1);
-    const reading=await page.evaluate(()=>window.__readerVoices[1]);
-    assert.ok(reading.text.includes('Paragraph'));
-    assert.deepEqual([reading.rate,reading.pitch],[.9,.9]);
-    await prefs.getByRole('button',{name:'Stop reading',exact:true}).click();
-    assert.ok(await page.evaluate(()=>window.__readerSpeechStopped));
+    const downloadVoices = prefs.getByRole('button', { name: 'Download natural voices' });
+    await downloadVoices.waitFor();
+    assert.equal(await prefs.getByRole('combobox', {name:'Voice',exact:true}).count(),0,'no system voice picker before installing Kokoro');
+    if (testKokoro) {
+      assert.deepEqual(await page.evaluate(()=>window.__kokoroDownloads),[],'opening Audio never downloads voices');
+      await downloadVoices.click();
+      await prefs.getByText('8 voices installed. Choose one in the Voice menu.').waitFor({timeout:60_000});
+      assert.equal((await page.evaluate(()=>window.__kokoroDownloads)).length,10,'download exactly one model, tokenizer and eight voices');
+      const picker=prefs.getByRole('combobox',{name:'Voice',exact:true});
+      assert.equal(await picker.locator('optgroup[label="US English"] option').count(),6);
+      assert.equal(await picker.locator('optgroup[label="UK English"] option').count(),2);
+      assert.equal(await picker.inputValue(),'kokoro:af_heart','Heart is the default when the pack is installed');
+      await prefs.getByRole('button',{name:'This book',exact:true}).click();
+      await picker.selectOption('kokoro:am_michael');
+      assert.equal(await prefs.getByRole('slider',{name:'Voice pitch'}).count(),0,'pitch is not offered for Kokoro');
+      const beforeNatural=await locate();
+      await prefs.getByRole('button',{name:'Preview voice',exact:true}).click();
+      await page.waitForFunction(()=>window.__kokoroBuffers.length>0,undefined,{timeout:60_000});
+      const [channels, samples, rate]=await page.evaluate(()=>window.__kokoroBuffers[0]);
+      assert.equal(channels,1);
+      assert.ok(samples>24_000);
+      assert.equal(rate,24_000);
+      assert.equal(await locate(),beforeNatural,'Kokoro preview never changes reading position');
+      await prefs.getByRole('button',{name:'Remove voice pack'}).click();
+      await downloadVoices.waitFor();
+      assert.equal(await prefs.getByRole('button',{name:'Read aloud',exact:true}).count(),0);
+      assert.equal(await page.evaluate(()=>window.__systemSpeechCalls),0,'never falls back to system speech');
+    }
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-desk-books-audio-1440.png'),animations:'disabled'});
 
     await prefs.getByRole('button',{name:'Layout',exact:true}).click();
@@ -242,6 +267,6 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
     await scrub.fill('1000');
     await reader.locator('[data-ui=book-progress]').getByText('100%',{exact:true}).waitFor();
     assert.deepEqual(errors,[]);
-    console.log('PASS: Reader Desk EPUB/PDF layout, real search, CFI bookmarks, seek, profiles, device speech, spread and bounded auto-scroll.');
+    console.log('PASS: Reader Desk EPUB/PDF layout, real search, CFI bookmarks, seek, profiles, optional natural narration, spread and bounded auto-scroll.');
   }finally{await page.close();}
 }
