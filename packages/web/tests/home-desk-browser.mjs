@@ -67,7 +67,7 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
         const actions=feature.querySelector('.actions').getBoundingClientRect(),top=feature.querySelector('.feature-top').getBoundingClientRect();
         return {family:styles.fontFamily,descender,clearance:title.bottom-baseline-descender,
           titleGap:title.top-top.bottom,lifts:box.bottom-actions.bottom,laidOut:title.top>top.bottom&&title.bottom<actions.top&&actions.bottom<box.bottom,
-          thumbnailFilter:getComputedStyle(document.querySelector('.queue [data-ui="resume-fallback-icon"][data-kind="music"]')).filter};
+          thumbnailFilter:getComputedStyle(document.querySelector('.queue [data-ui="resume-fallback-art"][data-kind="music"]')).filter};
       });
       assert.match(ink.family,/Inter Display/);
       assert.ok(ink.descender>0&&ink.clearance>=1,'Clamped Again heading clears rather than clips the real descender at '+width+'px: '+JSON.stringify(ink));
@@ -126,9 +126,10 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
     assert.equal(await introTool.evaluate(button=>getComputedStyle(button).transitionDuration),'0s','the reduced-motion toolbar still changes state instantly');
     await page.mouse.move(10,180);
     const bookOrSong=queue.getByRole('button',{name:/Stacks from All Sides/});
-    const fallback=bookOrSong.locator('[data-ui="resume-fallback-icon"][data-kind="music"]');
+    const fallback=bookOrSong.locator('[data-ui="resume-fallback-art"][data-kind="music"]');
     await fallback.waitFor();
-    assert.equal(await bookOrSong.locator('.thumb img').count(),0,'missing track art does not get a substitute image');
+    assert.match(await fallback.getAttribute('src'),/music-orange-blue-cassette[.]/,'the approved asset is used only when there is no music cover');
+    assert.equal(await fallback.evaluate(img=>img.decode().then(()=>img.naturalWidth)),192,'the cassette is available in the installed artwork bundle');
     await queue.locator('[data-ui="resume-fallback-icon"][data-kind="manga"]').waitFor();
     assert.equal(await queue.getByRole('button',{name:/Neon After Rain/}).locator('.thumb img').evaluate(img=>img.decode().then(()=>getComputedStyle(img).filter)),'none','real title art remains sharp');
     await bookOrSong.press('Enter');

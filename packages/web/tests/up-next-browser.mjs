@@ -66,11 +66,13 @@ export async function verifyUpNextBrowser({browser,origin,installDesktopFixture,
     await exactCover.scrollIntoViewIfNeeded();
     assert.equal(await exactCover.getAttribute('src'),'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg');
     assert.equal(await exactCover.evaluate(img=>img.decode().then(()=>img.naturalWidth)),64,'the exact remembered cover paints in the modal');
+    assert.equal(await row('Resume music fixture').locator('[data-ui="resume-fallback-art"]').count(),0,'a real music cover never shows the cassette');
     for(const title of ['Disconnected music fixture','Earlier track 1','Earlier track 2']){
-      const fallback=row(title).locator('.un-thumb [data-ui="resume-fallback-icon"][data-kind="music"]');
+      const fallback=row(title).locator('.un-thumb [data-ui="resume-fallback-art"][data-kind="music"]');
       await fallback.scrollIntoViewIfNeeded();
-      assert.equal(await fallback.evaluate(icon=>getComputedStyle(icon).filter),'none');
-      assert.equal(await row(title).locator('.un-thumb img').count(),0,'failed or absent art shows only the existing media icon: '+title);
+      assert.equal(await fallback.evaluate(img=>getComputedStyle(img).filter),'none','the approved cassette stays sharp');
+      assert.match(await fallback.getAttribute('src'),/music-orange-blue-cassette[.]/,'failed or absent track art uses the approved cassette: '+title);
+      assert.equal(await fallback.evaluate(img=>img.decode().then(()=>img.naturalWidth)),192);
     }
     await dialog.getByRole('heading',{name:'Up next',exact:true}).scrollIntoViewIfNeeded();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'up-next-dialog-1440.png'),animations:'disabled'});
