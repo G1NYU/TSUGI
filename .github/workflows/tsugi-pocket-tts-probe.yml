@@ -1,0 +1,210 @@
+name: Pocket TTS standalone Windows benchmark
+on:
+  push:
+    branches: [research/pocket-tts-windows-probe]
+    paths: [.github/workflows/tsugi-pocket-tts-probe.yml]
+permissions:
+  contents: read
+jobs:
+  offline-narration:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - name: Verify the official binaries and run the offline playback benchmark
+        shell: pwsh
+        run: |
+          @'
+          """Standalone offline Pocket TTS gate; no TSUGI sources or installer needed."""
+          import array
+          import ctypes
+          import hashlib
+          import http.client
+          import json
+          import math
+          import os
+          from pathlib import Path
+          import platform
+          import socket
+          import statistics
+          import struct
+          import subprocess
+          import time
+          from urllib.request import urlopen
+          import zipfile
+
+          ROOT = Path(os.environ.get("POCKET_ASSET_DIR", "pocket-validation")).resolve()
+          ROOT.mkdir(exist_ok=True)
+          WIN = os.name == "nt"
+          MODEL = ("https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/"
+                   "0fc18535ef60b43603130f82832a2b6dbbe6b04b/languages/english_7m_2026-10/")
+          EXACT = {
+              "model.safetensors": ("model.safetensors", "aea704a2989277c1a700abc16fb1442cb6baa2fa9ad32251ef7a5f91e4eb7d58"),
+              "tokenizer.model": ("tokenizer.model", "d461765ae179566678c93091c5fa6f2984c31bbe990bf1aa62d92c64d91bc3f6"),
+              "eve.safetensors": ("embeddings/eve.safetensors", "9098d0039702bf2020e0cf425a56508d95fa874cda81b7a3eb01093c318d0d7b"),
+              "michael.safetensors": ("embeddings/michael.safetensors", "db16706731c51cb3cd4b31ddc7bfe1809e078c1f235659a77c6dfbf3c60da92d"),
+          }
+
+          def asset(name, url, expected):
+              path = ROOT / name
+              if not path.exists():
+                  with urlopen(url, timeout=60) as response:
+                      data = response.read(80_000_001)
+                  if len(data) > 80_000_000 or hashlib.sha256(data).hexdigest() != expected:
+                      raise RuntimeError(f"Bad download: {name}")
+                  path.write_bytes(data)
+              if hashlib.file_digest(path.open("rb"), "sha256").hexdigest() != expected:
+                  raise RuntimeError(f"Wrong SHA256: {path.name}")
+              return path
+
+          if WIN:
+              archive = asset("windows.zip",
+                  "https://github.com/kyutai-labs/pocket-tts/releases/download/v4.0.1/pocket-tts-3.3.0-x86_64-pc-windows-msvc.zip",
+                  "98753041f2e65744b989776f87bccb93f1f574a08afe1890c5427ec94cd6309c")
+              binary = ROOT / "pocket-tts.exe"
+              with zipfile.ZipFile(archive) as archive_contents:
+                  binary.write_bytes(archive_contents.read("pocket-tts-3.3.0-x86_64-pc-windows-msvc/pocket-tts.exe"))
+              kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+              mask_t = ctypes.c_size_t
+              kernel.GetCurrentProcess.restype = ctypes.c_void_p
+              kernel.GetProcessAffinityMask.argtypes = [ctypes.c_void_p, ctypes.POINTER(mask_t), ctypes.POINTER(mask_t)]
+              kernel.SetProcessAffinityMask.argtypes = [ctypes.c_void_p, mask_t]
+              process, allowed, system = kernel.GetCurrentProcess(), mask_t(), mask_t()
+              if not kernel.GetProcessAffinityMask(process, ctypes.byref(allowed), ctypes.byref(system)):
+                  raise ctypes.WinError(ctypes.get_last_error())
+              if not kernel.SetProcessAffinityMask(process, allowed.value & -allowed.value):
+                  raise ctypes.WinError(ctypes.get_last_error())
+          else:
+              binary = ROOT / "pocket-tts"
+              os.sched_setaffinity(0, {min(os.sched_getaffinity(0))})
+          for name, (remote, digest) in EXACT.items():
+              asset(name, MODEL + remote, digest)
+          config = asset("config.upstream.yaml",
+              "https://raw.githubusercontent.com/kyutai-labs/pocket-tts/a922b912dfa366975294afb568d815b305acde5d/pocket_tts/config/english_7m_2026-10.yaml",
+              "b47f072c108ac81ea1d10bb681181aefce7900c02c1dd53d722744d01afe8ca7")
+          lines = config.read_text(encoding="utf-8").splitlines()
+          for i, line in enumerate(lines):
+              if line.startswith(("weights_path:", "weights_path_without_voice_cloning:")):
+                  lines[i] = line.split(":")[0] + ": model.safetensors"
+              elif line.strip().startswith("tokenizer_path:"):
+                  lines[i] = "    tokenizer_path: tokenizer.model"
+          (ROOT / "config.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          # Workers only receive local weights and the selected embedded voice. Run requests
+          # over loopback on a disposable runner; the public server is not an app design.
+          env = {**os.environ, "HF_HUB_OFFLINE": "1", "HF_HOME": str(ROOT / "empty-cache"),
+                 "HTTP_PROXY": "http://127.0.0.1:1", "HTTPS_PROXY": "http://127.0.0.1:1",
+                 "ALL_PROXY": "http://127.0.0.1:1", "NO_PROXY": "127.0.0.1,localhost",
+                 "RAYON_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"}
+
+          CHAPTER = """At the bend in the road, Mira stopped to listen. Rain had washed the market empty, but someone in the tailor's shop was still playing a piano. They picked out three notes, paused, and tried again.
+
+          "I thought you said it would be locked," said Daniel. He set the lantern on the wet stone ledge and held up a small copper key. "This came in the post yesterday, wrapped in a drawing of a bird."
+
+          The door was heavier than it looked. Mira pushed with both hands, and slowly the smell of paper, dust and orange peel drifted out onto the street. There were hundreds of envelopes on the shelves. None had ever been opened.
+
+          She climbed the narrow stairs to the landing, where a square of pale light caught the edge of a framed photograph. On the back, in writing she recognized, someone had written an address and the words: Don't wait for daylight.
+
+          Daniel was watching the alley behind them. "We can put the key back," he said. "No one has to know we were here." Mira took a breath. "I think someone already does."
+
+          From behind the door came the scrape of a chair, then footsteps coming down a long hall. Mira put out the lantern with a quick shake. In the sudden dark, the rain was the only thing either of them could hear."""
+
+          def start(voice):
+              with socket.socket() as test:
+                  test.bind(("127.0.0.1", 0))
+                  port = test.getsockname()[1]
+              started = time.perf_counter()
+              log = (ROOT / f"{voice}.log").open("wb")
+              proc = subprocess.Popen([str(binary), "serve", "--host", "127.0.0.1",
+                  "--port", str(port), "--config", "config.yaml",
+                  "--default-voice", f"{voice}.safetensors"], cwd=ROOT, env=env, stdout=log, stderr=log)
+              try:
+                  until = started + 25
+                  while proc.poll() is None and time.perf_counter() < until:
+                      conn = http.client.HTTPConnection("127.0.0.1", port, timeout=0.4)
+                      try:
+                          conn.request("GET", "/health")
+                          if conn.getresponse().status == 200:
+                              return proc, log, port, time.perf_counter() - started
+                      except (OSError, http.client.HTTPException):
+                          pass
+                      finally:
+                          conn.close()
+                      time.sleep(0.06)
+                  raise RuntimeError(f"Engine did not start: {(ROOT / f'{voice}.log').read_text(errors='replace')}")
+              except BaseException:
+                  proc.kill()
+                  proc.wait(timeout=5)
+                  log.close()
+                  raise
+
+          def measure(port, text, prebuffer=1.5):
+              from urllib.parse import urlencode
+              stream = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+              start_at = time.perf_counter()
+              stream.request("POST", "/tts", urlencode({"text": text}).encode(),
+                             {"Content-Type": "application/x-www-form-urlencoded"})
+              response = stream.getresponse()
+              assert response.status == 200, (response.status, response.read(256))
+              header = response.read(44)
+              assert header[:4] == b"RIFF" and header[8:16] == b"WAVEfmt " and header[36:40] == b"data", header
+              pcm_format, channels, hz, byte_rate, alignment, bits = struct.unpack_from("<HHIIHH", header, 20)
+              assert (pcm_format, channels, hz, byte_rate, alignment, bits) == (1, 1, 24000, 48000, 2, 16)
+              frame_size = 3840
+              received = bytearray()
+              times = []
+              before = 0.0
+              buffer_at = None
+              worst_gap = 0.0
+              min_lead = math.inf
+              while part := response.read(frame_size):
+                  arrived = time.perf_counter() - start_at
+                  if buffer_at is not None:
+                      min_lead = min(min_lead, len(received) / byte_rate - (arrived - buffer_at))
+                  received.extend(part)
+                  if buffer_at is None and len(received) >= byte_rate * prebuffer:
+                      buffer_at = arrived
+                  if times:
+                      worst_gap = max(worst_gap, arrived - before)
+                  times.append(arrived)
+                  before = arrived
+              stream.close()
+              assert len(received) % 2 == 0 and times
+              samples = array.array("h")
+              samples.frombytes(received)
+              levels = [math.sqrt(sum(v * v for v in samples[p:p+480]) / 480) for p in range(0, len(samples)-479, 480)]
+              active = [i for i, level in enumerate(levels) if level >= 100]
+              assert active
+              interior_quiet = max((b - a - 1 for a, b in zip(active, active[1:])), default=0) * 0.02
+              duration = len(received) / byte_rate
+              return {"first_pcm_sec": round(times[0], 3), "buffer_ready_sec": round(buffer_at, 3) if buffer_at else None,
+                      "render_sec": round(times[-1], 3), "audio_sec": round(duration, 3),
+                      "realtime_multiple": round(duration / times[-1], 2),
+                      "worst_packet_gap_sec": round(worst_gap, 3),
+                      "minimum_buffer_lead_sec": round(min_lead, 3) if min_lead != math.inf else None,
+                      "longest_in_audio_quiet_sec": round(interior_quiet, 3),
+                      "synthetic_words_per_minute": round(len(text.split()) / duration * 60, 1)}
+
+          print(f"Platform {platform.platform()} / {os.environ.get('PROCESSOR_IDENTIFIER', platform.machine())}; one CPU core", flush=True)
+          for voice in ("eve", "michael"):
+              proc, output, port, start_time = start(voice)
+              try:
+                  for trial in range(3):
+                      result = measure(port, CHAPTER)
+                      print(json.dumps({"voice": voice, "trial": trial + 1,
+                           "engine_start_sec": round(start_time, 3), **result}), flush=True)
+                      assert result["audio_sec"] > 45
+                      assert result["realtime_multiple"] >= 1.5, "Not enough generation headroom"
+                      assert result["minimum_buffer_lead_sec"] > 0, "Audio would stall with 1.5 s of lookahead"
+                      assert result["longest_in_audio_quiet_sec"] < 1.8, "Unexpected pause was synthesized"
+                      assert 120 <= result["synthetic_words_per_minute"] <= 240, "Unexpected reading pace"
+              finally:
+                  proc.terminate()
+                  try:
+                      proc.wait(timeout=5)
+                  except subprocess.TimeoutExpired:
+                      proc.kill()
+                      proc.wait(timeout=5)
+                  output.close()
+          print("PASS: Pocket TTS standalone, two offline voices, one core, no lookahead underruns", flush=True)
+          '@ | Set-Content -Encoding utf8 -Path validate-pocket.py
+          python validate-pocket.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
