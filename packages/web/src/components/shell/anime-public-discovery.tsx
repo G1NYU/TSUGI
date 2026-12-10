@@ -250,6 +250,9 @@ export function PublicAnimeDiscovery({posterPattern,initialGenre='',initialForma
     const requested:(Feed|'daily')[]=schedule?['daily']:seasonal?['airing','upcoming']:hasOverview?['airing','daily','popular','films','upcoming']:['airing','popular','films','upcoming'];
     if(hasOverview||schedule)setDaily(null);
     void (async()=>{
+      // Let a discarded mount clean up before starting the provider request.
+      // React's development replay would otherwise start and abort a duplicate.
+      await Promise.resolve();
       for(const feed of requested){
         if(controller.signal.aborted)return;
         if(feed==='daily'){

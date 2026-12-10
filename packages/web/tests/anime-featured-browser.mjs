@@ -19,6 +19,13 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
       localStorage.setItem('tsugi-streaming-destination-v1','"anime"');
       localStorage.setItem('tsugi.landscape.local-only','true');
       window.__animeFixtureHidden=false;
+      window.__animeSeasonStarts=0;
+      const fetchFixture=window.fetch.bind(window);
+      window.fetch=(input,init)=>{
+        const url=new URL(input instanceof Request?input.url:input,location.href);
+        if(url.hostname==='api.tenrai.org'&&url.pathname.endsWith('/seasons/now'))window.__animeSeasonStarts++;
+        return fetchFixture(input,init);
+      };
       Object.defineProperty(document,'hidden',{configurable:true,get:()=>window.__animeFixtureHidden});
     `});
     await page.route('**/*',route=>{
@@ -104,6 +111,7 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     await hero.waitFor();
     assert.notEqual(await current(),visited[2],'a fresh Overview visit avoids reopening on the title just shown');
     assert.equal(seasonRequests.length,1,'expanding, rotating and revisiting the hero reuse the cached season');
+    assert.equal(await page.evaluate(()=>window.__animeSeasonStarts),1,'a discarded effect must not start a seasonal fetch even if the request aborts before routing');
     await page.emulateMedia({reducedMotion:'reduce'});
     await page.reload({waitUntil:'domcontentloaded'});
     await currentHeading().filter({hasText:/^Seasonal fixture \d+$/}).waitFor();
