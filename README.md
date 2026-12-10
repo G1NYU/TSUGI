@@ -15,6 +15,30 @@
   <a href="LICENSE">AGPL-3.0</a>
 </p>
 
+<table width="100%" aria-label="TSUGI screenshots">
+  <tr>
+    <td width="50%" valign="top">
+      <a href="branding/readme/screenshots/anime-hub.jpg?raw=true"><img src="branding/readme/screenshots/anime-hub.jpg" width="100%" alt="TSUGI Anime Hub with a featured title, airing schedule and continue watching"></a><br>
+      <sub><strong>Anime Hub</strong></sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="branding/readme/screenshots/music-discover.jpg?raw=true"><img src="branding/readme/screenshots/music-discover.jpg" width="100%" alt="TSUGI Music Discover with now playing, album artwork, track radio and the playback dock"></a><br>
+      <sub><strong>Music Discover</strong></sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="branding/readme/screenshots/manga-library.jpg?raw=true"><img src="branding/readme/screenshots/manga-library.jpg" width="100%" alt="TSUGI Manga Library with continue reading, categories and a grid of saved manga covers"></a><br>
+      <sub><strong>Manga Library</strong></sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="branding/readme/screenshots/light-novel-reader.png?raw=true"><img src="branding/readme/screenshots/light-novel-reader.png" width="100%" alt="TSUGI Light Novel Reader with chapter navigation, reading progress and typography settings"></a><br>
+      <sub><strong>Light Novel Reader</strong></sub>
+    </td>
+  </tr>
+</table>
+<p><sub>Windows test build screenshots. Click any image to view it full size.</sub></p>
+
 | [01 / Movies & TV](#01--movies--tv) | [02 / Music](#02--music) | [03 / Read](#03--read) | [04 / Vault](#04--vault) |
 | :--- | :--- | :--- | :--- |
 | Movies, series, anime, Asian dramas and optional AMVs | YouTube Music, SoundCloud, Eclipse, local audio and anime themes | Mihon-compatible manga, LNReader sources, EPUB, PDF and CBZ | Direct HTTPS files, YouTube audio and optional TorBox |
