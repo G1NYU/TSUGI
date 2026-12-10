@@ -4,7 +4,41 @@
 (() => {
   localStorage.setItem('tsugi-startup-area-v1','"read"');
   localStorage.setItem('tsugi-onboarding-complete-v1','true');
+  localStorage.setItem('tsugi-reader-first-v1','true');
   const log=(msg)=>window.aiostreamsApp?.send({type:'log',level:'info',message:'POCKET_E2E '+msg});
+  // Report bootstrap errors from the real bundled app before testing controls.
+  // This fresh profile has synthetic data only. Do not retain chapter text.
+  let reports=0;
+  function diagnostic(kind,value) {
+    if(reports++>=12)return;
+    log('DIAG '+kind+' '+String(value).replace(/[\r\n]/g,' ').slice(0,240));
+  }
+  window.addEventListener('error',event=>{
+    const source=event.target?.getAttribute?.('src')||event.target?.getAttribute?.('href');
+    if(event.message)diagnostic('JS',event.message+' '+(event.filename||'')+':'+(event.lineno||0));
+    else if(source)diagnostic('RESOURCE',source);
+  },true);
+  window.addEventListener('unhandledrejection',event=>diagnostic('PROMISE',event.reason?.message||event.reason));
+  const bootState=()=>JSON.stringify({
+    origin:location.origin, box:[innerWidth,innerHeight], visibility:document.visibilityState,
+    secure:isSecureContext, crypto:!!crypto.subtle, ready:document.readyState,
+    bridge:{protocol:window.aiostreamsApp?.protocol,pocket:window.aiostreamsApp?.readerPocket,
+      reading:window.aiostreamsApp?.reading,setup:window.aiostreamsApp?.readingSetup},
+    root:document.querySelector('#root')?.childElementCount,
+    splash:!!document.querySelector('#splash'),
+    pages:Array.from(document.querySelectorAll('[data-page]')).slice(0,10).map(p=>p.getAttribute('data-page'))
+  });
+  async function diagnoseBootAssets(){
+    const scripts=Array.from(document.scripts).filter(script=>script.getAttribute('src')?.startsWith('static/'));
+    return await Promise.all(scripts.slice(0,4).map(async script=>{
+      const src=script.getAttribute('src');
+      try {
+        const response=await fetch(src,{cache:'no-store',signal:AbortSignal.timeout(3000)});
+        if(response.body)await response.body.cancel();
+        return src+' '+response.status+' '+(response.headers.get('Content-Type')||'no-content-type');
+      } catch(error) {return src+' '+error.message;}
+    }));
+  }
   let pending=[];
   const starts=[];
   const makeNode=AudioContext.prototype.createBufferSource;
@@ -59,6 +93,14 @@
   async function importBook() {
     // A clean native profile can open EPUBs without installing the Manga server.
     // The setup route labels that ordinary action "Open local books".
+    await until(()=>[bookshelf,housing,readerSetup,'[data-page="desktop-landing"]'].some(selector=>visible(scope(selector))),'Application Reader route');
+    const home=scope('[data-page="desktop-landing"]');
+    if(visible(home)){
+      const read=home.querySelector('button[data-world="read"]');
+      if(!visible(read))throw Error('Home is missing its Reader shortcut');
+      read.click();
+      await until(()=>[bookshelf,housing,readerSetup].some(selector=>visible(scope(selector))),'Reader opened from Home');
+    }
     if(!visible(scope(bookshelf)))await openShelf([[housing,'Books'],[readerSetup,'Open local books']],'Books shelf');
     const input=await until(()=>scope(bookshelf)?.querySelector('input[type="file"][accept*=".epub"]'),'EPUB picker');
     const bytes=Uint8Array.from(atob('__FIXTURE_BASE64__'),x=>x.charCodeAt(0));
@@ -147,7 +189,9 @@
       const novel=await novelCopy();
       await speak(novel,'Light Novel',2);
       log('PASS DONE');
-    })().catch(error=>{
+    })().catch(async error=>{
+      diagnostic('BOOT',bootState());
+      for(const row of await diagnoseBootAssets())diagnostic('BOOT-ASSET',row);
       const routes=Array.from(document.querySelectorAll('[data-page]')).filter(visible).map(node=>node.getAttribute('data-page'));
       log('FAIL '+String(error.message).replace(/[\r\n]/g,' ').slice(0,160)+'; open='+routes.join(',').slice(0,65));
     });

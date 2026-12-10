@@ -30,6 +30,7 @@ jobs:
         with:
           workspaces: packages/desktop
           key: pocket-webview
+          cache-on-failure: true
       - run: pnpm install --frozen-lockfile
       - run: pnpm -F @aiostreams/core build
       - run: pnpm -F @aiostreams/web build:standalone
@@ -63,7 +64,11 @@ jobs:
               Start-Sleep -Seconds 3
               $logs = Get-ChildItem "$root/data/logs" -Filter '*.log' -File -ErrorAction SilentlyContinue
               $status = @($logs | Select-String 'POCKET_E2E' -ErrorAction SilentlyContinue | ForEach-Object Line)
-              if ($status -match 'POCKET_E2E FAIL') { $status | Write-Host; throw 'Reader playback failed' }
+              if ($status -match 'POCKET_E2E FAIL') {
+                $status | Write-Host
+                $logs | ForEach-Object { Get-Content -LiteralPath $_.FullName -Tail 35 }
+                throw 'Reader playback failed'
+              }
               if ($status -match 'POCKET_E2E PASS DONE') {
                 $status | Write-Host
                 if (-not ($status -match 'POCKET_E2E PASS EPUB 1x') -or -not ($status -match 'POCKET_E2E PASS Light Novel 2x')) { throw 'Both passes are required' }
