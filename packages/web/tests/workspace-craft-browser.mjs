@@ -103,7 +103,7 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
       const home=area(page,'desktop-landing');
       await home.waitFor();
       const shot=async label=>{if(screenshotDir)await page.screenshot({path:join(screenshotDir,`craft-${label}-${width}.png`),animations:'disabled'});};
-      const sample=()=>page.evaluate(screens=>{
+      const sample=(destination)=>page.evaluate(({screens,destination})=>{
         // Inert blocks input/focus, not paint. Keep this predicate independent
         // from the existing focus, hit target and activation assertions.
         const eligibleForPaint=node=>{
@@ -138,9 +138,17 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
             window.removeEventListener('keydown',startSample,true);
             window.removeEventListener('click',startSample,true);
             const start=performance.now();
+            let destinationPaintedAt=null;
             const tick=()=>{
-              frames.push(screens.filter(key=>Array.from(document.querySelectorAll(`[data-page="${key}"]`)).some(eligibleForPaint)));
-              if(performance.now()-start<380)requestAnimationFrame(tick);
+              const now=performance.now();
+              const painted=screens.filter(key=>Array.from(document.querySelectorAll(`[data-page="${key}"]`)).some(eligibleForPaint));
+              frames.push(painted);
+              if(painted.includes(destination))destinationPaintedAt??=now;
+              // The rapid path has two keyboard actions. On slower renderers the
+              // second action can arrive after the initial animation window.
+              // Record continuously until the intended destination actually paints.
+              const settled=now-start>=380&&destinationPaintedAt!==null&&now-destinationPaintedAt>=120;
+              if(!settled&&now-start<18_000)requestAnimationFrame(tick);
               else resolve(frames);
             };
             requestAnimationFrame(tick);
@@ -148,10 +156,10 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
           window.addEventListener('keydown',startSample,{once:true,capture:true});
           window.addEventListener('click',startSample,{once:true,capture:true});
         });
-      },screens);
+      },{screens,destination});
       const swap=async (from,to,button,press)=>{
         await button.scrollIntoViewIfNeeded();
-        await sample();
+        await sample(to);
         if(press)await button.press('Enter');else await button.click();
         await area(page,to).waitFor();
         const frames=await page.evaluate(()=>window.__craftSample);
@@ -164,7 +172,7 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
       if(rapid){
         const musicEntry=world('Music');
         await musicEntry.scrollIntoViewIfNeeded();
-        await sample();
+        await sample('read');
         await musicEntry.press('Enter');
         await rail(area(page,'music'),'Read').press('Enter');
         await area(page,'read').waitFor();

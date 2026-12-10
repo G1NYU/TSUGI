@@ -1372,8 +1372,8 @@ try {
   await hero.getByRole('heading',{name:'Tsugi Original Fixture',exact:true}).waitFor();
   await hero.locator('.tsugi-spotlight-source-cover img[data-cover-origin="source"]').waitFor();
   assert.equal(await hero.getAttribute('data-artwork-mode'),'featured');
-  await hero.locator('[data-ui="series-backdrop"][data-artwork-provider="source"]').waitFor();
-  const assertFeaturedBackdropSharp = async (label) => {
+  await hero.locator('[data-ui="series-backdrop"][data-artwork-provider="source"][data-artwork-kind="cover"]').waitFor();
+  const assertFeaturedBackdrop = async (kind, label) => {
     const artwork = await hero.evaluate(el => {
       const backdrop=el.querySelector('.tsugi-spotlight-backdrop');
       const bounds=backdrop.getBoundingClientRect();
@@ -1382,15 +1382,28 @@ try {
         parentFilter:getComputedStyle(backdrop).filter,
         images:[...backdrop.querySelectorAll(':scope > :is(img,svg)')].map(node=>{
           const style=getComputedStyle(node),r=node.getBoundingClientRect();
-          return {filter:style.filter,transform:style.transform,scale:style.scale,fit:style.objectFit,
-            fillsBackdrop:[r.left-bounds.left,r.top-bounds.top,r.width-bounds.width,r.height-bounds.height].every(delta=>Math.abs(delta)<=1)};
+          return {kind:node.getAttribute('data-artwork-kind'),filter:style.filter,transform:style.transform,scale:style.scale,fit:style.objectFit,
+            matchesBackdrop:[r.left-bounds.left,r.top-bounds.top,r.width-bounds.width,r.height-bounds.height].every(delta=>Math.abs(delta)<=1),
+            coversBackdrop:r.left<=bounds.left+1&&r.top<=bounds.top+1&&r.right>=bounds.right-1&&r.bottom>=bounds.bottom-1};
         }),
       };
     });
     assert.equal(artwork.parentFilter,'none',`no backdrop-container blur: ${label}`);
     assert.ok(artwork.scrim.includes('linear-gradient'),`legibility scrim retained: ${label}`);
-    assert.ok(artwork.images.length>0&&artwork.images.every(image=>image.filter==='brightness(0.75)'&&image.transform==='none'&&image.scale==='none'&&image.fit==='cover'&&image.fillsBackdrop),
-      `featured artwork stays sharp and fills the backdrop: ${label}: ${JSON.stringify(artwork.images)}`);
+    assert.equal(artwork.images.length,1,`exactly one featured image: ${label}`);
+    const [image]=artwork.images;
+    assert.equal(image.kind,kind,`expected artwork kind: ${label}`);
+    assert.equal(image.transform,'none',`no unrelated rotation or transform: ${label}`);
+    assert.equal(image.fit,'cover',`the hero keeps its cover fit: ${label}`);
+    assert.ok(image.coversBackdrop,`artwork covers the backdrop without gaps: ${label}`);
+    if(kind==='cover'){
+      assert.equal(image.filter,'brightness(0.75) blur(2px)',`only the enlarged jacket gets the subtle blur: ${label}`);
+      assert.equal(image.scale,'1.04',`cover overscan keeps the blurred edges outside the hero: ${label}`);
+    }else{
+      assert.equal(image.filter,'brightness(0.75)',`genuine landscape artwork stays sharp: ${label}`);
+      assert.equal(image.scale,'none',`the wide banner does not overscan: ${label}`);
+      assert.ok(image.matchesBackdrop,`wide artwork fits the backdrop exactly: ${label}`);
+    }
   };
   // Real featured covers and both artwork actions must occupy distinct layout regions.
   for (const width of [2560, 1440, 1024, 760, 440]) {
@@ -1415,7 +1428,7 @@ try {
       foreground: ['.tsugi-spotlight-source-cover img', '.tsugi-spotlight-copy', '.tsugi-landscape-credit', '.tsugi-spotlight-featured-next'].map(selector => getComputedStyle(el.querySelector(selector)).filter),
       coverFit: getComputedStyle(el.querySelector('.tsugi-spotlight-source-cover img')).objectFit,
     }));
-    await assertFeaturedBackdropSharp(`${width}px`);
+    await assertFeaturedBackdrop('cover',`${width}px`);
     assert.ok(filters.foreground.every(filter => filter === 'none'), `foreground remains sharp at ${width}px`);
     assert.equal(filters.coverFit, 'contain');
   }
@@ -1423,11 +1436,11 @@ try {
   await capture('03b-reading-featured-library');
   await hero.getByRole('button',{name:'Use source or local artwork',exact:true}).click();
   await hero.locator('[data-ui="series-backdrop"][data-artwork-provider="source"][data-artwork-kind="cover"]').waitFor();
-  await assertFeaturedBackdropSharp('source cover');
+  await assertFeaturedBackdrop('cover','source cover');
   await capture('03c-reading-featured-source-cover');
   await hero.getByRole('button',{name:'Find title artwork',exact:true}).click();
   await hero.locator('[data-ui="series-backdrop"][data-artwork-provider="source"][data-artwork-kind="cover"]').waitFor();
-  await assertFeaturedBackdropSharp('the title keeps its source art after reenabling lookup');
+  await assertFeaturedBackdrop('cover','the title keeps its source art after reenabling lookup');
   await hero.getByRole('button',{name:'Next featured title',exact:true}).click();
   await hero.getByRole('heading',{name:'ZZ Missing Fixture',exact:true}).waitFor();
   assert.equal(await hero.locator('.tsugi-spotlight-source-cover img').count(),0,'missing featured cover never invents a title cover');
@@ -1435,6 +1448,7 @@ try {
   assert.equal(await hero.locator('[data-ui="series-backdrop"]').count(),1,'featured titles use a series-specific backdrop');
   await hero.locator('[data-ui="series-backdrop"][data-artwork-provider="anilist"][data-artwork-kind="banner"]').waitFor();
   assert.equal(await hero.locator('.yomi-series-matched-art').getAttribute('src'),'https://s4.anilist.co/file/anilistcdn/media/manga/banner/8003.jpg','a title without a source cover resolves its own exact API artwork');
+  await assertFeaturedBackdrop('banner','the selected title’s wide API banner');
   await hero.getByRole('button',{name:'Use source or local artwork',exact:true}).click();
   await hero.locator('[data-ui="series-backdrop"][data-artwork-provider="local"][data-artwork-kind="fallback"]').waitFor();
   assert.equal(await hero.locator('[data-ui="series-backdrop"] img').count(),0,'missing title artwork uses a neutral backdrop');
