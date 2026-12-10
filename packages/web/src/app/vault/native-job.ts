@@ -11,14 +11,18 @@ export function vaultJob(input: string, id: string): HostJob {
 }
 
 /** Normalize user-selected YouTube links to a single track, not a playlist. */
+const YOUTUBE_HOSTS = new Set(['youtube.com','www.youtube.com','music.youtube.com','m.youtube.com','www.youtube-nocookie.com','youtube-nocookie.com','youtu.be']);
 export function youtubeVaultTrack(input: string): string {
   const url = new URL(input.trim());
-  if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hash)
+  if (url.protocol !== 'https:' || url.username || url.password || url.port || !YOUTUBE_HOSTS.has(url.hostname))
     throw new Error('Invalid YouTube Music link.');
-  const id = url.hostname === 'youtu.be' ? url.pathname.slice(1) :
-    ['www.youtube.com', 'youtube.com', 'music.youtube.com'].includes(url.hostname) && url.pathname === '/watch'
-      ? url.searchParams.get('v') || '' : '';
-  if (!/^[A-Za-z0-9_-]{11}$/.test(id)) throw new Error('Choose a single YouTube Music track.');
+  const short = url.hostname === 'youtu.be';
+  const embedOnly = url.hostname.endsWith('youtube-nocookie.com');
+  const id = short ? url.pathname.match(/^\/([A-Za-z0-9_-]{11})\/?$/)?.[1] :
+    embedOnly ? url.pathname.match(/^\/embed\/([A-Za-z0-9_-]{11})\/?$/)?.[1] :
+    url.pathname === '/watch' && url.searchParams.getAll('v').length === 1 ? url.searchParams.get('v') :
+    url.pathname.match(/^\/(?:shorts|embed|live|v)\/([A-Za-z0-9_-]{11})\/?$/)?.[1];
+  if (!id || !/^[A-Za-z0-9_-]{11}$/.test(id)) throw new Error('Choose a single YouTube Music track.');
   return id;
 }
 export function youtubeVaultJob(input: string, id: string, title = ''): HostJob {
@@ -36,7 +40,7 @@ export function youtubeVaultJob(input: string, id: string, title = ''): HostJob 
 export function detectVaultSource(input:string):'youtube'|'file' {
   try {
     const url=new URL(input.trim());
-    return ['youtube.com','www.youtube.com','music.youtube.com','youtu.be'].includes(url.hostname)?'youtube':'file';
+    return YOUTUBE_HOSTS.has(url.hostname)?'youtube':'file';
   } catch { return 'file'; }
 }
 

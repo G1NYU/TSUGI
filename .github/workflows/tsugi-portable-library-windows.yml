@@ -11,6 +11,8 @@ on:
       - 'packages/desktop/core/src/vault_gateway.rs'
       - 'packages/desktop/core/src/bridge.rs'
       - 'packages/desktop/app/src/main.rs'
+      - 'packages/desktop/scripts/fetch-music-tools.ps1'
+      - 'packages/desktop/scripts/verify-music-tools.ps1'
       - '.github/workflows/tsugi-portable-library-windows.yml'
 
 permissions:
@@ -49,3 +51,9 @@ jobs:
       - name: Validate isolated Vault and Music YouTube session choices
         working-directory: packages/desktop
         run: cargo test --locked -p aiostreams-desktop-core --lib music_resolver::tests
+      - name: Verify the pinned Windows music tools offline
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP 'tsugi-reviewed-music-tools'
+          ./packages/desktop/scripts/fetch-music-tools.ps1 -Destination $stage
+          ./packages/desktop/scripts/verify-music-tools.ps1 -Directory $stage

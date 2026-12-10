@@ -167,7 +167,7 @@ export async function verifyWorkspacePolishBrowser({browser,origin,installDeskto
     const destination=form.locator('.kura-intake-destination > svg');
     assert.ok(await hasAccent(destination),'Vault calls out where the next transfer goes, not every metric');
     await button(vault.locator('[data-ui="tsugi-desktop-rail"]'),'Add links').click();
-    const url=form.getByRole('textbox',{name:'Public file URL',exact:true});
+    const url=form.getByRole('textbox',{name:'Download link',exact:true});
     assert.ok(await url.evaluate(el=>el===document.activeElement),'Add links focuses the input without a second jump');
     const title=vault.getByRole('heading',{name:'New download',exact:true});
     assert.ok(await title.evaluate(el=>el.getBoundingClientRect().top>=40),'the capture heading clears the desktop title strip');

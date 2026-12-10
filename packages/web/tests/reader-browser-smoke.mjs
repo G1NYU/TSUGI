@@ -2196,9 +2196,9 @@ try {
   assert.equal(await bulkSave.isEnabled(),true);
   await music.getByRole('button',{name:'Send track to Vault',exact:true}).click();
   const selectedVaultQueue=vault.locator('[data-ui="tsugi-native-vault-queue"]');
-  await selectedVaultQueue.getByRole('textbox',{name:'YouTube Music track link'}).waitFor();
-  assert.equal(await selectedVaultQueue.getByRole('textbox',{name:'YouTube Music track link'}).inputValue(),'https://www.youtube.com/watch?v=abcdefghijk');
-  const queueTrack=selectedVaultQueue.getByRole('button',{name:'Queue local download'});
+  await selectedVaultQueue.getByRole('textbox',{name:'Download link',exact:true}).waitFor();
+  assert.equal(await selectedVaultQueue.getByRole('textbox',{name:'Download link',exact:true}).inputValue(),'https://www.youtube.com/watch?v=abcdefghijk');
+  const queueTrack=selectedVaultQueue.getByRole('button',{name:'Download',exact:true});
   assert.equal(await selectedVaultQueue.getByRole('checkbox',{name:/I have permission/}).count(),0,'no redundant local download permission checkbox');
   assert.equal(await page.evaluate(()=>window.__readerFixture.vaultRequests.length),0,'prefilling a track never submits a download');
   await page.evaluate(()=>{window.__readerFixture.vaultPersistenceError='write';});
@@ -2207,7 +2207,7 @@ try {
   const persistenceNotice=selectedVaultQueue.locator('[data-ui="vault-persistence-error"]');
   await persistenceNotice.waitFor();
   assert.equal(await queueTrack.isEnabled(),false,'unsaved queue refuses another submission');
-  assert.equal(await selectedVaultQueue.getByRole('textbox',{name:'YouTube Music track link'}).inputValue(),'https://www.youtube.com/watch?v=abcdefghijk','do not acknowledge an unsaved submission');
+  assert.equal(await selectedVaultQueue.getByRole('textbox',{name:'Download link',exact:true}).inputValue(),'https://www.youtube.com/watch?v=abcdefghijk','do not acknowledge an unsaved submission');
   await page.evaluate(()=>{delete window.__readerFixture.vaultPersistenceError;});
   await selectedVaultQueue.getByRole('button',{name:'Retry saving queue',exact:true}).click();
   await persistenceNotice.waitFor({state:'detached'});
@@ -2217,7 +2217,7 @@ try {
   await selectedVaultQueue.getByRole('button',{name:'Batch links',exact:true}).click();
   await selectedVaultQueue.getByLabel('Download links (one per line)').fill('https://example.org/first.epub\nhttps://example.org/second.mp3\nhttps://youtu.be/abcdefghijk');
   assert.equal(await selectedVaultQueue.getByRole('checkbox',{name:/I have permission/}).count(),0,'batch intake has no permission checkbox');
-  await selectedVaultQueue.getByRole('button',{name:'Add batch to queue',exact:true}).click();
+  await selectedVaultQueue.getByRole('button',{name:'Download batch',exact:true}).click();
   await selectedVaultQueue.getByText('second.mp3',{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>window.__readerFixture.vaultRequests[1].jobs.length),3);
   const discardRow=selectedVaultQueue.locator('[data-state="queued"].tsugi-vault-task').first();

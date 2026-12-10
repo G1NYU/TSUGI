@@ -34,15 +34,15 @@ if (-not ($files | Where-Object { $_.Extension -in @('.dll','.pyd') } | Select-O
     throw 'Unpackaged yt-dlp companion files are missing'
 }
 $source = Get-Content -LiteralPath (Join-Path $root 'SOURCE.txt') -Raw
-if ($source -notmatch '824860984b96ca01de09f98f7bfd74ed7bbdce72a3340b51af8b9dc5ee037a5f') {
+if ($source -notmatch 'f5b1b60670e58b85079603c2c86e4a55ca71f50247061322ed7eec193dd65ea5') {
     throw 'Unexpected upstream yt-dlp distribution identity'
 }
 $yt = Join-Path $root 'yt-dlp.exe'
 $deno = Join-Path $root 'deno.exe'
 $version = (& $yt --ignore-config --no-plugin-dirs --no-cache-dir --no-js-runtimes --version | Out-String).Trim()
-if ($LASTEXITCODE -ne 0 -or $version -cne '2026.11.23') { throw 'Unexpected yt-dlp version' }
+if ($LASTEXITCODE -ne 0 -or $version -cne '2026.12.06') { throw 'Unexpected yt-dlp version' }
 $extractors = & $yt --ignore-config --no-plugin-dirs --no-cache-dir --no-js-runtimes --list-extractors | Out-String
 if ($LASTEXITCODE -ne 0 -or $extractors -notmatch '(?m)^youtube\s*$' -or $extractors -notmatch '(?m)^generic\s*$') { throw 'Bundled yt-dlp extractor inventory unavailable' }
 $denoVersion = & $deno --version
 if ($LASTEXITCODE -ne 0 -or $denoVersion[0] -notmatch '^deno 2\.9\.8\b') { throw 'Unexpected Deno runtime version' }
-Write-Host "PASS: verified all $($seen.Count) music tool files and actual unpackaged yt-dlp 2026.11.23 / Deno 2.9.8 offline startup."
+Write-Host "PASS: verified all $($seen.Count) music tool files and actual unpackaged yt-dlp 2026.12.06 / Deno 2.9.8 offline startup."

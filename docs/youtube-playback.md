@@ -22,9 +22,14 @@ send cookies, a browser database, or sign-in details in a bug report.
 
 ### Downloads without switching Music sources
 
-Open **YouTube download session** on a failed Vault YouTube download or in
-Vault's download controls. Vault follows an existing YouTube authorization by
-default. Choose **Use Firefox for Vault only** to opt in just for downloads, or
+Paste a single YouTube link into **Vault → Download**. No session prompt opens
+for an ordinary download. Vault accepts watch, music, short-share, Shorts,
+embed and live-video links that identify exactly one video; it saves the
+supported audio as M4A. A link to a playlist is not a single-file download.
+
+If YouTube refuses or asks for verification, that failure can offer an optional
+**YouTube download session** action on the failed row. Vault follows an existing
+YouTube authorization by default. Choose **Use Firefox for Vault only** to opt in just for downloads, or
 **Use anonymous access** to keep Vault anonymous. Complete any sign-in or
 verification in YouTube itself, then explicitly retry in Vault. A refusal still
 stops the download. Eclipse and the active Music track, queue and source are not
@@ -129,8 +134,10 @@ restriction with zero media bytes. The sanitized probe grouped HTTP 403 and bot
 verification together, so it does not distinguish those two cases. This is not evidence of repaired
 live playback. Windows playback, real Firefox verification recovery, actual
 download speed and physical audio output still require testing on the user's
-connection. Bundled yt-dlp and Deno pins are unchanged; both were already current
-when investigated.
+connection. This candidate updates the bundled, checksum-pinned Windows yt-dlp
+distribution to [2026.12.06](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.06).
+Deno remains 2.9.8. The engine update is not a promise that YouTube will accept
+an individual request.
 
 The same pinned yt-dlp emitted an exact total of 245,402 bytes for the original
 local M4A fixture using the production progress-template options, and its stdout

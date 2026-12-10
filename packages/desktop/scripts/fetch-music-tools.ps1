@@ -23,7 +23,7 @@ function Fetch-Verified($Url, $Path, $Hash) {
 }
 try {
     $ytArchive = Join-Path $work 'yt-dlp_win.zip'
-    Fetch-Verified 'https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_win.zip' $ytArchive '824860984b96ca01de09f98f7bfd74ed7bbdce72a3340b51af8b9dc5ee037a5f'
+    Fetch-Verified 'https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp_win.zip' $ytArchive 'f5b1b60670e58b85079603c2c86e4a55ca71f50247061322ed7eec193dd65ea5'
     $ytStage = Join-Path $work 'yt-dlp'
     Expand-Archive -LiteralPath $ytArchive -DestinationPath $ytStage
     $executables = @(Get-ChildItem -LiteralPath $ytStage -Recurse -File -Force -Filter 'yt-dlp.exe')
@@ -51,19 +51,19 @@ try {
         }
         Copy-Item -LiteralPath $entry.FullName -Destination $payload -Recurse -Force
     }
-    Invoke-WebRequest 'https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.11.23/LICENSE' -OutFile (Join-Path $payload 'yt-dlp-LICENSE.txt')
+    Invoke-WebRequest 'https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.12.06/LICENSE' -OutFile (Join-Path $payload 'yt-dlp-LICENSE.txt')
     # Verbatim GPL v3 text, vendored from GCC COPYING3 (94a9ed024d3859793618152ea559a168bbcbb5e2).
     $licenseSource = Join-Path $PSScriptRoot 'licenses/GPL-3.0.txt'
     if (-not (Test-Path -LiteralPath $licenseSource -PathType Leaf)) { throw 'Vendored GPL-3.0 license missing' }
     Copy-Item -LiteralPath $licenseSource -Destination (Join-Path $payload 'GPL-3.0.txt')
-    Invoke-WebRequest 'https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.11.23/THIRD_PARTY_LICENSES.txt' -OutFile (Join-Path $payload 'yt-dlp-THIRD_PARTY_LICENSES.txt')
+    Invoke-WebRequest 'https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.12.06/THIRD_PARTY_LICENSES.txt' -OutFile (Join-Path $payload 'yt-dlp-THIRD_PARTY_LICENSES.txt')
     Invoke-WebRequest 'https://raw.githubusercontent.com/denoland/deno/v2.9.8/LICENSE.md' -OutFile (Join-Path $payload 'deno-LICENSE.md')
     @'
 Separate upstream executable tools; see ../THIRD-PARTY.md.
 yt-dlp Windows unpackaged executable and companion files: GPL-3.0-or-later.
-https://github.com/yt-dlp/yt-dlp/tree/2026.11.23
-https://github.com/yt-dlp/yt-dlp/releases/tag/2026.11.23
-Official yt-dlp_win.zip SHA-256: 824860984b96ca01de09f98f7bfd74ed7bbdce72a3340b51af8b9dc5ee037a5f
+https://github.com/yt-dlp/yt-dlp/tree/2026.12.06
+https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.06
+Official yt-dlp_win.zip SHA-256: f5b1b60670e58b85079603c2c86e4a55ca71f50247061322ed7eec193dd65ea5
 Deno: MIT; source and build instructions:
 https://github.com/denoland/deno/tree/v2.9.8
 https://github.com/denoland/deno/releases/tag/v2.9.8

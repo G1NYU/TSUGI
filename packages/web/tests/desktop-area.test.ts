@@ -156,9 +156,16 @@ describe('Authorized YouTube Vault export',()=>{
   it('normalizes single public track links and discards shared URL parameters',()=>{
     expect(youtubeVaultTrack('https://music.youtube.com/watch?v=abcdefghijk&si=fixture')).toBe('abcdefghijk');
     expect(youtubeVaultTrack('https://youtu.be/abcdefghijk')).toBe('abcdefghijk');
+    for (const link of [
+      'https://m.youtube.com/watch?v=abcdefghijk',
+      'https://www.youtube.com/shorts/abcdefghijk?feature=share',
+      'https://www.youtube.com/live/abcdefghijk#t=18s',
+      'https://www.youtube-nocookie.com/embed/abcdefghijk?start=18',
+      'https://youtube.com/v/abcdefghijk',
+    ]) expect(youtubeVaultJob(link,'vault-test').files[0].url).toBe('https://www.youtube.com/watch?v=abcdefghijk');
     expect(youtubeVaultJob('https://www.youtube.com/watch?v=abcdefghijk','vault-test').files).toEqual([{url:'https://www.youtube.com/watch?v=abcdefghijk',path:'Vault/vault-test/abcdefghijk.m4a',kind:'vault'}]);
     expect(youtubeVaultJob('https://youtu.be/abcdefghijk','vault-test','Artist: Track').title).toBe('Artist_ Track - abcdefghijk.m4a');
-    for(const bad of ['https://youtube.example/watch?v=abcdefghijk','https://youtube.com/playlist?list=abc','https://youtu.be/abc','https://user:pass@youtube.com/watch?v=abcdefghijk','https://youtube.com:8080/watch?v=abcdefghijk'])
+    for(const bad of ['https://youtube.example/watch?v=abcdefghijk','https://youtube.com/playlist?list=abc','https://youtu.be/abc','https://user:pass@youtube.com/watch?v=abcdefghijk','https://youtube.com:8080/watch?v=abcdefghijk','https://youtube.com/watch?v=abcdefghijk&v=bcdefghijkl','https://youtube.com/redirect?q=https://example.com','https://youtube-nocookie.com/watch?v=abcdefghijk','https://youtube.com/embed/abcdefghijk/other'])
       expect(()=>youtubeVaultTrack(bad)).toThrow();
   });
 });

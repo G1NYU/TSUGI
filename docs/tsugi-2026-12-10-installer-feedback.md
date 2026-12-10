@@ -22,6 +22,10 @@ The v0.1.22 installer from [run 48428793231](https://github.com/G1NYU/TSUGI/acti
 - **Batch chapter downloads:** Give Manga and source Light Novels a multi-chapter action using their existing offline pipelines. Preserve exact chapter/edition identity, skip items that are already saved or queued, and report real completion and failures. Local ebooks/comics are already local and should not be offered a remote download.
 - Test highlighted excerpts, passage bookmarks and explicit resume independently. Keep ordinary paragraph tracking, chapter bookmarks and existing notes working. A rendered line can wrap differently, so locate the original words rather than saving a visual line number.
 
+### Vault follow-up: paste and download
+
+The normal Vault composer uses one **Download link** field and one **Download** action. It queues a supported link without opening a session dialog or changing Music. Recovery is an optional action on a rejected transfer, not a setup step. Check that regular and Shorts URLs produce the same single-video job, and that accepted downloads never request session changes. The installer reported in the screenshots used yt-dlp 2026.11.23. The packaged tool now pins the reviewed [2026.12.06 release](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.06) and verifies its Windows archive and installed tool checksums. General multi-site extraction and playlists are not enabled by this version bump.
+
 The batch controls follow the existing Reader downloads layout. The behavior was checked against Mihon's [chapter actions](https://github.com/mihonapp/mihon) and LNReader [v2.1.5](https://github.com/LNReader/lnreader/tree/v2.1.5), while retaining TSUGI's native manga queue and isolated novel cache. The narration controls follow Readest's [explicit rate, pitch and voice selection](https://github.com/readest/readest/blob/main/apps/readest-app/src/services/tts/WebSpeechClient.ts), with only available local voices in TSUGI.
 
 ## Verification gates

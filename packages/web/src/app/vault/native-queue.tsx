@@ -142,7 +142,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
     const url=new URL('https://www.youtube.com/watch');url.searchParams.set('v',track.id);return url.href;
   });
   const [trackTitle,setTrackTitle] = useState(track?.title || '');
-  const [mode,setMode] = useState<'file'|'youtube'>(track?'youtube':'file');
+  const mode = detectVaultSource(input);
   const [rows,setRows] = useState<Row[]>([]);
   const [discardId,setDiscardId]=useState<string|null>(null);
   const [retryRow,setRetryRow]=useState<Row|null>(null);
@@ -233,7 +233,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
     try {
       const jobs=batch?vaultBatch(input,newId):[mode==='youtube'?youtubeVaultJob(input,newId(),trackTitle):vaultJob(input,newId())];
       setPending(jobs.map(job=>job.id));setFilter('all');shellDownloads.add(jobs);
-    } catch { setPending([]);setError(batch?t`Use one supported HTTPS file or single YouTube track per line (up to 20). No downloads were added.`:mode==='youtube'?t`Paste a YouTube video or music track link containing a video ID. Playlist-only links are not supported.`:t`Enter a supported direct HTTPS file URL without query parameters or fragments.`); }
+    } catch { setPending([]);setError(batch?t`Use one supported HTTPS file or single YouTube video per line (up to 20). No downloads were added.`:mode==='youtube'?t`Paste the link to one YouTube video, not a playlist.`:t`This link isn’t supported in Vault. Use a single YouTube video or a direct HTTPS book, comic or audio file.`); }
   }
   async function prioritize(row:Row) {
     if(prioritizing||persistenceError)return;
@@ -379,10 +379,8 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
           {destination==='torbox'?<TorBoxPanel initialLink={batch?'':input} onConnectionChange={setTorboxConnected}/>:<form className="tsugi-vault-form tsugi-vault-intake" onSubmit={event=>{event.preventDefault();enqueue();}}>
             <div className="tsugi-vault-input-header"><span className="kura-intake-destination"><BrushFolder aria-hidden/><Trans>Save to this PC</Trans></span><button type="button" className="tsugi-vault-quiet" aria-pressed={batch} disabled={!!pendingCount} onClick={()=>{setBatch(v=>!v);setTrackTitle('');setInput('');}}>{batch?<Trans>Single link</Trans>:<Trans>Batch links</Trans>}</button></div>
             {batch?<label><Trans>Download links (one per line)</Trans><textarea rows={4} maxLength={40000} value={input} disabled={!!pendingCount} onChange={event=>{setInput(event.target.value);setError('');}} placeholder={t`Up to 20 links`}/></label>:<>
-              <label><span>{mode==='youtube'?<Trans>YouTube Music track link</Trans>:<Trans>Public file URL</Trans>}</span><input type="url" required value={input} disabled={!!pendingCount} placeholder={t`Paste a YouTube or direct file link`} onChange={event=>{setInput(event.target.value);setMode(detectVaultSource(event.target.value));setTrackTitle('');setError('');}}/></label>
-              <div className="tsugi-vault-source-info flex-wrap">{mode==='youtube'?<BrushDisc aria-hidden/>:<BrushFolder aria-hidden/>}<span className="min-w-0 break-words">{trackTitle||(mode==='youtube'?t`YouTube · M4A audio`:t`Direct file · PDF, EPUB, CBZ or audio`)}</span>
-                {mode==='youtube'&&youtubeAvailable&&<button type="button" className="tsugi-vault-quiet" onClick={()=>setYoutubeSessionOpen(true)}><Trans>YouTube download session</Trans></button>}
-              </div>
+              <label><span><Trans>Download link</Trans></span><input type="url" required value={input} disabled={!!pendingCount} placeholder={t`Paste a YouTube or direct file link`} onChange={event=>{setInput(event.target.value);setTrackTitle('');setError('');}}/></label>
+              {input.trim()&&<div className="tsugi-vault-source-info flex-wrap">{mode==='youtube'?<BrushDisc aria-hidden/>:<BrushFolder aria-hidden/>}<span className="min-w-0 break-words">{trackTitle||(mode==='youtube'?t`YouTube · M4A audio`:t`Direct file · PDF, EPUB, CBZ or audio`)}</span></div>}
             </>}
             <div className="kura-local-folder" role="group" aria-labelledby="kura-local-folder-title">
               <div className="kura-local-folder-copy">
@@ -395,7 +393,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
                 onClick={()=>shellDownloads.folder?.choose()}><BrushFolder aria-hidden/><Trans>Choose download folder</Trans></button>}
             </div>
             <div className="tsugi-vault-submit-row">
-              <button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={!ready||!!persistenceError||!input.trim()||!!pendingCount}><BrushDownload aria-hidden/>{batch?<Trans>Add batch to queue</Trans>:<Trans>Queue local download</Trans>}</button>
+              <button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={!ready||!!persistenceError||!input.trim()||!!pendingCount}><BrushDownload aria-hidden/>{batch?<Trans>Download batch</Trans>:<Trans>Download</Trans>}</button>
             </div>
             <p className="tsugi-vault-hint"><Trans>Only download content you have permission to save. Public links are saved in your local queue. YouTube audio is limited to 64 MiB.</Trans></p>
           </form>}
@@ -441,8 +439,8 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
             };
             return <CardContextMenu key={row.id} title={t`Completed media`} actions={shareActions}><div className="tsugi-vault-file-row tsugi-vault-task tsugi-dashboard-transfer" data-vault-job-id={row.id} data-state={row.state}>
             <div className="tsugi-vault-task-main"><div className="kura-file-icon" data-kind={readingFile(row.vault_title||'')?'book':'audio'}>{readingFile(row.vault_title||'')?<BrushBook aria-hidden/>:<BrushDisc aria-hidden/>}</div><div className="tsugi-vault-task-text"><strong title={row.vault_title}>{row.vault_title}</strong><p className="kura-task-meta"><span className="tsugi-vault-task-state" data-state={row.state}>{status(row)}</span>{(row.bytes>0||showTotal)&&<span>{byteText(row.bytes)}{showTotal&&<> / {byteText(totalBytes)}</>}</span>}{localOnly&&<span className="tsugi-dashboard-destination" title={row.vault_path||folder}><BrushFolder aria-hidden/><Trans>Local</Trans></span>}</p>
-              {row.error&&<p role="alert">{youtubeAccessIssue(row)&&row.error.includes('Music sources')
-                ?<Trans>YouTube did not authorize this download. Check YouTube download session in Vault before retrying.</Trans>:row.error}</p>}
+              {row.error&&<p role="alert">{youtubeAccessIssue(row)&&/^YouTube (?:requires|still requires) verification\b/u.test(row.error)
+                ?<Trans>YouTube asked for verification. No file was saved.</Trans>:row.error}</p>}
               {youtubeAvailable&&youtubeAccessIssue(row)&&<button type="button" className="tsugi-read-action" onClick={()=>setYoutubeSessionOpen(true)}><Trans>YouTube download session</Trans></button>}
               {row.state==='done'&&bookFile(row.vault_title||'')&&(importedBookIds.has(row.id)?<p role="status" data-vault-import-state={bookImports[row.id]==='imported'?'imported':'existing'}>{bookImports[row.id]==='imported'?<Trans>Imported</Trans>:<Trans>Already in Books</Trans>}</p>:bookImports[row.id]==='failed'&&<p role="alert" data-vault-import-state="failed"><Trans>Import failed. Check that the file is a valid EPUB or PDF of at most 128 MiB and that Books storage is available. Retry import does not restart the download.</Trans></p>)}
               {row.state==='done'&&vaultAudioType(row.vault_title)&&(savedAudioJobs.has(row.id)?<p role="status" data-vault-audio-import-state={audioImports[row.id]==='imported'?'imported':'existing'}>{audioImports[row.id]==='imported'?<Trans>Audio saved</Trans>:<Trans>Already in Music</Trans>}</p>:audioImports[row.id]==='failed'&&<p role="alert" data-vault-audio-import-state="failed"><Trans>Audio import failed. Check the completed file, local audio support and available storage. Retry import does not restart the download.</Trans></p>)}
@@ -492,9 +490,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
 
         <section className="tsugi-dashboard-panel kura-services-panel"><h3><Trans>Connected services</Trans></h3>
           <div className="tsugi-dashboard-service" data-ready={ready}><span><Trans>Direct files</Trans></span><small>{persistenceError?<Trans>Needs recovery</Trans>:ready?<Trans>Ready</Trans>:<Trans>Waiting</Trans>}</small></div>
-          {youtubeAvailable?<button type="button" className="tsugi-dashboard-service" data-ready="true" onClick={()=>setYoutubeSessionOpen(true)}>
-            <span><Trans>YouTube download session</Trans></span><small><Trans>Manage</Trans></small>
-          </button>:<div className="tsugi-dashboard-service" data-ready="false"><span><Trans>YouTube engine</Trans></span><small><Trans>Unavailable</Trans></small></div>}
+          <div className="tsugi-dashboard-service" data-ready={youtubeAvailable}><span><Trans>YouTube engine</Trans></span><small>{youtubeAvailable?<Trans>Available</Trans>:<Trans>Unavailable</Trans>}</small></div>
           <div className="tsugi-dashboard-service" data-ready={engineAvailable===true}><span><Trans>Aria2 Next</Trans></span><small>{engineAvailable===undefined?<Trans>Waiting</Trans>:engineAvailable?<Trans>Ready</Trans>:<Trans>Fallback</Trans>}</small></div>
           {supportsNativeTorBox()&&<button type="button" className="tsugi-dashboard-service" data-ready={torboxConnected===true} onClick={()=>{setDestination('torbox');capturePanel.current?.scrollIntoView({block:'start'});capturePanel.current?.focus({preventScroll:true});}}><span>TorBox</span><small>{torboxConnected===true?<Trans>Connected</Trans>:torboxConnected===false?<Trans>Connect</Trans>:<Trans>Unknown</Trans>}</small></button>}
         </section>

@@ -8,6 +8,10 @@ Vault should be one queue, not one universal network process. Preserve its curre
 - Windows already has a verified Aria2 Next sidecar for eligible direct files. The Rust gateway validates ranges against one strong ETag and lets the sidecar write to one staged output. It currently uses at most two streams. Native range sizing now adapts to observed goodput for direct HTTPS; changing the number of streams dynamically is not implemented. The native fallback is single-stream with a validator-backed checkpoint. The browser save picker is a separate, nonpersistent fallback.
 - TorBox is a separate integration, not evidence that local BitTorrent, FTP or eD2k is available. Production media/Reader jobs have separate contracts; don't widen them as a shortcut.
 
+### Paste-to-download contract
+
+The local Vault intake should detect a supported link and queue it on the first **Download** click. Do not show session controls before the request. A single YouTube video and the existing direct HTTPS file types use this flow; access or verification failures stay on the affected row. Wider yt-dlp site coverage is separate: validate public link targets, safe redirects, output/container limits, and exact single-item downloads before offering a site's links in the same composer. Do not silently run an unrecognized link through a generic extractor or expand it into a playlist.
+
 ## Delivery order
 
 | Stage | User-facing outcome | Acceptance gate |

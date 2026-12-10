@@ -226,10 +226,10 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
       await swap('read','vault',rail(reader,'Vault'),true);
       const vault=area(page,'vault');
       await rail(vault,'Add links').press('Enter');
-      const file=vault.getByRole('textbox',{name:'Public file URL',exact:true});
+      const file=vault.getByRole('textbox',{name:'Download link',exact:true});
       assert.ok(await file.evaluate(node=>document.activeElement===node),'Vault intake focuses the real URL field');
       await shot('vault');
-      const queue=vault.getByRole('button',{name:'Queue local download',exact:true});
+      const queue=vault.getByRole('button',{name:'Download',exact:true});
       await queue.waitFor();
       assert.equal(await queue.isDisabled(),true);
       await verifyButtonFeedback(page,queue,'vault-disabled-submit',motion,{disabled:true});

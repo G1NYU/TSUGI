@@ -13,7 +13,7 @@ function installVaultYouTubeFixture() {
     manifest:{id:'fixture.eclipse',name:'Eclipse fixture',version:'1',resources:['search','stream']},
   }]));
   const native=window.__readerFixture;
-  const fixture=window.__vaultYouTubeFixture={musicMode:'firefox',vaultMode:'follow',requests:[],writes:[],supported:true};
+  const fixture=window.__vaultYouTubeFixture={musicMode:'anonymous',vaultMode:'follow',requests:[],writes:[],supported:true,allowPublic:true};
   const host=window.aiostreamsApp, send=host.send.bind(host), subscribe=host.subscribe.bind(host);
   const listeners=new Set();
   host.subscribe=listener=>{
@@ -38,8 +38,8 @@ function installVaultYouTubeFixture() {
     }
     if(message.type==='download-add'){
       fixture.writes.push(message);
-      for(const job of message.jobs)native.vaultJobs.push({id:job.id,state:'failed',bytes:0,total:null,vault_title:job.title,vault_direct:false,
-        error:'YouTube requires verification. Open Music sources and choose a YouTube session, then retry this track.'});
+      for(const job of message.jobs)native.vaultJobs.push({id:job.id,state:fixture.allowPublic?'done':'failed',bytes:fixture.allowPublic?128:0,total:fixture.allowPublic?128:null,vault_title:job.title,vault_direct:false,
+        error:fixture.allowPublic?null:'YouTube requires verification. Open Music sources and choose a YouTube session, then retry this track.'});
       update();return;
     }
     if(message.type==='download-control'&&message.action==='retry'){
@@ -83,44 +83,53 @@ export async function verifyVaultYouTubeSessionBrowser({browser,origin,installDe
     await page.waitForFunction(()=>{const a=document.querySelector('[data-ui="tsugi-audio-engine"]');return a?.readyState>=2&&!a.paused;});
     const before=await audio.getAttribute('data-audio-request');
     await music.getByRole('button',{name:'Vault',exact:true}).click();
-    await vault.getByRole('button',{name:/YouTube download session/}).click();
     const dialog=vault.getByRole('dialog',{name:'YouTube download session',exact:true});
-    await dialog.getByText('Vault is using the Firefox session already allowed for downloads.',{exact:true}).waitFor();
-    assert.ok((await state()).requests.every(r=>r.operation==='vault-auth'&&r.value==='status'),'opening Vault only reads the previously granted mode');
-    await dialog.getByRole('button',{name:'Use anonymous access',exact:true}).click();
-    await dialog.getByText('Vault is using anonymous access. No browser session is used.',{exact:true}).waitFor();
-    await dialog.getByRole('button',{name:'Close',exact:true}).click();
-    const target='https://www.youtube.com/watch?v=abcdefghijk';
-    await vault.locator('#kura-link-capture input[type="url"]').fill(target);
-    await vault.getByRole('button',{name:'Queue local download',exact:true}).click();
+    const composer=vault.locator('#kura-link-capture');
+    const link=composer.getByRole('textbox',{name:'Download link',exact:true});
+    const download=composer.getByRole('button',{name:'Download',exact:true});
+    await link.fill('https://www.youtube.com/shorts/abcdefghijk?feature=share');
+    assert.equal(await vault.getByRole('button',{name:'YouTube download session',exact:true}).count(),0);
+    await download.click();
+    await vault.locator('[data-vault-job-id][data-state="done"]').waitFor();
+    assert.equal(await dialog.count(),0,'accepted public download never opens a session dialog');
+    assert.equal((await state()).requests.filter(item=>item.operation==='vault-auth').length,0);
+    assert.equal((await state()).writes[0].jobs[0].files[0].url,'https://www.youtube.com/watch?v=abcdefghijk');
+
+    await page.evaluate(()=>{window.__vaultYouTubeFixture.allowPublic=false;});
+    const target='https://www.youtube.com/watch?v=bcdefghijkl';
+    await link.fill('https://youtu.be/bcdefghijkl');
+    await download.click();
     const row=vault.locator('[data-vault-job-id][data-state="failed"]');
-    await row.getByRole('alert').getByText(/Check YouTube download session in Vault/).waitFor();
-    assert.equal((await state()).writes[0].jobs[0].files[0].url,target);
-    await row.getByRole('button',{name:'YouTube download session',exact:true}).click();
+    await row.getByRole('alert').getByText('YouTube asked for verification. No file was saved.',{exact:true}).waitFor();
+    assert.equal((await state()).writes[1].jobs[0].files[0].url,target);
+    const recovery=row.getByRole('button',{name:'YouTube download session',exact:true});
+    await page.evaluate(()=>{window.__vaultYouTubeFixture.supported=false;});
+    await recovery.click();
+    await dialog.getByRole('alert').getByText('Could not check the YouTube download session.',{exact:true}).waitFor();
+    assert.ok(await dialog.getByRole('button',{name:'Use Firefox for Vault only',exact:true}).isDisabled());
+    await dialog.getByRole('button',{name:'Close',exact:true}).click();
+    await page.evaluate(()=>{window.__vaultYouTubeFixture.supported=true;});
+    await recovery.click();
+    await dialog.getByText('Vault is using anonymous access. No browser session is used.',{exact:true}).waitFor();
     await page.setViewportSize({width:390,height:900});
     await dialog.getByRole('button',{name:'Use Firefox for Vault only',exact:true}).focus();
     await page.keyboard.press('Enter');
     await dialog.getByText('Firefox access enabled for Vault.',{exact:true}).waitFor();
     assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Vault access controls fit the compact dialog');
     if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'vault-youtube-session-mobile.png'),animations:'disabled'});}
-    assert.equal((await state()).writes.length,1,'authorizing access does not retry the transfer');
+    assert.equal((await state()).writes.length,2,'authorizing access does not retry the transfer');
     assert.equal(await audio.getAttribute('data-audio-request'),before);
     assert.equal(await audio.evaluate(el=>el.paused),false);
     await dialog.getByRole('button',{name:'Close',exact:true}).click();
     await row.getByRole('button',{name:'Retry',exact:true}).click();
     await vault.locator('[data-vault-job-id][data-state="queued"]').waitFor();
-    assert.deepEqual((await state()).writes.map(item=>item.type),['download-add','download-control']);
+    assert.deepEqual((await state()).writes.map(item=>item.type),['download-add','download-add','download-control']);
     assert.deepEqual((await state()).requests.filter(item=>item.value!=='status'),[
-      {operation:'vault-auth',value:'anonymous'},{operation:'vault-auth',value:'firefox'},
+      {operation:'vault-auth',value:'firefox'},
     ]);
-    assert.equal((await state()).musicMode,'firefox');
+    assert.equal((await state()).musicMode,'anonymous');
     assert.equal(await page.evaluate(()=>JSON.stringify({...localStorage}).includes('FIXTURE_PRIVATE')),false);
     await page.setViewportSize({width:1440,height:950});
-    await page.evaluate(()=>{window.__vaultYouTubeFixture.supported=false;});
-    await vault.locator('.kura-services-panel').getByRole('button',{name:/YouTube download session/}).click();
-    await dialog.getByRole('alert').getByText('Could not check the YouTube download session.',{exact:true}).waitFor();
-    assert.ok(await dialog.getByRole('button',{name:'Use Firefox for Vault only',exact:true}).isDisabled());
-    await dialog.getByRole('button',{name:'Close',exact:true}).click();
     await vault.locator('button[data-name="music"]').click();
     await music.getByRole('button',{name:'Music sources',exact:true}).click();
     await music.getByRole('button',{name:'Eclipse fixture Active source',exact:true}).waitFor();
