@@ -234,23 +234,6 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
     assert.deepEqual([sample.voice,sample.rate],['af_bella',1.1]);
     assert.equal(await jump.inputValue(),beforePreview,'audition must not advance the reading position');
     await modal.getByRole('button',{name:'Stop preview',exact:true}).click();
-    await page.evaluate(()=>window.__readerSpeech.starts.splice(0));
-    await modal.getByRole('button',{name:'Read aloud',exact:true}).click();
-    await page.waitForFunction(()=>window.__readerSpeech.calls.length>=3);
-    const spoken=await page.evaluate(()=>window.__readerSpeech.calls[1]);
-    assert.ok(spoken?.text.startsWith('Reading paragraph '),'speech starts on the actual local chapter');
-    assert.deepEqual([spoken.voice,spoken.rate],['af_bella',1.1]);
-    assert.equal(await page.evaluate(()=>window.__readerSpeech.starts.length),0,'short opening waits for a one-clip reserve on a slow CPU');
-    const firstParagraph=Number(spoken.text.match(/Reading paragraph (\d+)/)?.[1]);
-    await page.waitForFunction(()=>window.__readerSpeech.starts.length===3);
-    await reading.locator(`[data-paragraph="${firstParagraph}"][data-novel-speaking]`).waitFor();
-    const starts=await page.evaluate(()=>window.__readerSpeech.starts);
-    assert.ok(starts.slice(1).every((part,index)=>Math.abs(part.when-(starts[index].when+starts[index].duration))<.001),'the browser schedules successive clips end-to-end before the previous audio finishes');
-    assert.ok(starts[1].now<starts[0].when+starts[0].duration,'the next playable clip is queued before the opening paragraph ends');
-    await reading.locator(`[data-paragraph="${firstParagraph+1}"][data-novel-speaking]`).waitFor();
-    await modal.getByRole('button',{name:'Stop reading',exact:true}).click();
-    assert.ok(await page.evaluate(()=>window.__readerSpeech.stops>1),'stop terminates the offline speech worker');
-    assert.equal(await reading.locator('[data-novel-speaking]').count(),0,'stopping removes the audible paragraph highlight');
     await modal.getByRole('button',{name:'This novel',exact:true}).click();
     await voices.selectOption('kokoro:bm_george');
     await modal.getByRole('button',{name:'Preview voice',exact:true}).click();
@@ -261,8 +244,7 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
     assert.equal(await page.evaluate(()=>window.__readerSpeech.system),0,'never invokes operating-system speech');
     await screenshot('light-novel-audio-390.png');
 
-    const playback=modal.getByRole('combobox',{name:'Playback',exact:true});
-    await playback.selectOption('prepared');
+    await modal.getByText(/^Prepare first: Kokoro/).waitFor();
     await page.evaluate(()=>window.__readerSpeech.starts.splice(0));
     const preparedStart=await page.evaluate(()=>window.__readerSpeech.calls.length);
     await modal.getByRole('button',{name:'Read aloud',exact:true}).click();
@@ -280,8 +262,9 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
     assert.ok(preparedTrace.calls.length>2 && /Reading paragraph 41/.test(preparedTrace.calls.at(-1).text),'the exact remainder of the chapter is ready before the first sound');
     assert.ok(preparedTrace.calls.every(call=>call.voice==='af_bella'&&call.rate===1.1),'prepared playback keeps the selected voice and cadence');
     assert.equal(preparedTrace.starts.length,1,'prepared chapter is a single uninterrupted audio source');
+    await reading.locator('[data-novel-speaking]').first().waitFor();
     await modal.getByRole('button',{name:'Stop reading',exact:true}).click();
-    await playback.selectOption('quick');
+    assert.equal(await reading.locator('[data-novel-speaking]').count(),0,'stopping removes the audible paragraph highlight');
 
     await modal.getByRole('button',{name:'Presets',exact:true}).click();
     await modal.getByRole('button',{name:'Save current preset',exact:true}).click();

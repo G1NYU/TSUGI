@@ -259,6 +259,8 @@ pub fn run(app: App) {
     #[cfg(windows)]
     let backup_root = crate::reading::bundled_directory(&args, web.as_deref()).map(|_| data_dir.clone());
     #[cfg(windows)]
+    let pocket = backup_root.as_deref().map(aiostreams_desktop_core::reader_pocket::Desk::new);
+    #[cfg(windows)]
     let backup_busy = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     #[cfg(windows)]
     let release_root = if backup_root.is_some() && cfg!(target_arch = "x86_64") { crate::tsugi_package_root() } else { None };
@@ -395,6 +397,8 @@ pub fn run(app: App) {
             #[cfg(windows)]
             let reading = reading.clone();
             #[cfg(windows)]
+            let pocket = pocket.clone();
+            #[cfg(windows)]
             let (backup_root, backup_busy) = (backup_root.clone(), backup_busy.clone());
             #[cfg(windows)]
             let musicbrainz_lookup = RefCell::new(aiostreams_desktop_core::musicbrainz::ViewRequest::default());
@@ -462,6 +466,23 @@ pub fn run(app: App) {
                                 None => "unsupported",
                             };
                             send(UserEvent::Emit(receive_script(&Outbound::StremioResult { request, data:None,error:Some(error.into()) })));
+                            return;
+                        }
+                        bridge::Inbound::ReaderPocketRequest { request, action } => {
+                            if !aiostreams_desktop_core::reader_pocket::valid_id(&request) { return; }
+                            let response_id = request.clone();
+                            let worker = proxy.clone();
+                            let reply = move |result: Result<serde_json::Value, &'static str>| {
+                                let (data, error) = match result {
+                                    Ok(value) => (Some(value), None),
+                                    Err(error) => (None, Some(error.to_owned())),
+                                };
+                                let _ = worker.send_event(UserEvent::Emit(receive_script(&Outbound::ReaderPocketResult { request: response_id, data, error })));
+                            };
+                            let result = pocket.as_ref().ok_or("unsupported").and_then(|desk| desk.request(&request, action, reply));
+                            if let Err(error) = result {
+                                send(UserEvent::Emit(receive_script(&Outbound::ReaderPocketResult { request, data: None, error: Some(error.into()) })));
+                            }
                             return;
                         }
                         bridge::Inbound::SubtitleFontRequest { request, action } => {
@@ -673,10 +694,14 @@ pub fn run(app: App) {
         })
         .with_on_page_load_handler({
             let (player, external, inbox) = (player.clone(), external.clone(), inbox.clone());
+            #[cfg(windows)]
+            let pocket = pocket.clone();
             let proxy = proxy.clone();
             move |event, _| {
                 if let PageLoadEvent::Started = event {
                     inbox.borrow_mut().page_loading();
+                    #[cfg(windows)]
+                    if let Some(desk) = &pocket { desk.cancel_all(); }
                     let _ = proxy.send_event(UserEvent::Pip(Some(false)));
                     let _ = proxy.send_event(UserEvent::MusicFloating(false));
                     #[cfg(windows)]
@@ -880,6 +905,8 @@ pub fn run(app: App) {
                 ..
             }
             | Event::UserEvent(UserEvent::Close) => {
+                #[cfg(windows)]
+                if let Some(desk) = &pocket { desk.cancel_all(); }
                 #[cfg(target_os = "macos")]
                 if exit_at.is_some() {
                     return;

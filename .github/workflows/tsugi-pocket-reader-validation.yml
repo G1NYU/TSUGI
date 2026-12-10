@@ -1,0 +1,29 @@
+name: Pocket Reader Windows validation
+on:
+  push:
+    branches: [research/pocket-reader-validation]
+    paths:
+      - .github/workflows/tsugi-pocket-reader-validation.yml
+      - packages/desktop/**
+permissions:
+  contents: read
+
+jobs:
+  native-reader:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Validate the full Windows desktop bridge
+        working-directory: packages/desktop
+        run: cargo check --locked --package aiostreams-desktop
+      - name: Validate the native Pocket invariants
+        working-directory: packages/desktop
+        run: cargo test --locked --package aiostreams-desktop-core reader_pocket::tests
+      - name: Exercise the verified optional download and offline engine
+        working-directory: packages/desktop
+        run: cargo test --locked --package aiostreams-desktop-core real_windows_pocket_pack_render_and_cancel -- --ignored --nocapture

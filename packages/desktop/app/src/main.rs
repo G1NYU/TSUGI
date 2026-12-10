@@ -731,6 +731,10 @@ pub fn handle(
         Inbound::SubtitleFontRequest { request, .. } => emit(Outbound::SubtitleFontResult {
             request, data: None, error: Some("font-unavailable".into()),
         }),
+        #[cfg(windows)]
+        Inbound::ReaderPocketRequest { request, .. } => emit(Outbound::ReaderPocketResult {
+            request, data: None, error: Some("unsupported".into()),
+        }),
         Inbound::PlayerStyle(mut style) => {
             style.fit = platform::fit_video(style.fit);
             if let Some(Err(e)) = player.as_ref().map(|p| p.style(&style)) {

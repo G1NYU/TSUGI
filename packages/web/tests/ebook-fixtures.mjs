@@ -34,8 +34,8 @@ function storedZip(entries) {
   end.writeUInt32LE(0x06054b50);end.writeUInt16LE(count,8);end.writeUInt16LE(count,10);end.writeUInt32LE(directory.length,12);end.writeUInt32LE(offset,16);
   return Buffer.concat([...local,directory,end]);
 }
-export function epubFixture({long = false, title = 'Tsugi Original EPUB'} = {}) {
-  const paragraphs = long ? Array.from({length: 80}, (_, i) => '<p>Paragraph '+(i+1)+'. Reading is the practice of stepping away from a noisy world for a little while. Soft light sat on the shelf as the story unfolded, a sentence at a time.</p>').join('') : '';
+export function epubFixture({long = false, title = 'Tsugi Original EPUB', speechBlocks = 0} = {}) {
+  const paragraphs = long || speechBlocks ? Array.from({length: long ? 80 : speechBlocks}, (_, i) => '<p>Paragraph '+(i+1)+'. Reading is the practice of stepping away from a noisy world for a little while. Soft light sat on the shelf as the story unfolded, a sentence at a time.</p>').join('') : '';
   const chapter=(title,body)=>'<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>'+title+'</title></head><body><h1>'+title+'</h1><p>'+body+'</p>'+paragraphs+'<script>document.body.setAttribute("data-unsafe-script-ran","yes")</script></body></html>';
   return storedZip({
     mimetype:'application/epub+zip',

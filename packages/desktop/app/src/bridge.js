@@ -54,6 +54,7 @@
     simkl: __PLATFORM__ === 'windows' && __BACKUP_STORE__,
     tsugiReleaseCheck: __TSUGI_RELEASE_CHECK__,
     subtitleFontFiles: __PLATFORM__ === 'windows' && __BACKUP_STORE__,
+    readerPocket: __PLATFORM__ === 'windows' && __BACKUP_STORE__,
     pip: __PIP__,
     hours24: __HOURS24__,
     device: __DEVICE__,

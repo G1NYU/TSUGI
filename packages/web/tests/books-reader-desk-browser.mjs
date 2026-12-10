@@ -182,8 +182,8 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
       await prefs.getByText('8 voices installed. Choose one in the Voice menu.').waitFor({timeout:60_000});
       assert.equal((await page.evaluate(()=>window.__kokoroDownloads)).length,10,'download exactly one model, tokenizer and eight voices');
       const picker=prefs.getByRole('combobox',{name:'Voice',exact:true});
-      assert.equal(await picker.locator('optgroup[label="US English"] option').count(),6);
-      assert.equal(await picker.locator('optgroup[label="UK English"] option').count(),2);
+      assert.equal(await picker.locator('optgroup[label="Kokoro · US English"] option').count(),6);
+      assert.equal(await picker.locator('optgroup[label="Kokoro · UK English"] option').count(),2);
       assert.equal(await picker.inputValue(),'kokoro:af_heart','Heart is the default when the pack is installed');
       await prefs.getByRole('button',{name:'This book',exact:true}).click();
       await picker.selectOption('kokoro:am_michael');
@@ -200,12 +200,12 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
       if(await stopPreview.isVisible())await stopPreview.click();
       await prefs.getByRole('button',{name:'Read aloud',exact:true}).click();
       await page.waitForFunction(()=>window.__kokoroWorkers.opened===2);
-      await prefs.getByRole('button',{name:'Stop reading',exact:true}).waitFor();
+      await prefs.getByRole('button',{name:'Cancel preparation',exact:true}).first().waitFor();
       await nav.getByRole('button',{name:'Chapters',exact:true}).click();
       await nav.getByRole('button',{name:'Chapter one',exact:true}).click();
       await reader.locator('[data-ui=book-chapter]').getByText('Chapter one',{exact:true}).waitFor();
       await page.waitForFunction(()=>window.__kokoroWorkers.closed===2);
-      assert.equal(await prefs.getByRole('button',{name:'Stop reading',exact:true}).count(),0,'switching the EPUB chapter cancels narration');
+      assert.equal(await prefs.getByRole('button',{name:'Cancel preparation',exact:true}).count(),0,'switching the EPUB chapter cancels narration');
 
       // The shared layout fixture has 80 paragraphs per chapter. Use an
       // independent, small real book for full PCM preparation, not a cut-off.
@@ -214,8 +214,7 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
       const readerSettings=reader.getByRole('button',{name:'Reading settings',exact:true});
       if(await readerSettings.getAttribute('aria-expanded')!=='true')await readerSettings.click();
       await prefs.getByRole('button',{name:'Audio',exact:true}).click();
-      const playback=prefs.getByRole('combobox',{name:'Playback',exact:true});
-      await playback.selectOption('prepared');
+      await prefs.getByText(/^Prepare first: Kokoro/).waitFor();
       await page.evaluate(()=>{window.__kokoroStarts=[];window.__kokoroBuffers=[];});
       await prefs.getByRole('button',{name:'Read aloud',exact:true}).click();
       await prefs.getByRole('progressbar',{name:'Narration preparation',exact:true}).waitFor();
@@ -226,7 +225,6 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
       assert.ok(prepared.starts[0]>1 && prepared.starts[0]<30,'the prepared audio is the current small EPUB section');
       const stopReady=prefs.getByRole('button',{name:'Stop reading',exact:true});
       if(await stopReady.isVisible())await stopReady.click();
-      await playback.selectOption('quick');
       await reader.getByRole('button',{name:'Back to books',exact:true}).click();
       await openBook('Tsugi Original EPUB');
       if(await readerSettings.getAttribute('aria-expanded')!=='true')await readerSettings.click();

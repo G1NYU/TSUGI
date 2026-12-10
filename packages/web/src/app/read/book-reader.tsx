@@ -156,11 +156,11 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
     if(!speech.available||entry.format!=='epub'||!ready||!reflowable)return;
     const request=crypto.randomUUID().replaceAll('-','');
     send('desk-scroll-stop');
-    const prepared=speech.playbackMode==='prepared';
+    const prepared=true; // Both engines request the full section, not the short preview window.
     speechRequest.current={request,section:sectionIndex,prepared};
     speechPlayback.current='';
     setSpeechEmpty(false);send('desk-speech-text',{request,prepared});
-  },[speech.available,speech.playbackMode,entry.format,ready,reflowable,sectionIndex,send]);
+  },[speech.available,entry.format,ready,reflowable,sectionIndex,send]);
   const toggleSpeech=useCallback(() => {
     if(speech.speaking||speechRequest.current){speechRequest.current=null;speech.stop();return;}
     requestRead();
@@ -326,7 +326,7 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
         const pending=speechRequest.current;
         if(!pending||pending.request!==message.request)return;
         speechRequest.current=null;
-        if(pending.section!==sectionIndex||message.section!==sectionIndex||pending.prepared!==(speech.playbackMode==='prepared')||!Array.isArray(message.paragraphs)||
+        if(pending.section!==sectionIndex||message.section!==sectionIndex||!Array.isArray(message.paragraphs)||
           message.paragraphs.length>(pending.prepared?2000:60)||
           message.paragraphs.some((text:unknown)=>typeof text!=='string'||text.length>(pending.prepared?24000:2500))||
           message.paragraphs.join('').length>(pending.prepared?48000:24000))return;
@@ -389,7 +389,7 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
     };
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, [entry.format, init, origin, persist, exitFullscreen, settingsOpen, navOpen, focusMode, dismissPanels, shortcut, noteEdition, sectionIndex, speech.start, speech.playbackMode, speech.reportPreparationLimit]);
+  }, [entry.format, init, origin, persist, exitFullscreen, settingsOpen, navOpen, focusMode, dismissPanels, shortcut, noteEdition, sectionIndex, speech.start, speech.reportPreparationLimit]);
   useEffect(() => {
     if (ready || error || !origin) return;
     const timer = window.setTimeout(() => setError(t`The isolated ebook engine did not respond.`), 30000);

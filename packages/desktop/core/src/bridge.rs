@@ -500,6 +500,8 @@ pub enum Inbound {
     PlayerStyle(Style),
     #[cfg(windows)]
     SubtitleFontRequest { request: String, action: crate::subtitle_fonts::Action },
+    #[cfg(windows)]
+    ReaderPocketRequest { request: String, action: crate::reader_pocket::Action },
     /// mpv's stats overlay, on one of its pages or off.
     PlayerStatsOverlay {
         page: Option<String>,
@@ -726,6 +728,9 @@ pub fn parse(body: &str) -> Option<Inbound> {
             log::warn!("ignored a malformed managed backup request");
         } else if kind == "stremio-request" {
             log::warn!("ignored a malformed Stremio addon request");
+        } else if kind == "reader-pocket-request" {
+            // Do not include book text from a malformed request in the app log.
+            log::warn!("ignored a malformed offline narration request");
         } else if kind == "read-request" {
             // A malformed serde field may include submitted credential text.
             log::warn!("ignored a malformed reading request");
@@ -835,6 +840,7 @@ pub enum Outbound {
     BackupResult { request: String, data: Option<Value>, error: Option<String> },
     TsugiReleaseResult { request: String, data: Option<Value>, error: Option<String> },
     SubtitleFontResult { request: String, data: Option<Value>, error: Option<String> },
+    ReaderPocketResult { request: String, data: Option<Value>, error: Option<String> },
     ReadResult {
         request: String,
         data: Option<Value>,
