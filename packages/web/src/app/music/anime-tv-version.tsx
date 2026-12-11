@@ -26,6 +26,8 @@ export function AnimeTvVersion({ credit, opener, videoOnly = false, openingsUid,
     const controller = new AbortController();
     setClip(null); setFailed(false);
     void (async () => {
+      // Let effect cleanup cancel discarded mounts before contacting a provider.
+      await Promise.resolve();
       for (const source of request.sources) {
         if (controller.signal.aborted) return;
         setChecking(source);
