@@ -145,7 +145,14 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
       home.getByRole('button',{name:'Manage downloads',exact:true}),
     ];
     for (const control of textured) {
-      assert.match(await control.evaluate(node=>getComputedStyle(node).backgroundImage),/repeating-linear-gradient/);
+      const style=await control.evaluate(node=>{
+        const css=getComputedStyle(node);
+        return {image:css.backgroundImage,blur:css.backdropFilter,radius:css.borderTopLeftRadius};
+      });
+      assert.match(style.image,/^linear-gradient/);
+      assert.doesNotMatch(style.image,/repeating/);
+      assert.match(style.blur,/blur\(9px\)/);
+      assert.equal(style.radius,'999px');
     }
     await page.emulateMedia({forcedColors:'active'});
     for (const control of textured) {

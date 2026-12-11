@@ -1,15 +1,65 @@
-/* A fine woven finish for the few controls with a physical affordance.
- * The image layer survives the existing hover background shorthands.
- * Keep type, interaction geometry, panel colours, and media art independent. */
+/* Small glass controls only: a soft top reflection, clear edges and frost.
+ * The backdrop is confined to the pill; leave artwork and panels untouched. */
+[data-page] :is(button, span)[data-surface-finish="glass-pill"] {
+  border-radius: 999px;
+}
+:is(.tsugi-library-section-head, .tsugi-vault-commandbar) button[data-surface-finish="glass-pill"] {
+  min-block-size: 40px;
+  padding-inline: 13px;
+}
+@media (max-width: 600px) {
+  :is(.tsugi-library-section-head, .tsugi-vault-commandbar) button[data-surface-finish="glass-pill"] {
+    min-block-size: 44px;
+  }
+}
 @media (forced-colors: none) {
-  :is(button, span)[data-surface-finish="woven"],
-  .tsugi-home-desk :is(.chip, .secondary)[data-surface-finish="woven"],
-  .tsugi-vault-commandbar .tsugi-vault-quiet[data-surface-finish="woven"],
-  .kura-page .tsugi-vault-empty > button[data-surface-finish="woven"],
-  .tsugi-library-section-head button[data-surface-finish="woven"] {
-    background-image:
-      repeating-linear-gradient(128deg, color-mix(in srgb, currentColor 7%, transparent) 0 1px, transparent 1px 5px),
-      linear-gradient(155deg, color-mix(in srgb, currentColor 6%, transparent), transparent 68%) !important;
+  [data-page] :is(button, span)[data-surface-finish="glass-pill"] {
+    --pill-ink: var(--tsugi-ink, #edf0f7);
+    --pill-base: var(--tsugi-surface, #171c26);
+    --pill-reflection: 17%;
+    --pill-rim: color-mix(in srgb, var(--pill-ink) 23%, transparent);
+    --pill-tint: color-mix(in srgb, var(--pill-base) 90%, var(--pill-ink));
+    /* Existing action hover rules use background shorthands. Keep this
+     * deliberate, opted-in material together across their hover states. */
+    background:
+      linear-gradient(175deg, color-mix(in srgb, var(--pill-ink) var(--pill-reflection), transparent), transparent 60%),
+      color-mix(in srgb, var(--pill-tint) 62%, transparent) !important;
+    color: var(--pill-ink);
+    border: 1px solid var(--pill-rim);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--pill-ink) 23%, transparent),
+      inset 0 -1px 0 color-mix(in srgb, var(--pill-ink) 5%, transparent),
+      0 2px 6px #0002;
+    backdrop-filter: blur(9px) saturate(135%);
+  }
+  .tsugi-home-desk .chip[data-surface-finish="glass-pill"] {
+    border-radius: 999px;
+    --pill-ink: var(--art-ink);
+    --pill-base: var(--art-shadow);
+  }
+  .tsugi-home-desk .secondary[data-surface-finish="glass-pill"] {
+    border-radius: 999px;
+    --pill-ink: var(--ink);
+    --pill-base: var(--panel);
+    border-color: var(--pill-rim);
+    backdrop-filter: blur(9px) saturate(135%);
+  }
+  .kura-page .tsugi-vault-empty > button[data-surface-finish="glass-pill"] {
+    border: 1px solid var(--pill-rim);
+  }
+  @media (hover: hover) {
+    button[data-surface-finish="glass-pill"]:hover:not(:disabled) {
+      --pill-reflection: 24%;
+      --pill-rim: color-mix(in srgb, var(--pill-ink) 32%, transparent);
+    }
+  }
+  button[data-surface-finish="glass-pill"]:active:not(:disabled) {
+    --pill-reflection: 11%;
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    [data-page] :is(button, span)[data-surface-finish="glass-pill"] {
+      background: var(--pill-tint) !important;
+      backdrop-filter: none !important;
+    }
   }
 }
 .tsugi-reading-empty > .tsugi-shelf-illustration {

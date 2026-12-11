@@ -225,7 +225,11 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     assert.match(await art.getAttribute('src'),/vault-empty-tray[.]/);
     assert.equal(await art.evaluate(img=>img.decode().then(()=>img.naturalWidth)),240);
     const add=empty.getByRole('button',{name:'Add your first link',exact:true});
-    assert.match(await add.evaluate(node=>getComputedStyle(node).backgroundImage),/repeating-linear-gradient/);
+    const glass=await add.evaluate(node=>{const style=getComputedStyle(node);return [style.backgroundImage,style.backdropFilter,style.borderTopLeftRadius];});
+    assert.match(glass[0],/^linear-gradient/);
+    assert.doesNotMatch(glass[0],/repeating/);
+    assert.match(glass[1],/blur\(9px\)/);
+    assert.equal(glass[2],'999px');
     for(const width of [1440,390]){
       await page.setViewportSize({width,height:900});
       assert.equal(await empty.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'Vault empty state fits at '+width);

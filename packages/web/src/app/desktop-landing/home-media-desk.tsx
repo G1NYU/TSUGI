@@ -86,7 +86,7 @@ export function HomeMediaDesk({library,onOpen,onUpNext,onMovies}:{library:Librar
       {row&&<div className="art-layer" key={key} data-kind={row.target.kind}><DeskArt row={row} art={artFor(row)} watchArt={watchArt} hero/></div>}
       <div className="feature-top">
         <span className="kicker">{row?kicker(row):<Trans>Continue</Trans>}</span>
-        {row&&<span className="chip" data-surface-finish="woven"><TsugiMediaIcon area={world(row)} aria-hidden/>{resumeMediaLabel(row)}</span>}
+        {row&&<span className="chip" data-surface-finish="glass-pill"><TsugiMediaIcon area={world(row)} aria-hidden/>{resumeMediaLabel(row)}</span>}
       </div>
       <div className="story">
         <h2 id="home-feature-title" aria-live="polite">{row?.title??<Trans>Pick up where you left off.</Trans>}</h2>
@@ -96,7 +96,7 @@ export function HomeMediaDesk({library,onOpen,onUpNext,onMovies}:{library:Librar
             <div className="time num"><span>{start}</span><span>{remaining}</span></div></>}
           <div className="actions">
             <button type="button" className="primary" data-ui="home-resume" onClick={openSelected}><PlayGlyph/>{label}</button>
-            {row&&<button type="button" ref={detailsOpener} className="secondary" data-surface-finish="woven" onClick={()=>{detail.current?.showModal();detailTitle.current?.focus();}}><Trans>Details</Trans></button>}
+            {row&&<button type="button" ref={detailsOpener} className="secondary" data-surface-finish="glass-pill" onClick={()=>{detail.current?.showModal();detailTitle.current?.focus();}}><Trans>Details</Trans></button>}
           </div>
         </div>
       </div>
