@@ -121,7 +121,7 @@ try {
   const capture = async (name) => { if (screenshotDir) await page.screenshot({ path: join(screenshotDir, name + '.png'), animations: 'disabled' }); };
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  function installDesktopFixture(enableFloating = false) {
+  function installDesktopFixture(enableFloating = false, musicTrackTitle = 'Native fixture track') {
     if (window.top !== window) return;
     const listeners = new Set();
     const manga = { id: '1', title: 'Tsugi Original Fixture', author: 'Tsugi', thumbnailUrl: '/api/v1/manga/1/thumbnail', inLibrary: true, unreadCount: 2, description: '**Original fixture** for reader tests.', genre: ['Adventure'] };
@@ -304,7 +304,7 @@ try {
           const fixtureTrack = { musicResponsiveListItemRenderer: {
             playlistItemData: { videoId: 'abcdefghijk' },
             flexColumns: [
-              { musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text: 'Native fixture track' }] } } },
+              { musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text: musicTrackTitle }] } } },
               { musicResponsiveListItemFlexColumnRenderer: { text: { runs: [
                 { text: 'Navigation fixture artist', navigationEndpoint: { browseEndpoint: { browseId: 'UCfixtureNav' } } },
                 { text: ' • ' },

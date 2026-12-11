@@ -7,8 +7,9 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
   page.setDefaultTimeout(13_000);
   const yt='eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
   const artRequests=[];
+  const trackTitle='大きく長いタイトル — A very long song title · Live from the end of the world';
   try {
-    await page.addInitScript({content:`(${installDesktopFixture.toString()})();localStorage.setItem('tsugi-startup-area-v1','"music"');localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('tsugi.landscape.local-only','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));`});
+    await page.addInitScript({content:`(${installDesktopFixture.toString()})(false,${JSON.stringify(trackTitle)});localStorage.setItem('tsugi-startup-area-v1','"music"');localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('tsugi.landscape.local-only','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));`});
     await page.route('**/*',route=>{
       const url=new URL(route.request().url());
       if(url.origin===origin)return route.continue();
@@ -19,7 +20,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     const music=page.locator('[data-page="music"]');
     const feature=music.getByRole('region',{name:'Featured music',exact:true});
     const nav=music.getByRole('navigation',{name:'Music sections'});
-    await feature.getByRole('heading',{name:'Native fixture track',exact:true}).waitFor();
+    await feature.getByRole('heading',{name:trackTitle,exact:true}).waitFor();
     assert.equal(await feature.getAttribute('data-spotlight'),'editorial');
     const initialRequest=await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length);
     const entry=music.getByRole('region',{name:'Discover',exact:true});
@@ -43,7 +44,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     await page.waitForFunction(()=>document.querySelector('[data-page="music"]')?.dataset.musicView==='discover').catch(async error=>{
       console.error('Pill key navigation',await music.getAttribute('data-music-view'),await pill.innerText());throw error;
     });
-    await feature.getByRole('heading',{name:'Native fixture track',exact:true}).waitFor().catch(async error=>{
+    await feature.getByRole('heading',{name:trackTitle,exact:true}).waitFor().catch(async error=>{
       console.error('Discover reload',await feature.innerText().catch(()=>''));throw error;
     });
     assert.equal(await pill.getByRole('button',{name:'Open Discover',exact:true}).getAttribute('aria-current'),'page');
@@ -51,14 +52,14 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     await catalogue.click();
     assert.ok(await music.locator('.tsugi-catalog-lane').first().evaluate(node=>node===document.activeElement));
     const firstLane=music.locator('.tsugi-catalog-lane').first();
-    await firstLane.getByRole('button',{name:/Native fixture track/}).click({button:'right'});
-    const trackMenu=page.getByRole('menu',{name:'Actions for Native fixture track'});
+    await firstLane.getByRole('button',{name:trackTitle}).click({button:'right'});
+    const trackMenu=page.getByRole('menu',{name:`Actions for ${trackTitle}`});
     await trackMenu.getByRole('menuitem',{name:'Add to queue',exact:true}).waitFor();
     await trackMenu.getByRole('menuitem',{name:'Play next',exact:true}).waitFor();
     await page.keyboard.press('Escape');
     await feature.getByRole('button',{name:'Feature Fixture playlist',exact:true}).click();
     await feature.getByRole('heading',{name:'Fixture playlist',exact:true}).waitFor();
-    await feature.getByRole('button',{name:'Feature Native fixture track',exact:true}).click();
+    await feature.getByRole('button',{name:`Feature ${trackTitle}`,exact:true}).click();
     assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length),initialRequest);
     if(screenshotDir) {
       await feature.evaluate(node=>window.scrollTo(0,0));await page.screenshot({path:join(screenshotDir,'TSUGI Music Discover in app.png'),animations:'disabled'});
@@ -116,12 +117,42 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     assert.equal(await feature.getAttribute('data-spotlight'),'playing');
     assert.equal(await feature.locator('.oto-discover-playing-art').evaluate(node=>getComputedStyle(node).filter),original);
     assert.ok(await feature.locator('.oto-discover-playing-cover img').count(),'the playing hero retains its separate sharp album sleeve');
-    await page.setViewportSize({width:390,height:900});
-    await assertFrame('compact-playing','playing');
-    await pause();await assertFrame('compact-paused','playing');
-    await resume();await assertFrame('compact-resumed','playing');
+    const assertPlayingLayout=async(width,height,label)=>{
+      await page.setViewportSize({width,height});
+      await feature.evaluate(node=>{
+        window.scrollTo(0,0);
+        for(let parent=node.parentElement;parent;parent=parent.parentElement){if(parent.scrollTop)parent.scrollTop=0;}
+      });
+      await assertFrame(label,'playing');
+      const geometry=await feature.evaluate((hero,checkAbovePlayer)=>{
+        const within=(a,b)=>a.left>=b.left-.5&&a.right<=b.right+.5&&a.top>=b.top-.5&&a.bottom<=b.bottom+.5;
+        const overlaps=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+        const frame=hero.getBoundingClientRect();
+        const cover=hero.querySelector('.oto-discover-playing-cover')?.getBoundingClientRect();
+        const actions=[...hero.querySelectorAll('.oto-discover-hero-actions button')].map(button=>button.getBoundingClientRect());
+        const dots=[...hero.querySelectorAll('.oto-discover-feature-dots button')].map(button=>button.getBoundingClientRect());
+        const viewport=document.documentElement.clientWidth;
+        const player=hero.closest('[data-page="music"]').querySelector('.oto-mini-player')?.getBoundingClientRect();
+        const abovePlayer=!checkAbovePlayer||(!!player&&[cover,...actions,...dots].every(box=>box&&box.bottom<=player.top+.5));
+        return {viewport,left:frame.left,right:frame.right,hasControls:actions.length>0&&dots.length>0,
+          abovePlayer,withinFrame:!!cover&&[cover,...actions,...dots].every(box=>within(box,frame)),
+          separate:!!cover&&[...actions,...dots].every(box=>!overlaps(box,cover))&&actions.every(action=>dots.every(dot=>!overlaps(action,dot)))};
+      },width===768);
+      assert.ok(geometry.abovePlayer&&geometry.left>=-.5&&geometry.right<=geometry.viewport+.5&&geometry.hasControls&&geometry.withinFrame&&geometry.separate,
+        label+' has a full-width hero and separate usable controls: '+JSON.stringify(geometry));
+    };
+    await assertPlayingLayout(390,900,'compact-playing');
+    await pause();
+    await assertPlayingLayout(320,520,'compact-paused');
+    await assertPlayingLayout(768,610,'mid-width-paused');
+    await resume();
+    await assertPlayingLayout(768,610,'mid-width-resumed');
+    await feature.getByRole('button',{name:'Feature Fixture playlist',exact:true}).click();
+    await feature.getByRole('heading',{name:'Fixture playlist',exact:true}).waitFor();
+    await feature.getByRole('button',{name:'Now playing slide',exact:true}).click();
+    await assertPlayingLayout(2560,1440,'wide-resumed');
     await page.setViewportSize({width:1440,height:940});
-    await firstLane.getByRole('button',{name:/Native fixture track/}).click({button:'right'});
+    await firstLane.getByRole('button',{name:trackTitle}).click({button:'right'});
     await trackMenu.getByRole('menuitem',{name:'Add to queue',exact:true}).waitFor();
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length),initialRequest+1);
