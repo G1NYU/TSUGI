@@ -28,3 +28,21 @@ ownership, no transport restart, next-priority retention, keyboard cancellation,
 and sequential YouTube Music to SoundCloud playback using synthetic provider
 fixtures. Playlist folders, descriptions, sorting and wholesale edit actions
 remain explicit MN8 work; this is not final milestone acceptance.
+
+## Eclipse playback fallback
+
+On a confirmed Eclipse stream miss (HTTP 404/410 or an explicitly empty
+stream), or an explicit known-song lookup with no unambiguous result, TSUGI
+tries the other connected audio sources in their installed order. It sends
+the song title and artist, not another provider's track ID. It accepts only
+an unambiguous recording match, excludes mismatched versions and durations
+when known, and stops after the first playable result. Ordinary search
+does not fan out or autoplay; permission, rate-limit and decoder errors
+are not treated as missing tracks.
+
+Playback history reflects the source that actually played. The original
+playlist and queue IDs, ordering and selected browsing source stay intact.
+Switching tracks cancels an outstanding fallback. A resolver test checks
+ordered skips, ambiguous recordings and cancellation; the browser fixture
+checks actual audio startup on a third source, exact Anime Music song
+lookup, protected responses, and the original queue/provider ownership.

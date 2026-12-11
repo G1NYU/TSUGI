@@ -398,6 +398,19 @@ export function parseStream(value: unknown): EclipseStream {
   return { url, format, manifest: hls ? 'hls' : manifest, quality: asString(value.quality) };
 }
 
+class EclipseHttpError extends Error {
+  constructor(readonly status: number) {
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- preserve the existing provider diagnostic
+    super('Request failed (HTTP ' + status + ').');
+  }
+}
+
+class EclipseTrackUnavailableError extends Error {}
+export function isEclipseTrackUnavailable(error: unknown): boolean {
+  return error instanceof EclipseTrackUnavailableError ||
+    (error instanceof EclipseHttpError && (error.status === 404 || error.status === 410));
+}
+
 async function getJson(url: string, signal?: AbortSignal): Promise<unknown> {
   let response: Response;
   try {
@@ -412,7 +425,7 @@ async function getJson(url: string, signal?: AbortSignal): Promise<unknown> {
     // Browser errors may contain private addon URLs; do not surface them.
     throw new Error('Cannot reach the addon. Check its availability and desktop cross-origin support.');
   }
-  if (!response.ok) throw new Error('Request failed (HTTP ' + response.status + ').');
+  if (!response.ok) throw new EclipseHttpError(response.status);
   return response.json() as Promise<unknown>;
 }
 
@@ -439,9 +452,15 @@ export async function searchAddon(input: string, query: string, signal?: AbortSi
 
 export async function resolveTrack(input: string, track: EclipseTrack, signal?: AbortSignal): Promise<EclipseStream> {
   if (track.streamURL) return parseStream({ url: track.streamURL });
-  return parseStream(await getJson(
-    addonEndpoint(input, 'stream/' + encodeURIComponent(track.id)), signal
-  ));
+  const value = await getJson(addonEndpoint(input, 'stream/' + encodeURIComponent(track.id)), signal);
+  // A null or explicitly empty stream is a catalogue miss. Treat malformed
+  // responses, insecure URLs and authentication or entitlement errors as such.
+  if (value === null || (record(value) && Object.hasOwn(value, 'url') &&
+    (value.url === null || value.url === '') && !('error' in value) && !('code' in value))) {
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- preserve the existing provider diagnostic
+    throw new EclipseTrackUnavailableError('The addon did not provide a secure playable URL.');
+  }
+  return parseStream(value);
 }
 
 /** Catalog IDs are addon-owned; never resolve them against another provider. */

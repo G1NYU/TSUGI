@@ -16,8 +16,8 @@ import { Trans } from '@lingui/react/macro';
 
 
 import {
-  loadAddon, loadStore, desktopStoreSuggestions, manifestUrlFor, safeCatalogueLinks,
-  type EclipseCatalogItem, type EclipseStoreEntry, type EclipseTrack, type EclipseSearchResults,
+  loadAddon, loadStore, desktopStoreSuggestions, manifestUrlFor, safeCatalogueLinks, isEclipseTrackUnavailable,
+  type EclipseCatalogItem, type EclipseStoreEntry, type EclipseTrack, type EclipseSearchResults, type EclipseStream,
 } from '@/lib/music/eclipse';
 import {
   readMusicSources, remembersMusicSources, saveMusicSources, youtubeMusicConnection, YOUTUBE_MUSIC_ID,
@@ -79,6 +79,7 @@ import { radioContinuation } from '@/lib/music/suggestions';
 import { recommendationArtistName, resolveRecommendationArtist } from '@/lib/music/recommendation-artist';
 import { rememberMusicSearch, suggestMusicSearches, type RecentMusicSearches } from '@/lib/music/search-recent';
 import { exactDiscoveryTrack } from '@/lib/music/metadata-discovery';
+import { eclipseSource, recordingSearchQuery, resolveEclipseFallback } from '@/lib/music/playback-fallback';
 import { musicResumeRows, type ResumeRow } from '@/lib/up-next';
 import { clearSmartPlayHistory, readSmartActivity, smartLibraryTracks, storeSmartActivity, updateSmartActivity } from '@/lib/music/smart-playlists';
 import { makeRecentPlay, mergeRecentPlays, readRecentPlays, storeRecentPlays, type RecentMusicPlay } from '@/lib/music/history';
@@ -122,6 +123,8 @@ export function MusicPage({
   const [storeLoading, setStoreLoading] = React.useState(true);
   const [manifestInput, setManifestInput] = React.useState('');
   const [connections, setConnections] = React.useState<MusicConnection[]>(readMusicSources);
+  const connectedSources = React.useRef(connections);
+  connectedSources.current = connections;
   const [checkingSource, setCheckingSource] = React.useState<string>();
   const checkController = React.useRef<AbortController | null>(null);
   function musicSourceHealth(source: MusicConnection) {
@@ -474,6 +477,12 @@ export function MusicPage({
   const [autoMixSource, setAutoMixSource] = React.useState<string | null>(null);
   const [radioEnd,setRadioEnd]=React.useState<{request:number;sourceId:string;seedId:string}|null>(null);
   const playbackRequest = React.useRef(0);
+  const streamResolution = React.useRef<AbortController | null>(null);
+  function advancePlaybackRequest() {
+    streamResolution.current?.abort();
+    streamResolution.current = null;
+    return ++playbackRequest.current;
+  }
   const [confirmedPlayback,setConfirmedPlayback] = React.useState<number|null>(null);
   const suggestionSource = playing ? playingSource : activeSource;
   const suggestionSeed = playing ?? recent.find(entry=>entry.sourceId===suggestionSource?.id)?.track ?? null;
@@ -866,7 +875,7 @@ export function MusicPage({
       for (const url of urls.values()) URL.revokeObjectURL(url);
       if (folderURL.current) URL.revokeObjectURL(folderURL.current);
       folderURL.current = null;
-      playbackRequest.current++;
+      advancePlaybackRequest();
     };
   }, []);
 
@@ -916,11 +925,15 @@ export function MusicPage({
 
   React.useEffect(() => {
     if (!playbackAllowed) {
-      if (importedSelection.current) cancelSearch();
+      if (importedSelection.current || discoveryPlaybackIntent.current !== null) cancelSearch();
+      if (streamResolution.current) {
+        advancePlaybackRequest();
+        setResolving(false);
+      }
       if (broadcast) { stopBroadcast(); setExpanded(false); return; }
       // Stop native music before entering the native video environment.
       if (nativeAudio.current || nativeMusicSourceId(playingSourceId)) {
-        ++playbackRequest.current;
+        advancePlaybackRequest();
         stopNativeAudio();
         setResolving(false);
       }
@@ -1056,9 +1069,29 @@ export function MusicPage({
     }
   }
 
+  function resolveMusicStream(source: MusicConnection, track: EclipseTrack, signal: AbortSignal): Promise<EclipseStream> {
+    signal.throwIfAborted();
+    if (source.kind === 'soundcloud' && !supportsSoundCloudMusic()) throw new Error(t`Native music playback is unavailable in this build.`);
+    // Windows resolves the public watch target natively; keep its hot path.
+    if (source.kind === 'youtube-music' && appBridge()?.platform === 'windows') return Promise.resolve({ url: nativeYouTubeTarget(track.id) });
+    return providerFor(source).resolve(track, signal);
+  }
+
+  function findAlternateRecording(source: MusicConnection, track: EclipseTrack, signal: AbortSignal) {
+    return resolveEclipseFallback({
+      source, track, signal, alternatives: connectedSources.current,
+      isAvailable: candidate => playbackAllowedRef.current &&
+        connectedSources.current.some(item => item.id === candidate.id) &&
+        (candidate.kind !== 'youtube-music' || supportsYouTubeMusic()) &&
+        (candidate.kind !== 'soundcloud' || supportsSoundCloudMusic()),
+      search: (candidate, query, attempt) => providerFor(candidate).search(query, attempt),
+      resolve: resolveMusicStream,
+    });
+  }
+
   async function findMetadataTrack(song: Pick<EclipseTrack, 'title' | 'artist'>, metadataTrack?: EclipseTrack) {
-    // An explicit metadata-track click may play an unambiguous recording
-    // returned by the selected Eclipse addon.
+    // Only an explicit known-song lookup can start playback. Free-text searches
+    // show results and never send the query to other providers.
     const source = activeSource;
     const term = (song.artist + ' ' + song.title).trim();
     setTab('search');
@@ -1071,7 +1104,10 @@ export function MusicPage({
     setSearchError('');
     if (!source) return;
     const { controller, request } = beginSearch();
-    const autoMatch = metadataTrack && (source.kind === undefined || source.kind === 'eclipse') ? metadataTrack : undefined;
+    const target = metadataTrack ?? { id: '', title: song.title, artist: song.artist };
+    const autoMatch = eclipseSource(source) && recordingSearchQuery(target) ? target : undefined;
+    const canPlayMatch = () => discoveryPlaybackIntent.current === request &&
+      request === generation.current && !controller.signal.aborted && playbackAllowedRef.current;
     if (autoMatch) discoveryPlaybackIntent.current = request;
     setSearching(true);
     try {
@@ -1082,14 +1118,24 @@ export function MusicPage({
         setTracks(result.tracks);
         setCollections([...result.albums, ...result.artists, ...result.playlists]);
         setTopResult(result.topResult);
-        if (autoMatch && discoveryPlaybackIntent.current === request && playbackAllowedRef.current) {
+        if (autoMatch && canPlayMatch()) {
           const match = exactDiscoveryTrack(autoMatch, result.tracks);
-          if (match) {
+          // Keep the existing Find this song result list when the selected
+          // source can already find it; only its miss needs automatic relay.
+          if (match && !metadataTrack) return;
+          const alternate = match ? null : await findAlternateRecording(source, autoMatch, controller.signal);
+          if (!canPlayMatch()) return;
+          if (match || alternate) {
             discoveryPlaybackIntent.current = null;
             searchAbort.current = null;
             setSearching(false);
-            playCollection(source, [match], 0);
-          }
+            if (alternate) {
+              setQueue(queueTracks(alternate.source.id, [alternate.track]));
+              const sourceName = alternate.source.manifest.name;
+              toast.info(t`Exact match found on ${sourceName}.`);
+              void play(alternate.track, 0, alternate.source, true, 0, undefined, alternate.stream);
+            } else if (match) playCollection(source, [match], 0);
+          } else if (result.tracks.length === 0) setSearchError(t`No matching recording was found in your connected music sources.`);
         }
       }
     } catch (reason) {
@@ -1105,7 +1151,7 @@ export function MusicPage({
   /** A broadcast is a session, not a saveable or seekable recording. Reuse
    * the mounted browser audio engine and its existing CORS/direct fallback. */
   function stopBroadcast(error = '') {
-    ++playbackRequest.current;
+    advancePlaybackRequest();
     clearBrowserAudio();
     setPosition(0);
     setDuration(0);
@@ -1116,7 +1162,7 @@ export function MusicPage({
   function playBroadcast(station: InkStation) {
     if (!playbackAllowedRef.current) return;
     resumeOnPlay.current = null;
-    const request = ++playbackRequest.current;
+    const request = advancePlaybackRequest();
     if (searchAbort.current) { ++generation.current; cancelSearch(); }
     stopNativeAudio();
     clearBrowserAudio();
@@ -1145,9 +1191,11 @@ export function MusicPage({
   }
 
   async function play(track: EclipseTrack, at: number, source: MusicConnection, fromQueue = false, resumeAt = 0,
-    fade?: { from: string; epoch: number }) {
+    fade?: { from: string; epoch: number }, preparedStream?: EclipseStream) {
     resumeOnPlay.current = null;
-    const request = ++playbackRequest.current;
+    const request = advancePlaybackRequest();
+    const controller = new AbortController();
+    streamResolution.current = controller;
     importPrefetch.current?.abort();
     if (searchAbort.current) { ++generation.current; cancelSearch(); }
     const validNative = source.kind === 'youtube-music' ? /^[\w-]{11}$/.test(track.id)
@@ -1182,13 +1230,23 @@ export function MusicPage({
     setAudioBadges([]);
     setResolving(true);
     try {
-      if (source.kind === 'soundcloud' && !supportsSoundCloudMusic()) throw new Error(t`Native music playback is unavailable in this build.`);
-      // Windows already resolves the public watch target in the native worker.
-      // Avoid an unnecessary bridge worker and round trip on the hot path.
-      const stream = source.kind === 'youtube-music' && appBridge()?.platform === 'windows'
-        ? { url: nativeYouTubeTarget(track.id), quality: undefined, format: undefined }
-        : await providerFor(source).resolve(track);
-      if (request !== playbackRequest.current) return;
+      let playbackSource = source, playbackTrack = track, stream: EclipseStream;
+      try {
+        stream = preparedStream ?? await resolveMusicStream(source, track, controller.signal);
+      } catch (reason) {
+        if (controller.signal.aborted || request !== playbackRequest.current || !playbackAllowedRef.current ||
+          !eclipseSource(source) || !isEclipseTrackUnavailable(reason)) throw reason;
+        const alternate = await findAlternateRecording(source, track, controller.signal);
+        if (!alternate) throw new Error(t`No matching recording was found in your connected music sources.`);
+        if (request !== playbackRequest.current || controller.signal.aborted) return;
+        ({ source: playbackSource, track: playbackTrack, stream } = alternate);
+        setPlaying(playbackTrack);
+        setPlayingSourceId(playbackSource.id);
+        setDuration(playbackTrack.duration ?? track.duration ?? 0);
+        const sourceName = playbackSource.manifest.name;
+        toast.info(t`Exact match found on ${sourceName}.`);
+      }
+      if (request !== playbackRequest.current || controller.signal.aborted) return;
       if (!playbackAllowedRef.current) {
         setPlaying(null);
         setPlayingSourceId('');
@@ -1198,7 +1256,7 @@ export function MusicPage({
       }
       setQuality(stream.quality ?? stream.format ?? '');
       setAudioBadges(providerAudioBadges(stream.format, stream.quality));
-      if (nativeMusicKind(source.kind)) {
+      if (nativeMusicKind(playbackSource.kind)) {
         const bridge = appBridge();
         if (!bridge?.nativeMusicAudio) throw new Error(t`Native music playback is unavailable in this build.`);
         const id = 'music-audio-' + request;
@@ -1211,25 +1269,26 @@ export function MusicPage({
         // Windows bounds initial YouTube bytes at 60s and decoder opening
         // at another 20s. Let native diagnostics arrive before the UI watchdog
         // cancels the request; other platforms keep their original deadline.
-        }, source.kind === 'soundcloud' ? 125_000 : bridge.platform === 'windows' ? 95_000 : 50_000);
-        nativeAudio.current = { request: id, sourceId: source.id, track, recorded: false, timer,
+        }, playbackSource.kind === 'soundcloud' ? 125_000 : bridge.platform === 'windows' ? 95_000 : 50_000);
+        nativeAudio.current = { request: id, sourceId: playbackSource.id, track: playbackTrack, recorded: false, timer,
           ...(resumeAt > 0 ? { resumeAt } : {}) };
         bridge.send({ type: 'music-audio-load', request: id, url: stream.url, volume: volumeRef.current,
           ...(adopt && fade ? { fadeFrom: fade.from, fadeEpoch: fade.epoch } : {}) });
       } else {
-        const mode = 'manifest' in stream && stream.manifest === 'hls' ? 'hls' : 'cors';
+        const mode = stream.manifest === 'hls' ? 'hls' : 'cors';
         // Resolving a URL does not prove that the media is playable. Record
         // only after the current browser session emits playing.
-        startBrowserAudio(stream.url, request, mode, resumeAt, {sourceId:source.id,track});
+        startBrowserAudio(stream.url, request, mode, resumeAt, { sourceId: playbackSource.id, track: playbackTrack });
       }
     } catch (error) {
-      if (request === playbackRequest.current) {
+      if (request === playbackRequest.current && !controller.signal.aborted) {
         importedMatches.forgetTrack(source.id, track.id);
         stopNativeAudio();
         if (adopt && fade) appBridge()?.send({ type: 'music-audio-control', request: fade.from, action: 'stop', value: 0 });
         setPlayError(error instanceof Error ? error.message : t`The browser audio engine could not play this stream.`);
       }
     } finally {
+      if (streamResolution.current === controller) streamResolution.current = null;
       if (request === playbackRequest.current && !nativeAudio.current && !isHlsAudioMode(browserSession.current?.mode)) setResolving(false);
     }
   }
@@ -1286,7 +1345,7 @@ export function MusicPage({
 
   function stopFolderPlayback() {
     if (playingSourceId !== LOCAL_SOURCE || !playing?.id.startsWith('folder:')) return;
-    ++playbackRequest.current;
+    advancePlaybackRequest();
     clearBrowserAudio();
     releaseFolderURL();
     setPlaying(null);
@@ -1309,7 +1368,7 @@ export function MusicPage({
       return;
     }
     resumeOnPlay.current = null;
-    const request = ++playbackRequest.current;
+    const request = advancePlaybackRequest();
     importPrefetch.current?.abort();
     if (importedSelection.current) { ++generation.current; cancelSearch(); }
     stopNativeAudio();
@@ -1808,6 +1867,7 @@ export function MusicPage({
     cancelSearch();
     setSearching(false);
     ++generation.current;
+    connectedSources.current = connectedSources.current.filter(source => source.id !== id);
     setConnections((previous) => previous.filter((source) => source.id !== id));
     forgetSearches(id);
     setRecent((previous) => previous.filter((entry) => entry.sourceId !== id));
@@ -1823,7 +1883,7 @@ export function MusicPage({
     }
     if (playingSourceId === id) {
       resumeOnPlay.current = null;
-      ++playbackRequest.current;
+      advancePlaybackRequest();
       stopNativeAudio();
       clearBrowserAudio();
       setPlaying(null);
@@ -2391,7 +2451,7 @@ export function MusicPage({
                 trackId={playingSourceId === YOUTUBE_MUSIC_ID ? playing?.id : undefined}
                 onChanged={() => {
                   if (playingSourceId !== YOUTUBE_MUSIC_ID) return;
-                  ++playbackRequest.current;
+                  advancePlaybackRequest();
                   stopNativeAudio();
                   setResolving(false);
                   setPaused(true);
