@@ -104,7 +104,7 @@ export function savePlayerTheme(theme: PlayerThemeId): void {
  *  constrained to accessible colors instead of accepting arbitrary CSS. */
 export const PLAYER_ACCENTS = {
   coral: '#F17960',
-  'soft-red': '#DB6155',
+  'soft-red': '#C44B51',
   blue: '#4169E1',
   lavender: '#B4BEFE',
   amber: '#E4BA87',
@@ -207,7 +207,7 @@ export function withPlayerAccent(palette: PlayerPalette, id: PlayerAccentId): Pl
     : id === 'blue' || id === 'soft-red' ? tintedForeground(palette, id)
     : ratio >= 3 ? candidate : palette.foreground;
   const accentLight = luminance(accent) ?? 1;
-  const accentText = id === 'graphite' || id === 'crimson'
+  const accentText = id === 'graphite' || id === 'crimson' || id === 'soft-red'
     ? (contrast(accentLight, 0) >= 4.5 ? '#000000' : '#FFFFFF')
     : (accentLight > .179 ? '#101214' : '#FFFFFF');
   return { ...palette, accent, accentText };

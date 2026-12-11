@@ -28,11 +28,17 @@ export async function verifyAccentOptionsBrowser({browser,origin,installDesktopF
       if(touch)await red.tap();else await red.press('Enter');
       await page.waitForFunction(()=>document.documentElement.dataset.tsugiAccent==='soft-red');
       assert.equal(await red.getAttribute('aria-pressed'),'true');
-      assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--tsugi-accent-solid').trim().toLowerCase()),'#db6155');
+      const redPaint=await page.evaluate(()=>{
+        const css=getComputedStyle(document.documentElement);
+        return ['--tsugi-accent-solid','--tsugi-on-accent-solid','--tsugi-accent'].map(k=>css.getPropertyValue(k).trim().toLowerCase());
+      });
+      assert.deepEqual(redPaint.slice(0,2),['#c44b51','#ffffff'],'solid Soft red stays a muted red with a readable white label');
+      assert.notEqual(redPaint[0],redPaint[2],'the darker swatch is not used as unreadable text');
       const blue=accents.getByRole('button',{name:'Royal blue',exact:true});
       const rose=accents.getByRole('button',{name:'Rose',exact:true});
       assert.equal(await rose.locator('i').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(233, 160, 168)');
-      assert.equal(await red.locator('i').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(219, 97, 85)');
+      assert.equal(await coral.locator('i').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(241, 121, 96)');
+      assert.equal(await red.locator('i').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(196, 75, 81)');
       assert.equal(await blue.locator('i').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(65, 105, 225)');
       if(touch)await blue.tap();else await blue.press('Enter');
       await page.waitForFunction(()=>document.documentElement.dataset.tsugiAccent==='blue');

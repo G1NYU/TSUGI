@@ -65,12 +65,17 @@ describe('Tsugi music theme pack', () => {
     expect(withPlayerAccent({ ...PLAYER_PALETTES.moss, canvas: '#FFFFFF', surface: '#F6F6F6', panel: '#EEEEEE' }, 'graphite').accent).toBe(PLAYER_ACCENTS.graphite);
   });
 
-  it('separates the warmer red from Rose and keeps a true royal blue fill', () => {
-    expect(PLAYER_ACCENTS['soft-red']).toBe('#DB6155');
+  it('keeps Soft red distinct from Coral, Crimson and Rose at picker size', () => {
+    expect(PLAYER_ACCENTS['soft-red']).toBe('#C44B51');
+    expect(PLAYER_ACCENTS.coral).toBe('#F17960');
     expect(PLAYER_ACCENTS.rose).toBe('#E9A0A8');
     expect(PLAYER_ACCENTS.blue).toBe('#4169E1');
-    expect(withPlayerAccent(PLAYER_PALETTES.matte, 'soft-red').accent).toBe('#DB6155');
-    expect(withPlayerAccent(PLAYER_PALETTES.dune, 'soft-red').accent).not.toBe(PLAYER_ACCENTS.rose);
+    for (const palette of Object.values(PLAYER_PALETTES)) {
+      const tone=withPlayerAccent(palette,'soft-red').accent;
+      expect(tone).not.toBe(withPlayerAccent(palette,'coral').accent);
+      expect(tone).not.toBe(withPlayerAccent(palette,'crimson').accent);
+      expect(tone).not.toBe(withPlayerAccent(palette,'rose').accent);
+    }
   });
 
   it('uses a deep red Crimson swatch and a readable red foreground without a pink cast', () => {

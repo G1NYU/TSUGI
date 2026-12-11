@@ -491,10 +491,10 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
         {(submitted.query||selectedFilter!=='all')&&<button type="button" className="wide-link" onClick={()=>discover('all')}><Trans>Clear filters</Trans></button>}</div>}
       <form className="searchbar" onSubmit={event=>{event.preventDefault();submit({query:normalizeAnimeThemeQuery(term),mode,number:1});}}>
         <label><span className="visually-hidden">{isVideo?t`Search Videos`:t`Search Music`}</span><FiSearch aria-hidden/>
-          <input id="anime-theme-query" ref={queryInput} type="search" value={term} maxLength={100} onChange={event=>isVideo?setVideoTerm(event.currentTarget.value):setMusicTerm(event.currentTarget.value)}
+          <input id="anime-theme-query" ref={queryInput} type="search" aria-keyshortcuts="/" value={term} maxLength={100} onChange={event=>isVideo?setVideoTerm(event.currentTarget.value):setMusicTerm(event.currentTarget.value)}
             placeholder={isVideo?t`Search series, video themes or artists`:t`Search songs, artists or series`}/></label>
         <AnimeDotsChoice label={t`Search by`} value={mode} choices={choices} onChange={isVideo?setVideoMode:setMusicMode}/>
-        <button className="button" type="submit"><Trans>Search</Trans></button><span className="hint" aria-hidden>/</span>
+        <button className="button" type="submit"><Trans>Search</Trans></button>
       </form>
       {submitted.query&&remote.pending&&<p className="status-note" role="status"><Trans>Looking up anime themes…</Trans></p>}
       {submitted.query&&remote.failed&&<p className="status-note" role="status"><Trans>Theme lookup is unavailable. Saved themes aren’t affected.</Trans>{' '}

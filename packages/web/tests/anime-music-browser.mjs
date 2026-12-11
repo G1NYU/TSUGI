@@ -22,6 +22,20 @@ export async function verifyAnimeMusicShowcaseBrowser({ browser,origin,installDe
     const hub=music.getByRole('region',{name:'Anime Music',exact:true});
     await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Anime Music',exact:true}).click();
     const hero=hub.locator('.feature'),input=hub.getByRole('searchbox',{name:'Search Music'});
+    assert.equal(await hub.locator('.searchbar .hint').count(),0,'no visible slash badge beside Search');
+    await hub.getByRole('button',{name:'Jump to theme search',exact:true}).focus();
+    await page.keyboard.press('/');
+    await page.waitForFunction(()=>document.activeElement?.id==='anime-theme-query');
+    assert.equal(await input.getAttribute('aria-keyshortcuts'),'/','the shortcut stays available without adding visual chrome');
+    await input.evaluate(node=>node.blur());
+    await hero.evaluate(node=>node.scrollIntoView({block:'start',behavior:'instant'}));
+    const underline=hub.getByRole('group',{name:'Music filters'}).getByRole('button',{name:'All',exact:true});
+    const line=await underline.evaluate(el=>{
+      const marker=getComputedStyle(el,'::after');
+      return {radius:marker.borderRadius,height:marker.height,paint:marker.backgroundImage};
+    });
+    assert.deepEqual([line.radius,line.height],['0px','1px'],'selection is a straight, square-ended hairline');
+    assert.match(line.paint,/^linear-gradient\(90deg,/);
     const selected=async(title,id)=>{
       await hero.getByRole('heading',{name:title,exact:true}).waitFor();
       assert.match(await hub.locator('.hero-art img').getAttribute('src'),new RegExp('/banner/'+id+'-'),'the automatically selected title and exact banner stay in sync');
