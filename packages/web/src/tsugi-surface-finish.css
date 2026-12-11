@@ -175,9 +175,9 @@
   }
 }
 
-/* Keep deep accent fills for filled actions, and the contrast-adjusted
+/* Keep exact accent fills for filled actions, and the contrast-adjusted
    variant for text and control outlines. */
-:root[data-host='desktop']:is([data-tsugi-accent='graphite'],[data-tsugi-accent='crimson']) :is(
+:root[data-host='desktop']:is([data-tsugi-accent='graphite'],[data-tsugi-accent='crimson'],[data-tsugi-accent='blue'],[data-tsugi-accent='soft-red']) :is(
   .tsugi-direct-watch .tsugi-discover-primary,
   .tsugi-oto :is(.oto-primary,.tsugi-collection-primary,.tsugi-empty-primary,.tsugi-music-detail-play),
   .yomi-workspace .tsugi-reading-global > button:not(:disabled),

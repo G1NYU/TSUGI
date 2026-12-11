@@ -1,0 +1,6 @@
+# TSUGI v0.1.27 Windows x64 test candidate
+
+- Keeps the approved separate Anime Music and Video catalogues, AnimeThemes GraphQL playback, exact Openings.moe matching, and ordinary YouTube search as an explicit fallback. Regular Music Discover uses the connected catalogue's art; the expanded Now Playing blur is unchanged.
+- Carries the shared app interaction and motion pass, including keyboard handling inside the Watch subtitle selector and preserved Reduced Motion states.
+- Soft red is a deeper warm red. Rose and Crimson remain separate. Royal blue keeps `#4169E1` for the swatch and fills, with a brighter text color only where a dark palette requires it. Saved accent IDs, graphite and the two-row desktop picker are unchanged.
+- This is a Windows test setup, not the public 0.9 beta or an update announcement. The candidate workflow validates the exact source marker, web checks, native compile, artifact round trip, and both Windows install scopes. No publication workflow is invoked.

@@ -104,8 +104,8 @@ export function savePlayerTheme(theme: PlayerThemeId): void {
  *  constrained to accessible colors instead of accepting arbitrary CSS. */
 export const PLAYER_ACCENTS = {
   coral: '#F17960',
-  'soft-red': '#F6A29D',
-  blue: '#9AB8FF',
+  'soft-red': '#DB6155',
+  blue: '#4169E1',
   lavender: '#B4BEFE',
   amber: '#E4BA87',
   rose: '#E9A0A8',
@@ -180,6 +180,22 @@ function crimsonForeground(palette: PlayerPalette) {
   return palette.foreground;
 }
 
+/** Paint is exact for swatches and fills. On a dark canvas, tint text and
+ * small controls only as much as the three built-in surfaces require. */
+function tintedForeground(palette: PlayerPalette, id: 'blue' | 'soft-red') {
+  const backgrounds = [palette.canvas, palette.surface, palette.panel].map(color => luminance(color) ?? 0);
+  const readable = (color: string) => backgrounds.every(bg => contrast(bg, luminance(color) ?? 0) >= 4.5);
+  const candidate = PLAYER_ACCENTS[id];
+  if (readable(candidate)) return candidate;
+  if (backgrounds.some(bg => bg > .18)) return palette.foreground;
+  const channels = [1,3,5].map(at => Number.parseInt(candidate.slice(at, at + 2), 16));
+  for (let step = 1; step <= 60; step++) {
+    const tint = '#' + channels.map(channel => Math.round(channel + (255 - channel) * step / 100).toString(16).padStart(2, '0')).join('');
+    if (readable(tint)) return tint;
+  }
+  return palette.foreground;
+}
+
 export function withPlayerAccent(palette: PlayerPalette, id: PlayerAccentId): PlayerPalette {
   const canvas = luminance(palette.canvas) ?? 0;
   const candidate = PLAYER_ACCENTS[id];
@@ -188,6 +204,7 @@ export function withPlayerAccent(palette: PlayerPalette, id: PlayerAccentId): Pl
   // Imported light layouts must remain readable. Fall back to the derived
   // contrasting text rather than painting a pale control on a pale canvas.
   const accent = id === 'graphite' ? graphiteForeground(palette) : id === 'crimson' ? crimsonForeground(palette)
+    : id === 'blue' || id === 'soft-red' ? tintedForeground(palette, id)
     : ratio >= 3 ? candidate : palette.foreground;
   const accentLight = luminance(accent) ?? 1;
   const accentText = id === 'graphite' || id === 'crimson'

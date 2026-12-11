@@ -28,7 +28,22 @@ export async function verifyAccentOptionsBrowser({browser,origin,installDesktopF
       if(touch)await red.tap();else await red.press('Enter');
       await page.waitForFunction(()=>document.documentElement.dataset.tsugiAccent==='soft-red');
       assert.equal(await red.getAttribute('aria-pressed'),'true');
-      assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--tsugi-accent-solid').trim().toLowerCase()),'#f6a29d');
+      assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--tsugi-accent-solid').trim().toLowerCase()),'#db6155');
+      const blue=accents.getByRole('button',{name:'Royal blue',exact:true});
+      const rose=accents.getByRole('button',{name:'Rose',exact:true});
+      assert.equal(await rose.locator('i').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(233, 160, 168)');
+      assert.equal(await red.locator('i').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(219, 97, 85)');
+      assert.equal(await blue.locator('i').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(65, 105, 225)');
+      if(touch)await blue.tap();else await blue.press('Enter');
+      await page.waitForFunction(()=>document.documentElement.dataset.tsugiAccent==='blue');
+      const bluePaint=await page.evaluate(()=>{
+        const css=getComputedStyle(document.documentElement);
+        return ['--tsugi-accent-solid','--tsugi-on-accent-solid','--tsugi-accent'].map(k=>css.getPropertyValue(k).trim().toLowerCase());
+      });
+      assert.deepEqual(bluePaint.slice(0,2),['#4169e1','#ffffff'],'real royal fill and independently legible label');
+      assert.notEqual(bluePaint[0],bluePaint[2],'royal blue text is lifted separately over dark paint');
+      if(touch)await red.tap();else await red.press('Enter');
+      await page.waitForFunction(()=>document.documentElement.dataset.tsugiAccent==='soft-red');
       const fit=await accents.evaluate(root=>{
         const area=root.getBoundingClientRect();
         const sizes=[...root.querySelectorAll('button')].map(el=>{

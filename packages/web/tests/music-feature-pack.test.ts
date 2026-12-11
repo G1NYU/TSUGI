@@ -65,6 +65,14 @@ describe('Tsugi music theme pack', () => {
     expect(withPlayerAccent({ ...PLAYER_PALETTES.moss, canvas: '#FFFFFF', surface: '#F6F6F6', panel: '#EEEEEE' }, 'graphite').accent).toBe(PLAYER_ACCENTS.graphite);
   });
 
+  it('separates the warmer red from Rose and keeps a true royal blue fill', () => {
+    expect(PLAYER_ACCENTS['soft-red']).toBe('#DB6155');
+    expect(PLAYER_ACCENTS.rose).toBe('#E9A0A8');
+    expect(PLAYER_ACCENTS.blue).toBe('#4169E1');
+    expect(withPlayerAccent(PLAYER_PALETTES.matte, 'soft-red').accent).toBe('#DB6155');
+    expect(withPlayerAccent(PLAYER_PALETTES.dune, 'soft-red').accent).not.toBe(PLAYER_ACCENTS.rose);
+  });
+
   it('uses a deep red Crimson swatch and a readable red foreground without a pink cast', () => {
     expect(PLAYER_ACCENTS.crimson).toBe('#AE1627');
     for (const palette of Object.values(PLAYER_PALETTES)) {
@@ -161,7 +169,8 @@ describe('Independent accents and expanded album artwork', () => {
         if (!isPlayerAccent(id)) throw new Error('invalid preset');
         const result = withPlayerAccent(palette, id);
         expect(result.canvas).toBe(palette.canvas);
-        expect(result.accent === PLAYER_ACCENTS[id]).toBe(id !== 'graphite' && id !== 'crimson');
+        if (id === 'graphite' || id === 'crimson' || id === 'blue') expect(result.accent).not.toBe(PLAYER_ACCENTS[id]);
+        else if (id !== 'soft-red') expect(result.accent).toBe(PLAYER_ACCENTS[id]);
       }
     }
     expect(isPlayerAccent('__proto__')).toBe(false);

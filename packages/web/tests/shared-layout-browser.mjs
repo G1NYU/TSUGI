@@ -276,8 +276,8 @@ async function assertMasthead(page, navigation, label) {
 // compare the same settings dialog and rail across actual media transitions.
 const paletteAuditCases = [
   ['sumi', 'Default', '#0c0d10', 'coral', 'Coral', '#f17960'],
-  ['mocha', 'Mocha', '#11111b', 'blue', 'Blue', '#9ab8ff'],
-  ['matte', 'Matte black', '#08090b', 'soft-red', 'Soft red', '#f6a29d'],
+  ['mocha', 'Mocha', '#11111b', 'blue', 'Royal blue', '#4169e1'],
+  ['matte', 'Matte black', '#08090b', 'soft-red', 'Soft red', '#db6155'],
   ['aio-dark', 'Ink', '#090d10', 'lavender', 'Lavender', '#b4befe'],
   ['nightfall', 'Nightfall', '#0c0b10', 'rose', 'Rose', '#e9a0a8'],
   ['carbon', 'Carbon', '#0b0e0f', 'amber', 'Amber', '#e4ba87'],
@@ -334,6 +334,10 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
     } else if (accent === 'crimson') {
       const [red, green, blue] = actual.accent.slice(1).match(/.{2}/g).map(x => parseInt(x, 16));
       assert.ok(red > green + 100 && green > blue, theme + ': readable crimson stays red rather than pink');
+    } else if (accent === 'blue') {
+      const [red,green,blue] = actual.accent.slice(1).match(/.{2}/g).map(x => parseInt(x, 16));
+      assert.ok(blue > green + 70 && green > red + 25, theme + ': readable blue remains royal, not grey or pastel');
+      assert.notEqual(actual.accent, actual.fill, theme + ': royal blue text and fills use separate contrast values');
     } else assert.equal(actual.accent, accentColor, theme + ': root accent');
     const period=await page.locator('.tsugi-rail-signature .tsugi-brand-wordmark').first().evaluate(node=>getComputedStyle(node,'::before').backgroundImage);
     assert.ok(period.includes(rgbPaletteColor(actual.accent)),theme+': shared wordmark period uses the active accent');
