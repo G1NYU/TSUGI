@@ -65,6 +65,12 @@ function inspectAudioGraphs() {
   localStorage.setItem('tsugi-player-visuals-v1',JSON.stringify({seekMotion:false,mascot:'off'}));
 }
 
+// A stopped broadcast deliberately stays selected so Play can retune it.
+// Use a separate page/context to leave the existing Eclipse idle-queue test idle.
+export async function verifyInkRadioBrowser(options) {
+  return verifyMusicAudioBrowser({ ...options, inkRadioOnly: true });
+}
+
 export async function verifyMusicAudioBrowser({ transportChecksOnly = false, transportClearanceOnly = false, inkRadioOnly = false, browser, origin, installDesktopFixture, screenshotDir }) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', ...(transportClearanceOnly ? {deviceScaleFactor:1.25} : {}) });
   page.setDefaultTimeout(20_000);
@@ -151,7 +157,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     assert.ok(await ink.getByRole('button',{name:'Listen to KEXP',exact:true}).isEnabled(),'broadcast does not require an addon');
     assert.deepEqual(await ink.locator('.oto-ink-station-name').allTextContents(),['Dinamo FM Deep','Ibiza Global Radio','KEXP']);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-ink-disconnected.png'),animations:'disabled'});
-    if(!transportChecksOnly&&!transportClearanceOnly){
+    if(inkRadioOnly){
       for (const {name} of replacementStations) {
         await ink.getByRole('button',{name:'Listen to '+name,exact:true}).click();
         await ink.getByRole('button',{name:'Stop '+name,exact:true}).waitFor();
@@ -164,10 +170,13 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
       assert.deepEqual([...new Set(stationRequests)],replacementStations.map(station=>station.url),'the two buttons reach their exact public feed URLs');
       await ink.getByRole('button',{name:'Stop Ibiza Global Radio',exact:true}).click();
       await page.locator('[data-ui="tsugi-audio-engine"]').waitFor({state:'detached'});
+      await ink.getByRole('button',{name:'Listen to Ibiza Global Radio',exact:true}).waitFor();
+      assert.equal(await music.locator('.tsugi-mini-title').textContent(),'Ibiza Global Radio',
+        'Stop ends audible playback and leaves the exact station available to retune');
       assert.deepEqual(errors,[]);
       console.log('PASS: INK deep house and electronic fixtures tune without addons, switch on one engine, and stop.');
+      return;
     }
-    if(inkRadioOnly)return;
     await music.getByRole('button',{name:'Discover',exact:true}).click();
     await music.getByRole('button', { name: 'Music sources', exact: true }).click();
     const sourceSettings = music.getByRole('dialog', { name: 'Music sources', exact: true });

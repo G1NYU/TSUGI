@@ -155,3 +155,15 @@ The YouTube Music startup experiment is separate and is not included.
   to observed evidence; click through affected states and review both
   normal and tight spacing, hover, keyboard focus and reduced motion.
   Passing compile/CI is not a substitute for that visual review.
+
+### Windows candidate preflight: independent radio and idle queue checks
+
+The candidate's active-radio browser check finished before the Eclipse
+idle-queue check, on the same page. Stopping radio correctly removes
+the audio element without dropping the selected station; Music can
+retune that station from the player. That state is not the empty player
+the idle-queue assertion needs. Run the new radio switching check in
+its own browser context. Verify the last station is still selected with
+no audio element after Stop, and retain the original native, Eclipse
+idle queue, and Windows installer checks. No application or UI behavior
+is changed by the test separation.
