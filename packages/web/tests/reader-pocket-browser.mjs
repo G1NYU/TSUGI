@@ -172,6 +172,7 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
     assert.equal(msgs.filter(row=>row.kind==='install').length,0,'opening Audio never downloads');
     await prefs.getByRole('button',{name:'Download Pocket voices',exact:true}).click();
     const voices=prefs.getByRole('combobox',{name:'Voice',exact:true});
+    await voices.locator('option[value="pocket:eve"]').waitFor({state:'attached'});
     assert.deepEqual(await voices.locator('option').allTextContents(),['Eve','Michael']);
     if(extra){
       await prefs.getByRole('button',{name:'Download 6 more voices',exact:true}).click();
