@@ -148,12 +148,18 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
       const scope=anime?'.oto-anime-music':'.oto-discover-entry';
       const probe=document.createElement('span');root.append(probe);
       const resolve=(property,value)=>{probe.style.setProperty(property,value);return getComputedStyle(probe).getPropertyValue(property);};
+      const homeGlass=document.createElement('span');homeGlass.className='tsugi-desk-glass';root.append(homeGlass);
+      const homeMaterial=getComputedStyle(homeGlass);
       const box=selector=>root.querySelector(selector).getBoundingClientRect();
       const hub=anime?box(scope):null;
       const values={
-        tiles:[...root.querySelectorAll(`${scope} .discover-tile`)].map(node=>({material:getComputedStyle(node).backgroundImage,label:getComputedStyle(node.querySelector('strong')).color,icon:getComputedStyle(node.querySelector('.tile-icon')).color})),
-        expectedMaterial:resolve('background-image','linear-gradient(117deg,var(--tsugi-panel),var(--tsugi-surface))'),
-        ink:resolve('color','var(--tsugi-ink)'),accent:resolve('color','var(--tsugi-accent)'),
+        tiles:[...root.querySelectorAll(`${scope} .discover-tile`)].map(node=>{
+          const surface=getComputedStyle(node),icon=getComputedStyle(node.querySelector('.tile-icon'));
+          return {material:surface.backgroundImage,base:surface.backgroundColor,frost:surface.backdropFilter,
+            label:getComputedStyle(node.querySelector('strong')).color,icon:icon.color,iconFill:icon.backgroundColor};
+        }),
+        expectedMaterial:homeMaterial.backgroundImage,expectedFrost:homeMaterial.backdropFilter,
+        ink:resolve('color','var(--tsugi-ink)'),neutralGlyph:resolve('color','color-mix(in srgb,var(--tsugi-ink) 34%,var(--tsugi-muted))'),
         panel:resolve('background-color','var(--tsugi-panel)'),
         glass:resolve('background-color','color-mix(in srgb,var(--tsugi-panel) 84%,transparent)'),
         actualGlass:get(anime?'.oto-anime-music .tabs':'.oto-discover-pill').backgroundColor,
@@ -165,13 +171,18 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
         divider:anime?getComputedStyle(root.querySelector(`${scope} .searchbar`),'::after').backgroundImage:null,
         underline:anime?getComputedStyle(root.querySelector(`${scope} .filter[aria-pressed=true]`),'::after').backgroundImage:null,
       };
-      probe.remove();return values;
+      probe.remove();homeGlass.remove();return values;
     },anime);
     assert.equal(state.tiles.length,4,`${mode}: four shortcut tiles`);
     for (const tile of state.tiles) {
-      assert.equal(tile.material,state.expectedMaterial,`${mode}: shortcut surface follows palette, not its position`);
+      assert.equal(tile.material,state.expectedMaterial,`${mode}: each shortcut uses Home's actual glass material`);
+      assert.match(tile.material,/radial-gradient.*linear-gradient/);
+      assert.equal(tile.base,'rgba(0, 0, 0, 0)',`${mode}: there is no opaque layer underneath`);
+      assert.equal(tile.frost,state.expectedFrost,`${mode}: each shortcut uses Home's frost`);
+      assert.match(tile.frost,/blur\(20px\) saturate\(1\.35\)/);
       assert.equal(tile.label,state.ink,`${mode}: shortcut label follows palette ink`);
-      assert.equal(tile.icon,state.accent,`${mode}: shortcut glyph follows accent`);
+      assert.equal(tile.icon,state.neutralGlyph,`${mode}: shortcuts use the neutral theme glyph, not a position color or accent`);
+      assert.equal(tile.iconFill,'rgba(0, 0, 0, 0)',`${mode}: there is no colored glyph badge`);
     }
     assert.equal(state.actualGlass,state.glass,`${mode}: sliding pill uses palette glass`);
     assert.equal(state.primary,state.ink,`${mode}: hero action keeps the high-contrast palette ink fill`);
