@@ -31,7 +31,7 @@ import { verifyExtensionUpdatesBrowser } from './extension-updates-browser.mjs';
 import { verifyMihonImportBrowser } from './mihon-import-browser.mjs';
 import { verifyMalMangaBrowser, verifyMalMangaCoverBatchBrowser } from './mal-manga-browser.mjs';
 import { verifyMusicDiscoverEntryBrowser } from './music-discover-entry-browser.mjs';
-import { verifyAnimeMusicBrowser } from './anime-music-browser.mjs';
+import { verifyAnimeMusicBrowser, verifyAnimeMusicShowcaseBrowser } from './anime-music-browser.mjs';
 import { verifyMihonReconstructionBrowser } from './mihon-reconstruction-browser.mjs';
 import { verifyDiscordPresenceBrowser } from './discord-presence-browser.mjs';
 import { verifyDiscordWebhooksBrowser } from './discord-webhooks-browser.mjs';
@@ -597,6 +597,7 @@ try {
     ['verifyMusicSearchHistoryBrowser', () => verifyMusicSearchHistoryBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicFollowingBrowser', () => verifyMusicFollowingBrowser({ browser, origin, installDesktopFixture })],
     ['verifyAnimeMusicBrowser', () => verifyAnimeMusicBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyAnimeMusicShowcaseBrowser', () => verifyAnimeMusicShowcaseBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicDiscoverEntryBrowser', () => verifyMusicDiscoverEntryBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicCollectionHistoryBrowser', () => verifyMusicCollectionHistoryBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderContinuousBrowser', () => verifyReaderContinuousBrowser({ browser, origin, installDesktopFixture })],

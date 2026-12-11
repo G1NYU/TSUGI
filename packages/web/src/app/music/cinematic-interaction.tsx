@@ -37,11 +37,15 @@ function watchReducedMotion(update: () => void) {
   return () => preference.removeEventListener('change', update);
 }
 
+export function useCinematicReducedMotion() {
+  return React.useSyncExternalStore(watchReducedMotion, readReducedMotion, serverReducedMotion);
+}
+
 /** Both glyphs stay mounted; visible text/accessible labels change immediately. */
 export function CinematicSwitchGlyph({ active, idle: Idle, engaged: Engaged }: {
   active: boolean; idle: IconType; engaged: IconType;
 }) {
-  const still = React.useSyncExternalStore(watchReducedMotion, readReducedMotion, serverReducedMotion);
+  const still = useCinematicReducedMotion();
   const shown = { opacity: 1, scale: 1, filter: 'blur(0px)' };
   const hidden = { opacity: 0, scale: .25, filter: 'blur(4px)' };
   const transition = still ? { duration: 0 } : { type: 'spring' as const, duration: .3, bounce: 0 };

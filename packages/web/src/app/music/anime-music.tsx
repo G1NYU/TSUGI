@@ -1,7 +1,7 @@
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
-import { FiArrowRight, FiBookmark, FiDisc, FiFilm, FiHeadphones, FiMusic, FiMoreHorizontal, FiPlay, FiSearch, FiStar } from 'react-icons/fi';
+import { FiArrowRight, FiBookmark, FiDisc, FiFilm, FiHeadphones, FiMusic, FiMoreHorizontal, FiPause, FiPlay, FiSearch, FiStar } from 'react-icons/fi';
 import { AnimeCollectionMenu, animeSeriesActions, openCollectionReference } from '@/components/media/anime-collection-menu';
 import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import { musicBrainzRecordingSearchUrl, musicBrainzSoundtrackSearchUrl } from '@/lib/anime-collection-links';
@@ -20,7 +20,7 @@ import {
 import { browseAnimeMusicWithFallback, lookupAnimeMusicByMalId, searchAnimeMusicByCredit,
   searchAnimeMusicWithFallback, type ThemeCreditSearch } from '@/lib/music/mal-anime-themes';
 import { CinematicDiscoveryTiles } from './cinematic-discovery-tiles';
-import { isCinematicDirection, moveCinematicCarousel, useCinematicDirections } from './cinematic-interaction';
+import { isCinematicDirection, moveCinematicCarousel, useCinematicDirections, useCinematicReducedMotion } from './cinematic-interaction';
 import { AnimeDotsChoice } from './anime-dots-choice';
 import { AnimeListeningDesk } from './anime-listening';
 import { AnimeScreening, ClipSourceMenu, labelOf, type ClipChoice } from './anime-screening';
@@ -45,6 +45,7 @@ const VIDEO_SAVES_KEY = 'tsugi-anime-music-video-saves-v1';
 const idle = { value:null,pending:false,failed:false };
 const initial = {query:'',mode:'all',number:1} satisfies Search;
 const musicLimit = 28, videoLimit = 16;
+const FEATURE_ROTATION_MS = 6000;
 
 function useCatalogueRequest<T>(active: boolean, timeoutMs = 10_000) {
   const [state, setState] = React.useState<Remote<T>>(idle);
@@ -233,8 +234,33 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
   },[drawer,active,view]);
   const root=React.useRef<HTMLElement>(null),queryInput=React.useRef<HTMLInputElement>(null),workspace=React.useRef<HTMLElement>(null);
   const tabs=useCinematicDirections<HTMLElement>(),dots=useCinematicDirections<HTMLDivElement>();
+  const hero=React.useRef<HTMLElement>(null);
+  const [heroHovered,setHeroHovered]=React.useState(false),[heroFocused,setHeroFocused]=React.useState(false);
+  const [heroVisible,setHeroVisible]=React.useState(true),[rotationPaused,setRotationPaused]=React.useState(false);
+  const [windowVisible,setWindowVisible]=React.useState(()=>typeof document==='undefined'||!document.hidden);
+  const reduceMotion=useCinematicReducedMotion();
+  const showHero=active&&view==='music';
   const consumed=React.useRef<AnimeSeriesIntent|null>(null);
   const feature=featuredSeries[featureIndex],spotlight=featuredCredits[featureIndex];
+  React.useEffect(()=>{
+    if(!showHero){setHeroHovered(false);setHeroFocused(false);return;}
+    const node=hero.current;
+    const updateVisibility=()=>setWindowVisible(!document.hidden);
+    updateVisibility();
+    document.addEventListener('visibilitychange',updateVisibility);
+    const observer=node&&typeof IntersectionObserver!=='undefined'
+      ?new IntersectionObserver(entries=>setHeroVisible(entries.some(entry=>entry.isIntersecting&&entry.intersectionRatio>=.2)),{threshold:[0,.2]}):null;
+    if(node&&observer)observer.observe(node);
+    return ()=>{observer?.disconnect();document.removeEventListener('visibilitychange',updateVisibility);};
+  },[showHero]);
+  React.useEffect(()=>{
+    if(!showHero||!heroVisible||!windowVisible||reduceMotion||rotationPaused||heroHovered||heroFocused)return;
+    const timer=window.setTimeout(()=>{
+      // Rotation only changes featured art and its associated copy/actions.
+      if(!document.hidden)setFeature((featureIndex+1)%featuredSeries.length);
+    },FEATURE_ROTATION_MS);
+    return ()=>window.clearTimeout(timer);
+  },[showHero,heroVisible,windowVisible,reduceMotion,rotationPaused,heroHovered,heroFocused,featureIndex]);
   const jump=React.useCallback((focus=false)=>{
     requestAnimationFrame(()=>{
       if(focus)queryInput.current?.focus({preventScroll:true});
@@ -423,16 +449,24 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
       </nav>
     </header>
     {!isVideo&&<>
-      <section className="feature" aria-labelledby="oto-feature-title"><div className="feature-inner"><div className="feature-copy">
+      <section ref={hero} className="feature" aria-labelledby="oto-feature-title"
+        onFocusCapture={()=>setHeroFocused(true)} onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))setHeroFocused(false);}}
+        onPointerEnter={event=>{if(event.pointerType==='mouse')setHeroHovered(true);}} onPointerLeave={()=>setHeroHovered(false)}><div className="feature-inner"><div className="feature-copy">
         <p className="feature-kicker"><span/><Trans>Featured series</Trans></p><h2 id="oto-feature-title">{feature.title}</h2>
         <p className="feature-song"><span>{labelOf(spotlight)}</span><strong>{feature.song}</strong><i>·</i><span>{feature.artist}</span></p>
         <div className="feature-actions">
           <button type="button" className="feature-primary" onClick={()=>browseSeries(feature.title,feature.malId,'mal')}><FiHeadphones aria-hidden/><Trans>Browse themes</Trans></button>
           <button type="button" className="feature-secondary" onClick={()=>watch(spotlight)}><FiPlay aria-hidden/><Trans>Watch opening</Trans></button>
         </div></div>
-        <div ref={dots} className="carousel" role="group" aria-label={t`Featured series`} onKeyDown={moveCinematicCarousel}>
-          {featuredSeries.map(({malId,title},index)=><button type="button" key={malId} aria-pressed={index===featureIndex}
-            aria-label={t`Feature ${title}`} onClick={()=>setFeature(index)}><i aria-hidden/></button>)}
+        <div className="carousel-tools">
+          <div ref={dots} className="carousel" role="group" aria-label={t`Featured series`} onKeyDown={moveCinematicCarousel}>
+            {featuredSeries.map(({malId,title},index)=><button type="button" key={malId} aria-pressed={index===featureIndex}
+              aria-label={t`Feature ${title}`} onClick={()=>setFeature(index)}><i aria-hidden/></button>)}
+          </div>
+          {!reduceMotion&&<button type="button" className="carousel-rotation" aria-label={t`Pause featured rotation`} aria-pressed={rotationPaused}
+            title={rotationPaused?t`Resume featured rotation`:t`Pause featured rotation`} onClick={()=>setRotationPaused(paused=>!paused)}>
+            {rotationPaused?<FiPlay aria-hidden/>:<FiPause aria-hidden/>}
+          </button>}
         </div>
       </div></section>
       <section className="discovery" aria-labelledby="oto-discover-title">

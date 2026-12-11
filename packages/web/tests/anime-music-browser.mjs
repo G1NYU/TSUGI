@@ -4,6 +4,106 @@ import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 import { verifyCinematicPillMotion, verifyCinematicTileAndMenuMotion } from './cinematic-motion-browser.mjs';
 
+export async function verifyAnimeMusicShowcaseBrowser({ browser,origin,installDesktopFixture,screenshotDir }) {
+  const page=await browser.newPage({viewport:{width:2560,height:1400},locale:'en-GB',reducedMotion:'no-preference'});
+  page.setDefaultTimeout(12_000);
+  const art=Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7','base64');
+  try{
+    await page.clock.install();
+    await page.addInitScript({content:`(${installDesktopFixture.toString()})();localStorage.setItem('tsugi-startup-area-v1','"music"');localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('tsugi.landscape.local-only','true');`});
+    await page.route('**/*',route=>{
+      const url=new URL(route.request().url());
+      if(url.origin===origin)return route.continue();
+      if(url.hostname==='s4.anilist.co')return route.fulfill({contentType:'image/gif',body:art});
+      return route.abort();
+    });
+    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    const music=page.locator('[data-page="music"]');
+    const hub=music.getByRole('region',{name:'Anime Music',exact:true});
+    await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Anime Music',exact:true}).click();
+    const hero=hub.locator('.feature'),input=hub.getByRole('searchbox',{name:'Search Music'});
+    const selected=async(title,id)=>{
+      await hero.getByRole('heading',{name:title,exact:true}).waitFor();
+      assert.match(await hub.locator('.hero-art img').getAttribute('src'),new RegExp('/banner/'+id+'-'),'the automatically selected title and exact banner stay in sync');
+      assert.equal(await hero.getByRole('button',{name:'Feature '+title,exact:true}).getAttribute('aria-pressed'),'true');
+      assert.ok(await hub.evaluate(node=>{
+        const rect=selector=>node.querySelector(selector).getBoundingClientRect();
+        return rect('.feature-copy').top>=Math.max(rect('.navbar').bottom,rect('.tabs').bottom)+6
+          && rect('.feature-actions').bottom<=rect('.feature').bottom;
+      }),`${title}: the hero copy clears the header and its actions stay inside the hero`);
+    };
+    const tick=()=>page.clock.fastForward(6_150);
+    await selected('One Piece',21);
+    const paint=()=>input.evaluate(node=>{
+      const input=getComputedStyle(node),field=getComputedStyle(node.parentElement);
+      return {inputBackground:input.backgroundColor,inputOutline:input.outlineStyle,inputRadius:input.borderRadius,
+        fieldBackground:field.backgroundColor,fieldOutline:field.outlineStyle,fieldWidth:field.outlineWidth};
+    });
+    const resting=await paint();
+    assert.equal(resting.inputBackground,'rgba(0, 0, 0, 0)','no desktop fill is painted inside the search field');
+    assert.equal(resting.inputRadius,'0px','no inner rounded rectangle');
+    await input.fill('Dragon Ball');
+    const focused=await paint();
+    assert.equal(focused.inputBackground,resting.inputBackground);
+    assert.equal(focused.fieldBackground,resting.fieldBackground);
+    assert.equal(focused.inputOutline,'none','there is no inner focus ring');
+    assert.equal(focused.fieldOutline,'solid');
+    assert.equal(focused.fieldWidth,'2px','the complete search pill retains one visible focus ring');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-music-single-search-field.png'),animations:'disabled'});
+    const queue=await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length);
+    await page.mouse.move(18,180);
+    await tick();await selected('Attack on Titan',16498);
+    assert.equal(await input.inputValue(),'Dragon Ball','rotation does not replace the search');
+    assert.ok(await input.evaluate(node=>node===document.activeElement),'rotation does not move focus out of the catalogue');
+    await tick();await selected('Cowboy Bebop',1);
+    await tick();await selected('One Piece',21);
+    assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length),queue,'rotation does not load or replace audio');
+
+    await hero.getByRole('button',{name:'Browse themes',exact:true}).hover();
+    await tick();await selected('One Piece',21);
+    await page.mouse.move(18,180);
+    const one=hero.getByRole('button',{name:'Feature One Piece',exact:true});
+    await one.focus();
+    await tick();await selected('One Piece',21);
+    await page.keyboard.press('ArrowRight');await selected('Attack on Titan',16498);
+    const pause=hero.getByRole('button',{name:'Pause featured rotation',exact:true});
+    await pause.click();assert.equal(await pause.getAttribute('aria-pressed'),'true');
+    await pause.evaluate(node=>node.blur());await page.mouse.move(18,180);
+    await tick();await selected('Attack on Titan',16498);
+    await pause.click();assert.equal(await pause.getAttribute('aria-pressed'),'false');
+    await pause.evaluate(node=>node.blur());await page.mouse.move(18,180);
+    await tick();await selected('Cowboy Bebop',1);
+
+    await page.evaluate(()=>{
+      Object.defineProperty(document,'hidden',{configurable:true,value:true});
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await tick();await selected('Cowboy Bebop',1);
+    await page.evaluate(()=>{
+      Reflect.deleteProperty(document,'hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await tick();await selected('One Piece',21);
+
+    await hub.getByRole('tab',{name:'Videos',exact:true}).click();
+    await hub.getByRole('searchbox',{name:'Search Videos'}).waitFor();
+    assert.equal(await hero.count(),0,'Videos does not run or display the Music hero');
+    await tick();
+    await hub.getByRole('tab',{name:'Music',exact:true}).click();
+    await selected('One Piece',21);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await pause.waitFor({state:'hidden'});
+    await tick();await selected('One Piece',21);
+    await hero.getByRole('button',{name:'Feature Cowboy Bebop',exact:true}).click();await selected('Cowboy Bebop',1);
+    await page.setViewportSize({width:390,height:850});
+    for (const [title,id] of [['One Piece',21],['Attack on Titan',16498],['Cowboy Bebop',1]]) {
+      await hero.getByRole('button',{name:'Feature '+title,exact:true}).click();
+      await selected(title,id);
+    }
+    console.log('PASS: one theme-search surface and focus ring; animated banner rotation, pause, keyboard, reduced motion and unchanged search/audio.');
+  }finally{await page.close();}
+}
+
 export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', reducedMotion: 'reduce' });
   page.setDefaultTimeout(45_000);
