@@ -68,7 +68,7 @@ export function VaultPage({ track = null }: { track?: { id: string; title: strin
         <p className="kura-hero-description"><Trans>A book. A song. A little discovery. Bring the things you love into one beautiful place.</Trans></p>
         <div className="kura-hero-actions">
           <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={!nativeSupported || busy} onClick={() => focusPanel(capture, true)}><BrushPlus aria-hidden/><Trans>Add links</Trans></button>
-          <button type="button" className="tsugi-read-action kura-hero-secondary" disabled={!nativeSupported || busy} onClick={() => focusPanel(transfers)}><Trans>View transfers</Trans><BrushRight aria-hidden/></button>
+          <button type="button" className="tsugi-read-action kura-hero-secondary" data-surface-finish="glass-pill" disabled={!nativeSupported || busy} onClick={() => focusPanel(transfers)}><Trans>View transfers</Trans><BrushRight aria-hidden/></button>
         </div>
       </div>
       <span className="kura-hero-japanese" lang="ja" aria-hidden="true">好きなものを、ここに。</span>

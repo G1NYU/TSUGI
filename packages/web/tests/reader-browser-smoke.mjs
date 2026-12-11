@@ -7,6 +7,7 @@ import { verifyAppSeparatorsBrowser } from './app-separators-browser.mjs';
 import { verifyMoviesLayoutBrowser } from './movies-layout-browser.mjs';
 import { verifyMusicAudioBrowser } from './music-audio-browser.mjs';
 import { verifyEclipseHlsBrowser } from './eclipse-hls-browser.mjs';
+import { verifyMediaControlGlideBrowser } from './media-control-glide-browser.mjs';
 import { verifyHomeDeskBrowser } from './home-desk-browser.mjs';
 import { verifyUpNextBrowser } from './up-next-browser.mjs';
 import { verifyExactUpNextBrowser } from './exact-up-next-browser.mjs';
@@ -604,6 +605,7 @@ try {
     ['verifyEclipseHlsBrowser', () => verifyEclipseHlsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicReactivityBrowser', () => verifyMusicReactivityBrowser({ browser, origin, installDesktopFixture })],
     ['verifyUpNextBrowser', () => verifyUpNextBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyMediaControlGlideBrowser', () => verifyMediaControlGlideBrowser({ browser, origin, installDesktopFixture })],
     ['verifyExactUpNextBrowser', () => verifyExactUpNextBrowser({ browser, origin, installDesktopFixture })],
     ['verifyEpubNotebookBrowser', () => verifyEpubNotebookBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReadingNotebookBrowser', () => verifyReadingNotebookBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

@@ -56,11 +56,12 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
     <div className="tsugi-rail-body">
       <div className="tsugi-rail-workspace">{children}</div>
       <div className="tsugi-rail-bottom">
+        {(utilities || footer) && <div className="tsugi-rail-utilities">{utilities}{footer&&<div className="tsugi-rail-local">{footer}</div>}</div>}
         <span className="tsugi-rail-label" aria-hidden="true"><Trans>Media sections</Trans></span>
         <nav className={'tsugi-rail-media ' + mediaClassName} aria-label={t({ id: 'Media sections', message: 'Media sections' })}>
           {mediaDestinations(actions).map(({ id, label, open }) => <button type="button" key={id} data-name={id} disabled={disabled} onClick={() => id === 'video' && onVideoOpen ? onVideoOpen() : open()} aria-current={area === id ? 'page' : undefined} title={label} aria-label={label}><TsugiMediaIcon area={id} /></button>)}
         </nav>
-        {(utilities || globalSettings || footer) && <div className="tsugi-rail-footer">{utilities}<TsugiReleaseShortcut disabled={disabled} className="tsugi-rail-global"/>{globalSettings && <button type="button" className="tsugi-rail-global" disabled={disabled} onClick={actions.openSettings} title={settings} aria-label={settings}><TsugiAppSettingsIcon /><span>{settings}</span></button>}{footer}</div>}
+        <div className="tsugi-rail-footer" data-ui="tsugi-shared-rail-footer"><TsugiReleaseShortcut disabled={disabled} className="tsugi-rail-global"/>{globalSettings && <button type="button" className="tsugi-rail-global" disabled={disabled} onClick={actions.openSettings} title={settings} aria-label={settings}><TsugiAppSettingsIcon /><span>{settings}</span></button>}</div>
       </div>
     </div>
   </aside>

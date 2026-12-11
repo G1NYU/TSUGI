@@ -1,3 +1,4 @@
+import { SelectionGlide } from '@/components/shell/selection-glide';
 import { ProviderRating } from '@/components/provider-mark';
 import { useDesktopArea } from '@/lib/desktop-area';
 import React from 'react';
@@ -297,7 +298,7 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
         <div className="tsugi-watch-featured-meta"><span>{featured.kind==='series'?t`Series`:featured.kind==='movie'?t`Movie`:t`Anime`}</span>{featuredYear&&<span>{featuredYear}</span>}{featuredRating!==undefined&&featuredRating>0&&<span className="tsugi-watch-rating"><ProviderRating provider="tmdb" label={t`TMDB`} value={featuredRating.toFixed(1)+'/10'}/></span>}{!!featuredMetadata?.genres?.length&&<span>{featuredMetadata.genres.slice(0,2).join(' · ')}</span>}</div>
         {(featuredMetadata?.description||featured.item.description)&&<p className="line-clamp-2">{featuredMetadata?.description??featured.item.description}</p>}
         <div className="tsugi-watch-featured-actions">
-          {featuredResume&&openHistory?<><button type="button" className="tsugi-discover-button tsugi-home-hero-primary" disabled={busy} onClick={()=>openHistory(featuredResume)}><MovieGlyph name="tv"/><Trans>Resume</Trans></button><button type="button" className="tsugi-discover-button tsugi-home-hero-secondary" disabled={busy} onClick={()=>openTitle(featured.item,featured.target.sourceId)}><Trans>View title</Trans></button></>:<><button type="button" className="tsugi-discover-button tsugi-home-hero-primary" disabled={busy} onClick={()=>openTitle(featured.item,featured.target.sourceId)}><Trans>View title</Trans></button>{featuredQueue&&<button type="button" className="tsugi-discover-button tsugi-home-hero-secondary" aria-pressed={featuredQueue.selected} disabled={featuredQueue.disabled} onClick={featuredQueue.run}><MovieGlyph name={featuredQueue.selected?'list':'add'}/>{featuredQueue.label}</button>}</>}
+          {featuredResume&&openHistory?<><button type="button" className="tsugi-discover-button tsugi-home-hero-primary" disabled={busy} onClick={()=>openHistory(featuredResume)}><MovieGlyph name="tv"/><Trans>Resume</Trans></button><button type="button" className="tsugi-discover-button tsugi-home-hero-secondary" data-surface-finish="glass-pill" disabled={busy} onClick={()=>openTitle(featured.item,featured.target.sourceId)}><Trans>View title</Trans></button></>:<><button type="button" className="tsugi-discover-button tsugi-home-hero-primary" disabled={busy} onClick={()=>openTitle(featured.item,featured.target.sourceId)}><Trans>View title</Trans></button>{featuredQueue&&<button type="button" className="tsugi-discover-button tsugi-home-hero-secondary" data-surface-finish="glass-pill" aria-pressed={featuredQueue.selected} disabled={featuredQueue.disabled} onClick={featuredQueue.run}><MovieGlyph name={featuredQueue.selected?'list':'add'}/>{featuredQueue.label}</button>}</>}
         </div>
       </div>
         {featuredItems.length>1&&<div data-ui="watch-featured-nav" className="tsugi-watch-featured-nav" role="group" aria-label={t`Featured titles`}>
@@ -307,11 +308,12 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
           {!reducedMotion&&<button type="button" className="tsugi-featured-autoplay" aria-label={t`Pause featured rotation`} aria-pressed={heroAutoPaused} title={heroAutoPaused?t`Resume featured rotation`:t`Pause featured rotation`} onClick={()=>setHeroAutoPaused(value=>!value)}>{heroAutoPaused?<FiPlay aria-hidden/>:<FiPause aria-hidden/>}</button>}
         </div>}
     </section>}
-    {home?<div className="tsugi-home-controls" data-ui="watch-home-controls">{controlsToggle}<nav id={homeControlsId} className="tsugi-watch-text-tabs tsugi-home-tabs" data-ui="watch-hub-tabs" aria-label={t`Browse Watch`} hidden={!!homeControlsEnabled&&!controlsVisible}>
+    {home?<div className="tsugi-home-controls" data-ui="watch-home-controls">{controlsToggle}<nav id={homeControlsId} className="tsugi-watch-text-tabs tsugi-home-tabs" data-ui="watch-hub-tabs" data-selection-glide="underline" aria-label={t`Browse Watch`} hidden={!!homeControlsEnabled&&!controlsVisible}>
       {([['all',t`For you`],['movie',t`Movies`],['series',t`Series`]] as const).map(([value,label])=><button type="button" key={value} aria-current={homeFilter===value?'page':undefined} aria-pressed={homeFilter===value} disabled={busy} onClick={()=>setHomeFilter(value)}>{label}</button>)}
-      {viewQueue&&<button type="button" disabled={busy} onClick={viewQueue}><Trans>My queue</Trans></button>}
+      {viewQueue&&<button type="button" data-surface-finish="glass-pill" disabled={busy} onClick={viewQueue}><Trans>My queue</Trans></button>}
       <button type="button" className="tsugi-home-customize" aria-expanded={customizing} disabled={busy} onClick={()=>setCustomizing(value=>!value)}><Trans>Customize</Trans></button>
       {catalogueAction}
+      <SelectionGlide kind="underline" selection={homeFilter}/>
     </nav></div>:!search&&<>{browseNavigation}{catalogueAction&&<div className="tsugi-watch-catalogue-tools">{catalogueAction}</div>}</>}
     {home&&!customizing&&layoutError&&<p role="alert" className="tsugi-watch-muted"><Trans>Home layout could not be saved.</Trans></p>}
     {home&&customizing&&<HomeCustomization layout={homeLayout} save={saveHomeLayout} error={layoutError} busy={busy}/>}
@@ -430,8 +432,9 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
           </div>
           <button type="button" className="tsugi-watch-search-close" title={t`Close search`} aria-label={t`Close search`} aria-keyshortcuts="Escape" onClick={()=>setSearchOpen(false)}><TsugiIcon name="close"/></button>
         </form>
-        {scope==='all'&&!seriesDiscovery&&<div className="tsugi-search-kind" aria-label={t`Media type`}>
+        {scope==='all'&&!seriesDiscovery&&<div className="tsugi-search-kind" role="group" data-selection-glide="underline" aria-label={t`Media type`}>
           {([{value:'all',label:t`All titles`},{value:'series',label:t`Series`},{value:'movie',label:t`Movies`},{value:'anime',label:t`Anime`}] as const).map(({value,label})=><button type="button" key={value} aria-pressed={kind===value} onClick={()=>setKind(value)}>{label}</button>)}
+          <SelectionGlide kind="underline" selection={kind}/>
         </div>}
         {librarySearch&&<button type="button" className="tsugi-watch-text-action" onClick={()=>{setSearchOpen(false);librarySearch(query);}}><Trans>My Library</Trans></button>}
         {submitted&&<CardContextMenuPortal.Provider value={menuContainer}><CatalogueRows key={JSON.stringify([props.profileId,scope,kind,submitted,targets.map(row=>row.key)])} {...props} openTitle={(item,sourceId)=>{setSearchOpen(false);props.openTitle(item,sourceId);}} targets={targets} search={submitted} scope={scope} kind={kind} seriesDiscovery={seriesDiscovery} includeHistory={false}/></CardContextMenuPortal.Provider>}

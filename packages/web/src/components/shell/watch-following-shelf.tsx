@@ -1,3 +1,4 @@
+import { SelectionGlide } from '@/components/shell/selection-glide';
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
@@ -38,8 +39,9 @@ export function WatchFollowingShelf({rows,anime=false,posterPattern,busy,hidden=
     {!headingId&&<header className="tsugi-discover-intro">
       <h2 className="tsugi-watch-collection-heading" id={browseHeading} ref={titleRef} tabIndex={-1}>{anime?<Trans>Followed anime</Trans>:<Trans>Followed movies &amp; TV</Trans>}</h2>
     </header>}
-    {!anime&&<div className="tsugi-watch-text-tabs" role="group" aria-label={t`Followed title type`}>
+    {!anime&&<div className="tsugi-watch-text-tabs" role="group" data-selection-glide="underline" aria-label={t`Followed title type`}>
       {([['all',t`All`],['movie',t`Movies`],['series',t`Series`]] as const).map(([id,label])=><button type="button" key={id} aria-pressed={filter===id} onClick={()=>setFilter(id)}>{label}</button>)}
+      <SelectionGlide kind="underline" selection={filter}/>
     </div>}
     {!visible.length?<p className="tsugi-watch-muted">{list.length?<Trans>No followed titles in this view.</Trans>:anime?<Trans>Follow a title from its card menu or the airing schedule. All followed anime appear here, even when they are not airing.</Trans>:<Trans>Follow a movie or series from its card menu to keep it here.</Trans>}</p>:
       <ul className="tsugi-watch-collection-grid" role="list">

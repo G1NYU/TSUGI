@@ -80,3 +80,103 @@
 @media (max-width: 600px) {
   .tsugi-reading-empty > .tsugi-shelf-illustration { inline-size: 52px; block-size: 52px; }
 }
+
+/* Keep the common media switcher anchored; optional workspace tools are placed
+ * above it in the same scrollable rail, never in the two-row shared footer. */
+:root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-utilities {
+  display: grid;
+  gap: 4px;
+  margin-block-end: 4px;
+}
+
+/* Feedback stays on the control. The layout, focus, and hit target stay put. */
+@property --pill-reflection {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 17%;
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  :root[data-host='desktop'] button[data-surface-finish="glass-pill"]:not(:disabled, :focus-visible) {
+    transition:
+      --pill-reflection 160ms var(--tsugi-feedback-ease),
+      border-color 140ms var(--tsugi-feedback-ease),
+      color 140ms var(--tsugi-feedback-ease),
+      scale var(--tsugi-feedback-scale-duration, var(--tsugi-feedback-release)) var(--tsugi-feedback-ease);
+  }
+  :root[data-host='desktop'] button[data-surface-finish="glass-pill"]:active:not(:disabled, :focus-visible) {
+    --tsugi-feedback-scale-duration: var(--tsugi-feedback-press);
+    scale: .96;
+  }
+  :root[data-host='desktop'] :is(.tsugi-novel-destinations,.tsugi-dashboard-filters,.rd-setting-actions,.tsugi-collection-actions) > button:not(:disabled,:focus-visible,[data-surface-finish]) {
+    transition: color 140ms var(--tsugi-feedback-ease), background-color 140ms var(--tsugi-feedback-ease),
+      border-color 140ms var(--tsugi-feedback-ease);
+  }
+}
+:root[data-host='desktop'] .tsugi-home-desk .textbtn[data-surface-finish="glass-pill"] {
+  min-block-size: 40px;
+  padding-inline: 12px;
+}
+:root[data-host='desktop'] [data-selection-glide] {
+  position: relative;
+  isolation: isolate;
+}
+:root[data-host='desktop'] [data-selection-glide] > button {
+  position: relative;
+  z-index: 1;
+}
+:root[data-host='desktop'] .yomi-workspace .tsugi-novel-destinations[data-selection-glide="underline"] > button[aria-current="page"] {
+  box-shadow: none;
+}
+:root:not([data-host='desktop']) .tsugi-selection-glide { display: none; }
+.tsugi-selection-glide {
+  pointer-events: none;
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tsugi-selection-glide[data-ready] {
+    transition: transform 220ms var(--tsugi-feedback-ease), inline-size 220ms var(--tsugi-feedback-ease), block-size 220ms var(--tsugi-feedback-ease);
+  }
+}
+[data-selection-glide="underline"] .tsugi-selection-glide {
+  border-radius: 2px;
+  background: var(--tsugi-accent);
+}
+:root[data-host='desktop'] .tsugi-dock-header [data-selection-glide] > button[aria-pressed='true'] {
+  text-decoration: none;
+}
+.tsugi-home-desk [data-selection-glide="rail"] .tsugi-selection-glide {
+  background: var(--accent, var(--tsugi-accent));
+  border-radius: 2px;
+  z-index: 2;
+}
+.kura-page .tsugi-dashboard-filters[data-selection-glide="pill"] > button {
+  border-radius: 999px;
+  min-block-size: 40px;
+}
+.kura-page .tsugi-dashboard-filters[data-selection-glide="pill"] > button[aria-pressed="true"] {
+  background: transparent;
+  border-color: transparent;
+}
+[data-selection-glide="pill"] .tsugi-selection-glide {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tsugi-ink) 8%, var(--tsugi-panel));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tsugi-ink) 19%, transparent);
+}
+@media (max-width: 600px) {
+  :root[data-host='desktop'] .tsugi-home-desk .textbtn[data-surface-finish="glass-pill"],
+  .kura-page .tsugi-dashboard-filters[data-selection-glide="pill"] > button { min-block-size: 44px; }
+}
+@media (forced-colors: active) {
+  [data-selection-glide="underline"] .tsugi-selection-glide,
+  .tsugi-home-desk [data-selection-glide="rail"] .tsugi-selection-glide {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+  .kura-page .tsugi-dashboard-filters[data-selection-glide="pill"] > button[aria-pressed="true"] {
+    border-color: Highlight;
+    color: Highlight;
+  }
+}

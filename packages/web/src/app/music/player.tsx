@@ -1,3 +1,4 @@
+import { SelectionGlide } from '@/components/shell/selection-glide';
 import { BrushDisc as BiDisc, BrushPlay as BiPlay, BrushDown as FiChevronDown, BrushHeart as FiHeart, BrushList as FiList, BrushExpand as FiMaximize2 } from '@/components/tsugi-icons';
 import { Transport } from './transport';
 import { usePresentationMotion } from './presentation-motion';
@@ -496,10 +497,11 @@ export function MusicPlayer({ p, dockAvailable = true, browseRoute, artworkAccen
           event.preventDefault(); event.stopPropagation(); changeDock('closed');
         }}>
         <header className="tsugi-dock-header">
-          <nav aria-label={t`Listening views`}>
+          <nav data-selection-glide="underline" aria-label={t`Listening views`}>
             <button type="button" aria-pressed={dockMode === 'now'} onClick={() => changeDock('now')}><Trans>Now playing</Trans></button>
             <button type="button" disabled={p.live} aria-pressed={dockMode === 'lyrics'} onClick={() => changeDock('lyrics')}><Trans>Lyrics</Trans></button>
             <button type="button" aria-pressed={dockMode === 'queue'} onClick={() => changeDock('queue')}><Trans>Queue</Trans></button>
+            <SelectionGlide kind="underline" selection={dockMode}/>
           </nav>
           <button type="button" className={buttonClass} aria-label={t`Close listening panel`} onClick={() => changeDock('closed')}><BrushClose aria-hidden /></button>
         </header>

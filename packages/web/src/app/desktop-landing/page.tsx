@@ -118,7 +118,7 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
       </section>:<HomeMediaDesk library={library} onMovies={enterMovies} onOpen={desktopArea?.openResume} onUpNext={openUpNext}/>}
       <section aria-labelledby="home-media-hubs">
         <div className="hubs-head"><h2 id="home-media-hubs" ref={hubsHeading} tabIndex={-1}><Trans>Media hubs</Trans></h2>
-          {openVault&&!welcome&&<button type="button" className="textbtn" onClick={personalize}><FiEdit2 aria-hidden/><Trans>Make it yours</Trans></button>}</div>
+          {openVault&&!welcome&&<button type="button" className="textbtn" data-surface-finish="glass-pill" onClick={personalize}><FiEdit2 aria-hidden/><Trans>Make it yours</Trans></button>}</div>
         <nav className="dock tsugi-desk-glass tsugi-world-grid" aria-label={t({id:'Media sections',message:'Media sections'})}>
           {worlds.map(({id,label,detail,open})=><button key={id} type="button" className="hub tsugi-world-card" data-world={id} aria-label={label} onClick={()=>enter(open)}>
             <span className="hub-icon tsugi-world-card-top"><TsugiMediaIcon area={id}/></span>

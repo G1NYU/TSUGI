@@ -5,6 +5,7 @@ import { FaDiscord } from 'react-icons/fa';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Plural, Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
+import { SelectionGlide } from '@/components/shell/selection-glide';
 import { appBridge, ask } from '@/lib/hosts/shell/bridge';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
 import { shellDownloads } from '@/lib/hosts/shell/downloads';
@@ -534,7 +535,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         <div className="kura-control-group" role="group" aria-label={t`Add downloads`}>
           <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={controlsDisabled||!!pendingCount} onClick={()=>showIntake()}><BrushPlus aria-hidden/><Trans>New download</Trans></button>
           <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!!pendingCount||clipboardBusy} onClick={()=>void pasteLinks()}><BrushFile aria-hidden/><Trans>Paste links</Trans></button>
-          <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!!pendingCount} onClick={()=>showIntake(true)}><BrushList aria-hidden/><Trans>Batch download</Trans></button>
+          <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!!pendingCount} data-surface-finish="glass-pill" onClick={()=>showIntake(true)}><BrushList aria-hidden/><Trans>Batch download</Trans></button>
         </div>
         <div className="kura-control-group kura-queue-controls" role="group" aria-label={t`Local download queue`}>
           <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!paused.length} onClick={()=>paused.forEach(row=>shellDownloads.control(row.id,'resume'))}><BrushPlay aria-hidden/><Trans>Resume all</Trans></button>
@@ -573,7 +574,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
                 </span>
               </div>
               {shellDownloads.folder && <button type="button" className="tsugi-read-action" disabled={!ready || !!pendingCount || !!persistenceError || navigationDisabled}
-                onClick={()=>shellDownloads.folder?.choose()}><BrushFolder aria-hidden/><Trans>Choose download folder</Trans></button>}
+                data-surface-finish="glass-pill" onClick={()=>shellDownloads.folder?.choose()}><BrushFolder aria-hidden/><Trans>Choose download folder</Trans></button>}
             </div>
             <div className="tsugi-vault-submit-row">
               {!(playlistOnly&&previewId&&!batch)&&<button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={!ready||!!persistenceError||!input.trim()||!!pendingCount}>
@@ -610,7 +611,12 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
               </div>
             </div>
           </header>
-          <div className="tsugi-dashboard-filters" role="group" aria-label={t`Download type`}>{([{id:'all',label:t`All`},{id:'audio',label:t`Music`},{id:'books',label:t`Books`}] as const).map(item=><button type="button" key={item.id} aria-pressed={kind===item.id} onClick={()=>setKind(item.id)}>{item.label}</button>)}</div>
+            <div className="tsugi-dashboard-filters" role="group" aria-label={t`Download type`} data-selection-glide="pill">
+              {([{id:'all',label:t`All`},{id:'audio',label:t`Music`},{id:'books',label:t`Books`}] as const).map(item=><button type="button" key={item.id} aria-pressed={kind===item.id} onClick={()=>setKind(item.id)}>
+                {item.label}
+              </button>)}
+              <SelectionGlide kind="pill" selection={kind}/>
+            </div>
         </section>
 
         {!ready&&<p role="status" className="kura-notice"><Trans>Waiting for the desktop download manager.</Trans></p>}

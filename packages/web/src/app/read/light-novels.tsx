@@ -1,6 +1,7 @@
 import paperbackArt from '@/assets/design/resume/light-novel-paperback.webp';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
+import { SelectionGlide } from '@/components/shell/selection-glide';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { FiChevronRight, FiGrid, FiMoreHorizontal } from 'react-icons/fi';
 import { Trans } from '@lingui/react/macro';
@@ -301,14 +302,15 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
   const featuredSource=installedSources.find(source=>source.sourceKey===featuredLink?.sourceKey);
   const featuredBook=featured?.bookId?bookIndex.get(featured.bookId):undefined;
   return <section data-ui="tsugi-light-novels" aria-label={t`Light novel shelf`} className="tsugi-novel-view space-y-5">
-    <nav className="tsugi-library-shelves tsugi-novel-destinations" aria-label={t`Light Novels views`}>
-      <button type="button" aria-current={view==='shelf'?'page':undefined} onClick={() => show('shelf')}><BrushBookmark aria-hidden/><Trans>Your shelf</Trans></button>
-      <button type="button" aria-current={view==='sources'?'page':undefined} disabled={!!draft} onClick={() => show('sources')}><BrushCompass aria-hidden/><Trans>Sources</Trans></button>
-      {extensionSources&&<button type="button" aria-current={view==='extensions'?'page':undefined} disabled={!!draft} onClick={() => show('extensions')}><FiGrid aria-hidden/><Trans>Extensions</Trans></button>}
-      <button type="button" aria-current={view==='catalogue'?'page':undefined} disabled={!!draft} onClick={() => show('catalogue')}><BrushSearch aria-hidden/><Trans>Find titles</Trans></button>
-      {extensionSources&&<button type="button" aria-current={view==='downloads'?'page':undefined} disabled={!!draft} onClick={() => show('downloads')}><BrushDownload aria-hidden/><Trans>Downloads</Trans></button>}
-      {extensionSources&&<button type="button" aria-current={view==='settings'?'page':undefined} disabled={!!draft} onClick={() => show('settings')}><BrushSliders aria-hidden/><Trans>Reading settings</Trans></button>}
-    </nav>
+      <nav className="tsugi-library-shelves tsugi-novel-destinations" aria-label={t`Light Novels views`} data-selection-glide="underline">
+        <button type="button" aria-current={view==='shelf'?'page':undefined} onClick={() => show('shelf')}><BrushBookmark aria-hidden/><Trans>Your shelf</Trans></button>
+        <button type="button" aria-current={view==='sources'?'page':undefined} disabled={!!draft} onClick={() => show('sources')}><BrushCompass aria-hidden/><Trans>Sources</Trans></button>
+        {extensionSources&&<button type="button" aria-current={view==='extensions'?'page':undefined} disabled={!!draft} onClick={() => show('extensions')}><FiGrid aria-hidden/><Trans>Extensions</Trans></button>}
+        <button type="button" aria-current={view==='catalogue'?'page':undefined} disabled={!!draft} onClick={() => show('catalogue')}><BrushSearch aria-hidden/><Trans>Find titles</Trans></button>
+        {extensionSources&&<button type="button" aria-current={view==='downloads'?'page':undefined} disabled={!!draft} onClick={() => show('downloads')}><BrushDownload aria-hidden/><Trans>Downloads</Trans></button>}
+        {extensionSources&&<button type="button" aria-current={view==='settings'?'page':undefined} disabled={!!draft} onClick={() => show('settings')}><BrushSliders aria-hidden/><Trans>Reading settings</Trans></button>}
+        <SelectionGlide kind="underline" selection={view}/>
+      </nav>
     {notice && <p role="status" className="text-sm text-[--tsugi-muted]">{notice}</p>}
     {error && <div className="flex flex-wrap items-center gap-3"><p role="alert" className="tsugi-read-error">{error}</p><button className="tsugi-read-action" type="button" onClick={() => reload()}><Trans>Reload shelf</Trans></button></div>}
     <LightNovelDiscovery activate={view === 'catalogue'} seriesSearch={seriesSearch} onSeriesSearchOpened={onSeriesSearchOpened} canSave={!!snapshot && !busy && !draft}
@@ -389,7 +391,7 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
         <select className="tsugi-read-input" aria-label={t`Light novel status filter`} value={filter} onChange={event => setFilter(event.target.value as typeof filter)}><option value="all">{t`All statuses`}</option>{LIGHT_NOVEL_STATUSES.map(status => <option key={status} value={status}>{statusLabel(status)}</option>)}</select>
         <select className="tsugi-read-input" aria-label={t`Sort light novels`} value={sort} onChange={event => setSort(event.target.value as typeof sort)}><option value="recent">{t`Recently updated`}</option><option value="title">{t`Title`}</option></select>
       </div>}
-      {snapshot && !entries.length && !draft && <div className="tsugi-reading-empty"><img className="tsugi-shelf-illustration" src={paperbackArt} alt="" width={64} height={64} decoding="async"/><h3><Trans>No light novels saved</Trans></h3><p><Trans>Browse a source to read online, or find a title to track it on your shelf.</Trans></p><div className="tsugi-empty-actions"><button className="tsugi-read-action tsugi-series-primary" type="button" onClick={() => show('sources')}><BrushCompass aria-hidden/><Trans>Browse sources</Trans></button><button className="tsugi-read-action" type="button" onClick={() => show('catalogue')}><BrushSearch aria-hidden/><Trans>Find a title</Trans></button></div></div>}
+      {snapshot && !entries.length && !draft && <div className="tsugi-reading-empty"><img className="tsugi-shelf-illustration" src={paperbackArt} alt="" width={64} height={64} decoding="async"/><h3><Trans>No light novels saved</Trans></h3><p><Trans>Browse a source to read online, or find a title to track it on your shelf.</Trans></p><div className="tsugi-empty-actions"><button className="tsugi-read-action tsugi-series-primary" type="button" onClick={() => show('sources')}><BrushCompass aria-hidden/><Trans>Browse sources</Trans></button><button className="tsugi-read-action" type="button" data-surface-finish="glass-pill" onClick={() => show('catalogue')}><BrushSearch aria-hidden/><Trans>Find a title</Trans></button></div></div>}
       {!!entries.length && !rows.length && <p className="text-[--tsugi-muted]"><Trans>No light novels match your filters.</Trans></p>}
       {!!rows.length && <ul className="tsugi-manga-grid reader-novel-shelf-grid" aria-label={t`Saved light novels`}>
         {rows.map(row => {

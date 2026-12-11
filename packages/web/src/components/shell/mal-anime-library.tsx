@@ -1,3 +1,4 @@
+import { SelectionGlide } from '@/components/shell/selection-glide';
 import { ProviderRating } from '@/components/provider-mark';
 import React from 'react';
 import { useReducedMotion } from 'motion/react';
@@ -248,14 +249,15 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
   const importedCount=rows.length;
   return <section className="tsugi-anime-hub space-y-5" data-ui="mal-anime-library" data-anime-overview={view==='home'&&!setupOnly||undefined} hidden={detailOpen} inert={detailOpen}>
     <nav ref={navRef} className="tsugi-anime-nav" aria-label={t({id:'Anime Hub sections',message:'Anime Hub sections'})}>
-      <div className="tsugi-anime-nav-inner"><strong className="tsugi-anime-nav-name"><Trans>Anime</Trans></strong><div className="tsugi-anime-nav-tabs">
+      <div className="tsugi-anime-nav-inner"><strong className="tsugi-anime-nav-name"><Trans>Anime</Trans></strong><div className="tsugi-anime-nav-tabs" data-selection-glide="underline">
       {(setupOnly?([
         ['list',t`MyAnimeList`],['import',t`Import lists`],['connections',t`Settings`]
       ] as const):([
         ['home',t`Overview`],['discover',t`Discover`],['seasonal',t`Seasonal`],['schedule',t`Schedule`],['following',t`Followed anime`],['watchlist',t`My library`],['connections',t`Settings`]
       ] as const)).map(([id,label])=><button key={id} type="button" data-section={id} aria-current={(id==='watchlist'?inLibrary:view===id)?'page':undefined} disabled={busy} onClick={()=>navigate(id)}>{label}</button>)}
+      <SelectionGlide kind="underline" selection={view}/>
       </div></div>
-      {!setupOnly&&inLibrary&&<div className="tsugi-anime-subnav tsugi-watch-text-tabs" role="group" aria-label={t`Anime library sections`}>{([['watchlist',t`Watchlist`],['continue',t`Continue watching`],['favorites',t`Favorites`],['history',t`History`],['list',t`MyAnimeList`]] as const).map(([id,label])=><button type="button" key={id} aria-current={(view===id||id==='list'&&view==='import')?'page':undefined} disabled={busy} onClick={()=>navigate(id)}>{label}</button>)}</div>}
+      {!setupOnly&&inLibrary&&<div className="tsugi-anime-subnav tsugi-watch-text-tabs" role="group" data-selection-glide="underline" aria-label={t`Anime library sections`}>{([['watchlist',t`Watchlist`],['continue',t`Continue watching`],['favorites',t`Favorites`],['history',t`History`],['list',t`MyAnimeList`]] as const).map(([id,label])=><button type="button" key={id} aria-current={(view===id||id==='list'&&view==='import')?'page':undefined} disabled={busy} onClick={()=>navigate(id)}>{label}</button>)}<SelectionGlide kind="underline" selection={view}/></div>}
     </nav>
     {!setupOnly&&<WatchCatalogueBoard searchOnly initialQuery={initialSearch} searchMount={searchMount} profileId={profileId} posterPattern={posterPattern} sources={sources} busy={busy} active={historyActive} paused={detailOpen} scope="anime" run={run} cardActions={cardActions} openTitle={openTitle} openAddons={openAddons}/>}
     {view==='connections'&&<section className="tsugi-anime-settings" data-ui="anime-connections">

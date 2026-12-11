@@ -1,3 +1,4 @@
+import { SelectionGlide } from '@/components/shell/selection-glide';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Plural, Trans } from '@lingui/react/macro';
@@ -104,7 +105,7 @@ export function HomeMediaDesk({library,onOpen,onUpNext,onMovies}:{library:Librar
     <aside className="queue tsugi-desk-glass" aria-labelledby="home-queue-title">
       <div className="queue-head"><h2 id="home-queue-title"><Trans>Up next</Trans></h2>
         {home.length>0&&<span className="count num"><Plural value={itemCount} one="# item" other="# items"/></span>}</div>
-      <div className="queue-list" aria-label={t`Choose an item to feature`}>
+      <div className="queue-list" role="group" data-selection-glide="rail" aria-label={t`Choose an item to feature`}>
         {home.map(entry=>{
           const id=resumeKey(entry.target),active=id===key;
           return <button type="button" className="queue-item" aria-pressed={active} key={id} onClick={()=>setSelected(id)}>
@@ -113,9 +114,10 @@ export function HomeMediaDesk({library,onOpen,onUpNext,onMovies}:{library:Librar
             {active?<FiCheck className="queue-indicator" aria-hidden/>:<FiChevronRight className="queue-indicator" aria-hidden/>}
           </button>;
         })}
+        <SelectionGlide kind="rail" selection={key ?? ''}/>
         {!home.length&&<p className="queue-empty" role="status">{loading?<Trans>Checking your libraries…</Trans>:<Trans>No recent media yet.</Trans>}</p>}
       </div>
-      <div className="queue-footer"><button type="button" className="textbtn" onClick={onUpNext}><Trans>Open Up next</Trans><FiArrowRight aria-hidden/></button></div>
+      <div className="queue-footer"><button type="button" className="textbtn" data-surface-finish="glass-pill" onClick={onUpNext}><Trans>Open Up next</Trans><FiArrowRight aria-hidden/></button></div>
     </aside>
     <dialog ref={detail} className="home-detail" aria-labelledby="home-detail-title" onClose={()=>detailsOpener.current?.focus()}>
       {row&&<><div className="sheet-head"><div><span className="kicker">{resumeMediaLabel(row)}</span><h2 id="home-detail-title" ref={detailTitle} tabIndex={-1}>{row.title}</h2></div>
