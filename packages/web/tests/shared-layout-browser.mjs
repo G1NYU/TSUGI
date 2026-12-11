@@ -289,7 +289,7 @@ const paletteAuditCases = [
   ['blue-hour', 'Blue Hour', '#151d33', 'cyan', 'Cyan', '#77d8ea'],
   ['dune', 'Dune', '#1f1b13', 'iris', 'Iris', '#b395fb'],
   ['matte', 'Matte black', '#08090b', 'crimson', 'Crimson red', '#ff6880'],
-  ['moss', 'Moss', '#181d14', 'graphite', 'Graphite charcoal', '#999ba4'],
+  ['moss', 'Moss', '#181d14', 'graphite', 'Graphite charcoal', '#28292e'],
 ];
 const rgbPaletteColor = hex => 'rgb(' + [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(', ') + ')';
 
@@ -324,12 +324,17 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
     assert.ok(await accentButton.evaluate(node=>parseFloat(getComputedStyle(node).borderRadius)>=100),theme+': rounded accent selector');
     const actual = await settings.evaluate(node => {
       const root = getComputedStyle(document.documentElement), dialog = getComputedStyle(node);
-      return { canvas: root.getPropertyValue('--tsugi-canvas').trim().toLowerCase(), accent: root.getPropertyValue('--tsugi-accent').trim().toLowerCase(), background: dialog.backgroundColor, family: dialog.fontFamily };
+      return { canvas: root.getPropertyValue('--tsugi-canvas').trim().toLowerCase(), accent: root.getPropertyValue('--tsugi-accent').trim().toLowerCase(), fill: root.getPropertyValue('--tsugi-accent-solid').trim().toLowerCase(), background: dialog.backgroundColor, family: dialog.fontFamily };
     });
     assert.equal(actual.canvas, canvas, theme + ': root canvas');
-    assert.equal(actual.accent, accentColor, theme + ': root accent');
+    assert.equal(actual.fill, accentColor, theme + ': root accent fill');
+    assert.equal(await accentButton.locator('i').evaluate(dot=>getComputedStyle(dot).backgroundColor), rgbPaletteColor(accentColor), theme + ': swatch matches fill');
+    if(accent==='graphite') {
+      assert.notEqual(actual.accent, actual.fill, theme + ': graphite foreground is lifted on dark surfaces');
+      assert.notEqual(actual.accent, '#eef0df', theme + ': graphite foreground retains a silver tone');
+    } else assert.equal(actual.accent, accentColor, theme + ': root accent');
     const period=await page.locator('.tsugi-rail-signature .tsugi-brand-wordmark').first().evaluate(node=>getComputedStyle(node,'::before').backgroundImage);
-    assert.ok(period.includes(rgbPaletteColor(accentColor)),theme+': shared wordmark period uses the active accent');
+    assert.ok(period.includes(rgbPaletteColor(actual.accent)),theme+': shared wordmark period uses the active accent');
     assert.equal(actual.background, rgbPaletteColor(canvas), theme + ': actual settings material');
     assert.match(actual.family, /^Interface(?:,|$)/, theme + ': consistent settings typography');
     await assertUnframedGroups(settings.locator(':scope > .tsugi-intro-content > :is(.tsugi-app-general,.tsugi-global-appearance,.tsugi-app-about)'), theme + ': unframed settings', 3);

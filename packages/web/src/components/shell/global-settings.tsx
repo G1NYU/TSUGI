@@ -76,12 +76,15 @@ export function applyGlobalAppearance(root = document.documentElement) {
   const a = resolveGlobalPalette();
   const border = a.border;
   const focus = useImported ? a.foreground : '#D5D5DC';
-  root.dataset.tsugiAccent = readPlayerAccent();
+  const accentId = readPlayerAccent();
+  root.dataset.tsugiAccent = accentId;
   const vars = { ...themeVariables({ background: a.canvas, accent: a.accent }),
     '--background': a.canvas, '--foreground': a.foreground, '--paper': a.panel, '--brand': a.accent,
     '--ring': focus, '--tsugi-focus': focus, '--tsugi-on-accent': a.accentText, '--border': border, '--muted': a.muted,
     '--tsugi-canvas': a.canvas, '--tsugi-surface': a.surface, '--tsugi-panel': a.panel,
     '--tsugi-ink': a.foreground, '--tsugi-muted': a.muted, '--tsugi-accent': a.accent,
+    '--tsugi-accent-solid': accentId === 'graphite' ? PLAYER_ACCENTS.graphite : a.accent,
+    '--tsugi-on-accent-solid': accentId === 'graphite' ? '#F1F1F4' : a.accentText,
     '--tsugi-line': border, '--tsugi-wash': 'color-mix(in srgb, ' + a.foreground + ' 7%, ' + a.canvas + ')',
     '--tsugi-glass': a.panel,
     '--tsugi-row': a.surface,

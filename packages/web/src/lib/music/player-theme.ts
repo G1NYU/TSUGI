@@ -115,9 +115,8 @@ export const PLAYER_ACCENTS = {
   mint: '#7CDEB5',
   cyan: '#77D8EA',
   iris: '#B395FB',
-  // These are lifted, readable tones of crimson and graphite for dark UI.
   crimson: '#FF6880',
-  graphite: '#999BA4',
+  graphite: '#28292E',
 } as const;
 export type PlayerAccentId = keyof typeof PLAYER_ACCENTS;
 const ACCENT_KEY = 'tsugi-global-accent-v1';
@@ -141,14 +140,36 @@ function luminance(value: string): number | undefined {
   const linear = channels.map(v => { const n = v / 255; return n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4; });
   return linear[0] * .2126 + linear[1] * .7152 + linear[2] * .0722;
 }
+function contrast(a: number, b: number) {
+  return (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+}
+
+function graphiteForeground(palette: PlayerPalette) {
+  const backgrounds = [palette.canvas, palette.surface, palette.panel].map(color => luminance(color) ?? 0);
+  const readable = (color: string) => {
+    const light = luminance(color) ?? 0;
+    return backgrounds.every(background => contrast(background, light) >= 4.5);
+  };
+  if (readable(PLAYER_ACCENTS.graphite)) return PLAYER_ACCENTS.graphite;
+  // Preserve a cool silver hue on dark surfaces rather than falling back to pale theme text.
+  for (let red = 41; red <= 182; red++) {
+    const tone = '#' + [red, red + 1, red + 6].map(channel => channel.toString(16).padStart(2, '0')).join('');
+    if (readable(tone)) return tone;
+  }
+  return palette.foreground;
+}
+
 export function withPlayerAccent(palette: PlayerPalette, id: PlayerAccentId): PlayerPalette {
   const canvas = luminance(palette.canvas) ?? 0;
   const candidate = PLAYER_ACCENTS[id];
   const light = luminance(candidate) ?? 1;
-  const ratio = (Math.max(canvas, light) + .05) / (Math.min(canvas, light) + .05);
+  const ratio = contrast(canvas, light);
   // Imported light layouts must remain readable. Fall back to the derived
   // contrasting text rather than painting a pale control on a pale canvas.
-  const accent = ratio >= 3 ? candidate : palette.foreground;
-  const accentText = (luminance(accent) ?? 1) > .179 ? '#101214' : '#FFFFFF';
+  const accent = id === 'graphite' ? graphiteForeground(palette) : ratio >= 3 ? candidate : palette.foreground;
+  const accentLight = luminance(accent) ?? 1;
+  const accentText = id === 'graphite'
+    ? (contrast(accentLight, 0) >= 4.5 ? '#000000' : '#FFFFFF')
+    : (accentLight > .179 ? '#101214' : '#FFFFFF');
   return { ...palette, accent, accentText };
 }

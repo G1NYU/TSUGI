@@ -59,6 +59,12 @@ describe('Tsugi music theme pack', () => {
     }
   });
 
+  it('keeps graphite near-black while deriving a readable neutral foreground', () => {
+    expect(PLAYER_ACCENTS.graphite).toBe('#28292E');
+    expect(withPlayerAccent(PLAYER_PALETTES.moss, 'graphite').accent).not.toBe(PLAYER_PALETTES.moss.foreground);
+    expect(withPlayerAccent({ ...PLAYER_PALETTES.moss, canvas: '#FFFFFF', surface: '#F6F6F6', panel: '#EEEEEE' }, 'graphite').accent).toBe(PLAYER_ACCENTS.graphite);
+  });
+
   it('keeps new presets independent while reading old saved preferences', () => {
     const saved = new Map([
       ['aiokai-desktop-player-theme-v1', JSON.stringify('mocha')],
@@ -144,7 +150,7 @@ describe('Independent accents and expanded album artwork', () => {
         if (!isPlayerAccent(id)) throw new Error('invalid preset');
         const result = withPlayerAccent(palette, id);
         expect(result.canvas).toBe(palette.canvas);
-        expect(result.accent).toBe(PLAYER_ACCENTS[id]);
+        expect(result.accent === PLAYER_ACCENTS[id]).toBe(id !== 'graphite');
       }
     }
     expect(isPlayerAccent('__proto__')).toBe(false);
