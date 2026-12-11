@@ -2166,6 +2166,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     assert.ok(await cardMenu.getByRole('menuitem',{name:'Add to queue',exact:true}).isEnabled());
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-home-next-episode-context-menu.png'),animations:'disabled'});
     await cardMenu.getByRole('menuitem',{name:'View title',exact:true}).click();
+    await page.waitForFunction(()=>document.activeElement?.matches('[data-ui="watch-item-details"]'));
     const nextEpisodeButton=item.locator('[data-video-id="tt90002:1:2"]');
     await nextEpisodeButton.waitFor();
     assert.equal(await nextEpisodeButton.getAttribute('aria-current'),'true','title details select the exact next episode');
@@ -2174,6 +2175,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     assert.equal(await page.evaluate(start=>window.__stremioFixture.calls.slice(start).some(call=>call.kind==='profile-request'&&['begin-stream-options','prepare-media','watch-record','watch-complete'].includes(call.action.kind)),menuStart),false,'opening the menu and title is read-only');
     await watch.getByRole('button',{name:'Close title',exact:true}).click();
     await nextCard.waitFor();
+    await page.waitForFunction(()=>document.activeElement?.matches('[data-ui="watch-next-episode-shelf"] [data-ui="wide-card"] button'));
     const nextMore=nextShelf.getByRole('button',{name:'More actions for Fixture anime series · S1 E2 · Episode two',exact:true});
     await nextMore.press('Enter');
     const nextDropdown=page.locator('[data-ui="watch-next-episode-menu"]');
@@ -2184,13 +2186,19 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await nextMore.press('Space');
     const menuStreamStart=await page.evaluate(()=>window.__stremioFixture.calls.length);
     await nextDropdown.getByRole('menuitem',{name:'Choose a stream',exact:true}).click();
+    // The outlet takes keyboard ownership; the leaving menu cannot keep its
+    // modal dismiss layer alive while the new panel already accepts input.
+    await page.waitForFunction(()=>!document.querySelector('[data-ui="watch-next-episode-menu"]')&&
+      !!document.activeElement?.closest('.tsugi-watch-stream-page'));
     await groups.locator('[data-ui="watch-stream-context"]').filter({hasText:/Season 1 · Episode 2/}).waitFor();
     await groups.getByRole('button',{name:'Play',exact:true}).first().waitFor();
     assert.ok(await page.evaluate(({start,profileId})=>window.__stremioFixture.calls.slice(start).some(call=>call.kind==='profile-request'&&call.profileId===profileId&&call.action.kind==='begin-stream-options'&&call.action.videoId==='tt90002:1:2'),{start:menuStreamStart,profileId:nextSeed.profileId}),'the menu chooses streams for the exact episode in the active profile');
     await page.keyboard.press('Escape');
     await groups.waitFor({state:'detached'});
+    await page.waitForFunction(()=>document.activeElement?.matches('[data-ui="watch-item-details"]'));
     await watch.getByRole('button',{name:'Close title',exact:true}).click();
     await nextCard.waitFor();
+    await page.waitForFunction(()=>document.activeElement?.matches('.tsugi-next-episode-more'));
     const clickStart=await page.evaluate(()=>window.__stremioFixture.calls.length);
     await nextPrimary.press('Enter');
     await groups.locator('[data-ui="watch-stream-context"]').filter({hasText:/Season 1 · Episode 2/}).waitFor();

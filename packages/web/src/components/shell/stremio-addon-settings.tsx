@@ -16,7 +16,7 @@ import { MalAnimeLibrary } from './mal-anime-library';
 import { WatchFollowingShelf } from './watch-following-shelf';
 import { readWatchFollowing, toggleWatchFollowing, watchFollowKey, watchFollowScope, type WatchFollow } from '@/lib/hosts/shell/watch-following';
 import { WatchCatalogueBoard } from './watch-catalogue-board';
-import type { WatchHistoryOpenMode } from './watch-next-episode-shelf';
+import type { WatchHistoryMenuDestination,WatchHistoryOpenMode } from './watch-next-episode-shelf';
 import { WatchAsianDrama } from './watch-asian-drama';
 import { WatchAmvLibrary } from './watch-amv-library';
 import { WatchTitleContext } from './watch-title-context';
@@ -228,7 +228,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const [automatic,setAutomatic]=React.useState(false);
   const detailRef=React.useRef<HTMLElement>(null);
   React.useEffect(()=>{
-    if(automatic&&title){const detail=detailRef.current;detail?.focus({preventScroll:true});const scroll=detail?.closest('.tsugi-direct-watch');if(scroll)scroll.scrollTo({top:0});else detail?.scrollIntoView({block:'start'});}
+    if(automatic&&title){const detail=detailRef.current;if(!streamDialog.current)detail?.focus({preventScroll:true});const scroll=detail?.closest('.tsugi-direct-watch');if(scroll)scroll.scrollTo({top:0});else detail?.scrollIntoView({block:'start'});}
   },[automatic,title]);
   const mounted=React.useRef(false);
   const flight=React.useRef(false);
@@ -261,7 +261,15 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     if(request){request.cancelled=true;if(cancelNative&&request.queryId!==undefined)void cancelAddonStreams(request.profileId,request.queryId).catch(()=>{});}
     if(update)setStreamPending(null);
   },[]);
-  const closeStreams=React.useCallback(()=>{if(flight.current)return;stopStreams();setSourceOpen(false);if(!suppressSourceFocus.current)requestAnimationFrame(()=>sourceTrigger.current?.focus({preventScroll:true}));},[stopStreams]);
+  const closeStreams=React.useCallback(()=>{
+    if(flight.current)return;
+    stopStreams();setSourceOpen(false);
+    if(!suppressSourceFocus.current)requestAnimationFrame(()=>{
+      const trigger=sourceTrigger.current;
+      if(trigger?.isConnected&&trigger.getClientRects().length&&!trigger.closest('[hidden],[inert]')&&!trigger.matches(':disabled'))trigger.focus({preventScroll:true});
+      else detailRef.current?.focus({preventScroll:true});
+    });
+  },[stopStreams]);
   React.useEffect(()=>{
     if(!automatic||!sourceOpen)return;
     const dialog=streamDialog.current;
@@ -304,8 +312,8 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     };
   },[automatic,sourceOpen,closeStreams]);
   function clearTitle(){followOrigin.current=null;setSeriesLinks(null);setManualTrailer(false);titleRequest.current=null;setTitleLoading(false);setTmdbSelectionId(undefined);stopStreams();setCinema(null);setSeasonArt(null);setTitle(null);setDetails(null);setVideoId('');setSeasonChoice(null);setDetailTab(null);setEpisodeFilter('all');setSourceOpen(false);setOptions(null);setResumeEntry(null);setStreamGroups(null);setAutomatic(false);}
-  function rememberBrowse(){
-    browseTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
+  function rememberBrowse(opener?:HTMLElement){
+    browseTrigger.current=opener??(document.activeElement instanceof HTMLElement?document.activeElement:null);
     const ancestors:Element[]=[];
     for(let element=browseTrigger.current?.parentElement;element;element=element.parentElement)ancestors.push(element);
     if(document.scrollingElement&&!ancestors.includes(document.scrollingElement))ancestors.push(document.scrollingElement);
@@ -319,8 +327,8 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     });
   }
   function seasonOf(video:AddonVideo){return video.season===null?'other':String(video.season);}
-  function showSources(){
-    sourceTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
+  function showSources(trigger:HTMLElement|null=document.activeElement instanceof HTMLElement?document.activeElement:null){
+    sourceTrigger.current=trigger;
     suppressSourceFocus.current=false;setSourceOpen(true);
   }
   function clearPage(){setPage(null);seen.current.clear();clearTitle();}
@@ -761,15 +769,20 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     // Run once for a verified destination; openHistory is the existing scoped path.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[requestedResume,consumeResume,workspace,profileReady,profileId,entered,directWatch,setupVerified,historyActive,pane,busy,sources]);
-  function openHistory(entry:WatchProgress,verifiedMetadata?:AddonMetadata,mode:WatchHistoryOpenMode='default'){
+  const historyMenuDestination:WatchHistoryMenuDestination=mode=>{
+    if(mode==='title')return detailRef.current;
+    const back=streamBack.current;
+    return back&&!back.disabled?back:streamDialog.current;
+  };
+  function openHistory(entry:WatchProgress,verifiedMetadata?:AddonMetadata,mode:WatchHistoryOpenMode='default',opener?:HTMLElement){
     if(flight.current||!profileReady)return;
     const item={id:entry.itemId,name:entry.title,mediaType:entry.mediaType};
     const verified=verifiedMetadata?.id===item.id&&verifiedMetadata.mediaType===item.mediaType&&verifiedMetadata.videos.some(video=>video.id===entry.videoId)?verifiedMetadata:null;
     if(mode==='title'&&!verified){void openTitle(item);return;}
     const auto=contentPane();
-    rememberBrowse();clearTitle();setTitle(item);setAutomatic(auto);setVideoId(entry.videoId);setResumeEntry(entry);
+    rememberBrowse(opener);clearTitle();setTitle(item);setAutomatic(auto);setVideoId(entry.videoId);setResumeEntry(entry);
     if(mode==='title'){setDetails(verified);setDetailTab('episodes');return;}
-    if(auto){showSources();void run(async()=>{
+    if(auto){showSources(null);void run(async()=>{
       const {metadata:resolved}=await resolveMetadata(item,undefined,false);
       if(!mounted.current)return;
       // The passive shelf may know an exact successor that a later metadata
@@ -1088,7 +1101,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       {onPlay&&<button type="button" className="tsugi-watch-settings-back tsugi-watch-nav-item" disabled={busy} onClick={()=>void selectPane(settingsReturnPane.current)}><MovieGlyph name="back"/><span><Trans>Back to streaming hub</Trans></span></button>}
     </nav>}
     {!workspace&&<h3 id={titleId}><Trans>Stremio addons</Trans></h3>}
-    {workspace&&onPlay&&profileReady&&profileId!==undefined&&['home','discover','calendar','continue','asian-drama','amvs'].includes(pane)&&<WatchCatalogueBoard key={JSON.stringify([profileId,pane,boardSearch])} initialQuery={boardSearch} searchMount={searchMount} searchOnly={pane==='asian-drama'||pane==='amvs'} homeControlsEnabled={homeChrome} profileId={profileId} posterPattern={posterPattern} sources={sources} busy={busy} run={run} active={historyActive} paused={!!title} includeHistory={pane==='home'||pane==='continue'} resumeOnly={pane==='continue'} seriesDiscovery={pane==='discover'||pane==='calendar'} calendarOnly={pane==='calendar'} browseNavigation={hubNavigation} viewContinue={()=>void selectPane('continue')} viewQueue={()=>void selectPane('queue')} cardActions={cardActions} openTitle={(item,sourceId)=>void openTitle(item,sourceId)} openHistory={openHistory} openAddons={()=>void selectPane('addons')}/>}
+    {workspace&&onPlay&&profileReady&&profileId!==undefined&&['home','discover','calendar','continue','asian-drama','amvs'].includes(pane)&&<WatchCatalogueBoard key={JSON.stringify([profileId,pane,boardSearch])} initialQuery={boardSearch} searchMount={searchMount} searchOnly={pane==='asian-drama'||pane==='amvs'} homeControlsEnabled={homeChrome} profileId={profileId} posterPattern={posterPattern} sources={sources} busy={busy} run={run} active={historyActive} paused={!!title} includeHistory={pane==='home'||pane==='continue'} resumeOnly={pane==='continue'} seriesDiscovery={pane==='discover'||pane==='calendar'} calendarOnly={pane==='calendar'} browseNavigation={hubNavigation} viewContinue={()=>void selectPane('continue')} viewQueue={()=>void selectPane('queue')} cardActions={cardActions} openTitle={(item,sourceId)=>void openTitle(item,sourceId)} openHistory={openHistory} historyMenuDestination={historyMenuDestination} openAddons={()=>void selectPane('addons')}/>}
     {workspace&&onPlay&&profileReady&&profileId!==undefined&&pane==='asian-drama'&&<WatchAsianDrama key={profileId} profileId={profileId} detailOpen={!!title} busy={busy} posterPattern={posterPattern} queue={collections?.queue} cardActions={cardActions} openTitle={item=>void openTitle(item)} openHistory={openHistory} openQueue={()=>void selectPane('queue')} viewHistory={()=>void selectPane('history')} openTmdb={()=>void selectPane('tmdb')}/>}
     {workspace&&onPlay&&profileReady&&profileId!==undefined&&pane==='amvs'&&<div className="tsugi-watch-board" hidden={!!title} inert={!!title}><WatchAmvLibrary profileId={profileId} active={historyActive&&!title} searchWatch={busy?undefined:searchAnimeFromAmv}/></div>}
     {workspace&&onPlay&&!title&&pane==='queue'&&hubNavigation}

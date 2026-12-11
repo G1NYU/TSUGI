@@ -9,16 +9,18 @@ import { watchImdbBackdrop } from '@/lib/hosts/shell/watch-artwork';
 import { nextEpisodeCandidates, nextEpisodeFromMetadata, nextEpisodeSources, type NextWatchEpisode } from '@/lib/hosts/shell/watch-next-episodes';
 
 export type WatchHistoryOpenMode='default'|'streams'|'title';
+export type WatchHistoryMenuDestination=(mode:Exclude<WatchHistoryOpenMode,'default'>)=>HTMLElement|null;
 
 type Props={
   profileId:number;history:WatchHistoryEntry[]|null;sources:AddonSource[];active:boolean;busy:boolean;
-  open(progress:WatchProgress,metadata:AddonMetadata,mode?:WatchHistoryOpenMode):void;
+  open(progress:WatchProgress,metadata:AddonMetadata,mode?:WatchHistoryOpenMode,opener?:HTMLElement):void;
+  menuDestination?:WatchHistoryMenuDestination;
   cardActions?(item:CatalogPage['items'][number]):CardContextAction[];
 };
 
 /** A quiet, secondary history shelf. Metadata is passive and profile-scoped;
  * only selecting an action enters the title or exact-episode flow. */
-export function WatchNextEpisodeShelf({profileId,history,sources,active,busy,open,cardActions}:Props){
+export function WatchNextEpisodeShelf({profileId,history,sources,active,busy,open,menuDestination,cardActions}:Props){
   const [result,setResult]=React.useState<{profileId:number;history:WatchHistoryEntry[];sources:AddonSource[];rows:NextWatchEpisode[]}|null>(null);
   const completed=React.useRef<{profileId:number;history:WatchHistoryEntry[];sources:AddonSource[]}|null>(null);
   React.useEffect(()=>{
@@ -60,9 +62,13 @@ export function WatchNextEpisodeShelf({profileId,history,sources,active,busy,ope
       {rows.map(({entry,season,episode,images,metadata})=>{
         const subtitle=[t`S${season} E${episode}`,entry.episodeTitle].filter(Boolean).join(' · ');
         const title=entry.title,menuTitle=[title,subtitle].join(' · '),more=t`More actions for ${menuTitle}`;
+        function openAction(id:string,label:string,mode:'streams'|'title'):CardContextAction{
+          const activate=(opener?:HTMLElement)=>{if(!busy)open(entry,metadata,mode,opener);};
+          return {id,label,disabled:busy,run:activate,runWithOpener:activate,focusAfterClose:menuDestination?()=>menuDestination(mode):undefined};
+        }
         const actions:CardContextAction[]=[
-          {id:'play',label:t`Choose a stream`,disabled:busy,run:()=>{if(!busy)open(entry,metadata,'streams');}},
-          {id:'open-title',label:t`View title`,disabled:busy,run:()=>{if(!busy)open(entry,metadata,'title');}},
+          openAction('play',t`Choose a stream`,'streams'),
+          openAction('open-title',t`View title`,'title'),
           ...(cardActions?.({id:entry.itemId,name:title,mediaType:entry.mediaType,poster:metadata.poster,background:metadata.background})??[]),
         ];
         return <div key={JSON.stringify([entry.mediaType,entry.itemId,entry.videoId])} className="tsugi-next-episode-card">
