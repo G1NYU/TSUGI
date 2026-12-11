@@ -2080,7 +2080,16 @@ try {
   await music.getByRole('button', { name: 'Music sources', exact: true }).click();
   await musicSettings.getByRole('button', { name: 'Connect YouTube Music', exact: true }).click();
   await music.getByRole('button', { name: 'Discover', exact: true }).click();
-  await music.getByRole('heading', { name: 'Native fixture track', exact: true }).waitFor();
+  const featuredMusic = music.getByRole('region', { name: 'Featured music', exact: true });
+  await featuredMusic.getByRole('heading', { name: /Tsugi audio fixture/ }).waitFor();
+  assert.equal(await featuredMusic.getAttribute('data-spotlight'), 'playing', 'returning from Watch keeps Now Playing in the redesigned hero');
+  assert.equal(await featuredMusic.getAttribute('data-playback-paused'), 'true', 'the local track remains paused after returning from Watch');
+  const beforeBrowseAudio = await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request');
+  await featuredMusic.getByRole('button', { name: 'Feature Native fixture track', exact: true }).click();
+  await featuredMusic.getByRole('heading', { name: 'Native fixture track', exact: true }).waitFor();
+  assert.equal(await featuredMusic.getAttribute('data-spotlight'), 'editorial');
+  assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request'), beforeBrowseAudio, 'switching to a catalogue feature does not reload the local track');
+  assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').evaluate(audio => audio.paused), true);
   await music.locator('img.oto-discover-banner-img').waitFor();
   assert.equal(await music.locator('[data-ui="landscape-decoration"],[data-ui="landscape-artwork-controls"]').count(),0,'Music does not use anime decoration or its controls');
   assert.equal(await music.locator('.oto-discover-editorial .oto-discover-banner-img').count(),1,'Music projects the original provider cover into the featured hero');
