@@ -137,8 +137,10 @@ export function parseAnimeThemePage(raw: unknown, page: number): AnimeThemePage 
   // link only as a boolean availability hint, never a request target.
   return { results, page, more: page < MAX_PAGE && (last ? page < last : typeof next === 'string' && next.length > 0) };
 }
-export async function fetchAnimeCatalogueJSON(url: URL, signal: AbortSignal, request: typeof fetch) {
-  const response = await request(url, { signal, redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', headers: { Accept: 'application/json' } });
+export async function fetchAnimeCatalogueJSON(url: URL, signal: AbortSignal, request: typeof fetch, jsonBody?: string) {
+  const response = await request(url, { signal, redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
+    headers: jsonBody === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+    ...(jsonBody === undefined ? {} : { method: 'POST', body: jsonBody }) });
   if (!response.ok || !response.body || Number(response.headers.get('content-length')) > MAX_BYTES) throw Error('anime-theme-response');
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8', { fatal: true });

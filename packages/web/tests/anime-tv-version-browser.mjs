@@ -17,6 +17,11 @@ export async function verifyAnimeTvVersionBrowser({ browser, origin, installDesk
     animethemes: [{ id: 1, slug: 'OP1', type: 'OP', sequence: 1, song: { title, artists: [{ name: artist }] },
       animethemeentries: [{ version: 1, videos: [{ audio: { link: audioUrl } }] }] }] }],
     meta: { last_page: 1 } };
+  const graphql = { data: { search: { anime: { data: [{ id: 8, slug: 'fixture_season', title: { romaji: series },
+    themes: [{ id: 1, slug: 'OP1', type: 'OP', sequence: 1, group: null,
+      song: { title: { romaji: title }, staff: [{ role: 'Performance', artist: { name: { main: artist } } }] },
+      entries: [{ version: 1, spoiler: false, nsfw: false, videos: { nodes: [{ audio: { link: audioUrl } }] } }],
+    }] }] } } } };
   let apiFails = true, mediaFails = false;
   const calls = [];
   try {
@@ -24,13 +29,12 @@ export async function verifyAnimeTvVersionBrowser({ browser, origin, installDesk
     await page.route('**/*', route => {
       const url = new URL(route.request().url()), headers = { 'access-control-allow-origin': '*' };
       if (url.origin === origin) return route.continue();
-      if (url.hostname === 'api.animethemes.moe') {
-        if (url.searchParams.get('include')?.includes('videos.audio')) {
-          calls.push('animethemes');
-          assert.equal(url.searchParams.get('filter[id]'), '8');
-          if (apiFails) return route.fulfill({ status: 503, headers });
-        }
-        return route.fulfill({ headers, json: catalogue });
+      if (url.hostname === 'api.animethemes.moe') return route.fulfill({ headers, json: catalogue });
+      if (url.hostname === 'rs.animethemes.moe' && url.pathname === '/graphql') {
+        calls.push('animethemes');
+        assert.equal(route.request().method(), 'POST');
+        assert.deepEqual(route.request().postDataJSON().variables, { title: series });
+        return apiFails ? route.fulfill({ status: 503, headers }) : route.fulfill({ headers, json: graphql });
       }
       if (url.pathname === '/api/list.php' && url.hostname === 'openings.moe') {
         calls.push('openings-list');
@@ -129,5 +133,104 @@ export async function verifyAnimeTvVersionBrowser({ browser, origin, installDesk
     await nav.getByRole('button', { name: 'Openings', exact: true }).click();
     await opener.waitFor();
     console.log('PASS: TV playback, Auto and manual sources, Videos filter, video-first playback, compact geometry, focus and separate music history.');
+  } finally { await page.close(); }
+}
+
+export async function verifyAnimeThemeDiscoveryBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', reducedMotion: 'reduce' });
+  page.setDefaultTimeout(13_000);
+  const uid = 'Opening1-ShingekiNoKyojin(AttackOnTitan)';
+  const untagged = { uid, source: 'Shingeki no Kyojin (Attack on Titan)' };
+  const aot = { mal_id: 16498, title: 'Shingeki no Kyojin', title_english: 'Attack on Titan',
+    theme: { openings: ['1: "Guren no Yumiya (紅蓮の弓矢)" by Linked Horizon', '2: "Jiyuu no Tsubasa" by Linked Horizon'], endings: [] } };
+  const onePiece = { mal_id: 21, title: 'One Piece',
+    theme: { openings: ['1: "We Are! (ウィーアー!)" by Hiroshi Kitadani (きただにひろし) (eps 1-47,1000)', '2: "Believe" by Folder5'], endings: [] } };
+  const requests = [];
+  try {
+    await page.addInitScript({ content: `(${installDesktopFixture.toString()})();localStorage.setItem('tsugi-startup-area-v1','"music"');localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('tsugi.landscape.local-only','true');` });
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url()), headers = { 'access-control-allow-origin': '*' };
+      if (url.origin === origin) return route.continue();
+      if (url.hostname === 'api.animethemes.moe' || url.hostname === 'rs.animethemes.moe') return route.fulfill({ status: 503, headers });
+      if (url.hostname === 'api.tenrai.org') {
+        if (url.pathname === '/v1/anime') {
+          requests.push(url);
+          const value = url.searchParams.get('theme_title') ?? url.searchParams.get('theme_artist') ?? url.searchParams.get('q');
+          return route.fulfill({ headers, json: { data: [value === 'Attack on Titan' ? aot : onePiece] } });
+        }
+        if (url.pathname === '/v1/top/anime') return route.fulfill({ headers, json: { data: [] } });
+        if (url.pathname === '/v1/anime/21/full') return route.fulfill({ headers, json: { data: onePiece } });
+        if (url.pathname === '/v1/anime/16498/full') return route.fulfill({ headers, json: { data: aot } });
+      }
+      if (url.hostname === 'openings.moe') {
+        if (url.pathname === '/api/list.php') return route.fulfill({ headers, json: [untagged] });
+        if (url.pathname === '/api/details.php') {
+          assert.equal(url.searchParams.get('uid'), uid);
+          assert.equal(url.searchParams.get('strict'), '1');
+          return route.fulfill({ headers, json: { data: { ...untagged, type: 'OP', file: 'ShingekiNoKyojin-OP01-NCOLD', mime: ['video/mp4'], path: 'video' } } });
+        }
+        if (url.pathname === '/video/ShingekiNoKyojin-OP01-NCOLD.mp4')
+          return route.fulfill({ contentType: 'video/mp4', body: mp4 });
+      }
+      return route.abort();
+    });
+    await page.goto(origin, { waitUntil: 'domcontentloaded' });
+    const music = page.locator('[data-page="music"]');
+    await music.getByRole('navigation', { name: 'Music sections' }).getByRole('button', { name: 'Anime Music', exact: true }).click();
+    const nav = music.getByRole('navigation', { name: 'Anime Music on this page' });
+    await nav.getByRole('button', { name: 'Find themes', exact: true }).click();
+    const by = music.getByRole('group', { name: 'Search by', exact: true });
+    const submit = music.getByRole('button', { name: 'Search themes', exact: true });
+    const results = music.getByRole('list', { name: 'Matching theme credits', exact: true });
+    await by.getByRole('button', { name: 'Song', exact: true }).click();
+    await music.getByRole('searchbox', { name: 'Song title', exact: true }).fill('we are');
+    assert.equal(requests.length, 0, 'typing does not send catalogue queries');
+    await submit.click();
+    await results.getByText('We Are! (ウィーアー!)', { exact: true }).waitFor();
+    assert.equal(await results.getByRole('listitem').count(), 1);
+    assert.equal(requests[0].searchParams.get('theme_title'), 'we are');
+    assert.equal(await results.getByRole('link', { name: 'Official video on YouTube' }).getAttribute('href'), 'https://www.youtube.com/watch?v=YoeP9w5UIlg');
+    await results.getByRole('button', { name: 'Play TV version', exact: true }).click();
+    const unavailableTv = page.getByRole('dialog', { name: 'Play TV version', exact: true });
+    await unavailableTv.getByLabel('TV source').selectOption('openings-moe');
+    assert.equal(await unavailableTv.getByRole('link', { name: 'Open the official video on YouTube' }).getAttribute('href'), 'https://www.youtube.com/watch?v=YoeP9w5UIlg');
+    assert.equal(await unavailableTv.locator('video, audio, iframe').count(), 0, 'a publisher link never overrides a forced TV source');
+    await page.keyboard.press('Escape');
+    await unavailableTv.waitFor({ state: 'hidden' });
+    await by.getByRole('button', { name: 'Artist', exact: true }).click();
+    await music.getByRole('searchbox', { name: 'Artist name', exact: true }).fill('Hiroshi Kitadani');
+    await submit.click();
+    await results.getByText('We Are! (ウィーアー!)', { exact: true }).waitFor();
+    assert.equal(requests[1].searchParams.get('theme_artist'), 'Hiroshi Kitadani');
+    await page.setViewportSize({ width: 390, height: 850 });
+    assert.ok(await by.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    if (screenshotDir) {
+      await by.evaluate(node => node.scrollIntoView({block:'center',behavior:'instant'}));
+      await page.screenshot({path:join(screenshotDir,'anime-theme-discovery-compact.png'),animations:'disabled'});
+    }
+
+    await nav.getByRole('button', { name: 'Videos', exact: true }).click();
+    const videoArea = music.getByRole('region', { name: 'Opening & ending videos', exact: true });
+    const filter = videoArea.getByRole('searchbox', { name: 'Filter theme videos', exact: true });
+    await filter.fill('we are by hiroshi kitadani');
+    assert.equal(await videoArea.getByRole('link', { name: 'Watch on YouTube' }).getAttribute('href'), 'https://www.youtube.com/watch?v=YoeP9w5UIlg');
+    await filter.fill('guren no yumiya');
+    await videoArea.getByRole('button', { name: 'Watch theme video: Guren no Yumiya', exact: true }).click();
+    const videoDialog = page.getByRole('dialog', { name: 'Watch theme video', exact: true });
+    await videoDialog.getByText('Matched by series and theme number. Openings.moe does not list the song credit.', { exact: true }).waitFor();
+    await page.waitForFunction(() => document.querySelector('.oto-anime-tv-dialog video')?.currentTime > .15);
+    await page.keyboard.press('Escape');
+    await videoDialog.waitFor({ state: 'hidden' });
+
+    await by.getByRole('button', { name: 'Series', exact: true }).click();
+    await music.getByRole('searchbox', { name: 'Anime title', exact: true }).fill('Attack on Titan');
+    await submit.click();
+    const guren = music.getByRole('list', { name: 'Theme songs', exact: true }).getByRole('listitem').filter({ hasText: 'Guren no Yumiya' });
+    await guren.getByRole('button', { name: 'Play TV version', exact: true }).click();
+    const tvDialog = page.getByRole('dialog', { name: 'Play TV version', exact: true });
+    await tvDialog.getByLabel('TV source').selectOption('openings-moe');
+    await tvDialog.getByRole('link', { name: 'Open on Openings.moe' }).waitFor();
+    await page.waitForFunction(() => document.querySelector('.oto-anime-tv-dialog video')?.currentTime > .15);
+    console.log('PASS: One Piece song and artist discovery, official video link, and untagged AoT Openings.moe playback through Videos and the exact series credit.');
   } finally { await page.close(); }
 }

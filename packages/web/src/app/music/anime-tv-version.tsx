@@ -2,6 +2,7 @@ import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { type AnimeThemeCredit } from '@/lib/music/anime-themes';
+import { officialAnimeVideoUrl, officialVideoForCredit } from '@/lib/music/anime-official-videos';
 import { resolveTvClip, TV_CLIP_SOURCES, TV_VIDEO_SOURCES, type TvClip, type TvClipSource } from '@/lib/music/anime-tv-clips';
 import { useNativeMusicDialog } from './use-native-music-dialog';
 
@@ -62,6 +63,7 @@ export function AnimeTvVersion({ credit, opener, videoOnly = false, openingsUid,
   }, [clip, readyUrl, failedMedia]);
   const label = checking ? names[checking] : '';
   const clipName = clip ? names[clip.source] : '';
+  const official = failed ? officialVideoForCredit(credit) : undefined;
   return <dialog ref={dialog} className="tsugi-global-settings tsugi-track-download oto-anime-tv-dialog" aria-label={videoOnly ? t`Watch theme video` : t`Play TV version`}
     onCancel={event => { event.preventDefault(); onClose(); }}>
     <header>
@@ -85,8 +87,12 @@ export function AnimeTvVersion({ credit, opener, videoOnly = false, openingsUid,
         : <video key={clip.url} src={clip.url} controls autoPlay playsInline preload="metadata" onPlay={onClipPlay}
           onCanPlay={() => setReadyUrl(clip.url)} onError={() => failedMedia(clip.source)} aria-label={t`TV version video`}/>}
       <a href={clip.pageUrl} target="_blank" rel="noopener noreferrer"><Trans>Open on {clipName}</Trans></a>
+      {clip.untagged && <p className="oto-anime-note"><Trans>Matched by series and theme number. Openings.moe does not list the song credit.</Trans></p>}
     </div>}
     {failed && <p role="status"><Trans>No matching TV version is playable from the selected sources right now.</Trans></p>}
+    {official && <a className="oto-anime-link" href={officialAnimeVideoUrl(official)} target="_blank" rel="noopener noreferrer">
+      <Trans>Open the official video on YouTube</Trans>
+    </a>}
     {onFindFullSong && <button type="button" className="tsugi-read-action oto-anime-tv-find" onClick={onFindFullSong}><Trans>Find full song</Trans></button>}
   </dialog>;
 }

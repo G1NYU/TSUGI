@@ -116,3 +116,30 @@ export function searchAnimeMusicWithFallback(title:string,page:number,signal:Abo
   };
   return preferMal?fromMal():fallback(s=>searchAnimeThemes(title,page,s,request),fromMal,signal);
 }
+
+export type ThemeCreditSearch = 'song' | 'artist';
+
+// Keep non-Latin script marks (e.g. Japanese dakuten) intact.
+const creditWords = (value: string) => value.normalize('NFKD').toLowerCase()
+  .replace(/(\p{Script=Latin})\p{M}+/gu, '$1').normalize('NFC').match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+
+/** Search credited songs, not anime titles, and verify each hydrated result.
+ * The upstream filter identifies series; only display matching OP/ED rows. */
+export async function searchAnimeMusicByCredit(
+  query: string, field: ThemeCreditSearch, page: number, signal: AbortSignal, request: typeof fetch = fetch,
+): Promise<AnimeThemePage> {
+  const q = normalizeAnimeThemeQuery(query);
+  const words = creditWords(q);
+  if (q.length < 2 || !words.length) throw Error('mal-theme-query');
+  const target = new URL('anime', BASE);
+  target.searchParams.set(field === 'song' ? 'theme_title' : 'theme_artist', q);
+  const result = await readMalPage(target, page, 3, signal, request);
+  signal.throwIfAborted();
+  return { ...result, results: result.results.flatMap(series => {
+    const themes = series.themes.filter(theme => {
+      const candidates = new Set(creditWords(field === 'song' ? theme.title : theme.artists.join(' ')));
+      return words.every(word => candidates.has(word));
+    });
+    return themes.length ? [{ ...series, themes }] : [];
+  }) };
+}

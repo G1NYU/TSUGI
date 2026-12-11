@@ -311,6 +311,8 @@
 .oto-anime-music-search>div{display:flex;flex-wrap:wrap;gap:8px}
 .oto-anime-music-search input{flex:1 1 144px;min-width:0;min-height:44px}
 .oto-anime-music-search button{min-height:44px}
+.oto-anime-music-search [role="group"]{margin-block-end:6px}
+.oto-anime-credit-links{display:flex;flex-wrap:wrap;gap:4px 12px}
 .oto-anime-music .oto-anime-music-series{
   display:flex;
   flex-wrap:wrap;
@@ -423,5 +425,6 @@
 .oto-anime-video-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}
 .oto-anime-video-grid .oto-anime-row {border-bottom:1px solid var(--oto-anime-line)}
 .oto-anime-video-grid .oto-anime-tv-play {flex:none}
+.oto-anime-official-link{flex:0 0 auto;max-inline-size:9em;text-align:end;overflow-wrap:anywhere}
 .oto-anime-videos > .oto-anime-text-button {justify-self:start}
 @container(max-width:620px) {.oto-anime-video-grid {grid-template-columns:minmax(0,1fr)}}

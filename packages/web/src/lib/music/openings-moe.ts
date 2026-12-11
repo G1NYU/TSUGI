@@ -9,10 +9,25 @@ const safeSegment = /^[\p{L}\p{N}][\p{L}\p{N} ._()!'+:&@,~\-]{0,239}$/u;
 const object = (value: unknown) => value && typeof value === 'object' && !Array.isArray(value)
   ? value as Record<string, unknown> : undefined;
 const normalized = (value: string) => value.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase();
-export type OpeningsMoeVideo = { uid: string; series: string; title: string; artist: string; kind: 'OP' | 'ED'; number: number };
+export type OpeningsMoeVideo = { uid: string; series: string; title: string; artist: string; kind: 'OP' | 'ED'; number: number; untagged?: true };
 type CatalogueRow = OpeningsMoeVideo;
 
 const catalogues = new WeakMap<typeof fetch, { expires: number; rows: CatalogueRow[] }>();
+
+// Exact season-1 Openings.moe IDs matched to the published MAL OP/ED order.
+// The provider does not attach song metadata to any of these clips.
+/* eslint-disable lingui/no-unlocalized-strings -- Exact external catalogue and performer names. */
+const AOT_SERIES = 'Shingeki no Kyojin (Attack on Titan)';
+const AOT_ALIASES = new Set([AOT_SERIES, 'Attack on Titan', 'Shingeki no Kyojin'].map(normalized));
+const AOT_CREDITS = new Map([
+  ['Opening1-ShingekiNoKyojin(AttackOnTitan)', { title: 'Guren no Yumiya', artist: 'Linked Horizon' }],
+  ['Opening2-ShingekiNoKyojin(AttackOnTitan)', { title: 'Jiyuu no Tsubasa', artist: 'Linked Horizon' }],
+  ['Ending1-ShingekiNoKyojin(AttackOnTitan)', { title: 'Utsukushiki Zankoku na Sekai', artist: 'Yoko Hikasa' }],
+  ['Ending2-ShingekiNoKyojin(AttackOnTitan)', { title: 'great escape', artist: 'Cinema Staff' }],
+]);
+/* eslint-enable lingui/no-unlocalized-strings */
+const aotCredit = (row: Pick<CatalogueRow, 'series' | 'uid'>) => row.series === AOT_SERIES ? AOT_CREDITS.get(row.uid) : undefined;
+const stripBilingualCredit = (value: string) => value.normalize('NFKC').replace(/\s*\((?=[^()]*[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])[^()]+\)\s*$/u, '').trim();
 
 function segment(value: unknown): string | undefined {
   return typeof value === 'string' && safeSegment.test(value) && !value.includes('..') ? value : undefined;
@@ -25,13 +40,19 @@ function readRow(value: unknown): CatalogueRow | undefined {
   const title = boundedThemeTitle(song?.title);
   const artist = boundedThemeTitle(song?.artist);
   const tag = uid && /^(Opening|Ending)(\d{0,3})(?:[a-z])?-/iu.exec(uid);
-  if (!uid || !series || !title || !artist || !tag) return;
+  if (!uid || !series || !tag) return;
   const kind = tag[1].toLowerCase() === 'opening' ? 'OP' : 'ED';
+  const number = Number(tag[2] || 1);
+  if (item?.song == null) {
+    const known = aotCredit({ uid, series });
+    return { uid, series, title: known?.title ?? '', artist: known?.artist ?? '', kind, number, untagged: true };
+  }
+  if (!title || !artist) return;
   // This known provider conflict is checked against the show's official
   // credits. Retain the rows if the provider corrects them.
   if (normalized(series) === '11eyes' && ((kind === 'OP' && normalized(title) === 'sequentia') ||
     (kind === 'ED' && normalized(title) === 'arrival of tears'))) return;
-  return { uid, series, title, artist, kind, number: Number(tag[2] || 1) };
+  return { uid, series, title, artist, kind, number };
 }
 
 async function list(signal: AbortSignal, request: typeof fetch): Promise<CatalogueRow[]> {
@@ -72,25 +93,36 @@ function exactArtistCredits(artists: string[]): Set<string> {
 /** Public OP/ED clip only; never reinterpret an unmatched season or a random
  * Details API fallback as the user's selected credit. */
 export async function findOpeningsMoeClip(credit: AnimeThemeCredit, signal: AbortSignal, request: typeof fetch = fetch, selectedUid?: string):
-Promise<{ source: 'openings-moe'; url: string; media: 'video'; pageUrl: string } | null> {
+Promise<{ source: 'openings-moe'; url: string; media: 'video'; pageUrl: string; untagged?: true } | null> {
   signal.throwIfAborted();
   const series = normalized(credit.anime), title = normalized(credit.theme.title), artists = exactArtistCredits(credit.theme.artists);
-  if (!series || !title || !artists.size) return null;
-  const matches = new Set((await browseOpeningsMoeVideos(signal, request)).filter(row =>
-    (!selectedUid || row.uid === selectedUid) && row.kind === credit.theme.kind &&
-    (credit.theme.number === null || row.number === credit.theme.number) &&
-    normalized(row.series) === series && normalized(row.title) === title && artists.has(normalized(row.artist))
-  ).map(row => row.uid));
-  if (matches.size !== 1) return null;
-  const uid = [...matches][0];
+  if (!series) return null;
+  const matches = (await browseOpeningsMoeVideos(signal, request)).filter(row => {
+    if ((selectedUid && row.uid !== selectedUid) || row.kind !== credit.theme.kind ||
+        (credit.theme.number !== null && row.number !== credit.theme.number)) return false;
+    if (!row.untagged) return normalized(row.series) === series && normalized(row.title) === title && artists.has(normalized(row.artist));
+    if (credit.theme.number !== row.number) return false;
+    // Explicit video picks use the provider's exact series and UID.
+    if (selectedUid) return normalized(row.series) === series;
+    // A credit may match an untagged clip only through a verified slot in
+    // this exact season, not by guessing from a similar title or song.
+    const known = aotCredit(row);
+    return !!known && credit.provider === 'mal' && credit.animeId === 16498 && AOT_ALIASES.has(series) &&
+      normalized(stripBilingualCredit(credit.theme.title)) === normalized(known.title) &&
+      exactArtistCredits(credit.theme.artists.map(stripBilingualCredit)).has(normalized(known.artist));
+  });
+  if (matches.length !== 1) return null;
+  const [listed] = matches;
+  const { uid } = listed;
   const details = new URL('/api/details.php', ORIGIN);
   details.searchParams.set('uid', uid);
   details.searchParams.set('strict', '1');
   const raw = await fetchAnimeCatalogueJSON(details, signal, request);
   signal.throwIfAborted();
   const data = object(object(raw)?.data), confirmed = readRow(data);
-  if (!data || !confirmed || confirmed.uid !== uid || normalized(confirmed.series) !== series || normalized(confirmed.title) !== title ||
-      !artists.has(normalized(confirmed.artist)) || confirmed.kind !== credit.theme.kind ||
+  if (!data || !confirmed || confirmed.uid !== uid || normalized(confirmed.series) !== normalized(listed.series) ||
+      normalized(confirmed.title) !== normalized(listed.title) || normalized(confirmed.artist) !== normalized(listed.artist) ||
+      confirmed.untagged !== listed.untagged || confirmed.kind !== listed.kind || confirmed.number !== listed.number ||
       data.type !== credit.theme.kind || data.hidden === true || data.path !== 'video') return null;
   const file = segment(data.file);
   if (!file || !Array.isArray(data.mime) || data.mime.length > 10) return null;
@@ -102,5 +134,5 @@ Promise<{ source: 'openings-moe'; url: string; media: 'video'; pageUrl: string }
   const page = new URL('/', ORIGIN);
   page.searchParams.set('uid', uid);
   page.searchParams.set('strict', '1');
-  return { source: 'openings-moe', url: url.href, media: 'video', pageUrl: page.href };
+  return { source: 'openings-moe', url: url.href, media: 'video', pageUrl: page.href, ...(listed.untagged ? { untagged: true } : {}) };
 }

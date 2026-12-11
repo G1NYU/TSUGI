@@ -100,6 +100,38 @@ describe('Openings.moe exact TV-version clip', () => {
     expect(clip?.url).toBe('https://openings.moe/video/Fixture%20(Season%202)-OP01.webm');
   });
 
+  it('surfaces a provider clip without song metadata but only plays it by explicit UID', async () => {
+    const untagged = { uid: listed.uid, source: listed.source };
+    const request = provider([untagged], { ...detail, song: undefined });
+    expect(await browseOpeningsMoeVideos(signal(), request)).toEqual([
+      { uid: listed.uid, series: credit.anime, title: '', artist: '', kind: 'OP', number: 1, untagged: true },
+    ]);
+    await expect(findOpeningsMoeClip(credit, signal(), request)).resolves.toBeNull();
+    const videoSelection = { ...credit, theme: { ...credit.theme, title: 'Opening 1', artists: [] } };
+    await expect(findOpeningsMoeClip(videoSelection, signal(), request, listed.uid)).resolves.toMatchObject({ untagged: true, media: 'video' });
+    await expect(findOpeningsMoeClip({ ...videoSelection, anime: 'Wrong season' }, signal(), request, listed.uid)).resolves.toBeNull();
+    await expect(findOpeningsMoeClip(videoSelection, signal(), provider([untagged], { ...detail, song: undefined, hidden: true }), listed.uid)).resolves.toBeNull();
+  });
+
+  it('finds the tagless Attack on Titan OP1 only for the verified MAL season and slot', async () => {
+    const row = { uid: 'Opening1-ShingekiNoKyojin(AttackOnTitan)', source: 'Shingeki no Kyojin (Attack on Titan)' };
+    const lookup: AnimeThemeCredit = { key: 'aot:op1', anime: 'Attack on Titan', animeId: 16498, provider: 'mal',
+      theme: { kind: 'OP', number: 1, title: 'Guren no Yumiya (紅蓮の弓矢)', artists: ['Linked Horizon'] } };
+    const request = provider([row], { ...row, type: 'OP', path: 'video', file: 'ShingekiNoKyojin-OP01-NCOLD', mime: ['video/mp4'] });
+    expect(await browseOpeningsMoeVideos(signal(), request)).toMatchObject([
+      { title: 'Guren no Yumiya', artist: 'Linked Horizon', untagged: true },
+    ]);
+    await expect(findOpeningsMoeClip(lookup, signal(), request)).resolves.toMatchObject({
+      url: 'https://openings.moe/video/ShingekiNoKyojin-OP01-NCOLD.mp4', untagged: true,
+    });
+    for (const bad of [{ ...lookup, animeId: 25777 }, { ...lookup, provider: undefined },
+      { ...lookup, theme: { ...lookup.theme, title: 'Guren no Yumiya (Live)' } },
+      { ...lookup, theme: { ...lookup.theme, number: 2 } }]) {
+      await expect(findOpeningsMoeClip(bad, signal(), request)).resolves.toBeNull();
+    }
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
   it('does not request metadata for an aborted playback intent', async () => {
     const request = provider();
     await expect(findOpeningsMoeClip(credit, AbortSignal.abort(), request)).rejects.toMatchObject({ name: 'AbortError' });

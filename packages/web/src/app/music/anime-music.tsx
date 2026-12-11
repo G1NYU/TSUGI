@@ -11,12 +11,14 @@ import { BrushHeart, BrushSearch } from '@/components/tsugi-icons';
 import { TransportGlyph } from './transport-glyph';
 import { AnimeTvVersion } from './anime-tv-version';
 import { browseOpeningsMoeVideos, type OpeningsMoeVideo } from '@/lib/music/openings-moe';
+import { officialAnimeVideos, officialAnimeVideoUrl, officialVideoForCredit } from '@/lib/music/anime-official-videos';
 import {
   ANIME_THEMES_SAVED_KEY, ANIME_THEME_CREDIT_SAVED_KEY, ITUNES_ANIME_CHART_PAGE, animeThemeKey, asAnimeThemeCredit, decodeSavedAnimeThemes,
   encodeSavedAnimeThemes, fetchAnimeChart, matchingSavedThemeCredits, mergeAnimeThemeCredits, normalizeAnimeThemeQuery, toggleSavedAnimeTheme,
   type AnimeChartSong, type AnimeThemeCredit, type AnimeThemePage, type AnimeThemeProvider, type AnimeThemedSeries, type SavedAnimeTheme, type ThemeKind,
 } from '@/lib/music/anime-themes';
-import { browseAnimeMusicWithFallback, lookupAnimeMusicByMalId, searchAnimeMusicWithFallback } from '@/lib/music/mal-anime-themes';
+import { browseAnimeMusicWithFallback, lookupAnimeMusicByMalId, searchAnimeMusicByCredit,
+  searchAnimeMusicWithFallback, type ThemeCreditSearch } from '@/lib/music/mal-anime-themes';
 import './anime-music.css';
 
 type Song = { title: string; artist: string };
@@ -32,6 +34,7 @@ type Props = {
   onSeriesIntentOpened?: (intent: AnimeSeriesIntent) => void;
 };
 type SeriesSelection = { id: number; provider?: AnimeThemeProvider };
+type SearchMode = 'series' | ThemeCreditSearch;
 const CATALOGUE_TIMEOUT_MS = 17_000;
 type Shelf = 'openings' | 'endings' | 'videos' | 'popular' | 'series' | 'saved';
 const VIDEO_PAGE_SIZE = 12;
@@ -100,7 +103,8 @@ function RecordSleeve({ kind, mark, artwork, eager = false, variation = 0 }: {
 export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onSearchSource, canPlayTvVersion = false, onTvClipPlay, seriesIntent, onSeriesIntentOpened }: Props) {
   const searchWatch = useDesktopArea()?.openAnimeSearch;
   const [query, setQuery] = React.useState('');
-  const [submitted, setSubmitted] = React.useState('');
+  const [searchMode, setSearchMode] = React.useState<SearchMode>('series');
+  const [submitted, setSubmitted] = React.useState<{ query: string; mode: SearchMode }>({ query: '', mode: 'series' });
   const [tvVersion, setTvVersion] = React.useState<{
     credit: AnimeThemeCredit; opener: HTMLElement; videoOnly?: boolean; openingsUid?: string;
   } | null>(null);
@@ -185,7 +189,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
     opened.current = seriesIntent;
     onSeriesIntentOpened?.(seriesIntent);
     const { title, malId } = seriesIntent;
-    setQuery(title);setSubmitted(title);setSelected(null);setFilter('all');setView('series');
+    setQuery(title);setSearchMode('series');setSubmitted({ query: title, mode: 'series' });setSelected(null);setFilter('all');setView('series');
     setLinkedLookup(malId ? 'exact' : 'search');
     void fetchSearch(signal => malId ? lookupAnimeMusicByMalId(malId, signal) : searchAnimeMusicWithFallback(title, 1, signal));
     requestAnimationFrame(() => {
@@ -195,14 +199,15 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
     });
   }, [active, seriesIntent, onSeriesIntentOpened, fetchSearch]);
 
-  function runSearch(term: string, number: number, exactId: number | null = null, provider?:AnimeThemeProvider) {
+  function runSearch(term: string, number: number, exactId: number | null = null, provider?:AnimeThemeProvider, mode: SearchMode = 'series') {
     const next = normalizeAnimeThemeQuery(term);
     if (!active || next.length < 2) return;
-    setSubmitted(next);
-    setLinkedLookup(value => exactId&&provider==='mal'?'exact':value?'search':null);
+    setSubmitted({ query: next, mode });
+    setLinkedLookup(value => mode !== 'series' ? null : exactId&&provider==='mal'?'exact':value?'search':null);
     setSelected(exactId === null ? null : { id: exactId, provider });
     setFilter('all');
-    void fetchSearch(signal => exactId&&provider==='mal'?lookupAnimeMusicByMalId(exactId,signal,fetch,true):searchAnimeMusicWithFallback(next,number,signal,fetch,provider==='mal'));
+    void fetchSearch(signal => mode !== 'series' ? searchAnimeMusicByCredit(next, mode, number, signal) :
+      exactId&&provider==='mal'?lookupAnimeMusicByMalId(exactId,signal,fetch,true):searchAnimeMusicWithFallback(next,number,signal,fetch,provider==='mal'));
   }
 
   function toggle(entry: AnimeThemeCredit) {
@@ -228,7 +233,12 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
   const savedIds = new Set([...saved.map(entry => animeThemeKey(entry.animeId, entry.theme.id,entry.provider)), ...savedStarters]);
   const routes: [Shelf, string][] = [
     ['openings', t`Openings`], ['endings', t`Endings`], ['videos', t`Videos`],
-    ['popular', t`Popular songs`], ['series', t`Search by series`], ['saved', t`Saved themes`],
+    ['popular', t`Popular songs`], ['series', t`Find themes`], ['saved', t`Saved themes`],
+  ];
+  const searchFields: { id: SearchMode; label: string; input: string }[] = [
+    { id: 'series', label: t`Series`, input: t`Anime title` },
+    { id: 'song', label: t`Song`, input: t`Song title` },
+    { id: 'artist', label: t`Artist`, input: t`Artist name` },
   ];
   const filters = [{ id: 'all', title: t`All themes` }, { id: 'OP', title: t`Openings` }, { id: 'ED', title: t`Endings` }] as const;
   const seasonLabels = { winter: t`Winter`, spring: t`Spring`, summer: t`Summer`, fall: t`Fall` };
@@ -255,11 +265,16 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
     candidates.add(credit.artwork); videoArt.set(key, candidates);
   }
   const videoTerms = videoSearchText(videoQuery).split(' ').filter(Boolean);
-  const matchingVideos = (videoCatalogue.value ?? []).filter(row => {
+  const videoSlot = ({ kind, number }: Pick<OpeningsMoeVideo, 'kind' | 'number'>) =>
+    kind === 'OP' ? t`Opening ${number}` : t`Ending ${number}`;
+  const matchesVideoQuery = (row: Pick<OpeningsMoeVideo, 'series' | 'title' | 'artist' | 'kind' | 'number'>) => {
     if (videoKind !== 'all' && row.kind !== videoKind) return false;
-    const candidate = videoSearchText([row.series, row.title, row.artist].join(' '));
+    const credited = row.title && row.artist ? row.title + ' by ' + row.artist : row.title || row.artist;
+    const candidate = videoSearchText([row.series, credited, videoSlot(row)].join(' '));
     return videoTerms.every(term => candidate.includes(term));
-  });
+  };
+  const officialMatches = videoTerms.length ? officialAnimeVideos.filter(matchesVideoQuery) : [];
+  const matchingVideos = (videoCatalogue.value ?? []).filter(matchesVideoQuery);
   const videoRows: OpeningsMoeVideo[] = [];
   let availableVideoCount = matchingVideos.length;
   if (videoTerms.length || videoKind !== 'all') videoRows.push(...matchingVideos.slice(0, videoLimit));
@@ -299,6 +314,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
     if (series) {
       actions.push({id:'browse-anime-themes', label:t`Browse this anime’s themes`, icon:'disc', focusAfterClose:() => queryInput.current, run:() => {
         setQuery(normalizeAnimeThemeQuery(series));
+        setSearchMode('series');
         runSearch(series, 1, animeId ?? null,provider);
         setView('series');
       }}, ...animeSeriesActions(series, searchWatch),
@@ -322,6 +338,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
   }
   function themeRow(entry: AnimeThemeCredit, libraryOnly = false) {
     const theme = entry.theme;
+    const official = officialVideoForCredit(entry);
     const mark = theme.kind + (theme.number ?? '');
     const actions = trackActions(theme.title, theme.artists.join(' '), entry.anime, entry.animeId,
       entry.credit ? {label:t`Open theme credit`, url:entry.credit} : undefined,entry.provider);
@@ -330,7 +347,10 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
       <div className="oto-anime-credit"><strong>{theme.title}</strong>
         <small>{[theme.artists.join(', '), entry.anime].filter(Boolean).join(' · ')}</small>
         {libraryOnly && <small><Trans>In Saved tracks</Trans></small>}
-        {entry.credit && <a className="oto-anime-link" href={entry.credit} target="_blank" rel="noopener noreferrer"><Trans>Theme credit</Trans></a>}
+        {(entry.credit || official) && <div className="oto-anime-credit-links">
+          {entry.credit && <a className="oto-anime-link" href={entry.credit} target="_blank" rel="noopener noreferrer"><Trans>Theme credit</Trans></a>}
+          {official && <a className="oto-anime-link" href={officialAnimeVideoUrl(official)} target="_blank" rel="noopener noreferrer"><Trans>Official video on YouTube</Trans></a>}
+        </div>}
       </div>
       <div className="oto-anime-row-actions">{tvButton(entry)}{saveButton(entry)}{more(theme.title, actions)}</div>
     </li></CardContextMenu>;
@@ -377,7 +397,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
     {active && canPlayTvVersion && tvVersion && <AnimeTvVersion credit={tvVersion.credit} opener={tvVersion.opener}
       videoOnly={tvVersion.videoOnly} openingsUid={tvVersion.openingsUid}
       onClose={() => setTvVersion(null)} onClipPlay={() => onTvClipPlay?.()}
-      onFindFullSong={canSearchSource ? () => {
+      onFindFullSong={canSearchSource && tvVersion.credit.theme.artists.length > 0 ? () => {
         setTvVersion(null);
         onSearchSource({ title: tvVersion.credit.theme.title, artist: tvVersion.credit.theme.artists.join(' ') }, !!linkedLookup);
       } : undefined}/>}
@@ -397,7 +417,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
           <div className="oto-anime-spot-actions">
             {featuredSong && canSearchSource
               ? <button type="button" className="tsugi-read-action" onClick={() => onSearchSource(featuredSong)}><BrushSearch aria-hidden/><Trans>Find this song</Trans></button>
-              : <button type="button" className="tsugi-read-action" onClick={() => jump('series', true)}><BrushSearch aria-hidden/><Trans>Search by series</Trans></button>}
+              : <button type="button" className="tsugi-read-action" onClick={() => { setSearchMode('series'); jump('series', true); }}><BrushSearch aria-hidden/><Trans>Search by series</Trans></button>}
           </div>
           {featured && <a className="oto-anime-link" href={featured.link} target="_blank" rel="noopener noreferrer"><Trans>Open in Apple Music</Trans></a>}
         </div>
@@ -439,7 +459,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
     <section ref={videoSection} className="oto-anime-videos" aria-labelledby="oto-anime-videos">
       <header className="oto-anime-section-head">
         <div><h2 id="oto-anime-videos" data-anime-heading="videos" tabIndex={-1}><Trans>Opening &amp; ending videos</Trans></h2>
-          <p><Trans>Watch the themes as they appear in the show.</Trans></p></div>
+          <p><Trans>Watch clips from Openings.moe or open a verified publisher video on YouTube.</Trans></p></div>
         <a className="oto-anime-link" href="https://openings.moe/" target="_blank" rel="noopener noreferrer"><Trans>Catalogue by Openings.moe</Trans></a>
       </header>
       <div className="oto-anime-video-toolbar">
@@ -459,20 +479,36 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
         <p role="status" className="oto-anime-note"><Trans>The Openings.moe catalogue is unavailable right now.</Trans></p>
         <button type="button" className="tsugi-read-action" onClick={() => void loadVideos(browseOpeningsMoeVideos)}><Trans>Retry videos</Trans></button>
       </div>}
-      {!videoCatalogue.pending && !videoCatalogue.failed && videoCatalogue.value && !videoRows.length &&
-        <p className="oto-anime-note"><Trans>No videos match this filter.</Trans></p>}
+      {!videoCatalogue.pending && (videoCatalogue.value || videoCatalogue.failed) && !videoRows.length && !officialMatches.length &&
+        <div className="oto-anime-section-head">
+          {!videoCatalogue.failed && <p className="oto-anime-note"><Trans>No videos match this filter.</Trans></p>}
+          {videoTerms.length > 0 && <button className="oto-anime-text-button" type="button" onClick={() => {
+            setQuery(videoQuery); setSearchMode('song'); runSearch(videoQuery, 1, null, undefined, 'song'); jump('series', true);
+          }}><Trans>Search song credits</Trans></button>}
+        </div>}
+      {!!officialMatches.length && <ul className="oto-anime-video-grid oto-anime-rows" aria-label={t`Official publisher videos`}>
+        {officialMatches.map(row => {
+          const art = videoArt.get(videoArtKey(row.series, row.title, row.kind, row.number));
+          return <li key={row.videoId} className="oto-anime-row">
+            <RecordSleeve kind={row.kind} mark={row.kind + row.number} artwork={art?.size === 1 ? art.values().next().value : undefined}/>
+            <div className="oto-anime-credit"><strong>{row.title}</strong><small>{row.series}</small><small>{row.artist}</small></div>
+            <a className="oto-anime-link oto-anime-official-link" href={officialAnimeVideoUrl(row)} target="_blank" rel="noopener noreferrer"><Trans>Watch on YouTube</Trans></a>
+          </li>;
+        })}
+      </ul>}
       {!!videoRows.length && <ul className="oto-anime-video-grid oto-anime-rows" aria-label={t`Theme videos`}>
         {videoRows.map(row => {
           const mark = row.kind + row.number;
           const art = videoArt.get(videoArtKey(row.series, row.title, row.kind, row.number));
           const artwork = art?.size === 1 ? art.values().next().value : undefined;
-          const title = row.title;
+          const title = row.title || videoSlot(row);
           return <li key={row.uid} className="oto-anime-row">
             <RecordSleeve kind={row.kind} mark={mark} artwork={artwork}/>
-            <div className="oto-anime-credit"><strong>{title}</strong><small>{row.series}</small><small>{row.artist}</small></div>
+            <div className="oto-anime-credit"><strong>{title}</strong><small>{row.series}</small>
+              {row.artist ? <small>{row.artist}</small> : <small><Trans>No song credit listed</Trans></small>}</div>
             <button type="button" className="oto-anime-tv-play" disabled={!canPlayTvVersion} aria-label={t`Watch theme video: ${title}`}
               onClick={event => setTvVersion({ credit: { key: row.uid, anime: row.series, theme: {
-                kind: row.kind, number: row.number, title, artists: [row.artist],
+                kind: row.kind, number: row.number, title, artists: row.artist ? [row.artist] : [],
               } }, opener: event.currentTarget, videoOnly: true, openingsUid: row.uid })}>
               <TransportGlyph action="toggle" paused/><Trans>Watch</Trans>
             </button>
@@ -524,13 +560,17 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
           alt="" decoding="async" draggable={false}/>
       </div>}
       <div className="oto-anime-section-head">
-        <div><h2 id="oto-anime-series" data-anime-heading="series" tabIndex={-1}><Trans>Search by series</Trans></h2>
-          <p><Trans>Choose a series or season to see its themes.</Trans></p></div>
+        <div><h2 id="oto-anime-series" data-anime-heading="series" tabIndex={-1}><Trans>Find anime themes</Trans></h2>
+          <p><Trans>Browse a series or find a credited opening or ending by song or artist.</Trans></p></div>
         {page?.provider==='mal'?<a className="oto-anime-link" href={malCatalogueHome} target="_blank" rel="noopener noreferrer"><Trans>Catalogue by MyAnimeList via Tenrai</Trans></a>:
           <a className="oto-anime-link" href={catalogueHome} target="_blank" rel="noopener noreferrer"><Trans>Catalogue by AnimeThemes</Trans></a>}
       </div>
-      <form className="oto-anime-music-search" onSubmit={event => { event.preventDefault(); runSearch(query, 1); }}>
-        <label htmlFor="anime-theme-query"><Trans>Anime title</Trans></label>
+      <form className="oto-anime-music-search" onSubmit={event => { event.preventDefault(); runSearch(query, 1, null, undefined, searchMode); }}>
+        <div role="group" aria-label={t`Search by`} className="oto-anime-controls oto-anime-filter">
+          {searchFields.map(field => <button key={field.id} className="tsugi-read-action" type="button"
+            aria-pressed={searchMode === field.id} onClick={() => setSearchMode(field.id)}>{field.label}</button>)}
+        </div>
+        <label htmlFor="anime-theme-query">{searchFields.find(field => field.id === searchMode)?.input}</label>
         <div><input id="anime-theme-query" ref={queryInput} className="tsugi-read-input" value={query} type="search" maxLength={100}
           onChange={event => setQuery(event.target.value)} />
           <button type="submit" className="tsugi-read-action" disabled={normalizeAnimeThemeQuery(query).length < 2 || search.pending}>
@@ -541,9 +581,10 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
       {search.pending && <p className="oto-anime-note" role="status"><Trans>Looking up anime themes…</Trans></p>}
       {search.failed && <p className="oto-anime-note" role="status"><Trans>Theme catalogues are unavailable right now. Saved themes are still available.</Trans></p>}
       {!search.pending && !search.failed && page && !page.results.length && <p className="oto-anime-note" role="status">
-        {linkedLookup === 'exact' ? <Trans>No verified match for this season. Search the title to browse possible matches.</Trans> : <Trans>No anime matched that title.</Trans>}
+        {linkedLookup === 'exact' ? <Trans>No verified match for this season. Search the title to browse possible matches.</Trans> :
+          submitted.mode === 'series' ? <Trans>No anime matched that title.</Trans> : <Trans>No theme credits matched that search on this page.</Trans>}
       </p>}
-      {page && !!page.results.length && <>
+      {page && !!page.results.length && submitted.mode === 'series' && <>
         <ul className="oto-anime-music-series" aria-label={t`Anime results`}>
           {page.results.map(row => <li key={row.id}><button type="button" className="tsugi-read-action"
             aria-pressed={row.id === anime?.id && row.provider === anime?.provider} onClick={() => {setSelected({ id: row.id, provider: row.provider });setFilter('all');}}>
@@ -551,12 +592,14 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
             {(row.year || row.season) && <small>{[row.season && seasonLabels[row.season], row.year].filter(Boolean).join(' ')}</small>}
           </button></li>)}
         </ul>
-        {(page.page > 1 || page.more) && <div className="oto-anime-controls" aria-label={t`Catalogue pages`}>
-          <button type="button" className="oto-anime-text-button" disabled={search.pending || page.page <= 1} onClick={() => runSearch(submitted, page.page - 1, null, page.provider)}><Trans>Previous results</Trans></button>
-          <button type="button" className="oto-anime-text-button" disabled={search.pending || !page.more} onClick={() => runSearch(submitted, page.page + 1, null, page.provider)}><Trans>More results</Trans></button>
-        </div>}
       </>}
-      {anime && <div className="oto-anime-selection">
+      {page && (page.page > 1 || page.more) && <div className="oto-anime-controls" aria-label={t`Catalogue pages`}>
+        <button type="button" className="oto-anime-text-button" disabled={search.pending || page.page <= 1} onClick={() => runSearch(submitted.query, page.page - 1, null, page.provider, submitted.mode)}><Trans>Previous results</Trans></button>
+        <button type="button" className="oto-anime-text-button" disabled={search.pending || !page.more} onClick={() => runSearch(submitted.query, page.page + 1, null, page.provider, submitted.mode)}><Trans>More results</Trans></button>
+      </div>}
+      {page && submitted.mode !== 'series' && searchCredits.length > 0 &&
+        <ul className="oto-anime-rows" aria-label={t`Matching theme credits`}>{searchCredits.map(entry => themeRow(entry))}</ul>}
+      {anime && submitted.mode === 'series' && <div className="oto-anime-selection">
         <div className="oto-anime-section-head"><h3>{anime.title}</h3>
           <div className="oto-anime-controls oto-anime-filter" role="group" aria-label={t`Theme types`}>
             {filters.map(option => <button key={option.id} className="tsugi-read-action" type="button" aria-pressed={filter === option.id} onClick={() => setFilter(option.id)}>{option.title}</button>)}

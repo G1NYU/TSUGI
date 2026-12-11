@@ -198,7 +198,7 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     await openings.getByText('Another opening',{exact:true}).waitFor();
     await catalogue.getByRole('button',{name:'Previous series',exact:true}).click();
     await openings.getByText('The start of something',{exact:true}).waitFor();
-    await jump.getByRole('button',{name:'Search by series',exact:true}).focus();
+    await jump.getByRole('button',{name:'Find themes',exact:true}).focus();
     await page.keyboard.press('Enter');
     assert.equal(await page.evaluate(()=>document.activeElement?.id),'anime-theme-query','series shortcut focuses the real field');
     await catalogue.getByLabel('Anime title',{exact:true}).fill('Twin Anime');
