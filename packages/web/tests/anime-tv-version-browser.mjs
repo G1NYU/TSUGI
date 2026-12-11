@@ -5,6 +5,87 @@ import { join } from 'node:path';
 const mp4 = Buffer.from('AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAARSbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAC7gAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAA310cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAC7gAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAACAAAAASAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAu4AAAQAAABAAAAAAL1bWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAwABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAACoG1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAmBzdGJsAAAAwHN0c2QAAAAAAAAAAQAAALBhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAACAAEgBIAAAASAAAAAAAAAABFUxhdmM2MS4xOS4xMDEgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAANmF2Y0MBZAAK/+EAGWdkAAqs2Ul+IwEQAAADABAAAAMBAPEiWWABAAZo6+PLIsD9+PgAAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAACtUAAAAAAAAAGHN0dHMAAAAAAAAAAQAAABgAAAgAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAADIY3R0cwAAAAAAAAAXAAAAAQAAEAAAAAABAAAoAAAAAAEAABAAAAAAAQAAAAAAAAABAAAIAAAAAAEAACgAAAAAAQAAEAAAAAABAAAAAAAAAAEAAAgAAAAAAQAAKAAAAAABAAAQAAAAAAEAAAAAAAAAAQAACAAAAAABAAAoAAAAAAEAABAAAAAAAQAAAAAAAAABAAAIAAAAAAEAACgAAAAAAQAAEAAAAAABAAAAAAAAAAEAAAgAAAAAAQAAIAAAAAACAAAIAAAAABxzdHNjAAAAAAAAAAEAAAABAAAAGAAAAAEAAAB0c3RzegAAAAAAAAAAAAAAGAAAAs4AAAANAAAADAAAAAwAAAAMAAAAEwAAAA4AAAAMAAAADAAAABMAAAAOAAAADAAAAAwAAAATAAAADgAAAAwAAAAMAAAAEwAAAA4AAAAMAAAADAAAABMAAAAOAAAADAAAABRzdGNvAAAAAAAAAAEAAASCAAAAYXVkdGEAAABZbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAsaWxzdAAAACSpdG9vAAAAHGRhdGEAAAABAAAAAExhdmY2MS43LjEwMwAAAAhmcmVlAAAEGG1kYXQAAAKtBgX//6ncRem95tlIt5Ys2CDZI+7veDI2NCAtIGNvcmUgMTY0IHIzMTA4IDMxZTE5ZjkgLSBILjI2NC9NUEVHLTQgQVZDIGNvZGVjIC0gQ29weWxlZnQgMjAwMy0yMDIzIC0gaHR0cDovL3d3dy52aWRlb2xhbi5vcmcveDI2NC5odG1sIC0gb3B0aW9uczogY2FiYWM9MSByZWY9MyBkZWJsb2NrPTE6MDowIGFuYWx5c2U9MHgzOjB4MTEzIG1lPWhleCBzdWJtZT03IHBzeT0xIHBzeV9yZD0xLjAwOjAuMDAgbWl4ZWRfcmVmPTEgbWVfcmFuZ2U9MTYgY2hyb21hX21lPTEgdHJlbGxpcz0xIDh4OGRjdD0xIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBfb2Zmc2V0PS0yIHRocmVhZHM9MSBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgY29uc3RyYWluZWRfaW50cmE9MCBiZnJhbWVzPTMgYl9weXJhbWlkPTIgYl9hZGFwdD0xIGJfYmlhcz0wIGRpcmVjdD0xIHdlaWdodGI9MSBvcGVuX2dvcD0wIHdlaWdodHA9MiBrZXlpbnQ9MjUwIGtleWludF9taW49OCBzY2VuZWN1dD00MCBpbnRyYV9yZWZyZXNoPTAgcmNfbG9va2FoZWFkPTQwIHJjPWNyZiBtYnRyZWU9MSBjcmY9MjMuMCBxY29tcD0wLjYwIHFwbWluPTAgcXBtYXg9NjkgcXBzdGVwPTQgaXBfcmF0aW89MS40MCBhcT0xOjEuMDAAgAAAABlliIQAEv/+6Mn8yy1XSfPnlzQWnG7BwL+BAAAACUGaJGxBL/61wAAAAAhBnkJ4h/9EQQAAAAgBnmF0Q79GwAAAAAgBnmNqQ79GwQAAAA9BmmhJqEFomUwIJf/+tcEAAAAKQZ6GRREsP/9EQQAAAAgBnqV0Q79GwQAAAAgBnqdqQ79GwAAAAA9BmqxJqEFsmUwIJf/+tcAAAAAKQZ7KRRUsP/9EQQAAAAgBnul0Q79GwAAAAAgBnutqQ79GwAAAAA9BmvBJqEFsmUwII//+tcEAAAAKQZ8ORRUsP/9EQQAAAAgBny10Q79GwQAAAAgBny9qQ79GwAAAAA9BmzRJqEFsmUwIIf/+q4AAAAAKQZ9SRRUsP/9EQQAAAAgBn3F0Q79GwAAAAAgBn3NqQ79GwAAAAA9Bm3dJqEFsmUwId//+q4EAAAAKQZ+VRRUsO/9GwAAAAAgBn7ZqQ79GwQ==', 'base64');
 const ogg = Buffer.from('T2dnUwACAAAAAAAAAACHoAJ6AAAAAF3X+6ABHgF2b3JiaXMAAAAAAUAfAAAAAAAAgFcAAAAAAACZAU9nZ1MAAAAAAAAAAAAAh6ACegEAAAAVfRJRCz////////////+1A3ZvcmJpcwwAAABMYXZmNjEuNy4xMDMBAAAAHwAAAGVuY29kZXI9TGF2YzYxLjE5LjEwMSBsaWJ2b3JiaXMBBXZvcmJpcxJCQ1YBAAABAAxSFCElGVNKYwiVUlIpBR1jUFtHHWPUOUYhZBBTiEkZpXtPKpVYSsgRUlgpRR1TTFNJlVKWKUUdYxRTSCFT1jFloXMUS4ZJCSVsTa50FkvomWOWMUYdY85aSp1j1jFFHWNSUkmhcxg6ZiVkFDpGxehifDA6laJCKL7H3lLpLYWKW4q91xpT6y2EGEtpwQhhc+211dxKasUYY4wxxsXiUyiC0JBVAAABAABABAFCQ1YBAAoAAMJQDEVRgNCQVQBABgCAABRFcRTHcRxHkiTLAkJDVgEAQAAAAgAAKI7hKJIjSZJkWZZlWZameZaouaov+64u667t6roOhIasBADIAAAYhiGH3knMkFOQSSYpVcw5CKH1DjnlFGTSUsaYYoxRzpBTDDEFMYbQKYUQ1E45pQwiCENInWTOIEs96OBi5zgQGrIiAIgCAACMQYwhxpBzDEoGIXKOScggRM45KZ2UTEoorbSWSQktldYi55yUTkompbQWUsuklNZCKwUAAAQ4AAAEWAiFhqwIAKIAABCDkFJIKcSUYk4xh5RSjinHkFLMOcWYcowx6CBUzDHIHIRIKcUYc0455iBkDCrmHIQMMgEAAAEOAAABFkKhISsCgDgBAIMkaZqlaaJoaZooeqaoqqIoqqrleabpmaaqeqKpqqaquq6pqq5seZ5peqaoqp4pqqqpqq5rqqrriqpqy6ar2rbpqrbsyrJuu7Ks256qyrapurJuqq5tu7Js664s27rkearqmabreqbpuqrr2rLqurLtmabriqor26bryrLryratyrKua6bpuqKr2q6purLtyq5tu7Ks+6br6rbqyrquyrLu27au+7KtC7vourauyq6uq7Ks67It67Zs20LJ81TVM03X9UzTdVXXtW3VdW1bM03XNV1XlkXVdWXVlXVddWVb90zTdU1XlWXTVWVZlWXddmVXl0XXtW1Vln1ddWVfl23d92VZ133TdXVblWXbV2VZ92Vd94VZt33dU1VbN11X103X1X1b131htm3fF11X11XZ1oVVlnXf1n1lmHWdMLqurqu27OuqLOu+ruvGMOu6MKy6bfyurQvDq+vGseu+rty+j2rbvvDqtjG8um4cu7Abv+37xrGpqm2brqvrpivrumzrvm/runGMrqvrqiz7uurKvm/ruvDrvi8Mo+vquirLurDasq/Lui4Mu64bw2rbwu7aunDMsi4Mt+8rx68LQ9W2heHVdaOr28ZvC8PSN3a+AACAAQcAgAATykChISsCgDgBAAYhCBVjECrGIIQQUgohpFQxBiFjDkrGHJQQSkkhlNIqxiBkjknIHJMQSmiplNBKKKWlUEpLoZTWUmotptRaDKG0FEpprZTSWmopttRSbBVjEDLnpGSOSSiltFZKaSlzTErGoKQOQiqlpNJKSa1lzknJoKPSOUippNJSSam1UEproZTWSkqxpdJKba3FGkppLaTSWkmptdRSba21WiPGIGSMQcmck1JKSamU0lrmnJQOOiqZg5JKKamVklKsmJPSQSglg4xKSaW1kkoroZTWSkqxhVJaa63VmFJLNZSSWkmpxVBKa621GlMrNYVQUgultBZKaa21VmtqLbZQQmuhpBZLKjG1FmNtrcUYSmmtpBJbKanFFluNrbVYU0s1lpJibK3V2EotOdZaa0ot1tJSjK21mFtMucVYaw0ltBZKaa2U0lpKrcXWWq2hlNZKKrGVklpsrdXYWow1lNJiKSm1kEpsrbVYW2w1ppZibLHVWFKLMcZYc0u11ZRai621WEsrNcYYa2415VIAAMCAAwBAgAlloNCQlQBAFAAAYAxjjEFoFHLMOSmNUs45JyVzDkIIKWXOQQghpc45CKW01DkHoZSUQikppRRbKCWl1losAACgwAEAIMAGTYnFAQoNWQkARAEAIMYoxRiExiClGIPQGKMUYxAqpRhzDkKlFGPOQcgYc85BKRljzkEnJYQQQimlhBBCKKWUAgAAChwAAAJs0JRYHKDQkBUBQBQAAGAMYgwxhiB0UjopEYRMSielkRJaCylllkqKJcbMWomtxNhICa2F1jJrJcbSYkatxFhiKgAA7MABAOzAQig0ZCUAkAcAQBijFGPOOWcQYsw5CCE0CDHmHIQQKsaccw5CCBVjzjkHIYTOOecghBBC55xzEEIIoYMQQgillNJBCCGEUkrpIIQQQimldBBCCKGUUgoAACpwAAAIsFFkc4KRoEJDVgIAeQAAgDFKOSclpUYpxiCkFFujFGMQUmqtYgxCSq3FWDEGIaXWYuwgpNRajLV2EFJqLcZaQ0qtxVhrziGl1mKsNdfUWoy15tx7ai3GWnPOuQAA3AUHALADG0U2JxgJKjRkJQCQBwBAIKQUY4w5h5RijDHnnENKMcaYc84pxhhzzjnnFGOMOeecc4wx55xzzjnGmHPOOeecc84556CDkDnnnHPQQeicc845CCF0zjnnHIQQCgAAKnAAAAiwUWRzgpGgQkNWAgDhAACAMZRSSimllFJKqKOUUkoppZRSAiGllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimVUkoppZRSSimllFJKKaUAIN8KBwD/BxtnWEk6KxwNLjRkJQAQDgAAGMMYhIw5JyWlhjEIpXROSkklNYxBKKVzElJKKYPQWmqlpNJSShmElGILIZWUWgqltFZrKam1lFIoKcUaS0qppdYy5ySkklpLrbaYOQelpNZaaq3FEEJKsbXWUmuxdVJSSa211lptLaSUWmstxtZibCWlllprqcXWWkyptRZbSy3G1mJLrcXYYosxxhoLAOBucACASLBxhpWks8LR4EJDVgIAIQEABDJKOeecgxBCCCFSijHnoIMQQgghREox5pyDEEIIIYSMMecghBBCCKGUkDHmHIQQQgghhFI65yCEUEoJpZRSSucchBBCCKWUUkoJIYQQQiillFJKKSGEEEoppZRSSiklhBBCKKWUUkoppYQQQiillFJKKaWUEEIopZRSSimllBJCCKGUUkoppZRSQgillFJKKaWUUkooIYRSSimllFJKCSWUUkoppZRSSikhlFJKKaWUUkoppQAAgAMHAIAAI+gko8oibDThwgMQAAAAAgACTACBAYKCUQgChBEIAAAAAAAIAPgAAEgKgIiIaOYMDhASFBYYGhweICIkAAAAAAAAAAAAAAAABE9nZ1MAAAAfAAAAAAAAh6ACegIAAAC08OLzIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABPZ2dTAAAAPwAAAAAAAIegAnoDAAAAk67WHiABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAT2dnUwAEwF0AAAAAAACHoAJ6BAAAAErVSiIfAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', 'base64');
 
+async function verifySharedAnimeHeader({ browser, origin, installDesktopFixture, screenshotDir }) {
+  const page=await browser.newPage({viewport:{width:2048,height:1124},locale:'en-GB',reducedMotion:'reduce'});
+  page.setDefaultTimeout(13_000);
+  try{
+    await page.addInitScript({content:`(${installDesktopFixture.toString()})();localStorage.setItem('tsugi-startup-area-v1','"music"');localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('tsugi.landscape.local-only','true');`});
+    await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    const music=page.locator('[data-page="music"]');
+    await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Anime Music',exact:true}).click();
+    const hub=music.getByRole('region',{name:'Anime Music',exact:true});
+    const tabs=hub.getByRole('tablist');
+    const header=hub.locator('.navbar');
+    const viewPosition=()=>header.evaluate(node=>{
+      const rect=el=>el.getBoundingClientRect();
+      const bounds=rect(node),controls=rect(node.querySelector('.tabs'));
+      const crumb=rect(node.querySelector('.locator')),actions=rect(node.querySelector('.top-actions'));
+      const intersects=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+      return {x:controls.left-bounds.left,y:controls.top-bounds.top,w:controls.width,h:controls.height,
+        centered:Math.abs(controls.left+controls.width/2-(bounds.left+bounds.width/2))<2,
+        clear:!intersects(controls,crumb)&&!intersects(controls,actions)&&!intersects(crumb,actions)};
+    });
+    for(const [width,height] of [[2048,1124],[1024,840],[900,850],[850,850],[768,850],[390,850]]){
+      await page.setViewportSize({width,height});
+      const musicPosition=await viewPosition();
+      assert.ok(musicPosition.centered&&musicPosition.clear,'Music header pill fits at '+width+': '+JSON.stringify(musicPosition));
+      if(screenshotDir&&width===2048)await page.screenshot({path:join(screenshotDir,'anime-header-music-2048.png'),animations:'disabled'});
+      await tabs.getByRole('tab',{name:'Music',exact:true}).focus();
+      await page.keyboard.press('ArrowRight');
+      await page.waitForFunction(()=>document.activeElement?.id==='oto-tab-video');
+      assert.deepEqual(await viewPosition(),musicPosition,'exact same header slot after opening Videos at '+width);
+      if(screenshotDir&&(width===2048||width===390))await page.screenshot({path:join(screenshotDir,'anime-header-videos-'+width+'.png'),animations:'disabled'});
+      await page.keyboard.press('ArrowLeft');
+      await page.waitForFunction(()=>document.activeElement?.id==='oto-tab-music');
+    }
+    await page.setViewportSize({width:2048,height:1124});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await tabs.getByRole('tab',{name:'Videos',exact:true}).click();
+    const runningFilters=hub.getByRole('group',{name:'Video filters'});
+    const marker=runningFilters.locator('.tsugi-selection-glide');
+    const filterEnding=runningFilters.getByRole('button',{name:'Endings',exact:true});
+    await marker.waitFor();
+    assert.equal(await marker.evaluate(node=>{
+      const css=getComputedStyle(node);
+      const probe=document.createElement('span');
+      probe.style.color='var(--tsugi-accent)';
+      node.parentElement.append(probe);
+      const accent=getComputedStyle(probe).color;
+      probe.remove();
+      return css.backgroundColor===accent&&css.backgroundImage==='none'&&css.height==='2px';
+    }),true,'Running order uses the same solid 2px SelectionGlide as Light Novels, not a gradient');
+    const idleFill=await filterEnding.evaluate(el=>getComputedStyle(el).backgroundColor);
+    await filterEnding.hover();
+    await page.waitForFunction(idle=>getComputedStyle([...document.querySelectorAll('.program .filter')].find(el=>el.textContent==='Endings')).backgroundColor!==idle,idleFill);
+    const glide=await page.context().newCDPSession(page);
+    try{
+      await glide.send('Animation.enable');
+      await glide.send('Animation.setPlaybackRate',{playbackRate:.1});
+      await filterEnding.click();
+      assert.equal(await filterEnding.getAttribute('aria-pressed'),'true');
+      await page.waitForFunction(()=>{
+        const host=document.querySelector('.program .filters'),marker=host?.querySelector('.tsugi-selection-glide');
+        return !!marker&&marker.getAnimations().some(animation=>animation.transitionProperty==='transform'&&animation.playState==='running');
+      });
+    }finally{
+      await glide.send('Animation.setPlaybackRate',{playbackRate:1});
+      await glide.detach();
+    }
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await filterEnding.focus();
+    await page.keyboard.press('Home');
+    await page.waitForFunction(()=>{
+      const all=document.activeElement,marker=document.querySelector('.program .tsugi-selection-glide');
+      return all?.textContent==='All'&&all.getAttribute('aria-pressed')==='true'&&!!marker&&
+        marker.getAnimations().length===0&&Math.abs(marker.getBoundingClientRect().left-all.getBoundingClientRect().left)<1;
+    });
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await filterEnding.hover();
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-running-order-hover.png'),animations:'disabled'});
+  }finally{await page.close();}
+}
+
 export async function verifyAnimeTvVersionBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', reducedMotion: 'no-preference' });
   page.setDefaultTimeout(13_000);
@@ -188,6 +269,8 @@ export async function verifyAnimeTvVersionBrowser({ browser, origin, installDesk
     assert.ok(calls.filter(call=>call==='audio').length>=2);
     console.log('PASS: inline TV audio and video; manual selection, strict fallback, real media clock, volume, theater/fullscreen, compact layout and separate saves.');
   } finally { await page.close(); }
+  await verifySharedAnimeHeader({browser,origin,installDesktopFixture,screenshotDir});
+  console.log('PASS: Anime Music and Videos share the header in six compact, desktop and wide layouts.');
 }
 
 export async function verifyAnimeThemeDiscoveryBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {

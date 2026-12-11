@@ -29,13 +29,14 @@ export async function verifyAnimeMusicShowcaseBrowser({ browser,origin,installDe
     assert.equal(await input.getAttribute('aria-keyshortcuts'),'/','the shortcut stays available without adding visual chrome');
     await input.evaluate(node=>node.blur());
     await hero.evaluate(node=>node.scrollIntoView({block:'start',behavior:'instant'}));
-    const underline=hub.getByRole('group',{name:'Music filters'}).getByRole('button',{name:'All',exact:true});
-    const line=await underline.evaluate(el=>{
-      const marker=getComputedStyle(el,'::after');
-      return {radius:marker.borderRadius,height:marker.height,paint:marker.backgroundImage};
-    });
-    assert.deepEqual([line.radius,line.height],['0px','1px'],'selection is a straight, square-ended hairline');
-    assert.match(line.paint,/^linear-gradient\(90deg,/);
+    const catalogueFilters=hub.getByRole('group',{name:'Music filters'});
+    const underline=catalogueFilters.locator('.tsugi-selection-glide');
+    await underline.waitFor();
+    assert.ok(await underline.evaluate(el=>{
+      const style=getComputedStyle(el),active=el.parentElement.querySelector('button[aria-pressed=true]');
+      return style.height==='2px'&&style.backgroundImage==='none'&&active?.textContent==='All'&&
+        Math.abs(el.getBoundingClientRect().width-active.getBoundingClientRect().width)<1;
+    }),'the catalogue uses one flat accent rail spanning the selected filter');
     const selected=async(title,id)=>{
       await hero.getByRole('heading',{name:title,exact:true}).waitFor();
       assert.match(await hub.locator('.hero-art img').getAttribute('src'),new RegExp('/banner/'+id+'-'),'the automatically selected title and exact banner stay in sync');

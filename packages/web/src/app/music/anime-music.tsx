@@ -4,6 +4,7 @@ import { t } from '@lingui/core/macro';
 import { FiArrowRight, FiBookmark, FiDisc, FiFilm, FiHeadphones, FiMusic, FiMoreHorizontal, FiPause, FiPlay, FiSearch, FiStar } from 'react-icons/fi';
 import { AnimeCollectionMenu, animeSeriesActions, openCollectionReference } from '@/components/media/anime-collection-menu';
 import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
+import { SelectionGlide } from '@/components/shell/selection-glide';
 import { musicBrainzRecordingSearchUrl, musicBrainzSoundtrackSearchUrl } from '@/lib/anime-collection-links';
 import { readRememberedWatchProfile, useDesktopArea } from '@/lib/desktop-area';
 import type { AnimeSeriesIntent } from '@/lib/anime-series-links';
@@ -408,10 +409,11 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
       ...(official?[{id:'open-publisher-video',label:t`Official video on YouTube`,icon:'expand' as const,run:()=>openCollectionReference(officialAnimeVideoUrl(official))}]:[]),
     ];
   };
-  const filterBar=(mode:View,value:Filter)=><div className="filters" role="group" aria-label={mode==='music'?t`Music filters`:t`Video filters`}>
+  const filterBar=(mode:View,value:Filter)=><div className="filters" role="group" data-selection-glide="underline" aria-label={mode==='music'?t`Music filters`:t`Video filters`}>
     {([{key:'all',text:t`All`},{key:'OP',text:t`Openings`},{key:'ED',text:t`Endings`},
       ...(value==='featured'?[{key:'featured',text:t`Featured`}]:[]),{key:'saved',text:t`Saved`}] as {key:Filter;text:string}[]).map(entry=>
       <button type="button" className="filter" key={entry.key} aria-pressed={value===entry.key} onClick={()=>switchFilter(entry.key)}>{entry.text}</button>)}
+    <SelectionGlide kind="underline" selection={value} keyboard/>
   </div>;
   const isVideo=view==='video',term=isVideo?videoTerm:musicTerm,selectedFilter=isVideo?videoFilter:musicFilter;
   const submitted=isVideo?video:music,mode=isVideo?videoMode:musicMode,remote=isVideo?videoResults:musicResults;
@@ -429,15 +431,6 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
     {!isVideo&&<div className="hero-art" aria-hidden="true" style={{'--position':feature.position,'--compact-position':feature.compact} as React.CSSProperties}><SeriesArt key={feature.malId} feature={feature}/></div>}
     <div className="navbar">
       <div className="locator"><FiDisc aria-hidden/><Trans>Music</Trans><i aria-hidden/><strong><Trans>Anime Music</Trans></strong></div>
-      <div className="top-actions">
-        <button className="top-search" type="button" aria-label={t`Jump to theme search`} onClick={()=>jump(true)}><FiSearch aria-hidden/><span><Trans>Search</Trans></span></button>
-        <button className="top-saved" type="button" aria-pressed={selectedFilter==='saved'} onClick={()=>{switchFilter(selectedFilter==='saved'?'all':'saved');jump();}}><FiBookmark aria-hidden/><Trans>Saved</Trans></button>
-      </div>
-    </div>
-    <header className="mast"><div className="mast-title">
-      <h1>{isVideo?<Trans>Theme videos</Trans>:<Trans>Anime Music</Trans>}<span className="period">.</span></h1>
-      {isVideo&&<p><Trans>Openings and endings, with the player and running order side by side.</Trans></p>}
-    </div>
       <nav ref={tabs} className="tabs" role="tablist" aria-label={t`Anime Music views`} onKeyDown={event=>{
         if(!isCinematicDirection(event))return;
         event.preventDefault();
@@ -447,6 +440,15 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
         <button id="oto-tab-music" type="button" role="tab" tabIndex={isVideo?-1:0} aria-selected={!isVideo} aria-controls="oto-anime-workspace" onClick={()=>changeView('music')}><FiDisc aria-hidden/><Trans>Music</Trans></button>
         <button id="oto-tab-video" type="button" role="tab" tabIndex={isVideo?0:-1} aria-selected={isVideo} aria-controls="oto-anime-workspace" onClick={()=>changeView('video')}><FiFilm aria-hidden/><Trans>Videos</Trans></button>
       </nav>
+      <div className="top-actions">
+        <button className="top-search" type="button" aria-label={t`Jump to theme search`} onClick={()=>jump(true)}><FiSearch aria-hidden/><span><Trans>Search</Trans></span></button>
+        <button className="top-saved" type="button" aria-pressed={selectedFilter==='saved'} onClick={()=>{switchFilter(selectedFilter==='saved'?'all':'saved');jump();}}><FiBookmark aria-hidden/><Trans>Saved</Trans></button>
+      </div>
+    </div>
+    <header className="mast"><div className="mast-title">
+      <h1>{isVideo?<Trans>Theme videos</Trans>:<Trans>Anime Music</Trans>}<span className="period">.</span></h1>
+      {isVideo&&<p><Trans>Openings and endings, with the player and running order side by side.</Trans></p>}
+    </div>
     </header>
     {!isVideo&&<>
       <section ref={hero} className="feature" aria-labelledby="oto-feature-title"

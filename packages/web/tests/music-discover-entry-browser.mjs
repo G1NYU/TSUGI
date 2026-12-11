@@ -290,7 +290,11 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
           .map(selector=>box(`${scope} ${selector}`).left-hub.left):null,
         rightGutter:anime?hub.right-box(`${scope} .discovery .discovery-grid`).right:null,
         divider:anime?getComputedStyle(root.querySelector(`${scope} .searchbar`),'::after').backgroundImage:null,
-        underline:anime?getComputedStyle(root.querySelector(`${scope} .filter[aria-pressed=true]`),'::after').backgroundImage:null,
+        underline:anime?(()=>{
+          const line=get('.ledger .tsugi-selection-glide');
+          return [line.height,line.backgroundImage,line.backgroundColor];
+        })():null,
+        accent:resolve('color','var(--tsugi-accent)'),
       };
       probe.remove();return values;
     },anime);
@@ -324,7 +328,7 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
       assert.ok(state.gutters.every(gutter=>gutter>=14&&gutter<=61),'Anime Music spans the workspace with only the normal inset, including at 2560px');
       assert.ok(Math.abs(state.gutters[0]-state.rightGutter)<1,'anime hero and discovery share aligned left and right insets');
       assert.match(state.divider,/^linear-gradient\(90deg, rgba\(0, 0, 0, 0\).*rgba\(0, 0, 0, 0\)\)$/,'catalogue divider fades to transparent at both ends');
-      assert.match(state.underline,/^linear-gradient\(90deg, rgba\(0, 0, 0, 0\)/,'filter selection is a straight, fading line');
+      assert.deepEqual(state.underline,['2px','none',state.accent],'filter selection uses the same solid theme accent rail as Light Novels');
     }
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,`music-${mode}-${palette}-${(page.viewportSize()).width}.png`),animations:'disabled'});
     return state.tiles[0].material;

@@ -137,3 +137,21 @@ The YouTube Music startup experiment is separate and is not included.
   Mark anything unverified instead of treating it as fixed. Keep all
   Windows gates, never call a browser fixture a Windows playback test,
   and do not deliver an artifact from a superseded run.
+
+### Anime Music switch and Running order, 22:26 Brussels
+
+- The Music / Videos pill belongs in the shared top bar, centered in both
+  views. At narrow widths it gets a dedicated row in that same header so
+  it does not cover the breadcrumb, Search or Saved. The destination
+  title still sits above Videos search. Keyboard arrows keep focus on
+  the selected view.
+- Running order (and the equivalent Theme catalogue filters) uses the
+  same 2 px accent selection rail and interruptible glide as the Light
+  Novels shelf. A hovered option gives visible feedback without moving
+  the selected rail; reduced motion switches selection without a glide.
+  Existing source menus, saved items, video sizing and transport stay intact.
+- Installer gate: for every TSUGI UI fix, use the relevant design skill
+  and check the rendered result before queuing. Match each annotation
+  to observed evidence; click through affected states and review both
+  normal and tight spacing, hover, keyboard focus and reduced motion.
+  Passing compile/CI is not a substitute for that visual review.
