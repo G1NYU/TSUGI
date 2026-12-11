@@ -29,6 +29,7 @@ import { verifyRestoreSessionBrowser } from './restore-session-browser.mjs';
 import { verifyExtensionUpdatesBrowser } from './extension-updates-browser.mjs';
 import { verifyMihonImportBrowser } from './mihon-import-browser.mjs';
 import { verifyMalMangaBrowser, verifyMalMangaCoverBatchBrowser } from './mal-manga-browser.mjs';
+import { verifyMusicDiscoverEntryBrowser } from './music-discover-entry-browser.mjs';
 import { verifyAnimeMusicBrowser } from './anime-music-browser.mjs';
 import { verifyMihonReconstructionBrowser } from './mihon-reconstruction-browser.mjs';
 import { verifyDiscordPresenceBrowser } from './discord-presence-browser.mjs';
@@ -595,6 +596,7 @@ try {
     ['verifyMusicSearchHistoryBrowser', () => verifyMusicSearchHistoryBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicFollowingBrowser', () => verifyMusicFollowingBrowser({ browser, origin, installDesktopFixture })],
     ['verifyAnimeMusicBrowser', () => verifyAnimeMusicBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyMusicDiscoverEntryBrowser', () => verifyMusicDiscoverEntryBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicCollectionHistoryBrowser', () => verifyMusicCollectionHistoryBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderContinuousBrowser', () => verifyReaderContinuousBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderDirectionBrowser', () => verifyReaderDirectionBrowser({ browser, origin, installDesktopFixture })],
@@ -2076,14 +2078,13 @@ try {
   await musicSettings.getByRole('button', { name: 'Connect YouTube Music', exact: true }).click();
   await music.getByRole('button', { name: 'Discover', exact: true }).click();
   await music.getByRole('heading', { name: 'Native fixture track', exact: true }).waitFor();
-  await music.locator('img.oto-feature-backdrop').waitFor();
+  await music.locator('img.oto-discover-banner-img').waitFor();
   assert.equal(await music.locator('[data-ui="landscape-decoration"],[data-ui="landscape-artwork-controls"]').count(),0,'Music does not use anime decoration or its controls');
-  assert.equal(await music.locator('.oto-feature .oto-feature-cover img').count(),1,'Music preserves the actual featured catalogue artwork');
+  assert.equal(await music.locator('.oto-discover-editorial .oto-discover-banner-img').count(),1,'Music projects the original provider cover into the featured hero');
   assert.equal(await music.getByRole('heading', { name: 'Discover', exact: true }).count(), 1);
   const discoveryShelf=music.locator('.tsugi-catalog-lane').filter({ hasText: 'Fixture recommendations' }).filter({hasText:'Native fixture track'});
   await discoveryShelf.waitFor();
   const discoveryFontRoles = [
-    [music.getByRole('heading',{name:'Native fixture track',exact:true}),850,'InterDisplay-ExtraBold'],
     [discoveryShelf.getByRole('heading',{name:'Fixture recommendations',exact:true}),650,'InterDisplay-Bold'],
   ];
   const discoveryFontSession=await page.context().newCDPSession(page);
@@ -2110,23 +2111,20 @@ try {
   const feature=music.getByRole('region',{name:'Featured music',exact:true});
   assert.equal(await music.locator('.oto-page-note,.oto-feature-japanese').count(),0,'no decorative slogans');
   const beforeSpotlight=await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request');
-  await feature.getByRole('button',{name:'Next featured music',exact:true}).click();
+  await feature.getByRole('button',{name:'Feature Fixture playlist',exact:true}).click();
   await feature.getByRole('heading',{name:'Fixture playlist',exact:true}).waitFor();
-  assert.match(await feature.locator('.oto-feature-controls [role="status"]').textContent(),/^Featured item 2 of \d+$/,'featured paging announces the new ordinal');
-  await feature.getByRole('button',{name:'Previous featured music',exact:true}).click();
+  assert.equal(await feature.getByRole('button',{name:'Feature Fixture playlist',exact:true}).getAttribute('aria-pressed'),'true');
+  await feature.getByRole('button',{name:'Feature Native fixture track',exact:true}).click();
   await feature.getByRole('heading',{name:'Native fixture track',exact:true}).waitFor();
   assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request'),beforeSpotlight,'browsing featured sleeves does not start playback');
   for(const [width,height,shot] of [[2560,1440,'09-music-discover-wide'],[1440,900,'09-music-discover'],[1024,600,'09-music-discover-short'],[440,900,'09-music-discover-narrow']]){
     await page.setViewportSize({width,height});
     const geometry=await feature.evaluate(node=>{
-      const r=node.getBoundingClientRect(),art=node.querySelector('.oto-feature-cover').getBoundingClientRect(),copy=node.querySelector('.oto-feature-copy').getBoundingClientRect();
-      return {width:node.closest('.tsugi-discovery-workspace').clientWidth,columns:getComputedStyle(node).gridTemplateColumns.split(' ').length,
-        square:Math.abs(art.width-art.height)<=1,artClearsCopy:art.left>=copy.right-1||art.bottom<=copy.top+1,
-        contained:[...node.querySelectorAll('.oto-feature-copy,.oto-feature-cover,.oto-feature-controls,button')].every(el=>{const box=el.getBoundingClientRect();return box.left>=r.left-1&&box.right<=r.right+1&&box.bottom<=r.bottom+1;}),
-        controls:[...node.querySelectorAll('.oto-feature-controls button')].every(el=>{const box=el.getBoundingClientRect();return box.width>=40&&box.height>=40;})};
+      const r=node.getBoundingClientRect(),art=node.querySelector('.oto-discover-hero-art').getBoundingClientRect(),copy=node.querySelector('.oto-discover-hero-copy').getBoundingClientRect();
+      return {minHeight:r.height>=330,artWidth:art.width>=r.width-1,copy:copy.left>=r.left-1&&copy.right<=r.right+1&&copy.bottom<=r.bottom,
+        controls:[...node.querySelectorAll('button')].every(el=>{const box=el.getBoundingClientRect();return box.left>=r.left-1&&box.right<=r.right+1&&box.bottom<=r.bottom+1;})};
     });
-    assert.equal(geometry.columns,geometry.width<=620?1:2,'feature responds to available workspace rather than physical display');
-    assert.ok(geometry.square&&geometry.artClearsCopy&&geometry.contained&&geometry.controls,shot+': artwork and controls remain separate and contained: '+JSON.stringify(geometry));
+    assert.ok(geometry.minHeight&&geometry.artWidth&&geometry.copy&&geometry.controls,shot+': cinematic composition fits the actual workspace '+JSON.stringify(geometry));
     if(width===2560)assert.ok((await music.locator('.tsugi-music-workspace').boundingBox()).width > 2200);
     await capture(shot);
   }

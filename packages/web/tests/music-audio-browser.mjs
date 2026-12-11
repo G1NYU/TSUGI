@@ -1057,7 +1057,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     assert.equal(await metadataFeature.locator('.oto-feature-cover,.oto-feature-backdrop').count(),0);
     assert.equal(await metadataFeature.evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length),1,'metadata-only feature has no empty artwork column');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'09-music-discover-metadata-no-art.png'),animations:'disabled'});
-    await metadataFeature.getByRole('button',{name:'Previous featured music',exact:true}).click();
+    await metadataFeature.getByRole('button',{name:'Now playing slide',exact:true}).click();
     await metadataFeature.getByRole('heading',{name:'New radio fixture',exact:true}).waitFor();
     assert.equal(await audio.getAttribute('data-audio-request'),playbackBeforeCarousel,'browsing hero slides preserves the audio session');
     await metadataShelves.getByRole('button', { name: /Metadata fixture album/ }).click();

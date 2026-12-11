@@ -73,6 +73,7 @@ import { BrushCompass, BrushSearch, BrushMusicLibrary, BrushDownload, BrushHisto
 import { useDesktopArea } from '@/lib/desktop-area';
 import { MusicCollection, MusicDiscover, MusicRecommendations, type PlayCollection } from './browse';
 import { AnimeMusic } from './anime-music';
+import { DiscoverTopActions, MusicDiscoverPill } from './discover-entry';
 import type { AnimeSeriesIntent } from '@/lib/anime-series-links';
 import { useMusicSuggestions } from './use-music-suggestions';
 import { radioContinuation } from '@/lib/music/suggestions';
@@ -2193,15 +2194,17 @@ export function MusicPage({
         <PlayingArtwork source={playing.artworkURL} target={544} projection readable={artworkAppearance.readable} className="oto-workspace-art" />
       </div>}
       <div className="tsugi-music-workspace w-full" hidden={!!collectionSource && !!selectedCollection}>
-        <header className="oto-topbar" hidden={tab==='anime-music'}>
+        <header className="oto-topbar" data-discover-available={tab==='discover'||tab==='library'||undefined} hidden={tab==='anime-music'}>
           <nav aria-label={t`Music location`} className="oto-breadcrumb">
             <button type="button" className="tsugi-icon-action" aria-label={t`Previous music view`} title={t`Previous music view`} disabled={!rootCanBack} onClick={musicBack}><BrushLeft aria-hidden/></button>
             <button type="button" className="tsugi-icon-action" aria-label={t`Next music view`} title={t`Next music view`} disabled={!rootCanForward} onClick={musicForward}><BrushRight aria-hidden/></button>
-            <button type="button" onClick={() => setTab('discover')}><Trans>Your space</Trans></button>
-            <BrushRight aria-hidden />
-            <span>{tab === 'discover' ? t`Discover` : tab === 'anime-music' ? t`Anime Music` : tab === 'listen' ? t`Listen` : tab === 'ink' ? t`INK` : tab === 'search' ? t`Search` : t`Library`}</span>
+            <button type="button" onClick={() => setTab('discover')}>{tab==='discover'||tab==='library'?<Trans>Music</Trans>:<Trans>Your space</Trans>}</button>
+            {tab==='discover'||tab==='library'?<i className="oto-discover-crumb-dot" aria-hidden/>:<BrushRight aria-hidden />}
+            <span className="oto-discover-crumb">{tab === 'discover' ? t`Discover` : tab === 'anime-music' ? t`Anime Music` : tab === 'listen' ? t`Listen` : tab === 'ink' ? t`INK` : tab === 'search' ? t`Search` : t`Library`}</span>
           </nav>
-          {tab !== 'search' && <button type="button" className="oto-search-shortcut" aria-label={t`Go to music search`} title={t`Go to music search`} onClick={openMusicSearch}>
+          {(tab==='discover'||tab==='library')&&<MusicDiscoverPill active={tab} onChange={next=>{if(next!==tab)setTab(next,next==='library'?'overview':undefined);}}/>}
+          {(tab==='discover'||tab==='library')&&<DiscoverTopActions onSearch={openMusicSearch} onSaved={()=>setTab('library',SAVED_PLAYLIST_ID)}/>}
+          {tab !== 'search' && tab!=='discover' && tab!=='library' && <button type="button" className="oto-search-shortcut" aria-label={t`Go to music search`} title={t`Go to music search`} onClick={openMusicSearch}>
             <BiSearch aria-hidden /><span><Trans>Search music</Trans></span><BrushRight className="oto-search-arrow" aria-hidden/>
           </button>}
         </header>
@@ -2224,7 +2227,7 @@ export function MusicPage({
             setQueue(queueTracks(source.id,[entry.track]));
             void play(entry.track, 0, source, true);
           }}
-          onConfigure={openSourceSettings} onLibrary={() => setTab('library')} onSearch={() => setTab('search')}
+          onConfigure={openSourceSettings} onLibrary={() => setTab('library','overview')} onSearch={openMusicSearch} onAnimeMusic={()=>setTab('anime-music')}
           recommendations={suggestionSource&&suggestionSeed&&suggestions&&<MusicRecommendations source={suggestionSource} seed={suggestionSeed} state={suggestions} automix={automixControl} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={recommendationCatalogueActionsFor}/>}/>}
 
         <div hidden={tab !== 'anime-music'}>
