@@ -313,7 +313,7 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
       {viewQueue&&<button type="button" data-surface-finish="glass-pill" disabled={busy} onClick={viewQueue}><Trans>My queue</Trans></button>}
       <button type="button" className="tsugi-home-customize" aria-expanded={customizing} disabled={busy} onClick={()=>setCustomizing(value=>!value)}><Trans>Customize</Trans></button>
       {catalogueAction}
-      <SelectionGlide kind="underline" selection={homeFilter}/>
+      <SelectionGlide kind="underline" selection={homeFilter} keyboard/>
     </nav></div>:!search&&<>{browseNavigation}{catalogueAction&&<div className="tsugi-watch-catalogue-tools">{catalogueAction}</div>}</>}
     {home&&!customizing&&layoutError&&<p role="alert" className="tsugi-watch-muted"><Trans>Home layout could not be saved.</Trans></p>}
     {home&&customizing&&<HomeCustomization layout={homeLayout} save={saveHomeLayout} error={layoutError} busy={busy}/>}
@@ -434,7 +434,7 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
         </form>
         {scope==='all'&&!seriesDiscovery&&<div className="tsugi-search-kind" role="group" data-selection-glide="underline" aria-label={t`Media type`}>
           {([{value:'all',label:t`All titles`},{value:'series',label:t`Series`},{value:'movie',label:t`Movies`},{value:'anime',label:t`Anime`}] as const).map(({value,label})=><button type="button" key={value} aria-pressed={kind===value} onClick={()=>setKind(value)}>{label}</button>)}
-          <SelectionGlide kind="underline" selection={kind}/>
+          <SelectionGlide kind="underline" selection={kind} keyboard/>
         </div>}
         {librarySearch&&<button type="button" className="tsugi-watch-text-action" onClick={()=>{setSearchOpen(false);librarySearch(query);}}><Trans>My Library</Trans></button>}
         {submitted&&<CardContextMenuPortal.Provider value={menuContainer}><CatalogueRows key={JSON.stringify([props.profileId,scope,kind,submitted,targets.map(row=>row.key)])} {...props} openTitle={(item,sourceId)=>{setSearchOpen(false);props.openTitle(item,sourceId);}} targets={targets} search={submitted} scope={scope} kind={kind} seriesDiscovery={seriesDiscovery} includeHistory={false}/></CardContextMenuPortal.Provider>}

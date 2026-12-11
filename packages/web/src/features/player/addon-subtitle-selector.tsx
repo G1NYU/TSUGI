@@ -1,3 +1,4 @@
+import { SelectionGlide } from '@/components/shell/selection-glide';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -162,10 +163,11 @@ export function SubtitleSelectorDialog({player,addon,onClose,onAddFile,onSyncByE
       {canSync&&<button type="button" className="tsugi-subtitle-icon" aria-label={t`Timing`} title={t`Timing`} aria-pressed={panel==='timing'} onClick={()=>setPanel(v=>v==='timing'?'results':'timing')}><LuTimer aria-hidden/></button>}
     </div>
     <div className="tsugi-subtitle-selector" data-ui="watch-player-subtitles">
-      <div className="tsugi-subtitle-modal-tabs" role="tablist" aria-label={t`Subtitle selector`}>
+      <div className="tsugi-subtitle-modal-tabs" data-selection-glide="pill" data-glide-finish="cinematic" role="tablist" aria-label={t`Subtitle selector`}>
         <button type="button" role="tab" aria-selected={panel==='results'&&tab==='available'} onClick={()=>changeTab('available')}><LuLayers aria-hidden/><Trans>Available</Trans><span className="tsugi-subtitle-tab-count">{rows.length}</span></button>
         <button type="button" role="tab" aria-selected={panel==='results'&&tab==='downloaded'} onClick={()=>changeTab('downloaded')}><LuDownload aria-hidden/><Trans>Downloaded</Trans><span className="tsugi-subtitle-tab-count">{downloaded.length}</span></button>
         <button type="button" role="tab" aria-selected={panel==='results'&&tab==='search'} onClick={()=>changeTab('search')}><LuSearch aria-hidden/><Trans>Search</Trans></button>
+        <SelectionGlide kind="pill" selection={panel==='results'?tab:panel} keyboard/>
       </div>
       {panel==='appearance'?<div className="tsugi-subtitle-extra"><SubtitleAppearance/></div>:panel==='timing'?<div className="tsugi-subtitle-extra">
         <h3 className="tsugi-subtitle-panel-heading"><Trans>Subtitle timing</Trans></h3>

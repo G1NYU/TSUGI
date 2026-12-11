@@ -27,7 +27,7 @@ describe('Tsugi music theme pack', () => {
   it('only accepts bundled, validated theme names', () => {
     expect(DEFAULT_PLAYER_THEME).toBe('sumi');
     expect(Object.keys(PLAYER_PALETTES).sort()).toEqual(['aio-dark', 'blue-hour', 'carbon', 'deep-tide', 'dune', 'matte', 'mocha', 'moss', 'mulberry', 'nightfall', 'redwood', 'sumi']);
-    expect(Object.keys(PLAYER_ACCENTS).sort()).toEqual(['amber', 'apricot', 'blue', 'chartreuse', 'citrus', 'coral', 'crimson', 'cyan', 'graphite', 'iris', 'lavender', 'mint', 'rose', 'silver']);
+    expect(Object.keys(PLAYER_ACCENTS).sort()).toEqual(['amber', 'apricot', 'blue', 'chartreuse', 'citrus', 'coral', 'crimson', 'cyan', 'graphite', 'iris', 'lavender', 'mint', 'rose', 'soft-red']);
     expect(isPlayerTheme('sumi')).toBe(true);
     expect(isPlayerTheme('mocha')).toBe(true);
     expect(isPlayerTheme('matte')).toBe(true);
@@ -165,7 +165,7 @@ describe('Independent accents and expanded album artwork', () => {
       }
     }
     expect(isPlayerAccent('__proto__')).toBe(false);
-    expect(withPlayerAccent({ ...PLAYER_PALETTES.sumi, canvas: 'rgb(245 245 245)', foreground: 'rgb(20 20 26)' }, 'silver').accent).toBe('rgb(20 20 26)');
+    expect(withPlayerAccent({ ...PLAYER_PALETTES.sumi, canvas: 'rgb(245 245 245)', foreground: 'rgb(20 20 26)' }, 'soft-red').accent).toBe('rgb(20 20 26)');
   });
   it('requests larger exact Google album artwork while preserving its aspect and options', () => {
     expect(expandedArtwork('https://lh3.googleusercontent.com/album=w120-h120-l90-rj')).toBe('https://lh3.googleusercontent.com/album=w1024-h1024-l90-rj');

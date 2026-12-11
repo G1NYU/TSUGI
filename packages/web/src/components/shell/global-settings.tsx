@@ -126,6 +126,7 @@ export function IllustratedSettingsArtwork({showCopy=true}:{showCopy?:boolean}={
 export function GlobalAppearanceSettings({illustrated=true}:{illustrated?:boolean}={}) {
   const [theme, setTheme] = React.useState(readPlayerTheme);
   const [accent, setAccent] = React.useState(readPlayerAccent);
+  const accentHeading=React.useId();
   const [useImported, setUseImported] = React.useState(importedColors);
   const [hasImported, setHasImported] = React.useState(() => readPlayerStage().id === 'imported');
   React.useEffect(() => {
@@ -157,19 +158,19 @@ export function GlobalAppearanceSettings({illustrated=true}:{illustrated?:boolea
   };
   const accentLabels: Record<PlayerAccentId, string> = {
     coral: t`Coral`,
-    silver: t({ id: 'Silver', message: 'Silver' }),
+    'soft-red': t`Soft red`,
     blue: t({ id: 'Blue', message: 'Blue' }),
     lavender: t({ id: 'Lavender', message: 'Lavender' }),
     amber: t({ id: 'Amber', message: 'Amber' }),
     rose: t({ id: 'Rose', message: 'Rose' }),
     apricot: t({ id: 'Apricot', message: 'Apricot' }),
     citrus: t({ id: 'Citrus', message: 'Citrus' }),
-    chartreuse: t({ id: 'Chartreuse', message: 'Chartreuse' }),
+    chartreuse: t`Lime`,
     mint: t({ id: 'Mint', message: 'Mint' }),
     cyan: t({ id: 'Cyan', message: 'Cyan' }),
     iris: t({ id: 'Iris', message: 'Iris' }),
-    crimson: t({ id: 'Crimson red', message: 'Crimson red' }),
-    graphite: t({ id: 'Graphite charcoal', message: 'Graphite charcoal' }),
+    crimson: t`Crimson`,
+    graphite: t`Graphite`,
   };
   return <section className="tsugi-global-appearance">
     <h3>{illustrated&&<FiMonitor aria-hidden/>}<Trans id="Appearance">Appearance</Trans></h3>
@@ -179,10 +180,10 @@ export function GlobalAppearanceSettings({illustrated=true}:{illustrated?:boolea
       const label = paletteLabels[id];
       return <button type="button" key={id} aria-pressed={theme === id && !(hasImported && useImported)} onClick={() => choose(id)}><span aria-hidden className="tsugi-global-swatch"><i style={{ background:p.accent }} /><i style={{ background:p.muted }} /></span>{label}</button>;
     })}</div>
-    <h3 className="tsugi-accent-heading">{illustrated&&<FiDroplet aria-hidden/>}<Trans id="Accent">Accent</Trans></h3>
-    <div className="tsugi-accent-options">{(Object.keys(PLAYER_ACCENTS) as PlayerAccentId[]).map(id => {
+    <h3 className="tsugi-accent-heading" id={accentHeading}>{illustrated&&<FiDroplet aria-hidden/>}<Trans id="Accent">Accent</Trans></h3>
+    <div className="tsugi-accent-options" role="group" aria-labelledby={accentHeading}>{(Object.keys(PLAYER_ACCENTS) as PlayerAccentId[]).map(id => {
       const label = accentLabels[id];
-      return <button type="button" key={id} aria-pressed={accent === id} onClick={() => { savePlayerAccent(id); announce(theme); }}><i aria-hidden style={{ background: PLAYER_ACCENTS[id] }} />{label}</button>;
+      return <button type="button" key={id} aria-pressed={accent === id} onClick={() => { savePlayerAccent(id); announce(theme); }}><i aria-hidden style={{ background: PLAYER_ACCENTS[id] }} /><span>{label}</span></button>;
     })}</div>
     {hasImported && <label className="flex items-center gap-3"><input type="checkbox" checked={useImported} onChange={(event) => { storage.set(IMPORT_COLORS_KEY, event.target.checked); announce(theme); }} /><Trans id="Use imported player layout colours throughout Tsugi">Use imported player layout colours throughout Tsugi</Trans></label>}
   </section>;

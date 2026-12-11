@@ -3034,6 +3034,30 @@ export async function verifyWatchDirectNextBrowser({browser,origin,installDeskto
     await page.setViewportSize({width:1440,height:900});
     await page.emulateMedia({reducedMotion:'no-preference'});
     assert.equal(await currentCount(),grantCount,'interrupting or reopening Versions never replaces the playing stream');
+    // Both in-player panels should keep their original selection semantics.
+    const subsOpener=player.getByRole('button',{name:'Subtitles',exact:true});
+    await player.hover();await subsOpener.click();
+    const subs=page.locator('[data-ui="subtitle-selector-modal"]');
+    const subtitleTabs=subs.getByRole('tablist',{name:'Subtitle selector',exact:true});
+    const available=subtitleTabs.getByRole('tab',{name:/Available/});
+    const downloaded=subtitleTabs.getByRole('tab',{name:/Downloaded/});
+    const subtitleMarker=subtitleTabs.locator('.tsugi-selection-glide');
+    await subtitleMarker.waitFor();
+    await available.press('ArrowRight');
+    assert.equal(await downloaded.getAttribute('aria-selected'),'true');
+    assert.ok(await downloaded.evaluate(node=>document.activeElement===node));
+    await downloaded.press('Home');
+    assert.equal(await available.getAttribute('aria-selected'),'true');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await available.press('End');
+    assert.equal(await subtitleTabs.getByRole('tab',{name:/Search/}).getAttribute('aria-selected'),'true');
+    assert.equal(await subtitleMarker.evaluate(el=>el.getAnimations().length),0);
+    await page.keyboard.press('Escape');
+    await subs.waitFor({state:'hidden'});
+    assert.ok(await subsOpener.evaluate(node=>document.activeElement===node));
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    assert.equal(await currentCount(),grantCount,'subtitle tab animation never changes playback');
+
     console.log('PASS: Versions stops on Escape at 30% and 70%, restores the opener, and leaves playback intact. '+JSON.stringify(inversions));
     await page.waitForFunction(()=>window.__stremioFixture.presenceMessages.filter(m=>m.type==='presence').at(-1)?.presence?.artwork);
     const firstEpisodeArt=await presenceArtwork();

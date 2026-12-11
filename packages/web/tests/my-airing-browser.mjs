@@ -60,7 +60,13 @@ export async function verifyMyAiringBrowser({browser,origin,installDesktopFixtur
     await page.setViewportSize({width:1024,height:900});
     await follow().click();
     const before=calls.length;
-    await schedule.getByRole('button',{name:'My Airing',exact:true}).click();
+    const scheduleViews=schedule.getByRole('group',{name:'Schedule view',exact:true});
+    await scheduleViews.locator('.tsugi-selection-glide').waitFor();
+    await scheduleViews.getByRole('button',{name:'All broadcasts',exact:true}).press('End');
+    const followed=scheduleViews.getByRole('button',{name:'My Airing',exact:true});
+    assert.equal(await followed.getAttribute('aria-pressed'),'true','End skips the non-selection View all action');
+    assert.ok(await followed.evaluate(el=>document.activeElement===el));
+
     assert.equal(await rows.getByRole('button',{name:'Other fixture',exact:true}).count(),0);
     assert.match(await rows.textContent(),/Sat.*(?:16|17):30/);
     assert.equal(calls.length,before,'following view is an in-memory filter, not another request');

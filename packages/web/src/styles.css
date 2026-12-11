@@ -3635,7 +3635,9 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 :root[data-host='desktop'] .tsugi-global-appearance > h3 > svg {width:20px;height:20px;flex:none;}
 :root[data-host='desktop'] .tsugi-global-appearance > p {margin:0;font-size:12px;line-height:1.5;overflow-wrap:anywhere;}
 :root[data-host='desktop'] .tsugi-global-appearance > .tsugi-accent-heading {margin-top:16px;}
-:root[data-host='desktop'] .tsugi-global-appearance > .tsugi-accent-options {gap:8px;margin:0;}
+:root[data-host='desktop'] .tsugi-global-appearance > .tsugi-accent-options {
+  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px 5px;margin:0;
+}
 
 :root[data-host='desktop'] .tsugi-global-appearance .tsugi-global-palettes {
   grid-template-columns:repeat(auto-fit,minmax(min(88px,100%),1fr)); gap:8px;
@@ -3656,10 +3658,20 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 :root[data-host='desktop'] .tsugi-global-appearance .tsugi-global-swatch i:first-child { z-index:1; }
 :root[data-host='desktop'] .tsugi-global-appearance .tsugi-global-swatch i+i { margin-inline-start:-6px; opacity:.65; }
 :root[data-host='desktop'] .tsugi-global-appearance .tsugi-accent-options button {
-  border-radius:999px; min-height:40px; padding:8px 12px; gap:6px;
-  font-size:11px; line-height:1.2;
+  justify-content:center;min-width:0;border-radius:999px;min-height:40px;padding:5px 4px;gap:4px;
+  font-size:11px;line-height:1.15;text-align:center;
 }
-:root[data-host='desktop'] .tsugi-global-appearance .tsugi-accent-options button i { width:12px; height:12px; }
+:root[data-host='desktop'] .tsugi-global-appearance .tsugi-accent-options button span {min-width:0;overflow-wrap:anywhere;text-wrap:balance}
+:root[data-host='desktop'] .tsugi-global-appearance .tsugi-accent-options button i {width:9px;height:9px;outline:1px solid oklch(1 0 0 / 0.14);outline-offset:-1px;}
+@media (pointer:coarse) {
+  :root[data-host='desktop'] .tsugi-global-appearance .tsugi-accent-options button {min-height:44px;}
+}
+@container tsugi-appearance (max-width:475px) {
+  :root[data-host='desktop'] .tsugi-global-appearance > .tsugi-accent-options {grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;}
+}
+@container tsugi-appearance (max-width:270px) {
+  :root[data-host='desktop'] .tsugi-global-appearance > .tsugi-accent-options {grid-template-columns:repeat(3,minmax(0,1fr));}
+}
 
 @container tsugi-appearance (max-width:560px) {
   :root[data-host='desktop'] .tsugi-global-appearance .tsugi-global-palettes {grid-template-columns:repeat(3,minmax(0,1fr));}

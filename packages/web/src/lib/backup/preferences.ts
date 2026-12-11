@@ -1,4 +1,4 @@
-import { isPlayerTheme, isPlayerAccent, readPlayerTheme, readPlayerAccent, type PlayerThemeId, type PlayerAccentId } from '../music/player-theme';
+import { isPlayerTheme, portablePlayerAccent, readPlayerTheme, readPlayerAccent, type PlayerThemeId, type PlayerAccentId } from '../music/player-theme';
 import { readMatrixMode, readPlayerStage, normalizeMatrixMode, type MatrixMode, type PlayerStageId } from '../music/player-layout';
 import { isStartupArea, readStartupArea, type StartupArea } from '../desktop-area';
 import { isAudioProfile, readAudioProfile, type AudioProfile } from '../music/audio-profiles';
@@ -40,14 +40,14 @@ export function parsePreferencesBackup(text: string): PreferencesBackup {
   const root=record(JSON.parse(text));
   if (!root || !exact(root,['format','version','settings']) || root.format !== 'tsugi-preferences' || (root.version !== 1 && root.version !== 2)) throw new Error('format');
   const p=record(root.settings);
-  const matrix=normalizeMatrixMode(p?.matrix);
+  const matrix=normalizeMatrixMode(p?.matrix),accent=portablePlayerAccent(p?.accent);
   if (!p || !exact(p,['theme','accent','startup','matrix','layout','audioProfile','reader',...(root.version===2?['feed']:[])]) ||
-      !isPlayerTheme(p.theme) || !isPlayerAccent(p.accent) || !isStartupArea(p.startup) ||
+      !isPlayerTheme(p.theme) || !accent || !isStartupArea(p.startup) ||
       !matrix || !(p.layout === null || builtIn(p.layout)) || !isAudioProfile(p.audioProfile)) throw new Error('preferences');
   const reader=record(p.reader), normalized=portableReaderPreferences(p.reader);
   if (!reader || !exact(reader,Object.keys(normalized)) ||
       Object.entries(normalized).some(([key,value])=>reader[key]!==value)) throw new Error('reader preferences');
-  const settings:Preferences={theme:p.theme,accent:p.accent,startup:p.startup,matrix,
+  const settings:Preferences={theme:p.theme,accent,startup:p.startup,matrix,
     layout:p.layout,audioProfile:p.audioProfile,reader:normalized};
   return root.version===2?{format:'tsugi-preferences',version:2,settings:{...settings,feed:parseSourceFeedPreferences(p.feed)}}
     :{format:'tsugi-preferences',version:1,settings};

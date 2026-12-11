@@ -1,3 +1,4 @@
+import { SelectionGlide } from '@/components/shell/selection-glide';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -373,11 +374,11 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
       <header className="tsugi-drama-section-head"><div><h2 id={guideKey('library')} tabIndex={-1}><Trans>My drama list</Trans></h2><p><Trans>Watch queue and episode history for dramas in this catalogue.</Trans></p></div>
         <button type="button" className="tsugi-drama-text" onClick={libraryTab === 'saved' ? openQueue : viewHistory}>{libraryTab === 'saved' ? <Trans>Open Watch queue</Trans> : <Trans>Open Watch history</Trans>}<span aria-hidden="true">›</span></button>
       </header>
-      <div className="tsugi-drama-library-tabs" role="group" aria-label={t`Drama library views`}>
+      <div className="tsugi-drama-library-tabs" role="group" data-selection-glide="pill" data-glide-finish="cinematic" aria-label={t`Drama library views`}>
         <button type="button" className="tsugi-drama-button" aria-pressed={libraryTab === 'saved'} onClick={() => setLibraryTab('saved')}><Trans>Watchlist</Trans></button>
         <button type="button" className="tsugi-drama-button" aria-pressed={libraryTab === 'history'} onClick={() => setLibraryTab('history')}><Trans>History</Trans></button>
         <button type="button" className="tsugi-drama-button" aria-pressed={libraryTab === 'completed'} onClick={() => setLibraryTab('completed')}><Trans>Completed episodes</Trans></button>
-      </div>
+      <SelectionGlide kind="pill" selection={libraryTab} keyboard/></div>
       {libraryTab === 'saved' ? (saved.length > 0 ? <div className="tsugi-drama-catalogue">
         {saved.map(item => <DramaCard key={item.id} item={item} {...cardProps}/>)}</div> :
         <p className="tsugi-drama-empty">{queue ? <Trans>Save a drama to add it to your Watch queue.</Trans> : <Trans>Loading your Watch queue…</Trans>}</p>

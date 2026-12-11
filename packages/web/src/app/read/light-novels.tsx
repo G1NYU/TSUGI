@@ -309,7 +309,7 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
         <button type="button" aria-current={view==='catalogue'?'page':undefined} disabled={!!draft} onClick={() => show('catalogue')}><BrushSearch aria-hidden/><Trans>Find titles</Trans></button>
         {extensionSources&&<button type="button" aria-current={view==='downloads'?'page':undefined} disabled={!!draft} onClick={() => show('downloads')}><BrushDownload aria-hidden/><Trans>Downloads</Trans></button>}
         {extensionSources&&<button type="button" aria-current={view==='settings'?'page':undefined} disabled={!!draft} onClick={() => show('settings')}><BrushSliders aria-hidden/><Trans>Reading settings</Trans></button>}
-        <SelectionGlide kind="underline" selection={view}/>
+        <SelectionGlide kind="underline" selection={view} keyboard/>
       </nav>
     {notice && <p role="status" className="text-sm text-[--tsugi-muted]">{notice}</p>}
     {error && <div className="flex flex-wrap items-center gap-3"><p role="alert" className="tsugi-read-error">{error}</p><button className="tsugi-read-action" type="button" onClick={() => reload()}><Trans>Reload shelf</Trans></button></div>}

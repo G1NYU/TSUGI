@@ -26,6 +26,18 @@ describe('Tsugi preferences backup',()=>{
     expect(encoded).not.toMatch(/secret|example\.test|fixture-playlist|credentials/);
     expect(parsePreferencesBackup(encoded)).toEqual(file);
   });
+  it('retires Silver without dropping legacy settings or selecting Soft red for the user',()=>{
+    const key='tsugi-global-accent-v1';
+    values.set(key,'"silver"');
+    const before=capturePreferencesBackup();
+    expect(before.settings.accent).toBe('coral');
+    expect(values.get(key)).toBe('"silver"');
+    const legacy={...before,settings:{...before.settings,accent:'silver',theme:'deep-tide'}};
+    const parsed=parsePreferencesBackup(JSON.stringify(legacy));
+    expect(parsed.settings).toMatchObject({accent:'coral',theme:'deep-tide'});
+    expect(parsePreferencesBackup(JSON.stringify({...legacy,settings:{...legacy.settings,accent:'soft-red'}})).settings.accent).toBe('soft-red');
+    expect(()=>parsePreferencesBackup(JSON.stringify({...legacy,settings:{...legacy.settings,accent:'unknown'}}))).toThrow();
+  });
   it('round-trips the default and every native layout and visualizer',()=>{
     const initial=capturePreferencesBackup();
     expect(initial.settings.layout).toBe('offcut');

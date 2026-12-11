@@ -615,7 +615,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
               {([{id:'all',label:t`All`},{id:'audio',label:t`Music`},{id:'books',label:t`Books`}] as const).map(item=><button type="button" key={item.id} aria-pressed={kind===item.id} onClick={()=>setKind(item.id)}>
                 {item.label}
               </button>)}
-              <SelectionGlide kind="pill" selection={kind}/>
+              <SelectionGlide kind="pill" selection={kind} keyboard/>
             </div>
         </section>
 

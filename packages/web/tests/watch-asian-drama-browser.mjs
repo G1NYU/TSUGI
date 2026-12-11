@@ -131,7 +131,13 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     await grid.getByRole('button',{name:'Save Spotlight series three to drama watchlist',exact:true}).click();
     await library.getByRole('button',{name:'Spotlight series three',exact:true}).waitFor();
     assert.ok(await page.evaluate(()=>window.__stremioFixture.calls.some(c=>c.action?.kind==='watch-collection-set'&&c.action.collection==='queue'&&c.action.item.id==='tmdb:tv:90062'&&c.action.enabled)));
-    await library.getByRole('button',{name:'Completed episodes',exact:true}).click();
+    const libraryViews=library.getByRole('group',{name:'Drama library views',exact:true});
+    const completed=libraryViews.getByRole('button',{name:'Completed episodes',exact:true});
+    await libraryViews.locator('.tsugi-selection-glide').waitFor();
+    await libraryViews.getByRole('button',{name:'Watchlist',exact:true}).press('End');
+    assert.equal(await completed.getAttribute('aria-pressed'),'true');
+    assert.ok(await completed.evaluate(el=>document.activeElement===el),'Drama library keeps keyboard focus on its gliding selection');
+
     await library.getByText('The completed episode',{exact:true}).waitFor();
     assert.equal(await library.getByText('Not this show',{exact:true}).count(),0,'history never matches by name');
     await card.click();

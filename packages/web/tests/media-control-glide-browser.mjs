@@ -59,6 +59,32 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
       assert.ok(check.samples.some(x=>x>low+3&&x<high-3),label+' selection moves through intervening positions');
     }
   }
+  // Actual input dispatch, not a React handler called in isolation. Slow the
+  // document timeline to 10% and reverse without waiting for the first glide.
+  async function checkKeyboardGlide(page,label,group){
+    const marker=group.locator('.tsugi-selection-glide'),first=group.locator(':scope > button').first(),second=group.locator(':scope > button').nth(1);
+    const x=()=>marker.evaluate(el=>el.getBoundingClientRect().x);
+    const cdp=await page.context().newCDPSession(page);
+    await cdp.send('Animation.enable');
+    await cdp.send('Animation.setPlaybackRate',{playbackRate:.1});
+    try{
+      const start=await x();
+      const far=await second.evaluate(el=>el.getBoundingClientRect().x);
+      await first.press('ArrowRight');
+      await page.waitForFunction(({name,start,far})=>{
+        const group=[...document.querySelectorAll('[data-selection-glide]')].find(el=>el.getAttribute('aria-label')===name);
+        const x=group?.querySelector('.tsugi-selection-glide')?.getBoundingClientRect().x;
+        return typeof x==='number'&&x>start+3&&x<far-3;
+      },{start,far,name:await group.getAttribute('aria-label')});
+      assert.ok(await second.evaluate(el=>el===document.activeElement&&el.matches('[aria-current="page"],[aria-pressed=true]')),label+' receives real keyboard focus/selection');
+      await second.press('ArrowLeft');
+      assert.ok(await first.evaluate(el=>el===document.activeElement&&el.matches('[aria-current="page"],[aria-pressed=true]')));
+      assert.ok(await x()<far-2,label+' reverses instead of snapping to the right endpoint');
+    }finally{
+      await cdp.send('Animation.setPlaybackRate',{playbackRate:1});
+      await cdp.detach();
+    }
+  }
   const measurements=new Map();
   async function measureRail(page,area) {
     for(const width of [1440,390]) {
@@ -93,16 +119,20 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     const watchHub=watch.locator('[data-ui="watch-hub-tabs"]');
     await watchHub.waitFor();
     await checkGroup('Watch browse',watchHub);
+    await checkKeyboardGlide(watch,'Watch browse',watchHub);
     await measureRail(watch,'watch');
     await watch.close();
     const reader=await open('read');
     const manga=reader.locator('[data-page="read"]');
-    await checkGroup('Manga library',manga.getByRole('navigation',{name:'Library view',exact:true}));
+    const mangaNav=manga.getByRole('navigation',{name:'Library view',exact:true});
+    await checkGroup('Manga library',mangaNav);
+    await checkKeyboardGlide(reader,'Manga library',mangaNav);
     await manga.getByRole('button',{name:'Books',exact:true}).click();
     const books=reader.locator('[data-page="books"]');
     await books.getByRole('button',{name:'Light Novels',exact:true}).click();
     const novelNav=reader.getByRole('navigation',{name:'Light Novels views',exact:true});
     await checkGroup('Light Novels',novelNav);
+    await checkKeyboardGlide(reader,'Light Novels',novelNav);
     await measureRail(reader,'reader');
     await reader.close();
     const music=await open('music');
@@ -125,6 +155,7 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     }
     const filters=vaultRoot.getByRole('group',{name:'Download type',exact:true});
     await checkGroup('Vault',filters);
+    await checkKeyboardGlide(vault,'Vault filters',filters);
     await vault.emulateMedia({reducedMotion:'reduce'});
     await filters.getByRole('button',{name:'Books',exact:true}).click();
     const selected=filters.getByRole('button',{name:'Books',exact:true});

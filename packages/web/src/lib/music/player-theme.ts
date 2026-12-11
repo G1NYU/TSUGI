@@ -104,7 +104,7 @@ export function savePlayerTheme(theme: PlayerThemeId): void {
  *  constrained to accessible colors instead of accepting arbitrary CSS. */
 export const PLAYER_ACCENTS = {
   coral: '#F17960',
-  silver: '#D5D5DC',
+  'soft-red': '#F6A29D',
   blue: '#9AB8FF',
   lavender: '#B4BEFE',
   amber: '#E4BA87',
@@ -123,10 +123,15 @@ const ACCENT_KEY = 'tsugi-global-accent-v1';
 export function isPlayerAccent(value: unknown): value is PlayerAccentId {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(PLAYER_ACCENTS, value);
 }
+/** Silver was retired. Keep old preferences files importable without
+ * treating it as a new red selection or writing over the saved value on read. */
+export function portablePlayerAccent(value: unknown): PlayerAccentId | undefined {
+  return value === 'silver' ? 'coral' : isPlayerAccent(value) ? value : undefined;
+}
 export function readPlayerAccent(): PlayerAccentId {
   try {
     const value = storage.get<unknown>(ACCENT_KEY);
-    return isPlayerAccent(value) ? value : 'coral';
+    return portablePlayerAccent(value) ?? 'coral';
   } catch { return 'coral'; }
 }
 export function savePlayerAccent(value: PlayerAccentId): void {

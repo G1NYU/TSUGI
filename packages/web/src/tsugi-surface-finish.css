@@ -187,3 +187,73 @@
   color:var(--tsugi-on-accent-solid);
   box-shadow:inset 0 0 0 1px var(--tsugi-accent);
 }
+
+/* These groups own one selected plate/underline, rather than swapping a
+   second background on each target while the plate is still travelling. */
+@media (forced-colors:none) {
+  :root[data-host='desktop'] [data-glide-finish='cinematic'] > button:is([aria-pressed=true],[aria-selected=true]) {
+    background:transparent;
+    border-color:transparent;
+    box-shadow:none;
+  }
+  :root[data-host='desktop'] .tsugi-subtitle-modal-tabs[data-glide-finish] > .tsugi-selection-glide {
+    background:color-mix(in srgb,var(--sub-accent) 11%,var(--sub-panel,var(--tsugi-panel)));
+    box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--sub-accent) 40%,transparent);
+    border-radius:8px;
+  }
+}
+
+/* App-wide follow-through on the cinematic motion pass. Keep list rows,
+   repeated seeks and the whole workspace still; only paint changes there. */
+:root[data-host='desktop'] :is(
+  .tsugi-reader-desk .rd-icon-button,.tsugi-reader-choice > button,.rd-setting-actions > button,
+  .tsugi-reading-notebook button,.novel-passage-menu button,
+  .tsugi-subtitle-modal button:not(.tsugi-episode-row,.tsugi-subtitle-result-main),.tsugi-subtitle-result,
+  .tsugi-stream-row-frame,.tsugi-stream-filter-rail button,.tsugi-watch-text-action,
+  .tsugi-drama-button,.tsugi-drama-text,.tsugi-drama-program-row,.tsugi-amv-toolbar button,
+  .tsugi-vault-actions button,.tsugi-dashboard-nav,.tsugi-dashboard-filters button,.tsugi-vault-quiet,
+  .tsugi-source-health-toggle,.tsugi-app-settings-index button,
+  [data-selection-glide]>button
+):not(:where(:disabled,[aria-disabled=true],[data-disabled])) {
+  transition:background-color var(--tsugi-feedback-duration) var(--tsugi-feedback-ease),
+    border-color var(--tsugi-feedback-duration) var(--tsugi-feedback-ease),
+    color var(--tsugi-feedback-duration) var(--tsugi-feedback-ease),
+    scale var(--tsugi-feedback-scale-duration,var(--tsugi-feedback-release)) var(--tsugi-feedback-ease);
+}
+:root[data-host='desktop'] :is(
+  .tsugi-subtitle-modal button,.tsugi-reader-desk .rd-icon-button,.tsugi-reader-choice > button,
+  .tsugi-drama-button,.tsugi-drama-text,.tsugi-dashboard-filters button,[data-selection-glide]>button
+):focus-visible {
+  outline:2px solid var(--tsugi-focus);
+  outline-offset:-2px;
+}
+:root[data-host='desktop'] :is(.tsugi-subtitle-modal,.tsugi-stream-selector,.tsugi-drama-history,.tsugi-vault-actions) time,
+:root[data-host='desktop'] :is(.tsugi-episode-duration,.tsugi-subtitle-tab-count,.tsugi-drama-number,.tsugi-subtitle-timing-controls strong) {
+  font-variant-numeric:tabular-nums;
+}
+@media (hover:hover) and (pointer:fine) and (forced-colors:none) {
+  :root[data-host='desktop'] :is(
+    .tsugi-reader-choice > button,.rd-setting-actions > button,
+    .tsugi-drama-program-row,.tsugi-dashboard-nav,.tsugi-subtitle-modal-tabs > button,
+    .tsugi-subtitle-icon,.tsugi-episode-row,.tsugi-vault-actions .tsugi-vault-icon-action,
+    [data-glide-finish='cinematic'] > button
+  ):hover:not(:disabled,[aria-disabled=true],[aria-pressed=true],[aria-current=page],[aria-selected=true],[data-selected]) {
+    background-color:color-mix(in srgb,var(--tsugi-ink) 8%,transparent);
+  }
+  :root[data-host='desktop'] .tsugi-reader-desk .rd-icon-button:hover:not(:disabled,[aria-pressed=true]) {
+    background-color:var(--rd-hover,var(--tsugi-row-hover));
+  }
+  :root[data-host='desktop'] :is(.tsugi-subtitle-result,.tsugi-stream-row-frame):focus-within:not([data-selected],[data-featured]) {
+    background-color:var(--tsugi-row-hover);
+  }
+}
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  :root[data-host='desktop'] :is(
+    .tsugi-reader-desk .rd-icon-button,.tsugi-reader-choice > button,
+    .tsugi-subtitle-icon,.tsugi-subtitle-compare,.tsugi-subtitle-cancel,.tsugi-episode-footer .tsugi-subtitle-apply,
+    .tsugi-drama-actions .tsugi-drama-button,.tsugi-vault-quiet
+  ):active:not(:disabled,[aria-disabled=true],:focus-visible) {
+    --tsugi-feedback-scale-duration:var(--tsugi-feedback-press);
+    scale:.96;
+  }
+}

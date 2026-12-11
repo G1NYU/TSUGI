@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { assertBrushHeadingSpacing } from './brush-headings-browser.mjs';
 
 export async function assertSettingsGlyph(control, scope, label) {
   const icon = control.locator(':scope > svg');
@@ -278,18 +277,18 @@ async function assertMasthead(page, navigation, label) {
 const paletteAuditCases = [
   ['sumi', 'Default', '#0c0d10', 'coral', 'Coral', '#f17960'],
   ['mocha', 'Mocha', '#11111b', 'blue', 'Blue', '#9ab8ff'],
-  ['matte', 'Matte black', '#08090b', 'silver', 'Silver', '#d5d5dc'],
+  ['matte', 'Matte black', '#08090b', 'soft-red', 'Soft red', '#f6a29d'],
   ['aio-dark', 'Ink', '#090d10', 'lavender', 'Lavender', '#b4befe'],
   ['nightfall', 'Nightfall', '#0c0b10', 'rose', 'Rose', '#e9a0a8'],
   ['carbon', 'Carbon', '#0b0e0f', 'amber', 'Amber', '#e4ba87'],
   ['redwood', 'Redwood', '#201411', 'apricot', 'Apricot', '#ffac83'],
   ['mulberry', 'Mulberry', '#1d121c', 'citrus', 'Citrus', '#f0d36e'],
-  ['moss', 'Moss', '#181d14', 'chartreuse', 'Chartreuse', '#c1dc75'],
+  ['moss', 'Moss', '#181d14', 'chartreuse', 'Lime', '#c1dc75'],
   ['deep-tide', 'Deep Tide', '#102021', 'mint', 'Mint', '#7cdeb5'],
   ['blue-hour', 'Blue Hour', '#151d33', 'cyan', 'Cyan', '#77d8ea'],
   ['dune', 'Dune', '#1f1b13', 'iris', 'Iris', '#b395fb'],
-  ['matte', 'Matte black', '#08090b', 'crimson', 'Crimson red', '#ae1627'],
-  ['moss', 'Moss', '#181d14', 'graphite', 'Graphite charcoal', '#28292e'],
+  ['matte', 'Matte black', '#08090b', 'crimson', 'Crimson', '#ae1627'],
+  ['moss', 'Moss', '#181d14', 'graphite', 'Graphite', '#28292e'],
 ];
 const rgbPaletteColor = hex => 'rgb(' + [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(', ') + ')';
 
@@ -498,7 +497,15 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     await shelf.filter({hasText:'Native fixture track'}).waitFor();
     await shelf.filter({hasText:'Fixture playlist'}).waitFor();
     await assertUnframedGroups(shelf, 'Music catalogue shelves', 2);
-    await assertBrushHeadingSpacing(page, '.oto-feature h2');
+    const featured=music.getByRole('region',{name:'Featured music',exact:true});
+    await featured.getByRole('heading',{name:'Native fixture track',exact:true}).waitFor();
+    assert.ok(await featured.evaluate(node=>{
+      const copy=node.querySelector('.oto-discover-hero-copy');
+      const [kicker,title,byline]=[...copy.children].map(element=>element.getBoundingClientRect());
+      const rect=node.getBoundingClientRect();
+      return kicker.bottom<title.top&&title.bottom<byline.top&&title.left>=rect.left&&title.right<=rect.right+1;
+    }),'cinematic Discover title clears its kicker and byline without changing the approved typography');
+
     await page.keyboard.press('Control+k');
     await music.getByRole('textbox', { name: 'Search music', exact: true }).fill('Native fixture track');
     await music.getByRole('button', { name: 'Search', exact: true }).last().click();

@@ -1,16 +1,48 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { ownDirectionalKeys } from '@/lib/input/dispatch';
+
+// eslint-disable-next-line lingui/no-unlocalized-strings -- DOM selectors and KeyboardEvent.key values.
+const choiceSelector = ':scope > button:not(:disabled,[aria-disabled=true],[hidden],[data-glide-action])';
+// eslint-disable-next-line lingui/no-unlocalized-strings -- DOM KeyboardEvent.key values.
+const horizontalKeys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
 
 /** A persistent marker can reverse in flight. Selection takes effect in the
  * same render; only the marker's painted position and width ease afterward. */
-export function SelectionGlide({ kind, selection }: { kind: 'underline' | 'pill'; selection: string }) {
+export function SelectionGlide({ kind, selection, keyboard = false }: { kind: 'underline' | 'pill'; selection: string; keyboard?: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const host = ref.current?.parentElement;
+    if (!keyboard || !host) return;
+    function owns(event: KeyboardEvent) {
+      return !!host && !event.defaultPrevented && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+        horizontalKeys.includes(event.key) && event.target instanceof HTMLButtonElement &&
+        event.target.parentElement === host && Array.from(host.querySelectorAll(choiceSelector)).includes(event.target);
+    }
+    function move(event: KeyboardEvent) {
+      if (!owns(event) || !host) return;
+      const choices = [...host.querySelectorAll<HTMLButtonElement>(choiceSelector)].filter(button => button.offsetWidth > 0);
+      const current = choices.indexOf(event.target as HTMLButtonElement);
+      if (current < 0 || choices.length < 2) return;
+      event.preventDefault();
+      const rtl = getComputedStyle(host).direction === 'rtl';
+      const step = event.key === (rtl ? 'ArrowLeft' : 'ArrowRight') ? 1 : -1;
+      const next = event.key === 'Home' ? choices[0] : event.key === 'End' ? choices.at(-1)
+        : choices[(current + step + choices.length) % choices.length];
+      if (next === choices[current]) return;
+      next?.focus();
+      next?.click();
+    }
+    const release = ownDirectionalKeys(owns, { insideOverlay: true });
+    host.addEventListener('keydown', move);
+    return () => { release(); host.removeEventListener('keydown', move); };
+  }, [keyboard]);
   useLayoutEffect(() => {
     const marker = ref.current;
     const host = marker?.parentElement;
     if (!marker || !host) return;
     function align() {
       if (!host || !marker) return;
-      const button = host.querySelector<HTMLButtonElement>(':scope > button:is([aria-pressed="true"],[aria-current="page"])');
+      const button = host.querySelector<HTMLButtonElement>(':scope > button:is([aria-pressed="true"],[aria-current="page"],[aria-selected="true"])');
       if (!button || !button.offsetWidth) {
         marker.hidden = true;
         return;

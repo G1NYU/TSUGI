@@ -1,3 +1,4 @@
+import { SelectionGlide } from '@/components/shell/selection-glide';
 import { ProviderRating } from '@/components/provider-mark';
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
@@ -90,11 +91,11 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
                   <option value="provider"><Trans>Catalogue order</Trans></option><option value="rating"><Trans>Rating</Trans></option><option value="newest"><Trans>Newest</Trans></option><option value="name"><Trans>A–Z</Trans></option>
                 </select>
               </div>
-              <div className="tsugi-watch-text-tabs tsugi-discover-layout" role="group" aria-label={t`Catalogue layout`}>
+              <div className="tsugi-watch-text-tabs tsugi-discover-layout" role="group" data-selection-glide="underline" data-glide-finish="cinematic" aria-label={t`Catalogue layout`}>
                 <button type="button" aria-pressed={layout==='wide'} onClick={()=>setLayout('wide')}><Trans>Landscape</Trans></button>
                 <button type="button" aria-pressed={layout==='poster'} onClick={()=>setLayout('poster')}><Trans>Posters</Trans></button>
                 <button type="button" aria-pressed={layout==='shelves'} onClick={()=>setLayout('shelves')}><Trans>Genre shelves</Trans></button>
-              </div>
+              <SelectionGlide kind="underline" selection={layout} keyboard/></div>
             </div>
       } {...shared}/>
       <section ref={catalogue} tabIndex={-1} className="tsugi-discover-catalogue" data-ui="watch-discover-catalogue" aria-label={t`Series catalogue`}>
@@ -109,10 +110,10 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
             </div>
 
           </header>
-          <nav className="tsugi-watch-text-tabs" aria-label={t`Series genres`} data-ui="watch-genre-tabs">
+          <nav className="tsugi-watch-text-tabs" data-selection-glide="underline" data-glide-finish="cinematic" aria-label={t`Series genres`} data-ui="watch-genre-tabs">
             <button type="button" aria-pressed={genre==='all'} onClick={()=>setGenre('all')}><Trans>All genres</Trans></button>
             {seriesCategories.map(key=><button key={key} type="button" aria-pressed={genre===key} onClick={()=>setGenre(key)}>{categoryLabels[key]}</button>)}
-          </nav>
+          <SelectionGlide kind="underline" selection={genre} keyboard/></nav>
         </div>
     {!showShelves&&categories&&<>
       <div className={layout==='wide'?'tsugi-discover-landscape-grid':'tsugi-watch-discover-grid'} data-ui="watch-filtered-series" data-layout={layout}>

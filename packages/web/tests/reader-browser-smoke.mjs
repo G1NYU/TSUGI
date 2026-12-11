@@ -7,6 +7,7 @@ import { verifyAppSeparatorsBrowser } from './app-separators-browser.mjs';
 import { verifyMoviesLayoutBrowser } from './movies-layout-browser.mjs';
 import { verifyMusicAudioBrowser } from './music-audio-browser.mjs';
 import { verifyEclipseHlsBrowser } from './eclipse-hls-browser.mjs';
+import { verifyAccentOptionsBrowser } from './accent-options-browser.mjs';
 import { verifyMediaControlGlideBrowser } from './media-control-glide-browser.mjs';
 import { verifyHomeDeskBrowser } from './home-desk-browser.mjs';
 import { verifyUpNextBrowser } from './up-next-browser.mjs';
@@ -611,6 +612,7 @@ try {
     ['verifyMusicReactivityBrowser', () => verifyMusicReactivityBrowser({ browser, origin, installDesktopFixture })],
     ['verifyUpNextBrowser', () => verifyUpNextBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMediaControlGlideBrowser', () => verifyMediaControlGlideBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyAccentOptionsBrowser', () => verifyAccentOptionsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyExactUpNextBrowser', () => verifyExactUpNextBrowser({ browser, origin, installDesktopFixture })],
     ['verifyEpubNotebookBrowser', () => verifyEpubNotebookBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReadingNotebookBrowser', () => verifyReadingNotebookBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -1112,9 +1114,9 @@ try {
   assert.equal(await page.evaluate(()=>window.__readerFixture.managedBackups.length),checkpointCopies+1,'settings dialog defers due backup');
 
   await bootSettings.getByRole('button', { name: 'Default', exact: true }).click();
-  await bootSettings.getByRole('button', { name: 'Silver', exact: true }).click();
+  await bootSettings.getByRole('button', { name: 'Soft red', exact: true }).click();
   await bootSettings.getByRole('button', { name: 'Close', exact: true }).click();
-  await page.waitForFunction(() => document.documentElement.dataset.tsugiTheme === 'sumi' && document.documentElement.dataset.tsugiAccent === 'silver');
+  await page.waitForFunction(() => document.documentElement.dataset.tsugiTheme === 'sumi' && document.documentElement.dataset.tsugiAccent === 'soft-red');
   await bootSettings.waitFor({state:'hidden'});
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await page.waitForFunction(count=>window.__readerFixture.managedBackups.length===count+2&&JSON.parse(localStorage.getItem('tsugi-backup-schedule-v1')).result==='saved',checkpointCopies);

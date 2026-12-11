@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+
+export async function verifyAccentOptionsBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
+  for(const [width,height,touch] of [[2048,1124,false],[1440,900,false],[390,780,true]]){
+    const page=await browser.newPage({viewport:{width,height},locale:'en-GB',hasTouch:touch,reducedMotion:touch?'reduce':'no-preference'});
+    page.setDefaultTimeout(14_000);
+    try {
+      await page.addInitScript({content:
+        '('+installDesktopFixture.toString()+')();localStorage.setItem("tsugi-startup-area-v1","\\\"music\\\"");localStorage.setItem("tsugi-onboarding-complete-v1","true");'+
+        'if(!localStorage.getItem("tsugi-global-accent-v1"))localStorage.setItem("tsugi-global-accent-v1","\\\"silver\\\"");'});
+      await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+      await page.goto(origin,{waitUntil:'domcontentloaded'});
+      const settings=page.locator('[data-page="music"]').getByRole('button',{name:'App settings',exact:true});
+      const dialog=page.getByRole('dialog',{name:'App settings',exact:true});
+      const accents=dialog.getByRole('group',{name:'Accent',exact:true});
+      await settings.press('Enter');
+      await accents.scrollIntoViewIfNeeded();
+      const coral=accents.getByRole('button',{name:'Coral',exact:true});
+      const red=accents.getByRole('button',{name:'Soft red',exact:true});
+      assert.equal(await accents.getByRole('button',{name:'Silver',exact:true}).count(),0);
+      assert.equal(await accents.getByRole('button').count(),14);
+      assert.equal(await coral.getAttribute('aria-pressed'),'true','legacy Silver safely reads the default Coral');
+      assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("tsugi-global-accent-v1"))),'silver','reading legacy accents does not overwrite a preference');
+      await red.press('Tab');
+      await red.focus();
+      assert.ok(await red.evaluate(el=>el.matches(':focus-visible')&&getComputedStyle(el).outlineStyle==='solid'));
+      if(touch)await red.tap();else await red.press('Enter');
+      await page.waitForFunction(()=>document.documentElement.dataset.tsugiAccent==='soft-red');
+      assert.equal(await red.getAttribute('aria-pressed'),'true');
+      assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--tsugi-accent-solid').trim().toLowerCase()),'#f6a29d');
+      const fit=await accents.evaluate(root=>{
+        const area=root.getBoundingClientRect();
+        const sizes=[...root.querySelectorAll('button')].map(el=>{
+          const box=el.getBoundingClientRect();
+          return {y:Math.round(box.top),width:box.width,height:box.height,inside:box.left>=area.left-.5&&box.right<=area.right+.5,overflow:el.scrollWidth>el.clientWidth+1};
+        });
+        return {rows:new Set(sizes.map(box=>box.y)).size,sizes,columns:getComputedStyle(root).gridTemplateColumns,available:area.width};
+      });
+      if(!touch)assert.equal(fit.rows,2,'two desktop rows at '+width+': '+JSON.stringify(fit));
+      assert.ok(fit.sizes.every(r=>r.inside&&!r.overflow&&r.height>=(touch?44:40)&&r.width>=44),JSON.stringify(fit));
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'tsugi-accent-settings-'+width+'.png'),animations:'disabled'});
+      await dialog.getByRole('button',{name:'Close',exact:true}).click();
+      assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-global-accent-v1'))),'soft-red');
+      await page.reload({waitUntil:'domcontentloaded'});
+      await page.waitForFunction(()=>document.documentElement.dataset.tsugiAccent==='soft-red').catch(async reason=>{
+        const state=await page.evaluate(()=>({setting:localStorage.getItem('tsugi-global-accent-v1'),applied:document.documentElement.dataset.tsugiAccent,
+          host:document.documentElement.dataset.host,ready:document.readyState,route:document.location.pathname,visible:document.body?.innerText.slice(0,200)})).catch(String);
+        throw Error(width+'px accent reload: '+JSON.stringify(state),{cause:reason});
+      });
+    } finally {await page.close();}
+  }
+  console.log('PASS: fourteen accent presets in two desktop rows, compact touch/focus targets, Soft red persistence and safe legacy Silver fallback.');
+}

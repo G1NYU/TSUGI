@@ -6,6 +6,7 @@ import {
   activate,
   dialogOpen,
   inKeyedList,
+  inOverlay,
   isQuiet,
   isTextField,
   markPointerFocus,
@@ -283,13 +284,18 @@ const MOVES: readonly ActionId[] = [
 export const movesFocus = (input: string) =>
   actionsFor(input).some((id) => MOVES.includes(id));
 
-const directionalKeyOwners = new Set<(event: KeyboardEvent) => boolean>();
+type DirectionalKeyOwner = { owns(event: KeyboardEvent): boolean; insideOverlay: boolean };
+const directionalKeyOwners = new Set<DirectionalKeyOwner>();
 
 /** A visible canvas with its own directional shortcuts can receive the actual
  * keyboard event before global spatial focus navigation takes it. */
-export function ownDirectionalKeys(owns: (event: KeyboardEvent) => boolean): () => void {
-  directionalKeyOwners.add(owns);
-  return () => { directionalKeyOwners.delete(owns); };
+export function ownDirectionalKeys(
+  owns: (event: KeyboardEvent) => boolean,
+  { insideOverlay = false } = {},
+): () => void {
+  const owner = { owns, insideOverlay };
+  directionalKeyOwners.add(owner);
+  return () => { directionalKeyOwners.delete(owner); };
 }
 
 /*
@@ -334,7 +340,13 @@ function onKey(e: KeyboardEvent, early: boolean): void {
   const listKey =
     inKeyedList(target) && !(ids.includes('back') && input !== 'Escape');
   if (listKey || (early ? ownsKey(target, input) : e.defaultPrevented)) return;
-  if (early && directionalKeyOwners.size && !overlayOpen() && [...directionalKeyOwners].some(owns => owns(e))) return;
+  if (early && directionalKeyOwners.size) {
+    const overlay = overlayOpen();
+    // An opt-in control inside a modal can own its own arrows, but a group
+    // left behind the open modal must never steal the focused dialog's keys.
+    if ([...directionalKeyOwners].some(owner =>
+      (!overlay || (owner.insideOverlay && target && inOverlay(target))) && owner.owns(e))) return;
+  }
   // A field keeps the keys typed into it, except Back.
   const typing = !early && (isTextField(target) || !!target?.matches('select'));
   const handled = throttled(e, input, () =>
