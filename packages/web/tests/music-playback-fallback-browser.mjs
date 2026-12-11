@@ -103,6 +103,17 @@ export async function verifyMusicPlaybackFallbackBrowser({ browser, origin, inst
     await music.getByRole('button', { name: 'Find this song', exact: true }).click();
     await music.locator('[data-ui="music-track-row"]').filter({ hasText: metadata.title }).first().waitFor();
     assert.deepEqual(calls.slice(beforeFound), [['a', 'search', 'Anime Fixture Theme Relay']], 'a successful Find this song keeps the existing result-list behavior');
+    await music.getByRole('button', { name: 'Music sources', exact: true }).click();
+    const relayToggle = sourceDialog.getByRole('checkbox', { name: 'Try other connected sources when Eclipse can’t find a song.' });
+    await relayToggle.uncheck();
+    await page.keyboard.press('Escape');
+    await sourceDialog.waitFor({ state: 'hidden' });
+    await search('show tracks');
+    const beforeOptOut = calls.length;
+    await choose(seed.title);
+    await music.getByText('Request failed (HTTP 404).', { exact: true }).first().waitFor();
+    assert.deepEqual(calls.slice(beforeOptOut), [['a', 'stream', seed.id]], 'the disabled preference leaves a miss with the chosen addon');
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-eclipse-playback-fallback-v1'))), false);
     console.log('PASS: confirmed Eclipse stream and known-song misses fall back in order; no provider ID reuse, queue edits, or fallback on HTTP 403.');
   } finally { await page.close(); }
 }

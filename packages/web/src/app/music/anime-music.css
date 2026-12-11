@@ -392,3 +392,25 @@
 .oto-anime-saved-group h3{display:flex;align-items:center;gap:12px;margin-block-end:8px}
 .oto-anime-saved-group h3::after{content:"";flex:1;background:var(--oto-anime-line);block-size:1px}
 
+
+.oto-anime-tv-play {
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;
+  min-height:32px;max-width:100%;padding:0 6px;border-radius:6px;
+  color:var(--tsugi-ink);font-size:11px;font-weight:650;line-height:1.2;
+}
+.oto-anime-tv-play svg {width:12px;height:12px;flex:none}
+.oto-anime-tv-play:hover {background:var(--oto-anime-panel)}
+.oto-anime-tv-play:focus-visible {outline:2px solid var(--tsugi-focus);outline-offset:2px}
+.oto-anime-cover-copy .oto-anime-tv-play {justify-self:start;margin-inline-start:-6px}
+.oto-anime-row-actions .oto-anime-tv-play {flex:none}
+.oto-anime-tv-dialog .oto-anime-tv-credit {color:var(--tsugi-muted);overflow-wrap:anywhere}
+.oto-anime-tv-source {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-block:14px}
+.oto-anime-tv-source select {max-width:100%;min-height:36px;color:var(--tsugi-ink);background:var(--tsugi-panel);border:1px solid var(--tsugi-line);border-radius:8px;padding:4px 12px}
+.oto-anime-tv-media {display:grid;gap:8px;min-width:0}
+.oto-anime-tv-media :is(audio,video) {width:100%;max-height:min(42vh,360px);border-radius:8px}
+.oto-anime-tv-media a {color:var(--tsugi-accent);font-size:12px}
+.oto-anime-tv-find {margin-block-start:12px}
+@container(max-width:480px) {
+  .oto-anime-row-actions {flex-wrap:wrap;justify-content:flex-end}
+  .oto-anime-tv-play {min-height:38px}
+}

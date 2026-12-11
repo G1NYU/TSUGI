@@ -33,7 +33,8 @@ remain explicit MN8 work; this is not final milestone acceptance.
 
 On a confirmed Eclipse stream miss (HTTP 404/410 or an explicitly empty
 stream), or an explicit known-song lookup with no unambiguous result, TSUGI
-tries the other connected audio sources in their installed order. It sends
+tries the other connected audio sources in their installed order. Turn this off in
+**Music sources → Try other connected sources when Eclipse can’t find a song**. It sends
 the song title and artist, not another provider's track ID. It accepts only
 an unambiguous recording match, excludes mismatched versions and durations
 when known, and stops after the first playable result. Ordinary search

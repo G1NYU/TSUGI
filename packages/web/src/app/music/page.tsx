@@ -123,6 +123,7 @@ export function MusicPage({
   const [storeLoading, setStoreLoading] = React.useState(true);
   const [manifestInput, setManifestInput] = React.useState('');
   const [connections, setConnections] = React.useState<MusicConnection[]>(readMusicSources);
+  const [fallbackEnabled, setFallbackEnabled] = React.useState(() => storage.get<boolean>('tsugi-eclipse-playback-fallback-v1') !== false);
   const connectedSources = React.useRef(connections);
   connectedSources.current = connections;
   const [checkingSource, setCheckingSource] = React.useState<string>();
@@ -1123,7 +1124,7 @@ export function MusicPage({
           // Keep the existing Find this song result list when the selected
           // source can already find it; only its miss needs automatic relay.
           if (match && !metadataTrack) return;
-          const alternate = match ? null : await findAlternateRecording(source, autoMatch, controller.signal);
+          const alternate = match || !fallbackEnabled ? null : await findAlternateRecording(source, autoMatch, controller.signal);
           if (!canPlayMatch()) return;
           if (match || alternate) {
             discoveryPlaybackIntent.current = null;
@@ -1135,7 +1136,7 @@ export function MusicPage({
               toast.info(t`Exact match found on ${sourceName}.`);
               void play(alternate.track, 0, alternate.source, true, 0, undefined, alternate.stream);
             } else if (match) playCollection(source, [match], 0);
-          } else if (result.tracks.length === 0) setSearchError(t`No matching recording was found in your connected music sources.`);
+          } else if (result.tracks.length === 0 && fallbackEnabled) setSearchError(t`No matching recording was found in your connected music sources.`);
         }
       }
     } catch (reason) {
@@ -1235,7 +1236,7 @@ export function MusicPage({
         stream = preparedStream ?? await resolveMusicStream(source, track, controller.signal);
       } catch (reason) {
         if (controller.signal.aborted || request !== playbackRequest.current || !playbackAllowedRef.current ||
-          !eclipseSource(source) || !isEclipseTrackUnavailable(reason)) throw reason;
+          !fallbackEnabled || !eclipseSource(source) || !isEclipseTrackUnavailable(reason)) throw reason;
         const alternate = await findAlternateRecording(source, track, controller.signal);
         if (!alternate) throw new Error(t`No matching recording was found in your connected music sources.`);
         if (request !== playbackRequest.current || controller.signal.aborted) return;
@@ -1658,6 +1659,19 @@ export function MusicPage({
     } finally {
       if (searchAbort.current === controller) searchAbort.current = null;
     }
+  }
+
+  function pauseMusicForTvVersion() {
+    // The preview has its own media element, not a queue item. Keep the
+    // normal player, queue and source intact while the TV cut plays.
+    if (nativeAudio.current) nativeControl('pause', 1);
+    if (browserSession.current) browserSession.current.shouldPlay = false;
+    audioRef.current?.pause();
+    if (streamResolution.current) {
+      advancePlaybackRequest();
+      setResolving(false);
+    }
+    setPaused(true);
   }
 
   function seek(seconds: number) {
@@ -2215,6 +2229,7 @@ export function MusicPage({
 
         <div hidden={tab !== 'anime-music'}>
           <AnimeMusic active={visible && tab === 'anime-music'} canSearchSource={!!activeSource} savedMusicTracks={favorites?.tracks}
+            canPlayTvVersion={playbackAllowed} onTvClipPlay={pauseMusicForTvVersion}
             seriesIntent={seriesIntent} onSeriesIntentOpened={onSeriesIntentOpened}
             onSearchSource={(song, keepPlayback) => {
               if (!keepPlayback) { void findMetadataTrack(song); return; }
@@ -2446,6 +2461,15 @@ export function MusicPage({
                   <span><Trans>Remember my music sources on this device (stored locally without encryption).</Trans></span>
                 </label>
                 <p className="text-xs text-[--tsugi-muted]"><Trans>Also remembers the playback queue and position on this device. Playback resumes only when you choose Play.</Trans></p>
+                <label className="flex items-start gap-3 text-xs text-[--tsugi-muted]">
+                  <input type="checkbox" checked={fallbackEnabled} className="mt-0.5"
+                    onChange={event => {
+                      const next = event.target.checked;
+                      setFallbackEnabled(next);
+                      storage.set('tsugi-eclipse-playback-fallback-v1', next);
+                    }}/>
+                  <span><Trans>Try other connected sources when Eclipse can’t find a song.</Trans></span>
+                </label>
               </section>
               {supportsYouTubeMusic() && appBridge()?.platform === 'windows' && <YouTubeSessionSettings
                 trackId={playingSourceId === YOUTUBE_MUSIC_ID ? playing?.id : undefined}

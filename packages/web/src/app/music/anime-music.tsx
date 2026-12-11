@@ -8,6 +8,8 @@ import { musicBrainzRecordingSearchUrl, musicBrainzSoundtrackSearchUrl } from '@
 import { useDesktopArea } from '@/lib/desktop-area';
 import type { AnimeSeriesIntent } from '@/lib/anime-series-links';
 import { BrushHeart, BrushSearch } from '@/components/tsugi-icons';
+import { TransportGlyph } from './transport-glyph';
+import { AnimeTvVersion } from './anime-tv-version';
 import {
   ANIME_THEMES_SAVED_KEY, ANIME_THEME_CREDIT_SAVED_KEY, ITUNES_ANIME_CHART_PAGE, animeThemeKey, asAnimeThemeCredit, decodeSavedAnimeThemes,
   encodeSavedAnimeThemes, fetchAnimeChart, matchingSavedThemeCredits, mergeAnimeThemeCredits, normalizeAnimeThemeQuery, toggleSavedAnimeTheme,
@@ -23,6 +25,8 @@ type Props = {
   savedMusicTracks?: readonly Song[];
   /** Catalogue metadata is not proof of an exact playable recording. */
   onSearchSource(song: Song, keepPlayback?: boolean): void;
+  canPlayTvVersion?: boolean;
+  onTvClipPlay?(): void;
   seriesIntent?: AnimeSeriesIntent | null;
   onSeriesIntentOpened?: (intent: AnimeSeriesIntent) => void;
 };
@@ -90,10 +94,14 @@ function RecordSleeve({ kind, mark, artwork, eager = false, variation = 0 }: {
   </div>;
 }
 
-export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onSearchSource, seriesIntent, onSeriesIntentOpened }: Props) {
+export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onSearchSource, canPlayTvVersion = false, onTvClipPlay, seriesIntent, onSeriesIntentOpened }: Props) {
   const searchWatch = useDesktopArea()?.openAnimeSearch;
   const [query, setQuery] = React.useState('');
   const [submitted, setSubmitted] = React.useState('');
+  const [tvVersion, setTvVersion] = React.useState<{ credit: AnimeThemeCredit; opener: HTMLElement } | null>(null);
+  React.useEffect(() => {
+    if (!active || !canPlayTvVersion) setTvVersion(null);
+  }, [active, canPlayTvVersion]);
   const [selected, setSelected] = React.useState<SeriesSelection | null>(null);
   const [linkedLookup, setLinkedLookup] = React.useState<'exact' | 'search' | null>(null);
   const opened = React.useRef<AnimeSeriesIntent | null>(null);
@@ -248,6 +256,13 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
   function more(title: string, actions: CardContextAction[]) {
     return <AnimeCollectionMenu title={title} actions={actions} className="oto-anime-icon"/>;
   }
+  function tvButton(entry: AnimeThemeCredit) {
+    if (!canPlayTvVersion) return null;
+    return <button type="button" className="oto-anime-tv-play" aria-label={t`Play TV version`} title={t`Play TV version`}
+      onClick={event => setTvVersion({ credit: entry, opener: event.currentTarget })}>
+      <TransportGlyph action="toggle" paused/><Trans>TV version</Trans>
+    </button>;
+  }
   function themeRow(entry: AnimeThemeCredit, libraryOnly = false) {
     const theme = entry.theme;
     const mark = theme.kind + (theme.number ?? '');
@@ -260,7 +275,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
         {libraryOnly && <small><Trans>In Saved tracks</Trans></small>}
         {entry.credit && <a className="oto-anime-link" href={entry.credit} target="_blank" rel="noopener noreferrer"><Trans>Theme credit</Trans></a>}
       </div>
-      <div className="oto-anime-row-actions">{saveButton(entry)}{more(theme.title, actions)}</div>
+      <div className="oto-anime-row-actions">{tvButton(entry)}{saveButton(entry)}{more(theme.title, actions)}</div>
     </li></CardContextMenu>;
   }
   function themeCard(entry: AnimeThemeCredit) {
@@ -274,6 +289,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
       </div>
       <div className="oto-anime-cover-copy"><div className="oto-anime-credit">
         <strong>{theme.title}</strong><small>{[theme.artists.join(', '), entry.anime].filter(Boolean).join(' · ')}</small>
+        {tvButton(entry)}
         {entry.credit && <a className="oto-anime-link" href={entry.credit} target="_blank" rel="noopener noreferrer"><Trans>Theme credit</Trans></a>}
       </div>{saveButton(entry)}</div>
     </li></CardContextMenu>;
@@ -301,6 +317,12 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
   }
 
   return <section ref={root} className="oto-anime-music" aria-label={t`Anime theme catalogue`} data-ui="anime-music">
+    {active && canPlayTvVersion && tvVersion && <AnimeTvVersion credit={tvVersion.credit} opener={tvVersion.opener}
+      onClose={() => setTvVersion(null)} onClipPlay={() => onTvClipPlay?.()}
+      onFindFullSong={canSearchSource ? () => {
+        setTvVersion(null);
+        onSearchSource({ title: tvVersion.credit.theme.title, artist: tvVersion.credit.theme.artists.join(' ') }, !!linkedLookup);
+      } : undefined}/>}
     <nav className="oto-anime-jump" aria-label={t`Anime Music on this page`}>
       {routes.map(([id, label]) => <button key={id} type="button" aria-current={view === id ? 'location' : undefined}
         onClick={() => jump(id, id === 'series')}>{label}{id === 'saved' && !!savedCredits.length && <small>{savedCredits.length}</small>}</button>)}
