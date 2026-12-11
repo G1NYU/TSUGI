@@ -112,3 +112,28 @@ The YouTube Music startup experiment is separate and is not included.
   callback. The test still requires Escape to restore focus to the exact
   Subtitles button; it now waits for that event. Playback and modal
   behavior are unchanged.
+
+### INK radio and preflight checklist, 22:15 Brussels
+
+- Replace Groove Salad and Drone Zone with [Dinamo FM Deep](https://dinamo.fm/channels)
+  and [Ibiza Global Radio](https://www.ibizaglobalradio.com/), in that order.
+  Their exact public HTTPS feeds returned CORS-enabled stereo MP3 and
+  decoded successfully. The stations come first, KEXP remains available,
+  and the recorded session and DJ-set shelves are unchanged. Playback
+  still uses one browser audio engine with no addon requirement.
+- Before queuing the next installer, make a checklist of the maintainer’s
+  marked issues and write the observed fix and verification next to each.
+  For design fidelity, compare the rendered source control and the
+  rendered new control side by side. Do not equate sharing some CSS or a
+  passing build with visual parity.
+- Reproduce state-specific problems with those states: playing, paused
+  and resuming; short title and long title; artwork, missing artwork and
+  full carousel. Check actual controls for clipping and overlap at compact
+  desktop, regular and wide sizes, including 1920 and 2560 CSS pixels.
+  Use the original-aspect video stage, its transport and running order as
+  a separate check. For third-party stations, decode the public response
+  and verify the corresponding rendered control reaches the exact feed.
+- Keep screenshots and the checklist tied to the exact candidate tree.
+  Mark anything unverified instead of treating it as fixed. Keep all
+  Windows gates, never call a browser fixture a Windows playback test,
+  and do not deliver an artifact from a superseded run.

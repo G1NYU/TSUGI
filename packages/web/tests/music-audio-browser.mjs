@@ -65,7 +65,7 @@ function inspectAudioGraphs() {
   localStorage.setItem('tsugi-player-visuals-v1',JSON.stringify({seekMotion:false,mascot:'off'}));
 }
 
-export async function verifyMusicAudioBrowser({ transportChecksOnly = false, transportClearanceOnly = false, browser, origin, installDesktopFixture, screenshotDir }) {
+export async function verifyMusicAudioBrowser({ transportChecksOnly = false, transportClearanceOnly = false, inkRadioOnly = false, browser, origin, installDesktopFixture, screenshotDir }) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', ...(transportClearanceOnly ? {deviceScaleFactor:1.25} : {}) });
   page.setDefaultTimeout(20_000);
   const errors = [], mediaRequests = [];
@@ -73,6 +73,11 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
   const wav = toneFixture();
   const addonOrigin = 'https://tsugi-addon.example';
   const mediaOrigin = 'https://tsugi-audio.example';
+  const replacementStations = [
+    {name:'Dinamo FM Deep',url:'https://channels.dinamo.fm/deep-mp3'},
+    {name:'Ibiza Global Radio',url:'https://cdn-peer012.streaming-pro.com:8025/ibizaglobalradio.mp3'},
+  ];
+  const stationRequests=[];
   // DevTools-fulfilled media responses can bypass the browser's CORS response
   // check. Redirect fixture URLs to real loopback responses to exercise it.
   const mediaServer = createServer((request, response) => {
@@ -127,7 +132,8 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
         if (url.pathname === '/stream/cors' || url.pathname === '/stream/opaque') return route.fulfill({ headers, json: { url: mediaOrigin + '/' + url.pathname.split('/').at(-1) + '.wav', format: 'WAV' } });
         return route.fulfill({ status: 404, headers });
       }
-      if (url.href === 'https://kexp.streamguys1.com/kexp160.aac') {
+      if (url.href === 'https://kexp.streamguys1.com/kexp160.aac' || replacementStations.some(station=>station.url===url.href)) {
+        stationRequests.push(url.href);
         return route.fulfill({status:302,headers:{'access-control-allow-origin':'*','cache-control':'no-store',location:mediaLoopback+'/cors.wav'}});
       }
       if (url.origin === mediaOrigin) {
@@ -143,7 +149,25 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     await inkNav.click();
     await ink.getByRole('button',{name:'Connect a music source',exact:true}).waitFor();
     assert.ok(await ink.getByRole('button',{name:'Listen to KEXP',exact:true}).isEnabled(),'broadcast does not require an addon');
+    assert.deepEqual(await ink.locator('.oto-ink-station-name').allTextContents(),['Dinamo FM Deep','Ibiza Global Radio','KEXP']);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-ink-disconnected.png'),animations:'disabled'});
+    if(!transportChecksOnly&&!transportClearanceOnly){
+      for (const {name} of replacementStations) {
+        await ink.getByRole('button',{name:'Listen to '+name,exact:true}).click();
+        await ink.getByRole('button',{name:'Stop '+name,exact:true}).waitFor();
+        await page.waitForFunction(title=>{
+          const audio=document.querySelector('[data-ui="tsugi-audio-engine"]');
+          return audio&&!audio.paused&&audio.currentTime>.1&&document.querySelector('.tsugi-mini-title')?.textContent===title;
+        },name);
+        assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').count(),1);
+      }
+      assert.deepEqual([...new Set(stationRequests)],replacementStations.map(station=>station.url),'the two buttons reach their exact public feed URLs');
+      await ink.getByRole('button',{name:'Stop Ibiza Global Radio',exact:true}).click();
+      await page.locator('[data-ui="tsugi-audio-engine"]').waitFor({state:'detached'});
+      assert.deepEqual(errors,[]);
+      console.log('PASS: INK deep house and electronic fixtures tune without addons, switch on one engine, and stop.');
+    }
+    if(inkRadioOnly)return;
     await music.getByRole('button',{name:'Discover',exact:true}).click();
     await music.getByRole('button', { name: 'Music sources', exact: true }).click();
     const sourceSettings = music.getByRole('dialog', { name: 'Music sources', exact: true });

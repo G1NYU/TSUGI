@@ -5,12 +5,12 @@ import type { EclipseTrack } from './eclipse';
  * saved as an addon, track download, library recording or resume target. */
 export const INK_RADIO_SOURCE = 'tsugi-ink-radio';
 export const INK_STATIONS = [
+  { id: 'dinamo-deep', name: 'Dinamo FM Deep', network: 'Deep house · Istanbul', mark: 'DF',
+    url: 'https://channels.dinamo.fm/deep-mp3', website: 'https://dinamo.fm/channels' },
+  { id: 'ibiza-global', name: 'Ibiza Global Radio', network: 'Electronic · Ibiza', mark: 'IG',
+    url: 'https://cdn-peer012.streaming-pro.com:8025/ibizaglobalradio.mp3', website: 'https://www.ibizaglobalradio.com/' },
   { id: 'kexp', name: 'KEXP', network: 'Seattle · 90.3 FM', mark: 'KEXP',
     url: 'https://kexp.streamguys1.com/kexp160.aac', website: 'https://www.kexp.org/streaming-urls/' },
-  { id: 'groove-salad', name: 'Groove Salad', network: 'SomaFM', mark: 'GS',
-    url: 'https://ice.somafm.com/groovesalad', website: 'https://somafm.com/groovesalad/' },
-  { id: 'drone-zone', name: 'Drone Zone', network: 'SomaFM', mark: 'DZ',
-    url: 'https://ice.somafm.com/dronezone', website: 'https://somafm.com/dronezone/' },
 ] as const;
 export type InkStation = typeof INK_STATIONS[number];
 export function inkStation(id?: string): InkStation | undefined {

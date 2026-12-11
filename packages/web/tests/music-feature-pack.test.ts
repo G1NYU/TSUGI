@@ -725,6 +725,11 @@ describe('Gallery Cover Flow',()=>{
 
 
 describe('INK programme discovery', () => {
+  it('lists deep house and electronic stations first without retaining broken entries', () => {
+    expect(INK_STATIONS.map(s=>s.id)).toEqual(['dinamo-deep','ibiza-global','kexp']);
+    expect(inkStation('groove-salad')).toBeUndefined();
+    expect(inkStation('drone-zone')).toBeUndefined();
+  });
   it('only exposes fixed HTTPS public broadcasts and projects safe station metadata', () => {
     expect(new Set(INK_STATIONS.map(s=>s.id)).size).toBe(INK_STATIONS.length);
     for(const station of INK_STATIONS){
