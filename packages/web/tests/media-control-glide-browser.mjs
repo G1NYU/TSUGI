@@ -34,8 +34,7 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     await scope.locator('.tsugi-selection-glide').waitFor();
     return scope.evaluate(async (group,{selected,target})=>{
       const buttons=[...group.querySelectorAll(':scope > button')];
-      const axis=group.dataset.selectionGlide==='rail'?'top':'left';
-      const edge=element=>element.getBoundingClientRect()[axis];
+      const edge=element=>element.getBoundingClientRect().left;
       const marker=()=>group.querySelector('.tsugi-selection-glide');
       const original=edge(marker());
       buttons[target].click();
@@ -83,8 +82,12 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     const home=await open('welcome');
     const homeQueue=home.getByRole('group',{name:'Choose an item to feature'});
     await homeQueue.getByRole('button',{name:/Glide fixture song/}).waitFor();
-    await homeQueue.getByRole('button').first().click();
-    await checkGroup('Home Up Next',homeQueue);
+    const song=homeQueue.getByRole('button',{name:/Glide fixture song/});
+    await song.focus();
+    await home.keyboard.press('Enter');
+    assert.equal(await song.getAttribute('aria-pressed'),'true','Home Up Next retains accessible selection without the strip');
+    assert.equal(await homeQueue.locator('.tsugi-selection-glide').count(),0,'no colored bar before the Home thumbnails');
+    assert.equal(await song.locator('.queue-indicator').count(),1,'the active row retains its icon');
     await home.close();
     const watch=await open('video');
     const watchHub=watch.locator('[data-ui="watch-hub-tabs"]');
@@ -127,6 +130,6 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     const selected=filters.getByRole('button',{name:'Books',exact:true});
     assert.equal(await selected.getAttribute('aria-pressed'),'true');
     assert.equal(await filters.locator('.tsugi-selection-glide').evaluate(node=>node.getAnimations().length),0,'reduced motion uses a static marker');
-    console.log('PASS: all four media rails share a baseline at two widths; seven real tab and filter groups glide in both directions and respect reduced motion.');
+    console.log('PASS: all four media rails share a baseline at two widths; six real tab and filter groups glide in both directions and respect reduced motion; Home Up Next selects without a strip.');
   }finally{await Promise.all(pages.map(page=>page.close()));}
 }

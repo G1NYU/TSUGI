@@ -28,6 +28,12 @@ function installKeys(doc) {
   if (!doc || attached.has(doc)) return;
   attached.add(doc);
   for(const action of ['pointerdown','wheel','touchstart','keydown'])doc.addEventListener(action,stopAutoScroll,{capture:true,passive:true});
+  for(const action of ['wheel','touchmove'])doc.addEventListener(action,suspendNarrationFollow,{capture:true,passive:true});
+  doc.addEventListener('selectionchange',()=>{if(doc.getSelection()?.isCollapsed===false)suspendNarrationFollow();});
+  doc.addEventListener('pointerdown',event=>{
+    // A native scrollbar drag is manual reading navigation too.
+    if(event.target===view?.renderer||event.target===stage||event.target?.closest?.('a[href]'))suspendNarrationFollow();
+  },{capture:true,passive:true});
   doc.addEventListener('keydown', event => {
     const element = event.target;
     if (event.defaultPrevented || event.isComposing || event.altKey ||
@@ -47,6 +53,7 @@ function installKeys(doc) {
     if(ready&&!event.repeat&&['c','b','f','s','t'].includes(key)){
       event.preventDefault();send('desk-shortcut',{key});return;
     }
+    if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown',' ','j','k'].includes(event.key))suspendNarrationFollow();
     const direction = { ArrowLeft:'left', ArrowRight:'right', PageUp:'prev', PageDown:'next', j:'next', k:'prev' }[event.key];
     if (!ready || typeof direction !== 'string') return;
     event.preventDefault();
@@ -306,7 +313,7 @@ function clearSpokenPassage(){
   if(speechHighlight?.registry.get(SPEECH_RANGE)===speechHighlight?.entry)speechHighlight?.registry.delete(SPEECH_RANGE);
   speechHighlight=undefined;
 }
-function captureSpokenText(request,prepared=false){
+function captureSpokenText(request,prepared=false,follow=false){
   if(!ready||!view?.renderer?.setStyles||typeof request!=='string'||!(/^[a-f0-9]{32}$/u.test(request)))return;
   clearSpokenPassage();
   const here=view.lastLocation, section=here?.section?.current;
@@ -341,19 +348,59 @@ function captureSpokenText(request,prepared=false){
       else if(source)paragraphs.push(source.slice(0,maxBlock));
     }
   }
-  speechCapture={request,section,blocks};
+  speechCapture={request,section,blocks,enabled:follow,follow,suspended:false};
   send('desk-speech-excerpt',{request,section,paragraphs,limited});
+}
+function suspendNarrationFollow(){
+  if(!speechCapture?.follow||speechCapture.suspended)return;
+  speechCapture.suspended=true;
+  send('desk-speech-follow-paused',{request:speechCapture.request});
+}
+function speechLine(block,offset){
+  const doc=block.ownerDocument;
+  const raw=block.textContent??'';
+  let at=offset+raw.length-raw.trimStart().length;
+  const walker=doc.createTreeWalker(block,NodeFilter.SHOW_TEXT);
+  for(let node=walker.nextNode();node;node=walker.nextNode()){
+    if(at>=node.length){at-=node.length;continue;}
+    const range=doc.createRange();
+    range.setStart(node,at);
+    range.setEnd(node,at+((node.data.codePointAt(at)??0)>0xffff?2:1));
+    return range;
+  }
 }
 function highlightSpokenPassage(message){
   if(message.request!==speechCapture?.request)return;
   clearSpokenPassage();
+  if(message.enabled===true&&!speechCapture.enabled)speechCapture.suspended=false;
+  speechCapture.enabled=message.enabled===true;
+  speechCapture.follow=message.follow===true;
+  if(message.active!==true){speechCapture=undefined;return;}
   if(!Number.isInteger(message.index)||speechCapture.section!==view?.lastLocation?.section?.current)return;
+  const renderer=view?.renderer;
   const block=speechCapture.blocks[message.index],doc=block?.ownerDocument;
-  const registry=doc?.defaultView?.CSS?.highlights,Ctor=doc?.defaultView?.Highlight;
-  if(!block?.isConnected||!registry||typeof Ctor!=='function')return;
-  const range=doc.createRange();range.selectNodeContents(block);
-  const entry=new Ctor(range);
-  registry.set(SPEECH_RANGE,entry);speechHighlight={registry,entry};
+  if(!block?.isConnected||!renderer?.setStyles)return;
+  const registry=doc.defaultView?.CSS?.highlights,Ctor=doc.defaultView?.Highlight;
+  if(registry&&typeof Ctor==='function'){
+    const range=doc.createRange();range.selectNodeContents(block);
+    const entry=new Ctor(range);
+    registry.set(SPEECH_RANGE,entry);speechHighlight={registry,entry};
+  }
+  if(!speechCapture.follow||speechCapture.suspended||!Number.isSafeInteger(message.offset)||message.offset<0||message.offset>=24000)return;
+  // Never move a selected passage out from under the pointer. The frame
+  // gates pending progress messages locally before the shell sees the pause.
+  if(doc.getSelection()?.isCollapsed===false){suspendNarrationFollow();return;}
+  const anchor=speechLine(block,message.offset);
+  const line=anchor&&Array.from(anchor.getClientRects()).find(rect=>rect.width>0&&rect.height>0);
+  const frame=doc.defaultView?.frameElement?.getBoundingClientRect();
+  if(!line||!frame)return;
+  const viewport=renderer.getBoundingClientRect();
+  const top=line.top+frame.top,bottom=line.bottom+frame.top,left=line.left+frame.left,right=line.right+frame.left;
+  // Let the reader stay still while the audible line is in view. Native
+  // anchor navigation handles EPUB column breaks, RTL and vertical writing,
+  // and avoids focus changes and decorative turns during narration.
+  if(top<viewport.top-1||bottom>viewport.bottom+1||left<viewport.left-1||right>viewport.right+1)
+    return renderer.scrollToAnchor(anchor,false,false).catch(()=>{});
 }
 function stopAutoScroll(){
   if(!autoFrame)return;
@@ -390,21 +437,22 @@ async function handle(message) {
   switch(message.type) {
     case 'hello':send('ready');break;
     case 'open':await open(message);break;
-    case 'next':case 'prev':case 'left':case 'right':stopAutoScroll();await navigate(message.type);break;
+    case 'next':case 'prev':case 'left':case 'right':suspendNarrationFollow();stopAutoScroll();await navigate(message.type);break;
     case 'go':
-      stopAutoScroll();
+      suspendNarrationFollow();stopAutoScroll();
       if(view?.renderer && typeof message.target==='string' && message.target.length<=4000)await view.goTo(message.target);
       else if(pdf && typeof message.target==='number'){page=Math.trunc(finite(message.target,1,pdf.numPages,page));await renderPDF();}
       break;
     case 'desk-seek':
-      stopAutoScroll();
+      suspendNarrationFollow();stopAutoScroll();
       if(ready&&view?.renderer&&typeof message.fraction==='number'&&Number.isFinite(message.fraction)&&message.fraction>=0&&message.fraction<=1)
         await view.goToFraction(message.fraction);
       break;
     case 'desk-search':await findPassages(message);break;
     case 'desk-search-cancel':searchSequence++;view?.clearSearch?.();break;
-    case 'desk-speech-text':captureSpokenText(message.request,message.prepared===true);break;
-    case 'desk-speech-progress':highlightSpokenPassage(message);break;
+    case 'desk-speech-text':captureSpokenText(message.request,message.prepared===true,message.follow===true);break;
+    case 'desk-speech-progress':await highlightSpokenPassage(message);break;
+    case 'desk-speech-resume-follow':if(message.request===speechCapture?.request)speechCapture.suspended=false;break;
     case 'desk-speech-clear':clearSpokenPassage();speechCapture=undefined;break;
     case 'desk-scroll-start':startAutoScroll(message.speed);break;
     case 'desk-scroll-stop':stopAutoScroll();break;
@@ -412,7 +460,7 @@ async function handle(message) {
     case 'appearance':stopAutoScroll();if(appearance(message)&&pdf&&ready)await renderPDF(true);break;
     case 'notes-capture':await ebookNotes?.capture(message.request);break;
     case 'notes-highlights':ebookNotes?.update(message.rows);break;
-    case 'notes-jump':await ebookNotes?.jump(message.id);break;
+    case 'notes-jump':suspendNarrationFollow();await ebookNotes?.jump(message.id);break;
   }
 }
 if(window.parent!==window && allowedParent) {

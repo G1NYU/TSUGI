@@ -3360,26 +3360,13 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
   color:var(--tsugi-ink);
 }
 
-/* Shared settings controls retain a visible boundary and native dropdown affordance.
-   Flatten surrounding labels/rows, not interactive fields. Native select semantics,
-   keyboard behavior and the saved palette remain unchanged across workspaces. */
-:root[data-host='desktop'] :is(select.tsugi-menu-select,select.tsugi-read-input):not([multiple],[size]) {
-  appearance:auto;
-  -webkit-appearance:auto;
-}
-/* Episode season selection stays native; only its decorative chevron is hidden. */
-:root[data-host='desktop'] [data-ui='watch-episode-grid'] select.tsugi-menu-select:not([multiple],[size]) {
-  appearance:none;
-  -webkit-appearance:none;
-  cursor:pointer;
-}
+/* Native selects keep their settings geometry. The shared dropdown stylesheet
+   owns the decorative indicator, including the forced-colors fallback. */
 :root[data-host='desktop'] :is(
   .tsugi-global-settings,.tsugi-settings-sheet,.tsugi-chapter-settings,
   .tsugi-reader-settings-content,.tsugi-vault-transfer-settings,
   .tsugi-watch-content[data-watch-settings],[data-ui='watch-version-filters']
 ) select:not([multiple],[size]) {
-  appearance:auto;
-  -webkit-appearance:auto;
   background:var(--tsugi-surface);
   color:var(--tsugi-ink);
   border:1px solid var(--tsugi-line);
@@ -3396,13 +3383,6 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
   .tsugi-reader-settings-content,.tsugi-vault-transfer-settings,
   .tsugi-watch-content[data-watch-settings],[data-ui='watch-version-filters']
 ) select:disabled { opacity:.55; cursor:not-allowed; }
-/* Keep the active Watch profile native, with the same arrow-free styling as season selection. */
-:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] select[data-ui='watch-active-profile-select']:not([multiple],[size]) {
-  appearance:none;
-  -webkit-appearance:none;
-  cursor:pointer;
-}
-:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] select[data-ui='watch-active-profile-select']:disabled { cursor:not-allowed; }
 :root[data-host='desktop'] dialog.tsugi-global-settings {
   background:var(--tsugi-canvas);
   border:1px solid var(--tsugi-line);

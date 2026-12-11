@@ -1786,7 +1786,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     const filterWidths=await groups.locator('[data-ui="watch-version-filters"] > label > select:visible').evaluateAll(nodes=>nodes.map(node=>({width:node.getBoundingClientRect().width,available:node.closest('[data-ui="watch-version-filters"]').clientWidth})));
     assert.ok(filterWidths.length>=4&&filterWidths.every(({width,available})=>width>=Math.min(192,available)-1),'desktop stream filters reserve enough room for the option label');
     assert.ok(Math.max(...filterWidths.map(f=>f.width))-Math.min(...filterWidths.map(f=>f.width))<=1,'stream filter columns retain equal widths on the final row');
-    assert.ok(await groups.locator('[data-ui="watch-version-filters"] > label > select:visible').evaluateAll(nodes=>nodes.every(node=>{const s=getComputedStyle(node);return s.appearance==='auto'&&parseFloat(s.borderTopWidth)>=1&&node.getBoundingClientRect().height>=42;})),'stream selects retain native dropdown affordances and control boundaries');
+    assert.ok(await groups.locator('[data-ui="watch-version-filters"] > label > select:visible').evaluateAll(nodes=>nodes.every(node=>{const s=getComputedStyle(node);return s.appearance==='none'&&s.backgroundImage.startsWith('radial-gradient')&&s.backgroundPositionX==='calc(100% - 13px)'&&parseFloat(s.borderTopWidth)>=1&&node.getBoundingClientRect().height>=42;})),'stream filters retain native selectors with inset dots and control boundaries');
     assert.equal(await streamPage.locator('[data-ui="watch-stream-context"]').count(),0,'movie selector does not repeat the movie title as an eyebrow');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-stream-selector.png'),animations:'disabled'});
     await groups.getByText('This addon could not return streams. Other sources remain available.',{exact:true}).waitFor();
@@ -1794,6 +1794,12 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     const provider=groups.getByRole('button',{name:'Source provider',exact:true});
     assert.equal(await provider.count(),1,'one source selector replaces both duplicate controls');
     const providerName=(await groups.locator('[data-stream-source="102"] h5').innerText()).trim();
+    assert.ok(await provider.evaluate(node=>{
+      const dot=node.querySelector('.tsugi-dropdown-marker > circle');
+      if(!dot)return false;
+      const b=dot.getBoundingClientRect(),r=node.getBoundingClientRect();
+      return b.width>=5&&b.width<=7&&r.right-b.right>=14&&getComputedStyle(dot).fill===getComputedStyle(node).color;
+    }),'the custom stream provider dropdown follows the shared inset filled dot');
     await provider.click();
     const providerSearch=groups.getByRole('searchbox',{name:'Search providers',exact:true});
     await providerSearch.fill(providerName);
@@ -2397,7 +2403,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     assert.deepEqual(await item.locator('[data-video-id]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-video-id'))),episodeIds,'viewport changes preserve exact episode identity and selection');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-redesign-episodes-narrow.png'),animations:'disabled'});
     await page.setViewportSize({width:1600,height:900});
-    assert.equal(await season.evaluate(el=>getComputedStyle(el).appearance),'none','season selector hides only the native chevron');
+    assert.ok(await season.evaluate(el=>{const s=getComputedStyle(el);return s.appearance==='none'&&s.backgroundImage.startsWith('radial-gradient')&&s.backgroundPositionX==='calc(100% - 13px)';}),'season selector uses the inset dot without changing the native select');
     await season.focus();
     assert.equal(await season.evaluate(el=>el===document.activeElement),true,'season selector remains keyboard focusable');
     await season.selectOption('0');
@@ -2569,7 +2575,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     const managementBounds=await management.boundingBox();
     const activeProfileField=management.getByRole('combobox',{name:'Active addon profile',exact:true});
     await activeProfileField.waitFor({state:'visible'});
-    assert.equal(await activeProfileField.evaluate(el=>getComputedStyle(el).appearance),'none','active profile hides only the native chevron');
+    assert.ok(await activeProfileField.evaluate(el=>{const s=getComputedStyle(el);return s.appearance==='none'&&s.backgroundImage.startsWith('radial-gradient')&&s.backgroundPositionX==='calc(100% - 13px)';}),'active profile uses the inset dot without changing the native select');
     await activeProfileField.focus();
     assert.equal(await activeProfileField.evaluate(el=>el===document.activeElement),true,'active profile remains keyboard focusable');
     const activeField=await activeProfileField.boundingBox();

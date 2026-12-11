@@ -1,3 +1,7 @@
+## December 11 follow-up to the v0.1.24 test installer
+
+Added the [December 11 follow-up](docs/tsugi-2026-12-11-installer-feedback.md): full-bleed Up Next artwork, Rocker, Pocket follow-scroll, inset dropdown dots, two accents, and more button feedback. Windows packaging and physical acceptance remain separate.
+
 ## After the v0.1.22 Windows test build — 2026-12-10
 
 - Recorded the [annotated feedback and Reader acceptance checklist](docs/tsugi-2026-12-10-installer-feedback.md). The [delivered Windows build](https://github.com/G1NYU/TSUGI/actions/runs/48428793231) is the baseline, not a build of these fixes.

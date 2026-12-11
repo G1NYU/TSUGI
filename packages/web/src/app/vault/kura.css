@@ -13,7 +13,9 @@
 .kura-page .tsugi-read-action { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:38px; padding:9px 13px; border:0; border-radius:8px; background:var(--tsugi-raised,var(--tsugi-panel)); font-size:12px; font-weight:500; line-height:1.4; }
 .kura-page .tsugi-read-action:hover:not(:disabled) { background:var(--tsugi-row-hover); }
 .kura-page .tsugi-read-action.tsugi-series-primary { background:var(--tsugi-accent); color:var(--tsugi-on-accent); }
-.kura-page .tsugi-read-action.tsugi-series-primary:hover:not(:disabled) { filter:brightness(1.08); }
+@media (hover:hover) and (pointer:fine) {
+  .kura-page .tsugi-read-action.tsugi-series-primary:hover:not(:disabled,[aria-disabled='true']) { background-color:color-mix(in srgb,var(--tsugi-accent) 91%,var(--tsugi-ink)); }
+}
 .kura-page .tsugi-read-action > svg { width:17px; height:17px; flex:none; }
 .kura-page button:disabled { cursor:not-allowed; opacity:.45; }
 .kura-page .tsugi-vault-page-header { min-height:43px; margin:0 0 23px; padding:0; border:0; gap:16px; }

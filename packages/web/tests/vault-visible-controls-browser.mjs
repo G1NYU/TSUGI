@@ -222,7 +222,7 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     await empty.getByRole('heading',{name:'No downloads yet',exact:true}).waitFor();
     const art=empty.locator('[data-ui="vault-empty-art"]');
     await art.scrollIntoViewIfNeeded();
-    assert.match(await art.getAttribute('src'),/vault-empty-tray[.]/);
+    assert.match(await art.getAttribute('src'),/vault-empty-file-room[.]/);
     assert.equal(await art.evaluate(img=>img.decode().then(()=>img.naturalWidth)),240);
     const add=empty.getByRole('button',{name:'Add your first link',exact:true});
     const glass=await add.evaluate(node=>{const style=getComputedStyle(node);return [style.backgroundImage,style.backdropFilter,style.borderTopLeftRadius];});

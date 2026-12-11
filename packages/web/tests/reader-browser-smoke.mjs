@@ -61,6 +61,7 @@ import { verifyVaultAudioImportsBrowser } from './vault-audio-import-browser.mjs
 import { verifyVaultBookImportsBrowser } from './vault-book-import-browser.mjs';
 import { verifyNovelReadingBrowser } from './novel-reading-browser.mjs';
 import { verifyBooksReaderDeskBrowser } from './books-reader-desk-browser.mjs';
+import { verifyNarrationFollowBrowser } from './reader-pocket-browser.mjs';
 import { verifyLightNovelShelfBrowser } from './light-novel-browser.mjs';
 import { verifyLightNovelExtensionsBrowser } from './light-novel-extensions-browser.mjs';
 import { verifyEpubReadingWidthBrowser } from './epub-reading-width-browser.mjs';
@@ -644,6 +645,7 @@ try {
     ['verifyVaultBookImportsBrowser', () => verifyVaultBookImportsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyNovelReadingBrowser', () => verifyNovelReadingBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyBooksReaderDeskBrowser', () => verifyBooksReaderDeskBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyNarrationFollowBrowser', () => verifyNarrationFollowBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyLightNovelShelfBrowser', () => verifyLightNovelShelfBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyLightNovelExtensionsBrowser', () => verifyLightNovelExtensionsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyEpubReadingWidthBrowser', () => verifyEpubReadingWidthBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

@@ -1,6 +1,7 @@
 import { renderPocket, type PocketVoice } from './reader-pocket';
 import { stretchPocketVoice } from './reader-pocket-speed';
-type SpeechPart = { text: string; index: number };
+import { type AudiblePassage } from './reader-desk-audio-model';
+type SpeechPart = AudiblePassage & { text: string };
 
 const SAMPLE_RATE = 24_000;
 const MIN_START = 3.25; // Seconds in playback time, not seconds of input PCM.
@@ -8,7 +9,7 @@ const AHEAD_LIMIT = 12;
 const LAUNCH_LEAD = .045;
 export class PocketBufferUnderrun extends Error {}
 
-type Clip = { index: number; buffer: AudioBuffer };
+type Clip = AudiblePassage & { buffer: AudioBuffer };
 type Scheduled = { clip: Clip; node: AudioBufferSourceNode; at: number; end: number };
 
 function edgeTrim(pcm: Float32Array<ArrayBuffer>) {
@@ -45,7 +46,7 @@ export function openPocketPlayback() {
       notify();
       void context.close().catch(() => undefined);
     },
-    async play(parts: Iterable<SpeechPart>, voice: PocketVoice, rate: number, onAudible: (index: number) => void, preview = false) {
+    async play(parts: Iterable<SpeechPart>, voice: PocketVoice, rate: number, onAudible: (passage: AudiblePassage) => void, preview = false) {
       const initial: Clip[] = [];
       let initialDuration = 0;
       let end = 0;
@@ -63,7 +64,7 @@ export function openPocketPlayback() {
         if (abort.signal.aborted) return;
         const now = context.currentTime;
         const row = Array.from(scheduled).find(item => item.at <= now && now < item.end);
-        if (row && row !== current) { current = row; onAudible(row.clip.index); }
+        if (row && row !== current) { current = row; onAudible({ index: row.clip.index, offset: row.clip.offset }); }
         const next = Array.from(scheduled).find(item => item.at > now);
         if (next) highlight = setTimeout(announce, Math.max(4, (next.at - now) * 1000));
       }
@@ -105,7 +106,7 @@ export function openPocketPlayback() {
           if (!pcm.length) continue;
           const buffer = context.createBuffer(1, pcm.length, SAMPLE_RATE);
           buffer.copyToChannel(pcm, 0);
-          const clip = { index: part.index, buffer };
+          const clip = { index: part.index, offset: part.offset, buffer };
           if (item.done) final = true;
           if (!end) {
             initial.push(clip);

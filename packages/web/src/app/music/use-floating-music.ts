@@ -2,7 +2,7 @@ import React from 'react';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { finiteRange, floatingArtwork, floatingPalette, floatingCommandAllowed, type FloatingSnapshot } from '@/lib/music/floating-player';
 import { safeCatalogueLinks } from '@/lib/music/eclipse';
-import type { PlayerVisuals } from '@/lib/music/player-visuals';
+import { parseTransportTheme, type PlayerVisuals } from '@/lib/music/player-visuals';
 import type { PlayerPalette } from '@/lib/music/player-theme';
 import type { MusicPlayerProps } from './player';
 import { nextQueueIndex } from '@/lib/music/queue';
@@ -19,15 +19,15 @@ export function useFloatingMusic(p: MusicPlayerProps, palette: PlayerPalette, pr
   const links = catalogue ? safeCatalogueLinks(p.track, catalogue.catalogueScope) : undefined;
   const artist = links?.artistLinks?.[0];
   const album = links?.albumLink;
+  const transportTheme = parseTransportTheme(prefs.transportTheme);
   const snapshot: FloatingSnapshot = {
     epoch: p.playbackEpoch ?? 0, available: active, title: active ? p.track!.title.slice(0, 512) : '',
     artist: active ? (p.track!.artist ?? '').slice(0, 512) : '', artwork: active ? floatingArtwork(p.track!.artworkURL) : null,
     ...(artist ? { catalogueArtist: artist.title.slice(0, 512) } : {}),
     ...(album ? { catalogueAlbum: album.title.slice(0, 512) } : {}),
     paused: p.paused, loading: p.loading, duration, position: finiteRange(p.position, duration),
-    ...(prefs.transportTheme && prefs.transportTheme !== 'classic'
-      ? { transportTheme: prefs.transportTheme, transportAccent: floatingPalette(globalPalette).accent }
-      : {}),
+    transportTheme,
+    ...(transportTheme !== 'classic' ? { transportAccent: floatingPalette(globalPalette).accent } : {}),
     volume: finiteRange(p.volume, 1), seekTheme: prefs.seekTheme, seekColor: prefs.seekColor, shuffle: p.shuffle, repeat: p.repeat, palette: floatingPalette(palette),
   };
   // No playhead ticks, metadata or credentials in the thumbnail state.

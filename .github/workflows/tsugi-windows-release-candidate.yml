@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 env:
-  TSUGI_CANDIDATE_VERSION: ${{ github.ref == 'refs/heads/research/roadmap-windows-candidate' && (contains(github.event.head_commit.message, '[test v0.1.24]') && '0.1.24' || contains(github.event.head_commit.message, '[test v0.1.23]') && '0.1.23' || '0.1.22') || (contains(github.event.head_commit.message, '[package collections candidate]') && '0.1.21' || '0.1.20') }}
+  TSUGI_CANDIDATE_VERSION: ${{ github.ref == 'refs/heads/research/roadmap-windows-candidate' && (contains(github.event.head_commit.message, '[test v0.1.25]') && '0.1.25' || contains(github.event.head_commit.message, '[test v0.1.24]') && '0.1.24' || contains(github.event.head_commit.message, '[test v0.1.23]') && '0.1.23' || '0.1.22') || (contains(github.event.head_commit.message, '[package collections candidate]') && '0.1.21' || '0.1.20') }}
 
 concurrency:
   group: tsugi-full-windows-candidate-${{ github.ref }}
@@ -414,15 +414,14 @@ jobs:
                 throw "Redesign font missing $font"
               }
             }
-            if ($env:TSUGI_CANDIDATE_VERSION -ceq '0.1.24') {
-              foreach ($image in @('ebook-hardback','light-novel-paperback','manga-volume','vault-empty-tray')) {
-                if (-not ($names | Where-Object { $_ -match ("^current/web/static/image/" + $image + "\.[a-f0-9]+\.webp$") })) {
-                  throw "Approved fallback artwork missing $image"
-                }
+            # These assets and exclusions describe this source tree, independent of the test version label.
+            foreach ($image in @('ebook-hardback','light-novel-paperback','manga-volume','music-orange-blue-cassette','up-next-book-scene','up-next-novel-scene','up-next-manga-scene','up-next-music-scene','vault-empty-file-room')) {
+              if (-not ($names | Where-Object { $_ -match ("^current/web/static/image/" + [regex]::Escape($image) + "\.[a-f0-9]+\.webp$") })) {
+                throw "Approved fallback artwork missing $image"
               }
-              if ($names -like 'current/web/tsugi-kokoro/*' -or 'current/web/pocket-validation.js' -in $names) {
-                throw 'Retired voice runtime or validation script in user package'
-              }
+            }
+            if ($names -like 'current/web/tsugi-kokoro/*' -or 'current/web/pocket-validation.js' -in $names) {
+              throw 'Retired voice runtime or validation script in user package'
             }
             if ('Start Tsugi.cmd' -in $names -or 'Start-Tsugi.ps1' -in $names) { throw 'Legacy manual launcher in Tsugi package' }
             if ('current/aiostreams-desktop.exe' -in $names) { throw 'Legacy executable name in Tsugi package' }

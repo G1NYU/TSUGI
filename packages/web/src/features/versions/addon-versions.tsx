@@ -251,7 +251,7 @@ function StreamProviderPicker({value,onChange,options}:{value:string;onChange(va
   }
   return <div ref={root} className="tsugi-stream-provider-picker" data-ui="stream-provider-picker" onKeyDown={keys} onBlur={event=>{if(event.relatedTarget&&!event.currentTarget.contains(event.relatedTarget as Node))close();}}>
     <button ref={trigger} type="button" data-ui="stream-provider-trigger" aria-label={t`Source provider`} aria-expanded={open} aria-controls={open?popupId:undefined} onClick={()=>open?close(true):setOpen(true)}>
-      {selected.id==='all'?<FiList aria-hidden/>:<AddonLogo logo={selected.logo}/>}<span>{selected.name}</span><small>{selected.count}</small><FiChevronDown aria-hidden className="tsugi-stream-provider-chevron"/>
+      {selected.id==='all'?<FiList aria-hidden/>:<AddonLogo logo={selected.logo}/>}<span>{selected.name}</span><small>{selected.count}</small><svg aria-hidden className="tsugi-dropdown-marker" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.2" fill="currentColor"/></svg>
     </button>
     {open&&<div id={popupId} className="tsugi-stream-provider-popover" role="group" aria-label={t`Source providers`}>
       <label className="tsugi-stream-provider-search"><FiSearch aria-hidden/><input ref={search} type="search" aria-label={t`Search providers`} placeholder={t`Search providers`} value={query} onChange={event=>setQuery(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&matches.length===1){event.preventDefault();onChange(matches[0].id);close(true);}}}/></label>

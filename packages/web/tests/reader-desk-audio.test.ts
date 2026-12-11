@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   READER_AUDIO_KEY, changeReaderAudio, effectiveReaderAudio,
   persistReaderAudio, readReaderAudio, resetReaderEditionAudio, splitReaderSpeech,
+  readNarrationFollow, readerSpeechParts, saveNarrationFollow,
 } from '../src/app/read/reader-desk-audio-model';
 
 const edition = 'a'.repeat(64);
@@ -74,6 +75,30 @@ describe('Reader narration settings', () => {
     expect(settings.defaults).toEqual({ voice: '', rate: .8, pitch: 1 });
     expect(settings.editions.get(edition)).toEqual({ rate: 1.4 });
     expect(settings.editions.get(other)).toEqual({ voice: 'pocket:michael', rate: 1.2 });
+  });
+
+  it('keeps narration follow on by default and stores the global opt-out without changing the voice', () => {
+    const saved=storage();
+    expect(readNarrationFollow(saved)).toBe(true);
+    saveNarrationFollow(saved,false);
+    expect(readNarrationFollow(saved)).toBe(false);
+    expect(readReaderAudio(saved).defaults.voice).toBe('');
+    saveNarrationFollow(saved,true);
+    expect(readNarrationFollow(saved)).toBe(true);
+  });
+
+  it('locates each spoken clip in its original paragraph, including whitespace and repeated words', () => {
+    const word='lights repeat 𠮷 brightly.   ';
+    const text='  '+word.repeat(36)+'끝. ';
+    const parts=[...readerSpeechParts(['Skip this paragraph',text,'','Last'],1,4)];
+    expect(parts[0]).toMatchObject({index:1,offset:2});
+    for(const [i,part] of parts.entries()){
+      const source=part.index===1?text:'Last';
+      expect(source.slice(part.offset,part.offset+part.text.length)).toBe(part.text);
+      if(i>0&&part.index===1)expect(part.offset).toBeGreaterThan(parts[i-1].offset);
+    }
+    expect(parts.filter(part=>part.index===1).length).toBeGreaterThan(2);
+    expect(parts.at(-1)).toEqual({index:3,offset:0,text:'Last'});
   });
 
   it('chunks long speech without dividing a supplementary character', () => {

@@ -1,0 +1,48 @@
+/* One indicator for real desktop dropdowns, without replacing the controls.
+   Use only painted indicator longhands here so per-surface fills, borders,
+   font, vertical padding, field height and native behavior remain intact.
+   Reassert the longhands against lazy route background/padding shorthands. */
+:root[data-host='desktop'] select:not([aria-hidden='true'],[multiple],[size]:not([size='1'])) {
+  appearance:none !important;
+  background-image:radial-gradient(circle closest-side, currentColor 82%, transparent 100%) !important;
+  background-position:var(--tsugi-select-dot-position,right 13px center) !important;
+  background-repeat:no-repeat !important;
+  background-size:6px 6px !important;
+  padding-inline-end:30px !important;
+}
+/* Inherit the nearest direction, also honoring explicitly LTR content inside an RTL shell. */
+:root[data-host='desktop'][dir='rtl'], :root[data-host='desktop'] [dir='rtl'] {
+  --tsugi-select-dot-position:left 13px center;
+}
+:root[data-host='desktop'] [dir='ltr'] {
+  --tsugi-select-dot-position:right 13px center;
+}
+
+/* Shared Radix dropdown and searchable combo triggers keep their indicators on
+   other hosts. Their popup scroll buttons and unrelated chevrons are untouched. */
+:root[data-host='desktop'] :is(.UI-Select__root,.UI-Combobox__root) [data-ui-dropdown-indicator] {
+  flex:none;
+  width:10px;
+  height:10px;
+  margin-inline:8px 4px;
+  opacity:.8;
+}
+:root[data-host='desktop'] [data-ui-dropdown-indicator] > path { display:none; }
+:root[data-host='desktop'] [data-ui-dropdown-indicator] > .UI-DropdownIndicator__dot { display:inline; }
+:root[data-host='desktop'] .tsugi-stream-provider-picker [data-ui='stream-provider-trigger'] > .tsugi-dropdown-marker {
+  width:10px;
+  height:10px;
+  margin-inline-end:4px;
+  opacity:.8;
+}
+
+/* Forced-color modes may suppress painted backgrounds. Give native controls
+   their system affordance back and keep the custom currentColor glyphs visible. */
+@media (forced-colors:active) {
+  :root[data-host='desktop'] select:not([aria-hidden='true'],[multiple],[size]:not([size='1'])) {
+    appearance:auto !important;
+    background-image:none !important;
+    padding-inline-end:12px !important;
+  }
+  :root[data-host='desktop'] :is([data-ui-dropdown-indicator], .tsugi-dropdown-marker) { opacity:1; }
+}

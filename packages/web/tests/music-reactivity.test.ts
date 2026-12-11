@@ -67,14 +67,14 @@ describe('measured music visuals', () => {
   });
 
   it('keeps transport themes independent from saved seek styles and ignores unknown values', () => {
-    for (const transportTheme of ['trace', 'mercury', 'keys', 'halo', 'split']) {
+    for (const transportTheme of ['classic', 'trace', 'mercury', 'keys', 'halo', 'split', 'rocker', 'clutch', 'float', 'prism', 'inkline']) {
       expect(parseTransportTheme(transportTheme)).toBe(transportTheme);
       expect(parsePlayerVisuals({ transportTheme, seekTheme: 'splice', seekColor: '#22AACD' })).toMatchObject({
         transportTheme, seekTheme: 'splice', seekColor: '#22aacd',
       });
     }
-    for (const invalid of ['classic', 'Mercury', 'url(https://example.test/)', '__proto__', null, ['keys']]) {
-      expect(parseTransportTheme(invalid)).toBe('classic');
+    for (const invalid of [undefined, 'Mercury', 'url(https://example.test/)', '__proto__', null, ['keys']]) {
+      expect(parseTransportTheme(invalid)).toBe('inkline');
       expect(parsePlayerVisuals({ transportTheme: invalid })).not.toHaveProperty('transportTheme');
     }
   });

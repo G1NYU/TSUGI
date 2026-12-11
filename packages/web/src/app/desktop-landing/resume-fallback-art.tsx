@@ -1,16 +1,16 @@
 import { useState } from 'react';
-import musicCassette from '@/assets/design/resume/music-orange-blue-cassette.webp';
-import ebookHardback from '@/assets/design/resume/ebook-hardback.webp';
-import lightNovelPaperback from '@/assets/design/resume/light-novel-paperback.webp';
-import mangaVolume from '@/assets/design/resume/manga-volume.webp';
+import musicScene from '@/assets/design/resume/up-next-music-scene.webp';
+import bookScene from '@/assets/design/resume/up-next-book-scene.webp';
+import novelScene from '@/assets/design/resume/up-next-novel-scene.webp';
+import mangaScene from '@/assets/design/resume/up-next-manga-scene.webp';
 import { TsugiIcon } from '@/components/tsugi-icons';
 import type { ResumeTarget } from '@/lib/up-next';
 
 const illustrations: Partial<Record<ResumeTarget['kind'], string>> = {
-  music: musicCassette,
-  book: ebookHardback,
-  novel: lightNovelPaperback,
-  manga: mangaVolume,
+  music: musicScene,
+  book: bookScene,
+  novel: novelScene,
+  manga: mangaScene,
 };
 
 /** The shared thumbnail fallback. Real covers and hero art are handled upstream. */

@@ -1,5 +1,6 @@
 import './styles.css';
 import './design-system.css';
+import './tsugi-dropdowns.css';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';

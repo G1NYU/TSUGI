@@ -232,6 +232,8 @@ export const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
 
               <SelectPrimitive.Icon className={cn(!!rightIcon && 'hidden')}>
                 <svg
+                  aria-hidden="true"
+                  data-ui-dropdown-indicator=""
                   xmlns="http://www.w3.org/2000/svg"
                   viewBox="0 0 24 24"
                   fill="none"
@@ -242,6 +244,15 @@ export const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
                   className={cn(SelectAnatomy.chevronIcon(), chevronIconClass)}
                 >
                   <path d="m6 9 6 6 6-6" />
+                  <circle
+                    className="UI-DropdownIndicator__dot"
+                    cx="12"
+                    cy="12"
+                    r="7.2"
+                    display="none"
+                    fill="currentColor"
+                    stroke="none"
+                  />
                 </svg>
               </SelectPrimitive.Icon>
             </SelectPrimitive.Trigger>

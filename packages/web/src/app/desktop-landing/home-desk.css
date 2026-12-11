@@ -88,8 +88,10 @@
 .tsugi-home-desk .actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .tsugi-home-desk .primary,.tsugi-home-desk .secondary{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;border-radius:12px;padding:9px 14px;font-size:13px;font-weight:600;line-height:1.2}
 .tsugi-home-desk .primary svg,.tsugi-home-desk .secondary svg{width:16px;height:16px}
-.tsugi-home-desk .primary{border:1px solid color-mix(in srgb,var(--accent) 79%,var(--ink));background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 84%,var(--ink)),var(--accent));color:var(--on-accent);box-shadow:inset 0 1px var(--glint),0 5px 16px color-mix(in srgb,var(--accent) 20%,transparent)}
-.tsugi-home-desk .primary:hover{box-shadow:inset 0 1px var(--glint),0 5px 20px color-mix(in srgb,var(--accent) 29%,transparent);background:color-mix(in srgb,var(--accent) 74%,var(--ink))}
+.tsugi-home-desk .primary{border:1px solid color-mix(in srgb,var(--accent) 79%,var(--ink));background-color:var(--accent);background-image:linear-gradient(180deg,color-mix(in srgb,var(--ink) 16%,transparent),transparent);color:var(--on-accent);box-shadow:inset 0 1px var(--glint),0 5px 16px color-mix(in srgb,var(--accent) 20%,transparent)}
+@media(hover:hover) and (pointer:fine){
+  .tsugi-home-desk .primary:hover:not(:disabled,[aria-disabled='true']){background-color:color-mix(in srgb,var(--accent) 90%,var(--ink))}
+}
 .tsugi-home-desk .play-icon,.tsugi-home-desk .play-icon path{fill:currentColor;stroke:none}
 .tsugi-home-desk .secondary{border:1px solid var(--rule);background:var(--panel);backdrop-filter:blur(14px);color:var(--ink)}
 .tsugi-home-desk .secondary:hover{background:color-mix(in srgb,var(--panel) 84%,var(--ink))}
@@ -99,7 +101,8 @@
 .tsugi-home-desk .count{color:var(--muted);font-size:11px;white-space:nowrap}
 .tsugi-home-desk .queue-list{display:grid;gap:5px}
 .tsugi-home-desk .queue-item{border:1px solid transparent;background:transparent;width:100%;display:grid;grid-template-columns:52px minmax(0,1fr) 16px;gap:12px;align-items:center;padding:8px;border-radius:13px;color:var(--ink);text-align:left;min-height:66px;position:relative}
-.tsugi-home-desk .queue-item:not([aria-pressed=true]):hover{background:var(--hover)}
+@media (hover:hover) and (pointer:fine){.tsugi-home-desk .queue-item:not([aria-pressed=true]):hover{background-color:var(--hover)}}
+.tsugi-home-desk .queue-item{transition:background-color 140ms var(--tsugi-feedback-ease),border-color 160ms var(--tsugi-feedback-ease),box-shadow 160ms var(--tsugi-feedback-ease)}
 .tsugi-home-desk .queue-item[aria-pressed=true]{background:linear-gradient(100deg,color-mix(in srgb,var(--accent) 13%,var(--panel)),var(--panel) 79%);border-color:color-mix(in srgb,var(--accent) 41%,var(--rule));box-shadow:inset 0 1px var(--glint)}
 .tsugi-home-desk .queue-item[aria-pressed=true] .queue-indicator{color:var(--accent)}
 .tsugi-home-desk .queue-item strong,.tsugi-home-desk .queue-item small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

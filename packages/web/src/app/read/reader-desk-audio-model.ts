@@ -1,6 +1,7 @@
 import { pocketVoice } from './reader-pocket-voice';
 
 export const READER_AUDIO_KEY = 'tsugi-reader-desk-audio-v1';
+const NARRATION_FOLLOW_KEY = 'tsugi-reader-narration-follow-v1';
 const EDITION_KEY = 'tsugi-reader-desk-edition-audio-v1';
 const MAX_EDITIONS = 250;
 const MAX_STORAGE = 160_000;
@@ -14,6 +15,13 @@ export type ReaderAudioSettings = {
 
 type ReadStorage = Pick<Storage, 'getItem'>;
 type WriteStorage = Pick<Storage, 'setItem'>;
+export function readNarrationFollow(storage: ReadStorage | undefined) {
+  try { return storage?.getItem(NARRATION_FOLLOW_KEY) !== 'false'; } catch { return true; }
+}
+export function saveNarrationFollow(storage: WriteStorage, enabled: boolean) {
+  storage.setItem(NARRATION_FOLLOW_KEY, String(enabled));
+}
+
 const validEdition = (x: unknown): x is string => typeof x === 'string' && /^[a-f0-9]{64}$/.test(x);
 const fields = ['voice', 'rate', 'pitch'] as const;
 const bounded = (x: unknown, min: number, max: number) => typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : 1;
@@ -94,4 +102,20 @@ export function splitReaderSpeech(text: string, limit = 440) {
   }
   if (remainder) parts.push(remainder);
   return parts;
+}
+
+
+export type AudiblePassage = { index: number; offset: number };
+
+export function* readerSpeechParts(paragraphs: readonly string[], start: number, end: number) {
+  for (let index = start; index < end; index++) {
+    const source = paragraphs[index] ?? '';
+    let cursor = 0;
+    for (const text of splitReaderSpeech(source, 320)) {
+      // Preserve source offsets across trimmed whitespace and repeated words.
+      const offset = source.indexOf(text, cursor);
+      cursor = offset + text.length;
+      yield { index, offset, text };
+    }
+  }
 }

@@ -9,12 +9,14 @@ export function isCustomMascot(value: unknown): value is CustomMascotSlot {
 export const SEEK_THEMES = ['pixel','wave','phantom','regular','dots','ferric','glass','splice'] as const;
 export type SeekTheme = typeof SEEK_THEMES[number];
 export const DEFAULT_SEEK_THEME: SeekTheme = 'wave';
-export const TRANSPORT_THEMES = ['classic', 'trace', 'mercury', 'keys', 'halo', 'split'] as const;
+export const TRANSPORT_THEMES = ['classic', 'trace', 'mercury', 'keys', 'halo', 'split', 'rocker', 'clutch', 'float', 'prism', 'inkline'] as const;
 export type TransportTheme = typeof TRANSPORT_THEMES[number];
-export const DEFAULT_TRANSPORT_THEME: TransportTheme = 'classic';
+export const DEFAULT_TRANSPORT_THEME: TransportTheme = 'inkline';
+function isTransportTheme(value: unknown): value is TransportTheme {
+  return typeof value === 'string' && (TRANSPORT_THEMES as readonly string[]).includes(value);
+}
 export function parseTransportTheme(value: unknown): TransportTheme {
-  return typeof value === 'string' && (TRANSPORT_THEMES as readonly string[]).includes(value)
-    ? value as TransportTheme : DEFAULT_TRANSPORT_THEME;
+  return isTransportTheme(value) ? value : DEFAULT_TRANSPORT_THEME;
 }
 export function musicTime(value: number): string {
   if (!Number.isFinite(value) || value < 0) return '0:00';
@@ -43,8 +45,10 @@ export const PLAYER_VISUALS_KEY = 'tsugi-player-visuals-v1';
 export function parsePlayerVisuals(value: unknown): PlayerVisuals {
   const item = value && typeof value === 'object' && !Array.isArray(value) ? value as Partial<PlayerVisuals> : {};
   const seekColor = parseSeekColor(item.seekColor);
-  const transportTheme = parseTransportTheme(item.transportTheme);
-  return { ...(seekColor ? { seekColor } : {}), ...(transportTheme !== DEFAULT_TRANSPORT_THEME ? { transportTheme } : {}), seekMotion: item.seekMotion === undefined || item.seekMotion === true, seekTheme: parseSeekTheme(item.seekTheme),
+  // Omitted preferences use the current default; an explicit choice survives
+  // a future default change even if it matches today's default.
+  const transportTheme = isTransportTheme(item.transportTheme) ? item.transportTheme : undefined;
+  return { ...(seekColor ? { seekColor } : {}), ...(transportTheme ? { transportTheme } : {}), seekMotion: item.seekMotion === undefined || item.seekMotion === true, seekTheme: parseSeekTheme(item.seekTheme),
     mascot: item.mascot === 'builtin' || isCustomMascot(item.mascot) ? item.mascot : 'off' };
 }
 export function readPlayerVisuals(): PlayerVisuals { return parsePlayerVisuals(storage.get(PLAYER_VISUALS_KEY)); }

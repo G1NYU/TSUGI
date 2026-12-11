@@ -52,7 +52,7 @@ pub enum MusicSeekTheme { Pixel, Wave, Phantom, Regular, Dots, Ferric, Glass, Sp
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum MusicTransportTheme { Classic, Trace, Mercury, Keys, Halo, Split }
+pub enum MusicTransportTheme { Classic, Trace, Mercury, Keys, Halo, Split, Rocker, Clutch, Float, Prism, Inkline }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1138,7 +1138,7 @@ mod floating_music_tests {
         let baseline = serde_json::to_value(snapshot()).unwrap();
         assert!(baseline.get("transportTheme").is_none());
         assert!(baseline.get("transportAccent").is_none());
-        for theme in ["classic", "trace", "mercury", "keys", "halo", "split"] {
+        for theme in ["classic", "trace", "mercury", "keys", "halo", "split", "rocker", "clutch", "float", "prism", "inkline"] {
             let mut raw = baseline.clone();
             raw["transportTheme"] = json!(theme);
             raw["transportAccent"] = json!("#B395FB");

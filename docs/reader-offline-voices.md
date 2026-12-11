@@ -4,6 +4,8 @@ Open a text Light Novel or a reflowable EPUB, then **Reading settings → Audio 
 
 Select a voice and preview it without moving your place, or choose **Read aloud**. Pocket briefly buffers and keeps rendering ahead of playback; it does not wait to prepare the chapter. If your PC cannot keep up, lower the reading speed and retry. Speed and voice can be set for all reading or just the current title. Reader never invokes system speech. Fixed-layout EPUBs and PDFs do not gain narration.
 
+**Follow spoken text** is on by default in Audio. Scrolling, paging manually, or selecting text pauses following without interrupting narration. The footer arrow toggles following again; the Audio checkbox sets the default for Books and Light Novels. Paginated EPUBs follow by turning to the visible spread; scrolling layouts keep the spoken passage in the reading area.
+
 The pack runs on Windows x86-64-v3 with OS-enabled AVX. Installation requires a network connection; narration does not. The runtime receives text through a private pipe, returns mono PCM through another pipe, and uses only the listed voice presets. It does not expose a server or write passages or generated audio to disk.
 
 ## Upgrading from a build with Kokoro

@@ -147,11 +147,6 @@
 :root[data-host='desktop'] .tsugi-dock-header [data-selection-glide] > button[aria-pressed='true'] {
   text-decoration: none;
 }
-.tsugi-home-desk [data-selection-glide="rail"] .tsugi-selection-glide {
-  background: var(--accent, var(--tsugi-accent));
-  border-radius: 2px;
-  z-index: 2;
-}
 .kura-page .tsugi-dashboard-filters[data-selection-glide="pill"] > button {
   border-radius: 999px;
   min-block-size: 40px;
@@ -170,8 +165,7 @@
   .kura-page .tsugi-dashboard-filters[data-selection-glide="pill"] > button { min-block-size: 44px; }
 }
 @media (forced-colors: active) {
-  [data-selection-glide="underline"] .tsugi-selection-glide,
-  .tsugi-home-desk [data-selection-glide="rail"] .tsugi-selection-glide {
+  [data-selection-glide="underline"] .tsugi-selection-glide {
     background: Highlight;
     forced-color-adjust: none;
   }

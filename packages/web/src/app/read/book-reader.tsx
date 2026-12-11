@@ -12,7 +12,7 @@ import { isReadingQuote, readingSectionDigest } from './reading-note-anchor';
 import { loadReadingNotes, type ReadingNote } from './reading-notes';
 import { readBookMetadata } from './book-metadata';
 import { DeskBookCover, readBookMarks, ReaderShortcutList, updateBookMark, type BookMark } from './book-reader-prototype';
-import { useReaderDeskSpeech, ReaderDeskAudioControls, ReaderNarrationNotice } from './reader-desk-audio';
+import { useReaderDeskSpeech, ReaderDeskAudioControls, ReaderNarrationFollowButton, ReaderNarrationNotice } from './reader-desk-audio';
 import { ReaderDeskPresets } from './reader-desk-presets';
 import { ReaderDeskFrame } from './reader-desk';
 import './book-reader-prototype.css';
@@ -159,16 +159,21 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
     const prepared=true; // Both engines request the full section, not the short preview window.
     speechRequest.current={request,section:sectionIndex,prepared};
     speechPlayback.current='';
-    setSpeechEmpty(false);send('desk-speech-text',{request,prepared});
-  },[speech.available,entry.format,ready,reflowable,sectionIndex,send]);
+    setSpeechEmpty(false);send('desk-speech-text',{request,prepared,follow:speech.followEnabled});
+  },[speech.available,speech.followEnabled,entry.format,ready,reflowable,sectionIndex,send]);
   const toggleSpeech=useCallback(() => {
     if(speech.speaking||speechRequest.current){speechRequest.current=null;speech.stop();return;}
     requestRead();
   },[speech.speaking,speech.stop,requestRead]);
+  const resumeNarrationFollow=useCallback(()=>{
+    if(speechPlayback.current)send('desk-speech-resume-follow',{request:speechPlayback.current});
+    speech.resumeFollow();
+  },[send,speech.resumeFollow]);
   useEffect(()=>{
     // The isolated engine only repositions within the actively spoken section.
-    if(speechPlayback.current)send('desk-speech-progress',{request:speechPlayback.current,index:speech.paragraph});
-  },[speech.paragraph,send]);
+    if(speechPlayback.current)send('desk-speech-progress',{request:speechPlayback.current,
+      active:speech.speaking,index:speech.passage?.index??null,offset:speech.passage?.offset,enabled:speech.followEnabled,follow:speech.followEnabled&&!speech.followSuspended});
+  },[speech.speaking,speech.passage,speech.followEnabled,speech.followSuspended,send]);
   useEffect(()=>{speechRequest.current=null;speechPlayback.current='';send('desk-speech-clear');},[sectionIndex,send]);
   useEffect(()=>{
     const stop=()=>send('desk-scroll-stop');
@@ -322,6 +327,8 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
       if(message.type==='desk-search-result'&&message.request===searchRequest.current){
         setResults(searchMatches(message.rows));setSearchBusy(false);setSearchLimited(message.limited===true);
       }
+      if(message.type==='desk-speech-follow-paused'&&
+        (message.request===speechPlayback.current||message.request===speechRequest.current?.request))speech.suspendFollow();
       if(message.type==='desk-speech-excerpt'){
         const pending=speechRequest.current;
         if(!pending||pending.request!==message.request)return;
@@ -389,7 +396,7 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
     };
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, [entry.format, init, origin, persist, exitFullscreen, settingsOpen, navOpen, focusMode, dismissPanels, shortcut, noteEdition, sectionIndex, speech.start, speech.reportPreparationLimit]);
+  }, [entry.format, init, origin, persist, exitFullscreen, settingsOpen, navOpen, focusMode, dismissPanels, shortcut, noteEdition, sectionIndex, speech.start, speech.reportPreparationLimit, speech.suspendFollow]);
   useEffect(() => {
     if (ready || error || !origin) return;
     const timer = window.setTimeout(() => setError(t`The isolated ebook engine did not respond.`), 30000);
@@ -624,8 +631,9 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
       footer={<>
         <div className="rd-reader-actions">
           {canAnnotate&&<ReadingNotebook title={title} section={currentChapter?.label??''} epub={{edition:noteEdition,capture:captureNote,sendHighlights:publishNoteHighlights,jump:jumpToNote,unresolved:unresolvedNotes}}/>}
-          {canAnnotate&&appearance.epub.flow==='scrolled'&&<button type="button" className="rd-icon-button rd-book-auto-scroll" aria-label={autoScrolling?t`Pause automatic reading scroll`:t`Start automatic reading scroll`}
+          {canAnnotate&&!speech.speaking&&appearance.epub.flow==='scrolled'&&<button type="button" className="rd-icon-button rd-book-auto-scroll" aria-label={autoScrolling?t`Pause automatic reading scroll`:t`Start automatic reading scroll`}
             aria-pressed={autoScrolling} title={t`Auto-scroll`} onClick={toggleAutoScroll}><FiChevronsDown aria-hidden/></button>}
+          {canAnnotate&&<ReaderNarrationFollowButton speech={speech} onResume={resumeNarrationFollow}/>}
           <div className="rd-foot-meta"><strong>{entry.format==='pdf'&&pages>0?volume:readingTime!==null?t`${readingTime} min left`:t`Book progress`}</strong>
             <small>{currentChapter?.label??format}</small></div>
         </div>

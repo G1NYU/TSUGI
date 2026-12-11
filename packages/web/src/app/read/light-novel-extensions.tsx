@@ -33,7 +33,7 @@ import { NovelPassageActions } from './novel-passage-actions';
 import { readingSectionDigest, resolveReadingQuote, type ReadingQuote } from './reading-note-anchor';
 import { noteTextRange, scrollReaderRange } from './reading-note-dom';
 import { ReaderDeskFrame } from './reader-desk';
-import { ReaderDeskAudioControls, ReaderNarrationNotice, useReaderDeskSpeech } from './reader-desk-audio';
+import { ReaderDeskAudioControls, ReaderNarrationFollowButton, ReaderNarrationNotice, useReaderDeskSpeech } from './reader-desk-audio';
 import { ReaderDeskPresets } from './reader-desk-presets';
 import { NOVEL_POSITION_MARKS_KEY, novelPositionMarkKey, readNovelPositionMarks, removeNovelPositionMark, saveNovelResumeLine, toggleNovelPositionMark, type NovelPositionMark } from './novel-reader-desk-marks';
 import './novel-reader-desk.css';
@@ -728,14 +728,53 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     if(speech.speaking){speech.stop();return;}
     if(reading)speech.start(reading.blocks,captureReadingParagraph());
   }
+  const followingNarration=speech.speaking&&speech.followEnabled&&!speech.followSuspended;
+  const suspendNarrationFollow=useCallback(()=>{
+    if(followingNarration)speech.suspendFollow();
+  },[followingNarration,speech.suspendFollow]);
   useEffect(()=>{
-    if(speech.paragraph!==null)annotationBody.current?.querySelector('[data-paragraph="'+speech.paragraph+'"]')?.scrollIntoView({block:'nearest'});
-  },[speech.paragraph]);
+    const frame=readingViewport.current,body=annotationBody.current;
+    if(!followingNarration||!frame||!body)return;
+    const onSelection=()=>{
+      const selection=body.ownerDocument.getSelection();
+      if(selection&&!selection.isCollapsed&&selection.anchorNode&&body.contains(selection.anchorNode))suspendNarrationFollow();
+    };
+    frame.addEventListener('wheel',suspendNarrationFollow,{passive:true});
+    frame.addEventListener('touchmove',suspendNarrationFollow,{passive:true});
+    body.ownerDocument.addEventListener('selectionchange',onSelection);
+    return()=>{
+      frame.removeEventListener('wheel',suspendNarrationFollow);
+      frame.removeEventListener('touchmove',suspendNarrationFollow);
+      body.ownerDocument.removeEventListener('selectionchange',onSelection);
+    };
+  },[followingNarration,suspendNarrationFollow]);
+  useEffect(()=>{
+    const frame=readingViewport.current,body=annotationBody.current;
+    if(!followingNarration||!frame||!body||!speech.passage)return;
+    const {index,offset}=speech.passage;
+    const paragraph=body.querySelector<HTMLElement>('[data-paragraph="'+index+'"]');
+    if(!paragraph)return;
+    const selection=body.ownerDocument.getSelection();
+    if(selection&&!selection.isCollapsed&&selection.anchorNode&&body.contains(selection.anchorNode)){
+      suspendNarrationFollow();return;
+    }
+    const size=((paragraph.textContent??'').codePointAt(offset)??0)>0xffff?2:1;
+    const line=Array.from(noteTextRange(paragraph,offset,offset+size)?.getClientRects()??[]).find(rect=>rect.width>0&&rect.height>0);
+    if(!line)return;
+    const top=line.top-frame.getBoundingClientRect().top;
+    if(top>=8&&top+line.height<=frame.clientHeight-24)return;
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    frame.scrollTo({top:frame.scrollTop+top-Math.min(120,frame.clientHeight*.22),behavior:reduced?'instant':'smooth'});
+    // Stop only an animation we just started, including on manual intervention.
+    if(!reduced)return()=>frame.scrollTo({top:frame.scrollTop,behavior:'instant'});
+  },[followingNarration,speech.passage,suspendNarrationFollow]);
   function scrollChapter(by:number) {
+    suspendNarrationFollow();
     const frame=readingViewport.current;
     if(frame)frame.scrollBy({top:by*frame.clientHeight*.86,behavior:'instant'});
   }
   function seekChapter(value:number) {
+    suspendNarrationFollow();
     const frame=readingViewport.current,article=reader.current;
     if(frame&&article)frame.scrollTo({top:novelChapterScrollRange(article,frame)*value/100,behavior:'instant'});
   }
@@ -818,6 +857,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     return()=>{notebook?.removeEventListener('close',refresh);window.removeEventListener('storage',external);window.removeEventListener(READING_NOTES_CHANGED,refresh);};
   },[reading,deskNav,deskTab]);
   function jumpFromNotebook(quote:ReadingQuote) {
+    suspendNarrationFollow();
     if(compactDesk)setDeskNav(false);
     requestAnimationFrame(()=>{
       if(!jumpToPassage(quote))setProblem(t`Passage not found in this chapter.`);
@@ -1035,6 +1075,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     revealMatch(at);
   }
   function revealMatch(at:number) {
+    suspendNarrationFollow();
     setActiveMatch(at);
     if(compactDesk){setDeskNav(false);chapterField.current?.focus({preventScroll:true});}
     reader.current?.querySelector('[data-paragraph="'+matches[at]+'"]')?.scrollIntoView({block:'center'});
@@ -1456,6 +1497,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
                     <button type="button" className="rd-chapter-row" disabled={!!busy||chapterLocked(chapter)} onClick={()=>{
                       if(compactDesk)closeDeskNav();
                       if(chapter.path===reading.chapter.path)requestAnimationFrame(()=>{
+                        suspendNarrationFollow();
                         if(mark.quote){if(!jumpToPassage(mark.quote))setProblem(t`Passage not found in this chapter.`);}
                         else annotationBody.current?.querySelector('[data-paragraph="'+mark.paragraph+'"]')?.scrollIntoView({block:'start'});
                       });
@@ -1474,7 +1516,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
                 <div className="rd-chapter-list">{markedChapters.map(chapter=><button type="button" className="rd-chapter-row" key={chapter.path}
                   disabled={!!busy||chapterLocked(chapter)} onClick={()=>{
                     if(compactDesk)closeDeskNav();
-                    if(chapter.path===reading.chapter.path)readingViewport.current?.scrollTo({top:0,behavior:'instant'});
+                    if(chapter.path===reading.chapter.path){suspendNarrationFollow();readingViewport.current?.scrollTo({top:0,behavior:'instant'});}
                     else void readChapter(detail,chapter);
                   }}><BrushBookmark aria-hidden/><span className="rd-chapter-label"><strong>{chapterLabel(chapter)}</strong></span><FiChevronRight aria-hidden/></button>)}</div>
               </>}
@@ -1523,7 +1565,9 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
           <div className="rd-reading-head"><span className="rd-head-book">{novelTitle}</span><span className="rd-head-chapter">{readIndex>=0?String(readIndex+1).padStart(2,'0')+' / '+String(detail?.edition.chapters.length??1).padStart(2,'0')+' · ':''}{shownChapter}</span></div>
           <button type="button" className="rd-icon-button novel-desk-page-edge" data-side="prev" aria-label={t`Scroll chapter up`} title={t`Scroll chapter up`}
             disabled={!chapterScrollable||!chapterPercent} onClick={()=>scrollChapter(-1)}><FiChevronLeft aria-hidden/></button>
-          <div className="novel-desk-scroll" ref={readingViewport} tabIndex={0} role="region" aria-label={t`Chapter text`}>
+          <div className="novel-desk-scroll" ref={readingViewport} tabIndex={0} role="region" aria-label={t`Chapter text`}
+            onPointerDown={event=>{if(event.target===event.currentTarget)suspendNarrationFollow();}}
+            onKeyDown={event=>{if(['ArrowUp','ArrowDown','Home','End','PageUp','PageDown',' '].includes(event.key))suspendNarrationFollow();}}>
             <article ref={reader} className="tsugi-lnreader-reading novel-desk-article" aria-labelledby="lnreader-extension-heading">
               <div className="tsugi-lnreader-copy" data-novel-paper={chapterPreferences.paper} data-novel-font={chapterPreferences.font} data-novel-dropcap={chapterPreferences.dropCap||undefined}
                 style={{...novelReadingStyle(chapterPreferences),maxWidth:'min('+chapterPreferences.lineWidth+'ch, '+Math.round(chapterPreferences.lineWidth*650/68)+'px)'}}>
@@ -1583,6 +1627,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
                 if(speech.available)readAloud();
                 else{setDeskSettingsTab('audio');if(compactDesk)closeDeskNav();setSettingsOpen(true);}
               }}><FiHeadphones aria-hidden/></button>
+            <ReaderNarrationFollowButton speech={speech}/>
             <NovelReadingTools key={'tools:'+(reading.noteScope?.section??reading.chapter.path)} readerRef={reader} paragraphRoot={annotationBody}
               getScrollFrame={scrollFrame} active={active} blocked={(findOpen&&deskNav)||(compactDesk&&(settingsOpen||deskNav))||!!busy||speech.speaking}/>
             {reading.noteScope&&<div className="novel-desk-notebook" ref={notebookLauncher}><ReadingNotebook key={'notes:'+reading.noteScope.section} root={annotationBody} scope={reading.noteScope} actionsRef={notebookActions} onPassageJump={jumpFromNotebook}

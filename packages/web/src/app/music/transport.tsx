@@ -37,7 +37,7 @@ export function Transport({ p, palette, large = false, spectrum = false, visualC
   // Choosing one of the studies installs its complete five-button bank.
   const onlyClassicPrimary = primaryOnly && classic;
   const actions: Action[] = theme === 'halo' ? ['previous', 'toggle', 'next', 'shuffle', 'repeat']
-    : theme === 'split' ? ['toggle', 'previous', 'next', 'shuffle', 'repeat']
+    : (theme === 'split' || theme === 'rocker') ? ['toggle', 'previous', 'next', 'shuffle', 'repeat']
     : ['shuffle', 'previous', 'toggle', 'next', 'repeat'];
   const labels = { shuffle: t`Shuffle`, previous: t`Previous track`, toggle: playText, next: t`Next track`, repeat: t`Repeat` };
   const brief = { shuffle: labels.shuffle, previous: t`Back`, toggle: playText, next: t`Next`, repeat: labels.repeat };
@@ -56,7 +56,7 @@ export function Transport({ p, palette, large = false, spectrum = false, visualC
     const paused = p.paused && !(p.live && p.loading);
     const glyph = classic ? <TransportGlyph action={action} repeatOne={p.repeat === 'one'} paused={paused}
       className={play ? (large ? 'text-4xl' : 'text-3xl') : (large ? 'text-2xl' : 'text-xl')} /> : <>
-      <TransportStudyGlyph action={action} paused={paused} />
+      <TransportStudyGlyph action={action} paused={paused} style={theme === 'prism' || theme === 'inkline' ? theme : theme === 'clutch' || theme === 'float' ? 'modern' : undefined} />
       {(theme === 'keys' || theme === 'split' && play) &&
         <span className="tsugi-transport-key-label" aria-hidden="true">{brief[action]}</span>}
       {action === 'repeat' && p.repeat === 'one' && <span className="tsugi-transport-mode-number" aria-hidden="true">1</span>}
@@ -69,7 +69,11 @@ export function Transport({ p, palette, large = false, spectrum = false, visualC
   });
   const bank = theme === 'split'
     ? [...controls.slice(0, 3), <span key="divider" className="tsugi-transport-study-divider" aria-hidden="true" />, ...controls.slice(3)]
-    : controls;
+    : theme === 'rocker'
+      ? [controls[0], <span key="skip-pair" className="tsugi-transport-rocker-pair">{controls.slice(1, 3)}</span>, ...controls.slice(3)]
+      : theme === 'clutch' || theme === 'prism'
+        ? [controls[0], <span key="transport-triplet" className="tsugi-transport-triplet">{controls.slice(1, 4)}</span>, controls[4]]
+        : controls;
   return <div className={`oto-transport flex items-center justify-center ${large ? 'gap-3' : 'gap-1'}`}
     data-transport-theme={theme} data-transport-density={large || !classic && roomForStudy ? 'large' : 'compact'} data-transport-primary={onlyClassicPrimary || undefined}
     data-transport-light={!classic && seekColorInk(palette.canvas) === '#000000' || undefined}

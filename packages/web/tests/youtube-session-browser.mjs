@@ -194,6 +194,8 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     await page.waitForFunction(()=>window.__youtubeSessionFixture.floating.some(m=>m.type==='music-floating-state'&&m.snapshot.available&&!m.snapshot.loading));
     const floatingState=()=>page.evaluate(()=>window.__youtubeSessionFixture.floating.filter(m=>m.type==='music-floating-state').at(-1).snapshot);
     const current=await floatingState();
+    assert.equal(current.transportTheme,'inkline','the detached snapshot receives the current default');
+    assert.match(current.transportAccent,/^#[a-f0-9]{6}$/i,'default Inkline follows the app accent');
     const beforeFloating=await loads();
     await music.getByRole('button',{name:'Open player settings',exact:true}).click();
     const playerSettings=music.getByRole('dialog',{name:'Player settings',exact:true});
@@ -441,7 +443,7 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
         if (seekTheme==='splice') assert.equal(await themed.locator('.tsugi-seek-material-head').textContent(),'0:42');
       }
 
-      for (const transportTheme of ['trace','mercury','keys','halo','split']) {
+      for (const transportTheme of ['trace','mercury','keys','halo','split','rocker','clutch','float','prism','inkline']) {
         await detached.evaluate(snapshot => window.__floatingFixture.publish({snapshot,pinned:false}),
           {...current,title:'Floating fixture track',transportTheme,transportAccent:'#b395fb',seekTheme:'glass',position:42,duration:180});
         const styled=surface.locator('[data-transport-theme="'+transportTheme+'"]');
@@ -452,6 +454,8 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
         assert.equal(await styled.locator('svg.tsugi-transport-glyph').count(),0);
         if(transportTheme==='keys')assert.equal(await styled.locator('.tsugi-transport-key-label').count(),5);
         if(transportTheme==='split')assert.equal(await styled.locator('.tsugi-transport-study-divider').count(),1);
+        if(transportTheme==='prism'||transportTheme==='clutch')assert.equal(await styled.locator('.tsugi-transport-triplet button').count(),3);
+        if(transportTheme==='rocker')assert.equal(await styled.locator('.tsugi-transport-rocker-pair button').count(),2);
         if(transportTheme==='halo')assert.ok(await styled.evaluate(node=>{
           const position=action=>node.querySelector('[data-transport-action="'+action+'"]').getBoundingClientRect().top;
           return position('shuffle')>position('toggle')+18;

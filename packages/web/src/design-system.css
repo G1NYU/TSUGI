@@ -390,11 +390,17 @@
 :root[data-host='desktop'] button:is(
   .tsugi-read-action,.UI-Button__root,.tsugi-icon-action,
   .tsugi-world-toolbar>button,.tsugi-world-actions>button,.tsugi-world-choices>button,.tsugi-world-card,
+  .tsugi-home-desk :is(.primary,.hub,.queue-item),
   .tsugi-watch-title-actions>button,.tsugi-watch-featured-actions>button,.tsugi-watch-destination,
+  .tsugi-discover-button,.tsugi-discover-icon,.tsugi-discover-search-button,.tsugi-watch-settings-nav .tsugi-watch-nav-item,
   .tsugi-watch-chooser-settings>button,.tsugi-watch-chooser-footer>button,.tsugi-watch-history-actions,.tsugi-watch-collection-remove,
   .tsugi-desktop-rail :is(.tsugi-rail-media,.tsugi-rail-local,.tsugi-rail-footer)>button,.tsugi-workspace-shortcut,
   .tsugi-app-settings-index>button,.tsugi-app-settings-matches>button,.tsugi-vault-quiet,
+  :is(.tsugi-global-palettes,.tsugi-accent-options)>button,
   :is(.tsugi-watch-text-tabs,.tsugi-anime-nav-tabs,.tsugi-read-subnav,.oto-library-tabs,.tsugi-vault-tabs)>button,
+  .yomi-settings-nav>button,.tsugi-reading-settings-index>.tsugi-read-row,
+  .tsugi-collection-primary,.oto-feature-controls>button,.tsugi-music-detail-play,
+  .tsugi-vault-workspace .tsugi-dashboard-nav,.kura-page .tsugi-dashboard-service,
   .tsugi-chapter-row,[data-ui='music-track-row']
 ):not(:where(:disabled,[aria-disabled='true'],[data-disabled],.tsugi-card-menu *,.tsugi-player-controls *,.tsugi-transport-button)) {
   transition:
@@ -404,11 +410,20 @@
     scale var(--tsugi-feedback-scale-duration,var(--tsugi-feedback-release)) var(--tsugi-feedback-ease);
   &:focus-visible { transition:none; }
 }
+/* Compact rails show only their icons. Blend the icon's existing neutral
+   hover cue there too, without adding a background tile or borrowing the
+   selected destination's accent. */
+:root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer)>button:not(:disabled,[aria-disabled='true'],[data-disabled],:focus-visible)>svg {
+  transition:color var(--tsugi-feedback-duration) ease;
+}
 @media (prefers-reduced-motion:no-preference) {
   :root[data-host='desktop'] button:is(
     .tsugi-read-action,.UI-Button__root:not([data-intent$='-link'],[data-intent$='-basic']),.tsugi-icon-action,
     .tsugi-world-toolbar>button,.tsugi-world-actions>button,
+    .tsugi-home-desk .primary:not(.tsugi-home-desk[data-motion='still'] *),
     .tsugi-watch-title-actions>button,.tsugi-watch-featured-actions>button,
+    .tsugi-discover-button,.tsugi-discover-icon,.tsugi-discover-search-button,
+    .tsugi-collection-primary,.oto-feature-controls>button,.tsugi-music-detail-play,
     .tsugi-watch-chooser-settings>button,.tsugi-watch-chooser-footer>button,.tsugi-watch-history-actions,.tsugi-watch-collection-remove,
     .tsugi-rail-media>button,.tsugi-workspace-shortcut,.tsugi-vault-quiet
   ):active:not(:where(
@@ -419,6 +434,20 @@
   )) {
     --tsugi-feedback-scale-duration:var(--tsugi-feedback-press);
     scale:.96;
+  }
+}
+
+/* Keyboard/pointer discoverability without shifting the queue row or tab. */
+@media (hover:hover) and (pointer:fine) and (forced-colors:none) {
+  :root[data-host='desktop'] .tsugi-home-desk .queue-item[aria-pressed='true']:hover:not(:disabled,[aria-disabled='true']) {
+    border-color:color-mix(in srgb,var(--accent) 64%,var(--rule));
+  }
+  :root[data-host='desktop'] .tsugi-oto .oto-feature-controls>button:hover:not(:disabled,[aria-disabled='true']) {
+    border-color:color-mix(in srgb,var(--tsugi-ink) 24%,transparent);
+  }
+  :root[data-host='desktop'] .tsugi-global-appearance :is(.tsugi-global-palettes,.tsugi-accent-options)>button:hover:not(:disabled,[aria-pressed='true']) {
+    background-color:var(--tsugi-row-hover);
+    border-color:color-mix(in srgb,var(--tsugi-ink) 24%,var(--tsugi-line));
   }
 }
 :root[data-host='desktop'] :is(.tsugi-world-card,.tsugi-watch-destination,.tsugi-world-choices>button):active:not(:disabled,[aria-disabled='true']) {

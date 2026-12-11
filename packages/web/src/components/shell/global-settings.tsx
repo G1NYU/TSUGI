@@ -164,6 +164,8 @@ export function GlobalAppearanceSettings({illustrated=true}:{illustrated?:boolea
     mint: t({ id: 'Mint', message: 'Mint' }),
     cyan: t({ id: 'Cyan', message: 'Cyan' }),
     iris: t({ id: 'Iris', message: 'Iris' }),
+    crimson: t({ id: 'Crimson red', message: 'Crimson red' }),
+    graphite: t({ id: 'Graphite charcoal', message: 'Graphite charcoal' }),
   };
   return <section className="tsugi-global-appearance">
     <h3>{illustrated&&<FiMonitor aria-hidden/>}<Trans id="Appearance">Appearance</Trans></h3>

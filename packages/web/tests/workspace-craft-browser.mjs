@@ -10,6 +10,7 @@ const feedbackStyle=node=>{
   return {
     active:node.matches(':active'), scale:style.scale, translate:style.translate,
     background:style.backgroundColor, border:style.borderTopColor, color:style.color,
+    iconColor:node.querySelector(':scope > svg') ? getComputedStyle(node.querySelector(':scope > svg')).color : null,
     duration:style.transitionDuration, opacity:style.opacity, transform:style.transform,
     width:node.offsetWidth,height:node.offsetHeight,
   };
@@ -21,7 +22,7 @@ async function verifyButtonFeedback(page,button,label,motion,{scale=true,disable
   await page.mouse.move(2,2);
   await button.evaluate(node=>node.blur());
   await nextFrame(page);
-  const settle=()=>button.evaluate(node=>Promise.all(node.getAnimations().filter(animation=>animation instanceof CSSTransition).map(animation=>animation.finished.catch(()=>{}))));
+  const settle=()=>button.evaluate(node=>Promise.all(node.getAnimations({subtree:true}).filter(animation=>animation instanceof CSSTransition).map(animation=>animation.finished.catch(()=>{}))));
   await settle();
   const box=await button.boundingBox();
   assert.ok(box?.width&&box.height,label+' has a real target');
@@ -31,7 +32,7 @@ async function verifyButtonFeedback(page,button,label,motion,{scale=true,disable
   // span the whole 110ms transition, making getAnimations() alone a race.
   await button.evaluate(node=>{
     const properties=[];
-    const listener=event=>{if(event.target===node)properties.push(event.propertyName);};
+    const listener=event=>{if(event.target===node||event.target===node.querySelector(':scope > svg'))properties.push(event.propertyName);};
     window.__craftHoverProbe={properties,listener};
     node.addEventListener('transitionrun',listener);
   });
@@ -66,7 +67,7 @@ async function verifyButtonFeedback(page,button,label,motion,{scale=true,disable
     return;
   }
   assert.equal(hold.active,true,label+' receives the pointer press');
-  if(hoverCue) assert.notDeepEqual([idle.background,idle.border,idle.color],[hover.background,hover.border,hover.color],label+' has a visible hover cue');
+  if(hoverCue) assert.notDeepEqual([idle.background,idle.border,idle.color,idle.iconColor],[hover.background,hover.border,hover.color,hover.iconColor],label+' has a visible hover cue');
   if(motion==='reduce') {
     assert.ok(hold.duration.split(',').every(duration=>parseFloat(duration)===0),label+' reduced motion has no transition');
     assert.equal(hold.scale,'none',label+' reduced motion preserves scale');
@@ -185,6 +186,7 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
       }
       await shot('home');
       await verifyButtonFeedback(page,home.getByRole('button',{name:'App settings',exact:true}),'home-toolbar',motion);
+      await verifyButtonFeedback(page,home.locator('.primary').filter({visible:true}).first(),'home-primary',motion);
       const arrow=world('Music').locator('.hub-arrow');
       assert.equal(await world('Music').locator('img').count(),0,'the media dock has no blurred image tiles');
       await world('Music').hover();
@@ -212,6 +214,8 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
         focusLog.push(await configure.evaluate(node=>document.activeElement===node));
       }
       assert.deepEqual(focusLog,[true,true,true,true,true],'rapid Music sources dismissals always return focus to the actual opener');
+      await music.getByRole('button',{name:'Open library',exact:true}).click();
+      await verifyButtonFeedback(page,music.getByRole('button',{name:'Browse local music',exact:true}),'music-browse-local',motion);
       await swap('music','read',rail(music,'Read'),false);
       const reader=area(page,'read');
       await verifyButtonFeedback(page,reader.getByRole('button',{name:'Refresh library',exact:true}),'reader-library',motion);
@@ -219,6 +223,7 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
       await settings.press('Enter');
       const dialog=page.getByRole('dialog',{name:'App settings',exact:true});
       await dialog.waitFor();
+      await verifyButtonFeedback(page,dialog.locator('.tsugi-accent-options').getByRole('button',{name:'Iris',exact:true}),'settings-accent-choice',motion,{scale:false});
       const connections=dialog.getByRole('button',{name:'Connections',exact:true});
       await verifyButtonFeedback(page,connections,'settings-section',motion,{scale:false});
       await connections.press('Enter');
@@ -231,8 +236,11 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
       await dialog.waitFor({state:'hidden'});
       assert.ok(await settings.evaluate(node=>document.activeElement===node),'dismissing settings restores its original control');
       await shot('reader');
+      await rail(reader,'Settings').press('Enter');
+      await verifyButtonFeedback(page,reader.locator('.tsugi-reading-settings-index').getByRole('button',{name:/^Reader Set the default/}),'reader-settings-link',motion,{scale:false});
       await swap('read','vault',rail(reader,'Vault'),true);
       const vault=area(page,'vault');
+      await verifyButtonFeedback(page,rail(vault,'Music downloads'),'vault-sidebar-link',motion,{scale:false});
       await rail(vault,'Add links').press('Enter');
       const file=vault.getByRole('textbox',{name:'Download link',exact:true});
       assert.ok(await file.evaluate(node=>document.activeElement===node),'Vault intake focuses the real URL field');
@@ -242,7 +250,7 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
       assert.equal(await queue.isDisabled(),true);
       await verifyButtonFeedback(page,queue,'vault-disabled-submit',motion,{disabled:true});
       await file.fill('https://example.test/test.epub');
-      await verifyButtonFeedback(page,queue,'vault-submit',motion,{hoverCue:false});
+      await verifyButtonFeedback(page,queue,'vault-submit',motion);
       await file.clear();
       await swap('vault','direct-watch',rail(vault,'Movies & TV'),false);
       const watch=area(page,'direct-watch');
@@ -272,6 +280,10 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
       await history.press('Enter');
       await watch.locator('[data-ui="watch-history"]').getByText('No Watch history for this profile.',{exact:true}).waitFor();
       await shot('watch-history-empty');
+      if(width>900){
+        await rail(watch,'Settings').click();
+        await verifyButtonFeedback(page,watch.locator('[data-ui="watch-settings-navigation"]').getByRole('button',{name:'Playback',exact:true}),'watch-settings-link',motion,{scale:false});
+      }
       await swap('direct-watch','desktop-landing',rail(watch,'All media'),true);
       const discovery=home.locator('.tsugi-world-discovery');
       const bannerArt=await discovery.evaluate(async banner=>{

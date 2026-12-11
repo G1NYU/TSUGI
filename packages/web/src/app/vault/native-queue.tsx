@@ -1,4 +1,4 @@
-import emptyTray from '@/assets/design/resume/vault-empty-tray.webp';
+import emptyFileRoom from '@/assets/design/resume/vault-empty-file-room.webp';
 import { CardContextMenu } from '@/components/media/card-context-menu';
 import { discordShareActions } from '@/components/media/discord-share';
 import { FaDiscord } from 'react-icons/fa';
@@ -43,7 +43,7 @@ const youtubeAccessIssue = (row: Row) => row.vault_direct === false && row.state
 function VaultEmptyIcon({empty}:{empty:boolean}) {
   const [unavailable,setUnavailable]=useState(false);
   return empty&&!unavailable
-    ? <img className="kura-empty-art" data-ui="vault-empty-art" src={emptyTray} alt=""
+    ? <img className="kura-empty-art" data-ui="vault-empty-art" src={emptyFileRoom} alt=""
         width={80} height={80} decoding="async" onError={()=>setUnavailable(true)}/>
     : <div className="kura-empty-icon"><BrushFolder aria-hidden/></div>;
 }

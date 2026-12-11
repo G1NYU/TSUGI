@@ -613,7 +613,6 @@
 .tsugi-stream-provider-picker button>small{color:var(--tsugi-muted);font-variant-numeric:tabular-nums}
 .tsugi-stream-provider-picker svg{width:16px;height:16px;flex:none}
 .tsugi-stream-provider-picker .tsugi-addon-logo{width:20px;height:20px;flex:0 0 20px}
-.tsugi-stream-provider-picker>button[aria-expanded="true"] .tsugi-stream-provider-chevron{transform:rotate(180deg)}
 .tsugi-stream-provider-popover{position:absolute;inset-block-start:calc(100% + 6px);inset-inline-start:0;width:min(360px,calc(100vw - 48px));max-width:max(100%,min(360px,calc(100vw - 48px)));padding:8px;z-index:50;background:var(--tsugi-panel);border:1px solid var(--tsugi-line);border-radius:var(--tsugi-radius-control,8px);box-shadow:0 12px 32px #0005}
 .tsugi-stream-provider-search{display:flex;align-items:center;gap:8px;padding:4px 8px;border:0;background:var(--cue-tone);border-radius:6px;min-height:40px;color:var(--tsugi-muted)}
 .tsugi-stream-provider-search input{flex:1;min-width:0;background:transparent;border:0;color:var(--tsugi-ink);outline:none}

@@ -1,3 +1,7 @@
+## December 11 follow-up to the v0.1.24 test installer
+
+Use the [December 11 v0.1.24 feedback acceptance checklist](docs/tsugi-2026-12-11-installer-feedback.md) for the next combined Windows test candidate, with UI proof and Windows installer gates before delivery.
+
 ## Windows test build feedback — December 10, 2026
 
 Address the [nine annotated screenshots and Reader additions](docs/tsugi-2026-12-10-installer-feedback.md): Stories width/artwork, shared themes and Reader branding, Anime Hub eyebrow, Reader voices, batch chapter downloads, exact-passage actions in Light Novels, and Vault's duplicate Updates and YouTube session recovery. Preserve the approved layouts and verify the actual entry points before packaging a replacement.

@@ -288,6 +288,8 @@ const paletteAuditCases = [
   ['deep-tide', 'Deep Tide', '#102021', 'mint', 'Mint', '#7cdeb5'],
   ['blue-hour', 'Blue Hour', '#151d33', 'cyan', 'Cyan', '#77d8ea'],
   ['dune', 'Dune', '#1f1b13', 'iris', 'Iris', '#b395fb'],
+  ['matte', 'Matte black', '#08090b', 'crimson', 'Crimson red', '#ff6880'],
+  ['moss', 'Moss', '#181d14', 'graphite', 'Graphite charcoal', '#999ba4'],
 ];
 const rgbPaletteColor = hex => 'rgb(' + [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(', ') + ')';
 
@@ -341,10 +343,11 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
   let rail = await assertRailGeometry(page, page.locator('[data-page="music"]'), 'Music');
   await openSettings(rail);
   const saved = await page.evaluate(() => ({ theme: document.documentElement.dataset.tsugiTheme, accent: document.documentElement.dataset.tsugiAccent }));
+  let sampleIndex = 0;
   for (const entry of paletteAuditCases) {
     await choose(entry);
     await appearance.scrollIntoViewIfNeeded();
-    if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'appearance-' + entry[0] + '.png'), animations: 'disabled' });
+    if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'appearance-' + entry[0] + (sampleIndex++ >= 12 ? '-' + entry[3] : '') + '.png'), animations: 'disabled' });
   }
   // Keep a non-default palette through real media transitions. The same
   // global dialog and equivalent rail controls must not acquire local styles.
@@ -393,7 +396,7 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
   assert.ok(savedTheme && savedAccent, 'fixture has supported saved palette and accent');
   await choose([...savedTheme.slice(0, 3), ...savedAccent.slice(3)]);
   await closeSettings();
-  console.log('PASS: twelve real palette and accent choices; shared rail and settings styling survive Read, Vault and Music navigation; loaded Interface face and narrow settings fit verified.');
+  console.log('PASS: twelve real palettes and fourteen accents; shared rail and settings styling survive Read, Vault and Music navigation; loaded Interface face and narrow settings fit verified.');
 }
 
 export async function verifySharedLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
@@ -435,8 +438,20 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     await rail.getByRole('button', { name: 'App settings', exact: true }).click();
     const settings = page.getByRole('dialog', { name: 'App settings', exact: true });
     await assertUnframedGroups(settings.locator(':scope > .tsugi-intro-content > :is(.tsugi-app-general,.tsugi-global-appearance,.tsugi-app-about)'), 'App settings section wrappers', 3);
-    const selectStyles=await settings.locator('.tsugi-app-general select:not([multiple],[size])').evaluateAll(nodes=>nodes.map(node=>{const s=getComputedStyle(node);return {appearance:s.appearance,border:parseFloat(s.borderTopWidth),height:node.getBoundingClientRect().height,font:s.fontFamily};}));
-    assert.ok(selectStyles.length>=3&&selectStyles.every(s=>s.appearance==='auto'&&s.border>=1&&s.height>=42&&/^Interface(?:,|$)/.test(s.font)),'global settings selects retain the same native field treatment as local settings: '+JSON.stringify(selectStyles));
+    const selectStyles=await settings.locator('.tsugi-app-general select:not([multiple],[size])').evaluateAll(nodes=>nodes.map(node=>{const s=getComputedStyle(node);return {appearance:s.appearance,image:s.backgroundImage,size:s.backgroundSize,position:s.backgroundPositionX,padding:s.paddingInlineEnd,border:parseFloat(s.borderTopWidth),height:node.getBoundingClientRect().height,font:s.fontFamily};}));
+    assert.ok(selectStyles.length>=3&&selectStyles.every(s=>s.appearance==='none'&&s.image.startsWith('radial-gradient')&&s.size==='6px 6px'&&s.position==='calc(100% - 13px)'&&s.padding==='30px'&&s.border>=1&&s.height>=42&&/^Interface(?:,|$)/.test(s.font)),'global settings selects have the shared inset dot without losing their field treatment: '+JSON.stringify(selectStyles));
+    const startupSelect = settings.locator('.tsugi-app-general select').first();
+    const startupValue = await startupSelect.inputValue();
+    const nextKey = await startupSelect.evaluate(node => node.selectedIndex === node.options.length - 1 ? 'ArrowUp' : 'ArrowDown');
+    await startupSelect.press(nextKey);
+    assert.notEqual(await startupSelect.inputValue(), startupValue, 'keyboard arrow keys still select the native option');
+    await startupSelect.selectOption(startupValue);
+    await startupSelect.evaluate(node => node.setAttribute('dir','rtl'));
+    assert.equal(await startupSelect.evaluate(node=>getComputedStyle(node).backgroundPositionX),'13px','the dot is inset from inline end in RTL');
+    await startupSelect.evaluate(node => node.removeAttribute('dir'));
+    await page.emulateMedia({forcedColors:'active'});
+    assert.deepEqual(await startupSelect.evaluate(node=>{ const style=getComputedStyle(node); return [style.appearance, style.backgroundImage]; }), ['auto','none'], 'forced colors restore the native selector affordance');
+    await page.emulateMedia({forcedColors:'none'});
     if (screenshotDir) await page.screenshot({ path: join(screenshotDir, '44-app-settings-unframed.png'), animations: 'disabled' });
     await settings.getByRole('button', { name: 'Close', exact: true }).click();
     await rail.getByRole('button', { name: 'Music', exact: true }).click();

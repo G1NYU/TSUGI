@@ -5,12 +5,28 @@ import { mkdir } from 'node:fs/promises';
 import { epubFixture } from './ebook-fixtures.mjs';
 
 const PARAGRAPH = 'The floor creaked softly as Mira stepped into the room. Beyond the door, someone was already waiting.';
+const waitFor = async (probe, predicate, description) => {
+  const end = Date.now()+12000;
+  for(let value;Date.now()<end;){
+    value=await probe();
+    if(predicate(value))return value;
+    await new Promise(resolve=>setTimeout(resolve,30));
+  }
+  assert.fail(description);
+};
 
-export async function verifyPocketReaderBrowser({browser,origin,installDesktopFixture,screenshotDir,format='epub',rate=1,extra=true}) {
-  const page=await browser.newPage({viewport:{width:1440,height:950},locale:'en-GB',reducedMotion:'reduce'});
+export async function verifyNarrationFollowBrowser(options) {
+  await verifyPocketReaderBrowser({...options,format:'epub',followFlow:'paginated'});
+  await verifyPocketReaderBrowser({...options,format:'epub',followFlow:'scrolled'});
+  await verifyPocketReaderBrowser({...options,format:'novel',followFlow:'scrolled'});
+}
+
+export async function verifyPocketReaderBrowser({browser,origin,installDesktopFixture,screenshotDir,format='epub',rate=1,extra=true,followFlow}) {
+  const page=await browser.newPage({viewport:{width:1440,height:followFlow?505:950},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(25_000);
   const localBookOrigin=origin.replace('127.0.0.1','localhost');
-  const pack=process.env.TSUGI_TEST_POCKET_CLI;
+  const pack=followFlow?undefined:process.env.TSUGI_TEST_POCKET_CLI;
+  const blocksCount=followFlow?22:6;
   const liveChildren=new Map();
   const msgs=[];
   let installed=false, extended=false, renders=0;
@@ -34,8 +50,8 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
       renders++;
       if(!pack){
         // Vary by paragraph so the analysis can verify real buffer boundaries.
-        await new Promise(resolve=>setTimeout(resolve,renders===2?1100:45));
-        const count=24000*4;
+        await new Promise(resolve=>setTimeout(resolve,followFlow?8:renders===2?1100:45));
+        const count=followFlow?24000:24000*4;
         const pcm=Buffer.alloc(count*2);
         for(let i=0;i<count;i++)pcm.writeInt16LE(Math.round(1800*Math.sin(i/15)),i*2);
         return {pcm:pcm.toString('base64')};
@@ -104,15 +120,15 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
     if(format==='epub'){
       await read.getByRole('button',{name:'Books',exact:true}).click();
       await books.getByLabel('Choose ebook files').setInputFiles({
-        name:'Pocket narration.epub',mimeType:'application/epub+zip',buffer:epubFixture({title:'Pocket narration',speechBlocks:6}),
+        name:'Pocket narration.epub',mimeType:'application/epub+zip',buffer:epubFixture({title:'Pocket narration',speechBlocks:blocksCount}),
       });
       await books.locator('.tsugi-manga-card').filter({hasText:'Pocket narration'}).click();
       await books.getByRole('button',{name:/^(Read book|Resume reading)$/}).click();
       reader=books.locator('[data-ui="tsugi-book-reader"]');
       back=reader.getByRole('complementary',{name:'Book navigation'}).getByRole('button',{name:'Chapter two',exact:true});
     } else {
-      await page.evaluate(async paragraph=>{
-        const blocks=Array.from({length:6},(_,i)=>'Paragraph '+(i+1)+'. '+paragraph);
+      await page.evaluate(async ({paragraph,blocksCount})=>{
+        const blocks=Array.from({length:blocksCount},(_,i)=>'Paragraph '+(i+1)+'. '+paragraph);
         const source={sourceKey:'pocket-proof',sourceOrigin:'https://fiction.example.org',digest:'b'.repeat(64),name:'Fixture Fiction'};
         const db=await new Promise((resolve,reject)=>{
           const request=indexedDB.open('tsugi-lnreader-offline-v1');
@@ -130,7 +146,7 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
           tr.oncomplete=resolve;tr.onabort=reject;
         });
         db.close();
-      },PARAGRAPH);
+      },{paragraph:PARAGRAPH,blocksCount});
       await read.getByRole('button',{name:'Light Novels',exact:true}).click();
       const shelf=books.locator('[data-ui="tsugi-light-novels"]');
       await shelf.getByRole('navigation',{name:'Light Novels views'}).getByRole('button',{name:'Downloads',exact:true}).click();
@@ -139,6 +155,12 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
       back=reader.getByRole('button',{name:'Back to downloads',exact:true});
     }
     const prefs=reader.getByRole('complementary',{name:'Reader settings'});
+    const engine=()=>page.frames().find(frame=>frame.url().startsWith(localBookOrigin+'/tsugi-books/'));
+    if(followFlow==='scrolled'&&format==='epub'){
+      await prefs.getByRole('button',{name:'Layout',exact:true}).click();
+      await prefs.getByRole('combobox',{name:'Page layout',exact:true}).selectOption('scrolled');
+      await engine().waitForFunction(()=>document.querySelector('foliate-view').renderer.scrolled);
+    }
     await prefs.getByRole('button',{name:'Audio',exact:true}).click();
     assert.equal(msgs.filter(row=>row.kind==='install').length,0,'opening Audio never downloads');
     await prefs.getByRole('button',{name:'Download Pocket voices',exact:true}).click();
@@ -153,7 +175,7 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
     const selected=extra?(rate===2?'pocket:paul':'pocket:jane'):(rate===2?'pocket:michael':'pocket:eve');
     await voices.selectOption(selected);
     await prefs.getByRole('slider',{name:'Reading speed',exact:true}).fill(String(rate));
-    if(screenshotDir){
+    if(screenshotDir&&!followFlow){
       await mkdir(screenshotDir,{recursive:true});
       await page.screenshot({path:join(screenshotDir,`pocket-${format}-${rate}x-1440.png`)});
       await page.setViewportSize({width:390,height:900});
@@ -167,6 +189,56 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
       await prefs.getByRole('button',{name:'Audio',exact:true}).click();
     }
     const play=prefs.getByRole('button',{name:'Read aloud',exact:true});
+    if(followFlow){
+      const preference=prefs.getByRole('checkbox',{name:'Follow spoken text',exact:true});
+      const toggle=reader.getByRole('button',{name:'Follow spoken text',exact:true});
+      const viewport=reader.getByRole('region',{name:'Chapter text',exact:true});
+      const displayState=()=>format==='epub'?engine().evaluate(()=>{
+        const view=document.querySelector('foliate-view'),renderer=view.renderer;
+        const contents=renderer.getContents().find(entry=>entry.index===0);
+        const highlight=contents?.doc.defaultView.CSS.highlights.get('tsugi-epub-speech');
+        return {offset:renderer.containerPosition,line:highlight?[...highlight][0]?.toString():'',chapter:view.lastLocation.section.current};
+      }):viewport.evaluate(frame=>({offset:frame.scrollTop,line:frame.querySelector('[data-novel-speaking]')?.textContent??'',chapter:0}));
+      assert.equal(await preference.isChecked(),true,'narration follows text by default');
+      const initial=await displayState();
+      await play.click();
+      await waitFor(()=>toggle.getAttribute('aria-pressed'),v=>v==='true','the footer enables following during narration');
+      const followed=await waitFor(displayState,state=>Math.abs(state.offset-initial.offset)>20&&state.line,'audible text moves the reading viewport');
+      assert.equal(followed.chapter,0,'following never leaves the active chapter');
+      if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,`narration-follow-${format}-${followFlow}.png`)});}
+      if(format==='epub'){
+        const canvas=await reader.locator('iframe').boundingBox();
+        await page.mouse.move(canvas.x+canvas.width*.5,canvas.y+canvas.height*.48);
+      }else await viewport.hover();
+      await page.mouse.wheel(0,-120);
+      await waitFor(()=>toggle.getAttribute('aria-pressed'),v=>v==='false','manual scroll input pauses following');
+      // Keep listening across two different passages; no recenter while manual.
+      const manual=await displayState();
+      const next=await waitFor(displayState,state=>state.line&&state.line!==manual.line,'narration continues while following is paused');
+      const later=await waitFor(displayState,state=>state.line&&state.line!==next.line,'narration keeps advancing while paused');
+      assert.equal(later.offset,next.offset,'the viewport is not pulled back by the narration');
+      await toggle.click();
+      await waitFor(()=>toggle.getAttribute('aria-pressed'),v=>v==='true','footer restores following');
+      // A setting change doesn't restart Pocket or invalidate the audible span.
+      await waitFor(displayState,state=>Math.abs(state.offset-later.offset)>20&&state.line,'resume returns to the audible passage');
+      const beforeToggle=await displayState();
+      await preference.uncheck();
+      await toggle.waitFor({state:'hidden'});
+      await prefs.getByRole('button',{name:'Stop reading',exact:true}).waitFor();
+      const disabled=await waitFor(displayState,state=>state.line&&state.line!==beforeToggle.line,'turning off follow does not stop Pocket');
+      assert.equal(disabled.offset,beforeToggle.offset,'disabled follow does not change location');
+      assert.equal(await preference.isChecked(),false);
+      assert.equal(await page.evaluate(()=>localStorage.getItem('tsugi-reader-narration-follow-v1')),'false');
+      await prefs.getByRole('button',{name:'Stop reading',exact:true}).click();
+      await waitFor(displayState,state=>!state.line,'stop clears the spoken passage');
+      const still=await displayState();
+      await page.waitForTimeout(600);
+      assert.equal((await displayState()).offset,still.offset,'the viewport stays still after stop');
+      assert.ok(disabled.chapter===0);
+      assert.deepEqual(errors,[]);
+      console.log(`PASS: ${format} ${followFlow} Pocket follow moves on audible passage, yields to manual scroll and persists its setting.`);
+      return;
+    }
     await play.click();
     await page.waitForFunction(()=>window.__pocketAudio.starts.length>=6,undefined,{timeout:85000});
     const stop=prefs.getByRole('button',{name:'Stop reading',exact:true});

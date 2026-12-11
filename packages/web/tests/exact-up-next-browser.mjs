@@ -64,7 +64,7 @@ export async function verifyExactUpNextBrowser({browser,origin,installDesktopFix
 
     const novelArt=novel.locator('[data-ui="resume-fallback-art"][data-kind="novel"]');
     await novelArt.scrollIntoViewIfNeeded();
-    assert.match(await novelArt.getAttribute('src'),/light-novel-paperback[.]/);
+    assert.match(await novelArt.getAttribute('src'),/up-next-novel-scene[.]/);
     assert.equal(await novelArt.evaluate(img=>img.decode().then(()=>img.naturalWidth)),192,'a missing cover uses the bundled light novel art');
     await novel.getByRole('button',{name:'Read offline',exact:true}).click();
     const reader=page.locator('.tsugi-lnreader-reading');

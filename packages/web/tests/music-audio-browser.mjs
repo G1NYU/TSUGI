@@ -221,9 +221,11 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     // The full-height playback bar is a shell boundary. Tall/two-row themes
     // must keep real insets without shifting their glyphs or leaving a rail gap.
     const bottomPlayer=music.getByRole('region',{name:'Music player',exact:true});
+    await bottomPlayer.locator('.oto-transport[data-transport-theme="inkline"]').waitFor();
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).transportTheme),undefined,'Inkline is the unconfigured default');
     const transportViewports=[[1638,899],[1024,640],[390,590],[320,520]];
     const clearanceResults=[];
-    for(const theme of ['classic','trace','mercury','keys','halo','split']){
+    for(const theme of ['classic','trace','mercury','keys','halo','split','rocker','clutch','float','prism','inkline']){
       await page.setViewportSize({width:1440,height:900});
       await expand();
       await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
@@ -243,7 +245,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
           const metadata=rect('.tsugi-mini-track'),controlsTop=Math.min(...buttons.map(b=>b.top));
           const controlsBottom=Math.max(...buttons.map(b=>b.bottom)), bank=node.querySelector('.tsugi-themed-transport-bank')?.getBoundingClientRect();
           return {viewport:innerWidth, height:bar.height, top:controlsTop-bar.top, bottom:bar.bottom-timeline.bottom,
-            bankTop:bank?bank.top-bar.top:undefined, timelineGap:timeline.top-controlsBottom, dpr:devicePixelRatio,
+            bankTop:bank?bank.top-bar.top:undefined, sideInset:Math.min(...buttons.map(b=>Math.min(b.left-bar.left,bar.right-b.right))), timelineGap:timeline.top-controlsBottom, dpr:devicePixelRatio,
             fits:buttons.length===5&&buttons.every(b=>b.width>0&&b.height>0&&b.left>=bar.left&&b.right<=bar.right)
               &&timeline.left>=bar.left&&timeline.right<=bar.right,
             sealed:Math.abs(bar.bottom-innerHeight)<=1,
@@ -263,16 +265,16 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     await expand();
     await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
     const clearanceSettings=expanded.getByRole('dialog',{name:'Player settings',exact:true});
-    await clearanceSettings.getByRole('combobox',{name:'Transport theme',exact:true}).selectOption('classic');
+    await clearanceSettings.getByRole('combobox',{name:'Transport theme',exact:true}).selectOption('inkline');
     await clearanceSettings.getByRole('button',{name:'Close',exact:true}).click();
     await clearanceSettings.waitFor({state:'hidden'});
     await minimise();
     if(transportClearanceOnly)console.log('TRANSPORT GEOMETRY '+JSON.stringify(clearanceResults));
     for(const result of clearanceResults){
-      assert.ok(result.fits&&result.sealed&&result.top>=11&&result.bottom>=11&&result.timelineGap>=3
-        &&(!result.stacked||result.rowGap>=3),'Music transport stays clear of the true bar, seek row and track edges: '+JSON.stringify(result));
+      assert.ok(result.fits&&result.sealed&&result.top>=15&&result.bottom>=15&&result.sideInset>=10&&result.timelineGap>=5
+        &&(!result.stacked||result.rowGap>=5),'Music transport stays clear of the true bar, seek row and track edges: '+JSON.stringify(result));
     }
-    console.log('PASS: all six Music transport themes keep safe playback-bar edges at wide, medium and short compact sizes.');
+    console.log('PASS: all eleven Music transport themes keep safe playback-bar edges at wide, medium and short compact sizes.');
     if (transportClearanceOnly) return;
     const listenNav=music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Listen',exact:true});
     const listenDesk=music.locator('[data-ui="music-listen"]');
@@ -460,7 +462,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     const layoutPicker = playerSettings.getByRole('combobox', {name:'Player layout', exact:true});
     const initialLayout = await layoutPicker.inputValue();
     const previousAccent = await playerSettings.locator('.tsugi-accent-options button[aria-pressed="true"]').innerText();
-    assert.equal(await transportPicker.inputValue(),'classic');
+    assert.equal(await transportPicker.inputValue(),'inkline');
     if (initialLayout !== 'default') await layoutPicker.selectOption('default');
     const transportRequest = await audio.getAttribute('data-audio-request');
     const transportBox = expanded.locator('[data-ui="gallery-glass-transport"] [data-transport-theme]');
@@ -498,7 +500,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     await assertHeader(390);
     await page.setViewportSize({width:1440,height:900});
     await playerSettings.getByRole('button', {name:'Mint', exact:true}).click();
-    const studyThemes=['trace','mercury','keys','halo','split'];
+    const studyThemes=['trace','mercury','keys','halo','split','rocker','clutch','float','prism','inkline'];
     const studyGeometry=locator=>locator.evaluate(node=>{
       const buttons=[...node.querySelectorAll('button[data-transport-action]')];
       const by=action=>buttons.find(button=>button.dataset.transportAction===action);
@@ -508,10 +510,13 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
         y:buttons.map(b=>{const r=b.getBoundingClientRect();return r.top+r.height/2;}),
         classic:node.querySelectorAll('.tsugi-transport-glyph,.tsugi-transport-button').length,
         pauseInk:p.querySelector('svg path')?.getAttribute('d'),
+        pauseOutlines:p.querySelectorAll('svg rect').length,
+        trio:[...node.querySelectorAll('.tsugi-transport-triplet button')].map(button=>button.dataset.transportAction),
         widths:buttons.map(b=>b.getBoundingClientRect().width),
         heights:buttons.map(b=>b.getBoundingClientRect().height),
         labels:buttons.map(b=>b.querySelector('.tsugi-transport-key-label')?.textContent??null),
         divider:!!node.querySelector('.tsugi-transport-study-divider'),
+        rockerPair:[...node.querySelectorAll('.tsugi-transport-rocker-pair button')].map(button=>button.dataset.transportAction),
         bankRadius:getComputedStyle(node.querySelector('.tsugi-themed-transport-bank')).borderTopLeftRadius,
         buttonRadius:getComputedStyle(p).borderTopLeftRadius,
         painted:getComputedStyle(p).backgroundColor};
@@ -523,10 +528,18 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
       assert.equal(await transportPreview.getAttribute('data-transport-theme'),theme);
       assert.equal(await transportPreview.getByRole('button').count(),0,'static preview does not duplicate live controls');
       assert.equal(await transportBox.getByRole('button').count(),5);
+      // Theme colors can be in flight when leaving Inkline's transparent play key.
+      await transportBox.locator('[data-transport-action="toggle"]').evaluate(async button => {
+        void getComputedStyle(button).backgroundColor;
+        await Promise.allSettled(button.getAnimations().map(animation=>animation.finished));
+      });
       const drawn=await studyGeometry(transportBox);
       assert.equal(drawn.classic,0,`${theme} cannot paint Classic glyphs or button styles`);
-      assert.equal(drawn.pauseInk,'M6 4h4v16H6zm8 0h4v16h-4z','the approved straight pause bars are rendered');
-      assert.deepEqual(drawn.toggle,{trace:[52,52],mercury:[48,48],keys:[65,47],halo:[56,56],split:[97,44]}[theme],`${theme}: prototype play-face dimensions`);
+      if(theme==='prism'||theme==='inkline')assert.equal(drawn.pauseOutlines,2,'Outline pause glyphs keep two separate strokes');
+      else if(theme==='clutch'||theme==='float')assert.equal(drawn.pauseInk,'M6 4.5h4v15H6zm8 0h4v15h-4z','new themes keep their own pause glyph');
+      else assert.equal(drawn.pauseInk,'M6 4h4v16H6zm8 0h4v16h-4z','the prototype straight pause bars are rendered');
+      if(theme==='prism'||theme==='clutch')assert.deepEqual(drawn.trio,['previous','toggle','next'],'the central trio remains distinct');
+      assert.deepEqual(drawn.toggle,{trace:[52,52],mercury:[48,48],keys:[65,47],halo:[56,56],split:[97,44],rocker:[75,43],clutch:[70,44],float:[57,52],prism:[62,62],inkline:[52,50]}[theme],`${theme}: prototype play-face dimensions`);
       if(theme==='trace')assert.equal(drawn.painted,'rgb(239, 238, 237)','Trace retains its neutral disc');
       if(theme==='mercury')assert.equal(drawn.bankRadius,'999px','Mercury retains the single capsule');
       if(theme==='keys')assert.deepEqual(drawn.labels,['Shuffle','Back','Pause','Next','Repeat'],'Keys retains every exact key label');
@@ -539,6 +552,10 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
         assert.deepEqual(drawn.order,['toggle','previous','next','shuffle','repeat']);
         assert.deepEqual(drawn.labels,['Pause',null,null,null,null]);
         assert.equal(drawn.divider,true,'Split has a real divider, not a pseudo-edge on an icon');
+      }
+      if(theme==='rocker'){
+        assert.deepEqual(drawn.order,['toggle','previous','next','shuffle','repeat']);
+        assert.deepEqual(drawn.rockerPair,['previous','next'],'Rocker keeps the skip controls adjacent on one switch');
       }
       await captureStudy(theme,1440);
       assert.equal(await transportBox.evaluate(node=>node.style.getPropertyValue('--transport-theme-accent')),'#7CDEB5');
@@ -578,10 +595,10 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     await page.setViewportSize({width:1440,height:900});
     await playerSettings.getByRole('button', {name:previousAccent.trim(), exact:true}).click();
     await transportPicker.selectOption('classic');
-    assert.equal(await page.evaluate(()=>Object.hasOwn(JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')),'transportTheme')),false);
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).transportTheme),'classic','Classic remains a saved opt-in');
     if (await layoutPicker.inputValue() !== initialLayout) await layoutPicker.selectOption(initialLayout);
     assert.equal(await audio.getAttribute('data-audio-request'),transportRequest);
-    console.log('PASS: original SVGs, all five transport designs, desktop/compact geometry and live accents without changing the seekbar or reloading audio.');
+    console.log('PASS: prototype SVGs, all ten optional transport designs, desktop/compact geometry and live accents without changing the seekbar or reloading audio.');
     if (transportChecksOnly) return;
 
     const seekThemePicker=playerSettings.getByRole('combobox',{name:'Seek bar theme',exact:true});

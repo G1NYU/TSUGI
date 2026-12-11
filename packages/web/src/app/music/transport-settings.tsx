@@ -25,6 +25,11 @@ export function TransportThemeSettings({ state, palette, imported }: { state: Vi
           <option value="keys">{t`Keys`}</option>
           <option value="halo">{t`Halo`}</option>
           <option value="split">{t`Split`}</option>
+          <option value="rocker">{t`Rocker`}</option>
+          <option value="clutch">{t`Clutch`}</option>
+          <option value="float">{t`Float`}</option>
+          <option value="prism">{t`Prism`}</option>
+          <option value="inkline">{t`Inkline`}</option>
         </select>
       </label>
       <div className="tsugi-player-transport-preview" aria-hidden="true">

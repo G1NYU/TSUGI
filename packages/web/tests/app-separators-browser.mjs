@@ -151,6 +151,14 @@ export async function verifyAppSeparatorsBrowser({ browser, origin, installDeskt
     const focusMark = (control.outline > 0 && control.outlineStyle !== 'none') || (control.border > 0 && control.borderColor !== restingBorder);
     assert.ok(control.focused && control.focusVisible && focusMark, `Movie select retains a visible keyboard focus boundary: ${JSON.stringify(control)}`);
     assert.ok(control.border > 0, 'Movie select retains its control boundary');
+    assert.ok(await startSelect.evaluate(node=>{
+      const marker=node.querySelector('[data-ui-dropdown-indicator]');
+      const dot=marker?.querySelector('circle');
+      if(!dot)return false;
+      const b=dot.getBoundingClientRect(),r=node.getBoundingClientRect();
+      return getComputedStyle(marker.querySelector('path')).display==='none'&&b.width>=5&&b.width<=7&&r.right-b.right>=14;
+    }), 'shared Radix Movie select uses the same inset filled dot');
+
     await startSelect.click();
     const choices = page.getByRole('listbox');
     await choices.waitFor();

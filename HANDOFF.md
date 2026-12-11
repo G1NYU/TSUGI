@@ -1,3 +1,7 @@
+## December 11 follow-up to the v0.1.24 test installer
+
+Use the [December 11 v0.1.24 follow-up checklist](docs/tsugi-2026-12-11-installer-feedback.md). Preserve this cumulative source for the next authorized Windows test installer. The existing v0.1.24 EXE has none of these later changes.
+
 ## Windows candidate feedback — 2026-12-10
 
 - Start from the [combined v0.1.22 installer’s feedback checklist](docs/tsugi-2026-12-10-installer-feedback.md). This is a follow-up to the verified test installer at `b032db8`, not a public release. Keep work on the cumulative source branch and confirm the affected real layouts and controls before calling the pass ready.

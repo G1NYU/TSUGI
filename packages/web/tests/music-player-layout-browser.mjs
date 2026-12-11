@@ -125,6 +125,8 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       put('tsugi-startup-area-v1', 'music');
       put('tsugi-onboarding-complete-v1', true);
       put('tsugi-matrix-mode-v1', 'wave');
+      // This suite specifically exercises the original Classic glyphs and three-button OFFCUT.
+      put('tsugi-player-visuals-v1', {transportTheme:'classic'});
       put('tsugi-desktop-player-stage-v1', { id: 'default', imported: null });
       window.__playerLayoutAnalysers = [];
       const original = AudioContext.prototype.createAnalyser;

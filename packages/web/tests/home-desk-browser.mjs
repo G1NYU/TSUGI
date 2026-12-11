@@ -128,11 +128,11 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
     const bookOrSong=queue.getByRole('button',{name:/Stacks from All Sides/});
     const fallback=bookOrSong.locator('[data-ui="resume-fallback-art"][data-kind="music"]');
     await fallback.waitFor();
-    assert.match(await fallback.getAttribute('src'),/music-orange-blue-cassette[.]/,'the approved asset is used only when there is no music cover');
-    assert.equal(await fallback.evaluate(img=>img.decode().then(()=>img.naturalWidth)),192,'the cassette is available in the installed artwork bundle');
+    assert.match(await fallback.getAttribute('src'),/up-next-music-scene[.]/,'the approved asset is used only when there is no music cover');
+    assert.equal(await fallback.evaluate(img=>img.decode().then(()=>img.naturalWidth)),192,'the music scene is available in the artwork bundle');
     const mangaFallback=queue.locator('[data-ui="resume-fallback-art"][data-kind="manga"]');
     await mangaFallback.waitFor();
-    assert.match(await mangaFallback.getAttribute('src'),/manga-volume[.]/);
+    assert.match(await mangaFallback.getAttribute('src'),/up-next-manga-scene[.]/);
     assert.equal(await mangaFallback.evaluate(img=>img.decode().then(()=>img.naturalWidth)),192);
     assert.equal(await hero.locator('[data-ui="resume-fallback-art"]').count(),0,'illustrations are restricted to thumbnails');
     assert.equal(await queue.getByRole('button',{name:/Neon After Rain/}).locator('.thumb img').evaluate(img=>img.decode().then(()=>getComputedStyle(img).filter)),'none','real title art remains sharp');
@@ -228,7 +228,7 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
         mast:paint('.mast').backgroundColor, dock:paint('.dock').backgroundImage,
         ink:paint('.titlebar h1').color, accent:paint('.titlebar .dot').color,
         feature:paint('.feature').backgroundImage, queue:paint('.queue').backgroundImage, selected:paint('.queue-item[aria-pressed=true]').backgroundImage,
-        primary:paint('.feature .primary').backgroundImage, onAccent:paint('.feature .primary').color,
+        primary:paint('.feature .primary').backgroundColor, onAccent:paint('.feature .primary').color,
       };
     });
     let previous;
@@ -257,7 +257,7 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
     const mint=await homePaint();
     assert.equal(mint.canvas,previous.canvas,'accent choice does not replace the base palette');
     assert.equal(mint.accent,'rgb(124, 222, 181)','Home eyebrow/period follows the chosen Mint accent');
-    assert.match(mint.primary,/rgb\(124, 222, 181\)/,'the real playback action uses the chosen accent, not fixed orange');
+    assert.equal(mint.primary,'rgb(124, 222, 181)','the real playback action uses the chosen accent, not fixed orange');
     assert.notEqual(mint.selected,previous.selected,'the selected resume entry uses the chosen accent');
     assert.equal(mint.onAccent,'rgb(16, 18, 20)','the shared on-accent ink stays readable');
     await introduction.getByRole('button',{name:'Back',exact:true}).click();

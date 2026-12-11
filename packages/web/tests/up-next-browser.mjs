@@ -56,7 +56,7 @@ export async function verifyUpNextBrowser({browser,origin,installDesktopFixture,
     await row('Resume music fixture').waitFor();
     await dialog.getByRole('region',{name:'In progress',exact:true}).getByRole('heading',{name:'Resume PDF fixture',exact:true}).waitFor();
     await dialog.getByRole('region',{name:'Recently played',exact:true}).getByRole('heading',{name:'Resume music fixture',exact:true}).waitFor();
-    for(const [title,kind,asset] of [['Resume PDF fixture','book','ebook-hardback'],['Tsugi Original Fixture','manga','manga-volume']]){
+    for(const [title,kind,asset] of [['Resume PDF fixture','book','up-next-book-scene'],['Tsugi Original Fixture','manga','up-next-manga-scene']]){
       const fallback=row(title).locator(`[data-ui="resume-fallback-art"][data-kind="${kind}"]`);
       await fallback.scrollIntoViewIfNeeded();
       assert.equal(await fallback.evaluate(icon=>getComputedStyle(icon).filter),'none');
@@ -67,12 +67,12 @@ export async function verifyUpNextBrowser({browser,origin,installDesktopFixture,
     await exactCover.scrollIntoViewIfNeeded();
     assert.equal(await exactCover.getAttribute('src'),'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg');
     assert.equal(await exactCover.evaluate(img=>img.decode().then(()=>img.naturalWidth)),64,'the exact remembered cover paints in the modal');
-    assert.equal(await row('Resume music fixture').locator('[data-ui="resume-fallback-art"]').count(),0,'a real music cover never shows the cassette');
+    assert.equal(await row('Resume music fixture').locator('[data-ui="resume-fallback-art"]').count(),0,'a real music cover never shows the fallback scene');
     for(const title of ['Disconnected music fixture','Earlier track 1','Earlier track 2']){
       const fallback=row(title).locator('.un-thumb [data-ui="resume-fallback-art"][data-kind="music"]');
       await fallback.scrollIntoViewIfNeeded();
-      assert.equal(await fallback.evaluate(img=>getComputedStyle(img).filter),'none','the approved cassette stays sharp');
-      assert.match(await fallback.getAttribute('src'),/music-orange-blue-cassette[.]/,'failed or absent track art uses the approved cassette: '+title);
+      assert.equal(await fallback.evaluate(img=>getComputedStyle(img).filter),'none','the full-bleed music scene stays sharp');
+      assert.match(await fallback.getAttribute('src'),/up-next-music-scene[.]/,'failed or absent track art uses the bundled music scene: '+title);
       assert.equal(await fallback.evaluate(img=>img.decode().then(()=>img.naturalWidth)),192);
     }
     await dialog.getByRole('heading',{name:'Up next',exact:true}).scrollIntoViewIfNeeded();

@@ -115,6 +115,9 @@ export const PLAYER_ACCENTS = {
   mint: '#7CDEB5',
   cyan: '#77D8EA',
   iris: '#B395FB',
+  // These are lifted, readable tones of crimson and graphite for dark UI.
+  crimson: '#FF6880',
+  graphite: '#999BA4',
 } as const;
 export type PlayerAccentId = keyof typeof PLAYER_ACCENTS;
 const ACCENT_KEY = 'tsugi-global-accent-v1';
