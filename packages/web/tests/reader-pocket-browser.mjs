@@ -84,12 +84,14 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
       window.__readerFixture.installed=true;
       const native=window.aiostreamsApp;
       const observers=new Set();
+      window.__pocketReadingPresence=[];
       window.aiostreamsApp={...native,readerPocket:true,novelSources:true,
         subscribe(fn){
           const stop=native.subscribe(fn);observers.add(fn);
           return ()=>{observers.delete(fn);stop();};
         },
         send(msg){
+          if(msg.type==='presence')window.__pocketReadingPresence.push(msg.presence);
           if(msg.type!=='reader-pocket-request')return native.send(msg);
           const reply=(data,error)=>{for(const observer of observers)observer({type:'reader-pocket-result',request:msg.request,data,error});};
           window.__testPocketCall(msg).then(data=>reply(data,null),()=>reply(null,'cancelled'));
@@ -153,6 +155,11 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
       await shelf.getByRole('button',{name:'Read offline',exact:true}).click();
       reader=shelf.locator('[data-ui="reader-desk"]');
       back=reader.getByRole('button',{name:'Back to downloads',exact:true});
+      await page.waitForFunction(()=>window.__pocketReadingPresence.at(-1)?.media==='books');
+      const readingPresence=await page.evaluate(()=>window.__pocketReadingPresence.at(-1));
+      assert.equal(readingPresence.title,'Reading a light novel');
+      assert.equal(readingPresence.subtitle,null);
+      assert.equal(readingPresence.artwork,undefined,'the extension cannot supply a private artwork URL');
     }
     const prefs=reader.getByRole('complementary',{name:'Reader settings'});
     const engine=()=>page.frames().find(frame=>frame.url().startsWith(localBookOrigin+'/tsugi-books/'));

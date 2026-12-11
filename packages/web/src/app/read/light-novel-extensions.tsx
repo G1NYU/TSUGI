@@ -35,6 +35,7 @@ import { noteTextRange, scrollReaderRange } from './reading-note-dom';
 import { ReaderDeskFrame } from './reader-desk';
 import { ReaderDeskAudioControls, ReaderNarrationFollowButton, ReaderNarrationNotice, useReaderDeskSpeech } from './reader-desk-audio';
 import { ReaderDeskPresets } from './reader-desk-presets';
+import { useMediaPresence } from '@/lib/rich-presence';
 import { NOVEL_POSITION_MARKS_KEY, novelPositionMarkKey, readNovelPositionMarks, removeNovelPositionMark, saveNovelResumeLine, toggleNovelPositionMark, type NovelPositionMark } from './novel-reader-desk-marks';
 import './novel-reader-desk.css';
 import { loadReadingNotes, READING_NOTES_CHANGED, READING_NOTES_KEY, sameNoteScope, type ReadingNote, type ReadingNoteScope } from './reading-notes';
@@ -182,6 +183,12 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   const [sourceProgress,setSourceProgress]=useState('');
   const [detail,setDetail]=useState<Detail|null>(null);
   const [reading,setReading]=useState<Reading|null>(null);
+  // Light Novels share the existing Books visibility. Publish generic
+  // reading activity only, never the extension path or private cover.
+  useMediaPresence(active && !goingHome && reading?.blocks.length ? {
+    media: 'books', title: t({ id: 'Reading a light novel', message: 'Reading a light novel' }),
+    subtitle: null, imdb: null, position: 0, duration: null, paused: false, browsing: false,
+  } : null);
   const liveReading=useRef(reading);
   useLayoutEffect(()=>{liveReading.current=reading;},[reading]);
   const [editionPreferences,setEditionPreferences]=useState(()=>readNovelEditionPreferences(localStorage));

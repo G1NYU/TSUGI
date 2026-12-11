@@ -26,9 +26,13 @@ renderer and the native payload validate the exact host and path. Music can use
 a recognized public catalogue cover for an active Eclipse track. YouTube
 resize signatures are not sent; a canonical thumbnail from the same
 video is used, including when a built-in YouTube track has no usable image.
-When no safe image is available, a verified IMDb video can show its public poster; otherwise
-Discord retains its default TSUGI image. Browsing, manga and books do not send
-artwork. URL/path-like titles become a fixed private-title placeholder.
+When no safe Music cover is available, the app uses the fixed **Last Train**
+headphones image. Books, Manga and Light Novels use the fixed **Page Turn**
+book image; the app does not send local or extension reading covers. Light
+Novel reading shares only a generic reading label under the existing Books
+visibility setting. A verified IMDb video still uses its public poster when
+no approved image is available, and browsing does not send artwork.
+URL/path-like titles become a fixed private-title placeholder.
 
 The two Activity links are **Get TSUGI** (latest GitHub release) and
 **Join the TSUGI Discord** (the public invite used on the project website).

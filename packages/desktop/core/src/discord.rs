@@ -1,5 +1,5 @@
 //! Optional Discord Rich Presence over the local desktop client's IPC socket.
-//! Only public catalogue artwork from explicitly approved CDN paths may be sent.
+//! Only public catalogue artwork from approved CDN paths or built-in TSUGI fallback art is sent.
 
 use std::io::{ErrorKind, Read, Write};
 use std::path::PathBuf;
@@ -16,6 +16,16 @@ use crate::bridge::Outbound;
 const DOWNLOAD_URL: &str = "https://github.com/G1NYU/TSUGI/releases/latest";
 // The public invite is the link on the official TSUGI website, not a webhook.
 const COMMUNITY_URL: &str = "https://discord.gg/sWntVrG";
+// Fixed public art from the approved Up Next designs. These links do not
+// depend on user files, artwork URLs, addon credentials or the active title.
+const MUSIC_FALLBACK_ART: &str = concat!(
+    "https://raw.githubusercontent.com/G1NYU/TSUGI/921f7241f7d0a653760e8e12c1edc8d06bc8429a/",
+    "packages/web/src/assets/design/resume/up-next-music-scene.webp"
+);
+const READING_FALLBACK_ART: &str = concat!(
+    "https://raw.githubusercontent.com/G1NYU/TSUGI/921f7241f7d0a653760e8e12c1edc8d06bc8429a/",
+    "packages/web/src/assets/design/resume/up-next-book-scene.webp"
+);
 const RETRY: Duration = Duration::from_secs(30);
 /// Discord allows five activity updates in twenty seconds. Privacy clears bypass this gap.
 const GAP: Duration = Duration::from_secs(4);
@@ -386,9 +396,14 @@ fn activity(p: &Presence) -> Value {
         // The title link remains available; Discord has room for only two buttons.
         result["details_url"] = json!(format!("https://www.imdb.com/title/{id}/"));
     }
-    if media && !p.browsing {
+    if !p.browsing {
         let artwork = p.artwork.as_deref().and_then(|art| presence_artwork(p.media, art)).map(str::to_owned)
-            .or_else(|| imdb.map(|id| format!("https://images.metahub.space/poster/medium/{id}/img")));
+            .or_else(|| imdb.map(|id| format!("https://images.metahub.space/poster/medium/{id}/img")))
+            .or_else(|| match p.media {
+                Media::Music => Some(MUSIC_FALLBACK_ART.to_owned()),
+                Media::Manga | Media::Books => Some(READING_FALLBACK_ART.to_owned()),
+                Media::Video => None,
+            });
         if let Some(artwork) = artwork {
             result["assets"] = json!({ "large_image": artwork, "large_text": clip(&p.title) });
         }
@@ -602,7 +617,12 @@ mod tests {
             assert_eq!(a["type"],kind);
             assert_eq!(a.get("timestamps").is_some(), matches!(media, Media::Video | Media::Music));
             assert_eq!(a.get("details_url").is_some(), media == Media::Video);
-            assert_eq!(a.get("assets").is_some(), media == Media::Video);
+            let expected_art = match media {
+                Media::Video => "https://images.metahub.space/poster/medium/tt1234567/img",
+                Media::Music => MUSIC_FALLBACK_ART,
+                Media::Manga | Media::Books => READING_FALLBACK_ART,
+            };
+            assert_eq!(a["assets"]["large_image"], expected_art);
             assert!(!a.to_string().contains("AIOStreams"));
             assert_eq!(a["buttons"], json!([
                 { "label": "Get TSUGI", "url": DOWNLOAD_URL },
@@ -648,6 +668,24 @@ mod tests {
             assert_eq!(activity(&p)["assets"]["large_image"], art);
         }
         p.media = Media::Manga;
+        assert_eq!(activity(&p)["assets"]["large_image"], READING_FALLBACK_ART);
+    }
+    #[test]
+    fn generic_art_for_music_and_reading_does_not_expose_unapproved_images() {
+        let mut p = presence(Media::Music);
+        assert_eq!(activity(&p)["assets"]["large_image"], MUSIC_FALLBACK_ART);
+        p.artwork = Some("https://private.addon.test/cover.png?token=private".into());
+        assert_eq!(activity(&p)["assets"]["large_image"], MUSIC_FALLBACK_ART);
+        p.media = Media::Books;
+        assert_eq!(activity(&p)["assets"]["large_image"], READING_FALLBACK_ART);
+        assert!(activity(&p).get("timestamps").is_none());
+        p.media = Media::Manga;
+        assert_eq!(activity(&p)["assets"]["large_image"], READING_FALLBACK_ART);
+        p.browsing = true;
+        assert!(activity(&p).get("assets").is_none());
+        p.browsing = false;
+        p.media = Media::Video;
+        p.imdb = None;
         assert!(activity(&p).get("assets").is_none());
     }
     #[test]

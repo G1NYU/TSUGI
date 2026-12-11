@@ -57,6 +57,9 @@ Light Novels and reflowable EPUBs, and real-art precedence in Up Next.
   Openings.moe first and does not substitute audio-only media. **Play TV
   version** on theme cards is separate from **Find full song**. See the
   [TV source guide](anime-music-tv-versions.md).
+- **Discord Rich Presence:** when Music has no approved public cover, use
+  Last Train headphones. Books, Manga and Light Novels use Page Turn;
+  keep all privacy toggles and never send local or extension cover URLs.
 
 The numeric v0.1.26 tag inside the installer is an evaluation identifier,
 not a public GitHub release. The v0.9.0-beta.1 release remains separate
