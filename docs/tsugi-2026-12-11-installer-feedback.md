@@ -66,3 +66,18 @@ not a public GitHub release. The v0.9.0-beta.1 release remains separate
 and follows testing. AnimeThemes' live response is not a packaging gate:
 use fixture tests for both providers and do not claim the provider has recovered
 when only Openings.moe is reachable.
+
+## Verified v0.1.27 and compact Discover follow-up
+
+[The original v0.1.27 Windows test installer](https://github.com/G1NYU/TSUGI/actions/runs/48865650237)
+passed the web, native, portable, and installer gates. Public release and
+hands-on visual acceptance in the installed app remain separate.
+
+The follow-up addresses one narrower browser layout: with six catalogue
+slides plus the Now Playing slide, the row can exceed available width
+below the desktop window minimum. Let the controls wrap and keep the
+album sleeve in its own column in those views. The Windows window minimum,
+desktop geometry, playback state, selected source, and album fade are
+unchanged. The regression test exercises mouse and touch, missing art,
+and playback continuity when switching between catalogue and Now Playing.
+The YouTube Music startup experiment is separate and is not included.

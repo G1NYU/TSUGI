@@ -121,7 +121,7 @@ try {
   const capture = async (name) => { if (screenshotDir) await page.screenshot({ path: join(screenshotDir, name + '.png'), animations: 'disabled' }); };
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  function installDesktopFixture(enableFloating = false, musicTrackTitle = 'Native fixture track') {
+  function installDesktopFixture(enableFloating = false, musicTrackTitle = 'Native fixture track', fullDiscoverCarousel = false) {
     if (window.top !== window) return;
     const listeners = new Set();
     const manga = { id: '1', title: 'Tsugi Original Fixture', author: 'Tsugi', thumbnailUrl: '/api/v1/manga/1/thumbnail', inLibrary: true, unreadCount: 2, description: '**Original fixture** for reader tests.', genre: ['Adventure'] };
@@ -365,7 +365,11 @@ try {
           }
           const data = message.operation === 'search' ? [fixtureTrack, fixturePlaylist] : message.operation === 'browse' ? Array.from({length:12},(_,i)=>({musicResponsiveListItemRenderer:{...fixtureTrack.musicResponsiveListItemRenderer,playlistItemData:{videoId:'abcdefghij'+i.toString(36)},flexColumns:[{musicResponsiveListItemFlexColumnRenderer:{text:{runs:[{text:'Collection track '+(i+1)}]}}}]}})) : message.operation === 'home' ? { musicCarouselShelfRenderer: {
             header: { musicCarouselShelfBasicHeaderRenderer: { title: { runs: [{ text: 'Fixture recommendations' }] } } },
-            contents: [fixtureTrack, fixturePlaylist],
+            contents: [fixtureTrack, fixturePlaylist, ...(fullDiscoverCarousel ? Array.from({length:4},(_,i)=>({musicTwoRowItemRenderer:{
+              ...fixturePlaylist.musicTwoRowItemRenderer,
+              title:{runs:[{text:'Extra feature '+(i+1)}]},
+              navigationEndpoint:{browseEndpoint:{browseId:'VLfixtureextra'+i}},
+            }})) : [])],
           } } : message.operation === 'audio' ? { url: 'https://www.youtube.com/watch?v=abcdefghijk', format: 'fixture' } : {};
           emit({ type: 'youtube-music-result', request: message.request, data, error: null });
           return;

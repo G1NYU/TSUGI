@@ -170,6 +170,14 @@
   .oto-discover-pick-target strong{font-size:11px}
   .oto-discover-pick-target>svg{display:none}
 }
+/* On extra-narrow views, keep every slide target and the sleeve in flow. */
+@media(max-width:350px),(max-width:420px) and (pointer:coarse){
+  .oto-discover-editorial .oto-discover-feature-dots{flex-wrap:wrap;justify-content:flex-end;max-inline-size:100%}
+  .oto-discover-editorial[data-spotlight=playing][data-artwork=true]{display:grid;grid-template-columns:minmax(0,1fr) 68px;column-gap:12px;row-gap:0}
+  .oto-discover-editorial[data-spotlight=playing][data-artwork=true] .oto-discover-hero-copy{max-width:none}
+  .oto-discover-editorial[data-spotlight=playing][data-artwork=true] .oto-discover-playing-cover{position:relative;inset:auto;align-self:end}
+  .oto-discover-editorial[data-spotlight=playing][data-artwork=true] .oto-discover-feature-dots{grid-column:1/-1}
+}
 @media(prefers-reduced-motion:reduce){.oto-discover-pill::before,.oto-discover-feature-dots i,.oto-discover-pick,.oto-discover-top-actions button{transition:none}.oto-discover-banner-img{animation:none}}
 @media(prefers-reduced-transparency:reduce){:is(.oto-discover-pill,.oto-discover-top-actions button,.oto-discover-hero-actions .oto-discover-secondary){backdrop-filter:none;background:var(--music-cine-panel)}}
 .oto-discover-crumb-dot{width:4px;height:4px;border-radius:50%;background:var(--tsugi-muted);flex:none}

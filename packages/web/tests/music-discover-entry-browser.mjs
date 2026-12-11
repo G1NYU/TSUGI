@@ -156,8 +156,70 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     await trackMenu.getByRole('menuitem',{name:'Add to queue',exact:true}).waitFor();
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length),initialRequest+1);
-    console.log('PASS: shared Discover entry tiles, real source actions, responsive editorial feature, and unchanged now-playing album projection and audio ownership.');
+    await verifyFullDiscoverCarousel({browser,origin,installDesktopFixture,screenshotDir,yt,trackTitle});
+    console.log('PASS: shared Discover entry tiles, real source actions, responsive editorial feature, full compact carousel, and unchanged now-playing album projection and audio ownership.');
   }catch(error){if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-discover-entry-failure.png')}).catch(()=>{});throw error;}finally{await page.close();}
+}
+
+async function verifyFullDiscoverCarousel({browser,origin,installDesktopFixture,screenshotDir,yt,trackTitle}) {
+  for (const {touch,width,art} of [{touch:false,width:320,art:true},{touch:true,width:390,art:true},{touch:true,width:390,art:false}]) {
+    const page=await browser.newPage({viewport:{width,height:640},locale:'en-GB',hasTouch:touch,reducedMotion:'reduce'});
+    const label='discover-seven-slides-'+width+(art?'-art':'-no-art');
+    page.setDefaultTimeout(13_000);
+    try {
+      await page.addInitScript({content:`(${installDesktopFixture.toString()})(false,${JSON.stringify(trackTitle)},true);localStorage.setItem('tsugi-startup-area-v1','"music"');localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('tsugi.landscape.local-only','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));`});
+      await page.route('**/*',route=>{
+        const url=new URL(route.request().url());
+        if(url.origin===origin)return route.continue();
+        if(url.hostname==='lh3.googleusercontent.com')return art
+          ?route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640"><rect width="640" height="640" fill="#40516d"/><circle cx="365" cy="320" r="220" fill="#ddb89b"/></svg>'})
+          :route.fulfill({status:404});
+        return route.abort();
+      });
+      await page.goto(origin,{waitUntil:'domcontentloaded'});
+      assert.equal(await page.evaluate(()=>matchMedia('(pointer:coarse)').matches),touch);
+      const music=page.locator('[data-page="music"]');
+      const hero=music.getByRole('region',{name:'Featured music',exact:true});
+      const dots=hero.getByRole('group',{name:'Featured music slides',exact:true});
+      const player=music.getByRole('region',{name:'Music player',exact:true});
+      await hero.getByRole('heading',{name:trackTitle,exact:true}).waitFor();
+      assert.equal(await dots.getByRole('button').count(),6);
+      await hero.getByRole('button',{name:'Play',exact:true}).click();
+      const now=dots.getByRole('button',{name:'Now playing slide',exact:true});
+      await now.waitFor();
+      await page.waitForFunction(expected=>document.querySelector('[data-ui="discover-editorial-hero"]')?.dataset.artwork===String(expected),art);
+      assert.equal(await dots.getByRole('button').count(),7);
+      await player.getByRole('button',{name:'Pause',exact:true}).click();
+      await player.getByRole('button',{name:'Play',exact:true}).waitFor();
+      assert.equal(await hero.getAttribute('data-playback-paused'),'true');
+      const checkGeometry=async()=>{
+        const geometry=await hero.evaluate(node=>{
+          const frame=node.getBoundingClientRect();
+          const controls=[...node.querySelectorAll('.oto-discover-feature-dots button')].map(button=>button.getBoundingClientRect());
+          const actions=[...node.querySelectorAll('.oto-discover-hero-actions button')].map(button=>button.getBoundingClientRect());
+          const cover=node.querySelector('.oto-discover-playing-cover')?.getBoundingClientRect();
+          const areas=[...controls,...actions,...(cover?[cover]:[])];
+          const within=areas.every(box=>box.left>=frame.left-.5&&box.right<=frame.right+.5&&box.top>=frame.top-.5&&box.bottom<=frame.bottom+.5);
+          const collision=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5;
+          return {buttons:controls.length,viewport:frame.left>=-.5&&frame.right<=document.documentElement.clientWidth+.5,
+            within,separate:areas.every((box,i)=>areas.slice(i+1).every(other=>!collision(box,other)))};
+        });
+        assert.deepEqual(geometry,{buttons:7,viewport:true,within:true,separate:true},label);
+      };
+      await checkGeometry();
+      const before=await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length);
+      await now.press('ArrowRight');
+      assert.equal(await hero.getAttribute('data-spotlight'),'editorial');
+      await checkGeometry();
+      if(touch)await now.tap();else await now.click();
+      assert.equal(await hero.getAttribute('data-spotlight'),'playing');
+      await player.getByRole('button',{name:'Play',exact:true}).click();
+      await player.getByRole('button',{name:'Pause',exact:true}).waitFor();
+      assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length),before);
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,label+'.png'),animations:'disabled'});
+    }catch(error){if(screenshotDir)await page.screenshot({path:join(screenshotDir,label+'-failure.png')}).catch(()=>{});throw error;}
+    finally{await page.close();}
+  }
 }
 
 async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
