@@ -227,8 +227,8 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
 
   const savedIds = new Set([...saved.map(entry => animeThemeKey(entry.animeId, entry.theme.id,entry.provider)), ...savedStarters]);
   const routes: [Shelf, string][] = [
-    ['openings', t`Openings`], ['endings', t`Endings`], ['popular', t`Popular songs`],
-    ['series', t`Search by series`], ['saved', t`Saved themes`], ['videos', t`Videos`],
+    ['openings', t`Openings`], ['endings', t`Endings`], ['videos', t`Videos`],
+    ['popular', t`Popular songs`], ['series', t`Search by series`], ['saved', t`Saved themes`],
   ];
   const filters = [{ id: 'all', title: t`All themes` }, { id: 'OP', title: t`Openings` }, { id: 'ED', title: t`Endings` }] as const;
   const seasonLabels = { winter: t`Winter`, spring: t`Spring`, summer: t`Summer`, fall: t`Fall` };
@@ -436,40 +436,6 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
       </section>
     </div>
 
-    <div className="oto-anime-browse">
-      {useStarters && <p className="oto-anime-note" role="status">
-        {catalogue.failed ? <Trans>Live theme catalogues are unavailable. Showing starter picks.</Trans> : <Trans>Starter picks from official series and soundtrack credits.</Trans>}
-      </p>}
-      {catalogue.failed && !useStarters && <p className="oto-anime-note" role="status"><Trans>Couldn’t load more themes. The chart and saved themes are separate.</Trans></p>}
-      {catalogue.value?.provider==='mal'&&<p className="oto-anime-note" role="status">{catalogue.value.scope==='newer'?
-        <Trans>Current season · Theme credits from MyAnimeList via Tenrai.</Trans>:<Trans>Popular series · Theme credits from MyAnimeList via Tenrai.</Trans>}</p>}
-      {catalogue.value?.scope==='newer'&&!catalogue.pending&&!catalogue.failed&&!browse.length&&<p className="oto-anime-note" role="status">
-        {catalogue.value.more?<Trans>No credited themes on this page. Try the next series.</Trans>:<Trans>No credited themes on this page.</Trans>}
-      </p>}
-      <div className="oto-anime-theme-pair">{category('OP', 'openings')}{category('ED', 'endings')}</div>
-      <div className="oto-anime-section-head oto-anime-browse-footer">
-        <div className="oto-anime-controls">
-          <button type="button" className="tsugi-read-action oto-anime-newer" aria-disabled={catalogue.pending||undefined} aria-busy={catalogue.pending&&browseAttempt.current.scope==='newer'||undefined} onClick={()=>{
-            if(catalogue.pending)return;
-            focusNewer.current=true;
-            loadBrowse(1,catalogue.value?.provider,'newer');
-          }}><Trans>Browse newer series</Trans></button>
-          {catalogue.pending&&browseAttempt.current.scope==='newer'&&<span className="sr-only" role="status"><Trans>Loading newer series…</Trans></span>}
-          {catalogue.value&&!useStarters&&<small>{catalogue.value.provider==='mal'?<Trans>MyAnimeList via Tenrai</Trans>:<Trans>Theme credits · AnimeThemes</Trans>}</small>}
-        </div>
-        <div className="oto-anime-controls" aria-label={t`Browse pages`}>
-          {catalogue.failed && <button type="button" className="oto-anime-text-button" onClick={() => {
-            const {page,provider,scope}=browseAttempt.current;
-            loadBrowse(page,provider,scope);
-          }}><Trans>Retry themes</Trans></button>}
-          {(catalogue.value?.page ?? 1) > 1 && <button type="button" className="oto-anime-text-button" disabled={catalogue.pending}
-            onClick={() => loadBrowse((catalogue.value?.page ?? 1) - 1,catalogue.value?.provider,catalogue.value?.scope)}><Trans>Previous series</Trans></button>}
-          {catalogue.value?.more && <button type="button" className="oto-anime-text-button" disabled={catalogue.pending}
-            onClick={() => loadBrowse((catalogue.value?.page ?? 1) + 1,catalogue.value?.provider,catalogue.value?.scope)}><Trans>Next series</Trans></button>}
-        </div>
-      </div>
-    </div>
-
     <section ref={videoSection} className="oto-anime-videos" aria-labelledby="oto-anime-videos">
       <header className="oto-anime-section-head">
         <div><h2 id="oto-anime-videos" data-anime-heading="videos" tabIndex={-1}><Trans>Opening &amp; ending videos</Trans></h2>
@@ -517,6 +483,40 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
         className="oto-anime-text-button" onClick={() => setVideoLimit(current => current + VIDEO_PAGE_SIZE)}><Trans>Show more videos</Trans></button>}
     </section>
 
+
+    <div className="oto-anime-browse">
+      {useStarters && <p className="oto-anime-note" role="status">
+        {catalogue.failed ? <Trans>Live theme catalogues are unavailable. Showing starter picks.</Trans> : <Trans>Starter picks from official series and soundtrack credits.</Trans>}
+      </p>}
+      {catalogue.failed && !useStarters && <p className="oto-anime-note" role="status"><Trans>Couldn’t load more themes. The chart and saved themes are separate.</Trans></p>}
+      {catalogue.value?.provider==='mal'&&<p className="oto-anime-note" role="status">{catalogue.value.scope==='newer'?
+        <Trans>Current season · Theme credits from MyAnimeList via Tenrai.</Trans>:<Trans>Popular series · Theme credits from MyAnimeList via Tenrai.</Trans>}</p>}
+      {catalogue.value?.scope==='newer'&&!catalogue.pending&&!catalogue.failed&&!browse.length&&<p className="oto-anime-note" role="status">
+        {catalogue.value.more?<Trans>No credited themes on this page. Try the next series.</Trans>:<Trans>No credited themes on this page.</Trans>}
+      </p>}
+      <div className="oto-anime-theme-pair">{category('OP', 'openings')}{category('ED', 'endings')}</div>
+      <div className="oto-anime-section-head oto-anime-browse-footer">
+        <div className="oto-anime-controls">
+          <button type="button" className="tsugi-read-action oto-anime-newer" aria-disabled={catalogue.pending||undefined} aria-busy={catalogue.pending&&browseAttempt.current.scope==='newer'||undefined} onClick={()=>{
+            if(catalogue.pending)return;
+            focusNewer.current=true;
+            loadBrowse(1,catalogue.value?.provider,'newer');
+          }}><Trans>Browse newer series</Trans></button>
+          {catalogue.pending&&browseAttempt.current.scope==='newer'&&<span className="sr-only" role="status"><Trans>Loading newer series…</Trans></span>}
+          {catalogue.value&&!useStarters&&<small>{catalogue.value.provider==='mal'?<Trans>MyAnimeList via Tenrai</Trans>:<Trans>Theme credits · AnimeThemes</Trans>}</small>}
+        </div>
+        <div className="oto-anime-controls" aria-label={t`Browse pages`}>
+          {catalogue.failed && <button type="button" className="oto-anime-text-button" onClick={() => {
+            const {page,provider,scope}=browseAttempt.current;
+            loadBrowse(page,provider,scope);
+          }}><Trans>Retry themes</Trans></button>}
+          {(catalogue.value?.page ?? 1) > 1 && <button type="button" className="oto-anime-text-button" disabled={catalogue.pending}
+            onClick={() => loadBrowse((catalogue.value?.page ?? 1) - 1,catalogue.value?.provider,catalogue.value?.scope)}><Trans>Previous series</Trans></button>}
+          {catalogue.value?.more && <button type="button" className="oto-anime-text-button" disabled={catalogue.pending}
+            onClick={() => loadBrowse((catalogue.value?.page ?? 1) + 1,catalogue.value?.provider,catalogue.value?.scope)}><Trans>Next series</Trans></button>}
+        </div>
+      </div>
+    </div>
 
     <section className="oto-anime-find" aria-labelledby="oto-anime-series">
       {active && <div className="oto-anime-series-banner" aria-hidden="true">

@@ -94,9 +94,10 @@ export async function verifyAnimeTvVersionBrowser({ browser, origin, installDesk
     const openVideos = nav.getByRole('button', { name: 'Videos', exact: true });
     await openVideos.click();
     const videos = music.getByRole('region', { name: 'Opening & ending videos', exact: true });
-    assert.equal(await nav.getByRole('button').last().textContent(), 'Videos', 'the Videos jump sits at the end of the existing row');
-    assert.ok(await videos.evaluate(node => Boolean(node.previousElementSibling?.classList.contains('oto-anime-browse') &&
-      node.nextElementSibling?.classList.contains('oto-anime-find'))), 'the video section sits between the existing theme shelves and series lookup');
+    assert.deepEqual((await nav.getByRole('button').allTextContents()).slice(0, 3), ['Openings', 'Endings', 'Videos'],
+      'Videos stays with Openings and Endings in the upper navigation');
+    assert.ok(await videos.evaluate(node => Boolean(node.previousElementSibling?.classList.contains('oto-anime-feature') &&
+      node.nextElementSibling?.classList.contains('oto-anime-browse'))), 'Videos appears below the spotlight and above both theme shelves');
     assert.equal(await opener.isVisible(), true, 'the tab jumps within Anime Music rather than replacing the original catalogue');
     await videos.getByRole('listitem').first().waitFor();
     assert.equal(await videos.getByRole('listitem').count(), 2);

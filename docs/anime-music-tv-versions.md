@@ -31,9 +31,9 @@ environment; its live availability is not certified by the fixture.
 
 ## Video catalogue
 
-The **Videos** tab at the end of Anime Music's navigation jumps to a
-dedicated section below the existing theme shelves, before **Search by
-series**. The chart, audio themes, series lookup and saved themes remain
+The **Videos** tab beside **Openings** and **Endings** jumps to a
+dedicated section just below the spotlight, above the theme shelves.
+The chart, audio themes, series lookup and saved themes remain
 on the same screen. Filter the Openings.moe catalogue by openings or
 endings and by anime, song or artist. The section fetches the public clip
 list as it comes into view and resolves the exact chosen UID only when
