@@ -59,6 +59,38 @@ export function orderedResumeRows(rows: ResumeRow[], limit = 12): ResumeRow[] {
     }).slice(0, limit);
 }
 
+function isReading(row: ResumeRow) {
+  return row.target.kind === 'book' || row.target.kind === 'manga' || row.target.kind === 'novel';
+}
+
+/** Bound the two Up Next sections separately so playback history cannot replace reading. */
+export function upNextRows(rows: ResumeRow[]) {
+  const reading = orderedResumeRows(rows.filter(isReading), 36);
+  // Preserve the most recent item for each reading format within the reading
+  // section's existing 12-row budget.
+  const formats = new Set<ResumeTarget['kind']>();
+  const newest = reading.filter(row => {
+    if (formats.has(row.target.kind)) return false;
+    formats.add(row.target.kind);
+    return true;
+  });
+  const primary = new Set(newest);
+  const rest = reading.filter(row => !primary.has(row)).slice(0, 12 - newest.length);
+  const music = orderedResumeRows(rows.filter(row => row.target.kind === 'music'));
+  return [...orderedResumeRows([...newest, ...rest]), ...music];
+}
+
+/** Retain the three-slot Home layout and the current player as the first item. */
+export function homeResumeRows(rows: ResumeRow[]) {
+  const available = rows.filter(row => row.available);
+  const home = orderedResumeRows(available, 3);
+  if (!home.some(isReading)) {
+    const read = orderedResumeRows(available.filter(isReading), 1)[0];
+    if (read) return [...home.slice(0, 2), read];
+  }
+  return home;
+}
+
 /** Read-only projection. Never carry file bytes, paths, covers or EPUB CFIs into the hub. */
 export function bookResumeRows(value: unknown): ResumeRow[] {
   if (!Array.isArray(value)) return [];

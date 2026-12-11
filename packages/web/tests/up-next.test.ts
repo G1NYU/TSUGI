@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bookResumeRows, mangaResumeRows, musicResumeRows, orderedResumeRows, resumeKey } from '../src/lib/up-next';
+import { bookResumeRows, homeResumeRows, mangaResumeRows, musicResumeRows, orderedResumeRows, resumeKey, upNextRows, type ResumeRow } from '../src/lib/up-next';
 
 describe('Cross-media resume projections', () => {
   it('uses only unfinished, valid book positions and does not copy file metadata', () => {
@@ -34,4 +34,24 @@ describe('Cross-media resume projections', () => {
     expect(books[0].title).toBe('Book 29');
     expect(orderedResumeRows([...books,...books],4).map(x=>x.title)).toEqual(['Book 29','Book 28','Book 27','Book 26']);
   });
+  it('keeps manga, light novels and ebooks visible even with a full music history', () => {
+    const track=(index:number):ResumeRow=>({target:{kind:'music',sourceId:'a',trackId:String(index)},
+      title:'Music '+index,subtitle:'',available:true,current:index===0,at:400+index});
+    const books=Array.from({length:12},(_,i):ResumeRow=>({target:{kind:'book',id:String(i)},
+      title:'Book '+i,subtitle:'',available:true,at:100+i}));
+    const manga:ResumeRow={target:{kind:'manga',mangaId:1,chapterId:2,title:'Manga',chapter:'Part 1'},
+      title:'Manga',subtitle:'Part 1',available:true,at:40};
+    const novel:ResumeRow={target:{kind:'novel',id:'novel',fingerprint:'exact',offline:true},
+      title:'Novel',subtitle:'Part 1',available:true,at:30};
+    const music=Array.from({length:16},(_,i)=>track(i));
+    const modal=upNextRows([...music,...books,manga,novel]);
+    expect(modal.filter(row=>row.target.kind==='music')).toHaveLength(12);
+    expect(modal.filter(row=>row.target.kind==='book')).toHaveLength(10);
+    expect(modal).toContain(manga);
+    expect(modal).toContain(novel);
+    expect(homeResumeRows(modal)).toEqual([music[0],music[15],books[11]]);
+    expect(homeResumeRows(upNextRows([...music,{...novel,available:false}]))).toEqual([music[0],music[15],music[14]]);
+    expect(homeResumeRows([novel])).toEqual([novel]);
+  });
+
 });

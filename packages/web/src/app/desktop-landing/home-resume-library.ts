@@ -16,7 +16,7 @@ import { currentServer } from '@/lib/jellyfin/servers';
 import { readMusicSources } from '@/lib/music/connections';
 import { floatingArtwork } from '@/lib/music/floating-player';
 import { readRecentPlays } from '@/lib/music/history';
-import { bookResumeRows, mangaResumeRows, musicResumeRows, orderedResumeRows, resumeKey, type ResumeRow } from '@/lib/up-next';
+import { bookResumeRows, homeResumeRows, mangaResumeRows, musicResumeRows, orderedResumeRows, resumeKey, upNextRows, type ResumeRow } from '@/lib/up-next';
 import { useWatchResume } from './home-continue-watching';
 
 type Status = 'idle' | 'loading' | 'ready' | 'error';
@@ -89,14 +89,14 @@ export function useHomeResumeLibrary(enabled:boolean,profileId?:number){
     })().catch(()=>{if(active)setNovels({status:'error',rows:[]});});
     return()=>{active=false;};
   },[enabled,revision,canBooks,canManga,canNovels]);
-  const rows=orderedResumeRows([...books.rows,...manga.rows,...novels.rows,...musicRows].filter(row=>!hidden.has(resumeKey(row.target))));
+  const rows=upNextRows([...books.rows,...manga.rows,...novels.rows,...musicRows].filter(row=>!hidden.has(resumeKey(row.target))));
   const progress=watchRow?.progress;
   const watchEntry:ResumeRow|undefined=watchRow&&progress&&watchProfile!==undefined?{
     target:{kind:'watch',profileId:watchProfile,mediaType:progress.mediaType,itemId:progress.itemId,videoId:progress.videoId},
     title:progress.title,subtitle:progress.episodeTitle??'',at:watchRow.updatedAt,available:true,
     progress:(watchResumePresentation(progress).percent??0)/100,
   }:undefined;
-  const home=orderedResumeRows([...rows.filter(row=>row.available),...(watchEntry?[watchEntry]:[])],3);
+  const home=homeResumeRows([...rows,...(watchEntry?[watchEntry]:[])]);
   const artFor=(row:ResumeRow):MediaArt|undefined=>{
     if(row.target.kind==='music'){
       const {sourceId,trackId}=row.target,play=recent.find(item=>item.sourceId===sourceId&&item.track.id===trackId);

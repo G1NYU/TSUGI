@@ -10,6 +10,15 @@ export async function verifyExactUpNextBrowser({browser,origin,installDesktopFix
       if(window.top!==window)return;
       localStorage.setItem('tsugi-remembered-watch-profile-v1','1');
       localStorage.setItem('tsugi-streaming-destination-v1','"home"');
+      localStorage.setItem('tsugi-onboarding-complete-v1','true');
+      localStorage.setItem('tsugi-startup-area-v1','"welcome"');
+      const sourceId='eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
+      localStorage.setItem('aiostreams-desktop-music-remember-v1','true');
+      localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:sourceId,kind:'youtube-music',url:'https://music.youtube.com/'}]));
+      localStorage.setItem('tsugi-recent-music-v1',JSON.stringify(Array.from({length:16},(_,i)=>({
+        sourceId,playedAt:1765000000000-i,track:{id:'music'+String(i).padStart(6,'0'),title:'Newer music '+i,artist:'Fixture music'},
+      }))));
+
       window.aiostreamsApp.novelSources=true;
       window.__stremioFixture.profiles[0].sources=[{sourceId:102,enabled:true,manifest:{id:'fixture.102',name:'Fixture stream',version:'1.0.0',resources:['stream'],configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[]}}];
       window.__stremioFixture.profiles[0].history=[{updatedAt:1760000000000,progress:{mediaType:'series',itemId:'tt10001',videoId:'tt10001:2:7',title:'Resume exact episode',episodeTitle:'Seventh episode',positionMs:35000,durationMs:120000,completed:false}}];
@@ -47,6 +56,12 @@ export async function verifyExactUpNextBrowser({browser,origin,installDesktopFix
     const open=()=>landing.locator('.tsugi-world-toolbar').getByRole('button',{name:'Up next',exact:true}).click();
     await open();
     const novel=dialog.locator('article').filter({has:page.getByRole('heading',{name:'Resume exact novel',exact:true})});
+    await dialog.getByRole('region',{name:'Recently played',exact:true}).getByRole('heading',{name:'Newer music 0',exact:true}).waitFor();
+    await novel.waitFor({timeout:8000});
+    const homeQueue=landing.getByRole('complementary',{name:'Up next',exact:true});
+    await homeQueue.getByRole('button',{name:/Resume exact novel|Tsugi Original Fixture/}).waitFor();
+    assert.equal(await homeQueue.locator('.queue-item').count(),3,'Home stays compact while surfacing reading');
+
     const novelArt=novel.locator('[data-ui="resume-fallback-icon"][data-kind="novel"]');
     await novelArt.scrollIntoViewIfNeeded();
     assert.equal(await novelArt.isVisible(),true,'a Light Novel with no cover shows the existing book icon');
