@@ -2,19 +2,21 @@ import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { type AnimeThemeCredit } from '@/lib/music/anime-themes';
-import { resolveTvClip, TV_CLIP_SOURCES, type TvClip, type TvClipSource } from '@/lib/music/anime-tv-clips';
+import { resolveTvClip, TV_CLIP_SOURCES, TV_VIDEO_SOURCES, type TvClip, type TvClipSource } from '@/lib/music/anime-tv-clips';
 import { useNativeMusicDialog } from './use-native-music-dialog';
 
 type TvSourceChoice = TvClipSource | 'auto';
 type Request = { sources: readonly TvClipSource[]; revision: number };
 
-export function AnimeTvVersion({ credit, opener, onClose, onClipPlay, onFindFullSong }: {
-  credit: AnimeThemeCredit; opener?: HTMLElement; onClose(): void; onClipPlay(): void; onFindFullSong?: () => void;
+export function AnimeTvVersion({ credit, opener, videoOnly = false, openingsUid, onClose, onClipPlay, onFindFullSong }: {
+  credit: AnimeThemeCredit; opener?: HTMLElement; videoOnly?: boolean; openingsUid?: string;
+  onClose(): void; onClipPlay(): void; onFindFullSong?: () => void;
 }) {
   const dialog = React.useRef<HTMLDialogElement>(null);
   useNativeMusicDialog(dialog, opener);
   const [choice, setChoice] = React.useState<TvSourceChoice>('auto');
-  const [request, setRequest] = React.useState<Request>({ sources: TV_CLIP_SOURCES, revision: 0 });
+  const preferredSources = videoOnly ? TV_VIDEO_SOURCES : TV_CLIP_SOURCES;
+  const [request, setRequest] = React.useState<Request>({ sources: preferredSources, revision: 0 });
   const [clip, setClip] = React.useState<TvClip | null>(null);
   const [checking, setChecking] = React.useState<TvClipSource | null>(null);
   const [failed, setFailed] = React.useState(false);
@@ -29,20 +31,20 @@ export function AnimeTvVersion({ credit, opener, onClose, onClipPlay, onFindFull
         setChecking(source);
         const attempt = AbortSignal.any([controller.signal, AbortSignal.timeout(7_500)]);
         try {
-          const result = await resolveTvClip(source, credit, attempt);
+          const result = await resolveTvClip(source, credit, attempt, { videoOnly, openingsUid });
           if (!attempt.aborted && result) { setChecking(null); setClip(result); return; }
         } catch { /* Report availability only after the requested sources are exhausted. */ }
       }
       if (!controller.signal.aborted) { setChecking(null); setFailed(true); }
     })();
     return () => controller.abort();
-  }, [credit, request]);
+  }, [credit, request, videoOnly, openingsUid]);
 
   const choose = (next: TvSourceChoice) => {
     setChoice(next);
     setClip(null);
     setReadyUrl('');
-    setRequest(current => ({ sources: next === 'auto' ? TV_CLIP_SOURCES : [next], revision: current.revision + 1 }));
+    setRequest(current => ({ sources: next === 'auto' ? preferredSources : [next], revision: current.revision + 1 }));
   };
   const failedMedia = React.useCallback((source: TvClipSource) => {
     // A media element can fail after a successful metadata lookup.
@@ -58,10 +60,10 @@ export function AnimeTvVersion({ credit, opener, onClose, onClipPlay, onFindFull
   }, [clip, readyUrl, failedMedia]);
   const label = checking ? names[checking] : '';
   const clipName = clip ? names[clip.source] : '';
-  return <dialog ref={dialog} className="tsugi-global-settings tsugi-track-download oto-anime-tv-dialog" aria-label={t`Play TV version`}
+  return <dialog ref={dialog} className="tsugi-global-settings tsugi-track-download oto-anime-tv-dialog" aria-label={videoOnly ? t`Watch theme video` : t`Play TV version`}
     onCancel={event => { event.preventDefault(); onClose(); }}>
     <header>
-      <h2><Trans>TV version</Trans></h2>
+      <h2>{videoOnly ? <Trans>Theme video</Trans> : <Trans>TV version</Trans>}</h2>
       <button type="button" className="tsugi-read-action" onClick={onClose}><Trans>Close</Trans></button>
     </header>
     <p className="tsugi-track-download-title">{credit.theme.title}</p>
@@ -70,7 +72,7 @@ export function AnimeTvVersion({ credit, opener, onClose, onClipPlay, onFindFull
       <span><Trans>TV source</Trans></span>
       <select value={choice} onChange={event => choose(event.currentTarget.value as TvSourceChoice)}>
         <option value="auto"><Trans>Auto · try both sources</Trans></option>
-        {TV_CLIP_SOURCES.map(source => <option key={source} value={source}>{names[source]}</option>)}
+        {preferredSources.map(source => <option key={source} value={source}>{names[source]}</option>)}
       </select>
     </label>
     {checking && <p role="status"><Trans>Checking {label}…</Trans></p>}

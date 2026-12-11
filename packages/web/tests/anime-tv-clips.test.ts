@@ -42,6 +42,15 @@ describe('AnimeThemes TV cut', () => {
     expect(parseAnimeThemesClip(payload([{ ...row, animethemes: [wrongLink] }]), credit)).toBeNull();
   });
 
+  it('never substitutes audio for a video-only request', () => {
+    expect(parseAnimeThemesClip(payload(), credit, true)?.url).toBe(video);
+    const theme = row.animethemes[0];
+    const audioOnly = payload([{ ...row, animethemes: [{ ...theme, animethemeentries: [
+      { videos: [{ audio: { link: audio } }] },
+    ] }] }]);
+    expect(parseAnimeThemesClip(audioOnly, credit, true)).toBeNull();
+  });
+
   it('accepts the exact public WebM when no audio link is available, but not a flagged spoiler clip', () => {
     const theme = row.animethemes[0];
     const withVideo = (spoiler: boolean) => payload([{ ...row, animethemes: [{ ...theme, animethemeentries: [

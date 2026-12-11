@@ -10,6 +10,7 @@ import type { AnimeSeriesIntent } from '@/lib/anime-series-links';
 import { BrushHeart, BrushSearch } from '@/components/tsugi-icons';
 import { TransportGlyph } from './transport-glyph';
 import { AnimeTvVersion } from './anime-tv-version';
+import { browseOpeningsMoeVideos, type OpeningsMoeVideo } from '@/lib/music/openings-moe';
 import {
   ANIME_THEMES_SAVED_KEY, ANIME_THEME_CREDIT_SAVED_KEY, ITUNES_ANIME_CHART_PAGE, animeThemeKey, asAnimeThemeCredit, decodeSavedAnimeThemes,
   encodeSavedAnimeThemes, fetchAnimeChart, matchingSavedThemeCredits, mergeAnimeThemeCredits, normalizeAnimeThemeQuery, toggleSavedAnimeTheme,
@@ -32,7 +33,9 @@ type Props = {
 };
 type SeriesSelection = { id: number; provider?: AnimeThemeProvider };
 const CATALOGUE_TIMEOUT_MS = 17_000;
-type Shelf = 'openings' | 'endings' | 'popular' | 'series' | 'saved';
+type Shelf = 'openings' | 'endings' | 'videos' | 'popular' | 'series' | 'saved';
+const VIDEO_PAGE_SIZE = 12;
+const videoSearchText = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 type BrowseScope = 'catalogue' | 'newer';
 type BrowsePage = AnimeThemePage & { scope: BrowseScope };
 type Remote<T> = { value: T | null; pending: boolean; failed: boolean };
@@ -98,7 +101,9 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
   const searchWatch = useDesktopArea()?.openAnimeSearch;
   const [query, setQuery] = React.useState('');
   const [submitted, setSubmitted] = React.useState('');
-  const [tvVersion, setTvVersion] = React.useState<{ credit: AnimeThemeCredit; opener: HTMLElement } | null>(null);
+  const [tvVersion, setTvVersion] = React.useState<{
+    credit: AnimeThemeCredit; opener: HTMLElement; videoOnly?: boolean; openingsUid?: string;
+  } | null>(null);
   React.useEffect(() => {
     if (!active || !canPlayTvVersion) setTvVersion(null);
   }, [active, canPlayTvVersion]);
@@ -114,6 +119,15 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
   const [saveFailed, setSaveFailed] = React.useState(false);
   const [expanded, setExpanded] = React.useState<{ OP: boolean; ED: boolean }>({ OP: false, ED: false });
   const [view, setView] = React.useState<Shelf>('openings');
+  const [videoQuery, setVideoQuery] = React.useState('');
+  const [videoKind, setVideoKind] = React.useState<'all' | ThemeKind>('all');
+  const [videoLimit, setVideoLimit] = React.useState(VIDEO_PAGE_SIZE);
+  const showingVideos = view === 'videos';
+  const [videoCatalogue, loadVideos] = useCatalogueRequest<OpeningsMoeVideo[]>(active && showingVideos);
+  React.useEffect(() => {
+    if (active && showingVideos && !videoCatalogue.value && !videoCatalogue.pending && !videoCatalogue.failed)
+      void loadVideos(browseOpeningsMoeVideos);
+  }, [active, showingVideos, videoCatalogue, loadVideos]);
   const [chartExpanded, setChartExpanded] = React.useState(false);
   const [catalogue, fetchBrowse] = useCatalogueRequest<BrowsePage>(active, CATALOGUE_TIMEOUT_MS);
   const [chart, loadChart] = useCatalogueRequest<AnimeChartSong[]>(active);
@@ -149,10 +163,14 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
 
   function jump(id: Shelf, input = false) {
     setView(id);
-    const target = root.current?.querySelector<HTMLElement>('[data-anime-heading="' + id + '"]');
-    if (input) queryInput.current?.focus({ preventScroll: true });
-    else target?.focus({ preventScroll: true });
-    target?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    const focusSection = () => {
+      const target = root.current?.querySelector<HTMLElement>('[data-anime-heading="' + id + '"]');
+      if (input) queryInput.current?.focus({ preventScroll: true });
+      else target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    };
+    if (view === 'videos' || id === 'videos') requestAnimationFrame(focusSection);
+    else focusSection();
   }
 
   React.useEffect(() => {
@@ -202,7 +220,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
 
   const savedIds = new Set([...saved.map(entry => animeThemeKey(entry.animeId, entry.theme.id,entry.provider)), ...savedStarters]);
   const routes: [Shelf, string][] = [
-    ['openings', t`Openings`], ['endings', t`Endings`], ['popular', t`Popular songs`],
+    ['openings', t`Openings`], ['endings', t`Endings`], ['videos', t`Videos`], ['popular', t`Popular songs`],
     ['series', t`Search by series`], ['saved', t`Saved themes`],
   ];
   const filters = [{ id: 'all', title: t`All themes` }, { id: 'OP', title: t`Openings` }, { id: 'ED', title: t`Endings` }] as const;
@@ -220,6 +238,38 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
   const entries = searchCredits.filter(row => row.animeId === anime?.id && (filter === 'all' || row.theme.kind === filter));
   const browse = catalogue.value?.results.flatMap(credits) ?? [];
   const bookmarks = [...saved.map(asAnimeThemeCredit), ...animeStarterThemes.filter(entry => savedStarters.has(entry.key))];
+  const videoArtKey = (anime: string, title: string, kind: ThemeKind, number: number | null) =>
+    [videoSearchText(anime), videoSearchText(title), kind, number ?? 1].join(':');
+  const videoArt = new Map<string, Set<string>>();
+  for (const credit of [...browse, ...searchCredits, ...bookmarks]) {
+    if (!credit.artwork) continue;
+    const key = videoArtKey(credit.anime, credit.theme.title, credit.theme.kind, credit.theme.number);
+    const candidates = videoArt.get(key) ?? new Set<string>();
+    candidates.add(credit.artwork); videoArt.set(key, candidates);
+  }
+  const videoTerms = videoSearchText(videoQuery).split(' ').filter(Boolean);
+  const matchingVideos = (videoCatalogue.value ?? []).filter(row => {
+    if (videoKind !== 'all' && row.kind !== videoKind) return false;
+    const candidate = videoSearchText([row.series, row.title, row.artist].join(' '));
+    return videoTerms.every(term => candidate.includes(term));
+  });
+  const videoRows: OpeningsMoeVideo[] = [];
+  let availableVideoCount = matchingVideos.length;
+  if (videoTerms.length || videoKind !== 'all') videoRows.push(...matchingVideos.slice(0, videoLimit));
+  else {
+    // Surface both kinds and different shows before repeating any one series.
+    const distinct = new Set<string>();
+    const sides = [[], []] as [OpeningsMoeVideo[], OpeningsMoeVideo[]];
+    for (const row of matchingVideos) {
+      const identity = videoSearchText(row.series) + ':' + row.kind;
+      if (distinct.has(identity)) continue;
+      distinct.add(identity);
+      sides[row.kind === 'OP' ? 0 : 1].push(row);
+    }
+    availableVideoCount = sides[0].length + sides[1].length;
+    for (let i = 0; videoRows.length < videoLimit && (sides[0][i] || sides[1][i]); i++)
+      for (const side of sides) if (side[i] && videoRows.length < videoLimit) videoRows.push(side[i]);
+  }
   const libraryCredits = matchingSavedThemeCredits([...browse, ...searchCredits, ...bookmarks, ...animeStarterThemes], savedMusicTracks);
   const savedCredits = mergeAnimeThemeCredits(bookmarks, libraryCredits);
   const fromLibraryOnly = new Set(libraryCredits.map(entry => entry.key).filter(key => !savedIds.has(key)));
@@ -318,6 +368,7 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
 
   return <section ref={root} className="oto-anime-music" aria-label={t`Anime theme catalogue`} data-ui="anime-music">
     {active && canPlayTvVersion && tvVersion && <AnimeTvVersion credit={tvVersion.credit} opener={tvVersion.opener}
+      videoOnly={tvVersion.videoOnly} openingsUid={tvVersion.openingsUid}
       onClose={() => setTvVersion(null)} onClipPlay={() => onTvClipPlay?.()}
       onFindFullSong={canSearchSource ? () => {
         setTvVersion(null);
@@ -328,6 +379,53 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
         onClick={() => jump(id, id === 'series')}>{label}{id === 'saved' && !!savedCredits.length && <small>{savedCredits.length}</small>}</button>)}
     </nav>
 
+    {showingVideos && <section className="oto-anime-videos" aria-labelledby="oto-anime-videos">
+      <header className="oto-anime-section-head">
+        <div><h2 id="oto-anime-videos" data-anime-heading="videos" tabIndex={-1}><Trans>Opening &amp; ending videos</Trans></h2>
+          <p><Trans>Watch the themes as they appear in the show.</Trans></p></div>
+        <a className="oto-anime-link" href="https://openings.moe/" target="_blank" rel="noopener noreferrer"><Trans>Catalogue by Openings.moe</Trans></a>
+      </header>
+      <div className="oto-anime-video-toolbar">
+        <label><span><Trans>Filter theme videos</Trans></span>
+          <input type="search" className="tsugi-read-input" value={videoQuery} maxLength={100} placeholder={t`Anime, song or artist`}
+            onChange={event => { setVideoQuery(event.currentTarget.value); setVideoLimit(VIDEO_PAGE_SIZE); }}/>
+        </label>
+        <div role="group" aria-label={t`Video type`} className="oto-anime-controls oto-anime-filter">
+          {([{ id: 'all', title: t`All videos` }, ...filters.slice(1)] as const).map(option =>
+            <button type="button" className="tsugi-read-action" key={option.id} aria-pressed={option.id === videoKind}
+              onClick={() => { setVideoKind(option.id); setVideoLimit(VIDEO_PAGE_SIZE); }}>{option.title}</button>)}
+        </div>
+      </div>
+      {videoCatalogue.pending && <p role="status" className="oto-anime-note"><Trans>Loading theme videos…</Trans></p>}
+      {videoCatalogue.failed && <div className="oto-anime-section-head">
+        <p role="status" className="oto-anime-note"><Trans>The Openings.moe catalogue is unavailable right now.</Trans></p>
+        <button type="button" className="tsugi-read-action" onClick={() => void loadVideos(browseOpeningsMoeVideos)}><Trans>Retry videos</Trans></button>
+      </div>}
+      {!videoCatalogue.pending && !videoCatalogue.failed && videoCatalogue.value && !videoRows.length &&
+        <p className="oto-anime-note"><Trans>No videos match this filter.</Trans></p>}
+      {!!videoRows.length && <ul className="oto-anime-video-grid oto-anime-rows" aria-label={t`Theme videos`}>
+        {videoRows.map(row => {
+          const mark = row.kind + row.number;
+          const art = videoArt.get(videoArtKey(row.series, row.title, row.kind, row.number));
+          const artwork = art?.size === 1 ? art.values().next().value : undefined;
+          const title = row.title;
+          return <li key={row.uid} className="oto-anime-row">
+            <RecordSleeve kind={row.kind} mark={mark} artwork={artwork}/>
+            <div className="oto-anime-credit"><strong>{title}</strong><small>{row.series}</small><small>{row.artist}</small></div>
+            <button type="button" className="oto-anime-tv-play" disabled={!canPlayTvVersion} aria-label={t`Watch theme video: ${title}`}
+              onClick={event => setTvVersion({ credit: { key: row.uid, anime: row.series, theme: {
+                kind: row.kind, number: row.number, title, artists: [row.artist],
+              } }, opener: event.currentTarget, videoOnly: true, openingsUid: row.uid })}>
+              <TransportGlyph action="toggle" paused/><Trans>Watch</Trans>
+            </button>
+          </li>;
+        })}
+      </ul>}
+      {availableVideoCount > videoLimit && <button type="button"
+        className="oto-anime-text-button" onClick={() => setVideoLimit(current => current + VIDEO_PAGE_SIZE)}><Trans>Show more videos</Trans></button>}
+    </section>}
+
+    <div className="oto-anime-standard" hidden={showingVideos}>
     <div className="oto-anime-feature">
       <div className="oto-anime-spotlight" data-has-chart={!!featured}>
         {active && <img className="oto-anime-spotlight-art" data-anime-banner="spotlight" src="/design/oto/hero-yuna.webp"
@@ -483,5 +581,6 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
         ? <Trans>Theme matches are looked up in your music source. Availability and versions may vary.</Trans>
         : <Trans>Connect a music source to look up recordings.</Trans>}</p>
     </footer>
+    </div>
   </section>;
 }

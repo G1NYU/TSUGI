@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 
 // Tiny three-second locally generated test media, not an actual show.
 const mp4 = Buffer.from('AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAARSbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAC7gAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAA310cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAC7gAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAACAAAAASAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAu4AAAQAAABAAAAAAL1bWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAwABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAACoG1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAmBzdGJsAAAAwHN0c2QAAAAAAAAAAQAAALBhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAACAAEgBIAAAASAAAAAAAAAABFUxhdmM2MS4xOS4xMDEgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAANmF2Y0MBZAAK/+EAGWdkAAqs2Ul+IwEQAAADABAAAAMBAPEiWWABAAZo6+PLIsD9+PgAAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAACtUAAAAAAAAAGHN0dHMAAAAAAAAAAQAAABgAAAgAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAADIY3R0cwAAAAAAAAAXAAAAAQAAEAAAAAABAAAoAAAAAAEAABAAAAAAAQAAAAAAAAABAAAIAAAAAAEAACgAAAAAAQAAEAAAAAABAAAAAAAAAAEAAAgAAAAAAQAAKAAAAAABAAAQAAAAAAEAAAAAAAAAAQAACAAAAAABAAAoAAAAAAEAABAAAAAAAQAAAAAAAAABAAAIAAAAAAEAACgAAAAAAQAAEAAAAAABAAAAAAAAAAEAAAgAAAAAAQAAIAAAAAACAAAIAAAAABxzdHNjAAAAAAAAAAEAAAABAAAAGAAAAAEAAAB0c3RzegAAAAAAAAAAAAAAGAAAAs4AAAANAAAADAAAAAwAAAAMAAAAEwAAAA4AAAAMAAAADAAAABMAAAAOAAAADAAAAAwAAAATAAAADgAAAAwAAAAMAAAAEwAAAA4AAAAMAAAADAAAABMAAAAOAAAADAAAABRzdGNvAAAAAAAAAAEAAASCAAAAYXVkdGEAAABZbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAsaWxzdAAAACSpdG9vAAAAHGRhdGEAAAABAAAAAExhdmY2MS43LjEwMwAAAAhmcmVlAAAEGG1kYXQAAAKtBgX//6ncRem95tlIt5Ys2CDZI+7veDI2NCAtIGNvcmUgMTY0IHIzMTA4IDMxZTE5ZjkgLSBILjI2NC9NUEVHLTQgQVZDIGNvZGVjIC0gQ29weWxlZnQgMjAwMy0yMDIzIC0gaHR0cDovL3d3dy52aWRlb2xhbi5vcmcveDI2NC5odG1sIC0gb3B0aW9uczogY2FiYWM9MSByZWY9MyBkZWJsb2NrPTE6MDowIGFuYWx5c2U9MHgzOjB4MTEzIG1lPWhleCBzdWJtZT03IHBzeT0xIHBzeV9yZD0xLjAwOjAuMDAgbWl4ZWRfcmVmPTEgbWVfcmFuZ2U9MTYgY2hyb21hX21lPTEgdHJlbGxpcz0xIDh4OGRjdD0xIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBfb2Zmc2V0PS0yIHRocmVhZHM9MSBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgY29uc3RyYWluZWRfaW50cmE9MCBiZnJhbWVzPTMgYl9weXJhbWlkPTIgYl9hZGFwdD0xIGJfYmlhcz0wIGRpcmVjdD0xIHdlaWdodGI9MSBvcGVuX2dvcD0wIHdlaWdodHA9MiBrZXlpbnQ9MjUwIGtleWludF9taW49OCBzY2VuZWN1dD00MCBpbnRyYV9yZWZyZXNoPTAgcmNfbG9va2FoZWFkPTQwIHJjPWNyZiBtYnRyZWU9MSBjcmY9MjMuMCBxY29tcD0wLjYwIHFwbWluPTAgcXBtYXg9NjkgcXBzdGVwPTQgaXBfcmF0aW89MS40MCBhcT0xOjEuMDAAgAAAABlliIQAEv/+6Mn8yy1XSfPnlzQWnG7BwL+BAAAACUGaJGxBL/61wAAAAAhBnkJ4h/9EQQAAAAgBnmF0Q79GwAAAAAgBnmNqQ79GwQAAAA9BmmhJqEFomUwIJf/+tcEAAAAKQZ6GRREsP/9EQQAAAAgBnqV0Q79GwQAAAAgBnqdqQ79GwAAAAA9BmqxJqEFsmUwIJf/+tcAAAAAKQZ7KRRUsP/9EQQAAAAgBnul0Q79GwAAAAAgBnutqQ79GwAAAAA9BmvBJqEFsmUwII//+tcEAAAAKQZ8ORRUsP/9EQQAAAAgBny10Q79GwQAAAAgBny9qQ79GwAAAAA9BmzRJqEFsmUwIIf/+q4AAAAAKQZ9SRRUsP/9EQQAAAAgBn3F0Q79GwAAAAAgBn3NqQ79GwAAAAA9Bm3dJqEFsmUwId//+q4EAAAAKQZ+VRRUsO/9GwAAAAAgBn7ZqQ79GwQ==', 'base64');
 const ogg = Buffer.from('T2dnUwACAAAAAAAAAACHoAJ6AAAAAF3X+6ABHgF2b3JiaXMAAAAAAUAfAAAAAAAAgFcAAAAAAACZAU9nZ1MAAAAAAAAAAAAAh6ACegEAAAAVfRJRCz////////////+1A3ZvcmJpcwwAAABMYXZmNjEuNy4xMDMBAAAAHwAAAGVuY29kZXI9TGF2YzYxLjE5LjEwMSBsaWJ2b3JiaXMBBXZvcmJpcxJCQ1YBAAABAAxSFCElGVNKYwiVUlIpBR1jUFtHHWPUOUYhZBBTiEkZpXtPKpVYSsgRUlgpRR1TTFNJlVKWKUUdYxRTSCFT1jFloXMUS4ZJCSVsTa50FkvomWOWMUYdY85aSp1j1jFFHWNSUkmhcxg6ZiVkFDpGxehifDA6laJCKL7H3lLpLYWKW4q91xpT6y2EGEtpwQhhc+211dxKasUYY4wxxsXiUyiC0JBVAAABAABABAFCQ1YBAAoAAMJQDEVRgNCQVQBABgCAABRFcRTHcRxHkiTLAkJDVgEAQAAAAgAAKI7hKJIjSZJkWZZlWZameZaouaov+64u667t6roOhIasBADIAAAYhiGH3knMkFOQSSYpVcw5CKH1DjnlFGTSUsaYYoxRzpBTDDEFMYbQKYUQ1E45pQwiCENInWTOIEs96OBi5zgQGrIiAIgCAACMQYwhxpBzDEoGIXKOScggRM45KZ2UTEoorbSWSQktldYi55yUTkompbQWUsuklNZCKwUAAAQ4AAAEWAiFhqwIAKIAABCDkFJIKcSUYk4xh5RSjinHkFLMOcWYcowx6CBUzDHIHIRIKcUYc0455iBkDCrmHIQMMgEAAAEOAAABFkKhISsCgDgBAIMkaZqlaaJoaZooeqaoqqIoqqrleabpmaaqeqKpqqaquq6pqq5seZ5peqaoqp4pqqqpqq5rqqrriqpqy6ar2rbpqrbsyrJuu7Ks256qyrapurJuqq5tu7Js664s27rkearqmabreqbpuqrr2rLqurLtmabriqor26bryrLryratyrKua6bpuqKr2q6purLtyq5tu7Ks+6br6rbqyrquyrLu27au+7KtC7vourauyq6uq7Ks67It67Zs20LJ81TVM03X9UzTdVXXtW3VdW1bM03XNV1XlkXVdWXVlXVddWVb90zTdU1XlWXTVWVZlWXddmVXl0XXtW1Vln1ddWVfl23d92VZ133TdXVblWXbV2VZ92Vd94VZt33dU1VbN11X103X1X1b131htm3fF11X11XZ1oVVlnXf1n1lmHWdMLqurqu27OuqLOu+ruvGMOu6MKy6bfyurQvDq+vGseu+rty+j2rbvvDqtjG8um4cu7Abv+37xrGpqm2brqvrpivrumzrvm/runGMrqvrqiz7uurKvm/ruvDrvi8Mo+vquirLurDasq/Lui4Mu64bw2rbwu7aunDMsi4Mt+8rx68LQ9W2heHVdaOr28ZvC8PSN3a+AACAAQcAgAATykChISsCgDgBAAYhCBVjECrGIIQQUgohpFQxBiFjDkrGHJQQSkkhlNIqxiBkjknIHJMQSmiplNBKKKWlUEpLoZTWUmotptRaDKG0FEpprZTSWmopttRSbBVjEDLnpGSOSSiltFZKaSlzTErGoKQOQiqlpNJKSa1lzknJoKPSOUippNJSSam1UEproZTWSkqxpdJKba3FGkppLaTSWkmptdRSba21WiPGIGSMQcmck1JKSamU0lrmnJQOOiqZg5JKKamVklKsmJPSQSglg4xKSaW1kkoroZTWSkqxhVJaa63VmFJLNZSSWkmpxVBKa621GlMrNYVQUgultBZKaa21VmtqLbZQQmuhpBZLKjG1FmNtrcUYSmmtpBJbKanFFluNrbVYU0s1lpJibK3V2EotOdZaa0ot1tJSjK21mFtMucVYaw0ltBZKaa2U0lpKrcXWWq2hlNZKKrGVklpsrdXYWow1lNJiKSm1kEpsrbVYW2w1ppZibLHVWFKLMcZYc0u11ZRai621WEsrNcYYa2415VIAAMCAAwBAgAlloNCQlQBAFAAAYAxjjEFoFHLMOSmNUs45JyVzDkIIKWXOQQghpc45CKW01DkHoZSUQikppRRbKCWl1losAACgwAEAIMAGTYnFAQoNWQkARAEAIMYoxRiExiClGIPQGKMUYxAqpRhzDkKlFGPOQcgYc85BKRljzkEnJYQQQimlhBBCKKWUAgAAChwAAAJs0JRYHKDQkBUBQBQAAGAMYgwxhiB0UjopEYRMSielkRJaCylllkqKJcbMWomtxNhICa2F1jJrJcbSYkatxFhiKgAA7MABAOzAQig0ZCUAkAcAQBijFGPOOWcQYsw5CCE0CDHmHIQQKsaccw5CCBVjzjkHIYTOOecghBBC55xzEEIIoYMQQgillNJBCCGEUkrpIIQQQimldBBCCKGUUgoAACpwAAAIsFFkc4KRoEJDVgIAeQAAgDFKOSclpUYpxiCkFFujFGMQUmqtYgxCSq3FWDEGIaXWYuwgpNRajLV2EFJqLcZaQ0qtxVhrziGl1mKsNdfUWoy15tx7ai3GWnPOuQAA3AUHALADG0U2JxgJKjRkJQCQBwBAIKQUY4w5h5RijDHnnENKMcaYc84pxhhzzjnnFGOMOeecc4wx55xzzjnGmHPOOeecc84556CDkDnnnHPQQeicc845CCF0zjnnHIQQCgAAKnAAAAiwUWRzgpGgQkNWAgDhAACAMZRSSimllFJKqKOUUkoppZRSAiGllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimVUkoppZRSSimllFJKKaUAIN8KBwD/BxtnWEk6KxwNLjRkJQAQDgAAGMMYhIw5JyWlhjEIpXROSkklNYxBKKVzElJKKYPQWmqlpNJSShmElGILIZWUWgqltFZrKam1lFIoKcUaS0qppdYy5ySkklpLrbaYOQelpNZaaq3FEEJKsbXWUmuxdVJSSa211lptLaSUWmstxtZibCWlllprqcXWWkyptRZbSy3G1mJLrcXYYosxxhoLAOBucACASLBxhpWks8LR4EJDVgIAIQEABDJKOeecgxBCCCFSijHnoIMQQgghREox5pyDEEIIIYSMMecghBBCCKGUkDHmHIQQQgghhFI65yCEUEoJpZRSSucchBBCCKWUUkoJIYQQQiillFJKKSGEEEoppZRSSiklhBBCKKWUUkoppYQQQiillFJKKaWUEEIopZRSSimllBJCCKGUUkoppZRSQgillFJKKaWUUkooIYRSSimllFJKCSWUUkoppZRSSikhlFJKKaWUUkoppQAAgAMHAIAAI+gko8oibDThwgMQAAAAAgACTACBAYKCUQgChBEIAAAAAAAIAPgAAEgKgIiIaOYMDhASFBYYGhweICIkAAAAAAAAAAAAAAAABE9nZ1MAAAAfAAAAAAAAh6ACegIAAAC08OLzIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABPZ2dTAAAAPwAAAAAAAIegAnoDAAAAk67WHiABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAT2dnUwAEwF0AAAAAAACHoAJ6BAAAAErVSiIfAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', 'base64');
 
-export async function verifyAnimeTvVersionBrowser({ browser, origin, installDesktopFixture }) {
+export async function verifyAnimeTvVersionBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', reducedMotion: 'reduce' });
   page.setDefaultTimeout(13_000);
   const title = 'Exact Fixture Opening', artist = 'Fixture Performer', series = 'Fixture Season';
   const uid = 'Opening1-FixtureSeason', stem = 'FixtureSeason-OP01';
   const videoUrl = 'https://openings.moe/video/' + stem + '.mp4', audioUrl = 'https://a.animethemes.moe/Fixture-OP1.ogg';
   const clip = { uid, source: series, song: { title, artist }, type: 'OP', file: stem, mime: ['video/mp4'], path: 'video' };
+  const ending = { ...clip, uid: 'Ending1-FixtureSeason', type: 'ED', song: { ...clip.song, title: 'Fixture Ending' } };
   const catalogue = { anime: [{ id: 8, slug: 'fixture_season', name: series, year: 2026,
     animethemes: [{ id: 1, slug: 'OP1', type: 'OP', sequence: 1, song: { title, artists: [{ name: artist }] },
       animethemeentries: [{ version: 1, videos: [{ audio: { link: audioUrl } }] }] }] }],
@@ -32,7 +34,7 @@ export async function verifyAnimeTvVersionBrowser({ browser, origin, installDesk
       }
       if (url.pathname === '/api/list.php' && url.hostname === 'openings.moe') {
         calls.push('openings-list');
-        return route.fulfill({ headers, json: [clip] });
+        return route.fulfill({ headers, json: [clip, ending] });
       }
       if (url.pathname === '/api/details.php' && url.hostname === 'openings.moe') {
         calls.push('openings-detail');
@@ -87,6 +89,40 @@ export async function verifyAnimeTvVersionBrowser({ browser, origin, installDesk
     await player.getByRole('button', { name: 'Close', exact: true }).click();
     await player.waitFor({ state: 'hidden' });
     assert.equal(await page.locator('.oto-anime-tv-dialog :is(video,audio)').count(), 0, 'closing unmounts and stops the clip');
-    console.log('PASS: TV cut audio/video playback, direct-source choice, Auto API/media fallback, close/focus, compact geometry and no music history pollution.');
+    apiFails = true;
+    const nav = music.getByRole('navigation', { name: 'Anime Music on this page' });
+    const openVideos = nav.getByRole('button', { name: 'Videos', exact: true });
+    await openVideos.click();
+    const videos = music.getByRole('region', { name: 'Opening & ending videos', exact: true });
+    await videos.getByRole('listitem').first().waitFor();
+    assert.equal(await videos.getByRole('listitem').count(), 2);
+    assert.ok(await videos.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'video browse stays within 390px');
+    if (screenshotDir) {
+      await page.screenshot({path:join(screenshotDir,'anime-videos-compact.png'),animations:'disabled'});
+      await page.setViewportSize({width:1440,height:900});
+      await videos.scrollIntoViewIfNeeded();
+      await page.screenshot({path:join(screenshotDir,'anime-videos-desktop.png'),animations:'disabled'});
+    }
+    await videos.getByRole('button', { name: 'Endings', exact: true }).click();
+    assert.equal(await videos.getByRole('listitem').count(), 1);
+    await videos.getByText('Fixture Ending', { exact: true }).waitFor();
+    await videos.getByRole('button', { name: 'All videos', exact: true }).click();
+    const find = videos.getByRole('searchbox', { name: 'Filter theme videos', exact: true });
+    await find.fill('nonmatching title');
+    await videos.getByText('No videos match this filter.').waitFor();
+    await find.fill(title);
+    assert.equal(await videos.getByRole('listitem').count(), 1);
+    const beforeVideo = calls.length;
+    await videos.getByRole('button', { name: 'Watch theme video: ' + title, exact: true }).click();
+    const videoPlayer = page.getByRole('dialog', { name: 'Watch theme video', exact: true });
+    await videoPlayer.getByRole('link', { name: 'Open on Openings.moe', exact: true }).waitFor();
+    await page.waitForFunction(() => document.querySelector('.oto-anime-tv-dialog video')?.currentTime > .15);
+    assert.ok(!calls.slice(beforeVideo).includes('animethemes'), 'Videos plays the exact Openings clip before consulting AnimeThemes');
+    assert.equal(await videoPlayer.locator('audio').count(), 0, 'Videos is video-only');
+    await page.keyboard.press('Escape');
+    await videoPlayer.waitFor({ state: 'hidden' });
+    await nav.getByRole('button', { name: 'Openings', exact: true }).click();
+    await opener.waitFor();
+    console.log('PASS: TV playback, Auto and manual sources, Videos filter, video-first playback, compact geometry, focus and separate music history.');
   } finally { await page.close(); }
 }

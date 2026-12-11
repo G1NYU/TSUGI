@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { type AnimeThemeCredit } from '../src/lib/music/anime-themes';
-import { findOpeningsMoeClip } from '../src/lib/music/openings-moe';
+import { browseOpeningsMoeVideos, findOpeningsMoeClip } from '../src/lib/music/openings-moe';
 
 const credit: AnimeThemeCredit = { key: 'series:op:1', anime: 'Fixture Series: Season 2',
   theme: { kind: 'OP', number: 1, title: 'Same Song!', artists: ['Two & Two', 'Other Artist'] } };
@@ -82,6 +82,17 @@ describe('Openings.moe exact TV-version clip', () => {
     { song: { ...listed.song, title: 'Wrong song' } },
   ])('rejects unexpected detail or unsafe media path: %j', async change => {
     await expect(findOpeningsMoeClip(credit, signal(), provider([listed], { ...detail, ...change }))).resolves.toBeNull();
+  });
+
+  it('keeps video list display names and a selected version UID, without guessing between versions', async () => {
+    const second = { ...listed, uid: 'Opening1a-FixtureSeries:Season2' };
+    const request = provider([listed, second], { ...detail, uid: second.uid });
+    const all = await browseOpeningsMoeVideos(signal(), request);
+    expect(all).toHaveLength(2);
+    expect(all[1]).toMatchObject({ title: credit.theme.title, series: credit.anime, kind: 'OP', number: 1 });
+    await expect(findOpeningsMoeClip(credit, signal(), request)).resolves.toBeNull();
+    await expect(findOpeningsMoeClip(credit, signal(), request, second.uid)).resolves.toMatchObject({ source: 'openings-moe' });
+    expect(request.mock.calls[1][0].toString()).toContain('uid=Opening1a-FixtureSeries');
   });
 
   it('keeps WebM where MP4 is not offered', async () => {

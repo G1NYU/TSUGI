@@ -9,7 +9,9 @@ const safeSegment = /^[\p{L}\p{N}][\p{L}\p{N} ._()!'+:&@,~\-]{0,239}$/u;
 const object = (value: unknown) => value && typeof value === 'object' && !Array.isArray(value)
   ? value as Record<string, unknown> : undefined;
 const normalized = (value: string) => value.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase();
-type CatalogueRow = { uid: string; series: string; title: string; artist: string };
+export type OpeningsMoeVideo = { uid: string; series: string; title: string; artist: string; kind: 'OP' | 'ED'; number: number };
+type CatalogueRow = OpeningsMoeVideo;
+
 const catalogues = new WeakMap<typeof fetch, { expires: number; rows: CatalogueRow[] }>();
 
 function segment(value: unknown): string | undefined {
@@ -22,9 +24,14 @@ function readRow(value: unknown): CatalogueRow | undefined {
   const series = boundedThemeTitle(item?.source);
   const title = boundedThemeTitle(song?.title);
   const artist = boundedThemeTitle(song?.artist);
-  return uid && series && title && artist
-    ? { uid, series: normalized(series), title: normalized(title), artist: normalized(artist) }
-    : undefined;
+  const tag = uid && /^(Opening|Ending)(\d{0,3})(?:[a-z])?-/iu.exec(uid);
+  if (!uid || !series || !title || !artist || !tag) return;
+  const kind = tag[1].toLowerCase() === 'opening' ? 'OP' : 'ED';
+  // This known provider conflict is checked against the show's official
+  // credits. Retain the rows if the provider corrects them.
+  if (normalized(series) === '11eyes' && ((kind === 'OP' && normalized(title) === 'sequentia') ||
+    (kind === 'ED' && normalized(title) === 'arrival of tears'))) return;
+  return { uid, series, title, artist, kind, number: Number(tag[2] || 1) };
 }
 
 async function list(signal: AbortSignal, request: typeof fetch): Promise<CatalogueRow[]> {
@@ -41,6 +48,15 @@ async function list(signal: AbortSignal, request: typeof fetch): Promise<Catalog
   return rows;
 }
 
+export async function browseOpeningsMoeVideos(signal: AbortSignal, request: typeof fetch = fetch): Promise<OpeningsMoeVideo[]> {
+  signal.throwIfAborted();
+  const data = await list(signal, request);
+  signal.throwIfAborted();
+  const count = new Map<string, number>();
+  for (const row of data) count.set(row.uid, (count.get(row.uid) ?? 0) + 1);
+  return data.filter(row => count.get(row.uid) === 1);
+}
+
 function exactArtistCredits(artists: string[]): Set<string> {
   const names = artists.map(normalized).filter(Boolean);
   if (names.length < 2) return new Set(names);
@@ -55,19 +71,16 @@ function exactArtistCredits(artists: string[]): Set<string> {
 
 /** Public OP/ED clip only; never reinterpret an unmatched season or a random
  * Details API fallback as the user's selected credit. */
-export async function findOpeningsMoeClip(credit: AnimeThemeCredit, signal: AbortSignal, request: typeof fetch = fetch):
+export async function findOpeningsMoeClip(credit: AnimeThemeCredit, signal: AbortSignal, request: typeof fetch = fetch, selectedUid?: string):
 Promise<{ source: 'openings-moe'; url: string; media: 'video'; pageUrl: string } | null> {
   signal.throwIfAborted();
   const series = normalized(credit.anime), title = normalized(credit.theme.title), artists = exactArtistCredits(credit.theme.artists);
   if (!series || !title || !artists.size) return null;
-  // eslint-disable-next-line lingui/no-unlocalized-strings -- Openings.moe UID labels
-  const kind = credit.theme.kind === 'OP' ? 'Opening' : 'Ending';
-  const matches = new Set((await list(signal, request)).filter(row => {
-    const label = /^(Opening|Ending)(\d{0,3})(?:[a-z])?-/iu.exec(row.uid);
-    return label && label[1].toLowerCase() === kind.toLowerCase() &&
-      (credit.theme.number === null || Number(label[2] || 1) === credit.theme.number) &&
-      row.series === series && row.title === title && artists.has(row.artist);
-  }).map(row => row.uid));
+  const matches = new Set((await browseOpeningsMoeVideos(signal, request)).filter(row =>
+    (!selectedUid || row.uid === selectedUid) && row.kind === credit.theme.kind &&
+    (credit.theme.number === null || row.number === credit.theme.number) &&
+    normalized(row.series) === series && normalized(row.title) === title && artists.has(normalized(row.artist))
+  ).map(row => row.uid));
   if (matches.size !== 1) return null;
   const uid = [...matches][0];
   const details = new URL('/api/details.php', ORIGIN);
@@ -76,8 +89,9 @@ Promise<{ source: 'openings-moe'; url: string; media: 'video'; pageUrl: string }
   const raw = await fetchAnimeCatalogueJSON(details, signal, request);
   signal.throwIfAborted();
   const data = object(object(raw)?.data), confirmed = readRow(data);
-  if (!data || !confirmed || confirmed.uid !== uid || confirmed.series !== series || confirmed.title !== title ||
-      !artists.has(confirmed.artist) || data.type !== credit.theme.kind || data.hidden === true || data.path !== 'video') return null;
+  if (!data || !confirmed || confirmed.uid !== uid || normalized(confirmed.series) !== series || normalized(confirmed.title) !== title ||
+      !artists.has(normalized(confirmed.artist)) || confirmed.kind !== credit.theme.kind ||
+      data.type !== credit.theme.kind || data.hidden === true || data.path !== 'video') return null;
   const file = segment(data.file);
   if (!file || !Array.isArray(data.mime) || data.mime.length > 10) return null;
   const mimes = data.mime.filter((mime): mime is string => typeof mime === 'string').map(mime => mime.split(';')[0].trim());

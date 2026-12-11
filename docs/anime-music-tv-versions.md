@@ -28,3 +28,20 @@ failure, manual choice, keyboard dismissal and compact size with synthetic
 clips. The public Openings.moe metadata endpoint and MP4 range support
 were confirmed separately. AnimeThemes returned HTTP 503 from the build
 environment; its live availability is not certified by the fixture.
+
+## Video catalogue
+
+In **Music → Anime Music → Videos**, filter the Openings.moe catalogue by
+openings or endings and by anime, song or artist. This browse view does not
+depend on AnimeThemes metadata. It fetches the public clip list only when
+opened and resolves the exact chosen UID when you watch. **Auto** starts
+with Openings.moe and tries AnimeThemes only for the same theme's video;
+it never silently plays audio in Videos. Catalogue art is reused only for
+an exact credited title and theme. The built-in OP/ED tile is used when
+no unambiguous artwork matches.
+
+The video fixture checks the dedicated route, filter results, exact-video
+playback while AnimeThemes is unavailable, no audio-only substitution, and
+compact layout. The [official 11eyes credits](https://www.marv.jp/special/11eyes/)
+conflict with two Openings.moe catalogue rows; those reversed entries are
+excluded until their listed credits are corrected.

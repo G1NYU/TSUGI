@@ -4,6 +4,7 @@ import { findOpeningsMoeClip } from './openings-moe';
 export type TvClipSource = 'animethemes' | 'openings-moe';
 export type TvClip = { source: TvClipSource; url: string; media: 'audio' | 'video'; pageUrl: string };
 export const TV_CLIP_SOURCES = ['animethemes', 'openings-moe'] as const;
+export const TV_VIDEO_SOURCES = ['openings-moe', 'animethemes'] as const;
 
 const record = (value: unknown) => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 const rows = (value: unknown, maximum: number) => Array.isArray(value) && value.length <= maximum
@@ -39,7 +40,7 @@ export function animeThemesClipRequest(credit: AnimeThemeCredit): URL | null {
 
 /** AnimeThemes supplies audio from this theme's video, not an album track.
  * Prefer that audio and only fall back to the same entry's allowed WebM. */
-export function parseAnimeThemesClip(raw: unknown, credit: AnimeThemeCredit): TvClip | null {
+export function parseAnimeThemesClip(raw: unknown, credit: AnimeThemeCredit, videoOnly = false): TvClip | null {
   const data = record(raw);
   if (record(data?.links)?.next || Number(record(data?.meta)?.last_page ?? 1) > 1) return null;
   const matchingAnime = rows(data?.anime, 8).filter(row => {
@@ -69,7 +70,7 @@ export function parseAnimeThemesClip(raw: unknown, credit: AnimeThemeCredit): Tv
   for (const entry of entries) {
     if (entry.nsfw === true || entry.spoiler === true) continue;
     const videos = rows(entry.videos, 40);
-    for (const video of videos) {
+    if (!videoOnly) for (const video of videos) {
       const url = clipUrl(record(video.audio)?.link, 'audio');
       if (url) return { source: 'animethemes', url, media: 'audio', pageUrl };
     }
@@ -81,14 +82,15 @@ export function parseAnimeThemesClip(raw: unknown, credit: AnimeThemeCredit): Tv
   return null;
 }
 
-export async function findAnimeThemesClip(credit: AnimeThemeCredit, signal: AbortSignal, request: typeof fetch = fetch): Promise<TvClip | null> {
+export async function findAnimeThemesClip(credit: AnimeThemeCredit, signal: AbortSignal, request: typeof fetch = fetch, videoOnly = false): Promise<TvClip | null> {
   const url = animeThemesClipRequest(credit);
   if (!url) return null;
   const raw = await fetchAnimeCatalogueJSON(url, signal, request);
   signal.throwIfAborted();
-  return parseAnimeThemesClip(raw, credit);
+  return parseAnimeThemesClip(raw, credit, videoOnly);
 }
 
-export function resolveTvClip(source: TvClipSource, credit: AnimeThemeCredit, signal: AbortSignal) {
-  return source === 'animethemes' ? findAnimeThemesClip(credit, signal) : findOpeningsMoeClip(credit, signal);
+export function resolveTvClip(source: TvClipSource, credit: AnimeThemeCredit, signal: AbortSignal, options?: { videoOnly?: boolean; openingsUid?: string }) {
+  return source === 'animethemes' ? findAnimeThemesClip(credit, signal, fetch, options?.videoOnly)
+    : findOpeningsMoeClip(credit, signal, fetch, options?.openingsUid);
 }
