@@ -273,7 +273,19 @@ async function verifyMusicArtworkContext({ browser, origin, installDesktopFixtur
           assert.equal(await card.locator('img').getAttribute('src'), url, 'Library keeps the actual artwork associated with ' + title);
         }
         await intro.scrollIntoViewIfNeeded();
-      } else assert.equal(await music.locator('.tsugi-library-overview img').count(), 0, 'empty Library does not substitute unrelated illustrations');
+      } else {
+        const overview = music.locator('.tsugi-library-overview');
+        const art = overview.locator('.tsugi-library-empty-illustrated').filter({ hasText: 'No playlists yet' }).locator('img');
+        await art.waitFor();
+        assert.equal(await overview.locator('img').count(), 1, 'empty Library has only the approved playlist illustration, not invented covers');
+        assert.equal(await art.getAttribute('alt'), '', 'decorative playlist art does not duplicate its label');
+        const picture = await art.evaluate(async image => {
+          await image.decode();
+          return { path: new URL(image.currentSrc).pathname, width: image.naturalWidth };
+        });
+        assert.match(picture.path, /\/music-orange-blue-cassette(?:\.[a-f0-9]+)?\.webp$/, 'the illustration is the exact approved bundled cassette');
+        assert.ok(picture.width > 0, 'the approved cassette decodes in the empty state');
+      }
       await intro.getByRole('heading',{name:'Collection overview',exact:true}).waitFor();
       const geometry = await intro.evaluate(async node => {
         await document.fonts.ready;
