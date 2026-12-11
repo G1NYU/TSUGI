@@ -6,6 +6,7 @@ import type { AnimeThemeCredit } from '@/lib/music/anime-themes';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { officialAnimeVideoUrl, officialVideoForCredit } from '@/lib/music/anime-official-videos';
 import { resolveTvClip, TV_CLIP_SOURCES, type TvClip, type TvClipSource } from '@/lib/music/anime-tv-clips';
+import { CinematicSwitchGlyph } from './cinematic-interaction';
 import { AnimeDotsChoice } from './anime-dots-choice';
 
 export type ClipChoice = 'auto' | TvClipSource | 'official' | 'youtube';
@@ -193,15 +194,15 @@ export function AnimeScreening({row,visible,enabled,choice,changeChoice,searchTe
         disabled={!Number.isFinite(duration)} onChange={event=>seek(Number(event.currentTarget.value))} aria-label={t`Seek video`}
         style={{'--filled':(duration>0?100*time/duration:0)+'%'} as React.CSSProperties}/><time className="time">{timerLabel(duration)}</time></div>
       <div className="transport"><div>
-        <button ref={playControl} type="button" className="icon-button primary-play" disabled={!clip} aria-label={playing?t`Pause video`:t`Play video`} onClick={play}>{playing?<FiPause aria-hidden/>:<FiPlay aria-hidden/>}</button>
+        <button ref={playControl} type="button" className="icon-button primary-play" disabled={!clip} aria-label={playing?t`Pause video`:t`Play video`} onClick={play}><CinematicSwitchGlyph active={playing} idle={FiPlay} engaged={FiPause}/></button>
         <button type="button" className="icon-button jump-five" disabled={!Number.isFinite(duration)} aria-label={t`Back 5 seconds`} onClick={()=>seek(time-5)}><FiRotateCcw aria-hidden/><span aria-hidden>5</span></button>
         <button type="button" className="icon-button jump-five" disabled={!Number.isFinite(duration)} aria-label={t`Forward 5 seconds`} onClick={()=>seek(time+5)}><FiRotateCw aria-hidden/><span aria-hidden>5</span></button>
-        <button type="button" className="icon-button" aria-label={muted?t`Unmute video`:t`Mute video`} onClick={mute}>{muted?<FiVolumeX aria-hidden/>:<FiVolume2 aria-hidden/>}</button>
+        <button type="button" className="icon-button" aria-label={muted?t`Unmute video`:t`Mute video`} onClick={mute}><CinematicSwitchGlyph active={muted} idle={FiVolume2} engaged={FiVolumeX}/></button>
         <input type="range" min={0} max={1} step=".01" aria-label={t`Video volume`} value={muted?0:volume} onChange={event=>changeVolume(Number(event.currentTarget.value))}
           style={{'--filled':(muted?0:100*volume)+'%'} as React.CSSProperties}/>
       </div><div>
         <button type="button" className="icon-button" aria-pressed={theater} aria-label={t`Theater mode`} onClick={onTheater}><FiMonitor aria-hidden/></button>
-        <button type="button" className="icon-button" data-screen-fullscreen aria-label={full||nativeFull?t`Exit fullscreen`:t`Enter fullscreen`} onClick={fullscreen}>{full||nativeFull?<FiMinimize aria-hidden/>:<FiMaximize aria-hidden/>}</button>
+        <button type="button" className="icon-button" data-screen-fullscreen aria-label={full||nativeFull?t`Exit fullscreen`:t`Enter fullscreen`} onClick={fullscreen}><CinematicSwitchGlyph active={full||nativeFull} idle={FiMaximize} engaged={FiMinimize}/></button>
       </div></div>
     </div>
     <figcaption className="video-caption"><div><h2>{row?.theme.title??<Trans>No clip selected</Trans>}</h2>

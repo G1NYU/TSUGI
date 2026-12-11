@@ -3,30 +3,21 @@ import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { FiArrowRight, FiBookmark, FiDisc, FiFilm, FiFolder, FiHeadphones, FiMusic, FiPlay, FiPlus, FiSearch } from 'react-icons/fi';
 import { BrushPlug } from '@/components/tsugi-icons';
-import { ownDirectionalKeys } from '@/lib/input/dispatch';
 import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import { AnimeCollectionMenu } from '@/components/media/anime-collection-menu';
 import { largerDiscoverCover } from '@/lib/music/discover-artwork';
 import { type EclipseCatalogItem } from '@/lib/music/eclipse';
 import { CinematicDiscoveryTiles } from './cinematic-discovery-tiles';
+import { isCinematicDirection, moveCinematicCarousel, useCinematicDirections } from './cinematic-interaction';
 import { MusicArtwork } from './music-artwork';
 import './discover-entry.css';
 
 type Mode = 'discover' | 'library';
-// eslint-disable-next-line lingui/no-unlocalized-strings -- DOM KeyboardEvent.key values.
-const localDirections=['ArrowLeft','ArrowRight','Home','End'];
-function useDiscoverDirections<T extends HTMLElement>() {
-  const ref=React.useRef<T>(null);
-  React.useEffect(()=>ownDirectionalKeys(event=>!event.altKey&&!event.metaKey&&!event.ctrlKey&&
-    localDirections.includes(event.key)&&event.target instanceof Node&&!!ref.current?.contains(event.target)),[]);
-  return ref;
-}
-
 /** The same two-position indicator as Anime Music, but navigation stays in the real Music workspace. */
 export function MusicDiscoverPill({active,onChange}:{active:Mode;onChange:(target:Mode)=>void}) {
-  const tabs=useDiscoverDirections<HTMLElement>();
+  const tabs=useCinematicDirections<HTMLElement>();
   return <nav ref={tabs} className="oto-discover-pill" aria-label={t`Music views`} data-view={active} onKeyDown={event=>{
-    if(event.altKey||event.metaKey||event.ctrlKey||!localDirections.includes(event.key))return;
+    if(!isCinematicDirection(event))return;
     event.preventDefault();
     const next=event.key==='Home'?'discover':event.key==='End'?'library':active==='discover'?'library':'discover';
     if(next===active)return;
@@ -52,7 +43,7 @@ export function DiscoverEditorialHero({featured,byline,providerLabel,slides,curr
   current:number;onSelect:(index:number)=>void;playingTitle?:string;onPlaying:()=>void;
   hasSource:boolean;loading:boolean;findAndPlay:boolean;onOpen:()=>void;onLibrary:()=>void;more?:React.ReactNode;
 }) {
-  const dots=useDiscoverDirections<HTMLDivElement>();
+  const dots=useCinematicDirections<HTMLDivElement>();
   const [unavailable,setUnavailable]=React.useState<string>(),[preferOriginal,setPreferOriginal]=React.useState<string>();
   const art=featured?.artworkURL;
   const showArt=!!art&&art!==unavailable;
@@ -85,13 +76,7 @@ export function DiscoverEditorialHero({featured,byline,providerLabel,slides,curr
         <button type="button" className="oto-discover-secondary" onClick={onLibrary}><FiFolder aria-hidden/><Trans>Open library</Trans></button>
       </div>
     </div>
-    {(slides.length>1||playingTitle)&&<div ref={dots} className="oto-discover-feature-dots" role="group" aria-label={t`Featured music slides`} onKeyDown={event=>{
-      if(event.altKey||event.metaKey||event.ctrlKey||!localDirections.includes(event.key))return;
-      event.preventDefault();
-      const buttons=[...event.currentTarget.querySelectorAll('button')],index=buttons.indexOf(event.target as HTMLButtonElement);
-      const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:(index+buttons.length+(event.key==='ArrowRight'?1:-1))%buttons.length;
-      buttons[next]?.focus();buttons[next]?.click();
-    }}>
+    {(slides.length>1||playingTitle)&&<div ref={dots} className="oto-discover-feature-dots" role="group" aria-label={t`Featured music slides`} onKeyDown={moveCinematicCarousel}>
       {playingTitle&&<button type="button" aria-label={t`Now playing slide`} onClick={onPlaying}><i aria-hidden/></button>}
       {slides.map(({key,title},index)=><button type="button" key={key} aria-label={t`Feature ${title}`}
         aria-pressed={index===current} onClick={()=>onSelect(index)}><i aria-hidden/></button>)}
@@ -118,13 +103,13 @@ export function DiscoverEditorialEntry({hasSource,picks,onSearch,onCatalogue,onA
       <div className="oto-discover-row-head oto-discover-collection-title"><h3>{albums?<Trans>Featured albums</Trans>:tracks?<Trans>Featured tracks</Trans>:<Trans>Featured collections</Trans>}</h3></div>
       <div className="oto-discover-pick-grid" style={{'--discover-pick-count':picks.length} as React.CSSProperties}>{picks.map(({key,item,open,actions})=>{
         const title=item.title;
-        return <CardContextMenu key={key} title={title} actions={actions}>
+        return <CardContextMenu key={key} title={title} actions={actions} cinematic>
           <div className="oto-discover-pick">
             <button type="button" className="oto-discover-pick-target" onClick={open}>
               {item.artworkURL&&<MusicArtwork source={item.artworkURL} loading="lazy" target={768} className="oto-discover-pick-art"/>}
               <strong>{title}</strong><FiArrowRight aria-hidden/>
             </button>
-            {!!actions?.length&&<AnimeCollectionMenu title={title} actions={actions} className="oto-discover-pick-more"/>}
+            {!!actions?.length&&<AnimeCollectionMenu title={title} actions={actions} className="oto-discover-pick-more" cinematic/>}
           </div>
         </CardContextMenu>;
       })}</div>

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
+import { verifyCinematicPillMotion, verifyCinematicTileAndMenuMotion } from './cinematic-motion-browser.mjs';
 
 export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', reducedMotion: 'reduce' });
@@ -106,7 +107,6 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     assert.deepEqual([browse,charts,calls.length],[0,0,0]);
     await enter();
     await hub.getByRole('heading',{name:'One Piece',exact:true}).waitFor();
-    assert.match(await hub.locator('.hero-art img').getAttribute('src'),/s4\.anilist\.co.*banner\/21-/);
     await hub.getByRole('button',{name:'Feature Attack on Titan',exact:true}).click();
     await hub.getByRole('heading',{name:'Attack on Titan',exact:true}).waitFor();
     assert.match(await hub.locator('.hero-art img').getAttribute('src'),/banner\/16498-/);
@@ -125,6 +125,25 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     await musicFilter('All').click();
     releaseFirstBrowse();
     await findRow('The start of something').waitFor();
+    const pill=hub.getByRole('tablist');
+    await verifyCinematicPillMotion(page,pill,pill.getByRole('tab',{name:'Videos',exact:true}),
+      pill.getByRole('tab',{name:'Music',exact:true}),'aria-selected',screenshotDir&&join(screenshotDir,'anime-music-10pct-glide.png'));
+    const themeMenu=page.getByRole('menu',{name:'Actions for Signals at dawn'});
+    await verifyCinematicTileAndMenuMotion(page,{tile:hub.locator('.discover-tile').first(),
+      more:findRow('Signals at dawn').getByRole('button',{name:'More actions for Signals at dawn',exact:true}),menu:themeMenu,screenshotDir,tag:'anime-music'});
+    const starterRow=findRow('Signals at dawn').locator('.row');
+    await page.mouse.move(0,0);
+    const beforeHover=await starterRow.evaluate(el=>getComputedStyle(el).backgroundColor);
+    await starterRow.hover();
+    assert.notEqual(await starterRow.evaluate(el=>getComputedStyle(el).backgroundColor),beforeHover,'a nonselected ledger row responds to hover');
+    await hub.getByRole('button',{name:'Feature One Piece',exact:true}).focus();
+    await page.keyboard.press('ArrowRight');
+    await hub.getByRole('heading',{name:'Attack on Titan',exact:true}).waitFor();
+    await page.keyboard.press('Home');
+    await hub.getByRole('heading',{name:'One Piece',exact:true}).waitFor();
+
+    assert.match(await hub.locator('.hero-art img').getAttribute('src'),/s4\.anilist\.co.*banner\/21-/);
+
     await hub.getByRole('button',{name:'Openings Explore opening themes'}).click();
     await findRow('The start of something').waitFor();
     assert.equal(await findRow('Closing credits').count(),0);

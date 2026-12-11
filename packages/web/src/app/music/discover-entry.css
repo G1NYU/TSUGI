@@ -21,7 +21,7 @@
 .oto-discover-pill::before{
   content:'';position:absolute;inset:4px auto 4px 4px;width:calc(50% - 4px);
   border-radius:19px;background:#ffffff20;box-shadow:inset 0 1px 0 #fff1;pointer-events:none;
-  transition:transform 245ms cubic-bezier(.22,1,.36,1);
+  transition:transform 220ms var(--tsugi-feedback-ease,cubic-bezier(.23,1,.32,1));
 }
 .oto-discover-pill[data-view='library']::before{transform:translateX(100%)}
 .oto-discover-pill button{
@@ -63,7 +63,7 @@
 .oto-discover-kicker::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--tsugi-accent);flex:none}
 .oto-discover-editorial h2{
   margin:11px 0 13px;font:700 clamp(46px,6.6vw,106px)/.96 var(--tsugi-font);letter-spacing:-.078em;
-  overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  text-wrap:balance;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
 }
 .oto-discover-byline{display:flex;align-items:center;flex-wrap:wrap;gap:9px;font-size:14px;line-height:1.55}
 .oto-discover-byline i{font-style:normal}.oto-discover-byline:empty{display:none}
@@ -75,10 +75,8 @@
   padding:0 15px;font:650 13px/1.1 var(--tsugi-font);transition:background .16s ease,color .16s ease,transform .16s cubic-bezier(.23,1,.32,1);
 }
 .oto-discover-hero-actions svg{width:17px;height:17px;flex:none}
-.oto-discover-primary{background:#f6efe8;color:#171412}.oto-discover-primary:hover{background:#ffe5d9}
+.oto-discover-primary{background:#f6efe8;color:#171412}
 .oto-discover-hero-actions .oto-discover-secondary{background:#1a1718a9;color:#f7eee7;border-color:#fff3;backdrop-filter:blur(12px)}
-.oto-discover-secondary:hover{background:#282325}
-.oto-discover-hero-actions :is(.oto-discover-primary,.oto-discover-secondary):active{transform:scale(.97)}
 .oto-discover-feature-dots{display:flex;align-items:center;gap:3px;flex:none}
 .oto-discover-feature-dots button{display:grid;place-items:center;min-height:44px;min-width:26px;padding:0 5px;background:none;border:0}
 .oto-discover-feature-dots i{width:6px;height:6px;border-radius:8px;background:#eee3daa1;transition:width 205ms cubic-bezier(.23,1,.32,1),background 160ms ease}
@@ -86,7 +84,7 @@
 .oto-discover-editorial[data-artwork=false] .oto-discover-feature-dots i{background:var(--tsugi-muted)}
 .oto-discover-editorial[data-artwork=false] .oto-discover-feature-dots button[aria-pressed=true] i{background:var(--tsugi-accent)}
 .oto-discover-entry{
-  --ease:cubic-bezier(.23,1,.32,1);display:grid;min-width:0;gap:11px;
+  --ease:var(--tsugi-feedback-ease,cubic-bezier(.23,1,.32,1));display:grid;min-width:0;gap:11px;
   margin-top:-32px;padding-inline:max(0px,calc(var(--discover-pad,32px) - var(--oto-gap,32px)));
 }
 :root[data-host='desktop'] .tsugi-oto .oto-discover-entry h3{margin:0;font:650 20px/1.2 var(--tsugi-font);letter-spacing:-.025em}
@@ -99,7 +97,7 @@
 .oto-discover-pick-grid{display:grid;grid-template-columns:repeat(var(--discover-pick-count,3),minmax(0,1fr));gap:10px}
 .oto-discover-pick{
   min-width:0;position:relative;border:1px solid #ffffff27;border-radius:11px;overflow:hidden;background:var(--tsugi-panel);
-  transition:transform .2s cubic-bezier(.23,1,.32,1),border-color .2s ease;
+  transition:translate 180ms var(--tsugi-feedback-ease),border-color 140ms var(--tsugi-feedback-ease);
 }
 .oto-discover-pick-target{
   position:relative;display:flex;isolation:isolate;min-height:112px;width:100%;align-items:flex-end;gap:7px;text-align:left;
@@ -111,16 +109,20 @@
 .oto-discover-pick-art{position:absolute;z-index:-1;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 55%}
 .oto-discover-pick-art>svg{display:none}
 .oto-discover-pick-target strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;text-shadow:0 1px 4px #000}
-.oto-discover-pick-target>svg{margin-left:auto}
+.oto-discover-pick-target>svg{margin-left:auto;transition:translate 180ms var(--tsugi-feedback-ease)}
 .oto-discover-pick-more{
   position:absolute;right:5px;top:5px;display:grid;place-items:center;width:34px;height:34px;border-radius:9px;
-  border:1px solid #fff3;background:#171615ac;color:#f7eee7;opacity:0;transition:opacity .16s ease;
+  border:1px solid #fff3;background:#171615ac;color:#f7eee7;opacity:0;transition:opacity 140ms var(--tsugi-feedback-ease);
 }
 .oto-discover-pick-more svg{width:18px;height:18px}
 .oto-discover-pick:hover .oto-discover-pick-more,.oto-discover-pick:focus-within .oto-discover-pick-more,.oto-discover-pick:has([data-state=open]) .oto-discover-pick-more{opacity:1}
-.oto-discover-pick-target:focus-visible{outline-offset:-3px!important}
+.oto-discover-pick-target:focus-visible{outline-offset:-3px!important}.oto-discover-pick:focus-within{border-color:#fff5}
 .tsugi-discovery-workspace .tsugi-catalog-lane{scroll-margin-block-start:calc(var(--tsugi-window-strip,0px) + 18px)}
-@media(hover:hover) and (pointer:fine){.oto-discover-pick:hover{transform:translateY(-2px);border-color:#fff5}}
+@media(hover:hover) and (pointer:fine){.oto-discover-pick:hover{border-color:#fff5}}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+  .oto-discover-pick:hover{translate:0 -2px}
+  .oto-discover-pick-target:hover>svg{translate:2px 0}
+}
 @media(hover:none),(pointer:coarse){.oto-discover-pick-more{opacity:1}}
 @media(max-width:1020px){.oto-discover-editorial{min-height:390px}.oto-discover-pick-target{min-height:98px}}
 @media(max-width:830px){

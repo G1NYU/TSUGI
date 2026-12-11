@@ -947,7 +947,7 @@ export function MusicDiscover({
     hasSource={!!source} loading={loading} findAndPlay={!!featuredRow?.metadata} onLibrary={onLibrary}
     onOpen={()=>featured&&featuredRow?openCatalogItem(featuredRow,featured):source?onSearch():onConfigure()}
     more={source&&featured?.type==='track'&&!featuredRow?.metadata
-      ? <QueueTrackMenu navigation={featuredRow?shelfNavigation(featuredRow,featured):[]} share={musicShare(catalogTrack(featured),source.id)}
+      ? <QueueTrackMenu cinematic navigation={featuredRow?shelfNavigation(featuredRow,featured):[]} share={musicShare(catalogTrack(featured),source.id)}
           onQueue={mode=>saving.onQueue(source,[catalogTrack(featured)],mode)}/>:undefined}/>;
   const featureHero = <section className="oto-feature" aria-label={t`Featured music`} data-featured={!!(contextualTrack || featured)} data-artwork={!!featureArtwork} data-spotlight={showPlaying ? 'playing' : 'editorial'}>
     {featureArtwork && <MusicArtwork source={featureArtwork} target={1024} responsive className="oto-feature-backdrop [&>svg]:hidden" />}

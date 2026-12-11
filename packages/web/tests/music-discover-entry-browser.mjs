@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { verifyCinematicPillMotion, verifyCinematicTileAndMenuMotion } from './cinematic-motion-browser.mjs';
 
 export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDesktopFixture,screenshotDir}){
   const page=await browser.newPage({viewport:{width:1440,height:940},locale:'en-GB',reducedMotion:'reduce'});
@@ -28,6 +29,12 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     assert.ok(artRequests.some(url=>url.includes('tsugi-fixture')),'the catalogue artwork reached the image loader');
     assert.ok(await page.evaluate(()=>window.__readerFixture.musicMetadataRequests.some(message=>message.operation==='home')),'the connected provider was called for Home');
     const pill=music.getByRole('navigation',{name:'Music views',exact:true});
+    await verifyCinematicPillMotion(page,pill,pill.getByRole('button',{name:'Open Library',exact:true}),
+      pill.getByRole('button',{name:'Open Discover',exact:true}),'aria-current',screenshotDir&&join(screenshotDir,'discover-10pct-glide.png'));
+    await verifyCinematicTileAndMenuMotion(page,{tile:entry.locator('.discover-tile').first(),
+      more:entry.getByRole('button',{name:'More actions for Fixture playlist'}),menu:page.getByRole('menu',{name:'Actions for Fixture playlist'}),
+      screenshotDir,tag:'discover'});
+
     await pill.getByRole('button',{name:'Open Library',exact:true}).click();
     assert.equal(await music.getAttribute('data-music-view'),'library');
     assert.equal(await pill.getByRole('button',{name:'Open Library',exact:true}).getAttribute('aria-current'),'page');

@@ -17,10 +17,10 @@ export function animeSeriesActions(series?: string, searchWatch?: (title: string
   ];
 }
 
-export function AnimeCollectionMenu({title, actions, className = 'tsugi-read-action tsugi-watch-title-menu-trigger'}: {
-  title: string; actions: CardContextAction[]; className?: string;
+export function AnimeCollectionMenu({title, actions, className = 'tsugi-read-action tsugi-watch-title-menu-trigger', cinematic}: {
+  title: string; actions: CardContextAction[]; className?: string; cinematic?: boolean;
 }): ReactElement | null {
   const label = t`More actions for ${title}`;
-  return <CardActionDropdown title={title} align="end" ui="anime-collection-menu" actions={actions}
+  return <CardActionDropdown cinematic={cinematic} title={title} align="end" ui="anime-collection-menu" actions={actions}
     trigger={<button type="button" className={className} aria-label={label} title={label}><FiMoreHorizontal aria-hidden/></button>}/>;
 }

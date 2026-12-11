@@ -3,6 +3,7 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { FiArrowRight, FiBookmark, FiPause, FiPlay } from 'react-icons/fi';
 import type { AnimeThemeCredit } from '@/lib/music/anime-themes';
+import { CinematicSwitchGlyph } from './cinematic-interaction';
 import { AnimeDotsChoice } from './anime-dots-choice';
 import { labelOf, timerLabel, useInlineThemeClip, type ClipChoice } from './anime-screening';
 
@@ -49,7 +50,7 @@ export function AnimeListeningDesk({row,enabled,saved,onSave,onWatch,onClipPlay,
       <h3>{row.theme.title}</h3><p>{[row.theme.artists.join(', '),row.anime].filter(Boolean).join(' · ')}</p>
       <div className="actions">
         <button type="button" className="button primary" disabled={!enabled||requested&&outcome==='working'} onClick={toggle}>
-          {playing?<FiPause aria-hidden/>:<FiPlay aria-hidden/>}{playing?<Trans>Pause theme audio</Trans>:requested&&['offline','miss','failed'].includes(outcome)?<Trans>Retry TV audio</Trans>:<Trans>Play theme audio</Trans>}
+          <CinematicSwitchGlyph active={playing} idle={FiPlay} engaged={FiPause}/>{playing?<Trans>Pause theme audio</Trans>:requested&&['offline','miss','failed'].includes(outcome)?<Trans>Retry TV audio</Trans>:<Trans>Play theme audio</Trans>}
         </button>
         <button type="button" className="button" onClick={onFull}><Trans>Find full recording</Trans></button>
         <button type="button" className="icon-button" aria-pressed={saved} aria-label={saved?t`Remove saved theme`:t`Save theme`} onClick={onSave}><FiBookmark fill={saved?'currentColor':'none'} aria-hidden/></button>

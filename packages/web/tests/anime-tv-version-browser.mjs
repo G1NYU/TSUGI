@@ -6,7 +6,7 @@ const mp4 = Buffer.from('AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAARSbW9vdgA
 const ogg = Buffer.from('T2dnUwACAAAAAAAAAACHoAJ6AAAAAF3X+6ABHgF2b3JiaXMAAAAAAUAfAAAAAAAAgFcAAAAAAACZAU9nZ1MAAAAAAAAAAAAAh6ACegEAAAAVfRJRCz////////////+1A3ZvcmJpcwwAAABMYXZmNjEuNy4xMDMBAAAAHwAAAGVuY29kZXI9TGF2YzYxLjE5LjEwMSBsaWJ2b3JiaXMBBXZvcmJpcxJCQ1YBAAABAAxSFCElGVNKYwiVUlIpBR1jUFtHHWPUOUYhZBBTiEkZpXtPKpVYSsgRUlgpRR1TTFNJlVKWKUUdYxRTSCFT1jFloXMUS4ZJCSVsTa50FkvomWOWMUYdY85aSp1j1jFFHWNSUkmhcxg6ZiVkFDpGxehifDA6laJCKL7H3lLpLYWKW4q91xpT6y2EGEtpwQhhc+211dxKasUYY4wxxsXiUyiC0JBVAAABAABABAFCQ1YBAAoAAMJQDEVRgNCQVQBABgCAABRFcRTHcRxHkiTLAkJDVgEAQAAAAgAAKI7hKJIjSZJkWZZlWZameZaouaov+64u667t6roOhIasBADIAAAYhiGH3knMkFOQSSYpVcw5CKH1DjnlFGTSUsaYYoxRzpBTDDEFMYbQKYUQ1E45pQwiCENInWTOIEs96OBi5zgQGrIiAIgCAACMQYwhxpBzDEoGIXKOScggRM45KZ2UTEoorbSWSQktldYi55yUTkompbQWUsuklNZCKwUAAAQ4AAAEWAiFhqwIAKIAABCDkFJIKcSUYk4xh5RSjinHkFLMOcWYcowx6CBUzDHIHIRIKcUYc0455iBkDCrmHIQMMgEAAAEOAAABFkKhISsCgDgBAIMkaZqlaaJoaZooeqaoqqIoqqrleabpmaaqeqKpqqaquq6pqq5seZ5peqaoqp4pqqqpqq5rqqrriqpqy6ar2rbpqrbsyrJuu7Ks256qyrapurJuqq5tu7Js664s27rkearqmabreqbpuqrr2rLqurLtmabriqor26bryrLryratyrKua6bpuqKr2q6purLtyq5tu7Ks+6br6rbqyrquyrLu27au+7KtC7vourauyq6uq7Ks67It67Zs20LJ81TVM03X9UzTdVXXtW3VdW1bM03XNV1XlkXVdWXVlXVddWVb90zTdU1XlWXTVWVZlWXddmVXl0XXtW1Vln1ddWVfl23d92VZ133TdXVblWXbV2VZ92Vd94VZt33dU1VbN11X103X1X1b131htm3fF11X11XZ1oVVlnXf1n1lmHWdMLqurqu27OuqLOu+ruvGMOu6MKy6bfyurQvDq+vGseu+rty+j2rbvvDqtjG8um4cu7Abv+37xrGpqm2brqvrpivrumzrvm/runGMrqvrqiz7uurKvm/ruvDrvi8Mo+vquirLurDasq/Lui4Mu64bw2rbwu7aunDMsi4Mt+8rx68LQ9W2heHVdaOr28ZvC8PSN3a+AACAAQcAgAATykChISsCgDgBAAYhCBVjECrGIIQQUgohpFQxBiFjDkrGHJQQSkkhlNIqxiBkjknIHJMQSmiplNBKKKWlUEpLoZTWUmotptRaDKG0FEpprZTSWmopttRSbBVjEDLnpGSOSSiltFZKaSlzTErGoKQOQiqlpNJKSa1lzknJoKPSOUippNJSSam1UEproZTWSkqxpdJKba3FGkppLaTSWkmptdRSba21WiPGIGSMQcmck1JKSamU0lrmnJQOOiqZg5JKKamVklKsmJPSQSglg4xKSaW1kkoroZTWSkqxhVJaa63VmFJLNZSSWkmpxVBKa621GlMrNYVQUgultBZKaa21VmtqLbZQQmuhpBZLKjG1FmNtrcUYSmmtpBJbKanFFluNrbVYU0s1lpJibK3V2EotOdZaa0ot1tJSjK21mFtMucVYaw0ltBZKaa2U0lpKrcXWWq2hlNZKKrGVklpsrdXYWow1lNJiKSm1kEpsrbVYW2w1ppZibLHVWFKLMcZYc0u11ZRai621WEsrNcYYa2415VIAAMCAAwBAgAlloNCQlQBAFAAAYAxjjEFoFHLMOSmNUs45JyVzDkIIKWXOQQghpc45CKW01DkHoZSUQikppRRbKCWl1losAACgwAEAIMAGTYnFAQoNWQkARAEAIMYoxRiExiClGIPQGKMUYxAqpRhzDkKlFGPOQcgYc85BKRljzkEnJYQQQimlhBBCKKWUAgAAChwAAAJs0JRYHKDQkBUBQBQAAGAMYgwxhiB0UjopEYRMSielkRJaCylllkqKJcbMWomtxNhICa2F1jJrJcbSYkatxFhiKgAA7MABAOzAQig0ZCUAkAcAQBijFGPOOWcQYsw5CCE0CDHmHIQQKsaccw5CCBVjzjkHIYTOOecghBBC55xzEEIIoYMQQgillNJBCCGEUkrpIIQQQimldBBCCKGUUgoAACpwAAAIsFFkc4KRoEJDVgIAeQAAgDFKOSclpUYpxiCkFFujFGMQUmqtYgxCSq3FWDEGIaXWYuwgpNRajLV2EFJqLcZaQ0qtxVhrziGl1mKsNdfUWoy15tx7ai3GWnPOuQAA3AUHALADG0U2JxgJKjRkJQCQBwBAIKQUY4w5h5RijDHnnENKMcaYc84pxhhzzjnnFGOMOeecc4wx55xzzjnGmHPOOeecc84556CDkDnnnHPQQeicc845CCF0zjnnHIQQCgAAKnAAAAiwUWRzgpGgQkNWAgDhAACAMZRSSimllFJKqKOUUkoppZRSAiGllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimVUkoppZRSSimllFJKKaUAIN8KBwD/BxtnWEk6KxwNLjRkJQAQDgAAGMMYhIw5JyWlhjEIpXROSkklNYxBKKVzElJKKYPQWmqlpNJSShmElGILIZWUWgqltFZrKam1lFIoKcUaS0qppdYy5ySkklpLrbaYOQelpNZaaq3FEEJKsbXWUmuxdVJSSa211lptLaSUWmstxtZibCWlllprqcXWWkyptRZbSy3G1mJLrcXYYosxxhoLAOBucACASLBxhpWks8LR4EJDVgIAIQEABDJKOeecgxBCCCFSijHnoIMQQgghREox5pyDEEIIIYSMMecghBBCCKGUkDHmHIQQQgghhFI65yCEUEoJpZRSSucchBBCCKWUUkoJIYQQQiillFJKKSGEEEoppZRSSiklhBBCKKWUUkoppYQQQiillFJKKaWUEEIopZRSSimllBJCCKGUUkoppZRSQgillFJKKaWUUkooIYRSSimllFJKCSWUUkoppZRSSikhlFJKKaWUUkoppQAAgAMHAIAAI+gko8oibDThwgMQAAAAAgACTACBAYKCUQgChBEIAAAAAAAIAPgAAEgKgIiIaOYMDhASFBYYGhweICIkAAAAAAAAAAAAAAAABE9nZ1MAAAAfAAAAAAAAh6ACegIAAAC08OLzIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABPZ2dTAAAAPwAAAAAAAIegAnoDAAAAk67WHiABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAT2dnUwAEwF0AAAAAAACHoAJ6BAAAAErVSiIfAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', 'base64');
 
 export async function verifyAnimeTvVersionBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', reducedMotion: 'reduce' });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', reducedMotion: 'no-preference' });
   page.setDefaultTimeout(13_000);
   const title = 'Exact Fixture Opening', artist = 'Fixture Performer', series = 'Fixture Season';
   const uid = 'Opening1-FixtureSeason', stem = 'FixtureSeason-OP01';
@@ -66,6 +66,11 @@ export async function verifyAnimeTvVersionBrowser({ browser, origin, installDesk
     const music = page.locator('[data-page="music"]');
     const hub=music.getByRole('region',{name:'Anime Music',exact:true});
     const tabs=hub.getByRole('tablist');
+    const emptyDiscover=music.getByRole('region',{name:'Featured music',exact:true});
+    await emptyDiscover.getByRole('heading',{name:'Start listening',exact:true}).waitFor();
+    assert.equal(await emptyDiscover.getByRole('button',{name:'Connect a music source',exact:true}).isEnabled(),true);
+    assert.equal(await emptyDiscover.locator('.oto-discover-hero-art').count(),0,'unconnected Discover stays actionable and does not animate fake art');
+
     await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Anime Music',exact:true}).click();
     const row=hub.getByRole('listitem').filter({hasText:title});
     await row.getByRole('button',{name:new RegExp(title)}).first().click();
@@ -88,8 +93,34 @@ export async function verifyAnimeTvVersionBrowser({ browser, origin, installDesk
     const link=player.getByRole('link',{name:'Open source',exact:true});
     assert.equal(await link.getAttribute('href'),'https://openings.moe/?uid='+uid+'&strict=1');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-recent-music-v1')??'[]').length),0);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    const mute=player.getByRole('button',{name:'Mute video',exact:true});
+    await mute.hover();
+    await mute.evaluate(el=>Promise.all(el.getAnimations().map(anim=>anim.finished.catch(()=>{}))));
+    assert.notEqual(await mute.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+    const cdp=await page.context().newCDPSession(page);
+    await cdp.send('Animation.enable');
+    await cdp.send('Animation.setPlaybackRate',{playbackRate:.1});
     await player.getByRole('button',{name:'Mute video',exact:true}).click();
     assert.equal(await player.locator('video').evaluate(video=>video.muted),true);
+    const glyph=player.getByRole('button',{name:'Unmute video',exact:true}).locator('.oto-cinematic-switch-glyph');
+    assert.equal(await glyph.getAttribute('data-engaged'),'true');
+    assert.equal(await glyph.locator('svg').count(),2,'glyph transitions without replacing the button or its accessible label');
+    try{
+      await page.waitForFunction(()=>{
+        const el=document.querySelector('.screening button[aria-label="Unmute video"] .oto-cinematic-switch-glyph > span:last-child');
+        const alpha=Number(el&&getComputedStyle(el).opacity);
+        return alpha>.02&&alpha<.98;
+      });
+    }finally{
+      await cdp.send('Animation.setPlaybackRate',{playbackRate:1});
+      await cdp.detach();
+    }
+
+    await page.waitForFunction(()=>parseFloat(getComputedStyle(document.querySelector('.screening button[aria-label="Unmute video"] .oto-cinematic-switch-glyph > span:last-child')).opacity)>.95);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.deepEqual(await glyph.locator('span').evaluateAll(nodes=>nodes.map(el=>[getComputedStyle(el).opacity,getComputedStyle(el).transform])),[['0','none'],['1','none']]);
+
     await player.getByRole('slider',{name:'Video volume',exact:true}).fill('0.39');
     assert.ok(await player.locator('video').evaluate(video=>Math.abs(video.volume-.39)<.01));
     await player.getByRole('button',{name:'Theater mode',exact:true}).click();
@@ -116,6 +147,18 @@ export async function verifyAnimeTvVersionBrowser({ browser, origin, installDesk
     await page.setViewportSize({width:390,height:850});
     await page.waitForFunction(()=>{const el=document.querySelector('.screening');return el&&el.scrollWidth<=el.clientWidth+1;});
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-screening-compact.png'),animations:'disabled'});
+    const touch=await page.context().newCDPSession(page);
+    await touch.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+    assert.ok(await page.evaluate(()=>matchMedia('(pointer:coarse)').matches));
+    const transportRects=await player.locator('.transport button').evaluateAll(nodes=>nodes.map(el=>{
+      const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height];
+    }));
+    assert.ok(transportRects.every((r,i)=>r[2]>=44&&r[3]>=44&&transportRects.every((s,j)=>
+      i===j||r[0]+r[2]<=s[0]||s[0]+s[2]<=r[0]||r[1]+r[3]<=s[1]||s[1]+s[3]<=r[1]
+    )),'coarse pointer video controls have independent 44px targets');
+    await touch.send('Emulation.setTouchEmulationEnabled',{enabled:false});
+    await touch.detach();
+
     await tabs.getByRole('tab',{name:'Music',exact:true}).click();
     assert.equal(await hub.locator('video').count(),0,'leaving Videos unmounts the clip');
     assert.equal(await saveButton.getAttribute('aria-pressed'),'true','video saving does not alter theme bookmarks');

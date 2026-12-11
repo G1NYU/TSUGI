@@ -22,8 +22,8 @@ export function catalogueNavigationActions(track: EclipseTrack, open: OpenCatalo
       run: () => open({ id: link.id, type: link.kind, title }) };
   });
 }
-export function QueueTrackMenu({onQueue,disabled=false,className='',share,navigation=[]}:{onQueue:(mode:QueueMode)=>void;disabled?:boolean;className?:string;share?:DiscordShareMedia;navigation?:CardContextAction[]}){
-  return <CardActionDropdown title={t`Queue actions`} ui="music-queue-menu" align="end" disabled={disabled} trigger={<button type="button" className={'tsugi-icon-action shrink-0 '+className} disabled={disabled} title={t`Queue actions`} aria-label={t`Queue actions`}><BrushList aria-hidden/></button>} actions={[
+export function QueueTrackMenu({onQueue,disabled=false,className='',share,navigation=[],cinematic}:{onQueue:(mode:QueueMode)=>void;disabled?:boolean;className?:string;share?:DiscordShareMedia;navigation?:CardContextAction[];cinematic?:boolean}){
+  return <CardActionDropdown cinematic={cinematic} title={t`Queue actions`} ui="music-queue-menu" align="end" disabled={disabled} trigger={<button type="button" className={'tsugi-icon-action shrink-0 '+className} disabled={disabled} title={t`Queue actions`} aria-label={t`Queue actions`}><BrushList aria-hidden/></button>} actions={[
     {id:'next',label:t`Play next`,icon:'next',run:()=>onQueue('next')},
     {id:'queue',label:t`Add to queue`,icon:'list',run:()=>onQueue('append')},
     ...navigation,

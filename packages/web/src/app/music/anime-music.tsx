@@ -20,6 +20,7 @@ import {
 import { browseAnimeMusicWithFallback, lookupAnimeMusicByMalId, searchAnimeMusicByCredit,
   searchAnimeMusicWithFallback, type ThemeCreditSearch } from '@/lib/music/mal-anime-themes';
 import { CinematicDiscoveryTiles } from './cinematic-discovery-tiles';
+import { isCinematicDirection, moveCinematicCarousel, useCinematicDirections } from './cinematic-interaction';
 import { AnimeDotsChoice } from './anime-dots-choice';
 import { AnimeListeningDesk } from './anime-listening';
 import { AnimeScreening, ClipSourceMenu, labelOf, type ClipChoice } from './anime-screening';
@@ -230,6 +231,7 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
     return ()=>cancelAnimationFrame(frame);
   },[drawer,active,view]);
   const root=React.useRef<HTMLElement>(null),queryInput=React.useRef<HTMLInputElement>(null),workspace=React.useRef<HTMLElement>(null);
+  const tabs=useCinematicDirections<HTMLElement>(),dots=useCinematicDirections<HTMLDivElement>();
   const consumed=React.useRef<AnimeSeriesIntent|null>(null);
   const feature=featuredSeries[featureIndex],spotlight=featuredCredits[featureIndex];
   const jump=React.useCallback((focus=false)=>{
@@ -409,8 +411,8 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
       <h1>{isVideo?<Trans>Theme videos</Trans>:<Trans>Anime Music</Trans>}<span className="period">.</span></h1>
       {isVideo&&<p><Trans>Openings and endings, with the player and running order side by side.</Trans></p>}
     </div>
-      <nav className="tabs" role="tablist" aria-label={t`Anime Music views`} onKeyDown={event=>{
-        if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+      <nav ref={tabs} className="tabs" role="tablist" aria-label={t`Anime Music views`} onKeyDown={event=>{
+        if(!isCinematicDirection(event))return;
         event.preventDefault();
         const next=event.key==='Home'?'music':event.key==='End'?'video':isVideo?'music':'video';
         changeView(next,true);
@@ -427,7 +429,7 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
           <button type="button" className="feature-primary" onClick={()=>browseSeries(feature.title,feature.malId,'mal')}><FiHeadphones aria-hidden/><Trans>Browse themes</Trans></button>
           <button type="button" className="feature-secondary" onClick={()=>watch(spotlight)}><FiPlay aria-hidden/><Trans>Watch opening</Trans></button>
         </div></div>
-        <div className="carousel" role="group" aria-label={t`Featured series`}>
+        <div ref={dots} className="carousel" role="group" aria-label={t`Featured series`} onKeyDown={moveCinematicCarousel}>
           {featuredSeries.map(({malId,title},index)=><button type="button" key={malId} aria-pressed={index===featureIndex}
             aria-label={t`Feature ${title}`} onClick={()=>setFeature(index)}><i aria-hidden/></button>)}
         </div>
@@ -474,11 +476,11 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
           <ul className="anime-rows" aria-label={t`Theme songs`}>
             {musicRows.slice(0,musicSize).map((row,index)=>{
               const actions=trackOptions(row,'music');
-              return <CardContextMenu key={row.key} title={row.theme.title} actions={actions}><li className="row-wrap">
+              return <CardContextMenu cinematic key={row.key} title={row.theme.title} actions={actions}><li className="row-wrap">
                 <button className="row" type="button" aria-current={row.key===audioRow?.key} onClick={()=>{selectMusic(row.key);setDrawer(null);}}>
                   <span className="index">{asPaddedCount(index+1)}</span><span className="tune"><Artwork src={showArt(row)}/><span><strong>{row.theme.title}</strong><small>{row.anime}</small></span></span>
                   <span className="artist">{row.theme.artists.join(', ')}</span><span className="slot">{labelOf(row)}</span>
-                </button><AnimeCollectionMenu title={row.theme.title} className="icon-button row-menu-trigger" actions={actions}/>
+                </button><AnimeCollectionMenu cinematic title={row.theme.title} className="icon-button row-menu-trigger" actions={actions}/>
               </li></CardContextMenu>;
             })}
           </ul>
@@ -504,9 +506,9 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
             {chart.pending&&<p role="status"><Trans>Loading the chart…</Trans></p>}
             {chart.failed&&<p role="status"><Trans>The iTunes chart is unavailable right now.</Trans></p>}
             {chart.failed&&<button className="line-button" type="button" onClick={()=>void loadChart(fetchAnimeChart)}><Trans>Retry chart</Trans></button>}
-            <ol>{chart.value?.map(item=><CardContextMenu key={item.id} title={item.title} actions={chartActions(item)}>
+            <ol>{chart.value?.map(item=><CardContextMenu cinematic key={item.id} title={item.title} actions={chartActions(item)}>
               <li><a href={item.link} target="_blank" rel="noopener noreferrer">{item.rank}. {item.title}</a><span>{item.artist}</span>
-              <AnimeCollectionMenu title={item.title} className="icon-button row-menu-trigger" actions={chartActions(item)}/></li>
+              <AnimeCollectionMenu cinematic title={item.title} className="icon-button row-menu-trigger" actions={chartActions(item)}/></li>
             </CardContextMenu>)}</ol>
           </section>}
         </section>
@@ -541,12 +543,12 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
           <ClipSourceMenu choice={choice} onChange={changeChoice}/>{filterBar('video',videoFilter)}
           <ul className="anime-rows" aria-label={t`Theme videos`}>{videoRows.slice(0,videoSize).map(row=>{
             const {credit}=row,actions=trackOptions(credit,'video',row);
-            return <CardContextMenu key={credit.key} title={credit.theme.title} actions={actions}><li className="row-wrap">
+            return <CardContextMenu cinematic key={credit.key} title={credit.theme.title} actions={actions}><li className="row-wrap">
               <button type="button" className="row" aria-current={credit.key===currentVideo?.credit.key} onClick={()=>pickVideo(row)}>
                 <Artwork src={featuredForCredit(credit)?.banner??credit.artwork} fallback={featuredForCredit(credit)?.cover} className="thumb"/>
                 <span><strong className="program-title">{credit.theme.title}</strong><small>{[credit.anime,credit.theme.artists.join(', ')].filter(Boolean).join(' · ')}</small></span>
                 <span className="slot">{labelOf(credit)}</span>
-              </button><AnimeCollectionMenu title={credit.theme.title} className="icon-button row-menu-trigger" actions={actions}/>
+              </button><AnimeCollectionMenu cinematic title={credit.theme.title} className="icon-button row-menu-trigger" actions={actions}/>
             </li></CardContextMenu>;
           })}</ul>
           {!videoRows.length&&<p className="footnote">{videoFilter==='saved'?<Trans>No saved videos</Trans>:<Trans>No entries in this view.</Trans>}</p>}
