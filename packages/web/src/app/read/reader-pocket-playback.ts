@@ -1,6 +1,6 @@
 import { renderPocket, type PocketVoice } from './reader-pocket';
 import { stretchPocketVoice } from './reader-pocket-speed';
-import type { SpeechPart } from './reader-kokoro-playback';
+type SpeechPart = { text: string; index: number };
 
 const SAMPLE_RATE = 24_000;
 const MIN_START = 3.25; // Seconds in playback time, not seconds of input PCM.

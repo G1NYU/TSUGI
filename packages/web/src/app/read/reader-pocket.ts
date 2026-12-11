@@ -3,10 +3,10 @@ import { appBridge } from '@/lib/hosts/shell/bridge';
 export { pocketVoice, type PocketVoice } from './reader-pocket-voice';
 import type { PocketVoice } from './reader-pocket-voice';
 
-export type PocketStatus = { supported: boolean; installed: boolean };
-export const unavailablePocket: PocketStatus = { supported: false, installed: false };
+export type PocketStatus = { supported: boolean; installed: boolean; extra: boolean };
+export const unavailablePocket: PocketStatus = { supported: false, installed: false, extra: false };
 type Action =
-  | { kind: 'status' | 'install' | 'remove' }
+  | { kind: 'status' | 'install' | 'install-extra' | 'remove' }
   | { kind: 'render'; text: string; voice: PocketVoice };
 
 let serial = 0;
@@ -20,7 +20,7 @@ function askPocket(action: Action, signal?: AbortSignal): Promise<unknown> {
   signal?.throwIfAborted();
   const request = id();
   return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => cancel(new Error('timeout')), action.kind === 'install' ? 510_000 : 39_000);
+    const timeout = setTimeout(() => cancel(new Error('timeout')), action.kind === 'install' ? 510_000 : action.kind === 'install-extra' ? 575_000 : 39_000);
     const stop = bridge.subscribe(value => {
       if (value.type !== 'reader-pocket-result' || value.request !== request) return;
       clear();
@@ -43,11 +43,14 @@ export async function inspectPocket(): Promise<PocketStatus | null> {
   if (!appBridge()?.readerPocket) return null;
   try {
     const info = await askPocket({ kind: 'status' }) as Partial<PocketStatus> | null;
-    return { supported: info?.supported === true, installed: info?.supported === true && info.installed === true };
+    const supported = info?.supported === true;
+    const installed = supported && info.installed === true;
+    return { supported, installed, extra: installed && info.extra === true };
   } catch { return unavailablePocket; }
 }
 
 export const installPocket = (signal: AbortSignal) => askPocket({ kind: 'install' }, signal);
+export const installExtraPocket = (signal: AbortSignal) => askPocket({ kind: 'install-extra' }, signal);
 export const removePocket = () => askPocket({ kind: 'remove' });
 
 export async function renderPocket(text: string, voice: PocketVoice, signal: AbortSignal): Promise<Float32Array<ArrayBuffer>> {

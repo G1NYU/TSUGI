@@ -1,4 +1,3 @@
-import { kokoroVoice } from './reader-kokoro-pack';
 import { pocketVoice } from './reader-pocket-voice';
 
 export const READER_AUDIO_KEY = 'tsugi-reader-desk-audio-v1';
@@ -23,7 +22,7 @@ function normalize(value: unknown): ReaderAudioPreferences {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return { ...DEFAULT_READER_AUDIO };
   const { voice, rate, pitch } = value as Record<string, unknown>;
   return {
-    voice: typeof voice === 'string' && (kokoroVoice(voice) || pocketVoice(voice)) ? voice : '',
+    voice: typeof voice === 'string' && pocketVoice(voice) ? voice : '',
     rate: bounded(rate, .6, 2),
     pitch: bounded(pitch, .7, 1.3),
   };

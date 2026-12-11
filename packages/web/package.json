@@ -4,16 +4,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node scripts/prepare-kokoro-worker.mjs && rsbuild dev",
-    "dev:standalone": "pnpm run prepare:novels && pnpm run prepare:kokoro && rsbuild dev --env-mode standalone",
-    "build": "node scripts/prepare-kokoro-worker.mjs && rsbuild build",
+    "dev": "rsbuild dev",
+    "dev:standalone": "pnpm run prepare:novels && rsbuild dev --env-mode standalone",
+    "build": "rsbuild build",
     "prepare:ebooks": "node scripts/prepare-ebook-engine.mjs",
-    "build:standalone": "pnpm run prepare:ebooks && pnpm run prepare:novels && pnpm run prepare:kokoro && pnpm run i18n:extract && rsbuild build --env-mode standalone",
+    "build:standalone": "pnpm run prepare:ebooks && pnpm run prepare:novels && pnpm run i18n:extract && rsbuild build --env-mode standalone",
     "typecheck": "tsc --noEmit",
     "preview": "rsbuild preview",
     "lint": "eslint src",
     "i18n:extract": "lingui extract --clean && lingui extract-template",
-    "prepare:kokoro": "node scripts/prepare-kokoro-worker.mjs",
     "prepare:novels": "node scripts/prepare-novel-worker.mjs"
   },
   "browserslist": [

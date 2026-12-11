@@ -6,29 +6,30 @@ import { epubFixture } from './ebook-fixtures.mjs';
 
 const PARAGRAPH = 'The floor creaked softly as Mira stepped into the room. Beyond the door, someone was already waiting.';
 
-export async function verifyPocketReaderBrowser({browser,origin,installDesktopFixture,screenshotDir,format='epub',rate=1}) {
+export async function verifyPocketReaderBrowser({browser,origin,installDesktopFixture,screenshotDir,format='epub',rate=1,extra=true}) {
   const page=await browser.newPage({viewport:{width:1440,height:950},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(25_000);
   const localBookOrigin=origin.replace('127.0.0.1','localhost');
   const pack=process.env.TSUGI_TEST_POCKET_CLI;
   const liveChildren=new Map();
   const msgs=[];
-  let installed=false, renders=0;
+  let installed=false, extended=false, renders=0;
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   try {
     await page.exposeBinding('__testPocketCall', async (_, msg)=>{
       msgs.push({id:msg.request,kind:msg.action.kind,voice:msg.action.voice});
       const {action,request}=msg;
-      if(action.kind==='status')return {supported:true,installed};
+      if(action.kind==='status')return {supported:true,installed,extra:extended};
       if(action.kind==='install'){installed=true;return {installed};}
-      if(action.kind==='remove'){installed=false;return {installed};}
+      if(action.kind==='install-extra'){assert.ok(installed);extended=true;return {extra:true};}
+      if(action.kind==='remove'){installed=false;extended=false;return {installed};}
       if(action.kind==='cancel'){
         liveChildren.get(action.target)?.kill();
         return {accepted:true};
       }
       assert.equal(action.kind,'render');
-      assert.ok(installed && ['eve','michael'].includes(action.voice));
+      assert.ok(installed && (['eve','michael'].includes(action.voice) || extended && ['jane','mary','george','anna','charles','paul'].includes(action.voice)));
       assert.ok(action.text.length<=320);
       renders++;
       if(!pack){
@@ -142,7 +143,15 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
     assert.equal(msgs.filter(row=>row.kind==='install').length,0,'opening Audio never downloads');
     await prefs.getByRole('button',{name:'Download Pocket voices',exact:true}).click();
     const voices=prefs.getByRole('combobox',{name:'Voice',exact:true});
-    await voices.selectOption(rate===2?'pocket:michael':'pocket:eve');
+    assert.deepEqual(await voices.locator('option').allTextContents(),['Eve','Michael']);
+    if(extra){
+      await prefs.getByRole('button',{name:'Download 6 more voices',exact:true}).click();
+      await voices.locator('option[value="pocket:paul"]').waitFor({state:'attached'});
+      assert.equal(msgs.filter(row=>row.kind==='install').length,1,'extra voices do not re-install Pocket');
+      assert.deepEqual(await voices.locator('option').allTextContents(),['Eve','Jane','Mary','Michael','George','Anna','Charles','Paul']);
+    }
+    const selected=extra?(rate===2?'pocket:paul':'pocket:jane'):(rate===2?'pocket:michael':'pocket:eve');
+    await voices.selectOption(selected);
     await prefs.getByRole('slider',{name:'Reading speed',exact:true}).fill(String(rate));
     if(screenshotDir){
       await mkdir(screenshotDir,{recursive:true});
@@ -170,6 +179,7 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
     }
     assert.equal(observed.system,0,'no system speech fallback');
     assert.equal(observed.starts.length,renders,'every rendered part played');
+    assert.ok(msgs.filter(row=>row.kind==='render').every(row=>row.voice===selected.slice(7)),'native calls retain the exact voice');
     assert.ok(renders>=6,'full chapter fetched, not a short preview');
     assert.equal(await prefs.getByText(/^Pocket could not keep up/).count(),0,'no underflow error');
     if(format==='epub'&&!await back.isVisible())await reader.getByRole('button',{name:'Contents',exact:true}).click();

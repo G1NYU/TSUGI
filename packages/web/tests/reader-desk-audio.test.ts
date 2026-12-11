@@ -14,29 +14,29 @@ function storage() {
 describe('Reader narration settings', () => {
   it('retains existing voice/rate/pitch preferences and validates ranges', () => {
     const saved = storage();
-    saved.setItem(READER_AUDIO_KEY, JSON.stringify({ voice: 'kokoro:af_bella', rate: 1.4, pitch: .9 }));
-    expect(readReaderAudio(saved).defaults).toEqual({ voice: 'kokoro:af_bella', rate: 1.4, pitch: .9 });
+    saved.setItem(READER_AUDIO_KEY, JSON.stringify({ voice: 'pocket:jane', rate: 1.4, pitch: .9 }));
+    expect(readReaderAudio(saved).defaults).toEqual({ voice: 'pocket:jane', rate: 1.4, pitch: .9 });
     saved.setItem(READER_AUDIO_KEY, JSON.stringify({ voice: 'x'.repeat(350), rate: 99, pitch: 'wrong' }));
     expect(readReaderAudio(saved).defaults).toEqual({ voice: '', rate: 2, pitch: 1 });
   });
 
   it('remembers only changed settings for an exact title and inherits future global choices', () => {
     const saved = storage();
-    let settings = changeReaderAudio(readReaderAudio(saved), { voice: 'kokoro:bf_emma' }, edition);
+    let settings = changeReaderAudio(readReaderAudio(saved), { voice: 'pocket:anna' }, edition);
     persistReaderAudio(saved, settings, edition);
-    settings = changeReaderAudio(readReaderAudio(saved), { rate: 1, pitch: .8, voice: 'kokoro:am_puck' });
+    settings = changeReaderAudio(readReaderAudio(saved), { rate: 1, pitch: .8, voice: 'pocket:george' });
     persistReaderAudio(saved, settings);
     settings = readReaderAudio(saved);
-    expect(effectiveReaderAudio(settings, edition)).toEqual({ voice: 'kokoro:bf_emma', rate: 1, pitch: .8 });
-    expect(effectiveReaderAudio(settings, other)).toEqual({ voice: 'kokoro:am_puck', rate: 1, pitch: .8 });
+    expect(effectiveReaderAudio(settings, edition)).toEqual({ voice: 'pocket:anna', rate: 1, pitch: .8 });
+    expect(effectiveReaderAudio(settings, other)).toEqual({ voice: 'pocket:george', rate: 1, pitch: .8 });
     settings = resetReaderEditionAudio(settings, edition);
     persistReaderAudio(saved, settings, edition);
-    expect(effectiveReaderAudio(readReaderAudio(saved), edition)).toEqual({ voice: 'kokoro:am_puck', rate: 1, pitch: .8 });
+    expect(effectiveReaderAudio(readReaderAudio(saved), edition)).toEqual({ voice: 'pocket:george', rate: 1, pitch: .8 });
   });
 
   it('bounds local preferences and never preserves malformed edition overrides', () => {
     const saved = storage();
-    let settings = changeReaderAudio(readReaderAudio(saved), { voice: 'kokoro:af_heart' }, edition);
+    let settings = changeReaderAudio(readReaderAudio(saved), { voice: 'pocket:charles' }, edition);
     persistReaderAudio(saved, settings, edition);
     const key = [...saved.map.keys()].find(key => key !== READER_AUDIO_KEY)!;
     saved.setItem(key, JSON.stringify([[edition, { voice: null, rate: 100, pitch: 1.2 }], [other, { pitch: -1 }], ['not-an-edition', { voice: 'kokoro:af_heart' }]]));
@@ -62,6 +62,18 @@ describe('Reader narration settings', () => {
     const settings = readReaderAudio(saved);
     expect(settings.defaults).toEqual({ voice: '', rate: .8, pitch: 1 });
     expect(settings.editions.get(edition)).toEqual({ rate: 1.4 });
+  });
+
+  it('discards Kokoro choices without resetting reading speeds or another edition', () => {
+    const saved = storage();
+    saved.setItem(READER_AUDIO_KEY, JSON.stringify({ voice: 'kokoro:am_michael', rate: .8 }));
+    saved.setItem('tsugi-reader-desk-edition-audio-v1', JSON.stringify([
+      [edition, { voice: 'kokoro:af_heart', rate: 1.4 }], [other, { voice: 'pocket:michael', rate: 1.2 }],
+    ]));
+    const settings = readReaderAudio(saved);
+    expect(settings.defaults).toEqual({ voice: '', rate: .8, pitch: 1 });
+    expect(settings.editions.get(edition)).toEqual({ rate: 1.4 });
+    expect(settings.editions.get(other)).toEqual({ voice: 'pocket:michael', rate: 1.2 });
   });
 
   it('chunks long speech without dividing a supplementary character', () => {

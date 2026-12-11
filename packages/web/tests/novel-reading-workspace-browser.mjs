@@ -39,7 +39,7 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
       if(window.top!==window)return;
       localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));
       localStorage.setItem('tsugi-onboarding-complete-v1','true');
-      window.aiostreamsApp={...window.aiostreamsApp,novelSources:true};
+
       const speechTrace={calls:[],starts:[],stops:0,system:0};
       window.__readerSpeech=speechTrace;
       Object.defineProperty(speechSynthesis,'speak',{value:()=>{speechTrace.system++;}});
@@ -53,40 +53,43 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
         };
         return source;
       };
-      const ActualWorker=window.Worker;
-      window.Worker=function(url, options) {
-        if (new URL(url, location.href).pathname !== '/tsugi-kokoro/worker.mjs') return new ActualWorker(url, options);
-        const fixture = new EventTarget();
-        let requests=0;
-        const timers=new Set();
-        fixture.postMessage=data=>{
-          speechTrace.calls.push(data);
-          const preview=/sample/i.test(data.text), request=++requests;
-          // The second paragraph needs longer to generate than the short first
-          // one would play; a single just-in-time prefetch would audibly stall.
-          const duration=preview?240000:24000;
-          const timer=setTimeout(()=>{
-            timers.delete(timer);
-            const samples=new Float32Array(duration);
-            samples.fill(.03, 1200, duration-1200);
-            fixture.dispatchEvent(new MessageEvent('message',{data:{id:data.id,samples}}));
-          },!preview&&request===2?1250:10);
-          timers.add(timer);
-        };
-        fixture.terminate=()=>{
-          speechTrace.stops++;
-          for(const timer of timers)clearTimeout(timer);
-        };
-        return fixture;
+      const native=window.aiostreamsApp;
+      const listeners=new Set();
+      const renders=new Map();
+      const pcm=new Uint8Array(24_000*2*2);
+      for(let i=0;i<pcm.length;i+=2){pcm[i]=64;pcm[i+1]=4;}
+      const bytes=Array.from({length:Math.ceil(pcm.length/8192)},(_,i)=>String.fromCharCode(...pcm.subarray(i*8192,(i+1)*8192))).join('');
+      window.aiostreamsApp={...native,novelSources:true,readerPocket:true,
+        subscribe(fn){
+          const stop=native.subscribe(fn);listeners.add(fn);
+          return ()=>{stop();listeners.delete(fn);};
+        },
+        send(msg){
+          if(msg.type!=='reader-pocket-request')return native.send(msg);
+          const {action,request}=msg;
+          const reply=(data,error)=>{for(const observer of listeners)observer({type:'reader-pocket-result',request,data,error});};
+          if(action.kind==='status'){queueMicrotask(()=>reply({supported:true,installed:true,extra:true}));return;}
+          if(action.kind==='cancel'){
+            const timer=renders.get(action.target);
+            if(timer){clearTimeout(timer);renders.delete(action.target);speechTrace.stops++;}
+            queueMicrotask(()=>reply({accepted:true}));return;
+          }
+          if(action.kind!=='render')throw Error('unexpected Pocket request');
+          speechTrace.calls.push(action);
+          const delay=speechTrace.delayNextRender??10;
+          speechTrace.delayNextRender=null;
+          const timer=setTimeout(()=>{renders.delete(request);reply({pcm:btoa(bytes)});},delay);
+          renders.set(request,timer);
+        },
       };
     }.toString()})();`});
     await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
     await visit();
     await page.evaluate(async()=>{
-      const pack=await caches.open('tsugi-reader-kokoro-en-v1');
-      const files=['verified','tokenizer.json','onnx/model_quantized.onnx',
-        ...['af_heart','af_bella','af_nicole','am_michael','am_fenrir','am_puck','bf_emma','bm_george'].map(id=>'voices/'+id+'.bin')];
-      for (const path of files) await pack.put('/tsugi-kokoro/pack/'+path,new Response('fixture'));
+      for(const name of ['tsugi-reader-kokoro-en-v1','another-reader-cache']){
+        const cache=await caches.open(name);
+        await cache.put('/voice-test',new Response('fixture'));
+      }
       const source={sourceKey:'proof',sourceOrigin:'https://fiction.example.org',digest:'b'.repeat(64),name:'Fixture Fiction'};
       const blocks=Array.from({length:42},(_,i)=>'Reading paragraph '+i+'. Rain made thick beads on the sill and followed the wood grain down. Behind the glass a small light shone.');
       const db=await new Promise((resolve,reject)=>{
@@ -223,45 +226,50 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
     await openSettings();
     await modal.getByRole('button',{name:'Audio',exact:true}).click();
     const voices=modal.getByRole('combobox',{name:'Voice',exact:true});
-    assert.deepEqual(await voices.locator('option').allTextContents(),['Heart','Bella','Nicole','Michael','Fenrir','Puck','Emma','George']);
-    await voices.selectOption('kokoro:af_bella');
+    assert.deepEqual(await voices.locator('option').allTextContents(),['Eve','Jane','Mary','Michael','George','Anna','Charles','Paul']);
+    await page.waitForFunction(async()=>!(await caches.has('tsugi-reader-kokoro-en-v1')));
+    assert.equal(await page.evaluate(()=>caches.has('another-reader-cache')),true,'only the retired voice cache is reclaimed');
+    await voices.selectOption('pocket:jane');
     await modal.getByRole('slider',{name:'Reading speed',exact:true}).fill('1.1');
     const beforePreview=await jump.inputValue();
     await modal.getByRole('button',{name:'Preview voice',exact:true}).click();
     await page.waitForFunction(()=>window.__readerSpeech.calls.length===1);
     const sample=await page.evaluate(()=>window.__readerSpeech.calls[0]);
     assert.match(sample.text,/sample/i);
-    assert.deepEqual([sample.voice,sample.rate],['af_bella',1.1]);
+    assert.equal(sample.voice,'jane');
     assert.equal(await jump.inputValue(),beforePreview,'audition must not advance the reading position');
     await modal.getByRole('button',{name:'Stop preview',exact:true}).click();
     await modal.getByRole('button',{name:'This novel',exact:true}).click();
-    await voices.selectOption('kokoro:bm_george');
+    await voices.selectOption('pocket:charles');
     await modal.getByRole('button',{name:'Preview voice',exact:true}).click();
-    await page.waitForFunction(()=>window.__readerSpeech.calls.some(call=>call.voice==='bm_george'));
+    await page.waitForFunction(()=>window.__readerSpeech.calls.some(call=>call.voice==='charles'));
     await modal.getByRole('button',{name:'Stop preview',exact:true}).click();
     await modal.getByRole('button',{name:'Use default voice settings',exact:true}).click();
-    assert.equal(await voices.inputValue(),'kokoro:af_bella','reset inherits the global natural voice');
+    assert.equal(await voices.inputValue(),'pocket:jane','reset inherits the global voice');
     assert.equal(await page.evaluate(()=>window.__readerSpeech.system),0,'never invokes operating-system speech');
     await screenshot('light-novel-audio-390.png');
 
-    await modal.getByText(/^Prepare first: Kokoro/).waitFor();
-    await page.evaluate(()=>window.__readerSpeech.starts.splice(0));
-    const preparedStart=await page.evaluate(()=>window.__readerSpeech.calls.length);
+    await modal.getByText(/^Pocket reads as it goes/).waitFor();
+    const previousCalls=await page.evaluate(()=>{
+      window.__readerSpeech.starts.splice(0);
+      window.__readerSpeech.delayNextRender=1200;
+      return window.__readerSpeech.calls.length;
+    });
     await modal.getByRole('button',{name:'Read aloud',exact:true}).click();
-    await modal.getByRole('progressbar',{name:'Narration preparation',exact:true}).waitFor();
-    await page.waitForFunction(count=>window.__readerSpeech.calls.length>=count+2,preparedStart);
-    assert.equal(await page.evaluate(()=>window.__readerSpeech.starts.length),0,'prepared narration does not start with the slow second line still rendering');
-    await screenshot('light-novel-preparing-audio-390.png');
-    await modal.getByRole('button',{name:'Cancel preparation',exact:true}).click();
-    await modal.getByRole('progressbar',{name:'Narration preparation',exact:true}).waitFor({state:'hidden'});
-    assert.equal(await page.evaluate(()=>window.__readerSpeech.starts.length),0,'cancel never plays partially prepared speech');
-    const beforePreparedPlayback=await page.evaluate(()=>window.__readerSpeech.calls.length);
+    await page.waitForFunction(count=>window.__readerSpeech.calls.length>count,previousCalls);
+    await modal.getByRole('button',{name:'Stop reading',exact:true}).click();
+    await page.waitForFunction(()=>window.__readerSpeech.stops>0);
+    assert.equal(await page.evaluate(()=>window.__readerSpeech.starts.length),0,'cancel while buffering never plays partially rendered speech');
+
+    const beforePlayback=await page.evaluate(()=>window.__readerSpeech.calls.length);
     await modal.getByRole('button',{name:'Read aloud',exact:true}).click();
-    await page.waitForFunction(()=>window.__readerSpeech.starts.length===1);
-    const preparedTrace=await page.evaluate(count=>({calls:window.__readerSpeech.calls.slice(count),starts:window.__readerSpeech.starts}),beforePreparedPlayback);
-    assert.ok(preparedTrace.calls.length>2 && /Reading paragraph 41/.test(preparedTrace.calls.at(-1).text),'the exact remainder of the chapter is ready before the first sound');
-    assert.ok(preparedTrace.calls.every(call=>call.voice==='af_bella'&&call.rate===1.1),'prepared playback keeps the selected voice and cadence');
-    assert.equal(preparedTrace.starts.length,1,'prepared chapter is a single uninterrupted audio source');
+    await page.waitForFunction(()=>window.__readerSpeech.starts.length>=2);
+    const trace=await page.evaluate(count=>({calls:window.__readerSpeech.calls.slice(count),starts:window.__readerSpeech.starts}),beforePlayback);
+    assert.ok(trace.calls.length<42,'Pocket starts playback before rendering the whole chapter');
+    assert.ok(trace.calls.every(call=>call.voice==='jane'),'chapter playback keeps the selected voice');
+    assert.match(trace.calls[0].text,/Reading paragraph/);
+    const [first,second]=trace.starts;
+    assert.ok(Math.abs((second.when-first.when-first.duration)-.13)<.005,'no unexpected gap between the first two paragraphs');
     await reading.locator('[data-novel-speaking]').first().waitFor();
     await modal.getByRole('button',{name:'Stop reading',exact:true}).click();
     assert.equal(await reading.locator('[data-novel-speaking]').count(),0,'stopping removes the audible paragraph highlight');

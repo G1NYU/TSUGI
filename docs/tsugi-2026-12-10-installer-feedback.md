@@ -1,3 +1,7 @@
+## December 11 follow-up: Pocket replaces Kokoro
+
+The latest feedback accepted Pocket but rejected the long Kokoro preparation. The [current voice setup](reader-offline-voices.md) supersedes the older speech feasibility and Kokoro notes below. Preserve the existing Pocket pack and reading preferences. Validate the six new presets through the actual Windows Reader before offering a test installer.
+
 # December 10 Windows candidate feedback
 
 The v0.1.22 installer from [run 48428793231](https://github.com/G1NYU/TSUGI/actions/runs/48428793231) passed packaging and Windows installation checks. The following are issues reported **after** testing that installer, not fixes present in it. The public release was not changed.

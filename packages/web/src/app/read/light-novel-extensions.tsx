@@ -1587,7 +1587,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
               getScrollFrame={scrollFrame} active={active} blocked={(findOpen&&deskNav)||(compactDesk&&(settingsOpen||deskNav))||!!busy||speech.speaking}/>
             {reading.noteScope&&<div className="novel-desk-notebook" ref={notebookLauncher}><ReadingNotebook key={'notes:'+reading.noteScope.section} root={annotationBody} scope={reading.noteScope} actionsRef={notebookActions} onPassageJump={jumpFromNotebook}
               title={novelTitle} section={shownChapter}/></div>}
-            {speech.speaking&&speech.preparing===null&&<span className="rd-speech-indicator rd-active" role="status"><FiVolume2 aria-hidden/><Trans>Reading aloud</Trans></span>}
+            {speech.speaking&&<span className="rd-speech-indicator rd-active" role="status"><FiVolume2 aria-hidden/><Trans>Reading aloud</Trans></span>}
             <div className="novel-desk-time"><strong><Trans>{minutesLeft} min left</Trans></strong><small>{shownChapter}</small></div>
           </div>
           <div className="rd-footer-position"><span className="novel-desk-progress-label"><Trans>Chapter progress</Trans></span>

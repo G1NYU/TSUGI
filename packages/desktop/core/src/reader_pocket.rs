@@ -52,6 +52,40 @@ const ASSETS: [(&str, &str, u64, &str); 4] = [
         "db16706731c51cb3cd4b31ddc7bfe1809e078c1f235659a77c6dfbf3c60da92d",
     ),
 ];
+const EXTRA_DIR: &str = "extra-voices";
+type ExtraAsset = (&'static str, u64, &'static str);
+const EXTRA_ASSETS: [ExtraAsset; 6] = [
+    (
+        "jane.safetensors",
+        1_223_056,
+        "dd91d02e5362e902a5789c82abe6a0203a9e47aefb29c8497b1d19b7dd48a14e",
+    ),
+    (
+        "mary.safetensors",
+        993_680,
+        "397cefb8c065e50b4c83ba3c9dbac3f52782c29e7ee5a0406190da9b3a6b42eb",
+    ),
+    (
+        "george.safetensors",
+        985_488,
+        "f9b2c15b43e91233c6526a737d59dc0468e7c4cb8d292915f6fd2d98e0f94c1c",
+    ),
+    (
+        "anna.safetensors",
+        1_272_208,
+        "7d76ede64b5a1bd0f72523f1c621e86019bb43fa92101a076ed90d6aa1a980ba",
+    ),
+    (
+        "charles.safetensors",
+        1_034_640,
+        "0f2fc6dea26685dbbbf5593c74bbd14ba3f66a32cd1e70ab8c2a6d4aa4e9b697",
+    ),
+    (
+        "paul.safetensors",
+        1_141_136,
+        "63e78e5e487381968349d5e74c612482ccce49785d403f9ea5799cef7a0fdf3d",
+    ),
+];
 const MAX_PCM: usize = 24_000 * 2 * 75;
 const MAX_INPUT: usize = 1500;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -61,13 +95,34 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 pub enum Voice {
     Eve,
     Michael,
+    Jane,
+    Mary,
+    George,
+    Anna,
+    Charles,
+    Paul,
 }
 impl Voice {
-    fn path(&self) -> &'static str {
+    fn path(&self) -> PathBuf {
         match self {
-            Self::Eve => "eve.safetensors",
-            Self::Michael => "michael.safetensors",
+            Self::Eve => PathBuf::from("eve.safetensors"),
+            Self::Michael => PathBuf::from("michael.safetensors"),
+            _ => Path::new(EXTRA_DIR).join(self.extra_asset().expect("registered voice").0),
         }
+    }
+
+    fn extra_asset(&self) -> Option<ExtraAsset> {
+        Some(
+            EXTRA_ASSETS[match self {
+                Self::Eve | Self::Michael => return None,
+                Self::Jane => 0,
+                Self::Mary => 1,
+                Self::George => 2,
+                Self::Anna => 3,
+                Self::Charles => 4,
+                Self::Paul => 5,
+            }],
+        )
     }
 }
 
@@ -76,6 +131,7 @@ impl Voice {
 pub enum Action {
     Status {},
     Install {},
+    InstallExtra {},
     Remove {},
     Render { voice: Voice, text: String },
     Cancel { target: String },
@@ -85,6 +141,7 @@ impl std::fmt::Debug for Action {
         f.write_str(match self {
             Self::Status {} => "PocketStatus",
             Self::Install {} => "PocketInstall",
+            Self::InstallExtra {} => "PocketInstallExtra",
             Self::Remove {} => "PocketRemove",
             Self::Render { .. } => "PocketRender",
             Self::Cancel { .. } => "PocketCancel",
@@ -122,6 +179,13 @@ fn files_present(dir: &Path) -> bool {
         && ASSETS
             .iter()
             .all(|(name, _, size, _)| regular_size(&dir.join(name)) == Some(*size))
+}
+fn extras_present(dir: &Path) -> bool {
+    let extra = dir.join(EXTRA_DIR);
+    extra.symlink_metadata().is_ok_and(|m| m.is_dir())
+        && EXTRA_ASSETS
+            .iter()
+            .all(|(name, bytes, _)| regular_size(&extra.join(name)) == Some(*bytes))
 }
 fn checksum(input: &[u8], expected: &str) -> bool {
     format!("{:x}", Sha256::digest(input)) == expected
@@ -218,25 +282,76 @@ fn write_new(path: &Path, contents: &[u8]) -> Result<(), &'static str> {
         .and_then(|_| out.sync_all())
         .map_err(|_| "storage")
 }
-fn install(dir: &Path, cancel: &AtomicBool) -> Result<(), &'static str> {
-    if check_pack(dir).is_ok() {
-        return Ok(());
-    }
-    let parent = dir.parent().ok_or("storage")?;
+fn pack_agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .proxy(None)
+        .https_only(true)
+        .max_redirects(5)
+        .timeout_global(Some(Duration::from_secs(90)))
+        .timeout_recv_body(Some(Duration::from_secs(70)))
+        .build()
+        .into()
+}
+
+fn stage_pack(parent: &Path) -> Result<PathBuf, &'static str> {
     fs::create_dir_all(parent).map_err(|_| "storage")?;
     let mut nonce = [0u8; 8];
     getrandom::fill(&mut nonce).map_err(|_| "storage")?;
     let stage = parent.join(format!("pocket-stage-{:016x}", u64::from_ne_bytes(nonce)));
     fs::create_dir(&stage).map_err(|_| "storage")?;
+    Ok(stage)
+}
+
+fn install_extras(dir: &Path, cancel: &AtomicBool) -> Result<(), &'static str> {
+    check_pack(dir)?;
+    let extra = dir.join(EXTRA_DIR);
+    if extras_present(dir)
+        && EXTRA_ASSETS
+            .iter()
+            .all(|(name, bytes, digest)| checked_file(&extra.join(name), *bytes, digest).is_ok())
+    {
+        return Ok(());
+    }
+    // The existing executable, config, tokenizer and model are never replaced
+    // or fetched here. Until all six files verify, leave both packs unchanged.
+    let stage = stage_pack(dir)?;
     let result = (|| {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .proxy(None)
-            .https_only(true)
-            .max_redirects(5)
-            .timeout_global(Some(Duration::from_secs(90)))
-            .timeout_recv_body(Some(Duration::from_secs(70)))
-            .build()
-            .into();
+        let agent = pack_agent();
+        for (name, bytes, digest) in EXTRA_ASSETS {
+            let asset = download(
+                &agent,
+                &format!("{MODEL}embeddings/{name}"),
+                bytes,
+                digest,
+                cancel,
+            )?;
+            write_new(&stage.join(name), &asset)?;
+        }
+        if cancel.load(Ordering::Acquire) {
+            return Err("cancelled");
+        }
+        match extra.symlink_metadata() {
+            Ok(meta) if meta.is_dir() => fs::remove_dir_all(&extra).map_err(|_| "storage")?,
+            Ok(_) => return Err("storage"),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return Err("storage"),
+        }
+        fs::rename(&stage, extra).map_err(|_| "storage")?;
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_dir_all(stage);
+    }
+    result
+}
+
+fn install(dir: &Path, cancel: &AtomicBool) -> Result<(), &'static str> {
+    if check_pack(dir).is_ok() {
+        return Ok(());
+    }
+    let stage = stage_pack(dir.parent().ok_or("storage")?)?;
+    let result = (|| {
+        let agent = pack_agent();
         let data = download(&agent, ZIP, 7_914_990, ZIP_HASH, cancel)?;
         let mut zip = zip::ZipArchive::new(Cursor::new(data)).map_err(|_| "pack-invalid")?;
         let root = "pocket-tts-3.3.0-x86_64-pc-windows-msvc";
@@ -314,6 +429,16 @@ fn render(
     if cancel.load(Ordering::Acquire) {
         return Err("cancelled");
     }
+    if let Some((name, bytes, digest)) = voice.extra_asset() {
+        if !dir
+            .join(EXTRA_DIR)
+            .symlink_metadata()
+            .is_ok_and(|m| m.is_dir())
+        {
+            return Err("extra-voices-unavailable");
+        }
+        checked_file(&dir.join(EXTRA_DIR).join(name), bytes, digest)?;
+    }
     let executable = dir
         .join("pocket-tts.exe")
         .canonicalize()
@@ -329,8 +454,8 @@ fn render(
             "--config",
             "config.yaml",
             "--voice",
-            voice.path(),
         ])
+        .arg(voice.path())
         .current_dir(dir)
         .creation_flags(CREATE_NO_WINDOW)
         .stdin(Stdio::piped())
@@ -434,9 +559,11 @@ impl Desk {
         match action {
             Action::Status {} => {
                 let supported = compatible();
-                reply(Ok(
-                    json!({ "supported": supported, "installed": supported && files_present(&self.dir) }),
-                ));
+                let installed = supported && files_present(&self.dir);
+                reply(Ok(json!({
+                    "supported": supported, "installed": installed,
+                    "extra": installed && extras_present(&self.dir),
+                })));
                 return Ok(());
             }
             Action::Cancel { target } => {
@@ -477,6 +604,9 @@ impl Desk {
                 let result = match action {
                     Action::Install {} => {
                         install(&service.dir, &cancel).map(|_| json!({ "installed": true }))
+                    }
+                    Action::InstallExtra {} => {
+                        install_extras(&service.dir, &cancel).map(|_| json!({ "extra": true }))
                     }
                     Action::Remove {} => {
                         let result = fs::remove_dir_all(&service.dir);
@@ -580,7 +710,47 @@ mod tests {
         assert_eq!(result["installed"], true);
         let result = ask("status", Action::Status {}, Duration::from_secs(1)).unwrap();
         assert_eq!(result["installed"], true);
-        for (voice, id) in [(Voice::Eve, "eve"), (Voice::Michael, "michael")] {
+        assert_eq!(result["extra"], false);
+        assert!(matches!(
+            ask(
+                "no-extra",
+                Action::Render {
+                    voice: Voice::Jane,
+                    text: "Mira opened the door.".into()
+                },
+                Duration::from_secs(5)
+            ),
+            Err("extra-voices-unavailable")
+        ));
+        let core_identity = pack_identity(&desk.dir).unwrap();
+        let aborted = AtomicBool::new(true);
+        assert_eq!(install_extras(&desk.dir, &aborted), Err("cancelled"));
+        assert!(!extras_present(&desk.dir));
+        assert_eq!(pack_identity(&desk.dir).unwrap(), core_identity);
+        let result = ask(
+            "install-extra",
+            Action::InstallExtra {},
+            Duration::from_secs(570),
+        )
+        .unwrap();
+        assert_eq!(result["extra"], true);
+        let result = ask("status-extra", Action::Status {}, Duration::from_secs(1)).unwrap();
+        assert_eq!(result["extra"], true);
+        assert_eq!(
+            pack_identity(&desk.dir).unwrap(),
+            core_identity,
+            "base pack was not rewritten"
+        );
+        for (voice, id) in [
+            (Voice::Eve, "eve"),
+            (Voice::Michael, "michael"),
+            (Voice::Jane, "jane"),
+            (Voice::Mary, "mary"),
+            (Voice::George, "george"),
+            (Voice::Anna, "anna"),
+            (Voice::Charles, "charles"),
+            (Voice::Paul, "paul"),
+        ] {
             let result = ask(id, Action::Render { voice, text: "Mira opened the door. Rain fell in the garden, and beyond it the city was just beginning to wake.".into() }, Duration::from_secs(36)).unwrap();
             let audio = STANDARD.decode(result["pcm"].as_str().unwrap()).unwrap();
             assert!(audio.len() > 2 * 24_000 * 2 && audio.len().is_multiple_of(2));

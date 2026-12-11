@@ -154,7 +154,12 @@
     if(availability.download)availability.download.click();
     const voice=await until(pocketVoice,'Native Pocket pack',420);
     log('STEP '+format+' Pocket pack is ready');
-    voice.value=rate===2?'pocket:michael':'pocket:eve';
+    if(rate===2){
+      await click(settings,'Download 6 more voices');
+      await until(()=>Array.from(voice.options).some(option=>option.value==='pocket:paul'&&!option.disabled),'Native extra Pocket presets',565);
+      if(voice.options.length!==8)throw Error('wrong Pocket preset count');
+    }
+    voice.value=rate===2?'pocket:paul':'pocket:eve';
     voice.dispatchEvent(new Event('change',{bubbles:true}));
     const slider=await until(()=>named(settings,'input','Reading speed'),'Reading speed');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(slider,String(rate));

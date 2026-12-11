@@ -30,14 +30,6 @@
   background: var(--panel); color: var(--text);
   box-shadow: 0 7px 20px rgb(0 0 0 / .2);
 }
-.tsugi-reader-desk .rd-narration-progress {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px;
-  min-inline-size: 0; color: var(--muted); font-size: 12px;
-}
-.tsugi-reader-desk .rd-audio .rd-narration-progress { margin-block-end: 12px; }
-.tsugi-reader-desk .rd-narration-progress strong { font-weight: 600; color: var(--text); }
-.tsugi-reader-desk .rd-narration-progress progress { inline-size: 66px; accent-color: var(--accent); }
-.tsugi-reader-desk .rd-narration-progress output { min-inline-size: 4ch; }
 @media (max-width: 880px) {
   .tsugi-reader-desk .rd-narration-notice { inset-block-end: 68px; }
   .tsugi-reader-desk .rd-narration-notice button { min-block-size: 44px; }
