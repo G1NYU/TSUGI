@@ -825,7 +825,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     // Actual player, through the real appearance settings. Pause during the
     // visual samples so an offline fixture cannot run to EOF on slow runners.
     const paletteCases=[
-      ['sumi','Default','coral','Coral'],['mocha','Mocha','blue','Blue'],
+      ['sumi','Default','coral','Coral'],['mocha','Mocha','blue','Royal blue'],
       ['matte','Matte black','soft-red','Soft red'],['aio-dark','Ink','lavender','Lavender'],
       ['nightfall','Nightfall','rose','Rose'],['carbon','Carbon','amber','Amber'],
     ];

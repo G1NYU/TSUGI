@@ -110,17 +110,26 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       const rail=music.locator('[data-ui="tsugi-desktop-rail"]');
       for(const [destination,label] of [['Discover','Discover'],['Listen','Listen'],['INK','INK'],['Library','Library'],['Search','Search music']]) {
         await rail.getByRole('button',{name:destination,exact:true}).click();
-        const heading=music.getByRole('heading',{name:label,exact:true,level:1});
+        // The approved Discover masthead is an editorial hero, not the
+        // old OFFCUT page label. The remaining workspaces retain OFFCUT type.
+        const editorial=destination==='Discover';
+        const title=editorial?'Start listening':label;
+        const family=editorial?'Interface':'Inter Display';
+        const weight=editorial?'700':'850';
+        const faceName=editorial?'OpenAISans-Semibold':'InterDisplay-ExtraBold';
+        const heading=editorial?music.getByRole('region',{name:'Featured music',exact:true}).getByRole('heading',{name:title,exact:true,level:2}):
+          music.getByRole('heading',{name:title,exact:true,level:1});
         await heading.waitFor();
-        const identity=await heading.evaluate(async node=>{
-          const faces=await document.fonts.load('850 60px "Inter Display"',node.textContent);const s=getComputedStyle(node);
-          return {family:s.fontFamily,weight:s.fontWeight,stretch:s.fontStretch,loaded:faces.some(face=>face.status==='loaded')};
-        });
-        assert.ok(identity.family.startsWith('"Inter Display"')&&identity.weight==='850'&&identity.stretch==='100%'&&identity.loaded,label+' must use the exact bundled reference family: '+JSON.stringify(identity));
+        const identity=await heading.evaluate(async (node,{family,weight})=>{
+          const faces=await document.fonts.load(weight+' 60px "'+family+'"',node.textContent);const s=getComputedStyle(node);
+          return {family:s.fontFamily.split(',')[0].replaceAll('"','').trim(),weight:s.fontWeight,stretch:s.fontStretch,loaded:faces.some(face=>face.status==='loaded')};
+        },{family,weight});
+        assert.deepEqual(identity,{family,weight,stretch:'100%',loaded:true},label+' uses the exact loaded bundled type');
         const {root}=await fontSession.send('DOM.getDocument');
-        const {nodeId}=await fontSession.send('DOM.querySelector',{nodeId:root.nodeId,selector:destination==='Library'?'.tsugi-collection-header h1':'.tsugi-music-section-header h1'});
+        const selector=editorial?'[data-ui="discover-editorial-hero"] h2':destination==='Library'?'.tsugi-collection-header h1':'.tsugi-music-section-header h1';
+        const {nodeId}=await fontSession.send('DOM.querySelector',{nodeId:root.nodeId,selector});
         const {fonts}=await fontSession.send('CSS.getPlatformFontsForNode',{nodeId});
-        assert.ok(fonts.some(face=>face.isCustomFont&&face.postScriptName==='InterDisplay-ExtraBold'&&face.glyphCount>0),label+' must paint the exact reference face: '+JSON.stringify(fonts));
+        assert.ok(fonts.some(face=>face.isCustomFont&&face.postScriptName===faceName&&face.glyphCount>0),label+' must paint the exact approved face: '+JSON.stringify(fonts));
         if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-offcut-heading-'+destination.toLowerCase()+'.png'),animations:'disabled'});
       }
     } finally {await fontSession.detach();}

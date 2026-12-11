@@ -87,22 +87,49 @@ export async function verifyMusicPlaybackFallbackBrowser({ browser, origin, inst
     await choose(protectedTrack.title);
     await music.getByText('Request failed (HTTP 403).', { exact: true }).first().waitFor();
     assert.deepEqual(calls.slice(priorCalls), [['a', 'stream', protectedTrack.id]], 'a 403 is not a catalogue miss');
-    await sections.getByRole('button', { name: 'Anime Music', exact: true }).click();
-    await music.getByText(metadata.title, { exact: true }).first().waitFor();
-    const priorTheme = calls.length;
-    await music.getByRole('button', { name: 'Find this song', exact: true }).click();
+    const selectTheme = async () => {
+      await sections.getByRole('button', { name: 'Anime Music', exact: true }).click();
+      const ledger = music.getByRole('list', { name: 'Theme songs', exact: true });
+      const row = ledger.getByRole('listitem').filter({ has: page.getByText(metadata.title, { exact: true }) });
+      await row.getByRole('button', { name: /Theme Relay Fixture series/ }).click();
+      const desk = music.getByRole('complementary', { name: 'Listening desk', exact: true });
+      await desk.getByRole('heading', { name: metadata.title, exact: true }).waitFor();
+      return desk;
+    };
+    const searchRelayA = async start => {
+      const drawer = music.getByRole('region', { name: 'Full recording search', exact: true });
+      await drawer.getByText(`${metadata.title} ${metadata.artist}`, { exact: true }).waitFor();
+      assert.equal(calls.length, start, 'opening the source drawer does not search for or play a recording');
+      const selected = drawer.locator('dl > div').filter({ has: page.getByText('Relay A', { exact: true }) });
+      await selected.getByRole('button', { name: 'Search', exact: true }).click();
+    };
+    const findFullRecording = async () => {
+      const desk = await selectTheme();
+      const start = calls.length;
+      await desk.getByRole('button', { name: 'Find full recording', exact: true }).click();
+      await searchRelayA(start);
+      return start;
+    };
+    const priorTheme = await findFullRecording();
     await playing(metadata.id);
     assert.deepEqual(calls.slice(priorTheme, priorTheme + 4), [
       ['a', 'search', 'Anime Fixture Theme Relay'], ['b', 'search', 'Anime Fixture Theme Relay'],
       ['c', 'search', 'Anime Fixture Theme Relay'], ['c', 'stream', metadata.id],
     ], 'an explicit known song with no result on the selected Eclipse source plays the exact connected match');
     primaryHasTheme = true;
-    await sections.getByRole('button', { name: 'Anime Music', exact: true }).click();
-    await music.getByText(metadata.title, { exact: true }).first().waitFor();
-    const beforeFound = calls.length;
-    await music.getByRole('button', { name: 'Find this song', exact: true }).click();
+    const beforeFound = await findFullRecording();
     await music.locator('[data-ui="music-track-row"]').filter({ hasText: metadata.title }).first().waitFor();
-    assert.deepEqual(calls.slice(beforeFound), [['a', 'search', 'Anime Fixture Theme Relay']], 'a successful Find this song keeps the existing result-list behavior');
+    assert.deepEqual(calls.slice(beforeFound), [['a', 'search', 'Anime Fixture Theme Relay']], 'a matching recording on the selected source keeps the existing result-list behavior');
+    primaryHasTheme = false;
+    const desk = await selectTheme();
+    await desk.getByRole('button', { name: 'Find video', exact: true }).click();
+    const screen = music.getByRole('figure', { name: 'Theme video player', exact: true });
+    const beforeVideoLookup = calls.length;
+    await screen.getByRole('button', { name: 'Find full song in Music', exact: true }).click();
+    await searchRelayA(beforeVideoLookup);
+    await music.getByRole('status').filter({ hasText: 'Found 0 tracks and 0 collections' }).waitFor();
+    assert.deepEqual(calls.slice(beforeVideoLookup), [['a', 'search', 'Anime Fixture Theme Relay']], 'a video fallback opens the chosen source results without starting another recording');
+
     await music.getByRole('button', { name: 'Music sources', exact: true }).click();
     const relayToggle = sourceDialog.getByRole('checkbox', { name: 'Try other connected sources when Eclipse can’t find a song.' });
     await relayToggle.uncheck();

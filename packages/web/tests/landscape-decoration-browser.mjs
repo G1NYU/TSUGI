@@ -239,13 +239,19 @@ async function verifyMusicArtworkContext({ browser, origin, installDesktopFixtur
       });
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       const music = page.locator('[data-page="music"]');
-      const hero = music.locator('.oto-feature');
+      const hero = music.getByRole('region', { name: 'Featured music', exact: true });
       await hero.waitFor();
+      assert.equal(await hero.getAttribute('data-spotlight'), 'editorial');
       if (connected) {
         await hero.getByRole('heading', { name: 'Native fixture track', exact: true }).waitFor();
-        await hero.locator('img.oto-feature-backdrop').waitFor();
-        assert.match(await hero.locator('img.oto-feature-backdrop').getAttribute('src'), /\/tsugi-fixture=w\d+-h\d+$/);
-        assert.match(await hero.locator('.oto-feature-cover img').getAttribute('src'), /\/tsugi-fixture=w\d+-h\d+$/);
+        const artwork = hero.locator('img.oto-discover-banner-img');
+        await artwork.waitFor();
+        const decoded = await artwork.evaluate(async img => {
+          await img.decode();
+          return { src: img.currentSrc, width: img.naturalWidth };
+        });
+        assert.match(decoded.src, /\/tsugi-fixture=w\d+-h\d+$/);
+        assert.ok(decoded.width > 0, 'the editorial hero decodes the connected source cover');
       } else assert.equal(await hero.locator('img').count(), 0, 'unconnected Music uses a restrained neutral backdrop');
       if (screenshotDir) {
         await mkdir(screenshotDir, { recursive: true });

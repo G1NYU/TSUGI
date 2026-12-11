@@ -1091,10 +1091,9 @@ export function MusicPage({
     });
   }
 
-  async function findMetadataTrack(song: Pick<EclipseTrack, 'title' | 'artist'>, metadataTrack?: EclipseTrack) {
+  async function findMetadataTrack(song: Pick<EclipseTrack, 'title' | 'artist'>, metadataTrack?: EclipseTrack, source = activeSource) {
     // Only an explicit known-song lookup can start playback. Free-text searches
     // show results and never send the query to other providers.
-    const source = activeSource;
     const term = (song.artist + ' ' + song.title).trim();
     setTab('search');
     setQuery(term);
@@ -2235,11 +2234,15 @@ export function MusicPage({
             canPlayTvVersion={playbackAllowed} onTvClipPlay={pauseMusicForTvVersion}
             seriesIntent={seriesIntent} onSeriesIntentOpened={onSeriesIntentOpened}
             recordingSources={connections.map(source=>({id:source.id,name:source.manifest.name}))}
-            onSearchSource={(song, sourceId) => {
+            onSearchSource={(song, sourceId, browseOnly) => {
               const source=sourceId?connections.find(entry=>entry.id===sourceId):activeSource;
               if(!source)return;
-              const term = [song.artist, song.title].filter(Boolean).join(' ');
               if(source.id!==selectedId)setSelectedId(source.id);
+              if(!browseOnly&&eclipseSource(source)&&recordingSearchQuery(song)){
+                void findMetadataTrack(song,undefined,source);
+                return;
+              }
+              const term = [song.artist, song.title].filter(Boolean).join(' ');
               setTab('search');setQuery(term);setSearchFilter('all');
               void runCatalogueSearch(term,false,'all',false,source);
             }} />

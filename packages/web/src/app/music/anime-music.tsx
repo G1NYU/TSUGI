@@ -27,9 +27,10 @@ import { AnimeScreening, ClipSourceMenu, labelOf, type ClipChoice } from './anim
 import './anime-music.css';
 
 type Song = { title:string; artist:string };
+type RecordingLookup = Song & {browseOnly?:boolean};
 type Props = {
   active:boolean; canSearchSource:boolean; savedMusicTracks?:readonly Song[]; canPlayTvVersion?:boolean;
-  onSearchSource(song:Song,sourceId?:string):void; onTvClipPlay?():void;
+  onSearchSource(song:Song,sourceId?:string,browseOnly?:boolean):void; onTvClipPlay?():void;
   recordingSources?:readonly {id:string;name:string}[]; seriesIntent?:AnimeSeriesIntent|null;
   onSeriesIntentOpened?:(intent:AnimeSeriesIntent)=>void;
 };
@@ -223,7 +224,7 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
   const [browseRequest,setBrowseRequest]=React.useState({number:1,scope:'catalogue' as Browse['scope']});
   const [musicSize,showMoreMusic]=React.useState(musicLimit),[videoSize,showMoreVideo]=React.useState(videoLimit);
   const [choice,choose]=React.useState<ClipChoice>('auto'),[theater,setTheater]=React.useState(false);
-  const [drawer,setDrawer]=React.useState<Song|null>(null);
+  const [drawer,setDrawer]=React.useState<RecordingLookup|null>(null);
   const drawerRef=React.useRef<HTMLElement>(null);
   React.useEffect(()=>{
     if(!drawer||!active||view!=='music')return;
@@ -350,12 +351,12 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
     {id:'open-apple-music',label:t`Open in Apple Music`,icon:'expand',run:()=>openCollectionReference(item.link)},
     {id:'open-musicbrainz',label:t`Look up recording on MusicBrainz`,icon:'disc',run:()=>openCollectionReference(musicBrainzRecordingSearchUrl(item.title,item.artist))},
   ];
-  function full(row?:AnimeThemeCredit){
-    setDrawer(row?{title:row.theme.title,artist:row.theme.artists.join(' ')}:{title:music.query,artist:''});
+  function full(row?:AnimeThemeCredit,browseOnly=false){
+    setDrawer(row?{title:row.theme.title,artist:row.theme.artists.join(' '),browseOnly}:{title:music.query,artist:'',browseOnly:true});
   }
   function fullFromVideo(row:AnimeThemeCredit){
     changeView('music');setMusicFilter('all');
-    startMusic({query:row.theme.title,mode:'song',number:1});full(row);jump();
+    startMusic({query:row.theme.title,mode:'song',number:1});full(row,true);jump();
   }
 
   const trackOptions=(row:AnimeThemeCredit,mode:View,v?:VideoRow):CardContextAction[]=>{
@@ -520,11 +521,11 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
           {drawer&&<section ref={drawerRef} tabIndex={-1} className="source-drawer" aria-label={t`Full recording search`}>
             <h3><Trans>Search connected Music sources</Trans></h3><p>{drawerTerm}</p>
             <dl>{recordingSources.map(source=><div key={source.id}><dt>{source.name}</dt><dd>
-              <button type="button" className="wide-link" onClick={()=>onSearchSource(drawer,source.id)}><Trans>Search</Trans></button>
+              <button type="button" className="wide-link" onClick={()=>onSearchSource(drawer,source.id,drawer.browseOnly)}><Trans>Search</Trans></button>
             </dd></div>)}</dl>
             {!recordingSources.length&&!canSearchSource&&<p><Trans>No music sources are connected.</Trans></p>}
             <div className="actions">
-              {!recordingSources.length&&canSearchSource&&<button className="button" type="button" onClick={()=>onSearchSource(drawer)}><Trans>Search in Music</Trans></button>}
+              {!recordingSources.length&&canSearchSource&&<button className="button" type="button" onClick={()=>onSearchSource(drawer,undefined,drawer.browseOnly)}><Trans>Search in Music</Trans></button>}
               <a className="button" href={'https://www.youtube.com/results?search_query='+encodeURIComponent(drawerTerm??'')} target="_blank" rel="noopener noreferrer"><Trans>Open YouTube search</Trans></a>
               <button type="button" className="line-button" onClick={()=>setDrawer(null)}><Trans>Close</Trans></button>
             </div>
@@ -536,7 +537,7 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
           onTheater={()=>setTheater(old=>!old)} onClipPlay={()=>onTvClipPlay?.()} saved={videoIsSaved}
           onSave={()=>currentVideo&&toggleVideo(currentVideo)} onFind={currentVideo?()=>fullFromVideo(currentVideo.credit):video.query?()=>{
             changeView('music');setMusicFilter('all');startMusic({query:video.query,mode:'all',number:1});
-            setDrawer({title:video.query,artist:''});jump();
+            setDrawer({title:video.query,artist:'',browseOnly:true});jump();
           }:undefined}/>
         <aside className="program" aria-labelledby="oto-running-order">
           <div className="headingline"><div><h2 id="oto-running-order"><Trans>Running order</Trans></h2><p className="sub">{videoCount===1?t`1 entry`:t`${videoCount} entries`}</p></div></div>

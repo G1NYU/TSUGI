@@ -56,5 +56,8 @@
   :is(:root[data-host=desktop] .tsugi-card-menu,.tsugi-card-menu[data-cinematic-motion])[data-focus-handoff][data-state='closed']{animation:none}
   :is(:root[data-host=desktop] .tsugi-card-menu,.tsugi-card-menu[data-cinematic-motion]) [role='menuitem']{transition:background-color 110ms var(--tsugi-feedback-ease),color 110ms var(--tsugi-feedback-ease)}
 }
+/* History is a dense list of repeatable keyboard actions. Keep its menu
+   immediate even while other surfaces use a cinematic open and close. */
+:root[data-host='desktop'] .tsugi-card-menu:is([data-ui='watch-history-actions-menu'],[data-ui='watch-history-remove-menu'])[data-state]{animation:none}
 @keyframes tsugi-cinematic-menu-in{from{opacity:0;translate:0 -3px}to{opacity:1;translate:0 0}}
 @keyframes tsugi-cinematic-menu-out{from{opacity:1;translate:0 0}to{opacity:0;translate:0 -2px}}

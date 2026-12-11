@@ -817,7 +817,7 @@ try {
   };
   const introductionAppearance=await onboarding.evaluate(appearanceSignature);
   await onboarding.getByRole('button', { name: 'Mocha', exact: true }).click();
-  await onboarding.getByRole('button', { name: 'Blue', exact: true }).click();
+  await onboarding.getByRole('button', { name: 'Royal blue', exact: true }).click();
   await page.waitForFunction(() => document.documentElement.dataset.tsugiTheme === 'mocha' && document.documentElement.dataset.tsugiAccent === 'blue');
   await capture('00-first-boot-appearance');
   await onboarding.getByRole('button', { name: 'Enter Tsugi' }).click();
