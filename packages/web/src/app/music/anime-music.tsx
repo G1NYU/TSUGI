@@ -122,12 +122,22 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
   const [videoQuery, setVideoQuery] = React.useState('');
   const [videoKind, setVideoKind] = React.useState<'all' | ThemeKind>('all');
   const [videoLimit, setVideoLimit] = React.useState(VIDEO_PAGE_SIZE);
-  const showingVideos = view === 'videos';
-  const [videoCatalogue, loadVideos] = useCatalogueRequest<OpeningsMoeVideo[]>(active && showingVideos);
+  const [videosReached, setVideosReached] = React.useState(false);
+  const videoSection = React.useRef<HTMLElement | null>(null);
+  const [videoCatalogue, loadVideos] = useCatalogueRequest<OpeningsMoeVideo[]>(active && videosReached);
   React.useEffect(() => {
-    if (active && showingVideos && !videoCatalogue.value && !videoCatalogue.pending && !videoCatalogue.failed)
+    if (!active || videosReached || !videoSection.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) setVideosReached(true);
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- CSS distance for loading before the section enters view
+    }, { rootMargin: '100px 0px' });
+    observer.observe(videoSection.current);
+    return () => observer.disconnect();
+  }, [active, videosReached]);
+  React.useEffect(() => {
+    if (active && videosReached && !videoCatalogue.value && !videoCatalogue.pending && !videoCatalogue.failed)
       void loadVideos(browseOpeningsMoeVideos);
-  }, [active, showingVideos, videoCatalogue, loadVideos]);
+  }, [active, videosReached, videoCatalogue, loadVideos]);
   const [chartExpanded, setChartExpanded] = React.useState(false);
   const [catalogue, fetchBrowse] = useCatalogueRequest<BrowsePage>(active, CATALOGUE_TIMEOUT_MS);
   const [chart, loadChart] = useCatalogueRequest<AnimeChartSong[]>(active);
@@ -163,14 +173,11 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
 
   function jump(id: Shelf, input = false) {
     setView(id);
-    const focusSection = () => {
-      const target = root.current?.querySelector<HTMLElement>('[data-anime-heading="' + id + '"]');
-      if (input) queryInput.current?.focus({ preventScroll: true });
-      else target?.focus({ preventScroll: true });
-      target?.scrollIntoView({ block: 'start', behavior: 'instant' });
-    };
-    if (view === 'videos' || id === 'videos') requestAnimationFrame(focusSection);
-    else focusSection();
+    if (id === 'videos') setVideosReached(true);
+    const target = root.current?.querySelector<HTMLElement>('[data-anime-heading="' + id + '"]');
+    if (input) queryInput.current?.focus({ preventScroll: true });
+    else target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'start', behavior: 'instant' });
   }
 
   React.useEffect(() => {
@@ -220,8 +227,8 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
 
   const savedIds = new Set([...saved.map(entry => animeThemeKey(entry.animeId, entry.theme.id,entry.provider)), ...savedStarters]);
   const routes: [Shelf, string][] = [
-    ['openings', t`Openings`], ['endings', t`Endings`], ['videos', t`Videos`], ['popular', t`Popular songs`],
-    ['series', t`Search by series`], ['saved', t`Saved themes`],
+    ['openings', t`Openings`], ['endings', t`Endings`], ['popular', t`Popular songs`],
+    ['series', t`Search by series`], ['saved', t`Saved themes`], ['videos', t`Videos`],
   ];
   const filters = [{ id: 'all', title: t`All themes` }, { id: 'OP', title: t`Openings` }, { id: 'ED', title: t`Endings` }] as const;
   const seasonLabels = { winter: t`Winter`, spring: t`Spring`, summer: t`Summer`, fall: t`Fall` };
@@ -379,53 +386,6 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
         onClick={() => jump(id, id === 'series')}>{label}{id === 'saved' && !!savedCredits.length && <small>{savedCredits.length}</small>}</button>)}
     </nav>
 
-    {showingVideos && <section className="oto-anime-videos" aria-labelledby="oto-anime-videos">
-      <header className="oto-anime-section-head">
-        <div><h2 id="oto-anime-videos" data-anime-heading="videos" tabIndex={-1}><Trans>Opening &amp; ending videos</Trans></h2>
-          <p><Trans>Watch the themes as they appear in the show.</Trans></p></div>
-        <a className="oto-anime-link" href="https://openings.moe/" target="_blank" rel="noopener noreferrer"><Trans>Catalogue by Openings.moe</Trans></a>
-      </header>
-      <div className="oto-anime-video-toolbar">
-        <label><span><Trans>Filter theme videos</Trans></span>
-          <input type="search" className="tsugi-read-input" value={videoQuery} maxLength={100} placeholder={t`Anime, song or artist`}
-            onChange={event => { setVideoQuery(event.currentTarget.value); setVideoLimit(VIDEO_PAGE_SIZE); }}/>
-        </label>
-        <div role="group" aria-label={t`Video type`} className="oto-anime-controls oto-anime-filter">
-          {([{ id: 'all', title: t`All videos` }, ...filters.slice(1)] as const).map(option =>
-            <button type="button" className="tsugi-read-action" key={option.id} aria-pressed={option.id === videoKind}
-              onClick={() => { setVideoKind(option.id); setVideoLimit(VIDEO_PAGE_SIZE); }}>{option.title}</button>)}
-        </div>
-      </div>
-      {videoCatalogue.pending && <p role="status" className="oto-anime-note"><Trans>Loading theme videos…</Trans></p>}
-      {videoCatalogue.failed && <div className="oto-anime-section-head">
-        <p role="status" className="oto-anime-note"><Trans>The Openings.moe catalogue is unavailable right now.</Trans></p>
-        <button type="button" className="tsugi-read-action" onClick={() => void loadVideos(browseOpeningsMoeVideos)}><Trans>Retry videos</Trans></button>
-      </div>}
-      {!videoCatalogue.pending && !videoCatalogue.failed && videoCatalogue.value && !videoRows.length &&
-        <p className="oto-anime-note"><Trans>No videos match this filter.</Trans></p>}
-      {!!videoRows.length && <ul className="oto-anime-video-grid oto-anime-rows" aria-label={t`Theme videos`}>
-        {videoRows.map(row => {
-          const mark = row.kind + row.number;
-          const art = videoArt.get(videoArtKey(row.series, row.title, row.kind, row.number));
-          const artwork = art?.size === 1 ? art.values().next().value : undefined;
-          const title = row.title;
-          return <li key={row.uid} className="oto-anime-row">
-            <RecordSleeve kind={row.kind} mark={mark} artwork={artwork}/>
-            <div className="oto-anime-credit"><strong>{title}</strong><small>{row.series}</small><small>{row.artist}</small></div>
-            <button type="button" className="oto-anime-tv-play" disabled={!canPlayTvVersion} aria-label={t`Watch theme video: ${title}`}
-              onClick={event => setTvVersion({ credit: { key: row.uid, anime: row.series, theme: {
-                kind: row.kind, number: row.number, title, artists: [row.artist],
-              } }, opener: event.currentTarget, videoOnly: true, openingsUid: row.uid })}>
-              <TransportGlyph action="toggle" paused/><Trans>Watch</Trans>
-            </button>
-          </li>;
-        })}
-      </ul>}
-      {availableVideoCount > videoLimit && <button type="button"
-        className="oto-anime-text-button" onClick={() => setVideoLimit(current => current + VIDEO_PAGE_SIZE)}><Trans>Show more videos</Trans></button>}
-    </section>}
-
-    <div className="oto-anime-standard" hidden={showingVideos}>
     <div className="oto-anime-feature">
       <div className="oto-anime-spotlight" data-has-chart={!!featured}>
         {active && <img className="oto-anime-spotlight-art" data-anime-banner="spotlight" src="/design/oto/hero-yuna.webp"
@@ -510,6 +470,54 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
       </div>
     </div>
 
+    <section ref={videoSection} className="oto-anime-videos" aria-labelledby="oto-anime-videos">
+      <header className="oto-anime-section-head">
+        <div><h2 id="oto-anime-videos" data-anime-heading="videos" tabIndex={-1}><Trans>Opening &amp; ending videos</Trans></h2>
+          <p><Trans>Watch the themes as they appear in the show.</Trans></p></div>
+        <a className="oto-anime-link" href="https://openings.moe/" target="_blank" rel="noopener noreferrer"><Trans>Catalogue by Openings.moe</Trans></a>
+      </header>
+      <div className="oto-anime-video-toolbar">
+        <label><span><Trans>Filter theme videos</Trans></span>
+          <input type="search" className="tsugi-read-input" value={videoQuery} maxLength={100} placeholder={t`Anime, song or artist`}
+            onChange={event => { setVideoQuery(event.currentTarget.value); setVideoLimit(VIDEO_PAGE_SIZE); }}/>
+        </label>
+        <div role="group" aria-label={t`Video type`} className="oto-anime-controls oto-anime-filter">
+          {([{ id: 'all', title: t`All videos` }, ...filters.slice(1)] as const).map(option =>
+            <button type="button" className="tsugi-read-action" key={option.id} aria-pressed={option.id === videoKind}
+              onClick={() => { setVideoKind(option.id); setVideoLimit(VIDEO_PAGE_SIZE); }}>{option.title}</button>)}
+        </div>
+      </div>
+      {videoCatalogue.pending && <p role="status" className="oto-anime-note"><Trans>Loading theme videos…</Trans></p>}
+      {!videosReached && <button type="button" className="oto-anime-text-button" onClick={() => setVideosReached(true)}><Trans>Load videos</Trans></button>}
+      {videoCatalogue.failed && <div className="oto-anime-section-head">
+        <p role="status" className="oto-anime-note"><Trans>The Openings.moe catalogue is unavailable right now.</Trans></p>
+        <button type="button" className="tsugi-read-action" onClick={() => void loadVideos(browseOpeningsMoeVideos)}><Trans>Retry videos</Trans></button>
+      </div>}
+      {!videoCatalogue.pending && !videoCatalogue.failed && videoCatalogue.value && !videoRows.length &&
+        <p className="oto-anime-note"><Trans>No videos match this filter.</Trans></p>}
+      {!!videoRows.length && <ul className="oto-anime-video-grid oto-anime-rows" aria-label={t`Theme videos`}>
+        {videoRows.map(row => {
+          const mark = row.kind + row.number;
+          const art = videoArt.get(videoArtKey(row.series, row.title, row.kind, row.number));
+          const artwork = art?.size === 1 ? art.values().next().value : undefined;
+          const title = row.title;
+          return <li key={row.uid} className="oto-anime-row">
+            <RecordSleeve kind={row.kind} mark={mark} artwork={artwork}/>
+            <div className="oto-anime-credit"><strong>{title}</strong><small>{row.series}</small><small>{row.artist}</small></div>
+            <button type="button" className="oto-anime-tv-play" disabled={!canPlayTvVersion} aria-label={t`Watch theme video: ${title}`}
+              onClick={event => setTvVersion({ credit: { key: row.uid, anime: row.series, theme: {
+                kind: row.kind, number: row.number, title, artists: [row.artist],
+              } }, opener: event.currentTarget, videoOnly: true, openingsUid: row.uid })}>
+              <TransportGlyph action="toggle" paused/><Trans>Watch</Trans>
+            </button>
+          </li>;
+        })}
+      </ul>}
+      {availableVideoCount > videoLimit && <button type="button"
+        className="oto-anime-text-button" onClick={() => setVideoLimit(current => current + VIDEO_PAGE_SIZE)}><Trans>Show more videos</Trans></button>}
+    </section>
+
+
     <section className="oto-anime-find" aria-labelledby="oto-anime-series">
       {active && <div className="oto-anime-series-banner" aria-hidden="true">
         <img data-anime-banner="series" src="/design/launch/world-music.webp" width={960} height={540}
@@ -581,6 +589,5 @@ export function AnimeMusic({ active, canSearchSource, savedMusicTracks = [], onS
         ? <Trans>Theme matches are looked up in your music source. Availability and versions may vary.</Trans>
         : <Trans>Connect a music source to look up recordings.</Trans>}</p>
     </footer>
-    </div>
   </section>;
 }

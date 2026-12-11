@@ -63,11 +63,11 @@ export async function verifyAnimeTvVersionBrowser({ browser, origin, installDesk
       console.error(await page.getByRole('button', { name: 'Play TV version', exact: true }).count());
       throw error;
     });
-    assert.deepEqual(calls, [], 'browsing the catalogue does not resolve any media');
+    assert.ok(calls.every(call => call === 'openings-list'), 'browsing may load the list but never resolves any media');
     await opener.click();
     await player.getByRole('link', { name: 'Open on Openings.moe', exact: true }).waitFor();
     await page.waitForFunction(() => document.querySelector('.oto-anime-tv-dialog video')?.currentTime > .15);
-    assert.deepEqual(calls.slice(0,4), ['animethemes', 'openings-list', 'openings-detail', 'video']);
+    assert.deepEqual(calls.filter(call => call !== 'openings-list').slice(0,3), ['animethemes', 'openings-detail', 'video']);
     assert.equal(await player.getByRole('link', { name: 'Open on Openings.moe' }).getAttribute('href'), 'https://openings.moe/?uid=' + uid + '&strict=1');
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-recent-music-v1') ?? '[]').length), 0);
     apiFails = false;
@@ -94,6 +94,10 @@ export async function verifyAnimeTvVersionBrowser({ browser, origin, installDesk
     const openVideos = nav.getByRole('button', { name: 'Videos', exact: true });
     await openVideos.click();
     const videos = music.getByRole('region', { name: 'Opening & ending videos', exact: true });
+    assert.equal(await nav.getByRole('button').last().textContent(), 'Videos', 'the Videos jump sits at the end of the existing row');
+    assert.ok(await videos.evaluate(node => Boolean(node.previousElementSibling?.classList.contains('oto-anime-browse') &&
+      node.nextElementSibling?.classList.contains('oto-anime-find'))), 'the video section sits between the existing theme shelves and series lookup');
+    assert.equal(await opener.isVisible(), true, 'the tab jumps within Anime Music rather than replacing the original catalogue');
     await videos.getByRole('listitem').first().waitFor();
     assert.equal(await videos.getByRole('listitem').count(), 2);
     assert.ok(await videos.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'video browse stays within 390px');

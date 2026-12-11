@@ -415,8 +415,7 @@
   .oto-anime-tv-play {min-height:38px}
 }
 
-.oto-anime-standard:not([hidden]) {display:contents}
-.oto-anime-videos {display:grid;min-width:0;gap:18px}
+.oto-anime-videos {display:grid;min-width:0;gap:18px;border-block-start:1px solid var(--oto-anime-line);padding-block-start:28px}
 .oto-anime-videos header p {margin-block-start:5px}
 .oto-anime-video-toolbar {display:flex;align-items:end;justify-content:space-between;gap:10px 24px;flex-wrap:wrap}
 .oto-anime-video-toolbar label {display:grid;gap:5px;font-size:12px;flex:0 1 400px;max-width:100%}

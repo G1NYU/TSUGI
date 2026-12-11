@@ -31,10 +31,13 @@ environment; its live availability is not certified by the fixture.
 
 ## Video catalogue
 
-In **Music → Anime Music → Videos**, filter the Openings.moe catalogue by
-openings or endings and by anime, song or artist. This browse view does not
-depend on AnimeThemes metadata. It fetches the public clip list only when
-opened and resolves the exact chosen UID when you watch. **Auto** starts
+The **Videos** tab at the end of Anime Music's navigation jumps to a
+dedicated section below the existing theme shelves, before **Search by
+series**. The chart, audio themes, series lookup and saved themes remain
+on the same screen. Filter the Openings.moe catalogue by openings or
+endings and by anime, song or artist. The section fetches the public clip
+list as it comes into view and resolves the exact chosen UID only when
+you watch. It does not depend on AnimeThemes metadata. **Auto** starts
 with Openings.moe and tries AnimeThemes only for the same theme's video;
 it never silently plays audio in Videos. Catalogue art is reused only for
 an exact credited title and theme. The built-in OP/ED tile is used when
