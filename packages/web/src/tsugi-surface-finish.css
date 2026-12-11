@@ -175,9 +175,9 @@
   }
 }
 
-/* Graphite keeps its near-black paint on filled actions. Text and focus use the
-   contrast-adjusted silver, so controls remain easy to find on a dark palette. */
-:root[data-host='desktop'][data-tsugi-accent='graphite'] :is(
+/* Keep deep accent fills for filled actions, and the contrast-adjusted
+   variant for text and control outlines. */
+:root[data-host='desktop']:is([data-tsugi-accent='graphite'],[data-tsugi-accent='crimson']) :is(
   .tsugi-direct-watch .tsugi-discover-primary,
   .tsugi-oto :is(.oto-primary,.tsugi-collection-primary,.tsugi-empty-primary,.tsugi-music-detail-play),
   .yomi-workspace .tsugi-reading-global > button:not(:disabled),

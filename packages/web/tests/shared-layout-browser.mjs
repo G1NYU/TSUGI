@@ -288,7 +288,7 @@ const paletteAuditCases = [
   ['deep-tide', 'Deep Tide', '#102021', 'mint', 'Mint', '#7cdeb5'],
   ['blue-hour', 'Blue Hour', '#151d33', 'cyan', 'Cyan', '#77d8ea'],
   ['dune', 'Dune', '#1f1b13', 'iris', 'Iris', '#b395fb'],
-  ['matte', 'Matte black', '#08090b', 'crimson', 'Crimson red', '#ff6880'],
+  ['matte', 'Matte black', '#08090b', 'crimson', 'Crimson red', '#ae1627'],
   ['moss', 'Moss', '#181d14', 'graphite', 'Graphite charcoal', '#28292e'],
 ];
 const rgbPaletteColor = hex => 'rgb(' + [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(', ') + ')';
@@ -332,6 +332,9 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
     if(accent==='graphite') {
       assert.notEqual(actual.accent, actual.fill, theme + ': graphite foreground is lifted on dark surfaces');
       assert.notEqual(actual.accent, '#eef0df', theme + ': graphite foreground retains a silver tone');
+    } else if (accent === 'crimson') {
+      const [red, green, blue] = actual.accent.slice(1).match(/.{2}/g).map(x => parseInt(x, 16));
+      assert.ok(red > green + 100 && green > blue, theme + ': readable crimson stays red rather than pink');
     } else assert.equal(actual.accent, accentColor, theme + ': root accent');
     const period=await page.locator('.tsugi-rail-signature .tsugi-brand-wordmark').first().evaluate(node=>getComputedStyle(node,'::before').backgroundImage);
     assert.ok(period.includes(rgbPaletteColor(actual.accent)),theme+': shared wordmark period uses the active accent');

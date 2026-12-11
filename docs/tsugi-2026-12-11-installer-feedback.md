@@ -36,3 +36,30 @@ Clutch and Float are included as requested. Prism implements the three luminous 
 The fourth reference is implemented as Inkline: unboxed, matched outline playback glyphs. The four newly approved styles are Clutch, Float, Prism, and Inkline, alongside Rocker and all six earlier options. Increased the bottom-player block padding and the transport/seek gap without changing playback or the shared workspace boundary. All eleven options passed the four-width clearance test (1,638×899, 1,024×640, 390×590, 320×520), with at least 15 CSS pixels vertically from the bar edges, 10 pixels horizontally, and 5 pixels between transport and seek controls. Typecheck, focused lint, 109 targeted tests, the production web build, and the expanded and detached Chromium playback suites passed. Windows packaging remains the separate installer gate.
 
 Inkline is the fallback for an unset transport preference. Saved choices, including an explicit Classic choice, remain selectable and are carried to the floating player. No cue, artwork, provider, or seek-bar preference is changed.
+
+## Combined v0.1.26 Windows evaluation
+
+Follow-up to the verified v0.1.25 installer. Keep the approved Inkline default,
+all eleven transport styles and their clearance, Pocket follow-scroll for
+Light Novels and reflowable EPUBs, and real-art precedence in Up Next.
+
+- **Anime Hub:** restore the small Background blur button and its original
+  slider popover, including Auto, keyboard focus and the existing saved blur
+  setting. Do not swap it for a permanent slider strip.
+- **Appearance:** deep crimson red (#AE1627) and near-black Graphite (#28292E)
+  for swatches and solid action fills. Keep separately contrast-adjusted
+  text and controls, current palettes, and saved accents.
+- **Eclipse:** try connected sources in order on an exact song miss, honor
+  the Music sources toggle, and keep the original browsing source and queue
+  ownership. Do not apply fallback to free-text searches or blocked requests.
+- **Anime Music:** **Videos** sits beside **Openings** and **Endings**, with its
+  section below the spotlight and above both shelves. Video Auto tries
+  Openings.moe first and does not substitute audio-only media. **Play TV
+  version** on theme cards is separate from **Find full song**. See the
+  [TV source guide](anime-music-tv-versions.md).
+
+The numeric v0.1.26 tag inside the installer is an evaluation identifier,
+not a public GitHub release. The v0.9.0-beta.1 release remains separate
+and follows testing. AnimeThemes' live response is not a packaging gate:
+use fixture tests for both providers and do not claim the provider has recovered
+when only Openings.moe is reachable.

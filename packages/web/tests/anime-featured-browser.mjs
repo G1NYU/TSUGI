@@ -255,6 +255,16 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     assert.deepEqual(graphiteFace,['rgb(40, 41, 46)','rgb(241, 241, 244)'],'Graphite applies a near-black silver fill with legible text');
     await openBlur();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-featured-graphite.png'),animations:'disabled'});
-    console.log('PASS: Anime featured live background-only blur, keyboard/pointer, compact layout, persisted and legacy settings, no-repeat carousel, hold/resume, reduced motion and graphite fill.');
+    await page.evaluate(()=>localStorage.setItem('tsugi-global-accent-v1',JSON.stringify('crimson')));
+    await page.reload({waitUntil:'domcontentloaded'});
+    await currentHeading().filter({hasText:/^Seasonal fixture \d+$/}).waitFor();
+    const crimsonFace=await graphiteButton.evaluate(node=>{
+      const style=getComputedStyle(node);
+      return [style.backgroundColor,style.color];
+    });
+    assert.deepEqual(crimsonFace,['rgb(174, 22, 39)','rgb(255, 243, 240)'],'Crimson uses deep red, not the old pink fill');
+    await openBlur();
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-featured-crimson.png'),animations:'disabled'});
+    console.log('PASS: Anime featured blur, compact layout, saved and legacy settings, no-repeat carousel, reduced motion, and graphite and crimson fills.');
   }finally{await page.close();}
 }

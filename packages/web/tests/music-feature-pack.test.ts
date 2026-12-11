@@ -65,6 +65,17 @@ describe('Tsugi music theme pack', () => {
     expect(withPlayerAccent({ ...PLAYER_PALETTES.moss, canvas: '#FFFFFF', surface: '#F6F6F6', panel: '#EEEEEE' }, 'graphite').accent).toBe(PLAYER_ACCENTS.graphite);
   });
 
+  it('uses a deep red Crimson swatch and a readable red foreground without a pink cast', () => {
+    expect(PLAYER_ACCENTS.crimson).toBe('#AE1627');
+    for (const palette of Object.values(PLAYER_PALETTES)) {
+      const [red, green, blue] = withPlayerAccent(palette, 'crimson').accent.slice(1).match(/.{2}/g)!.map(x => parseInt(x, 16));
+      expect(red).toBeGreaterThan(green + 100);
+      expect(green).toBeGreaterThan(blue);
+    }
+    const light = { ...PLAYER_PALETTES.moss, canvas: '#FFFFFF', surface: '#F6F6F6', panel: '#EEEEEE' };
+    expect(withPlayerAccent(light, 'crimson').accent).toBe(PLAYER_ACCENTS.crimson);
+  });
+
   it('keeps new presets independent while reading old saved preferences', () => {
     const saved = new Map([
       ['aiokai-desktop-player-theme-v1', JSON.stringify('mocha')],
@@ -150,7 +161,7 @@ describe('Independent accents and expanded album artwork', () => {
         if (!isPlayerAccent(id)) throw new Error('invalid preset');
         const result = withPlayerAccent(palette, id);
         expect(result.canvas).toBe(palette.canvas);
-        expect(result.accent === PLAYER_ACCENTS[id]).toBe(id !== 'graphite');
+        expect(result.accent === PLAYER_ACCENTS[id]).toBe(id !== 'graphite' && id !== 'crimson');
       }
     }
     expect(isPlayerAccent('__proto__')).toBe(false);

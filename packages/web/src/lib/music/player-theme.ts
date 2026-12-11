@@ -115,7 +115,7 @@ export const PLAYER_ACCENTS = {
   mint: '#7CDEB5',
   cyan: '#77D8EA',
   iris: '#B395FB',
-  crimson: '#FF6880',
+  crimson: '#AE1627',
   graphite: '#28292E',
 } as const;
 export type PlayerAccentId = keyof typeof PLAYER_ACCENTS;
@@ -159,6 +159,22 @@ function graphiteForeground(palette: PlayerPalette) {
   return palette.foreground;
 }
 
+function crimsonForeground(palette: PlayerPalette) {
+  const backgrounds = [palette.canvas, palette.surface, palette.panel].map(color => luminance(color) ?? 0);
+  const readable = (color: string) => {
+    const light = luminance(color) ?? 0;
+    return backgrounds.every(background => contrast(background, light) >= 4.5);
+  };
+  if (readable(PLAYER_ACCENTS.crimson)) return PLAYER_ACCENTS.crimson;
+  // Lift only as far as legibility requires. Keep blue below green to
+  // preserve a saturated red rather than the old magenta-pink cast.
+  for (let green = 50; green <= 164; green++) {
+    const tone = '#ff' + [green, green - 6].map(channel => channel.toString(16).padStart(2, '0')).join('');
+    if (readable(tone)) return tone;
+  }
+  return palette.foreground;
+}
+
 export function withPlayerAccent(palette: PlayerPalette, id: PlayerAccentId): PlayerPalette {
   const canvas = luminance(palette.canvas) ?? 0;
   const candidate = PLAYER_ACCENTS[id];
@@ -166,9 +182,10 @@ export function withPlayerAccent(palette: PlayerPalette, id: PlayerAccentId): Pl
   const ratio = contrast(canvas, light);
   // Imported light layouts must remain readable. Fall back to the derived
   // contrasting text rather than painting a pale control on a pale canvas.
-  const accent = id === 'graphite' ? graphiteForeground(palette) : ratio >= 3 ? candidate : palette.foreground;
+  const accent = id === 'graphite' ? graphiteForeground(palette) : id === 'crimson' ? crimsonForeground(palette)
+    : ratio >= 3 ? candidate : palette.foreground;
   const accentLight = luminance(accent) ?? 1;
-  const accentText = id === 'graphite'
+  const accentText = id === 'graphite' || id === 'crimson'
     ? (contrast(accentLight, 0) >= 4.5 ? '#000000' : '#FFFFFF')
     : (accentLight > .179 ? '#101214' : '#FFFFFF');
   return { ...palette, accent, accentText };
