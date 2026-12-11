@@ -1,192 +1,141 @@
-<p align="center"><img src="branding/readme/hero.svg" width="100%" alt="Tsugi — What comes next. Your media, your sources, one workspace."></p>
+<p align="center">
+  <img src="branding/readme/hero.svg" width="100%" alt="TSUGI — What comes next. Your media, your sources, one workspace.">
+</p>
+
+# TSUGI — Stremio desktop client, manga & light novel reader, music player and download manager
+
+**One home. Many worlds.** TSUGI is an open-source media app for Windows x64. Watch with your own Stremio-compatible addons, listen to music, read manga and light novels or open local books, and manage downloads without switching apps.
 
 <p align="center">
-  <a href="https://github.com/G1NYU/TSUGI/releases"><strong>Download Windows x64</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/G1NYU/TSUGI/tree/research/app-wide-polish">Source</a> &nbsp;·&nbsp;
-  <a href="https://github.com/G1NYU/TSUGI/issues">Issues</a> &nbsp;·&nbsp;
+  <a href="https://github.com/G1NYU/TSUGI/releases/latest"><strong>Download for Windows</strong></a> &nbsp;·&nbsp;
+  <a href="https://g1nyu.github.io/TSUGI/">Website</a> &nbsp;·&nbsp;
+  <a href="https://g1nyu.github.io/TSUGI/manga-reader/">Manga reader guide</a> &nbsp;·&nbsp;
+  <a href="https://discord.gg/sWntVrG">Discord</a> &nbsp;·&nbsp;
+  <a href="https://github.com/G1NYU/TSUGI/issues">Report a bug</a> &nbsp;·&nbsp;
   <a href="LICENSE">AGPL-3.0</a>
 </p>
 
-<p align="center"><sub>INDEPENDENT OPEN SOURCE · WINDOWS x64 · BY GIINYU</sub></p>
+<table width="100%" aria-label="TSUGI screenshots">
+  <tr>
+    <td width="50%" valign="top">
+      <a href="https://raw.githubusercontent.com/G1NYU/TSUGI/a6ccdd4e08d3d8a1c3fadf57a541aaca606470c7/branding/readme/screenshots/anime-hub.jpg?raw=true"><img src="https://raw.githubusercontent.com/G1NYU/TSUGI/a6ccdd4e08d3d8a1c3fadf57a541aaca606470c7/branding/readme/screenshots/anime-hub.jpg" width="100%" alt="TSUGI Anime Hub with a featured title, airing schedule and continue watching"></a><br>
+      <sub><strong>Anime Hub</strong></sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="https://raw.githubusercontent.com/G1NYU/TSUGI/a6ccdd4e08d3d8a1c3fadf57a541aaca606470c7/branding/readme/screenshots/music-discover.jpg?raw=true"><img src="https://raw.githubusercontent.com/G1NYU/TSUGI/a6ccdd4e08d3d8a1c3fadf57a541aaca606470c7/branding/readme/screenshots/music-discover.jpg" width="100%" alt="TSUGI Music Discover with now playing, album artwork, track radio and the playback dock"></a><br>
+      <sub><strong>Music Discover</strong></sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="https://raw.githubusercontent.com/G1NYU/TSUGI/a6ccdd4e08d3d8a1c3fadf57a541aaca606470c7/branding/readme/screenshots/manga-library.jpg?raw=true"><img src="https://raw.githubusercontent.com/G1NYU/TSUGI/a6ccdd4e08d3d8a1c3fadf57a541aaca606470c7/branding/readme/screenshots/manga-library.jpg" width="100%" alt="TSUGI Manga Library with continue reading, categories and a grid of saved manga covers"></a><br>
+      <sub><strong>Manga Library</strong></sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="https://raw.githubusercontent.com/G1NYU/TSUGI/a6ccdd4e08d3d8a1c3fadf57a541aaca606470c7/branding/readme/screenshots/light-novel-reader.png?raw=true"><img src="https://raw.githubusercontent.com/G1NYU/TSUGI/a6ccdd4e08d3d8a1c3fadf57a541aaca606470c7/branding/readme/screenshots/light-novel-reader.png" width="100%" alt="TSUGI Light Novel Reader with chapter navigation, reading progress and typography settings"></a><br>
+      <sub><strong>Light Novel Reader</strong></sub>
+    </td>
+  </tr>
+</table>
+<p><sub>Windows app screenshots. Click any image to view it full size.</sub></p>
 
-## 次 / 継ぎ — what comes next
+| [01 / Movies & TV](#01--movies--tv) | [02 / Music](#02--music) | [03 / Read](#03--read) | [04 / Vault](#04--vault) |
+| :--- | :--- | :--- | :--- |
+| Movies, series, anime, Asian dramas and optional AMVs | YouTube Music, SoundCloud, Eclipse, local audio and anime themes | Mihon-compatible manga, LNReader sources, EPUB, PDF and CBZ | Direct HTTPS files, YouTube audio and optional TorBox |
 
-**Tsugi** (つぎ) means *next* when written 次; 継ぎ, another spelling, evokes a join or continuation. The name joins two ideas: the next film, the next song, the next chapter — and a continuous experience across them.
+> **Public release: [v0.1.22](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.22).** See [what’s new](#whats-new-in-v0122) or [download the Windows x64 installer](https://github.com/G1NYU/TSUGI/releases/latest).
 
-Tsugi began with one purpose: **watching movies and television from the Stremio addon ecosystem through AIOStreams, with native desktop playback.** Music, manga, books and downloads extend that foundation rather than replace it.
+## In testing: v0.1.25
 
-Four independent media engines. One visual identity. Your own sources.
+The [Windows x64 test build](https://github.com/G1NYU/TSUGI/actions/runs/48757348338) includes Inkline as the default transport theme, eleven transport styles, Pocket narration that follows text in Light Novels and reflowable EPUBs, and new fallback artwork in Up Next. This is not a public release. The next planned public prerelease is **v0.9.0-beta.1**, after testing. See the [beta checklist](docs/tsugi-0.9-beta.md).
 
-## Identity / design language
+## Download & first launch
 
-<img src="branding/readme/identity.svg" width="100%" alt="Tsugi brush mark, display and body typography, six palette families and five accents.">
+1. Download `Tsugi-windows-x64-setup.exe` and `SHA256SUMS.txt` from the same [GitHub release](https://github.com/G1NYU/TSUGI/releases/latest).
+2. In PowerShell, run `Get-FileHash .\Tsugi-windows-x64-setup.exe -Algorithm SHA256` in the download folder and compare it with the installer entry in `SHA256SUMS.txt`. Back up your TSUGI data before upgrading.
+3. Choose a workspace. Start with **Manga & Books** if you only want to read; it doesn't require a TMDB key or streaming account. Add your own trusted sources and account connections when you need them.
 
-The original brush-stroke **つ** mark references the first sound of Tsugi, contrasted with a confident, tightly tracked sans-serif wordmark. The desktop uses **Segoe UI Variable Display** for headlines and **Segoe UI Variable Text** for interface copy, with Segoe UI, Inter, Helvetica Neue and Arial fallbacks. These are system typography choices, not a separately distributed custom font.
+See the [Windows installation guide](https://g1nyu.github.io/TSUGI/download/) for help. **Updates** checks for stable releases and links to the official download; it does not install updates for you.
 
-Three complementary design influences describe the direction:
+## 01 / Movies & TV
 
-- **Japanese minimalism and ma (間):** purposeful intervals, restraint, asymmetric balance and an organic ink gesture. Space gives the media room to breathe.
-- **[Swiss / International Typographic Style](https://www.nb.admin.ch/en/the-international-style-1950-1970):** structured grids, strong sans-serif hierarchy, aligned information and disciplined composition.
-- **Functional modernism / Bauhaus-inspired reduction:** geometry follows the control's purpose; unnecessary ornament is removed rather than added.
+<img src="https://raw.githubusercontent.com/G1NYU/TSUGI/a6ccdd4e08d3d8a1c3fadf57a541aaca606470c7/branding/readme/icons/video.svg" width="23" height="23" alt=""> **Movies, TV series and anime through sources you configure.**
 
-The result is a media-led interface: wide cinematic heroes, full-window listening stages, a compact shared rail, consistent outline iconography and restrained 6 / 8 / 10 / 14 px corner radii. Alternating tonal surfaces separate rows; the workspace canvas stays continuous instead of enclosing every region in a contrasting box.
+- **Direct Stremio-compatible addons:** add a manifest URL or import configured compatible addons from Stremio or Nuvio. Enable, reorder or remove them by profile. Direct mode doesn't need an AIOStreams server; the optional **AIOStreams / Jellyfin** server route still works separately. Native Nuvio plugins are not supported.
+- **Discovery:** browse movies, series and the seasonal Anime Hub, with TVmaze schedules and TMDB details where configured. **Asian Drama** has its own discovery section. The **AMV** hub is disabled by default; enable it in App Settings to browse and save fan edits separately from official anime themes.
+- **Playback:** progressive streams, native mpv, in-player version changes, subtitle track and timing controls, and local `.ttf` / `.otf` subtitle fonts. The in-player episode picker can browse seasons, search and filter watched episodes without stopping playback. **Next Episode** opens the stream selector by default; opt into staying in the player when there is a clear stream match.
+- **Your Watch profile:** favorites, queue, history, resume, and supported Stremio Continue Watching imports. Optional MDBList lists and ratings and Refract watchlists/tracking use your own connections.
 
-| Palette | Canvas | Surface | Panel | Text |
-| :--- | :--- | :--- | :--- | :--- |
-| Default | `#101214` | `#171A1D` | `#202428` | `#E8E6DF` |
-| Mocha | `#11111B` | `#181825` | `#1E1E2E` | `#CDD6F4` |
-| Matte black | `#08090B` | `#101114` | `#17181D` | `#E8E8EB` |
-| Ink | `#090D10` | `#101418` | `#181E22` | `#E8EDF0` |
-| Nightfall | `#0C0B10` | `#14121A` | `#1C1923` | `#EBE8F0` |
-| Carbon | `#0B0E0F` | `#121516` | `#1B2022` | `#E0E6E8` |
+## 02 / Music
 
-Independent accents: Silver `#D5D5DC` · Blue `#9AB8FF` · Lavender `#B4BEFE` · Amber `#E4BA87` · Rose `#E9A0A8`. Mocha uses the [Catppuccin](https://github.com/catppuccin/catppuccin) palette.
+<img src="https://raw.githubusercontent.com/G1NYU/TSUGI/a6ccdd4e08d3d8a1c3fadf57a541aaca606470c7/branding/readme/icons/music.svg" width="23" height="23" alt=""> **A dedicated player for streaming and local listening.**
 
-The original SVG artwork throughout this README is a deliberate project signature: scalable editorial illustrations based on the interface and actual palette tokens, not live screenshots or bundled media covers.
+- **Sources:** search supported YouTube Music and SoundCloud catalogues, connect compatible Eclipse addons, or add your own folders and supported audio from Vault. Keep liked tracks, saved albums, playlists, a queue and listening history. Public SoundCloud support does not imply access to private or premium tracks.
+- **Catalogue navigation:** open artists, albums and track details without interrupting playback or replacing the track's provider. Optional MusicBrainz enrichment adds metadata without taking ownership of playback.
+- **Player:** expanded listening layouts and a floating mini-player, custom colors on all eight seekbar themes (Wave is the default), and visualizers with preset, artwork-derived, solid and gradient color modes. Preview seekbar changes without interrupting playback.
+- **Lyrics:** optional timed or plain lyrics, manual timing offset, and an optional Unison fallback after [LRCLIB](https://lrclib.net/). Timed scrolling requires a timed result for the recording.
+- **Anime Music:** browse openings, endings and popular songs, search by series and save themes without a catalogue API key. The catalogue identifies themes and credits; playback depends on a match in a configured music source.
 
-## Movies & TV / the foundation
+## 03 / Read
 
-<img src="branding/readme/watch.svg" width="100%" alt="Illustrative video discovery with original cinematic hero and continue-watching row.">
+<img src="https://raw.githubusercontent.com/G1NYU/TSUGI/a6ccdd4e08d3d8a1c3fadf57a541aaca606470c7/branding/readme/icons/book.svg" width="23" height="23" alt=""> **Three separate shelves: Manga, Light Novels, and local Books.**
 
-Tsugi is an independent fork of [AIOStreams](https://github.com/Viren070/AIOStreams). Its primary video workflow brings **Stremio addons to a native desktop viewing experience** using AIOStreams' configured media server.
-
-```text
-Stremio-compatible addons (catalogue, metadata, streams, subtitles)
-                         |
-                  AIOStreams configuration
-             aggregation / sorting / filtering / formatting
-                         |
-                Jellyfin-compatible media API
-                         |
-                       Tsugi
-                 native mpv playback
-```
-
-AIOStreams aggregates the addons you configure and exposes a media-server endpoint speaking the Jellyfin API, with [AIOStreams-specific extensions](https://aiostreams.org/reference/jellyfin-extensions/). Tsugi connects to that endpoint; it does not require installing a separate Jellyfin server, nor does it directly install Stremio addons into the desktop client. An existing compatible Jellyfin server can also be connected.
-
-- Browse home, discovery, libraries, search, favourites and media detail pages.
-- Server-provided stream versions, native mpv playback, subtitles, audio tracks, continue watching and history.
-- Preserve the server's addon sorting, stream filtering and formatting. Live TV and playlists depend on server support.
-- Configure your own instance, metadata providers and authorized services in AIOStreams.
-
-Start with the [AIOStreams setup guide](https://aiostreams.org/configuration/setup/), [Jellyfin client documentation](https://aiostreams.org/apps/jellyfin/) and [Stremio addon protocol](https://aiostreams.org/reference/addon-protocol/).
-
-## Extensions, addons and APIs
-
-The common principle is **bring your own sources**, not one universal plugin format. Video uses server-side Stremio addons, Music accepts Eclipse manifests, Read accepts Mihon-compatible repositories, and Vault uses explicit transfer jobs. Local files work without a remote catalogue.
-
-| Integration | Role in Tsugi |
+| Shelf | What you can do |
 | :--- | :--- |
-| [Stremio addon SDK](https://github.com/Stremio/stremio-addon-sdk) / [AIOStreams](https://aiostreams.org/) | Server-side catalogue, metadata, stream and subtitle aggregation |
-| [Jellyfin API](https://api.jellyfin.org/) | Video server connection, browsing, playback information and watch state |
-| [Eclipse Music](https://eclipsemusic.app/) | Addon manifests, search, catalogue, streams and optional community registry |
-| YouTube Music / [yt-dlp](https://github.com/yt-dlp/yt-dlp) / [Deno](https://github.com/denoland/deno) | Native music provider and audio transport; not an official public YouTube Music API |
-| [LRCLIB](https://lrclib.net/) | Optional synchronized and plain lyric lookup |
-| [Suwayomi GraphQL](https://github.com/Suwayomi/Suwayomi-Server) | Managed reading runtime, repository installation, source search and chapter access |
-| [MyAnimeList](https://myanimelist.net/apiconfig/references/api/v2) / [AniList](https://docs.anilist.co/) | Initial tracker authorization and explicit progress sync; live sync still requires acceptance |
-| [Kitsu](https://kitsu.io/) / [Nekos API](https://nekosapi.com/) | Optional reader and Vault atmospheric artwork; local-only preference available |
-| [Aria2 Next](https://github.com/AnInsomniacy/aria2-next) JSON-RPC / [TorBox API](https://api.torbox.app/) | Managed local transfers and optional cloud download submissions |
+| **Manga** | Add a trusted Mihon/Tachiyomi-compatible repository such as [Keiyoushi](https://github.com/keiyoushi/extensions). Install extensions through the managed [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server) runtime, browse and search sources, organize categories, download supported chapters and read in single-page, two- or three-page spread, or vertical-scroll modes. TSUGI prepares the pinned runtime when needed; no separate reader server is required. |
+| **Light Novels** | Open the dedicated sidebar tab, add a compatible [LNReader plugin repository](https://github.com/LNReader/lnreader-plugins), install sources and open supported chapters inside TSUGI. Save MangaBaka catalogue entries without owning an ebook, track progress, or link a local EPUB/PDF edition. |
+| **Books & local comics** | Import your own EPUB, PDF and CBZ files or send compatible Vault downloads to Read. Use the supported formats' own reading controls and resume positions. EPUB and PDF rendering use Readest's Foliate fork and PDF.js. |
 
-## Music / a dedicated listening space
+- **Import and migrate:** bring supported Mihon/Tachiyomi and Komikku backups, MyAnimeList XML, public AniList lists, Fern CSV and MangaBaka file data. Review source matches before linking. Linking an imported entry keeps its existing progress and cover, avoids a duplicate card, and does not merge unrelated editions with the same title. Custom local covers are supported.
+- **Reading controls:** jump to the current chapter, configure chapter keys, and resume the exact scanlation and page. Existing Reader tracker connections support explicit actions; the sign-in-once automatic tracking flow is not a shipped feature.
+- **Extension compatibility:** Mihon and LNReader use different runtimes. Mangayomi extensions and Tsundoku/NovelSourcery packages are not playable through these runtimes. Extensions are third-party code and are not preinstalled; use trusted repositories. A working repository listing does not guarantee every source or chapter will load.
 
-<img src="branding/readme/listen.svg" width="100%" alt="Illustrative fullscreen music player with large original album art, transport and dot-wave visualization.">
+## 04 / Vault
 
-- Native Windows YouTube Music and Eclipse-compatible addons; discovery, track, album, artist and playlist search.
-- Local audio library, remembered folders, saved tracks, playlists, shuffle, repeat and editable queue.
-- Default, Junction and Nocturne full-window player layouts; imported Eclipse Studio layouts remain supported.
-- Context-sized artwork with same-image fallback, replay reuse and deterministic next-track prefetch.
-- Immersive, Minimal, Dot Wave and Off visualizers; local Web Audio PCM and measured native mpv level telemetry. Native RMS is a level envelope, not reconstructed PCM. Supported local/native audio profiles and EQ; other remote addon streams remain unmodified.
-- Continue listening while browsing manga or reading. Video playback remains exclusive to avoid competing audio.
+<img src="https://raw.githubusercontent.com/G1NYU/TSUGI/a6ccdd4e08d3d8a1c3fadf57a541aaca606470c7/branding/readme/icons/vault.svg" width="23" height="23" alt=""> **A local transfer queue for files you have permission to download.**
 
-Cold first-track startup still waits on the existing native transfer; subsequent tracks can benefit from prefetch. Native filters passed generated-fixture validation on Windows; physical latency, real-source artwork and visualization performance remain acceptance items.
+- Download supported direct HTTPS files such as PDF, EPUB, CBZ and audio. Eligible transfers can recover from interruptions when the server confirms the file hasn't changed.
+- Choose the Windows folder for **new** local downloads in **Vault → New download**. Existing jobs and files stay where they are. Pause, resume, retry and manage transfers, then send completed supported files to Music or Read.
+- Export supported individual YouTube audio tracks as M4A or load a supported playlist and choose the tracks to queue. TSUGI uses managed Aria2 Next, yt-dlp and FFmpeg tools for supported tasks; it is not a general-purpose video downloader. Provider access controls still apply.
+- Optional **TorBox** transfers use your own account and API key. TorBox is separate from the local queue and folder.
 
-## Read / Mihon-compatible repositories on Windows
+## One workspace
 
-<img src="branding/readme/read.svg" width="100%" alt="Illustrative reading workspace with extension repositories, installed sources, manga covers and resume reading.">
+- **Home & Up Next:** get back to what you were watching, listening to or reading without reconstructing the session. Pick a base palette and accent independently, set motion preferences, and add up to four local Music mascots alongside the built-in cat.
+- **Discord Rich Presence:** choose which activity to show or use Private mode. Supported Watch and Music activity can display public catalogue artwork and the **Get TSUGI** / **Join the TSUGI Discord** buttons. Local or private artwork is not shared.
+- **Share to Discord** is separate from Rich Presence. Configure your own destination, preview and confirm each post. Webhook credentials are excluded from backups; shares do not attach local files, playback URLs or history.
+- **Stories:** opt into long-form YouTube stories, browse by theme, save videos, and resume where you stopped.
+- **Portable Backup:** review export and restore sections for supported settings, music, book positions and manga data. Backups have format-specific limits and don't copy downloaded media or secrets.
 
-A particularly uncommon desktop capability is **direct in-app support for Mihon-compatible extension repository URLs**. Tsugi manages a pinned Suwayomi runtime and Java environment behind its own interface. A first-run setup fetches and verifies the runtime: no separate Java installation, external Suwayomi launcher or manually maintained scraper list is required.
+## What’s new in v0.1.22
 
-Add a trusted repository, install individual extensions, browse their catalogues, search across sources and read chapters. The workflow is familiar to users of [Mihon](https://github.com/mihonapp/mihon) and [Komikku](https://github.com/komikku-app/komikku).
+[Release notes and download](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.22) · [Windows build checks](https://github.com/G1NYU/TSUGI/actions/runs/48551245008) · build `756d1ac9`
 
-Related desktop projects sharing this ecosystem include [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server), [Moku](https://github.com/moku-project/Moku), [Kagami](https://github.com/ItsMeYoshiro/kagami-manga-reader-desktop) and [Mirah](https://github.com/MirahApp/Mirah). They approach compatible extension execution differently. Tsugi combines that repository workflow with Stremio-based video, music and downloads in a single desktop shell. Community stores such as [Keiyoushi](https://github.com/keiyoushi/extensions) may be added by the user; compatibility is per extension, not universal.
+The public installer is the same one that passed browser, Windows compilation, packaging, and installer checks. Here’s what changed since v0.1.21:
 
-- Manga and manhwa library, installed sources, global search and extension catalogue.
-- Continuous vertical, single-page and two-page reading, zoom, direction, page spacing and focus mode.
-- Chapter progress, bookmarks, resume reading and initial MAL/AniList integration.
-- EPUB and PDF offline collection, pagination or continuous scrolling, text size, paper themes, contents and resume position. Pinned Readest/Foliate and PDF.js render in an isolated origin with book scripts disabled.
-
-Repositories and extensions are not bundled. Third-party extensions are executable code; only install from trusted publishers. Extension signatures are not independently verified.
-
-## Vault / collect and return to your library
-
-<img src="branding/readme/vault.svg" width="100%" alt="Illustrative Vault transfer queue, authorized source input and local or TorBox destinations.">
-
-Persistent authorized HTTPS downloads with progress, retry, pause and cancellation; managed Aria2 Next concurrent direct transfers. Individual authorized YouTube Music M4A exports use bundled yt-dlp. TorBox provides explicit cloud submissions and a session-only API key.
-
-Import completed books into Read or open downloaded audio in Music. Files remain in the native download folder. Direct Z-Library account integration is not included.
-
-## Get Tsugi
-
-**Windows x64:** [Download the stable v0.1.13 installer](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.13) or check [all GitHub releases](https://github.com/G1NYU/TSUGI/releases). Each current installer release includes the matching application source, verification links and SHA-256 checksum.
-
-1. Download `Tsugi-windows-x64-setup.exe` and `SHA256SUMS.txt` from the official release.
-2. Compare the installer's SHA-256 (PowerShell: `Get-FileHash .\Tsugi-windows-x64-setup.exe -Algorithm SHA256`) against the checksum file before running it.
-3. Run setup and choose the desired installation scope. Back up your existing library and application data before updating. Windows may warn about an unsigned executable.
-4. Choose a palette and the media space you want to configure. Manga & Books can be used without a TMDB key or streaming account.
-
-App settings → Updates and the available hub shortcuts link to verified newer stable releases. TSUGI does not automatically install those updates. [Development evaluation ZIPs](https://github.com/G1NYU/TSUGI/actions/workflows/tsugi-polish-windows-evaluation.yml) are separate, expiring test artifacts; do not extract over a working installation.
-
-Current public release: **v0.1.13**. The next Music rail/player boundary fix (`f150c46`) passed both evaluation workflows and is not included in v0.1.13. See [progress](PROGRESS.md) and [release notes](docs/releases/v0.1.13.md).
-
-## Discord integration
-
-Existing [Rich Presence](docs/discord-rich-presence.md) uses local Discord IPC and can be disabled or put in Private mode. [Official release announcements and personal webhook roadmap](docs/discord-webhooks.md) are separate: the maintainer-only sender is implemented and CI-tested, but live delivery awaits secret configuration. Personal sharing, channel management and weekly recaps are not yet in the installed app. No user activity is routed to an official channel.
-
-## Architecture / development
-
-| Layer | Foundation |
+| Area | What's new |
 | :--- | :--- |
-| Desktop | Rust, Windows WebView2 |
-| Interface | React, TypeScript, shared CSS design tokens |
-| Video | AIOStreams, Jellyfin API, mpv |
-| Music | Eclipse providers, yt-dlp, Deno, mpv, Web Audio |
-| Read | Suwayomi, Java, Readest/Foliate, PDF.js |
-| Vault | Rust queue, Aria2 Next, yt-dlp, TorBox WebDL |
-| Validation | Vitest, Playwright, Cargo, GitHub Actions |
+| **Home & navigation** | Redesigned Home and Streaming Hubs with shared ocean artwork, frosted panels and theme support. Exact Up Next resume shortcuts, a redesigned resume menu and a cross-workspace My Library. |
+| **Watch & discovery** | Rotating Anime Hub spotlight, Followed anime and My Airing, local movie and series following, corrected Watch History layout, and Series Links to related works and anime themes. Anime Music has matching OP/ED shelves, improved artwork, and a Tenrai metadata fallback when AnimeThemes is unavailable. Legacy public Jikan lookups in the affected discovery and artwork flows were replaced. |
+| **Music** | Smart Playlists, refined search, and improved timed-lyric matching and scrolling for Eclipse tracks when a suitable timed result is available. |
+| **Reader** | Updated Books and Light Novel workspaces, broader LNReader compatibility, offline chapters, passage bookmarks, highlights and notes, richer EPUB and PDF controls, two- and three-page manga layouts, and batch chapter downloads. |
+| **Offline narration** | Eight English Kokoro voices (six US, two UK) for reflowable EPUBs and text light novels. Download the optional **97 MB** pack from **Reading settings → Audio**. Narration stays on-device after setup and does not fall back to Windows voices. Voice playback was checked offline in Chromium; installed Windows voice playback has not yet been verified. |
+| **Vault** | Playlist previews with selectable YouTube audio tracks, paste and batch-download controls, reviewed retries, waiting-job priority, and a collapsible completed archive. |
+| **Sources, backups & Stories** | Labelled Source Health results distinguish a working catalogue from a source with chapter or stream errors; optional backups for Light Novel shelves, saved anime themes and AMV bookmarks; AI Slop Stories supports up to 14-hour videos with Parts navigation when supported segments are available. |
 
-The active TSUGI application-development branch is [`research/app-wide-polish`](https://github.com/G1NYU/TSUGI/tree/research/app-wide-polish). Published tags identify exact application revisions; `main` remains a separate upstream baseline.
+See the [candidate scope](https://github.com/G1NYU/TSUGI/blob/756d1ac9b1d9b5ecb7dd1c4b8bb91e388b5ceb46/docs/tsugi-roadmap-test-candidate.md), [follow-up fixes](https://github.com/G1NYU/TSUGI/blob/756d1ac9b1d9b5ecb7dd1c4b8bb91e388b5ceb46/docs/tsugi-2026-12-10-installer-feedback.md) and [offline voice guide](https://github.com/G1NYU/TSUGI/blob/756d1ac9b1d9b5ecb7dd1c4b8bb91e388b5ceb46/docs/reader-offline-voices.md). Provider availability varies; automated install checks do not verify every external source.
 
-```sh
-git clone --branch research/app-wide-polish https://github.com/G1NYU/TSUGI.git
-cd TSUGI
-corepack enable
-pnpm install --frozen-lockfile
-pnpm -F @aiostreams/core build
-pnpm -F @aiostreams/web typecheck
-pnpm -F @aiostreams/web lint
-pnpm -F @aiostreams/web prepare:ebooks
-```
+## Source, support & credits
 
-Node.js 24+, pnpm 11+ and Rust are required (pnpm is pinned to 11.0.8). See the [Windows development and acceptance guide](docs/windows-development.md) and the [Windows packaging workflow](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/.github/workflows/tsugi-polish-windows-evaluation.yml), [reading runtime notes](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/docs/tsugi-read-runtime.md), [roadmap](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/ROADMAP.md) and [development history](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/PROGRESS.md). The latest application candidate passed web, native, browser and evaluation-package checks. Live source compatibility, tracker authorization, provider transfers, physical performance and visual acceptance remain separate checks; see the current progress and provider-specific guides.
+**Tsugi** (次 / つぎ) means *next*. The alternate spelling 継ぎ evokes joining and continuation: the next film, song or chapter. TSUGI began as a fork of [AIOStreams](https://github.com/Viren070/AIOStreams) and is maintained independently by [giinyu](https://github.com/G1NYU).
 
-## Support and bug reports
+- **Source and development:** [public release source](https://github.com/G1NYU/TSUGI/tree/v0.1.22) · [active Reader development](https://github.com/G1NYU/TSUGI/tree/research/reader-compatibility) · [Windows development guide](https://github.com/G1NYU/TSUGI/blob/v0.1.21/docs/windows-development.md) · [feature roadmap](https://github.com/G1NYU/TSUGI/blob/756d1ac9b1d9b5ecb7dd1c4b8bb91e388b5ceb46/docs/tsugi-next-feature-roadmap.md).
+- **Architecture:** Rust and WebView2 for the Windows shell; React and TypeScript for the interface; mpv for native video; managed source, reading and transfer engines. See [all release notes](https://github.com/G1NYU/TSUGI/releases) for version-by-version changes and validation.
+- **Found a cicada?** Use **App Settings → Report bugs** or [open an issue](https://github.com/G1NYU/TSUGI/issues). Include your build number and reproduction steps. Keep API keys, credentials, private links and sensitive logs out of the report.
+- **License:** [GNU AGPL-3.0](LICENSE). Separately packaged components retain their own licenses; see the [third-party notices and corresponding source references](https://github.com/G1NYU/TSUGI/blob/v0.1.21/packages/desktop/THIRD-PARTY.md). TVmaze data is attributed under [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/).
 
-Found a cicada? Use **App settings → Report bugs** or [browse Tsugi issues](https://github.com/G1NYU/TSUGI/issues). The in-app Diagnostics section creates a reviewable, allowlisted build summary without uploading logs or account details. See the [reporting guide](docs/support.md). About Tsugi includes matching source references, credits, dependency licenses and third-party notices.
+Credits include the Stremio, Nuvio, Jellyfin, mpv, FFmpeg, yt-dlp, Deno, Eclipse, Suwayomi, Mihon, LNReader, Readest, Foliate, PDF.js and Aria2 Next projects. See the project website for artwork and screenshots.
 
-## Credits & license
+TSUGI does not host media or bundle subscriptions, credentials or preconfigured third-party addons. It is not an official client of the listed services. Artwork and service marks remain the property of their respective owners.
 
-Maintained by [giinyu](https://github.com/G1NYU) as an independent fork of [Viren070/AIOStreams](https://github.com/Viren070/AIOStreams). Not an official AIOStreams, Stremio, Jellyfin, Suwayomi, Mihon, Eclipse or YouTube application.
-
-With credit to [AIOStreams](https://github.com/Viren070/AIOStreams), [Stremio](https://github.com/Stremio), [Jellyfin](https://jellyfin.org/), [mpv](https://mpv.io/), [FFmpeg](https://ffmpeg.org/), [libass](https://github.com/libass/libass), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [Deno](https://github.com/denoland/deno), the Eclipse community, [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server), [Mihon](https://github.com/mihonapp/mihon), [Seanime](https://github.com/5rahim/seanime), [Readest](https://github.com/readest/readest), [Readest/Foliate](https://github.com/readest/foliate-js), [PDF.js](https://github.com/mozilla/pdf.js), [Aria2 Next](https://github.com/AnInsomniacy/aria2-next) and the API and extension developers named above.
-
-### GNU Affero General Public License v3.0
-
-Tsugi's source is licensed under the **[GNU AGPL-3.0](LICENSE)**, inherited from AIOStreams. It is the Affero variant of GPLv3, not a permissive license or plain GPLv3. You may run, study, modify and redistribute the covered program under its terms. When conveying covered modifications or binaries, retain notices, license the covered work as required and make the complete Corresponding Source available in a permitted manner. Section 13 also requires a modified version that supports remote network interaction to prominently offer its Corresponding Source to users interacting with it remotely. See the [complete license text](https://www.gnu.org/licenses/agpl-3.0.html) for the precise conditions and definitions.
-
-Source for the distributed Tsugi application and build scripts is available at the [matching tag and source references in each release](https://github.com/G1NYU/TSUGI/releases). Separately distributed or incorporated components retain their own licenses and notices: the patched libmpv/FFmpeg playback build is GPL-3.0, Aria2 Next is a separate GPLv2 sidecar with accompanying source, and standalone FFmpeg tools have their own LGPL configuration. Other components are covered by their respective licenses. See [third-party notices and corresponding source references](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/packages/desktop/THIRD-PARTY.md), packaged license files and source archives.
-
-The program is provided without warranty, as set out in the license. Tsugi does not host or supply copyrighted media, subscriptions or bundled content sources. Use only sources you are authorized to access and comply with applicable terms and law.
-
----
-
-<p align="center"><strong>Tsugi / 次</strong><br><sub>WATCH · LISTEN · READ · COLLECT &nbsp; / &nbsp; GIINYU</sub></p>
+<p align="center"><strong>TSUGI / 次</strong><br><sub>WATCH · LISTEN · READ · COLLECT &nbsp; / &nbsp; GIINYU</sub></p>

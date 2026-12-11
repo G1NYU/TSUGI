@@ -1,5 +1,7 @@
 # Desktop interaction craft pass
 
+**December 11 follow-up:** the [current candidate](tsugi-2026-12-11-installer-feedback.md) adds short hover and press feedback to shared actions across Home, Watch, Music, Reader, Vault and settings. Retain the four rail baselines, existing glide and visible focus. Respect reduced motion and do not move hit targets or reintroduce a whole-page fade.
+
 This pass keeps TSUGI’s approved art, palettes, typography, sidebar, content layouts and player skins. It applies the upstream [Make Interfaces Feel Better](https://github.com/jakubkrehel/make-interfaces-feel-better/tree/main/skills/make-interfaces-feel-better) and [Emil design engineering](https://github.com/emilkowalski/skills/tree/main/skills/emil-design-eng) checks for motion budgets, input feedback, stable geometry and accessible focus. The baseline is the corrected Watch History tree at `83d6983`.
 
 | Before | After | Why |

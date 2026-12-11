@@ -2,7 +2,11 @@
 
 **Mandatory visual standard (2026-11-28):** [TSUGI's non-negotiable visual standard](tsugi-visual-standard.md) governs every user-facing surface and equivalent control, including Harbor-style Watch presentation and cohesive cross-section settings, fonts, colors, sidebars and UI. Read it before implementation, review or packaging. Latest explicit maintainer direction supersedes conflicting historical design notes; passing CI is not visual acceptance.
 
-## Current direction
+## December 11 component guidance
+
+Keep the four media sections aligned, use short reversible motion with a reduced-motion path, and keep hover transforms off hit areas. Approved transport themes use their own geometry and inherit Appearance accents; never swap in Classic glyphs. Use fallback scenes only for missing Up Next artwork or the designated empty Vault state. Keep disclosure/navigation arrows separate from inset select markers. See [the current evidence](tsugi-2026-12-11-installer-feedback.md).
+
+## Earlier foundation
 
 Use typography, alignment and useful controls rather than decorative numbering, arrows, marketing copy or theme branding. The launcher contains a single Tsugi identity, a small 次 (next) and three direct media destinations. Japanese lettering is a restrained part of the brand, not a visual motif repeated throughout the interface.
 

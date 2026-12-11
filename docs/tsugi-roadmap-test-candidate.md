@@ -1,5 +1,7 @@
 # TSUGI roadmap Windows test candidate
 
+**Current packaging checkpoint:** [v0.1.25, run 48757348338](https://github.com/G1NYU/TSUGI/actions/runs/48757348338). Use the [December 11 acceptance checklist](tsugi-2026-12-11-installer-feedback.md), then the [0.9 beta release gates](tsugi-0.9-beta.md). This page retains the earlier roadmap coverage and build mechanics.
+
 The development roadmap checkpoint includes Source Health, Series Links, My Library, My Airing, Portable Library, exact Up Next, reading notes, Smart Playlists, and reviewed Vault queue controls. Sign-in-once MyAnimeList tracking has its own credentials gate; it is not part of this keyless candidate.
 
 ## Design checks

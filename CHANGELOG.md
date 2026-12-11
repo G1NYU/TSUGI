@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased: v0.9.0-beta.1
+
+Planned public prerelease after Windows installer and hands-on testing. The [v0.1.25 test candidate](https://github.com/G1NYU/TSUGI/actions/runs/48757348338) is a separate build, not a released version or the beta installer.
+
+- **Music:** Inkline is the default when no transport theme is saved. Added Clutch, Float, Prism and Inkline; Rocker and all six earlier options stay. All eleven have more clearance above the controls and below the seeker. Transport accents follow Appearance without altering the seeker, playback or source.
+- **Reading:** Pocket offline narration follows the spoken passage in Light Novels and reflowable EPUBs. A manual scroll, page turn or text selection pauses following, not speech. Resume with the footer arrow. Pocket offers two US voices in the base pack and six optional US/UK voices. No Kokoro or Windows voice fallback.
+- **Home / Up Next:** New fallback scenes for Books (Page Turn), Light Novels, Manga and Music (Last Train), only when title artwork is missing. Removed the purple edge strip without removing the selection checkmark.
+- **Vault / Appearance:** Green File Room for the truly empty downloads view. Added Crimson Red and Graphite Charcoal, inset dropdown markers and restrained hover and press feedback across the media hubs, Home and settings.
+
+## TSUGI v0.1.22 — public release
+
+See the [published release notes and Windows installer](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.22) for the full list and [Windows build checks](https://github.com/G1NYU/TSUGI/actions/runs/48551245008) for the released build. The [release archive](https://github.com/G1NYU/TSUGI/releases) records other public versions; evaluation builds are not releases.
+
 ## TSUGI — Unreleased (2026-12-06)
 
 - Fixed the Music-only gap/overlap between the rail and bottom player: measured live height follows playback status, wrapping, dock/minimise and viewport changes. Both Windows and integrated browser evaluations passed on `f150c46`; not yet published in a stable installer.

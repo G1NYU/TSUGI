@@ -1,10 +1,14 @@
 # Music transport themes
 
-In **Music → Player settings → Transport controls**, choose Classic, Trace, Mercury, Keys, Halo, or Split. The preview does not start playback or call control actions. Classic preserves the previous glyph-only transport on old and new profiles. The five other themes use the original transport studies’ distinct SVG paths, shapes, order, and labels, not Classic’s brush glyphs.
+In **Music → Player settings → Transport theme**, choose one of eleven themes. Previewing a theme does not start playback. In the [v0.1.25 Windows test candidate](https://github.com/G1NYU/TSUGI/actions/runs/48757348338), **Inkline** is the default when no preference is saved; saved themes stay selected and Classic remains available.
 
-- Trace is a quiet, unboxed row with a neutral play key. Mercury groups it in frosted glass. Keys uses five tactile labeled keycaps. Halo places Shuffle and Repeat below its central ring and navigation keys. Split keeps its text Play/Pause action and its mode divider.
-- Accented faces, active controls and focus indications use the current app accent, even when Music is using artwork-derived color elsewhere. The seek bar and visualizer keep their own settings.
-- A single choice applies to built-in expanded players, the mini-player, listening dock and floating window. Compact surfaces scale the same geometry, including Halo’s second row and Split’s divider. OFFCUT’s Classic keeps its three-button center; choosing an approved study installs its full set of five controls. Queue shortcuts remain available. Imported Studio layouts keep the supplied control positions and presentation rather than being rearranged.
-- The preference shares the existing player visuals storage, with a closed choice list. The floating window receives only a validated theme and RGB display accent on the existing snapshot; track, seek and control ownership remain in the main window.
+| Theme | What changes |
+| --- | --- |
+| Inkline | Unboxed, matched outline playback glyphs. |
+| Clutch, Float, Prism | Keep their individual approved glyphs, control shapes and arrangement. Prism uses three luminous glass lenses. |
+| Rocker | A wide play key and paired skip switch. |
+| Classic, Trace, Mercury, Keys, Halo, Split | The six earlier options remain, including the original Classic design, Halo’s two-row dial and Split’s visual divider. |
 
-The renderer tests check the approved SVG geometry and key sizes, button order, labels, two-row Halo, Split divider, narrower built-in and floating surfaces, and live app accents without changing playback or seek style. The native snapshot test accepts existing snapshots without these optional fields and rejects arbitrary themes or CSS.
+- Accented faces and active controls follow the current app accent. The seeker and visualizer keep their own settings.
+- A single choice applies across built-in expanded players, the mini-player, listening dock and floating window. Compact layouts protect the controls from bar edges and the row below.
+- All eleven options were checked at four desktop and compact sizes for clearance, keyboard controls, artwork ownership and uninterrupted playback. See [the December 11 verification](tsugi-2026-12-11-installer-feedback.md#locked-v0125-test-candidate) for the scope of renderer checks. Windows installer acceptance is tracked separately.

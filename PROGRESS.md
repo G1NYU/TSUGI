@@ -1,6 +1,8 @@
-## December 11 follow-up to the v0.1.24 test installer
+## December 11: v0.1.25 queued, 0.9 beta planned
 
-Added the [December 11 follow-up](docs/tsugi-2026-12-11-installer-feedback.md): full-bleed Up Next artwork, Rocker, Pocket follow-scroll, inset dropdown dots, two accents, and more button feedback. Windows packaging and physical acceptance remain separate.
+- [Windows candidate run](https://github.com/G1NYU/TSUGI/actions/runs/48757348338) is the source of truth for status at `921f7241f7d0`. Public release remains [v0.1.22](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.22).
+- Inkline defaults only when the preference is unset; retained selections and all eleven shapes were tested at wide and compact player widths. The target includes the approved art, Pocket follow-scroll, select indicators, two new accents and broader interaction feedback. See [December 11 verification](docs/tsugi-2026-12-11-installer-feedback.md).
+- Exact source passed typecheck, focused lint, 109 targeted tests, the production web build and focused browser checks. Windows installer delivery and hands-on acceptance are separate gates. The [0.9 beta plan](docs/tsugi-0.9-beta.md) does not authorize publication.
 
 ## After the v0.1.22 Windows test build — 2026-12-10
 

@@ -1,6 +1,6 @@
 # Windows development and acceptance
 
-**Current stable:** [v0.1.13](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.13) is a Windows x64 setup EXE plus checksum, not a portable release. Application commit `ce9f2b4`; next evaluation `f150c46` passed [Windows](https://github.com/G1NYU/TSUGI/actions/runs/47618394043) and [browser](https://github.com/G1NYU/TSUGI/actions/runs/47618393954). Portable evaluation artifacts are still used for testing. See [current progress](../PROGRESS.md) and [official Discord notifications](discord-webhooks.md); webhook infrastructure does not alter installer verification.
+**Current stable:** [v0.1.22](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.22) is a Windows x64 setup EXE plus checksum. The [v0.1.25 run](https://github.com/G1NYU/TSUGI/actions/runs/48757348338) is for testing only; the [0.9 beta plan](tsugi-0.9-beta.md) describes the separate prerelease packaging work after tests.
 
 The unified application is maintained on `research/app-wide-polish`. Use a separate working checkout and never build or extract over your working portable installation.
 
@@ -95,6 +95,8 @@ Before launching, ensure `AIOSTREAMS_WEB_DIR` and `AIOSTREAMS_LIBMPV` are unset 
 
 Use [the live Watch acceptance checklist](watch-live-acceptance.md). Record the exact source SHA, observations and sanitized timings; never share account secrets. Local source staging is a means of testing the pre-package gate, not an accepted or distributed candidate. This procedure is derived from the actual native path checks and Windows workflow and still needs execution on a Windows development workstation.
 ## Package and test
+
+Keep release tags and numeric Windows installer versions distinct. The current build script expects numeric MAJOR.MINOR.PATCH; do not pass `0.9.0-beta.1` directly or relabel a v0.1.25 EXE. For the beta, verify build identity, installer metadata, stable AppId, checksum and upgrade paths on the same binary before GitHub publication.
 
 Use [TSUGI Polish Windows Evaluation](https://github.com/G1NYU/TSUGI/actions/workflows/tsugi-polish-windows-evaluation.yml) on `research/app-wide-polish`. An authorized development push marked `[package polish]` triggers the evaluation and separate integrated music/browser suite; do not add a publication marker. Only a new version-specific publication workflow may build and publish a stable installer from the exact accepted evaluation. Keep published tags/assets immutable.
 

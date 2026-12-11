@@ -1,5 +1,7 @@
 # Offline voices in TSUGI Reader
 
+> These instructions describe the [v0.1.25 Windows test candidate](https://github.com/G1NYU/TSUGI/actions/runs/48757348338), not the currently published stable release. See the [Reader acceptance checks](tsugi-0.9-beta.md#hands-on-test-checklist).
+
 Open a text Light Novel or a reflowable EPUB, then **Reading settings → Audio → Download Pocket voices**. This optional, approximately 77 MB download provides Eve and Michael (US English). **Download 6 more voices** adds Jane, Mary and George (US) plus Anna, Charles and Paul (UK) in a separate 6,650,208-byte download. Existing Pocket installations do not download the model again. All eight voices use the same pinned 6.9M English model.
 
 Select a voice and preview it without moving your place, or choose **Read aloud**. Pocket briefly buffers and keeps rendering ahead of playback; it does not wait to prepare the chapter. If your PC cannot keep up, lower the reading speed and retry. Speed and voice can be set for all reading or just the current title. Reader never invokes system speech. Fixed-layout EPUBs and PDFs do not gain narration.

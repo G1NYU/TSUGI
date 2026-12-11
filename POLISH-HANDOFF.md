@@ -1,5 +1,12 @@
 # TSUGI app-wide finish pass
 
+## December 11: approved polish in the Windows test candidate
+
+- Preserve all four media rails and their horizontal baselines, with short, interruptible motion and reduced-motion behavior. No heavy page transition.
+- Preserve actual cover art and only use the approved Up Next fallbacks when art is missing. Empty Vault art must not appear over filtered or live transfers.
+- Music transport styles each keep their approved shapes; Inkline is the unset-preference default. Preserve app accents, focus, manual theme choice, the seek bar and artwork ownership.
+- [December 11 visuals and verification](docs/tsugi-2026-12-11-installer-feedback.md) and [0.9 beta handoff](docs/tsugi-0.9-beta.md) supersede older active status below.
+
 ## MN5 player and source-owned catalogue navigation checkpoint — 2026-12-06
 
 - [274767a](https://github.com/G1NYU/TSUGI/commit/274767a4ce3e22d15fb9f60eb9f5b63a71dfe160): shared verified artist/album byline buttons, keyboard focus and the existing catalogue context/dropdown actions. Compact player retains separate artwork/title expansion and playback controls; listening dock, lyrics view, Gallery, Junction, Nocturne, OFFCUT, imported template artist/album layers and LISTEN metadata use the same validated links. Queue rows have a catalogue-only action, without reordering or starting audio; LISTEN and OFFCUT running-order rows also expose catalogue context. Discovery, history and recommendations now propagate the existing source-owned context actions. Keep original display text when verified metadata is unavailable.

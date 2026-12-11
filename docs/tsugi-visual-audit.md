@@ -1,3 +1,7 @@
+## 2026-12-11 — combined build visual checks
+
+See the [December 11 visual and interaction evidence](tsugi-2026-12-11-installer-feedback.md#local-verification). The renderer checks cover Up Next art priority, eleven transport layouts, four scoped rail baselines, Pocket follow controls and expanded Appearance options. [Hands-on Windows checks](tsugi-0.9-beta.md#hands-on-test-checklist) remain separate.
+
 ## 2026-12-07 — Settings, menus and workspace follow-up
 
 - See [the v0.1.17 follow-up audit](tsugi-december-settings-audit.md) for per-workspace changes, viewport coverage and the remaining Windows acceptance gate.

@@ -1,6 +1,8 @@
-## December 11 follow-up to the v0.1.24 test installer
+## Active handoff: v0.1.25 Windows test → v0.9.0-beta.1
 
-Use the [December 11 v0.1.24 follow-up checklist](docs/tsugi-2026-12-11-installer-feedback.md). Preserve this cumulative source for the next authorized Windows test installer. The existing v0.1.24 EXE has none of these later changes.
+- Package/ref identity: `research/roadmap-windows-candidate` at `921f7241f7d0a653760e8e12c1edc8d06bc8429a`, [Actions run 48757348338](https://github.com/G1NYU/TSUGI/actions/runs/48757348338). Do not retag or replace the test payload.
+- Before sharing the EXE, verify the run, all jobs, setup artifact, clean install/upgrade/uninstall and installer checksum. Use the [December 11 acceptance checklist](docs/tsugi-2026-12-11-installer-feedback.md) for what to test. No public release or Discord announcement follows from CI success.
+- After hands-on acceptance, follow the [0.9 beta packaging plan](docs/tsugi-0.9-beta.md). The latest public stable installer remains [v0.1.22](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.22).
 
 ## Windows candidate feedback — 2026-12-10
 

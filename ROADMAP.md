@@ -1,6 +1,13 @@
+## Next release: TSUGI 0.9 beta
+
+1. Finish verifying the exact [v0.1.25 Windows test candidate](https://github.com/G1NYU/TSUGI/actions/runs/48757348338) and provide the matching setup EXE.
+2. Get hands-on approval for the [December 11 acceptance checklist](docs/tsugi-2026-12-11-installer-feedback.md), especially transport spacing/default, Reader narration and Up Next art.
+3. After tests, package a separate **v0.9.0-beta.1** installer. Reconcile prerelease identity with the numeric Windows package version and verify upgrades. See the [beta checklist](docs/tsugi-0.9-beta.md).
+4. With release approval, publish as a GitHub prerelease without replacing the [stable release](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.22); announce the actual beta link only after publication is verified.
+
 ## December 11 follow-up to the v0.1.24 test installer
 
-Use the [December 11 v0.1.24 feedback acceptance checklist](docs/tsugi-2026-12-11-installer-feedback.md) for the next combined Windows test candidate, with UI proof and Windows installer gates before delivery.
+Use the [December 11 v0.1.24 feedback acceptance checklist](docs/tsugi-2026-12-11-installer-feedback.md) for the v0.1.25 combined Windows test candidate, with UI proof and Windows installer gates before delivery.
 
 ## Windows test build feedback — December 10, 2026
 
