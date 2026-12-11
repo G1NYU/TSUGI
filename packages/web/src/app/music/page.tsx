@@ -1021,12 +1021,12 @@ export function MusicPage({
     return runCatalogueSearch(query, refresh, filter, remember);
   }
 
-  async function runCatalogueSearch(value: string, refresh = false, filter = searchFilter, remember = false) {
-    if (!activeSource || !value.trim()) return;
+  async function runCatalogueSearch(value: string, refresh = false, filter = searchFilter, remember = false, lookupSource = activeSource) {
+    if (!lookupSource || !value.trim()) return;
     const term = value.trim();
-    if (remember) setRecentSearches(previous => rememberMusicSearch(previous, activeSource.id, term));
-    const effectiveFilter = activeSource.kind === 'youtube-music' ? filter : 'all';
-    submitSearchVisit(activeSource.id, term, effectiveFilter);
+    if (remember) setRecentSearches(previous => rememberMusicSearch(previous, lookupSource.id, term));
+    const effectiveFilter = lookupSource.kind === 'youtube-music' ? filter : 'all';
+    submitSearchVisit(lookupSource.id, term, effectiveFilter);
     setSearchedQuery(term);
     const { controller, request } = beginSearch();
     catalogueSearch.current = controller;
@@ -1037,9 +1037,9 @@ export function MusicPage({
     setTracks([]);
     setCollections([]);
     setTopResult(undefined);
-    const finish = sourceHealth.start(musicSourceHealth(activeSource), 'catalogue');
+    const finish = sourceHealth.start(musicSourceHealth(lookupSource), 'catalogue');
     try {
-      const result = await providerFor(activeSource).search(term, controller.signal, partial => {
+      const result = await providerFor(lookupSource).search(term, controller.signal, partial => {
         if (request === generation.current && !controller.signal.aborted) setTracks(partial.tracks);
       }, refresh, effectiveFilter);
       finish(request === generation.current && !controller.signal.aborted ? 'online' : undefined);
@@ -2189,11 +2189,11 @@ export function MusicPage({
       onMouseDown={event=>{if(navigationAvailable()&&(event.button===3||event.button===4))event.preventDefault();}}
       onMouseUp={event=>{if(!navigationAvailable())return;if(event.button===3){event.preventDefault();musicBack();}else if(event.button===4){event.preventDefault();musicForward();}}}>
       <TsugiRail area="music" utilities={<nav className="tsugi-rail-local" aria-label={t`Music tools`}><button ref={settingsTriggerRef} type="button" className="tsugi-music-source-trigger" title={t`Music sources`} onClick={openSourceSettings}><BiPlug aria-hidden /><Trans>Music sources</Trans></button></nav>}>{musicNavigation}</TsugiRail>
-      {visible && playbackAllowed && !expanded && playing?.artworkURL && <div data-ui="music-workspace-backdrop" aria-hidden="true" className="oto-workspace-backdrop">
+      {visible && playbackAllowed && !expanded && tab!=='anime-music' && playing?.artworkURL && <div data-ui="music-workspace-backdrop" aria-hidden="true" className="oto-workspace-backdrop">
         <PlayingArtwork source={playing.artworkURL} target={544} projection readable={artworkAppearance.readable} className="oto-workspace-art" />
       </div>}
       <div className="tsugi-music-workspace w-full" hidden={!!collectionSource && !!selectedCollection}>
-        <header className="oto-topbar">
+        <header className="oto-topbar" hidden={tab==='anime-music'}>
           <nav aria-label={t`Music location`} className="oto-breadcrumb">
             <button type="button" className="tsugi-icon-action" aria-label={t`Previous music view`} title={t`Previous music view`} disabled={!rootCanBack} onClick={musicBack}><BrushLeft aria-hidden/></button>
             <button type="button" className="tsugi-icon-action" aria-label={t`Next music view`} title={t`Next music view`} disabled={!rootCanForward} onClick={musicForward}><BrushRight aria-hidden/></button>
@@ -2205,8 +2205,8 @@ export function MusicPage({
             <BiSearch aria-hidden /><span><Trans>Search music</Trans></span><BrushRight className="oto-search-arrow" aria-hidden/>
           </button>}
         </header>
-        {tab !== 'library' && <div className="tsugi-music-section-header">
-          <h1 id="music-workspace-heading">{tab === 'search' ? <Trans>Search music</Trans> : tab === 'anime-music' ? <Trans>Anime Music</Trans> : tab === 'listen' ? <Trans>Listen</Trans> : tab === 'ink' ? <Trans>INK</Trans> : <Trans>Discover</Trans>}</h1>
+        {tab !== 'library' && tab !== 'anime-music' && <div className="tsugi-music-section-header">
+          <h1 id="music-workspace-heading">{tab === 'search' ? <Trans>Search music</Trans> : tab === 'listen' ? <Trans>Listen</Trans> : tab === 'ink' ? <Trans>INK</Trans> : <Trans>Discover</Trans>}</h1>
           {tab === 'search' && desktopArea?.openLibrarySearch && <button className="tsugi-read-action" type="button" onClick={()=>desktopArea.openLibrarySearch?.(query)}><Trans>My Library</Trans></button>}
         </div>}
 
@@ -2231,11 +2231,14 @@ export function MusicPage({
           <AnimeMusic active={visible && tab === 'anime-music'} canSearchSource={!!activeSource} savedMusicTracks={favorites?.tracks}
             canPlayTvVersion={playbackAllowed} onTvClipPlay={pauseMusicForTvVersion}
             seriesIntent={seriesIntent} onSeriesIntentOpened={onSeriesIntentOpened}
-            onSearchSource={(song, keepPlayback) => {
-              if (!keepPlayback) { void findMetadataTrack(song); return; }
+            recordingSources={connections.map(source=>({id:source.id,name:source.manifest.name}))}
+            onSearchSource={(song, sourceId) => {
+              const source=sourceId?connections.find(entry=>entry.id===sourceId):activeSource;
+              if(!source)return;
               const term = [song.artist, song.title].filter(Boolean).join(' ');
+              if(source.id!==selectedId)setSelectedId(source.id);
               setTab('search');setQuery(term);setSearchFilter('all');
-              void runCatalogueSearch(term, false, 'all');
+              void runCatalogueSearch(term,false,'all',false,source);
             }} />
         </div>
 

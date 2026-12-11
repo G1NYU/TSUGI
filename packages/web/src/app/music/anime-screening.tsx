@@ -1,0 +1,214 @@
+import React from 'react';
+import { t } from '@lingui/core/macro';
+import { Trans } from '@lingui/react/macro';
+import { FiBookmark, FiMaximize, FiMinimize, FiMonitor, FiPlay, FiPause, FiRotateCcw, FiRotateCw, FiVolume2, FiVolumeX } from 'react-icons/fi';
+import type { AnimeThemeCredit } from '@/lib/music/anime-themes';
+import { appBridge } from '@/lib/hosts/shell/bridge';
+import { officialAnimeVideoUrl, officialVideoForCredit } from '@/lib/music/anime-official-videos';
+import { resolveTvClip, TV_CLIP_SOURCES, type TvClip, type TvClipSource } from '@/lib/music/anime-tv-clips';
+import { AnimeDotsChoice } from './anime-dots-choice';
+
+export type ClipChoice = 'auto' | TvClipSource | 'official' | 'youtube';
+type Outcome = 'working' | 'miss' | 'offline' | 'failed' | 'ready' | 'official' | 'youtube';
+const sources = TV_CLIP_SOURCES; // Prefer the catalogue's exact match, then the secondary video source.
+export const timerLabel = (time:number) => Number.isFinite(time)
+  ? [Math.floor(Math.max(time,0)/60),Math.floor(Math.max(time,0)%60)].map(n=>String(n).padStart(2,'0')).join(':') : '—';
+const clipSourceLabel = (kind:TvClipSource) => kind==='animethemes'?t`AnimeThemes`:t`Openings.moe`;
+export const labelOf = (row:AnimeThemeCredit) => row.theme.kind+' '+String(row.theme.number??'').padStart(2,'0');
+
+export function ClipSourceMenu({choice,onChange}:{choice:ClipChoice;onChange:(choice:ClipChoice)=>void}) {
+  return <div className="provider-bar"><span><Trans>Play through</Trans></span>
+    <AnimeDotsChoice label={t`Play through`} value={choice} onChange={onChange} choices={[
+      {id:'auto',text:t`Auto`},{id:'animethemes',text:t`AnimeThemes`},{id:'openings-moe',text:t`Openings.moe`},{id:'official',text:t`Official upload`},{id:'youtube',text:t`YouTube`},
+    ]}/></div>;
+}
+
+export function useInlineThemeClip({row,enabled,choice='auto',video,openingsUid}:{
+  row:AnimeThemeCredit|null;enabled:boolean;choice?:ClipChoice;video:boolean;openingsUid?:string;
+}) {
+  const [version,setVersion] = React.useState(0);
+  const [skip,setSkip] = React.useState<TvClipSource[]>([]);
+  const [clip,setClip] = React.useState<TvClip|null>(null);
+  const [outcome,setOutcome] = React.useState<Outcome>('working');
+  const [checked,setChecked] = React.useState<TvClipSource>();
+  const rowKey = JSON.stringify([row?.key,row?.animeId,row?.theme.kind,row?.theme.number,row?.theme.title,row?.theme.artists]);
+  const rowRef = React.useRef(row); rowRef.current=row;
+  const retry=React.useCallback(()=>{setSkip([]);setVersion(v=>v+1);},[]);
+  const failed=React.useCallback(()=>{
+    if(clip&&choice==='auto'&&sources.some(source=>source!==clip.source&&!skip.includes(source))){
+      setSkip([...skip,clip.source]);setVersion(v=>v+1);
+    }else {setOutcome('failed');setClip(null);}
+  },[clip,choice,skip]);
+  React.useEffect(()=>{
+    const controller=new AbortController();
+    const credit=rowRef.current;
+    setClip(null);setChecked(undefined);setOutcome('working');
+    if(!enabled||!credit)return;
+    if(choice==='youtube'){setOutcome('youtube');return;}
+    if(choice==='official'){setOutcome(officialVideoForCredit(credit)?'official':'miss');return;}
+    const queue=(choice==='auto'?[...sources]:[choice]).filter(source=>!skip.includes(source));
+    void (async()=>{
+      await Promise.resolve();
+      let unavailable=false,completed=false;
+      for(const source of queue){
+        if(controller.signal.aborted)return;
+        setChecked(source);
+        const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(7500)]);
+        try{
+          const next=await resolveTvClip(source,credit,signal,{videoOnly:video,openingsUid});
+          if(controller.signal.aborted)return;
+          if(signal.aborted){unavailable=true;continue;}
+          completed=true;
+          if(next&&(!video||next.media==='video')){setChecked(source);setClip(next);setOutcome('ready');return;}
+        }catch { unavailable=true; }
+      }
+      if(!controller.signal.aborted)setOutcome(skip.length?'failed':unavailable&&!completed?'offline':'miss');
+    })();
+    return ()=>controller.abort();
+  },[rowKey,enabled,choice,video,openingsUid,version,skip]);
+  return {clip,outcome,checked,retry,failed};
+}
+
+export function AnimeScreening({row,visible,enabled,choice,changeChoice,searchTerm,openingsUid,theater,onTheater,onClipPlay,saved,onSave,onFind}:{
+  row:AnimeThemeCredit|null;visible:boolean;enabled:boolean;choice:ClipChoice;changeChoice:(next:ClipChoice)=>void;
+  openingsUid?:string;searchTerm?:string;theater:boolean;onTheater:()=>void;onClipPlay:()=>void;saved:boolean;onSave:()=>void;onFind?:()=>void;
+}) {
+  const ref=React.useRef<HTMLVideoElement>(null),screen=React.useRef<HTMLElement>(null),playControl=React.useRef<HTMLButtonElement>(null);
+  const {clip,outcome,checked,retry,failed}=useInlineThemeClip({row,enabled:visible&&enabled,choice,video:true,openingsUid});
+  const [playing,setPlaying]=React.useState(false),[started,setStarted]=React.useState(false),[full,setFull]=React.useState(false);
+  const [time,setTime]=React.useState(0),[duration,setDuration]=React.useState(NaN),[volume,setVolume]=React.useState(.8),[muted,setMuted]=React.useState(false);
+  const [waiting,setWaiting]=React.useState(false);
+  const [nativeFull,setNativeFull]=React.useState(false);
+  const nativeRef=React.useRef(false);
+  const [firstFrame,setFirstFrame]=React.useState(false);
+  const [badPoster,setBadPoster]=React.useState<string>();
+  const official=row&&officialVideoForCredit(row);
+  const externalTerm=row?[row.anime,row.theme.title,row.theme.artists.join(' '),
+    row.theme.kind==='OP'?'opening':'ending'].filter(Boolean).join(' '):(searchTerm??'');
+  const youtube=externalTerm?'https://www.youtube.com/results?search_query='+encodeURIComponent(externalTerm):undefined;
+  const providerName=checked?clipSourceLabel(checked):'';
+  const keepPlaying=React.useRef(false);
+  React.useEffect(()=>{
+    setPlaying(false);setStarted(false);setTime(0);setDuration(NaN);setWaiting(false);setFirstFrame(false);
+    const media=ref.current;
+    if(clip&&media&&keepPlaying.current){
+      setWaiting(true);
+      void media.play().catch(()=>{setWaiting(false);});
+    }
+  },[clip]);
+  React.useEffect(()=>{
+    const onFull=()=>setFull(document.fullscreenElement===screen.current);
+    const bridge=appBridge();
+    const restore=()=>{nativeRef.current=false;setNativeFull(false);requestAnimationFrame(()=>{
+      screen.current?.querySelector<HTMLButtonElement>('[data-screen-fullscreen]')?.focus({preventScroll:true});
+    });};
+    const stop=bridge?.subscribe(message=>{
+      if(message.type==='fullscreen'&&!message.value&&nativeRef.current)restore();
+    });
+    const onEscape=(event:KeyboardEvent)=>{
+      if(event.key!=='Escape'||!nativeRef.current)return;
+      event.preventDefault();event.stopPropagation();
+      bridge?.send({type:'fullscreen',value:false});restore();
+    };
+    document.addEventListener('fullscreenchange',onFull);
+    document.addEventListener('keydown',onEscape,true);
+    return ()=>{
+      document.removeEventListener('fullscreenchange',onFull);document.removeEventListener('keydown',onEscape,true);stop?.();
+      if(nativeRef.current){nativeRef.current=false;bridge?.send({type:'fullscreen',value:false});}
+    };
+  },[]);
+  React.useEffect(()=>{
+    if(!waiting||!clip)return;
+    const timeout=window.setTimeout(failed,12000);
+    return ()=>window.clearTimeout(timeout);
+  },[waiting,clip,failed]);
+  const play=()=>{
+    const media=ref.current;
+    if(!media||!clip)return;
+    if(!media.paused){keepPlaying.current=false;media.pause();return;}
+    keepPlaying.current=true;setWaiting(true);
+    void media.play().catch(error=>{setWaiting(false);if(error?.name!=='AbortError'&&ref.current===media)failed();});
+  };
+  const seek=(value:number)=>{
+    const media=ref.current;
+    if(!media||!Number.isFinite(media.duration))return;
+    media.currentTime=Math.max(0,Math.min(media.duration,value));setTime(media.currentTime);
+  };
+  const changeVolume=(value:number)=>{
+    setVolume(value);setMuted(value===0);
+    if(ref.current){ref.current.volume=value;ref.current.muted=value===0;}
+  };
+  const mute=()=>{setMuted(!muted);if(ref.current)ref.current.muted=!muted;};
+  const fullscreen=()=>{
+    const bridge=appBridge();
+    if(bridge?.platform==='windows'){
+      if(!screen.current)return;
+      const next=!nativeRef.current;
+      bridge.send({type:'fullscreen',value:next});nativeRef.current=next;setNativeFull(next);
+      return;
+    }
+    if(document.fullscreenElement===screen.current){void document.exitFullscreen().catch(()=>{});return;}
+    if(screen.current?.requestFullscreen)void screen.current.requestFullscreen().catch(()=>{if(!theater)onTheater();});
+    else if(!theater)onTheater();
+  };
+  const issue=!row||!enabled||outcome==='offline'||outcome==='miss'||outcome==='failed'||outcome==='official'||outcome==='youtube';
+  const heading=!row?t`No matching clips`:!enabled?t`Video playback unavailable`:
+    outcome==='failed'?t`Clip couldn’t start`:outcome==='offline'?(checked?t`${providerName} is unavailable`:t`Video sources are unavailable`):
+    outcome==='official'?t`Official publisher upload`:outcome==='youtube'?t`Watch on YouTube`:choice==='openings-moe'?t`No matching clip on Openings.moe`:t`No matching clip`;
+  return <figure className="screening" ref={screen} data-native-full={nativeFull||undefined} aria-label={t`Theme video player`} tabIndex={0} onKeyDown={event=>{
+    const key=event.key.toLowerCase();
+    if(key==='escape'&&theater&&!full&&!nativeFull){event.preventDefault();onTheater();return;}
+    if((event.target as HTMLElement).closest('input,button,[role="menu"]'))return;
+    if(key==='k'||key===' '){event.preventDefault();play();}
+    if(key==='arrowleft'||key==='arrowright'){event.preventDefault();seek(time+(key==='arrowleft'?-5:5));}
+    if(key==='m'){event.preventDefault();mute();}
+    if(key==='f'){event.preventDefault();fullscreen();}
+  }}>
+    <div className="stage" data-ready={started||firstFrame} data-playing={playing} data-issue={issue}>
+      {clip&&<video ref={ref} key={clip.url} src={clip.url} playsInline preload="metadata" disablePictureInPicture aria-label={t`Opening or ending video`}
+        onLoadedMetadata={event=>{const el=event.currentTarget;setDuration(el.duration);el.volume=volume;el.muted=muted;}}
+        onLoadedData={()=>setFirstFrame(true)} onTimeUpdate={event=>setTime(event.currentTarget.currentTime)}
+        onPlay={()=>{setPlaying(true);onClipPlay();}} onPlaying={()=>{setStarted(true);setWaiting(false);}} onCanPlay={()=>setWaiting(false)}
+        onPause={()=>setPlaying(false)} onEnded={()=>{keepPlaying.current=false;setPlaying(false);}} onError={failed}/>}
+      {row?.artwork&&row.artwork!==badPoster&&<img className="poster" src={row.artwork} alt="" draggable={false} referrerPolicy="no-referrer" onError={()=>setBadPoster(row.artwork)}/>}
+      {row&&<span className="stage-label">{labelOf(row)}{clip&&<> / {clipSourceLabel(clip.source)}</>}</span>}
+      {clip&&!playing&&!issue&&<button type="button" className="stage-play" aria-label={started?t`Resume clip`:t`Play clip`}
+        onClick={()=>{play();playControl.current?.focus({preventScroll:true});}}><FiPlay aria-hidden/></button>}
+      {outcome==='working'&&row&&enabled&&<div className="issue"><p role="status">{checked?<Trans>Checking {providerName}…</Trans>:<Trans>Finding video…</Trans>}</p></div>}
+      {issue&&<div className="issue"><h3 aria-live="polite">{heading}</h3>
+        <p>{!row?<Trans>Try another series, song or artist.</Trans>:outcome==='failed'?<Trans>The source matched this theme, but playback didn’t start.</Trans>:
+          outcome==='official'?<Trans>This verified publisher video opens on YouTube.</Trans>:outcome==='youtube'?<Trans>Open YouTube for this opening or ending.</Trans>:outcome==='offline'?<Trans>The provider couldn’t be reached. This doesn’t mean the clip is missing.</Trans>:
+          !enabled?<Trans>Close the other active player to play this clip.</Trans>:<Trans>The selected source didn’t return this exact opening or ending.</Trans>}</p>
+        <div className="actions">
+          {row&&enabled&&outcome!=='official'&&choice==='openings-moe'&&<button type="button" className="button primary" onClick={()=>changeChoice('animethemes')}><Trans>Try AnimeThemes</Trans></button>}
+          {row&&enabled&&outcome!=='official'&&choice==='animethemes'&&<button type="button" className="button primary" onClick={()=>changeChoice('openings-moe')}><Trans>Try Openings.moe</Trans></button>}
+          {row&&enabled&&(outcome==='failed'||outcome==='offline')&&<button type="button" className="button" onClick={retry}><Trans>Retry clip</Trans></button>}
+          {official&&<a href={officialAnimeVideoUrl(official)} target="_blank" rel="noopener noreferrer" className="button"><Trans>Official upload</Trans></a>}
+          {youtube&&<a href={youtube} target="_blank" rel="noopener noreferrer" className="button"><Trans>Search YouTube</Trans></a>}
+          {onFind&&<button type="button" className="line-button" onClick={onFind}><Trans>Find full song in Music</Trans></button>}
+        </div></div>}
+    </div>
+    <div className="under-screen">
+      <div className="seekline"><time className="time">{timerLabel(time)}</time><input type="range" min={0} max={Number.isFinite(duration)?duration:0} step=".1" value={time}
+        disabled={!Number.isFinite(duration)} onChange={event=>seek(Number(event.currentTarget.value))} aria-label={t`Seek video`}
+        style={{'--filled':(duration>0?100*time/duration:0)+'%'} as React.CSSProperties}/><time className="time">{timerLabel(duration)}</time></div>
+      <div className="transport"><div>
+        <button ref={playControl} type="button" className="icon-button primary-play" disabled={!clip} aria-label={playing?t`Pause video`:t`Play video`} onClick={play}>{playing?<FiPause aria-hidden/>:<FiPlay aria-hidden/>}</button>
+        <button type="button" className="icon-button jump-five" disabled={!Number.isFinite(duration)} aria-label={t`Back 5 seconds`} onClick={()=>seek(time-5)}><FiRotateCcw aria-hidden/><span aria-hidden>5</span></button>
+        <button type="button" className="icon-button jump-five" disabled={!Number.isFinite(duration)} aria-label={t`Forward 5 seconds`} onClick={()=>seek(time+5)}><FiRotateCw aria-hidden/><span aria-hidden>5</span></button>
+        <button type="button" className="icon-button" aria-label={muted?t`Unmute video`:t`Mute video`} onClick={mute}>{muted?<FiVolumeX aria-hidden/>:<FiVolume2 aria-hidden/>}</button>
+        <input type="range" min={0} max={1} step=".01" aria-label={t`Video volume`} value={muted?0:volume} onChange={event=>changeVolume(Number(event.currentTarget.value))}
+          style={{'--filled':(muted?0:100*volume)+'%'} as React.CSSProperties}/>
+      </div><div>
+        <button type="button" className="icon-button" aria-pressed={theater} aria-label={t`Theater mode`} onClick={onTheater}><FiMonitor aria-hidden/></button>
+        <button type="button" className="icon-button" data-screen-fullscreen aria-label={full||nativeFull?t`Exit fullscreen`:t`Enter fullscreen`} onClick={fullscreen}>{full||nativeFull?<FiMinimize aria-hidden/>:<FiMaximize aria-hidden/>}</button>
+      </div></div>
+    </div>
+    <figcaption className="video-caption"><div><h2>{row?.theme.title??<Trans>No clip selected</Trans>}</h2>
+      <p>{[row?.anime,row?.theme.artists.join(', '),clip&&clipSourceLabel(clip.source)].filter(Boolean).join(' · ')}</p>
+      {clip&&<a className="wide-link" href={clip.pageUrl} target="_blank" rel="noopener noreferrer"><Trans>Open source</Trans></a>}
+      {clip?.untagged&&<p><Trans>Matched by series and theme number. The source does not list the song credit.</Trans></p>}</div>
+      <button type="button" className="icon-button" aria-label={saved?t`Remove saved video`:t`Save video`} aria-pressed={saved} disabled={!row} onClick={onSave}><FiBookmark aria-hidden fill={saved?'currentColor':'none'}/></button>
+    </figcaption>
+  </figure>;
+}
