@@ -89,6 +89,26 @@ export async function verifyAnimeTvVersionBrowser({ browser, origin, installDesk
     assert.equal(await hub.locator('audio').count(),0,'Videos unmounts the audio desk');
     await player.getByRole('button',{name:'Play clip',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('.oto-anime-music video')?.currentTime>.15);
+    for (const [width,height] of [[2560,1405],[2048,1124],[1920,850]]) {
+      await page.setViewportSize({width,height});
+      const bounds=await player.evaluate(node=>{
+        const stage=node.querySelector('.stage'),video=stage.querySelector('video');
+        const panel=node.getBoundingClientRect(),frame=stage.getBoundingClientRect(),picture=video.getBoundingClientRect();
+        const queue=node.parentElement.querySelector('.program')?.getBoundingClientRect();
+        const css=getComputedStyle(video);
+        return {stageFillsPanel:Math.abs(frame.width-node.clientWidth)<=1,
+          videoFillsStage:Math.abs(frame.width-picture.width)<=1&&Math.abs(frame.height-picture.height)<=1,
+          position:css.objectPosition,fit:css.objectFit,frameHeight:frame.height,
+          separate:!!queue&&queue.left-panel.right>=15,headerAbove:node.querySelector('.stage-label').getBoundingClientRect().top>=frame.top};
+      });
+      assert.ok(bounds.stageFillsPanel&&bounds.videoFillsStage&&bounds.separate&&bounds.headerAbove,
+        'Wide-screen video stays centered inside its full-width stage, separate from the running order: '+JSON.stringify(bounds));
+      assert.equal(bounds.position,'50% 50%');
+      assert.equal(bounds.fit,'contain','do not crop or stretch the actual opening');
+      if(width===2560)assert.ok(bounds.frameHeight>=685,'use more of the available vertical space on a large desktop');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`anime-screening-playing-${width}.png`),animations:'disabled'});
+    }
+    await page.setViewportSize({width:1440,height:900});
     assert.ok(calls.includes('openings-detail'),'audio-only AnimeThemes result falls back to video, never audio in Videos');
     const link=player.getByRole('link',{name:'Open source',exact:true});
     assert.equal(await link.getAttribute('href'),'https://openings.moe/?uid='+uid+'&strict=1');

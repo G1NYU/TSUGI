@@ -88,10 +88,12 @@
 .oto-anime-music .source-drawer dt,.oto-anime-music .source-drawer dd{min-width:0;overflow-wrap:anywhere}.oto-anime-music .source-drawer dt{font-weight:600}.oto-anime-music .source-drawer dd{margin:0;color:var(--muted);font-size:12px}
 .oto-anime-music .video-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(252px,1fr);gap:clamp(16px,2.4vw,30px);align-items:start}
 .oto-anime-music .screening{min-width:0;border-radius:13px;border:1px solid var(--edge);overflow:hidden;background:#101114;margin:0}
-.oto-anime-music .stage{aspect-ratio:16/9;max-height:clamp(236px,calc(100dvh - 438px),540px);min-width:0;position:relative;background:#090a0d;isolation:isolate;display:grid;place-items:center;contain:layout}
-.oto-anime-music .stage video,.oto-anime-music .stage .poster{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+.oto-anime-music .stage{width:100%;aspect-ratio:16/9;max-height:clamp(236px,calc(100dvh - 350px),700px);min-width:0;position:relative;background:#090a0d;isolation:isolate;display:grid;place-items:center;contain:layout;overflow:hidden}
+.oto-anime-music .stage video,.oto-anime-music .stage .poster{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center;display:block}
 .oto-anime-music .stage .poster{object-fit:contain;opacity:1;transition:opacity 170ms var(--ease)}
-.oto-anime-music .stage[data-ready=true] .poster{opacity:0;pointer-events:none}
+.oto-anime-music .stage[data-ready=true][data-issue=false] .poster{z-index:-1;opacity:.27;filter:blur(32px) saturate(.72);transform:scale(1.12);pointer-events:none}
+.oto-anime-music .screening:fullscreen .stage[data-ready=true] .poster,
+.oto-anime-music .screening[data-native-full=true] .stage[data-ready=true] .poster{opacity:0}
 .oto-anime-music .stage[data-issue=true] .poster{opacity:.15;filter:grayscale(.4)}
 .oto-anime-music .stage-label{position:absolute;left:16px;top:16px;background:#111014cc;color:#f1f2f5;padding:7px 9px;font:11px ui-monospace,monospace;border-radius:4px;border:1px solid #ffffff36;pointer-events:none}
 .oto-anime-music .stage-play{position:absolute;background:#f1f2f5;color:#111214;border:0;border-radius:50%;width:64px;height:64px;display:grid;place-items:center;box-shadow:0 6px 30px #0008;z-index:1}
@@ -193,6 +195,22 @@
 :is(.oto-anime-music,.oto-discover-entry) .tile-icon{display:grid;place-items:center;width:34px;height:34px;flex:none;color:color-mix(in srgb,var(--music-cine-ink) 34%,var(--music-cine-muted))}:is(.oto-anime-music,.oto-discover-entry) .tile-icon svg{width:18px;height:18px}
 :is(.oto-anime-music,.oto-discover-entry) .discover-tile strong,:is(.oto-anime-music,.oto-discover-entry) .discover-tile small{display:block}:is(.oto-anime-music,.oto-discover-entry) .discover-tile strong{font-size:14px;color:var(--music-cine-ink)}:is(.oto-anime-music,.oto-discover-entry) .discover-tile small{color:var(--music-cine-muted);font-size:11px;margin-top:4px;line-height:1.25}
 :is(.oto-anime-music,.oto-discover-entry) .tile-arrow{display:block;width:15px;height:15px;margin-left:auto;color:var(--music-cine-muted);transition:translate 180ms var(--ease)}
+/* Keep the four approved category colors in Anime Music only. */
+.oto-anime-music .discover-tile[data-tone=violet]{--tile-low:#222149;--tile-high:#4c365a;--tile-ink:#d5b9f4}
+.oto-anime-music .discover-tile[data-tone=coral]{--tile-low:#3e2524;--tile-high:#713c36;--tile-ink:#ffd2bd}
+.oto-anime-music .discover-tile[data-tone=gold]{--tile-low:#332821;--tile-high:#6a4b29;--tile-ink:#fadc9e}
+.oto-anime-music .discover-tile[data-tone=teal]{--tile-low:#172937;--tile-high:#274d51;--tile-ink:#b2e2e9}
+.oto-anime-music .discover-tile[data-tone]{
+  border:1px solid #fff2;background:linear-gradient(117deg,var(--tile-low),var(--tile-high));box-shadow:inset 0 1px #fff1;
+}
+.oto-anime-music .discover-tile[data-tone] strong{color:#fffbf6}
+.oto-anime-music .discover-tile[data-tone] small{color:#fff3e6cf}
+.oto-anime-music .discover-tile[data-tone] .tile-arrow{color:#ffffffc3}
+.oto-anime-music .discover-tile[data-tone] .tile-icon{color:var(--tile-ink);background:#fff1;border:1px solid #ffffff17;border-radius:28px}
+@media(forced-colors:active){
+  .oto-anime-music .discover-tile[data-tone]{border-color:ButtonText;background:ButtonFace;box-shadow:none}
+  .oto-anime-music .discover-tile[data-tone] :is(strong,small,.tile-arrow,.tile-icon){color:ButtonText}
+}
 .oto-anime-music .series-heading{margin-top:7px}
 .oto-anime-music .series-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .oto-anime-music .series-card{position:relative;isolation:isolate;min-width:0;overflow:hidden;min-height:112px;display:flex;align-items:flex-end;text-align:left;border:1px solid #ffffff27;border-radius:11px;background:var(--music-cine-panel);color:var(--music-cine-ink);padding:11px 13px;transition:translate 180ms var(--ease),border-color 140ms var(--ease),scale var(--tsugi-feedback-release,140ms) var(--ease)}
@@ -202,10 +220,7 @@
 .oto-anime-music .series-card strong{font-size:15px;line-height:1.14;text-shadow:0 1px 4px #000}.oto-anime-music .series-card svg{margin-left:auto;width:15px;height:15px}
 @media (hover:hover) and (pointer:fine){
   .oto-anime-music .series-card:hover{border-color:#fff6}
-  :is(.oto-anime-music,.oto-discover-entry) .discover-tile:hover{border-color:color-mix(in srgb,var(--music-cine-ink) 33%,transparent);background-color:color-mix(in srgb,var(--music-cine-ink) 8%,transparent)}
-}
-@media(prefers-reduced-transparency:reduce){
-  :is(.oto-anime-music,.oto-discover-entry) .discover-tile{background:var(--music-cine-panel);backdrop-filter:none}
+  :is(.oto-anime-music,.oto-discover-entry) .discover-tile:hover{border-color:color-mix(in srgb,var(--music-cine-ink) 33%,transparent)}
 }
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
   :is(.oto-anime-music,.oto-discover-entry) .discover-tile:hover,.oto-anime-music .series-card:hover{translate:0 -2px}

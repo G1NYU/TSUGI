@@ -81,3 +81,34 @@ desktop geometry, playback state, selected source, and album fade are
 unchanged. The regression test exercises mouse and touch, missing art,
 and playback continuity when switching between catalogue and Now Playing.
 The YouTube Music startup experiment is separate and is not included.
+
+### Marked Music screens, 22:00 Brussels
+
+- Discover: the size of the square sleeve no longer depends on a long
+  track title to clear the overlaid Search and Saved controls. Reserve
+  space for the 286 px sleeve at wide sizes in both catalogue and Now
+  Playing states, and add 12 px before the shortcut shelf. Keep the hero
+  width, both artwork blurs, and the compact carousel wrapping.
+- Regular Discover: use Home’s actual `glass-pill` button treatment
+  for the four shortcuts, Search, Saved, and Open library. This is the
+  rounded button material from Home’s Open Up next, not its panel glass.
+  Keep the approved primary action, accessibly solid fallback, and the
+  app-wide Home and Streaming surfaces.
+- Anime Music: restore the original violet, coral, gold, and teal
+  treatments for Openings, Endings, Featured picks, and Music videos,
+  respectively. Those specific shortcuts keep their color when the rest
+  of the hub follows the user’s selected palette. No catalogue, playback,
+  context-menu, motion, or search behavior was changed.
+- Browser verification covers short-title playback and pause, the
+  seven-button carousel, and the two different shortcut treatments.
+  Windows installer verification is separate.
+- Anime Music Videos: give the wide screening stage the whole player
+  width and more usable height. Center the original undistorted video
+  over a quiet artwork backing where it needs side margins. Keep the
+  running order separate and preserve compact controls, theater mode,
+  fullscreen, and playback behavior.
+- The compact-only run stopped before packaging because its browser test
+  checked Subtitle Selector focus before the modal’s deferred close
+  callback. The test still requires Escape to restore focus to the exact
+  Subtitles button; it now waits for that event. Playback and modal
+  behavior are unchanged.

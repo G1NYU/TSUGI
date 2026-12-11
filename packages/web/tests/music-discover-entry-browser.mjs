@@ -162,12 +162,17 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
 }
 
 async function verifyFullDiscoverCarousel({browser,origin,installDesktopFixture,screenshotDir,yt,trackTitle}) {
-  for (const {touch,width,art} of [{touch:false,width:320,art:true},{touch:true,width:390,art:true},{touch:true,width:390,art:false}]) {
-    const page=await browser.newPage({viewport:{width,height:640},locale:'en-GB',hasTouch:touch,reducedMotion:'reduce'});
+  const cases=[
+    {touch:false,width:320,art:true},{touch:true,width:390,art:true},{touch:true,width:390,art:false},
+    {touch:false,width:1920,art:true},{touch:false,width:2560,art:true},
+  ];
+  for (const {touch,width,art} of cases) {
+    const wide=width>=1920,title=wide?'Short title':trackTitle;
+    const page=await browser.newPage({viewport:{width,height:wide?980:640},locale:'en-GB',hasTouch:touch,reducedMotion:'reduce'});
     const label='discover-seven-slides-'+width+(art?'-art':'-no-art');
     page.setDefaultTimeout(13_000);
     try {
-      await page.addInitScript({content:`(${installDesktopFixture.toString()})(false,${JSON.stringify(trackTitle)},true);localStorage.setItem('tsugi-startup-area-v1','"music"');localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('tsugi.landscape.local-only','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));`});
+      await page.addInitScript({content:`(${installDesktopFixture.toString()})(false,${JSON.stringify(title)},true);localStorage.setItem('tsugi-startup-area-v1','"music"');localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('tsugi.landscape.local-only','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));`});
       await page.route('**/*',route=>{
         const url=new URL(route.request().url());
         if(url.origin===origin)return route.continue();
@@ -182,7 +187,8 @@ async function verifyFullDiscoverCarousel({browser,origin,installDesktopFixture,
       const hero=music.getByRole('region',{name:'Featured music',exact:true});
       const dots=hero.getByRole('group',{name:'Featured music slides',exact:true});
       const player=music.getByRole('region',{name:'Music player',exact:true});
-      await hero.getByRole('heading',{name:trackTitle,exact:true}).waitFor();
+      await hero.getByRole('heading',{name:title,exact:true}).waitFor();
+      const initialHeight=await hero.evaluate(node=>node.getBoundingClientRect().height);
       assert.equal(await dots.getByRole('button').count(),6);
       await hero.getByRole('button',{name:'Play',exact:true}).click();
       const now=dots.getByRole('button',{name:'Now playing slide',exact:true});
@@ -193,7 +199,7 @@ async function verifyFullDiscoverCarousel({browser,origin,installDesktopFixture,
       await player.getByRole('button',{name:'Play',exact:true}).waitFor();
       assert.equal(await hero.getAttribute('data-playback-paused'),'true');
       const checkGeometry=async()=>{
-        const geometry=await hero.evaluate(node=>{
+        const geometry=await hero.evaluate((node,wide)=>{
           const frame=node.getBoundingClientRect();
           const controls=[...node.querySelectorAll('.oto-discover-feature-dots button')].map(button=>button.getBoundingClientRect());
           const actions=[...node.querySelectorAll('.oto-discover-hero-actions button')].map(button=>button.getBoundingClientRect());
@@ -201,12 +207,18 @@ async function verifyFullDiscoverCarousel({browser,origin,installDesktopFixture,
           const areas=[...controls,...actions,...(cover?[cover]:[])];
           const within=areas.every(box=>box.left>=frame.left-.5&&box.right<=frame.right+.5&&box.top>=frame.top-.5&&box.bottom<=frame.bottom+.5);
           const collision=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5;
+          const workspace=node.closest('[data-page="music"]');
+          const headerBottom=Math.max(...[...workspace.querySelectorAll('.oto-discover-pill,.oto-discover-top-actions')]
+            .map(control=>control.getBoundingClientRect().bottom));
           return {buttons:controls.length,viewport:frame.left>=-.5&&frame.right<=document.documentElement.clientWidth+.5,
-            within,separate:areas.every((box,i)=>areas.slice(i+1).every(other=>!collision(box,other)))};
-        });
-        assert.deepEqual(geometry,{buttons:7,viewport:true,within:true,separate:true},label);
+            within,separate:areas.every((box,i)=>areas.slice(i+1).every(other=>!collision(box,other))),
+            headerClear:!wide||!cover||cover.top>=headerBottom+18,
+            tilesClear:!wide||workspace.querySelector('.oto-discover-entry').getBoundingClientRect().top>=frame.bottom+11.5};
+        },wide);
+        assert.deepEqual(geometry,{buttons:7,viewport:true,within:true,separate:true,headerClear:true,tilesClear:true},label);
       };
       await checkGeometry();
+      if(wide)assert.equal(await hero.evaluate(node=>node.getBoundingClientRect().height),initialHeight,'short-title playback does not shift the shelf');
       const before=await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length);
       await now.press('ArrowRight');
       assert.equal(await hero.getAttribute('data-spotlight'),'editorial');
@@ -232,7 +244,23 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
     await settings.getByRole('button',{name:'Close',exact:true}).click();
     await settings.waitFor({state:'hidden'});
   };
-  const check=async(mode,palette)=>{
+  const homePill=async(palette)=>{
+    await music.getByRole('button',{name:'All media',exact:true}).click();
+    const home=page.locator('[data-page="desktop-landing"]');
+    const button=home.getByRole('button',{name:'Open Up next',exact:true});
+    await button.waitFor();
+    await page.mouse.move(1,1);
+    const material=await button.evaluate(node=>{
+      const css=getComputedStyle(node);
+      return [css.backgroundImage,css.backgroundColor,css.borderTopColor,css.boxShadow,css.backdropFilter,css.borderRadius];
+    });
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,`reference-home-pill-${palette}-${page.viewportSize().width}.png`),animations:'disabled'});
+    await home.getByRole('navigation',{name:'Media sections',exact:true}).getByRole('button',{name:'Music',exact:true}).click();
+    await music.getByRole('region',{name:'Discover',exact:true}).waitFor();
+    await page.mouse.move(1,1);
+    return material;
+  };
+  const check=async(mode,palette,reference)=>{
     const anime=mode==='anime';
     const entry=music.locator(anime?'.oto-anime-music .discovery':'.oto-discover-entry');
     await entry.locator('.discover-tile').last().waitFor();
@@ -241,17 +269,17 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
       const scope=anime?'.oto-anime-music':'.oto-discover-entry';
       const probe=document.createElement('span');root.append(probe);
       const resolve=(property,value)=>{probe.style.setProperty(property,value);return getComputedStyle(probe).getPropertyValue(property);};
-      const homeGlass=document.createElement('span');homeGlass.className='tsugi-desk-glass';root.append(homeGlass);
-      const homeMaterial=getComputedStyle(homeGlass);
+      const finish=css=>[css.backgroundImage,css.backgroundColor,css.borderTopColor,css.boxShadow,css.backdropFilter,css.borderRadius];
       const box=selector=>root.querySelector(selector).getBoundingClientRect();
       const hub=anime?box(scope):null;
       const values={
         tiles:[...root.querySelectorAll(`${scope} .discover-tile`)].map(node=>{
           const surface=getComputedStyle(node),icon=getComputedStyle(node.querySelector('.tile-icon'));
-          return {material:surface.backgroundImage,base:surface.backgroundColor,frost:surface.backdropFilter,
+          return {tone:node.dataset.tone,finish:finish(surface),material:surface.backgroundImage,frost:surface.backdropFilter,
             label:getComputedStyle(node.querySelector('strong')).color,icon:icon.color,iconFill:icon.backgroundColor};
         }),
-        expectedMaterial:homeMaterial.backgroundImage,expectedFrost:homeMaterial.backdropFilter,
+        shortcuts:anime?[]:[...root.querySelectorAll('.oto-discover-top-actions button,.oto-discover-hero-actions .oto-discover-secondary')]
+          .map(node=>finish(getComputedStyle(node))),
         ink:resolve('color','var(--tsugi-ink)'),neutralGlyph:resolve('color','color-mix(in srgb,var(--tsugi-ink) 34%,var(--tsugi-muted))'),
         panel:resolve('background-color','var(--tsugi-panel)'),
         glass:resolve('background-color','color-mix(in srgb,var(--tsugi-panel) 84%,transparent)'),
@@ -264,18 +292,30 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
         divider:anime?getComputedStyle(root.querySelector(`${scope} .searchbar`),'::after').backgroundImage:null,
         underline:anime?getComputedStyle(root.querySelector(`${scope} .filter[aria-pressed=true]`),'::after').backgroundImage:null,
       };
-      probe.remove();homeGlass.remove();return values;
+      probe.remove();return values;
     },anime);
     assert.equal(state.tiles.length,4,`${mode}: four shortcut tiles`);
-    for (const tile of state.tiles) {
-      assert.equal(tile.material,state.expectedMaterial,`${mode}: each shortcut uses Home's actual glass material`);
-      assert.match(tile.material,/radial-gradient.*linear-gradient/);
-      assert.equal(tile.base,'rgba(0, 0, 0, 0)',`${mode}: there is no opaque layer underneath`);
-      assert.equal(tile.frost,state.expectedFrost,`${mode}: each shortcut uses Home's frost`);
-      assert.match(tile.frost,/blur\(20px\) saturate\(1\.35\)/);
+    if(anime){
+      assert.deepEqual(state.tiles.map(tile=>tile.tone),['violet','coral','gold','teal']);
+      assert.deepEqual(state.tiles.map(tile=>tile.material),[
+        'linear-gradient(117deg, rgb(34, 33, 73), rgb(76, 54, 90))',
+        'linear-gradient(117deg, rgb(62, 37, 36), rgb(113, 60, 54))',
+        'linear-gradient(117deg, rgb(51, 40, 33), rgb(106, 75, 41))',
+        'linear-gradient(117deg, rgb(23, 41, 55), rgb(39, 77, 81))',
+      ],'Anime Music retains its four approved category fills');
+      assert.deepEqual(state.tiles.map(tile=>tile.icon),['rgb(213, 185, 244)','rgb(255, 210, 189)','rgb(250, 220, 158)','rgb(178, 226, 233)']);
+      assert.ok(state.tiles.every(tile=>tile.label==='rgb(255, 251, 246)'&&tile.frost==='none'));
+    }else for (const tile of state.tiles) {
+      assert.equal(tile.tone,undefined);
+      assert.deepEqual(tile.finish,reference,`${mode}: each shortcut matches Home’s actual Open Up next pill`);
+      assert.match(tile.frost,/blur\(9px\) saturate\(1\.35\)/);
       assert.equal(tile.label,state.ink,`${mode}: shortcut label follows palette ink`);
       assert.equal(tile.icon,state.neutralGlyph,`${mode}: shortcuts use the neutral theme glyph, not a position color or accent`);
       assert.equal(tile.iconFill,'rgba(0, 0, 0, 0)',`${mode}: there is no colored glyph badge`);
+    }
+    if(!anime){
+      assert.equal(state.shortcuts.length,3);
+      for(const finish of state.shortcuts)assert.deepEqual(finish,reference,'Search, Saved and the secondary hero action match the Home pill');
     }
     assert.equal(state.actualGlass,state.glass,`${mode}: sliding pill uses palette glass`);
     assert.equal(state.primary,state.ink,`${mode}: hero action keeps the high-contrast palette ink fill`);
@@ -289,14 +329,17 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,`music-${mode}-${palette}-${(page.viewportSize()).width}.png`),animations:'disabled'});
     return state.tiles[0].material;
   };
-  const initial=await check('discover','default');
+  const initial=await check('discover','default',await homePill('default'));
+  let animeMaterial;
   for(const [themeName,accentName,theme,accent,width] of [['Deep Tide','Mint','deep-tide','mint',2560],['Ink','Royal blue','aio-dark','blue',760]]) {
     await choose(themeName,accentName,theme,accent);
     await page.setViewportSize({width,height:940});
-    const tinted=await check('discover',theme);
+    const tinted=await check('discover',theme,await homePill(theme));
     assert.notEqual(tinted,initial,`${theme}: changing palette changes the shared shortcuts`);
     await nav.getByRole('button',{name:'Anime Music',exact:true}).click();
-    assert.equal(await check('anime',theme),tinted,`${theme}: both hubs use the same material`);
+    const categoryMaterial=await check('anime',theme);
+    if(animeMaterial)assert.equal(categoryMaterial,animeMaterial,'changing the palette does not strip category colors');
+    animeMaterial=categoryMaterial;
     await nav.getByRole('button',{name:'Discover',exact:true}).click();
     await page.setViewportSize({width:1440,height:940});
   }

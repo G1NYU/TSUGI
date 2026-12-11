@@ -31,8 +31,8 @@ export function MusicDiscoverPill({active,onChange}:{active:Mode;onChange:(targe
 
 export function DiscoverTopActions({onSearch,onSaved}:{onSearch:()=>void;onSaved:()=>void}) {
   return <div className="oto-discover-top-actions">
-    <button type="button" aria-label={t`Go to music search`} onClick={onSearch}><FiSearch aria-hidden/><span><Trans>Search</Trans></span></button>
-    <button type="button" aria-label={t`Open saved tracks`} onClick={onSaved}><FiBookmark aria-hidden/><span><Trans>Saved</Trans></span></button>
+    <button type="button" data-surface-finish="glass-pill" aria-label={t`Go to music search`} onClick={onSearch}><FiSearch aria-hidden/><span><Trans>Search</Trans></span></button>
+    <button type="button" data-surface-finish="glass-pill" aria-label={t`Open saved tracks`} onClick={onSaved}><FiBookmark aria-hidden/><span><Trans>Saved</Trans></span></button>
   </div>;
 }
 
@@ -87,7 +87,7 @@ export function DiscoverEditorialHero({featured,byline,providerLabel,slides,curr
           <FiMusic aria-hidden/>{playback.action==='album'?<Trans>Open album</Trans>:playback.action==='artist'?<Trans>Open artist</Trans>:<Trans>Open player</Trans>}
         </button>:<button type="button" className="oto-discover-primary" onClick={onOpen}>{action}</button>}
         {!playback&&more}
-        <button type="button" className="oto-discover-secondary" onClick={onLibrary}><FiFolder aria-hidden/><Trans>Open library</Trans></button>
+        <button type="button" className="oto-discover-secondary" data-surface-finish="glass-pill" onClick={onLibrary}><FiFolder aria-hidden/><Trans>Open library</Trans></button>
       </div>
     </div>
     {playbackArt&&<div className="oto-discover-playing-cover" aria-hidden="true">

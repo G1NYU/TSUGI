@@ -473,10 +473,10 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
         <div className="wide-heading"><h2 id="oto-discover-title"><Trans>Discover</Trans></h2>
           <button type="button" className="wide-link" onClick={()=>discover('all')}><Trans>All themes</Trans><FiArrowRight aria-hidden/></button></div>
         <CinematicDiscoveryTiles items={[
-          [t`Openings`,t`Explore opening themes`,FiPlay,()=>discover('OP')],
-          [t`Endings`,t`Explore ending themes`,FiMusic,()=>discover('ED')],
-          [t`Featured picks`,t`Start with these classics`,FiStar,()=>discover('featured')],
-          [t`Music videos`,t`Watch OPs and EDs`,FiFilm,()=>changeView('video')],
+          [t`Openings`,t`Explore opening themes`,FiPlay,()=>discover('OP'),'violet'],
+          [t`Endings`,t`Explore ending themes`,FiMusic,()=>discover('ED'),'coral'],
+          [t`Featured picks`,t`Start with these classics`,FiStar,()=>discover('featured'),'gold'],
+          [t`Music videos`,t`Watch OPs and EDs`,FiFilm,()=>changeView('video'),'teal'],
         ]}/>
         <div className="wide-heading series-heading"><h2 id="oto-series-title"><Trans>Browse by series</Trans></h2></div>
         <div className="series-grid" aria-labelledby="oto-series-title">

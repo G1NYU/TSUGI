@@ -3070,6 +3070,9 @@ export async function verifyWatchDirectNextBrowser({browser,origin,installDeskto
     assert.equal(await subtitleMarker.evaluate(el=>el.getAnimations().length),0);
     await page.keyboard.press('Escape');
     await subs.waitFor({state:'hidden'});
+    // Radix restores focus in its deferred close callback, after the modal has
+    // disappeared. Wait for the real trigger, not just for the modal to hide.
+    await page.waitForFunction(()=>document.activeElement?.matches('[data-ui="direct-watch-player"] [data-ui="player-button"][data-name="subtitles"]'),undefined,{timeout:1500});
     assert.ok(await subsOpener.evaluate(node=>document.activeElement===node));
     await page.emulateMedia({reducedMotion:'no-preference'});
     assert.equal(await currentCount(),grantCount,'subtitle tab animation never changes playback');
