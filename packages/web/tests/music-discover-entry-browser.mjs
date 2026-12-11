@@ -28,6 +28,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     assert.match(await banner.getAttribute('src'),/lh3\.googleusercontent\.com\/tsugi-fixture=/,'the hero uses the actual catalogue response art, not a local sample');
     assert.ok(artRequests.some(url=>url.includes('tsugi-fixture')),'the catalogue artwork reached the image loader');
     assert.ok(await page.evaluate(()=>window.__readerFixture.musicMetadataRequests.some(message=>message.operation==='home')),'the connected provider was called for Home');
+    await verifyCinematicThemeMaterials({page,music,nav,screenshotDir});
     const pill=music.getByRole('navigation',{name:'Music views',exact:true});
     await verifyCinematicPillMotion(page,pill,pill.getByRole('button',{name:'Open Library',exact:true}),
       pill.getByRole('button',{name:'Open Discover',exact:true}),'aria-current',screenshotDir&&join(screenshotDir,'discover-10pct-glide.png'));
@@ -89,4 +90,74 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length),initialRequest+1);
     console.log('PASS: shared Discover entry tiles, real source actions, responsive editorial feature, and unchanged now-playing album projection and audio ownership.');
   }catch(error){if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-discover-entry-failure.png')}).catch(()=>{});throw error;}finally{await page.close();}
+}
+
+async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
+  const settings=page.getByRole('dialog',{name:'App settings',exact:true});
+  const choose=async(themeName,accentName,theme,accent)=>{
+    await music.getByRole('button',{name:'App settings',exact:true}).click();
+    await settings.locator('.tsugi-global-palettes').getByRole('button',{name:themeName,exact:true}).click();
+    await settings.locator('.tsugi-accent-options').getByRole('button',{name:accentName,exact:true}).click();
+    await page.waitForFunction(([theme,accent])=>document.documentElement.dataset.tsugiTheme===theme && document.documentElement.dataset.tsugiAccent===accent,[theme,accent]);
+    await settings.getByRole('button',{name:'Close',exact:true}).click();
+    await settings.waitFor({state:'hidden'});
+  };
+  const check=async(mode,palette)=>{
+    const anime=mode==='anime';
+    const entry=music.locator(anime?'.oto-anime-music .discovery':'.oto-discover-entry');
+    await entry.locator('.discover-tile').last().waitFor();
+    const state=await music.evaluate((root,anime)=>{
+      const get=selector=>getComputedStyle(root.querySelector(selector));
+      const scope=anime?'.oto-anime-music':'.oto-discover-entry';
+      const probe=document.createElement('span');root.append(probe);
+      const resolve=(property,value)=>{probe.style.setProperty(property,value);return getComputedStyle(probe).getPropertyValue(property);};
+      const box=selector=>root.querySelector(selector).getBoundingClientRect();
+      const hub=anime?box(scope):null;
+      const values={
+        tiles:[...root.querySelectorAll(`${scope} .discover-tile`)].map(node=>({material:getComputedStyle(node).backgroundImage,label:getComputedStyle(node.querySelector('strong')).color,icon:getComputedStyle(node.querySelector('.tile-icon')).color})),
+        expectedMaterial:resolve('background-image','linear-gradient(117deg,var(--tsugi-panel),var(--tsugi-surface))'),
+        ink:resolve('color','var(--tsugi-ink)'),accent:resolve('color','var(--tsugi-accent)'),
+        panel:resolve('background-color','var(--tsugi-panel)'),
+        glass:resolve('background-color','color-mix(in srgb,var(--tsugi-panel) 84%,transparent)'),
+        actualGlass:get(anime?'.oto-anime-music .tabs':'.oto-discover-pill').backgroundColor,
+        primary:get(anime?'.oto-anime-music .feature-primary':'.oto-discover-primary').backgroundColor,
+        desk:anime?get('.oto-anime-music .deck').backgroundColor:null,
+        gutters:anime?['.feature-inner .feature-copy','.discovery .discovery-grid','#oto-anime-workspace .searchbar']
+          .map(selector=>box(`${scope} ${selector}`).left-hub.left):null,
+        rightGutter:anime?hub.right-box(`${scope} .discovery .discovery-grid`).right:null,
+        divider:anime?getComputedStyle(root.querySelector(`${scope} .searchbar`),'::after').backgroundImage:null,
+        underline:anime?getComputedStyle(root.querySelector(`${scope} .filter[aria-pressed=true]`),'::after').backgroundImage:null,
+      };
+      probe.remove();return values;
+    },anime);
+    assert.equal(state.tiles.length,4,`${mode}: four shortcut tiles`);
+    for (const tile of state.tiles) {
+      assert.equal(tile.material,state.expectedMaterial,`${mode}: shortcut surface follows palette, not its position`);
+      assert.equal(tile.label,state.ink,`${mode}: shortcut label follows palette ink`);
+      assert.equal(tile.icon,state.accent,`${mode}: shortcut glyph follows accent`);
+    }
+    assert.equal(state.actualGlass,state.glass,`${mode}: sliding pill uses palette glass`);
+    assert.equal(state.primary,state.ink,`${mode}: hero action keeps the high-contrast palette ink fill`);
+    if(anime){
+      assert.equal(state.desk,state.panel,'Anime Music Listening Desk uses the active panel, not prototype brown');
+      assert.ok(state.gutters.every(gutter=>gutter>=14&&gutter<=61),'Anime Music spans the workspace with only the normal inset, including at 2560px');
+      assert.ok(Math.abs(state.gutters[0]-state.rightGutter)<1,'anime hero and discovery share aligned left and right insets');
+      assert.match(state.divider,/^linear-gradient\(90deg, rgba\(0, 0, 0, 0\).*rgba\(0, 0, 0, 0\)\)$/,'catalogue divider fades to transparent at both ends');
+      assert.match(state.underline,/^linear-gradient\(90deg, rgba\(0, 0, 0, 0\)/,'filter selection is a straight, fading line');
+    }
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,`music-${mode}-${palette}-${(page.viewportSize()).width}.png`),animations:'disabled'});
+    return state.tiles[0].material;
+  };
+  const initial=await check('discover','default');
+  for(const [themeName,accentName,theme,accent,width] of [['Deep Tide','Mint','deep-tide','mint',2560],['Ink','Royal blue','aio-dark','blue',760]]) {
+    await choose(themeName,accentName,theme,accent);
+    await page.setViewportSize({width,height:940});
+    const tinted=await check('discover',theme);
+    assert.notEqual(tinted,initial,`${theme}: changing palette changes the shared shortcuts`);
+    await nav.getByRole('button',{name:'Anime Music',exact:true}).click();
+    assert.equal(await check('anime',theme),tinted,`${theme}: both hubs use the same material`);
+    await nav.getByRole('button',{name:'Discover',exact:true}).click();
+    await page.setViewportSize({width:1440,height:940});
+  }
+  await choose('Default','Coral','sumi','coral');
 }

@@ -699,6 +699,14 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await profilePicker.getByRole('button',{name:'Default 5 addons',exact:true}).click();
     const hubPicker=watch.locator('[data-ui="watch-hub-picker"]');
     await hubPicker.waitFor();
+    await page.setViewportSize({width:2560,height:1200});
+    assert.ok(await hubPicker.evaluate(hub=>{
+      const bounds=hub.getBoundingClientRect();
+      const title=hub.querySelector('.tsugi-streaming-titlebar').getBoundingClientRect();
+      return title.left-bounds.left<=65&&bounds.right-title.right<=65&&title.width>2300;
+    }),'Streaming Hub uses its normal edge padding at 2560px');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-streaming-wide-insets.png'),animations:'disabled'});
+    await page.setViewportSize({width:1600,height:900});
     const preview=hubPicker.locator('.tsugi-streaming-feature');
     const featureHeading=preview.getByRole('heading');
     const choice=destination=>hubPicker.locator('[data-watch-destination="'+destination+'"]');

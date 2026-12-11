@@ -39,7 +39,7 @@
   padding-block-start:var(--tsugi-window-strip,36px);
   background:color-mix(in srgb,var(--bg) 62%,transparent)
 }
-.tsugi-home-desk .mast-inner{width:min(100%,1600px);margin:auto;padding:10px var(--gutter);display:flex;align-items:center;justify-content:space-between;gap:12px 24px;min-height:70px}
+.tsugi-home-desk .mast-inner{width:100%;padding:10px var(--gutter);display:flex;align-items:center;justify-content:space-between;gap:12px 24px;min-height:70px}
 .tsugi-home-desk .identity{display:flex;align-items:center;gap:16px;flex:none}
 .tsugi-home-desk .tsugi{display:grid;place-items:center;min-height:44px;padding:0 6px 0 0;border:0;background:none;line-height:0}
 .tsugi-home-desk .dot{color:var(--accent)}
@@ -51,7 +51,7 @@
 }
 .tsugi-home-desk .tool svg{width:16px;height:16px}
 .tsugi-home-desk .tool-signal::after{content:"";width:5px;height:5px;border-radius:50%;background:var(--accent);position:absolute;inset:8px auto auto 22px;box-shadow:0 0 0 2px var(--panel)}
-.tsugi-home-desk .shell{max-width:1600px;margin:auto;padding:27px var(--gutter) 32px}
+.tsugi-home-desk .shell{width:100%;padding:27px var(--gutter) 32px}
 .tsugi-home-desk .titlebar{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-block-end:23px}
 .tsugi-home-desk .titlebar h1{font:800 clamp(44px,5vw,68px)/.98 var(--desk-display),Inter,sans-serif;letter-spacing:-.07em}
 .tsugi-home-desk .titlebar p{color:var(--muted);margin-block-start:9px;font-size:14px}

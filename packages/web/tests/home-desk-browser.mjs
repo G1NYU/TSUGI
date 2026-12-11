@@ -264,12 +264,17 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
     await introduction.waitFor({state:'hidden'});
     assert.deepEqual(await homePaint(),mint,'the same palette remains applied after Introduction closes');
     await home.locator('.titlebar h1').click();
-    for(const width of [1440,1040,768,390]){
+    for(const width of [2560,1440,1040,768,390]){
       await page.setViewportSize({width,height:996});
       await page.evaluate(()=>document.fonts.ready);
       const oceanSize=await home.evaluate(node=>getComputedStyle(node,'::before').getPropertyValue('--desk-ocean-size').trim());
       assert.equal(oceanSize==='cover',width<=760,'compact gets its own wallpaper crop');
       assert.ok(await home.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'home fits horizontally');
+      assert.ok(await home.evaluate(el=>{
+        const outer=el.getBoundingClientRect(),dock=el.querySelector('.dock').getBoundingClientRect();
+        const left=dock.left-outer.left,right=outer.right-dock.right;
+        return left>=14&&left<=65&&Math.abs(left-right)<1;
+      }),`Home uses normal edge padding, not a centered width cap at ${width}px`);
       assert.ok(await home.evaluate(el=>el.querySelector('.mast').getBoundingClientRect().bottom<=el.querySelector('h1').getBoundingClientRect().top),'the native titlebar and toolbar never cover the Home heading');
       assert.equal(await hero.locator('.primary').evaluate(el=>getComputedStyle(el).color),'rgb(16, 18, 20)','the accent action keeps its readable on-accent color');
       const alignment=await home.locator('.mast').evaluate(el=>{
