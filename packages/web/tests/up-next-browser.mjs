@@ -56,11 +56,12 @@ export async function verifyUpNextBrowser({browser,origin,installDesktopFixture,
     await row('Resume music fixture').waitFor();
     await dialog.getByRole('region',{name:'In progress',exact:true}).getByRole('heading',{name:'Resume PDF fixture',exact:true}).waitFor();
     await dialog.getByRole('region',{name:'Recently played',exact:true}).getByRole('heading',{name:'Resume music fixture',exact:true}).waitFor();
-    for(const [title,kind] of [['Resume PDF fixture','book'],['Tsugi Original Fixture','manga']]){
-      const fallback=row(title).locator(`[data-ui="resume-fallback-icon"][data-kind="${kind}"]`);
+    for(const [title,kind,asset] of [['Resume PDF fixture','book','ebook-hardback'],['Tsugi Original Fixture','manga','manga-volume']]){
+      const fallback=row(title).locator(`[data-ui="resume-fallback-art"][data-kind="${kind}"]`);
       await fallback.scrollIntoViewIfNeeded();
       assert.equal(await fallback.evaluate(icon=>getComputedStyle(icon).filter),'none');
-      assert.equal(await row(title).locator('.un-thumb img').count(),0,'a missing cover shows an icon, not replacement artwork');
+      assert.match(await fallback.getAttribute('src'),new RegExp(asset+'[.]'));
+      assert.equal(await fallback.evaluate(img=>img.decode().then(()=>img.naturalWidth)),192);
     }
     const exactCover=row('Resume music fixture').locator('.un-thumb img');
     await exactCover.scrollIntoViewIfNeeded();

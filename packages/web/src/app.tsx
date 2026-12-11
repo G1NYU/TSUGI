@@ -1,4 +1,5 @@
 import React from 'react';
+import './tsugi-surface-finish.css';
 import { AnimatePresence, MotionConfig, motion, useIsPresent } from 'motion/react';
 import { RouterProvider } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';

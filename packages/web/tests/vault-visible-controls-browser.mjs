@@ -30,6 +30,7 @@ function installVaultControlsFixture(){
     const state={type:'download-state',folder:'Test downloads',jobs:native.vaultJobs.map(row=>({...row})),vault_rate_mib:0,aria2_available:true};
     for(const listener of listeners)listener(state);
   });
+  native.emptyVaultFixture=()=>{native.vaultJobs=[];emit();};
   native.setVaultArchiveCount=count=>{
     native.vaultJobs=native.vaultJobs.filter(row=>!row.id.startsWith('vault-archive-'));
     native.vaultJobs.push(...Array.from({length:count},(_,index)=>({
@@ -97,6 +98,7 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     assert.equal(await row('vault-book-done').count(),0);
     await search.fill('nobody has this');
     await vault.getByText('No downloads match your search in this view.',{exact:true}).waitFor();
+    assert.equal(await vault.locator('[data-ui="vault-empty-art"]').count(),0,'filters do not make a populated queue look empty');
     await vault.getByRole('button',{name:'Show all downloads',exact:true}).click();
     assert.equal(await search.inputValue(),'');
     await row('vault-book-done').waitFor();
@@ -214,6 +216,24 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
         await controls.screenshot({path:join(screenshotDir,'vault-controls-'+width+'.png'),animations:'disabled'});
       }
     }
+    assert.equal(await vault.locator('[data-ui="vault-empty-art"]').count(),0);
+    await page.evaluate(()=>window.__readerFixture.emptyVaultFixture());
+    const empty=vault.locator('.tsugi-vault-empty');
+    await empty.getByRole('heading',{name:'No downloads yet',exact:true}).waitFor();
+    const art=empty.locator('[data-ui="vault-empty-art"]');
+    await art.scrollIntoViewIfNeeded();
+    assert.match(await art.getAttribute('src'),/vault-empty-tray[.]/);
+    assert.equal(await art.evaluate(img=>img.decode().then(()=>img.naturalWidth)),240);
+    const add=empty.getByRole('button',{name:'Add your first link',exact:true});
+    assert.match(await add.evaluate(node=>getComputedStyle(node).backgroundImage),/repeating-linear-gradient/);
+    for(const width of [1440,390]){
+      await page.setViewportSize({width,height:900});
+      assert.equal(await empty.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'Vault empty state fits at '+width);
+      assert.ok((await geometry(add)).height>=44);
+      if(screenshotDir)await empty.screenshot({path:join(screenshotDir,'vault-empty-'+width+'.png'),animations:'disabled'});
+    }
+    await add.press('Enter');
+    await page.waitForFunction(()=>document.activeElement?.type==='url');
     assert.deepEqual(errors,[]);
   }finally{await page.close();}
 }

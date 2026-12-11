@@ -48,6 +48,10 @@ export async function verifyLightNovelShelfBrowser({ browser, origin, installDes
     await novels.click();
     assert.equal(await novels.getAttribute('aria-current'), 'page');
     await shelf.getByRole('heading', { name: 'No light novels saved', exact: true }).waitFor();
+    const emptyArt=shelf.locator('.tsugi-reading-empty .tsugi-shelf-illustration');
+    assert.match(await emptyArt.getAttribute('src'),/light-novel-paperback[.]/);
+    assert.equal(await emptyArt.evaluate(img=>img.decode().then(()=>img.naturalWidth)),192);
+    if(screenshotDir)await shelf.locator('.tsugi-reading-empty').screenshot({path:join(screenshotDir,'novels-empty-state.png'),animations:'disabled'});
     assert.equal(await shelf.getByText('Local fiction fixture', { exact: true }).count(), 0, 'ordinary books stay out of the novel shelf');
 
     await shelf.getByRole('button', { name: 'Add light novel', exact: true }).click();

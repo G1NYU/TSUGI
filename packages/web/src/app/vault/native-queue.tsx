@@ -1,3 +1,4 @@
+import emptyTray from '@/assets/design/resume/vault-empty-tray.webp';
 import { CardContextMenu } from '@/components/media/card-context-menu';
 import { discordShareActions } from '@/components/media/discord-share';
 import { FaDiscord } from 'react-icons/fa';
@@ -37,6 +38,14 @@ const matchingBooks = (books: BookEntry[], name: string) => books.filter(book =>
 const newId = () => ['vault',Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')].join('-');
 const youtubeAccessIssue = (row: Row) => row.vault_direct === false && row.state === 'failed' &&
   /^(?:YouTube (?:requires verification|still requires verification)|This YouTube track requires (?:age verification|sign-in)|Could not read the Firefox YouTube session|Vault YouTube session changed)\b/u.test(row.error || '');
+
+function VaultEmptyIcon({empty}:{empty:boolean}) {
+  const [unavailable,setUnavailable]=useState(false);
+  return empty&&!unavailable
+    ? <img className="kura-empty-art" data-ui="vault-empty-art" src={emptyTray} alt=""
+        width={80} height={80} decoding="async" onError={()=>setUnavailable(true)}/>
+    : <div className="kura-empty-icon"><BrushFolder aria-hidden/></div>;
+}
 
 function DiscardTransferDialog({row,onClose,onConfirm}:{row:Row;onClose:()=>void;onConfirm:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null);
@@ -549,7 +558,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         </section>}
 
         <section ref={capturePanel} tabIndex={-1} className="tsugi-vault-composer" aria-labelledby="kura-capture-heading" id="kura-link-capture">
-          <header className="tsugi-vault-commandbar"><div><p className="kura-eyebrow"><Trans>Link capture</Trans></p><h2 id="kura-capture-heading"><Trans>New download</Trans></h2></div><button type="button" className="tsugi-vault-quiet" aria-expanded={showHelp} onClick={()=>setShowHelp(v=>!v)}><Trans>How it works</Trans></button></header>
+          <header className="tsugi-vault-commandbar"><div><p className="kura-eyebrow"><Trans>Link capture</Trans></p><h2 id="kura-capture-heading"><Trans>New download</Trans></h2></div><button type="button" className="tsugi-vault-quiet" data-surface-finish="woven" aria-expanded={showHelp} onClick={()=>setShowHelp(v=>!v)}><Trans>How it works</Trans></button></header>
           {destination==='torbox'?<TorBoxPanel initialLink={batch?'':input} onConnectionChange={setTorboxConnected}/>:<form className="tsugi-vault-form tsugi-vault-intake" onSubmit={event=>{event.preventDefault();enqueue();}}>
             <div className="tsugi-vault-input-header"><span className="kura-intake-destination"><BrushFolder aria-hidden/><Trans>Save to this PC</Trans></span><button type="button" className="tsugi-vault-quiet" aria-pressed={batch} disabled={!!pendingCount} onClick={()=>{cancelClipboard();setBatch(v=>!v);setTrackTitle('');setInput('');setPreviewId('');setIntakeError('');}}>{batch?<Trans>Single link</Trans>:<Trans>Batch links</Trans>}</button></div>
             {batch?<label><Trans>Download links (one per line)</Trans><textarea rows={4} maxLength={40000} value={input} disabled={!!pendingCount} onChange={event=>{cancelClipboard();setInput(event.target.value);setIntakeError('');}} placeholder={t`Up to 20 links`}/></label>:<>
@@ -613,7 +622,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         {importing&&<p role="status" className="kura-notice"><Trans>Importing completed file…</Trans></p>}
         {queueNotice&&<p role="status" className="kura-notice">{queueNotice}</p>}
         {error&&<p role="alert" className="kura-notice">{error}</p>}
-        {ready&&!persistenceError&&visible.length===0&&<div className="tsugi-vault-empty"><div className="kura-empty-icon"><BrushFolder aria-hidden/></div><h3>{rows.length===0?<Trans>No downloads yet</Trans>:<Trans>No matching downloads</Trans>}</h3>{rows.length>0&&<p role="status">{search?<Trans>No downloads match your search in this view.</Trans>:<Trans>No downloads in this view.</Trans>}</p>}{rows.length===0?<><p className="tsugi-vault-hint" role="status"><Trans>Add a file or track link above. Your transfers and completed files will appear here.</Trans></p><button type="button" className="tsugi-read-action" onClick={focusCapture}><BrushPlus aria-hidden/><Trans>Add your first link</Trans></button></>:<button type="button" className="tsugi-read-action" onClick={()=>{setFilter('all');setKind('all');setDownloadSearch('');}}><Trans>Show all downloads</Trans></button>}</div>}
+        {ready&&!persistenceError&&visible.length===0&&<div className="tsugi-vault-empty"><VaultEmptyIcon empty={rows.length===0}/><h3>{rows.length===0?<Trans>No downloads yet</Trans>:<Trans>No matching downloads</Trans>}</h3>{rows.length>0&&<p role="status">{search?<Trans>No downloads match your search in this view.</Trans>:<Trans>No downloads in this view.</Trans>}</p>}{rows.length===0?<><p className="tsugi-vault-hint" role="status"><Trans>Add a file or track link above. Your transfers and completed files will appear here.</Trans></p><button type="button" className="tsugi-read-action" data-surface-finish="woven" onClick={focusCapture}><BrushPlus aria-hidden/><Trans>Add your first link</Trans></button></>:<button type="button" className="tsugi-read-action" onClick={()=>{setFilter('all');setKind('all');setDownloadSearch('');}}><Trans>Show all downloads</Trans></button>}</div>}
 
         {([{id:'active',title:t`Active downloads`,items:visible.filter(row=>row.state==='downloading')},{id:'queued',title:t`Queued`,items:visible.filter(row=>row.state==='queued')},{id:'paused',title:t`Paused`,items:visible.filter(row=>row.state==='paused')},{id:'failed',title:t`Failed`,items:visible.filter(row=>row.state==='failed')},{id:'done',title:t`Completed`,items:completedMatches}]).filter(section=>section.items.length>0).map(section=><section key={section.id} className="tsugi-dashboard-list">
           <header><h3>{section.title}</h3><span>{section.items.length}</span></header>

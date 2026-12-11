@@ -414,6 +414,16 @@ jobs:
                 throw "Redesign font missing $font"
               }
             }
+            if ($env:TSUGI_CANDIDATE_VERSION -ceq '0.1.24') {
+              foreach ($image in @('ebook-hardback','light-novel-paperback','manga-volume','vault-empty-tray')) {
+                if (-not ($names | Where-Object { $_ -match ("^current/web/static/image/" + $image + "\.[a-f0-9]+\.webp$") })) {
+                  throw "Approved fallback artwork missing $image"
+                }
+              }
+              if ($names -like 'current/web/tsugi-kokoro/*' -or 'current/web/pocket-validation.js' -in $names) {
+                throw 'Retired voice runtime or validation script in user package'
+              }
+            }
             if ('Start Tsugi.cmd' -in $names -or 'Start-Tsugi.ps1' -in $names) { throw 'Legacy manual launcher in Tsugi package' }
             if ('current/aiostreams-desktop.exe' -in $names) { throw 'Legacy executable name in Tsugi package' }
             if ($names -like 'current/read-tools/*') { throw 'Upstream reading runtime must be fetched directly on first launch' }

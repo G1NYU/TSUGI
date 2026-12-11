@@ -100,6 +100,8 @@
 .kura-page .kura-notice[role='alert'] { background:color-mix(in srgb,var(--tsugi-accent) 10%,var(--tsugi-surface)); color:var(--tsugi-ink); }
 .kura-page .tsugi-vault-empty { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; min-height:220px; padding:32px 24px; border-radius:var(--kura-radius); background:var(--tsugi-surface); text-align:center; }
 .kura-empty-icon { display:grid; place-items:center; width:47px; height:47px; margin-bottom:3px; border-radius:12px; color:var(--kura-sage); background:color-mix(in srgb,var(--kura-sage) 10%,var(--tsugi-surface)); }
+.kura-page .kura-empty-art { width:80px; height:80px; object-fit:cover; border-radius:12px; margin-block-end:3px; }
+@media (max-width: 600px) { .kura-page .kura-empty-art { width:68px; height:68px; } }
 .kura-empty-icon svg { width:25px; height:25px; }
 .kura-page .tsugi-vault-empty h3 { color:var(--tsugi-ink); font-family:var(--tsugi-font); font-size:19px; font-weight:500; letter-spacing:-.025em; }
 .kura-page .tsugi-vault-empty p { font-size:11px; line-height:1.6; }

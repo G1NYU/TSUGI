@@ -1,0 +1,32 @@
+/* A fine woven finish for the few controls with a physical affordance.
+ * The image layer survives the existing hover background shorthands.
+ * Keep type, interaction geometry, panel colours, and media art independent. */
+@media (forced-colors: none) {
+  :is(button, span)[data-surface-finish="woven"],
+  .tsugi-home-desk :is(.chip, .secondary)[data-surface-finish="woven"],
+  .tsugi-vault-commandbar .tsugi-vault-quiet[data-surface-finish="woven"],
+  .kura-page .tsugi-vault-empty > button[data-surface-finish="woven"],
+  .tsugi-library-section-head button[data-surface-finish="woven"] {
+    background-image:
+      repeating-linear-gradient(128deg, color-mix(in srgb, currentColor 7%, transparent) 0 1px, transparent 1px 5px),
+      linear-gradient(155deg, color-mix(in srgb, currentColor 6%, transparent), transparent 68%) !important;
+  }
+}
+.tsugi-reading-empty > .tsugi-shelf-illustration {
+  inline-size: 64px;
+  block-size: 64px;
+  object-fit: cover;
+  border-radius: 12px;
+}
+.tsugi-reading-empty:has(> .tsugi-shelf-illustration) > h3 {
+  color: var(--tsugi-ink);
+  font-size: clamp(20px, 2.1vw, 25px);
+  font-weight: 550;
+  letter-spacing: -.025em;
+  line-height: 1.2;
+}
+.tsugi-library-empty-illustrated { display: flex; align-items: center; gap: 12px; }
+.tsugi-library-empty-illustrated > img { inline-size: 40px; block-size: 40px; object-fit: cover; border-radius: 8px; }
+@media (max-width: 600px) {
+  .tsugi-reading-empty > .tsugi-shelf-illustration { inline-size: 52px; block-size: 52px; }
+}

@@ -62,10 +62,10 @@ export async function verifyExactUpNextBrowser({browser,origin,installDesktopFix
     await homeQueue.getByRole('button',{name:/Resume exact novel|Tsugi Original Fixture/}).waitFor();
     assert.equal(await homeQueue.locator('.queue-item').count(),3,'Home stays compact while surfacing reading');
 
-    const novelArt=novel.locator('[data-ui="resume-fallback-icon"][data-kind="novel"]');
+    const novelArt=novel.locator('[data-ui="resume-fallback-art"][data-kind="novel"]');
     await novelArt.scrollIntoViewIfNeeded();
-    assert.equal(await novelArt.isVisible(),true,'a Light Novel with no cover shows the existing book icon');
-    assert.equal(await novel.locator('.un-thumb img').count(),0,'no replacement image is fetched for missing novel artwork');
+    assert.match(await novelArt.getAttribute('src'),/light-novel-paperback[.]/);
+    assert.equal(await novelArt.evaluate(img=>img.decode().then(()=>img.naturalWidth)),192,'a missing cover uses the bundled light novel art');
     await novel.getByRole('button',{name:'Read offline',exact:true}).click();
     const reader=page.locator('.tsugi-lnreader-reading');
     await reader.getByRole('heading',{name:'Exact chapter 4',exact:true}).waitFor();

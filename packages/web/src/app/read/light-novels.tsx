@@ -1,3 +1,4 @@
+import paperbackArt from '@/assets/design/resume/light-novel-paperback.webp';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { useDesktopArea } from '@/lib/desktop-area';
@@ -388,7 +389,7 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
         <select className="tsugi-read-input" aria-label={t`Light novel status filter`} value={filter} onChange={event => setFilter(event.target.value as typeof filter)}><option value="all">{t`All statuses`}</option>{LIGHT_NOVEL_STATUSES.map(status => <option key={status} value={status}>{statusLabel(status)}</option>)}</select>
         <select className="tsugi-read-input" aria-label={t`Sort light novels`} value={sort} onChange={event => setSort(event.target.value as typeof sort)}><option value="recent">{t`Recently updated`}</option><option value="title">{t`Title`}</option></select>
       </div>}
-      {snapshot && !entries.length && !draft && <div className="tsugi-reading-empty"><BrushBook aria-hidden/><h3><Trans>No light novels saved</Trans></h3><p><Trans>Browse a source to read online, or find a title to track it on your shelf.</Trans></p><div className="tsugi-empty-actions"><button className="tsugi-read-action tsugi-series-primary" type="button" onClick={() => show('sources')}><BrushCompass aria-hidden/><Trans>Browse sources</Trans></button><button className="tsugi-read-action" type="button" onClick={() => show('catalogue')}><BrushSearch aria-hidden/><Trans>Find a title</Trans></button></div></div>}
+      {snapshot && !entries.length && !draft && <div className="tsugi-reading-empty"><img className="tsugi-shelf-illustration" src={paperbackArt} alt="" width={64} height={64} decoding="async"/><h3><Trans>No light novels saved</Trans></h3><p><Trans>Browse a source to read online, or find a title to track it on your shelf.</Trans></p><div className="tsugi-empty-actions"><button className="tsugi-read-action tsugi-series-primary" type="button" onClick={() => show('sources')}><BrushCompass aria-hidden/><Trans>Browse sources</Trans></button><button className="tsugi-read-action" type="button" onClick={() => show('catalogue')}><BrushSearch aria-hidden/><Trans>Find a title</Trans></button></div></div>}
       {!!entries.length && !rows.length && <p className="text-[--tsugi-muted]"><Trans>No light novels match your filters.</Trans></p>}
       {!!rows.length && <ul className="tsugi-manga-grid reader-novel-shelf-grid" aria-label={t`Saved light novels`}>
         {rows.map(row => {

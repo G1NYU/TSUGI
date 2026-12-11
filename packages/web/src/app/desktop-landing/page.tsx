@@ -130,7 +130,7 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
       {!welcome&&openVault&&<section className="vault tsugi-world-discovery" style={{'--vault':"url('/design/launch/vault-archive.webp')"} as React.CSSProperties} aria-labelledby="home-vault-title">
         <div className="vault-copy"><span className="hub-icon"><TsugiMediaIcon area="vault" aria-hidden/></span><div><h2 id="home-vault-title"><Trans>Vault downloads</Trans></h2>
           <p>{downloadCount?<Plural value={downloadCount} one="# file saved locally. Open your download queue." other="# files saved locally. Open your download queue."/>:<Trans>Open your download queue and local files.</Trans>}</p></div></div>
-        <button type="button" className="secondary" onClick={()=>enter(openVault)}><Trans>Manage downloads</Trans><FiArrowRight aria-hidden/></button>
+        <button type="button" className="secondary" data-surface-finish="woven" onClick={()=>enter(openVault)}><Trans>Manage downloads</Trans><FiArrowRight aria-hidden/></button>
       </section>}
     </div>
   </main>;

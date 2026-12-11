@@ -33,6 +33,11 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
       await books.locator('.tsugi-manga-card').filter({hasText:title}).click();
       await books.getByRole('button',{name:/^(Read book|Resume reading)$/}).click();
     };
+    const emptyBooks=books.locator('.tsugi-reading-empty .tsugi-shelf-illustration');
+    await emptyBooks.waitFor();
+    assert.match(await emptyBooks.getAttribute('src'),/ebook-hardback[.]/);
+    assert.equal(await emptyBooks.evaluate(img=>img.decode().then(()=>img.naturalWidth)),192);
+    if(screenshotDir)await books.locator('.tsugi-reading-empty').screenshot({path:join(screenshotDir,'books-empty-state.png'),animations:'disabled'});
     await books.getByLabel('Choose ebook files').setInputFiles([
       {name:'Reader desk EPUB.epub',mimeType:'application/epub+zip',buffer:epubFixture({long:true})},
       {name:'Reader desk PDF.pdf',mimeType:'application/pdf',buffer:pdfFixture()},

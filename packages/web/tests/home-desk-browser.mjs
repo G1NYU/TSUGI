@@ -130,11 +130,28 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
     await fallback.waitFor();
     assert.match(await fallback.getAttribute('src'),/music-orange-blue-cassette[.]/,'the approved asset is used only when there is no music cover');
     assert.equal(await fallback.evaluate(img=>img.decode().then(()=>img.naturalWidth)),192,'the cassette is available in the installed artwork bundle');
-    await queue.locator('[data-ui="resume-fallback-icon"][data-kind="manga"]').waitFor();
+    const mangaFallback=queue.locator('[data-ui="resume-fallback-art"][data-kind="manga"]');
+    await mangaFallback.waitFor();
+    assert.match(await mangaFallback.getAttribute('src'),/manga-volume[.]/);
+    assert.equal(await mangaFallback.evaluate(img=>img.decode().then(()=>img.naturalWidth)),192);
+    assert.equal(await hero.locator('[data-ui="resume-fallback-art"]').count(),0,'illustrations are restricted to thumbnails');
     assert.equal(await queue.getByRole('button',{name:/Neon After Rain/}).locator('.thumb img').evaluate(img=>img.decode().then(()=>getComputedStyle(img).filter)),'none','real title art remains sharp');
     await bookOrSong.press('Enter');
     const songHeading=hero.getByRole('heading',{name:'八方來財(Stacks from All Sides)',exact:true});
     await songHeading.waitFor();
+    const textured=[
+      hero.locator('.chip'),
+      hero.getByRole('button',{name:'Details',exact:true}),
+      home.getByRole('button',{name:'Manage downloads',exact:true}),
+    ];
+    for (const control of textured) {
+      assert.match(await control.evaluate(node=>getComputedStyle(node).backgroundImage),/repeating-linear-gradient/);
+    }
+    await page.emulateMedia({forcedColors:'active'});
+    for (const control of textured) {
+      assert.equal(await control.evaluate(node=>getComputedStyle(node).backgroundImage),'none');
+    }
+    await page.emulateMedia({forcedColors:'none'});
     for (const width of [2048,390,320]) {
       await page.setViewportSize({width,height:996});
       await page.evaluate(()=>document.fonts.ready);

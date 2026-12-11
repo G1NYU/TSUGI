@@ -1,3 +1,4 @@
+import cassetteArt from '@/assets/design/resume/music-orange-blue-cassette.webp';
 import { discordShareActions } from '@/components/media/discord-share';
 import { musicShare } from '@/lib/discord-share-model';
 import { BrushDisc as FiDisc, BrushDownload as FiDownload, BrushFile as FiFilePlus, BrushList as FiList, BrushPlus as FiPlus, BrushRefresh as FiRefreshCw, BrushTrash as FiTrash2, BrushHistory as FiClock, BrushPlay as FiPlay, BrushSearch as FiSearch } from '@/components/tsugi-icons';
@@ -381,14 +382,14 @@ export function MusicLibrary({
         {smartView ? <SmartPlaylists tracks={smartTracks} activity={smartActivity} rememberHistory={rememberHistory} sources={sources}
           onPlay={onPlaySavedCollection} onQueue={onQueueSavedCollection ? tracks => onQueueSavedCollection(tracks, 'append') : undefined}/> : overview?<div className="tsugi-library-overview">
           <div className="tsugi-library-intro"><div><h2><Trans>Collection overview</Trans></h2><p><Trans>Browse your files, saved collections and listening history.</Trans></p><div className="tsugi-collection-actions"><button type="button" className="tsugi-collection-primary" onClick={()=>choose('local')}><FiDisc aria-hidden/><Trans>Browse local music</Trans></button>{folder.supported&&<button type="button" className="tsugi-read-action" disabled={folder.busy} onClick={onChooseFolder}><FiFolderPlus aria-hidden/><Trans>Choose folder</Trans></button>}</div></div><div className="tsugi-library-metrics"><span><strong>{allLocal.length}</strong><Trans>Local tracks</Trans></span><span><strong>{playlists.length}</strong><Trans>Playlists</Trans></span><span><strong>{recent.length}</strong><Trans>Recent tracks</Trans></span></div></div>
-          <section><div className="tsugi-library-section-head"><h3><Trans>Playlists</Trans></h3><button type="button" className="tsugi-vault-quiet" onClick={()=>document.getElementById('tsugi-new-playlist')?.focus()}><Trans>Create playlist</Trans></button></div>
+          <section><div className="tsugi-library-section-head"><h3><Trans>Playlists</Trans></h3><button type="button" className="tsugi-vault-quiet" data-surface-finish="woven" onClick={()=>document.getElementById('tsugi-new-playlist')?.focus()}><Trans>Create playlist</Trans></button></div>
           {playlists.length ? <>
             <div className="tsugi-library-card-grid">{playlists.filter(list => !list.folder || !!list.collection).map(list => playlistCard(list))}</div>
             {[...playlistFolders].map(([name, lists]) => <section key={name} aria-label={name} className="mt-4">
               <h4 className="tsugi-library-muted mb-2">{name}</h4>
               <div className="tsugi-library-card-grid">{lists.map(list => playlistCard(list))}</div>
             </section>)}
-          </> : <p className="tsugi-library-muted"><Trans>No playlists yet</Trans></p>}</section>
+          </> : <p className="tsugi-library-muted tsugi-library-empty-illustrated"><img src={cassetteArt} alt="" width={40} height={40} decoding="async"/><Trans>No playlists yet</Trans></p>}</section>
           {!!recentlyAdded.length && <section aria-label={t`Recently added collections`}>
             <div className="tsugi-library-section-head"><h3><Trans>Recently added</Trans></h3></div>
             <div className="tsugi-library-card-grid">{recentlyAdded.map(list => playlistCard(list, 'recently-added'))}</div>
