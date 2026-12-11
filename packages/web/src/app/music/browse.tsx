@@ -6,7 +6,7 @@ import { DiscoverEditorialHero, DiscoverEditorialEntry, type LiveDiscoverPick } 
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { BiDisc, BiPlay } from 'react-icons/bi';
-import { FiPlay, FiPlus, FiArrowRight, FiChevronLeft, FiChevronRight, FiFolder, FiMusic } from 'react-icons/fi';
+import { FiPlay, FiPlus, FiArrowRight, FiChevronRight, FiFolder, FiMusic } from 'react-icons/fi';
 import { BrushPlug, BrushRefresh, BrushHeart, BrushShuffle, BrushNext, BrushPlus } from '@/components/tsugi-icons';
 import {
   catalogTrack,
@@ -804,7 +804,7 @@ export function MusicDiscover({
   metadataAvailable, onFindMetadataTrack, nowPlaying, onOpenPlayer, onAnimeMusic,
 }: {
   source: MusicConnection | undefined;
-  nowPlaying?: { track: EclipseTrack; sourceId: string; sourceName?: string };
+  nowPlaying?: { track: EclipseTrack; sourceId: string; sourceName?: string; paused: boolean };
   onOpenPlayer(): void;
   onAnimeMusic(): void;
   onOpenCollection(item: EclipseCatalogItem, metadata?: boolean): void;
@@ -896,7 +896,6 @@ export function MusicDiscover({
   // Playback contributes one contextual slide, not a new source or queue.
   // Explicit editorial browsing stays put as songs change or playback pauses.
   const editorialCount = heroItems.length || (filled.length ? 1 : 0);
-  const playingOffset = nowPlaying ? 1 : 0;
   const showPlaying = !!nowPlaying && (spotlight === null || spotlight < 0);
   const editorialIndex = Math.max(0, spotlight ?? 0) % Math.max(editorialCount, 1);
   const hero = heroItems[editorialIndex];
@@ -907,15 +906,6 @@ export function MusicDiscover({
   const playingNavigation = contextualTrack && nowPlaying ? catalogueActionsFor?.(contextualTrack, nowPlaying.sourceId) : undefined;
   const playingAction = playingNavigation?.find(action => action.id.startsWith('open-album:')) ??
     playingNavigation?.find(action => action.id.startsWith('open-artist:'));
-  const featureDescription = contextualTrack ? [contextualTrack.artist, contextualTrack.album].filter(Boolean).join(' · ')
-    : featured ? featured.artist || featured.album : source ? t`Search your music source or open your library.` : t`Connect a source or play music from your own library.`;
-  const featureArtwork = contextualTrack ? contextualTrack.artworkURL : featured?.artworkURL;
-  const featuredItemNumber = showPlaying ? 1 : editorialIndex + 1 + playingOffset;
-  const featuredItemCount = editorialCount + playingOffset;
-  const moveSpotlight = (step: number) => setSpotlight(
-    (featuredItemNumber - 1 + step + featuredItemCount) % featuredItemCount - playingOffset,
-  );
-
   const catalogueJump=()=>{
     const lane=discoverRoot.current?.querySelector<HTMLElement>('.tsugi-catalog-lane:has(.tsugi-music-tile)');
     if(!lane){onSearch();return;}
@@ -940,44 +930,22 @@ export function MusicDiscover({
   });
   const entry=<DiscoverEditorialEntry hasSource={!!source} picks={visiblePicks} onSearch={onSearch}
     onCatalogue={catalogueJump} onAnime={onAnimeMusic} onLibrary={onLibrary} onConfigure={onConfigure}/>;
+  const slides=heroItems.length>0?heroItems.map(({row,item})=>({key:JSON.stringify([row.metadata,item.type,item.id]),title:item.title}))
+    : featured?[{key:featured.id,title:featured.title}]:[];
   const editorialHero=<DiscoverEditorialHero featured={featured} byline={featured?.artist||featured?.album}
     providerLabel={source&&(featuredRow?.metadata?<Trans>YouTube Music metadata · Playback: {sourceName}</Trans>:sourceName)}
-    slides={heroItems.map(({row,item})=>({key:JSON.stringify([row.metadata,item.type,item.id]),title:item.title}))}
-    current={editorialIndex} onSelect={setSpotlight} playingTitle={nowPlaying?.track.title} onPlaying={()=>setSpotlight(-1)}
+    slides={slides} current={editorialIndex} onSelect={setSpotlight} hasPlayback={!!nowPlaying} onPlaying={()=>setSpotlight(-1)}
+    playback={contextualTrack&&nowPlaying?{
+      title:contextualTrack.title,byline:[contextualTrack.artist,contextualTrack.album].filter(Boolean).join(' · '),
+      providerLabel:nowPlaying.sourceName,artwork:contextualTrack.artworkURL,paused:nowPlaying.paused,
+      action:playingAction?.id.startsWith('open-album:')?'album':playingAction?'artist':'player',
+      actionLabel:playingAction?.label,open:playingAction?()=>playingAction.run():onOpenPlayer,
+    }:undefined}
     hasSource={!!source} loading={loading} findAndPlay={!!featuredRow?.metadata} onLibrary={onLibrary}
     onOpen={()=>featured&&featuredRow?openCatalogItem(featuredRow,featured):source?onSearch():onConfigure()}
     more={source&&featured?.type==='track'&&!featuredRow?.metadata
       ? <QueueTrackMenu cinematic navigation={featuredRow?shelfNavigation(featuredRow,featured):[]} share={musicShare(catalogTrack(featured),source.id)}
           onQueue={mode=>saving.onQueue(source,[catalogTrack(featured)],mode)}/>:undefined}/>;
-  const featureHero = <section className="oto-feature" aria-label={t`Featured music`} data-featured={!!(contextualTrack || featured)} data-artwork={!!featureArtwork} data-spotlight={showPlaying ? 'playing' : 'editorial'}>
-    {featureArtwork && <MusicArtwork source={featureArtwork} target={1024} responsive className="oto-feature-backdrop [&>svg]:hidden" />}
-    <div className="oto-feature-copy">
-      <p className="oto-overline">{contextualTrack ? <Trans>Now playing</Trans> : featuredRow?.catalog.name || t`Music discovery`}</p>
-      <h2>{contextualTrack?.title || featured?.title || (source ? <Trans>Search your music source</Trans> : <Trans>Start listening</Trans>)}</h2>
-      {featureDescription && <p className="oto-feature-description">{featureDescription}</p>}
-      {contextualTrack ? nowPlaying?.sourceName && <p className="oto-feature-source"><span aria-hidden />{nowPlaying.sourceName}</p>
-        : source && <p className="oto-feature-source"><span aria-hidden />{featuredRow?.metadata ? <Trans>YouTube Music metadata · Playback: {sourceName}</Trans> : source.manifest.name}</p>}
-      <div className="oto-feature-actions">
-        {contextualTrack ? <button type="button" className="tsugi-read-action oto-primary"
-          aria-label={playingAction?.label} title={playingAction?.label}
-          onClick={() => { if (playingAction) playingAction.run(); else onOpenPlayer(); }}>
-          <FiMusic aria-hidden />{playingAction ? playingAction.id.startsWith('open-album:') ? <Trans>Open album</Trans> : <Trans>Open artist</Trans> : <Trans>Open player</Trans>}
-        </button> : <button type="button" className="tsugi-read-action oto-primary" onClick={() => featured && featuredRow ? openCatalogItem(featuredRow, featured) : source ? onSearch() : onConfigure()}>
-          {featured?.type === 'track' ? <FiPlay aria-hidden /> : source ? <FiMusic aria-hidden /> : <FiPlus aria-hidden />}
-          {featured ? featured.type === 'track' ? featuredRow?.metadata ? <Trans>Find &amp; play</Trans> : <Trans>Play</Trans> : <Trans>Explore</Trans> : source ? <Trans>Search music</Trans> : <Trans>Connect a music source</Trans>}
-        </button>}
-        {!contextualTrack&&source&&featured?.type==='track'&&!featuredRow?.metadata&&<QueueTrackMenu navigation={featuredRow?shelfNavigation(featuredRow,featured):[]} share={musicShare(catalogTrack(featured),source.id)} onQueue={mode=>saving.onQueue(source,[catalogTrack(featured)],mode)}/>}
-        <button type="button" className="tsugi-read-action oto-feature-secondary" onClick={onLibrary}><Trans>Open library</Trans><FiArrowRight aria-hidden /></button>
-      </div>
-    </div>
-    {featureArtwork && <div className="oto-feature-cover"><MusicArtwork source={featureArtwork} target={768} className="size-full object-cover" /></div>}
-    {featuredItemCount > 1 && <div className="oto-feature-controls">
-      <span aria-hidden="true">{String(featuredItemNumber).padStart(2, '0')} <span>/</span> {String(featuredItemCount).padStart(2, '0')}</span>
-      <span className="sr-only" role="status" aria-atomic="true"><Trans>Featured item {featuredItemNumber} of {featuredItemCount}</Trans></span>
-      <button type="button" onClick={() => moveSpotlight(-1)} aria-label={t`Previous featured music`} title={t`Previous featured music`}><FiChevronLeft aria-hidden /></button>
-      <button type="button" onClick={() => moveSpotlight(1)} aria-label={t`Next featured music`} title={t`Next featured music`}><FiChevronRight aria-hidden /></button>
-    </div>}
-  </section>;
 
   const browsingStatus=source?<header className="tsugi-discovery-source oto-source-status flex flex-wrap items-center justify-between gap-3">
         <span><Trans>Browsing</Trans> <strong>{source.manifest.name}</strong></span>
@@ -988,8 +956,8 @@ export function MusicDiscover({
       </header>:null;
 
   if (!source) return (
-    <section ref={discoverRoot} aria-label={t`Music discovery`} className="tsugi-hub tsugi-discovery-workspace" data-discover-style={showPlaying?'playing':'cinematic'}>
-      {showPlaying?featureHero:editorialHero}
+    <section ref={discoverRoot} aria-label={t`Music discovery`} className="tsugi-hub tsugi-discovery-workspace" data-discover-style="cinematic">
+      {editorialHero}
       {entry}
       <div className="oto-welcome-heading"><h3><Trans>Music sources and library</Trans></h3></div>
       <div className="oto-start-grid">
@@ -1000,13 +968,13 @@ export function MusicDiscover({
   );
 
   return (
-    <section ref={discoverRoot} aria-label={t`Music discovery`} className="tsugi-hub tsugi-discovery-workspace" data-discover-style={showPlaying?'playing':'cinematic'}>
-      {!showPlaying&&<>{editorialHero}{entry}</>}
+    <section ref={discoverRoot} aria-label={t`Music discovery`} className="tsugi-hub tsugi-discovery-workspace" data-discover-style="cinematic">
+      {editorialHero}
+      {entry}
       {browsingStatus}
       {loading && <p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Loading music…</Trans></p>}
       {error && <p role="alert" className="text-sm text-amber-200">{error}</p>}
 
-      {showPlaying&&<>{featureHero}{entry}</>}
       {recommendations}
 
       {(source.kind === 'youtube-music' || canUseMetadata) && appBridge()?.youtubeMusicMoods &&

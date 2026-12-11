@@ -2213,8 +2213,8 @@ export function MusicPage({
         </div>}
 
         {tab === 'discover' && <MusicDiscover source={activeSource} onPlay={playCollection} saving={collectionSaving} onOpenCollection={openCollection} catalogueActionsFor={catalogueActionsFor}
-          nowPlaying={playing && playbackAllowed && !paused && !resolving && !playError && !broadcast && confirmedPlayback === playbackRequest.current
-            ? { track: playing, sourceId: playingSourceId, sourceName: playingSourceId === LOCAL_SOURCE ? t`Local audio` : playingSource?.manifest.name }
+          nowPlaying={playing && playbackAllowed && !resolving && !playError && !broadcast && confirmedPlayback === playbackRequest.current
+            ? { track: playing, sourceId: playingSourceId, paused, sourceName: playingSourceId === LOCAL_SOURCE ? t`Local audio` : playingSource?.manifest.name }
             : undefined}
           onOpenPlayer={() => setExpanded(true)}
           metadataAvailable={supportsYouTubeMusic()}

@@ -1,6 +1,5 @@
-/* Approved Cinematic Entry: same pill, art-to-canvas fade and tile geometry as
-   Anime Music. The in-flow Now Playing feature and its 40/44px artwork are
-   deliberately not selected by any hero rule here. */
+/* One cinematic frame for catalogue and Now Playing. Keep the existing 40px
+   hero blur and separate 44px workspace artwork under the page. */
 .tsugi-oto[data-music-view='discover'] .tsugi-music-workspace:has(.oto-discover-editorial){
   --discover-pad:clamp(22px,3.8vw,60px);position:relative;
 }
@@ -42,9 +41,10 @@
 .oto-discover-editorial{
   position:relative;isolation:isolate;display:flex;align-items:flex-end;justify-content:space-between;gap:14px;min-height:428px;
   overflow:hidden;margin-block-start:calc(var(--tsugi-window-strip,36px) - 52px);margin-inline:calc(-1 * var(--oto-gap,32px));
-  padding:118px var(--discover-pad,40px) 52px;background:var(--tsugi-canvas);color:var(--tsugi-ink);
+  padding:118px var(--discover-pad,40px) 52px;background:transparent;color:var(--tsugi-ink);
 }
-.oto-discover-hero-art{position:absolute;z-index:-1;inset:0;overflow:hidden;pointer-events:none}
+/* Fade the art and scrim together so the bottom is the same surface as the row below. */
+.oto-discover-hero-art{position:absolute;z-index:-1;inset:0;overflow:hidden;pointer-events:none;mask-image:linear-gradient(180deg,#000 70%,transparent 100%)}
 .oto-discover-banner-img{
   display:block;position:absolute;inset:0 0 0 8%;width:92%;height:100%;object-fit:cover;object-position:58% 42%;
   mask-image:linear-gradient(90deg,transparent 0%,#000 29%);animation:oto-discover-art-in 300ms ease-out both;
@@ -53,10 +53,17 @@
 @keyframes oto-discover-art-in{from{opacity:.42}to{opacity:1}}
 .oto-discover-hero-art::after{
   content:'';position:absolute;inset:0;
-  background:linear-gradient(0deg,var(--tsugi-canvas) 0%,transparent 27%),
-    linear-gradient(90deg,var(--tsugi-canvas) 0%,color-mix(in srgb,var(--tsugi-canvas) 96%,transparent) 14%,color-mix(in srgb,var(--tsugi-canvas) 72%,transparent) 31%,#0004 56%,#0001 100%),
+  background:linear-gradient(90deg,var(--tsugi-canvas) 0%,color-mix(in srgb,var(--tsugi-canvas) 96%,transparent) 14%,color-mix(in srgb,var(--tsugi-canvas) 72%,transparent) 31%,#0004 56%,#0001 100%),
     linear-gradient(180deg,#0009,transparent 28%);
 }
+.oto-discover-playing-art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:70% 46%;filter:blur(40px) saturate(1.05);transform:scale(1.12);opacity:.86}
+.oto-discover-hero-art span.oto-discover-playing-art{display:none}
+.oto-discover-editorial .oto-discover-hero-atmosphere::after{
+  background:linear-gradient(100deg,color-mix(in srgb,var(--tsugi-surface) 94%,transparent),color-mix(in srgb,var(--tsugi-surface) 80%,transparent) 44%,color-mix(in srgb,var(--tsugi-surface) 36%,transparent) 82%),linear-gradient(0deg,color-mix(in srgb,var(--tsugi-surface) 52%,transparent),transparent 65%);
+}
+.oto-discover-playing-cover{position:absolute;inset:auto 10% 70px auto;width:clamp(114px,21cqi,286px);max-width:31%;aspect-ratio:1;border-radius:10px;overflow:hidden;box-shadow:0 12px 38px #0005;pointer-events:none}
+.oto-discover-editorial[data-spotlight=playing][data-artwork=true] .oto-discover-hero-copy{max-width:min(56%,760px)}
+.oto-discover-editorial[data-spotlight=playing] .oto-discover-feature-dots{position:absolute;inset:auto var(--discover-pad,40px) 44px auto}
 .oto-discover-hero-copy{position:relative;min-width:0;max-width:min(65%,620px)}
 .oto-discover-editorial[data-artwork=true] .oto-discover-hero-copy{color:var(--music-cine-ink)}
 .oto-discover-kicker{display:flex;align-items:center;gap:9px;font-size:11px;letter-spacing:.13em;text-transform:uppercase;font-weight:650}
@@ -141,7 +148,10 @@
   .oto-discover-editorial{display:block;align-content:end;min-height:399px;padding-bottom:20px}
   .oto-discover-hero-copy{max-width:100%}
   .oto-discover-banner-img{mask-image:none;inset-inline-start:-12%;width:130%;object-position:55% 40%}
-  .oto-discover-hero-art::after{background:linear-gradient(0deg,var(--tsugi-canvas) 0%,color-mix(in srgb,var(--tsugi-canvas) 92%,transparent) 17%,#0007 53%,#0002 72%,#000b 100%),linear-gradient(90deg,#0003,transparent 70%)}
+  .oto-discover-hero-art::after{background:linear-gradient(0deg,color-mix(in srgb,var(--tsugi-canvas) 86%,transparent) 0%,#0007 53%,#0002 72%,#000b 100%),linear-gradient(90deg,#0003,transparent 70%)}
+  .oto-discover-editorial[data-spotlight=playing][data-artwork=true] .oto-discover-hero-copy{max-width:calc(100% - 80px)}
+  .oto-discover-playing-cover{inset:auto var(--discover-pad,16px) 59px auto;width:68px;border-radius:6px;max-width:none}
+  .oto-discover-editorial[data-spotlight=playing] .oto-discover-feature-dots{position:relative;inset:auto}
   .oto-discover-editorial h2{font-size:clamp(38px,11vw,56px);margin-block:8px}
   .oto-discover-byline{font-size:12px;gap:6px}
   .oto-discover-hero-actions{margin-top:13px;gap:7px}
@@ -157,7 +167,6 @@
 }
 @media(prefers-reduced-motion:reduce){.oto-discover-pill::before,.oto-discover-feature-dots i,.oto-discover-pick,.oto-discover-top-actions button{transition:none}.oto-discover-banner-img{animation:none}}
 @media(prefers-reduced-transparency:reduce){:is(.oto-discover-pill,.oto-discover-top-actions button,.oto-discover-hero-actions .oto-discover-secondary){backdrop-filter:none;background:var(--music-cine-panel)}}
-.tsugi-discovery-workspace[data-discover-style=playing] .oto-discover-entry{margin-top:0}
 .oto-discover-crumb-dot{width:4px;height:4px;border-radius:50%;background:var(--tsugi-muted);flex:none}
 .tsugi-oto[data-music-view='discover'] .tsugi-music-workspace:has(.oto-discover-editorial) .oto-breadcrumb>button:disabled{display:none}
 /* Override the shared hub's direct-section margin without touching siblings. */

@@ -37,10 +37,12 @@ export function DiscoverTopActions({onSearch,onSaved}:{onSearch:()=>void;onSaved
 }
 
 export type LiveDiscoverPick={key:string;item:EclipseCatalogItem;open:()=>void;actions?:CardContextAction[]};
+type DiscoverPlaybackFeature={title:string;byline?:string;providerLabel?:string;artwork?:string;paused:boolean;
+  action:'album'|'artist'|'player';actionLabel?:string;open:()=>void};
 
-export function DiscoverEditorialHero({featured,byline,providerLabel,slides,current,onSelect,playingTitle,onPlaying,hasSource,loading,findAndPlay,onOpen,onLibrary,more}:{
+export function DiscoverEditorialHero({featured,byline,providerLabel,slides,current,onSelect,hasPlayback,playback,onPlaying,hasSource,loading,findAndPlay,onOpen,onLibrary,more}:{
   featured?:EclipseCatalogItem;byline?:string;providerLabel?:React.ReactNode;slides:readonly {key:string;title:string}[];
-  current:number;onSelect:(index:number)=>void;playingTitle?:string;onPlaying:()=>void;
+  current:number;onSelect:(index:number)=>void;hasPlayback:boolean;playback?:DiscoverPlaybackFeature;onPlaying:()=>void;
   hasSource:boolean;loading:boolean;findAndPlay:boolean;onOpen:()=>void;onLibrary:()=>void;more?:React.ReactNode;
 }) {
   const dots=useCinematicDirections<HTMLDivElement>();
@@ -48,6 +50,8 @@ export function DiscoverEditorialHero({featured,byline,providerLabel,slides,curr
   const art=featured?.artworkURL;
   const showArt=!!art&&art!==unavailable;
   const heroArt=art&&(preferOriginal===art?art:largerDiscoverCover(art));
+  const [unavailablePlaybackArt,setUnavailablePlaybackArt]=React.useState<string>();
+  const playbackArt=playback?.artwork===unavailablePlaybackArt?undefined:playback?.artwork;
   const isPlayingAction=featured?.type==='track';
   const action=isPlayingAction
     ? <><FiPlay aria-hidden/>{findAndPlay?<Trans>Find &amp; play</Trans>:<Trans>Play</Trans>}</>
@@ -55,31 +59,44 @@ export function DiscoverEditorialHero({featured,byline,providerLabel,slides,curr
       ? <><FiHeadphones aria-hidden/>{featured.type==='album'?<Trans>Explore album</Trans>:<Trans>Explore</Trans>}</>
       : hasSource?<><FiSearch aria-hidden/><Trans>Search music</Trans></>:<><FiPlus aria-hidden/><Trans>Connect a music source</Trans></>;
   const kind=featured?.type==='album'?t`Album`:featured?.type==='track'?t`Track`:featured?.type==='playlist'?t`Playlist`:featured?.type==='artist'?t`Artist`:undefined;
+  const displayedByline=playback?playback.byline:byline;
+  const displayedSource=playback?playback.providerLabel:providerLabel;
+  const displayedKind=playback?undefined:kind;
+  const displayedYear=playback?undefined:featured?.year;
   return <section className="oto-discover-editorial" aria-label={t`Featured music`} data-ui="discover-editorial-hero"
-    data-spotlight="editorial" data-artwork={showArt}>
-    {showArt&&heroArt&&<div className="oto-discover-hero-art" aria-hidden="true">
+    data-spotlight={playback?'playing':'editorial'} data-playback-paused={playback?.paused} data-artwork={playback?!!playbackArt:showArt}>
+    {playbackArt&&<div className="oto-discover-hero-art oto-discover-hero-atmosphere" aria-hidden="true">
+      <MusicArtwork source={playbackArt} responsive target={1024} className="oto-discover-playing-art"
+        onUnavailable={()=>setUnavailablePlaybackArt(playbackArt)}/>
+    </div>}
+    {!playback&&showArt&&heroArt&&<div className="oto-discover-hero-art" aria-hidden="true">
       <MusicArtwork source={heroArt} responsive target={1280} className="oto-discover-banner-img"
         onUnavailable={()=>{if(heroArt!==art)setPreferOriginal(art);else setUnavailable(art);}}/>
     </div>}
     <div className="oto-discover-hero-copy">
-      <p className="oto-discover-kicker">{featured?.type==='album'?<Trans>Featured album</Trans>:featured?<Trans>Featured music</Trans>:<Trans>Music discovery</Trans>}</p>
-      <h2>{featured?.title??(loading?t`Loading music…`:hasSource?t`Search your music source`:t`Start listening`)}</h2>
+      <p className="oto-discover-kicker">{playback?<Trans>Now playing</Trans>:featured?.type==='album'?<Trans>Featured album</Trans>:featured?<Trans>Featured music</Trans>:<Trans>Music discovery</Trans>}</p>
+      <h2>{playback?.title??featured?.title??(loading?t`Loading music…`:hasSource?t`Search your music source`:t`Start listening`)}</h2>
       <div className="oto-discover-byline">
-        {kind&&<span className="oto-discover-kind">{kind}</span>}
-        {byline&&<strong>{byline}</strong>}
-        {featured?.year&&<><i aria-hidden>·</i><span>{featured.year}</span></>}
-        {providerLabel&&<>{(byline||kind||featured?.year)&&<i aria-hidden>·</i>}<span className="oto-discover-provenance">{providerLabel}</span></>}
+        {displayedKind&&<span className="oto-discover-kind">{displayedKind}</span>}
+        {displayedByline&&<strong>{displayedByline}</strong>}
+        {displayedYear&&<><i aria-hidden>·</i><span>{displayedYear}</span></>}
+        {displayedSource&&<>{(displayedByline||displayedKind||displayedYear)&&<i aria-hidden>·</i>}<span className="oto-discover-provenance">{displayedSource}</span></>}
       </div>
       <div className="oto-discover-hero-actions">
-        <button type="button" className="oto-discover-primary" onClick={onOpen}>{action}</button>
-        {more}
+        {playback?<button type="button" className="oto-discover-primary" onClick={playback.open} aria-label={playback.actionLabel}>
+          <FiMusic aria-hidden/>{playback.action==='album'?<Trans>Open album</Trans>:playback.action==='artist'?<Trans>Open artist</Trans>:<Trans>Open player</Trans>}
+        </button>:<button type="button" className="oto-discover-primary" onClick={onOpen}>{action}</button>}
+        {!playback&&more}
         <button type="button" className="oto-discover-secondary" onClick={onLibrary}><FiFolder aria-hidden/><Trans>Open library</Trans></button>
       </div>
     </div>
-    {(slides.length>1||playingTitle)&&<div ref={dots} className="oto-discover-feature-dots" role="group" aria-label={t`Featured music slides`} onKeyDown={moveCinematicCarousel}>
-      {playingTitle&&<button type="button" aria-label={t`Now playing slide`} onClick={onPlaying}><i aria-hidden/></button>}
+    {playbackArt&&<div className="oto-discover-playing-cover" aria-hidden="true">
+      <MusicArtwork source={playbackArt} target={768} className="size-full object-cover"/>
+    </div>}
+    {(slides.length>1||(hasPlayback&&slides.length>0))&&<div ref={dots} className="oto-discover-feature-dots" role="group" aria-label={t`Featured music slides`} onKeyDown={moveCinematicCarousel}>
+      {hasPlayback&&<button type="button" aria-label={t`Now playing slide`} aria-pressed={!!playback} onClick={onPlaying}><i aria-hidden/></button>}
       {slides.map(({key,title},index)=><button type="button" key={key} aria-label={t`Feature ${title}`}
-        aria-pressed={index===current} onClick={()=>onSelect(index)}><i aria-hidden/></button>)}
+        aria-pressed={!playback&&index===current} onClick={()=>onSelect(index)}><i aria-hidden/></button>)}
     </div>}
   </section>;
 }
