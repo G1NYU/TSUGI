@@ -9,8 +9,9 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClientRect, IsIconic, IsZoomed, PostMessageW, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SWP_NOACTIVATE,
-    NCCALCSIZE_PARAMS, SWP_NOZORDER, SetWindowPos, SIZE_MINIMIZED, WM_NCCALCSIZE,
-    WM_NCDESTROY, WM_SIZE, WM_SYSCOMMAND, WVR_REDRAW,
+    NCCALCSIZE_PARAMS, SetWindowPos, SIZE_MINIMIZED, SWP_NOCOPYBITS, SWP_NOSIZE, SWP_NOZORDER,
+    WINDOWPOS, WM_NCCALCSIZE, WM_NCDESTROY, WM_SIZE, WM_SYSCOMMAND, WM_WINDOWPOSCHANGING,
+    WVR_REDRAW,
 };
 use wry::{WebView, WebViewExtWindows};
 
@@ -38,6 +39,23 @@ struct NativeResizeState {
     resizing: Cell<bool>,
     caption_until: Cell<Option<Instant>>,
     minimized: Cell<bool>,
+    probe: Option<NoCopyProbe>,
+}
+
+#[derive(Clone, Copy)]
+enum NoCopyProbe {
+    PositionOnly,
+    PositionAndClient,
+}
+
+impl NoCopyProbe {
+    fn from_env() -> Option<Self> {
+        match std::env::var("TSUGI_TEST_NATIVE_WINDOW_COPY").as_deref().ok()? {
+            "no-copy" => Some(Self::PositionOnly),
+            "no-copy-redraw" => Some(Self::PositionAndClient),
+            _ => None,
+        }
+    }
 }
 
 impl NativeResize {
@@ -51,6 +69,7 @@ impl NativeResize {
                 resizing: Cell::new(false),
                 caption_until: Cell::new(None),
                 minimized: Cell::new(false),
+                probe: NoCopyProbe::from_env(),
             }),
         };
         let data = (&*hook.state as *const NativeResizeState) as usize;
@@ -81,25 +100,35 @@ unsafe extern "system" fn native_resize_proc(
 ) -> LRESULT {
     // Only the owning UI thread calls this subclass, and Drop removes it before freeing state.
     let state = unsafe { &*(data as *const NativeResizeState) };
-    if msg == WM_SYSCOMMAND
-        && matches!((wparam.0 & 0xfff0) as u32, SC_MAXIMIZE | SC_RESTORE | SC_MINIMIZE)
-    {
-        state.caption_until.set(Some(Instant::now() + CAPTION_REDRAW_WINDOW));
-    } else if msg == WM_SIZE {
-        state.minimized.set(wparam.0 == SIZE_MINIMIZED as usize);
-    } else if msg == WM_NCCALCSIZE && wparam.0 != 0 && lparam.0 != 0
-        && needs_caption_redraw(state.caption_until.get(), state.minimized.get(), Instant::now())
-    {
-        // Tao supplies the borderless client rectangle. The default zero result
-        // preserves the old client bits at the upper left: a larger visible
-        // window can then show the old WebView surface and blank right/bottom
-        // edges. Keep Tao's rect and the native transition, but request redraw.
-        let params = lparam.0 as *const NCCALCSIZE_PARAMS;
-        // The system owns this valid NCCALCSIZE_PARAMS for the duration of this call.
-        let prior = unsafe { (*params).rgrc[2] };
-        let result = unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
-        let next = unsafe { (*params).rgrc[0] };
-        return caption_resize_result(result, prior, next);
+    if let Some(probe) = state.probe {
+        if msg == WM_SYSCOMMAND
+            && matches!((wparam.0 & 0xfff0) as u32, SC_MAXIMIZE | SC_RESTORE | SC_MINIMIZE)
+        {
+            state.caption_until.set(Some(Instant::now() + CAPTION_REDRAW_WINDOW));
+        } else if msg == WM_SIZE {
+            state.minimized.set(wparam.0 == SIZE_MINIMIZED as usize);
+        } else if msg == WM_WINDOWPOSCHANGING && lparam.0 != 0
+            && needs_caption_redraw(state.caption_until.get(), state.minimized.get(), Instant::now())
+        {
+            // Let Tao and Win32 compute the position and constraints, then
+            // ask Win32 not to copy the old client bits into the new rectangle.
+            let result = unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
+            let pos = unsafe { &mut *(lparam.0 as *mut WINDOWPOS) };
+            if pos.flags.0 & SWP_NOSIZE.0 == 0 && pos.flags.0 & SWP_NOCOPYBITS.0 == 0 {
+                pos.flags.0 |= SWP_NOCOPYBITS.0;
+                log::info!("window pre-position no-copy probe: {}x{}", pos.cx, pos.cy);
+            }
+            return result;
+        } else if msg == WM_NCCALCSIZE && wparam.0 != 0 && lparam.0 != 0
+            && matches!(probe, NoCopyProbe::PositionAndClient)
+            && needs_caption_redraw(state.caption_until.get(), state.minimized.get(), Instant::now())
+        {
+            let params = lparam.0 as *const NCCALCSIZE_PARAMS;
+            let prior = unsafe { (*params).rgrc[2] };
+            let result = unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
+            let next = unsafe { (*params).rgrc[0] };
+            return caption_resize_result(result, prior, next);
+        }
     }
 
     if msg == WM_NCDESTROY {
