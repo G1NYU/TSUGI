@@ -1,4 +1,4 @@
-name: TSUGI Windows frame replay (no installer)
+name: TSUGI historical window regression replay (no installer)
 on:
   push:
     branches: [research/watch-window-frame-replay]
@@ -16,21 +16,40 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - name: Fetch the portable payload used to build the delivered installer
+      - name: Fetch dec11-early exact portable
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16567514563
+          github-token: ${{ github.token }}
+          run-id: 48865650237
+          path: ${{ runner.temp }}/window-replay-artifact/dec11-early
+      - name: Fetch dec11-late exact portable
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16578525976
+          github-token: ${{ github.token }}
+          run-id: 48887944590
+          path: ${{ runner.temp }}/window-replay-artifact/dec11-late
+      - name: Fetch first-reported exact portable
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16607096161
+          github-token: ${{ github.token }}
+          run-id: 48948019413
+          path: ${{ runner.temp }}/window-replay-artifact/first-reported
+      - name: Fetch delivered exact portable
         uses: actions/download-artifact@v5
         with:
           artifact-ids: 16624509502
           github-token: ${{ github.token }}
           run-id: 48991466636
-          path: ${{ runner.temp }}/window-replay-artifact
+          path: ${{ runner.temp }}/window-replay-artifact/delivered
       - name: Capture the visible app during the native transition
         shell: pwsh
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'window-replay-frames'
           $deps = Join-Path $env:RUNNER_TEMP 'window-replay-tools'
           New-Item -ItemType Directory -Path $out | Out-Null
-          $files = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'window-replay-artifact') -File -Filter '*.zip')
-          if ($files.Count -ne 1) { throw 'Expected one native portable archive.' }
           Add-Type -AssemblyName System.Windows.Forms
           $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
           $w = [int][Math]::Min(1361,[Math]::Floor($work.Width*0.68))
@@ -41,7 +60,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'CDP client install failed.' }
           $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
           $exercise = (Resolve-Path 'packages/web/tests/watch-window-native-motion.mjs').Path
-          foreach ($arm in @('animated','dwm-disabled')) {
+          $artifactIds = @{ 'dec11-early' = '16567514563'; 'dec11-late' = '16578525976'; 'first-reported' = '16607096161'; 'delivered' = '16624509502' }
+          $sourceHeads = @{ 'dec11-early' = 'c87ba6e5aa4bc4c930cfa5c7820011a58e4287f7'; 'dec11-late' = '161ec001ada3b270a5b97fed66a7c4a1c04492a1'; 'first-reported' = '0d497bc7c3699503c9101be2e10ab2d7401d6fd9'; 'delivered' = '040647500d0f8fb3854b514166fb8139959d4249' }
+          $failures = [System.Collections.Generic.List[string]]::new()
+          foreach ($arm in @('dec11-early','dec11-late','first-reported','delivered')) {
             $target = Join-Path $out $arm
             New-Item -ItemType Directory -Path $target | Out-Null
             $env:TSUGI_WINDOW_CAPTURE = $target
@@ -49,6 +71,8 @@ jobs:
             try {
               # Keep the two WebView2 profiles and data directories independent.
               $unpacked = Join-Path $env:RUNNER_TEMP "window-replay-$arm"
+              $files = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP "window-replay-artifact/$arm") -File -Filter '*.zip')
+              if ($files.Count -ne 1) { throw 'Expected one native portable archive.' }
               Expand-Archive -LiteralPath $files[0].FullName -DestinationPath $unpacked
               $roots = @(Get-ChildItem -LiteralPath $unpacked -Filter '.portable' -File -Force -Recurse)
               if ($roots.Count -ne 1) { throw 'Expected one isolated portable profile.' }
@@ -58,23 +82,24 @@ jobs:
               $placement | Set-Content -LiteralPath (Join-Path $data 'window.json') -Encoding utf8 -NoNewline
               $current = Join-Path $root 'current'
               $exe = Join-Path $current 'Tsugi.exe'
-              Write-Host "Baseline 040647500d0f8fb3854b514166fb8139959d4249, portable artifact 16624509502; executable SHA256=$((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash); desktop=$work; configured restored=${w}x${h}"
+              Write-Host "Baseline $($sourceHeads[$arm]), portable artifact $($artifactIds[$arm]); executable SHA256=$((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash); desktop=$work; configured restored=${w}x${h}"
               node packages/web/tests/watch-window-native-motion.mjs --prepare (Join-Path $current 'web/index.html')
               if ($LASTEXITCODE -ne 0) { throw 'Isolated catalogue fixture could not be prepared.' }
               $recorder = (Resolve-Path 'packages/desktop/app/examples/capture-window-motion.ps1').Path
               $parameters = @('-NoProfile','-File',$recorder,'-Probe',$exe,'-Destination',$target,'-Exercise',$exercise)
-              if ($arm -eq 'dwm-disabled') { $parameters += '-DisableDwmForProbe' }
               & (Get-Command pwsh).Source @parameters
               if ($LASTEXITCODE -ne 0) { throw "Windows capture arm $arm exited $LASTEXITCODE." }
             } catch {
               ($_ | Out-String) + $_.ScriptStackTrace | Set-Content -LiteralPath (Join-Path $target 'replay-error.txt') -Encoding utf8
-              throw
+              $failures.Add($arm)
+              Write-Warning ("Window replay arm ${arm} failed: $_")
             }
           }
+          if ($failures.Count -gt 0) { throw ("One or more history arms did not complete: " + ($failures -join ', ')) }
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: tsugi-v0127-window-frame-replay
+          name: tsugi-historical-window-regression
           path: ${{ runner.temp }}/window-replay-frames/
           if-no-files-found: warn
           retention-days: 7
