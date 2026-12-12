@@ -1,6 +1,10 @@
 //! Windows-only fixture for the same child WebView2 layout used by TSUGI.
 //! No user profile, network content, media providers, or installer.
 #[cfg(windows)]
+#[path = "../src/shell/tao_shell/window_frame_guard.rs"]
+mod window_frame_guard;
+
+#[cfg(windows)]
 #[path = "../src/shell/tao_shell/webview_window.rs"]
 mod webview_window;
 

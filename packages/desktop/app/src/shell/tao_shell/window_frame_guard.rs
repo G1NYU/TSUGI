@@ -1,5 +1,6 @@
 //! Preserve the painted Movies & TV Home frame while the Windows compositor
 //! changes the host extent. Neither the catalogue nor the player is reloaded.
+#[path = "window_frame_guard/surface.rs"]
 mod surface;
 
 use std::cell::{Cell, RefCell};

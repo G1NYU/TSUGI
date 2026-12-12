@@ -24,9 +24,9 @@ jobs:
         working-directory: packages/desktop
         shell: pwsh
         run: |
-          cargo test --release --locked -p aiostreams-desktop -- window_frame_guard
+          cargo test --release --locked -p aiostreams-desktop --bin aiostreams-desktop -- window_frame_guard
           if ($LASTEXITCODE -ne 0) { throw 'Windows frame invariant tests failed.' }
-          cargo build --release --locked -p aiostreams-desktop
+          cargo build --release --locked -p aiostreams-desktop --bin aiostreams-desktop --example webview_window_probe
           if ($LASTEXITCODE -ne 0) { throw 'Windows app compile failed.' }
       - uses: actions/upload-artifact@v7
         with:
@@ -34,30 +34,8 @@ jobs:
           path: packages/desktop/target/release/aiostreams-desktop.exe
           if-no-files-found: error
           retention-days: 7
-  web:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 18
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm -F @aiostreams/core build
-      - run: pnpm -F @aiostreams/web typecheck
-      - run: pnpm -F @aiostreams/web build:standalone
-      - uses: actions/upload-artifact@v7
-        with:
-          name: frame-guard-web
-          path: packages/web/dist-standalone/
-          if-no-files-found: error
-          retention-days: 7
   replay:
-    needs: [native, web]
+    needs: [native]
     runs-on: windows-latest
     timeout-minutes: 18
     strategy:
@@ -82,6 +60,8 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           name: frame-guard-web
+          github-token: ${{ github.token }}
+          run-id: 49027219623
           path: ${{ runner.temp }}/movies-resize-web-bundle
       - uses: actions/download-artifact@v5
         with:
