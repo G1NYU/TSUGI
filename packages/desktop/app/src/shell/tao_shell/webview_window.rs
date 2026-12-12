@@ -1,4 +1,5 @@
 use std::cell::Cell;
+use std::time::{Duration, Instant};
 
 use tao::dpi::PhysicalSize;
 use tao::platform::windows::WindowExtWindows;
@@ -8,7 +9,8 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClientRect, IsIconic, IsZoomed, PostMessageW, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SWP_NOACTIVATE,
-    SWP_NOZORDER, SetWindowPos, SIZE_MINIMIZED, WM_NCDESTROY, WM_SIZE, WM_SYSCOMMAND,
+    NCCALCSIZE_PARAMS, SWP_NOZORDER, SetWindowPos, SIZE_MINIMIZED, WM_NCCALCSIZE,
+    WM_NCDESTROY, WM_SIZE, WM_SYSCOMMAND, WVR_REDRAW,
 };
 use wry::{WebView, WebViewExtWindows};
 
@@ -30,6 +32,9 @@ struct NativeResizeState {
     child: HWND,
     controller: ICoreWebView2Controller,
     resizing: Cell<bool>,
+    probe_client_redraw: bool,
+    caption_until: Cell<Option<Instant>>,
+    minimized: Cell<bool>,
 }
 
 impl NativeResize {
@@ -41,6 +46,10 @@ impl NativeResize {
                 child: webview.hwnd(),
                 controller: webview.controller(),
                 resizing: Cell::new(false),
+                probe_client_redraw: std::env::var_os("TSUGI_TEST_CLIENT_REDRAW")
+                    .is_some_and(|value| value == "1"),
+                caption_until: Cell::new(None),
+                minimized: Cell::new(false),
             }),
         };
         let data = (&*hook.state as *const NativeResizeState) as usize;
@@ -71,6 +80,32 @@ unsafe extern "system" fn native_resize_proc(
 ) -> LRESULT {
     // Only the owning UI thread calls this subclass, and Drop removes it before freeing state.
     let state = unsafe { &*(data as *const NativeResizeState) };
+    // Keep Tao's client geometry, but compare a native redraw request against
+    // Win32's default old-client, upper-left aligned bit preservation.
+    if state.probe_client_redraw {
+        if msg == WM_SYSCOMMAND
+            && matches!((wparam.0 & 0xfff0) as u32, SC_MAXIMIZE | SC_RESTORE | SC_MINIMIZE)
+        {
+            state.caption_until.set(Some(Instant::now() + Duration::from_millis(650)));
+        } else if msg == WM_SIZE {
+            state.minimized.set(wparam.0 == SIZE_MINIMIZED as usize);
+        } else if msg == WM_NCCALCSIZE && wparam.0 != 0 && lparam.0 != 0
+            && (state.minimized.get() || state.caption_until.get().is_some_and(|t| Instant::now() <= t))
+        {
+            let params = lparam.0 as *const NCCALCSIZE_PARAMS;
+            // Windows provides typed mutable parameters for as long as this message runs.
+            let prior = unsafe { (*params).rgrc[2] };
+            let result = unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
+            let next = unsafe { (*params).rgrc[0] };
+            let extent = |r: RECT| (r.right - r.left, r.bottom - r.top);
+            if result.0 == 0 && extent(prior) != extent(next) {
+                log::info!("window native client-redraw probe: {:?} -> {:?}", extent(prior), extent(next));
+                return LRESULT(WVR_REDRAW as isize);
+            }
+            return result;
+        }
+    }
+
     if msg == WM_NCDESTROY {
         state.parent.set(HWND::default());
         unsafe { RemoveWindowSubclass(hwnd, Some(native_resize_proc), id) };

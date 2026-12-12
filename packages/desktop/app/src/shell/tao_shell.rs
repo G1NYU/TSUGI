@@ -755,15 +755,6 @@ pub fn run(app: App) {
         if let Some(port) = args.debug_port {
             browser_args.push_str(&format!(" --remote-debugging-port={port}"));
         }
-        // This isolated diagnostics build accepts only these two graphics switches.
-        // Match the dedicated fixture port; never accept arbitrary browser flags.
-        if args.debug_port == Some(49173) {
-            match std::env::var("TSUGI_EXPECT_COMPOSITION_SWITCH").as_deref() {
-                Ok("--disable-gpu-compositing") => browser_args.push_str(" --disable-gpu-compositing"),
-                Ok("--disable-gpu") => browser_args.push_str(" --disable-gpu"),
-                _ => {}
-            }
-        }
         builder
             .with_additional_browser_args(browser_args)
             .build_as_child(&window)

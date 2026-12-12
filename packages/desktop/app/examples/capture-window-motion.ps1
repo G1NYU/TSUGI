@@ -100,7 +100,8 @@ if (-not [WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$enabled,0
 $labels = @{ 'maximize'='01-maximize'; 'minimize maximized'='02-minimize-maximized'; 'restore maximized via system command'='03-restore-maximized'; 'restore windowed'='06-restore-windowed'; 'minimize windowed'='07-minimize-windowed'; 'restore windowed via system command'='08-restore-windowed-taskbar' }
 if ($Exercise) {
     $labels = @{}
-    foreach ($pane in @('movies-home','movies-discover','movies-discover-repeat','anime','music','reader','vault','movies-hero-off')) {
+    $repeat = 1..5 | ForEach-Object { "movies-home-repeat-$_" }
+    foreach ($pane in (@('movies-home','movies-discover','movies-discover-repeat','anime','music','reader','vault','movies-hero-off') + $repeat)) {
         foreach ($kind in @('01-maximize','02-minimize-maximized','03-restore-maximized','04-restore-windowed')) {
             $labels["$pane-$kind"] = "$pane-$kind"
         }
@@ -177,7 +178,7 @@ try {
         # The fixture needs a real visible window on the dedicated Windows runner.
         $process = Start-Process -FilePath $Probe -PassThru -NoNewWindow
     }
-    $deadline = [DateTime]::UtcNow.AddSeconds(100)
+    $deadline = [DateTime]::UtcNow.AddSeconds(155)
     while (-not $process.HasExited -and (-not $exerciseProcess -or -not $exerciseProcess.HasExited)) {
         if ([DateTime]::UtcNow -gt $deadline) { throw 'The motion exercise stalled.' }
         if ($Exercise -and (Test-Path -LiteralPath $restoreFile)) {
