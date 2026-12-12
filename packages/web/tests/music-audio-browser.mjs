@@ -783,11 +783,27 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     assert.equal(await audio.getAttribute('data-audio-request'), directRequest, 'meter does not reload the actual stream');
     assert.equal(await audio.getAttribute('data-audio-mode'), 'direct');
     if (screenshotDir) await page.screenshot({ path: join(screenshotDir, '09-eclipse-direct-meter.png') });
+    // A native sample can be delivered after the browser stamps an animation
+    // frame but before LISTEN paints it. Reproduce that ordering without real
+    // device audio or relying on a slow runner to hit the race.
+    await page.evaluate(() => {
+      const requestFrame = window.requestAnimationFrame;
+      window.__readerFixture.restoreListenFrame = () => { window.requestAnimationFrame = requestFrame; };
+      window.requestAnimationFrame = callback => requestFrame.call(window, frameAt => {
+        const fixture = window.__readerFixture;
+        const request = fixture.browserMeterRequests.at(-1);
+        if (request && document.querySelector('[data-ui="music-listen"]')) {
+          fixture.emitBrowserAudioMeter(request, .45);
+          queueMicrotask(() => callback(Math.min(frameAt, performance.now() - 1)));
+        } else callback(frameAt);
+      });
+    });
     await minimise();
     await listenNav.click();
-    await listenDesk.locator('[data-signal="level"]').waitFor();
+    await listenDesk.locator('[data-signal="level"]').waitFor({ timeout: 5000 });
     await listenDesk.getByText('Measured level history · no frequency data',{exact:true}).waitFor();
     await assertListenAxis(['Earlier','Now']);
+    await page.evaluate(() => window.__readerFixture.restoreListenFrame());
     assert.equal(await audio.getAttribute('data-audio-request'),directRequest);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-listen-level-history.png'),animations:'disabled'});
     await music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Search',exact:true}).click();

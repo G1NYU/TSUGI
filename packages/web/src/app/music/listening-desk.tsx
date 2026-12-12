@@ -68,11 +68,15 @@ function ListeningSignal({track,active,motion,paused,loading,error,analyser,mete
           next={signal:'spectrum',value:spectrum.peakHz};
         }else{
           const sample=meter?.current;
-          const valid=!!sample&&Number.isFinite(sample.level)&&Number.isFinite(sample.at)&&now>=sample.at&&now-sample.at<650;
+          // Meter events are stamped at delivery, which can be newer than
+          // the browser's frame timestamp even before this callback runs.
+          const sampleReadAt=performance.now();
+          const valid=!!sample&&Number.isFinite(sample.level)&&Number.isFinite(sample.at)&&sampleReadAt>=sample.at&&sampleReadAt-sample.at<650;
           if(valid&&sample){
-            if(sample.at!==lastAt){history.copyWithin(0,1);history[history.length-1]=nativeMotionLevel(sample,now);lastAt=sample.at;}
+            const level=nativeMotionLevel(sample,sampleReadAt);
+            if(sample.at!==lastAt){history.copyWithin(0,1);history[history.length-1]=level;lastAt=sample.at;}
             highlight=LISTEN_COLUMNS-1;
-            next={signal:'level',value:Math.round(nativeMotionLevel(sample,now)*100)};
+            next={signal:'level',value:Math.round(level*100)};
           }else history.fill(0);
         }
         draw(values,highlight);

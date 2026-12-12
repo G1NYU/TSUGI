@@ -1,3 +1,7 @@
+## December 12 — v0.1.27 candidate gate
+
+See the [LISTEN timing regression and acceptance evidence](docs/tsugi-visual-audit.md#2026-12-12--listen-live-level-history-release-gate). Keep all accumulated Watch, poster, rating and Reader fixes, and require the complete browser and Windows installer gates before delivering the replacement. This is not a public release.
+
 ## December 11 follow-up to the v0.1.24 test installer
 
 Use the [December 11 v0.1.24 follow-up checklist](docs/tsugi-2026-12-11-installer-feedback.md). Preserve this cumulative source for the next authorized Windows test installer. The existing v0.1.24 EXE has none of these later changes.

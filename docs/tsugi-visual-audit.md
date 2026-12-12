@@ -1,3 +1,8 @@
+## 2026-12-12 — LISTEN live level history release gate
+
+- [The v0.1.27 candidate browser gate](https://github.com/G1NYU/TSUGI/actions/runs/48958436975/job/150581796745) caught disappearing “Earlier” and “Now” labels while direct audio continued playing. A native sample received after the animation frame was stamped could be rejected as if it were from the future. LISTEN now checks freshness at the moment it reads the sample, using the same clock as its delivery timestamp, without changing layout, playback, or stale-meter handling.
+- The real-browser audio check now deliberately delivers a measured sample between the frame timestamp and draw; the unpatched desk fails to enter measured-history mode. Keep the existing frequency, alignment, pause, reduced-motion and request-identity assertions and keep Windows packaging conditional on the integrated browser gate.
+
 ## 2026-12-12 — Watch window geometry and Music Search selection
 
 - Movies & TV Home and Anime Hub: keep the full-bleed heroes and all three real window controls. Chromium exercised both populated layouts at restored, maximized and compact sizes, tested button hit targets and commands, and reproduced then verified the retained fullscreen clip no longer hides the controls in Watch.

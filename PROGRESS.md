@@ -1,3 +1,7 @@
+## December 12 — LISTEN timeline stability
+
+Corrected the live meter clock mismatch exposed by the [v0.1.27 candidate browser gate](docs/tsugi-visual-audit.md#2026-12-12--listen-live-level-history-release-gate). Windows packaging and physical acceptance remain separate.
+
 ## December 11 follow-up to the v0.1.24 test installer
 
 Added the [December 11 follow-up](docs/tsugi-2026-12-11-installer-feedback.md): full-bleed Up Next artwork, Rocker, Pocket follow-scroll, inset dropdown dots, two accents, and more button feedback. Windows packaging and physical acceptance remain separate.
