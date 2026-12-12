@@ -2240,7 +2240,7 @@ export function MusicPage({
           }}
           onConfigure={openSourceSettings} onLibrary={() => setTab('library','overview')} onSearch={openMusicSearch} onAnimeMusic={()=>setTab('anime-music')}
           recommendationsFirst={suggestions?.kind==='radio'}
-          recommendations={suggestionSource&&suggestionSeed&&suggestions&&<MusicRecommendations source={suggestionSource} seed={suggestionSeed} state={suggestions} automix={automixControl} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={recommendationCatalogueActionsFor}/>}/>}
+          recommendations={suggestionSource&&suggestionSeed&&suggestions&&<MusicRecommendations key={JSON.stringify([suggestionSource.id,suggestionSeed.id])} collapsibleRadio source={suggestionSource} seed={suggestionSeed} state={suggestions} automix={automixControl} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={recommendationCatalogueActionsFor}/>}/>}
 
         <div hidden={tab !== 'anime-music'}>
           <AnimeMusic active={visible && tab === 'anime-music'} canSearchSource={!!activeSource} savedMusicTracks={favorites?.tracks}

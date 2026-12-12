@@ -769,17 +769,23 @@ function radioDuration(seconds: number | undefined): string | undefined {
 }
 
 /** Radio gets transport rows; compact queue suggestions still mean Play next. */
-export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,catalogueActionsFor,compact=false}:{
-  source:MusicConnection;seed:EclipseTrack;state:SuggestionState;automix?:AutoMixState;compact?:boolean;
+export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,catalogueActionsFor,compact=false,collapsibleRadio=false}:{
+  source:MusicConnection;seed:EclipseTrack;state:SuggestionState;automix?:AutoMixState;compact?:boolean;collapsibleRadio?:boolean;
   onPlay:PlayCollection;onQueue:(sourceId:string,tracks:EclipseTrack[],mode:QueueMode)=>void;
   catalogueActionsFor?:(track:EclipseTrack,sourceId?:string)=>CardContextAction[];
 }){
   const seedTitle=seed.title,sourceName=source.manifest.name;
   const identity = JSON.stringify([source.id, seed.id]);
+  const isRadio = !compact && state.kind === 'radio';
+  const canCollapse = isRadio && collapsibleRadio;
+  const radioPreviewCount = 3;
   const initialCount=compact?4:12;
   const [display, setDisplay] = React.useState({identity, count:initialCount});
-  const shown = display.identity === identity ? display.count : initialCount;
-  const isRadio = !compact && state.kind === 'radio';
+  const [expandedRadio, setExpandedRadio] = React.useState<string>();
+  const radioListId = React.useId();
+  const radioExpanded = canCollapse && expandedRadio === identity;
+  const shown = canCollapse ? (radioExpanded?state.tracks.length:radioPreviewCount)
+    : display.identity === identity ? display.count : initialCount;
   const actionsFor = (track: EclipseTrack): CardContextAction[] => [
     {id:'queue',label:t`Add to queue`,run:()=>onQueue(source.id,[track],'append')},
     {id:'next',label:t`Play next`,run:()=>onQueue(source.id,[track],'next')},
@@ -798,7 +804,7 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,c
     {state.loading?<p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Finding tracks…</Trans></p>:
       state.error?<p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Suggestions are temporarily unavailable.</Trans></p>:
       !state.tracks.length?<p className="text-sm text-[--tsugi-muted]"><Trans>No other tracks were found on this source.</Trans></p>:
-      isRadio?<ul className="oto-radio-list" role="list">
+      isRadio?<ul id={radioListId} className="oto-radio-list" role="list">
         {state.tracks.slice(0,shown).map((track,index)=>{
           const actions=actionsFor(track), duration=radioDuration(track.duration), name=track.title;
           return <li key={track.id} className="oto-radio-row">
@@ -825,9 +831,15 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,c
           {compact?<span className="flex shrink-0 items-center gap-1 text-xs text-[--tsugi-muted]"><BrushNext aria-hidden/><Trans>Play next</Trans></span>:<FiPlay aria-hidden/>}
         </button></CardContextMenu>)}
       </div>}
-    {!state.loading && !state.error && state.tracks.length > shown && <button type="button" className="tsugi-collection-track-toggle" onClick={() => setDisplay({identity, count:shown+12})}><Trans>Show more tracks</Trans></button>}
+    {!state.loading && !state.error && canCollapse && state.tracks.length > radioPreviewCount && <button type="button" className="tsugi-collection-track-toggle"
+      aria-controls={radioListId} aria-expanded={radioExpanded}
+      onClick={() => setExpandedRadio(radioExpanded?undefined:identity)}>
+      {radioExpanded?<Trans>Show fewer tracks</Trans>:<Trans>Show all tracks</Trans>}
+    </button>}
+    {!state.loading && !state.error && !canCollapse && state.tracks.length > shown && <button type="button" className="tsugi-collection-track-toggle" onClick={() => setDisplay({identity, count:shown+12})}><Trans>Show more tracks</Trans></button>}
     {!state.loading && !state.error && state.tracks.length <= shown && state.more && <button type="button" className="tsugi-collection-track-toggle" disabled={state.loadingMore} onClick={() => {
-      setDisplay({identity, count:shown+24});
+      if(canCollapse)setExpandedRadio(identity);
+      else setDisplay({identity, count:shown+24});
       state.loadMore?.();
     }}>{state.loadingMore ? <Trans>Loading radio…</Trans> : <Trans>Load more radio</Trans>}</button>}
     {state.pageError && <p role="alert" className="tsugi-library-muted"><Trans>Could not extend radio. Try again.</Trans></p>}

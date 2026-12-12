@@ -44,7 +44,8 @@ function installYouTubeSessionFixture() {
         scopes.set(scope,{kind,seed});
         if(kind==='collection')return answer({more:true,contents:[{musicPlaylistShelfRenderer:{contents:Array.from({length:12},(_,i)=>collectionRow(i))}}]});
         fixture.radioRequests.push(seed);
-        const panel={contents:[row(seed,'Current seed'),row('abcdefghijl','Radio fixture first'),row('abcdefghijm','Radio fixture second')]};
+        const panel={contents:[row(seed,'Current seed'),row('abcdefghijl','Radio fixture first'),row('abcdefghijm','Radio fixture second'),
+          row('abcdefghijo','Radio fixture third'),row('abcdefghijp','Radio fixture fourth'),row('abcdefghijq','Radio fixture fifth')]};
         return answer({more:true,contents:{singleColumnMusicWatchNextResultsRenderer:{tabbedRenderer:{watchNextTabbedResultsRenderer:{tabs:[{tabRenderer:{content:{musicQueueRenderer:{content:{playlistPanelRenderer:panel}}}}}]}}}}});
       }
       if(message.operation==='page-stop'){scopes.delete(message.value);return answer({closed:true});}
@@ -223,6 +224,26 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     assert.equal(await suggestions.getByText('Current seed',{exact:true}).count(),0);
     const pageRequests=()=>page.evaluate(()=>window.__youtubeSessionFixture.pageRequests);
     assert.equal((await pageRequests()).filter(request=>request.operation==='page-next').length,0,'radio does not eagerly request continuation');
+    const radioTracks=suggestions.locator('.oto-radio-row');
+    const showAll=suggestions.getByRole('button',{name:'Show all tracks',exact:true});
+    const showFewer=suggestions.getByRole('button',{name:'Show fewer tracks',exact:true});
+    assert.equal(await radioTracks.count(),3,'Track radio opens to only three tracks');
+    assert.equal(await showAll.getAttribute('aria-expanded'),'false');
+    const radioListId=await showAll.getAttribute('aria-controls');
+    assert.equal(await suggestions.locator('.oto-radio-list').getAttribute('id'),radioListId);
+    const loadsBeforeDisclosure=await loads();
+    await showAll.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await radioTracks.count(),5,'expanding shows every loaded track');
+    assert.equal(await showFewer.getAttribute('aria-expanded'),'true');
+    assert.equal(await showFewer.evaluate(button=>button===document.activeElement),true,'the disclosure keeps focus');
+    await page.keyboard.press('Space');
+    assert.equal(await radioTracks.count(),3,'collapsing returns to the same three tracks');
+    assert.equal(await showAll.getAttribute('aria-expanded'),'false');
+    assert.deepEqual(await loads(),loadsBeforeDisclosure,'opening the preview does not restart playback');
+    assert.equal((await pageRequests()).filter(request=>request.operation==='page-next').length,0,'opening the preview does not fetch another page');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-track-radio-collapsed.png'),animations:'disabled'});
+    await showAll.click();
     await suggestions.getByRole('button',{name:'Load more radio',exact:true}).click();
     await suggestions.getByText('Radio fixture extended',{exact:true}).waitFor();
     // Radio is an interactive single-column track list. Recent stays a grid.
