@@ -3,16 +3,13 @@ use std::cell::Cell;
 use tao::dpi::PhysicalSize;
 use tao::platform::windows::WindowExtWindows;
 use tao::window::Window;
-use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2Controller, ICoreWebView2Controller3,
-};
+use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClientRect, IsIconic, IsZoomed, PostMessageW, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SWP_NOACTIVATE,
     SWP_NOZORDER, SetWindowPos, SIZE_MINIMIZED, WM_NCDESTROY, WM_SIZE, WM_SYSCOMMAND,
 };
-use windows::core::Interface;
 use wry::{WebView, WebViewExtWindows};
 
 #[derive(Default)]
@@ -33,10 +30,6 @@ struct NativeResizeState {
     child: HWND,
     controller: ICoreWebView2Controller,
     resizing: Cell<bool>,
-    probe_repaint: bool,
-    was_maximized: Cell<bool>,
-    was_minimized: Cell<bool>,
-    repaint_after_show: Cell<bool>,
 }
 
 impl NativeResize {
@@ -48,11 +41,6 @@ impl NativeResize {
                 child: webview.hwnd(),
                 controller: webview.controller(),
                 resizing: Cell::new(false),
-                probe_repaint: std::env::var_os("TSUGI_TEST_WINDOW_RASTER_REFRESH")
-                    .is_some_and(|value| value == "1"),
-                was_maximized: Cell::new(window.is_maximized()),
-                was_minimized: Cell::new(false),
-                repaint_after_show: Cell::new(false),
             }),
         };
         let data = (&*hook.state as *const NativeResizeState) as usize;
@@ -86,32 +74,21 @@ unsafe extern "system" fn native_resize_proc(
     if msg == WM_NCDESTROY {
         state.parent.set(HWND::default());
         unsafe { RemoveWindowSubclass(hwnd, Some(native_resize_proc), id) };
-    } else if msg == WM_SIZE {
-        if wparam.0 == SIZE_MINIMIZED as usize || unsafe { IsIconic(hwnd) }.as_bool() {
-            state.was_minimized.set(true);
-        } else if !state.resizing.replace(true) {
-            // Set the native child and controller size before Tao's queued event.
-            let maximized = unsafe { IsZoomed(hwnd) }.as_bool();
-            let changed_caption_state = state.was_maximized.replace(maximized) != maximized;
-            let restoring_from_taskbar = state.was_minimized.replace(false);
-            let mut client = RECT::default();
-            if unsafe { GetClientRect(hwnd, &mut client) }.is_ok()
-                && client.right > 0 && client.bottom > 0
-            {
-                match fit_webview(state.child, &state.controller, client) {
-                    Err(error) => log::warn!("could not fit WebView2 during native resize: {error}"),
-                    Ok(()) if state.probe_repaint && restoring_from_taskbar => {
-                        // Wait until sync has restored controller visibility.
-                        state.repaint_after_show.set(true);
-                    }
-                    Ok(()) if state.probe_repaint && changed_caption_state => {
-                        probe_raster_refresh(&state.controller, "caption");
-                    }
-                    Ok(()) => {}
-                }
-            }
-            state.resizing.set(false);
+    } else if msg == WM_SIZE
+        && wparam.0 != SIZE_MINIMIZED as usize
+        && !unsafe { IsIconic(hwnd) }.as_bool()
+        && !state.resizing.replace(true)
+    {
+        // Size the child in the native message, before Tao delivers its buffered event.
+        // In the interim DWM may otherwise animate a larger parent with the old child extent.
+        let mut client = RECT::default();
+        if unsafe { GetClientRect(hwnd, &mut client) }.is_ok()
+            && client.right > 0 && client.bottom > 0
+            && let Err(error) = fit_webview(state.child, &state.controller, client)
+        {
+            log::warn!("could not fit WebView2 during native resize: {error}");
         }
+        state.resizing.set(false);
     }
     unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
 }
@@ -174,12 +151,6 @@ impl WindowWebview {
                 Err(error) => log::warn!("could not restore WebView2 visibility: {error}"),
             }
         }
-        if !self.hidden_for_minimize
-            && let Some(native) = &self._native_resize
-            && native.state.repaint_after_show.replace(false)
-        {
-            probe_raster_refresh(&native.state.controller, "taskbar");
-        }
         Some(size)
     }
 
@@ -192,31 +163,6 @@ impl WindowWebview {
                 Err(error) => log::warn!("could not throttle minimized WebView2: {error}"),
             }
         }
-    }
-}
-
-// Isolated candidate: ask the WebView to invalidate its raster surface
-// without changing the app's window bounds, settled DPI, or Windows animation.
-fn probe_raster_refresh(controller: &ICoreWebView2Controller, transition: &str) {
-    let result = (|| -> windows::core::Result<()> {
-        let view = controller.cast::<ICoreWebView2Controller3>()?;
-        let mut original = 0.0;
-        unsafe {
-            view.RasterizationScale(&mut original)?;
-            if original.is_finite() && original > 0.0 {
-                view.SetRasterizationScale(original + 0.00001)?;
-                if let Err(error) = view.SetRasterizationScale(original) {
-                    // Immediately retry a failed restoration; never hold an
-                    // artificial scale after the resize callback returns.
-                    view.SetRasterizationScale(original).map_err(|_| error)?;
-                }
-            }
-        }
-        Ok(())
-    })();
-    match result {
-        Ok(()) => log::info!("window raster refresh probe: {transition}"),
-        Err(error) => log::warn!("window raster refresh probe failed ({transition}): {error}"),
     }
 }
 

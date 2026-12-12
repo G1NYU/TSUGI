@@ -1,4 +1,4 @@
-name: TSUGI native raster refresh candidate (no installer)
+name: TSUGI native WebView2 composition comparison (no installer)
 on:
   push:
     branches: [research/watch-window-raster-candidate]
@@ -25,7 +25,7 @@ jobs:
         run: cargo build --locked --release -p aiostreams-desktop
       - uses: actions/upload-artifact@v7
         with:
-          name: tsugi-raster-test-executable
+          name: tsugi-composition-test-executable
           path: packages/desktop/target/release/aiostreams-desktop.exe
           if-no-files-found: error
           retention-days: 7
@@ -37,7 +37,7 @@ jobs:
       fail-fast: false
       matrix:
         viewport: [wide]
-        variant: [control, refresh]
+        variant: [control, software-compositing, software-gpu]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -54,13 +54,13 @@ jobs:
           path: ${{ runner.temp }}/window-replay-artifact
       - uses: actions/download-artifact@v5
         with:
-          name: tsugi-raster-test-executable
-          path: ${{ runner.temp }}/window-raster-test
+          name: tsugi-composition-test-executable
+          path: ${{ runner.temp }}/window-composition-test
       - name: Capture the visible app during the native transition
         shell: pwsh
         env:
           TSUGI_REPLAY_VIEWPORT: ${{ matrix.viewport }}
-          TSUGI_RASTER_VARIANT: ${{ matrix.variant }}
+          TSUGI_COMPOSITION_VARIANT: ${{ matrix.variant }}
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'window-replay-frames'
           $deps = Join-Path $env:RUNNER_TEMP 'window-replay-tools'
@@ -134,7 +134,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'CDP client install failed.' }
           $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
           $exercise = (Resolve-Path 'packages/web/tests/watch-window-native-motion.mjs').Path
-          foreach ($arm in @($env:TSUGI_RASTER_VARIANT)) {
+          foreach ($arm in @($env:TSUGI_COMPOSITION_VARIANT)) {
             $target = Join-Path $out $arm
             New-Item -ItemType Directory -Path $target | Out-Null
             $env:TSUGI_WINDOW_CAPTURE = $target
@@ -151,25 +151,28 @@ jobs:
               $placement | Set-Content -LiteralPath (Join-Path $data 'window.json') -Encoding utf8 -NoNewline
               $current = Join-Path $root 'current'
               $exe = Join-Path $current 'Tsugi.exe'
-              $originalSha = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
-              if ($originalSha -ne 'D18CF6C04159E55044C5B9E7B3AC7AE1441473557D0CD81788DF3A2F7FB6D8E1') { throw 'Unexpected delivered executable.' }
-              $candidate = Join-Path $env:RUNNER_TEMP 'window-raster-test/aiostreams-desktop.exe'
-              Copy-Item -LiteralPath $candidate -Destination $exe -Force
-              $env:TSUGI_TEST_WINDOW_RASTER_REFRESH = if ($arm -eq 'refresh') { '1' } else { '0' }
-              Write-Host "Identical rebuilt executable SHA256=$((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash) with controlled refresh=$env:TSUGI_TEST_WINDOW_RASTER_REFRESH; original non-executable portable assets from 16624509502; desktop=$work; restored=${w}x${h}"
+              $sha = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+              if ($sha -ne 'D18CF6C04159E55044C5B9E7B3AC7AE1441473557D0CD81788DF3A2F7FB6D8E1') { throw 'Unexpected delivered executable.' }
+              $binary = Join-Path $env:RUNNER_TEMP 'window-composition-test/aiostreams-desktop.exe'
+              Copy-Item -LiteralPath $binary -Destination $exe -Force
+              $newSha = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+              Write-Host "Identical rebuilt executable SHA256=$newSha; original non-executable portable assets from 16624509502"
+              # Test-only executable passes an allowlisted switch via WebView2's
+              # normal environment options. The runner is elevated and ignores
+              # WebView2 environment overrides; never install a registry override.
+              $env:TSUGI_EXPECT_COMPOSITION_SWITCH = switch ($arm) {
+                'control' { 'none' }
+                'software-compositing' { '--disable-gpu-compositing' }
+                'software-gpu' { '--disable-gpu' }
+                default { throw "Unknown diagnostic arm: $arm" }
+              }
+              Write-Host "Baseline 040647500d0f8fb3854b514166fb8139959d4249, portable artifact 16624509502; executable SHA256=$((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash); desktop=$work; configured restored=${w}x${h}"
               node packages/web/tests/watch-window-native-motion.mjs --prepare (Join-Path $current 'web/index.html')
               if ($LASTEXITCODE -ne 0) { throw 'Isolated catalogue fixture could not be prepared.' }
               $recorder = (Resolve-Path 'packages/desktop/app/examples/capture-window-motion.ps1').Path
               $parameters = @('-NoProfile','-File',$recorder,'-Probe',$exe,'-Destination',$target,'-Exercise',$exercise)
               & (Get-Command pwsh).Source @parameters
               if ($LASTEXITCODE -ne 0) { throw "Windows capture arm $arm exited $LASTEXITCODE." }
-              $logs = @(Get-ChildItem -LiteralPath $data -File -Filter '*.log' -Recurse)
-              $markers = @($logs | Select-String -Pattern 'window raster refresh probe:' | ForEach-Object {$_.Line})
-              $markers | Set-Content -LiteralPath (Join-Path $target 'refresh-markers.txt') -Encoding utf8
-              if ($arm -eq 'refresh' -and (-not ($markers -match 'probe: caption') -or -not ($markers -match 'probe: taskbar'))) {
-                Write-Warning 'The fixture could not independently confirm both refresh paths from the portable logs; treat this arm as unverified until cross-checked.'
-              }
-              if ($arm -eq 'control' -and $markers.Count -ne 0) { throw 'The control incorrectly enabled the raster refresh.' }
             } catch {
               ($_ | Out-String) + $_.ScriptStackTrace | Set-Content -LiteralPath (Join-Path $target 'replay-error.txt') -Encoding utf8
               throw
@@ -178,7 +181,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: tsugi-native-raster-${{ matrix.variant }}
+          name: tsugi-webview-composition-${{ matrix.variant }}
           path: ${{ runner.temp }}/window-replay-frames/
           if-no-files-found: warn
           retention-days: 7
