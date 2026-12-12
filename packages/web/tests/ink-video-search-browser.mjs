@@ -35,6 +35,8 @@ export async function verifyInkVideoSearchBrowser({ browser, origin, installDesk
     const dialog = page.getByRole('dialog', { name: 'Search videos', exact: true });
     const field = dialog.getByRole('searchbox', { name: 'Video title or artist' });
     assert.ok(await field.evaluate(node => document.activeElement === node), 'opening puts focus in the search field');
+    assert.deepEqual(await field.evaluate(node=>[getComputedStyle(node).outlineStyle,getComputedStyle(node.parentElement).outlineWidth]),['none','2px'],
+      'the keyboard focus is drawn once around the entire field');
     const query = 'Specific artist • late DJ set';
     await field.fill(query); await field.press('Enter');
     const videoRow = dialog.getByRole('button', { name: 'Native fixture video', exact: true });
