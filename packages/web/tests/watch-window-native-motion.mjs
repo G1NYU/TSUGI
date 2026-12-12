@@ -159,14 +159,17 @@ const transition = async (label, input) => {
       : Math.abs(innerWidth-screen.availWidth)<=3 && Math.abs(innerHeight-screen.availHeight)<=3),
       restoreSize,{timeout:3500});
     await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
-    const dims=await page.evaluate(()=>({
-      width:Math.round(innerWidth*devicePixelRatio),height:Math.round(innerHeight*devicePixelRatio),
-      sampleX:Math.floor((innerWidth-7)*devicePixelRatio),upperY:Math.floor(13*devicePixelRatio),
-      lowerY:Math.floor((innerHeight-13)*devicePixelRatio)
-    }));
-    const replacement=await page.screenshot({path:fileAt('hold-replacement.png'),timeout:6000});
+    // The full-size copy was a useful proof but delayed removal of the cover.
+    // Probe just the new right edge, including both top/bottom paint witnesses.
+    const dims=await page.evaluate(()=>{
+      const edge=16, r=devicePixelRatio;
+      return {clip:{x:innerWidth-edge,y:0,width:edge,height:innerHeight},
+        width:Math.round(edge*r),height:Math.round(innerHeight*r),sampleX:Math.floor((edge-7)*r),
+        upperY:Math.floor(13*r),lowerY:Math.floor((innerHeight-13)*r)};
+    });
+    const replacement=await page.screenshot({path:fileAt('hold-replacement.png'),clip:dims.clip,timeout:6000});
     assert.deepEqual([replacement.readUInt32BE(16),replacement.readUInt32BE(20)],[dims.width,dims.height],
-      'replacement frame has the new native size: '+label);
+      'right-edge witness strip has the new native height: '+label);
     if(holdFrame) {
       await atomic('hold-replacement.json',JSON.stringify({phase:label,...dims}));
       await awaitStage('hold-released.txt',label);

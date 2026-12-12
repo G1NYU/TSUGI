@@ -1,4 +1,4 @@
-name: TSUGI native frame-hold fix experiment (no installer)
+name: TSUGI bounded frame-hold witness experiment (no installer)
 on:
   push:
     branches: [research/watch-window-frame-replay]
@@ -140,7 +140,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: tsugi-frame-hold-${{ matrix.variant }}
+          name: tsugi-frame-hold-fast-${{ matrix.variant }}
           path: ${{ runner.temp }}/window-replay-frames/
           if-no-files-found: warn
           retention-days: 7

@@ -128,6 +128,7 @@ $hiddenTerminals = @()
 $exerciseFailure = ''
 $frameHold = $null
 $holdPhase = ''
+$holdStarted = $null
 $holdEvents = [System.Collections.Generic.List[object]]::new()
 $holdMetadata = Join-Path $Destination 'hold-replacement.json'
 $holdSource = Join-Path $Destination 'hold-source.png'
@@ -141,6 +142,12 @@ function Close-FrameHold {
     $result = @{
         phase=$script:holdPhase; outcome=$reason; at=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
         elapsed=$script:frameHold.Elapsed; paints=$script:frameHold.PaintCount; resizes=$script:frameHold.ResizeCount
+        fromCommand=$script:holdStarted
+    }
+    if ($script:holdStarted) {
+        $result.fromCommand = $result.at - $script:holdStarted
+    } else {
+        $result.fromCommand = $null
     }
     $script:frameHold.Dispose()
     $script:frameHold = $null
@@ -193,6 +200,8 @@ try {
             if ($frameHold -and (Test-Path -LiteralPath $holdMetadata)) {
                 $m = Get-Content -LiteralPath $holdMetadata -Raw | ConvertFrom-Json
                 if ($m.phase -eq $holdPhase) {
+                    $phaseStamp = (Get-Content -LiteralPath $phaseFile -Raw) -split ' ',2
+                    if($phaseStamp.Length -eq 2 -and $phaseStamp[1] -eq $holdPhase) { $holdStarted=[long]$phaseStamp[0] }
                     $nextFrame = [System.Drawing.Bitmap]::new($holdReplacement)
                     try {
                         if ($nextFrame.Width -ne $m.width -or $nextFrame.Height -ne $m.height) {
@@ -221,6 +230,7 @@ try {
                         $frameHold = [TsugiFrameHold]::new($hwnd,$bitmap,$oldFrame.Width,$oldFrame.Height)
                     } finally { $oldFrame.Dispose() }
                     $holdPhase = $requested
+                    $holdStarted = $null
                     $holdPhase | Set-Content -LiteralPath $holdReady -Encoding utf8 -NoNewline
                 }
             }
