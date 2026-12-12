@@ -1,3 +1,9 @@
+## 2026-12-12 — Watch window geometry and Music Search selection
+
+- Movies & TV Home and Anime Hub: keep the full-bleed heroes and all three real window controls. Chromium exercised both populated layouts at restored, maximized and compact sizes, tested button hit targets and commands, and reproduced then verified the retained fullscreen clip no longer hides the controls in Watch.
+- Windows: resize the child HWND before its WebView2 controller, synchronize against the live client rect, and handle visibility on minimize/restore. The [isolated Windows WebView2 test](https://github.com/G1NYU/TSUGI/actions/runs/48953489795) checked seven real window states, control hit targets, and matching client/renderer sizes. This was a synthetic WebView2 fixture, not an installed check on the maintainer’s monitor configuration.
+- Music Search: the All/Songs/Videos/Albums/Artists/Playlists row now uses the shared accent underline. Browser checks cover its paint, keyboard movement, reduced motion, search history and compact navigation without changing provider requests or playback behavior. No installer queued for this pass.
+
 ## 2026-12-07 — Settings, menus and workspace follow-up
 
 - See [the v0.1.17 follow-up audit](tsugi-december-settings-audit.md) for per-workspace changes, viewport coverage and the remaining Windows acceptance gate.

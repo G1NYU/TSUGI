@@ -1183,6 +1183,11 @@
   background:transparent;color:var(--tsugi-accent);border-bottom-color:var(--tsugi-accent);box-shadow:none;
 }
 :root[data-host='desktop'] .tsugi-oto :is(.oto-catalog-filters,.oto-library-tabs,.tsugi-hub-source-filters) > button:hover {background:transparent;color:var(--tsugi-ink);}
+/* The Music Search filters share the animated accent marker, not a button fill
+ * or an extra stationary border under the selected option. */
+:root[data-host='desktop'] .tsugi-oto .oto-catalog-filters[data-selection-glide='underline'] > button[aria-pressed='true'] {
+  border-bottom-color:transparent;
+}
 :root[data-host='desktop'] .tsugi-oto :is(.tsugi-music-search-help,.tsugi-hub-empty,.tsugi-library-empty,.tsugi-discovery-note) {
   background:transparent;border:0;border-radius:0;box-shadow:none;
 }

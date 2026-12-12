@@ -41,6 +41,35 @@ export async function verifyMusicSearchHistoryBrowser({ browser, origin, install
     await input.waitFor();
     await page.waitForFunction(()=>document.activeElement?.matches('[data-music-nav-key="search-field"]'));
     await assertSingleSearch();
+    const filters = music.getByRole('group', { name: 'YouTube Music search filters', exact: true });
+    assert.deepEqual(await filters.getByRole('button').allTextContents(), ['All', 'Songs', 'Videos', 'Albums', 'Artists', 'Playlists']);
+    const selection = () => filters.evaluate(group => {
+      const current = group.querySelector('button[aria-pressed="true"]');
+      const marker = group.querySelector('.tsugi-selection-glide');
+      const button = current?.getBoundingClientRect(), underline = marker?.getBoundingClientRect();
+      return { label: current?.textContent, background: getComputedStyle(current).backgroundColor,
+        border: getComputedStyle(current).borderBottomColor, markerColour: getComputedStyle(marker).backgroundColor,
+        textColour: getComputedStyle(current).color, height: underline.height,
+        aligned: Math.abs(button.left - underline.left) <= 1 && Math.abs(button.bottom - underline.bottom) <= 1 && Math.abs(button.width - underline.width) <= 1,
+        animated: marker.getAnimations().length > 0 };
+    });
+    const assertSelection = async label => {
+      const state = await selection();
+      assert.deepEqual([state.label, state.background, state.border, state.height, state.aligned],
+        [label, 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', 2, true], 'single shared underline, without a solid selection block');
+      assert.equal(state.markerColour, state.textColour, 'selection uses the active accent');
+    };
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await assertSelection('All');
+    await filters.getByRole('button', { name: 'All', exact: true }).press('End');
+    await assertSelection('Playlists');
+    assert.equal((await selection()).animated, false);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await filters.getByRole('button', { name: 'Playlists', exact: true }).press('Home');
+    await filters.locator('.tsugi-selection-glide').evaluate(node => Promise.all(node.getAnimations().map(anim => anim.finished.catch(() => {}))));
+    await assertSelection('All');
+    await input.focus();
+    if (screenshotDir) await page.screenshot({path:join(screenshotDir,'music-search-filter-underline.png'),animations:'disabled'});
     const result = title => music.locator('.tsugi-search-track-line').filter({ hasText: title + ' fixture song' });
     const search = async term => { await input.fill(term); await input.press('Enter'); await result(term).first().waitFor(); };
     await page.keyboard.type('Alpha');
