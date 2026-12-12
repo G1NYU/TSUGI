@@ -1,4 +1,4 @@
-name: TSUGI Movies resize paint isolation (no installer)
+name: TSUGI Movies cold restore comparison (no installer)
 on:
   push:
     branches: [research/watch-window-frame-replay]
@@ -9,6 +9,11 @@ jobs:
   replay:
     runs-on: windows-latest
     timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [baseline, board-paint]
+        repeat: [1, 2]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -25,6 +30,8 @@ jobs:
           path: ${{ runner.temp }}/window-replay-artifact
       - name: Capture the visible app during the native transition
         shell: pwsh
+        env:
+          TSUGI_MOVIE_PAINT_ARM: ${{ matrix.arm }}
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'window-replay-frames'
           $deps = Join-Path $env:RUNNER_TEMP 'window-replay-tools'
@@ -74,7 +81,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: tsugi-v0127-movies-paint-isolation
+          name: tsugi-movies-cold-${{ matrix.arm }}-${{ matrix.repeat }}
           path: ${{ runner.temp }}/window-replay-frames/
           if-no-files-found: warn
           retention-days: 7

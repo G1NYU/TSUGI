@@ -72,7 +72,7 @@ if (-not [WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$enabled,0
 $labels = @{ 'maximize'='01-maximize'; 'minimize maximized'='02-minimize-maximized'; 'restore maximized via system command'='03-restore-maximized'; 'restore windowed'='06-restore-windowed'; 'minimize windowed'='07-minimize-windowed'; 'restore windowed via system command'='08-restore-windowed-taskbar' }
 if ($Exercise) {
     $labels = @{}
-    foreach ($pane in @('baseline-a','document-a','contained-a','contained-b','document-b','baseline-b','movies-settings-a','movies-settings-b')) {
+    foreach ($pane in @('discover-cold','discover-warm')) {
         foreach ($kind in @('01-maximize','04-restore-windowed')) {
             $labels["$pane-$kind"] = "$pane-$kind"
         }
@@ -120,6 +120,11 @@ try {
         Write-Host "Temporarily hid $($hiddenTerminals.Count) runner console windows from the frame capture."
         [void][WindowAnimationSetting]::BringWindowToTop($hwnd)
         [void][WindowAnimationSetting]::SetForegroundWindow($hwnd)
+        # Warm capture separately from the app. A cold GDI grab can miss
+        # the interesting part between window-size and first paint.
+        $capture.CopyFromScreen($root.Location,[System.Drawing.Point]::Empty,$root.Size)
+        $warmCapture = $snapshot.GetThumbnailImage($w,$h,$null,[IntPtr]::Zero)
+        $warmCapture.Dispose()
         $out = Join-Path $Destination 'exercise-out.txt'
         $err = Join-Path $Destination 'exercise-error.txt'
         $exerciseProcess = Start-Process -FilePath (Get-Command node).Source -ArgumentList "`"$Exercise`"" -PassThru -WindowStyle Hidden -RedirectStandardOutput $out -RedirectStandardError $err

@@ -160,18 +160,13 @@ html[data-resize-probe="board-paint"] main[data-page="direct-watch"] [data-ui="w
   contain:paint !important;
 }
 `});
-for(const [label,mode] of [['baseline-a',''],['document-a','doc-scroll'],['contained-a','board-paint'],
-  ['contained-b','board-paint'],['document-b','doc-scroll'],['baseline-b','']]){
-  await page.evaluate(mode=>{document.documentElement.dataset.resizeProbe=mode;window.scrollTo(0,0);},mode);
-  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
-  if(mode==='doc-scroll')assert.equal(await root.evaluate(node=>getComputedStyle(node).overflowY),'visible','dedicated nested scroller is disabled for this diagnostic sample');
-  if(mode==='board-paint')assert.equal(await root.locator('[data-ui="watch-catalogue-board"]').evaluate(node=>getComputedStyle(node).contain),'paint','the catalogue layer is independently painted');
-  await compare(label,watchPane('discover'));
-}
-await root.locator('[data-ui="watch-rail-actions"]').getByRole('button',{name:'Settings',exact:true}).click();
-const watchSettings=root.locator('[data-ui="watch-settings-navigation"]:visible');
-await compare('movies-settings-a',watchSettings);
-await compare('movies-settings-b',watchSettings);
+const arm = process.env.TSUGI_MOVIE_PAINT_ARM;
+assert.ok(['baseline','board-paint'].includes(arm),'registered cold-start arm');
+await page.evaluate(mode=>{document.documentElement.dataset.resizeProbe=mode;window.scrollTo(0,0);},arm);
+await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+if(arm==='board-paint')assert.equal(await root.locator('[data-ui="watch-catalogue-board"]').evaluate(node=>getComputedStyle(node).contain),'paint','the catalogue layer is independently painted');
+await compare('discover-cold',watchPane('discover'));
+await compare('discover-warm',watchPane('discover'));
 await writeFile(fileAt('done.txt'), 'pass');
 const timeline = await page.evaluate(() => window.__nativeMotion.timeline);
 await writeFile(fileAt('webview-timing.json'), JSON.stringify(timeline,null,2));
