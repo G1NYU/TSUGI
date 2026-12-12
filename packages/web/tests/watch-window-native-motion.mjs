@@ -150,6 +150,7 @@ await rail.getByRole('button',{name:'Home',exact:true}).click();
 await compare('movies-home',root.locator('.tsugi-home-featured'));
 await rail.getByRole('button',{name:'Discover',exact:true}).click();
 await compare('movies-discover',watchPane('discover'));
+await compare('movies-discover-repeat',watchPane('discover'));
 await rail.getByRole('button',{name:'Anime Hub',exact:true}).click();
 await compare('anime',root.locator('.tsugi-anime-hero'));
 await area('Music').click();

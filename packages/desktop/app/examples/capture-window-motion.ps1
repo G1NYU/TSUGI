@@ -11,6 +11,34 @@ public static class WindowAnimationSetting {
     [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left,Top,Right,Bottom; }
     private delegate bool EnumCallback(System.IntPtr window,System.IntPtr unused);
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumCallback callback,System.IntPtr unused);
+    [DllImport("user32.dll")] private static extern bool EnumChildWindows(System.IntPtr parent,EnumCallback callback,System.IntPtr unused);
+    [DllImport("user32.dll")] private static extern System.IntPtr GetParent(System.IntPtr child);
+    public sealed class ChildGeometry {
+        public string Handle { get; set; }
+        public string Parent { get; set; }
+        public string WindowClass { get; set; }
+        public bool Visible { get; set; }
+        public int Width { get; set; }
+        public int Height { get; set; }
+        public int ClientWidth { get; set; }
+        public int ClientHeight { get; set; }
+    }
+    public static ChildGeometry[] ChildBounds(System.IntPtr parent) {
+        var items=new List<ChildGeometry>();
+        EnumChildWindows(parent,(child,_) => {
+            if(items.Count>=24) return false;
+            Rect bounds, client;
+            if(!GetWindowRect(child,out bounds) || !GetClientRect(child,out client)) return true;
+            var name=new StringBuilder(160);
+            GetClassName(child,name,name.Capacity);
+            items.Add(new ChildGeometry { Handle=child.ToInt64().ToString("x"), Parent=GetParent(child).ToInt64().ToString("x"),
+                WindowClass=name.ToString(), Visible=IsWindowVisible(child), Width=bounds.Right-bounds.Left,
+                Height=bounds.Bottom-bounds.Top, ClientWidth=client.Right-client.Left, ClientHeight=client.Bottom-client.Top });
+            return true;
+        },System.IntPtr.Zero);
+        return items.ToArray();
+    }
+
     [DllImport("user32.dll")] private static extern bool GetWindowRect(System.IntPtr window,out Rect bounds);
     [DllImport("user32.dll")] public static extern bool GetClientRect(System.IntPtr window,out Rect bounds);
     [DllImport("user32.dll")] public static extern bool IsZoomed(System.IntPtr window);
@@ -72,7 +100,7 @@ if (-not [WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$enabled,0
 $labels = @{ 'maximize'='01-maximize'; 'minimize maximized'='02-minimize-maximized'; 'restore maximized via system command'='03-restore-maximized'; 'restore windowed'='06-restore-windowed'; 'minimize windowed'='07-minimize-windowed'; 'restore windowed via system command'='08-restore-windowed-taskbar' }
 if ($Exercise) {
     $labels = @{}
-    foreach ($pane in @('movies-home','movies-discover','anime','music','reader','vault','movies-hero-off')) {
+    foreach ($pane in @('movies-home','movies-discover','movies-discover-repeat','anime','music','reader','vault','movies-hero-off')) {
         foreach ($kind in @('01-maximize','02-minimize-maximized','03-restore-maximized','04-restore-windowed')) {
             $labels["$pane-$kind"] = "$pane-$kind"
         }
@@ -105,6 +133,7 @@ try {
             if ($hwnd -eq 0) { Start-Sleep -Milliseconds 100 }
         } while ($hwnd -eq 0)
         Write-Host "Found owned TSUGI top-level test window: $hwnd"
+        $hwnd.ToInt64().ToString('x') | Set-Content -LiteralPath (Join-Path $Destination 'native-root-handle.txt') -Encoding utf8 -NoNewline
         # This temporary HWND belongs only to the isolated runner's app. The
         # per-window attribute disappears when this test process is closed.
         if ($DisableDwmForProbe) {
@@ -120,6 +149,7 @@ try {
         Write-Host "Temporarily hid $($hiddenTerminals.Count) runner console windows from the frame capture."
         [void][WindowAnimationSetting]::BringWindowToTop($hwnd)
         [void][WindowAnimationSetting]::SetForegroundWindow($hwnd)
+        [void][WindowAnimationSetting]::ChildBounds($hwnd)
         $out = Join-Path $Destination 'exercise-out.txt'
         $err = Join-Path $Destination 'exercise-error.txt'
         $exerciseProcess = Start-Process -FilePath (Get-Command node).Source -ArgumentList "`"$Exercise`"" -PassThru -WindowStyle Hidden -RedirectStandardOutput $out -RedirectStandardError $err
@@ -161,11 +191,18 @@ try {
                 $valid = $Exercise -and [WindowAnimationSetting]::GetClientRect($hwnd,[ref]$client)
                 $iconic = $Exercise -and [WindowAnimationSetting]::IsIconic($hwnd)
                 $maximized = $Exercise -and [WindowAnimationSetting]::IsZoomed($hwnd)
+                # Bracket the visible grab with native child bounds. A later
+                # write of the JSON must not substitute for what existed here.
+                $beforeChildren = if ($Exercise) { @([WindowAnimationSetting]::ChildBounds($hwnd)) } else { @() }
+                $grabStart = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
                 $capture.CopyFromScreen($root.Location,[System.Drawing.Point]::Empty,$root.Size)
+                $grabEnd = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+                $afterChildren = if ($Exercise) { @([WindowAnimationSetting]::ChildBounds($hwnd)) } else { @() }
                 $frame = $snapshot.GetThumbnailImage($w,$h,$null,[IntPtr]::Zero)
                 $frames.Add(@{ Bitmap=$frame; Time=$elapsed; At=([long]$Matches[1] + $elapsed);
                     Width=($client.Right - $client.Left); Height=($client.Bottom - $client.Top);
-                    Valid=$valid; Iconic=$iconic; Maximized=$maximized })
+                    Valid=$valid; Iconic=$iconic; Maximized=$maximized;
+                    GrabStart=$grabStart; GrabEnd=$grabEnd; BeforeChildren=$beforeChildren; AfterChildren=$afterChildren })
             }
         }
         Start-Sleep -Milliseconds 7
@@ -193,14 +230,15 @@ try {
                 $f = $frames[$i]
                 $surface.DrawString("$($f.Time) ms  $($f.Width)x$($f.Height)  maximized=$($f.Maximized)",[System.Drawing.SystemFonts]::DefaultFont,[System.Drawing.Brushes]::White,$x+2,$y+$h)
                 $measurements.Add([ordered]@{ phase=$label; at=$f.At; elapsed=$f.Time;
-                    clientWidth=$f.Width; clientHeight=$f.Height; valid=$f.Valid; iconic=$f.Iconic; maximized=$f.Maximized })
+                    clientWidth=$f.Width; clientHeight=$f.Height; valid=$f.Valid; iconic=$f.Iconic; maximized=$f.Maximized;
+                    grabStart=$f.GrabStart; grabEnd=$f.GrabEnd; childrenBefore=@($f.BeforeChildren); childrenAfter=@($f.AfterChildren) })
             }
             $jpg = Join-Path $Destination "$label.jpg"
             $sheet.Save($jpg,[System.Drawing.Imaging.ImageFormat]::Jpeg)
             Write-Host "Captured $($frames.Count) frames for $label."
         } finally { $surface.Dispose(); $sheet.Dispose() }
     }
-    ConvertTo-Json -InputObject $measurements -Depth 4 | Set-Content -LiteralPath (Join-Path $Destination 'native-frame-timing.json') -Encoding utf8 -NoNewline
+    ConvertTo-Json -InputObject $measurements -Depth 6 | Set-Content -LiteralPath (Join-Path $Destination 'native-frame-timing.json') -Encoding utf8 -NoNewline
     if ($exerciseFailure) { throw $exerciseFailure }
     if ($phases.Count -ne $labels.Count) { throw 'Not every native window transition was captured.' }
 } finally {

@@ -1,4 +1,4 @@
-name: TSUGI Movies resize at reported display width (no installer)
+name: TSUGI native WebView bounds and painted-frame replay (no installer)
 on:
   push:
     branches: [research/watch-window-frame-replay]
@@ -136,7 +136,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: tsugi-movies-width-${{ matrix.viewport }}
+          name: tsugi-webview-child-bounds-${{ matrix.viewport }}
           path: ${{ runner.temp }}/window-replay-frames/
           if-no-files-found: warn
           retention-days: 7
