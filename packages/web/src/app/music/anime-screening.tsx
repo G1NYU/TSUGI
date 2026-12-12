@@ -1,7 +1,7 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { FiBookmark, FiMaximize, FiMinimize, FiMonitor, FiPlay, FiPause, FiRotateCcw, FiRotateCw, FiVolume2, FiVolumeX } from 'react-icons/fi';
+import { FiArrowUpRight, FiBookmark, FiMaximize, FiMinimize, FiMonitor, FiPlay, FiPause, FiRotateCcw, FiRotateCw, FiVolume2, FiVolumeX } from 'react-icons/fi';
 import type { AnimeThemeCredit } from '@/lib/music/anime-themes';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { officialAnimeVideoUrl, officialVideoForCredit } from '@/lib/music/anime-official-videos';
@@ -18,7 +18,7 @@ const clipSourceLabel = (kind:TvClipSource) => kind==='animethemes'?t`AnimeTheme
 export const labelOf = (row:AnimeThemeCredit) => row.theme.kind+' '+String(row.theme.number??'').padStart(2,'0');
 
 export function ClipSourceMenu({choice,onChange}:{choice:ClipChoice;onChange:(choice:ClipChoice)=>void}) {
-  return <div className="provider-bar"><span><Trans>Play through</Trans></span>
+  return <div className="provider-bar">
     <AnimeDotsChoice label={t`Play through`} value={choice} onChange={onChange} choices={[
       {id:'auto',text:t`Auto`},{id:'animethemes',text:t`AnimeThemes`},{id:'openings-moe',text:t`Openings.moe`},{id:'official',text:t`Official upload`},{id:'youtube',text:t`YouTube`},
     ]}/></div>;
@@ -88,6 +88,7 @@ export function AnimeScreening({row,visible,enabled,choice,changeChoice,searchTe
     row.theme.kind==='OP'?'opening':'ending'].filter(Boolean).join(' '):(searchTerm??'');
   const youtube=externalTerm?'https://www.youtube.com/results?search_query='+encodeURIComponent(externalTerm):undefined;
   const providerName=checked?clipSourceLabel(checked):'';
+  const sourceName=clip?clipSourceLabel(clip.source):'';
   const keepPlaying=React.useRef(false);
   React.useEffect(()=>{
     setPlaying(false);setStarted(false);setTime(0);setDuration(NaN);setWaiting(false);setFirstFrame(false);
@@ -172,7 +173,6 @@ export function AnimeScreening({row,visible,enabled,choice,changeChoice,searchTe
         onPlay={()=>{setPlaying(true);onClipPlay();}} onPlaying={()=>{setStarted(true);setWaiting(false);}} onCanPlay={()=>setWaiting(false)}
         onPause={()=>setPlaying(false)} onEnded={()=>{keepPlaying.current=false;setPlaying(false);}} onError={failed}/>}
       {row?.artwork&&row.artwork!==badPoster&&<img className="poster" src={row.artwork} alt="" draggable={false} referrerPolicy="no-referrer" onError={()=>setBadPoster(row.artwork)}/>}
-      {row&&<span className="stage-label">{labelOf(row)}{clip&&<> / {clipSourceLabel(clip.source)}</>}</span>}
       {clip&&!playing&&!issue&&<button type="button" className="stage-play" aria-label={started?t`Resume clip`:t`Play clip`}
         onClick={()=>{play();playControl.current?.focus({preventScroll:true});}}><FiPlay aria-hidden/></button>}
       {outcome==='working'&&row&&enabled&&<div className="issue"><p role="status">{checked?<Trans>Checking {providerName}…</Trans>:<Trans>Finding video…</Trans>}</p></div>}
@@ -205,11 +205,16 @@ export function AnimeScreening({row,visible,enabled,choice,changeChoice,searchTe
         <button type="button" className="icon-button" data-screen-fullscreen aria-label={full||nativeFull?t`Exit fullscreen`:t`Enter fullscreen`} onClick={fullscreen}><CinematicSwitchGlyph active={full||nativeFull} idle={FiMaximize} engaged={FiMinimize}/></button>
       </div></div>
     </div>
-    <figcaption className="video-caption"><div><h2>{row?.theme.title??<Trans>No clip selected</Trans>}</h2>
-      <p>{[row?.anime,row?.theme.artists.join(', '),clip&&clipSourceLabel(clip.source)].filter(Boolean).join(' · ')}</p>
-      {clip&&<a className="wide-link" href={clip.pageUrl} target="_blank" rel="noopener noreferrer"><Trans>Open source</Trans></a>}
+    <figcaption className="video-caption"><div className="screening-credit">
+      {row&&<div className="screening-credit-kicker"><span className="screening-theme-slot">{labelOf(row)}</span><span>{row.anime}</span></div>}
+      <h2>{row?.theme.title??<Trans>No clip selected</Trans>}</h2>
+      {!!row?.theme.artists.length&&<p>{row.theme.artists.join(', ')}</p>}
       {clip?.untagged&&<p><Trans>Matched by series and theme number. The source does not list the song credit.</Trans></p>}</div>
-      <button type="button" className="icon-button" aria-label={saved?t`Remove saved video`:t`Save video`} aria-pressed={saved} disabled={!row} onClick={onSave}><FiBookmark aria-hidden fill={saved?'currentColor':'none'}/></button>
+      <div className="screening-credit-actions">
+        {clip&&<a className="screening-source-link" href={clip.pageUrl} target="_blank" rel="noopener noreferrer"
+          aria-label={t`Open source · ${sourceName}`}><span>{sourceName}</span><FiArrowUpRight aria-hidden/></a>}
+        <button type="button" className="icon-button" aria-label={saved?t`Remove saved video`:t`Save video`} aria-pressed={saved} disabled={!row} onClick={onSave}><FiBookmark aria-hidden fill={saved?'currentColor':'none'}/></button>
+      </div>
     </figcaption>
   </figure>;
 }

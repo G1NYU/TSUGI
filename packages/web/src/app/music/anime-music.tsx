@@ -445,11 +445,9 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
         <button className="top-saved" type="button" aria-pressed={selectedFilter==='saved'} onClick={()=>{switchFilter(selectedFilter==='saved'?'all':'saved');jump();}}><FiBookmark aria-hidden/><Trans>Saved</Trans></button>
       </div>
     </div>
-    <header className="mast"><div className="mast-title">
-      <h1>{isVideo?<Trans>Theme videos</Trans>:<Trans>Anime Music</Trans>}<span className="period">.</span></h1>
-      {isVideo&&<p><Trans>Openings and endings, with the player and running order side by side.</Trans></p>}
-    </div>
-    </header>
+    {!isVideo&&<header className="mast"><div className="mast-title">
+      <h1><Trans>Anime Music</Trans><span className="period">.</span></h1>
+    </div></header>}
     {!isVideo&&<>
       <section ref={hero} className="feature" aria-labelledby="oto-feature-title"
         onFocusCapture={()=>setHeroFocused(true)} onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))setHeroFocused(false);}}
@@ -491,13 +489,20 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
     <section ref={workspace} id="oto-anime-workspace" role="tabpanel" aria-labelledby={isVideo?'oto-tab-video':'oto-tab-music'}>
       {!isVideo&&<div className="catalogue-heading"><h2><Trans>Theme catalogue</Trans></h2>
         {(submitted.query||selectedFilter!=='all')&&<button type="button" className="wide-link" onClick={()=>discover('all')}><Trans>Clear filters</Trans></button>}</div>}
-      <form className="searchbar" onSubmit={event=>{event.preventDefault();submit({query:normalizeAnimeThemeQuery(term),mode,number:1});}}>
+      <div className="screening-toolbar">
+      {isVideo&&<header className="screening-heading">
+        <h1><Trans>Theme videos</Trans><span className="period">.</span></h1>
+        <p><Trans>Openings and endings, by series, song or artist.</Trans></p>
+      </header>}
+      <form className={isVideo?'searchbar screening-search':'searchbar'} onSubmit={event=>{event.preventDefault();submit({query:normalizeAnimeThemeQuery(term),mode,number:1});}}>
         <label><span className="visually-hidden">{isVideo?t`Search Videos`:t`Search Music`}</span><FiSearch aria-hidden/>
           <input id="anime-theme-query" ref={queryInput} type="search" aria-keyshortcuts="/" value={term} maxLength={100} onChange={event=>isVideo?setVideoTerm(event.currentTarget.value):setMusicTerm(event.currentTarget.value)}
-            placeholder={isVideo?t`Search series, video themes or artists`:t`Search songs, artists or series`}/></label>
+            placeholder={isVideo?t`Find a theme…`:t`Search songs, artists or series`}/></label>
         <AnimeDotsChoice label={t`Search by`} value={mode} choices={choices} onChange={isVideo?setVideoMode:setMusicMode}/>
-        <button className="button" type="submit"><Trans>Search</Trans></button>
+        {isVideo?<button className="screening-search-submit" type="submit" aria-label={t`Search`} title={t`Search`}><FiArrowRight aria-hidden/></button>:
+          <button className="button" type="submit"><Trans>Search</Trans></button>}
       </form>
+      </div>
       {submitted.query&&remote.pending&&<p className="status-note" role="status"><Trans>Looking up anime themes…</Trans></p>}
       {submitted.query&&remote.failed&&<p className="status-note" role="status"><Trans>Theme lookup is unavailable. Saved themes aren’t affected.</Trans>{' '}
         <button className="wide-link" type="button" onClick={()=>submit(submitted)}><Trans>Retry search</Trans></button></p>}
@@ -576,8 +581,10 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
             setDrawer({title:video.query,artist:'',browseOnly:true});jump();
           }:undefined}/>
         <aside className="program" aria-labelledby="oto-running-order">
-          <div className="headingline"><div><h2 id="oto-running-order"><Trans>Running order</Trans></h2><p className="sub">{videoCount===1?t`1 entry`:t`${videoCount} entries`}</p></div></div>
-          <ClipSourceMenu choice={choice} onChange={changeChoice}/>{filterBar('video',videoFilter)}
+          <div className="headingline">
+            <div><h2 id="oto-running-order"><Trans>Running order</Trans></h2><p className="sub">{videoCount===1?t`1 video`:t`${videoCount} videos`}</p></div>
+            <ClipSourceMenu choice={choice} onChange={changeChoice}/>
+          </div>{filterBar('video',videoFilter)}
           <ul className="anime-rows" aria-label={t`Theme videos`}>{videoRows.slice(0,videoSize).map(row=>{
             const {credit}=row,actions=trackOptions(credit,'video',row);
             return <CardContextMenu cinematic key={credit.key} title={credit.theme.title} actions={actions}><li className="row-wrap">

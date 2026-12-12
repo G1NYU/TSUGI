@@ -26,7 +26,7 @@ export async function verifySharedAnimeHeader({ browser, origin, installDesktopF
         centered:Math.abs(controls.left+controls.width/2-(bounds.left+bounds.width/2))<2,
         clear:!intersects(controls,crumb)&&!intersects(controls,actions)&&!intersects(crumb,actions)};
     });
-    for(const [width,height] of [[2048,1124],[1024,840],[900,850],[850,850],[768,850],[390,850]]){
+    for(const [width,height] of [[2048,1124],[1024,840],[900,850],[850,850],[768,850],[480,320],[390,850]]){
       await page.setViewportSize({width,height});
       const musicPosition=await viewPosition();
       assert.ok(musicPosition.centered&&musicPosition.clear,'Music header pill fits at '+width+': '+JSON.stringify(musicPosition));
@@ -37,6 +37,22 @@ export async function verifySharedAnimeHeader({ browser, origin, installDesktopF
       assert.deepEqual(await viewPosition(),musicPosition,'exact same header slot after opening Videos at '+width);
       assert.equal(await header.evaluate(node => getComputedStyle(node).borderBottomColor),
         'rgba(0, 0, 0, 0)', 'Videos header has no divider at '+width);
+      const toolbar=hub.locator('.screening-toolbar');
+      await toolbar.getByRole('searchbox',{name:'Search Videos'}).waitFor();
+      assert.equal(await toolbar.getByRole('button',{name:'Search',exact:true}).count(),1);
+      const shell=await toolbar.evaluate(node=>{
+        const search=node.querySelector('.screening-search');
+        const bound=search.getBoundingClientRect();
+        const controls=[...search.querySelectorAll('input,button')].map(e=>e.getBoundingClientRect());
+        const program=node.parentElement.querySelector('.program .headingline');
+        const contains=(a,b)=>a.left<=b.left+.75&&b.right<=a.right+.75&&a.top<=b.top+.75&&b.bottom<=a.bottom+.75;
+        return {single:controls.length===3&&controls.every(r=>contains(bound,r)),
+          programSource:!!program?.querySelector('.provider-bar .dots-choice'),
+          submitRadius:getComputedStyle(search.querySelector('[type=submit]')).borderRadius,
+          shellWidth:bound.width,toolbarWidth:node.getBoundingClientRect().width};
+      });
+      assert.ok(shell.single&&shell.programSource&&shell.submitRadius==='50%','Search and source controls stay grouped at '+width+': '+JSON.stringify(shell));
+      if(width===2048)assert.ok(shell.shellWidth<shell.toolbarWidth/2,'desktop search is compact, not a full row');
       if(screenshotDir&&(width===2048||width===390))await page.screenshot({path:join(screenshotDir,'anime-header-videos-'+width+'.png'),animations:'disabled'});
       await page.keyboard.press('ArrowLeft');
       await page.waitForFunction(()=>document.activeElement?.id==='oto-tab-music');
@@ -182,9 +198,11 @@ export async function verifyAnimeTvVersionBrowser({ browser, origin, installDesk
         return {stageFillsPanel:Math.abs(frame.width-node.clientWidth)<=1,
           videoFillsStage:Math.abs(frame.width-picture.width)<=1&&Math.abs(frame.height-picture.height)<=1,
           position:css.objectPosition,fit:css.objectFit,frameHeight:frame.height,
-          separate:!!queue&&queue.left-panel.right>=15,headerAbove:node.querySelector('.stage-label').getBoundingClientRect().top>=frame.top};
+          separate:!!queue&&queue.left-panel.right>=15,
+          cleanFrame:!stage.querySelector('.stage-label'),
+          captionBelow:node.querySelector('.screening-credit-kicker').getBoundingClientRect().top>frame.bottom};
       });
-      assert.ok(bounds.stageFillsPanel&&bounds.videoFillsStage&&bounds.separate&&bounds.headerAbove,
+      assert.ok(bounds.stageFillsPanel&&bounds.videoFillsStage&&bounds.separate&&bounds.cleanFrame&&bounds.captionBelow,
         'Wide-screen video stays centered inside its full-width stage, separate from the running order: '+JSON.stringify(bounds));
       assert.equal(bounds.position,'50% 50%');
       assert.equal(bounds.fit,'contain','do not crop or stretch the actual opening');
@@ -193,7 +211,7 @@ export async function verifyAnimeTvVersionBrowser({ browser, origin, installDesk
     }
     await page.setViewportSize({width:1440,height:900});
     assert.ok(calls.includes('openings-detail'),'audio-only AnimeThemes result falls back to video, never audio in Videos');
-    const link=player.getByRole('link',{name:'Open source',exact:true});
+    const link=player.getByRole('link',{name:'Open source · Openings.moe',exact:true});
     assert.equal(await link.getAttribute('href'),'https://openings.moe/?uid='+uid+'&strict=1');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-recent-music-v1')??'[]').length),0);
     await page.emulateMedia({reducedMotion:'no-preference'});
@@ -272,7 +290,7 @@ export async function verifyAnimeTvVersionBrowser({ browser, origin, installDesk
     console.log('PASS: inline TV audio and video; manual selection, strict fallback, real media clock, volume, theater/fullscreen, compact layout and separate saves.');
   } finally { await page.close(); }
   await verifySharedAnimeHeader({browser,origin,installDesktopFixture,screenshotDir});
-  console.log('PASS: Anime Music and Videos share the header in six compact, desktop and wide layouts.');
+  console.log('PASS: Anime Music and Videos share the header in seven compact, desktop and wide layouts.');
 }
 
 export async function verifyAnimeThemeDiscoveryBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
