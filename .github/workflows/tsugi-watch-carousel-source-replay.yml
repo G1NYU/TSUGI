@@ -1,0 +1,186 @@
+name: TSUGI Windows Movies resize source replay (no installer)
+on:
+  push:
+    branches: [research/watch-window-carousel-source-replay]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/ui typecheck
+      - run: pnpm -F @aiostreams/web typecheck
+      - run: pnpm -F @aiostreams/web lint
+      - run: node --test packages/web/tests/watch-carousel-resize.test.ts
+      - run: pnpm -F @aiostreams/web build:standalone
+      - uses: actions/upload-artifact@v7
+        with:
+          name: movies-resize-web-bundle
+          path: packages/web/dist-standalone/
+          if-no-files-found: error
+          retention-days: 7
+  replay:
+    needs: web
+    runs-on: windows-latest
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        viewport: [wide]
+        order: [baseline-first, candidate-first]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Fetch the portable payload used to build the delivered installer
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16624509502
+          github-token: ${{ github.token }}
+          run-id: 48991466636
+          path: ${{ runner.temp }}/window-replay-artifact
+      - uses: actions/download-artifact@v5
+        with:
+          name: movies-resize-web-bundle
+          path: ${{ runner.temp }}/movies-resize-web-bundle
+      - name: Capture the visible app during the native transition
+        shell: pwsh
+        env:
+          TSUGI_REPLAY_VIEWPORT: ${{ matrix.viewport }}
+          TSUGI_OBSERVER_PAIR: ${{ matrix.order }}
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'window-replay-frames'
+          $deps = Join-Path $env:RUNNER_TEMP 'window-replay-tools'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $files = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'window-replay-artifact') -File -Filter '*.zip')
+          if ($files.Count -ne 1) { throw 'Expected one native portable archive.' }
+          if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide') {
+            # Only on this disposable hosted runner: select an advertised physical display
+            # mode. A larger HTML viewport on the existing screen is not equivalent.
+            Add-Type -TypeDefinition @'
+            using System;
+            using System.Runtime.InteropServices;
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+            public struct TsugiDisplayMode {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string Name;
+              public ushort SpecVersion, DriverVersion, Size, Extra;
+              public uint Fields;
+              public int PositionX, PositionY;
+              public uint DisplayOrientation, DisplayFixedOutput;
+              public short Color, Duplex, YResolution, TTOption, Collate;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string FormName;
+              public ushort LogPixels;
+              public uint Bits, Width, Height, Flags, Frequency, ICMMethod, ICMIntent, MediaType, DitherType,
+                          Reserved1, Reserved2, PanningWidth, PanningHeight;
+            }
+            public static class TsugiRunnerDisplay {
+              [DllImport("user32.dll", EntryPoint="EnumDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern bool Mode(IntPtr name, int index, ref TsugiDisplayMode mode);
+              [DllImport("user32.dll", EntryPoint="ChangeDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern int Change(ref TsugiDisplayMode mode, uint flags);
+              public static TsugiDisplayMode NewMode() {
+                return new TsugiDisplayMode { Size=(ushort)Marshal.SizeOf<TsugiDisplayMode>() };
+              }
+            }
+          '@
+            $before = [TsugiRunnerDisplay]::NewMode()
+            if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,-1,[ref]$before)) {
+              'Windows did not expose a primary physical display mode to this hosted session.' | Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt')
+              throw 'Cannot read current physical display mode.'
+            }
+            $modes = @(for ($n=0; ; $n++) {
+              $mode = [TsugiRunnerDisplay]::NewMode()
+              if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,$n,[ref]$mode)) { break }
+              if ($mode.Width -ge 1920 -and $mode.Height -ge 1040 -and $mode.Bits -ge 32) { $mode }
+            })
+            Write-Host "Advertised wide modes: $($modes | ForEach-Object {"$($_.Width)x$($_.Height)@$($_.Frequency)"})"
+            $changed = $before.Width -ge 1920 -and $before.Height -ge 1040
+            foreach ($candidate in ($modes | Sort-Object { [Math]::Abs(2048-[int]$_.Width)+[Math]::Abs(1124-[int]$_.Height) })) {
+              if ($changed) { break }
+              $mode = $candidate
+              if ([TsugiRunnerDisplay]::Change([ref]$mode,2) -eq 0 -and [TsugiRunnerDisplay]::Change([ref]$mode,0) -eq 0) { $changed=$true }
+            }
+            if (-not $changed) {
+              "Cannot reproduce the 1920+ px display on this hosted runner (current $($before.Width)x$($before.Height)). No wide-frame claim." |
+                Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt') -Encoding utf8
+              throw 'No supported wide mode. A narrow capture would not test the reported breakpoint range.'
+            }
+            Start-Sleep -Milliseconds 650
+          }
+          Add-Type -AssemblyName System.Windows.Forms
+          $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+          if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide' -and ($work.Width -lt 1920 -or $work.Height -lt 990)) {
+            "Wide mode did not reach the live desktop. Actual work area: $work" | Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt')
+            throw 'Cannot verify the selected wide display mode.'
+          }
+          $w = if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide') { 1090 } else { [int][Math]::Min(1361,[Math]::Floor($work.Width*0.68)) }
+          $h = if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide') { 738 } else { [int][Math]::Min(921,[Math]::Floor($work.Height*0.78)) }
+          if ($w -lt 480 -or $h -lt 320) { throw "Runner work area too small for the replay: $work" }
+          $placement = @{width=$w;height=$h;position=$null;maximized=$false;pip=$null} | ConvertTo-Json -Compress
+          npm install --prefix $deps --no-audit --no-fund --no-save playwright@1.58.2
+          if ($LASTEXITCODE -ne 0) { throw 'CDP client install failed.' }
+          $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
+          $exercise = (Resolve-Path 'packages/web/tests/watch-window-native-motion.mjs').Path
+          $pair = if ($env:TSUGI_OBSERVER_PAIR -eq 'baseline-first') { @('baseline','candidate') } else { @('candidate','baseline') }
+          foreach ($arm in $pair) {
+            $env:TSUGI_OBSERVER_ARM = 'measure'
+            $target = Join-Path $out $arm
+            New-Item -ItemType Directory -Path $target | Out-Null
+            $env:TSUGI_WINDOW_CAPTURE = $target
+            Write-Host "BEGIN_REPLAY_ARM $arm"
+            try {
+              # Keep the two WebView2 profiles and data directories independent.
+              $unpacked = Join-Path $env:RUNNER_TEMP "window-replay-$arm"
+              Expand-Archive -LiteralPath $files[0].FullName -DestinationPath $unpacked
+              $roots = @(Get-ChildItem -LiteralPath $unpacked -Filter '.portable' -File -Force -Recurse)
+              if ($roots.Count -ne 1) { throw 'Expected one isolated portable profile.' }
+              $root = $roots[0].DirectoryName
+              $data = Join-Path $root 'data'
+              New-Item -ItemType Directory -Path $data -Force | Out-Null
+              $placement | Set-Content -LiteralPath (Join-Path $data 'window.json') -Encoding utf8 -NoNewline
+              $current = Join-Path $root 'current'
+              $exe = Join-Path $current 'Tsugi.exe'
+              $sha = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+              if ($sha -ne 'D18CF6C04159E55044C5B9E7B3AC7AE1441473557D0CD81788DF3A2F7FB6D8E1') { throw 'Unexpected delivered executable.' }
+              Write-Host "Baseline 040647500d0f8fb3854b514166fb8139959d4249, portable artifact 16624509502; executable SHA256=$((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash); desktop=$work; configured restored=${w}x${h}"
+              if ($arm -eq 'candidate') {
+                $web = Join-Path $current 'web'
+                $candidate = Join-Path $env:RUNNER_TEMP 'movies-resize-web-bundle'
+                if (-not (Test-Path -LiteralPath (Join-Path $candidate 'index.html'))) { throw 'The verified web build did not contain index.html.' }
+                Move-Item -LiteralPath $web -Destination (Join-Path $current 'web-baseline')
+                New-Item -ItemType Directory -Path $web | Out-Null
+                Get-ChildItem -LiteralPath $candidate -Force | Copy-Item -Destination $web -Recurse
+              }
+              node packages/web/tests/watch-window-native-motion.mjs --prepare (Join-Path $current 'web/index.html')
+              if ($LASTEXITCODE -ne 0) { throw 'Isolated catalogue fixture could not be prepared.' }
+              $recorder = (Resolve-Path 'packages/desktop/app/examples/capture-window-motion.ps1').Path
+              $parameters = @('-NoProfile','-File',$recorder,'-Probe',$exe,'-Destination',$target,'-Exercise',$exercise)
+              & (Get-Command pwsh).Source @parameters
+              if ($LASTEXITCODE -ne 0) { throw "Windows capture arm $arm exited $LASTEXITCODE." }
+            } catch {
+              ($_ | Out-String) + $_.ScriptStackTrace | Set-Content -LiteralPath (Join-Path $target 'replay-error.txt') -Encoding utf8
+              throw
+            }
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-movies-resize-source-${{ matrix.order }}
+          path: ${{ runner.temp }}/window-replay-frames/
+          if-no-files-found: warn
+          retention-days: 7

@@ -411,6 +411,7 @@ export function MediaRow({
   rowRef,
   contained = false,
   animateCards = true,
+  deferResize = false,
   children,
 }: {
   id?: string;
@@ -433,6 +434,7 @@ export function MediaRow({
   contained?: boolean;
   /** Keep aligned shelves stationary from the first rendered frame. */
   animateCards?: boolean;
+  deferResize?: boolean;
   children?: React.ReactNode;
 }) {
   const restoreKey = useEntryKey(id);
@@ -529,6 +531,7 @@ export function MediaRow({
           opts={{ align: 'start', dragFree: true, startIndex: start }}
           restoreKey={restoreKey}
           anchor={anchored}
+          deferResize={deferResize}
         >
           {onEndReached && <EndWatcher onEnd={onEndReached} />}
           {onView && <ViewWatcher onView={onView} />}

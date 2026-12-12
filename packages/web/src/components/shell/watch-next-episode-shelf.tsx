@@ -58,7 +58,7 @@ export function WatchNextEpisodeShelf({profileId,history,sources,active,busy,ope
   const rows=result?.profileId===profileId&&result.history===history&&result.sources===sources?result.rows:[];
   if(!rows.length)return null;
   return <section className="tsugi-watch-shelf tsugi-home-next-episodes" data-ui="watch-next-episode-shelf">
-    <MediaRow contained animateCards={false} id={profileId+':watch-next-episodes'} title={t`Next episodes`} shape="wide">
+    <MediaRow contained animateCards={false} deferResize id={profileId+':watch-next-episodes'} title={t`Next episodes`} shape="wide">
       {rows.map(({entry,season,episode,images,metadata})=>{
         const subtitle=[t`S${season} E${episode}`,entry.episodeTitle].filter(Boolean).join(' · ');
         const title=entry.title,menuTitle=[title,subtitle].join(' · '),more=t`More actions for ${menuTitle}`;

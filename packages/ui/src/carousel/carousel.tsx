@@ -6,6 +6,7 @@ import * as React from 'react';
 import { IconButton } from '../button';
 import { cn, defineStyleAnatomy } from '../core/styling';
 import { uiText } from '../core/text';
+import { createDeferredCarouselResize } from './defer-resize';
 
 /* -------------------------------------------------------------------------------------------------
  * Anatomy
@@ -292,6 +293,8 @@ export type CarouselProps = React.HTMLAttributes<HTMLDivElement> & {
   plugins?: CarouselPlugins;
   gap?: CarouselGap;
   restoreKey?: string;
+  /** Yield the resized viewport frame before rebuilding the shelf geometry. */
+  deferResize?: boolean;
   /** Whether a slide focused now goes where the first one starts, rather than just into view. */
   anchor?: () => boolean;
 };
@@ -303,11 +306,15 @@ export const Carousel = React.forwardRef<HTMLDivElement, CarouselProps>(
       plugins,
       gap = 'md',
       restoreKey,
+      deferResize = false,
       anchor,
       className,
       children,
       ...rest
     } = props;
+
+    const deferredResize = React.useMemo(createDeferredCarouselResize, []);
+    React.useEffect(() => deferredResize.cancel, [deferResize, deferredResize]);
 
     const [carouselRef, api] = useEmblaCarousel(
       {
@@ -315,6 +322,7 @@ export const Carousel = React.forwardRef<HTMLDivElement, CarouselProps>(
         axis: 'x',
         direction: rtl() ? 'rtl' : 'ltr',
         watchFocus: false,
+        watchResize: opts?.watchResize ?? (deferResize ? deferredResize.watchResize : true),
       },
       plugins
     );
