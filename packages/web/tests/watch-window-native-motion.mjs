@@ -1,7 +1,7 @@
 // Dedicated Windows Actions fixture. Use real TSUGI shell IPC and native
 // compositor; mock only catalogue/provider data in a disposable portable copy.
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
@@ -127,7 +127,30 @@ const press = async (label, type) => {
   assert.deepEqual(result, { hit:true, sent:true }, `${label} hit-tests and dispatches native ${type}`);
 };
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-const begin = label => writeFile(fileAt('phase.txt'), `${Date.now()} ${label}`);
+const browserFrames = [];
+const browserFrameWarnings = [];
+const phaseTimes = [];
+let tappedPhase = null;
+const pageTap = process.env.TSUGI_VERIFY_WEBVIEW_FRAME_TAP === '1' ? await context.newCDPSession(page) : null;
+if (pageTap) {
+  pageTap.on('Page.screencastFrame', ({sessionId, metadata, data}) => {
+    void pageTap.send('Page.screencastFrameAck', {sessionId}).catch(error=>browserFrameWarnings.push(error.message));
+    const received = Date.now();
+    if (tappedPhase && browserFrames.length < 1024) {
+      const t = metadata.timestamp;
+      const swapped = Number.isFinite(t) && Math.abs(received-t*1000)<45_000 ? Math.round(t*1000) : null;
+      browserFrames.push({phase:tappedPhase,sessionId,received,swapped,
+        device:{width:metadata.deviceWidth,height:metadata.deviceHeight},data});
+    }
+  });
+  await pageTap.send('Page.startScreencast', {format:'jpeg',quality:90,maxWidth:640,maxHeight:360,everyNthFrame:1});
+}
+const begin = label => {
+  const started = Date.now();
+  tappedPhase = label;
+  phaseTimes.push({label,started});
+  return writeFile(fileAt('phase.txt'), `${started} ${label}`);
+};
 const transition = async (label, input) => {
   await begin(label);
   await input();
@@ -209,6 +232,21 @@ await root.getByRole('checkbox',{name:'Cinematic hero',exact:true}).uncheck();
 await root.locator('.tsugi-home-featured').waitFor({state:'detached'});
 await root.getByRole('button',{name:'Customize',exact:true}).click();
 await compare('movies-hero-off',watchPane('home'));
+if (pageTap) {
+  tappedPhase = null;
+  await pageTap.send('Page.stopScreencast');
+  await pageTap.detach();
+  assert.ok(browserFrames.length>0, 'WebView sent no renderer frames');
+  const folder=fileAt('webview-frames');
+  await mkdir(folder,{recursive:true});
+  const index=[];
+  for(const [i,{data,...frame}] of browserFrames.entries()) {
+    const file=String(i).padStart(4,'0')+'.jpg';
+    await writeFile(join(folder,file), Buffer.from(data,'base64'));
+    index.push({...frame,file});
+  }
+  await writeFile(fileAt('webview-frames.json'), JSON.stringify({phaseTimes,index,browserFrameWarnings},null,2));
+}
 await writeFile(fileAt('done.txt'), 'pass');
 const timeline = await page.evaluate(() => window.__nativeMotion.timeline);
 await writeFile(fileAt('webview-timing.json'), JSON.stringify(timeline,null,2));

@@ -1,4 +1,4 @@
-name: TSUGI WebView2 composition comparison (no installer)
+name: TSUGI renderer and visible Windows frame comparison (no installer)
 on:
   push:
     branches: [research/watch-window-frame-replay]
@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         viewport: [wide]
-        variant: [control, software-compositing, software-gpu]
+        variant: [renderer-trace]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -32,7 +32,8 @@ jobs:
         shell: pwsh
         env:
           TSUGI_REPLAY_VIEWPORT: ${{ matrix.viewport }}
-          TSUGI_COMPOSITION_VARIANT: ${{ matrix.variant }}
+          TSUGI_FRAME_VARIANT: ${{ matrix.variant }}
+          TSUGI_VERIFY_WEBVIEW_FRAME_TAP: '1'
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'window-replay-frames'
           $deps = Join-Path $env:RUNNER_TEMP 'window-replay-tools'
@@ -106,7 +107,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'CDP client install failed.' }
           $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
           $exercise = (Resolve-Path 'packages/web/tests/watch-window-native-motion.mjs').Path
-          foreach ($arm in @($env:TSUGI_COMPOSITION_VARIANT)) {
+          foreach ($arm in @($env:TSUGI_FRAME_VARIANT)) {
             $target = Join-Path $out $arm
             New-Item -ItemType Directory -Path $target | Out-Null
             $env:TSUGI_WINDOW_CAPTURE = $target
@@ -125,14 +126,6 @@ jobs:
               $exe = Join-Path $current 'Tsugi.exe'
               $sha = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
               if ($sha -ne 'D18CF6C04159E55044C5B9E7B3AC7AE1441473557D0CD81788DF3A2F7FB6D8E1') { throw 'Unexpected delivered executable.' }
-              # Only this step and the processes it creates receive the diagnostic setting.
-              $env:TSUGI_EXPECT_COMPOSITION_SWITCH = switch ($arm) {
-                'control' { 'none' }
-                'software-compositing' { '--disable-gpu-compositing' }
-                'software-gpu' { '--disable-gpu' }
-                default { throw "Unknown diagnostic arm: $arm" }
-              }
-              $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = if ($arm -ne 'control') { $env:TSUGI_EXPECT_COMPOSITION_SWITCH } else { $null }
               Write-Host "Baseline 040647500d0f8fb3854b514166fb8139959d4249, portable artifact 16624509502; executable SHA256=$((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash); desktop=$work; configured restored=${w}x${h}"
               node packages/web/tests/watch-window-native-motion.mjs --prepare (Join-Path $current 'web/index.html')
               if ($LASTEXITCODE -ne 0) { throw 'Isolated catalogue fixture could not be prepared.' }
@@ -148,7 +141,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: tsugi-webview-composition-${{ matrix.variant }}
+          name: tsugi-renderer-and-visible-frames
           path: ${{ runner.temp }}/window-replay-frames/
           if-no-files-found: warn
           retention-days: 7
