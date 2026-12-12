@@ -15,6 +15,7 @@ public static class WindowAnimationSetting {
     [DllImport("user32.dll")] private static extern System.IntPtr GetWindow(System.IntPtr window,uint command);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(System.IntPtr window);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern int GetClassName(System.IntPtr window,StringBuilder name,int size);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern int GetWindowText(System.IntPtr window,StringBuilder title,int size);
     [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint action, uint size, ref Value value, uint flags);
     [DllImport("user32.dll")] public static extern bool IsIconic(System.IntPtr window);
     [DllImport("user32.dll")] public static extern bool ShowWindowAsync(System.IntPtr window,int command);
@@ -36,7 +37,7 @@ public static class WindowAnimationSetting {
         },System.IntPtr.Zero);
         return best;
     }
-    public static System.IntPtr[] HideRunnerTerminals(uint appPid) {
+    public static System.IntPtr[] HideRunnerOverlays(uint appPid, bool includeTerminals) {
         var hidden = new List<System.IntPtr>();
         EnumWindows((window, _) => {
             uint owner;
@@ -45,7 +46,11 @@ public static class WindowAnimationSetting {
             var name = new StringBuilder(160);
             GetClassName(window,name,name.Capacity);
             var cls = name.ToString();
-            if (cls == "ConsoleWindowClass" || cls.StartsWith("CASCADIA_") || cls == "PseudoConsoleWindow") {
+            var title = new StringBuilder(160);
+            if (cls == "#32770") GetWindowText(window,title,title.Capacity);
+            bool memoryNotice = cls == "#32770" && title.ToString() == "System Properties";
+            bool terminal = cls == "ConsoleWindowClass" || cls.StartsWith("CASCADIA_") || cls == "PseudoConsoleWindow";
+            if (memoryNotice || (includeTerminals && terminal)) {
                 if (ShowWindowAsync(window,0)) hidden.Add(window);
             }
             return true;
@@ -96,8 +101,8 @@ try {
             if ($hwnd -eq 0) { Start-Sleep -Milliseconds 100 }
         } while ($hwnd -eq 0)
         Write-Host "Found owned TSUGI top-level test window: $hwnd"
-        $hiddenTerminals = @([WindowAnimationSetting]::HideRunnerTerminals($process.Id))
-        Write-Host "Temporarily hid $($hiddenTerminals.Count) runner console windows from the frame capture."
+        $hiddenTerminals = @([WindowAnimationSetting]::HideRunnerOverlays($process.Id,$true))
+        Write-Host "Temporarily hid $($hiddenTerminals.Count) runner overlays from the frame capture."
         [void][WindowAnimationSetting]::BringWindowToTop($hwnd)
         [void][WindowAnimationSetting]::SetForegroundWindow($hwnd)
         $out = Join-Path $Destination 'exercise-out.txt'
@@ -133,6 +138,13 @@ try {
             if (-not $phases.ContainsKey($label)) { $phases[$label] = [System.Collections.Generic.List[object]]::new() }
             $frames = $phases[$label]
             if ($frames.Count -lt 12 -and $elapsed -lt 590 -and ($frames.Count -eq 0 -or $elapsed - $frames[$frames.Count-1].Time -ge 28)) {
+                if ($Exercise) {
+                    # A VM paging-file notice can appear midway through a run. Exclude only the
+                    # known runner dialog, never a dialog belonging to the app under test.
+                    foreach ($overlay in [WindowAnimationSetting]::HideRunnerOverlays($process.Id,$false)) {
+                        if ($hiddenTerminals -notcontains $overlay) { $hiddenTerminals += $overlay }
+                    }
+                }
                 $capture.CopyFromScreen($root.Location,[System.Drawing.Point]::Empty,$root.Size)
                 $frame = $snapshot.GetThumbnailImage($w,$h,$null,[IntPtr]::Zero)
                 $frames.Add(@{ Bitmap=$frame; Time=$elapsed })
