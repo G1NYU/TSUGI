@@ -153,7 +153,9 @@ $h = [int]($w * $root.Height / $root.Width)
 $snapshot = [System.Drawing.Bitmap]::new($root.Width,$root.Height)
 $capture = [System.Drawing.Graphics]::FromImage($snapshot)
 $phaseFile = Join-Path $Destination 'phase.txt'
-$restoreFile = Join-Path $Destination 'restore.txt'
+$phaseRequest = 0
+$restoreRequest = 0
+$currentPhase = ''
 $lastRestore = ''
 $lastPhase = ''
 $seenIconic = @{}
@@ -162,8 +164,6 @@ $exerciseProcess = $null
 $hiddenTerminals = @()
 $exerciseFailure = ''
 
-$clickPath = Join-Path $Destination 'click.json'
-$clickReply = Join-Path $Destination 'click-reply.json'
 $seenClick = 0
 
 try {
@@ -197,6 +197,7 @@ try {
     while (-not $process.HasExited -and (-not $exerciseProcess -or -not $exerciseProcess.HasExited)) {
         if ([DateTime]::UtcNow -gt $deadline) { throw 'The motion exercise stalled.' }
 
+        $clickPath = Join-Path $Destination "click-$($seenClick+1).json"
         if (Test-Path -LiteralPath $clickPath) {
             $click = Get-Content -LiteralPath $clickPath -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
             if ($click -and $click.id -gt $seenClick) {
@@ -207,16 +208,19 @@ try {
                     }
                     $seenClick = $click.id
                     $record = @{id=$seenClick;inside=[bool]$click.inside;button=$click.button}
+                    $clickReply = Join-Path $Destination "click-reply-$seenClick.json"
                     $tmp = "$clickReply.pending"
                     [System.IO.File]::WriteAllText($tmp,($record | ConvertTo-Json -Compress))
-                    [System.IO.File]::Move($tmp,$clickReply,$true)
+                    [System.IO.File]::Move($tmp,$clickReply)
                     if ($click.inside) { Write-Host "PHYSICAL_OWNED_CAPTION $($click.button)" }
                 }
             }
         }
+        $restoreFile = Join-Path $Destination "restore-$($restoreRequest+1).txt"
         if ($Exercise -and (Test-Path -LiteralPath $restoreFile)) {
             $restore = Get-Content -LiteralPath $restoreFile -Raw -ErrorAction SilentlyContinue
             if ($restore -and ($labels.ContainsKey($restore) -or $restore -eq 'after-owned-minimize') -and $restore -ne $lastRestore) {
+                $restoreRequest++
                 $lastRestore = $restore
                 $minPhase = if ($restore -match '^(.+)-03-') { "$($Matches[1])-02-minimize-maximized" } else { ($restore -replace '-06-restore-taskbar$','-05-minimize-windowed') }
                 if (-not [WindowAnimationSetting]::IsIconic($hwnd)) {
@@ -228,7 +232,16 @@ try {
                 [void][WindowAnimationSetting]::BringWindowToTop($hwnd)
             }
         }
-        $phase = if (Test-Path -LiteralPath $phaseFile) { Get-Content -LiteralPath $phaseFile -Raw -ErrorAction SilentlyContinue } else { '' }
+        if ($Exercise) {
+            $nextPhase = Join-Path $Destination "phase-$($phaseRequest+1).txt"
+            if (Test-Path -LiteralPath $nextPhase) {
+                $currentPhase = Get-Content -LiteralPath $nextPhase -Raw
+                $phaseRequest++
+            }
+            $phase = $currentPhase
+        } else {
+            $phase = if (Test-Path -LiteralPath $phaseFile) { Get-Content -LiteralPath $phaseFile -Raw -ErrorAction SilentlyContinue } else { '' }
+        }
         if ($phase -match '^(\d+) (.+)$' -and $labels.ContainsKey($Matches[2])) {
             $label = $labels[$Matches[2]]
             $elapsed = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - [long]$Matches[1]

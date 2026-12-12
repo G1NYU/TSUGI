@@ -129,11 +129,11 @@ const atomic = async (name,value) => {
 let count = 0;
 async function physical(button, inside = false) {
   const id = ++count;
-  await atomic('click.json',JSON.stringify({id,button,inside}));
+  await atomic(`click-${id}.json`,JSON.stringify({id,button,inside}));
   const end=Date.now()+2500;
   while(Date.now()<end) {
     try {
-      const ack=JSON.parse(await readFile(fileAt('click-reply.json'),'utf8'));
+      const ack=JSON.parse(await readFile(fileAt(`click-reply-${id}.json`),'utf8'));
       if(ack.id===id) {
         assert.equal(ack.inside,inside,'physical pointer identifies the intended window surface');
         return;
@@ -161,13 +161,15 @@ const press = async (label, type) => {
       // WebView rendering can suspend as the native minimize immediately takes effect.
     });
 };
-const begin = label => writeFile(fileAt('phase.txt'), `${Date.now()} ${label}`);
+let phaseId = 0;
+const begin = label => atomic(`phase-${++phaseId}.txt`, `${Date.now()} ${label}`);
 const transition = async (label, input) => {
   await begin(label);
   await input();
   await pause(1400);
 };
-const restore = label => writeFile(fileAt('restore.txt'), label);
+let restoreId = 0;
+const restore = label => atomic(`restore-${++restoreId}.txt`, label);
 async function check(pane, visible, maximized) {
   await visible.waitFor();
   await buttons.getByRole('button', { name: maximized ? 'Restore' : 'Maximise', exact: true }).waitFor();
@@ -224,7 +226,7 @@ if (guard) {
   await physical(1);
   await physical(0,true);
   await pause(480);
-  await atomic('restore.txt','after-owned-minimize');
+  await restore('after-owned-minimize');
   await pause(1400);
   await check('interim minimize/restore',root.locator('.tsugi-home-featured'),true);
   await physical(1);
