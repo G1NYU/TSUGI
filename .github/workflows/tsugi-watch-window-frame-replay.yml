@@ -1,0 +1,63 @@
+name: TSUGI Windows frame replay (no installer)
+on:
+  push:
+    branches: [research/watch-window-frame-replay]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: windows-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Fetch the portable payload used to build the delivered installer
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16624509502
+          github-token: ${{ github.token }}
+          run-id: 48991466636
+          path: ${{ runner.temp }}/window-replay-artifact
+      - name: Capture the visible app during the native transition
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'window-replay-frames'
+          $unpacked = Join-Path $env:RUNNER_TEMP 'window-replay-portable'
+          $deps = Join-Path $env:RUNNER_TEMP 'window-replay-tools'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $files = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'window-replay-artifact') -File -Filter '*.zip')
+          if ($files.Count -ne 1) { throw 'Expected one native portable archive.' }
+          Expand-Archive -LiteralPath $files[0].FullName -DestinationPath $unpacked
+          $roots = @(Get-ChildItem -LiteralPath $unpacked -Filter '.portable' -File -Force -Recurse)
+          if ($roots.Count -ne 1) { throw 'Expected one isolated portable profile.' }
+          $root = $roots[0].DirectoryName
+          $data = Join-Path $root 'data'
+          New-Item -ItemType Directory -Path $data -Force | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms
+          $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+          $w = [int][Math]::Min(1361,[Math]::Floor($work.Width*0.68))
+          $h = [int][Math]::Min(921,[Math]::Floor($work.Height*0.78))
+          if ($w -lt 480 -or $h -lt 320) { throw "Runner work area too small for the replay: $work" }
+          @{width=$w;height=$h;position=$null;maximized=$false;pip=$null} | ConvertTo-Json -Compress | Set-Content -LiteralPath (Join-Path $data 'window.json') -Encoding utf8 -NoNewline
+          npm install --prefix $deps --no-audit --no-fund --no-save playwright@1.58.2
+          if ($LASTEXITCODE -ne 0) { throw 'CDP client install failed.' }
+          $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
+          $env:TSUGI_WINDOW_CAPTURE = $out
+          $current = Join-Path $root 'current'
+          $exe = Join-Path $current 'Tsugi.exe'
+          Write-Host "Baseline 040647500d0f8fb3854b514166fb8139959d4249, portable artifact 16624509502; executable SHA256=$((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash); desktop=$work; configured restored=${w}x${h}"
+          node packages/web/tests/watch-window-native-motion.mjs --prepare (Join-Path $current 'web/index.html')
+          if ($LASTEXITCODE -ne 0) { throw 'Isolated catalogue fixture could not be prepared.' }
+          ./packages/desktop/app/examples/capture-window-motion.ps1 -Probe $exe -Destination $out -Exercise (Resolve-Path 'packages/web/tests/watch-window-native-motion.mjs').Path
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-v0127-window-frame-replay
+          path: ${{ runner.temp }}/window-replay-frames/
+          if-no-files-found: warn
+          retention-days: 7
