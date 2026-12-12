@@ -1,8 +1,11 @@
 param([Parameter(Mandatory)][string]$Probe,[Parameter(Mandatory)][string]$Destination,[string]$Exercise)
 $ErrorActionPreference = 'Stop'
+if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Motion capture requires the isolated Actions runner desktop.' }
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing.Common
 Add-Type @'
 using System.Runtime.InteropServices;
+using System.Text;
+using System.Collections.Generic;
 public static class WindowAnimationSetting {
     [StructLayout(LayoutKind.Sequential)] public struct Value { public uint Size; public int Enabled; }
     [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left,Top,Right,Bottom; }
@@ -10,6 +13,8 @@ public static class WindowAnimationSetting {
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumCallback callback,System.IntPtr unused);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(System.IntPtr window,out Rect bounds);
     [DllImport("user32.dll")] private static extern System.IntPtr GetWindow(System.IntPtr window,uint command);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(System.IntPtr window);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern int GetClassName(System.IntPtr window,StringBuilder name,int size);
     [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint action, uint size, ref Value value, uint flags);
     [DllImport("user32.dll")] public static extern bool IsIconic(System.IntPtr window);
     [DllImport("user32.dll")] public static extern bool ShowWindowAsync(System.IntPtr window,int command);
@@ -31,6 +36,22 @@ public static class WindowAnimationSetting {
         },System.IntPtr.Zero);
         return best;
     }
+    public static System.IntPtr[] HideRunnerTerminals(uint appPid) {
+        var hidden = new List<System.IntPtr>();
+        EnumWindows((window, _) => {
+            uint owner;
+            GetWindowThreadProcessId(window,out owner);
+            if (owner == appPid || !IsWindowVisible(window)) return true;
+            var name = new StringBuilder(160);
+            GetClassName(window,name,name.Capacity);
+            var cls = name.ToString();
+            if (cls == "ConsoleWindowClass" || cls.StartsWith("CASCADIA_") || cls == "PseudoConsoleWindow") {
+                if (ShowWindowAsync(window,0)) hidden.Add(window);
+            }
+            return true;
+        },System.IntPtr.Zero);
+        return hidden.ToArray();
+    }
 }
 '@
 $original = [WindowAnimationSetting+Value]::new()
@@ -51,7 +72,7 @@ if ($Exercise) {
 }
 $phases = @{}
 $root = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-$w = 224
+$w = if ($Exercise) { 320 } else { 224 }
 $h = [int]($w * $root.Height / $root.Width)
 $snapshot = [System.Drawing.Bitmap]::new($root.Width,$root.Height)
 $capture = [System.Drawing.Graphics]::FromImage($snapshot)
@@ -62,6 +83,7 @@ $lastPhase = ''
 $seenIconic = @{}
 $process = $null
 $exerciseProcess = $null
+$hiddenTerminals = @()
 try {
     if ($Exercise) {
         # Reuse the runner console rather than applying SW_HIDE to TSUGI's
@@ -74,6 +96,8 @@ try {
             if ($hwnd -eq 0) { Start-Sleep -Milliseconds 100 }
         } while ($hwnd -eq 0)
         Write-Host "Found owned TSUGI top-level test window: $hwnd"
+        $hiddenTerminals = @([WindowAnimationSetting]::HideRunnerTerminals($process.Id))
+        Write-Host "Temporarily hid $($hiddenTerminals.Count) runner console windows from the frame capture."
         [void][WindowAnimationSetting]::BringWindowToTop($hwnd)
         [void][WindowAnimationSetting]::SetForegroundWindow($hwnd)
         $out = Join-Path $Destination 'exercise-out.txt'
@@ -149,6 +173,7 @@ try {
 } finally {
     if ($exerciseProcess -and -not $exerciseProcess.HasExited) { Stop-Process -Id $exerciseProcess.Id }
     if ($process -and -not $process.HasExited) { Stop-Process -Id $process.Id }
+    foreach ($terminal in $hiddenTerminals) { [void][WindowAnimationSetting]::ShowWindowAsync($terminal,8) }
     [void][WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$original,0)
     foreach ($frames in $phases.Values) { foreach ($frame in $frames) { $frame.Bitmap.Dispose() } }
     $capture.Dispose()
