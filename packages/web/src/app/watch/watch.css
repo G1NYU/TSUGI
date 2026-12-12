@@ -75,6 +75,16 @@
   z-index:2;background:linear-gradient(180deg,var(--tsugi-watch-hero-top-shade,var(--tsugi-canvas)) 0%,color-mix(in srgb,var(--tsugi-canvas) 60%,transparent) 17%,transparent 45%),linear-gradient(0deg,var(--tsugi-canvas) 0%,transparent 64%),linear-gradient(90deg,var(--tsugi-canvas),color-mix(in srgb,var(--tsugi-canvas) 70%,transparent) 28%,transparent 95%)
 }
 [dir='rtl'] .tsugi-direct-watch .tsugi-watch-detail .tsugi-watch-title-backdrop::after{background:linear-gradient(180deg,var(--tsugi-watch-hero-top-shade,var(--tsugi-canvas)) 0%,color-mix(in srgb,var(--tsugi-canvas) 60%,transparent) 17%,transparent 45%),linear-gradient(0deg,var(--tsugi-canvas) 0%,transparent 64%),linear-gradient(270deg,var(--tsugi-canvas),color-mix(in srgb,var(--tsugi-canvas) 70%,transparent) 28%,transparent 95%)}
+/* Where a title hero is inset, soften the free artwork edge back into its
+ * panel instead of cutting through the image at the right gutter. The art,
+ * projection, blur layer and full-bleed desktop scrim stay as approved. */
+@media(max-width:1023px){
+  .tsugi-direct-watch .tsugi-watch-detail[data-native-title]{--tsugi-watch-title-shade-inline:90deg;--tsugi-watch-title-shade-edge:270deg}
+  [dir='rtl'] .tsugi-direct-watch .tsugi-watch-detail[data-native-title]{--tsugi-watch-title-shade-inline:270deg;--tsugi-watch-title-shade-edge:90deg}
+  .tsugi-direct-watch .tsugi-watch-detail[data-native-title] .tsugi-watch-title-backdrop::after{
+    background:linear-gradient(180deg,var(--tsugi-canvas) 0%,color-mix(in srgb,var(--tsugi-canvas) 60%,transparent) 17%,transparent 45%),linear-gradient(0deg,var(--tsugi-canvas) 0%,transparent 64%),linear-gradient(var(--tsugi-watch-title-shade-inline),var(--tsugi-canvas),color-mix(in srgb,var(--tsugi-canvas) 70%,transparent) 28%,transparent 95%),linear-gradient(var(--tsugi-watch-title-shade-edge),var(--tsugi-canvas),transparent 14%);
+  }
+}
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-anime-hero::before{background:linear-gradient(0deg,var(--tsugi-canvas),transparent 60%),linear-gradient(90deg,color-mix(in srgb,var(--tsugi-canvas) 92%,transparent),transparent)}
 
 /* Fit the profile chooser below native chrome and its own back header. Keep

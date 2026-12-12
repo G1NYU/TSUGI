@@ -45,6 +45,7 @@ import { chapterGroups, neighboringChapter, readerResumeChapter, cleanSynopsis, 
 import { YomiBanner } from './yomi-banner';
 import { BrushHeading } from '@/components/brush-heading';
 import './yomi.css';
+import './manga-shelf.css';
 
 type Nodes<T> = { nodes: T[]; totalCount: number };
 type Store = { indexUrl: string; name: string };
@@ -1040,11 +1041,11 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
         const first = group[0];
         const chapterRow = (chapter: Chapter) => <div className="tsugi-chapter-list-item" key={chapter.id} data-read-state={chapter.isRead ? 'read' : chapter.lastPageRead > 0 ? 'resume' : 'unread'}>
           <input type="checkbox" checked={selectedChapters.includes(chapter.id)} disabled={busy} aria-label={t({ id: "Select chapter", message: "Select chapter" }) + ' ' + chapter.name} onChange={(event) => setSelectedChapters((ids) => event.target.checked ? [...ids, chapter.id] : ids.filter((id) => id !== chapter.id))} />
-          <button data-reader-chapter-id={chapter.id} className="tsugi-read-row tsugi-chapter-row" disabled={busy} onClick={() => void run(() => openChapter(chapter, details.manga))}><span className="reader-chapter-main">{Number.isFinite(chapter.chapterNumber)&&<span className="reader-chapter-number" aria-hidden="true">{String(chapter.chapterNumber).padStart(2,'0')}</span>}<span><span className="block font-medium">{chapter.name}</span><span className="text-xs text-[--tsugi-muted]">{chapter.scanlator || (group.length > 1 ? t({ id: "Unknown translation group", message: "Unknown translation group" }) : '')}</span></span></span><span className="text-right text-xs text-[--tsugi-muted]">{chapter.isDownloaded === true && <span className="block" data-chapter-downloaded={chapter.id}><Trans id="Downloaded">Downloaded</Trans></span>}{chapter.isRead ? t({ id: "Read", message: "Read" }) : chapter.lastPageRead > 0 ? t({ id: "Resume", message: "Resume" }) : t({ id: "Unread", message: "Unread" })}</span></button>
+          <button data-reader-chapter-id={chapter.id} className="tsugi-read-row tsugi-chapter-row" disabled={busy} onClick={() => void run(() => openChapter(chapter, details.manga))}><span className="reader-chapter-main">{Number.isFinite(chapter.chapterNumber)&&<span className="reader-chapter-number" aria-hidden="true">{String(chapter.chapterNumber).padStart(2,'0')}</span>}<span><span className="block font-medium">{chapter.name}</span><span className="text-xs text-[--tsugi-muted]">{chapter.scanlator || (group.length > 1 ? t({ id: "Unknown translation group", message: "Unknown translation group" }) : '')}</span></span></span><span className="manga-chapter-status text-right text-xs text-[--tsugi-muted]">{chapter.isDownloaded === true && <span className="block" data-chapter-downloaded={chapter.id}><Trans id="Downloaded">Downloaded</Trans></span>}{chapter.isRead ? t({ id: "Read", message: "Read" }) : chapter.lastPageRead > 0 ? t({ id: "Resume", message: "Resume" }) : t({ id: "Unread", message: "Unread" })}</span></button>
           <button className="tsugi-reader-icon" disabled={busy} aria-pressed={!!chapter.isBookmarked} aria-label={chapter.isBookmarked ? t({ id: "Remove bookmark", message: "Remove bookmark" }) : t({ id: "Bookmark chapter", message: "Bookmark chapter" })} onClick={() => void run(() => changeChapters([chapter.id], { bookmarked: !chapter.isBookmarked }))}><FiBookmark aria-hidden /></button>
           {details.manga.sourceId!=='0'&&<button type="button" className="tsugi-reader-icon" disabled={busy || downloads.snapshot.busy || chapter.isDownloaded === true || mangaDownloadLocked(chapter) || knownMangaDownloadQueue.has(chapter.id) || (downloads.snapshot.notice === 'uncertain' && !!downloads.snapshot.error)} aria-label={t({ id: "Download chapter", message: "Download chapter" }) + ' ' + chapter.name} onClick={() => void downloadSelected([chapter.id], false)}><BrushDownload aria-hidden /></button>}
         </div>;
-        return group.length === 1 ? chapterRow(first) : <details key={first.id} className="tsugi-chapter-versions"><summary><span className="font-medium">{first.name}</span><span className="text-xs text-[--tsugi-muted]">{group.length} <Trans id="versions">versions</Trans></span></summary><div className="pl-5">{group.map(chapterRow)}</div></details>;
+        return group.length === 1 ? chapterRow(first) : <details key={first.id} className="tsugi-chapter-versions"><summary><span className="font-medium">{first.name}</span><span className="text-xs text-[--tsugi-muted]">{group.length} <Trans id="versions">versions</Trans></span></summary><div className="manga-version-rows">{group.map(chapterRow)}</div></details>;
       })}
       </div>
       <aside className="yomi-series-summary">
@@ -1291,9 +1292,9 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           const showProgress = !!chapter && !chapter.isRead && pageCount > 0;
           return <CardContextMenu key={manga.id} title={manga.title} actions={mangaMenu(manga)} disabled={busy||transferBusy}><button className="tsugi-reading-resume-card" disabled={busy} onClick={() => void run(() => resumeManga(manga))}>
             <MangaCover manga={manga} imported={catalogueEntry(manga)} visible={visible} fallbackEnabled={visible && coverFallback} />
-            <span><small className="yomi-resume-kicker"><Trans id="Continue manga">Continue manga</Trans></small><strong>{manga.title}</strong><small>{chapter?.name}</small>
+            <span><strong>{manga.title}</strong><small className="manga-resume-chapter">{chapter?.name}</small>
               {showProgress && <span className="tsugi-reading-resume-progress"><progress value={page} max={pageCount} aria-label={t({ id: "Chapter progress", message: "Chapter progress" })} /><small>{page}/{pageCount}</small></span>}
-              <small className="tsugi-reading-resume-label">{chapter?.isRead ? t({ id: "Next chapter", message: "Next chapter" }) : t({ id: "Resume reading", message: "Resume reading" })}</small>
+              <small className={chapter?.isRead ? "tsugi-reading-resume-label" : "sr-only"}>{chapter?.isRead ? t({ id: "Next chapter", message: "Next chapter" }) : t({ id: "Resume reading", message: "Resume reading" })}</small>
             </span><FiChevronRight aria-hidden /></button></CardContextMenu>;
         })}</div>
       </section>}

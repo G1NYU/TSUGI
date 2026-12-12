@@ -17,6 +17,28 @@ export async function verifyReaderResumeBrowser({ browser, origin, installDeskto
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     const read = page.locator('[data-page="read"]');
     await read.locator('.tsugi-manga-card').filter({ hasText: 'Tsugi Original Fixture' }).click();
+    const versions=read.locator('.tsugi-chapter-versions');
+    await page.setViewportSize({width:480,height:900});
+    const disclosure=versions.locator('summary');
+    await read.getByRole('checkbox',{name:'Select visible chapters',exact:true}).focus();
+    await page.keyboard.press('Tab');
+    assert.ok(await disclosure.evaluate(node=>document.activeElement===node),'Tab reaches the versions disclosure');
+    await page.keyboard.press('Enter');
+    assert.equal(await versions.evaluate(node=>node.open),true,'versions expand by keyboard');
+    assert.equal(await disclosure.evaluate(node=>getComputedStyle(node).outlineStyle),'solid','disclosure focus is visible');
+    const nested=versions.locator('.tsugi-chapter-list-item').first();
+    const ordinary=read.locator('.tsugi-chapter-list-item').filter({hasText:'Chapter 2'});
+    const nestedCheck=await nested.getByRole('checkbox').boundingBox();
+    const ordinaryCheck=await ordinary.getByRole('checkbox').boundingBox();
+    assert.ok(Math.abs(nestedCheck.x-ordinaryCheck.x)<=1,'compact grouped and ordinary checkbox columns share an inset');
+    const title=await nested.locator('.reader-chapter-main').boundingBox();
+    const status=await nested.locator('.manga-chapter-status').boundingBox();
+    assert.ok(status.y>=title.y+title.height,'compact status does not squeeze the title column');
+    for(const action of await nested.locator('.tsugi-reader-icon').all()){
+      const bounds=await action.boundingBox();
+      assert.ok(bounds.height>=44,'compact chapter actions have a full-height target');
+    }
+    await page.setViewportSize({width:1440,height:900});
     await read.getByRole('button', { name: 'Start or resume reading', exact: true }).click();
     const reader = page.locator('.tsugi-chapter-reader');
     await reader.getByText('Chapter 1 · Alternate', { exact: true }).waitFor();

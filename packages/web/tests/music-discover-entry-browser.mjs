@@ -64,6 +64,16 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     if(screenshotDir) {
       await feature.evaluate(node=>window.scrollTo(0,0));await page.screenshot({path:join(screenshotDir,'TSUGI Music Discover in app.png'),animations:'disabled'});
     }
+    await page.setViewportSize({width:768,height:900});
+    const shelf=await entry.evaluate(node=>[...node.querySelectorAll('.discover-tile')].map(tile=>{
+      const box=tile.getBoundingClientRect();const title=tile.querySelector('strong').getBoundingClientRect();
+      return {x:box.x,y:box.y,w:box.width,h:box.height,titleInset:title.y-box.y};
+    }));
+    // At 768 px the rail used to leave ~112 px pills in a 4-column row.
+    assert.equal(new Set(shelf.map(tile=>Math.round(tile.x))).size,2,'Discover responds to its available width beside the rail');
+    assert.equal(new Set(shelf.map(tile=>Math.round(tile.y))).size,2,'four shortcuts form two rows at intermediate width');
+    assert.ok(shelf.every(tile=>tile.w>=160&&Math.abs(tile.h-shelf[0].h)<1&&Math.abs(tile.titleInset-shelf[0].titleInset)<1),'equal card height and aligned title baseline');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'discover-aligned-shelf-768.png'),animations:'disabled'});
     await page.setViewportSize({width:390,height:900});
     assert.ok(await entry.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'the entry tiles fit at 390px with the real rail');
     assert.ok(await pill.evaluate(node=>{const box=node.getBoundingClientRect();return box.left>=0&&box.right<=innerWidth;}));

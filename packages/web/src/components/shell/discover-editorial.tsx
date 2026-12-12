@@ -53,7 +53,7 @@ export function DiscoverEditorial({features,info,profileId,active,busy,posterPat
         return <article key={item.id} className="tsugi-discover-feature" data-lead={index===0||undefined}>
           <div className="tsugi-discover-art"><Artwork eager src={[details?.background,item.background,watchImdbBackdrop(item.id),...watchPosterSources(item,posterPattern,details?.poster)].filter((value):value is string=>!!value)} alt=""/></div>
           <CardContextMenu title={name} actions={cardActions?.(item)} disabled={busy}><button type="button" className="tsugi-discover-feature-hit" aria-label={t`Explore ${name}`} disabled={busy} onClick={()=>openTitle(item)}/></CardContextMenu>
-          <span className="tsugi-discover-edition">{labels[kind]}</span><span className="tsugi-discover-number">{String(index+1).padStart(2,'0')} / {String(features.length).padStart(2,'0')}</span>
+          <span className="tsugi-discover-edition">{labels[kind]}</span>
           <div className="tsugi-discover-feature-copy">
             <DiscoverMeta item={item} info={info[item.id]}/><h2>{name}</h2>
             {index===0&&<>{(details?.description||item.description)&&<p>{details?.description??item.description}</p>}<div className="tsugi-discover-actions">

@@ -1,3 +1,13 @@
+## 2026-12-12 — Unslop: Movies, Music and Manga
+
+- **Direction:** an editorial, late-night media room. Film backdrops, album sleeves and manga covers carry the color; the existing typography, selected-tab glide and glass controls stay in place.
+- **Movies & TV:** subdued Home provider captions, corrected Discover bento insets, removed decorative `01 / 01` indexing (real ranks remain), and made Play stand apart in compact title details. All five actions still work and reach 44 px; populated fixture details go from one row at 1440/720 px to two at 480 px. The compact inset artwork fades into the edge; backdrop selection, blur, poster badges, and AIOStreams remain unchanged. Keyboard menu opening, Escape focus return, and favorites were exercised on the populated view.
+- **Music:** Discover uses shelf width rather than window width. At a 768 px window, the four 112×140 px shortcut pills become aligned 233×78 px controls in two rows. Under 440 px of shelf width, collection cards use wider tracks. A lower title scrim replaces the all-over dark wash and text shadow. Actual 1440/768/480 px renders confirmed the context menu, keyboard focus, pause state, and existing 40 px hero and 44 px workspace blur. The approved glass materials and Anime Music category colors remain.
+- **Manga:** removed redundant Continue Reading captions, normalized empty-cover treatment and card proportions, and aligned chapter versions with ordinary rows. Status moves below the title when space is tight; existing page resume, action labels, downloads, cover fallback, and artwork still work. At 768 px three Continue cards now have equal 240×108 px geometry. Browser walkthroughs included 1440/768/480 px, keyboard disclosure, exact chapter resume, and scroll return.
+- **Release boundary:** the visual evidence uses rendered application flows with fixture data, not a physical Windows installation. The existing Windows replay covers minimize, maximize and restore on Movies & TV Home and Anime Hub. Use one cumulative test installer with the full web/browser, native, package and install gates enabled, without publishing a release.
+
+Unslop method by Damir Sokolovsky (@heydamir), CC BY 4.0.
+
 ## 2026-12-12 — LISTEN live level history release gate
 
 - [The v0.1.27 candidate browser gate](https://github.com/G1NYU/TSUGI/actions/runs/48958436975/job/150581796745) caught disappearing “Earlier” and “Now” labels while direct audio continued playing. A native sample received after the animation frame was stamped could be rejected as if it were from the future. LISTEN now checks freshness at the moment it reads the sample, using the same clock as its delivery timestamp, without changing layout, playback, or stale-meter handling.
