@@ -1,4 +1,4 @@
-name: TSUGI idle video layer Windows comparison (no installer)
+name: TSUGI wide-screen first-bad window replay (no installer)
 on:
   push:
     branches: [research/watch-window-frame-replay]
@@ -12,8 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        viewport: [wide]
-        variant: [idle-video-hidden]
+        order: [earliest-first, latest-first]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -21,25 +20,36 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - name: Fetch the portable payload used to build the delivered installer
+      - name: Fetch before-motion portable payload
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16521194478
+          github-token: ${{ github.token }}
+          run-id: 48778865297
+          path: ${{ runner.temp }}/window-replay-artifact/before-motion
+      - name: Fetch first-reported portable payload
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16607096161
+          github-token: ${{ github.token }}
+          run-id: 48948019413
+          path: ${{ runner.temp }}/window-replay-artifact/first-reported
+      - name: Fetch delivered portable payload
         uses: actions/download-artifact@v5
         with:
           artifact-ids: 16624509502
           github-token: ${{ github.token }}
           run-id: 48991466636
-          path: ${{ runner.temp }}/window-replay-artifact
+          path: ${{ runner.temp }}/window-replay-artifact/delivered
       - name: Capture the visible app during the native transition
         shell: pwsh
         env:
-          TSUGI_REPLAY_VIEWPORT: ${{ matrix.viewport }}
-          TSUGI_VIDEO_VARIANT: ${{ matrix.variant }}
+          TSUGI_REPLAY_ORDER: ${{ matrix.order }}
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'window-replay-frames'
           $deps = Join-Path $env:RUNNER_TEMP 'window-replay-tools'
           New-Item -ItemType Directory -Path $out | Out-Null
-          $files = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'window-replay-artifact') -File -Filter '*.zip')
-          if ($files.Count -ne 1) { throw 'Expected one native portable archive.' }
-          if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide') {
+          if ($true) {
             # Only on this disposable hosted runner: select an advertised physical display
             # mode. A larger HTML viewport on the existing screen is not equivalent.
             Add-Type -TypeDefinition @'
@@ -94,19 +104,27 @@ jobs:
           }
           Add-Type -AssemblyName System.Windows.Forms
           $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-          if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide' -and ($work.Width -lt 1920 -or $work.Height -lt 990)) {
+          if (($work.Width -lt 1920 -or $work.Height -lt 990)) {
             "Wide mode did not reach the live desktop. Actual work area: $work" | Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt')
             throw 'Cannot verify the selected wide display mode.'
           }
-          $w = if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide') { 1090 } else { [int][Math]::Min(1361,[Math]::Floor($work.Width*0.68)) }
-          $h = if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide') { 738 } else { [int][Math]::Min(921,[Math]::Floor($work.Height*0.78)) }
+          $w = 1090
+          $h = 738
           if ($w -lt 480 -or $h -lt 320) { throw "Runner work area too small for the replay: $work" }
           $placement = @{width=$w;height=$h;position=$null;maximized=$false;pip=$null} | ConvertTo-Json -Compress
           npm install --prefix $deps --no-audit --no-fund --no-save playwright@1.58.2
           if ($LASTEXITCODE -ne 0) { throw 'CDP client install failed.' }
           $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
           $exercise = (Resolve-Path 'packages/web/tests/watch-window-native-motion.mjs').Path
-          foreach ($arm in @($env:TSUGI_VIDEO_VARIANT)) {
+          $artifactIds = @{ 'before-motion' = '16521194478'; 'first-reported' = '16607096161'; 'delivered' = '16624509502' }
+          $sourceHeads = @{ 'before-motion' = '0ef651a2c85282833f95d8768b550cee9aa495e3'; 'first-reported' = '0d497bc7c3699503c9101be2e10ab2d7401d6fd9'; 'delivered' = '040647500d0f8fb3854b514166fb8139959d4249' }
+          $failures = [System.Collections.Generic.List[string]]::new()
+          $order = if ($env:TSUGI_REPLAY_ORDER -eq 'earliest-first') {
+            @('before-motion','first-reported','delivered')
+          } else {
+            @('delivered','first-reported','before-motion')
+          }
+          foreach ($arm in $order) {
             $target = Join-Path $out $arm
             New-Item -ItemType Directory -Path $target | Out-Null
             $env:TSUGI_WINDOW_CAPTURE = $target
@@ -114,6 +132,8 @@ jobs:
             try {
               # Keep the two WebView2 profiles and data directories independent.
               $unpacked = Join-Path $env:RUNNER_TEMP "window-replay-$arm"
+              $files = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP "window-replay-artifact/$arm") -File -Filter '*.zip')
+              if ($files.Count -ne 1) { throw 'Expected one native portable archive.' }
               Expand-Archive -LiteralPath $files[0].FullName -DestinationPath $unpacked
               $roots = @(Get-ChildItem -LiteralPath $unpacked -Filter '.portable' -File -Force -Recurse)
               if ($roots.Count -ne 1) { throw 'Expected one isolated portable profile.' }
@@ -123,23 +143,24 @@ jobs:
               $placement | Set-Content -LiteralPath (Join-Path $data 'window.json') -Encoding utf8 -NoNewline
               $current = Join-Path $root 'current'
               $exe = Join-Path $current 'Tsugi.exe'
-              Write-Host "Baseline 040647500d0f8fb3854b514166fb8139959d4249, portable artifact 16624509502; executable SHA256=$((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash); desktop=$work; configured restored=${w}x${h}"
+              Write-Host "Baseline $($sourceHeads[$arm]), portable artifact $($artifactIds[$arm]); executable SHA256=$((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash); desktop=$work; configured restored=${w}x${h}"
               node packages/web/tests/watch-window-native-motion.mjs --prepare (Join-Path $current 'web/index.html')
               if ($LASTEXITCODE -ne 0) { throw 'Isolated catalogue fixture could not be prepared.' }
               $recorder = (Resolve-Path 'packages/desktop/app/examples/capture-window-motion.ps1').Path
               $parameters = @('-NoProfile','-File',$recorder,'-Probe',$exe,'-Destination',$target,'-Exercise',$exercise)
-              if ($arm -eq 'idle-video-hidden') { $parameters += '-HideIdleVideo' }
               & (Get-Command pwsh).Source @parameters
               if ($LASTEXITCODE -ne 0) { throw "Windows capture arm $arm exited $LASTEXITCODE." }
             } catch {
               ($_ | Out-String) + $_.ScriptStackTrace | Set-Content -LiteralPath (Join-Path $target 'replay-error.txt') -Encoding utf8
-              throw
+              $failures.Add($arm)
+              Write-Warning ("Window replay arm ${arm} failed: $_")
             }
           }
+          if ($failures.Count -gt 0) { throw ("One or more history arms did not complete: " + ($failures -join ', ')) }
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: tsugi-idle-video-${{ matrix.variant }}
+          name: tsugi-window-wide-history-${{ matrix.order }}
           path: ${{ runner.temp }}/window-replay-frames/
           if-no-files-found: warn
           retention-days: 7

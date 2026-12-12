@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Probe,[Parameter(Mandatory)][string]$Destination,[string]$Exercise,[switch]$DisableDwmForProbe,[switch]$HideIdleVideo)
+param([Parameter(Mandatory)][string]$Probe,[Parameter(Mandatory)][string]$Destination,[string]$Exercise,[switch]$DisableDwmForProbe)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Motion capture requires the isolated Actions runner desktop.' }
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing.Common
@@ -100,8 +100,8 @@ if (-not [WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$enabled,0
 $labels = @{ 'maximize'='01-maximize'; 'minimize maximized'='02-minimize-maximized'; 'restore maximized via system command'='03-restore-maximized'; 'restore windowed'='06-restore-windowed'; 'minimize windowed'='07-minimize-windowed'; 'restore windowed via system command'='08-restore-windowed-taskbar' }
 if ($Exercise) {
     $labels = @{}
-    foreach ($pane in @('movies-home','movies-discover','movies-discover-repeat','anime','music','reader','vault','movies-hero-off')) {
-        foreach ($kind in @('01-maximize','02-minimize-maximized','03-restore-maximized','04-restore-windowed')) {
+    foreach ($pane in @('discover-cold','discover-warm','discover-repeat','settings-control')) {
+        foreach ($kind in @('01-maximize','04-restore-windowed')) {
             $labels["$pane-$kind"] = "$pane-$kind"
         }
     }
@@ -114,8 +114,6 @@ $snapshot = [System.Drawing.Bitmap]::new($root.Width,$root.Height)
 $capture = [System.Drawing.Graphics]::FromImage($snapshot)
 $phaseFile = Join-Path $Destination 'phase.txt'
 $restoreFile = Join-Path $Destination 'restore.txt'
-$videoStageFile = Join-Path $Destination 'video-layer-stage.txt'
-$idleVideoDisabled = $false
 $lastRestore = ''
 $lastPhase = ''
 $seenIconic = @{}
@@ -162,31 +160,6 @@ try {
     $deadline = [DateTime]::UtcNow.AddSeconds(100)
     while (-not $process.HasExited -and (-not $exerciseProcess -or -not $exerciseProcess.HasExited)) {
         if ([DateTime]::UtcNow -gt $deadline) { throw 'The motion exercise stalled.' }
-        if ($HideIdleVideo -and -not $idleVideoDisabled -and (Test-Path -LiteralPath $videoStageFile)) {
-            # No playback is started in this disposable fixture. Mark only the
-            # one direct native video child of the launched test window.
-            $rootId = $hwnd.ToInt64().ToString('x')
-            $until = [DateTimeOffset]::UtcNow.AddSeconds(3)
-            do {
-                $video = @([WindowAnimationSetting]::ChildBounds($hwnd) | Where-Object { $_.WindowClass -eq 'AIOStreamsVideo' -and $_.Parent -eq $rootId })
-                if ($video.Count -eq 1 -and $video[0].Visible) { break }
-                Start-Sleep -Milliseconds 40
-            } while ([DateTimeOffset]::UtcNow -lt $until)
-            if ($video.Count -ne 1 -or -not $video[0].Visible) {
-                ConvertTo-Json -InputObject @([WindowAnimationSetting]::ChildBounds($hwnd)) -Depth 3 | Set-Content -LiteralPath (Join-Path $Destination 'video-layer-startup.json') -Encoding utf8 -NoNewline
-                throw 'Expected one visible idle native video child after Watch was ready.'
-            }
-            $videoHandle = [IntPtr]::new([Convert]::ToInt64($video[0].Handle, 16))
-            if (-not [WindowAnimationSetting]::ShowWindowAsync($videoHandle,0)) { throw 'Could not hide the idle test video child.' }
-            do {
-                $now = @([WindowAnimationSetting]::ChildBounds($hwnd) | Where-Object { $_.Handle -eq $video[0].Handle })
-                if ($now.Count -eq 1 -and -not $now[0].Visible) { break }
-                Start-Sleep -Milliseconds 40
-            } while ([DateTimeOffset]::UtcNow -lt $until)
-            if ($now.Count -ne 1 -or $now[0].Visible) { throw 'Idle test video child remained visible.' }
-            $idleVideoDisabled = $true
-            ConvertTo-Json -InputObject $now -Depth 3 | Set-Content -LiteralPath (Join-Path $Destination 'video-layer-disabled.json') -Encoding utf8 -NoNewline
-        }
         if ($Exercise -and (Test-Path -LiteralPath $restoreFile)) {
             $restore = Get-Content -LiteralPath $restoreFile -Raw -ErrorAction SilentlyContinue
             if ($restore -and $labels.ContainsKey($restore) -and $restore -ne $lastRestore) {
