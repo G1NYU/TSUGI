@@ -1,7 +1,12 @@
-param([Parameter(Mandatory)][string]$Probe,[Parameter(Mandatory)][string]$Destination,[string]$Exercise,[switch]$DisableDwmForProbe)
+param([Parameter(Mandatory)][string]$Probe,[Parameter(Mandatory)][string]$Destination,[string]$Exercise,[switch]$DisableDwmForProbe,[switch]$HoldFullFrame)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Motion capture requires the isolated Actions runner desktop.' }
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing.Common
+if ($HoldFullFrame) {
+    if (-not $Exercise) { throw 'Frame hold requires the isolated catalogue fixture.' }
+    Add-Type -Path (Join-Path $PSScriptRoot 'hold-native-frame.cs')
+}
+
 Add-Type @'
 using System.Runtime.InteropServices;
 using System.Text;
@@ -100,7 +105,7 @@ if (-not [WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$enabled,0
 $labels = @{ 'maximize'='01-maximize'; 'minimize maximized'='02-minimize-maximized'; 'restore maximized via system command'='03-restore-maximized'; 'restore windowed'='06-restore-windowed'; 'minimize windowed'='07-minimize-windowed'; 'restore windowed via system command'='08-restore-windowed-taskbar' }
 if ($Exercise) {
     $labels = @{}
-    foreach ($pane in @('movies-home','movies-discover','movies-discover-repeat','anime','music','reader','vault','movies-hero-off')) {
+    foreach ($pane in @('movies-home','movies-discover','movies-discover-repeat','reader')) {
         foreach ($kind in @('01-maximize','02-minimize-maximized','03-restore-maximized','04-restore-windowed')) {
             $labels["$pane-$kind"] = "$pane-$kind"
         }
@@ -121,6 +126,30 @@ $process = $null
 $exerciseProcess = $null
 $hiddenTerminals = @()
 $exerciseFailure = ''
+$frameHold = $null
+$holdPhase = ''
+$holdEvents = [System.Collections.Generic.List[object]]::new()
+$holdMetadata = Join-Path $Destination 'hold-replacement.json'
+$holdSource = Join-Path $Destination 'hold-source.png'
+$holdReplacement = Join-Path $Destination 'hold-replacement.png'
+$holdRequest = Join-Path $Destination 'hold-request.txt'
+$holdReady = Join-Path $Destination 'hold-ready.txt'
+$holdReleased = Join-Path $Destination 'hold-released.txt'
+function Close-FrameHold {
+    param([string]$reason)
+    if (-not $script:frameHold) { return }
+    $result = @{
+        phase=$script:holdPhase; outcome=$reason; at=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+        elapsed=$script:frameHold.Elapsed; paints=$script:frameHold.PaintCount; resizes=$script:frameHold.ResizeCount
+    }
+    $script:frameHold.Dispose()
+    $script:frameHold = $null
+    $script:holdEvents.Add($result)
+    ConvertTo-Json -InputObject $script:holdEvents -Depth 4 | Set-Content -LiteralPath (Join-Path $Destination 'hold-events.json') -Encoding utf8 -NoNewline
+    if ($reason -eq 'replacement') {
+        $script:holdPhase | Set-Content -LiteralPath $holdReleased -Encoding utf8 -NoNewline
+    }
+}
 try {
     if ($Exercise) {
         # Reuse the runner console rather than applying SW_HIDE to TSUGI's
@@ -160,6 +189,42 @@ try {
     $deadline = [DateTime]::UtcNow.AddSeconds(100)
     while (-not $process.HasExited -and (-not $exerciseProcess -or -not $exerciseProcess.HasExited)) {
         if ([DateTime]::UtcNow -gt $deadline) { throw 'The motion exercise stalled.' }
+        if ($HoldFullFrame) {
+            if ($frameHold -and (Test-Path -LiteralPath $holdMetadata)) {
+                $m = Get-Content -LiteralPath $holdMetadata -Raw | ConvertFrom-Json
+                if ($m.phase -eq $holdPhase) {
+                    $nextFrame = [System.Drawing.Bitmap]::new($holdReplacement)
+                    try {
+                        if ($nextFrame.Width -ne $m.width -or $nextFrame.Height -ne $m.height) {
+                            throw "New frame dimensions are stale at $holdPhase."
+                        }
+                        $upper = $nextFrame.GetPixel($m.sampleX,$m.upperY)
+                        $lower = $nextFrame.GetPixel($m.sampleX,$m.lowerY)
+                        if ($upper.R -gt 48 -or $upper.G -lt 180 -or $upper.B -lt 195 -or
+                            $lower.R -lt 190 -or $lower.G -gt 125 -or $lower.B -lt 140) {
+                            throw "Replacement does not contain both live paint witnesses at $holdPhase."
+                        }
+                    } finally { $nextFrame.Dispose() }
+                    if ($frameHold.PaintCount -eq 0 -or $frameHold.Elapsed -ge 1100) {
+                        throw "The hosted frame was not drawn or exceeded its fail-safe at $holdPhase."
+                    }
+                    Close-FrameHold 'replacement'
+                }
+            }
+            if (-not $frameHold -and (Test-Path -LiteralPath $holdRequest)) {
+                $requested = Get-Content -LiteralPath $holdRequest -Raw
+                if ($requested -and $requested -ne $holdPhase -and $labels.ContainsKey($requested)) {
+                    $oldFrame = [System.Drawing.Bitmap]::new($holdSource)
+                    try {
+                        $bitmap = $oldFrame.GetHbitmap()
+                        if ($bitmap -eq [IntPtr]::Zero) { throw 'Could not allocate the retained frame.' }
+                        $frameHold = [TsugiFrameHold]::new($hwnd,$bitmap,$oldFrame.Width,$oldFrame.Height)
+                    } finally { $oldFrame.Dispose() }
+                    $holdPhase = $requested
+                    $holdPhase | Set-Content -LiteralPath $holdReady -Encoding utf8 -NoNewline
+                }
+            }
+        }
         if ($Exercise -and (Test-Path -LiteralPath $restoreFile)) {
             $restore = Get-Content -LiteralPath $restoreFile -Raw -ErrorAction SilentlyContinue
             if ($restore -and $labels.ContainsKey($restore) -and $restore -ne $lastRestore) {
@@ -242,6 +307,8 @@ try {
     if ($exerciseFailure) { throw $exerciseFailure }
     if ($phases.Count -ne $labels.Count) { throw 'Not every native window transition was captured.' }
 } finally {
+    Close-FrameHold 'cleanup'
+    Remove-Item -LiteralPath $holdSource,$holdReplacement -Force -ErrorAction SilentlyContinue
     if ($exerciseProcess -and -not $exerciseProcess.HasExited) { Stop-Process -Id $exerciseProcess.Id }
     if ($process -and -not $process.HasExited) {
         Stop-Process -Id $process.Id
