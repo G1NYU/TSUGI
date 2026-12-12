@@ -2,7 +2,7 @@ import { SelectionGlide } from '@/components/shell/selection-glide';
 import cassetteArt from '@/assets/design/resume/music-orange-blue-cassette.webp';
 import { discordShareActions } from '@/components/media/discord-share';
 import { musicShare } from '@/lib/discord-share-model';
-import { BrushDisc as FiDisc, BrushDownload as FiDownload, BrushFile as FiFilePlus, BrushList as FiList, BrushPlus as FiPlus, BrushRefresh as FiRefreshCw, BrushTrash as FiTrash2, BrushHistory as FiClock, BrushPlay as FiPlay, BrushSearch as FiSearch } from '@/components/tsugi-icons';
+import { BrushDisc as FiDisc, BrushDownload as FiDownload, BrushFile as FiFilePlus, BrushList as FiList, BrushPlus as FiPlus, BrushRefresh as FiRefreshCw, BrushTrash as FiTrash2, BrushHistory as FiClock, BrushPlay as FiPlay, BrushSearch as FiSearch, BrushShuffle } from '@/components/tsugi-icons';
 import React from 'react';
 import { BrushMusicLibrary, BrushFolder, BrushHeart, BrushPlug, BrushCompass } from '@/components/tsugi-icons';
 import { plural, t } from '@lingui/core/macro';
@@ -28,6 +28,13 @@ import type { useRememberedMusicFolder } from './use-remembered-folder';
 import {
   createMusicPlaylist, exportMusicPlaylist, importMusicPlaylists, spotifyTrackUrl, isTransferredTrack, addToMusicPlaylist, musicPlaylistCoverArt, recentlyAddedMusicCollections,
 } from '@/lib/music/library';
+
+function CollectionTool({ label, children, ...button }: Pick<React.ComponentPropsWithoutRef<'button'>,
+  'children' | 'onClick' | 'aria-expanded' | 'aria-controls'> & { label: string }) {
+  return <button type="button" className="oto-library-detail-tool" aria-label={label} title={label} {...button}>
+    {children}
+  </button>;
+}
 
 export function MusicLibrary({
   playlists, smartTracks, smartActivity, rememberHistory, onChange, onPlay, playing, localTracks, onImportLocal, onPlayLocal,
@@ -79,6 +86,7 @@ export function MusicLibrary({
   const [sort, setSort] = React.useState<'original' | 'title' | 'artist'>(historyState?.sort ?? 'original');
   const [newName, setNewName] = React.useState('');
   const [confirmDelete,setConfirmDelete]=React.useState(false);
+  const removeConfirmationId = React.useId();
   const [editingPlaylist, setEditingPlaylist] = React.useState<MusicPlaylist | null>(null);
   const [selectingPlaylist, setSelectingPlaylist] = React.useState<{ list: MusicPlaylist; rows: PlaylistOccurrence[] } | null>(null);
   const [removeAudio,setRemoveAudio]=React.useState<SavedMusicTrack|null>(null);
@@ -424,12 +432,41 @@ export function MusicLibrary({
           {grouping&&<button type="button" className="tsugi-vault-quiet" onClick={()=>setGroup(null)}><Trans>Back to collections</Trans></button>}
           <div className="tsugi-library-detail-head">{cover(localView?allLocal:songsView?rows:visibleRecent?recent.map(e=>e.track):grouping?groups.get(group||'')||[]:current?.tracks||[],localView?<BrushFolder aria-hidden/>:<FiDisc aria-hidden/>, current?.coverTrack)}<div><p className="tsugi-vault-overline">{current?(current.collection?.type === 'album'?t`Album`:current.collection?.type === 'artist'?t`Artist`:t`Playlist`):localView?t`Local library`:visibleRecent?t`History`:t`Collection`}</p><h2>{localView?t`Local music`:songsView?t`Songs`:visibleRecent?t`Recently played`:grouping?group:current?.name||t`Saved tracks`}</h2>{current?.folder && <p className="tsugi-library-muted">{current.folder}</p>}
           {current?.description && <p className="whitespace-pre-wrap break-words">{current.description}</p>}<p>{plural(trackCount, { one: '# track', other: '# tracks' })}</p>
-          <div className="tsugi-collection-actions">{localView&&rows.length>0&&<button type="button" className="tsugi-collection-primary" onClick={()=>onPlayLocalCollection(rows)}><FiPlay aria-hidden/><Trans>Play all</Trans></button>}{localView&&folder.supported&&<button type="button" className="tsugi-read-action" onClick={onChooseFolder} disabled={folder.busy}><FiFolderPlus aria-hidden/><Trans>Choose folder</Trans></button>}{!localView&&!visibleRecent&&rows.length>0&&onPlaySavedCollection&&<><button type="button" className="tsugi-collection-primary" onClick={()=>onPlaySavedCollection(rows)}><FiPlay aria-hidden/><Trans>Play all</Trans></button><button type="button" className="tsugi-read-action" onClick={()=>{const shuffled=[...rows];for(let i=shuffled.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]];}onPlaySavedCollection(shuffled);}}><Trans>Shuffle</Trans></button></>}{current&&playing&&<button type="button" className="tsugi-read-action" onClick={addCurrent}><FiPlus aria-hidden/><Trans>Add playing track</Trans></button>}{canEditCurrent && current && <button type="button" className="tsugi-read-action" onClick={() => setEditingPlaylist(current)}><Trans>Edit playlist details</Trans></button>}
-          {canEditCurrent && current && rows.length > 0 && <button type="button" className="tsugi-read-action" onClick={() => {
-            const occurrences = rows.flatMap((track, at) => rowPositions[at] === undefined ? [] : [{ track, position: rowPositions[at] }]);
-            if (occurrences.length) setSelectingPlaylist({ list: current, rows: occurrences });
-          }}><Trans>Select tracks</Trans></button>}
-          {current&&<><button type="button" className="tsugi-read-action" onClick={()=>download()}><FiDownload aria-hidden/><Trans>Export</Trans></button><button type="button" className="tsugi-read-action" onClick={()=>setConfirmDelete(v=>!v)}><FiTrash2 aria-hidden/>{current.collection?t`Remove saved collection`:t`Delete playlist`}</button></>}</div>{confirmDelete&&current&&<div className="tsugi-collection-actions"><span>{current.collection?t`Remove this saved collection?`:t`Remove this playlist?`}</span><button type="button" className="tsugi-read-action" onClick={()=>removePlaylist()}><Trans>Confirm deletion</Trans></button><button type="button" className="tsugi-read-action" onClick={()=>setConfirmDelete(false)}><Trans>Cancel</Trans></button></div>}</div></div>
+          <div className="tsugi-collection-actions">
+            {localView && rows.length > 0 && <button type="button" className="tsugi-collection-primary" onClick={() => onPlayLocalCollection(rows)}><FiPlay aria-hidden/><Trans>Play all</Trans></button>}
+            {localView && folder.supported && <button type="button" className="tsugi-read-action" onClick={onChooseFolder} disabled={folder.busy}><FiFolderPlus aria-hidden/><Trans>Choose folder</Trans></button>}
+            {!localView && !visibleRecent && rows.length > 0 && onPlaySavedCollection &&
+              <button type="button" className="tsugi-collection-primary" onClick={() => onPlaySavedCollection(rows)}><FiPlay aria-hidden/><Trans>Play all</Trans></button>}
+            {(current || (!localView && !visibleRecent && rows.length > 0 && onPlaySavedCollection)) &&
+              <div className="oto-library-detail-tools" role="group" aria-label={t`Collection actions`}>
+                {!localView && !visibleRecent && rows.length > 0 && onPlaySavedCollection &&
+                  <CollectionTool label={t`Shuffle`} onClick={() => {
+                    const shuffled = [...rows];
+                    for (let i = shuffled.length - 1; i > 0; i--) {
+                      const j = Math.floor(Math.random() * (i + 1));
+                      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+                    }
+                    onPlaySavedCollection(shuffled);
+                  }}><BrushShuffle aria-hidden/></CollectionTool>}
+                {current && playing && <CollectionTool label={t`Add playing track`} onClick={addCurrent}><FiPlus aria-hidden/></CollectionTool>}
+                {current && <>
+                  <CollectionTool label={t`Export`} onClick={() => download()}><FiDownload aria-hidden/></CollectionTool>
+                  <CollectionTool label={current.collection ? t`Remove saved collection` : t`Delete playlist`}
+                    aria-expanded={confirmDelete} aria-controls={confirmDelete ? removeConfirmationId : undefined}
+                    onClick={() => setConfirmDelete(value => !value)}><FiTrash2 aria-hidden/></CollectionTool>
+                </>}
+              </div>}
+            {canEditCurrent && current && <button type="button" className="tsugi-read-action" onClick={() => setEditingPlaylist(current)}><Trans>Edit playlist details</Trans></button>}
+            {canEditCurrent && current && rows.length > 0 && <button type="button" className="tsugi-read-action" onClick={() => {
+              const occurrences = rows.flatMap((track, at) => rowPositions[at] === undefined ? [] : [{ track, position: rowPositions[at] }]);
+              if (occurrences.length) setSelectingPlaylist({ list: current, rows: occurrences });
+            }}><Trans>Select tracks</Trans></button>}
+          </div>
+          {confirmDelete && current && <div id={removeConfirmationId} className="tsugi-collection-actions">
+            <span>{current.collection ? t`Remove this saved collection?` : t`Remove this playlist?`}</span>
+            <button type="button" className="tsugi-read-action" onClick={() => removePlaylist()}><Trans>Confirm deletion</Trans></button>
+            <button type="button" className="tsugi-read-action" onClick={() => setConfirmDelete(false)}><Trans>Cancel</Trans></button>
+          </div>}</div></div>
           {!localLibraryEmpty && <div className="tsugi-collection-filter"><select data-music-nav-key="library-sort" aria-label={t`Sort tracks`} className="tsugi-read-input" value={sort} onChange={event=>setSort(event.target.value as typeof sort)}><option value="original"><Trans>Original order</Trans></option><option value="title"><Trans>Title</Trans></option><option value="artist"><Trans>Artist</Trans></option></select></div>}
           {(visibleRecent?recentRows.length:rows.length)>0?<div className="oto-library-track-table"><div className="tsugi-collection-columns tsugi-hub-columns"><span>#</span><span><Trans>Title</Trans></span><span><Trans>Album</Trans></span><span><Trans>Source</Trans></span><span><Trans>Time</Trans></span><span/></div><ol className="tsugi-collection-tracks">{visibleRecent?recentRows.map((entry,index)=>trackRow({...entry.track,sourceId:entry.sourceId},entry.sourceId+':'+entry.track.id,()=>onPlayRecent(entry),undefined,false,index)):rows.map((track,index)=>{
             const original = rowPositions[index], listId = current?.id;
