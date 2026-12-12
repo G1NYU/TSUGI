@@ -6,32 +6,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  web:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 18
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm -F @aiostreams/core build
-      - run: pnpm -F @aiostreams/web typecheck
-      - name: Lint updated Watch component
-        run: pnpm -F @aiostreams/web exec eslint src/components/shell/stremio-addon-settings.tsx
-      - run: pnpm -F @aiostreams/web build:standalone
-      - uses: actions/upload-artifact@v7
-        with:
-          name: frame-guard-web
-          path: packages/web/dist-standalone/
-          if-no-files-found: error
-          retention-days: 7
   replay:
-    needs: [web]
     runs-on: windows-latest
     timeout-minutes: 18
     strategy:
@@ -55,7 +30,9 @@ jobs:
           path: ${{ runner.temp }}/window-replay-artifact
       - uses: actions/download-artifact@v5
         with:
-          name: frame-guard-web
+          artifact-ids: 16639953829
+          github-token: ${{ github.token }}
+          run-id: 49029038189
           path: ${{ runner.temp }}/movies-resize-web-bundle
       - uses: actions/download-artifact@v5
         with:

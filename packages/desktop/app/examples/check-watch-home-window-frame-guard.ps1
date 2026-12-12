@@ -201,9 +201,9 @@ try {
         if (Test-Path -LiteralPath $clickPath) {
             $click = Get-Content -LiteralPath $clickPath -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
             if ($click -and $click.id -gt $seenClick) {
-                $destination = if ($click.inside) { [WindowAnimationSetting]::OwnedSurface($hwnd) } else { $hwnd }
-                if ($destination -ne [IntPtr]::Zero) {
-                    if (-not [WindowAnimationSetting]::ClickCaption($destination,[int]$click.button)) {
+                $clickWindow = if ($click.inside) { [WindowAnimationSetting]::OwnedSurface($hwnd) } else { $hwnd }
+                if ($clickWindow -ne [IntPtr]::Zero) {
+                    if (-not [WindowAnimationSetting]::ClickCaption($clickWindow,[int]$click.button)) {
                         throw "The physical pointer did not hit caption target $($click.button) on the intended TSUGI HWND."
                     }
                     $seenClick = $click.id
