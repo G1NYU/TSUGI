@@ -32,7 +32,7 @@ fn main() {
         event::{Event, WindowEvent},
         event_loop::{ControlFlow, EventLoopBuilder},
         platform::run_return::EventLoopExtRunReturn,
-        platform::windows::WindowExtWindows,
+        platform::windows::{WindowBuilderExtWindows, WindowExtWindows},
         window::WindowBuilder,
     };
     use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
