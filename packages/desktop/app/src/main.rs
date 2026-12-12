@@ -502,8 +502,9 @@ pub fn start_player(
     let required = [
         ("idle", "yes"),
         ("keep-open", "no"),
-        // With the render API, mpv's output needs the app's OpenGL context first.
-        ("force-window", if cfg!(windows) { "yes" } else { "no" }),
+        // Initialize the embedded video output when a file needs it, not
+        // while the player is idle. The same native HWND is used for playback.
+        ("force-window", "no"),
         ("input-default-bindings", "no"),
         ("input-vo-keyboard", "no"),
         ("input-cursor", "no"),
