@@ -59,7 +59,7 @@ if (action === '--prepare') {
       h1{font-size:clamp(36px,6vw,90px);margin:14vh 0 0} header{position:fixed;right:10px;top:8px;display:flex}
       button{color:#fff;background:#315874;border:1px solid #758699;width:44px;height:34px}
       aside{position:fixed;right:6px;bottom:6px;width:28px;height:28px;background:#1af0ae}</style>
-      <main data-page="direct-watch" data-ui="watch-profile-badge"><h1>Native-shell comparison</h1>
+      <main data-page="direct-watch"><span data-ui="watch-profile-badge">Native TSUGI shell</span><h1>Native-shell comparison</h1>
       <p>Minimal paint on the unchanged TSUGI desktop shell.</p><aside aria-hidden="true"></aside></main>
       <header data-ui="window-controls"><button aria-label="Minimise">−</button><button aria-label="Maximise">□</button><button aria-label="Close">×</button></header>
       <script>
