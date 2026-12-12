@@ -1,7 +1,7 @@
 // Dedicated Windows Actions fixture. Use real TSUGI shell IPC and native
 // compositor; mock only catalogue/provider data in a disposable portable copy.
 import assert from 'node:assert/strict';
-import { readFile, writeFile, rename } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
@@ -74,7 +74,6 @@ while(!page && Date.now()<targetUntil) {
 assert.ok(page,'the native TSUGI WebView must navigate to its own app origin');
 const dir = process.env.TSUGI_WINDOW_CAPTURE;
 const fileAt = name => join(dir, name);
-const holdFrame = process.env.TSUGI_WINDOW_HOLD_FRAME === '1';
 await context.route('**/*', route => {
   const url = new URL(route.request().url());
   if (url.origin === origin) return route.continue();
@@ -99,7 +98,7 @@ if(!ready){
     url:location.href, view:document.querySelector('[data-page]')?.getAttribute('data-page'),
     fixture:!!window.__stremioFixture,native:!!window.aiostreamsApp
   })).catch(()=>({closed:true}))),startupErrors);
-  throw Error('The exact portable Watch fixture never became ready; no frame-hold conclusion.');
+  throw Error('The exact portable Watch fixture never became ready; no animation conclusion.');
 }
 const buttons = page.locator('[data-ui="window-controls"]:visible');
 const rail = root.locator('[data-ui="watch-hub-navigation"]');
@@ -129,52 +128,9 @@ const press = async (label, type) => {
 };
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const begin = label => writeFile(fileAt('phase.txt'), `${Date.now()} ${label}`);
-const awaitStage = async (name,label) => {
-  const end=Date.now()+2400;
-  while(Date.now()<end) {
-    try { if((await readFile(fileAt(name),'utf8')).trim()===label)return; } catch { /* wait for recorder */ }
-    await pause(12);
-  }
-  throw Error('Native frame hold did not complete '+name+' for '+label);
-};
-const atomic = async (name,value) => {
-  await writeFile(fileAt(name+'.pending'),value);
-  await rename(fileAt(name+'.pending'),fileAt(name));
-};
 const transition = async (label, input) => {
-  const movie=label.startsWith('movies-'), minimize=label.endsWith('02-minimize-maximized');
-  const taskbar=label.endsWith('03-restore-maximized'), restoreSize=label.endsWith('04-restore-windowed');
-  // Both arms call the same WebView capture methods. Only the candidate
-  // presents the previous complete frame on a native sibling surface.
-  if(movie&&!taskbar) await page.screenshot({path:fileAt('hold-source.png'),timeout:6000});
-  if(movie&&!minimize&&holdFrame) {
-    await atomic('hold-request.txt',label);
-    await awaitStage('hold-ready.txt',label);
-  }
   await begin(label);
   await input();
-  if(movie&&!minimize) {
-    await page.waitForFunction(restoreSize => document.visibilityState==='visible' && (restoreSize
-      ? innerWidth < screen.availWidth-10 && innerHeight < screen.availHeight-10
-      : Math.abs(innerWidth-screen.availWidth)<=3 && Math.abs(innerHeight-screen.availHeight)<=3),
-      restoreSize,{timeout:3500});
-    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
-    // The full-size copy was a useful proof but delayed removal of the cover.
-    // Probe just the new right edge, including both top/bottom paint witnesses.
-    const dims=await page.evaluate(()=>{
-      const edge=16, r=devicePixelRatio;
-      return {clip:{x:innerWidth-edge,y:0,width:edge,height:innerHeight},
-        width:Math.round(edge*r),height:Math.round(innerHeight*r),sampleX:Math.floor((edge-7)*r),
-        upperY:Math.floor(13*r),lowerY:Math.floor((innerHeight-13)*r)};
-    });
-    const replacement=await page.screenshot({path:fileAt('hold-replacement.png'),clip:dims.clip,timeout:6000});
-    assert.deepEqual([replacement.readUInt32BE(16),replacement.readUInt32BE(20)],[dims.width,dims.height],
-      'right-edge witness strip has the new native height: '+label);
-    if(holdFrame) {
-      await atomic('hold-replacement.json',JSON.stringify({phase:label,...dims}));
-      await awaitStage('hold-released.txt',label);
-    }
-  }
   await pause(1450);
 };
 const restore = label => writeFile(fileAt('restore.txt'), label);
@@ -214,6 +170,10 @@ await compare('movies-home',root.locator('.tsugi-home-featured'));
 await rail.getByRole('button',{name:'Discover',exact:true}).click();
 await compare('movies-discover',watchPane('discover'));
 await compare('movies-discover-repeat',watchPane('discover'));
+await rail.getByRole('button',{name:'Anime Hub',exact:true}).click();
+await compare('anime',root.locator('.tsugi-anime-hero'));
+await area('Music').click();
+await compare('music',page.locator('[data-page="music"]:visible'));
 await area('Read').click();
 const readInitial=page.locator(':is([data-page="read-setup"],[data-page="read"],[data-page="books"]):visible').first();
 await readInitial.waitFor();
@@ -223,6 +183,19 @@ if(await openBooks.isVisible()){
   await page.locator('[data-page="books"]:visible').waitFor();
 }
 await compare('reader',page.locator(':is([data-page="read"],[data-page="books"]):visible').first());
+await area('Vault').click();
+await compare('vault',page.locator('[data-page="vault"]:visible'));
+await area('Movies & TV').click();
+await root.locator('[data-ui="watch-profile-badge"]').waitFor();
+await rail.getByRole('button',{name:'Home',exact:true}).click();
+await root.locator('.tsugi-home-featured').waitFor();
+const homeTools=page.getByRole('button',{name:'Show Home controls',exact:true});
+if(await homeTools.isVisible())await homeTools.click();
+await root.getByRole('button',{name:'Customize',exact:true}).click();
+await root.getByRole('checkbox',{name:'Cinematic hero',exact:true}).uncheck();
+await root.locator('.tsugi-home-featured').waitFor({state:'detached'});
+await root.getByRole('button',{name:'Customize',exact:true}).click();
+await compare('movies-hero-off',watchPane('home'));
 await writeFile(fileAt('done.txt'), 'pass');
 const timeline = await page.evaluate(() => window.__nativeMotion.timeline);
 await writeFile(fileAt('webview-timing.json'), JSON.stringify(timeline,null,2));

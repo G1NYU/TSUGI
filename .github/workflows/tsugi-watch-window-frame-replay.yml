@@ -1,4 +1,4 @@
-name: TSUGI bounded frame-hold witness experiment (no installer)
+name: TSUGI idle video layer Windows comparison (no installer)
 on:
   push:
     branches: [research/watch-window-frame-replay]
@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         viewport: [wide]
-        variant: [frame-hold]
+        variant: [baseline, idle-video-hidden]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -32,7 +32,7 @@ jobs:
         shell: pwsh
         env:
           TSUGI_REPLAY_VIEWPORT: ${{ matrix.viewport }}
-          TSUGI_HOLD_VARIANT: ${{ matrix.variant }}
+          TSUGI_VIDEO_VARIANT: ${{ matrix.variant }}
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'window-replay-frames'
           $deps = Join-Path $env:RUNNER_TEMP 'window-replay-tools'
@@ -106,8 +106,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'CDP client install failed.' }
           $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
           $exercise = (Resolve-Path 'packages/web/tests/watch-window-native-motion.mjs').Path
-          foreach ($arm in @($env:TSUGI_HOLD_VARIANT)) {
-            $env:TSUGI_WINDOW_HOLD_FRAME = if ($arm -eq 'frame-hold') { '1' } else { '0' }
+          foreach ($arm in @($env:TSUGI_VIDEO_VARIANT)) {
             $target = Join-Path $out $arm
             New-Item -ItemType Directory -Path $target | Out-Null
             $env:TSUGI_WINDOW_CAPTURE = $target
@@ -129,7 +128,7 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw 'Isolated catalogue fixture could not be prepared.' }
               $recorder = (Resolve-Path 'packages/desktop/app/examples/capture-window-motion.ps1').Path
               $parameters = @('-NoProfile','-File',$recorder,'-Probe',$exe,'-Destination',$target,'-Exercise',$exercise)
-              if ($arm -eq 'frame-hold') { $parameters += '-HoldFullFrame' }
+              if ($arm -eq 'idle-video-hidden') { $parameters += '-HideIdleVideo' }
               & (Get-Command pwsh).Source @parameters
               if ($LASTEXITCODE -ne 0) { throw "Windows capture arm $arm exited $LASTEXITCODE." }
             } catch {
@@ -140,7 +139,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: tsugi-frame-hold-fast-${{ matrix.variant }}
+          name: tsugi-idle-video-${{ matrix.variant }}
           path: ${{ runner.temp }}/window-replay-frames/
           if-no-files-found: warn
           retention-days: 7
