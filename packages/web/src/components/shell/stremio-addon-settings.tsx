@@ -206,14 +206,14 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const activeTrackers=trackerConnections?.profileId===profileId&&trackerConnections?.pane===pane?trackerConnections:null;
   React.useEffect(()=>{if(!entered||!onPlay||profileId===undefined||setupVerified!==profileId)return;let live=true;void listWatchCollections(profileId).then(data=>{if(live)setCollectionState({profileId,data});}).catch(()=>{});return ()=>{live=false;};},[entered,profileId,setupVerified,onPlay]);
   const [title,setTitle]=React.useState<CatalogPage['items'][number]|null>(null);
-  const keepHomeWindowFrame=workspace&&directWatch&&pane==='home'&&!title&&historyActive&&entered&&profileReady
+  const keepHomeWindowFrame=workspace&&directWatch&&(pane==='home'||pane==='discover')&&!title&&historyActive&&entered&&profileReady
     &&profileId!==undefined&&setupVerified===profileId;
   React.useEffect(()=>{
     const shell=appBridge();
     if(shell?.platform!=='windows'||!keepHomeWindowFrame)return;
     shell.send({type:'watch-home-window-frames',active:true});
     return ()=>shell.send({type:'watch-home-window-frames',active:false});
-  },[keepHomeWindowFrame]);
+  },[keepHomeWindowFrame,pane,profileId]);
   const [seriesLinks,setSeriesLinks]=React.useState<AnimeSeriesIntent|null>(null);
   const [details,setDetails]=React.useState<AddonMetadata|null>(null);
   const [titleLoading,setTitleLoading]=React.useState(false);

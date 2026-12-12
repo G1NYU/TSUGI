@@ -1,4 +1,4 @@
-//! Preserve the painted Movies & TV Home frame while the Windows compositor
+//! Preserve the painted Movies & TV catalogue frame while the Windows compositor
 //! changes the host extent. Neither the catalogue nor the player is reloaded.
 #[path = "window_frame_guard/surface.rs"]
 mod surface;
@@ -22,9 +22,10 @@ use windows_sys::Win32::Graphics::Gdi::{
     ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetClientRect, GetForegroundWindow, IsIconic, IsZoomed, KillTimer, SC_CLOSE, SC_MAXIMIZE,
-    SC_MINIMIZE, SC_RESTORE, SIZE_MINIMIZED, SendMessageW, SetTimer, WA_INACTIVE, WM_ACTIVATE,
-    WM_CLOSE, WM_DPICHANGED, WM_MOVE, WM_SIZE, WM_SYSCOMMAND, WM_TIMER,
+    GetClientRect, GetForegroundWindow, GetWindowPlacement, IsIconic, IsZoomed, KillTimer,
+    SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SIZE_MINIMIZED, SendMessageW, SetTimer,
+    WA_INACTIVE, WINDOWPLACEMENT, WM_ACTIVATE, WM_CLOSE, WM_DPICHANGED, WM_MOVE, WM_SIZE,
+    WM_SYSCOMMAND, WM_TIMER,
 };
 
 use surface::Surface;
@@ -89,8 +90,9 @@ struct Frame {
     bgra: Vec<u8>,
 }
 
+#[derive(Clone)]
 struct Saved {
-    frame: Frame,
+    frame: Rc<Frame>,
     scale: f64,
 }
 
@@ -109,6 +111,7 @@ struct State {
     capture: Cell<Option<u64>>,
     awaiting: Cell<Option<Request>>,
     minimized: RefCell<Option<Saved>>,
+    last_painted: RefCell<Option<Saved>>,
     transition: RefCell<Option<Transition>>,
 }
 
@@ -127,6 +130,7 @@ impl FrameGuard {
             capture: Cell::new(None),
             awaiting: Cell::new(None),
             minimized: RefCell::new(None),
+            last_painted: RefCell::new(None),
             transition: RefCell::new(None),
         }))
     }
@@ -135,6 +139,9 @@ impl FrameGuard {
         self.0.active.set(active);
         if active {
             self.0.remember_normal();
+            if self.0.normal.get().is_none() {
+                self.0.normal.set(restored_client(self.0.parent));
+            }
         } else {
             self.0.clear(true);
         }
@@ -232,7 +239,7 @@ impl State {
         let target = match command {
             SC_MINIMIZE => None,
             SC_MAXIMIZE if !zoomed => monitor_work_area(self.parent),
-            SC_RESTORE if zoomed => self.normal.get(),
+            SC_RESTORE if zoomed => self.normal.get().or_else(|| restored_client(self.parent)),
             _ => return false,
         };
         if command != SC_MINIMIZE && target.is_none() {
@@ -267,14 +274,32 @@ impl State {
             return;
         };
         if self.enabled() && unsafe { GetForegroundWindow() } == self.parent.0 {
-            if let Some(frame) = frame {
+            let frame = if let Some(frame) = frame {
+                let saved = Saved {
+                    frame: Rc::new(frame),
+                    scale: request.scale,
+                };
+                self.last_painted.replace(Some(saved.clone()));
+                Some(saved)
+            } else {
+                // A maximized preview can miss the time budget. Preserve the last
+                // complete frame from this same catalogue rather than exposing the
+                // stale/clipped parent while Windows restores or shrinks it.
+                let saved = self.last_painted.borrow().clone();
+                log::debug!(
+                    "Watch frame guard: using retained frame={}; command={:#x}; source={}x{}",
+                    saved.is_some(),
+                    request.command(),
+                    request.source.width(),
+                    request.source.height()
+                );
+                saved
+            };
+            if let Some(saved) = frame {
                 if let Some(target) = request.target {
-                    self.cover(&frame, request.scale, target);
+                    self.cover(&saved.frame, saved.scale, target);
                 } else if request.command() == SC_MINIMIZE {
-                    self.minimized.replace(Some(Saved {
-                        frame,
-                        scale: request.scale,
-                    }));
+                    self.minimized.replace(Some(saved));
                 }
             }
         }
@@ -363,12 +388,19 @@ impl State {
         drop(retired);
         if let Some((epoch, bounds)) = next {
             if !self.capture_frame(epoch, move |state, stream| {
-                let ready = stream.is_some_and(|stream| Frame::read(stream, bounds).is_some());
+                let frame = stream.and_then(|stream| Frame::read(stream, bounds));
+                let ready = frame.is_some();
                 if let Some(transition) = state.transition.borrow_mut().as_mut()
                     && transition.epoch == epoch
                 {
                     transition.probing = false;
                     transition.replacement_ready = ready;
+                    if let Some(frame) = frame {
+                        state.last_painted.replace(Some(Saved {
+                            frame: Rc::new(frame),
+                            scale: state.scale(),
+                        }));
+                    }
                 }
             }) && let Some(transition) = self.transition.borrow_mut().as_mut()
             {
@@ -484,6 +516,43 @@ fn client(parent: HWND) -> Option<Bounds> {
         bottom: origin.y.checked_add(client.bottom)?,
     };
     b.valid().then_some(b)
+}
+
+fn restored_client(parent: HWND) -> Option<Bounds> {
+    let mut placement = WINDOWPLACEMENT {
+        length: size_of::<WINDOWPLACEMENT>() as u32,
+        ..Default::default()
+    };
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    unsafe {
+        let monitor = MonitorFromWindow(parent.0, MONITOR_DEFAULTTONEAREST);
+        if GetWindowPlacement(parent.0, &mut placement) == 0
+            || monitor.is_null()
+            || GetMonitorInfoW(monitor, &mut info) == 0
+        {
+            return None;
+        }
+    }
+    // A normal application window stores its restored placement in workspace
+    // coordinates. Convert the taskbar inset back to physical screen coordinates.
+    let x = info.rcWork.left - info.rcMonitor.left;
+    let y = info.rcWork.top - info.rcMonitor.top;
+    let RECT {
+        left,
+        top,
+        right,
+        bottom,
+    } = placement.rcNormalPosition;
+    let bounds = Bounds {
+        left: left + x,
+        top: top + y,
+        right: right + x,
+        bottom: bottom + y,
+    };
+    bounds.valid().then_some(bounds)
 }
 
 fn monitor_work_area(parent: HWND) -> Option<Bounds> {

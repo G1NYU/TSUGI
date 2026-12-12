@@ -6,7 +6,60 @@ permissions:
   contents: read
   actions: read
 jobs:
+  native:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Fetch pinned libmpv for the Windows test app
+        shell: pwsh
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Check frame and caption invariants and compile the Windows app
+        working-directory: packages/desktop
+        shell: pwsh
+        run: |
+          cargo test --release --locked -p aiostreams-desktop --bin aiostreams-desktop -- window_frame_guard
+          if ($LASTEXITCODE -ne 0) { throw 'Windows frame invariant tests failed.' }
+          cargo build --release --locked -p aiostreams-desktop --bin aiostreams-desktop --example webview_window_probe
+          if ($LASTEXITCODE -ne 0) { throw 'Windows app compile failed.' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: frame-guard-executable
+          path: packages/desktop/target/release/aiostreams-desktop.exe
+          if-no-files-found: error
+          retention-days: 7
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web typecheck
+      - name: Lint updated Watch component and check hook order
+        run: pnpm -F @aiostreams/web exec eslint src/components/shell/stremio-addon-settings.tsx --rule 'react-hooks/rules-of-hooks:error'
+      - run: pnpm -F @aiostreams/web build:standalone
+      - uses: actions/upload-artifact@v7
+        with:
+          name: frame-guard-web
+          path: packages/web/dist-standalone/
+          if-no-files-found: error
+          retention-days: 7
   replay:
+    needs: [native, web]
     runs-on: windows-latest
     timeout-minutes: 18
     strategy:
@@ -30,15 +83,11 @@ jobs:
           path: ${{ runner.temp }}/window-replay-artifact
       - uses: actions/download-artifact@v5
         with:
-          artifact-ids: 16639953829
-          github-token: ${{ github.token }}
-          run-id: 49029038189
+          name: frame-guard-web
           path: ${{ runner.temp }}/movies-resize-web-bundle
       - uses: actions/download-artifact@v5
         with:
-          artifact-ids: 16639932866
-          github-token: ${{ github.token }}
-          run-id: 49027940850
+          name: frame-guard-executable
           path: ${{ runner.temp }}/frame-ownership
       - name: Capture the visible app during the native transition
         shell: pwsh

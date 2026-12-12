@@ -210,7 +210,7 @@ for(let lap=0;lap<3;lap++){
   await compare(lap===0?'movies-home':'movies-home-repeat-'+lap,root.locator('.tsugi-home-featured'));
 }
 await rail.getByRole('button',{name:'Discover',exact:true}).click();
-await page.waitForFunction(()=>window.__nativeMotion.guard.at(-1)===false);
+await page.waitForFunction(()=>window.__nativeMotion.guard.at(-1)===true);
 await compare('movies-discover',watchPane('discover'));
 
 const timeline = await page.evaluate(() => window.__nativeMotion.timeline);
