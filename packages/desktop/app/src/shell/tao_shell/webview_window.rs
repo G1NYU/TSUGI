@@ -1,4 +1,5 @@
 use std::cell::Cell;
+use super::window_frame_guard::FrameGuard;
 
 use tao::dpi::PhysicalSize;
 use tao::platform::windows::WindowExtWindows;
@@ -30,6 +31,7 @@ struct NativeResizeState {
     child: HWND,
     controller: ICoreWebView2Controller,
     resizing: Cell<bool>,
+    frames: FrameGuard,
 }
 
 impl NativeResize {
@@ -41,6 +43,7 @@ impl NativeResize {
                 child: webview.hwnd(),
                 controller: webview.controller(),
                 resizing: Cell::new(false),
+                frames: FrameGuard::new(parent, webview.controller()),
             }),
         };
         let data = (&*hook.state as *const NativeResizeState) as usize;
@@ -56,6 +59,7 @@ impl Drop for NativeResize {
     fn drop(&mut self) {
         let hwnd = self.state.parent.get();
         if !hwnd.0.is_null() {
+            self.state.frames.shutdown();
             unsafe { RemoveWindowSubclass(hwnd, Some(native_resize_proc), NATIVE_RESIZE_SUBCLASS) };
         }
     }
@@ -71,7 +75,11 @@ unsafe extern "system" fn native_resize_proc(
 ) -> LRESULT {
     // Only the owning UI thread calls this subclass, and Drop removes it before freeing state.
     let state = unsafe { &*(data as *const NativeResizeState) };
+    if state.frames.message(msg, wparam.0, lparam.0) {
+        return LRESULT(0);
+    }
     if msg == WM_NCDESTROY {
+        state.frames.shutdown();
         state.parent.set(HWND::default());
         unsafe { RemoveWindowSubclass(hwnd, Some(native_resize_proc), id) };
     } else if msg == WM_SIZE
@@ -115,6 +123,14 @@ impl WindowWebview {
             hidden_for_minimize: false,
             _native_resize: NativeResize::attach(window, webview),
         }
+    }
+
+    pub(super) fn watch_home(&self, active: bool) {
+        if let Some(native) = &self._native_resize { native.state.frames.set_active(active); }
+    }
+
+    pub(super) fn suspend_frames(&self, suspended: bool) {
+        if let Some(native) = &self._native_resize { native.state.frames.suspend(suspended); }
     }
 
     pub(super) fn parent_moved(&self, webview: &WebView) {

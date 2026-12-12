@@ -48,6 +48,8 @@ pub enum UserEvent {
     Drag,
     Resize(Edge),
     ToggleMaximize,
+    #[cfg(windows)]
+    WatchHomeWindowFrames(bool),
     WindowState,
     WindowButtons(bool),
     #[cfg(target_os = "macos")]
@@ -930,6 +932,12 @@ pub fn handle(
             _ => log::warn!("window-resize: unknown edge {edge}"),
         },
         Inbound::WindowMaximize => send(UserEvent::ToggleMaximize),
+        Inbound::WatchHomeWindowFrames { active } => {
+            #[cfg(windows)]
+            send(UserEvent::WatchHomeWindowFrames(active));
+            #[cfg(not(windows))]
+            let _ = active;
+        }
         Inbound::WindowState => send(UserEvent::WindowState),
         Inbound::WindowButtons { visible } => send(UserEvent::WindowButtons(visible)),
         Inbound::Close => send(UserEvent::Close),

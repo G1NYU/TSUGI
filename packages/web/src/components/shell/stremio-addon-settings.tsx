@@ -1020,6 +1020,13 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const inSettings=!hubPanes.includes(pane);
   const hubChooser=workspace&&!!onPlay&&pane==='hubs';
   const homeChrome=workspace&&!!onPlay&&pane==='home'&&!title;
+  const keepHomeWindowFrame=homeChrome&&historyActive&&profileReady;
+  React.useEffect(()=>{
+    const shell=appBridge();
+    if(shell?.platform!=='windows'||!keepHomeWindowFrame)return;
+    shell.send({type:'watch-home-window-frames',active:true});
+    return ()=>shell.send({type:'watch-home-window-frames',active:false});
+  },[keepHomeWindowFrame]);
   const discoverChrome=workspace&&!!onPlay&&pane==='discover'&&!title;
   const animeChrome=workspace&&!!onPlay&&pane==='anime'&&!title;
   const dramaChrome=workspace&&!!onPlay&&pane==='asian-drama'&&!title;

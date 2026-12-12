@@ -635,6 +635,8 @@ pub enum Inbound {
         edge: String,
     },
     WindowMaximize,
+    /// Enables native window frame continuity only on the Movies & TV home surface.
+    WatchHomeWindowFrames { active: bool },
     /// Asks for a `window-state` answer.
     WindowState,
     /// Shows or hides the system's own window buttons, where it draws them over the page.

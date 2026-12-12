@@ -7,6 +7,8 @@ mod taskbar_music;
 mod browser_meter;
 #[cfg(windows)]
 mod webview_window;
+#[cfg(windows)]
+mod window_frame_guard;
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -1014,15 +1016,23 @@ pub fn run(app: App) {
                 } else {
                     value
                 };
+                #[cfg(windows)]
+                webview_window.suspend_frames(true);
                 set_fullscreen(&window, value, &mut remaximize);
+                #[cfg(windows)]
+                webview_window.suspend_frames(window.fullscreen().is_some());
                 #[cfg(windows)]
                 settle_window(&mut save_at, flow);
             }
             Event::UserEvent(UserEvent::Pip(value)) => {
                 let on = value.unwrap_or(pip.is_none());
+                #[cfg(windows)]
+                webview_window.suspend_frames(true);
                 if pip::set(&mut pip, on, &window, &mut placement, &mut remaximize) {
                     placement::save(&data_dir, &placement);
                 }
+                #[cfg(windows)]
+                webview_window.suspend_frames(pip.is_some() || window.fullscreen().is_some());
                 emit(Outbound::Pip {
                     value: pip.is_some(),
                 });
@@ -1059,6 +1069,10 @@ pub fn run(app: App) {
             }
             Event::UserEvent(UserEvent::Resize(edge)) => {
                 let _ = window.drag_resize_window(direction(edge));
+            }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::WatchHomeWindowFrames(active)) => {
+                webview_window.watch_home(active);
             }
             Event::UserEvent(UserEvent::ToggleMaximize) => {
                 if pip.is_none() {
