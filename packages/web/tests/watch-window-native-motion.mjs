@@ -65,8 +65,13 @@ while (true) {
 }
 const browser = await chromium.connectOverCDP(port);
 const [context] = browser.contexts();
-const page = context.pages().find(p => p.url().startsWith(origin)) ?? context.pages()[0];
-assert.ok(page, 'standalone TSUGI WebView');
+let page;
+const targetUntil = Date.now()+20_000;
+while(!page && Date.now()<targetUntil) {
+  page = context.pages().find(view => view.url().startsWith(origin + '/'));
+  if(!page)await new Promise(r=>setTimeout(r,150));
+}
+assert.ok(page,'the native TSUGI WebView must navigate to its own app origin');
 const dir = process.env.TSUGI_WINDOW_CAPTURE;
 const fileAt = name => join(dir, name);
 const holdFrame = process.env.TSUGI_WINDOW_HOLD_FRAME === '1';
@@ -79,9 +84,23 @@ await context.route('**/*', route => {
   });
   return route.abort();
 });
-await page.reload();
+const startupErrors = [];
+page.on('pageerror',error=>startupErrors.push(error.message));
 const root = page.locator('[data-page="direct-watch"]');
-await root.locator('[data-ui="watch-profile-badge"]').waitFor();
+const profile = root.locator('[data-ui="watch-profile-badge"]');
+let ready=false;
+for(let attempt=0;attempt<2&&!ready;attempt++){
+  await page.reload({waitUntil:'domcontentloaded'});
+  ready = await profile.waitFor({timeout:attempt===0?8000:25_000}).then(()=>true,()=>false);
+}
+if(!ready){
+  await page.screenshot({path:fileAt('startup-failure.png')}).catch(()=>{});
+  console.error('BOOT_FIXTURE',JSON.stringify(await page.evaluate(()=>({
+    url:location.href, view:document.querySelector('[data-page]')?.getAttribute('data-page'),
+    fixture:!!window.__stremioFixture,native:!!window.aiostreamsApp
+  })).catch(()=>({closed:true}))),startupErrors);
+  throw Error('The exact portable Watch fixture never became ready; no frame-hold conclusion.');
+}
 const buttons = page.locator('[data-ui="window-controls"]:visible');
 const rail = root.locator('[data-ui="watch-hub-navigation"]');
 const area = name => page.getByRole('navigation',{name:'Media sections',exact:true}).filter({visible:true}).getByRole('button',{name,exact:true});
