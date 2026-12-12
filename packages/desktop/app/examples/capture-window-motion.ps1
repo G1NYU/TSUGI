@@ -100,8 +100,8 @@ if (-not [WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$enabled,0
 $labels = @{ 'maximize'='01-maximize'; 'minimize maximized'='02-minimize-maximized'; 'restore maximized via system command'='03-restore-maximized'; 'restore windowed'='06-restore-windowed'; 'minimize windowed'='07-minimize-windowed'; 'restore windowed via system command'='08-restore-windowed-taskbar' }
 if ($Exercise) {
     $labels = @{}
-    foreach ($pane in @('discover-cold','discover-warm','discover-repeat','settings-control')) {
-        foreach ($kind in @('01-maximize','04-restore-windowed')) {
+    foreach ($pane in @('movies-home','movies-discover','movies-discover-repeat','anime','music','reader','vault','movies-hero-off')) {
+        foreach ($kind in @('01-maximize','02-minimize-maximized','03-restore-maximized','04-restore-windowed')) {
             $labels["$pane-$kind"] = "$pane-$kind"
         }
     }
@@ -150,6 +150,25 @@ try {
         [void][WindowAnimationSetting]::BringWindowToTop($hwnd)
         [void][WindowAnimationSetting]::SetForegroundWindow($hwnd)
         [void][WindowAnimationSetting]::ChildBounds($hwnd)
+        if ($env:TSUGI_EXPECT_COMPOSITION_SWITCH) {
+            $deadline = [DateTime]::UtcNow.AddSeconds(12)
+            $ownedBrowser = $null
+            do {
+                $ownedBrowser = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe' AND ParentProcessId=$($process.Id)" |
+                    Where-Object { $_.CommandLine -and $_.CommandLine -notmatch '(?:^|\s)--type=' } | Select-Object -First 1
+                if (-not $ownedBrowser) { Start-Sleep -Milliseconds 100 }
+            } while (-not $ownedBrowser -and [DateTime]::UtcNow -lt $deadline)
+            if (-not $ownedBrowser) { throw 'Could not verify arguments on the isolated WebView2 process.' }
+            $switches = @([regex]::Matches($ownedBrowser.CommandLine, '(?:^|\s)(--disable-gpu(?:-compositing)?)(?=\s|$)') | ForEach-Object { $_.Groups[1].Value })
+            if ($env:TSUGI_EXPECT_COMPOSITION_SWITCH -eq 'none') {
+                if ($switches.Count -ne 0) { throw 'Control has an unexpected graphics override.' }
+            } elseif (($switches -notcontains $env:TSUGI_EXPECT_COMPOSITION_SWITCH) -or $switches.Count -ne 1) {
+                throw 'Requested diagnostic switch is not the sole graphics override on the WebView2 process.'
+            }
+            $runtime = (Get-Item -LiteralPath $ownedBrowser.ExecutablePath).VersionInfo.ProductVersion
+            "browserRuntime=$runtime expected=$env:TSUGI_EXPECT_COMPOSITION_SWITCH observed=$($switches -join ',')" |
+              Tee-Object -FilePath (Join-Path $Destination 'composition-probe.txt') | Write-Host
+        }
         $out = Join-Path $Destination 'exercise-out.txt'
         $err = Join-Path $Destination 'exercise-error.txt'
         $exerciseProcess = Start-Process -FilePath (Get-Command node).Source -ArgumentList "`"$Exercise`"" -PassThru -WindowStyle Hidden -RedirectStandardOutput $out -RedirectStandardError $err
