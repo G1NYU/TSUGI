@@ -523,10 +523,12 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     await page.keyboard.press('Enter');
     await palette.waitFor({ state: 'hidden' });
     const musicSearch = music.getByRole('textbox', { name: 'Search music', exact: true });
-    await musicSearch.waitFor();
-    assert.ok(await musicSearch.evaluate(input => input === document.activeElement), 'Provider search receives focus after the palette closes');
-    await musicSearch.fill('Native fixture track');
-    await musicSearch.press('Enter');
+    // The route renders before its keyboard handoff. Wait for the focused
+    // field, then type through it without a locator action supplying focus.
+    await musicSearch.and(music.locator('input[data-music-nav-key="search-field"]:focus')).waitFor();
+    await page.keyboard.type('Native fixture track');
+    assert.equal(await musicSearch.inputValue(), 'Native fixture track', 'Provider search keeps focus through keyboard input');
+    await page.keyboard.press('Enter');
     await music.getByRole('button', { name: /Fixture playlist/ }).click();
     const collection = page.getByRole('region', { name: 'Music collection', exact: true });
     await collection.getByRole('heading', { name: 'Fixture playlist', exact: true }).waitFor();
