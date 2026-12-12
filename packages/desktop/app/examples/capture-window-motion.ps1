@@ -72,8 +72,8 @@ if (-not [WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$enabled,0
 $labels = @{ 'maximize'='01-maximize'; 'minimize maximized'='02-minimize-maximized'; 'restore maximized via system command'='03-restore-maximized'; 'restore windowed'='06-restore-windowed'; 'minimize windowed'='07-minimize-windowed'; 'restore windowed via system command'='08-restore-windowed-taskbar' }
 if ($Exercise) {
     $labels = @{}
-    foreach ($pane in @('movies-home','movies-discover','anime','music','reader','vault','movies-hero-off')) {
-        foreach ($kind in @('01-maximize','02-minimize-maximized','03-restore-maximized','04-restore-windowed')) {
+    foreach ($pane in @('baseline-a','document-a','contained-a','contained-b','document-b','baseline-b','movies-settings-a','movies-settings-b')) {
+        foreach ($kind in @('01-maximize','04-restore-windowed')) {
             $labels["$pane-$kind"] = "$pane-$kind"
         }
     }

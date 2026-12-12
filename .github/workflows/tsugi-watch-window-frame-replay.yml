@@ -1,4 +1,4 @@
-name: TSUGI Windows surface comparison (no installer)
+name: TSUGI Movies resize paint isolation (no installer)
 on:
   push:
     branches: [research/watch-window-frame-replay]
@@ -41,7 +41,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'CDP client install failed.' }
           $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
           $exercise = (Resolve-Path 'packages/web/tests/watch-window-native-motion.mjs').Path
-          foreach ($arm in @('animated','dwm-disabled')) {
+          foreach ($arm in @('animated')) {
             $target = Join-Path $out $arm
             New-Item -ItemType Directory -Path $target | Out-Null
             $env:TSUGI_WINDOW_CAPTURE = $target
@@ -74,7 +74,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: tsugi-v0127-windows-surface-comparison
+          name: tsugi-v0127-movies-paint-isolation
           path: ${{ runner.temp }}/window-replay-frames/
           if-no-files-found: warn
           retention-days: 7

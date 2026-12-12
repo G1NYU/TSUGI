@@ -20,12 +20,16 @@ if (action === '--prepare') {
       const bar = document.querySelector('[data-ui="window-controls"]');
       const rect = bar?.getBoundingClientRect();
       const style = bar ? getComputedStyle(bar) : null;
+      const watch = document.querySelector('[data-page="direct-watch"]');
       motion.timeline.push({ at:Date.now(), event, width:innerWidth, height:innerHeight,
         scale:devicePixelRatio, workWidth:screen.availWidth, workHeight:screen.availHeight,
         visibility:document.visibilityState, captionRight:rect?.right, captionTop:rect?.top,
         captionVisibility:style?.visibility, captionDisplay:style?.display, captionOpacity:style?.opacity,
         playing:document.documentElement.classList.contains('playing'), captionOwner:document.documentElement.dataset.windowButtons,
-        trailerCover:!!document.querySelector('[data-page="direct-watch"][data-trailer-cover]') });
+        trailerCover:!!watch?.hasAttribute('data-trailer-cover'),
+        watchHeight:watch?.getBoundingClientRect().height,
+        watchOverflow:watch ? getComputedStyle(watch).overflowY : null,
+        catalogue:!!watch?.querySelector('[data-ui="watch-catalogue-board"]') });
     };
     addEventListener('resize',()=>{
       mark('dom-resize');
@@ -83,7 +87,6 @@ const root = page.locator('[data-page="direct-watch"]');
 await root.locator('[data-ui="watch-profile-badge"]').waitFor();
 const buttons = page.locator('[data-ui="window-controls"]:visible');
 const rail = root.locator('[data-ui="watch-hub-navigation"]');
-const area = name => page.getByRole('navigation',{name:'Media sections',exact:true}).filter({visible:true}).getByRole('button',{name,exact:true});
 // An inert high-contrast paint witness makes the actual right/bottom viewport
 // edges unambiguous in the screen grab. Installed only in this test session.
 await page.evaluate(() => {
@@ -114,7 +117,6 @@ const transition = async (label, input) => {
   await input();
   await pause(1450);
 };
-const restore = label => writeFile(fileAt('restore.txt'), label);
 async function check(pane, visible, maximized) {
   await visible.waitFor();
   await buttons.getByRole('button', { name: maximized ? 'Restore' : 'Maximise', exact: true }).waitFor();
@@ -139,43 +141,37 @@ async function compare(pane,visible) {
   await page.screenshot({path:fileAt(pane+'-resting.png')});
   await transition(`${pane}-01-maximize`, () => press('Maximise','window-maximize'));
   await check(pane, visible, true);
-  await transition(`${pane}-02-minimize-maximized`, () => press('Minimise','minimize'));
-  await transition(`${pane}-03-restore-maximized`, () => restore(`${pane}-03-restore-maximized`));
-  await check(pane, visible, true);
   await transition(`${pane}-04-restore-windowed`, () => press('Restore','window-maximize'));
   await check(pane, visible, false);
   console.log(`PASS real TSUGI ${pane}: settled caption controls and geometry; review the captured intermediate frames separately.`);
 }
-await rail.getByRole('button',{name:'Home',exact:true}).click();
-await compare('movies-home',root.locator('.tsugi-home-featured'));
 await rail.getByRole('button',{name:'Discover',exact:true}).click();
-await compare('movies-discover',watchPane('discover'));
-await rail.getByRole('button',{name:'Anime Hub',exact:true}).click();
-await compare('anime',root.locator('.tsugi-anime-hero'));
-await area('Music').click();
-await compare('music',page.locator('[data-page="music"]:visible'));
-await area('Read').click();
-const readInitial=page.locator(':is([data-page="read-setup"],[data-page="read"],[data-page="books"]):visible').first();
-await readInitial.waitFor();
-const openBooks=page.getByRole('button',{name:'Open local books',exact:true});
-if(await openBooks.isVisible()){
-  await openBooks.click();
-  await page.locator('[data-page="books"]:visible').waitFor();
+await watchPane('discover').waitFor();
+// Diagnostic style toggles only. Neither change is part of the application
+// bundle: compare the catalogue in its original viewport-contained scroller,
+// a standard document-level scroller, and a separate catalogue paint layer.
+await page.addStyleTag({content:`
+html[data-resize-probe="doc-scroll"] main[data-page="direct-watch"] {
+  height:auto !important;
+  min-height:100dvh;
+  overflow:visible !important;
 }
-await compare('reader',page.locator(':is([data-page="read"],[data-page="books"]):visible').first());
-await area('Vault').click();
-await compare('vault',page.locator('[data-page="vault"]:visible'));
-await area('Movies & TV').click();
-await root.locator('[data-ui="watch-profile-badge"]').waitFor();
-await rail.getByRole('button',{name:'Home',exact:true}).click();
-await root.locator('.tsugi-home-featured').waitFor();
-const homeTools=page.getByRole('button',{name:'Show Home controls',exact:true});
-if(await homeTools.isVisible())await homeTools.click();
-await root.getByRole('button',{name:'Customize',exact:true}).click();
-await root.getByRole('checkbox',{name:'Cinematic hero',exact:true}).uncheck();
-await root.locator('.tsugi-home-featured').waitFor({state:'detached'});
-await root.getByRole('button',{name:'Customize',exact:true}).click();
-await compare('movies-hero-off',watchPane('home'));
+html[data-resize-probe="board-paint"] main[data-page="direct-watch"] [data-ui="watch-catalogue-board"] {
+  contain:paint !important;
+}
+`});
+for(const [label,mode] of [['baseline-a',''],['document-a','doc-scroll'],['contained-a','board-paint'],
+  ['contained-b','board-paint'],['document-b','doc-scroll'],['baseline-b','']]){
+  await page.evaluate(mode=>{document.documentElement.dataset.resizeProbe=mode;window.scrollTo(0,0);},mode);
+  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  if(mode==='doc-scroll')assert.equal(await root.evaluate(node=>getComputedStyle(node).overflowY),'visible','dedicated nested scroller is disabled for this diagnostic sample');
+  if(mode==='board-paint')assert.equal(await root.locator('[data-ui="watch-catalogue-board"]').evaluate(node=>getComputedStyle(node).contain),'paint','the catalogue layer is independently painted');
+  await compare(label,watchPane('discover'));
+}
+await root.locator('[data-ui="watch-rail-actions"]').getByRole('button',{name:'Settings',exact:true}).click();
+const watchSettings=root.locator('[data-ui="watch-settings-navigation"]:visible');
+await compare('movies-settings-a',watchSettings);
+await compare('movies-settings-b',watchSettings);
 await writeFile(fileAt('done.txt'), 'pass');
 const timeline = await page.evaluate(() => window.__nativeMotion.timeline);
 await writeFile(fileAt('webview-timing.json'), JSON.stringify(timeline,null,2));
