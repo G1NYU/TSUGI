@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { BrushBack, BrushLeft, BrushRight, BrushExpand, BrushShrink, BrushList, BrushSliders, BrushClose, BrushBookmark, BrushSearch, BrushBook, BrushFolder, BrushLyrics, BrushPrevious, BrushNext, BrushRefresh, BrushCheck, BrushTrash, BrushFile } from '@/components/tsugi-icons';
-import { FiCrosshair, FiHeadphones, FiChevronsDown } from 'react-icons/fi';
+import { FiCrosshair, FiChevronsDown } from 'react-icons/fi';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { useMediaPresence } from '@/lib/rich-presence';
 import { updateBook, validBookProgress, type BookEntry, type BookPosition } from './book-library';
@@ -12,7 +12,7 @@ import { isReadingQuote, readingSectionDigest } from './reading-note-anchor';
 import { loadReadingNotes, type ReadingNote } from './reading-notes';
 import { readBookMetadata } from './book-metadata';
 import { DeskBookCover, readBookMarks, ReaderShortcutList, updateBookMark, type BookMark } from './book-reader-prototype';
-import { useReaderDeskSpeech, ReaderDeskAudioControls, ReaderNarrationFollowButton, ReaderNarrationNotice } from './reader-desk-audio';
+import { useReaderDeskSpeech, ReaderDeskAudioControls, ReaderNarrationFollowButton, ReaderNarrationNotice, ReaderNarrationTransport } from './reader-desk-audio';
 import { ReaderDeskPresets } from './reader-desk-presets';
 import { ReaderDeskFrame } from './reader-desk';
 import './book-reader-prototype.css';
@@ -153,7 +153,7 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
     if (origin) frame.current?.contentWindow?.postMessage({ channel: 'tsugi-ebook', type, ...data }, origin);
   }, [origin]);
   const requestRead = useCallback(() => {
-    if(!speech.available||entry.format!=='epub'||!ready||!reflowable)return;
+    if(!speech.available||speechRequest.current||entry.format!=='epub'||!ready||!reflowable)return;
     const request=crypto.randomUUID().replaceAll('-','');
     send('desk-scroll-stop');
     const prepared=true; // Both engines request the full section, not the short preview window.
@@ -162,9 +162,9 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
     setSpeechEmpty(false);send('desk-speech-text',{request,prepared,follow:speech.followEnabled});
   },[speech.available,speech.followEnabled,entry.format,ready,reflowable,sectionIndex,send]);
   const toggleSpeech=useCallback(() => {
-    if(speech.speaking||speechRequest.current){speechRequest.current=null;speech.stop();return;}
+    if(speech.speaking){speech.togglePaused();return;}
     requestRead();
-  },[speech.speaking,speech.stop,requestRead]);
+  },[speech.speaking,speech.togglePaused,requestRead]);
   const resumeNarrationFollow=useCallback(()=>{
     if(speechPlayback.current)send('desk-speech-resume-follow',{request:speechPlayback.current});
     speech.resumeFollow();
@@ -172,8 +172,8 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
   useEffect(()=>{
     // The isolated engine only repositions within the actively spoken section.
     if(speechPlayback.current)send('desk-speech-progress',{request:speechPlayback.current,
-      active:speech.speaking,index:speech.passage?.index??null,offset:speech.passage?.offset,enabled:speech.followEnabled,follow:speech.followEnabled&&!speech.followSuspended});
-  },[speech.speaking,speech.passage,speech.followEnabled,speech.followSuspended,send]);
+      active:speech.speaking,index:speech.passage?.index??null,offset:speech.passage?.offset,enabled:speech.followEnabled,follow:!speech.paused&&speech.followEnabled&&!speech.followSuspended});
+  },[speech.speaking,speech.paused,speech.passage,speech.followEnabled,speech.followSuspended,send]);
   useEffect(()=>{speechRequest.current=null;speechPlayback.current='';send('desk-speech-clear');},[sectionIndex,send]);
   useEffect(()=>{
     const stop=()=>send('desk-scroll-stop');
@@ -339,7 +339,8 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
           message.paragraphs.join('').length>(pending.prepared?48000:24000))return;
         if(pending.prepared&&message.limited===true){speech.reportPreparationLimit();return;}
         if(!message.paragraphs.length){setSpeechEmpty(true);return;}
-        speechPlayback.current=message.request;speech.start(message.paragraphs);
+        const startOffset=Number.isSafeInteger(message.startOffset)&&message.startOffset>=0&&message.startOffset<message.paragraphs[0].length?message.startOffset:0;
+        speechPlayback.current=message.request;speech.start(message.paragraphs,0,startOffset);
       }
       if (message.type === 'error') setError(t`This ebook could not be opened or rendered.`);
       if (message.type === 'opened' && message.format === entry.format) {
@@ -507,7 +508,7 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
         {canAnnotate&&<button type="button" className="rd-icon-button rd-book-desktop-action" aria-label={t`Search this book`} title={t`Search this book`} onClick={()=>toggleNavigation('search')}><BrushSearch aria-hidden/></button>}
         <button type="button" className="rd-icon-button" aria-label={t`Bookmark current position`} aria-pressed={marked} title={t`Bookmark current position`} disabled={!ready||closing}
           onClick={toggleBookmark}><BrushBookmark aria-hidden/></button>
-        {canAnnotate&&speech.available&&<button type="button" className="rd-icon-button rd-book-desktop-action" aria-label={speech.speaking?t`Stop reading aloud`:t`Read aloud`} title={t`Read aloud`} aria-pressed={speech.speaking} onClick={toggleSpeech}><FiHeadphones aria-hidden/></button>}
+        {canAnnotate&&speech.available&&<ReaderNarrationTransport speech={speech} className="rd-book-desktop-action rd-narration-top" onClick={toggleSpeech} shortcut/>}
         <button type="button" className="rd-icon-button rd-book-focus-toggle" aria-label={focusLabel} aria-pressed={focusMode} title={focusLabel} onClick={()=>setFocusMode(value=>!value)}><FiCrosshair aria-hidden/></button>
         <button type="button" className="rd-icon-button rd-book-desktop-action" aria-label={fullscreen?t`Exit fullscreen`:t`Fullscreen`} title={fullscreen?t`Exit fullscreen`:t`Fullscreen`} aria-pressed={fullscreen} disabled={closing}
           onClick={()=>void toggleFullscreen()}>{fullscreen?<BrushShrink aria-hidden/>:<BrushExpand aria-hidden/>}</button>
@@ -630,6 +631,7 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
       </>}
       footer={<>
         <div className="rd-reader-actions">
+          {canAnnotate&&speech.available&&<ReaderNarrationTransport speech={speech} className="rd-book-compact-narration" onClick={toggleSpeech} shortcut/>}
           {canAnnotate&&<ReadingNotebook title={title} section={currentChapter?.label??''} epub={{edition:noteEdition,capture:captureNote,sendHighlights:publishNoteHighlights,jump:jumpToNote,unresolved:unresolvedNotes}}/>}
           {canAnnotate&&!speech.speaking&&appearance.epub.flow==='scrolled'&&<button type="button" className="rd-icon-button rd-book-auto-scroll" aria-label={autoScrolling?t`Pause automatic reading scroll`:t`Start automatic reading scroll`}
             aria-pressed={autoScrolling} title={t`Auto-scroll`} onClick={toggleAutoScroll}><FiChevronsDown aria-hidden/></button>}

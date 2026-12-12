@@ -95,7 +95,7 @@
   display:flex;align-items:center;gap:6px;max-inline-size:calc(100% - 24px);padding:8px 12px;
   border:1px solid var(--line);border-radius:8px;background:var(--raised);font-size:12px;
 }
-.novel-desk-host .tsugi-reader-desk[data-focus=true] .rd-top-actions button:not([data-reader-focus-control]),
+.novel-desk-host .tsugi-reader-desk[data-focus=true] .rd-top-actions button:not([data-reader-focus-control],.rd-narration-top),
 .novel-desk-host .tsugi-reader-desk[data-focus=true] :is(.rd-reading-head,.novel-desk-back,.novel-desk-contents){display:none}
 .novel-desk-host .tsugi-reader-desk[data-focus=true] .novel-desk-focus{width:auto;padding-inline:10px}
 @media(max-width:1100px){

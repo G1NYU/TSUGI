@@ -16,12 +16,17 @@ const waitFor = async (probe, predicate, description) => {
 };
 
 export async function verifyNarrationFollowBrowser(options) {
+  await verifyNarrationTransportBrowser(options);
   await verifyPocketReaderBrowser({...options,format:'epub',followFlow:'paginated'});
   await verifyPocketReaderBrowser({...options,format:'epub',followFlow:'scrolled'});
   await verifyPocketReaderBrowser({...options,format:'novel',followFlow:'scrolled'});
 }
 
-export async function verifyPocketReaderBrowser({browser,origin,installDesktopFixture,screenshotDir,format='epub',rate=1,extra=true,followFlow}) {
+export async function verifyNarrationTransportBrowser(options) {
+  for(const format of ['epub','novel'])await verifyPocketReaderBrowser({...options,format,followFlow:'scrolled',transport:true,extra:false});
+}
+
+export async function verifyPocketReaderBrowser({browser,origin,installDesktopFixture,screenshotDir,format='epub',rate=1,extra=true,followFlow,transport=false}) {
   const page=await browser.newPage({viewport:{width:1440,height:followFlow?505:950},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(25_000);
   const localBookOrigin=origin.replace('127.0.0.1','localhost');
@@ -34,7 +39,7 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
   page.on('pageerror',error=>errors.push(error.message));
   try {
     await page.exposeBinding('__testPocketCall', async (_, msg)=>{
-      msgs.push({id:msg.request,kind:msg.action.kind,voice:msg.action.voice});
+      msgs.push({id:msg.request,kind:msg.action.kind,voice:msg.action.voice,text:msg.action.text});
       const {action,request}=msg;
       if(action.kind==='status')return {supported:true,installed,extra:extended};
       if(action.kind==='install'){installed=true;return {installed};}
@@ -53,7 +58,7 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
         await new Promise(resolve=>setTimeout(resolve,followFlow?8:renders===2?1100:45));
         const count=followFlow?24000:24000*4;
         const pcm=Buffer.alloc(count*2);
-        for(let i=0;i<count;i++)pcm.writeInt16LE(Math.round(1800*Math.sin(i/15)),i*2);
+        for(let i=0;i<count;i++)pcm.writeInt16LE(Math.round(1800*Math.sin(i/15)+(transport?2200:0)),i*2);
         return {pcm:pcm.toString('base64')};
       }
       return await new Promise((resolve,reject)=>{
@@ -98,14 +103,22 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
         }
       };
       window.__pocketAudio={starts:[],system:0,closes:0};
+      let context,gain;
+      window.__pocketClock=()=>({time:context?.currentTime??0,state:context?.state??'none',gain:gain?.gain.value??null});
       const close=AudioContext.prototype.close;
       AudioContext.prototype.close=function(){window.__pocketAudio.closes++;return close.call(this);};
+      const makeGain=AudioContext.prototype.createGain;
+      AudioContext.prototype.createGain=function(){context=this;gain=makeGain.call(this);return gain;};
       Object.defineProperty(speechSynthesis,'speak',{value:()=>{window.__pocketAudio.system++;}});
       const actual=AudioContext.prototype.createBufferSource;
       AudioContext.prototype.createBufferSource=function(){
         const source=actual.call(this),start=source.start.bind(source);
         source.start=(when,...rest)=>{
-          if(source.buffer?.sampleRate===24000)window.__pocketAudio.starts.push({when,now:this.currentTime,duration:source.buffer.duration});
+          if(source.buffer?.sampleRate===24000){
+            const samples=source.buffer.getChannelData(0);
+            window.__pocketAudio.starts.push({when,now:this.currentTime,duration:source.buffer.duration,
+              leading:samples[0],trailing:samples.at(-1),interior:samples[240]});
+          }
           return start(when,...rest);
         };
         return source;
@@ -197,6 +210,76 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
       await prefs.getByRole('button',{name:'Audio',exact:true}).click();
     }
     const play=prefs.getByRole('button',{name:'Read aloud',exact:true});
+    if(transport){
+      const volume=prefs.getByRole('slider',{name:'Narration volume',exact:true});
+      assert.equal(await volume.inputValue(),'100');
+      if(format==='epub'){
+        await engine().evaluate(async()=>{
+          const view=document.querySelector('foliate-view');
+          const contents=view.renderer.getContents().find(entry=>entry.index===0);
+          await view.renderer.scrollToAnchor(contents.doc.body.querySelectorAll('p')[7],false,false);
+        });
+        await engine().waitForFunction(()=>document.querySelector('foliate-view').renderer.containerPosition>100);
+      }else{
+        await reader.getByRole('region',{name:'Chapter text',exact:true}).evaluate(frame=>{
+          const row=frame.querySelector('[data-paragraph="7"]');
+          frame.scrollTop+=row.getBoundingClientRect().top-frame.getBoundingClientRect().top;
+        });
+      }
+      await play.click();
+      await page.waitForFunction(()=>window.__pocketClock().state==='running'&&window.__pocketClock().time>.22&&window.__pocketAudio.starts.length>=3);
+      const first=msgs.find(row=>row.kind==='render')?.text;
+      assert.match(first??'',/^Paragraph (?:[5-9]|1\d)\./,'a fresh request starts at the visible reading position, not at the top');
+      await prefs.getByRole('button',{name:'Pause reading',exact:true}).click();
+      await page.waitForFunction(()=>window.__pocketClock().state==='suspended');
+      const paused=await page.evaluate(()=>({clock:window.__pocketClock(),closes:window.__pocketAudio.closes}));
+      const queued=await page.evaluate(()=>window.__pocketAudio.starts.map(row=>row.when));
+      await page.waitForTimeout(360);
+      assert.deepEqual(await page.evaluate(()=>window.__pocketClock().time),paused.clock.time,'pause freezes the actual audio clock');
+      await volume.fill('30');
+      assert.equal(await page.evaluate(()=>localStorage.getItem('tsugi-reader-narration-volume-v1')),'0.3');
+      await prefs.getByRole('button',{name:'Resume reading',exact:true}).click();
+      await page.waitForFunction(before=>window.__pocketClock().time>before+.1&&Math.abs(window.__pocketClock().gain-.3)<.03,paused.clock.time);
+      assert.equal(await page.evaluate(()=>window.__pocketAudio.closes),paused.closes,'pause and resume keep the same audio context');
+      assert.deepEqual(await page.evaluate(n=>window.__pocketAudio.starts.slice(0,n).map(row=>row.when),queued.length),queued,
+        'resume keeps the original playback schedule');
+      assert.equal(msgs.filter(row=>row.kind==='render'&&row.text===first).length,1,'resume never requests the first spoken passage again');
+      await volume.fill('0');
+      await page.waitForFunction(()=>window.__pocketClock().gain<.01);
+      await volume.fill('65');
+      await page.waitForFunction(()=>Math.abs(window.__pocketClock().gain-.65)<.03);
+      const clips=await page.evaluate(()=>window.__pocketAudio.starts);
+      assert.ok(clips.every(clip=>clip.leading===0&&clip.trailing===0&&clip.interior>.03),'nonzero source edges are tapered to silence without flattening the voice');
+      for(let index=1;index<clips.length;index++)assert.ok(clips[index].when-(clips[index-1].when+clips[index-1].duration)<=.145,'de-clicking does not pad the normal gap');
+
+      await page.setViewportSize({width:480,height:780});
+      const settings=reader.getByRole('button',{name:format==='epub'?'Reading settings':'Reading settings for this chapter',exact:true});
+      if(await settings.getAttribute('aria-expanded')!=='true')await settings.click();
+      await prefs.getByRole('button',{name:'Audio',exact:true}).click();
+      assert.equal(await volume.inputValue(),'65');
+      await volume.focus();
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await volume.inputValue(),'66','narration volume responds to the keyboard');
+      assert.ok(await prefs.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'voice and volume settings fit the compact drawer');
+      if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await volume.scrollIntoViewIfNeeded();await page.screenshot({path:join(screenshotDir,`pocket-${format}-volume-480.png`)});}
+      await prefs.getByRole('button',{name:'Done',exact:true}).click();
+      const footer=reader.locator('.rd-footer');
+      const pause=footer.getByRole('button',{name:'Pause reading aloud',exact:true});
+      await pause.focus();
+      await page.keyboard.press('Space');
+      const resume=footer.getByRole('button',{name:'Resume reading aloud',exact:true});
+      await resume.waitFor();
+      assert.ok(await footer.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'compact footer fits with the narration transport');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`pocket-${format}-paused-480.png`)});
+      await resume.focus();
+      await page.keyboard.press('Enter');
+      await pause.waitFor();
+      await reader.getByRole('button',{name:format==='epub'?'Focus mode':'Toggle focus mode',exact:true}).click();
+      await reader.locator('.rd-top-actions').getByRole('button',{name:'Pause reading aloud',exact:true}).waitFor();
+      assert.deepEqual(errors,[]);
+      console.log(`PASS: ${format} Pocket starts at the visible position, preserves its queue and clock through real pause/resume, applies live volume, and tapers clip edges.`);
+      return;
+    }
     if(followFlow){
       const preference=prefs.getByRole('checkbox',{name:'Follow spoken text',exact:true});
       const toggle=reader.getByRole('button',{name:'Follow spoken text',exact:true});

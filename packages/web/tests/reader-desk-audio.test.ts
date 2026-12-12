@@ -3,6 +3,7 @@ import {
   READER_AUDIO_KEY, changeReaderAudio, effectiveReaderAudio,
   persistReaderAudio, readReaderAudio, resetReaderEditionAudio, splitReaderSpeech,
   readNarrationFollow, readerSpeechParts, saveNarrationFollow,
+  readNarrationVolume, saveNarrationVolume,
 } from '../src/app/read/reader-desk-audio-model';
 
 const edition = 'a'.repeat(64);
@@ -85,6 +86,30 @@ describe('Reader narration settings', () => {
     expect(readReaderAudio(saved).defaults.voice).toBe('');
     saveNarrationFollow(saved,true);
     expect(readNarrationFollow(saved)).toBe(true);
+  });
+
+  it('keeps narration volume independent of the title voice and preserves mute on disk', () => {
+    const saved=storage();
+    expect(readNarrationVolume(saved)).toBe(1);
+    saveNarrationVolume(saved, .32);
+    expect(readNarrationVolume(saved)).toBe(.32);
+    saveNarrationVolume(saved, 0);
+    expect(readNarrationVolume(saved)).toBe(0);
+    saveNarrationVolume(saved, -15);
+    expect(readNarrationVolume(saved)).toBe(0);
+    saveNarrationVolume(saved, Number.POSITIVE_INFINITY);
+    expect(readNarrationVolume(saved)).toBe(1);
+    expect(saved.getItem(READER_AUDIO_KEY)).toBeNull();
+  });
+
+  it('can start at the visible part of a paragraph without renumbering follow targets', () => {
+    const paragraphs=['A paragraph before the visible page.','Start here 𠮷 — then keep going.', 'The next paragraph.'];
+    const glyph=paragraphs[1].indexOf('𠮷');
+    const parts=[...readerSpeechParts(paragraphs,1,3,glyph+1)];
+    expect(parts).toEqual([
+      {index:1,offset:glyph,text:'𠮷 — then keep going.'},
+      {index:2,offset:0,text:'The next paragraph.'},
+    ]);
   });
 
   it('locates each spoken clip in its original paragraph, including whitespace and repeated words', () => {

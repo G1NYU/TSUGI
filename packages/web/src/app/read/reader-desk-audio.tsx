@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
-import { FiChevronsDown } from 'react-icons/fi';
+import { FiChevronsDown, FiHeadphones, FiPause, FiPlay } from 'react-icons/fi';
 import {
   changeReaderAudio, effectiveReaderAudio, persistReaderAudio, readReaderAudio, resetReaderEditionAudio,
-  readNarrationFollow, readerSpeechParts, saveNarrationFollow, type AudiblePassage, type ReaderAudioPreferences, type ReaderAudioSettings,
+  narrationVolume, readNarrationFollow, readNarrationVolume, readerSpeechParts, saveNarrationFollow, saveNarrationVolume,
+  type AudiblePassage, type ReaderAudioPreferences, type ReaderAudioSettings,
 } from './reader-desk-audio-model';
 import { inspectPocket, installPocket, installExtraPocket, pocketVoice, removePocket, type PocketStatus } from './reader-pocket';
 import { openPocketPlayback, PocketBufferUnderrun } from './reader-pocket-playback';
@@ -14,6 +15,9 @@ import './reader-desk-audio.css';
 const readAudio = () => {
   try { return readReaderAudio(globalThis.localStorage); } catch { return readReaderAudio(undefined); }
 };
+const readVolume = () => {
+  try { return readNarrationVolume(globalThis.localStorage); } catch { return 1; }
+};
 // Only app-owned, re-downloadable assets from the retired engine. Do not touch Reader data.
 const RETIRED_VOICE_CACHE = 'tsugi-reader-kokoro-en-v1';
 
@@ -21,6 +25,11 @@ const RETIRED_VOICE_CACHE = 'tsugi-reader-kokoro-en-v1';
 export function useReaderDeskSpeech(sessionKey: string, active: boolean, edition?: string) {
   const [settings, setSettings] = useState(readAudio);
   const [mode, setMode] = useState<'reading' | 'preview' | null>(null);
+  const [paused, setPaused] = useState(false);
+  const [volume, setVolume] = useState(readVolume);
+  const modeRef = useRef<typeof mode>(null);
+  const pausedRef = useRef(false);
+  const volumeRef = useRef(volume);
   const [passage, setPassage] = useState<AudiblePassage | null>(null);
   const [followEnabled, setFollowEnabled] = useState(() => {
     try { return readNarrationFollow(globalThis.localStorage); } catch { return true; }
@@ -45,23 +54,50 @@ export function useReaderDeskSpeech(sessionKey: string, active: boolean, edition
   }, []);
   const finish = useCallback((failure: 'speech' | 'limit' | 'buffer' | null = null) => {
     cancel();
+    modeRef.current = null;
+    pausedRef.current = false;
+    setPaused(false);
     setMode(null);
     setPassage(null);
     setProblem(failure);
   }, [cancel]);
   const stop = useCallback(() => finish(), [finish]);
   const reportPreparationLimit = useCallback(() => finish('limit'), [finish]);
+  const setSessionPaused = useCallback((next: boolean) => {
+    const playback = pocketPlayback.current;
+    if (!playback || modeRef.current !== 'reading' || pausedRef.current === next) return;
+    const request = token.current;
+    pausedRef.current = next;
+    setPaused(next);
+    void (next ? playback.pause() : playback.resume()).catch(() => {
+      if (request === token.current && pausedRef.current === next) finish('speech');
+    });
+  }, [finish]);
+  const togglePaused = useCallback(() => setSessionPaused(!pausedRef.current), [setSessionPaused]);
+  function changeVolume(level: number) {
+    const next = narrationVolume(level);
+    volumeRef.current = next;
+    setVolume(next);
+    pocketPlayback.current?.setVolume(next);
+    try { saveNarrationVolume(localStorage, next); } catch { /* Session only when storage is disabled. */ }
+  }
   useEffect(() => {
     stop();
     if (!active) return;
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', stop);
-    function onVisibility() { if (document.hidden) stop(); }
+    function onVisibility() {
+      if (!document.hidden) return;
+      if (modeRef.current === 'reading') setSessionPaused(true);
+      else if (modeRef.current === 'preview') stop();
+    }
     return () => { document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('pagehide', stop); cancel(); };
-  }, [active, sessionKey, stop, cancel]);
+  }, [active, sessionKey, stop, cancel, setSessionPaused]);
   useEffect(() => {
     if (active) {
       setSettings(readAudio());
+      volumeRef.current = readVolume();
+      setVolume(volumeRef.current);
       try { setFollowEnabled(readNarrationFollow(localStorage)); } catch { /* Keep the session preference. */ }
       void globalThis.caches?.delete(RETIRED_VOICE_CACHE).catch(() => undefined);
       void refreshPocket();
@@ -90,7 +126,7 @@ export function useReaderDeskSpeech(sessionKey: string, active: boolean, edition
     cancel();
     if (!canPlay(id)) return false;
     try {
-      pocketPlayback.current = openPocketPlayback();
+      pocketPlayback.current = openPocketPlayback(volumeRef.current);
       setProblem(null);
       return true;
     } catch { finish('speech'); return false; }
@@ -108,7 +144,7 @@ export function useReaderDeskSpeech(sessionKey: string, active: boolean, edition
       .catch(error => { if (request === token.current) finish(error instanceof PocketBufferUnderrun ? 'buffer' : 'speech'); });
   }, [finish]);
   const { rate } = values;
-  const start = useCallback((paragraphs: readonly string[], startIndex = 0) => {
+  const start = useCallback((paragraphs: readonly string[], startIndex = 0, startOffset = 0) => {
     if (!active || !paragraphs.length || !prepareVoice(selectedVoice)) return;
     const at = Math.max(0, Math.min(paragraphs.length - 1, Math.floor(startIndex)));
     const end = Math.min(paragraphs.length, at + 2000);
@@ -116,11 +152,14 @@ export function useReaderDeskSpeech(sessionKey: string, active: boolean, edition
       reportPreparationLimit();
       return;
     }
+    modeRef.current = 'reading';
+    pausedRef.current = false;
+    setPaused(false);
     setMode('reading');
     setPassage(null);
     setFollowSuspended(false);
     const request = ++token.current;
-    speak(readerSpeechParts(paragraphs, at, end), selectedVoice, rate, request, true);
+    speak(readerSpeechParts(paragraphs, at, end, startOffset), selectedVoice, rate, request, true);
   }, [active, prepareVoice, rate, reportPreparationLimit, selectedVoice, speak]);
 
   const preview = (sample: ReaderAudioPreferences) => {
@@ -129,6 +168,7 @@ export function useReaderDeskSpeech(sessionKey: string, active: boolean, edition
     const id = sample.voice || defaultVoice;
     if (!prepareVoice(id)) return;
     setPassage(null);
+    modeRef.current = 'preview';
     setMode('preview');
     const request = ++token.current;
     speak([{ index: 0, offset: 0, text: previewText }], id, sample.rate, request);
@@ -136,7 +176,8 @@ export function useReaderDeskSpeech(sessionKey: string, active: boolean, edition
   const stopPreview = useCallback(() => { if (mode === 'preview') stop(); }, [mode, stop]);
   return {
     available, pocket, refreshPocket, defaultVoice, canPlay, settings, values, edition, change, reset,
-    speaking: mode === 'reading', previewing: mode === 'preview', passage, paragraph: passage?.index ?? null, problem, start, stop, preview, stopPreview,
+    speaking: mode === 'reading', paused, togglePaused, volume, changeVolume,
+    previewing: mode === 'preview', passage, paragraph: passage?.index ?? null, problem, start, stop, preview, stopPreview,
     reportPreparationLimit, followEnabled, followSuspended, changeFollow, suspendFollow, resumeFollow,
   };
 }
@@ -145,6 +186,16 @@ export function useReaderDeskSpeech(sessionKey: string, active: boolean, edition
 const previewText = 'This is a sample of the selected reading voice.';
 
 type ReaderSpeech = ReturnType<typeof useReaderDeskSpeech>;
+
+export function ReaderNarrationTransport({ speech, onClick, className = '', initialLabel, shortcut = false }: {
+  speech: ReaderSpeech; onClick: () => void; className?: string; initialLabel?: string; shortcut?: boolean;
+}) {
+  const label = speech.speaking ? speech.paused ? t`Resume reading aloud` : t`Pause reading aloud` : initialLabel ?? t`Read aloud`;
+  const Icon = speech.speaking ? speech.paused ? FiPlay : FiPause : FiHeadphones;
+  return <button type="button" className={`rd-icon-button rd-narration-transport ${className}`} aria-label={label} title={label}
+    aria-keyshortcuts={shortcut ? 'T' : undefined} data-ui="reader-narration-transport"
+    data-state={speech.speaking ? speech.paused ? 'paused' : 'playing' : 'idle'} onClick={onClick}><Icon aria-hidden/></button>;
+}
 
 export function ReaderNarrationFollowButton({ speech, onResume }: { speech: ReaderSpeech; onResume?: () => void }) {
   if (!speech.speaking || !speech.followEnabled) return null;
@@ -176,27 +227,31 @@ export function ReaderDeskAudioControls({ speech, onRead, editionLabel }: {
   const thisEdition = scope === 'title' && !!speech.edition;
   const values = thisEdition ? speech.values : speech.settings.defaults;
   const voice = values.voice || speech.defaultVoice;
+  const volumePercent = Math.round(speech.volume * 100);
   const previewStop = useRef(speech.stopPreview);
   useEffect(() => { previewStop.current = speech.stopPreview; }, [speech.stopPreview]);
   useEffect(() => () => previewStop.current(), []);
   function change(patch: Partial<ReaderAudioPreferences>) {
-    if (patch.voice || patch.rate !== undefined) speech.stop();
-    else speech.stopPreview();
+    speech.stopPreview();
     speech.change(patch, thisEdition);
   }
   return <section className="rd-setting-group rd-audio" data-ui="reader-desk-audio">
     <h3><Trans>Text to speech</Trans></h3>
     {speech.pocket?.installed && <>
       <div className="rd-setting-actions rd-audio-actions">
-        <button type="button" className="rd-primary" disabled={!speech.available} onClick={speech.speaking ? speech.stop : onRead}>
-          {speech.speaking ? <Trans>Stop reading</Trans> : <Trans>Read aloud</Trans>}
+        <button type="button" className="rd-primary" disabled={!speech.available} onClick={speech.speaking ? speech.togglePaused : onRead}>
+          {speech.speaking ? speech.paused ? <Trans>Resume reading</Trans> : <Trans>Pause reading</Trans> : <Trans>Read aloud</Trans>}
         </button>
-        <button type="button" disabled={!speech.canPlay(voice) || speech.speaking} onClick={() => speech.preview(values)}>
+        {speech.speaking ? <button type="button" onClick={speech.stop}><Trans>Stop reading</Trans></button> : <button type="button" disabled={!speech.canPlay(voice)} onClick={() => speech.preview(values)}>
           {speech.previewing ? <Trans>Stop preview</Trans> : <Trans>Preview voice</Trans>}
-        </button>
+        </button>}
       </div>
       {speech.problem && <p role="status" className="rd-hint"><NarrationProblem problem={speech.problem}/></p>}
       <p className="rd-hint"><Trans>Pocket reads as it goes. It briefly buffers audio before speaking.</Trans></p>
+      <label className="rd-range-row"><span className="rd-setting-row"><Trans>Narration volume</Trans><span aria-hidden>{volumePercent}%</span></span>
+        <input type="range" aria-label={t`Narration volume`} aria-valuetext={t`${volumePercent}%`} min={0} max={100} step={1}
+          value={volumePercent} onChange={event => speech.changeVolume(Number(event.target.value) / 100)}/>
+      </label>
       {speech.edition && <div className="rd-audio-scope">
         <div className="rd-setting-actions" role="group" aria-label={t`Voice settings scope`}>
           <button type="button" aria-pressed={!thisEdition} onClick={() => { speech.stopPreview(); setScope('all'); }}><Trans>All reading</Trans></button>
@@ -225,7 +280,7 @@ export function ReaderDeskAudioControls({ speech, onRead, editionLabel }: {
         <input type="checkbox" checked={speech.followEnabled} onChange={event => speech.changeFollow(event.target.checked)}/>
       </label>
       <p className="rd-hint"><Trans>Scroll or select text to pause following. The footer arrow resumes it.</Trans></p>
-      <p className="rd-hint"><Trans>Text stays on-device. Changes apply the next time you start reading.</Trans></p>
+      <p className="rd-hint"><Trans>Text stays on-device. Voice and speed changes apply the next time you start reading.</Trans></p>
     </>}
     <PocketPackControls speech={speech} />
   </section>;
