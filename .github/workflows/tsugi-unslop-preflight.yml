@@ -1,0 +1,51 @@
+name: TSUGI Unslop focused browser preflight
+on:
+  push:
+    branches: [research/tsugi-unslop-preflight]
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        surface: [music, manga, watch]
+    env:
+      TSUGI_GATE_SURFACE: ${{ matrix.surface }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web build:standalone
+      - name: Run existing and new interaction tests in pinned Chromium
+        shell: bash
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tsugi-unslop-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/tsugi-unslop-browser/node_modules/.bin/playwright" install chromium
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/tsugi-unslop-browser/node_modules/playwright/index.mjs"
+          export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/tsugi-unslop-screenshots"
+          mkdir -p "$TSUGI_DESIGN_SCREENSHOTS"
+          python -m http.server 4179 --bind 127.0.0.1 --directory packages/web/dist-standalone > "$RUNNER_TEMP/tsugi-unslop-server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..25}; do
+            if curl -sf http://127.0.0.1:4179/ -o /dev/null; then break; fi
+            sleep 1
+          done
+          node packages/web/tests/unslop-preflight.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-unslop-${{ matrix.surface }}-screens
+          path: ${{ runner.temp }}/tsugi-unslop-screenshots/
+          if-no-files-found: warn
+          retention-days: 7
