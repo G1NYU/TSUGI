@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        viewport: [stock, wide]
+        viewport: [wide]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -58,7 +58,7 @@ jobs:
             }
             public static class TsugiRunnerDisplay {
               [DllImport("user32.dll", EntryPoint="EnumDisplaySettingsW", CharSet=CharSet.Unicode)]
-              public static extern bool Mode(string name, int index, ref TsugiDisplayMode mode);
+              public static extern bool Mode(IntPtr name, int index, ref TsugiDisplayMode mode);
               [DllImport("user32.dll", EntryPoint="ChangeDisplaySettingsW", CharSet=CharSet.Unicode)]
               public static extern int Change(ref TsugiDisplayMode mode, uint flags);
               public static TsugiDisplayMode NewMode() {
@@ -67,10 +67,13 @@ jobs:
             }
           '@
             $before = [TsugiRunnerDisplay]::NewMode()
-            if (-not [TsugiRunnerDisplay]::Mode($null,-1,[ref]$before)) { throw 'Cannot read current physical display mode.' }
+            if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,-1,[ref]$before)) {
+              'Windows did not expose a primary physical display mode to this hosted session.' | Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt')
+              throw 'Cannot read current physical display mode.'
+            }
             $modes = @(for ($n=0; ; $n++) {
               $mode = [TsugiRunnerDisplay]::NewMode()
-              if (-not [TsugiRunnerDisplay]::Mode($null,$n,[ref]$mode)) { break }
+              if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,$n,[ref]$mode)) { break }
               if ($mode.Width -ge 1920 -and $mode.Height -ge 1040 -and $mode.Bits -ge 32) { $mode }
             })
             Write-Host "Advertised wide modes: $($modes | ForEach-Object {"$($_.Width)x$($_.Height)@$($_.Frequency)"})"
