@@ -1461,6 +1461,11 @@
 .tsugi-source-manifest-field {display:grid;gap:8px;min-width:0;container:music-source-form / inline-size;}
 .tsugi-source-manifest-field > label {font-size:13px;font-weight:550;}
 .tsugi-source-manifest-field input {min-width:0;}
+/* Both localized labels share one cell so submission never resizes the form. */
+.tsugi-source-manifest-field button[type='submit'] {max-width:100%;}
+.tsugi-source-submit-labels {display:grid;min-width:0;white-space:normal;overflow-wrap:anywhere;}
+.tsugi-source-submit-labels > span {grid-area:1 / 1;}
+.tsugi-source-submit-labels > span[aria-hidden='true'] {visibility:hidden;}
 .tsugi-source-sheet .tsugi-source-title > :is(h2,button) {color:var(--tsugi-ink);}
 .tsugi-source-sheet #music-source-heading {color:var(--tsugi-accent);}
 @container music-source-form (max-width: 355px) {

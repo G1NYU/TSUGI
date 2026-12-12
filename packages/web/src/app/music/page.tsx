@@ -2467,7 +2467,12 @@ export function MusicPage({
                   <form onSubmit={connect} className="tsugi-source-form">
                     <input id="tsugi-music-manifest" type="url" required autoComplete="off" spellCheck={false}
                       value={manifestInput} onChange={e => setManifestInput(e.target.value)} placeholder="https://example.com/manifest.json" />
-                    <button type="submit" disabled={connecting} aria-busy={connecting} className="tsugi-library-action" style={{background:'var(--tsugi-accent)',color:'var(--tsugi-on-accent)'}}>{connecting ? <Trans>Connecting…</Trans> : <Trans>Connect</Trans>}</button>
+                    <button type="submit" disabled={connecting} aria-busy={connecting} className="tsugi-library-action" style={{background:'var(--tsugi-accent)',color:'var(--tsugi-on-accent)'}}>
+                      <span className="tsugi-source-submit-labels">
+                        <span aria-hidden={connecting}><Trans>Connect</Trans></span>
+                        <span aria-hidden={!connecting}><Trans>Connecting…</Trans></span>
+                      </span>
+                    </button>
                   </form>
                 </div>
                 {connectError && <p role="alert" className="text-sm text-red-300">{connectError}</p>}
