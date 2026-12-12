@@ -36,6 +36,9 @@ if (action === '--prepare') {
     host.send = message => {
       if (['window-state','minimize','window-maximize','fullscreen'].includes(message.type)) {
         window.__nativeMotion.actions.push(message.type);
+        if (message.type==='window-maximize'||message.type==='minimize') {
+          window.__nativeMotion.framePulseStart?.(message.type);
+        }
         mark('ipc-' + message.type);
         return native.send(message);
       }
@@ -129,12 +132,7 @@ if (useFramePulse) {
     document.addEventListener('visibilitychange',()=>{
       if(document.visibilityState==='visible')start('taskbar return');
     });
-    const native=window.aiostreamsApp;
-    const old=native.send;
-    native.send=function(message) {
-      if(message.type==='window-maximize'||message.type==='minimize')start(message.type);
-      return Reflect.apply(old,this,[message]);
-    };
+    window.__nativeMotion.framePulseStart=start;
   });
 }
 const rail = root.locator('[data-ui="watch-hub-navigation"]');
@@ -250,9 +248,9 @@ await root.getByRole('button',{name:'Customize',exact:true}).click();
 await compare('movies-hero-off',watchPane('home'));
 if(useFramePulse) {
   const pulse=await page.evaluate(()=>window.__nativeMotion.framePulseMarkers);
+  await writeFile(fileAt('frame-pulse-markers.json'),JSON.stringify(pulse,null,2));
   assert.ok(pulse.filter(x=>x.reason==='window-maximize').length>=12 &&
     pulse.some(x=>x.reason==='window geometry' && x.advancedAt),'pulse must advance around real window transitions');
-  await writeFile(fileAt('frame-pulse-markers.json'),JSON.stringify(pulse,null,2));
 }
 await writeFile(fileAt('done.txt'), 'pass');
 const timeline = await page.evaluate(() => window.__nativeMotion.timeline);
