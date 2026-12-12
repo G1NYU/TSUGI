@@ -9,9 +9,8 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClientRect, IsIconic, IsZoomed, PostMessageW, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SWP_NOACTIVATE,
-    NCCALCSIZE_PARAMS, SetWindowPos, SIZE_MINIMIZED, SWP_NOCOPYBITS, SWP_NOSIZE, SWP_NOZORDER,
-    WINDOWPOS, WM_NCCALCSIZE, WM_NCDESTROY, WM_SIZE, WM_SYSCOMMAND, WM_WINDOWPOSCHANGING,
-    WVR_REDRAW,
+    SetWindowPos, SIZE_MINIMIZED, SWP_NOCOPYBITS, SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS,
+    SET_WINDOW_POS_FLAGS, WM_NCDESTROY, WM_SIZE, WM_SYSCOMMAND, WM_WINDOWPOSCHANGING,
 };
 use wry::{WebView, WebViewExtWindows};
 
@@ -39,23 +38,6 @@ struct NativeResizeState {
     resizing: Cell<bool>,
     caption_until: Cell<Option<Instant>>,
     minimized: Cell<bool>,
-    probe: Option<NoCopyProbe>,
-}
-
-#[derive(Clone, Copy)]
-enum NoCopyProbe {
-    PositionOnly,
-    PositionAndClient,
-}
-
-impl NoCopyProbe {
-    fn from_env() -> Option<Self> {
-        match std::env::var("TSUGI_TEST_NATIVE_WINDOW_COPY").as_deref().ok()? {
-            "no-copy" => Some(Self::PositionOnly),
-            "no-copy-redraw" => Some(Self::PositionAndClient),
-            _ => None,
-        }
-    }
 }
 
 impl NativeResize {
@@ -69,7 +51,6 @@ impl NativeResize {
                 resizing: Cell::new(false),
                 caption_until: Cell::new(None),
                 minimized: Cell::new(false),
-                probe: NoCopyProbe::from_env(),
             }),
         };
         let data = (&*hook.state as *const NativeResizeState) as usize;
@@ -100,35 +81,23 @@ unsafe extern "system" fn native_resize_proc(
 ) -> LRESULT {
     // Only the owning UI thread calls this subclass, and Drop removes it before freeing state.
     let state = unsafe { &*(data as *const NativeResizeState) };
-    if let Some(probe) = state.probe {
-        if msg == WM_SYSCOMMAND
-            && matches!((wparam.0 & 0xfff0) as u32, SC_MAXIMIZE | SC_RESTORE | SC_MINIMIZE)
-        {
-            state.caption_until.set(Some(Instant::now() + CAPTION_REDRAW_WINDOW));
-        } else if msg == WM_SIZE {
-            state.minimized.set(wparam.0 == SIZE_MINIMIZED as usize);
-        } else if msg == WM_WINDOWPOSCHANGING && lparam.0 != 0
-            && needs_caption_redraw(state.caption_until.get(), state.minimized.get(), Instant::now())
-        {
-            // Let Tao and Win32 compute the position and constraints, then
-            // ask Win32 not to copy the old client bits into the new rectangle.
-            let result = unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
-            let pos = unsafe { &mut *(lparam.0 as *mut WINDOWPOS) };
-            if pos.flags.0 & SWP_NOSIZE.0 == 0 && pos.flags.0 & SWP_NOCOPYBITS.0 == 0 {
-                pos.flags.0 |= SWP_NOCOPYBITS.0;
-                log::info!("window pre-position no-copy probe: {}x{}", pos.cx, pos.cy);
-            }
-            return result;
-        } else if msg == WM_NCCALCSIZE && wparam.0 != 0 && lparam.0 != 0
-            && matches!(probe, NoCopyProbe::PositionAndClient)
-            && needs_caption_redraw(state.caption_until.get(), state.minimized.get(), Instant::now())
-        {
-            let params = lparam.0 as *const NCCALCSIZE_PARAMS;
-            let prior = unsafe { (*params).rgrc[2] };
-            let result = unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
-            let next = unsafe { (*params).rgrc[0] };
-            return caption_resize_result(result, prior, next);
-        }
+    if msg == WM_SYSCOMMAND
+        && matches!((wparam.0 & 0xfff0) as u32, SC_MAXIMIZE | SC_RESTORE | SC_MINIMIZE)
+    {
+        state.caption_until.set(Some(Instant::now() + CAPTION_REDRAW_WINDOW));
+    } else if msg == WM_SIZE {
+        state.minimized.set(wparam.0 == SIZE_MINIMIZED as usize);
+    } else if msg == WM_WINDOWPOSCHANGING && lparam.0 != 0
+        && needs_caption_redraw(state.caption_until.get(), state.minimized.get(), Instant::now())
+    {
+        // Preserve the proposed native geometry and animation. Win32 otherwise
+        // copies the old client bits into the new rectangle, which can retain
+        // the smaller WebView frame at the upper left during maximize.
+        let result = unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
+        // The system owns this valid WINDOWPOS for the duration of this call.
+        let position = unsafe { &mut *(lparam.0 as *mut WINDOWPOS) };
+        position.flags = caption_position_flags(position.flags);
+        return result;
     }
 
     if msg == WM_NCDESTROY {
@@ -157,13 +126,11 @@ fn needs_caption_redraw(until: Option<Instant>, minimized: bool, now: Instant) -
     minimized || until.is_some_and(|end| now <= end)
 }
 
-fn caption_resize_result(result: LRESULT, prior: RECT, next: RECT) -> LRESULT {
-    let extent = |r: RECT| (r.right - r.left, r.bottom - r.top);
-    if result.0 == 0 && extent(prior) != extent(next) {
-        LRESULT(WVR_REDRAW as isize)
-    } else {
-        result
+fn caption_position_flags(mut flags: SET_WINDOW_POS_FLAGS) -> SET_WINDOW_POS_FLAGS {
+    if flags.0 & SWP_NOSIZE.0 == 0 {
+        flags.0 |= SWP_NOCOPYBITS.0;
     }
+    flags
 }
 
 pub(super) fn minimize(window: &Window) -> windows::core::Result<()> {
@@ -276,14 +243,10 @@ mod tests {
     }
 
     #[test]
-    fn caption_redraw_keeps_nondefault_results_and_ignores_moves() {
-        let prior = RECT { left: 10, top: 20, right: 1100, bottom: 758 };
-        let moved = RECT { left: 20, top: 35, right: 1110, bottom: 773 };
-        let maximized = RECT { left: 0, top: 0, right: 1920, bottom: 1032 };
-        assert_eq!(caption_resize_result(LRESULT(0), prior, maximized).0, WVR_REDRAW as isize);
-        assert_eq!(caption_resize_result(LRESULT(0), maximized, prior).0, WVR_REDRAW as isize);
-        assert_eq!(caption_resize_result(LRESULT(0), prior, moved).0, 0);
-        let nondefault = LRESULT(1024);
-        assert_eq!(caption_resize_result(nondefault, prior, maximized).0, nondefault.0);
+    fn caption_redraw_prevents_stale_copy_on_resize_but_not_on_move() {
+        let moving = SET_WINDOW_POS_FLAGS(SWP_NOACTIVATE.0 | SWP_NOSIZE.0);
+        let resizing = SET_WINDOW_POS_FLAGS(SWP_NOACTIVATE.0 | SWP_NOZORDER.0);
+        assert_eq!(caption_position_flags(moving).0, moving.0);
+        assert_eq!(caption_position_flags(resizing).0, resizing.0 | SWP_NOCOPYBITS.0);
     }
 }

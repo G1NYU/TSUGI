@@ -1,4 +1,4 @@
-name: TSUGI matched Windows early resize replay (no installer)
+name: TSUGI production Windows resize candidate (no installer)
 on:
   push:
     branches: [research/watch-window-raster-candidate]
@@ -6,7 +6,31 @@ permissions:
   contents: read
   actions: read
 jobs:
+  native-candidate:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Fetch pinned libmpv for the Windows test app
+        shell: pwsh
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Compile the Windows app only
+        working-directory: packages/desktop
+        run: cargo build --locked --release -p aiostreams-desktop
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-window-pos-production-test-executable
+          path: packages/desktop/target/release/aiostreams-desktop.exe
+          if-no-files-found: error
+          retention-days: 7
   replay:
+    needs: native-candidate
     runs-on: windows-latest
     timeout-minutes: 18
     strategy:
@@ -30,16 +54,13 @@ jobs:
           path: ${{ runner.temp }}/window-replay-artifact
       - uses: actions/download-artifact@v5
         with:
-          artifact-ids: 16632648254
-          github-token: ${{ github.token }}
-          run-id: 49011812704
+          name: tsugi-window-pos-production-test-executable
           path: ${{ runner.temp }}/window-no-copy-test
       - name: Capture the visible app during the native transition
         shell: pwsh
         env:
           TSUGI_REPLAY_VIEWPORT: ${{ matrix.viewport }}
           TSUGI_REPLAY_PAIR: ${{ matrix.order }}
-          TSUGI_REPLAY_CANDIDATE: no-copy
           TSUGI_VERIFY_NATIVE_WINDOW_PLAYBACK: '1'
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'window-replay-frames'
@@ -114,9 +135,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'CDP client install failed.' }
           $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
           $exercise = (Resolve-Path 'packages/web/tests/watch-window-native-motion.mjs').Path
-          $candidate = $env:TSUGI_REPLAY_CANDIDATE
-          if ($candidate -notin @('no-copy','no-copy-redraw')) { throw 'No exact diagnostic treatment selected.' }
-          $pair = if ($env:TSUGI_REPLAY_PAIR -eq 'control-first') { @('control',$candidate) } else { @($candidate,'control') }
+          $pair = if ($env:TSUGI_REPLAY_PAIR -eq 'control-first') { @('control','candidate') } else { @('candidate','control') }
           foreach ($arm in $pair) {
             $target = Join-Path $out $arm
             New-Item -ItemType Directory -Path $target | Out-Null
@@ -136,9 +155,10 @@ jobs:
               $exe = Join-Path $current 'Tsugi.exe'
               $sha = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
               if ($sha -ne 'D18CF6C04159E55044C5B9E7B3AC7AE1441473557D0CD81788DF3A2F7FB6D8E1') { throw 'Unexpected delivered executable.' }
-              $binary = Join-Path $env:RUNNER_TEMP 'window-no-copy-test/aiostreams-desktop.exe'
-              Copy-Item -LiteralPath $binary -Destination $exe -Force
-              $env:TSUGI_TEST_NATIVE_WINDOW_COPY = $arm
+              if ($arm -eq 'candidate') {
+                $binary = Join-Path $env:RUNNER_TEMP 'window-no-copy-test/aiostreams-desktop.exe'
+                Copy-Item -LiteralPath $binary -Destination $exe -Force
+              }
               $newSha = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
               Write-Host "$arm executable SHA256=$newSha; original non-executable portable assets from 16624509502"
               Write-Host "Baseline 040647500d0f8fb3854b514166fb8139959d4249, portable artifact 16624509502; executable SHA256=$((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash); desktop=$work; configured restored=${w}x${h}"
@@ -148,13 +168,6 @@ jobs:
               $parameters = @('-NoProfile','-File',$recorder,'-Probe',$exe,'-Destination',$target,'-Exercise',$exercise)
               & (Get-Command pwsh).Source @parameters
               if ($LASTEXITCODE -ne 0) { throw "Windows capture arm $arm exited $LASTEXITCODE." }
-              $logs = @(Get-ChildItem -LiteralPath $data -File -Filter '*.log' -Recurse)
-              $markers = @($logs | Select-String -Pattern 'window pre-position no-copy probe:' | ForEach-Object {$_.Line})
-              "Mode $arm; confirmed old-client-copy overrides: $($markers.Count)" | Set-Content -LiteralPath (Join-Path $target 'win32-no-copy-markers.txt')
-              $markers | Add-Content -LiteralPath (Join-Path $target 'win32-no-copy-markers.txt')
-              if ($arm -ne 'control' -and $markers.Count -lt 12) { throw 'The position override did not reach enough genuine caption size changes.' }
-              if ($arm -eq 'control' -and $markers.Count -gt 0) { throw 'Control incorrectly requested a copy override.' }
-
             } catch {
               ($_ | Out-String) + $_.ScriptStackTrace | Set-Content -LiteralPath (Join-Path $target 'replay-error.txt') -Encoding utf8
               throw
@@ -163,7 +176,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: tsugi-native-window-matched-${{ matrix.order }}
+          name: tsugi-native-window-production-pos-${{ matrix.order }}
           path: ${{ runner.temp }}/window-replay-frames/
           if-no-files-found: warn
           retention-days: 7
