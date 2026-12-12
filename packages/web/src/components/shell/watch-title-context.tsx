@@ -1,9 +1,8 @@
-import { ProviderRating } from '@/components/provider-mark';
+import { WatchPosterCard } from './watch-rating-badges';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { MediaRow } from '@/components/media/media-row';
-import { PosterCard } from '@/components/media/cards';
 import { storage } from '@/lib/storage';
 import { watchPosterSources } from '@/lib/watch-poster-pattern';
 import { validWatchCountry, watchCountryFromLocales } from '@/lib/hosts/shell/watch-presentation';
@@ -54,7 +53,7 @@ export function WatchTitleContext({profileId,cinema,posterPattern,busy,openTitle
     </section>}
     {!!collection?.items.length&&<section data-ui="watch-franchise" className="min-w-0 pt-4">
       <MediaRow contained shape="poster" title={collection.name}>
-        {collection.items.map(item=><PosterCard key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} subtitle={item.releaseInfo?.slice(0,4)} badge={item.tmdbRating!==undefined&&item.tmdbRating>0?<><ProviderRating provider="tmdb" label={t`TMDB`} value={item.tmdbRating.toFixed(1)}/></>:undefined} disabled={busy} onClick={()=>openTitle(item)}/>)}
+        {collection.items.map(item=><WatchPosterCard key={item.id} ratingItem={item} title={item.name} image={watchPosterSources(item,posterPattern)} subtitle={item.releaseInfo?.slice(0,4)} disabled={busy} onClick={()=>openTitle(item)}/>)}
       </MediaRow>
     </section>}
   </>;

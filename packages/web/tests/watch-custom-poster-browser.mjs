@@ -37,9 +37,32 @@ export async function verifyWatchCustomPosterBrowser({browser,origin,installDesk
             f.ratingCalls.push(action);
             return sendResult({score:action.itemId==='mal:56000'?(action.provider==='mdblist'?84:8.7):null});
           }
+          if(action?.kind==='tmdb-popular'){
+            const movie=action.mediaType==='movie';
+            const ids=movie?[90008,90022,90060,90061]:[90025,90021,90062,90063];
+            const names=movie?['Fixture franchise sequel','Spotlight movie fixture','Spotlight movie three','Spotlight movie four']:['Related fixture series','Spotlight series fixture','Spotlight series three','Spotlight series four'];
+            return sendResult({mediaType:action.mediaType,items:ids.map((id,index)=>({
+              id:'tmdb:'+(movie?'movie':'tv')+':'+id,mediaType:action.mediaType,name:names[index],imdbId:'tt'+id,
+              background:'https://image.tmdb.org/t/p/w1280/spotlight-'+id+'.jpg',releaseInfo:'2025',tmdbRating:7.8+index/10,
+            }))});
+          }
+          if(action?.kind==='tmdb-title'&&['tmdb:movie:90008','tt90008'].includes(action.itemId)){
+            return sendResult({item:{id:'tmdb:movie:90008',tmdbId:90008,mediaType:'movie',name:'Fixture franchise sequel',imdbId:'tt90008',collectionId:99008,releaseInfo:'2025'}});
+          }
+          if(action?.kind==='tmdb-collection'&&action.collectionId===99008&&action.tmdbId===90008){
+            return sendResult({collectionId:99008,tmdbId:90008,name:'Poster rating franchise fixture',items:[{id:'tmdb:movie:90205',mediaType:'movie',name:'Franchise badge fixture',poster:'https://image.tmdb.org/t/p/w500/sequel.jpg',releaseInfo:'2024',tmdbRating:7.6}]});
+          }
           if(action?.kind==='tmdb-asian-drama'){
             const {originCountry,page}=action;
-            return sendResult({profileId:scope.profileId,originCountry,page,nextPage:null,items:[{id:'tmdb:tv:'+ (originCountry==='KR'?90062:90021),mediaType:'series',originCountry,name:originCountry==='KR'?'Korean poster fixture':'Drama fixture '+originCountry,originalLanguage:'ko',genreIds:[18],poster:'https://image.tmdb.org/t/p/w500/drama-fixture.webp',background:'https://image.tmdb.org/t/p/w1280/drama-fixture.webp',releaseInfo:'2026-03-15'}]});
+            const key=originCountry==='KR'?90062:originCountry==='IN'?90320:90021;
+            const language=originCountry==='IN'?'hi':'ko';
+            const makeItem=(id,name,rating,backdrop)=>({id:'tmdb:tv:'+id,mediaType:'series',originCountry,name,originalLanguage:language,
+              genreIds:[18],poster:'https://image.tmdb.org/t/p/w500/drama-fixture.webp',
+              background:backdrop?'https://image.tmdb.org/t/p/w1280/drama-fixture.webp':undefined,
+              releaseInfo:'2026-03-15',tmdbRating:rating});
+            return sendResult({originCountry,page,nextPage:null,items:originCountry==='IN'?
+              [makeItem(key,'India featured fixture',8.4,true),...Array.from({length:4},(_,i)=>makeItem(key+i+1,'India poster fixture '+(i+1),8.1-i/10,false))]:
+              [makeItem(key,originCountry==='KR'?'Korean poster fixture':'Drama fixture '+originCountry,8.4,true)]});
           }
         }
         return send(message);
@@ -98,8 +121,9 @@ export async function verifyWatchCustomPosterBrowser({browser,origin,installDesk
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-artwork-compact.png'),animations:'disabled'});
     await page.setViewportSize({width:1440,height:940});
 
+    const scrollArtwork=locator=>locator.evaluate(element=>element.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
     const assertCustom=async(card,identity,landscape=false)=>{
-      await card.scrollIntoViewIfNeeded();
+      await scrollArtwork(card);
       const image=card.locator('img[src*="tsugi-addon-art.localhost/poster/"]').first();
       await image.waitFor();
       await image.evaluate(img=>img.decode());
@@ -107,13 +131,53 @@ export async function verifyWatchCustomPosterBrowser({browser,origin,installDesk
       assert.ok(src.includes(identity),src);
       assert.equal(src.endsWith('/landscape'),landscape);
     };
+    const assertArtworkBadges=async(card,artSelector,providers,captionSelector)=>{
+      await scrollArtwork(card);
+      const art=artSelector===':scope'?card:card.locator(artSelector);
+      const scores=card.locator('[data-ui="watch-rating-badges"]');
+      await scores.first().waitFor();
+      assert.equal(await scores.count(),1,'no separate badge row or duplicate');
+      const layout=await art.evaluate((node,captionSelector)=>{
+        const score=node.querySelector('[data-ui="watch-rating-badges"][data-placement="artwork"]');
+        const b=node.getBoundingClientRect();
+        const rect=element=>element?.getBoundingClientRect().toJSON();
+        return {
+          art:rect(node),group:rect(score),caption:captionSelector?rect(node.querySelector(captionSelector)):null,
+          providers:[...(score?.querySelectorAll('[data-rating-provider]')??[])].map(item=>item.dataset.ratingProvider),
+          pills:[...(score?.children??[])].map(pill=>({rect:rect(pill),background:getComputedStyle(pill).backgroundColor})),
+        };
+      },captionSelector??null);
+      assert.deepEqual(layout.providers,providers,'all expected provider marks belong to the artwork');
+      const {art:box,group,pills,caption}=layout;
+      assert.ok(Math.abs(group.right-box.right+8)<=1.5&&Math.abs(group.bottom-box.bottom+8)<=1.5,'same 8px bottom/right inset as a MAL poster');
+      if(captionSelector)assert.ok(caption&&caption.bottom<=group.top-3,'in-art copy and wrapped badges do not collide');
+      for(const [index,pill] of pills.entries()){
+        const rr=pill.rect;
+        assert.ok(rr.left>=box.left+6.5&&rr.right<=box.right-6.5&&rr.top>=box.top+5&&rr.bottom<=box.bottom-6.5,'the whole pill fits inside the art');
+        assert.equal(pill.background,'rgba(0, 0, 0, 0.8)','the same translucent black pill as the MAL badge');
+        for(const other of pills.slice(index+1))assert.ok(
+          rr.right<=other.rect.left-3||rr.left>=other.rect.right+3||rr.bottom<=other.rect.top-3||rr.top>=other.rect.bottom+3,'badge pills never overlap');
+      }
+    };
     await select('Home');
     const home=watch.locator('[data-home-spotlight="movie"] [data-ui="poster-card"]').filter({hasText:'Fixture franchise sequel'}).first();
     await assertCustom(home,'tmdb:movie:90008',true);
+    await assertArtworkBadges(home,'[data-ui="poster-card-image"]',['tmdb'],'[data-ui="poster-card-text"]');
+    const tv=watch.locator('[data-home-spotlight="series"] [data-ui="poster-card"]').filter({hasText:'Related fixture series'}).first();
+    await assertArtworkBadges(tv,'[data-ui="poster-card-image"]',['tmdb'],'[data-ui="poster-card-text"]');
+    await page.setViewportSize({width:2048,height:1124});
+    await scrollArtwork(home);
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-home-tmdb-inset.png'),animations:'disabled'});
     assert.equal(await watch.locator('.tsugi-home-featured img[src*="tsugi-addon-art"]').count(),0,'full-bleed Home hero is not replaced');
+    const franchise=watch.locator('[data-ui="watch-franchise"]').getByRole('button',{name:'Franchise badge fixture',exact:true});
+    await home.click();
+    await watch.locator('[data-ui="watch-item-details"]').getByRole('button',{name:'Details',exact:true}).click();
+    await assertArtworkBadges(franchise,'[data-ui="poster-card-image"]',['tmdb']);
+    await watch.getByRole('button',{name:'Close title'}).click();
     await select('Discover');
     const discover=watch.locator('.tsugi-discover-tile').filter({hasText:'Series poster fixture'}).first();
     await assertCustom(discover,'tt0167260',true);
+    await assertArtworkBadges(discover,'.tsugi-discover-tile-art',['tvmaze']);
     await select('Anime Hub');
     const rank=watch.locator('[data-ui="anime-ranked"] .tsugi-anime-rank-card').filter({hasText:anime.title});
     await rank.locator('.tsugi-anime-rank-score').waitFor();
@@ -127,6 +191,33 @@ export async function verifyWatchCustomPosterBrowser({browser,origin,installDesk
     await select('Asian Drama');
     const drama=watch.locator('[data-ui="watch-asian-drama-grid"] [data-ui="poster-card"]').filter({hasText:'Korean poster fixture'}).first();
     await assertCustom(drama,'tmdb:tv:90062');
+    const indiaFeature=watch.locator('.tsugi-drama-spotlight[data-tmdb-id="tmdb:tv:90320"]');
+    const indiaPoster=watch.locator('.tsugi-drama-country-grid .tsugi-drama-card[data-tmdb-id="tmdb:tv:90321"]');
+    for(const width of [2048,768,480]){
+      await page.setViewportSize({width,height:width===2048?1124:760});
+      await assertArtworkBadges(indiaFeature,'.tsugi-drama-landscape',['tmdb'],'.tsugi-drama-spotlight-copy');
+      await assertArtworkBadges(indiaPoster,'[data-ui="poster-card-image"]',['tmdb']);
+      assert.equal(await indiaPoster.locator('[data-ui="poster-card-image"] [data-ui="poster-card-text"]').count(),0,'portrait captions stay below the image');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-india-tmdb-inset-'+width+'.png'),animations:'disabled'});
+    }
+    // A real narrow poster with six same-sized copies of its rendered pill is
+    // the layout stress case, independent of which providers rate this title.
+    const allPillsFit=await indiaPoster.evaluate(card=>{
+      const art=card.querySelector('[data-ui="poster-card-image"]');
+      const group=art.querySelector('[data-placement="artwork"]');
+      const original=group.firstElementChild;
+      const nodes=Array.from({length:5},()=>original.cloneNode(true));
+      try {
+        for(const node of nodes)group.append(node);
+        const box=art.getBoundingClientRect();
+        const pills=[...group.children].map(node=>node.getBoundingClientRect());
+        const rows=new Set(pills.map(pill=>pill.top));
+        return rows.size>=2&&pills.every((a,i)=>a.left>=box.left+6.5&&a.right<=box.right-6.5&&a.top>=box.top+5&&a.bottom<=box.bottom-6.5&&
+          pills.slice(i+1).every(b=>a.right+3<=b.left||b.right+3<=a.left||a.bottom+3<=b.top||b.bottom+3<=a.top));
+      } finally {for(const node of nodes)node.remove();}
+    });
+    assert.ok(allPillsFit,'six pill footprints wrap inside the narrow poster without overlap');
+    await page.setViewportSize({width:1440,height:940});
     failLandscape=true;
     await settings();
     await input.fill(config);
@@ -135,7 +226,7 @@ export async function verifyWatchCustomPosterBrowser({browser,origin,installDesk
     await page.waitForFunction(()=>window.__stremioFixture.profiles[0].posterRevision===2);
     assert.equal(await check.isChecked(),false,'MAL setting stays off when saving another poster preset');
     await select('Home');
-    await home.scrollIntoViewIfNeeded();
+    await scrollArtwork(home);
     await page.waitForFunction(()=>{
       const card=document.querySelector('[data-home-spotlight="movie"] [aria-label="Fixture franchise sequel"]');
       const image=card?.querySelector('[data-ui="artwork"]');
@@ -152,6 +243,7 @@ export async function verifyWatchCustomPosterBrowser({browser,origin,installDesk
     await watch.getByRole('group',{name:'Catalogue layout',exact:true}).getByRole('button',{name:'Posters',exact:true}).click();
     const discoverCard=watch.locator('[data-layout="poster"] [data-ui="poster-card"]').filter({hasText:'Series poster fixture'}).first();
     await assertCustom(discoverCard,'tt0167260');
+    await assertArtworkBadges(discoverCard,'[data-ui="poster-card-image"]',['tvmaze']);
     await settings();
     const mdb=artwork.getByRole('checkbox',{name:'Show MDBList score badges'});
     const simkl=artwork.getByRole('checkbox',{name:'Show SIMKL score badges'});
@@ -174,29 +266,33 @@ export async function verifyWatchCustomPosterBrowser({browser,origin,installDesk
     const scores=rank.locator('[data-ui="watch-rating-badges"]');
     await provider(scores,'simkl').waitFor();
     assert.deepEqual(await scores.locator('[data-rating-provider]').evaluateAll(nodes=>nodes.map(node=>node.dataset.ratingProvider)),['mal','mdblist','simkl']);
-    let wrapped=false;
     for(const width of [1440,768,480]){
       await page.setViewportSize({width,height:760});
-      await scores.scrollIntoViewIfNeeded();
-      const positions=await scores.evaluate(group=>{
-        const box=group.getBoundingClientRect();
-        return {width:box.width,rows:[...group.children].map(node=>{const r=node.getBoundingClientRect();return {left:r.left-box.left,right:r.right-box.left,top:r.top,bottom:r.bottom};})};
-      });
-      assert.equal(positions.rows.length,3);
-      for(const row of positions.rows)assert.ok(row.left>=-1&&row.right<=positions.width+1,'score chip remains inside card');
-      for(let i=1;i<positions.rows.length;i++){
-        const a=positions.rows[i-1],b=positions.rows[i];
-        assert.ok(b.left-a.right>=7||b.top-a.bottom>=5,'rating chips keep a readable gap side by side or on wrapped lines');
-        if(b.top-a.bottom>=5)wrapped=true;
-      }
+      await assertArtworkBadges(rank,':scope',['mal','mdblist','simkl'],'.tsugi-anime-rank-copy');
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,`watch-rating-badges-${width}.png`),animations:'disabled'});
     }
-    assert.ok(wrapped,'the narrow desktop fixture exercises actual line wrapping');
     await settings();await mdb.uncheck();assert.ok(await simkl.isChecked());
     for(const name of ['IMDb','TMDB','TVmaze']){
       const badge=artwork.getByRole('checkbox',{name:`Show ${name} score badges`});
       await badge.uncheck();assert.ok(await simkl.isChecked());
     }
+    await select('Home');
+    await home.waitFor();
+    assert.equal(await provider(home,'tmdb').count(),0,'the TMDB toggle removes the overlay on Home');
+    await home.click();
+    await watch.locator('[data-ui="watch-item-details"]').getByRole('button',{name:'Details',exact:true}).click();
+    await franchise.waitFor();
+    assert.equal(await provider(franchise,'tmdb').count(),0,'the TMDB toggle also removes the overlay on franchise collection cards');
+    await watch.getByRole('button',{name:'Close title'}).click();
+    await select('Discover');
+    const posterLayout=watch.getByRole('group',{name:'Catalogue layout',exact:true}).getByRole('button',{name:'Posters',exact:true});
+    await posterLayout.click();
+    await discoverCard.waitFor();
+    assert.equal(await provider(discoverCard,'tvmaze').count(),0,'TVmaze independently disables the Discover overlay');
+    await select('Asian Drama');
+    await indiaPoster.waitFor();
+    assert.equal(await provider(indiaPoster,'tmdb').count(),0,'the TMDB toggle removes the overlay on Drama posters');
+    assert.equal(await provider(indiaFeature,'tmdb').count(),0,'the TMDB toggle also removes the featured Drama overlay');
     await select('Anime Hub');await provider(scores,'simkl').waitFor();assert.equal(await provider(scores,'mdblist').count(),0);
     assert.equal(await page.evaluate(()=>window.__stremioFixture.ratingCalls.filter(a=>a.itemId==='mal:56000').length),2,'cached scores do not trigger new provider requests');
     console.log('PASS: custom artwork, independently toggled MAL/MDBList/SIMKL badges, on-demand requests and three widths without overlap.');

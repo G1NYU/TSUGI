@@ -105,7 +105,7 @@
 .tsugi-drama-spotlight-image{position:absolute;inset:0}
 .tsugi-drama-landscape:hover{border-color:var(--tsugi-accent)}
 .tsugi-drama-landscape::after{content:"";position:absolute;inset:35% 0 0;background:linear-gradient(transparent,#141414ed);pointer-events:none}
-.tsugi-drama-landscape>span:last-child{position:absolute;z-index:1;inset:auto 12px 12px}
+.tsugi-drama-spotlight-copy{padding:0 4px 4px}
 .tsugi-drama-landscape strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;padding-block-end:.08em;font-size:clamp(15px,1.7vw,23px);line-height:1.12;overflow-wrap:anywhere}
 .tsugi-drama-landscape small{color:#e8dbcc;display:block;font-size:11px;margin-block-end:4px}
 .tsugi-drama-card{position:relative;min-width:0}

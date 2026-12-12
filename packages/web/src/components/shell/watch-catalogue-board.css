@@ -397,7 +397,7 @@
 .tsugi-home-spotlight [data-ui='poster-card']{position:relative}
 .tsugi-home-spotlight [data-ui='poster-card-image']{border-radius:6px}
 .tsugi-home-spotlight [data-ui='poster-card-image']::after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,#08090bdc,transparent 58%);pointer-events:none}
-.tsugi-home-spotlight [data-ui='poster-card-text']{position:absolute;inset:auto 12px 12px;z-index:3;pointer-events:none;color:#fff;margin:0}
+.tsugi-home-spotlight [data-ui='poster-card-text']{padding:0 4px 4px;color:#fff}
 .tsugi-home-spotlight [data-ui='poster-card-title']{font-size:clamp(16px,1.4vw,20px)!important;font-weight:700!important;line-height:1.2}
 .tsugi-home-spotlight [data-ui='media-row-item']:first-child [data-ui='poster-card-title']{font-size:clamp(20px,2vw,29px)!important}
 .tsugi-home-spotlight [data-ui='poster-card-subtitle']{color:#e4e2e2!important;font-size:12px!important}

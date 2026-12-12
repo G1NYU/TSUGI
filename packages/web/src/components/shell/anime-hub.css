@@ -185,7 +185,7 @@
 .tsugi-anime-rank-card::after{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,#0c0c10f5,#0c0c1050 50%,transparent 85%);pointer-events:none}
 .tsugi-anime-rank-number{position:absolute;inset:12px auto auto 12px;font-size:clamp(30px,4vw,58px);line-height:1;font-weight:850;letter-spacing:-.08em;text-shadow:0 2px 12px #0008}
 .tsugi-anime-rank-score{display:inline-flex}
-.tsugi-anime-rank-copy{position:absolute;inset:auto 13px 16px;display:grid;gap:5px;min-width:0}
+.tsugi-anime-rank-copy{display:grid;gap:5px;min-width:0;padding:0 5px}
 .tsugi-anime-rank-copy strong{font-size:clamp(15px,1.5vw,21px);font-weight:750;letter-spacing:-.03em;line-height:1.15;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .tsugi-anime-rank-card[data-rank='1'] .tsugi-anime-rank-copy strong{font-size:clamp(19px,2vw,28px)}
 .tsugi-anime-rank-copy small{font-size:11px;color:#ddd}
