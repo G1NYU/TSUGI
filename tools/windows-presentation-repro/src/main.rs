@@ -12,7 +12,7 @@ use tao::{
 use webview2_com::{
     CreateCoreWebView2CompositionControllerCompletedHandler,
     CreateCoreWebView2ControllerCompletedHandler, CreateCoreWebView2EnvironmentCompletedHandler,
-    NavigationCompletedEventHandler,
+    WebMessageReceivedEventHandler, take_pwstr,
     Microsoft::Web::WebView2::Win32::*,
 };
 use windows::{
@@ -22,7 +22,7 @@ use windows::{
         System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED},
         UI::WindowsAndMessaging::*,
     },
-    core::{HSTRING, IUnknown, Interface, PCWSTR, w},
+    core::{HSTRING, IUnknown, Interface, PCWSTR, PWSTR, w},
 };
 
 const HTML: &str = r###"<!doctype html><meta charset=utf-8><title>Native presentation fixture</title><style>
@@ -33,7 +33,7 @@ header{display:flex;justify-content:space-between;padding:15px 20px;font-weight:
 h1{font-size:clamp(36px,6vw,105px);margin:14vh 7vw 0}
 .witness{position:fixed;right:5px;bottom:5px;background:#1af0ae;width:36px;height:36px}
 </style><main><header><span>Presentation fixture</span><span class=caption>− □ ×</span></header>
-<h1>Window transitions</h1><p style='margin-left:7vw'>A local frame probe, not the TSUGI app</p><div class=witness></div></main>"###;
+<h1>Window transitions</h1><p style='margin-left:7vw'>A local frame probe, not the TSUGI app</p><div class=witness></div></main><script>window.addEventListener('load',()=>requestAnimationFrame(()=>requestAnimationFrame(()=>window.chrome.webview.postMessage('presentation-ready'))));</script>"###;
 
 #[derive(Clone, Copy)]
 enum Action { Ready, Maximize, Minimize, Taskbar, Restore, Done }
@@ -154,18 +154,26 @@ fn main() -> Result<(),Box<dyn std::error::Error>> {
         controller.CoreWebView2()?
     };
     let proxy=event.create_proxy();
-    let handler=NavigationCompletedEventHandler::create(Box::new(move |_, _| { let _=proxy.send_event(Action::Ready); Ok(()) }));
+    let handler=WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
+        if let Some(args)=args {
+            let mut s=PWSTR::null();
+            unsafe { args.TryGetWebMessageAsString(&mut s)?; }
+            if take_pwstr(s)=="presentation-ready" { let _=proxy.send_event(Action::Ready); }
+        }
+        Ok(())
+    }));
     unsafe {
         let mut token=0;
-        view.add_NavigationCompleted(&handler, &mut token)?;
-        view.NavigateToString(&HSTRING::from(HTML))?;
+        view.add_WebMessageReceived(&handler, &mut token)?;
     }
-    resize(parent,child,&controller,visual.as_ref())?;
     window.set_visible(true);
     unsafe {
+        controller.SetIsVisible(true)?;
         let _ = BringWindowToTop(parent);
         let _ = SetForegroundWindow(parent);
     }
+    resize(parent,child,&controller,visual.as_ref())?;
+    unsafe { view.NavigateToString(&HSTRING::from(HTML))?; }
     let mut started=false;
     let mut index=0usize;
     let mut passed=false;
@@ -175,6 +183,7 @@ fn main() -> Result<(),Box<dyn std::error::Error>> {
         match e {
             Event::UserEvent(Action::Ready) if !started => {
                 started=true;
+                fs::write(out.join("ready.txt"), "painted fixture page").expect("write fixture readiness");
                 let tx=proc_proxy.clone();
                 thread::spawn(move || {
                     for _ in 0..6 {
