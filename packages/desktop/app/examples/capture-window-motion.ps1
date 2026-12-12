@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Probe,[Parameter(Mandatory)][string]$Destination,[string]$Exercise)
+param([Parameter(Mandatory)][string]$Probe,[Parameter(Mandatory)][string]$Destination,[string]$Exercise,[switch]$DisableDwmForProbe)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Motion capture requires the isolated Actions runner desktop.' }
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing.Common
@@ -14,6 +14,8 @@ public static class WindowAnimationSetting {
     [DllImport("user32.dll")] private static extern bool GetWindowRect(System.IntPtr window,out Rect bounds);
     [DllImport("user32.dll")] public static extern bool GetClientRect(System.IntPtr window,out Rect bounds);
     [DllImport("user32.dll")] public static extern bool IsZoomed(System.IntPtr window);
+    [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(System.IntPtr window,uint attribute,ref int value,uint size);
+    [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(System.IntPtr window,uint attribute,out int value,uint size);
     [DllImport("user32.dll")] private static extern System.IntPtr GetWindow(System.IntPtr window,uint command);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(System.IntPtr window);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern int GetClassName(System.IntPtr window,StringBuilder name,int size);
@@ -98,6 +100,16 @@ try {
             if ($hwnd -eq 0) { Start-Sleep -Milliseconds 100 }
         } while ($hwnd -eq 0)
         Write-Host "Found owned TSUGI top-level test window: $hwnd"
+        # This temporary HWND belongs only to the isolated runner's app. The
+        # per-window attribute disappears when this test process is closed.
+        if ($DisableDwmForProbe) {
+            $disabled = 1
+            $set = [WindowAnimationSetting]::DwmSetWindowAttribute($hwnd,3,[ref]$disabled,4)
+            $actual = 0
+            $read = [WindowAnimationSetting]::DwmGetWindowAttribute($hwnd,3,[ref]$actual,4)
+            if ($set -ne 0 -or ($read -eq 0 -and $actual -ne 1)) { throw "Probe could not disable DWM transitions on its own window ($set/$read/$actual)." }
+            Write-Host "DWM accepted the per-window transition override for this test arm only (readback result=$read, value=$actual)."
+        }
         $hiddenTerminals = @([WindowAnimationSetting]::HideRunnerTerminals($process.Id))
         Write-Host "Temporarily hid $($hiddenTerminals.Count) runner console windows from the frame capture."
         [void][WindowAnimationSetting]::BringWindowToTop($hwnd)
@@ -134,7 +146,7 @@ try {
             if ($Exercise -and [WindowAnimationSetting]::IsIconic($hwnd)) { $seenIconic[$label] = $true }
             if (-not $phases.ContainsKey($label)) { $phases[$label] = [System.Collections.Generic.List[object]]::new() }
             $frames = $phases[$label]
-            if ($frames.Count -lt 30 -and $elapsed -lt 1250 -and ($frames.Count -eq 0 -or $elapsed - $frames[$frames.Count-1].Time -ge 40)) {
+            if ($frames.Count -lt 34 -and $elapsed -lt 1250 -and ($frames.Count -eq 0 -or $elapsed - $frames[$frames.Count-1].Time -ge 28)) {
                 $client = [WindowAnimationSetting+Rect]::new()
                 $valid = $Exercise -and [WindowAnimationSetting]::GetClientRect($hwnd,[ref]$client)
                 $iconic = $Exercise -and [WindowAnimationSetting]::IsIconic($hwnd)
