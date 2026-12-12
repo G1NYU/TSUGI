@@ -5,12 +5,32 @@ Add-Type @'
 using System.Runtime.InteropServices;
 public static class WindowAnimationSetting {
     [StructLayout(LayoutKind.Sequential)] public struct Value { public uint Size; public int Enabled; }
+    [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left,Top,Right,Bottom; }
+    private delegate bool EnumCallback(System.IntPtr window,System.IntPtr unused);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumCallback callback,System.IntPtr unused);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(System.IntPtr window,out Rect bounds);
+    [DllImport("user32.dll")] private static extern System.IntPtr GetWindow(System.IntPtr window,uint command);
     [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint action, uint size, ref Value value, uint flags);
     [DllImport("user32.dll")] public static extern bool IsIconic(System.IntPtr window);
     [DllImport("user32.dll")] public static extern bool ShowWindowAsync(System.IntPtr window,int command);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr window);
-    [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern System.IntPtr FindWindow(string windowClass,string title);
+    [DllImport("user32.dll")] public static extern bool BringWindowToTop(System.IntPtr window);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr window,out uint process);
+    public static System.IntPtr FindMain(uint pid) {
+        var best = System.IntPtr.Zero;
+        var area = 0;
+        EnumWindows((window, _) => {
+            uint owner;
+            GetWindowThreadProcessId(window, out owner);
+            if (owner != pid || GetWindow(window,4) != System.IntPtr.Zero) return true;
+            Rect bounds;
+            if (!GetWindowRect(window,out bounds)) return true;
+            int width=bounds.Right-bounds.Left,height=bounds.Bottom-bounds.Top;
+            if (width>=480 && height>=320 && width*height>area) { area=width*height; best=window; }
+            return true;
+        },System.IntPtr.Zero);
+        return best;
+    }
 }
 '@
 $original = [WindowAnimationSetting+Value]::new()
@@ -44,16 +64,17 @@ $process = $null
 $exerciseProcess = $null
 try {
     if ($Exercise) {
-        # Hide debug consoles only. TSUGI creates and shows its own real window.
-        $process = Start-Process -FilePath $Probe -ArgumentList '--remote-debugging-port','49173' -PassThru -WindowStyle Hidden
+        # Reuse the runner console rather than applying SW_HIDE to TSUGI's
+        # first ShowWindow. The renderer window itself must be visible.
+        $process = Start-Process -FilePath $Probe -ArgumentList '--remote-debugging-port','49173' -PassThru -NoNewWindow
         $deadline = [DateTime]::UtcNow.AddSeconds(25)
         do {
             if ($process.HasExited -or [DateTime]::UtcNow -gt $deadline) { throw 'Real TSUGI window did not appear.' }
-            $hwnd = [WindowAnimationSetting]::FindWindow('AIOStreamsDesktop',$null)
-            $owner = [uint32]0
-            if ($hwnd -ne 0) { [void][WindowAnimationSetting]::GetWindowThreadProcessId($hwnd,[ref]$owner) }
-            if ($owner -ne $process.Id) { Start-Sleep -Milliseconds 100 }
-        } while ($owner -ne $process.Id)
+            $hwnd = [WindowAnimationSetting]::FindMain($process.Id)
+            if ($hwnd -eq 0) { Start-Sleep -Milliseconds 100 }
+        } while ($hwnd -eq 0)
+        Write-Host "Found owned TSUGI top-level test window: $hwnd"
+        [void][WindowAnimationSetting]::BringWindowToTop($hwnd)
         [void][WindowAnimationSetting]::SetForegroundWindow($hwnd)
         $out = Join-Path $Destination 'exercise-out.txt'
         $err = Join-Path $Destination 'exercise-error.txt'
@@ -76,6 +97,7 @@ try {
                 }
                 if (-not [WindowAnimationSetting]::ShowWindowAsync($hwnd,9)) { throw "Windows could not restore TSUGI at $restore." }
                 [void][WindowAnimationSetting]::SetForegroundWindow($hwnd)
+                [void][WindowAnimationSetting]::BringWindowToTop($hwnd)
             }
         }
         $phase = if (Test-Path -LiteralPath $phaseFile) { Get-Content -LiteralPath $phaseFile -Raw -ErrorAction SilentlyContinue } else { '' }
