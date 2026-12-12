@@ -8,7 +8,7 @@ import { WatchProfileAvatar,WatchProfilePicture } from './watch-profile-avatar';
 import { WatchHubChooser, type StreamingHubChoice } from './watch-hub-chooser';
 import { writeWatchAvatar } from '@/lib/watch-profile-avatar';
 import { writeWatchHomeLayout } from '@/lib/hosts/shell/watch-home-layout';
-import { readPosterPattern, writePosterPattern, watchPosterSources } from '@/lib/watch-poster-pattern';
+import { readMalPosterBadges, readPosterPattern, writeMalPosterBadges, writePosterPattern, watchPosterSources } from '@/lib/watch-poster-pattern';
 import { StremioAccountImport, AddonLogo, importFailureText, manifestFailureText } from './stremio-account-import';
 import { MdblistSettings } from './mdblist-settings';
 import { WatchSetupGate,TmdbSettings } from './watch-setup-gate';
@@ -153,6 +153,8 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   // Preserve existing key-free configurations on upgrade until the user
   // replaces or clears them. New configurations are native-only.
   const posterPattern=nativePoster?.capability??readPosterPattern(profileId);
+  const [malPosterOverride,setMalPosterOverride]=React.useState<{profileId:number;enabled:boolean}>();
+  const showMalBadges=malPosterOverride?.profileId===profileId&&malPosterOverride?malPosterOverride.enabled:readMalPosterBadges(profileId);
   const activeProfile=profileState?.profiles.find(p=>p.profileId===profileId);
   React.useEffect(()=>{setRenameName(activeProfile?.name??'');},[profileId,activeProfile?.name]);
   const deleteTarget=profileState?.profiles.find(p=>p.profileId===deleteId&&p.profileId!==profileId);
@@ -1220,8 +1222,8 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     </section>}
     {workspace&&onPlay&&pane==='following'&&profileReady&&profileId!==undefined&&<WatchFollowingShelf key={profileId} hidden={!!title} headingId={titleId} rows={following} posterPattern={posterPattern} busy={busy} cardActions={cardActions} openTitle={item=>void openTitle(item)} unfollow={changeFollowing}/>}
     {workspace&&pane==='history'&&profileReady&&profileId!==undefined&&<WatchHistory key={profileId} profileId={profileId} headingId={titleId} collections={collections} busy={busy} active={historyActive} hidden={!!title} simklConnected={activeTrackers?.simkl===true} run={run} open={openHistory}/>}
-    {workspace&&(pane==='anime'||pane==='anime-import')&&profileReady&&profileId!==undefined&&<MalAnimeLibrary key={profileId+':'+pane} profileId={profileId} posterPattern={posterPattern} sources={sources} busy={busy} historyActive={pane==='anime'&&historyActive} setupOnly={!onPlay||pane==='anime-import'} detailOpen={!!title} searchMount={searchMount} initialSearch={pane==='anime'?animeSearch:undefined} collections={collections} following={following} onFollow={item=>toggleTitleFollowing(item,true)} onUnfollow={changeFollowing} run={run} cardActions={onPlay?cardActions:undefined} openTitle={(item,sourceId)=>void openTitle(item,sourceId)} openHistory={openHistory} clearTitle={clearTitle} openAddons={()=>void selectPane('addons')} openPlaybackSettings={onPlay?()=>void selectPane('playback'):undefined}/>}
-    {workspace&&pane==='artwork'&&profileReady&&profileId!==undefined&&(nativePoster?<WatchPosterSettings key={profileId} configured={!!posterPattern} unavailable={!!nativePoster?.unavailable} onSave={async pattern=>{
+    {workspace&&(pane==='anime'||pane==='anime-import')&&profileReady&&profileId!==undefined&&<MalAnimeLibrary key={profileId+':'+pane} profileId={profileId} posterPattern={posterPattern} showMalBadges={showMalBadges} sources={sources} busy={busy} historyActive={pane==='anime'&&historyActive} setupOnly={!onPlay||pane==='anime-import'} detailOpen={!!title} searchMount={searchMount} initialSearch={pane==='anime'?animeSearch:undefined} collections={collections} following={following} onFollow={item=>toggleTitleFollowing(item,true)} onUnfollow={changeFollowing} run={run} cardActions={onPlay?cardActions:undefined} openTitle={(item,sourceId)=>void openTitle(item,sourceId)} openHistory={openHistory} clearTitle={clearTitle} openAddons={()=>void selectPane('addons')} openPlaybackSettings={onPlay?()=>void selectPane('playback'):undefined}/>}
+    {workspace&&pane==='artwork'&&profileReady&&profileId!==undefined&&(nativePoster?<WatchPosterSettings key={profileId} showMalBadges={showMalBadges} onMalBadgesChange={enabled=>{writeMalPosterBadges(profileId,enabled);setMalPosterOverride({profileId,enabled});}} configured={!!posterPattern} unavailable={!!nativePoster?.unavailable} onSave={async pattern=>{
       const capability=await savePosterPattern(profileId,pattern);
       writePosterPattern(profileId,undefined);
       if(mounted.current)setProtectedPoster(current=>current?.profileId===profileId?{profileId,capability}:current);

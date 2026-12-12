@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../src/lib/hosts/shell/bridge',()=>({appBridge:()=>undefined,ask:vi.fn()}));
 import { adjacentWatchVideo, mergeAliasMetadata, titleIdentityRoutes, watchVideoRoutes } from '../src/lib/hosts/shell/watch-identities';
 import { nearEpisodeEnd, nextEpisodeCandidates, nextEpisodeFromMetadata, nextEpisodeSources } from '../src/lib/hosts/shell/watch-next-episodes';
-import { BETTER_POSTERS_PATTERN, POSTERS_PLUS_PATTERN, validatePosterPattern, customPosterUrl, watchPosterSources } from '../src/lib/watch-poster-pattern';
+import { BETTER_POSTERS_PATTERN, POSTERS_PLUS_PATTERN, validatePosterPattern, customPosterUrl, watchPosterSources, watchLandscapeSources } from '../src/lib/watch-poster-pattern';
 import type { AddonMetadata, AddonVideo, AddonSource, WatchHistoryEntry } from '../src/lib/hosts/shell/stremio';
 import { parseAsianDramaPage, refractState } from '../src/lib/hosts/shell/stremio';
 import { parseRefractHistoryId, refractMappedEpisodes, refractPlaybackHint, refractTitleIds } from '../src/lib/hosts/shell/refract-playback-identity';
@@ -61,10 +61,20 @@ describe('public Watch poster patterns',()=>{
   it('rejects credentials, untrusted origins, static titles and unsupported placeholders',()=>{
     for(const pattern of [BETTER_POSTERS_PATTERN+'?token=secret',BETTER_POSTERS_PATTERN.replace('btttr.cc','evil.example'),BETTER_POSTERS_PATTERN.replace('https:','http:'),BETTER_POSTERS_PATTERN.replace('{imdb_id}','tt123'),POSTERS_PLUS_PATTERN+'&api_key=secret',POSTERS_PLUS_PATTERN.replace('{id}','{password}'),POSTERS_PLUS_PATTERN.replace('postersplus.cc','user@postersplus.cc')])expect(validatePosterPattern(pattern)).toBeUndefined();
     expect(validatePosterPattern(BETTER_POSTERS_PATTERN+'?lang=fr&rs=TM')).toBeDefined();
+    const styled=BETTER_POSTERS_PATTERN.replace('/poster/','/poster-rqa/')+'?tag=none&lang=fr&rs=TR';
+    expect(customPosterUrl(styled,film)).toBe(styled.replace('{imdb_id}',film.id));
     expect(validatePosterPattern(POSTERS_PLUS_PATTERN+'&textless=false&bdm=7')).toBeDefined();
   });
   it('does not reuse a movie TMDB ID for a series',()=>{
     expect(customPosterUrl('https://postersplus.cc/poster?tmdb_id={tmdb_id}&type={type}',{id:'tmdb:movie:123',mediaType:'series'})).toBeUndefined();
+  });
+  it('uses the correct card shape without cropping unsupported providers',()=>{
+    const landscape='https://image.tmdb.org/t/p/w780/landscape.jpg';
+    const cap='http://tsugi-addon-art.localhost/poster/'+'a'.repeat(32);
+    expect(watchLandscapeSources(film,BETTER_POSTERS_PATTERN,landscape)).toEqual([landscape]);
+    expect(watchLandscapeSources(film,cap,landscape)).toEqual([cap+'/movie/tt1234567/tt1234567/-/-/-/-/landscape',landscape]);
+    expect(new URL(watchLandscapeSources(film,POSTERS_PLUS_PATTERN,landscape)[0]).searchParams.get('shape')).toBe('landscape');
+    expect(new URL(customPosterUrl('https://postersplus.cc/poster?mal_id={mal_id}&type={type}',{id:'mal:16498',mediaType:'series'})!).searchParams.get('mal_id')).toBe('16498');
   });
 });
 

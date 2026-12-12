@@ -4,7 +4,7 @@ import { useDesktopArea } from '@/lib/desktop-area';
 import React from 'react';
 import { useReducedMotion } from 'motion/react';
 import { FiPause, FiPlay } from 'react-icons/fi';
-import { watchPosterSources } from '@/lib/watch-poster-pattern';
+import { watchLandscapeSources, watchPosterSources } from '@/lib/watch-poster-pattern';
 import { createPortal } from 'react-dom';
 import { searchPublicAnime } from './anime-public-discovery';
 import { SeriesDiscovery } from './series-discovery';
@@ -112,14 +112,14 @@ function HomeCustomization({layout,save,error,busy}:{layout:WatchHomeLayout;save
     <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>save(normalizeWatchHomeLayout(null))}><Trans>Restore default layout</Trans></button>
   </section>;
 }
-function HomeSpotlight({profileId,mediaType,feed,busy,openTitle,cardActions}:{profileId:number;mediaType:'movie'|'series';feed:ReturnType<typeof useHomePopular>;busy:boolean;openTitle:Props['openTitle'];cardActions:Props['cardActions']}){
+function HomeSpotlight({profileId,mediaType,feed,busy,posterPattern,openTitle,cardActions}:{profileId:number;mediaType:'movie'|'series';feed:ReturnType<typeof useHomePopular>;busy:boolean;posterPattern?:string;openTitle:Props['openTitle'];cardActions:Props['cardActions']}){
   const label=mediaType==='movie'?t`Popular movies`:t`Popular series`;
   const result=feed.result;
   if(result&&!result.failed&&!result.items.length)return null;
   return <section className="tsugi-watch-shelf tsugi-home-spotlight" data-ui="watch-tmdb-spotlight" data-home-spotlight={mediaType}>
     {result?.failed?<div className="tsugi-home-spotlight-error"><h3>{label} <span className="tsugi-home-source"><ProviderRating provider="tmdb" label={t`TMDB`}/></span></h3><span role="status"><Trans>Discovery unavailable.</Trans></span><button className="tsugi-read-action" type="button" disabled={busy} onClick={feed.retry}><Trans>Retry</Trans></button></div>:
       <MediaRow contained animateCards={false} id={profileId+':home-popular:'+mediaType} shape="wide" title={<>{label}<span className="tsugi-home-source"><ProviderRating provider="tmdb" label={t`TMDB`}/></span></>} loading={!result} waiting={!result}>
-        {(result?.items??[]).map(item=><PosterCard shape="landscape" key={item.id} title={item.name} image={item.background??null} subtitle={item.releaseInfo?.slice(0,4)} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
+        {(result?.items??[]).map(item=><PosterCard shape="landscape" key={item.id} title={item.name} image={watchLandscapeSources(item,posterPattern,item.background)} subtitle={item.releaseInfo?.slice(0,4)} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
       </MediaRow>}
   </section>;
 }
@@ -318,7 +318,7 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
     {home&&!customizing&&layoutError&&<p role="alert" className="tsugi-watch-muted"><Trans>Home layout could not be saved.</Trans></p>}
     {home&&customizing&&<HomeCustomization layout={homeLayout} save={saveHomeLayout} error={layoutError} busy={busy}/>}
     {home?homeLayout.order.filter(section=>!homeLayout.hidden.includes(section)).map(section=><React.Fragment key={section}>
-      {section==='resume'?resumeShelf:section==='next'?homeFilter!=='movie'&&openHistory?<WatchNextEpisodeShelf profileId={profileId} history={history} sources={sources} active={homeActive} busy={busy} open={openHistory} menuDestination={historyMenuDestination} cardActions={cardActions}/>:null:(homeFilter==='all'||homeFilter===section)?<HomeSpotlight profileId={profileId} mediaType={section} feed={section==='movie'?movieFeed:seriesFeed} busy={busy} openTitle={openTitle} cardActions={cardActions}/>:null}
+      {section==='resume'?resumeShelf:section==='next'?homeFilter!=='movie'&&openHistory?<WatchNextEpisodeShelf profileId={profileId} history={history} sources={sources} active={homeActive} busy={busy} open={openHistory} menuDestination={historyMenuDestination} cardActions={cardActions}/>:null:(homeFilter==='all'||homeFilter===section)?<HomeSpotlight profileId={profileId} posterPattern={posterPattern} mediaType={section} feed={section==='movie'?movieFeed:seriesFeed} busy={busy} openTitle={openTitle} cardActions={cardActions}/>:null}
     </React.Fragment>):resumeShelf}
 
     {includeHistory&&historyFailed&&<p className="tsugi-watch-muted"><Trans>Watch history could not be loaded.</Trans> <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>setHistoryFailed(false)}><Trans>Retry</Trans></button></p>}
