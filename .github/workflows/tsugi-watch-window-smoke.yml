@@ -1,0 +1,25 @@
+name: TSUGI Windows window geometry probe
+on:
+  push:
+    branches: [research/watch-window-smoke]
+permissions:
+  contents: read
+jobs:
+  webview2-window:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+          key: watch-window-smoke
+      - name: Check the real desktop shell and test fixture
+        working-directory: packages/desktop
+        run: cargo check --locked --package aiostreams-desktop --bins --examples
+      - name: Exercise restore and fullscreen with real Windows WebView2
+        working-directory: packages/desktop
+        run: cargo run --locked --package aiostreams-desktop --example webview_window_probe

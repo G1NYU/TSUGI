@@ -124,6 +124,14 @@ export function AnimeScreening({row,visible,enabled,choice,changeChoice,searchTe
     const timeout=window.setTimeout(failed,12000);
     return ()=>window.clearTimeout(timeout);
   },[waiting,clip,failed]);
+  React.useEffect(()=>{
+    // Music remains mounted behind other workspaces. Release only this clip's
+    // fullscreen request when it stops being the visible owner.
+    if(visible||!nativeRef.current)return;
+    nativeRef.current=false;
+    setNativeFull(false);
+    appBridge()?.send({type:'fullscreen',value:false});
+  },[visible]);
   const play=()=>{
     const media=ref.current;
     if(!media||!clip)return;
@@ -157,7 +165,7 @@ export function AnimeScreening({row,visible,enabled,choice,changeChoice,searchTe
   const heading=!row?t`No matching clips`:!enabled?t`Video playback unavailable`:
     outcome==='failed'?t`Clip couldn’t start`:outcome==='offline'?(checked?t`${providerName} is unavailable`:t`Video sources are unavailable`):
     outcome==='official'?t`Official publisher upload`:outcome==='youtube'?t`Watch on YouTube`:choice==='openings-moe'?t`No matching clip on Openings.moe`:t`No matching clip`;
-  return <figure className="screening" ref={screen} data-native-full={nativeFull||undefined} aria-label={t`Theme video player`} tabIndex={0} onKeyDown={event=>{
+  return <figure className="screening" ref={screen} data-native-full={visible&&nativeFull||undefined} aria-label={t`Theme video player`} tabIndex={0} onKeyDown={event=>{
     const key=event.key.toLowerCase();
     if(key==='escape'&&theater&&!full&&!nativeFull){event.preventDefault();onTheater();return;}
     if((event.target as HTMLElement).closest('input,button,[role="menu"]'))return;

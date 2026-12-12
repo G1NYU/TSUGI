@@ -57,6 +57,7 @@ import { verifyLocalLibrarySearchBrowser } from './local-library-search-browser.
 import { verifyMyAiringBrowser } from './my-airing-browser.mjs';
 import { verifyAnimeFeaturedBrowser } from './anime-featured-browser.mjs';
 import { verifyAnimeTvVersionBrowser, verifyAnimeThemeDiscoveryBrowser } from './anime-tv-version-browser.mjs';
+import { verifyWatchWindowChromeBrowser } from './watch-window-chrome-browser.mjs';
 import { verifyMusicPlaybackFallbackBrowser } from './music-playback-fallback-browser.mjs';
 import { verifyPortableCataloguesBrowser } from './portable-catalogues-browser.mjs';
 import { verifyAsianDramaBrowser } from './watch-asian-drama-browser.mjs';
@@ -689,6 +690,7 @@ try {
   await verifyWatchAmvArchiveBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyStremioAddonsBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyMusicPlaybackFallbackBrowser({ browser, origin, installDesktopFixture });
+  await verifyWatchWindowChromeBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyAnimeTvVersionBrowser({ browser, origin, installDesktopFixture });
   await verifyAnimeThemeDiscoveryBrowser({ browser, origin, installDesktopFixture });
   await verifyWatchCollectionsBrowser({ browser, origin, installDesktopFixture, screenshotDir });

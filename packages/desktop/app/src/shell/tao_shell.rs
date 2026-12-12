@@ -5,6 +5,8 @@ mod floating_music;
 mod taskbar_music;
 #[cfg(windows)]
 mod browser_meter;
+#[cfg(windows)]
+mod webview_window;
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -50,6 +52,37 @@ fn page_bounds(size: PhysicalSize<u32>) -> Rect {
         position: PhysicalPosition::new(0, 0).into(),
         size: size.into(),
     }
+}
+
+#[cfg(windows)]
+fn sync_window(
+    layout: &mut webview_window::WindowWebview,
+    window: &Window,
+    webview: &wry::WebView,
+    video: &platform::VideoSurface,
+) -> Option<()> {
+    let size = layout.sync(window, webview)?;
+    video.resize(size.width, size.height);
+    Some(())
+}
+
+fn report_window_state(window: &Window, fullscreen: &mut bool, maximized: &mut bool, emit: impl Fn(Outbound)) {
+    let now = window.fullscreen().is_some();
+    if now != *fullscreen {
+        *fullscreen = now;
+        emit(Outbound::Fullscreen { value: now });
+    }
+    let now = window.is_maximized();
+    if now != *maximized {
+        *maximized = now;
+        emit(Outbound::WindowState { maximized: now });
+    }
+}
+
+fn settle_window(save_at: &mut Option<Instant>, flow: &mut ControlFlow) {
+    let at = Instant::now() + SETTLE;
+    *save_at = Some(at);
+    *flow = ControlFlow::WaitUntil(at);
 }
 
 /// tao keeps a maximized frameless window's content off the taskbar even in
@@ -738,11 +771,18 @@ pub fn run(app: App) {
         })
     }else{None};
     #[cfg(windows)]
-    window.set_visible(true);
-    // Showing the window maximizes it.
-    let size = window.inner_size();
-    let _ = webview.set_bounds(page_bounds(size));
-    video.resize(size.width, size.height);
+    let mut webview_window = webview_window::WindowWebview::default();
+    #[cfg(windows)]
+    {
+        window.set_visible(true);
+        let _ = sync_window(&mut webview_window, &window, &webview, &video);
+    }
+    #[cfg(not(windows))]
+    {
+        let size = window.inner_size();
+        let _ = webview.set_bounds(page_bounds(size));
+        video.resize(size.width, size.height);
+    }
 
     let mut fullscreen = false;
     let mut maximized = window.is_maximized();
@@ -758,8 +798,16 @@ pub fn run(app: App) {
     #[cfg(windows)]
     let mut browser_meter: Option<browser_meter::BrowserMeter> = None;
     event_loop.run(move |event, _target, flow| {
+        let emit = |message: Outbound| {
+            let _ = webview.evaluate_script(&receive_script(&message));
+        };
         if save_at.is_some_and(|at| Instant::now() >= at) {
             save_at = None;
+            // Fullscreen and monitor transitions may deliver several intermediate sizes.
+            #[cfg(windows)]
+            if sync_window(&mut webview_window, &window, &webview, &video).is_some() {
+                report_window_state(&window, &mut fullscreen, &mut maximized, emit);
+            }
             match &pip {
                 Some(small) => small.record(&window, &mut placement),
                 None => record(&window, &mut placement),
@@ -775,9 +823,6 @@ pub fn run(app: App) {
                 ControlFlow::WaitUntil(at)
             };
         }
-        let emit = |message: Outbound| {
-            let _ = webview.evaluate_script(&receive_script(&message));
-        };
         match event {
             #[cfg(windows)]
             Event::WindowEvent { window_id, event, .. } if window_id != window.id() => {
@@ -861,43 +906,45 @@ pub fn run(app: App) {
                 }
             }
             Event::WindowEvent {
-                event: WindowEvent::Resized(size),
+                event: WindowEvent::Resized(_size),
                 ..
             } => {
-                video.resize(size.width, size.height);
-                let _ = webview.set_bounds(page_bounds(size));
-                let now = window.fullscreen().is_some();
-                if now != fullscreen {
-                    fullscreen = now;
-                    emit(Outbound::Fullscreen { value: now });
+                #[cfg(windows)]
+                if sync_window(&mut webview_window, &window, &webview, &video).is_none() {
+                    return;
                 }
-                let now = window.is_maximized();
-                if now != maximized {
-                    maximized = now;
-                    emit(Outbound::WindowState { maximized: now });
+                #[cfg(not(windows))]
+                {
+                    video.resize(_size.width, _size.height);
+                    let _ = webview.set_bounds(page_bounds(_size));
                 }
+                report_window_state(&window, &mut fullscreen, &mut maximized, emit);
                 #[cfg(target_os = "macos")]
                 video.refresh_hdr();
-                let at = Instant::now() + SETTLE;
-                save_at = Some(at);
-                *flow = ControlFlow::WaitUntil(at);
+                settle_window(&mut save_at, flow);
             }
             Event::WindowEvent {
                 event: WindowEvent::Moved(_),
                 ..
             } => {
+                #[cfg(windows)]
+                webview_window.parent_moved(&webview);
                 // Another screen may take over the window, with its own EDR headroom.
                 #[cfg(target_os = "macos")]
                 video.refresh_hdr();
-                let at = Instant::now() + SETTLE;
-                save_at = Some(at);
-                *flow = ControlFlow::WaitUntil(at);
+                settle_window(&mut save_at, flow);
+            }
+            #[cfg(windows)]
+            Event::WindowEvent { event: WindowEvent::ScaleFactorChanged { .. }, .. } => {
+                settle_window(&mut save_at, flow);
             }
             // Keys go to the page, which a window brought back does not focus.
             Event::WindowEvent {
                 event: WindowEvent::Focused(true),
                 ..
             } => {
+                #[cfg(windows)]
+                let _ = sync_window(&mut webview_window, &window, &webview, &video);
                 let _ = webview.focus();
             }
             Event::WindowEvent {
@@ -963,7 +1010,9 @@ pub fn run(app: App) {
                 } else {
                     value
                 };
-                set_fullscreen(&window, value, &mut remaximize)
+                set_fullscreen(&window, value, &mut remaximize);
+                #[cfg(windows)]
+                settle_window(&mut save_at, flow);
             }
             Event::UserEvent(UserEvent::Pip(value)) => {
                 let on = value.unwrap_or(pip.is_none());
@@ -983,7 +1032,11 @@ pub fn run(app: App) {
                     placement::save(&data_dir, &placement);
                 }
             }
-            Event::UserEvent(UserEvent::Minimize) => window.set_minimized(true),
+            Event::UserEvent(UserEvent::Minimize) => {
+                window.set_minimized(true);
+                #[cfg(windows)]
+                settle_window(&mut save_at, flow);
+            }
             Event::UserEvent(UserEvent::VideoFrame(frame)) => {
                 #[cfg(windows)]
                 let scale = platform::page_scale(&webview).unwrap_or(window.scale_factor());
@@ -1000,6 +1053,8 @@ pub fn run(app: App) {
             Event::UserEvent(UserEvent::ToggleMaximize) => {
                 if pip.is_none() {
                     window.set_maximized(!window.is_maximized());
+                    #[cfg(windows)]
+                    settle_window(&mut save_at, flow);
                 }
             }
             Event::UserEvent(UserEvent::WindowState) => emit(Outbound::WindowState {
