@@ -19,6 +19,7 @@ public static class WindowAnimationSetting {
     [DllImport("user32.dll")] private static extern System.IntPtr GetWindow(System.IntPtr window,uint command);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(System.IntPtr window);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern int GetClassName(System.IntPtr window,StringBuilder name,int size);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern int GetWindowText(System.IntPtr window,StringBuilder title,int size);
     [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint action, uint size, ref Value value, uint flags);
     [DllImport("user32.dll")] public static extern bool IsIconic(System.IntPtr window);
     [DllImport("user32.dll")] public static extern bool ShowWindowAsync(System.IntPtr window,int command);
@@ -49,7 +50,10 @@ public static class WindowAnimationSetting {
             var name = new StringBuilder(160);
             GetClassName(window,name,name.Capacity);
             var cls = name.ToString();
-            if (cls == "ConsoleWindowClass" || cls.StartsWith("CASCADIA_") || cls == "PseudoConsoleWindow") {
+            var title = new StringBuilder(160);
+            if (cls == "#32770") GetWindowText(window,title,title.Capacity);
+            if (cls == "ConsoleWindowClass" || cls.StartsWith("CASCADIA_") || cls == "PseudoConsoleWindow" ||
+                (cls == "#32770" && title.ToString() == "System Properties")) {
                 if (ShowWindowAsync(window,0)) hidden.Add(window);
             }
             return true;
@@ -68,8 +72,8 @@ if (-not [WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$enabled,0
 $labels = @{ 'maximize'='01-maximize'; 'minimize maximized'='02-minimize-maximized'; 'restore maximized via system command'='03-restore-maximized'; 'restore windowed'='06-restore-windowed'; 'minimize windowed'='07-minimize-windowed'; 'restore windowed via system command'='08-restore-windowed-taskbar' }
 if ($Exercise) {
     $labels = @{}
-    foreach ($pane in @('home','anime')) {
-        foreach ($kind in @('01-maximize','02-minimize-maximized','03-restore-maximized','04-restore-windowed','05-minimize-windowed','06-restore-taskbar')) {
+    foreach ($pane in @('movies-home','movies-discover','anime','music','reader','vault','movies-hero-off')) {
+        foreach ($kind in @('01-maximize','02-minimize-maximized','03-restore-maximized','04-restore-windowed')) {
             $labels["$pane-$kind"] = "$pane-$kind"
         }
     }
@@ -88,6 +92,7 @@ $seenIconic = @{}
 $process = $null
 $exerciseProcess = $null
 $hiddenTerminals = @()
+$exerciseFailure = ''
 try {
     if ($Exercise) {
         # Reuse the runner console rather than applying SW_HIDE to TSUGI's
@@ -143,7 +148,11 @@ try {
         if ($phase -match '^(\d+) (.+)$' -and $labels.ContainsKey($Matches[2])) {
             $label = $labels[$Matches[2]]
             $elapsed = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - [long]$Matches[1]
-            if ($Exercise -and $label -ne $lastPhase) { $lastPhase = $label; Write-Host "Capturing $label" }
+            if ($Exercise -and $label -ne $lastPhase) {
+                $lastPhase = $label
+                $hiddenTerminals += [WindowAnimationSetting]::HideRunnerTerminals($process.Id)
+                Write-Host "Capturing $label"
+            }
             if ($Exercise -and [WindowAnimationSetting]::IsIconic($hwnd)) { $seenIconic[$label] = $true }
             if (-not $phases.ContainsKey($label)) { $phases[$label] = [System.Collections.Generic.List[object]]::new() }
             $frames = $phases[$label]
@@ -164,7 +173,7 @@ try {
     if ($Exercise) {
         $exerciseProcess.WaitForExit(3000) | Out-Null
         Get-Content -LiteralPath $out,$err -ErrorAction SilentlyContinue
-        if ($exerciseProcess.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $Destination 'done.txt'))) { throw 'Real TSUGI window exercise did not pass.' }
+        if ($exerciseProcess.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $Destination 'done.txt'))) { $exerciseFailure = 'One or more TSUGI surface controls could not be exercised; retained captured frames are partial.' }
     } else {
         $process.WaitForExit()
         if ($process.ExitCode -ne 0) { throw "Native fixture exited $($process.ExitCode)." }
@@ -192,6 +201,7 @@ try {
         } finally { $surface.Dispose(); $sheet.Dispose() }
     }
     ConvertTo-Json -InputObject $measurements -Depth 4 | Set-Content -LiteralPath (Join-Path $Destination 'native-frame-timing.json') -Encoding utf8 -NoNewline
+    if ($exerciseFailure) { throw $exerciseFailure }
     if ($phases.Count -ne $labels.Count) { throw 'Not every native window transition was captured.' }
 } finally {
     if ($exerciseProcess -and -not $exerciseProcess.HasExited) { Stop-Process -Id $exerciseProcess.Id }
