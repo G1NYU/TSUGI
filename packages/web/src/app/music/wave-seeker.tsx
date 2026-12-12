@@ -22,10 +22,11 @@ const ribbon = (amp: (x: number) => number) =>
   trace(150,x=>23-amp(x))+' '+trace(150,x=>23+amp(x),1,0).replace('M','L')+' Z';
 const envelope=(x:number)=>5+7*Math.pow(Math.sin(x*5.2*Math.PI+.4),2)+5*Math.pow(Math.sin(x*12*Math.PI+.7),2);
 const wave=ribbon(x=>envelope(x)*(.56+.44*Math.pow(Math.sin(x*24*Math.PI),2)));
-const phantom=ribbon(x=>4+10*Math.pow(Math.sin(x*2.6*Math.PI+.3),2));
-const phantomLine=trace(160,x=>23+Math.sin(x*8*Math.PI+.1)*envelope(x)*.24);
+// A single even stroke, distinct from the filled waveform of Wave.
+// eslint-disable-next-line lingui/no-unlocalized-strings -- SVG path commands, not visible text.
+const waveLine='M0 23'+' q25 -12 50 0 t50 0'.repeat(10);
 
-function SeekShape({theme,width,active,veil}:{theme:SeekTheme;width:number;active:boolean;veil:string}){
+function SeekShape({theme,width,active}:{theme:SeekTheme;width:number;active:boolean}){
   if(theme==='pixel'){
     const count=Math.max(14,Math.floor(width/11)), span=1000/count;
     return Array.from({length:count},(_,i)=>Array.from({length:1+Math.round(3*Math.abs(Math.sin(i*.27)*Math.cos(i*.12+.5)))},(_,j)=>
@@ -36,10 +37,8 @@ function SeekShape({theme,width,active,veil}:{theme:SeekTheme;width:number;activ
     return Array.from({length:count},(_,i)=><ellipse key={i} cx={(i+.5)*1000/count} cy={23} rx={r*1000/width} ry={r} fill="currentColor" />);
   }
   if(theme==='wave')return <path d={wave} fill="currentColor" opacity={active ? .92 : .6}/>;
-  if(theme==='phantom')return <>
-    <path d={phantom} fill={'url(#'+veil+')'} opacity={active?1:.27}/>
-    <path d={phantomLine} stroke="currentColor" strokeWidth={1.45} vectorEffect="non-scaling-stroke" fill="none"/>
-  </>;
+  if(theme==='wave-line')return <path d={waveLine} fill="none" stroke="currentColor"
+    strokeWidth={1.6} strokeLinecap="round" vectorEffect="non-scaling-stroke"/>;
   return <path d="M0 23 H1000" stroke="currentColor" strokeWidth={2} vectorEffect="non-scaling-stroke"/>;
 }
 const MemoShape=React.memo(SeekShape);
@@ -83,17 +82,9 @@ export function DotSeeker({position,duration,paused,palette,onSeek,theme,color,r
         <svg ref={svg} viewBox="0 0 1000 46" preserveAspectRatio="none" focusable="false">
           <defs>
             <clipPath id={id+'-played'}><rect width={progress*1000} height="46"/></clipPath>
-            {theme==='phantom' && <>
-              <linearGradient id={id+'-veil'} className="tsugi-seek-phantom-played" x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop stopColor={accent} stopOpacity=".04"/><stop offset=".48" stopColor={accent} stopOpacity=".61"/><stop offset="1" stopColor={accent} stopOpacity=".05"/>
-              </linearGradient>
-              <linearGradient id={id+'-veil-base'} className="tsugi-seek-phantom-base" x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop stopColor={palette.accent} stopOpacity=".04"/><stop offset=".48" stopColor={palette.accent} stopOpacity=".61"/><stop offset="1" stopColor={palette.accent} stopOpacity=".05"/>
-              </linearGradient>
-            </>}
           </defs>
-          <g className="tsugi-theme-seek-base"><MemoShape theme={theme} width={width} active={false} veil={id+'-veil-base'}/></g>
-          <g clipPath={'url(#'+id+'-played)'}><g className="tsugi-theme-seek-played"><MemoShape theme={theme} width={width} active veil={id+'-veil'}/></g></g>
+          <g className="tsugi-theme-seek-base"><MemoShape theme={theme} width={width} active={false}/></g>
+          <g clipPath={'url(#'+id+'-played)'}><g className="tsugi-theme-seek-played"><MemoShape theme={theme} width={width} active/></g></g>
         </svg>
         {available&&<i className="tsugi-theme-seek-thumb"/>}
       </>}

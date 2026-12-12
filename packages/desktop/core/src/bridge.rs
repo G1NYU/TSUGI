@@ -48,7 +48,17 @@ pub enum MusicFloatingRepeat { Off, All, One }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum MusicSeekTheme { Pixel, Wave, Phantom, Regular, Dots, Ferric, Glass, Splice }
+pub enum MusicSeekTheme {
+    Pixel,
+    Wave,
+    #[serde(rename = "wave-line", alias = "phantom")]
+    WaveLine,
+    Regular,
+    Dots,
+    Ferric,
+    Glass,
+    Splice,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -1107,7 +1117,7 @@ mod floating_music_tests {
     fn floating_seek_theme_accepts_only_built_in_display_choices() {
         let baseline = serde_json::to_value(snapshot()).unwrap();
         assert!(baseline.get("seekTheme").is_none());
-        for theme in ["pixel", "wave", "phantom", "regular", "dots", "ferric", "glass", "splice"] {
+        for theme in ["pixel", "wave", "wave-line", "regular", "dots", "ferric", "glass", "splice"] {
             let mut raw = baseline.clone();
             raw["seekTheme"] = json!(theme);
             let item: MusicFloatingSnapshot = serde_json::from_value(raw).unwrap();
@@ -1115,6 +1125,10 @@ mod floating_music_tests {
             assert_eq!(serde_json::to_value(item).unwrap()["seekTheme"], theme);
         }
         let mut raw = baseline;
+        raw["seekTheme"] = json!("phantom");
+        let legacy: MusicFloatingSnapshot = serde_json::from_value(raw.clone()).unwrap();
+        assert_eq!(legacy.seek_theme, Some(MusicSeekTheme::WaveLine));
+        assert_eq!(serde_json::to_value(legacy).unwrap()["seekTheme"], "wave-line");
         raw["seekTheme"] = json!("url(https://example.test/)");
         assert!(serde_json::from_value::<MusicFloatingSnapshot>(raw).is_err());
     }

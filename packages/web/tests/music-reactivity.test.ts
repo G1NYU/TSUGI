@@ -53,7 +53,10 @@ describe('measured music visuals', () => {
     expect(parsePlayerVisuals({seekMotion:true,mascot:'builtin'})).toEqual({seekMotion:true,seekTheme:'wave',mascot:'builtin'});
     expect(parsePlayerVisuals({seekMotion:false,mascot:'custom'})).toEqual({seekMotion:false,seekTheme:'wave',mascot:'custom'});
     expect(parsePlayerVisuals({seekMotion:'false',mascot:'remote'})).toEqual({seekMotion:false,seekTheme:'wave',mascot:'off'});
-    for(const theme of ['pixel','wave','phantom','regular','dots','ferric','glass','splice'])expect(parsePlayerVisuals({seekTheme:theme}).seekTheme).toBe(theme);
+    for(const theme of ['pixel','wave','wave-line','regular','dots','ferric','glass','splice'])expect(parsePlayerVisuals({seekTheme:theme}).seekTheme).toBe(theme);
+    expect(parsePlayerVisuals({seekTheme:'phantom',seekMotion:false,seekColor:'#Aa22FF',transportTheme:'inkline',mascot:'builtin'})).toEqual({
+      seekTheme:'wave-line',seekMotion:false,seekColor:'#aa22ff',transportTheme:'inkline',mascot:'builtin',
+    });
     expect(parsePlayerVisuals({seekTheme:'url(https://example.test/)'}).seekTheme).toBe('wave');
     expect(parsePlayerVisuals({seekColor:'#Aa22FF'}).seekColor).toBe('#aa22ff');
     for (const invalid of ['#fff', '#11223344', '#abcdef ', '#112233\n', 'rgb(0,0,0)', 'var(--tsugi-accent)', 'url(https://example.test/)', [], null]) {

@@ -42,7 +42,7 @@ import { MusicPlayer, type RepeatMode } from './player';
 import { TrackInformation, type TrackInformationState } from './track-information';
 import type { CardContextAction } from '@/components/media/card-context-menu';
 import { ListeningDesk } from './listening-desk';
-import { InkWorkspace } from './ink-workspace';
+import { InkVideoSearch, InkWorkspace } from './ink-workspace';
 import { INK_RADIO_SOURCE, inkStation, inkStationTrack, type InkStation } from '@/lib/music/ink';
 import { useMotionAllowed } from './player-visuals';
 import { useBrowserAudioMeter } from './use-browser-audio-meter';
@@ -2213,6 +2213,7 @@ export function MusicPage({
             <span className="oto-discover-crumb">{tab === 'discover' ? t`Discover` : tab === 'anime-music' ? t`Anime Music` : tab === 'listen' ? t`Listen` : tab === 'ink' ? t`INK` : tab === 'search' ? t`Search` : t`Library`}</span>
           </nav>
           {(tab==='discover'||tab==='library')&&<DiscoverSavedAction onSaved={()=>setTab('library',SAVED_PLAYLIST_ID)}/>}
+          {tab==='ink'&&visible&&playbackAllowed&&<InkVideoSearch onPlay={pauseMusicForTvVersion} onVideoSessionChange={changeThemeVideoSession}/>}
         </header>
         {tab !== 'library' && tab !== 'anime-music' && <div className="tsugi-music-section-header">
           <h1 id="music-workspace-heading">{tab === 'search' ? <Trans>Search music</Trans> : tab === 'listen' ? <Trans>Listen</Trans> : tab === 'ink' ? <Trans>INK</Trans> : <Trans>Discover</Trans>}</h1>
@@ -2558,7 +2559,7 @@ export function MusicPage({
           setTrackInformation(null);
           if (playlists.some(list => list.id === id)) setTab('library', id);
         }} />}
-      <MusicPlayer suppressTransport={visible && tab==='anime-music' && themeVideoActive} browseRoute={navigation.visits[navigation.cursor].route} onBack={selectedCollection || rootCanBack ? musicBack : tab !== 'discover' ? () => setTab('discover') : undefined} dockAvailable={!settingsOpen} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} visualizerPrefs={artworkAppearance.visualizerPrefs} visualizerColors={artworkAppearance.visualizerColors} onVisualizerPrefs={artworkAppearance.changeVisualizerPrefs} p={{
+      <MusicPlayer suppressTransport={visible && (tab==='anime-music'||tab==='ink') && themeVideoActive} browseRoute={navigation.visits[navigation.cursor].route} onBack={selectedCollection || rootCanBack ? musicBack : tab !== 'discover' ? () => setTab('discover') : undefined} dockAvailable={!settingsOpen} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} visualizerPrefs={artworkAppearance.visualizerPrefs} visualizerColors={artworkAppearance.visualizerColors} onVisualizerPrefs={artworkAppearance.changeVisualizerPrefs} p={{
         visible: visible && playbackAllowed,
         playbackAllowed, playbackEpoch: playbackRequest.current,
         track: playing,

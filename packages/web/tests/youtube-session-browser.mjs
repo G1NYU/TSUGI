@@ -475,7 +475,7 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
       assert.equal(await detached.evaluate(()=>window.__floatingFixture.messages.at(-1).value),false);
       await detached.setViewportSize({width:340,height:280});
       assert.ok(await surface.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'floating controls fit minimum width');
-      for (const seekTheme of ['pixel','wave','phantom','regular','dots','ferric','glass','splice']) {
+      for (const seekTheme of ['pixel','wave','wave-line','regular','dots','ferric','glass','splice']) {
         await detached.evaluate(snapshot => window.__floatingFixture.publish({snapshot,pinned:false}),
           {...current,title:'Floating fixture track',seekTheme,seekColor:'#33c1dd',position:42,duration:180});
         const themed = surface.locator(`[data-seek-style="${seekTheme}"]`);

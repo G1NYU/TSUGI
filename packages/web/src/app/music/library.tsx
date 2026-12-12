@@ -18,6 +18,7 @@ import type { FollowedArtist } from '@/lib/music/followed-artists';
 import type { EclipseCatalogItem } from '@/lib/music/eclipse';
 import { FollowedReleases } from './followed-releases';
 import { SmartPlaylists } from './smart-playlists';
+import { MusicLibrarySearch } from './library-search';
 import type { SmartActivity, SmartTrack } from '@/lib/music/smart-playlists';
 import { EditPlaylistDetails } from './edit-playlist-details';
 import { SelectPlaylistTracks, type PlaylistOccurrence } from './select-playlist-tracks';
@@ -114,6 +115,7 @@ export function MusicLibrary({
 }) {
   const [selected, setSelected] = React.useState<string>(view ?? 'overview');
   const [filter, setFilter] = React.useState(historyState?.filter ?? '');
+  const [librarySearchOpen, setLibrarySearchOpen] = React.useState(false);
   const [sourceFilter,setSourceFilter]=React.useState(historyState?.sourceFilter ?? 'all');
   const [sort, setSort] = React.useState<'original' | 'title' | 'artist'>(historyState?.sort ?? 'original');
   const [newName, setNewName] = React.useState('');
@@ -189,6 +191,8 @@ export function MusicLibrary({
     return sort === 'original' ? result : result.sort((a, b) => a[sort].localeCompare(b[sort]));
   };
   const saved=[...new Map(playlists.flatMap(list=>list.tracks).map(track=>[(track.sourceId||'')+':'+track.id,track])).values()];
+  const searchTracks=librarySearchOpen?[...new Map([...allLocal,...saved].map(track=>
+    [JSON.stringify([track.sourceId,track.id]),track])).values()]:[];
   const groups=new Map<string,SavedMusicTrack[]>();
   if(grouping)for(const track of saved){const name=selected==='albums'?track.album:track.artist;if(name)groups.set(name,[...(groups.get(name)||[]),track]);}
   const visibleGroups = [...groups].filter(([, tracks]) => tracks.some(matches)).sort(([a],[b])=>a.localeCompare(b));
@@ -396,6 +400,11 @@ export function MusicLibrary({
   }
   const navItems=[{id:'overview',label:t`Overview`,icon:BrushMusicLibrary,count:undefined},{id:'local',label:t`Local music`,icon:FiDisc,count:allLocal.length},{id:'songs',label:t`Songs`,icon:BrushMusicLibrary,count:allLocal.length+saved.filter(track=>!isLocalTrack(track)).length},{id:'albums',label:t`Albums`,icon:FiDisc,count:undefined},{id:'artists',label:t`Artists`,icon:FiList,count:undefined},{id:'recent',label:t`Recently played`,icon:FiClock,count:recent.length},{id:'smart',label:t`Smart playlists`,icon:FiList,count:undefined}];
   return <section data-ui="tsugi-library" className="tsugi-library tsugi-collection tsugi-library-v2 tsugi-music-hub">
+    {librarySearchOpen && <MusicLibrarySearch collections={playlists} tracks={searchTracks}
+      onClose={() => setLibrarySearchOpen(false)}
+      onOpen={collection => {setLibrarySearchOpen(false);choose(collection.id);}}
+      onPlay={track => {setLibrarySearchOpen(false);if(isLocalTrack(track))onPlayLocal(track);else onPlay(track);}}/>}
+
     {selectingPlaylist && <SelectPlaylistTracks key={selectingPlaylist.list.id} rows={selectingPlaylist.rows}
       onClose={() => setSelectingPlaylist(null)} onQueue={onQueueSavedCollection ? applySelection : undefined}
       onRemove={entries => applySelection(entries)} />}
@@ -409,6 +418,7 @@ export function MusicLibrary({
       <div><h1><Trans>Library</Trans></h1></div>
       {navigation}
       <div className="tsugi-collection-actions">
+        <button type="button" className="tsugi-read-action" aria-haspopup="dialog" onClick={()=>setLibrarySearchOpen(true)}><FiSearch aria-hidden/><Trans>Search library</Trans></button>
         <button type="button" className="tsugi-collection-primary" onClick={()=>localInputRef.current?.click()}><FiFolderPlus aria-hidden/><Trans>Open local audio</Trans></button>
         <button type="button" className="tsugi-read-action" onClick={()=>{if(importDialog.current&&!importDialog.current.open)importDialog.current.showModal();}} disabled={busy}><FiFilePlus aria-hidden/><Trans>Import playlist</Trans></button>
       </div>

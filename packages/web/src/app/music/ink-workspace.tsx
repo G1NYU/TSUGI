@@ -1,10 +1,13 @@
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
-import { BrushDisc, BrushRefresh } from '@/components/tsugi-icons';
-import type { MusicConnection } from '@/lib/music/connections';
+import { BrushDisc, BrushRefresh, BrushSearch } from '@/components/tsugi-icons';
+import { FiArrowUpRight, FiPlay, FiX } from 'react-icons/fi';
+import { youtubeMusicConnection, type MusicConnection } from '@/lib/music/connections';
 import type { EclipseTrack } from '@/lib/music/eclipse';
 import { providerFor } from '@/lib/music/providers';
+import { supportsYouTubeMusic } from '@/lib/hosts/shell/youtube-music';
+import { nativeYouTubeTarget } from '@/lib/music/youtube-music';
 import { INK_STATIONS, INK_PROGRAMMES, inkRecordedTracks, type InkProgrammeKind } from '@/lib/music/ink';
 import { MusicArtwork } from './music-artwork';
 import { TransportGlyph } from './transport-glyph';
@@ -108,4 +111,159 @@ export function InkWorkspace({ source, active, stationId, paused, loading, error
       <button className="tsugi-read-action" type="button" onClick={onConfigure}><Trans>Connect a music source</Trans></button>
     </section>}
   </div>;
+}
+
+type InkVideoSearchResult =
+  | { status: 'loading' | 'error' | 'external'; query: string }
+  | { status: 'ready'; query: string; tracks: EclipseTrack[] };
+
+const validVideoId = (id: string) => /^[A-Za-z0-9_-]{11}$/.test(id);
+
+/** Dedicated video search. It neither changes the current music source nor
+ * filters exact user queries through the curated shelf's title or duration rules. */
+export function InkVideoSearch({ onPlay, onVideoSessionChange }: {
+  onPlay(): void;
+  onVideoSessionChange(claimed: boolean): void;
+}) {
+  const panelId = React.useId(), titleId = React.useId();
+  const trigger = React.useRef<HTMLButtonElement>(null);
+  const dialog = React.useRef<HTMLDialogElement>(null);
+  const input = React.useRef<HTMLInputElement>(null);
+  const playbackHeading = React.useRef<HTMLHeadingElement>(null);
+  const selectedControl = React.useRef<HTMLButtonElement>(null);
+  const controller = React.useRef<AbortController | null>(null);
+  const claimed = React.useRef(false);
+  const restoreInput = React.useRef(false);
+  const [open, setOpen] = React.useState(false);
+  const [term, setTerm] = React.useState('');
+  const [result, setResult] = React.useState<InkVideoSearchResult>();
+  const [video, setVideo] = React.useState<EclipseTrack>();
+
+  const stopVideo = React.useCallback(() => {
+    if (!claimed.current) return;
+    claimed.current = false;
+    onVideoSessionChange(false);
+  }, [onVideoSessionChange]);
+
+  React.useEffect(() => () => { controller.current?.abort(); stopVideo(); }, [stopVideo]);
+  React.useEffect(() => {
+    if (!open) return;
+    const modal = dialog.current;
+    modal?.showModal();
+    input.current?.focus();
+    return () => modal?.close();
+  }, [open]);
+  React.useEffect(() => {
+    if (video) playbackHeading.current?.focus({ preventScroll: true });
+    else if (restoreInput.current) {
+      restoreInput.current = false;
+      if (selectedControl.current?.isConnected) selectedControl.current.focus({ preventScroll: true });
+      else input.current?.focus({ preventScroll: true });
+    }
+  }, [video]);
+
+  function close() {
+    controller.current?.abort();
+    controller.current = null;
+    stopVideo();
+    setVideo(undefined);
+    setResult(current => current?.status === 'loading' ? undefined : current);
+    dialog.current?.close();
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  }
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const query = term.trim();
+    if (!query) return;
+    controller.current?.abort();
+    controller.current = null;
+    if (!supportsYouTubeMusic()) { setResult({ status: 'external', query }); return; }
+    const request = new AbortController();
+    controller.current = request;
+    setResult({ status: 'loading', query });
+    try {
+      const match = await providerFor(youtubeMusicConnection()).search(query, request.signal, undefined, false, 'videos');
+      if (request.signal.aborted) return;
+      const seen = new Set<string>();
+      const tracks = match.tracks.filter(track => {
+        if (track.recordingType !== 'video' || !validVideoId(track.id) || !track.title.trim() || seen.has(track.id)) return false;
+        seen.add(track.id);
+        return true;
+      }).slice(0, 20);
+      setResult({ status: 'ready', query, tracks });
+    } catch {
+      if (!request.signal.aborted) setResult({ status: 'error', query });
+    } finally {
+      if (controller.current === request) controller.current = null;
+    }
+  }
+
+  function play(track: EclipseTrack, control: HTMLButtonElement) {
+    selectedControl.current = control;
+    if (!claimed.current) {
+      claimed.current = true;
+      onVideoSessionChange(true);
+      onPlay();
+    }
+    setVideo(track);
+  }
+  const query = result?.query ?? '';
+  const fallback = query && 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query);
+  const videoTitle = video?.title ?? '';
+  return <>
+    <div className="oto-discover-top-actions">
+      <button ref={trigger} type="button" className="oto-ink-video-trigger" data-ui="ink-video-search"
+        data-surface-finish="glass-pill" aria-label={t`Search videos`} title={t`Search videos`} aria-expanded={open}
+        aria-controls={open ? panelId : undefined} onClick={() => setOpen(true)}>
+        <BrushSearch aria-hidden/><span><Trans>Search videos</Trans></span>
+      </button>
+    </div>
+    {open && <dialog ref={dialog} id={panelId} className="oto-ink-video-dialog" aria-labelledby={titleId}
+      onCancel={event => { event.preventDefault(); close(); }}
+      onKeyDown={event => {
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+        event.preventDefault(); event.stopPropagation(); close();
+      }}>
+      <header className="oto-ink-video-heading">
+        <h2 id={titleId}><Trans>Search videos</Trans></h2>
+        <button type="button" className="tsugi-icon-action" aria-label={t`Close video search`} onClick={close}><FiX aria-hidden/></button>
+      </header>
+      <form className="oto-ink-video-form" onSubmit={submit}>
+        <label className="oto-ink-video-input"><BrushSearch aria-hidden/>
+          <input ref={input} type="search" value={term} maxLength={150} aria-label={t`Video title or artist`}
+            placeholder={t`Video title or artist`} onChange={event => setTerm(event.currentTarget.value)}/>
+        </label>
+        <button type="submit" className="tsugi-read-action" disabled={!term.trim()}><Trans>Search</Trans></button>
+      </form>
+      {video && <section className="oto-ink-video-player" aria-label={t`Video player`}>
+        <div className="oto-ink-video-heading"><h3 ref={playbackHeading} tabIndex={-1}>{video.title}</h3>
+          <button type="button" className="tsugi-read-action" onClick={() => {
+            stopVideo(); restoreInput.current = true; setVideo(undefined);
+          }}><Trans>Close video</Trans></button>
+        </div>
+        <iframe key={video.id} src={'https://www.youtube.com/embed/' + video.id + '?autoplay=1&playsinline=1'}
+          title={t`YouTube player: ${videoTitle}`} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen
+          referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation"/>
+        <a href={nativeYouTubeTarget(video.id)} target="_blank" rel="noopener noreferrer"><Trans>Watch on YouTube</Trans><FiArrowUpRight aria-hidden/></a>
+      </section>}
+      {!result && <p className="oto-ink-notice"><Trans>Find a performance, DJ set, or music video on YouTube Music.</Trans></p>}
+      {result?.status === 'loading' && <p className="oto-ink-notice" role="status"><Trans>Searching for videos…</Trans></p>}
+      {result?.status === 'error' && <p className="oto-ink-notice" role="alert"><Trans>Couldn’t load videos. Try again or search on YouTube.</Trans></p>}
+      {result?.status === 'external' && <p className="oto-ink-notice" role="status"><Trans>In-app video search is unavailable on this build. You can continue on YouTube.</Trans></p>}
+      {result?.status === 'ready' && !result.tracks.length && <p className="oto-ink-notice" role="status"><Trans>No matching videos. Try a different title or artist.</Trans></p>}
+      {result?.status === 'ready' && !!result.tracks.length && <ul className="oto-ink-video-results" aria-label={t`Video search results`}>
+        {result.tracks.map(track => <li key={track.id}><button type="button" className="tsugi-read-row"
+          onClick={event => play(track, event.currentTarget)}>
+          <div className="oto-ink-video-thumb">{track.artworkURL ? <MusicArtwork source={track.artworkURL} target={160}
+            loading="lazy" className="oto-ink-image"/> : <FiPlay aria-hidden/>}</div>
+          <span><strong>{track.title}</strong>{track.artist && <small>{track.artist}</small>}</span><FiPlay aria-hidden/>
+        </button></li>)}
+      </ul>}
+      {result?.status !== 'loading' && fallback && <a className="oto-ink-video-fallback" href={fallback} target="_blank" rel="noopener noreferrer">
+        <Trans>Search on YouTube</Trans><FiArrowUpRight aria-hidden/>
+      </a>}
+    </dialog>}
+  </>;
 }

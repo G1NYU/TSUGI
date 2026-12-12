@@ -638,6 +638,8 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
 
     const seekThemePicker=playerSettings.getByRole('combobox',{name:'Seek bar theme',exact:true});
     assert.equal(await seekThemePicker.inputValue(),'wave');
+    assert.equal(await seekThemePicker.locator('option[value="phantom"]').count(),0);
+    assert.equal(await seekThemePicker.locator('option[value="wave-line"]').textContent(),'Wave Line');
     const seekRequest=await audio.getAttribute('data-audio-request');
     const seekColor=playerSettings.getByLabel('Seek bar color',{exact:true});
     const preview=playerSettings.locator('[data-seek-preview]');
@@ -648,7 +650,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     assert.equal(await playerSettings.getByRole('button',{name:'Reset to theme'}).count(),0);
     await seekColor.fill('#33c1dd');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).seekColor),'#33c1dd');
-    for(const [theme,shape] of [['pixel','rect'],['wave','path'],['phantom','path'],['regular','path'],['dots','ellipse']]){
+    for(const [theme,shape] of [['pixel','rect'],['wave','path'],['wave-line','path'],['regular','path'],['dots','ellipse']]){
       await seekThemePicker.selectOption(theme);
       const themed=expanded.locator('.tsugi-theme-seeker:not([data-seek-preview])[data-seek-style="'+theme+'"]');
       await themed.waitFor();
@@ -661,7 +663,12 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
       assert.equal(await preview.getAttribute('data-seek-style'),theme);
       assert.equal(await preview.getAttribute('data-seek-color'),'custom');
       assert.equal(await ink.evaluate(node=>getComputedStyle(node).color),'rgb(51, 193, 221)');
-      if(theme==='phantom') assert.equal(await themed.locator('linearGradient stop').first().getAttribute('stop-color'),'#33c1dd');
+      if(theme==='wave-line') {
+        assert.equal(await ink.getAttribute('fill'),'none','Wave Line never uses the filled Wave silhouette');
+        assert.equal(await ink.getAttribute('stroke'),'currentColor');
+        assert.equal(await ink.getAttribute('vector-effect'),'non-scaling-stroke');
+        assert.ok(await ink.evaluate(node=>node.getBBox().height>0),'the line undulates instead of appearing straight');
+      }
       assert.equal(await themed.locator('input[type="range"]').count(),1);
       if(screenshotDir)await themed.screenshot({path:screenshotDir+'/seek-theme-'+theme+'.png',animations:'disabled'});
       assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).seekTheme),theme);

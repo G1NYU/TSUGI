@@ -90,3 +90,27 @@
 @media (prefers-reduced-motion:reduce) {
   [data-ui='tsugi-library'] .tsugi-library-inline-action { transition:none; }
 }
+
+/* Search shares the app's library palette without replacing the Library view. */
+.tsugi-music-library-search .tsugi-library-search-controls { grid-template-columns:minmax(0,1fr); }
+:root[data-host='desktop'] .tsugi-music-library-search .tsugi-reading-global:focus-within {
+  border-color:var(--tsugi-line); outline:2px solid var(--tsugi-focus); outline-offset:2px;
+}
+:root[data-host='desktop'] .tsugi-music-library-search .tsugi-reading-global > input:focus {
+  border:0; outline:none; box-shadow:none; background:transparent;
+}
+.tsugi-music-library-search section { margin-block-start:12px; }
+.tsugi-music-library-search section > h3 {
+  margin:0 10px 6px; color:var(--tsugi-muted); font-weight:650; font-size:12px;
+}
+.tsugi-music-library-search .tsugi-music-library-result-copy {
+  display:flex; align-items:center; gap:9px; min-inline-size:0;
+}
+.tsugi-music-library-search .tsugi-music-library-result-copy > svg,
+.tsugi-music-library-search .tsugi-library-search-result > svg {
+  inline-size:16px; block-size:16px; flex:none; color:var(--tsugi-muted);
+}
+.tsugi-music-library-search .tsugi-music-library-result-copy > span { min-inline-size:0; }
+.tsugi-music-library-search .tsugi-music-library-search-note {
+  margin:12px 0; color:var(--tsugi-muted); font-size:13px;
+}

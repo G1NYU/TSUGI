@@ -6,7 +6,7 @@ export type MascotMode = 'off' | 'builtin' | CustomMascotSlot;
 export function isCustomMascot(value: unknown): value is CustomMascotSlot {
   return typeof value === 'string' && (CUSTOM_MASCOT_SLOTS as readonly string[]).includes(value);
 }
-export const SEEK_THEMES = ['pixel','wave','phantom','regular','dots','ferric','glass','splice'] as const;
+export const SEEK_THEMES = ['pixel','wave','wave-line','regular','dots','ferric','glass','splice'] as const;
 export type SeekTheme = typeof SEEK_THEMES[number];
 export const DEFAULT_SEEK_THEME: SeekTheme = 'wave';
 export const TRANSPORT_THEMES = ['classic', 'trace', 'mercury', 'keys', 'halo', 'split', 'rocker', 'clutch', 'float', 'prism', 'inkline'] as const;
@@ -24,6 +24,8 @@ export function musicTime(value: number): string {
   return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
 }
 export function parseSeekTheme(value: unknown): SeekTheme {
+  // Retire Phantom without resetting an existing profile to the default.
+  if (value === 'phantom') return 'wave-line';
   return typeof value === 'string' && (SEEK_THEMES as readonly string[]).includes(value) ? value as SeekTheme : DEFAULT_SEEK_THEME;
 }
 export function parseSeekColor(value: unknown): string | undefined {

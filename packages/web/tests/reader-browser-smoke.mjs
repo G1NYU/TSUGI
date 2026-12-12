@@ -37,6 +37,7 @@ import { verifyMihonReconstructionBrowser } from './mihon-reconstruction-browser
 import { verifyDiscordPresenceBrowser } from './discord-presence-browser.mjs';
 import { verifyDiscordWebhooksBrowser } from './discord-webhooks-browser.mjs';
 import { verifyYouTubeSessionBrowser } from './youtube-session-browser.mjs';
+import { verifyInkVideoSearchBrowser } from './ink-video-search-browser.mjs';
 import { verifySoundCloudBrowser } from './soundcloud-browser.mjs';
 import { verifyDownloadCleanupBrowser, verifyReaderReleaseBrowser } from './download-cleanup-browser.mjs';
 import { verifyReaderCacheCleanupBrowser } from './reader-cache-cleanup-browser.mjs';
@@ -646,6 +647,7 @@ try {
     ['verifyMusicLyricsBrowser', () => verifyMusicLyricsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyBrushHeadingsBrowser', () => verifyBrushHeadingsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyYouTubeSessionBrowser', () => verifyYouTubeSessionBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyInkVideoSearchBrowser', () => verifyInkVideoSearchBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySoundCloudBrowser', () => verifySoundCloudBrowser({ browser, origin, installDesktopFixture })],
     ['verifyRestoreSessionBrowser', () => verifyRestoreSessionBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyExtensionUpdatesBrowser', () => verifyExtensionUpdatesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

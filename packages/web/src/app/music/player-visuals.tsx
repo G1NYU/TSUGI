@@ -184,7 +184,7 @@ export function SeekBarSettings({state, palette, imported = false}: {state:Visua
           onChange={e=>change({...prefs,seekTheme:parseSeekTheme(e.target.value)})}>
           <option value="pixel">{t`Pixel`}</option>
           <option value="wave">{t`Wave`}</option>
-          <option value="phantom">{t`Ethereal Phantom`}</option>
+          <option value="wave-line">{t`Wave Line`}</option>
           <option value="regular">{t`Regular`}</option>
           <option value="dots">{t`Dots`}</option>
           <option value="ferric">{t`Ferric`}</option>
