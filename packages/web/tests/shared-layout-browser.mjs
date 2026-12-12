@@ -515,8 +515,18 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     }),'cinematic Discover title clears its kicker and byline without changing the approved typography');
 
     await page.keyboard.press('Control+k');
-    await music.getByRole('textbox', { name: 'Search music', exact: true }).fill('Native fixture track');
-    await music.getByRole('button', { name: 'Search', exact: true }).last().click();
+    const palette = page.getByRole('dialog', { name: 'My Library', exact: true });
+    await palette.getByRole('searchbox', { name: 'Search My Library', exact: true }).waitFor();
+    const providerSearch = palette.getByRole('button', { name: 'Search music providers', exact: true });
+    await page.keyboard.press('ArrowDown');
+    assert.ok(await providerSearch.evaluate(button => button === document.activeElement), 'Keyboard can choose provider search from the global palette');
+    await page.keyboard.press('Enter');
+    await palette.waitFor({ state: 'hidden' });
+    const musicSearch = music.getByRole('textbox', { name: 'Search music', exact: true });
+    await musicSearch.waitFor();
+    assert.ok(await musicSearch.evaluate(input => input === document.activeElement), 'Provider search receives focus after the palette closes');
+    await musicSearch.fill('Native fixture track');
+    await musicSearch.press('Enter');
     await music.getByRole('button', { name: /Fixture playlist/ }).click();
     const collection = page.getByRole('region', { name: 'Music collection', exact: true });
     await collection.getByRole('heading', { name: 'Fixture playlist', exact: true }).waitFor();
