@@ -151,6 +151,19 @@ if (await buttons.getByRole('button', { name:'Restore', exact:true }).isVisible(
   await press('Restore','window-maximize');
   await pause(800);
 }
+if(process.env.TSUGI_VIDEO_VARIANT==='idle-video-hidden') {
+  await writeFile(fileAt('video-layer-stage.txt'),'ready');
+  let hidden=false;
+  const until=Date.now()+6500;
+  while(!hidden&&Date.now()<until) {
+    try {
+      const state=JSON.parse(await readFile(fileAt('video-layer-disabled.json'),'utf8'));
+      hidden=Array.isArray(state)&&state.length===1&&state[0].Visible===false;
+    } catch { /* recorder is still staging */ }
+    if(!hidden)await pause(30);
+  }
+  assert.ok(hidden,'the idle native video layer is hidden before exercising the visible app');
+}
 const watchPane = pane => root.locator(`.tsugi-watch-hub[data-watch-pane="${pane}"]`);
 async function compare(pane,visible) {
   await check(pane, visible, false);

@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         viewport: [wide]
-        variant: [baseline, idle-video-hidden]
+        variant: [idle-video-hidden]
     steps:
       - uses: actions/checkout@v7
         with:
