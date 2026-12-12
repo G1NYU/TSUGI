@@ -124,7 +124,7 @@ if ($Exercise) {
 }
 $phases = @{}
 $root = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-$w = if ($Exercise) { 320 } else { 224 }
+$w = if ($Exercise) { 640 } else { 224 }
 $h = [int]($w * $root.Height / $root.Width)
 $snapshot = [System.Drawing.Bitmap]::new($root.Width,$root.Height)
 $capture = [System.Drawing.Graphics]::FromImage($snapshot)
@@ -144,8 +144,16 @@ $holdMetadata = Join-Path $Destination 'hold-replacement.json'
 $holdSource = Join-Path $Destination 'hold-source.png'
 $holdReplacement = Join-Path $Destination 'hold-replacement.png'
 $holdRequest = Join-Path $Destination 'hold-request.txt'
-$holdReady = Join-Path $Destination 'hold-ready.txt'
-$holdReleased = Join-Path $Destination 'hold-released.txt'
+$holdReady = 'hold-ready'
+$holdReleased = 'hold-released'
+function Publish-FrameStage {
+    param([string]$name,[string]$phase)
+    if ($phase -notmatch '^[a-z0-9-]+$') { throw 'Invalid fixture phase name.' }
+    $path = Join-Path $Destination "$name-$phase.txt"
+    $temp = "$path.pending"
+    [System.IO.File]::WriteAllText($temp,$phase)
+    [System.IO.File]::Move($temp,$path)
+}
 function Close-FrameHold {
     param([string]$reason)
     if (-not $script:frameHold) { return }
@@ -158,7 +166,7 @@ function Close-FrameHold {
     $script:holdEvents.Add($result)
     ConvertTo-Json -InputObject $script:holdEvents -Depth 4 | Set-Content -LiteralPath (Join-Path $Destination 'hold-events.json') -Encoding utf8 -NoNewline
     if ($reason -eq 'replacement') {
-        $script:holdPhase | Set-Content -LiteralPath $holdReleased -Encoding utf8 -NoNewline
+        Publish-FrameStage $holdReleased $script:holdPhase
     }
 }
 try {
@@ -232,7 +240,7 @@ try {
                         $frameHold = [TsugiFrameHold]::new($hwnd,$bitmap,$oldFrame.Width,$oldFrame.Height)
                     } finally { $oldFrame.Dispose() }
                     $holdPhase = $requested
-                    $holdPhase | Set-Content -LiteralPath $holdReady -Encoding utf8 -NoNewline
+                    Publish-FrameStage $holdReady $holdPhase
                 }
             }
         }

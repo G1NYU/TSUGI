@@ -149,7 +149,7 @@ const transition = async (label, input) => {
   if(movie&&!taskbar) await page.screenshot({path:fileAt('hold-source.png'),timeout:6000});
   if(movie&&!minimize&&holdFrame) {
     await atomic('hold-request.txt',label);
-    await awaitStage('hold-ready.txt',label);
+    await awaitStage(`hold-ready-${label}.txt`,label);
   }
   await begin(label);
   await input();
@@ -169,7 +169,7 @@ const transition = async (label, input) => {
       'replacement frame has the new native size: '+label);
     if(holdFrame) {
       await atomic('hold-replacement.json',JSON.stringify({phase:label,...dims}));
-      await awaitStage('hold-released.txt',label);
+      await awaitStage(`hold-released-${label}.txt`,label);
     }
   }
   await pause(1450);
