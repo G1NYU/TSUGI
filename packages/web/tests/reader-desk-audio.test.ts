@@ -126,6 +126,14 @@ describe('Reader narration settings', () => {
     expect(parts.at(-1)).toEqual({index:3,offset:0,text:'Last'});
   });
 
+  it('skips decorative separators without losing dialogue, numerals, or original navigation anchors', () => {
+    expect([...readerSpeechParts(['—', '  “Yes!”', '***', '❖ ❖ ❖', '...', '42', '“끝.”'], 0, 7)]).toEqual([
+      { index: 1, offset: 2, text: '“Yes!”' },
+      { index: 5, offset: 0, text: '42' },
+      { index: 6, offset: 0, text: '“끝.”' },
+    ]);
+  });
+
   it('chunks long speech without dividing a supplementary character', () => {
     const text = 'x'.repeat(439) + '𠮷' + 'x'.repeat(70);
     const parts = splitReaderSpeech(text);

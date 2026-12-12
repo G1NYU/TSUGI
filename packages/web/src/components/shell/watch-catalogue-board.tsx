@@ -120,7 +120,7 @@ function HomeSpotlight({profileId,mediaType,feed,busy,posterPattern,openTitle,ca
   return <section className="tsugi-watch-shelf tsugi-home-spotlight" data-ui="watch-tmdb-spotlight" data-home-spotlight={mediaType}>
     {result?.failed?<div className="tsugi-home-spotlight-error"><h3>{label} <span className="tsugi-home-source"><ProviderRating provider="tmdb" label={t`TMDB`}/></span></h3><span role="status"><Trans>Discovery unavailable.</Trans></span><button className="tsugi-read-action" type="button" disabled={busy} onClick={feed.retry}><Trans>Retry</Trans></button></div>:
       <MediaRow contained animateCards={false} id={profileId+':home-popular:'+mediaType} shape="wide" title={<>{label}<span className="tsugi-home-source"><ProviderRating provider="tmdb" label={t`TMDB`}/></span></>} loading={!result} waiting={!result}>
-        {(result?.items??[]).map(item=><WatchPosterCard ratingItem={item} shape="landscape" key={item.id} title={item.name} image={watchLandscapeSources(item,posterPattern,item.background)} subtitle={item.releaseInfo?.slice(0,4)} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
+        {(result?.items??[]).map(item=><WatchPosterCard ratingItem={item} shape="landscape" captionOnArtwork key={item.id} title={item.name} image={watchLandscapeSources(item,posterPattern,item.background)} subtitle={item.releaseInfo?.slice(0,4)} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
       </MediaRow>}
   </section>;
 }

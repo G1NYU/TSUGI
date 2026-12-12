@@ -3,7 +3,7 @@ import { ProviderRating } from '@/components/provider-mark';
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
-import { Artwork } from '@/components/media/cards';
+import { Artwork, PosterArtworkOverlay } from '@/components/media/cards';
 import { CardContextMenu,type CardContextAction } from '@/components/media/card-context-menu';
 import { MovieGlyph } from '@/components/movie-icons';
 import { watchLandscapeSources, watchPosterSources } from '@/lib/watch-poster-pattern';
@@ -85,8 +85,9 @@ export function DiscoverTile({item,info,rank,busy,posterPattern,cardActions,open
         <div className="tsugi-discover-tile-art"><div className="tsugi-discover-art"><Artwork src={watchLandscapeSources(item,posterPattern,item.background,watchImdbBackdrop(item.id),...watchPosterSources(item))} alt=""/></div>
           {info?.status&&<span className="tsugi-discover-edition">{statusLabel(info.status)}</span>}
           {rank!==undefined&&<span className="tsugi-discover-rank" aria-hidden="true">{String(rank).padStart(2,'0')}</span>}
+          <PosterArtworkOverlay badges={<WatchRatingBadges item={{...item,tvmazeRating:info?.rating}} onArtwork/>}/>
         </div>
-        <div className="tsugi-discover-tile-copy"><h3>{item.name}</h3><WatchRatingBadges item={{...item,tvmazeRating:info?.rating}}/><DiscoverMeta item={item} info={info} showRating={false}/>{item.description&&<p>{item.description}</p>}</div>
+        <div className="tsugi-discover-tile-copy"><h3>{item.name}</h3><DiscoverMeta item={item} info={info} showRating={false}/>{item.description&&<p>{item.description}</p>}</div>
       </button>
     </CardContextMenu>
     <QueueButton item={item} cardActions={cardActions}/>

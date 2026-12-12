@@ -1,7 +1,7 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { ProviderRating } from '@/components/provider-mark';
-import { PosterCard, type PosterCardProps } from '@/components/media/cards';
+import { PosterBadgePill, PosterCard, type PosterCardProps } from '@/components/media/cards';
 import { AddonError, watchRating, type WatchRatingProvider } from '@/lib/hosts/shell/stremio';
 import { storage } from '@/lib/storage';
 
@@ -99,22 +99,28 @@ function useRatings(item:WatchRatingItem,request:boolean,imdbScore?:number){
   return {mdblist,simkl:simklScore,imdb:imdbRating,tmdb,tvmaze,hasScores:[mdblist,simklScore,imdbRating,tmdb,tvmaze].some(value=>value!=null)};
 }
 
-function Scores({ratings}:{ratings:ReturnType<typeof useRatings>}){
-  return <>{ratings.imdb!=null&&<span className="tsugi-rating-chip"><ProviderRating provider="imdb" label={t`IMDb`} value={ratings.imdb.toFixed(1)}/></span>}
-  {ratings.tmdb!=null&&<span className="tsugi-rating-chip"><ProviderRating provider="tmdb" label={t`TMDB`} value={ratings.tmdb.toFixed(1)}/></span>}
-  {ratings.tvmaze!=null&&<span className="tsugi-rating-chip"><ProviderRating provider="tvmaze" label={t`TVmaze`} value={ratings.tvmaze.toFixed(1)}/></span>}
-  {ratings.mdblist!=null&&<span className="tsugi-rating-chip"><ProviderRating provider="mdblist" label={t`MDBList`} value={Math.round(ratings.mdblist)+'%'}/></span>}
-  {ratings.simkl!=null&&<span className="tsugi-rating-chip"><ProviderRating provider="simkl" label={t`SIMKL`} value={ratings.simkl.toFixed(1)+'/10'}/></span>}</>;
+function RatingChip({onArtwork,children}:{onArtwork:boolean;children:React.ReactNode}){
+  return onArtwork?<PosterBadgePill>{children}</PosterBadgePill>:<span className="tsugi-rating-chip">{children}</span>;
+}
+function Scores({ratings,base,onArtwork=false}:{ratings:ReturnType<typeof useRatings>;base?:React.ReactNode;onArtwork?:boolean}){
+  if(!base&&!ratings.hasScores)return null;
+  return <span className={onArtwork?'flex max-w-full flex-wrap justify-end gap-1 self-end':'tsugi-rating-badges'} data-ui="watch-rating-badges" data-placement={onArtwork?'artwork':undefined}>
+    {base&&<RatingChip onArtwork={onArtwork}>{base}</RatingChip>}
+    {ratings.imdb!=null&&<RatingChip onArtwork={onArtwork}><ProviderRating provider="imdb" label={t`IMDb`} value={ratings.imdb.toFixed(1)}/></RatingChip>}
+    {ratings.tmdb!=null&&<RatingChip onArtwork={onArtwork}><ProviderRating provider="tmdb" label={t`TMDB`} value={ratings.tmdb.toFixed(1)}/></RatingChip>}
+    {ratings.tvmaze!=null&&<RatingChip onArtwork={onArtwork}><ProviderRating provider="tvmaze" label={t`TVmaze`} value={ratings.tvmaze.toFixed(1)}/></RatingChip>}
+    {ratings.mdblist!=null&&<RatingChip onArtwork={onArtwork}><ProviderRating provider="mdblist" label={t`MDBList`} value={Math.round(ratings.mdblist)+'%'}/></RatingChip>}
+    {ratings.simkl!=null&&<RatingChip onArtwork={onArtwork}><ProviderRating provider="simkl" label={t`SIMKL`} value={ratings.simkl.toFixed(1)+'/10'}/></RatingChip>}
+  </span>;
 }
 
-export function WatchRatingBadges({item,base,detail=false,imdbScore}:{item:WatchRatingItem;base?:React.ReactNode;detail?:boolean;imdbScore?:number}){
+export function WatchRatingBadges({item,base,detail=false,imdbScore,onArtwork=false}:{item:WatchRatingItem;base?:React.ReactNode;detail?:boolean;imdbScore?:number;onArtwork?:boolean}){
   const ratings=useRatings(item,detail,imdbScore);
-  if(!base&&!ratings.hasScores)return null;
-  return <span className="tsugi-rating-badges" data-ui="watch-rating-badges">{base&&<span className="tsugi-rating-chip">{base}</span>}<Scores ratings={ratings}/></span>;
+  return <Scores ratings={ratings} base={base} onArtwork={onArtwork}/>;
 }
 
 export function WatchPosterCard({ratingItem,...props}:PosterCardProps&{ratingItem:WatchRatingItem}){
   const ratings=useRatings(ratingItem,false);
-  return <PosterCard {...props} badge={ratings.hasScores?undefined:props.badge} ratingRow={ratings.hasScores?
-    <span className="tsugi-rating-badges tsugi-rating-badges-card" data-ui="watch-rating-badges">{props.badge&&<span className="tsugi-rating-chip">{props.badge}</span>}<Scores ratings={ratings}/></span>:undefined}/>;
+  return <PosterCard {...props} badge={ratings.hasScores?undefined:props.badge} artworkBadges={ratings.hasScores?
+    <Scores ratings={ratings} base={props.badge} onArtwork/>:undefined}/>;
 }

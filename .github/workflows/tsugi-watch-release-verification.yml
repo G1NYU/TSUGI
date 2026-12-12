@@ -1,0 +1,77 @@
+name: TSUGI exact-tree prepackaging regression
+on:
+  push:
+    branches: [research/watch-release-verification]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web typecheck
+      - run: pnpm -F @aiostreams/web lint
+      - name: Verify pinned ebook engine preparation
+        run: pnpm -F @aiostreams/web prepare:ebooks
+      - name: Desktop navigation and music regression tests
+        run: pnpm exec vitest run packages/web/tests/reader-utils.test.ts packages/web/tests/desktop-area.test.ts packages/web/tests/eclipse.test.ts packages/web/tests/music-connections.test.ts packages/web/tests/player-template.test.ts packages/web/tests/player-layout.test.ts packages/web/tests/music-feature-pack.test.ts packages/web/tests/music-lyrics.test.ts packages/web/tests/music-history.test.ts packages/web/tests/eclipse-appearance.test.ts packages/web/tests/music-library.test.ts packages/web/tests/audio-profiles.test.ts packages/web/tests/music-reactivity.test.ts packages/web/tests/up-next.test.ts packages/web/tests/vault-audio.test.ts packages/web/tests/preferences-backup.test.ts packages/web/tests/music-backup.test.ts packages/web/tests/book-backup.test.ts packages/web/tests/manga-backup.test.ts packages/web/tests/portable-archive.test.ts packages/web/tests/manga-categories.test.ts packages/web/tests/managed-archive.test.ts packages/web/tests/backup-schedule.test.ts packages/web/tests/tsugi-release.test.ts packages/web/tests/restore-session.test.ts packages/web/tests/mihon-backup.test.ts packages/web/tests/download-cleanup.test.ts packages/web/tests/reader-cache-cleanup.test.ts packages/web/tests/source-feed-preferences.test.ts packages/web/tests/source-feed.test.ts packages/web/tests/source-metadata.test.ts packages/web/tests/reader-settings-search.test.ts packages/web/tests/title-reader-preferences.test.ts packages/web/tests/support-summary.test.ts packages/web/tests/reader-downloads.test.ts packages/web/tests/local-comic-import.test.ts packages/web/tests/presence.test.ts packages/web/tests/mihon-writer.test.ts packages/web/tests/youtube-session.test.ts packages/web/tests/stories.test.ts packages/web/tests/landscape-artwork.test.ts packages/web/tests/vault-transfer.test.ts packages/web/tests/watch-search.test.ts packages/web/tests/watch-identities.test.ts packages/web/tests/watch-stream-tags.test.ts packages/web/tests/watch-version-preference.test.ts packages/web/tests/tvmaze.test.ts packages/web/tests/series-artwork.test.ts packages/web/tests/lnreader-extension-package.test.ts packages/web/tests/lnreader-actions.test.ts packages/web/tests/lnreader-free-web-novel.test.ts packages/web/tests/lnreader-queue.test.ts packages/web/tests/novel-reader-preferences.test.ts packages/web/tests/book-reader-preferences.test.ts
+      - name: Exact Anime Music sources and fallback tests
+        run: pnpm exec vitest run packages/web/tests/anime-tv-clips.test.ts packages/web/tests/openings-moe.test.ts packages/web/tests/music-playback-fallback.test.ts packages/web/tests/anime-themes.test.ts packages/web/tests/mal-anime-themes.test.ts
+      - name: Reader narration, saved passages and batch downloads
+        run: pnpm exec vitest run packages/web/tests/reader-desk-audio.test.ts packages/web/tests/reader-pocket-speed.test.ts packages/web/tests/reader-pocket-waveform.test.ts packages/web/tests/novel-reader-desk-marks.test.ts packages/web/tests/reading-note-anchor.test.ts packages/web/tests/chapter-download-batch.test.ts packages/web/tests/novel-chapter-storage.test.ts
+      # Re-run the production and browser checks on the exact packaged tree.
+      - name: Build standalone web
+        run: pnpm -F @aiostreams/web build:standalone
+      - name: Isolated LNReader worker compatibility
+        run: node --test packages/web/tests/lnreader-worker-runtime.test.mjs
+      - name: Browser interaction smoke (no desktop packaging)
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tsugi-reader-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/tsugi-reader-browser/node_modules/.bin/playwright" install chromium
+          pnpm -F @aiostreams/web i18n:extract
+          pnpm -F @aiostreams/web dev:standalone --host 127.0.0.1 --port 4179 > "$RUNNER_TEMP/tsugi-reader-dev.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/tsugi-reader-browser/node_modules/playwright/index.mjs"
+          export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/tsugi-design-screenshots"
+          if ! node packages/web/tests/reader-browser-smoke.mjs; then
+            tail -80 "$RUNNER_TEMP/tsugi-reader-dev.log"
+            exit 1
+          fi
+      - name: Upload synthetic UI previews
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-ui-previews
+          path: ${{ runner.temp }}/tsugi-design-screenshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+  native-probe:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+          key: watch-window-smoke
+      - name: Test held WebView2 bounds, caption controls and fullscreen from the candidate
+        shell: pwsh
+        working-directory: packages/desktop
+        run: cargo run --locked --package aiostreams-desktop --example webview_window_probe

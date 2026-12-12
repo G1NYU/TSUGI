@@ -20,8 +20,9 @@ fn main() {
         platform::run_return::EventLoopExtRunReturn,
         window::{Fullscreen, WindowBuilder},
     };
-    use windows::Win32::Foundation::RECT;
-    use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
+    use windows::Win32::Foundation::{HWND, RECT};
+    use tao::platform::windows::WindowExtWindows;
+    use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, ShowWindowAsync, SW_RESTORE};
     use wry::{WebContext, WebViewBuilder, WebViewExtWindows};
 
     #[derive(serde::Deserialize)]
@@ -50,13 +51,14 @@ fn main() {
             if let Ok(value) = serde_json::from_str::<Measure>(request.body()) { let _ = proxy.send_event(value); }
         })
         .build_as_child(&window).expect("real child WebView2");
-    let mut layout = webview_window::WindowWebview::default();
+    let mut layout = webview_window::WindowWebview::attach(&window, &webview);
     let mut phase = 0;
     let mut passed = false;
     let mut sample = None;
     let mut poll_at = Instant::now();
     let mut deadline = poll_at + Duration::from_secs(12);
     let mut settle_at = Some(poll_at);
+    let mut before_minimize = None;
     window.set_visible(true);
 
     event_loop.run_return(|event, _, flow| {
@@ -65,16 +67,17 @@ fn main() {
             Event::UserEvent(measure) if measure.phase == phase => sample = Some(measure),
             Event::WindowEvent { event: WindowEvent::Resized(_) | WindowEvent::Focused(true), .. } => {
                 layout.sync(&window, &webview);
-                settle_at = Some(Instant::now() + Duration::from_millis(250));
+                settle_at = Some(Instant::now() + Duration::from_millis(500));
             }
             Event::WindowEvent { event: WindowEvent::Moved(_), .. } => {
                 layout.parent_moved(&webview);
-                settle_at = Some(Instant::now() + Duration::from_millis(250));
+                settle_at = Some(Instant::now() + Duration::from_millis(500));
             }
             Event::MainEventsCleared if Instant::now() >= poll_at => {
                 let now = Instant::now();
                 if settle_at.is_some_and(|at| now >= at) {
                     settle_at = None;
+                    layout.settle_minimize(&window, &webview);
                     layout.sync(&window, &webview);
                 }
                 let size = (!window.is_minimized()).then(|| window.inner_size());
@@ -88,7 +91,11 @@ fn main() {
                     GetClientRect(webview.hwnd(), &mut child).expect("WebView child client rect");
                 }
                 let matched = if phase == 3 {
-                    size.is_none() && window.is_minimized() && !visible.as_bool() && renderer.right == 0 && renderer.bottom == 0
+                    // Keep the rendered surface intact through the native shrink, then throttle.
+                    size.is_none() && !visible.as_bool()
+                        && before_minimize.is_some_and(|(previous_child, previous_renderer)| {
+                            child == previous_child && renderer == previous_renderer
+                        })
                 } else if let Some(size) = size {
                     let state = match phase {
                         1 => window.is_maximized(),
@@ -107,10 +114,14 @@ fn main() {
                     phase += 1;
                     deadline = now + Duration::from_secs(12);
                     match phase {
-                        1 => window.set_maximized(true),
-                        2 => window.set_maximized(false),
-                        3 => window.set_minimized(true),
-                        4 => window.set_minimized(false),
+                        1 | 2 => webview_window::toggle_maximize(&window).expect("native maximize toggle"),
+                        3 => {
+                            before_minimize = Some((child, renderer));
+                            webview_window::minimize(&window).expect("native minimize");
+                        }
+                        4 => {
+                            assert!(unsafe { ShowWindowAsync(HWND(window.hwnd() as _), SW_RESTORE) }.as_bool());
+                        },
                         5 => window.set_fullscreen(Some(Fullscreen::Borderless(None))),
                         6 => window.set_fullscreen(None),
                         _ => { passed = true; *flow = ControlFlow::Exit; return; }
@@ -127,6 +138,7 @@ fn main() {
             _ => {}
         }
     });
+    drop(layout);
     drop(webview);
     drop(context);
     let _ = fs::remove_dir_all(profile);

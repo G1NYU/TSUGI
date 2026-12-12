@@ -771,7 +771,7 @@ pub fn run(app: App) {
         })
     }else{None};
     #[cfg(windows)]
-    let mut webview_window = webview_window::WindowWebview::default();
+    let mut webview_window = webview_window::WindowWebview::attach(&window, &webview);
     #[cfg(windows)]
     {
         window.set_visible(true);
@@ -804,6 +804,8 @@ pub fn run(app: App) {
         if save_at.is_some_and(|at| Instant::now() >= at) {
             save_at = None;
             // Fullscreen and monitor transitions may deliver several intermediate sizes.
+            #[cfg(windows)]
+            webview_window.settle_minimize(&window, &webview);
             #[cfg(windows)]
             if sync_window(&mut webview_window, &window, &webview, &video).is_some() {
                 report_window_state(&window, &mut fullscreen, &mut maximized, emit);
@@ -911,6 +913,8 @@ pub fn run(app: App) {
             } => {
                 #[cfg(windows)]
                 if sync_window(&mut webview_window, &window, &webview, &video).is_none() {
+                    // This includes taskbar and system-menu minimize, not just TSUGI's button.
+                    settle_window(&mut save_at, flow);
                     return;
                 }
                 #[cfg(not(windows))]
@@ -1033,6 +1037,12 @@ pub fn run(app: App) {
                 }
             }
             Event::UserEvent(UserEvent::Minimize) => {
+                #[cfg(windows)]
+                if let Err(error) = webview_window::minimize(&window) {
+                    log::warn!("could not post the Windows minimize command: {error}");
+                    window.set_minimized(true);
+                }
+                #[cfg(not(windows))]
                 window.set_minimized(true);
                 #[cfg(windows)]
                 settle_window(&mut save_at, flow);
@@ -1052,6 +1062,12 @@ pub fn run(app: App) {
             }
             Event::UserEvent(UserEvent::ToggleMaximize) => {
                 if pip.is_none() {
+                    #[cfg(windows)]
+                    if let Err(error) = webview_window::toggle_maximize(&window) {
+                        log::warn!("could not post the Windows maximize/restore command: {error}");
+                        window.set_maximized(!window.is_maximized());
+                    }
+                    #[cfg(not(windows))]
                     window.set_maximized(!window.is_maximized());
                     #[cfg(windows)]
                     settle_window(&mut save_at, flow);

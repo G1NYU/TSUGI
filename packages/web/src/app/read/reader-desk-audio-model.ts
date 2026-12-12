@@ -129,7 +129,10 @@ export function* readerSpeechParts(paragraphs: readonly string[], start: number,
       // Preserve source offsets across trimmed whitespace and repeated words.
       const offset = source.indexOf(text, cursor);
       cursor = offset + text.length;
-      yield { index, offset, text };
+      // Source scene markers (e.g. ❖ ❖ ❖, — or ...) can make Pocket
+      // invent audible syllables or bursts. Skip only parts with no words or
+      // numbers, keeping punctuation attached to real dialogue for prosody.
+      if (/[\p{L}\p{N}]/u.test(text)) yield { index, offset, text };
     }
   }
 }

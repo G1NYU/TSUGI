@@ -149,7 +149,6 @@
 .tsugi-watch-title-backdrop::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,var(--tsugi-canvas),transparent 100%),linear-gradient(0deg,var(--tsugi-canvas),transparent 85%);}
 .tsugi-watch-title-meta{display:flex;flex-wrap:wrap;gap:8px 16px;color:var(--tsugi-muted);font-variant-numeric:tabular-nums;}
 .tsugi-rating-badges{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 8px;max-inline-size:100%;min-inline-size:0}
-.tsugi-rating-badges-card{display:flex;justify-content:flex-start;padding-inline:2px;text-align:start}
 .tsugi-rating-chip{display:inline-flex;align-items:center;flex:none;padding:2px 6px;min-block-size:20px;border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:5px;background:var(--tsugi-bg,#111216);color:var(--tsugi-fg,#eee);font-size:11px;line-height:1.2;font-weight:650;font-variant-numeric:tabular-nums}
 .tsugi-rating-preferences{min-inline-size:0;margin-block-start:12px;padding-block-start:8px;border-block-start:1px solid color-mix(in srgb,var(--tsugi-muted) 24%,transparent)}
 .tsugi-rating-preferences legend{padding-inline-end:10px;font-size:14px;font-weight:650}

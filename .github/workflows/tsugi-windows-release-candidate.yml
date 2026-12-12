@@ -45,7 +45,7 @@ jobs:
       - name: Exact Anime Music sources and fallback tests
         run: pnpm exec vitest run packages/web/tests/anime-tv-clips.test.ts packages/web/tests/openings-moe.test.ts packages/web/tests/music-playback-fallback.test.ts packages/web/tests/anime-themes.test.ts packages/web/tests/mal-anime-themes.test.ts
       - name: Reader narration, saved passages and batch downloads
-        run: pnpm exec vitest run packages/web/tests/reader-desk-audio.test.ts packages/web/tests/reader-pocket-speed.test.ts packages/web/tests/novel-reader-desk-marks.test.ts packages/web/tests/reading-note-anchor.test.ts packages/web/tests/chapter-download-batch.test.ts packages/web/tests/novel-chapter-storage.test.ts
+        run: pnpm exec vitest run packages/web/tests/reader-desk-audio.test.ts packages/web/tests/reader-pocket-speed.test.ts packages/web/tests/reader-pocket-waveform.test.ts packages/web/tests/novel-reader-desk-marks.test.ts packages/web/tests/reading-note-anchor.test.ts packages/web/tests/chapter-download-batch.test.ts packages/web/tests/novel-chapter-storage.test.ts
       # Re-run the production and browser checks on the exact packaged tree.
       - name: Build standalone web
         run: pnpm -F @aiostreams/web build:standalone

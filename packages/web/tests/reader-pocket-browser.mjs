@@ -26,12 +26,13 @@ export async function verifyNarrationTransportBrowser(options) {
   for(const format of ['epub','novel'])await verifyPocketReaderBrowser({...options,format,followFlow:'scrolled',transport:true,extra:false});
 }
 
-export async function verifyPocketReaderBrowser({browser,origin,installDesktopFixture,screenshotDir,format='epub',rate=1,extra=true,followFlow,transport=false}) {
+export async function verifyPocketReaderBrowser({browser,origin,installDesktopFixture,screenshotDir,format='epub',rate=1,extra=true,followFlow,transport=false,naturalSeams=false}) {
   const page=await browser.newPage({viewport:{width:1440,height:followFlow?505:950},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(25_000);
   const localBookOrigin=origin.replace('127.0.0.1','localhost');
   const pack=followFlow?undefined:process.env.TSUGI_TEST_POCKET_CLI;
   const blocksCount=followFlow?22:6;
+  if(naturalSeams)assert.ok(pack,'natural seam validation requires a pinned local Pocket pack');
   const liveChildren=new Map();
   const msgs=[];
   let installed=false, extended=false, renders=0;
@@ -58,7 +59,12 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
         await new Promise(resolve=>setTimeout(resolve,followFlow?8:renders===2?1100:45));
         const count=followFlow?24000:24000*4;
         const pcm=Buffer.alloc(count*2);
-        for(let i=0;i<count;i++)pcm.writeInt16LE(Math.round(1800*Math.sin(i/15)+(transport?2200:0)),i*2);
+        for(let i=0;i<count;i++){
+          // Match Pocket's hard digital-zero reset 20 ms *inside* the played
+          // buffer. Both outer endpoints already passed with the old taper.
+          if(transport&&(i<360||i>=count-1040))continue;
+          pcm.writeInt16LE(Math.round(1800*Math.sin(i/15)+(transport?2600:0)),i*2);
+        }
         return {pcm:pcm.toString('base64')};
       }
       return await new Promise((resolve,reject)=>{
@@ -104,6 +110,7 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
       };
       window.__pocketAudio={starts:[],system:0,closes:0};
       let context,gain;
+      const buffers=[];
       window.__pocketClock=()=>({time:context?.currentTime??0,state:context?.state??'none',gain:gain?.gain.value??null});
       const close=AudioContext.prototype.close;
       AudioContext.prototype.close=function(){window.__pocketAudio.closes++;return close.call(this);};
@@ -116,12 +123,34 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
         source.start=(when,...rest)=>{
           if(source.buffer?.sampleRate===24000){
             const samples=source.buffer.getChannelData(0);
+            if(buffers.length<4)buffers.push(source.buffer);
             window.__pocketAudio.starts.push({when,now:this.currentTime,duration:source.buffer.duration,
-              leading:samples[0],trailing:samples.at(-1),interior:samples[240]});
+              leading:samples[0],trailing:samples.at(-1),interior:samples[720]});
           }
           return start(when,...rest);
         };
         return source;
+      };
+      window.__pocketSeams=async()=>{
+        const rows=window.__pocketAudio.starts.slice(0,4);
+        const offline=new OfflineAudioContext(1,Math.ceil((rows.at(-1).when+rows.at(-1).duration-rows[0].when+.04)*48000),48000);
+        for(let i=0;i<rows.length;i++){
+          const clip=offline.createBufferSource();
+          clip.buffer=buffers[i];
+          clip.connect(offline.destination);
+          clip.start(rows[i].when-rows[0].when);
+        }
+        const mixed=(await offline.startRendering()).getChannelData(0);
+        const peakStep=(from,until)=>{
+          let peak=0;
+          for(let i=Math.max(1,Math.floor(from*48000));i<Math.ceil(until*48000);i++)peak=Math.max(peak,Math.abs(mixed[i]-mixed[i-1]));
+          return peak;
+        };
+        return rows.slice(1).map((current,i)=>{
+          const previous=rows[i], onset=current.when-rows[0].when+.015;
+          const reset=previous.when-rows[0].when+previous.duration-.02;
+          return {onset:peakStep(onset-.002,onset+.006),reset:peakStep(reset-.006,reset+.002)};
+        });
       };
     }.toString()})();`});
     await page.route('**/*',route=>{
@@ -142,8 +171,8 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
       reader=books.locator('[data-ui="tsugi-book-reader"]');
       back=reader.getByRole('complementary',{name:'Book navigation'}).getByRole('button',{name:'Chapter two',exact:true});
     } else {
-      await page.evaluate(async ({paragraph,blocksCount})=>{
-        const blocks=Array.from({length:blocksCount},(_,i)=>'Paragraph '+(i+1)+'. '+paragraph);
+      await page.evaluate(async ({paragraph,blocksCount,transport})=>{
+        const blocks=Array.from({length:blocksCount},(_,i)=>transport&&i>8&&i%3===0?'❖ ❖ ❖':'Paragraph '+(i+1)+'. '+paragraph);
         const source={sourceKey:'pocket-proof',sourceOrigin:'https://fiction.example.org',digest:'b'.repeat(64),name:'Fixture Fiction'};
         const db=await new Promise((resolve,reject)=>{
           const request=indexedDB.open('tsugi-lnreader-offline-v1');
@@ -161,7 +190,7 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
           tr.oncomplete=resolve;tr.onabort=reject;
         });
         db.close();
-      },{paragraph:PARAGRAPH,blocksCount});
+      },{paragraph:PARAGRAPH,blocksCount,transport});
       await read.getByRole('button',{name:'Light Novels',exact:true}).click();
       const shelf=books.locator('[data-ui="tsugi-light-novels"]');
       await shelf.getByRole('navigation',{name:'Light Novels views'}).getByRole('button',{name:'Downloads',exact:true}).click();
@@ -227,7 +256,7 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
         });
       }
       await play.click();
-      await page.waitForFunction(()=>window.__pocketClock().state==='running'&&window.__pocketClock().time>.22&&window.__pocketAudio.starts.length>=3);
+      await page.waitForFunction(()=>window.__pocketClock().state==='running'&&window.__pocketClock().time>.22&&window.__pocketAudio.starts.length>=4);
       const first=msgs.find(row=>row.kind==='render')?.text;
       assert.match(first??'',/^Paragraph (?:[5-9]|1\d)\./,'a fresh request starts at the visible reading position, not at the top');
       await prefs.getByRole('button',{name:'Pause reading',exact:true}).click();
@@ -251,6 +280,12 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
       const clips=await page.evaluate(()=>window.__pocketAudio.starts);
       assert.ok(clips.every(clip=>clip.leading===0&&clip.trailing===0&&clip.interior>.03),'nonzero source edges are tapered to silence without flattening the voice');
       for(let index=1;index<clips.length;index++)assert.ok(clips[index].when-(clips[index-1].when+clips[index-1].duration)<=.145,'de-clicking does not pad the normal gap');
+
+      const seams=await page.evaluate(()=>window.__pocketSeams());
+      assert.equal(seams.length,3,'measure three successive seams in a 48 kHz rendered mix');
+      assert.ok(seams.every(seam=>seam.onset<.002&&seam.reset<.002),JSON.stringify(seams));
+      if(format==='novel')assert.ok(msgs.filter(row=>row.kind==='render').every(row=>/[\p{L}\p{N}]/u.test(row.text)));
+      console.log(`POCKET_SEAMS ${format}: ${JSON.stringify(seams)}`);
 
       await page.setViewportSize({width:480,height:780});
       const settings=reader.getByRole('button',{name:format==='epub'?'Reading settings':'Reading settings for this chapter',exact:true});
@@ -333,6 +368,19 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
     await play.click();
     await page.waitForFunction(()=>window.__pocketAudio.starts.length>=6,undefined,{timeout:85000});
     const stop=prefs.getByRole('button',{name:'Stop reading',exact:true});
+    if(naturalSeams){
+      const clips=await page.evaluate(()=>window.__pocketAudio.starts);
+      const gaps=clips.slice(1).map((clip,i)=>clip.when-clips[i].when-clips[i].duration);
+      assert.ok(gaps.every(gap=>gap>=0&&gap<=.145),'real Pocket joins are scheduled without underflow');
+      assert.ok(clips.every(clip=>clip.leading===0&&clip.trailing===0),'real Pocket clip endpoints remain quiet');
+      assert.ok(msgs.filter(row=>row.kind==='render').every(row=>row.voice===selected.slice(7)));
+      assert.ok(!errors.length);
+      const closes=await page.evaluate(()=>window.__pocketAudio.closes);
+      await stop.click();
+      await page.waitForFunction(count=>window.__pocketAudio.closes>count,closes);
+      console.log(`POCKET_NATIVE ${format} ${rate}x: ${clips.length} genuine buffers, max gap ${Math.max(...gaps).toFixed(3)}s`);
+      return;
+    }
     await stop.waitFor({state:'hidden',timeout:85000});
     const observed=await page.evaluate(()=>window.__pocketAudio);
     for(let i=1;i<observed.starts.length;i++){

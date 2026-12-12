@@ -1,10 +1,10 @@
-import { WatchPosterCard } from './watch-rating-badges';
+import { WatchPosterCard, WatchRatingBadges } from './watch-rating-badges';
 import { SelectionGlide } from '@/components/shell/selection-glide';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { BrushHeading } from '@/components/brush-heading';
-import { Artwork } from '@/components/media/cards';
+import { Artwork, PosterArtworkOverlay } from '@/components/media/cards';
 import { CachedImage } from '@/components/cached-image';
 import type { CardContextAction } from '@/components/media/card-context-menu';
 import { RailGlyph } from '@/components/movie-icons';
@@ -314,7 +314,8 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
             <div className="tsugi-drama-spotlight-art">
               <button type="button" className="tsugi-drama-landscape" disabled={busy} title={featureName} aria-label={t`Details for ${featureName}`} onClick={() => openTitle(feature)}>
                 <DramaSpotlightArtwork key={JSON.stringify([feature.background, feature.poster])} backdrop={feature.background} poster={feature.poster}/>
-                <span><small><Trans>Featured screening</Trans></small><strong>{feature.name}</strong></span>
+                <PosterArtworkOverlay caption={<span className="tsugi-drama-spotlight-copy"><small><Trans>Featured screening</Trans></small><strong>{feature.name}</strong></span>}
+                  badges={<WatchRatingBadges item={feature} onArtwork/>}/>
               </button>
               <DramaBookmark item={feature} action={cardActions(feature).find(action => action.id === 'queue')}/>
             </div>

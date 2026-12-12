@@ -1,40 +1,15 @@
 import { renderPocket, type PocketVoice } from './reader-pocket';
-import { stretchPocketVoice } from './reader-pocket-speed';
+import { POCKET_SAMPLE_RATE, preparePocketWaveform } from './reader-pocket-waveform';
 import { narrationVolume, type AudiblePassage } from './reader-desk-audio-model';
 type SpeechPart = AudiblePassage & { text: string };
 
-const SAMPLE_RATE = 24_000;
 const MIN_START = 3.25; // Seconds in playback time, not seconds of input PCM.
 const AHEAD_LIMIT = 12;
 const LAUNCH_LEAD = .045;
-const EDGE_TAPER = Math.round(SAMPLE_RATE * .006);
 export class PocketBufferUnderrun extends Error {}
 
 type Clip = AudiblePassage & { buffer: AudioBuffer };
 type Scheduled = { clip: Clip; node: AudioBufferSourceNode; at: number; end: number };
-
-function edgeTrim(pcm: Float32Array<ArrayBuffer>) {
-  let start = 0, end = pcm.length;
-  while (start < end && Math.abs(pcm[start]) < .003) start++;
-  if (start === end) return pcm.subarray(0, 0);
-  while (end > start + 1 && Math.abs(pcm[end - 1]) < .003) end--;
-  return pcm.subarray(Math.max(0, start - 480), Math.min(pcm.length, end + 480));
-}
-
-/** Independently decoded PCM can have a nonzero sample at either edge.
- * Taper those edges to silence without shifting a clip or adding any samples. */
-export function taperPocketEdges(pcm: Float32Array<ArrayBuffer>) {
-  if (!pcm.length) return pcm;
-  const length = Math.min(EDGE_TAPER, Math.floor(pcm.length / 2));
-  pcm[0] = 0;
-  pcm[pcm.length - 1] = 0;
-  for (let i = 1; i < length; i++) {
-    const weight = (1 - Math.cos(Math.PI * i / length)) / 2;
-    pcm[i] *= weight;
-    pcm[pcm.length - 1 - i] *= weight;
-  }
-  return pcm;
-}
 
 export function openPocketPlayback(volume = 1) {
   const context = new AudioContext();
@@ -145,11 +120,11 @@ export function openPocketPlayback(volume = 1) {
           item = queue.next(); // Know that it's the final piece before audio starts.
           while (!abort.signal.aborted && end - context.currentTime > AHEAD_LIMIT) await changed();
           if (abort.signal.aborted) return;
-          const pcm = stretchPocketVoice(edgeTrim(await renderPocket(part.text, voice, abort.signal)), rate);
+          const pcm = preparePocketWaveform(await renderPocket(part.text, voice, abort.signal), rate);
           if (abort.signal.aborted) return;
           if (!pcm.length) continue;
-          const buffer = context.createBuffer(1, pcm.length, SAMPLE_RATE);
-          buffer.copyToChannel(taperPocketEdges(pcm), 0);
+          const buffer = context.createBuffer(1, pcm.length, POCKET_SAMPLE_RATE);
+          buffer.copyToChannel(pcm, 0);
           const clip = { index: part.index, offset: part.offset, buffer };
           if (item.done) final = true;
           if (!end) {

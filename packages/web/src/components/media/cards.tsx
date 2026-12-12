@@ -389,8 +389,10 @@ export interface PosterCardProps {
   /** Episodes left to watch, for a show. */
   unwatched?: number;
   badge?: React.ReactNode;
-  /** Score groups own a separate row so they never cover the art or progress. */
-  ratingRow?: React.ReactNode;
+  /** A group of artwork badges that can wrap within the poster. */
+  artworkBadges?: React.ReactNode;
+  /** Landscape shelves can keep the caption and score together on the artwork. */
+  captionOnArtwork?: boolean;
   progress?: number | null;
   className?: string;
   /** Played over the poster while the card is hovered or focused. */
@@ -415,6 +417,19 @@ function AnimatedPoster({ src }: { src: string }) {
   );
 }
 
+/** The proven MAL pill and 8px bottom/inline-end inset, shared by every artwork score. */
+export function PosterBadgePill({ children }: { children: React.ReactNode }) {
+  return <span className="inline-flex shrink-0 items-center rounded-md bg-black/80 px-1.5 py-0.5 text-xs font-semibold text-white">{children}</span>;
+}
+
+export function PosterArtworkOverlay({ caption, badges }: { caption?: React.ReactNode; badges?: React.ReactNode }) {
+  if (!caption && !badges) return null;
+  return <div data-ui="poster-artwork-overlay" className="pointer-events-none absolute bottom-2 inset-x-2 z-[2] flex min-w-0 flex-col gap-1">
+    {caption}
+    {badges}
+  </div>;
+}
+
 export function PosterCard(props: PosterCardProps) {
   const { href, image, title, subtitle, itemType, watched } = props;
   const { favourite, unwatched, progress } = props;
@@ -426,6 +441,22 @@ export function PosterCard(props: PosterCardProps) {
   const [lines] = useSetting(settings.interface.posterLines);
   const showTitle = lines.includes('title');
   const showSubtitle = !!subtitle && lines.includes('year');
+  const caption = (showTitle || showSubtitle) && (
+    <div data-ui="poster-card-text" className="min-w-0 px-0.5">
+      {showTitle && (
+        <p data-ui="poster-card-title" className="truncate text-sm font-medium" title={title}>{title}</p>
+      )}
+      {showSubtitle && (
+        <p data-ui="poster-card-subtitle" className="truncate text-xs text-[--muted]">{subtitle}</p>
+      )}
+    </div>
+  );
+  // Only native Watch opt-ins use the score dock. Keep the shared/server
+  // poster's existing single-badge DOM, layout and clipping unchanged.
+  const usesArtworkOverlay = props.captionOnArtwork || !!props.artworkBadges;
+  const badges = props.artworkBadges ?? (props.badge && (
+    <span data-ui="poster-card-badge" className="flex self-end"><PosterBadgePill>{props.badge}</PosterBadgePill></span>
+  ));
   const body=(<>
       <div
         data-ui="poster-card-image"
@@ -446,7 +477,9 @@ export function PosterCard(props: PosterCardProps) {
           className="absolute inset-0 bg-black/20 opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover/poster:opacity-100 group-focus-visible/poster:opacity-100"
         />
         {watched && <WatchedMark />}
-        {props.badge&&<span data-ui="poster-card-badge" className="pointer-events-none absolute bottom-2 end-2 z-[2] rounded-md bg-black/80 px-1.5 py-0.5 text-xs font-semibold text-white">{props.badge}</span>}
+        {usesArtworkOverlay
+          ? <PosterArtworkOverlay caption={props.captionOnArtwork ? caption : undefined} badges={badges}/>
+          : props.badge&&<span data-ui="poster-card-badge" className="pointer-events-none absolute bottom-2 end-2 z-[2] rounded-md bg-black/80 px-1.5 py-0.5 text-xs font-semibold text-white">{props.badge}</span>}
         {!watched && !!unwatched && (
           <span
             data-ui="unwatched-count"
@@ -457,28 +490,7 @@ export function PosterCard(props: PosterCardProps) {
         )}
         {progress != null && progress > 0 && <ProgressBar percent={progress} />}
       </div>
-      {props.ratingRow}
-      {(showTitle || showSubtitle) && (
-        <div data-ui="poster-card-text" className="min-w-0 px-0.5">
-          {showTitle && (
-            <p
-              data-ui="poster-card-title"
-              className="truncate text-sm font-medium"
-              title={title}
-            >
-              {title}
-            </p>
-          )}
-          {showSubtitle && (
-            <p
-              data-ui="poster-card-subtitle"
-              className="truncate text-xs text-[--muted]"
-            >
-              {subtitle}
-            </p>
-          )}
-        </div>
-      )}
+      {!props.captionOnArtwork && caption}
   </>);
   if(props.onClick)return <CardContextMenu title={title} actions={props.contextActions} disabled={props.disabled}><button type="button" data-ui="poster-card" data-shape={shape} data-type={itemType} data-focus="own" aria-label={props.accessibleTitle??title} disabled={props.disabled} onClick={props.onClick} className={cn('group/poster block w-full space-y-2 text-start',props.className)}>{body}</button></CardContextMenu>;
   return (
