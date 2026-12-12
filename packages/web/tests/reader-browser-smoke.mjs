@@ -31,6 +31,7 @@ import { verifyExtensionUpdatesBrowser } from './extension-updates-browser.mjs';
 import { verifyMihonImportBrowser } from './mihon-import-browser.mjs';
 import { verifyMalMangaBrowser, verifyMalMangaCoverBatchBrowser } from './mal-manga-browser.mjs';
 import { verifyMusicDiscoverEntryBrowser } from './music-discover-entry-browser.mjs';
+import { verifyMusicDiscoverLowerBrowser } from './music-discover-lower-browser.mjs';
 import { verifyAnimeMusicBrowser, verifyAnimeMusicShowcaseBrowser } from './anime-music-browser.mjs';
 import { verifyMihonReconstructionBrowser } from './mihon-reconstruction-browser.mjs';
 import { verifyDiscordPresenceBrowser } from './discord-presence-browser.mjs';
@@ -54,6 +55,9 @@ import { verifyStremioAddonsBrowser } from './stremio-addons-browser.mjs';
 import { verifySourceHealthBrowser } from './source-health-browser.mjs';
 import { verifyAnimeSeriesLinksBrowser } from './anime-series-links-browser.mjs';
 import { verifyLocalLibrarySearchBrowser } from './local-library-search-browser.mjs';
+import { verifyWatchSearchPalette } from './watch-search-palette-browser.mjs';
+import { verifySharedPalette } from './shared-search-palette-browser.mjs';
+import { verifyAnimeThemeCommand } from './anime-theme-command-browser.mjs';
 import { verifyMyAiringBrowser } from './my-airing-browser.mjs';
 import { verifyAnimeFeaturedBrowser } from './anime-featured-browser.mjs';
 import { verifyAnimeTvVersionBrowser, verifyAnimeThemeDiscoveryBrowser } from './anime-tv-version-browser.mjs';
@@ -82,6 +86,7 @@ import { verifyMusicTrackInformationBrowser } from './music-track-information-br
 import { verifyReaderHeroBrowser, verifyReaderResumeBrowser, verifyReaderReturnScrollBrowser } from './reader-resume-browser.mjs';
 import { verifyQueuePlaylistBrowser } from './music-queue-playlist-browser.mjs';
 import { verifyMusicLibraryHistoryBrowser } from './music-library-history-browser.mjs';
+import { verifyMusicLibraryLayoutBrowser } from './music-library-layout-browser.mjs';
 import { verifyMusicLibraryDetailToolsBrowser } from './music-library-detail-tools-browser.mjs';
 import { verifyMusicSavedOwnerBrowser } from './music-saved-owner-browser.mjs';
 import { verifyEclipseCatalogueBrowser } from './music-eclipse-catalogue-browser.mjs';
@@ -94,7 +99,7 @@ import { verifyReaderDirectionBrowser } from './reader-direction-browser.mjs';
 import { verifyReaderDisplayBrowser } from './reader-display-browser.mjs';
 import { verifyMusicArtistCollaboratorsBrowser } from './music-artist-collaborators-browser.mjs';
 import { verifyMusicPagedPlaylistHistoryBrowser } from './music-paged-playlist-history-browser.mjs';
-import { verifyStoriesBrowser } from './stories-browser.mjs';
+import { verifyStoriesBrowser, verifyStoriesFloatingGlassBrowser } from './stories-browser.mjs';
 import { verifyWatchCollectionsBrowser } from './watch-collections-browser.mjs';
 import { verifyWorkspacePolishBrowser } from './workspace-polish-browser.mjs';
 import { verifyDesktopDesignCraftBrowser } from './desktop-design-craft-browser.mjs';
@@ -599,6 +604,7 @@ try {
     ['verifyReaderReturnScrollBrowser', () => verifyReaderReturnScrollBrowser({ browser, origin, installDesktopFixture })],
     ['verifyQueuePlaylistBrowser', () => verifyQueuePlaylistBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicLibraryHistoryBrowser', () => verifyMusicLibraryHistoryBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyMusicLibraryLayoutBrowser', () => verifyMusicLibraryLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicLibraryDetailToolsBrowser', () => verifyMusicLibraryDetailToolsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicSavedOwnerBrowser', () => verifyMusicSavedOwnerBrowser({ browser, origin, installDesktopFixture })],
     ['verifyEclipseCatalogueBrowser', () => verifyEclipseCatalogueBrowser({ browser, origin, installDesktopFixture })],
@@ -607,6 +613,7 @@ try {
     ['verifyAnimeMusicBrowser', () => verifyAnimeMusicBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAnimeMusicShowcaseBrowser', () => verifyAnimeMusicShowcaseBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicDiscoverEntryBrowser', () => verifyMusicDiscoverEntryBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyMusicDiscoverLowerBrowser', () => verifyMusicDiscoverLowerBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicCollectionHistoryBrowser', () => verifyMusicCollectionHistoryBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderContinuousBrowser', () => verifyReaderContinuousBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderDirectionBrowser', () => verifyReaderDirectionBrowser({ browser, origin, installDesktopFixture })],
@@ -614,6 +621,7 @@ try {
     ['verifyMusicArtistCollaboratorsBrowser', () => verifyMusicArtistCollaboratorsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicPagedPlaylistHistoryBrowser', () => verifyMusicPagedPlaylistHistoryBrowser({ browser, origin, installDesktopFixture })],
     ['verifyStoriesBrowser', () => verifyStoriesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyStoriesFloatingGlassBrowser', () => verifyStoriesFloatingGlassBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAppSeparatorsBrowser', () => verifyAppSeparatorsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMoviesLayoutBrowser', () => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyInkRadioBrowser', () => verifyInkRadioBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -704,6 +712,9 @@ try {
   await verifySourceHealthBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyAnimeSeriesLinksBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyLocalLibrarySearchBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+  await verifyWatchSearchPalette({ browser, origin, installDesktopFixture, screenshotDir });
+  await verifySharedPalette({ browser, origin, installDesktopFixture, screenshotDir });
+  await verifyAnimeThemeCommand({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyMyAiringBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyAnimeFeaturedBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyPortableCataloguesBrowser({ browser, origin, installDesktopFixture });
@@ -1524,7 +1535,14 @@ try {
   await page.getByRole('button', { name: /Reader Set the default reading layout/ }).click();
   await page.getByRole('checkbox', { name: /Find missing library covers/ }).check();
   await rail.getByRole('button', { name: 'Library', exact: true }).click();
-  await page.locator('.tsugi-manga-card').filter({ hasText: 'ZZ Missing Fixture' }).locator('img[data-cover-origin="metadata"]').waitFor();
+  const missingCoverCard=page.locator('.tsugi-manga-card').filter({hasText:'ZZ Missing Fixture'});
+  // Saved-title cover lookup is intentionally viewport-gated; waiting for
+  // its image does not bring the card below the featured area into view.
+  await missingCoverCard.scrollIntoViewIfNeeded();
+  const recoveredCover=missingCoverCard.locator('img[data-cover-origin="metadata"]');
+  await recoveredCover.waitFor();
+  assert.equal(await recoveredCover.getAttribute('src'),'https://cdn.myanimelist.net/images/manga/1/2.jpg');
+  assert.deepEqual(await recoveredCover.evaluate(async img=>{await img.decode();return [img.naturalWidth,img.naturalHeight];}),[16,24],'the exact recovered catalogue jacket decodes');
   await page.locator('.tsugi-manga-card').filter({ hasText: 'Tsugi Original Fixture' }).locator('img[data-cover-origin="source"]').waitFor();
   assert.deepEqual(coverQueries, ['ZZ Missing Fixture']);
   await page.evaluate(()=>window.__readerFixture.heroFeatured=true);
@@ -1532,6 +1550,7 @@ try {
   // This is the same history anchor as the earlier spotlight rotation. The
   // selected missing-cover title is intentionally retained across settings.
   await hero.getByRole('heading',{name:'ZZ Missing Fixture',exact:true}).waitFor();
+  await hero.locator('.tsugi-spotlight-source-cover').scrollIntoViewIfNeeded();
   await hero.locator('.tsugi-spotlight-source-cover img[data-cover-origin="metadata"]').waitFor();
   await hero.getByRole('button',{name:'Next featured title',exact:true}).click();
   await hero.getByRole('heading',{name:'Tsugi Original Fixture',exact:true}).waitFor();

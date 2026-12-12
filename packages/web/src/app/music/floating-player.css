@@ -32,3 +32,24 @@ html[data-tsugi-floating="true"], html[data-tsugi-floating="true"] body, html[da
 .tsugi-floating-byline > * { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .tsugi-floating-byline > [aria-hidden] { flex:none; }
 .tsugi-floating-byline .tsugi-catalogue-link:focus-visible { outline-offset:-2px; }
+
+/* The native floating window is opaque. This is a polished rim inside its
+ * WebView, not OS-level blur or an extra layer over the interactive labels. */
+.tsugi-floating-player {
+  background:var(--tsugi-bg);
+  border:1px solid color-mix(in srgb,var(--tsugi-ink) 24%,var(--tsugi-line));
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--tsugi-ink) 14%,transparent);
+}
+@media(prefers-reduced-transparency:no-preference) {
+  .tsugi-floating-player {
+    background:
+      linear-gradient(165deg,color-mix(in srgb,var(--tsugi-surface) 86%,var(--tsugi-ink)),transparent 56%),
+      var(--tsugi-bg);
+  }
+}
+@media(prefers-reduced-transparency:reduce),(forced-colors:active) {
+  .tsugi-floating-player {box-shadow:none}
+}
+@media(forced-colors:active) {
+  .tsugi-floating-player {border-color:CanvasText}
+}

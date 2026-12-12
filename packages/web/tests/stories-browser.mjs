@@ -135,42 +135,46 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await assertEyebrows(false);
     const tiles=stories.locator('[data-ui="story-theme-tiles"]');
     const artSet=await tiles.locator('button').evaluateAll(async buttons=>Promise.all(buttons.map(async button=>{
-      const css=getComputedStyle(button);
-      const asset=css.backgroundImage.match(/url\("([^"]+)"\)/)?.[1];
-      const image=new Image();
-      if(asset){image.src=asset;await image.decode();}
-      return {id:button.dataset.storyTheme,asset,width:image.naturalWidth,height:image.naturalHeight,position:css.backgroundPosition};
+      const image=button.querySelector('.tsugi-story-mood-art');
+      await image.decode();
+      return {id:button.dataset.storyTheme,asset:image.currentSrc,width:image.naturalWidth,height:image.naturalHeight,
+        position:getComputedStyle(image).objectPosition,filter:getComputedStyle(image).filter,alt:image.getAttribute('alt')};
     })));
     assert.deepEqual(artSet.map(art=>art.id),['reincarnation','kingdom-building','stone-age','apocalypse','system-progression','visual-stories']);
-    assert.ok(artSet.every(art=>art.asset?.endsWith('/design/stories/themes/'+art.id+'.webp')&&art.width>=1200&&art.height>=400&&art.width/art.height>=2&&art.position==='65% 50%'),
+    assert.ok(artSet.every(art=>art.asset.endsWith('/design/stories/themes/'+art.id+'.webp')&&art.width>=960&&art.height>=320&&art.width/art.height>=2&&art.position==='65% 50%'&&art.filter==='none'&&art.alt===''),
       'six distinct bundled panoramic paintings decode with the same desktop framing: '+JSON.stringify(artSet));
     const themeTile=tiles.getByRole('button',{name:'Reincarnation',exact:true});
     const animation=await page.context().newCDPSession(page);
+    const themeImage=themeTile.locator('img');
     await page.emulateMedia({reducedMotion:'no-preference'});
     await animation.send('Animation.enable');
     await animation.send('Animation.setPlaybackRate',{playbackRate:.1});
     await themeTile.scrollIntoViewIfNeeded();
     const artBox=await themeTile.boundingBox();
+    const oldRim=await themeTile.evaluate(node=>getComputedStyle(node,'::after').boxShadow);
     await themeTile.hover();
-    const hover=await themeTile.evaluate(node=>{
-      const css=getComputedStyle(node,'::before');
-      return {duration:css.transitionDuration,opacity:Number(css.opacity),property:css.transitionProperty};
-    });
-    assert.equal(hover.property,'opacity','only the artwork text scrim fades');
-    assert.equal(hover.duration,'0.14s');
-    assert.ok(hover.opacity>=.9&&hover.opacity<=1,'slowed fade stays within its intended opacity range');
-    assert.deepEqual(await themeTile.boundingBox(),artBox,'hover leaves the tile and its neighbours in place');
+    await page.waitForFunction(()=>[...document.querySelectorAll('.tsugi-story-mood-art')].some(image=>{
+      const scale=new DOMMatrix(getComputedStyle(image).transform).m11;
+      return scale>1.003&&scale<1.058;
+    }));
+    assert.equal(await themeImage.evaluate(image=>getComputedStyle(image).transitionProperty),'transform');
+    assert.deepEqual(await themeTile.boundingBox(),artBox,'zoom leaves the tile and its neighbours in place');
     await animation.send('Animation.setPlaybackRate',{playbackRate:1});
+    await themeImage.evaluate(image=>Promise.all(image.getAnimations().map(anim=>anim.finished.catch(()=>{}))));
+    assert.ok(await themeTile.evaluate((node,rim)=>getComputedStyle(node,'::after').boxShadow!==rim,oldRim),'the inner hairline brightens during hover');
+    if(screenshotDir)await tiles.locator('..').screenshot({path:join(screenshotDir,'reader-stories-theme-art-hover.png'),animations:'disabled'});
     await animation.detach();
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await themeImage.evaluate(image=>getComputedStyle(image).transform),'none','hover is motionless under reduced motion');
     await page.mouse.move(10,180);
     await page.emulateMedia({reducedMotion:'reduce',forcedColors:'active'});
     await themeTile.focus();
     await page.keyboard.press('Tab');
     const forced=await tiles.locator('button').evaluateAll(nodes=>nodes.map(node=>({
-      image:getComputedStyle(node).backgroundImage,duration:getComputedStyle(node,'::before').transitionDuration,
+      image:getComputedStyle(node.querySelector('img')).display,rim:getComputedStyle(node,'::after').display,
       focus:getComputedStyle(node).outlineStyle,active:node===document.activeElement,
     })));
-    assert.ok(forced.every(x=>x.image==='none'&&x.duration==='0s'),'forced-colors omits decorative tile art and reduced motion disables the fade');
+    assert.ok(forced.every(x=>x.image==='none'&&x.rim==='none'),'forced-colors hides decorative art and the decorative rim');
     assert.ok(forced.some(x=>x.active&&x.focus==='solid'),'a keyboard-visible focus ring survives high contrast');
     await page.emulateMedia({reducedMotion:'reduce',forcedColors:'none'});
     await storyHeader.evaluate(node=>node.scrollIntoView({block:'start'}));
@@ -382,7 +386,11 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
       await tab('Overview');await assertContained();await assertEyebrows(true);
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,`reader-stories-overview-${width}.png`),animations:'disabled'});
       if(width===440){
-        assert.ok(await tiles.locator('button').evaluateAll(nodes=>nodes.length===6&&nodes.every(node=>getComputedStyle(node).backgroundPosition==='71% 50%'&&node.getBoundingClientRect().height>=120)),
+        const decoded=await tiles.locator('img').evaluateAll(async art=>Promise.all(art.map(async image=>{
+          await image.decode();return {width:image.naturalWidth,shown:getComputedStyle(image).display!=='none',loading:image.loading};
+        })));
+        assert.ok(decoded.length===6&&decoded.every(row=>row.width>=960&&row.shown&&row.loading!=='lazy'),'all six cropped artworks load at initial overview mount');
+        assert.ok(await tiles.locator('button').evaluateAll(nodes=>nodes.length===6&&nodes.every(node=>getComputedStyle(node.querySelector('.tsugi-story-mood-art')).objectPosition==='71% 50%'&&node.getBoundingClientRect().height>=120)),
           'all six compact tiles use the right-weighted art crop and maintain their tap area');
         if(screenshotDir)await tiles.screenshot({path:join(screenshotDir,'reader-stories-theme-art-440.png'),animations:'disabled'});
       }
@@ -527,4 +535,80 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await page.waitForFunction(id=>JSON.parse(localStorage.getItem('tsugi-ai-stories-history-v1')).rows.some(row=>row.id===id&&row.positionMs>=3663000),example.id);
     assert.deepEqual(errors,[]);
   }finally{await page.close();}
+}
+
+export async function verifyStoriesFloatingGlassBrowser({browser,origin,installDesktopFixture,screenshotDir}){
+  const page=await browser.newPage({viewport:{width:1440,height:940},locale:'en-GB',reducedMotion:'reduce'});
+  page.setDefaultTimeout(13_000);
+  const yt='eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
+  try{
+    await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${installStoryFixture.toString()})();localStorage.setItem('tsugi-startup-area-v1','"music"');localStorage.setItem('tsugi-ai-stories-enabled-v1','true');localStorage.setItem('tsugi.landscape.local-only','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));`});
+    await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    const music=page.locator('[data-page="music"]');
+    const hero=music.getByRole('region',{name:'Featured music',exact:true});
+    await hero.getByRole('button',{name:'Feature Native fixture track',exact:true}).click();
+    await hero.getByRole('button',{name:'Play',exact:true}).click();
+    await music.getByRole('region',{name:'Music player',exact:true}).getByRole('button',{name:'Pause',exact:true}).waitFor();
+    await music.locator('.tsugi-desktop-rail button[data-name=read]').click();
+    const manga=page.locator('[data-page="read"]');
+    await manga.waitFor({state:'visible'});
+    const doc=await page.context().newCDPSession(page),dock=page.locator('[data-ui="reading-music-controls"]');
+    await dock.getByRole('button',{name:'Pause',exact:true}).waitFor();
+    const material=()=>dock.evaluate(node=>{
+      const box=node.getBoundingClientRect(),style=getComputedStyle(node);
+      return {width:style.borderTopWidth,radius:parseFloat(style.borderRadius),filter:getComputedStyle(node,'::before').backdropFilter,
+        rim:getComputedStyle(node,'::after').boxShadow,fill:style.backgroundColor,hasSpace:box.right<=innerWidth-5&&box.bottom<=innerHeight-5,
+        labelFilter:getComputedStyle(node.querySelector('.tsugi-reading-track')).filter};
+    });
+    let skin=await material();
+    assert.match(skin.filter,/blur\(18px\)/);assert.equal(skin.width,'1px');assert.ok(skin.radius>=10&&skin.hasSpace);
+    assert.notEqual(skin.rim,'none');assert.equal(skin.labelFilter,'none');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-floating-glass.png'),animations:'disabled'});
+    await page.setViewportSize({width:480,height:790});
+    await dock.getByRole('button',{name:'Minimize music controls',exact:true}).click();
+    assert.equal(await dock.getAttribute('data-mode'),'minimized');
+    assert.ok((await material()).hasSpace);
+    await dock.getByRole('button',{name:'Restore music controls',exact:true}).click();
+    const loads=()=>page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length);
+    assert.equal(await loads(),1,'the artwork treatment and presentation controls do not replace playback');
+    await doc.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-transparency',value:'reduce'}]});
+    skin=await material();
+    assert.equal(skin.filter,'none');assert.notEqual(skin.fill,'rgba(0, 0, 0, 0)');assert.equal(skin.width,'1px');
+    await doc.detach();
+    await manga.locator('.tsugi-reading-rail').getByRole('button',{name:'AI Slop Stories',exact:true}).click();
+    await page.locator('[data-page="stories"]').waitFor({state:'visible'});
+    await dock.getByRole('button',{name:'Play',exact:true}).waitFor();
+    assert.equal(await loads(),1,'Stories still reserves the video environment and opens no second audio decoder');
+  }finally{await page.close();}
+  const floating=await browser.newPage({viewport:{width:340,height:280},locale:'en-GB',reducedMotion:'reduce'});
+  floating.setDefaultTimeout(13_000);
+  try{
+    await floating.addInitScript(()=>{
+      let subscribed;
+      window.__tsugiFloatingMusic={
+        send(message){if(message.type==='ready')queueMicrotask(()=>subscribed?.({pinned:true,snapshot:{
+          available:true,loading:false,paused:false,position:23,duration:183,volume:.7,title:'Floating fixture title',
+        }}));},
+        subscribe(listener){subscribed=listener;return()=>{subscribed=undefined;};},
+      };
+    });
+    await floating.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+    await floating.goto(origin,{waitUntil:'domcontentloaded'});
+    const panel=floating.getByRole('main',{name:'Floating Music player',exact:true});
+    await panel.getByRole('heading',{name:'Floating fixture title',exact:true}).waitFor();
+    const paint=()=>panel.evaluate(node=>{
+      const style=getComputedStyle(node);
+      return {gradient:style.backgroundImage,shadow:style.boxShadow,border:style.borderTopWidth,fit:node.scrollWidth<=node.clientWidth+1};
+    });
+    assert.match((await paint()).gradient,/linear-gradient/);
+    assert.ok((await paint()).fit);
+    const doc=await floating.context().newCDPSession(floating);
+    await doc.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-transparency',value:'reduce'}]});
+    assert.deepEqual(await paint(),{gradient:'none',shadow:'none',border:'1px',fit:true});
+    await doc.detach();
+    assert.equal(await floating.locator('audio,video').count(),0,'detached controls still do not start a second player');
+    if(screenshotDir)await floating.screenshot({path:join(screenshotDir,'detached-music-glass.png'),animations:'disabled'});
+  }finally{await floating.close();}
+  console.log('PASS: Reader/Stories and detached floating Music chrome retain crisp borders, reduced-transparency fallback, and unchanged playback ownership.');
 }

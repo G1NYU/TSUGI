@@ -357,6 +357,21 @@
 @media(pointer:coarse){.tsugi-home-controls-toggle{min-width:44px;min-height:44px}}
 :root[data-host='desktop'] .tsugi-watch-board[data-watch-home] [data-ui='media-row-title']{font-size:clamp(18px,1.65vw,23px);letter-spacing:-.035em}
 .tsugi-home-source{display:inline-block;vertical-align:middle;margin-inline-start:8px;max-width:13ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;font-weight:650;letter-spacing:0;line-height:1.4;padding:2px 4px;color:var(--tsugi-muted)}
+/* Full resume list: keep tracks equal, including the last incomplete row.
+ * Home keeps the original featured card + horizontal shelf. */
+[data-resume-grid] > [data-ui='card-grid'] {
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,clamp(172px,20vw,244px)),1fr));
+  align-items:start;
+  gap:clamp(16px,2.1vw,24px) clamp(12px,1.3vw,18px);
+}
+[data-resume-grid] [data-ui='wide-card-image']{border-radius:6px}
+[data-resume-grid] [data-ui='artwork-fallback']{
+  align-items:center;justify-content:center;text-align:center;padding:10px 12px 32px;
+}
+[data-resume-grid] [data-ui='artwork-fallback'] span{-webkit-line-clamp:2;overflow-wrap:anywhere}
+.tsugi-watch-resume-tools{display:flex;align-items:center;gap:4px 16px;flex-wrap:wrap;min-width:0}
+.tsugi-watch-resume-tools>nav{flex:1 1 270px;min-width:0}
+.tsugi-watch-resume-tools>button{margin-inline-start:auto}
 .tsugi-watch-board [data-home-catalogue] [data-ui='media-row-item']{flex-basis:clamp(145px,12vw,194px)}
 .tsugi-watch-board [data-home-catalogue] [data-ui='poster-card'] [data-focus-frame]{border-radius:6px}
 .tsugi-watch-board[data-watch-home] :is([data-home-resume],[data-home-spotlight],.tsugi-home-next-episodes) [data-ui='media-row-item']{flex-basis:var(--tsugi-home-card-width);max-width:100%;align-self:flex-start}

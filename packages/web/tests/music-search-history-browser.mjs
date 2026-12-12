@@ -29,12 +29,12 @@ export async function verifyMusicSearchHistoryBrowser({ browser, origin, install
     await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     const music = page.locator('[data-page="music"]');
-    const shortcut = music.getByRole('button', { name: 'Go to music search', exact: true });
+    const shortcut = music.getByRole('navigation', { name: 'Music sections' }).getByRole('button', { name: 'Search', exact: true });
     await shortcut.waitFor();
     await shortcut.click();
     const input = music.getByRole('textbox', { name: 'Search music', exact: true });
     const assertSingleSearch = async () => {
-      assert.equal(await shortcut.count(), 0, 'Search results do not restore a fake field');
+      assert.equal(await music.locator('.oto-topbar').getByRole('button', { name: /search/i }).count(), 0, 'Search results do not restore a second search action');
       assert.equal(await music.locator('.oto-topbar').getByText('Search music', { exact: true }).count(), 0);
       assert.equal(await input.count(), 1);
     };

@@ -300,10 +300,12 @@ async function verifyMusicArtworkContext({ browser, origin, installDesktopFixtur
       });
       assert.ok(geometry.family.includes('Inter Display')&&geometry.weight==='650'&&geometry.lineHeight >= geometry.fontSize * 1.12&&geometry.flat, 'OFFCUT Library uses a readable editorial heading and unframed introduction');
       const input=music.getByRole('textbox',{name:'Find tracks',exact:true});
-      assert.ok(await input.evaluate(node=>{const s=getComputedStyle(node);return s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.borderRadius==='0px';}),'Library search has no inner filled rectangle');
+      assert.equal(await input.count(), 0, 'Overview must not duplicate global search or unexpectedly change tabs on input focus');
       assert.ok(geometry.right <= geometry.width + 1 && geometry.scroll <= geometry.width + 1, 'the Music introduction fits the viewport');
       assert.equal(await music.locator('[data-ui="landscape-artwork-controls"],[data-ui="landscape-decoration"]').count(), 0, 'Music has no anime provider or shared illustration preference controls');
       if (screenshotDir) await page.screenshot({ path: join(screenshotDir, `music-context-${connected ? 'connected' : 'empty'}-library.png`), animations: 'disabled' });
+      await music.getByRole('navigation', { name:'Music collection' }).getByRole('button', { name:/^Songs\b/ }).click();
+      assert.ok(await input.evaluate(node=>{const s=getComputedStyle(node);return s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.borderRadius==='0px';}),'Songs retains a single unboxed Library filter');
       assert.deepEqual(animeRequests, [], 'Music never contacts anime providers or loads the anime fallback');
       assert.deepEqual(errors, []);
     } finally { await page.close(); }

@@ -1,0 +1,184 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+
+function installLowerDiscoverFixture() {
+  const bridge = window.aiostreamsApp, listeners = new Set();
+  const text = value => ({ runs:[{ text:value }] });
+  const image = { musicThumbnailRenderer: { thumbnail: { thumbnails:[
+    { url:'https://lh3.googleusercontent.com/lower-discover-fixture=w384-h384', width:384, height:384 },
+  ] } } };
+  const playlist = index => ({ musicTwoRowItemRenderer: {
+    title:text('Mix programme ' + index), navigationEndpoint:{ browseEndpoint:{ browseId:'VLfixturelower' + index } }, thumbnailRenderer:image,
+  } });
+  const track = index => ({ musicResponsiveListItemRenderer:{
+    playlistItemData:{ videoId:'testtrack' + String(index).padStart(2,'0') }, thumbnail:image,
+    flexColumns:[{ musicResponsiveListItemFlexColumnRenderer:{ text:text('Easy track ' + index) } },
+      { musicResponsiveListItemFlexColumnRenderer:{ text:text('Fixture artist') } }],
+  } });
+  const shelf = (name, contents) => ({ musicCarouselShelfRenderer: {
+    header:{ musicCarouselShelfBasicHeaderRenderer:{ title:text(name) } }, contents,
+  } });
+  window.__tsugiLowerMoodRequests = [];
+  window.__tsugiLowerMixRequests = [];
+  window.aiostreamsApp = {
+    ...bridge, youtubeMusicMoods:true,
+    subscribe(listener) {
+      listeners.add(listener);
+      const release = bridge.subscribe(listener);
+      return () => { listeners.delete(listener); release(); };
+    },
+    send(message) {
+      if (message.type === 'youtube-music-request' && message.operation === 'browse' && /^VLfixturelower\d+$/.test(message.value)) {
+        const index = Number(message.value.split('VLfixturelower')[1]);
+        const data = [track(30+index),track(50+index)];
+        const deliver = () => {
+          for (const listener of listeners) listener({ type:'youtube-music-result', request:message.request, data, error:null });
+        };
+        window.__tsugiLowerMixRequests.push(index);
+        if (index === 2) window.__tsugiReleaseSlowMix = deliver;
+        else setTimeout(deliver,20);
+        return;
+      }
+      if(message.type !== 'youtube-music-request' || !['home','mood-list','mood-page'].includes(message.operation)) return bridge.send(message);
+      const { operation,value,request } = message;
+      if(operation!=='home') window.__tsugiLowerMoodRequests.push({ operation,value });
+      const moodGroup = { title:'Genres', items:Array.from({ length:14 }, (_,i) => ({
+        title:'Genre selection ' + (i+1), token:'SAMPLEGENRE' + String(i+1).padStart(3,'0'),
+      })) };
+      const data = operation==='home' ? [shelf('Song mixes',Array.from({ length:12 },(_,i)=>playlist(i+1))),
+        shelf('Take it easy',Array.from({ length:13 },(_,i)=>track(i+1)))] :
+        operation==='mood-list' ? { groups:[{title:'Moods',items:[{title:'Chill music',token:'SAMPLECHILL'}]},moodGroup] } :
+        { contents:{ singleColumnBrowseResultsRenderer:{ tabs:[{ tabRenderer:{ content:{ sectionListRenderer:{
+          contents:[shelf('Selected genre playlists',[playlist(1),playlist(2)])],
+        } } } }] } } };
+      setTimeout(() => {
+        for(const listener of listeners) listener({ type:'youtube-music-result', request, data, error:null });
+      }, 20);
+    },
+  };
+}
+
+export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDesktopFixture,screenshotDir }) {
+  const page = await browser.newPage({ viewport:{ width:1440,height:940 }, locale:'en-GB', reducedMotion:'reduce' });
+  page.setDefaultTimeout(20_000);
+  const yt = 'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
+  const recent = [{ sourceId:yt, playedAt:123000, track:{ id:'abcdefghijk', title:'Recently heard', artist:'Desk artist' } }];
+  const errorMessages=[];
+  page.on('pageerror',error=>errorMessages.push(error.message));
+  try {
+    await page.addInitScript({ content:`(${installDesktopFixture.toString()})();(${installLowerDiscoverFixture.toString()})();localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));localStorage.setItem('tsugi-recent-music-v1',JSON.stringify(${JSON.stringify(recent)}));` });
+    await page.route('**/*', route=>{
+      const url = route.request().url();
+      if(url.includes('lower-discover-fixture')) return route.fulfill({ contentType:'image/svg+xml',
+        body:'<svg xmlns="http://www.w3.org/2000/svg" width="420" height="420" viewBox="0 0 42 42"><rect width="42" height="42" fill="#26344a"/><circle cx="23" cy="21" r="13" fill="#dd9b78"/><path d="M0 33l20-13 22 17v5H0Z" fill="#427584"/></svg>' });
+      return url.startsWith(origin+'/') ? route.continue() : route.abort();
+    });
+    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    const music=page.locator('[data-page="music"]');
+    const mood=music.getByRole('region',{name:'Moods & genres',exact:true});
+    const recentSection=music.getByRole('region',{name:'Recently played',exact:true});
+    const mixes=music.locator('.tsugi-catalog-lane').filter({ has:page.getByRole('heading',{name:'Song mixes',exact:true}) });
+    const easy=music.locator('.tsugi-catalog-lane').filter({ has:page.getByRole('heading',{name:'Take it easy',exact:true}) });
+    await mixes.waitFor();
+    await easy.waitFor();
+    const loads=()=>page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length);
+    assert.equal(await loads(),0,'Discovery must not start playback');
+    assert.deepEqual(await page.evaluate(()=>window.__tsugiLowerMoodRequests),[]);
+    await mood.getByRole('button',{name:'Browse moods & genres',exact:true}).click();
+    const genres=mood.getByRole('region',{name:'Genres',exact:true});
+    const showMore=genres.getByRole('button',{name:'Show more',exact:true});
+    await showMore.click();
+    assert.equal(await genres.locator('.oto-mood-topic').count(),14);
+    const capsule=genres.getByRole('button',{name:'Genre selection 14',exact:true});
+    await capsule.click();
+    assert.equal(await capsule.getAttribute('aria-pressed'),'true');
+    assert.ok(await capsule.evaluate(node=>parseFloat(getComputedStyle(node).borderRadius)>=node.offsetHeight/2),'Genre chips have capsule corners');
+    await mood.getByRole('heading',{name:'Selected genre playlists',exact:true}).waitFor();
+    await genres.getByRole('button',{name:'Show less',exact:true}).click();
+    assert.equal(await genres.locator('.oto-mood-topic').count(),9,'Collapsed single lane retains the selected category');
+    assert.equal(await genres.getByRole('button',{name:'Genre selection 14',exact:true}).getAttribute('aria-pressed'),'true');
+    await mood.getByRole('button',{name:'Back to moods & genres',exact:true}).click();
+    assert.equal(await genres.locator('.oto-mood-topic').count(),8);
+    await page.waitForFunction(()=>document.activeElement?.textContent?.trim()==='Show more');
+    assert.deepEqual(await page.evaluate(()=>window.__tsugiLowerMoodRequests),[
+      { operation:'mood-list',value:'' },{ operation:'mood-page',value:'SAMPLEGENRE014' },
+    ]);
+    assert.equal(await loads(),0);
+
+    const lane=easy.locator('[data-discover-scroll]');
+    const forward=easy.getByRole('button',{name:'Scroll forward',exact:true});
+    const back=easy.getByRole('button',{name:'Scroll back',exact:true});
+    const cover=easy.locator('.oto-discover-tile-cover').first();
+    const overlay=cover.locator('.oto-discover-tile-play');
+    await cover.locator('img').waitFor();
+    await page.waitForFunction(()=>document.querySelector('.tsugi-catalog-lane:has(h3) img')?.naturalWidth>0);
+    assert.equal(await mixes.locator('button.oto-discover-collection-play').count(),12,'Provider-owned playlist cards have independent Play buttons');
+    assert.ok(await mixes.locator('.oto-discover-tile-group').first().evaluate(tile=>{
+      const cover=tile.querySelector('.oto-discover-tile-cover').getBoundingClientRect();
+      const play=tile.querySelector('.oto-discover-collection-play').getBoundingClientRect();
+      return Math.abs(tile.getBoundingClientRect().width-cover.width)<2 &&
+        Math.abs(cover.width-cover.height)<2 && play.right<=cover.right && play.bottom<=cover.bottom;
+    }),'Collection Play stays inside the full-size square artwork');
+    assert.equal(await easy.locator('.oto-discover-tile-play').count(),13,'Direct tracks have overlay affordances');
+    for(const width of [1440,768,480]){
+      await page.setViewportSize({width,height:940});
+      await easy.scrollIntoViewIfNeeded();
+      const bounds=await lane.evaluate(node=>{const box=node.getBoundingClientRect();return {left:box.left,right:box.right,edge:innerWidth,scrollWidth:document.documentElement.scrollWidth};});
+      assert.ok(bounds.left>=-1&&bounds.right<=bounds.edge+1&&bounds.scrollWidth<=bounds.edge+1,'No viewport-level clipping at '+width);
+      assert.ok(await genres.locator('[data-discover-scroll]').evaluate(node=>new Set(Array.from(node.querySelectorAll('button'),child=>Math.round(child.getBoundingClientRect().top))).size===1),'Genres must stay one visual row');
+      assert.ok(await cover.evaluate(node=>Math.abs(node.getBoundingClientRect().width-node.getBoundingClientRect().height)<2),'Cover tile stays square');
+      await forward.waitFor();
+      assert.equal(await lane.getAttribute('data-lane-after'),'true');
+      assert.notEqual(await lane.evaluate(node=>getComputedStyle(node).maskImage),'none');
+      assert.equal(await back.getAttribute('aria-disabled'),'true');
+      await forward.focus();
+      for(let clicks=0;clicks<13&&await forward.getAttribute('aria-disabled')!=='true';clicks++){
+        const prior=await lane.evaluate(node=>node.scrollLeft);
+        await forward.press('Enter');
+        await page.waitForFunction(before=>Array.from(document.querySelectorAll('[data-discover-scroll="covers"]')).some(node=>node.closest('section')?.querySelector('h3')?.textContent==='Take it easy'&&(node.scrollLeft>before+1||node.dataset.laneAfter!=='true')),prior);
+      }
+      assert.equal(await forward.getAttribute('aria-disabled'),'true','At end the forward action is inactive');
+      assert.equal(await lane.getAttribute('data-lane-after'),null,'Last card is no longer faded');
+      assert.equal(await lane.evaluate(node=>getComputedStyle(node).maskImage),'none');
+      assert.equal(await forward.evaluate(node=>node===document.activeElement),true,'Keyboard focus stays in carousel controls at the edge');
+      if(screenshotDir) await page.screenshot({path:join(screenshotDir,'discover-lower-'+width+'.png')});
+      await back.click();
+      await lane.evaluate(node=>node.scrollLeft=0);
+      await page.waitForFunction(()=>Array.from(document.querySelectorAll('[data-discover-scroll="covers"]')).some(node=>node.closest('section')?.querySelector('h3')?.textContent==='Take it easy'&&node.scrollLeft===0&&node.dataset.laneAfter==='true'));
+    }
+    await page.setViewportSize({width:1440,height:940});
+    const easyTrack=easy.getByRole('button',{name:/Easy track 1 Fixture artist/});
+    await easyTrack.hover();
+    assert.equal(await overlay.evaluate(node=>getComputedStyle(node).opacity),'1','Track overlay visible on pointer hover');
+    assert.equal(await cover.evaluate(node=>getComputedStyle(node).transform),'none','Reduced Motion disables lift');
+    if(screenshotDir) await page.screenshot({path:join(screenshotDir,'discover-lower-track-hover.png')});
+    await mixes.getByRole('button',{name:'Mix programme 1',exact:true}).click();
+    const collection=music.locator('[data-ui="music-collection-workspace"]');
+    await collection.getByRole('heading',{name:'Mix programme 1',exact:true}).waitFor();
+    assert.equal(await loads(),0,'Playlist opens its provider collection without starting playback');
+    await collection.getByRole('button',{name:'Back to music',exact:true}).click();
+    const slowMix=mixes.getByRole('button',{name:'Play Mix programme 2',exact:true});
+    const playMix=mixes.getByRole('button',{name:'Play Mix programme 3',exact:true});
+    await slowMix.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>window.__tsugiLowerMixRequests.includes(2));
+    assert.equal(await slowMix.getAttribute('aria-busy'),'true');
+    assert.equal(await loads(),0,'Loading a playlist does not change the active queue yet');
+    await playMix.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>window.__readerFixture.nativeMessages.some(msg=>msg.type==='music-audio-load'));
+    assert.equal(await collection.count(),0,'Independent Play does not open the collection view');
+    await music.getByText('Easy track 33',{exact:true}).first().waitFor();
+    assert.equal(await loads(),1,'The selected mix starts its first provider-owned track');
+    await page.evaluate(()=>window.__tsugiReleaseSlowMix());
+    assert.equal(await loads(),1,'A superseded collection response cannot start another track');
+    await easyTrack.click();
+    await page.waitForFunction(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length===2);
+    assert.equal(await loads(),2,'A real track uses the native player');
+    await recentSection.getByRole('button',{name:/Recently heard/}).click();
+    await page.waitForFunction(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length===3);
+    assert.equal(await recentSection.getByRole('button',{name:/Recently heard/}).getAttribute('data-playing'),'true');
+    assert.deepEqual(errorMessages,[]);
+    console.log('PASS: lower Discover moods, carousel states, direct playback and provider collection navigation at 1440/768/480.');
+  } finally { await page.close(); }
+}

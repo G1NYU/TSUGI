@@ -1,37 +1,19 @@
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
-import { FiArrowRight, FiBookmark, FiDisc, FiFilm, FiFolder, FiHeadphones, FiMusic, FiPlay, FiPlus, FiSearch } from 'react-icons/fi';
+import { FiArrowRight, FiBookmark, FiFilm, FiFolder, FiHeadphones, FiMusic, FiPlay, FiPlus, FiSearch } from 'react-icons/fi';
 import { BrushPlug } from '@/components/tsugi-icons';
 import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import { AnimeCollectionMenu } from '@/components/media/anime-collection-menu';
 import { largerDiscoverCover } from '@/lib/music/discover-artwork';
 import { type EclipseCatalogItem } from '@/lib/music/eclipse';
 import { CinematicDiscoveryTiles } from './cinematic-discovery-tiles';
-import { isCinematicDirection, moveCinematicCarousel, useCinematicDirections } from './cinematic-interaction';
+import { moveCinematicCarousel, useCinematicDirections } from './cinematic-interaction';
 import { MusicArtwork } from './music-artwork';
 import './discover-entry.css';
 
-type Mode = 'discover' | 'library';
-/** The same two-position indicator as Anime Music, but navigation stays in the real Music workspace. */
-export function MusicDiscoverPill({active,onChange}:{active:Mode;onChange:(target:Mode)=>void}) {
-  const tabs=useCinematicDirections<HTMLElement>();
-  return <nav ref={tabs} className="oto-discover-pill" aria-label={t`Music views`} data-view={active} onKeyDown={event=>{
-    if(!isCinematicDirection(event))return;
-    event.preventDefault();
-    const next=event.key==='Home'?'discover':event.key==='End'?'library':active==='discover'?'library':'discover';
-    if(next===active)return;
-    tabs.current?.querySelector<HTMLButtonElement>('[data-music-pill-target="'+next+'"]')?.focus({preventScroll:true});
-    onChange(next);
-  }}>
-    <button type="button" data-music-pill-target="discover" aria-label={t`Open Discover`} aria-current={active==='discover'?'page':undefined} onClick={()=>onChange('discover')}><FiDisc aria-hidden/><Trans>Discover</Trans></button>
-    <button type="button" data-music-pill-target="library" aria-label={t`Open Library`} aria-current={active==='library'?'page':undefined} onClick={()=>onChange('library')}><FiFolder aria-hidden/><Trans>Library</Trans></button>
-  </nav>;
-}
-
-export function DiscoverTopActions({onSearch,onSaved}:{onSearch:()=>void;onSaved:()=>void}) {
+export function DiscoverSavedAction({onSaved}:{onSaved:()=>void}) {
   return <div className="oto-discover-top-actions">
-    <button type="button" data-surface-finish="glass-pill" aria-label={t`Go to music search`} onClick={onSearch}><FiSearch aria-hidden/><span><Trans>Search</Trans></span></button>
     <button type="button" data-surface-finish="glass-pill" aria-label={t`Open saved tracks`} onClick={onSaved}><FiBookmark aria-hidden/><span><Trans>Saved</Trans></span></button>
   </div>;
 }

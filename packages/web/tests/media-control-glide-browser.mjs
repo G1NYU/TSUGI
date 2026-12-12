@@ -139,6 +139,7 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     const musicPage=music.locator('[data-page="music"]');
     await musicPage.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Library',exact:true}).click();
     await checkGroup('Music collection',musicPage.getByRole('navigation',{name:'Music collection'}));
+    await musicPage.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Songs',exact:true}).click();
     await checkGroup('Music source filter',musicPage.getByRole('group',{name:'Filter music source'}));
     await measureRail(music,'music');
     await music.close();
@@ -153,6 +154,61 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
       assert.ok(Math.max(...offsets)-Math.min(...offsets)<=1,
         'Media switcher has one shared baseline at '+width+': '+JSON.stringify(values));
     }
+    const dock=page=>page.locator('.tsugi-rail-media:visible').last();
+    const current=(page,name)=>dock(page).locator('[aria-current="page"]').filter({has:page.locator('svg')}).and(dock(page).getByRole('button',{name,exact:true}));
+    const marker=page=>dock(page).locator('.tsugi-selection-glide');
+    const beforeX=await marker(vault).evaluate(node=>node.getBoundingClientRect().x);
+    const musicTargetX=await dock(vault).getByRole('button',{name:'Music',exact:true}).evaluate(node=>node.getBoundingClientRect().x+1);
+    const cdp=await vault.context().newCDPSession(vault);
+    await cdp.send('Animation.enable');
+    await cdp.send('Animation.setPlaybackRate',{playbackRate:.1});
+    try{
+      const currentVault=await current(vault,'Vault').elementHandle();
+      await dock(vault).getByRole('button',{name:'Movies & TV',exact:true}).press('ArrowRight');
+      await vault.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Music');
+      assert.equal(await currentVault.getAttribute('aria-current'),'page','arrow keys move focus without leaving the current workspace');
+      await vault.keyboard.press('Enter');
+      await current(vault,'Music').waitFor();
+      await vault.waitForFunction(({beforeX,musicTargetX})=>{
+        const active=document.querySelector('[data-page="music"]:not([hidden]) .tsugi-rail-media .tsugi-selection-glide');
+        const x=active?.getBoundingClientRect().x;
+        return typeof x==='number'&&x<beforeX-3&&x>musicTargetX+3;
+      },{beforeX,musicTargetX});
+      await vault.waitForFunction(()=>document.activeElement?.matches('.tsugi-rail-media > [data-name="music"][aria-current="page"]'));
+      // Reverse while the first slow-motion animation is still crossing the rail.
+      // Compare the replacement animation's starting point with the painted one.
+      const middle=await marker(vault).evaluate(node=>node.getBoundingClientRect().x);
+      await dock(vault).getByRole('button',{name:'Vault',exact:true}).click();
+      await current(vault,'Vault').waitFor();
+      const reversed=await marker(vault).evaluate(node=>{
+        const target=node.parentElement.querySelector('[aria-current="page"]');
+        const start=node.getAnimations().map(anim=>anim.effect?.getKeyframes()[0]?.translate).find(Boolean);
+        return start?target.getBoundingClientRect().x+1+parseFloat(start):NaN;
+      });
+      assert.ok(Math.abs(reversed-middle)<12,'on rapid reversal the new pill starts at the old pill’s painted location: '+JSON.stringify({middle,reversed}));
+
+    }finally{
+      await cdp.send('Animation.setPlaybackRate',{playbackRate:1});
+      await cdp.detach();
+    }
+    await dock(vault).getByRole('button',{name:'Music',exact:true}).click();
+    await current(vault,'Music').waitFor();
+    await vault.setViewportSize({width:480,height:480});
+    await vault.emulateMedia({reducedMotion:'reduce'});
+    await current(vault,'Music').press('ArrowDown');
+    await vault.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Read');
+    await vault.keyboard.press('Enter');
+    await current(vault,'Read').waitFor();
+    assert.equal(await marker(vault).evaluate(node=>node.getAnimations().length),0,'reduced motion never animates a workspace change');
+    const rows=await dock(vault).getByRole('button').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().toJSON()));
+    assert.ok(rows.every((row,i)=>i===0||(row.y>=rows[i-1].bottom&&Math.abs(row.x-rows[0].x)<1)),'compact dock keeps four separate vertical targets');
+    await dock(vault).getByRole('button',{name:'Movies & TV',exact:true}).click();
+    await vault.locator('[data-ui="watch-hub-tabs"]').waitFor();
+    await current(vault,'Movies & TV').waitFor();
+    await dock(vault).getByRole('button',{name:'Vault',exact:true}).click();
+    await current(vault,'Vault').waitFor();
+    await vault.setViewportSize({width:1440,height:950});
+    await vault.emulateMedia({reducedMotion:'no-preference'});
     const filters=vaultRoot.getByRole('group',{name:'Download type',exact:true});
     await checkGroup('Vault',filters);
     await checkKeyboardGlide(vault,'Vault filters',filters);
@@ -161,6 +217,6 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     const selected=filters.getByRole('button',{name:'Books',exact:true});
     assert.equal(await selected.getAttribute('aria-pressed'),'true');
     assert.equal(await filters.locator('.tsugi-selection-glide').evaluate(node=>node.getAnimations().length),0,'reduced motion uses a static marker');
-    console.log('PASS: all four media rails share a baseline at two widths; six real tab and filter groups glide in both directions and respect reduced motion; Home Up Next selects without a strip.');
+    console.log('PASS: all four media rails share a baseline at two widths; six real tab and filter groups glide in both directions and respect reduced motion; Home Up Next selects without a strip. Dock slides across workspaces, supports keyboard focus handoff and keeps all four routes reachable.');
   }finally{await Promise.all(pages.map(page=>page.close()));}
 }

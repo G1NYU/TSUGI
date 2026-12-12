@@ -225,8 +225,7 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     assert.equal((await pageRequests()).filter(request=>request.operation==='page-next').length,0,'radio does not eagerly request continuation');
     await suggestions.getByRole('button',{name:'Load more radio',exact:true}).click();
     await suggestions.getByText('Radio fixture extended',{exact:true}).waitFor();
-    // The full recommendation and recent grids share the approved flat
-    // playlist treatment rather than opaque recommendation tiles.
+    // Radio is an interactive single-column track list. Recent stays a grid.
     const recentGrid=music.locator('section[aria-label="Recently played"] .tsugi-recent-music-grid');
     await recentGrid.locator('.tsugi-recent-music-card').first().waitFor();
     const discoverViewport=page.viewportSize();
@@ -234,7 +233,7 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
       await page.setViewportSize({width,height:900});
       await page.mouse.move(0,0);
       await page.evaluate(()=>document.activeElement?.blur?.());
-      for(const grid of [suggestions.locator('.tsugi-recent-music-grid'),recentGrid]){
+      for(const grid of [recentGrid]){
         const geometry=await grid.evaluate(node=>{
           const style=getComputedStyle(node),rows=[...node.querySelectorAll(':scope > .tsugi-recent-music-card')];
           return {columns:style.gridTemplateColumns.split(' ').length,overflow:node.scrollWidth-node.clientWidth,rows:rows.map(row=>{
@@ -248,7 +247,34 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
       }
     }
     await page.setViewportSize(discoverViewport);
-    const radioRow=suggestions.locator('.tsugi-recent-music-card').first();
+    const radioHeading=suggestions.getByRole('heading',{name:'Track radio',exact:true});
+    await radioHeading.waitFor();
+    assert.ok(await suggestions.evaluate(node=>!!(node.compareDocumentPosition(node.closest('.tsugi-discovery-workspace').querySelector('.oto-discover-entry'))&Node.DOCUMENT_POSITION_FOLLOWING)),
+      'Track radio precedes the Discover shelf');
+    const radioRow=suggestions.locator('.oto-radio-play').first(), radioList=suggestions.locator('.oto-radio-list');
+    const verifyRadioLayout=async width=>{
+      await page.setViewportSize({width,height:900});
+      const geometry=await radioList.evaluate(node=>{
+        const boxes=[...node.querySelectorAll('.oto-radio-row')].map(row=>{
+          const button=row.querySelector('.oto-radio-play'),more=row.querySelector('.oto-radio-more');
+          const a=button.getBoundingClientRect(),b=more.getBoundingClientRect();
+          return {left:a.left,right:a.right,top:a.top,moreLeft:b.left,moreRight:b.right,moreHeight:b.height};
+        });
+        return {overflow:node.scrollWidth-node.clientWidth,boxes};
+      });
+      assert.ok(geometry.boxes.length>1&&geometry.overflow<=1,JSON.stringify(geometry));
+      assert.ok(geometry.boxes.every((row,i,rows)=>row.right<=row.moreLeft+.5&&row.moreRight<=width&&row.moreHeight>=44&&
+        (!i||row.left===rows[0].left&&row.top>rows[i-1].top)),JSON.stringify(geometry));
+    };
+    for(const width of [1440,768,480]) await verifyRadioLayout(width);
+    await page.setViewportSize(discoverViewport);
+    assert.equal(await radioRow.locator('.oto-radio-duration').textContent(),'3:00');
+    const context=suggestions.getByRole('button',{name:'More actions for Radio fixture first',exact:true});
+    assert.equal(await context.count(),1,await suggestions.ariaSnapshot());
+    await context.press('Enter');
+    await page.getByRole('menuitem',{name:'Add to queue',exact:true}).waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('menuitem',{name:'Add to queue',exact:true}).waitFor({state:'hidden'});
     // Programmatic focus after pointer input need not match :focus-visible.
     // Exercise real keyboard navigation, not a pointer-mode focus assertion.
     for(const row of [radioRow,recentGrid.locator('.tsugi-recent-music-card').first()]){
@@ -263,10 +289,11 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     }
     await page.evaluate(()=>document.activeElement?.blur?.());
     await radioRow.hover();
-    await page.waitForFunction(()=>getComputedStyle(document.querySelector('[data-ui="music-suggestions"] .tsugi-recent-music-card')).backgroundColor!=='rgba(0, 0, 0, 0)');
+    await page.waitForFunction(()=>getComputedStyle(document.querySelector('.oto-radio-play-overlay')).opacity==='1');
+    assert.notEqual(await radioRow.evaluate(node=>getComputedStyle(node.closest('.oto-radio-row')).backgroundColor),'rgba(0, 0, 0, 0)');
     await page.mouse.move(0,0);
     if(screenshotDir) await page.screenshot({path:join(screenshotDir,'music-discover-flat-rows.png'),animations:'disabled'});
-    console.log('PASS: Discover recommendation and recent rows use transparent surfaces, unboxed play icons and theme-aware inset dividers at three responsive widths.');
+    console.log('PASS: Track radio is an aligned single column with duration, keyboard menus, and cover play overlay. Recent rows keep their existing grid.');
     assert.equal(await suggestions.getByText('Radio fixture first',{exact:true}).count(),1);
     assert.equal(await suggestions.getByText('Current seed',{exact:true}).count(),0);
     const automix=suggestions.getByRole('button',{name:/Automix/});

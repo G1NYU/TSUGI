@@ -1,0 +1,145 @@
+/* One lane grammar for Discover: artwork provides colour, controls stay quiet.
+   Unslop by @heydamir, CC BY 4.0. No external runtime widget. */
+.tsugi-discovery-workspace .oto-discover-lane-header {
+  display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px;
+  min-inline-size:0; margin-block-end:6px;
+}
+.tsugi-discovery-workspace .oto-discover-lane-heading {
+  display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; min-inline-size:0;
+}
+.tsugi-discovery-workspace .oto-discover-lane-header :is(h3,h4,h5) { margin:0; overflow-wrap:anywhere; }
+.tsugi-discovery-workspace .oto-discover-lane-header .oto-shelf-origin { flex-basis:100%; margin:0; }
+.tsugi-discovery-workspace :is(.oto-discover-lane-actions,.oto-discover-lane-controls) {
+  display:flex; align-items:center; flex-wrap:wrap; gap:6px;
+}
+.tsugi-discovery-workspace .oto-discover-lane-actions { margin-inline-start:auto; }
+.tsugi-discovery-workspace :is(.oto-discover-lane-arrow,.oto-discover-text-action) {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; min-block-size:32px;
+  border:0; border-radius:var(--tsugi-radius-control,8px); background:transparent;
+  color:var(--tsugi-muted); white-space:normal;
+  transition:background-color 140ms ease,color 140ms ease;
+}
+.tsugi-discovery-workspace .oto-discover-lane-arrow { inline-size:32px; border:1px solid var(--tsugi-line); }
+.tsugi-discovery-workspace .oto-discover-lane-arrow > svg { inline-size:16px; block-size:16px; }
+.tsugi-discovery-workspace .oto-discover-lane-arrow:dir(rtl) > svg { transform:scaleX(-1); }
+.tsugi-discovery-workspace .oto-discover-text-action { padding:4px 8px; font-size:12px; font-weight:550; }
+.tsugi-discovery-workspace .oto-discover-text-action > svg { inline-size:14px; block-size:14px; flex:none; }
+.tsugi-discovery-workspace :is(.oto-discover-lane-arrow,.oto-discover-text-action):not([aria-disabled='true']):is(:hover,:focus-visible) {
+  background:var(--tsugi-surface); color:var(--tsugi-ink);
+}
+.tsugi-discovery-workspace .oto-discover-lane-arrow[aria-disabled='true'] { opacity:.4; cursor:default; }
+
+.tsugi-discovery-workspace .oto-discover-lane-viewport {
+  position:relative; min-inline-size:0; max-inline-size:100%; overflow-x:auto;
+  overscroll-behavior-inline:contain; scrollbar-width:thin; scroll-padding-inline:6px;
+}
+.tsugi-discovery-workspace .oto-discover-lane-viewport[data-lane-after='true']:not(:has(:focus-visible)) {
+  mask-image:linear-gradient(to left, transparent, black clamp(16px,5%,40px));
+}
+.tsugi-discovery-workspace .oto-discover-lane-viewport[data-lane-after='true']:dir(rtl):not(:has(:focus-visible)) {
+  mask-image:linear-gradient(to right, transparent, black clamp(16px,5%,40px));
+}
+.tsugi-discovery-workspace .oto-discover-lane-track {
+  box-sizing:border-box; display:flex; align-items:start;
+  inline-size:max-content; min-inline-size:100%; gap:clamp(12px,1.4vw,20px);
+}
+.tsugi-discovery-workspace .oto-discover-lane-viewport[data-discover-scroll='covers'] > .oto-discover-lane-track {
+  padding:10px 6px 14px;
+}
+.tsugi-discovery-workspace .oto-discover-lane-viewport[data-discover-scroll='topics'] > .oto-discover-lane-track {
+  gap:8px; padding:4px 4px 7px;
+}
+.tsugi-discovery-workspace .oto-discover-lane-track > :is(.oto-discover-tile,.oto-discover-tile-group) {
+  flex:0 0 clamp(126px,12vw,188px); inline-size:clamp(126px,12vw,188px);
+  display:block; min-inline-size:0; padding:0; border:0; border-radius:var(--tsugi-radius-small,6px);
+  text-align:start; background:transparent;
+}
+/* The tile and transport stay distinct tab stops, with matching visual lift.
+   The overlay box does not block the card's artwork or title interactions. */
+.tsugi-discovery-workspace .oto-discover-tile-group { position:relative; }
+.tsugi-discovery-workspace .oto-discover-tile-group > .oto-discover-tile,
+:root[data-host='desktop'] .tsugi-oto .tsugi-discovery-workspace .oto-discover-tile-group > .oto-discover-tile {
+  display:block; inline-size:100%; min-inline-size:0; text-align:start;
+}
+.tsugi-discovery-workspace .oto-discover-collection-overlay {
+  position:absolute; inset-inline:0; inset-block-start:0; aspect-ratio:1; pointer-events:none;
+}
+.tsugi-discovery-workspace .oto-discover-collection-play { border:0; pointer-events:none; }
+.tsugi-discovery-workspace .oto-discover-tile-group:is(:hover,:focus-within) .oto-discover-collection-play,
+.tsugi-discovery-workspace .oto-discover-collection-play[aria-busy='true'] {
+  pointer-events:auto; opacity:1; transform:translateY(-3px);
+}
+.tsugi-discovery-workspace .oto-discover-collection-play[aria-disabled='true']:not([aria-busy='true']) {
+  visibility:hidden;
+}
+.tsugi-discovery-workspace .oto-discover-tile-cover {
+  position:relative; display:block; aspect-ratio:1; overflow:hidden;
+  border-radius:var(--tsugi-radius-small,6px); background:var(--tsugi-panel);
+  transition:transform 180ms cubic-bezier(.2,.8,.2,1),box-shadow 180ms ease;
+}
+.tsugi-discovery-workspace .oto-discover-tile-cover > :is(img,.tsugi-discovery-cover,.tsugi-library-cover) {
+  inline-size:100%; block-size:100%; border:0; border-radius:inherit; object-fit:cover;
+}
+.tsugi-discovery-workspace .oto-discover-tile-play {
+  position:absolute; inset-inline-end:8px; inset-block-end:8px; display:grid; place-items:center;
+  inline-size:34px; block-size:34px; border-radius:50%;
+  color:var(--tsugi-on-accent); background:var(--tsugi-accent);
+  opacity:0; transform:translateY(4px);
+  transition:opacity 150ms ease, transform 180ms cubic-bezier(.2,.8,.2,1);
+}
+.tsugi-discovery-workspace .oto-discover-tile-play > svg { inline-size:14px; block-size:14px; }
+.tsugi-discovery-workspace :is(.oto-discover-tile:is(:hover,:focus-visible),.oto-discover-tile-group:is(:hover,:focus-within)) .oto-discover-tile-cover {
+  transform:translateY(-3px); box-shadow:0 4px 12px color-mix(in srgb,var(--tsugi-accent) 24%,transparent);
+}
+.tsugi-discovery-workspace .oto-discover-tile:is(:hover,:focus-visible) .oto-discover-tile-play { opacity:1; transform:none; }
+.tsugi-discovery-workspace .oto-discover-tile-caption {
+  display:block; overflow:hidden; min-inline-size:0; text-overflow:ellipsis; white-space:nowrap;
+  margin-block-start:8px; font-size:13px; font-weight:600; color:var(--tsugi-ink);
+}
+.tsugi-discovery-workspace .oto-discover-tile-caption + .oto-discover-tile-caption {
+  margin-block-start:3px; font-weight:400; font-size:12px; color:var(--tsugi-muted);
+}
+.tsugi-discovery-workspace :is(.oto-discover-lane-arrow,.oto-discover-text-action,.oto-discover-lane-viewport,.oto-discover-tile,.oto-discover-collection-play,.oto-mood-topic):focus-visible {
+  outline:2px solid var(--tsugi-focus,var(--tsugi-accent)); outline-offset:2px;
+}
+
+.tsugi-discovery-workspace .oto-mood-explorer { min-inline-size:0; display:grid; gap:6px; }
+.tsugi-discovery-workspace .oto-mood-explorer .oto-mood-group { min-inline-size:0; margin-block-start:9px; }
+.tsugi-discovery-workspace .oto-mood-group h4 { font-size:14px; font-weight:650; color:var(--tsugi-ink); line-height:1.35; }
+.tsugi-discovery-workspace .oto-mood-topic {
+  position:relative; flex:none; padding:8px 14px 8px 18px; min-block-size:36px;
+  max-inline-size:18rem; white-space:nowrap; text-overflow:ellipsis; overflow:hidden;
+  border:1px solid var(--tsugi-line); border-radius:999px;
+  color:var(--tsugi-muted); background:var(--tsugi-surface); font-size:12px; font-weight:500;
+  transition:color 140ms ease,background-color 140ms ease,border-color 140ms ease;
+}
+.tsugi-discovery-workspace .oto-mood-topic::before {
+  content:''; position:absolute; inset-inline-start:8px; inset-block:10px;
+  inline-size:2px; border-radius:2px; background:color-mix(in srgb,var(--tsugi-accent) 46%,transparent);
+}
+.tsugi-discovery-workspace .oto-mood-topic:is(:hover,:focus-visible) { color:var(--tsugi-ink); background:var(--tsugi-row-hover,var(--tsugi-surface)); }
+.tsugi-discovery-workspace .oto-mood-topic[aria-pressed='true'] {
+  color:var(--tsugi-ink); background:color-mix(in srgb,var(--tsugi-accent) 13%,var(--tsugi-surface));
+  border-color:color-mix(in srgb,var(--tsugi-accent) 62%,var(--tsugi-line));
+}
+.tsugi-discovery-workspace .oto-mood-topic[aria-pressed='true']::before { background:var(--tsugi-accent); }
+.tsugi-discovery-workspace .oto-mood-results { margin-block-start:10px; min-inline-size:0; }
+.tsugi-discovery-workspace .oto-mood-results > h4 { margin:0 0 10px; font-size:18px; font-weight:650; }
+.tsugi-discovery-workspace .oto-mood-results h5 { font-size:14px; font-weight:600; }
+.tsugi-discovery-workspace .oto-discover-recent .tsugi-recent-music-card[data-playing='true'] > span:not(.tsugi-discovery-cover) > span:first-child {
+  color:var(--tsugi-accent);
+}
+.tsugi-discovery-workspace .oto-discover-recent .tsugi-recent-music-card[data-playing='true'] > svg { color:var(--tsugi-accent); }
+@media (pointer:coarse) {
+  .tsugi-discovery-workspace :is(.oto-discover-lane-arrow,.oto-discover-text-action,.oto-mood-topic) { min-block-size:44px; }
+  .tsugi-discovery-workspace .oto-discover-lane-arrow { inline-size:44px; }
+  .tsugi-discovery-workspace .oto-discover-collection-play { inline-size:44px; block-size:44px; }
+}
+@media (hover:none) {
+  .tsugi-discovery-workspace .oto-discover-collection-play { pointer-events:auto; opacity:1; transform:none; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .tsugi-discovery-workspace :is(.oto-discover-lane-arrow,.oto-discover-text-action,.oto-discover-tile-cover,.oto-discover-tile-play,.oto-mood-topic) { transition:none; }
+  .tsugi-discovery-workspace .oto-discover-tile-cover,
+  .tsugi-discovery-workspace .oto-discover-tile-play { transform:none !important; }
+}

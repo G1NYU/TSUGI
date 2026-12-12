@@ -1,7 +1,7 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { FiArrowUpRight, FiBookmark, FiMaximize, FiMinimize, FiMonitor, FiPlay, FiPause, FiRotateCcw, FiRotateCw, FiVolume2, FiVolumeX } from 'react-icons/fi';
+import { FiArrowUpRight, FiBookmark, FiMaximize, FiMinimize, FiMonitor, FiPlay, FiPause, FiRotateCcw, FiRotateCw, FiSquare, FiVolume2, FiVolumeX } from 'react-icons/fi';
 import type { AnimeThemeCredit } from '@/lib/music/anime-themes';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { officialAnimeVideoUrl, officialVideoForCredit } from '@/lib/music/anime-official-videos';
@@ -70,9 +70,9 @@ export function useInlineThemeClip({row,enabled,choice='auto',video,openingsUid}
   return {clip,outcome,checked,retry,failed};
 }
 
-export function AnimeScreening({row,visible,enabled,choice,changeChoice,searchTerm,openingsUid,theater,onTheater,onClipPlay,saved,onSave,onFind}:{
+export function AnimeScreening({row,visible,enabled,choice,changeChoice,searchTerm,openingsUid,theater,onTheater,onClipPlay,onSessionChange,onDuration,saved,onSave,onFind}:{
   row:AnimeThemeCredit|null;visible:boolean;enabled:boolean;choice:ClipChoice;changeChoice:(next:ClipChoice)=>void;
-  openingsUid?:string;searchTerm?:string;theater:boolean;onTheater:()=>void;onClipPlay:()=>void;saved:boolean;onSave:()=>void;onFind?:()=>void;
+  openingsUid?:string;searchTerm?:string;theater:boolean;onTheater:()=>void;onClipPlay:()=>void;onSessionChange?:(claimed:boolean)=>void;onDuration?:(key:string,duration:number)=>void;saved:boolean;onSave:()=>void;onFind?:()=>void;
 }) {
   const ref=React.useRef<HTMLVideoElement>(null),screen=React.useRef<HTMLElement>(null),playControl=React.useRef<HTMLButtonElement>(null);
   const {clip,outcome,checked,retry,failed}=useInlineThemeClip({row,enabled:visible&&enabled,choice,video:true,openingsUid});
@@ -90,6 +90,22 @@ export function AnimeScreening({row,visible,enabled,choice,changeChoice,searchTe
   const providerName=checked?clipSourceLabel(checked):'';
   const sourceName=clip?clipSourceLabel(clip.source):'';
   const keepPlaying=React.useRef(false);
+  const claimsAudio=React.useRef(false);
+  const [ownsAudio,setOwnsAudio]=React.useState(false);
+  function claimAudio(){
+    if(claimsAudio.current)return;
+    claimsAudio.current=true;setOwnsAudio(true);
+    onSessionChange?.(true);onClipPlay();
+  }
+  const releaseAudio=React.useCallback(()=>{
+    if(!claimsAudio.current)return;
+    claimsAudio.current=false;setOwnsAudio(false);onSessionChange?.(false);
+  },[onSessionChange]);
+  React.useEffect(()=>()=>{if(claimsAudio.current){claimsAudio.current=false;onSessionChange?.(false);}},[onSessionChange]);
+  React.useEffect(()=>{
+    if(visible&&enabled&&['working','ready'].includes(outcome))return;
+    keepPlaying.current=false;ref.current?.pause();releaseAudio();
+  },[visible,enabled,outcome,releaseAudio]);
   React.useEffect(()=>{
     setPlaying(false);setStarted(false);setTime(0);setDuration(NaN);setWaiting(false);setFirstFrame(false);
     const media=ref.current;
@@ -97,6 +113,7 @@ export function AnimeScreening({row,visible,enabled,choice,changeChoice,searchTe
       setWaiting(true);
       void media.play().catch(()=>{setWaiting(false);});
     }
+    return ()=>{media?.pause();};
   },[clip]);
   React.useEffect(()=>{
     const onFull=()=>setFull(document.fullscreenElement===screen.current);
@@ -136,13 +153,17 @@ export function AnimeScreening({row,visible,enabled,choice,changeChoice,searchTe
     const media=ref.current;
     if(!media||!clip)return;
     if(!media.paused){keepPlaying.current=false;media.pause();return;}
-    keepPlaying.current=true;setWaiting(true);
+    keepPlaying.current=true;claimAudio();setWaiting(true);
     void media.play().catch(error=>{setWaiting(false);if(error?.name!=='AbortError'&&ref.current===media)failed();});
   };
   const seek=(value:number)=>{
     const media=ref.current;
     if(!media||!Number.isFinite(media.duration))return;
     media.currentTime=Math.max(0,Math.min(media.duration,value));setTime(media.currentTime);
+  };
+  const stop=()=>{
+    keepPlaying.current=false;ref.current?.pause();seek(0);setWaiting(false);setStarted(false);releaseAudio();
+    playControl.current?.focus({preventScroll:true});
   };
   const changeVolume=(value:number)=>{
     setVolume(value);setMuted(value===0);
@@ -168,7 +189,7 @@ export function AnimeScreening({row,visible,enabled,choice,changeChoice,searchTe
   return <figure className="screening" ref={screen} data-native-full={visible&&nativeFull||undefined} aria-label={t`Theme video player`} tabIndex={0} onKeyDown={event=>{
     const key=event.key.toLowerCase();
     if(key==='escape'&&theater&&!full&&!nativeFull){event.preventDefault();onTheater();return;}
-    if((event.target as HTMLElement).closest('input,button,[role="menu"]'))return;
+    if(event.altKey||event.metaKey||event.ctrlKey||(event.target as HTMLElement).closest('input,button,[role="menu"]'))return;
     if(key==='k'||key===' '){event.preventDefault();play();}
     if(key==='arrowleft'||key==='arrowright'){event.preventDefault();seek(time+(key==='arrowleft'?-5:5));}
     if(key==='m'){event.preventDefault();mute();}
@@ -176,10 +197,10 @@ export function AnimeScreening({row,visible,enabled,choice,changeChoice,searchTe
   }}>
     <div className="stage" data-ready={started||firstFrame} data-playing={playing} data-issue={issue}>
       {clip&&<video ref={ref} key={clip.url} src={clip.url} playsInline preload="metadata" disablePictureInPicture aria-label={t`Opening or ending video`}
-        onLoadedMetadata={event=>{const el=event.currentTarget;setDuration(el.duration);el.volume=volume;el.muted=muted;}}
+        onLoadedMetadata={event=>{const el=event.currentTarget;setDuration(el.duration);if(row)onDuration?.(row.key,el.duration);el.volume=volume;el.muted=muted;}}
         onLoadedData={()=>setFirstFrame(true)} onTimeUpdate={event=>setTime(event.currentTarget.currentTime)}
-        onPlay={()=>{setPlaying(true);onClipPlay();}} onPlaying={()=>{setStarted(true);setWaiting(false);}} onCanPlay={()=>setWaiting(false)}
-        onPause={()=>setPlaying(false)} onEnded={()=>{keepPlaying.current=false;setPlaying(false);}} onError={failed}/>}
+        onPlay={()=>{setPlaying(true);claimAudio();}} onPlaying={()=>{setStarted(true);setWaiting(false);}} onCanPlay={()=>setWaiting(false)}
+        onPause={()=>setPlaying(false)} onEnded={()=>{keepPlaying.current=false;setPlaying(false);releaseAudio();}} onError={failed}/>}
       {row?.artwork&&row.artwork!==badPoster&&<img className="poster" src={row.artwork} alt="" draggable={false} referrerPolicy="no-referrer" onError={()=>setBadPoster(row.artwork)}/>}
       {clip&&!playing&&!issue&&<button type="button" className="stage-play" aria-label={started?t`Resume clip`:t`Play clip`}
         onClick={()=>{play();playControl.current?.focus({preventScroll:true});}}><FiPlay aria-hidden/></button>}
@@ -209,6 +230,7 @@ export function AnimeScreening({row,visible,enabled,choice,changeChoice,searchTe
         <input type="range" min={0} max={1} step=".01" aria-label={t`Video volume`} value={muted?0:volume} onChange={event=>changeVolume(Number(event.currentTarget.value))}
           style={{'--filled':(muted?0:100*volume)+'%'} as React.CSSProperties}/>
       </div><div>
+        {ownsAudio&&<button type="button" className="icon-button stop-video" aria-label={t`Stop video`} title={t`Stop video`} onClick={stop}><FiSquare aria-hidden/></button>}
         <button type="button" className="icon-button" aria-pressed={theater} aria-label={t`Theater mode`} onClick={onTheater}><FiMonitor aria-hidden/></button>
         <button type="button" className="icon-button" data-screen-fullscreen aria-label={full||nativeFull?t`Exit fullscreen`:t`Enter fullscreen`} onClick={fullscreen}><CinematicSwitchGlyph active={full||nativeFull} idle={FiMaximize} engaged={FiMinimize}/></button>
       </div></div>

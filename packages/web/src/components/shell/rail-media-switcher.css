@@ -1,0 +1,50 @@
+/* One dock in the existing rail, not a second toolbar over the content.
+   Pill movement keeps the project’s existing SelectionGlide material. */
+:root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill'] {
+  border-radius:999px;
+  background:var(--tsugi-surface);
+  box-shadow:inset 0 0 0 1px var(--tsugi-line);
+}
+:root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill'] > button {
+  border-radius:999px;
+}
+:root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill'] > button:hover:not(:disabled) {
+  color:var(--tsugi-ink);
+  background:color-mix(in srgb,var(--tsugi-ink) 11%,transparent);
+}
+@media (forced-colors:none) {
+  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill']:has(> .tsugi-selection-glide[data-ready]:not([hidden])) > button[aria-current='page']:not(:hover) {
+    background:transparent;
+  }
+}
+:root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill'] > .tsugi-selection-glide {
+  background:color-mix(in srgb,var(--tsugi-accent) 15%,var(--tsugi-panel));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tsugi-accent) 27%,var(--tsugi-line));
+}
+@media (max-width:760px) {
+  /* The collapsed rail is icon-only; do not clip the label into half a word. */
+  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-bottom > .tsugi-rail-label:has(+ .tsugi-rail-media[data-selection-glide='pill']) { display:none; }
+}
+@media (forced-colors:active) {
+  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill'] > .tsugi-selection-glide { display:none; }
+  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill'] > button[aria-current='page'],
+  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill'] > button[aria-current='page']:hover:not(:disabled) {
+    background:Highlight;
+    color:HighlightText;
+  }
+}
+
+/* Let the workspace links scroll first; keep the media dock reachable above
+   the bottom player. Very short windows keep a single scrollable rail. */
+@media (min-height:640px) and (min-width:761px),(min-height:760px) {
+  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-body:has(.tsugi-rail-media[data-selection-glide='pill']) {
+    overflow:hidden;
+    scrollbar-gutter:auto;
+  }
+  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-body:has(.tsugi-rail-media[data-selection-glide='pill']) > .tsugi-rail-workspace {
+    flex:1 1 auto;
+    overflow-x:hidden;
+    overflow-y:auto;
+    padding:3px 0;
+  }
+}

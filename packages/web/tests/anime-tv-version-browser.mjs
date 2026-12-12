@@ -38,6 +38,8 @@ export async function verifySharedAnimeHeader({ browser, origin, installDesktopF
       assert.equal(await header.evaluate(node => getComputedStyle(node).borderBottomColor),
         'rgba(0, 0, 0, 0)', 'Videos header has no divider at '+width);
       const toolbar=hub.locator('.screening-toolbar');
+      assert.equal(await toolbar.getByRole('searchbox',{name:'Search Videos'}).isVisible(),false);
+      await hub.getByRole('button',{name:'Find anime themes',exact:true}).click();
       await toolbar.getByRole('searchbox',{name:'Search Videos'}).waitFor();
       assert.equal(await toolbar.getByRole('button',{name:'Search',exact:true}).count(),1);
       const shell=await toolbar.evaluate(node=>{
@@ -46,7 +48,7 @@ export async function verifySharedAnimeHeader({ browser, origin, installDesktopF
         const controls=[...search.querySelectorAll('input,button')].map(e=>e.getBoundingClientRect());
         const program=node.parentElement.querySelector('.program .headingline');
         const contains=(a,b)=>a.left<=b.left+.75&&b.right<=a.right+.75&&a.top<=b.top+.75&&b.bottom<=a.bottom+.75;
-        return {single:controls.length===3&&controls.every(r=>contains(bound,r)),
+        return {single:controls.length===4&&controls.every(r=>contains(bound,r)),
           programSource:!!program?.querySelector('.provider-bar .dots-choice'),
           submitRadius:getComputedStyle(search.querySelector('[type=submit]')).borderRadius,
           shellWidth:bound.width,toolbarWidth:node.getBoundingClientRect().width};
@@ -54,6 +56,9 @@ export async function verifySharedAnimeHeader({ browser, origin, installDesktopF
       assert.ok(shell.single&&shell.programSource&&shell.submitRadius==='50%','Search and source controls stay grouped at '+width+': '+JSON.stringify(shell));
       if(width===2048)assert.ok(shell.shellWidth<shell.toolbarWidth/2,'desktop search is compact, not a full row');
       if(screenshotDir&&(width===2048||width===390))await page.screenshot({path:join(screenshotDir,'anime-header-videos-'+width+'.png'),animations:'disabled'});
+      await page.keyboard.press('Escape');
+      await toolbar.getByRole('searchbox',{name:'Search Videos'}).waitFor({state:'hidden'});
+      await tabs.getByRole('tab',{name:'Videos',exact:true}).focus();
       await page.keyboard.press('ArrowLeft');
       await page.waitForFunction(()=>document.activeElement?.id==='oto-tab-music');
     }
@@ -290,6 +295,7 @@ export async function verifyAnimeTvVersionBrowser({ browser, origin, installDesk
     console.log('PASS: inline TV audio and video; manual selection, strict fallback, real media clock, volume, theater/fullscreen, compact layout and separate saves.');
   } finally { await page.close(); }
   await verifySharedAnimeHeader({browser,origin,installDesktopFixture,screenshotDir});
+  await verifyThemeVideoOwnership({browser,origin,installDesktopFixture,screenshotDir});
   console.log('PASS: Anime Music and Videos share the header in seven compact, desktop and wide layouts.');
 }
 
@@ -340,6 +346,7 @@ export async function verifyAnimeThemeDiscoveryBrowser({ browser, origin, instal
     const choose=async name=>{await hub.getByRole('button',{name:/Search by ·/}).click();await page.getByRole('menuitem',{name,exact:true}).click();};
     const search=hub.getByRole('searchbox',{name:'Search Music'});
     const results=hub.getByRole('list',{name:'Theme songs',exact:true});
+    await hub.getByRole('button',{name:'Find anime themes',exact:true}).click();
     await choose('Song');await search.fill('we are');
     assert.equal(requests.length,0,'typing does not send catalogue queries');
     await submit.click();
@@ -364,11 +371,13 @@ export async function verifyAnimeThemeDiscoveryBrowser({ browser, origin, instal
     await hub.getByRole('button',{name:/Play through ·/}).click();
     await page.getByRole('menuitem',{name:'Openings.moe',exact:true}).click();
     const videoSearch=hub.getByRole('searchbox',{name:'Search Videos'});
+    await hub.getByRole('button',{name:'Find anime themes',exact:true}).click();
     await videoSearch.fill('guren no yumiya');await submit.click();
     await player.getByRole('button',{name:'Play clip',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('.screening video')?.currentTime>.15);
     await player.getByText(/Matched by series and theme number/).waitFor();
     await tabs.getByRole('tab',{name:'Music',exact:true}).click();
+    await hub.getByRole('button',{name:'Find anime themes',exact:true}).click();
     assert.equal(await search.inputValue(),'we are','search input state is independent of Videos');
     await choose('Artist');await search.fill('Hiroshi Kitadani');
     const artistLookup=page.waitForRequest(request=>new URL(request.url()).searchParams.get('theme_artist')==='Hiroshi Kitadani');
@@ -380,4 +389,108 @@ export async function verifyAnimeThemeDiscoveryBrowser({ browser, origin, instal
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-theme-discovery-compact.png'),animations:'disabled'});
     console.log('PASS: song and artist discovery, forced source without publisher substitution, independent search and untagged AoT playback.');
   } finally { await page.close(); }
+}
+
+export async function verifyThemeVideoOwnership({browser,origin,installDesktopFixture,screenshotDir}) {
+  const page=await browser.newPage({viewport:{width:1440,height:940},locale:'en-GB',reducedMotion:'reduce'});
+  page.setDefaultTimeout(13_000);
+  const title='Guren no Yumiya',uid='Opening1-ShingekiNoKyojin(AttackOnTitan)';
+  const credit={uid,source:'Shingeki no Kyojin (Attack on Titan)'};
+  const source='eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
+  try{
+    await page.addInitScript({content:`(${installDesktopFixture.toString()})();localStorage.setItem('tsugi-startup-area-v1','"music"');localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('tsugi.landscape.local-only','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${source}',kind:'youtube-music',url:'https://music.youtube.com/'}]));`});
+    await page.route('**/*',route=>{
+      const url=new URL(route.request().url()),headers={'access-control-allow-origin':'*'};
+      if(url.origin===origin)return route.continue();
+      if(url.hostname==='openings.moe'){
+        if(url.pathname==='/api/list.php')return route.fulfill({headers,json:[credit]});
+        if(url.pathname==='/api/details.php'&&url.searchParams.get('uid')===uid)return route.fulfill({headers,json:{data:{...credit,type:'OP',file:'Fixture-OP01',mime:['video/mp4'],path:'video'}}});
+        if(url.pathname==='/video/Fixture-OP01.mp4')return route.fulfill({contentType:'video/mp4',body:mp4});
+      }
+      if(url.hostname==='s4.anilist.co')return route.fulfill({contentType:'image/gif',body:Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7','base64')});
+      return route.abort();
+    });
+    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    const music=page.locator('[data-page="music"]'),hub=music.locator('[data-ui="anime-music"]');
+    const mini=music.getByRole('region',{name:'Music player',exact:true});
+    const feature=music.getByRole('region',{name:'Featured music',exact:true});
+    const video=hub.getByRole('figure',{name:'Theme video player',exact:true});
+    const tabs=hub.getByRole('tablist');
+    const native=()=>page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load'||msg.type==='music-audio-control'));
+    await feature.getByRole('button',{name:'Feature Native fixture track',exact:true}).click();
+    await feature.getByRole('button',{name:'Play',exact:true}).click();
+    await mini.getByRole('button',{name:'Pause',exact:true}).waitFor();
+    const [audio]= (await native()).filter(msg=>msg.type==='music-audio-load');
+    assert.ok(audio?.request);
+    const audioTitle=await mini.locator('.tsugi-mini-title').textContent();
+    const onlyAudioLoad=async()=>assert.deepEqual((await native()).filter(msg=>msg.type==='music-audio-load').map(msg=>msg.request),[audio.request]);
+    await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Anime Music',exact:true}).click();
+    await tabs.getByRole('tab',{name:'Videos',exact:true}).click();
+    await mini.getByRole('button',{name:'Pause',exact:true}).waitFor();
+    const program=hub.getByRole('complementary',{name:'Running order',exact:true});
+    await program.getByRole('button',{name:/Play through ·/}).click();
+    await page.getByRole('menuitem',{name:'Openings.moe',exact:true}).click();
+    const row=program.getByRole('listitem').filter({hasText:title}).first();
+    await row.locator('.row').click();
+    await video.getByRole('button',{name:'Play clip',exact:true}).waitFor();
+    await row.locator('.program-duration').filter({hasText:'00:03'}).waitFor();
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'theme-ownership-idle.png'),animations:'disabled'});
+    const playVideo=async()=>{
+      await video.locator('video').evaluate(el=>{el.loop=true;});
+      await video.getByRole('button',{name:'Play video',exact:true}).click();
+      await video.getByRole('button',{name:'Pause video',exact:true}).waitFor();
+      await mini.waitFor({state:'hidden'});
+    };
+    await playVideo();
+    assert.ok((await native()).some(msg=>msg.request===audio.request&&msg.action==='pause'&&msg.value===1));
+    await onlyAudioLoad();
+    const palette=page.getByRole('dialog',{name:'My Library',exact:true});
+    await video.focus();
+    for(const shortcut of ['Control+k','Meta+k']){
+      await page.keyboard.press(shortcut);
+      await palette.waitFor();
+      assert.equal(await video.locator('video').evaluate(el=>el.paused),false,shortcut+' opens search without changing video playback');
+      await page.keyboard.press('Escape');
+      await palette.waitFor({state:'hidden'});
+      await page.waitForFunction(()=>document.activeElement?.matches('.screening'));
+    }
+    await page.keyboard.press('k');
+    await video.getByRole('button',{name:'Play video',exact:true}).waitFor();
+    assert.equal(await video.locator('video').evaluate(el=>el.paused),true,'bare K pauses the screen without opening search');
+    await page.keyboard.press('Space');
+    await video.getByRole('button',{name:'Pause video',exact:true}).waitFor();
+    assert.equal(await video.locator('video').evaluate(el=>el.paused),false,'bare Space resumes the screen');
+    await page.keyboard.press('k');
+    await video.getByRole('button',{name:'Play video',exact:true}).waitFor();
+    await mini.waitFor({state:'hidden'});
+    await video.getByRole('button',{name:'Stop video',exact:true}).waitFor();
+    for(const width of [1440,768,480]){
+      await page.setViewportSize({width,height:940});
+      const geometry=await row.evaluate(el=>{
+        const main=el.querySelector('.row').getBoundingClientRect(),more=el.querySelector('.row-menu-trigger').getBoundingClientRect();
+        const credit=el.querySelector('.program-credit').getBoundingClientRect(),meta=el.querySelector('.program-meta').getBoundingClientRect();
+        return {height:Math.round(main.height),menuHeight:Math.round(more.height),menuWidth:Math.round(more.width),
+          inside:main.left>=0&&main.right<=more.left+.75&&more.right<=innerWidth+.75&&credit.right<=meta.left+.75};
+      });
+      assert.deepEqual(geometry,{height:50,menuHeight:44,menuWidth:44,inside:true},'running order columns at '+width);
+      if(screenshotDir){
+        await program.scrollIntoViewIfNeeded();
+        await page.screenshot({path:join(screenshotDir,'theme-ownership-paused-'+width+'.png'),animations:'disabled'});
+      }
+    }
+    await video.getByRole('button',{name:'Stop video',exact:true}).click();
+    await mini.getByRole('button',{name:'Play',exact:true}).waitFor();
+    assert.equal(await mini.locator('.tsugi-mini-title').textContent(),audioTitle);
+    await onlyAudioLoad();
+    await mini.getByRole('button',{name:'Play',exact:true}).click();
+    await mini.getByRole('button',{name:'Pause',exact:true}).waitFor();
+    assert.ok((await native()).some(msg=>msg.request===audio.request&&msg.action==='pause'&&msg.value===0));
+    await playVideo();
+    await tabs.getByRole('tab',{name:'Music',exact:true}).click();
+    await mini.getByRole('button',{name:'Play',exact:true}).waitFor();
+    assert.equal(await hub.locator('video').count(),0);
+    assert.equal(await mini.locator('.tsugi-mini-title').textContent(),audioTitle);
+    await onlyAudioLoad();
+    console.log('PASS: Theme Videos releases the unchanged paused audio queue on Stop/leave without playback overlap or a second load; Running order geometry fits 1440/768/480.');
+  }finally{await page.close();}
 }

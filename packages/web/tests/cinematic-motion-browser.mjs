@@ -34,7 +34,9 @@ export async function verifyCinematicPillMotion(page, pill, toRight, toLeft, sel
     assert.ok(await toLeft.evaluate(el=>document.activeElement===el),'keyboard focus follows the left tab');
   } finally {
     await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 });
-    await cdp.detach();
+    // Detaching a secondary Chromium session can reset desktop input media
+    // features. Disable animation inspection; page.close() owns the session.
+    await cdp.send('Animation.disable');
     await page.emulateMedia({ reducedMotion: 'reduce' });
   }
   assert.equal(await indicatorX(pill),0);

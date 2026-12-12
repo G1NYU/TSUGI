@@ -1,7 +1,7 @@
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
-import { FiArrowRight, FiBookmark, FiDisc, FiFilm, FiHeadphones, FiMusic, FiMoreHorizontal, FiPause, FiPlay, FiSearch, FiStar } from 'react-icons/fi';
+import { FiArrowRight, FiBookmark, FiDisc, FiFilm, FiHeadphones, FiMusic, FiMoreHorizontal, FiPause, FiPlay, FiSearch, FiStar, FiX } from 'react-icons/fi';
 import { AnimeCollectionMenu, animeSeriesActions, openCollectionReference } from '@/components/media/anime-collection-menu';
 import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import { SelectionGlide } from '@/components/shell/selection-glide';
@@ -24,14 +24,14 @@ import { CinematicDiscoveryTiles } from './cinematic-discovery-tiles';
 import { isCinematicDirection, moveCinematicCarousel, useCinematicDirections, useCinematicReducedMotion } from './cinematic-interaction';
 import { AnimeDotsChoice } from './anime-dots-choice';
 import { AnimeListeningDesk } from './anime-listening';
-import { AnimeScreening, ClipSourceMenu, labelOf, type ClipChoice } from './anime-screening';
+import { AnimeScreening, ClipSourceMenu, labelOf, timerLabel, type ClipChoice } from './anime-screening';
 import './anime-music.css';
 
 type Song = { title:string; artist:string };
 type RecordingLookup = Song & {browseOnly?:boolean};
 type Props = {
   active:boolean; canSearchSource:boolean; savedMusicTracks?:readonly Song[]; canPlayTvVersion?:boolean;
-  onSearchSource(song:Song,sourceId?:string,browseOnly?:boolean):void; onTvClipPlay?():void;
+  onSearchSource(song:Song,sourceId?:string,browseOnly?:boolean):void; onTvClipPlay?():void; onVideoSessionChange?(claimed:boolean):void;
   recordingSources?:readonly {id:string;name:string}[]; seriesIntent?:AnimeSeriesIntent|null;
   onSeriesIntentOpened?:(intent:AnimeSeriesIntent)=>void;
 };
@@ -204,7 +204,7 @@ function mergeVideoRows(rows:VideoRow[]){
 function readThemeSaves(){try{return decodeSavedAnimeThemes(localStorage.getItem(ANIME_THEMES_SAVED_KEY));}catch{return [];}}
 function asPaddedCount(value:number){return String(value).padStart(2,'0');}
 
-export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTvVersion=false,onSearchSource,onTvClipPlay,seriesIntent,onSeriesIntentOpened,recordingSources=[]}:Props) {
+export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTvVersion=false,onSearchSource,onTvClipPlay,onVideoSessionChange,seriesIntent,onSeriesIntentOpened,recordingSources=[]}:Props) {
   const desktop=useDesktopArea();
   const [view,setView]=React.useState<View>('music'),[featureIndex,setFeature]=React.useState(0);
   const [music,setMusic]=React.useState<Search>(initial),[video,setVideo]=React.useState<Search>(initial);
@@ -227,6 +227,9 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
   const [musicSize,showMoreMusic]=React.useState(musicLimit),[videoSize,showMoreVideo]=React.useState(videoLimit);
   const [choice,choose]=React.useState<ClipChoice>('auto'),[theater,setTheater]=React.useState(false);
   const [drawer,setDrawer]=React.useState<RecordingLookup|null>(null);
+  const [searchOpen,setSearchOpen]=React.useState(false);
+  const [videoDurations,setVideoDurations]=React.useState<Record<string,number>>({});
+  React.useEffect(()=>{if(!active)setSearchOpen(false);},[active]);
   const drawerRef=React.useRef<HTMLElement>(null);
   React.useEffect(()=>{
     if(!drawer||!active||view!=='music')return;
@@ -234,6 +237,7 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
     return ()=>cancelAnimationFrame(frame);
   },[drawer,active,view]);
   const root=React.useRef<HTMLElement>(null),queryInput=React.useRef<HTMLInputElement>(null),workspace=React.useRef<HTMLElement>(null);
+  const searchTrigger=React.useRef<HTMLButtonElement>(null);
   const tabs=useCinematicDirections<HTMLElement>(),dots=useCinematicDirections<HTMLDivElement>();
   const hero=React.useRef<HTMLElement>(null);
   const [heroHovered,setHeroHovered]=React.useState(false),[heroFocused,setHeroFocused]=React.useState(false);
@@ -263,10 +267,19 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
     return ()=>window.clearTimeout(timer);
   },[showHero,heroVisible,windowVisible,reduceMotion,rotationPaused,heroHovered,heroFocused,featureIndex]);
   const jump=React.useCallback((focus=false)=>{
+    if(focus)setSearchOpen(true);
     requestAnimationFrame(()=>{
       if(focus)queryInput.current?.focus({preventScroll:true});
       workspace.current?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
     });
+  },[]);
+  const closeSearch=React.useCallback(()=>{
+    setSearchOpen(false);
+    requestAnimationFrame(()=>searchTrigger.current?.focus());
+  },[]);
+  const recordDuration=React.useCallback((key:string,duration:number)=>{
+    if(!Number.isFinite(duration)||duration<=0)return;
+    setVideoDurations(old=>old[key]===duration?old:{...old,[key]:duration});
   },[]);
   const startMusic=React.useCallback((request:Search)=>{
     setMusic(request);setEdition(undefined);setMusicTerm(request.query);setMusicMode(request.mode);selectMusic(undefined);showMoreMusic(musicLimit);setDrawer(null);
@@ -291,7 +304,7 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
 
   function changeView(next:View,focus=false){
     if(next===view)return;
-    setView(next);setTheater(false);
+    setView(next);setTheater(false);setSearchOpen(false);
     requestAnimationFrame(()=>{
       root.current?.scrollIntoView({block:'start',behavior:'instant'});
       if(focus)root.current?.querySelector<HTMLButtonElement>('#oto-tab-'+next)?.focus({preventScroll:true});
@@ -441,7 +454,8 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
         <button id="oto-tab-video" type="button" role="tab" tabIndex={isVideo?0:-1} aria-selected={isVideo} aria-controls="oto-anime-workspace" onClick={()=>changeView('video')}><FiFilm aria-hidden/><Trans>Videos</Trans></button>
       </nav>
       <div className="top-actions">
-        <button className="top-search" type="button" aria-label={t`Jump to theme search`} onClick={()=>jump(true)}><FiSearch aria-hidden/><span><Trans>Search</Trans></span></button>
+        <button ref={searchTrigger} className="top-search" type="button" data-anime-theme-search aria-expanded={searchOpen}
+          aria-controls="oto-anime-search" aria-label={t`Find anime themes`} title={t`Find anime themes`} onClick={()=>jump(true)}><FiSearch aria-hidden/><span><Trans>Find themes</Trans></span></button>
         <button className="top-saved" type="button" aria-pressed={selectedFilter==='saved'} onClick={()=>{switchFilter(selectedFilter==='saved'?'all':'saved');jump();}}><FiBookmark aria-hidden/><Trans>Saved</Trans></button>
       </div>
     </div>
@@ -494,13 +508,16 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
         <h1><Trans>Theme videos</Trans><span className="period">.</span></h1>
         <p><Trans>Openings and endings, by series, song or artist.</Trans></p>
       </header>}
-      <form className={isVideo?'searchbar screening-search':'searchbar'} onSubmit={event=>{event.preventDefault();submit({query:normalizeAnimeThemeQuery(term),mode,number:1});}}>
+      <form id="oto-anime-search" hidden={!searchOpen} className={isVideo?'searchbar screening-search':'searchbar'}
+        onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();closeSearch();}}}
+        onSubmit={event=>{event.preventDefault();submit({query:normalizeAnimeThemeQuery(term),mode,number:1});}}>
         <label><span className="visually-hidden">{isVideo?t`Search Videos`:t`Search Music`}</span><FiSearch aria-hidden/>
           <input id="anime-theme-query" ref={queryInput} type="search" aria-keyshortcuts="/" value={term} maxLength={100} onChange={event=>isVideo?setVideoTerm(event.currentTarget.value):setMusicTerm(event.currentTarget.value)}
             placeholder={isVideo?t`Find a theme…`:t`Search songs, artists or series`}/></label>
         <AnimeDotsChoice label={t`Search by`} value={mode} choices={choices} onChange={isVideo?setVideoMode:setMusicMode}/>
         {isVideo?<button className="screening-search-submit" type="submit" aria-label={t`Search`} title={t`Search`}><FiArrowRight aria-hidden/></button>:
           <button className="button" type="submit"><Trans>Search</Trans></button>}
+        <button className="icon-button theme-search-close" type="button" aria-label={t`Close theme search`} onClick={closeSearch}><FiX aria-hidden/></button>
       </form>
       </div>
       {submitted.query&&remote.pending&&<p className="status-note" role="status"><Trans>Looking up anime themes…</Trans></p>}
@@ -575,7 +592,7 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
       </div>:<div className={'video-grid'+(theater?' theater':'')}>
         <AnimeScreening key={currentVideo?currentVideo.credit.key+':'+choice:'empty'} row={currentVideo?{...currentVideo.credit,artwork:featuredForCredit(currentVideo.credit)?.banner??showArt(currentVideo.credit)}:null}
           visible={active} enabled={canPlayTvVersion} choice={choice} searchTerm={video.query} openingsUid={currentVideo?.uid} changeChoice={changeChoice} theater={theater}
-          onTheater={()=>setTheater(old=>!old)} onClipPlay={()=>onTvClipPlay?.()} saved={videoIsSaved}
+          onTheater={()=>setTheater(old=>!old)} onClipPlay={()=>onTvClipPlay?.()} onSessionChange={onVideoSessionChange} onDuration={recordDuration} saved={videoIsSaved}
           onSave={()=>currentVideo&&toggleVideo(currentVideo)} onFind={currentVideo?()=>fullFromVideo(currentVideo.credit):video.query?()=>{
             changeView('music');setMusicFilter('all');startMusic({query:video.query,mode:'all',number:1});
             setDrawer({title:video.query,artist:'',browseOnly:true});jump();
@@ -590,8 +607,8 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
             return <CardContextMenu cinematic key={credit.key} title={credit.theme.title} actions={actions}><li className="row-wrap">
               <button type="button" className="row" aria-current={credit.key===currentVideo?.credit.key} onClick={()=>pickVideo(row)}>
                 <Artwork src={featuredForCredit(credit)?.banner??credit.artwork} fallback={featuredForCredit(credit)?.cover} className="thumb"/>
-                <span><strong className="program-title">{credit.theme.title}</strong><small>{[credit.anime,credit.theme.artists.join(', ')].filter(Boolean).join(' · ')}</small></span>
-                <span className="slot">{labelOf(credit)}</span>
+                <span className="program-credit"><strong className="program-title" title={credit.theme.title}>{credit.theme.title}</strong><small title={[credit.anime,credit.theme.artists.join(', ')].filter(Boolean).join(' · ')}>{[credit.anime,credit.theme.artists.join(', ')].filter(Boolean).join(' · ')}</small></span>
+                <span className="program-meta"><span className="slot">{labelOf(credit)}</span>{videoDurations[credit.key]!==undefined&&<span className="time program-duration">{timerLabel(videoDurations[credit.key])}</span>}</span>
               </button><AnimeCollectionMenu cinematic title={credit.theme.title} className="icon-button row-menu-trigger" actions={actions}/>
             </li></CardContextMenu>;
           })}</ul>

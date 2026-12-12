@@ -30,3 +30,40 @@
 .tsugi-library-search-result > span { min-inline-size: 0; overflow-wrap: anywhere; }
 .tsugi-library-search-result small { color: var(--tsugi-muted); display: block; }
 .tsugi-library-search-result:focus-visible { outline: 2px solid var(--tsugi-accent); outline-offset: -2px; }
+
+/* The global {Ctrl,Cmd}+K entry uses the same compact palette rhythm as
+ * Watch. The existing My Library action keeps its current dialog appearance. */
+.tsugi-library-search[data-command-palette]{
+  inset-block-start:clamp(8px,11dvh,96px);inset-block-end:auto;margin-block:0;
+  width:min(45rem,calc(100vw - 32px));max-height:calc(100dvh - clamp(16px,14dvh,120px));
+  padding:16px 20px 0;border-radius:16px;border-color:var(--tsugi-line);overscroll-behavior:contain;
+  background:var(--tsugi-surface);scroll-padding-block:12px 52px
+}
+.tsugi-library-search[data-command-palette]::backdrop{background:#0008;backdrop-filter:blur(4px)}
+@media(prefers-reduced-transparency:reduce){.tsugi-library-search[data-command-palette]::backdrop{backdrop-filter:none}}
+.tsugi-library-search[data-command-palette] .tsugi-library-search-heading{gap:8px;align-items:center;margin-block-end:12px;flex-wrap:nowrap}
+.tsugi-library-search[data-command-palette] .tsugi-library-search-heading h2{font-size:18px;font-weight:650}
+.tsugi-library-search[data-command-palette] .tsugi-library-search-heading p{font-size:13px}
+.tsugi-library-palette-close{width:44px;height:44px;display:grid;place-items:center;flex:none;border-radius:var(--tsugi-radius-control,8px);color:var(--tsugi-muted)}
+.tsugi-library-palette-close:hover{background:var(--tsugi-row);color:var(--tsugi-ink)}
+.tsugi-library-palette-close:focus-visible{outline:2px solid var(--tsugi-focus);outline-offset:2px}
+.tsugi-library-search[data-command-palette] .tsugi-library-search-controls{gap:8px;margin-block-end:8px;align-items:stretch}
+.tsugi-library-search[data-command-palette] .tsugi-library-search-controls>label{
+  display:flex;align-items:center;gap:8px;padding-inline:12px;min-height:48px;min-width:0;
+  border:1px solid var(--tsugi-line);border-radius:var(--tsugi-radius-control,8px);background:var(--tsugi-canvas)
+}
+.tsugi-library-search[data-command-palette] .tsugi-library-search-controls>label svg{width:18px;height:18px;flex:none;color:var(--tsugi-muted)}
+.tsugi-library-search[data-command-palette] .tsugi-library-search-controls>label:focus-within{border-color:var(--tsugi-line);outline:2px solid var(--tsugi-focus);outline-offset:2px}
+.tsugi-library-search[data-command-palette] .tsugi-library-search-controls input{border:0;outline:none!important;box-shadow:none!important;background:transparent;flex:1;min-width:0;color:var(--tsugi-ink)}
+.tsugi-library-search[data-command-palette] .tsugi-library-search-controls select{min-height:44px}
+.tsugi-library-search[data-command-palette] [role='status']{color:var(--tsugi-muted);font-size:13px;padding:8px 0}
+.tsugi-library-search[data-command-palette] .tsugi-library-search-result{min-height:52px;padding:8px}
+.tsugi-library-palette-command>button{display:flex;align-items:center;width:100%;min-height:44px;gap:8px;padding:8px;text-align:start}
+.tsugi-library-palette-command>button svg{width:16px;height:16px;flex:none;color:var(--tsugi-muted)}
+.tsugi-library-palette-command>button span{flex:1}
+.tsugi-library-palette-command>button:focus-visible{outline:2px solid var(--tsugi-focus);outline-offset:-2px}
+.tsugi-library-palette-command .tsugi-search-palette-keys{margin-top:8px}
+@media(max-width:600px){
+  .tsugi-library-search[data-command-palette]{inset-block-start:8px;width:calc(100vw - 16px);max-height:calc(100dvh - 16px);border-radius:12px;padding:12px 12px 0}
+  .tsugi-library-search[data-command-palette] .tsugi-library-search-controls select{width:auto;min-width:0}
+}

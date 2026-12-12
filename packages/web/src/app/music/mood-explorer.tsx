@@ -6,6 +6,7 @@ import { musicMoodGroups, musicMoodShelves, type MusicMood, type MusicMoodGroup 
 import { requestYouTubeMusic } from '@/lib/hosts/shell/youtube-music';
 import { BiDisc } from 'react-icons/bi';
 import { MusicArtwork } from './music-artwork';
+import { DiscoverLane, DiscoverCoverTile } from './discover-lane';
 
 export function MoodExplorer({ onOpen, onPlay, needsMatch = false }: {
   needsMatch?: boolean;
@@ -15,8 +16,10 @@ export function MoodExplorer({ onOpen, onPlay, needsMatch = false }: {
   const titleId = React.useId();
   const controller = React.useRef<AbortController | null>(null);
   const topicButtons = React.useRef(new Map<string, HTMLButtonElement>());
+  const groupToggles = React.useRef(new Map<string, HTMLButtonElement>());
   const resultTitle = React.useRef<HTMLHeadingElement>(null);
   const [groups, setGroups] = React.useState<MusicMoodGroup[]>();
+  const [expanded, setExpanded] = React.useState(new Set<string>());
   const [selected, setSelected] = React.useState<MusicMood>();
   const [shelves, setShelves] = React.useState<ReturnType<typeof musicMoodShelves>>([]);
   const [status, setStatus] = React.useState<'idle' | 'pending' | 'error'>('idle');
@@ -28,10 +31,15 @@ export function MoodExplorer({ onOpen, onPlay, needsMatch = false }: {
     setSelected(undefined);
     setShelves([]);
     const previous = selected?.token;
-    if (previous) requestAnimationFrame(() => topicButtons.current.get(previous)?.focus());
+    if (previous) {
+      const index = groups?.findIndex(group => group.items.some(topic => topic.token === previous)) ?? -1;
+      const key = index >= 0 ? groups?.[index]?.title + ':' + index : '';
+      requestAnimationFrame(() => (topicButtons.current.get(previous) ?? groupToggles.current.get(key))?.focus());
+    }
   }
   async function load(topic?: MusicMood) {
-    if (controller.current) return;
+    if (controller.current && !topic) return;
+    controller.current?.abort();
     const active = new AbortController();
     controller.current = active;
     setStatus('pending');
@@ -51,41 +59,60 @@ export function MoodExplorer({ onOpen, onPlay, needsMatch = false }: {
       if (controller.current === active) controller.current = null;
     }
   }
-  return <section aria-labelledby={titleId} className="tsugi-discovery-note">
-    <div className="flex flex-wrap items-center justify-between gap-2">
+  return <section aria-labelledby={titleId} className="oto-mood-explorer">
+    <div className="oto-discover-lane-header">
       <h3 id={titleId} className="text-xl font-semibold"><Trans>Moods &amp; genres</Trans></h3>
-      {!groups && <button type="button" className="tsugi-read-action" aria-disabled={status === 'pending'} onClick={() => void load()}><Trans>Browse moods &amp; genres</Trans></button>}
-      {selected && <button type="button" className="tsugi-read-action" onClick={back}><Trans>Back to moods &amp; genres</Trans></button>}
+      {!groups && <button type="button" className="oto-discover-text-action" aria-disabled={status === 'pending'} onClick={() => void load()}><Trans>Browse moods &amp; genres</Trans></button>}
+      {selected && <button type="button" className="oto-discover-text-action" onClick={back}><Trans>Back to moods &amp; genres</Trans></button>}
     </div>
     <p className="text-sm text-[--tsugi-muted]"><Trans>Categories from YouTube Music. Browsing won’t change what’s playing.</Trans></p>
     {status === 'pending' && <p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Loading categories…</Trans></p>}
     {status === 'error' && <p role="alert" className="text-sm text-[--tsugi-muted]"><Trans>YouTube Music couldn’t load this view.</Trans>
-      {selected && <button type="button" className="tsugi-read-action ml-2" onClick={() => void load(selected)}><Trans>Try again</Trans></button>}
+      {selected && <button type="button" className="oto-discover-text-action" onClick={() => void load(selected)}><Trans>Try again</Trans></button>}
     </p>}
-    {!selected && groups && (groups.length ? groups.map((group, index) => <section key={group.title + ':' + index} aria-label={group.title} className="mt-4">
-      <h4 className="text-sm font-semibold">{group.title}</h4>
-      <div className="mt-2 flex flex-wrap gap-2">{group.items.map((topic, at) => <button key={topic.token} type="button"
-        data-music-nav-key={'mood-topic:' + index + ':' + at}
-        ref={node => { if (node) topicButtons.current.set(topic.token, node); else topicButtons.current.delete(topic.token); }}
-        className="tsugi-read-action" onClick={() => void load(topic)}>{topic.title}</button>)}</div>
-    </section>) : <p className="text-sm text-[--tsugi-muted]"><Trans>No categories are available right now.</Trans></p>)}
-    {selected && <div className="mt-4">
+    {groups && (groups.length ? groups.map((group, index) => {
+      const key = group.title + ':' + index;
+      const additional = group.items.length > 8, open = expanded.has(key);
+      const activeIndex = group.items.findIndex(topic => topic.token === selected?.token);
+      // Keep the current topic visible even if the user later collapses the
+      // row. The displayed items still stay in provider order.
+      const items = open ? group.items : group.items.filter((_, at) => at < 8 || at === activeIndex);
+      return <section key={key} aria-label={group.title} className="oto-mood-group">
+        <DiscoverLane heading={group.title} level="h4" kind="topics" actions={additional ? id =>
+          <button type="button" className="oto-discover-text-action" aria-controls={id} aria-expanded={open}
+            ref={node => { if (node) groupToggles.current.set(key, node); else groupToggles.current.delete(key); }} onClick={() => {
+            setExpanded(current => {
+              const next = new Set(current);
+              if (next.has(key)) next.delete(key); else next.add(key);
+              return next;
+            });
+          }}>{open ? <Trans>Show less</Trans> : <Trans>Show more</Trans>}</button> : undefined}>
+          {items.map((topic, at) => <button key={topic.token} type="button" title={topic.title}
+            data-music-nav-key={'mood-topic:' + index + ':' + at}
+            ref={node => { if (node) topicButtons.current.set(topic.token, node); else topicButtons.current.delete(topic.token); }}
+            className="oto-mood-topic" aria-pressed={selected?.token === topic.token}
+            onClick={() => { if (selected?.token !== topic.token || status === 'error') void load(topic); }}>{topic.title}</button>)}
+        </DiscoverLane>
+      </section>;
+    }) : <p className="text-sm text-[--tsugi-muted]"><Trans>No categories are available right now.</Trans></p>)}
+    {selected && <div className="oto-mood-results">
       <h4 ref={resultTitle} tabIndex={-1} className="text-lg font-semibold">{selected.title}</h4>
       {status === 'idle' && !shelves.length && <p className="text-sm text-[--tsugi-muted]"><Trans>No tracks or collections are available for this category.</Trans></p>}
       {shelves.map(({ definition, items }) => <section key={definition.id} className="mt-4" aria-label={definition.name}>
-        <h5 className="mb-2 text-sm text-[--tsugi-muted]">{definition.name}</h5>
-        <div className="tsugi-library-card-grid">
+        <DiscoverLane heading={definition.name} level="h5">
           {items.map(item => {
             const name = item.title;
-            return <button key={item.id} className="tsugi-library-card scroll-mb-40" type="button"
+            return <button key={item.id} className="oto-discover-tile scroll-mb-40" type="button"
               data-music-nav-key={'mood-result:' + definition.id + ':' + item.id}
               aria-label={item.type === 'track' ? (needsMatch ? t`Find playable match for ${name}` : t`Play ${name}`) : t`Open ${name}`}
               onClick={() => item.type === 'track' ? onPlay(catalogTrack(item)) : onOpen(item)}>
-              <span className="tsugi-library-cover">{item.artworkURL ? <MusicArtwork source={item.artworkURL} target={220} loading="lazy" className="size-full object-cover" /> : <BiDisc aria-hidden />}</span>
-              <strong>{item.title}</strong>{item.artist && <small>{item.artist}</small>}
+              <DiscoverCoverTile playable={item.type === 'track' && !needsMatch}><span className="tsugi-library-cover">
+                {item.artworkURL ? <MusicArtwork source={item.artworkURL} target={384} loading="lazy" className="size-full object-cover" /> : <BiDisc aria-hidden />}
+              </span></DiscoverCoverTile>
+              <strong className="oto-discover-tile-caption">{item.title}</strong>{item.artist && <small className="oto-discover-tile-caption">{item.artist}</small>}
             </button>;
           })}
-        </div>
+        </DiscoverLane>
       </section>)}
     </div>}
   </section>;

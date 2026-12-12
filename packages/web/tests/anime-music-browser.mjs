@@ -23,7 +23,8 @@ export async function verifyAnimeMusicShowcaseBrowser({ browser,origin,installDe
     await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Anime Music',exact:true}).click();
     const hero=hub.locator('.feature'),input=hub.getByRole('searchbox',{name:'Search Music'});
     assert.equal(await hub.locator('.searchbar .hint').count(),0,'no visible slash badge beside Search');
-    await hub.getByRole('button',{name:'Jump to theme search',exact:true}).focus();
+    assert.equal(await input.isVisible(),false,'the specialist field is not inline at rest');
+    await hub.getByRole('button',{name:'Find anime themes',exact:true}).focus();
     await page.keyboard.press('/');
     await page.waitForFunction(()=>document.activeElement?.id==='anime-theme-query');
     assert.equal(await input.getAttribute('aria-keyshortcuts'),'/','the shortcut stays available without adding visual chrome');
@@ -101,7 +102,12 @@ export async function verifyAnimeMusicShowcaseBrowser({ browser,origin,installDe
     await tick();await selected('One Piece',21);
 
     await hub.getByRole('tab',{name:'Videos',exact:true}).click();
+    assert.equal(await hub.getByRole('searchbox',{name:'Search Videos'}).isVisible(),false,'the search disclosure closes on tab change');
+    await hub.getByRole('button',{name:'Find anime themes',exact:true}).click();
     await hub.getByRole('searchbox',{name:'Search Videos'}).waitFor();
+    await page.keyboard.press('Escape');
+    await hub.getByRole('searchbox',{name:'Search Videos'}).waitFor({state:'hidden'});
+    await page.waitForFunction(()=>document.activeElement?.hasAttribute('data-anime-theme-search'));
     assert.equal(await hero.count(),0,'Videos does not run or display the Music hero');
     await tick();
     await hub.getByRole('tab',{name:'Music',exact:true}).click();
@@ -217,7 +223,7 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     const musicFilter=(name)=>hub.getByRole('group',{name:'Music filters'}).getByRole('button',{name,exact:true});
     const save=async(title)=>{await findRow(title).getByRole('button',{name:'More actions for '+title,exact:true}).click();
       await page.getByRole('menuitem',{name:'Save theme',exact:true}).click();};
-    const chooseSeries=async()=>{await hub.getByRole('button',{name:/Search by ·/}).click();await page.getByRole('menuitem',{name:'Series',exact:true}).click();};
+    const chooseSeries=async()=>{if(!await search.isVisible())await hub.getByRole('button',{name:'Find anime themes',exact:true}).click();await hub.getByRole('button',{name:/Search by ·/}).click();await page.getByRole('menuitem',{name:'Series',exact:true}).click();};
     await rail.getByRole('button',{name:'Anime Music',exact:true}).waitFor();
     assert.deepEqual([browse,charts,calls.length],[0,0,0]);
     await enter();
@@ -227,7 +233,7 @@ export async function verifyAnimeMusicBrowser({ browser, origin, installDesktopF
     assert.match(await hub.locator('.hero-art img').getAttribute('src'),/banner\/16498-/);
     await hub.getByRole('button',{name:'Feature One Piece',exact:true}).click();
     assert.equal(await hub.locator('select').count(),0,'search and context choices use dots, not native arrow selects');
-    await hub.getByRole('button',{name:'Jump to theme search'}).click();
+    await hub.getByRole('button',{name:'Find anime themes'}).click();
     await search.focus();
     assert.equal(await page.evaluate(()=>document.activeElement?.id),'anime-theme-query');
 

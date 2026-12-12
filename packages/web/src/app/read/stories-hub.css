@@ -45,34 +45,46 @@
 .tsugi-story-progress::-webkit-progress-value { background:var(--tsugi-accent); }
 .tsugi-story-progress::-moz-progress-bar { background:var(--tsugi-accent); }
 .tsugi-story-moods { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
-.tsugi-story-moods>button { display:flex; align-items:flex-end; min-height:150px; padding:17px; border:0; text-align:start; background-color:#191b2a; background-position:65% 50%; }
+.tsugi-story-moods>button {
+  display:flex; align-items:flex-end; min-height:150px; padding:17px; border:0;
+  text-align:start; background-color:var(--tsugi-panel);
+}
+.tsugi-story-mood-art {
+  position:absolute; inset:0; z-index:-2; inline-size:100%; block-size:100%;
+  object-fit:cover; object-position:65% 50%; pointer-events:none;
+}
 .tsugi-story-moods>button::before {
   background:linear-gradient(0deg,#0d0e17f5 0%,#0d0e1799 33%,transparent 78%),linear-gradient(90deg,#0d0e1738,transparent 64%);
 }
 @media (max-width:650px) {
-  .tsugi-story-moods>button { background-position:71% 50%; }
+  .tsugi-story-mood-art { object-position:71% 50%; }
 }
-.tsugi-story-moods>button span { font-size:clamp(17px,1.7vw,22px); font-weight:650; line-height:1.2; letter-spacing:-.02em; overflow-wrap:anywhere; }
+.tsugi-story-mood-label {
+  font-size:clamp(17px,1.7vw,22px); font-weight:650; line-height:1.2;
+  letter-spacing:-.02em; overflow-wrap:anywhere; text-wrap:balance;
+}
 .tsugi-story-moods>button::after {
   content:''; position:absolute; inset:0; pointer-events:none; border-radius:inherit;
-  box-shadow:inset 0 0 0 1px oklch(1 0 0 / .1);
+  box-shadow:inset 0 0 0 1px oklch(1 0 0 / .14);
 }
 .tsugi-story-moods>button:focus-visible,.tsugi-story-save:focus-visible {
   outline:2px solid var(--tsugi-focus,var(--tsugi-accent)); outline-offset:2px;
 }
+.tsugi-story-moods>button:focus-visible::after { box-shadow:inset 0 0 0 1px oklch(1 0 0 / .4); }
 @media (hover:hover) and (pointer:fine) {
-  .tsugi-story-moods>button:hover:not(:disabled)::before { opacity:.9; }
+  .tsugi-story-moods>button:hover:not(:disabled)::after { box-shadow:inset 0 0 0 1px oklch(1 0 0 / .4); }
 }
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
-  .tsugi-story-moods>button::before { transition:opacity 140ms ease-out; }
-  .tsugi-story-moods>button { transition:scale 120ms ease-out; }
-  .tsugi-story-moods>button:active:not(:disabled) { scale:.96; }
+  .tsugi-story-mood-art { transform-origin:65% 42%; transition:transform 240ms var(--tsugi-feedback-ease,ease-out); }
+  .tsugi-story-moods>button::after { transition:box-shadow 180ms ease-out; }
+  .tsugi-story-moods>button:hover:not(:disabled) .tsugi-story-mood-art { transform:scale(1.06); }
 }
 @media (forced-colors:active) {
   .tsugi-story-hero,.tsugi-story-library-feature,.tsugi-story-moods>button {
     background-image:none!important; border:1px solid CanvasText;
   }
-  .tsugi-story-hero::before,.tsugi-story-library-feature::before,.tsugi-story-moods>button::before { display:none; }
+  .tsugi-story-hero::before,.tsugi-story-library-feature::before,.tsugi-story-moods>button::before,.tsugi-story-moods>button::after,
+  .tsugi-story-mood-art { display:none; }
   .tsugi-story-moods>button:focus-visible,.tsugi-story-save:focus-visible { outline-color:Highlight; }
 }
 .tsugi-story-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:20px 13px; min-width:0; }
@@ -200,3 +212,6 @@
 }
 .tsugi-story-parts-list small{display:block;color:var(--tsugi-muted);font-size:11px;font-variant-numeric:tabular-nums}
 .tsugi-story-parts-list button[aria-current]{opacity:1}
+
+/* These editorial cards already shade their art with their own scrim. */
+:root[data-host='desktop'] .tsugi-story-mood-art { filter:none; }

@@ -41,7 +41,7 @@ export function FloatingPlayer() {
   return <main className="tsugi-floating-player" aria-label={t`Floating Music player`}
       style={{ '--tsugi-ink': palette.foreground, '--tsugi-muted': palette.muted, '--tsugi-bg': palette.canvas,
         '--tsugi-surface': palette.surface, '--tsugi-line': palette.border, '--tsugi-accent': palette.accent,
-        '--tsugi-accent-text': palette.accentText, color: palette.foreground, background: palette.canvas } as React.CSSProperties}
+        '--tsugi-accent-text': palette.accentText, color: palette.foreground } as React.CSSProperties}
       onKeyDown={event => {
         if (event.key === 'Escape') { event.preventDefault(); bridge?.send({ type: 'close' }); }
       }}>

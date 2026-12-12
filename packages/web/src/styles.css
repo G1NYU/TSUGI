@@ -3691,3 +3691,34 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 .tsugi-reading-music .tsugi-reading-music-window button svg { width:16px; height:16px; }
 .tsugi-reading-music[data-mode='minimized'] { max-width:min(244px,calc(100vw - 32px)); }
 @media(max-width:440px) { .tsugi-reading-music { inset-inline-end:12px; max-width:calc(100vw - 24px); gap:2px; padding-inline:8px; } .tsugi-reading-music .tsugi-reading-track { padding-inline-end:4px; } }
+
+/* Floating Reader/Vault playback chrome. Paint the lens behind the contents:
+ * blur never touches the title/glyphs or becomes a containing block for them. */
+.tsugi-reading-music {
+  isolation:isolate;
+  border-radius:var(--tsugi-radius-card,14px);
+  border-color:color-mix(in srgb,var(--tsugi-ink) 25%,var(--tsugi-line));
+  box-shadow:0 10px 24px #0004;
+}
+.tsugi-reading-music::after {
+  content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--tsugi-ink) 18%,transparent);
+}
+@supports(backdrop-filter:blur(1px)) {
+  @media(prefers-reduced-transparency:no-preference) {
+    .tsugi-reading-music {background:transparent}
+    .tsugi-reading-music::before {
+      content:'';position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;
+      backdrop-filter:blur(18px) saturate(1.15);
+      background:linear-gradient(175deg,color-mix(in srgb,var(--tsugi-ink) 9%,transparent),transparent 62%),
+        color-mix(in srgb,var(--tsugi-panel) 84%,transparent);
+    }
+  }
+}
+@media(prefers-reduced-transparency:reduce),(forced-colors:active) {
+  .tsugi-reading-music {background:var(--tsugi-panel);box-shadow:none}
+  .tsugi-reading-music::after {display:none}
+}
+@media(forced-colors:active) {
+  .tsugi-reading-music {border-color:CanvasText}
+}

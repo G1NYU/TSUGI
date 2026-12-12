@@ -1166,6 +1166,28 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await watch.locator('[data-watch-pane="continue"]').waitFor();
     await cachedResume.waitFor();
     assert.equal(await board.locator('[data-ui="hero"],[data-ui="watch-catalogue-shelf"]').count(),0,'dedicated Continue watching view has no unrelated catalogues');
+    const resumeGrid=board.locator('[data-resume-grid] > [data-ui="card-grid"]');
+    assert.ok(await board.getByRole('button',{name:'Refresh history',exact:true}).isVisible(),'Continue watching retains its refresh action');
+    assert.equal(await watch.getByRole('heading',{name:'Continue watching',exact:true}).count(),1,'the full-list header is not repeated inside the grid');
+    const expectedResumeCount=await page.evaluate(()=>{
+      const fixture=window.__stremioFixture;
+      return fixture.profiles.find(profile=>profile.profileId===fixture.active).history.filter(({progress})=>!progress.completed&&progress.positionMs>0).length;
+    });
+    const desktopViewport=page.viewportSize();
+    for(const viewport of [desktopViewport,{width:480,height:720},{width:390,height:720}]){
+      await page.setViewportSize(viewport);
+      const geometry=await resumeGrid.evaluate(grid=>{
+        const area=grid.getBoundingClientRect(),style=getComputedStyle(grid);
+        const tracks=style.gridTemplateColumns.split(' ').map(parseFloat).filter(width=>width>1);
+        const art=[...grid.querySelectorAll('[data-ui="wide-card-image"]')].map(frame=>frame.getBoundingClientRect());
+        const balanced=style.display==='grid'&&tracks.length>0&&art.every(frame=>
+          frame.left>=area.left-1&&frame.right<=area.right+1&&Math.abs(frame.width-tracks[0])<1&&Math.abs(frame.width/frame.height-16/9)<.02);
+        return {count:art.length,balanced,columns:tracks.length};
+      });
+      assert.equal(geometry.count,expectedResumeCount,'every remaining unfinished title is present');
+      assert.ok(geometry.balanced&&(viewport.width<1000||geometry.columns>=2),'dedicated resume cards keep equal landscape crops in their own tracks (including a singleton) at '+viewport.width+'px: '+JSON.stringify(geometry));
+    }
+    await page.setViewportSize(desktopViewport);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-redesign-continue.png'),animations:'disabled'});
     await hubTabs.getByRole('button',{name:'New episodes',exact:true}).click();
     await watch.locator('[data-watch-pane="calendar"]').waitFor();

@@ -2,11 +2,12 @@ import { discordShareActions } from '@/components/media/discord-share';
 import { musicShare } from '@/lib/discord-share-model';
 import React from 'react';
 import './discover.css';
+import './radio-rows.css';
 import { DiscoverEditorialHero, DiscoverEditorialEntry, type LiveDiscoverPick } from './discover-entry';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { BiDisc, BiPlay } from 'react-icons/bi';
-import { FiPlay, FiPlus, FiArrowRight, FiChevronRight, FiFolder, FiMusic } from 'react-icons/fi';
+import { FiPlay, FiPlus, FiArrowRight, FiChevronRight, FiFolder, FiMoreHorizontal, FiMusic } from 'react-icons/fi';
 import { BrushPlug, BrushRefresh, BrushHeart, BrushShuffle, BrushNext, BrushPlus } from '@/components/tsugi-icons';
 import {
   catalogTrack,
@@ -18,6 +19,7 @@ import { providerFor, type MusicPageSession, type MusicReleasePageSession } from
 import { MusicArtwork } from './music-artwork';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { MoodExplorer } from './mood-explorer';
+import { DiscoverLane, DiscoverCoverTile, DiscoverCollectionPlay } from './discover-lane';
 import { requestYouTubeMusic } from '@/lib/hosts/shell/youtube-music';
 import { parseYouTubeMusicRadio } from '@/lib/music/youtube-music';
 import { musicBrainzSearchQuery } from '@/lib/music/musicbrainz';
@@ -28,7 +30,7 @@ import type { QueueEntry, QueueMode } from '@/lib/music/queue';
 import { isSamePlaylistPrefix, type MusicCollectionSnapshot, type MusicCollectionHistory, type MusicCollectionVisit as CollectionVisit,
   type MusicReleaseFilter as ReleaseFilter, type MusicReleasePages as ReleasePages, type MusicPlaylistVisit } from '@/lib/music/navigation';
 import { QueueTrackMenu, QueueTrackContext, CatalogueByline, catalogueNavigationActions, eclipseCatalogueOpener } from './queue-track-menu';
-import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
+import { CardActionDropdown, CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import { AutoMixControl, type AutoMixState } from './automix-control';
 import type { SuggestionState } from './use-music-suggestions';
 
@@ -581,6 +583,9 @@ export function MusicCollection({
       className="tsugi-music-detail fixed inset-0 z-20 overflow-y-auto">
       <div className="tsugi-music-detail-canvas tsugi-hub-collection min-h-screen w-full px-6 pb-32 pt-14 sm:px-[3vw]">
         <div className="tsugi-hub-collection-main">
+        {providerCover&&<div className="oto-collection-atmosphere" aria-hidden="true">
+          <MusicArtwork source={providerCover} target={384} projection className="oto-collection-ambience"/>
+        </div>}
         <div className="oto-reference-crumb">
           <button type="button" onClick={goBack} aria-label={nested ? previousVisit?.item.type === 'artist' ? t`Back to artist` : t`Back to collection` : t`Back to music`}
             className="tsugi-music-detail-back">
@@ -756,7 +761,14 @@ export function MusicCollection({
   );
 }
 
-/** Source-owned suggestions use the existing track card and queue action vocabulary. */
+function radioDuration(seconds: number | undefined): string | undefined {
+  if (seconds === undefined || !Number.isFinite(seconds) || seconds <= 0) return undefined;
+  const total = Math.floor(seconds), minutes = Math.floor(total / 60);
+  const rest = String(total % 60).padStart(2, '0');
+  return minutes < 60 ? minutes + ':' + rest : Math.floor(minutes / 60) + ':' + String(minutes % 60).padStart(2, '0') + ':' + rest;
+}
+
+/** Radio gets transport rows; compact queue suggestions still mean Play next. */
 export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,catalogueActionsFor,compact=false}:{
   source:MusicConnection;seed:EclipseTrack;state:SuggestionState;automix?:AutoMixState;compact?:boolean;
   onPlay:PlayCollection;onQueue:(sourceId:string,tracks:EclipseTrack[],mode:QueueMode)=>void;
@@ -767,8 +779,16 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,c
   const initialCount=compact?4:12;
   const [display, setDisplay] = React.useState({identity, count:initialCount});
   const shown = display.identity === identity ? display.count : initialCount;
-  return <section aria-label={t`Listening suggestions`} data-ui={compact?'music-queue-suggestions':'music-suggestions'} className={compact?'mt-4 border-t border-[--tsugi-line] pt-4':undefined}>
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
+  const isRadio = !compact && state.kind === 'radio';
+  const actionsFor = (track: EclipseTrack): CardContextAction[] => [
+    {id:'queue',label:t`Add to queue`,run:()=>onQueue(source.id,[track],'append')},
+    {id:'next',label:t`Play next`,run:()=>onQueue(source.id,[track],'next')},
+    ...(catalogueActionsFor?.(track,source.id)??[]),
+    ...discordShareActions(musicShare(track,source.id)),
+  ];
+  return <section aria-label={t`Listening suggestions`} data-ui={compact?'music-queue-suggestions':'music-suggestions'}
+    className={compact?'mt-4 border-t border-[--tsugi-line] pt-4':isRadio?'oto-radio':undefined}>
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-4 oto-suggestions-head">
       <div className="min-w-0">
         <h3 className={compact?'text-base font-semibold':'text-2xl font-semibold'}>{state.kind==='radio'?<Trans>Track radio</Trans>:state.kind==='related'?<Trans>Related tracks</Trans>:<Trans>More from this artist</Trans>}</h3>
         <p className="mt-1 truncate text-sm text-[--tsugi-muted]"><Trans>Based on {seedTitle}</Trans> · {sourceName}</p>
@@ -778,13 +798,28 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,c
     {state.loading?<p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Finding tracks…</Trans></p>:
       state.error?<p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Suggestions are temporarily unavailable.</Trans></p>:
       !state.tracks.length?<p className="text-sm text-[--tsugi-muted]"><Trans>No other tracks were found on this source.</Trans></p>:
+      isRadio?<ul className="oto-radio-list" role="list">
+        {state.tracks.slice(0,shown).map((track,index)=>{
+          const actions=actionsFor(track), duration=radioDuration(track.duration), name=track.title;
+          return <li key={track.id} className="oto-radio-row">
+            <CardContextMenu title={track.title} actions={actions} cinematic>
+              <button type="button" className="oto-radio-play" onClick={()=>onPlay(source,state.tracks,index)}
+                aria-label={t`Play ${name}`} title={name}>
+                <span className="oto-radio-thumb" aria-hidden="true">
+                  <Cover src={track.artworkURL} size="small"/>
+                  <span className="oto-radio-play-overlay"><FiPlay aria-hidden/></span>
+                </span>
+                <span className="oto-radio-copy"><strong>{track.title}</strong>{track.artist&&<small>{track.artist}</small>}</span>
+                <span className="oto-radio-duration" aria-hidden={!duration} title={t`Duration`}>{duration??'—'}</span>
+              </button>
+            </CardContextMenu>
+            <CardActionDropdown title={track.title} actions={actions} align="end" ui="music-radio-menu" cinematic
+              trigger={<button type="button" className="oto-radio-more" title={t`More actions for ${name}`} aria-label={t`More actions for ${name}`}><FiMoreHorizontal aria-hidden/></button>}/>
+          </li>;
+        })}
+      </ul>:
       <div className={compact?'grid gap-2':'tsugi-recent-music-grid'}>
-        {state.tracks.slice(0,shown).map((track,index)=><CardContextMenu key={track.id} title={track.title} actions={[
-          {id:'queue',label:t`Add to queue`,run:()=>onQueue(source.id,[track],'append')},
-          {id:'next',label:t`Play next`,run:()=>onQueue(source.id,[track],'next')},
-          ...(catalogueActionsFor?.(track,source.id)??[]),
-          ...discordShareActions(musicShare(track,source.id)),
-        ]}><button type="button" className={compact?'flex w-full min-w-0 items-center gap-3 rounded-md px-2 py-2 text-start hover:bg-[--tsugi-row-hover]':'tsugi-recent-music-card'} onClick={()=>compact?onQueue(source.id,[track],'next'):onPlay(source,state.tracks,index)}>
+        {state.tracks.slice(0,shown).map((track,index)=><CardContextMenu key={track.id} title={track.title} actions={actionsFor(track)}><button type="button" className={compact?'flex w-full min-w-0 items-center gap-3 rounded-md px-2 py-2 text-start hover:bg-[--tsugi-row-hover]':'tsugi-recent-music-card'} onClick={()=>compact?onQueue(source.id,[track],'next'):onPlay(source,state.tracks,index)}>
           <Cover src={track.artworkURL} size="small"/>
           <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{track.title}</span><span className="block truncate text-xs text-[--tsugi-muted]">{track.artist}</span></span>
           {compact?<span className="flex shrink-0 items-center gap-1 text-xs text-[--tsugi-muted]"><BrushNext aria-hidden/><Trans>Play next</Trans></span>:<FiPlay aria-hidden/>}
@@ -801,9 +836,12 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,c
 
 export function MusicDiscover({
   source, onPlay, recent, onPlayRecent, onConfigure, onLibrary, onSearch, saving, recommendations, onOpenCollection, catalogueActionsFor,
-  metadataAvailable, onFindMetadataTrack, nowPlaying, onOpenPlayer, onAnimeMusic,
+  metadataAvailable, onFindMetadataTrack, nowPlaying, onOpenPlayer, onAnimeMusic, recommendationsFirst,
+  collectionPlayAvailable, captureCollectionPlay,
 }: {
   source: MusicConnection | undefined;
+  collectionPlayAvailable: boolean;
+  captureCollectionPlay(): () => boolean;
   nowPlaying?: { track: EclipseTrack; sourceId: string; sourceName?: string; paused: boolean };
   onOpenPlayer(): void;
   onAnimeMusic(): void;
@@ -819,6 +857,7 @@ export function MusicDiscover({
   onLibrary(): void;
   onSearch(): void;
   recommendations?: React.ReactNode;
+  recommendationsFirst?: boolean;
 }) {
   const [shelves, setShelves] = React.useState<Shelf[]>([]);
   const [loading, setLoading] = React.useState(false);
@@ -827,6 +866,13 @@ export function MusicDiscover({
   const [spotlight, setSpotlight] = React.useState<number | null>(null);
   const [homeRevision, setHomeRevision] = React.useState(0);
   const refreshHome = React.useRef<MusicConnection | null>(null);
+  const collectionPlay = React.useRef<AbortController | null>(null);
+  const [mixPlay, setMixPlay] = React.useState<{key:string; message?:string}>();
+  React.useLayoutEffect(() => {
+    setMixPlay(undefined);
+    return () => { collectionPlay.current?.abort(); collectionPlay.current = null; };
+  }, [source, collectionPlayAvailable]);
+
   const canUseMetadata = metadataAvailable && !!source && (source.kind === undefined || source.kind === 'eclipse');
   const sourceName = source?.manifest.name ?? '';
 
@@ -863,7 +909,76 @@ export function MusicDiscover({
     return () => controller.abort();
   }, [source, homeRevision, canUseMetadata]);
 
+  function cancelCollectionPlay() {
+    collectionPlay.current?.abort();
+    collectionPlay.current = null;
+    setMixPlay(undefined);
+  }
+  const quickPlayKey = (row: Shelf, item: EclipseCatalogItem) => JSON.stringify([row.catalog.id, item.type, item.id]);
+  async function playCatalogueCollection(row: Shelf, item: EclipseCatalogItem) {
+    if (!source || !collectionPlayAvailable || (item.type !== 'playlist' && item.type !== 'album')) return;
+    const controller = new AbortController();
+    const guard = captureCollectionPlay();
+    const key = quickPlayKey(row, item);
+    collectionPlay.current?.abort();
+    collectionPlay.current = controller;
+    setMixPlay({key});
+    let session: MusicPageSession<EclipseDetail> | undefined;
+    const current = () => collectionPlay.current === controller && !controller.signal.aborted;
+    const matchError = () => t`Could not match tracks from this source. No changes were made. Try again.`;
+    const timeout = row.metadata ? window.setTimeout(() => {
+      if (!current()) return;
+      controller.abort();
+      collectionPlay.current = null;
+      setMixPlay(guard() ? {key, message:matchError()} : undefined);
+    }, 18_000) : undefined;
+    try {
+      const provider = providerFor(source);
+      const catalogue = row.metadata ? providerFor(youtubeMusicConnection()) : provider;
+      if (item.type === 'playlist' && catalogue.openCollection) session = await catalogue.openCollection(item, controller.signal);
+      const detail = session?.first ?? await catalogue.detail(item, controller.signal);
+      if (!current()) return;
+      if (!guard()) {
+        setMixPlay(undefined);
+        return;
+      }
+      if (!detail.tracks.length) {
+        setMixPlay({key, message:row.metadata ? t`No track metadata available.` : t`No tracks available from this addon.`});
+        return;
+      }
+      // A quick preview does not launch a full-library matching job. Keep
+      // provider order and never hand a metadata ID to playback.
+      const preview = row.metadata ? detail.tracks.slice(0, 8) : detail.tracks;
+      const tracks = row.metadata
+        ? (await matchDiscoveryTracks(provider, preview, controller.signal)).filter((track): track is EclipseTrack => track !== null)
+        : preview;
+      if (!current()) return;
+      if (!guard()) {
+        setMixPlay(undefined);
+        return;
+      }
+      if (!tracks.length) {
+        setMixPlay({key, message:t`No unambiguous matches were found in this music source.`});
+        return;
+      }
+      const missing = preview.length - tracks.length;
+      const previewOnly = row.metadata && (detail.tracks.length > preview.length || session?.more);
+      if (previewOnly) {
+        setMixPlay({key, message:t({id:'Playing exact matches from the collection preview.',message:'Playing exact matches from the collection preview.'})});
+      } else if (missing > 0) setMixPlay({key, message:t`${missing} tracks could not be matched and were skipped.`});
+      else setMixPlay(undefined);
+      onPlay(source, tracks, 0);
+    } catch {
+      if (current()) setMixPlay(guard() ? {key, message:row.metadata ? matchError() : t`This collection is unavailable from the addon.`} : undefined);
+    } finally {
+      if (timeout !== undefined) window.clearTimeout(timeout);
+      session?.close();
+      if (collectionPlay.current === controller) collectionPlay.current = null;
+    }
+  }
+
   function openCatalogItem(row: Shelf, item: EclipseCatalogItem) {
+    cancelCollectionPlay();
     if (!source) return;
     if (row.metadata) {
       if (item.type === 'track') onFindMetadataTrack(catalogTrack(item));
@@ -970,27 +1085,27 @@ export function MusicDiscover({
   return (
     <section ref={discoverRoot} aria-label={t`Music discovery`} className="tsugi-hub tsugi-discovery-workspace" data-discover-style="cinematic">
       {editorialHero}
+      {recommendationsFirst&&recommendations}
       {entry}
       {browsingStatus}
       {loading && <p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Loading music…</Trans></p>}
       {error && <p role="alert" className="text-sm text-amber-200">{error}</p>}
 
-      {recommendations}
+      {!recommendationsFirst&&recommendations}
 
       {(source.kind === 'youtube-music' || canUseMetadata) && appBridge()?.youtubeMusicMoods &&
         <MoodExplorer key={source.id} needsMatch={canUseMetadata} onOpen={item => onOpenCollection(item, canUseMetadata)}
           onPlay={track => canUseMetadata ? onFindMetadataTrack(track) : onPlay(source, [track], 0)} />}
 
       {recentFromSource.length > 0 && (
-        <section aria-label={t`Recently played`}>
-          <div className="mb-5 flex items-center justify-between gap-4">
-            <h3 className="text-2xl font-semibold"><Trans>Recently played</Trans></h3>
-            <button type="button" className="oto-text-action" onClick={onLibrary}><Trans>Open library</Trans><FiArrowRight aria-hidden /></button>
-          </div>
+        <section aria-label={t`Recently played`} className="oto-discover-recent">
+          <DiscoverLane heading={<Trans>Recently played</Trans>} actions={()=>
+            <button type="button" className="oto-discover-text-action" onClick={onLibrary}><Trans>Open library</Trans><FiArrowRight aria-hidden /></button>}/>
           <div className="tsugi-recent-music-grid">
             {recentFromSource.slice(0, 12).map((item) => (
               <CardContextMenu key={item.sourceId + ':' + item.track.id} title={item.track.title} actions={[{id:'queue',label:t`Add to queue`,run:()=>saving.onQueue(source,[item.track],'append')},{id:'next',label:t`Play next`,run:()=>saving.onQueue(source,[item.track],'next')},...(catalogueActionsFor?.(item.track,item.sourceId)??[]),...discordShareActions(musicShare(item.track,item.sourceId))]}><button type="button"
-                onClick={() => onPlayRecent(item)} className="tsugi-recent-music-card">
+                onClick={() => onPlayRecent(item)} className="tsugi-recent-music-card"
+                data-playing={nowPlaying?.sourceId === item.sourceId && nowPlaying.track.id === item.track.id && !nowPlaying.paused ? 'true' : undefined}>
                 <Cover src={item.track.artworkURL} size="small" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{item.track.title}</span>
@@ -1016,28 +1131,30 @@ export function MusicDiscover({
       )}
 
       {shelves.map((row) => (
-        <section tabIndex={-1} key={(row.metadata ? 'metadata:' : 'source:') + row.catalog.id} data-catalog-origin={row.metadata ? 'metadata' : 'source'} className="tsugi-catalog-lane">
-          <div className="oto-shelf-heading">
-            <div className="min-w-0">
-              <h3 className="text-2xl font-semibold tracking-tight">{row.catalog.name}</h3>
-              {row.metadata && <p className="oto-shelf-origin"><Trans>YouTube Music metadata</Trans></p>}
-            </div>
-            <span className="tsugi-shelf-count">{row.items.length > 0 ? row.items.length : ''}</span>
-          </div>
+        <section tabIndex={-1} aria-label={row.catalog.name} key={(row.metadata ? 'metadata:' : 'source:') + row.catalog.id} data-catalog-origin={row.metadata ? 'metadata' : 'source'} className="tsugi-catalog-lane">
+          <DiscoverLane heading={row.catalog.name}
+            caption={row.metadata ? <Trans>YouTube Music metadata</Trans> : undefined}>
+              {row.items.map((item, index) => {
+                const key = item.id + ':' + index;
+                const cell = <CardContextMenu key={key} title={item.title} actions={!row.metadata&&item.type==='track'?[{id:'queue',label:t`Add to queue`,run:()=>saving.onQueue(source,[catalogTrack(item)],'append')},{id:'next',label:t`Play next`,run:()=>saving.onQueue(source,[catalogTrack(item)],'next')},...shelfNavigation(row,item),...discordShareActions(musicShare(catalogTrack(item),source.id))]:item.type==='track'?[...shelfNavigation(row,item),...discordShareActions(musicShare(catalogTrack(item),row.metadata?YOUTUBE_MUSIC_ID:undefined))]:undefined}>
+                  <button type="button" onClick={() => openCatalogItem(row, item)} className="tsugi-music-tile oto-discover-tile">
+                    <DiscoverCoverTile playable={item.type==='track'&&!row.metadata}><Cover src={item.artworkURL} /></DiscoverCoverTile>
+                    <span className="oto-discover-tile-caption">{item.title}</span>
+                    <span className="oto-discover-tile-caption">{item.artist ?? item.album ?? ''}</span>
+                  </button>
+                </CardContextMenu>;
+                if (item.type !== 'album' && item.type !== 'playlist') return cell;
+                const working = mixPlay?.key === quickPlayKey(row, item) && !mixPlay.message;
+                return <div key={key} className="oto-discover-tile-group">
+                  {cell}
+                  <DiscoverCollectionPlay title={item.title} pending={working} available={collectionPlayAvailable} match={row.metadata}
+                    onPlay={() => void playCatalogueCollection(row,item)}/>
+                </div>;
+              })}
+          </DiscoverLane>
+          {mixPlay?.message && row.items.some(item => quickPlayKey(row,item) === mixPlay.key) &&
+            <p role="status" className="oto-shelf-origin">{mixPlay.message}</p>}
           {row.unavailable && <p className="text-sm text-[--tsugi-muted]"><Trans>This shelf is temporarily unavailable.</Trans></p>}
-          {row.items.length > 0 && (
-            <div className="tsugi-music-shelf flex snap-x gap-5 overflow-x-auto pb-6">
-              {row.items.map((item, index) => (
-                <CardContextMenu key={item.id + ':' + index} title={item.title} actions={!row.metadata&&item.type==='track'?[{id:'queue',label:t`Add to queue`,run:()=>saving.onQueue(source,[catalogTrack(item)],'append')},{id:'next',label:t`Play next`,run:()=>saving.onQueue(source,[catalogTrack(item)],'next')},...shelfNavigation(row,item),...discordShareActions(musicShare(catalogTrack(item),source.id))]:item.type==='track'?[...shelfNavigation(row,item),...discordShareActions(musicShare(catalogTrack(item),row.metadata?YOUTUBE_MUSIC_ID:undefined))]:undefined}><button type="button"
-                  onClick={() => openCatalogItem(row, item)}
-                  className="tsugi-music-tile group w-40 shrink-0 snap-start text-left sm:w-48">
-                  <Cover src={item.artworkURL} />
-                  <span className="mt-3 block truncate text-sm font-medium">{item.title}</span>
-                  <span className="mt-1 block truncate text-xs text-[--tsugi-muted]">{item.artist ?? item.album ?? ''}</span>
-                </button></CardContextMenu>
-              ))}
-            </div>
-          )}
         </section>
       ))}
 

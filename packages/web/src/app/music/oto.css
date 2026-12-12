@@ -1473,3 +1473,49 @@
   .tsugi-source-manifest-field input {width:100%;}
   .tsugi-source-manifest-field button[type='submit'] {justify-self:start;min-width:0;}
 }
+
+/* Borrow the material, not another playback surface. Keep controls, artwork,
+   queue and transport in the existing player and preserve its measured inset. */
+.oto-mini-player.tsugi-mini-player[data-player-material='glass'],
+:root[data-host='desktop'] .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'] {
+  background:var(--tsugi-canvas,#0b0b0c);
+  border-block-start:1px solid color-mix(in srgb,var(--tsugi-ink) 17%,transparent);
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--tsugi-ink) 6%,transparent);
+}
+@supports (backdrop-filter:blur(20px)) {
+  @media (prefers-reduced-transparency:no-preference) {
+    .oto-mini-player.tsugi-mini-player[data-player-material='glass'],
+    :root[data-host='desktop'] .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'] {
+      background:transparent;
+    }
+    .oto-mini-player.tsugi-mini-player[data-player-material='glass']::before {
+      content:'';position:absolute;inset:0;pointer-events:none;z-index:-1;
+      background:color-mix(in srgb,var(--tsugi-canvas,#0b0b0c) 81%,transparent);
+      backdrop-filter:blur(20px) saturate(.9);
+    }
+  }
+}
+.oto-mini-player[data-player-material='glass'] .tsugi-mini-art-trigger {border-radius:inherit}
+.oto-mini-player[data-player-material='glass'] .tsugi-mini-title {max-inline-size:100%;font-weight:650}
+
+/* Keep the actual cover crisp. Only the decorative projection is masked. */
+.tsugi-oto .tsugi-hub-collection-main {position:relative;isolation:isolate}
+.oto-collection-atmosphere {
+  position:absolute;z-index:-1;inset:-28px 0 auto;block-size:clamp(195px,29vw,320px);overflow:hidden;pointer-events:none;
+  mask-image:radial-gradient(ellipse at 68% 0%,#000 6%,rgba(0,0,0,.54) 51%,transparent 77%),
+    linear-gradient(to bottom,#000 27%,transparent 100%);
+  mask-composite:intersect;
+}
+.oto-collection-atmosphere .oto-collection-ambience {
+  position:absolute;inset:0;inline-size:100%;block-size:100%;object-fit:cover;object-position:68% 44%;
+  filter:blur(34px) saturate(.63);transform:scale(1.13);opacity:.49;
+}
+.oto-collection-atmosphere span.oto-collection-ambience {display:none}
+.oto-collection-atmosphere::after {
+  content:'';position:absolute;inset:0;
+  background:linear-gradient(90deg,var(--tsugi-canvas,#0b0b0c) 3%,#0b0b0c3d 78%,#0b0b0c80),
+    linear-gradient(0deg,var(--tsugi-canvas,#0b0b0c),#0b0b0c40 65%);
+}
+@media (prefers-reduced-transparency:reduce) {
+  .oto-collection-atmosphere {display:none}
+}

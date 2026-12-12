@@ -74,7 +74,7 @@ import { BrushCompass, BrushSearch, BrushMusicLibrary, BrushDownload, BrushHisto
 import { useDesktopArea } from '@/lib/desktop-area';
 import { MusicCollection, MusicDiscover, MusicRecommendations, type PlayCollection } from './browse';
 import { AnimeMusic } from './anime-music';
-import { DiscoverTopActions, MusicDiscoverPill } from './discover-entry';
+import { DiscoverSavedAction } from './discover-entry';
 import type { AnimeSeriesIntent } from '@/lib/anime-series-links';
 import { useMusicSuggestions } from './use-music-suggestions';
 import { radioContinuation } from '@/lib/music/suggestions';
@@ -421,6 +421,11 @@ export function MusicPage({
   }, []);
   const [queueIndex, setQueueIndex] = React.useState(restoredQueue.index);
   const [paused, setPaused] = React.useState(true);
+  const [themeVideoActive,setThemeVideoActive]=React.useState(false);
+  const themeVideoActiveRef=React.useRef(false);
+  const changeThemeVideoSession=React.useCallback((claimed:boolean)=>{
+    themeVideoActiveRef.current=claimed;setThemeVideoActive(claimed);
+  },[]);
   const [position, setPosition] = React.useState(restoredQueue.position);
   const [duration, setDuration] = React.useState(restoredQueue.queue[restoredQueue.index]?.duration ?? 0);
   const queuePosition = React.useRef(position);
@@ -1567,7 +1572,7 @@ export function MusicPage({
   function playQueueAt(at:number, fade?: { from: string; epoch: number }, direction: 1 | -1 = 1) {
     const snapshot = queueRef.current;
     const entry = snapshot[at];
-    if (!entry || !playbackAllowedRef.current) return;
+    if (!entry || themeVideoActiveRef.current || !playbackAllowedRef.current) return;
     if (entry.pendingMatch) {
       // A metadata-only ID must never reach an addon or native audio resolver.
       void selectImportedQueue(snapshot, importedCandidateOrder(snapshot.length, at, queueIndex, repeat === 'all', direction), false);
@@ -1669,6 +1674,7 @@ export function MusicPage({
   function pauseMusicForTvVersion() {
     // The preview has its own media element, not a queue item. Keep the
     // normal player, queue and source intact while the TV cut plays.
+    revokeCrossfade();setRadioEnd(null);
     if (nativeAudio.current) nativeControl('pause', 1);
     if (browserSession.current) browserSession.current.shouldPlay = false;
     audioRef.current?.pause();
@@ -1699,7 +1705,7 @@ export function MusicPage({
   }
 
   function toggle() {
-    if (!playbackAllowedRef.current) return;
+    if (themeVideoActiveRef.current || !playbackAllowedRef.current) return;
     if (broadcast) {
       if (resolving || (!paused && !playError)) stopBroadcast();
       else playBroadcast(broadcast);
@@ -1769,7 +1775,7 @@ export function MusicPage({
   }, [visible, playbackAllowed, desktopArea?.resumeTarget]);
 
   function next(auto = false) {
-    if (broadcast) return;
+    if (broadcast || themeVideoActiveRef.current) return;
     // A natural end must not steal an explicit imported-playlist selection.
     if (auto && importedSelection.current) { setPaused(true); return; }
     const source = connections.find((item) => item.id === playingSourceId);
@@ -1827,7 +1833,7 @@ export function MusicPage({
   },[radioEnd,suggestions,autoMix,playingSource,playing,resolving,queue,queueIndex,shuffle,repeat,eclipsePlaying]);
 
   function previous() {
-    if (broadcast) return;
+    if (broadcast || themeVideoActiveRef.current) return;
     if (position > 3) return seek(0);
     if(queueIndex<0||!queue.length)return;
     const at = queueIndex > 0 ? queueIndex - 1 : repeat === 'all' ? queue.length - 1 : 0;
@@ -2202,15 +2208,11 @@ export function MusicPage({
           <nav aria-label={t`Music location`} className="oto-breadcrumb">
             <button type="button" className="tsugi-icon-action" aria-label={t`Previous music view`} title={t`Previous music view`} disabled={!rootCanBack} onClick={musicBack}><BrushLeft aria-hidden/></button>
             <button type="button" className="tsugi-icon-action" aria-label={t`Next music view`} title={t`Next music view`} disabled={!rootCanForward} onClick={musicForward}><BrushRight aria-hidden/></button>
-            <button type="button" onClick={() => setTab('discover')}>{tab==='discover'||tab==='library'?<Trans>Music</Trans>:<Trans>Your space</Trans>}</button>
+            <span><Trans>Music</Trans></span>
             {tab==='discover'||tab==='library'?<i className="oto-discover-crumb-dot" aria-hidden/>:<BrushRight aria-hidden />}
             <span className="oto-discover-crumb">{tab === 'discover' ? t`Discover` : tab === 'anime-music' ? t`Anime Music` : tab === 'listen' ? t`Listen` : tab === 'ink' ? t`INK` : tab === 'search' ? t`Search` : t`Library`}</span>
           </nav>
-          {(tab==='discover'||tab==='library')&&<MusicDiscoverPill active={tab} onChange={next=>{if(next!==tab)setTab(next,next==='library'?'overview':undefined);}}/>}
-          {(tab==='discover'||tab==='library')&&<DiscoverTopActions onSearch={openMusicSearch} onSaved={()=>setTab('library',SAVED_PLAYLIST_ID)}/>}
-          {tab !== 'search' && tab!=='discover' && tab!=='library' && <button type="button" className="oto-search-shortcut" aria-label={t`Go to music search`} title={t`Go to music search`} onClick={openMusicSearch}>
-            <BiSearch aria-hidden /><span><Trans>Search music</Trans></span><BrushRight className="oto-search-arrow" aria-hidden/>
-          </button>}
+          {(tab==='discover'||tab==='library')&&<DiscoverSavedAction onSaved={()=>setTab('library',SAVED_PLAYLIST_ID)}/>}
         </header>
         {tab !== 'library' && tab !== 'anime-music' && <div className="tsugi-music-section-header">
           <h1 id="music-workspace-heading">{tab === 'search' ? <Trans>Search music</Trans> : tab === 'listen' ? <Trans>Listen</Trans> : tab === 'ink' ? <Trans>INK</Trans> : <Trans>Discover</Trans>}</h1>
@@ -2218,6 +2220,11 @@ export function MusicPage({
         </div>}
 
         {tab === 'discover' && <MusicDiscover source={activeSource} onPlay={playCollection} saving={collectionSaving} onOpenCollection={openCollection} catalogueActionsFor={catalogueActionsFor}
+          collectionPlayAvailable={visible && playbackAllowed && !selectedCollection && !expanded && !settingsOpen}
+          captureCollectionPlay={() => {
+            const playback = playbackRequest.current, request = generation.current;
+            return () => playbackAllowedRef.current && playback === playbackRequest.current && request === generation.current;
+          }}
           nowPlaying={playing && playbackAllowed && !resolving && !playError && !broadcast && confirmedPlayback === playbackRequest.current
             ? { track: playing, sourceId: playingSourceId, paused, sourceName: playingSourceId === LOCAL_SOURCE ? t`Local audio` : playingSource?.manifest.name }
             : undefined}
@@ -2232,11 +2239,12 @@ export function MusicPage({
             void play(entry.track, 0, source, true);
           }}
           onConfigure={openSourceSettings} onLibrary={() => setTab('library','overview')} onSearch={openMusicSearch} onAnimeMusic={()=>setTab('anime-music')}
+          recommendationsFirst={suggestions?.kind==='radio'}
           recommendations={suggestionSource&&suggestionSeed&&suggestions&&<MusicRecommendations source={suggestionSource} seed={suggestionSeed} state={suggestions} automix={automixControl} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={recommendationCatalogueActionsFor}/>}/>}
 
         <div hidden={tab !== 'anime-music'}>
           <AnimeMusic active={visible && tab === 'anime-music'} canSearchSource={!!activeSource} savedMusicTracks={favorites?.tracks}
-            canPlayTvVersion={playbackAllowed} onTvClipPlay={pauseMusicForTvVersion}
+            canPlayTvVersion={playbackAllowed} onTvClipPlay={pauseMusicForTvVersion} onVideoSessionChange={changeThemeVideoSession}
             seriesIntent={seriesIntent} onSeriesIntentOpened={onSeriesIntentOpened}
             recordingSources={connections.map(source=>({id:source.id,name:source.manifest.name}))}
             onSearchSource={(song, sourceId, browseOnly) => {
@@ -2550,7 +2558,7 @@ export function MusicPage({
           setTrackInformation(null);
           if (playlists.some(list => list.id === id)) setTab('library', id);
         }} />}
-      <MusicPlayer browseRoute={navigation.visits[navigation.cursor].route} onBack={selectedCollection || rootCanBack ? musicBack : tab !== 'discover' ? () => setTab('discover') : undefined} dockAvailable={!settingsOpen} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} visualizerPrefs={artworkAppearance.visualizerPrefs} visualizerColors={artworkAppearance.visualizerColors} onVisualizerPrefs={artworkAppearance.changeVisualizerPrefs} p={{
+      <MusicPlayer suppressTransport={visible && tab==='anime-music' && themeVideoActive} browseRoute={navigation.visits[navigation.cursor].route} onBack={selectedCollection || rootCanBack ? musicBack : tab !== 'discover' ? () => setTab('discover') : undefined} dockAvailable={!settingsOpen} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} visualizerPrefs={artworkAppearance.visualizerPrefs} visualizerColors={artworkAppearance.visualizerColors} onVisualizerPrefs={artworkAppearance.changeVisualizerPrefs} p={{
         visible: visible && playbackAllowed,
         playbackAllowed, playbackEpoch: playbackRequest.current,
         track: playing,

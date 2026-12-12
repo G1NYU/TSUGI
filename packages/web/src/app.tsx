@@ -206,9 +206,12 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
   const [musicResumeRows, setMusicResumeRows] = React.useState<ResumeRow[]>([]);
   const consumeResume = React.useCallback((target: ResumeTarget) => setResumeTarget(current => current === target ? null : current), []);
   const [libraryQuery,setLibraryQuery] = React.useState<string|null>(null);
+  const [libraryProvider,setLibraryProvider] = React.useState<'music'|'read'|null>(null);
+  const [libraryThemeSearch,setLibraryThemeSearch] = React.useState(false);
+  const closeLibrarySearch = React.useCallback(()=>{setLibraryQuery(null);setLibraryProvider(null);setLibraryThemeSearch(false);},[]);
   const [libraryTarget,setLibraryTarget] = React.useState<LibraryTarget|null>(null);
   const consumeLibraryTarget = React.useCallback((target: LibraryTarget)=>setLibraryTarget(value=>value===target?null:value),[]);
-  const openLibrarySearch = React.useCallback((query = '')=>setLibraryQuery(query.slice(0,200)),[]);
+  const openLibrarySearch = React.useCallback((query = '')=>{setLibraryProvider(null);setLibraryThemeSearch(false);setLibraryQuery(query.slice(0,200));},[]);
   const [globalSettings, setGlobalSettings] = React.useState(false);
   const [settingsSection,setSettingsSection]=React.useState<'updates'|undefined>();
   const [readVisited, setReadVisited] = React.useState(area === 'read');
@@ -218,6 +221,38 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
   const [readMode, setReadMode] = React.useState<'manga' | 'books' | 'novels' | 'stories'>(reading ? 'manga' : 'books');
   const readPane = readMode === 'stories' && !storiesEnabled ? (books ? 'books' : 'manga') : readMode;
   React.useEffect(() => { if (readMode !== readPane) setReadMode(readPane); }, [readMode, readPane]);
+  // Surface saved cross-media search from the keyboard in Music and Manga.
+  // The rail's click and the explicit provider command still run the exact
+  // workspace search, without sending the local palette's text to providers.
+  function visibleSearchTrigger(selector:string) {
+    return Array.from(document.querySelectorAll<HTMLButtonElement>(selector))
+      .find(node=>!node.disabled&&node.getClientRects().length&&!node.closest('[hidden],[inert]'));
+  }
+  function providerSearchTrigger(provider:'music'|'read') {
+    return visibleSearchTrigger(`[data-page="${provider}"] [data-rail-primary="search"]`);
+  }
+  function animeThemeSearchTrigger() {
+    return visibleSearchTrigger('[data-page="music"] [data-ui="anime-music"] button[data-anime-theme-search]');
+  }
+  React.useEffect(()=>{
+    const provider=area==='music'?'music':area==='read'&&readPane==='manga'&&readerReady?'read':null;
+    if(!desktop||!provider||globalSettings||libraryQuery!==null)return;
+    function shortcut(event:KeyboardEvent){
+      if(!provider||event.defaultPrevented||event.isComposing||event.repeat||!(event.ctrlKey||event.metaKey)||event.altKey||event.shiftKey||event.key.toLowerCase()!=='k')return;
+      if(Array.from(document.querySelectorAll('dialog[open],[role="dialog"][aria-modal="true"]')).some(node=>node.getClientRects().length&&!node.closest('[hidden],[inert],[aria-hidden="true"]')&&getComputedStyle(node).visibility==='visible'))return;
+      if(!providerSearchTrigger(provider))return;
+      event.preventDefault();
+      setLibraryProvider(provider);setLibraryThemeSearch(provider==='music'&&!!animeThemeSearchTrigger());setLibraryQuery('');
+    }
+    window.addEventListener('keydown',shortcut,true);
+    return ()=>window.removeEventListener('keydown',shortcut,true);
+  },[desktop,area,readPane,readerReady,globalSettings,libraryQuery]);
+  const librarySourceActions=libraryProvider?[
+    ...(libraryThemeSearch?[{id:'themes',label:t`Find anime themes`,
+      open:()=>{closeLibrarySearch();requestAnimationFrame(()=>animeThemeSearchTrigger()?.click());}}]:[]),
+    {id:libraryProvider,label:libraryProvider==='music'?t`Search music providers`:t`Search manga sources`,
+      open:()=>{const provider=libraryProvider;closeLibrarySearch();requestAnimationFrame(()=>providerSearchTrigger(provider)?.click());}},
+  ]:undefined;
   const openStories = React.useCallback(() => {
     if (!storiesEnabledNow()) return;
     setResumeTarget(null); setVaultComicTarget(null); setReadMode('stories'); setArea('read');
@@ -429,7 +464,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
       <>
       <PageBackground router={webRouter} serverActive={!desktop || (area === 'video' && !!base && !picking)} />
       {desktop && <><RichPresenceSession /><GlobalAppearance /><DiscordShareHost /><GlobalSettingsDialog open={globalSettings} initialSection={settingsSection} onClose={() => setGlobalSettings(false)} hasReadSection={reading || books} /></>}
-      {desktop && libraryQuery !== null && <LocalLibrarySearch initialQuery={libraryQuery} books={books} readerReady={readerReady} onClose={()=>setLibraryQuery(null)} onOpen={openLibraryResult} />}
+      {desktop && libraryQuery !== null && <LocalLibrarySearch initialQuery={libraryQuery} books={books} readerReady={readerReady} sourceActions={librarySourceActions} onClose={closeLibrarySearch} onOpen={openLibraryResult} />}
       {desktop && area === 'video' && (!base || picking) && <MediaNavigation area="video" className="tsugi-entry-media-nav" />}
       <WorkspaceSwitch desktop={desktop} workspaceKey={desktop && area !== 'video' ? area : (picking && base ? 'picker' : (base ?? 'servers'))}>
           {desktop && area === 'welcome' ? (

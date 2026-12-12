@@ -109,6 +109,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
   ];
   const relatedCover = addonOrigin + '/related-cover.png';
   const relatedTrack = { id: 'related', title: 'New radio fixture', artist: 'Another artist', duration: 120, artworkURL: relatedCover };
+  let blockMetadataPreviewMatches = false;
   try {
     await new Promise((resolve, reject) => { mediaServer.once('error', reject); mediaServer.listen(0, '127.0.0.1', resolve); });
     const mediaLoopback = 'http://127.0.0.1:' + mediaServer.address().port;
@@ -124,6 +125,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
         if (url.pathname === '/manifest.json') return route.fulfill({ headers, json: { id: 'tsugi.audio-fixture', name: 'Tsugi audio fixture', version: '1', resources: ['search', 'stream'] } });
         if (url.pathname === '/search') {
           const query = url.searchParams.get('q');
+          if (blockMetadataPreviewMatches && query?.startsWith('Tsugi ')) return route.fulfill({ headers,json:{tracks:[]} });
           if (query === 'Unplayable fixture') return route.fulfill({headers,json:{tracks:[{id:'broken',title:'Unplayable fixture',artist:'Tsugi',duration:120}]}});
           if (query === 'KEXP live performance') return route.fulfill({headers,json:{tracks:[
             {...tracks[0],title:'KEXP fixture live performance',duration:900}, {...tracks[1],title:'Unrelated studio recording'}
@@ -1088,7 +1090,8 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     await page.waitForFunction(() => Array.from(document.querySelectorAll('button')).some(button => button.textContent.includes('Refresh music') && !button.disabled));
     await refresh.click();
     const metadataShelves = music.locator('[data-catalog-origin="metadata"]');
-    await metadataShelves.getByRole('button', { name: /Metadata fixture album/ }).waitFor();
+    const openMetadataAlbum = metadataShelves.locator('.tsugi-music-tile').filter({ hasText:'Metadata fixture album' });
+    await openMetadataAlbum.waitFor();
     await metadataShelves.getByText('YouTube Music metadata',{exact:true}).first().waitFor();
     assert.ok(await metadataShelves.getByRole('button', { name: /CORS audio fixture/ }).count());
     assert.equal(await metadataShelves.getByRole('button', { name: 'Queue actions', exact: true }).count(), 0);
@@ -1109,7 +1112,27 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     await metadataFeature.getByRole('button',{name:'Now playing slide',exact:true}).click();
     await metadataFeature.getByRole('heading',{name:'New radio fixture',exact:true}).waitFor();
     assert.equal(await audio.getAttribute('data-audio-request'),playbackBeforeCarousel,'browsing hero slides preserves the audio session');
-    await metadataShelves.getByRole('button', { name: /Metadata fixture album/ }).click();
+    const quickMatch = metadataShelves.getByRole('button', { name: 'Find & play: Metadata fixture album', exact: true });
+    const nativeBeforeQuickMatch = await page.evaluate(() => window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length);
+    blockMetadataPreviewMatches = true;
+    await quickMatch.focus();
+    await page.keyboard.press('Enter');
+    await metadataShelves.getByText('No unambiguous matches were found in this music source.',{exact:true}).waitFor();
+    assert.equal(await audio.getAttribute('data-audio-request'),playbackBeforeCarousel,'no exact match leaves existing playback intact');
+    blockMetadataPreviewMatches = false;
+    await quickMatch.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(previous=>{
+      const media=document.querySelector('[data-ui="tsugi-audio-engine"]');
+      return media&&media.dataset.audioRequest!==previous&&!media.paused&&media.currentTime>.1&&document.querySelector('.tsugi-mini-title')?.textContent==='CORS audio fixture';
+    },playbackBeforeCarousel);
+    assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length),nativeBeforeQuickMatch,'metadata source never receives playback');
+    assert.equal(await music.locator('[data-ui="music-collection-workspace"]').count(),0,'quick match stays in Discover');
+    const quickQueue = music.locator('[data-ui="mini-queue"]');
+    await quickQueue.locator('summary').click();
+    assert.deepEqual(await quickQueue.locator('.tsugi-queue-track strong').allTextContents(),['CORS audio fixture','Direct audio fixture']);
+    await quickQueue.locator('summary').click();
+    await openMetadataAlbum.click();
     const metadataDetail = music.locator('[data-ui="music-collection-workspace"]');
     await metadataDetail.getByText('Tracks are matched against your selected music source before playback or saving.', { exact: true }).waitFor();
     const previousDiscoveryRequest = await audio.getAttribute('data-audio-request');

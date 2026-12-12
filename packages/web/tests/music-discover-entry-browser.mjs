@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { verifyCinematicPillMotion, verifyCinematicTileAndMenuMotion } from './cinematic-motion-browser.mjs';
+import { verifyCinematicTileAndMenuMotion } from './cinematic-motion-browser.mjs';
 
 export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDesktopFixture,screenshotDir}){
   const page=await browser.newPage({viewport:{width:1440,height:940},locale:'en-GB',reducedMotion:'reduce'});
@@ -30,24 +30,19 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     assert.ok(artRequests.some(url=>url.includes('tsugi-fixture')),'the catalogue artwork reached the image loader');
     assert.ok(await page.evaluate(()=>window.__readerFixture.musicMetadataRequests.some(message=>message.operation==='home')),'the connected provider was called for Home');
     await verifyCinematicThemeMaterials({page,music,nav,screenshotDir});
-    const pill=music.getByRole('navigation',{name:'Music views',exact:true});
-    await verifyCinematicPillMotion(page,pill,pill.getByRole('button',{name:'Open Library',exact:true}),
-      pill.getByRole('button',{name:'Open Discover',exact:true}),'aria-current',screenshotDir&&join(screenshotDir,'discover-10pct-glide.png'));
+    const header=music.locator('.oto-topbar[data-discover-available]');
+    assert.equal(await header.getByRole('button',{name:/Search|Discover|Library/}).count(),0,'the sidebar owns Search, Discover and Library');
+    assert.equal(await header.getByRole('button',{name:'Open saved tracks',exact:true}).count(),1);
     await verifyCinematicTileAndMenuMotion(page,{tile:entry.locator('.discover-tile').first(),
       more:entry.getByRole('button',{name:'More actions for Fixture playlist'}),menu:page.getByRole('menu',{name:'Actions for Fixture playlist'}),
       screenshotDir,tag:'discover'});
 
-    await pill.getByRole('button',{name:'Open Library',exact:true}).click();
+    await nav.getByRole('button',{name:'Library',exact:true}).press('Enter');
     assert.equal(await music.getAttribute('data-music-view'),'library');
-    assert.equal(await pill.getByRole('button',{name:'Open Library',exact:true}).getAttribute('aria-current'),'page');
-    await pill.getByRole('button',{name:'Open Library',exact:true}).press('ArrowLeft');
-    await page.waitForFunction(()=>document.querySelector('[data-page="music"]')?.dataset.musicView==='discover').catch(async error=>{
-      console.error('Pill key navigation',await music.getAttribute('data-music-view'),await pill.innerText());throw error;
-    });
-    await feature.getByRole('heading',{name:trackTitle,exact:true}).waitFor().catch(async error=>{
-      console.error('Discover reload',await feature.innerText().catch(()=>''));throw error;
-    });
-    assert.equal(await pill.getByRole('button',{name:'Open Discover',exact:true}).getAttribute('aria-current'),'page');
+    assert.equal(await nav.getByRole('button',{name:'Library',exact:true}).getAttribute('aria-current'),'page');
+    await nav.getByRole('button',{name:'Discover',exact:true}).press('Enter');
+    await feature.getByRole('heading',{name:trackTitle,exact:true}).waitFor();
+    assert.equal(await nav.getByRole('button',{name:'Discover',exact:true}).getAttribute('aria-current'),'page');
     const catalogue=entry.getByRole('button',{name:/Browse catalogue/});
     await catalogue.click();
     assert.ok(await music.locator('.tsugi-catalog-lane').first().evaluate(node=>node===document.activeElement));
@@ -76,7 +71,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'discover-aligned-shelf-768.png'),animations:'disabled'});
     await page.setViewportSize({width:390,height:900});
     assert.ok(await entry.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'the entry tiles fit at 390px with the real rail');
-    assert.ok(await pill.evaluate(node=>{const box=node.getBoundingClientRect();return box.left>=0&&box.right<=innerWidth;}));
+    assert.ok(await header.evaluate(node=>{const box=node.getBoundingClientRect();return box.left>=0&&box.right<=innerWidth;}));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'TSUGI Music Discover compact.png'),animations:'disabled'});
     await page.setViewportSize({width:1440,height:940});
     await entry.getByRole('button',{name:/Anime Music Explore openings/}).click();
@@ -218,7 +213,7 @@ async function verifyFullDiscoverCarousel({browser,origin,installDesktopFixture,
           const within=areas.every(box=>box.left>=frame.left-.5&&box.right<=frame.right+.5&&box.top>=frame.top-.5&&box.bottom<=frame.bottom+.5);
           const collision=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5;
           const workspace=node.closest('[data-page="music"]');
-          const headerBottom=Math.max(...[...workspace.querySelectorAll('.oto-discover-pill,.oto-discover-top-actions')]
+          const headerBottom=Math.max(...[...workspace.querySelectorAll('.oto-discover-top-actions')]
             .map(control=>control.getBoundingClientRect().bottom));
           return {buttons:controls.length,viewport:frame.left>=-.5&&frame.right<=document.documentElement.clientWidth+.5,
             within,separate:areas.every((box,i)=>areas.slice(i+1).every(other=>!collision(box,other))),
@@ -274,6 +269,12 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
     const anime=mode==='anime';
     const entry=music.locator(anime?'.oto-anime-music .discovery':'.oto-discover-entry');
     await entry.locator('.discover-tile').last().waitFor();
+    const animeSearch=music.locator('#oto-anime-search');
+    if(anime){
+      assert.equal(await animeSearch.isVisible(),false,'Anime search is tucked away until needed');
+      await music.getByRole('button',{name:'Find anime themes',exact:true}).click();
+      await animeSearch.waitFor();
+    }
     const state=await music.evaluate((root,anime)=>{
       const get=selector=>getComputedStyle(root.querySelector(selector));
       const scope=anime?'.oto-anime-music':'.oto-discover-entry';
@@ -293,7 +294,7 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
         ink:resolve('color','var(--tsugi-ink)'),neutralGlyph:resolve('color','color-mix(in srgb,var(--tsugi-ink) 34%,var(--tsugi-muted))'),
         panel:resolve('background-color','var(--tsugi-panel)'),
         glass:resolve('background-color','color-mix(in srgb,var(--tsugi-panel) 84%,transparent)'),
-        actualGlass:get(anime?'.oto-anime-music .tabs':'.oto-discover-pill').backgroundColor,
+        actualGlass:anime?get('.oto-anime-music .tabs').backgroundColor:null,
         primary:get(anime?'.oto-anime-music .feature-primary':'.oto-discover-primary').backgroundColor,
         desk:anime?get('.oto-anime-music .deck').backgroundColor:null,
         gutters:anime?['.feature-inner .feature-copy','.discovery .discovery-grid','#oto-anime-workspace .searchbar']
@@ -328,10 +329,10 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
       assert.equal(tile.iconFill,'rgba(0, 0, 0, 0)',`${mode}: there is no colored glyph badge`);
     }
     if(!anime){
-      assert.equal(state.shortcuts.length,3);
-      for(const finish of state.shortcuts)assert.deepEqual(finish,reference,'Search, Saved and the secondary hero action match the Home pill');
+      assert.equal(state.shortcuts.length,2);
+      for(const finish of state.shortcuts)assert.deepEqual(finish,reference,'Saved and the secondary hero action match the Home pill');
     }
-    assert.equal(state.actualGlass,state.glass,`${mode}: sliding pill uses palette glass`);
+    if(anime)assert.equal(state.actualGlass,state.glass,`${mode}: sliding pill uses palette glass`);
     assert.equal(state.primary,state.ink,`${mode}: hero action keeps the high-contrast palette ink fill`);
     if(anime){
       assert.equal(state.desk,state.panel,'Anime Music Listening Desk uses the active panel, not prototype brown');
@@ -340,6 +341,7 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
       assert.match(state.divider,/^linear-gradient\(90deg, rgba\(0, 0, 0, 0\).*rgba\(0, 0, 0, 0\)\)$/,'catalogue divider fades to transparent at both ends');
       assert.deepEqual(state.underline,['2px','none',state.accent],'filter selection uses the same solid theme accent rail as Light Novels');
     }
+    if(anime)await animeSearch.getByRole('searchbox').press('Escape');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,`music-${mode}-${palette}-${(page.viewportSize()).width}.png`),animations:'disabled'});
     return state.tiles[0].material;
   };
