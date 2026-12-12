@@ -1,4 +1,4 @@
-name: TSUGI Windows early resize copy comparison (no installer)
+name: TSUGI matched Windows early resize replay (no installer)
 on:
   push:
     branches: [research/watch-window-raster-candidate]
@@ -6,38 +6,14 @@ permissions:
   contents: read
   actions: read
 jobs:
-  native-candidate:
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: packages/desktop
-      - name: Fetch pinned libmpv for the Windows test app
-        shell: pwsh
-        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
-      - name: Compile the Windows app only
-        working-directory: packages/desktop
-        run: cargo build --locked --release -p aiostreams-desktop
-      - uses: actions/upload-artifact@v7
-        with:
-          name: tsugi-window-no-copy-test-executable
-          path: packages/desktop/target/release/aiostreams-desktop.exe
-          if-no-files-found: error
-          retention-days: 7
   replay:
-    needs: native-candidate
     runs-on: windows-latest
-    timeout-minutes: 14
+    timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
         viewport: [wide]
-        variant: [control, no-copy, no-copy-redraw]
+        order: [control-first, candidate-first]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -54,13 +30,16 @@ jobs:
           path: ${{ runner.temp }}/window-replay-artifact
       - uses: actions/download-artifact@v5
         with:
-          name: tsugi-window-no-copy-test-executable
+          artifact-ids: 16632648254
+          github-token: ${{ github.token }}
+          run-id: 49011812704
           path: ${{ runner.temp }}/window-no-copy-test
       - name: Capture the visible app during the native transition
         shell: pwsh
         env:
           TSUGI_REPLAY_VIEWPORT: ${{ matrix.viewport }}
-          TSUGI_WINDOW_FIX_VARIANT: ${{ matrix.variant }}
+          TSUGI_REPLAY_PAIR: ${{ matrix.order }}
+          TSUGI_REPLAY_CANDIDATE: no-copy
           TSUGI_VERIFY_NATIVE_WINDOW_PLAYBACK: '1'
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'window-replay-frames'
@@ -135,7 +114,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'CDP client install failed.' }
           $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
           $exercise = (Resolve-Path 'packages/web/tests/watch-window-native-motion.mjs').Path
-          foreach ($arm in @($env:TSUGI_WINDOW_FIX_VARIANT)) {
+          $candidate = $env:TSUGI_REPLAY_CANDIDATE
+          if ($candidate -notin @('no-copy','no-copy-redraw')) { throw 'No exact diagnostic treatment selected.' }
+          $pair = if ($env:TSUGI_REPLAY_PAIR -eq 'control-first') { @('control',$candidate) } else { @($candidate,'control') }
+          foreach ($arm in $pair) {
             $target = Join-Path $out $arm
             New-Item -ItemType Directory -Path $target | Out-Null
             $env:TSUGI_WINDOW_CAPTURE = $target
@@ -181,7 +163,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: tsugi-window-no-copy-${{ matrix.variant }}
+          name: tsugi-native-window-matched-${{ matrix.order }}
           path: ${{ runner.temp }}/window-replay-frames/
           if-no-files-found: warn
           retention-days: 7
