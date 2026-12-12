@@ -165,7 +165,7 @@
 .oto-anime-music .tabs::before{border-radius:19px;background:var(--music-cine-glaze)}
 .oto-anime-music .tabs button{min-height:36px;border-radius:19px;padding:0 13px}
 .oto-anime-music[data-mode=music] .mast{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none}
-.oto-anime-music[data-mode=video] .navbar{border-bottom-color:var(--line);margin-bottom:20px}
+.oto-anime-music[data-mode=video] .navbar{margin-bottom:20px}
 .oto-anime-music[data-mode=video] .mast{align-items:flex-end;margin-bottom:24px}
 .oto-anime-music .hero-art{position:absolute;z-index:-1;inset:0 0 auto;height:var(--hero-height);background:var(--bg);overflow:hidden;pointer-events:none}
 @keyframes oto-anime-draw-banner{from{opacity:.42}to{opacity:1}}
