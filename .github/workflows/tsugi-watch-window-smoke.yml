@@ -4,6 +4,7 @@ on:
     branches: [research/watch-window-motion]
 permissions:
   contents: read
+  actions: read
 jobs:
   webview2-window:
     runs-on: windows-latest
@@ -43,5 +44,47 @@ jobs:
         with:
           name: tsugi-window-transition-frames
           path: ${{ runner.temp }}/tsugi-window-animation/*.jpg
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Fetch the exact previously verified portable assets
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16612857285
+          github-token: ${{ github.token }}
+          run-id: 48962249922
+          path: ${{ runner.temp }}/window-motion-base
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Stage the updated real TSUGI executable and local test metadata
+        shell: pwsh
+        run: |
+          cargo build --locked --manifest-path packages/desktop/Cargo.toml --package aiostreams-desktop --bin aiostreams-desktop
+          if ($LASTEXITCODE -ne 0) { throw 'Windows application compile failed.' }
+          $sandbox = Join-Path $env:RUNNER_TEMP 'window-motion-app'
+          $fixture = Join-Path $env:RUNNER_TEMP 'window-motion-frames'
+          $base = Get-ChildItem (Join-Path $env:RUNNER_TEMP 'window-motion-base') -File -Filter '*.zip' | Select-Object -First 1
+          if (-not $base) { throw 'Exact portable archive missing.' }
+          Expand-Archive -LiteralPath $base.FullName -DestinationPath $sandbox
+          $root = (Get-ChildItem -LiteralPath $sandbox -Filter '.portable' -File -Force -Recurse | Select-Object -First 1).DirectoryName
+          if (-not $root) { throw 'Isolated portable marker missing.' }
+          $current = Join-Path $root 'current'
+          Copy-Item 'packages/desktop/target/debug/aiostreams-desktop.exe' (Join-Path $current 'Tsugi.exe') -Force
+          $data = Join-Path $root 'data'
+          New-Item -ItemType Directory -Path $data -Force | Out-Null
+          '{"width":720,"height":520,"position":null,"maximized":false,"pip":null}' | Set-Content -LiteralPath (Join-Path $data 'window.json') -Encoding utf8 -NoNewline
+          New-Item -ItemType Directory -Path $fixture | Out-Null
+          npm install --prefix (Join-Path $env:RUNNER_TEMP 'motion-cdp') --no-audit --no-fund --no-save playwright@1.58.2
+          if ($LASTEXITCODE -ne 0) { throw 'CDP client install failed.' }
+          $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $env:RUNNER_TEMP 'motion-cdp/node_modules/playwright/index.mjs'
+          node packages/web/tests/watch-window-native-motion.mjs --prepare (Join-Path $current 'web/index.html')
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture metadata preparation failed.' }
+          $env:TSUGI_WINDOW_CAPTURE = $fixture
+          ./packages/desktop/app/examples/capture-window-motion.ps1 -Probe (Join-Path $current 'Tsugi.exe') -Destination $fixture -Exercise (Resolve-Path 'packages/web/tests/watch-window-native-motion.mjs').Path
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-real-watch-window-motion
+          path: ${{ runner.temp }}/window-motion-frames/*.jpg
           if-no-files-found: warn
           retention-days: 7

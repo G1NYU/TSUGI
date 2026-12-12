@@ -1,0 +1,111 @@
+// Dedicated Windows Actions fixture. Use real TSUGI shell IPC and native
+// compositor; mock only catalogue/provider data in a disposable portable copy.
+import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { installStremioFixture } from './stremio-addons-browser.mjs';
+
+const origin = 'http://aiostreams.localhost';
+const [action, file] = process.argv.slice(2);
+if (action === '--prepare') {
+  const boot = `(() => {
+    const native = window.aiostreamsApp;
+    if (!native || native.platform !== 'windows') throw new Error('Expected native Windows bridge');
+    window.aiostreamsApp = { ...native };
+    (${installStremioFixture.toString()})(false);
+    const host = window.aiostreamsApp;
+    window.__nativeMotion = { actions: [] };
+    const mock = host.send.bind(host);
+    host.send = message => {
+      if (['window-state','minimize','window-maximize','fullscreen'].includes(message.type)) {
+        window.__nativeMotion.actions.push(message.type);
+        return native.send(message);
+      }
+      return mock(message);
+    };
+    localStorage.setItem('tsugi-onboarding-complete-v1','true');
+    localStorage.setItem('tsugi-startup-area-v1','"auto"');
+    localStorage.setItem('tsugi-remembered-watch-profile-v1','1');
+    localStorage.setItem('tsugi-streaming-destination-v1','"home"');
+    localStorage.setItem('tsugi.landscape.local-only','true');
+    window.__stremioFixture.boardFixture = true;
+    window.__stremioFixture.profiles[0].sources = [{sourceId:102,enabled:true,manifest:{id:'fixture.102',name:'Fixture streaming source',version:'1.0.0',resources:['stream'],catalogs:[],configurable:false,configurationRequired:false,p2p:false,adult:false}}];
+  })();`;
+  const html = await readFile(file, 'utf8');
+  assert.ok(html.includes('<script>'), 'portable app HTML is present');
+  await writeFile(file, html.replace('<script>', `<script>${boot}</script>\n<script>`));
+  process.exit(0);
+}
+
+const { chromium } = await import(pathToFileURL(process.env.TSUGI_MOTION_PLAYWRIGHT).href);
+const port = 'http://127.0.0.1:49173';
+const until = Date.now() + 30_000;
+while (true) {
+  try { if ((await fetch(port + '/json/version')).ok) break; } catch { /* start-up */ }
+  if (Date.now() > until) throw Error('Windows WebView2 CDP is unavailable');
+  await new Promise(resolve => setTimeout(resolve, 200));
+}
+const browser = await chromium.connectOverCDP(port);
+const [context] = browser.contexts();
+const page = context.pages().find(p => p.url().startsWith(origin)) ?? context.pages()[0];
+assert.ok(page, 'standalone TSUGI WebView');
+const dir = process.env.TSUGI_WINDOW_CAPTURE;
+const fileAt = name => join(dir, name);
+await context.route('**/*', route => {
+  const url = new URL(route.request().url());
+  if (url.origin === origin) return route.continue();
+  if (url.hostname === 'image.tmdb.org' && url.pathname.includes('/spotlight-')) return route.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="#344451"/><circle cx="1030" cy="195" r="220" fill="#b68278"/><path d="M0 640L720 360 1280 600V720H0Z" fill="#222c40"/></svg>',
+  });
+  return route.abort();
+});
+await page.reload();
+const root = page.locator('[data-page="direct-watch"]');
+await root.locator('[data-ui="watch-profile-badge"]').waitFor();
+const buttons = page.locator('[data-ui="window-controls"]');
+const rail = root.locator('[data-ui="watch-hub-navigation"]');
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+const begin = label => writeFile(fileAt('phase.txt'), `${Date.now()} ${label}`);
+const transition = async (label, input) => {
+  await begin(label);
+  await input();
+  await pause(760);
+};
+const restore = label => writeFile(fileAt('restore.txt'), label);
+async function check(pane, maximized) {
+  await root.locator(`.tsugi-watch-hub[data-watch-pane="${pane}"]`).waitFor();
+  await buttons.getByRole('button', { name: maximized ? 'Restore' : 'Maximise', exact: true }).waitFor();
+  const controls = await buttons.locator('button').evaluateAll(elements => elements.map(button => {
+    const r = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) && r.right <= innerWidth && r.top >= 0;
+  }));
+  assert.deepEqual(controls, [true, true, true], `${pane}: caption buttons are visible and usable`);
+  const size = await page.evaluate(() => [innerWidth, innerHeight, screen.availWidth, screen.availHeight]);
+  if (maximized) assert.ok(Math.abs(size[0] - size[2]) <= 3 && Math.abs(size[1] - size[3]) <= 3, `${pane}: renderer fills maximized Windows work area ${size}`);
+  else assert.ok(size[0] < size[2] && size[1] < size[3], `${pane}: renderer returned to normal window geometry ${size}`);
+}
+await pause(1700);
+if (await buttons.getByRole('button', { name:'Restore', exact:true }).isVisible()) {
+  await buttons.getByRole('button', { name:'Restore', exact:true }).click();
+  await pause(800);
+}
+for (const [pane, name] of [['home','Home'], ['anime','Anime Hub']]) {
+  await rail.getByRole('button',{name,exact:true}).click();
+  await root.locator(pane === 'home' ? '.tsugi-home-featured' : '.tsugi-anime-hero').waitFor();
+  await check(pane, false);
+  await transition(`${pane}-01-maximize`, () => buttons.getByRole('button',{name:'Maximise',exact:true}).click({ force:true }));
+  await check(pane, true);
+  await transition(`${pane}-02-minimize-maximized`, () => buttons.getByRole('button',{name:'Minimise',exact:true}).click({ force:true }));
+  await transition(`${pane}-03-restore-maximized`, () => restore(`${pane}-03-restore-maximized`));
+  await check(pane, true);
+  await transition(`${pane}-04-restore-windowed`, () => buttons.getByRole('button',{name:'Restore',exact:true}).click({ force:true }));
+  await check(pane, false);
+  await transition(`${pane}-05-minimize-windowed`, () => buttons.getByRole('button',{name:'Minimise',exact:true}).click({ force:true }));
+  await transition(`${pane}-06-restore-taskbar`, () => restore(`${pane}-06-restore-taskbar`));
+  await check(pane, false);
+  console.log(`PASS real TSUGI ${name}: four native button actions and two Windows restores; caption and renderer geometry validated.`);
+}
+await writeFile(fileAt('done.txt'), 'pass');
+await browser.close();

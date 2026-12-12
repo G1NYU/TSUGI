@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Probe,[Parameter(Mandatory)][string]$Destination)
+param([Parameter(Mandatory)][string]$Probe,[Parameter(Mandatory)][string]$Destination,[string]$Exercise)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing.Common
 Add-Type @'
@@ -6,6 +6,9 @@ using System.Runtime.InteropServices;
 public static class WindowAnimationSetting {
     [StructLayout(LayoutKind.Sequential)] public struct Value { public uint Size; public int Enabled; }
     [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint action, uint size, ref Value value, uint flags);
+    [DllImport("user32.dll")] public static extern bool IsIconic(System.IntPtr window);
+    [DllImport("user32.dll")] public static extern bool ShowWindowAsync(System.IntPtr window,int command);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr window);
 }
 '@
 $original = [WindowAnimationSetting+Value]::new()
@@ -16,6 +19,14 @@ $enabled.Enabled = 1
 if (-not [WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$enabled,0)) { throw 'Cannot enable runner window animations.' }
 
 $labels = @{ 'maximize'='01-maximize'; 'minimize maximized'='02-minimize-maximized'; 'restore maximized via system command'='03-restore-maximized'; 'restore windowed'='06-restore-windowed'; 'minimize windowed'='07-minimize-windowed'; 'restore windowed via system command'='08-restore-windowed-taskbar' }
+if ($Exercise) {
+    $labels = @{}
+    foreach ($pane in @('home','anime')) {
+        foreach ($kind in @('01-maximize','02-minimize-maximized','03-restore-maximized','04-restore-windowed','05-minimize-windowed','06-restore-taskbar')) {
+            $labels["$pane-$kind"] = "$pane-$kind"
+        }
+    }
+}
 $phases = @{}
 $root = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 $w = 224
@@ -23,11 +34,41 @@ $h = [int]($w * $root.Height / $root.Width)
 $snapshot = [System.Drawing.Bitmap]::new($root.Width,$root.Height)
 $capture = [System.Drawing.Graphics]::FromImage($snapshot)
 $phaseFile = Join-Path $Destination 'phase.txt'
+$restoreFile = Join-Path $Destination 'restore.txt'
+$lastRestore = ''
 $process = $null
+$exerciseProcess = $null
 try {
-    # The fixture needs a real visible window on the dedicated Windows runner.
-    $process = Start-Process -FilePath $Probe -PassThru -NoNewWindow
-    while (-not $process.HasExited) {
+    if ($Exercise) {
+        # Hide debug consoles only. TSUGI creates and shows its own real window.
+        $process = Start-Process -FilePath $Probe -ArgumentList '--remote-debugging-port','49173' -PassThru -WindowStyle Hidden
+        $deadline = [DateTime]::UtcNow.AddSeconds(25)
+        do {
+            if ($process.HasExited -or [DateTime]::UtcNow -gt $deadline) { throw 'Real TSUGI window did not appear.' }
+            $process.Refresh()
+            $hwnd = $process.MainWindowHandle
+            if ($hwnd -eq 0) { Start-Sleep -Milliseconds 100 }
+        } while ($hwnd -eq 0)
+        [void][WindowAnimationSetting]::SetForegroundWindow($hwnd)
+        $out = Join-Path $Destination 'exercise-out.txt'
+        $err = Join-Path $Destination 'exercise-error.txt'
+        $exerciseProcess = Start-Process -FilePath (Get-Command node).Source -ArgumentList "`"$Exercise`"" -PassThru -WindowStyle Hidden -RedirectStandardOutput $out -RedirectStandardError $err
+    } else {
+        # The fixture needs a real visible window on the dedicated Windows runner.
+        $process = Start-Process -FilePath $Probe -PassThru -NoNewWindow
+    }
+    $deadline = [DateTime]::UtcNow.AddSeconds(100)
+    while (-not $process.HasExited -and (-not $exerciseProcess -or -not $exerciseProcess.HasExited)) {
+        if ([DateTime]::UtcNow -gt $deadline) { throw 'The motion exercise stalled.' }
+        if ($Exercise -and (Test-Path -LiteralPath $restoreFile)) {
+            $restore = Get-Content -LiteralPath $restoreFile -Raw -ErrorAction SilentlyContinue
+            if ($restore -and $labels.ContainsKey($restore) -and $restore -ne $lastRestore) {
+                $lastRestore = $restore
+                if (-not [WindowAnimationSetting]::IsIconic($hwnd)) { throw "TSUGI was not minimized at $restore." }
+                if (-not [WindowAnimationSetting]::ShowWindowAsync($hwnd,9)) { throw "Windows could not restore TSUGI at $restore." }
+                [void][WindowAnimationSetting]::SetForegroundWindow($hwnd)
+            }
+        }
         $phase = if (Test-Path -LiteralPath $phaseFile) { Get-Content -LiteralPath $phaseFile -Raw -ErrorAction SilentlyContinue } else { '' }
         if ($phase -match '^(\d+) (.+)$' -and $labels.ContainsKey($Matches[2])) {
             $label = $labels[$Matches[2]]
@@ -42,8 +83,14 @@ try {
         }
         Start-Sleep -Milliseconds 7
     }
-    $process.WaitForExit()
-    if ($process.ExitCode -ne 0) { throw "Native fixture exited $($process.ExitCode)." }
+    if ($Exercise) {
+        $exerciseProcess.WaitForExit(3000) | Out-Null
+        Get-Content -LiteralPath $out,$err -ErrorAction SilentlyContinue
+        if ($exerciseProcess.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $Destination 'done.txt'))) { throw 'Real TSUGI window exercise did not pass.' }
+    } else {
+        $process.WaitForExit()
+        if ($process.ExitCode -ne 0) { throw "Native fixture exited $($process.ExitCode)." }
+    }
     foreach ($label in ($phases.Keys | Sort-Object)) {
         $frames = $phases[$label]
         if ($frames.Count -lt 4) { throw "Only $($frames.Count) captured frames for $label." }
@@ -67,6 +114,8 @@ try {
     }
     if ($phases.Count -ne $labels.Count) { throw 'Not every native window transition was captured.' }
 } finally {
+    if ($exerciseProcess -and -not $exerciseProcess.HasExited) { Stop-Process -Id $exerciseProcess.Id }
+    if ($process -and -not $process.HasExited) { Stop-Process -Id $process.Id }
     [void][WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$original,0)
     foreach ($frames in $phases.Values) { foreach ($frame in $frames) { $frame.Bitmap.Dispose() } }
     $capture.Dispose()
