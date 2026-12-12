@@ -1,0 +1,137 @@
+name: TSUGI verified Movies Hub test installer
+on:
+  push:
+    branches: [research/watch-home-window-frame-guard-installer]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    env:
+      TSUGI_CANDIDATE_VERSION: '0.1.27'
+      TSUGI_VERIFIED_SOURCE: 'b5d50f9bfb1073257582cc2b62229e039104e27b'
+      TSUGI_VERIFIED_NATIVE_SHA: '6aced06216557e61170408fae623736157c28bd8409c0cb142156974cd1d2bc9'
+      TSUGI_VERIFIED_WEB_INDEX_SHA: '9977a7566f3af132be12394de5b6fec8fc8564ec7adb273f62631231661125fb'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Require only this packaging file beyond the Windows-tested application
+        shell: pwsh
+        run: |
+          git fetch --no-tags --depth=1 origin $env:TSUGI_VERIFIED_SOURCE
+          if ($LASTEXITCODE -ne 0) { throw 'Verified source unavailable' }
+          $paths = @(git diff --name-only $env:TSUGI_VERIFIED_SOURCE HEAD)
+          if ($LASTEXITCODE -ne 0 -or $paths.Count -ne 1 -or $paths[0] -cne '.github/workflows/tsugi-watch-home-checked-installer.yml') { throw 'Packaging checkout changes verified application files' }
+      - name: Fetch unchanged previously checked support tools
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16624509502
+          github-token: ${{ github.token }}
+          run-id: 48991466636
+          path: base-payload
+      - name: Fetch the exact Windows-tested executable
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16640926566
+          github-token: ${{ github.token }}
+          run-id: 49029843354
+          path: checked-native
+      - name: Fetch the exact Windows-tested web bundle
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16640915728
+          github-token: ${{ github.token }}
+          run-id: 49029843354
+          path: checked-web
+      - name: Assemble portable input without rerunning the application build
+        shell: pwsh
+        run: |
+          $base = Resolve-Path base-payload/Tsugi-windows-x64-test.zip
+          $native = Resolve-Path checked-native/aiostreams-desktop.exe
+          $web = Resolve-Path checked-web
+          if ((Get-FileHash -LiteralPath $base).Hash.ToLowerInvariant() -cne '4a6f96a6e7691b553cf9ec46dff7b2883ec9217e0147a2b81c80fd1623e113ed') { throw 'Base portable bytes do not match previous verification' }
+          if ((Get-FileHash -LiteralPath $native).Hash.ToLowerInvariant() -cne $env:TSUGI_VERIFIED_NATIVE_SHA) { throw 'Executable differs from the native visual replay' }
+          if ((Get-FileHash -LiteralPath (Join-Path $web 'index.html')).Hash.ToLowerInvariant() -cne $env:TSUGI_VERIFIED_WEB_INDEX_SHA) { throw 'Web entry point differs from the native visual replay' }
+          $stage = Join-Path $env:RUNNER_TEMP 'checked-window-installer-stage'
+          [IO.Compression.ZipFile]::ExtractToDirectory($base, $stage)
+          if ((Get-FileHash -LiteralPath (Join-Path $stage 'current/Tsugi.exe')).Hash.ToLowerInvariant() -cne 'd18cf6c04159e55044c5b9e7b3ac7ae1441473557d0cd81788df3a2f7fb6d8e1') { throw 'Unexpected base executable' }
+          $old = Get-Content -LiteralPath (Join-Path $stage 'BUILD-INFO.json') -Raw | ConvertFrom-Json
+          if ($old.repository -cne $env:GITHUB_REPOSITORY -or $old.commit -cne '040647500d0f8fb3854b514166fb8139959d4249' -or $old.run_id -cne '48991466636' -or $old.architecture -cne 'windows-x64') { throw 'Unexpected base identity' }
+          if ((Test-Path -LiteralPath (Join-Path $stage 'data')) -or (Test-Path -LiteralPath (Join-Path $stage 'current/read-tools'))) { throw 'Expected a clean portable payload' }
+          $current = Join-Path $stage 'current'
+          Copy-Item -LiteralPath $native -Destination (Join-Path $current 'Tsugi.exe') -Force
+          $webDestination = Join-Path $current 'web'
+          Remove-Item -LiteralPath $webDestination -Recurse -Force
+          New-Item -ItemType Directory -Path $webDestination | Out-Null
+          Get-ChildItem -LiteralPath $web -Force | Copy-Item -Destination $webDestination -Recurse -Force
+          foreach ($item in Get-ChildItem -LiteralPath $web -File -Force -Recurse) {
+            $relative = [IO.Path]::GetRelativePath($web, $item.FullName)
+            $placed = Join-Path $webDestination $relative
+            if ((Get-FileHash -LiteralPath $item.FullName).Hash -cne (Get-FileHash -LiteralPath $placed).Hash) { throw "Staged web file differs: $relative" }
+          }
+          if ((Get-FileHash -LiteralPath (Join-Path $current 'Tsugi.exe')).Hash.ToLowerInvariant() -cne $env:TSUGI_VERIFIED_NATIVE_SHA) { throw 'Staged executable differs' }
+          [ordered]@{
+            repository = $env:GITHUB_REPOSITORY
+            commit = $env:GITHUB_SHA
+            run_id = $env:GITHUB_RUN_ID
+            run_attempt = $env:GITHUB_RUN_ATTEMPT
+            ref = $env:GITHUB_REF
+            architecture = 'windows-x64'
+            package_format = 1
+            verification_commit = $env:TSUGI_VERIFIED_SOURCE
+            verification_run = '49029843354'
+            native_artifact_id = '16640926566'
+            native_sha256 = $env:TSUGI_VERIFIED_NATIVE_SHA
+            web_artifact_id = '16640915728'
+            base_artifact_id = '16624509502'
+          } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stage 'BUILD-INFO.json') -Encoding utf8
+          $payload = Join-Path $env:RUNNER_TEMP 'Tsugi-windows-x64-test.zip'
+          [IO.Compression.ZipFile]::CreateFromDirectory($stage, $payload, [IO.Compression.CompressionLevel]::Optimal, $false)
+          "TSUGI_PACKAGE_PAYLOAD=$payload" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Install pinned official Inno Setup compiler
+        shell: pwsh
+        run: |
+          $file = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
+          $dir = Join-Path $env:RUNNER_TEMP 'inno-6.7.4'
+          Invoke-WebRequest -UseBasicParsing 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -OutFile $file
+          $expected = 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c'
+          if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expected) { throw 'Inno Setup checksum mismatch' }
+          $arguments = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="' + $dir + '"'
+          $result = Start-Process -FilePath $file -ArgumentList $arguments -Wait -PassThru
+          if ($result.ExitCode -ne 0 -or -not (Test-Path (Join-Path $dir 'ISCC.exe'))) { throw 'Inno Setup compiler installation failed' }
+          "TSUGI_ISCC=$(Join-Path $dir 'ISCC.exe')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Build installer from the Windows-tested bytes
+        shell: pwsh
+        run: ./packages/desktop/scripts/build-tsugi-installer.ps1 -PortableZip $env:TSUGI_PACKAGE_PAYLOAD -OutputDir installer-output -Compiler $env:TSUGI_ISCC -Version $env:TSUGI_CANDIDATE_VERSION
+      - name: Verify install, upgrade, Reader setup and uninstall for current user
+        shell: pwsh
+        run: ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer installer-output/Tsugi-windows-x64-setup.exe -PortableZip $env:TSUGI_PACKAGE_PAYLOAD -Version $env:TSUGI_CANDIDATE_VERSION
+      - name: Verify all-users install, upgrade, Reader setup and uninstall
+        shell: pwsh
+        run: ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer installer-output/Tsugi-windows-x64-setup.exe -PortableZip $env:TSUGI_PACKAGE_PAYLOAD -Version $env:TSUGI_CANDIDATE_VERSION -AllUsers
+      - uses: actions/upload-artifact@v7
+        id: setup
+        with:
+          name: Tsugi-Windows-x64-Setup
+          path: installer-output/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Download the exact uploaded installer
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ steps.setup.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          path: installer-roundtrip
+      - name: Verify the downloadable EXE and package identity
+        shell: pwsh
+        run: |
+          $original = (Get-FileHash installer-output/Tsugi-windows-x64-setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $downloaded = (Get-FileHash installer-roundtrip/Tsugi-windows-x64-setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $info = Get-Content installer-roundtrip/INSTALLER-INFO.json -Raw | ConvertFrom-Json
+          if ($original -cne $downloaded -or $info.installer_sha256 -cne $downloaded -or $info.repository -cne $env:GITHUB_REPOSITORY -or $info.commit -cne $env:GITHUB_SHA -or $info.run_id -cne $env:GITHUB_RUN_ID -or $info.run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or $info.architecture -cne 'windows-x64' -or $info.tag -cne "v$env:TSUGI_CANDIDATE_VERSION") { throw 'Downloaded installer identity mismatch' }
+          if ((Get-Content installer-roundtrip/SHA256SUMS.txt -Raw).Trim() -cne "$downloaded  Tsugi-windows-x64-setup.exe") { throw 'Downloaded installer checksum mismatch' }
+          Write-Host "PASS: downloadable installer matches the verified install test. SHA256=$downloaded"
