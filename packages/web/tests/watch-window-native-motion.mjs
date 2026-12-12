@@ -1,7 +1,7 @@
 // Dedicated Windows Actions fixture. Use real TSUGI shell IPC and native
 // compositor; mock only catalogue/provider data in a disposable portable copy.
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
@@ -101,6 +101,42 @@ if(!ready){
   throw Error('The exact portable Watch fixture never became ready; no animation conclusion.');
 }
 const buttons = page.locator('[data-ui="window-controls"]:visible');
+const useFramePulse = process.env.TSUGI_FRAME_CADENCE === 'pulse';
+if (useFramePulse) {
+  await page.evaluate(() => {
+    const witness = document.createElement('span');
+    witness.setAttribute('aria-hidden','true');
+    Object.assign(witness.style,{position:'fixed',left:'0',bottom:'0',width:'8px',height:'2px',
+      background:'#67738c',opacity:'0.3',pointerEvents:'none',zIndex:'2147483646'});
+    document.body.append(witness);
+    let pulse;
+    const history=window.__nativeMotion.framePulseMarkers=[];
+    function start(reason) {
+      pulse?.cancel();
+      const record={reason,at:Date.now(),w:innerWidth,h:innerHeight};
+      history.push(record);
+      // Paint only a two-pixel diagnostic witness; do not restyle or resize any app content.
+      // Let the real app receive the normal window command immediately.
+      pulse=witness.animate([{opacity:.3},{opacity:.65},{opacity:.3}],
+        {duration:125,iterations:4,easing:'linear'});
+      const own=pulse;
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        if(own===pulse && own.currentTime>0)record.advancedAt=Date.now();
+      }));
+    }
+    start('ready');
+    addEventListener('resize',()=>start('window geometry'));
+    document.addEventListener('visibilitychange',()=>{
+      if(document.visibilityState==='visible')start('taskbar return');
+    });
+    const native=window.aiostreamsApp;
+    const old=native.send;
+    native.send=function(message) {
+      if(message.type==='window-maximize'||message.type==='minimize')start(message.type);
+      return Reflect.apply(old,this,[message]);
+    };
+  });
+}
 const rail = root.locator('[data-ui="watch-hub-navigation"]');
 const area = name => page.getByRole('navigation',{name:'Media sections',exact:true}).filter({visible:true}).getByRole('button',{name,exact:true});
 // An inert high-contrast paint witness makes the actual right/bottom viewport
@@ -127,30 +163,7 @@ const press = async (label, type) => {
   assert.deepEqual(result, { hit:true, sent:true }, `${label} hit-tests and dispatches native ${type}`);
 };
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-const browserFrames = [];
-const browserFrameWarnings = [];
-const phaseTimes = [];
-let tappedPhase = null;
-const pageTap = process.env.TSUGI_VERIFY_WEBVIEW_FRAME_TAP === '1' ? await context.newCDPSession(page) : null;
-if (pageTap) {
-  pageTap.on('Page.screencastFrame', ({sessionId, metadata, data}) => {
-    void pageTap.send('Page.screencastFrameAck', {sessionId}).catch(error=>browserFrameWarnings.push(error.message));
-    const received = Date.now();
-    if (tappedPhase && browserFrames.length < 1024) {
-      const t = metadata.timestamp;
-      const swapped = Number.isFinite(t) && Math.abs(received-t*1000)<45_000 ? Math.round(t*1000) : null;
-      browserFrames.push({phase:tappedPhase,sessionId,received,swapped,
-        device:{width:metadata.deviceWidth,height:metadata.deviceHeight},data});
-    }
-  });
-  await pageTap.send('Page.startScreencast', {format:'jpeg',quality:90,maxWidth:640,maxHeight:360,everyNthFrame:1});
-}
-const begin = label => {
-  const started = Date.now();
-  tappedPhase = label;
-  phaseTimes.push({label,started});
-  return writeFile(fileAt('phase.txt'), `${started} ${label}`);
-};
+const begin = label => writeFile(fileAt('phase.txt'), `${Date.now()} ${label}`);
 const transition = async (label, input) => {
   await begin(label);
   await input();
@@ -203,6 +216,9 @@ async function compare(pane,visible) {
 }
 await rail.getByRole('button',{name:'Home',exact:true}).click();
 await compare('movies-home',root.locator('.tsugi-home-featured'));
+for(let lap=1;lap<=5;lap++){
+  await compare('movies-home-repeat-'+lap,root.locator('.tsugi-home-featured'));
+}
 await rail.getByRole('button',{name:'Discover',exact:true}).click();
 await compare('movies-discover',watchPane('discover'));
 await compare('movies-discover-repeat',watchPane('discover'));
@@ -232,20 +248,11 @@ await root.getByRole('checkbox',{name:'Cinematic hero',exact:true}).uncheck();
 await root.locator('.tsugi-home-featured').waitFor({state:'detached'});
 await root.getByRole('button',{name:'Customize',exact:true}).click();
 await compare('movies-hero-off',watchPane('home'));
-if (pageTap) {
-  tappedPhase = null;
-  await pageTap.send('Page.stopScreencast');
-  await pageTap.detach();
-  assert.ok(browserFrames.length>0, 'WebView sent no renderer frames');
-  const folder=fileAt('webview-frames');
-  await mkdir(folder,{recursive:true});
-  const index=[];
-  for(const [i,{data,...frame}] of browserFrames.entries()) {
-    const file=String(i).padStart(4,'0')+'.jpg';
-    await writeFile(join(folder,file), Buffer.from(data,'base64'));
-    index.push({...frame,file});
-  }
-  await writeFile(fileAt('webview-frames.json'), JSON.stringify({phaseTimes,index,browserFrameWarnings},null,2));
+if(useFramePulse) {
+  const pulse=await page.evaluate(()=>window.__nativeMotion.framePulseMarkers);
+  assert.ok(pulse.filter(x=>x.reason==='window-maximize').length>=12 &&
+    pulse.some(x=>x.reason==='window geometry' && x.advancedAt),'pulse must advance around real window transitions');
+  await writeFile(fileAt('frame-pulse-markers.json'),JSON.stringify(pulse,null,2));
 }
 await writeFile(fileAt('done.txt'), 'pass');
 const timeline = await page.evaluate(() => window.__nativeMotion.timeline);

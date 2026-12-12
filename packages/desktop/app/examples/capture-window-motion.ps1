@@ -100,7 +100,8 @@ if (-not [WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$enabled,0
 $labels = @{ 'maximize'='01-maximize'; 'minimize maximized'='02-minimize-maximized'; 'restore maximized via system command'='03-restore-maximized'; 'restore windowed'='06-restore-windowed'; 'minimize windowed'='07-minimize-windowed'; 'restore windowed via system command'='08-restore-windowed-taskbar' }
 if ($Exercise) {
     $labels = @{}
-    foreach ($pane in @('movies-home','movies-discover','movies-discover-repeat','anime','music','reader','vault','movies-hero-off')) {
+    $repeat = 1..5 | ForEach-Object { "movies-home-repeat-$_" }
+    foreach ($pane in (@('movies-home','movies-discover','movies-discover-repeat','anime','music','reader','vault','movies-hero-off') + $repeat)) {
         foreach ($kind in @('01-maximize','02-minimize-maximized','03-restore-maximized','04-restore-windowed')) {
             $labels["$pane-$kind"] = "$pane-$kind"
         }
@@ -160,14 +161,15 @@ try {
             } while (-not $ownedBrowser -and [DateTime]::UtcNow -lt $deadline)
             if (-not $ownedBrowser) { throw 'Could not verify arguments on the isolated WebView2 process.' }
             $switches = @([regex]::Matches($ownedBrowser.CommandLine, '(?:^|\s)(--disable-gpu(?:-compositing)?)(?=\s|$)') | ForEach-Object { $_.Groups[1].Value })
+            $runtime = (Get-Item -LiteralPath $ownedBrowser.ExecutablePath).VersionInfo.ProductVersion
+            "browserRuntime=$runtime expected=$env:TSUGI_EXPECT_COMPOSITION_SWITCH observed=$($switches -join ',')" |
+              Tee-Object -FilePath (Join-Path $Destination 'composition-probe.txt') | Write-Host
             if ($env:TSUGI_EXPECT_COMPOSITION_SWITCH -eq 'none') {
                 if ($switches.Count -ne 0) { throw 'Control has an unexpected graphics override.' }
             } elseif (($switches -notcontains $env:TSUGI_EXPECT_COMPOSITION_SWITCH) -or $switches.Count -ne 1) {
                 throw 'Requested diagnostic switch is not the sole graphics override on the WebView2 process.'
             }
-            $runtime = (Get-Item -LiteralPath $ownedBrowser.ExecutablePath).VersionInfo.ProductVersion
-            "browserRuntime=$runtime expected=$env:TSUGI_EXPECT_COMPOSITION_SWITCH observed=$($switches -join ',')" |
-              Tee-Object -FilePath (Join-Path $Destination 'composition-probe.txt') | Write-Host
+
         }
         $out = Join-Path $Destination 'exercise-out.txt'
         $err = Join-Path $Destination 'exercise-error.txt'
@@ -176,7 +178,7 @@ try {
         # The fixture needs a real visible window on the dedicated Windows runner.
         $process = Start-Process -FilePath $Probe -PassThru -NoNewWindow
     }
-    $deadline = [DateTime]::UtcNow.AddSeconds(100)
+    $deadline = [DateTime]::UtcNow.AddSeconds(155)
     while (-not $process.HasExited -and (-not $exerciseProcess -or -not $exerciseProcess.HasExited)) {
         if ([DateTime]::UtcNow -gt $deadline) { throw 'The motion exercise stalled.' }
         if ($Exercise -and (Test-Path -LiteralPath $restoreFile)) {
