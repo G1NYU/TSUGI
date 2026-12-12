@@ -9,6 +9,8 @@ public static class WindowAnimationSetting {
     [DllImport("user32.dll")] public static extern bool IsIconic(System.IntPtr window);
     [DllImport("user32.dll")] public static extern bool ShowWindowAsync(System.IntPtr window,int command);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr window);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern System.IntPtr FindWindow(string windowClass,string title);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr window,out uint process);
 }
 '@
 $original = [WindowAnimationSetting+Value]::new()
@@ -36,6 +38,8 @@ $capture = [System.Drawing.Graphics]::FromImage($snapshot)
 $phaseFile = Join-Path $Destination 'phase.txt'
 $restoreFile = Join-Path $Destination 'restore.txt'
 $lastRestore = ''
+$lastPhase = ''
+$seenIconic = @{}
 $process = $null
 $exerciseProcess = $null
 try {
@@ -45,10 +49,11 @@ try {
         $deadline = [DateTime]::UtcNow.AddSeconds(25)
         do {
             if ($process.HasExited -or [DateTime]::UtcNow -gt $deadline) { throw 'Real TSUGI window did not appear.' }
-            $process.Refresh()
-            $hwnd = $process.MainWindowHandle
-            if ($hwnd -eq 0) { Start-Sleep -Milliseconds 100 }
-        } while ($hwnd -eq 0)
+            $hwnd = [WindowAnimationSetting]::FindWindow('AIOStreamsDesktop',$null)
+            $owner = [uint32]0
+            if ($hwnd -ne 0) { [void][WindowAnimationSetting]::GetWindowThreadProcessId($hwnd,[ref]$owner) }
+            if ($owner -ne $process.Id) { Start-Sleep -Milliseconds 100 }
+        } while ($owner -ne $process.Id)
         [void][WindowAnimationSetting]::SetForegroundWindow($hwnd)
         $out = Join-Path $Destination 'exercise-out.txt'
         $err = Join-Path $Destination 'exercise-error.txt'
@@ -64,7 +69,11 @@ try {
             $restore = Get-Content -LiteralPath $restoreFile -Raw -ErrorAction SilentlyContinue
             if ($restore -and $labels.ContainsKey($restore) -and $restore -ne $lastRestore) {
                 $lastRestore = $restore
-                if (-not [WindowAnimationSetting]::IsIconic($hwnd)) { throw "TSUGI was not minimized at $restore." }
+                $minPhase = if ($restore -match '^(.+)-03-') { "$($Matches[1])-02-minimize-maximized" } else { ($restore -replace '-06-restore-taskbar$','-05-minimize-windowed') }
+                if (-not [WindowAnimationSetting]::IsIconic($hwnd)) {
+                    Get-Content -LiteralPath $out,$err -ErrorAction SilentlyContinue
+                    throw "TSUGI was not minimized at $restore; observed iconic during animation: $($seenIconic[$minPhase])."
+                }
                 if (-not [WindowAnimationSetting]::ShowWindowAsync($hwnd,9)) { throw "Windows could not restore TSUGI at $restore." }
                 [void][WindowAnimationSetting]::SetForegroundWindow($hwnd)
             }
@@ -73,6 +82,8 @@ try {
         if ($phase -match '^(\d+) (.+)$' -and $labels.ContainsKey($Matches[2])) {
             $label = $labels[$Matches[2]]
             $elapsed = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - [long]$Matches[1]
+            if ($Exercise -and $label -ne $lastPhase) { $lastPhase = $label; Write-Host "Capturing $label" }
+            if ($Exercise -and [WindowAnimationSetting]::IsIconic($hwnd)) { $seenIconic[$label] = $true }
             if (-not $phases.ContainsKey($label)) { $phases[$label] = [System.Collections.Generic.List[object]]::new() }
             $frames = $phases[$label]
             if ($frames.Count -lt 12 -and $elapsed -lt 590 -and ($frames.Count -eq 0 -or $elapsed - $frames[$frames.Count-1].Time -ge 28)) {

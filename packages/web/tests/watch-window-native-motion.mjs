@@ -66,6 +66,18 @@ const root = page.locator('[data-page="direct-watch"]');
 await root.locator('[data-ui="watch-profile-badge"]').waitFor();
 const buttons = page.locator('[data-ui="window-controls"]');
 const rail = root.locator('[data-ui="watch-hub-navigation"]');
+const press = async (label, type) => {
+  const control = buttons.getByRole('button',{name:label,exact:true});
+  const result = await control.evaluate((button,type) => {
+    const box = button.getBoundingClientRect();
+    const actions = window.__nativeMotion.actions;
+    const before = actions.length;
+    const hit = button.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+    if (hit) button.click();
+    return { hit, sent: actions.length === before + 1 && actions.at(-1) === type };
+  },type);
+  assert.deepEqual(result, { hit:true, sent:true }, `${label} hit-tests and dispatches native ${type}`);
+};
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const begin = label => writeFile(fileAt('phase.txt'), `${Date.now()} ${label}`);
 const transition = async (label, input) => {
@@ -88,21 +100,21 @@ async function check(pane, maximized) {
 }
 await pause(1700);
 if (await buttons.getByRole('button', { name:'Restore', exact:true }).isVisible()) {
-  await buttons.getByRole('button', { name:'Restore', exact:true }).click();
+  await press('Restore','window-maximize');
   await pause(800);
 }
 for (const [pane, name] of [['home','Home'], ['anime','Anime Hub']]) {
   await rail.getByRole('button',{name,exact:true}).click();
   await root.locator(pane === 'home' ? '.tsugi-home-featured' : '.tsugi-anime-hero').waitFor();
   await check(pane, false);
-  await transition(`${pane}-01-maximize`, () => buttons.getByRole('button',{name:'Maximise',exact:true}).click({ force:true }));
+  await transition(`${pane}-01-maximize`, () => press('Maximise','window-maximize'));
   await check(pane, true);
-  await transition(`${pane}-02-minimize-maximized`, () => buttons.getByRole('button',{name:'Minimise',exact:true}).click({ force:true }));
+  await transition(`${pane}-02-minimize-maximized`, () => press('Minimise','minimize'));
   await transition(`${pane}-03-restore-maximized`, () => restore(`${pane}-03-restore-maximized`));
   await check(pane, true);
-  await transition(`${pane}-04-restore-windowed`, () => buttons.getByRole('button',{name:'Restore',exact:true}).click({ force:true }));
+  await transition(`${pane}-04-restore-windowed`, () => press('Restore','window-maximize'));
   await check(pane, false);
-  await transition(`${pane}-05-minimize-windowed`, () => buttons.getByRole('button',{name:'Minimise',exact:true}).click({ force:true }));
+  await transition(`${pane}-05-minimize-windowed`, () => press('Minimise','minimize'));
   await transition(`${pane}-06-restore-taskbar`, () => restore(`${pane}-06-restore-taskbar`));
   await check(pane, false);
   console.log(`PASS real TSUGI ${name}: four native button actions and two Windows restores; caption and renderer geometry validated.`);
