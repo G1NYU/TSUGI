@@ -17,6 +17,48 @@ const feedbackStyle=node=>{
 };
 const nextFrame=page=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
 
+async function verifySourceForm(page,dialog) {
+  const url='https://hairline.fixture.invalid/manifest.json';
+  let release;
+  const pending=new Promise(resolve=>{release=resolve;});
+  await page.route(url,async route=>{
+    await pending;
+    await route.fulfill({status:503,headers:{'access-control-allow-origin':'*'},body:'Fixture temporarily unavailable.'});
+  });
+  const input=dialog.getByRole('textbox',{name:'Eclipse addon manifest URL',exact:true});
+  const submit=dialog.locator('button[type="submit"]');
+  const sizes=()=>submit.evaluate(button=>[button.offsetWidth,button.offsetHeight,button.form.querySelector('input').offsetWidth]);
+  try {
+    await input.fill(url);
+    const idle=await sizes();
+    const attempts=await input.evaluate((field,expected)=>{
+      const fetch=window.fetch;
+      let requests=0;
+      window.fetch=function(input,init){
+        if (input===expected) requests++;
+        return fetch.call(this,input,init);
+      };
+      try {
+        // Two submissions before React has committed the disabled state.
+        field.form.requestSubmit();
+        field.form.requestSubmit();
+        return requests;
+      } finally { window.fetch=fetch; }
+    },url);
+    assert.equal(attempts,1,'Music sources submits only once while a request is pending');
+    await dialog.getByRole('button',{name:'Connecting…',exact:true}).waitFor();
+    assert.equal(await submit.getAttribute('aria-busy'),'true','the pending state is announced');
+    assert.equal(await submit.isDisabled(),true);
+    assert.deepEqual(await sizes(),idle,'the submit button and neighboring field remain steady');
+    release();
+    await dialog.getByRole('alert').getByText(/HTTP 503/).waitFor();
+    await dialog.getByRole('button',{name:'Connect',exact:true}).waitFor();
+    assert.equal(await submit.isEnabled(),true,'a failed request leaves an actionable form');
+    assert.deepEqual(await sizes(),idle);
+    await input.clear();
+  } finally { release(); await page.unroute(url); }
+}
+
 async function verifyButtonFeedback(page,button,label,motion,{scale=true,disabled=false,hoverCue=true}={}) {
   await button.scrollIntoViewIfNeeded();
   await page.mouse.move(2,2);
@@ -201,6 +243,7 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
       await musicSources.press('Enter');
       const sourceDialog=music.getByRole('dialog',{name:'Music sources',exact:true});
       await sourceDialog.waitFor();
+      assert.equal(await sourceDialog.evaluate(node=>getComputedStyle(node).overscrollBehaviorY),'contain');
       await page.keyboard.press('Escape');
       await sourceDialog.waitFor({state:'hidden'});
       const configure=music.getByRole('button',{name:'Connect a music source',exact:true});
@@ -214,10 +257,18 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
         focusLog.push(await configure.evaluate(node=>document.activeElement===node));
       }
       assert.deepEqual(focusLog,[true,true,true,true,true],'rapid Music sources dismissals always return focus to the actual opener');
+      await musicSources.press('Enter');
+      await sourceDialog.waitFor();
+      await verifySourceForm(page,sourceDialog);
+      await page.keyboard.press('Escape');
+      await sourceDialog.waitFor({state:'hidden'});
       await music.getByRole('button',{name:'Open library',exact:true}).click();
       await verifyButtonFeedback(page,music.getByRole('button',{name:'Browse local music',exact:true}),'music-browse-local',motion);
       await swap('music','read',rail(music,'Read'),false);
       const reader=area(page,'read');
+      for (const selector of ['.tsugi-rail-body','.tsugi-reading-content']) {
+        assert.equal(await reader.locator(selector).evaluate(node=>getComputedStyle(node).overscrollBehaviorY),'contain');
+      }
       await verifyButtonFeedback(page,reader.getByRole('button',{name:'Refresh library',exact:true}),'reader-library',motion);
       const settings=rail(reader,'App settings');
       await settings.press('Enter');

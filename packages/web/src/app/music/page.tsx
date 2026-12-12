@@ -512,6 +512,7 @@ export function MusicPage({
   const volumeRef = React.useRef(volume);
   volumeRef.current = volume;
   const generation = React.useRef(0);
+  const connectingRequest = React.useRef<number | null>(null);
   const searchAbort = React.useRef<AbortController | null>(null);
   const importPrefetch = React.useRef<AbortController | null>(null);
   const importedSelection = React.useRef<AbortController | null>(null);
@@ -964,8 +965,10 @@ export function MusicPage({
 
   async function connect(event: React.FormEvent) {
     event.preventDefault();
+    if (connectingRequest.current === generation.current) return;
     cancelSearch();
     const request = ++generation.current;
+    connectingRequest.current = request;
     setConnecting(true);
     setSearching(false);
     setResolving(false);
@@ -996,6 +999,7 @@ export function MusicPage({
     } catch (error) {
       if (request === generation.current) setConnectError((error as Error).message);
     } finally {
+      if (connectingRequest.current === request) connectingRequest.current = null;
       if (request === generation.current) setConnecting(false);
     }
   }
@@ -2463,7 +2467,7 @@ export function MusicPage({
                   <form onSubmit={connect} className="tsugi-source-form">
                     <input id="tsugi-music-manifest" type="url" required autoComplete="off" spellCheck={false}
                       value={manifestInput} onChange={e => setManifestInput(e.target.value)} placeholder="https://example.com/manifest.json" />
-                    <button type="submit" disabled={connecting} className="tsugi-library-action" style={{background:'var(--tsugi-accent)',color:'var(--tsugi-on-accent)'}}>{connecting ? <Trans>Connecting…</Trans> : <Trans>Connect</Trans>}</button>
+                    <button type="submit" disabled={connecting} aria-busy={connecting} className="tsugi-library-action" style={{background:'var(--tsugi-accent)',color:'var(--tsugi-on-accent)'}}>{connecting ? <Trans>Connecting…</Trans> : <Trans>Connect</Trans>}</button>
                   </form>
                 </div>
                 {connectError && <p role="alert" className="text-sm text-red-300">{connectError}</p>}

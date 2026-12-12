@@ -81,6 +81,20 @@
   .tsugi-reading-empty > .tsugi-shelf-illustration { inline-size: 52px; block-size: 52px; }
 }
 
+/* Separate real scrollports at their edges. Keep the desktop's root scroll
+ * and upstream AIOStreams panels unchanged. */
+:root[data-host='desktop'] :is([data-page='music'], [data-page='read'], [data-page='books'], [data-page='vault'], [data-page='direct-watch']) .tsugi-rail-body,
+:root[data-host='desktop'] :is(.yomi-workspace .tsugi-reading-content, .tsugi-oto .tsugi-source-sheet) {
+  overscroll-behavior-y: contain;
+}
+
+@media (pointer: coarse) {
+  :root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet > .tsugi-source-title > button {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+}
+
 /* Keep the common media switcher anchored; optional workspace tools are placed
  * above it in the same scrollable rail, never in the two-row shared footer. */
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-utilities {
