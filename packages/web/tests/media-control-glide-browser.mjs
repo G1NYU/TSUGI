@@ -157,11 +157,34 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     const dock=page=>page.locator('.tsugi-rail-media:visible').last();
     const current=(page,name)=>dock(page).locator('[aria-current="page"]').filter({has:page.locator('svg')}).and(dock(page).getByRole('button',{name,exact:true}));
     const marker=page=>dock(page).locator('.tsugi-selection-glide');
+    // The width sweep above includes the vertical dock. First let the effect
+    // finish aligning to the restored desktop layout.
+    await vault.waitForFunction(()=>{
+      const current=document.querySelector('[data-page="vault"] .tsugi-rail-media > [data-name="vault"][aria-current="page"]');
+      const marker=current?.parentElement.querySelector('.tsugi-selection-glide[data-ready]:not([hidden])');
+      if(!marker||marker.getAnimations().length) return false;
+      const button=current.getBoundingClientRect(),pill=marker.getBoundingClientRect();
+      return Math.abs(pill.x-button.x-1)<1&&Math.abs(pill.y-button.y-1)<1;
+    });
     const beforeX=await marker(vault).evaluate(node=>node.getBoundingClientRect().x);
     const musicTargetX=await dock(vault).getByRole('button',{name:'Music',exact:true}).evaluate(node=>node.getBoundingClientRect().x+1);
     const cdp=await vault.context().newCDPSession(vault);
     await cdp.send('Animation.enable');
-    await cdp.send('Animation.setPlaybackRate',{playbackRate:.1});
+    // Freeze the document clock before dispatching real input. A busy runner
+    // can miss every frame of a 220ms animation even at 10% speed. Sample the
+    // actual rendered effect at known times instead of racing its completion.
+    await cdp.send('Animation.setPlaybackRate',{playbackRate:0});
+    async function workspacePill(){
+      const effect=await marker(vault).evaluateHandle(node=>node.getAnimations().find(animation=>
+        animation.effect?.getKeyframes().some(frame=>frame.translate&&frame.translate!=='0px 0px')));
+      assert.equal(await effect.evaluate(animation=>animation instanceof Animation),true,'workspace navigation created a real pill animation');
+      return effect;
+    }
+    const paintAt=(effect,fraction)=>effect.evaluate((animation,point)=>{
+      const element=animation.effect.target;
+      animation.currentTime=animation.effect.getComputedTiming().activeDuration*point;
+      return element.getBoundingClientRect().x;
+    },fraction);
     try{
       const currentVault=await current(vault,'Vault').elementHandle();
       await dock(vault).getByRole('button',{name:'Movies & TV',exact:true}).press('ArrowRight');
@@ -169,24 +192,22 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
       assert.equal(await currentVault.getAttribute('aria-current'),'page','arrow keys move focus without leaving the current workspace');
       await vault.keyboard.press('Enter');
       await current(vault,'Music').waitFor();
-      await vault.waitForFunction(({beforeX,musicTargetX})=>{
-        const active=document.querySelector('[data-page="music"]:not([hidden]) .tsugi-rail-media .tsugi-selection-glide');
-        const x=active?.getBoundingClientRect().x;
-        return typeof x==='number'&&x<beforeX-3&&x>musicTargetX+3;
-      },{beforeX,musicTargetX});
       await vault.waitForFunction(()=>document.activeElement?.matches('.tsugi-rail-media > [data-name="music"][aria-current="page"]'));
-      // Reverse while the first slow-motion animation is still crossing the rail.
-      // Compare the replacement animation's starting point with the painted one.
-      const middle=await marker(vault).evaluate(node=>node.getBoundingClientRect().x);
+      const outbound=await workspacePill();
+      const departed=await paintAt(outbound,0);
+      assert.ok(Math.abs(departed-beforeX)<2,'the pill departs exactly from the previous workspace: '+JSON.stringify({departed,beforeX,musicTargetX}));
+      const middle=await paintAt(outbound,.24);
+      assert.ok(middle<beforeX-3&&middle>musicTargetX+3,'the rendered pill crosses intermediate pixels');
+      // Reverse while the first animation is still crossing the rail.
       await dock(vault).getByRole('button',{name:'Vault',exact:true}).click();
       await current(vault,'Vault').waitFor();
-      const reversed=await marker(vault).evaluate(node=>{
-        const target=node.parentElement.querySelector('[aria-current="page"]');
-        const start=node.getAnimations().map(anim=>anim.effect?.getKeyframes()[0]?.translate).find(Boolean);
-        return start?target.getBoundingClientRect().x+1+parseFloat(start):NaN;
-      });
-      assert.ok(Math.abs(reversed-middle)<12,'on rapid reversal the new pill starts at the old pill’s painted location: '+JSON.stringify({middle,reversed}));
-
+      const inbound=await workspacePill();
+      const reversed=await paintAt(inbound,0);
+      const returning=await paintAt(inbound,.24);
+      assert.ok(Math.abs(reversed-middle)<2,'on rapid reversal the new pill starts at the old pill’s painted location: '+JSON.stringify({middle,reversed}));
+      assert.ok(returning>reversed+3&&returning<beforeX,'the pill glides back instead of snapping to Vault');
+      assert.ok(Math.abs((await paintAt(inbound,1))-beforeX)<2,'the pill settles on the selected Vault button');
+      await Promise.all([outbound.dispose(),inbound.dispose()]);
     }finally{
       await cdp.send('Animation.setPlaybackRate',{playbackRate:1});
       await cdp.detach();
