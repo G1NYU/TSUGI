@@ -1,6 +1,7 @@
 // Dedicated Windows Actions fixture. Use real TSUGI shell IPC and native
 // compositor; mock only catalogue/provider data in a disposable portable copy.
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -16,6 +17,13 @@ if (action === '--prepare') {
     (${installStremioFixture.toString()})(false);
     const host = window.aiostreamsApp;
     const motion = window.__nativeMotion = { actions: [], timeline: [] };
+    motion.videoTime=0;
+    native.subscribe(event=>{
+      if(event.type==='player-state'&&!event.external&&Number.isFinite(event.positionMs)){
+        motion.videoTime=Math.max(motion.videoTime,event.positionMs);
+      }
+    });
+
     const mark = event => {
       const bar = document.querySelector('[data-ui="window-controls"]');
       const rect = bar?.getBoundingClientRect();
@@ -34,7 +42,9 @@ if (action === '--prepare') {
     document.addEventListener('visibilitychange',()=>mark('visibility'));
     const mock = host.send.bind(host);
     host.send = message => {
-      if (['window-state','minimize','window-maximize','fullscreen'].includes(message.type)) {
+      if (['window-state','minimize','window-maximize','fullscreen'].includes(message.type) ||
+          message.type==='player-load' && message.url==='http://127.0.0.1:49175/native-window-qa.mp4' ||
+          ['player-stop','player-frame'].includes(message.type)) {
         window.__nativeMotion.actions.push(message.type);
         mark('ipc-' + message.type);
         return native.send(message);
@@ -101,42 +111,6 @@ if(!ready){
   throw Error('The exact portable Watch fixture never became ready; no animation conclusion.');
 }
 const buttons = page.locator('[data-ui="window-controls"]:visible');
-const useFramePulse = process.env.TSUGI_FRAME_CADENCE === 'pulse';
-if (useFramePulse) {
-  await page.evaluate(() => {
-    const witness = document.createElement('span');
-    witness.setAttribute('aria-hidden','true');
-    Object.assign(witness.style,{position:'fixed',left:'0',bottom:'0',width:'8px',height:'2px',
-      background:'#67738c',opacity:'0.3',pointerEvents:'none',zIndex:'2147483646'});
-    document.body.append(witness);
-    let pulse;
-    const history=window.__nativeMotion.framePulseMarkers=[];
-    function start(reason) {
-      pulse?.cancel();
-      const record={reason,at:Date.now(),w:innerWidth,h:innerHeight};
-      history.push(record);
-      // Paint only a two-pixel diagnostic witness; do not restyle or resize any app content.
-      // Let the real app receive the normal window command immediately.
-      pulse=witness.animate([{opacity:.3},{opacity:.65},{opacity:.3}],
-        {duration:125,iterations:4,easing:'linear'});
-      const own=pulse;
-      requestAnimationFrame(()=>requestAnimationFrame(()=>{
-        if(own===pulse && own.currentTime>0)record.advancedAt=Date.now();
-      }));
-    }
-    start('ready');
-    addEventListener('resize',()=>start('window geometry'));
-    document.addEventListener('visibilitychange',()=>{
-      if(document.visibilityState==='visible')start('taskbar return');
-    });
-    const native=window.aiostreamsApp;
-    const old=native.send;
-    native.send=function(message) {
-      if(message.type==='window-maximize'||message.type==='minimize')start(message.type);
-      return Reflect.apply(old,this,[message]);
-    };
-  });
-}
 const rail = root.locator('[data-ui="watch-hub-navigation"]');
 const area = name => page.getByRole('navigation',{name:'Media sections',exact:true}).filter({visible:true}).getByRole('button',{name,exact:true});
 // An inert high-contrast paint witness makes the actual right/bottom viewport
@@ -248,11 +222,52 @@ await root.getByRole('checkbox',{name:'Cinematic hero',exact:true}).uncheck();
 await root.locator('.tsugi-home-featured').waitFor({state:'detached'});
 await root.getByRole('button',{name:'Customize',exact:true}).click();
 await compare('movies-hero-off',watchPane('home'));
-if(useFramePulse) {
-  const pulse=await page.evaluate(()=>window.__nativeMotion.framePulseMarkers);
-  assert.ok(pulse.filter(x=>x.reason==='window-maximize').length>=12 &&
-    pulse.some(x=>x.reason==='window geometry' && x.advancedAt),'pulse must advance around real window transitions');
-  await writeFile(fileAt('frame-pulse-markers.json'),JSON.stringify(pulse,null,2));
+if(process.env.TSUGI_VERIFY_NATIVE_WINDOW_PLAYBACK==='1') {
+  const clip = await readFile(new URL('./fixtures/native-window-qa.mp4',import.meta.url));
+  const local = createServer((request,response)=>{
+    if(request.url!=='/native-window-qa.mp4'||request.method!=='GET'){
+      response.writeHead(404).end();return;
+    }
+    const match=/^bytes=(\d+)-(\d*)$/.exec(request.headers.range||'');
+    const start=match?Number(match[1]):0, end=match&&match[2]?Math.min(Number(match[2]),clip.length-1):clip.length-1;
+    if(start>end||start>=clip.length){response.writeHead(416,{'content-range':'bytes */'+clip.length}).end();return;}
+    response.writeHead(match?206:200,{
+      'content-type':'video/mp4','accept-ranges':'bytes','content-length':end-start+1,
+      ...(match?{'content-range':`bytes ${start}-${end}/${clip.length}`}:{})
+    }).end(clip.subarray(start,end+1));
+  });
+  await new Promise((ok,fail)=>{local.once('error',fail);local.listen(49175,'127.0.0.1',ok);});
+  try {
+    await page.evaluate(()=>{
+      window.__nativeMotion.videoTime=0;
+      window.aiostreamsApp.send({type:'player-load',url:'http://127.0.0.1:49175/native-window-qa.mp4'});
+      window.aiostreamsApp.send({type:'player-frame',frame:{x:360,y:310,width:320,height:180}});
+    });
+    await page.waitForFunction(()=>window.__nativeMotion.videoTime>=500,undefined,{timeout:10_000});
+    const position=()=>page.evaluate(()=>window.__nativeMotion.videoTime);
+    const before=await position();
+    await check('movies-video-active',watchPane('home'),false);
+    await transition('movies-video-active-01-maximize', () => press('Maximise','window-maximize'));
+    await check('movies-video-active',watchPane('home'),true);
+    const maximized=await position();
+    await transition('movies-video-active-02-minimize-maximized', () => press('Minimise','minimize'));
+    await transition('movies-video-active-03-restore-maximized', () => restore('movies-video-active-03-restore-maximized'));
+    await check('movies-video-active',watchPane('home'),true);
+    const shownAgain=await position();
+    await transition('movies-video-active-04-restore-windowed', () => press('Restore','window-maximize'));
+    await check('movies-video-active',watchPane('home'),false);
+    const after=await position();
+    assert.ok(maximized>before+300 && shownAgain>maximized+300 && after>shownAgain+300,
+      'native playback must advance after maximize, taskbar return, and restore');
+    await writeFile(fileAt('native-playback-check.json'),JSON.stringify({before,maximized,shownAgain,after}));
+  } finally {
+    await page.evaluate(()=>{
+      window.aiostreamsApp.send({type:'player-frame',frame:null});
+      window.aiostreamsApp.send({type:'player-stop'});
+    }).catch(()=>{});
+    local.closeAllConnections();
+    await new Promise(resolve=>local.close(resolve));
+  }
 }
 await writeFile(fileAt('done.txt'), 'pass');
 const timeline = await page.evaluate(() => window.__nativeMotion.timeline);

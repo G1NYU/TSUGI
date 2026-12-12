@@ -101,7 +101,7 @@ $labels = @{ 'maximize'='01-maximize'; 'minimize maximized'='02-minimize-maximiz
 if ($Exercise) {
     $labels = @{}
     $repeat = 1..5 | ForEach-Object { "movies-home-repeat-$_" }
-    foreach ($pane in (@('movies-home','movies-discover','movies-discover-repeat','anime','music','reader','vault','movies-hero-off') + $repeat)) {
+    foreach ($pane in (@('movies-home','movies-discover','movies-discover-repeat','anime','music','reader','vault','movies-hero-off','movies-video-active') + $repeat)) {
         foreach ($kind in @('01-maximize','02-minimize-maximized','03-restore-maximized','04-restore-windowed')) {
             $labels["$pane-$kind"] = "$pane-$kind"
         }

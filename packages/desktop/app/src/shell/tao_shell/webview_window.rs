@@ -21,6 +21,10 @@ pub(super) struct WindowWebview {
 }
 
 const NATIVE_RESIZE_SUBCLASS: usize = 0x5453_5756;
+// Bound the redraw policy to the caption sequence, not ordinary live resizing.
+// This is an expiration time, not a wait or redraw timer.
+const CAPTION_REDRAW_WINDOW: Duration = Duration::from_millis(650);
+
 
 struct NativeResize {
     // The box keeps the subclass reference stable when WindowWebview moves into Tao's event loop.
@@ -32,7 +36,6 @@ struct NativeResizeState {
     child: HWND,
     controller: ICoreWebView2Controller,
     resizing: Cell<bool>,
-    probe_client_redraw: bool,
     caption_until: Cell<Option<Instant>>,
     minimized: Cell<bool>,
 }
@@ -46,8 +49,6 @@ impl NativeResize {
                 child: webview.hwnd(),
                 controller: webview.controller(),
                 resizing: Cell::new(false),
-                probe_client_redraw: std::env::var_os("TSUGI_TEST_CLIENT_REDRAW")
-                    .is_some_and(|value| value == "1"),
                 caption_until: Cell::new(None),
                 minimized: Cell::new(false),
             }),
@@ -80,30 +81,25 @@ unsafe extern "system" fn native_resize_proc(
 ) -> LRESULT {
     // Only the owning UI thread calls this subclass, and Drop removes it before freeing state.
     let state = unsafe { &*(data as *const NativeResizeState) };
-    // Keep Tao's client geometry, but compare a native redraw request against
-    // Win32's default old-client, upper-left aligned bit preservation.
-    if state.probe_client_redraw {
-        if msg == WM_SYSCOMMAND
-            && matches!((wparam.0 & 0xfff0) as u32, SC_MAXIMIZE | SC_RESTORE | SC_MINIMIZE)
-        {
-            state.caption_until.set(Some(Instant::now() + Duration::from_millis(650)));
-        } else if msg == WM_SIZE {
-            state.minimized.set(wparam.0 == SIZE_MINIMIZED as usize);
-        } else if msg == WM_NCCALCSIZE && wparam.0 != 0 && lparam.0 != 0
-            && (state.minimized.get() || state.caption_until.get().is_some_and(|t| Instant::now() <= t))
-        {
-            let params = lparam.0 as *const NCCALCSIZE_PARAMS;
-            // Windows provides typed mutable parameters for as long as this message runs.
-            let prior = unsafe { (*params).rgrc[2] };
-            let result = unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
-            let next = unsafe { (*params).rgrc[0] };
-            let extent = |r: RECT| (r.right - r.left, r.bottom - r.top);
-            if result.0 == 0 && extent(prior) != extent(next) {
-                log::info!("window native client-redraw probe: {:?} -> {:?}", extent(prior), extent(next));
-                return LRESULT(WVR_REDRAW as isize);
-            }
-            return result;
-        }
+    if msg == WM_SYSCOMMAND
+        && matches!((wparam.0 & 0xfff0) as u32, SC_MAXIMIZE | SC_RESTORE | SC_MINIMIZE)
+    {
+        state.caption_until.set(Some(Instant::now() + CAPTION_REDRAW_WINDOW));
+    } else if msg == WM_SIZE {
+        state.minimized.set(wparam.0 == SIZE_MINIMIZED as usize);
+    } else if msg == WM_NCCALCSIZE && wparam.0 != 0 && lparam.0 != 0
+        && needs_caption_redraw(state.caption_until.get(), state.minimized.get(), Instant::now())
+    {
+        // Tao supplies the borderless client rectangle. The default zero result
+        // preserves the old client bits at the upper left: a larger visible
+        // window can then show the old WebView surface and blank right/bottom
+        // edges. Keep Tao's rect and the native transition, but request redraw.
+        let params = lparam.0 as *const NCCALCSIZE_PARAMS;
+        // The system owns this valid NCCALCSIZE_PARAMS for the duration of this call.
+        let prior = unsafe { (*params).rgrc[2] };
+        let result = unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
+        let next = unsafe { (*params).rgrc[0] };
+        return caption_resize_result(result, prior, next);
     }
 
     if msg == WM_NCDESTROY {
@@ -126,6 +122,19 @@ unsafe extern "system" fn native_resize_proc(
         state.resizing.set(false);
     }
     unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
+}
+
+fn needs_caption_redraw(until: Option<Instant>, minimized: bool, now: Instant) -> bool {
+    minimized || until.is_some_and(|end| now <= end)
+}
+
+fn caption_resize_result(result: LRESULT, prior: RECT, next: RECT) -> LRESULT {
+    let extent = |r: RECT| (r.right - r.left, r.bottom - r.top);
+    if result.0 == 0 && extent(prior) != extent(next) {
+        LRESULT(WVR_REDRAW as isize)
+    } else {
+        result
+    }
 }
 
 pub(super) fn minimize(window: &Window) -> windows::core::Result<()> {
@@ -220,5 +229,32 @@ fn fit_webview(
             controller.SetBounds(expected)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn caption_redraw_applies_only_during_a_caption_change_or_taskbar_restore() {
+        let now = Instant::now();
+        let end = now + CAPTION_REDRAW_WINDOW;
+        assert!(!needs_caption_redraw(None, false, now));
+        assert!(needs_caption_redraw(Some(end), false, now));
+        assert!(!needs_caption_redraw(Some(end), false, end + Duration::from_millis(1)));
+        assert!(needs_caption_redraw(None, true, now));
+    }
+
+    #[test]
+    fn caption_redraw_keeps_nondefault_results_and_ignores_moves() {
+        let prior = RECT { left: 10, top: 20, right: 1100, bottom: 758 };
+        let moved = RECT { left: 20, top: 35, right: 1110, bottom: 773 };
+        let maximized = RECT { left: 0, top: 0, right: 1920, bottom: 1032 };
+        assert_eq!(caption_resize_result(LRESULT(0), prior, maximized).0, WVR_REDRAW as isize);
+        assert_eq!(caption_resize_result(LRESULT(0), maximized, prior).0, WVR_REDRAW as isize);
+        assert_eq!(caption_resize_result(LRESULT(0), prior, moved).0, 0);
+        let nondefault = LRESULT(1024);
+        assert_eq!(caption_resize_result(nondefault, prior, maximized).0, nondefault.0);
     }
 }
