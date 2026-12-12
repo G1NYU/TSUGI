@@ -44,7 +44,7 @@ impl NativeResize {
             }),
         };
         let data = (&*hook.state as *const NativeResizeState) as usize;
-        if unsafe { SetWindowSubclass(parent, Some(native_resize_proc), NATIVE_RESIZE_SUBCLASS, data) } == 0 {
+        if !unsafe { SetWindowSubclass(parent, Some(native_resize_proc), NATIVE_RESIZE_SUBCLASS, data) }.as_bool() {
             log::warn!("could not attach the native WebView2 resize hook");
             return None;
         }
