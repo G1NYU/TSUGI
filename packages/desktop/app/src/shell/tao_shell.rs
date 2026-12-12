@@ -771,7 +771,7 @@ pub fn run(app: App) {
         })
     }else{None};
     #[cfg(windows)]
-    let mut webview_window = webview_window::WindowWebview::default();
+    let mut webview_window = webview_window::WindowWebview::attach(&window, &webview);
     #[cfg(windows)]
     {
         window.set_visible(true);

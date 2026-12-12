@@ -66,7 +66,7 @@ fn main() {
             if let Ok(value) = serde_json::from_str::<Measure>(request.body()) { let _ = proxy.send_event(value); }
         })
         .build_as_child(&window).expect("real child WebView2");
-    let mut layout = webview_window::WindowWebview::default();
+    let mut layout = webview_window::WindowWebview::attach(&window, &webview);
     let mut phase = 0;
     let mut remaximize = false;
     let restore_from_taskbar = || unsafe {

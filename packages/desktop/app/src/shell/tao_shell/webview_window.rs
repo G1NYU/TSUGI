@@ -1,16 +1,96 @@
+use std::cell::Cell;
+
 use tao::dpi::PhysicalSize;
 use tao::platform::windows::WindowExtWindows;
 use tao::window::Window;
-use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
+use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller;
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClientRect, IsZoomed, PostMessageW, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SWP_NOACTIVATE,
-    SWP_NOZORDER, SetWindowPos, WM_SYSCOMMAND,
+    GetClientRect, IsIconic, IsZoomed, PostMessageW, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SWP_NOACTIVATE,
+    SWP_NOZORDER, SetWindowPos, SIZE_MINIMIZED, WM_NCDESTROY, WM_SIZE, WM_SYSCOMMAND,
 };
 use wry::{WebView, WebViewExtWindows};
 
 #[derive(Default)]
 pub(super) struct WindowWebview {
     hidden_for_minimize: bool,
+    _native_resize: Option<NativeResize>,
+}
+
+const NATIVE_RESIZE_SUBCLASS: usize = 0x5453_5756;
+
+struct NativeResize {
+    // The box keeps the subclass reference stable when WindowWebview moves into Tao's event loop.
+    state: Box<NativeResizeState>,
+}
+
+struct NativeResizeState {
+    parent: Cell<HWND>,
+    child: HWND,
+    controller: ICoreWebView2Controller,
+    resizing: Cell<bool>,
+}
+
+impl NativeResize {
+    fn attach(window: &Window, webview: &WebView) -> Option<Self> {
+        let parent = HWND(window.hwnd() as _);
+        let hook = Self {
+            state: Box::new(NativeResizeState {
+                parent: Cell::new(parent),
+                child: webview.hwnd(),
+                controller: webview.controller(),
+                resizing: Cell::new(false),
+            }),
+        };
+        let data = (&*hook.state as *const NativeResizeState) as usize;
+        if unsafe { SetWindowSubclass(parent, Some(native_resize_proc), NATIVE_RESIZE_SUBCLASS, data) } == 0 {
+            log::warn!("could not attach the native WebView2 resize hook");
+            return None;
+        }
+        Some(hook)
+    }
+}
+
+impl Drop for NativeResize {
+    fn drop(&mut self) {
+        let hwnd = self.state.parent.get();
+        if !hwnd.0.is_null() {
+            unsafe { RemoveWindowSubclass(hwnd, Some(native_resize_proc), NATIVE_RESIZE_SUBCLASS) };
+        }
+    }
+}
+
+unsafe extern "system" fn native_resize_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    id: usize,
+    data: usize,
+) -> LRESULT {
+    // Only the owning UI thread calls this subclass, and Drop removes it before freeing state.
+    let state = unsafe { &*(data as *const NativeResizeState) };
+    if msg == WM_NCDESTROY {
+        state.parent.set(HWND::default());
+        unsafe { RemoveWindowSubclass(hwnd, Some(native_resize_proc), id) };
+    } else if msg == WM_SIZE
+        && wparam.0 != SIZE_MINIMIZED as usize
+        && !unsafe { IsIconic(hwnd) }.as_bool()
+        && !state.resizing.replace(true)
+    {
+        // Size the child in the native message, before Tao delivers its buffered event.
+        // In the interim DWM may otherwise animate a larger parent with the old child extent.
+        let mut client = RECT::default();
+        if unsafe { GetClientRect(hwnd, &mut client) }.is_ok()
+            && client.right > 0 && client.bottom > 0
+            && let Err(error) = fit_webview(state.child, &state.controller, client)
+        {
+            log::warn!("could not fit WebView2 during native resize: {error}");
+        }
+        state.resizing.set(false);
+    }
+    unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
 }
 
 pub(super) fn minimize(window: &Window) -> windows::core::Result<()> {
@@ -30,6 +110,13 @@ fn system_command(hwnd: HWND, command: u32) -> windows::core::Result<()> {
 }
 
 impl WindowWebview {
+    pub(super) fn attach(window: &Window, webview: &WebView) -> Self {
+        Self {
+            hidden_for_minimize: false,
+            _native_resize: NativeResize::attach(window, webview),
+        }
+    }
+
     pub(super) fn parent_moved(&self, webview: &WebView) {
         // Wry doesn't install its host-window resize/move subclass for child views.
         let _ = unsafe { webview.controller().NotifyParentWindowPositionChanged() };
@@ -47,7 +134,13 @@ impl WindowWebview {
         if size.width == 0 || size.height == 0 {
             return None;
         }
-        if let Err(error) = fit_webview(webview, size) {
+        let bounds = RECT {
+            left: 0,
+            top: 0,
+            right: size.width as i32,
+            bottom: size.height as i32,
+        };
+        if let Err(error) = fit_webview(webview.hwnd(), &webview.controller(), bounds) {
             log::warn!("could not fit WebView2 to the main window: {error}");
         }
         if self.hidden_for_minimize {
@@ -73,24 +166,20 @@ impl WindowWebview {
     }
 }
 
-fn fit_webview(webview: &WebView, size: PhysicalSize<u32>) -> windows::core::Result<()> {
-    let (width, height) = (size.width as i32, size.height as i32);
+fn fit_webview(
+    child: HWND,
+    controller: &ICoreWebView2Controller,
+    expected: RECT,
+) -> windows::core::Result<()> {
     unsafe {
         // The controller bounds are limited by its parent HWND. Resize Wry's child
         // synchronously *before* resizing the controller so it cannot retain the old
         // host extent in either direction of a maximize/restore or fullscreen transition.
-        let expected = RECT {
-            left: 0,
-            top: 0,
-            right: width,
-            bottom: height,
-        };
         let mut current = RECT::default();
-        GetClientRect(webview.hwnd(), &mut current)?;
+        GetClientRect(child, &mut current)?;
         if current != expected {
-            SetWindowPos(webview.hwnd(), None, 0, 0, width, height, SWP_NOACTIVATE | SWP_NOZORDER)?;
+            SetWindowPos(child, None, 0, 0, expected.right, expected.bottom, SWP_NOACTIVATE | SWP_NOZORDER)?;
         }
-        let controller = webview.controller();
         controller.Bounds(&mut current)?;
         if current != expected {
             controller.SetBounds(expected)?;
