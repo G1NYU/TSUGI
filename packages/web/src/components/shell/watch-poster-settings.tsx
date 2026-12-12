@@ -2,8 +2,9 @@ import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { AddonError } from '@/lib/hosts/shell/stremio';
+import { type WatchRatingFlags, type WatchBadgeProvider } from './watch-rating-badges';
 
-export function WatchPosterSettings({configured,unavailable=false,onSave,showMalBadges,onMalBadgesChange}:{configured:boolean;unavailable?:boolean;onSave(pattern?:string):Promise<void>;showMalBadges:boolean;onMalBadgesChange(value:boolean):void}){
+export function WatchPosterSettings({configured,unavailable=false,onSave,showMalBadges,onMalBadgesChange,ratings,onRatingChange}:{configured:boolean;unavailable?:boolean;onSave(pattern?:string):Promise<void>;showMalBadges:boolean;onMalBadgesChange(value:boolean):void;ratings:WatchRatingFlags;onRatingChange(provider:WatchBadgeProvider,value:boolean):void}){
   const [draft,setDraft]=React.useState('');
   const [error,setError]=React.useState('');
   const [saving,setSaving]=React.useState(false);
@@ -30,9 +31,18 @@ export function WatchPosterSettings({configured,unavailable=false,onSave,showMal
       <div className="flex flex-wrap items-center gap-3"><button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={saving||!draft.trim()}>{saving?<Trans>Saving…</Trans>:<Trans>Save poster preference</Trans>}</button><button type="button" className="tsugi-read-action" disabled={saving||!configured&&!draft} onClick={()=>void save(undefined)}><Trans>Original artwork</Trans></button>{!!draft&&<button type="button" className="tsugi-read-action" aria-pressed={show} disabled={saving} onClick={()=>setShow(value=>!value)}>{show?<Trans>Hide URL</Trans>:<Trans>Show URL</Trans>}</button>}</div>
     </form>
     <p role="status" className="tsugi-watch-muted">{unavailable?<Trans>Could not load the saved poster preference.</Trans>:configured?<Trans>Custom posters enabled for this profile.</Trans>:<Trans>Using original catalogue artwork.</Trans>}</p>
-    <div className="grid gap-1">
-      <label className="flex min-h-11 items-center gap-3"><input type="checkbox" checked={showMalBadges} onChange={event=>onMalBadgesChange(event.target.checked)}/><Trans>Show MAL rating badges on posters</Trans></label>
+    <fieldset className="tsugi-rating-preferences">
+      <legend><Trans>Rating badges</Trans></legend>
+      <div className="tsugi-rating-preferences-grid">
+        <label><input type="checkbox" checked={showMalBadges} onChange={event=>onMalBadgesChange(event.target.checked)}/><Trans>Show MAL rating badges on posters</Trans></label>
+        <label><input type="checkbox" checked={ratings.imdb} onChange={event=>onRatingChange('imdb',event.target.checked)}/><Trans>Show IMDb score badges</Trans></label>
+        <label><input type="checkbox" checked={ratings.tmdb} onChange={event=>onRatingChange('tmdb',event.target.checked)}/><Trans>Show TMDB score badges</Trans></label>
+        <label><input type="checkbox" checked={ratings.tvmaze} onChange={event=>onRatingChange('tvmaze',event.target.checked)}/><Trans>Show TVmaze score badges</Trans></label>
+        <label><input type="checkbox" checked={ratings.mdblist} onChange={event=>onRatingChange('mdblist',event.target.checked)}/><Trans>Show MDBList score badges</Trans></label>
+        <label><input type="checkbox" checked={ratings.simkl} onChange={event=>onRatingChange('simkl',event.target.checked)}/><Trans>Show SIMKL score badges</Trans></label>
+      </div>
+      <p className="tsugi-watch-muted"><Trans>MDBList and SIMKL need their own connection. Scores load when you open a title and can then appear on its posters.</Trans></p>
       <p className="tsugi-watch-muted"><Trans>This only affects badges TSUGI adds. Ratings printed into provider artwork are controlled by that provider.</Trans></p>
-    </div>
+    </fieldset>
   </section>;
 }

@@ -40,6 +40,8 @@ type ImportAction = {kind:'import-connect';provider:ImportProvider;email:string;
 type ItemAction = {kind:'metadata'|'browse-metadata';sourceId:number;mediaType:string;itemId:string} | {kind:'item-options';sourceId:number;mediaType:string;videoId:string;subtitles:boolean} | {kind:'all-stream-options';mediaType:string;videoId:string;alternatives?:VideoRoute[]} | {kind:'begin-stream-options';mediaType:string;videoId:string;alternatives?:VideoRoute[]} | {kind:'poll-stream-options'|'cancel-stream-options';queryId:number} | {kind:'retry-stream-options';sourceId:number;mediaType:string;videoId:string} | {kind:'all-subtitle-options';mediaType:string;videoId:string;sourceIds:number[];alternatives?:VideoRoute[]} | {kind:'inspect-subtitle';reviewId:number;optionIndex:number} | {kind:'prepare-media';reviewId:number;optionIndex:number;startMs:number};
 type SimklAction={kind:'simkl-status'}|{kind:'simkl-auto-enable';enabled:boolean}|{kind:'simkl-auto-clear-review'}|{kind:'simkl-pin-start';clientId:string}|{kind:'simkl-pin-poll'}|{kind:'simkl-pin-cancel'}|{kind:'simkl-disconnect'}|{kind:'simkl-list-set';mediaType:string;itemId:string;status:SimklListStatus}|{kind:'simkl-completion';mediaType:string;itemId:string;videoId:string;updatedAt:number}|{kind:'simkl-library'}|{kind:'simkl-library-review'}|{kind:'simkl-library-apply';reviewId:number}|{kind:'simkl-library-cancel';reviewId:number}|{kind:'simkl-title-state';mediaType:string;itemId:string};
 type MdblistAction={kind:'mdblist-status'}|{kind:'mdblist-connect';key:string}|{kind:'mdblist-disconnect'}|{kind:'mdblist-lists'}|{kind:'mdblist-page';listId:number;offset:number};
+export type WatchRatingProvider='mdblist'|'simkl';
+type WatchRatingAction={kind:'watch-rating';provider:WatchRatingProvider;mediaType:string;itemId:string};
 export type WatchProgress={mediaType:string;itemId:string;videoId:string;title:string;episodeTitle:string|null;positionMs:number;durationMs:number;completed:boolean};
 export type RefractWatchHint={externalId:string;season?:number;episode?:number};
 export type WatchHistoryEntry={progress:WatchProgress;updatedAt:number;importedStremio?:boolean};
@@ -60,7 +62,7 @@ type DiscordWebhookAction={kind:'discord-webhook';action:DiscordWebhookCommand};
 export type DiscordWebhookReceipt={state:'sent'|'cancelled'|'destination-rejected'|'delivery-uncertain'}|{state:'rate-limited';retryAfterSeconds:number};
 export type DiscordWebhookPreview={title:string;description:string;color:number;url?:string;artwork?:string};
 export type DiscordShareReview={reviewId:string;destinationId:number;destinationLabel:string;preview:DiscordWebhookPreview};
-type Action = DiscordWebhookAction | Mutation | CatalogAction | ImportAction | ItemAction | MdblistAction | SimklAction | SetupAction | TmdbAction | WatchCollectionAction | WatchHistoryAction | RefractAction | MalAnimeAction | { kind: 'list' } | { kind: 'review'; url: string } | { kind: 'cancel-review'; reviewId: number };
+type Action = DiscordWebhookAction | Mutation | CatalogAction | ImportAction | ItemAction | MdblistAction | SimklAction | SetupAction | TmdbAction | WatchRatingAction | WatchCollectionAction | WatchHistoryAction | RefractAction | MalAnimeAction | { kind: 'list' } | { kind: 'review'; url: string } | { kind: 'cancel-review'; reviewId: number };
 export type RemoteAddonProfile={profileIndex:number;name:string;usesPrimaryAddons:boolean;locked:boolean};
 export type ImportCandidate={candidateId:number;name:string;host:string;enabled:boolean;alreadyInstalled:boolean;logo?:string};
 type ImportBase={importId:number;provider:ImportProvider};
@@ -786,6 +788,10 @@ export async function consumeAddonMedia(grantId:number,subtitles:boolean){
 }
 
 export type MdblistItem={id:string;mediaType:string;name:string;ratings:Record<string,number>};
+export async function watchRating(profileId:number,provider:WatchRatingProvider,mediaType:string,itemId:string){
+  const {score}=await scoped(profileId,{kind:'watch-rating',provider,mediaType,itemId});
+  return typeof score==='number'&&Number.isFinite(score)&&score>0&&score<=(provider==='simkl'?10:100)?score:null;
+}
 export async function mdblistStatus(profileId:number){return bool((await scoped(profileId,{kind:'mdblist-status'})).connected);}
 export async function mdblistConnect(profileId:number,key:string){return bool((await scoped(profileId,{kind:'mdblist-connect',key})).connected);}
 export async function mdblistDisconnect(profileId:number){return bool((await scoped(profileId,{kind:'mdblist-disconnect'})).connected);}

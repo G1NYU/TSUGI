@@ -184,6 +184,17 @@ impl Profiles {
         Ok(self.profiles[self.index(profile_id)?].registry.tmdb.clone())
     }
     #[cfg(windows)]
+    pub(super) fn browse_rating(&self,profile_id:u32,provider:&str,media_type:String,item_id:String)->Result<Box<dyn FnOnce()->Result<Value>+Send>>{
+        if self.active!=profile_id{return Err("profile-changed");}
+        let registry=&self.profiles[self.index(profile_id)?].registry;
+        if media_type.len()>16||item_id.len()>48{return Err("invalid-title");}
+        match provider{
+            "mdblist"=>registry.mdblist.rating_job(media_type,item_id),
+            "simkl"=>registry.simkl.rating_job(media_type,item_id),
+            _=>Err("unsupported"),
+        }
+    }
+    #[cfg(windows)]
     pub(super) fn refract_delivery(&self)->Option<(u32,super::refract::Delivery)>{
         let profile=&self.profiles[self.index(self.active).ok()?];
         Some((profile.id,profile.registry.refract.delivery()?))

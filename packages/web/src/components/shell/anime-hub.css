@@ -184,7 +184,7 @@
 .tsugi-anime-rank-art{position:absolute;inset:0;z-index:-2}
 .tsugi-anime-rank-card::after{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,#0c0c10f5,#0c0c1050 50%,transparent 85%);pointer-events:none}
 .tsugi-anime-rank-number{position:absolute;inset:12px auto auto 12px;font-size:clamp(30px,4vw,58px);line-height:1;font-weight:850;letter-spacing:-.08em;text-shadow:0 2px 12px #0008}
-.tsugi-anime-rank-score{position:absolute;inset:12px 10px auto auto;font-size:11px;color:#f6cb83;background:#111d;padding:4px 6px;border-radius:4px}
+.tsugi-anime-rank-score{display:inline-flex}
 .tsugi-anime-rank-copy{position:absolute;inset:auto 13px 16px;display:grid;gap:5px;min-width:0}
 .tsugi-anime-rank-copy strong{font-size:clamp(15px,1.5vw,21px);font-weight:750;letter-spacing:-.03em;line-height:1.15;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .tsugi-anime-rank-card[data-rank='1'] .tsugi-anime-rank-copy strong{font-size:clamp(19px,2vw,28px)}
@@ -263,14 +263,14 @@
 .tsugi-anime-setting-row small{font-size:12px;line-height:1.55;color:var(--tsugi-muted);margin-top:6px;max-width:70ch}
 .tsugi-anime-setting-row input{flex:none;accent-color:var(--tsugi-accent)}
 .tsugi-anime-source{scroll-margin-block-start:92px}
-@media(max-width:1150px){.tsugi-anime-nav-inner{gap:12px}.tsugi-anime-nav-tabs>button{padding:9px 10px}.tsugi-anime-rank-score{inset:55px auto auto 12px}.tsugi-anime-connections button{padding:12px}.tsugi-anime-import-layout{grid-template-columns:1fr}.tsugi-anime-import-guide{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}}
+@media(max-width:1150px){.tsugi-anime-nav-inner{gap:12px}.tsugi-anime-nav-tabs>button{padding:9px 10px}.tsugi-anime-connections button{padding:12px}.tsugi-anime-import-layout{grid-template-columns:1fr}.tsugi-anime-import-guide{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}}
 @media(max-width:900px){.tsugi-anime-front-middle{grid-template-columns:1fr;gap:24px}.tsugi-anime-rank-grid:not([data-count='1']):not([data-count='2']){grid-template-columns:repeat(3,minmax(0,1fr))}.tsugi-anime-rank-grid[data-count='5']>.tsugi-anime-rank-card:first-child{grid-column:span 2}.tsugi-anime-rank-card{height:240px}.tsugi-anime-rank-card[data-rank='1']{height:280px}.tsugi-anime-connections{grid-template-columns:1fr}.tsugi-anime-editorial-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.tsugi-anime-editorial-grid[data-count='3']>.tsugi-discover-feature:first-child{grid-column:span 2}.tsugi-anime-editorial-grid .tsugi-discover-feature{min-height:200px}.tsugi-anime-tracker-head{display:none}.tsugi-anime-tracker-row-content{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}.tsugi-anime-tracker-title{grid-column:1/-1}.tsugi-anime-tracker-table>.tsugi-read-row{grid-template-columns:minmax(0,1fr) 80px}}
 @media(max-width:600px){.tsugi-anime-nav-name{display:none}.tsugi-anime-nav-tabs{padding:4px}.tsugi-anime-nav-inner{min-height:44px}.tsugi-anime-nav-tabs>button{font-size:12px}.tsugi-anime-nav-tabs>button[data-section='watchlist']{margin-inline-start:0}.tsugi-anime-resume-row,.tsugi-anime-air-row{padding:8px;gap:9px}.tsugi-anime-resume-time,.tsugi-anime-air-badge{font-size:10px}.tsugi-anime-row-score{display:none}.tsugi-anime-rank-grid:not([data-count='1']){grid-template-columns:repeat(2,minmax(0,1fr))}.tsugi-anime-rank-grid[data-count='5']>.tsugi-anime-rank-card:first-child{grid-column:span 2}.tsugi-anime-rank-card{height:220px}.tsugi-anime-rank-card[data-rank='1']{height:230px}.tsugi-anime-mosaic{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.tsugi-anime-mosaic>.tsugi-discover-tile:nth-child(n){grid-column:span 1}.tsugi-anime-mosaic>.tsugi-discover-tile:nth-child(6n+1),.tsugi-anime-mosaic>.tsugi-discover-tile:nth-child(6n+4){grid-column:span 2}.tsugi-anime-mosaic .tsugi-discover-tile-art{height:auto;aspect-ratio:16/10}.tsugi-anime-mosaic .tsugi-discover-tile-copy{padding:12px 12px 43px}.tsugi-anime-season-grid{grid-template-columns:1fr}.tsugi-anime-tracker-banner>span{display:none}.tsugi-anime-import-layout>[data-anime-layout='import'],.tsugi-anime-import-guide>section{padding:15px}}
 
 /* Keep the sticky section navigation below native chrome and away from
  * focused controls, including the compact library sub-navigation. */
 .tsugi-anime-hub :is(button,input,select,[tabindex]){scroll-margin-block-start:110px}
-@media(max-width:600px){.tsugi-anime-import-drop{padding:16px}.tsugi-anime-rank-score{top:48px}.tsugi-anime-resume-time{max-width:72px;white-space:normal;text-align:end}}
+@media(max-width:600px){.tsugi-anime-import-drop{padding:16px}.tsugi-anime-resume-time{max-width:72px;white-space:normal;text-align:end}}
 
 .tsugi-anime-mosaic > .tsugi-discover-tile:only-child{grid-column:1/-1}
 

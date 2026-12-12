@@ -27,6 +27,22 @@ fn label(v:&Value,max:usize)->Option<String>{
 fn imdb(s:&str)->bool{
     s.strip_prefix("tt").is_some_and(|v|!v.is_empty()&&v.len()<=12&&v.bytes().all(|b|b.is_ascii_digit()))
 }
+fn rating_path<'a>(media_type:&str,item_id:&'a str)->Option<(String,&'static str,&'a str)>{
+    let (kind,prefix)=match media_type{"movie"|"anime.movie"=>("movie","tmdb:movie:"),"series"|"anime.series"|"anime"=>("show","tmdb:tv:"),_=>return None};
+    let numeric=|s:&str|!s.starts_with('0')&&s.parse::<u32>().is_ok_and(|n|n>0)&&s.bytes().all(|b|b.is_ascii_digit());
+    let (source,id)=if imdb(item_id){("imdb",item_id)}else if let Some(id)=item_id.strip_prefix(prefix).filter(|s|numeric(s)){
+        ("tmdb",id)
+    }else if let Some(id)=item_id.strip_prefix("mal:").filter(|s|numeric(s)){
+        ("mal",id)
+    }else{return None;};
+    Some((format!("{source}/{kind}/{id}"),source,id))
+}
+fn title_score(data:&Value,source:&str,id:&str)->Option<f64>{
+    let received=&data["ids"][source];
+    if received.as_str()!=Some(id)&&received.as_u64().map(|n|n.to_string()).as_deref()!=Some(id){return None;}
+    let score=data["score"].as_f64().or_else(||data["ratings"].as_array()?.iter().find(|r|r["source"]=="mdblist")?["score"].as_f64())?;
+    (score>0.0&&score<=100.0).then_some(score)
+}
 fn lists(value:Value)->Result<Value>{
     let rows=value.as_array().ok_or("mdblist-response")?;
     if rows.len()>1000{return Err("mdblist-response");}
@@ -83,10 +99,13 @@ impl Connection{
     pub(super) fn saved_key(&self)->Option<String>{self.key.clone()}
     pub(super) fn status(&self)->Value{json!({"connected":self.key.is_some()})}
     fn get(&mut self,key:&str,path:&str,query:&[(&str,String)])->Result<(Value,Option<bool>)>{
+        self.get_with_timeout(key,path,query,20)
+    }
+    fn get_with_timeout(&mut self,key:&str,path:&str,query:&[(&str,String)],seconds:u64)->Result<(Value,Option<bool>)>{
         if self.retry_at.is_some_and(|at|at>Instant::now()){return Err("mdblist-rate");}
         let mut url=Url::parse(&format!("https://api.mdblist.com/{path}")).map_err(|_|"mdblist-request")?;
         url.query_pairs_mut().append_pair("apikey",key).extend_pairs(query.iter().map(|(k,v)|(*k,v.as_str())));
-        let agent:ureq::Agent=ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(20))).max_redirects(0).http_status_as_error(false).build().into();
+        let agent:ureq::Agent=ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(seconds))).max_redirects(0).http_status_as_error(false).build().into();
         let response=agent.get(url.as_str()).header("Accept","application/json").call().map_err(|_|"mdblist-network")?;
         match response.status().as_u16(){
             200=>{},
@@ -131,11 +150,33 @@ impl Connection{
         let value=parse_page(value,offset,more)?;
         Ok(self.save_cache(cache_key,value))
     }
+    #[cfg(windows)]
+    pub(super) fn rating_job(&self,media_type:String,item_id:String)->Result<Box<dyn FnOnce()->Result<Value>+Send>>{
+        let key=self.key.clone().ok_or("mdblist-disconnected")?;
+        Ok(Box::new(move||{
+            let Some((path,source,id))=rating_path(&media_type,&item_id)else{return Ok(json!({"score":null}));};
+            let result=Self::default().get_with_timeout(&key,&path,&[],7);
+            let score=match result{Ok((data,_))=>title_score(&data,source,id),Err("mdblist-not-found")=>None,Err(code)=>return Err(code)};
+            Ok(json!({"score":score}))
+        }))
+    }
 }
 
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn title_ratings_need_exact_id_and_real_mdblist_score(){
+        assert_eq!(rating_path("series","tmdb:tv:45").unwrap().0,"tmdb/show/45");
+        assert_eq!(rating_path("anime.movie","mal:45").unwrap().0,"mal/movie/45");
+        assert_eq!(rating_path("movie","tt0111161").unwrap().0,"imdb/movie/tt0111161");
+        assert!(rating_path("series","tmdb:movie:45").is_none());
+        assert!(rating_path("movie","tt12:3:4").is_none());
+        assert_eq!(title_score(&json!({"ids":{"tmdb":45},"score":82}),"tmdb","45"),Some(82.0));
+        assert_eq!(title_score(&json!({"ids":{"imdb":"tt11"},"ratings":[{"source":"mdblist","score":75}]}),"imdb","tt11"),Some(75.0));
+        assert_eq!(title_score(&json!({"ids":{"tmdb":45},"score":82}),"tmdb","46"),None);
+        assert_eq!(title_score(&json!({"ids":{"tmdb":45},"ratings":[{"source":"imdb","score":99}]}),"tmdb","45"),None);
+    }
     #[test]
     fn mdb_list_order_exact_identity_ratings_and_offset(){
         let value=json!({"movies":[{"id":12,"rank":2,"title":"Film","imdb_id":"tt123","ratings":[{"source":"imdb","score":85},{"source":"unknown","score":100}]}],

@@ -1,3 +1,4 @@
+import { WatchPosterCard } from './watch-rating-badges';
 import { SelectionGlide } from '@/components/shell/selection-glide';
 import { ProviderRating } from '@/components/provider-mark';
 import { useDesktopArea } from '@/lib/desktop-area';
@@ -13,7 +14,7 @@ import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { MovieGlyph , RailGlyph} from '@/components/movie-icons';
 import { TsugiIcon } from '@/components/tsugi-icons';
-import { Artwork, PosterCard, WideCard } from '@/components/media/cards';
+import { Artwork, WideCard } from '@/components/media/cards';
 import { CardContextMenu,CardContextMenuPortal,type CardContextAction } from '@/components/media/card-context-menu';
 import { historyCardActions } from './watch-history-actions';
 import { WatchNextEpisodeShelf,type WatchHistoryMenuDestination,type WatchHistoryOpenMode } from './watch-next-episode-shelf';
@@ -119,7 +120,7 @@ function HomeSpotlight({profileId,mediaType,feed,busy,posterPattern,openTitle,ca
   return <section className="tsugi-watch-shelf tsugi-home-spotlight" data-ui="watch-tmdb-spotlight" data-home-spotlight={mediaType}>
     {result?.failed?<div className="tsugi-home-spotlight-error"><h3>{label} <span className="tsugi-home-source"><ProviderRating provider="tmdb" label={t`TMDB`}/></span></h3><span role="status"><Trans>Discovery unavailable.</Trans></span><button className="tsugi-read-action" type="button" disabled={busy} onClick={feed.retry}><Trans>Retry</Trans></button></div>:
       <MediaRow contained animateCards={false} id={profileId+':home-popular:'+mediaType} shape="wide" title={<>{label}<span className="tsugi-home-source"><ProviderRating provider="tmdb" label={t`TMDB`}/></span></>} loading={!result} waiting={!result}>
-        {(result?.items??[]).map(item=><PosterCard shape="landscape" key={item.id} title={item.name} image={watchLandscapeSources(item,posterPattern,item.background)} subtitle={item.releaseInfo?.slice(0,4)} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
+        {(result?.items??[]).map(item=><WatchPosterCard ratingItem={item} shape="landscape" key={item.id} title={item.name} image={watchLandscapeSources(item,posterPattern,item.background)} subtitle={item.releaseInfo?.slice(0,4)} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
       </MediaRow>}
   </section>;
 }
@@ -360,7 +361,7 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
               {row.page.nextSkip!==null&&<button type="button" className="tsugi-watch-text-action tsugi-watch-page-action" disabled={busy||!canRequest||row.loading} onClick={()=>void load(target,row.page!.nextSkip!)}><Trans>Next page</Trans></button>}
               {row.error&&<button type="button" className="tsugi-read-action" disabled={busy||!canRequest||row.loading} onClick={()=>void load(target,row.skip)}><Trans>Retry</Trans></button>}
           </div>}>
-            {catalogueItems(target).map(item=><PosterCard key={JSON.stringify([item.mediaType,item.id])} title={item.name} image={watchPosterSources(item,posterPattern)} subtitle={home?item.releaseInfo:undefined} itemType={item.mediaType.includes('movie')?t`Movie`:item.mediaType.startsWith('anime')?t`Anime`:t`Series`} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item,target.source.sourceId)}/>)}
+            {catalogueItems(target).map(item=><WatchPosterCard ratingItem={item} key={JSON.stringify([item.mediaType,item.id])} title={item.name} image={watchPosterSources(item,posterPattern)} subtitle={home?item.releaseInfo:undefined} itemType={item.mediaType.includes('movie')?t`Movie`:item.mediaType.startsWith('anime')?t`Anime`:t`Series`} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item,target.source.sourceId)}/>)}
           </MediaRow>
         </section>;
       })}

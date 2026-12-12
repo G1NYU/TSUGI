@@ -1,3 +1,4 @@
+import { readWatchRatingFlags, writeWatchRatingFlag, WatchPosterCard, WatchRatingBadges, WatchRatingScope, type WatchRatingFlags } from './watch-rating-badges';
 import { discordShareActions } from '@/components/media/discord-share';
 import { watchShare } from '@/lib/discord-share-model';
 import { firstPublicPresenceArtwork } from '@/lib/presence-artwork';
@@ -35,7 +36,7 @@ import { Artwork, PosterCard } from '@/components/media/cards';
 import { CardActionDropdown, TitleActionMenu,type CardContextAction } from '@/components/media/card-context-menu';
 import { TsugiRail } from './tsugi-rail';
 import { readWatchArtworkCandidates, rememberWatchArtwork, watchImdbBackdrop } from '@/lib/hosts/shell/watch-artwork';
-import { listWatchCollections,setWatchCollection,loadPosterPattern,savePosterPattern,refractStatus,refractWatchlist,simklStatus,simklSetListStatus,simklTitleSupported,simklCompletionSupported,simklSendCompletion,simklTitleState,type SimklTitleState,type WatchCollections,type WatchCollection,type WatchCollectionItem } from '@/lib/hosts/shell/stremio';
+import { listWatchCollections,setWatchCollection,loadPosterPattern,savePosterPattern,mdblistStatus,refractStatus,refractWatchlist,simklStatus,simklSetListStatus,simklTitleSupported,simklCompletionSupported,simklSendCompletion,simklTitleState,type SimklTitleState,type WatchCollections,type WatchCollection,type WatchCollectionItem } from '@/lib/hosts/shell/stremio';
 import { createPortal } from 'react-dom';
 import { useDesktopArea, type WatchEntryPane } from '@/lib/desktop-area';
 import { settings, useSetting } from '@/lib/settings';
@@ -155,6 +156,8 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const posterPattern=nativePoster?.capability??readPosterPattern(profileId);
   const [malPosterOverride,setMalPosterOverride]=React.useState<{profileId:number;enabled:boolean}>();
   const showMalBadges=malPosterOverride?.profileId===profileId&&malPosterOverride?malPosterOverride.enabled:readMalPosterBadges(profileId);
+  const [ratingOverrides,setRatingOverrides]=React.useState<{profileId:number;flags:WatchRatingFlags}>();
+  const ratingFlags=ratingOverrides&&ratingOverrides.profileId===profileId?ratingOverrides.flags:readWatchRatingFlags(profileId);
   const activeProfile=profileState?.profiles.find(p=>p.profileId===profileId);
   React.useEffect(()=>{setRenameName(activeProfile?.name??'');},[profileId,activeProfile?.name]);
   const deleteTarget=profileState?.profiles.find(p=>p.profileId===deleteId&&p.profileId!==profileId);
@@ -188,17 +191,18 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const following=profileReady&&followingState?.profileId===profileId?followingState?.rows??savedFollowing:savedFollowing;
   const followOrigin=React.useRef<WatchCollectionItem|null>(null);
 
-  const [trackerConnections,setTrackerConnections]=React.useState<{profileId:number;pane:WatchPane;refract:boolean;simkl:boolean}|null>(null);
+  const [trackerConnections,setTrackerConnections]=React.useState<{profileId:number;pane:WatchPane;refract:boolean;simkl:boolean;mdblist:boolean}|null>(null);
   const directWatch=!!onPlay;
   React.useEffect(()=>{
     if(!entered||!directWatch||!profileReady||profileId===undefined||setupVerified!==profileId)return;
     let live=true;
     void Promise.all([
       refractStatus(profileId).then(value=>value.connected,()=>false),
-      appBridge()?.simkl===true?simklStatus(profileId).then(value=>value.connected,()=>false):Promise.resolve(false)
-    ]).then(([refract,simkl])=>{if(live)setTrackerConnections({profileId,pane,refract,simkl});});
+      appBridge()?.simkl===true?simklStatus(profileId).then(value=>value.connected,()=>false):Promise.resolve(false),
+      ratingFlags.mdblist?mdblistStatus(profileId).catch(()=>false):Promise.resolve(false)
+    ]).then(([refract,simkl,mdblist])=>{if(live)setTrackerConnections({profileId,pane,refract,simkl,mdblist});});
     return()=>{live=false;};
-  },[entered,directWatch,profileReady,profileId,setupVerified,pane]);
+  },[entered,directWatch,profileReady,profileId,setupVerified,pane,ratingFlags.mdblist]);
   const activeTrackers=trackerConnections?.profileId===profileId&&trackerConnections?.pane===pane?trackerConnections:null;
   React.useEffect(()=>{if(!entered||!onPlay||profileId===undefined||setupVerified!==profileId)return;let live=true;void listWatchCollections(profileId).then(data=>{if(live)setCollectionState({profileId,data});}).catch(()=>{});return ()=>{live=false;};},[entered,profileId,setupVerified,onPlay]);
   const [title,setTitle]=React.useState<CatalogPage['items'][number]|null>(null);
@@ -1062,7 +1066,8 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     const name=title.name;
     choose(null);setBoardSearch(name);setPane('home');
   }
-  return <section className={workspace?onPlay?'tsugi-watch-workspace tsugi-watch-hub':'tsugi-app-general tsugi-watch-workspace tsugi-watch-configuration':'tsugi-app-general'} data-ui="stremio-addon-settings" data-watch-pane={pane} aria-labelledby={titleId}>
+  const ratingEnabled={...ratingFlags,mdblist:ratingFlags.mdblist&&trackerConnections?.profileId===profileId&&trackerConnections?.mdblist===true,simkl:ratingFlags.simkl&&trackerConnections?.profileId===profileId&&trackerConnections?.simkl===true};
+  return <WatchRatingScope key={profileId??0} profileId={profileId} enabled={ratingEnabled}><section className={workspace?onPlay?'tsugi-watch-workspace tsugi-watch-hub':'tsugi-app-general tsugi-watch-workspace tsugi-watch-configuration':'tsugi-app-general'} data-ui="stremio-addon-settings" data-watch-pane={pane} aria-labelledby={titleId}>
     {workspace&&!hubChooser&&<header className={browseChrome?'tsugi-watch-hub-header tsugi-discover-topbar':homeChrome?'tsugi-watch-hub-header tsugi-watch-home-topbar':onPlay&&!inSettings?'tsugi-watch-hub-header':'tsugi-watch-workspace-banner'} style={{'--tsugi-watch-art':"url('/design/watch/watch-hero.webp')"} as React.CSSProperties}>
       {browseChrome?<><div className="tsugi-discover-crumb"><button type="button" className="tsugi-discover-icon" aria-label={t`Back to Movies & TV`} disabled={busy} onClick={()=>void selectPane('home')}><MovieGlyph name="back"/></button><span><Trans>Movies &amp; TV</Trans></span><span aria-hidden="true">/</span><h3 id={titleId}>{animeChrome?<Trans>Anime</Trans>:dramaChrome?<Trans>Asian Drama</Trans>:amvChrome?<Trans>AMVs</Trans>:<Trans>Discover</Trans>}</h3></div>
         <div className="tsugi-discover-top-tools">{!desktopArea&&<div ref={setSearchMount} data-ui="watch-discover-search"/>}{discoverChrome&&<button type="button" className="tsugi-discover-icon" aria-label={t`Open release calendar`} disabled={busy} onClick={()=>void selectPane('calendar')}><MovieGlyph name="calendar"/></button>}<button type="button" className="tsugi-discover-icon" aria-label={t`Open Watch settings`} disabled={busy} onClick={()=>void selectPane('addons')}><TsugiWorkspaceSettingsIcon /></button></div></>:<>
@@ -1212,7 +1217,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
         const name=item.name;
         const removeLabel=pane==='favorites'?t`Remove ${name} from favorites`:t`Remove ${name} from queue`;
         return <li className="tsugi-watch-collection-card" key={JSON.stringify([item.mediaType,item.id])}>
-          <PosterCard title={item.name} image={watchPosterSources(item,posterPattern)} disabled={busy} contextActions={cardActions(item)} onClick={()=>void openTitle(item)}/>
+          <WatchPosterCard ratingItem={item} title={item.name} image={watchPosterSources(item,posterPattern)} disabled={busy} contextActions={cardActions(item)} onClick={()=>void openTitle(item)}/>
           <button type="button" className="tsugi-watch-collection-remove" data-ui="watch-collection-remove" aria-label={removeLabel} title={removeLabel} disabled={busy} onClick={event=>{
             const moveFocus=afterWatchCollectionRemoval(event.currentTarget,titleId);
             void toggleCollection(pane,item).then(moveFocus);
@@ -1223,7 +1228,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     {workspace&&onPlay&&pane==='following'&&profileReady&&profileId!==undefined&&<WatchFollowingShelf key={profileId} hidden={!!title} headingId={titleId} rows={following} posterPattern={posterPattern} busy={busy} cardActions={cardActions} openTitle={item=>void openTitle(item)} unfollow={changeFollowing}/>}
     {workspace&&pane==='history'&&profileReady&&profileId!==undefined&&<WatchHistory key={profileId} profileId={profileId} headingId={titleId} collections={collections} busy={busy} active={historyActive} hidden={!!title} simklConnected={activeTrackers?.simkl===true} run={run} open={openHistory}/>}
     {workspace&&(pane==='anime'||pane==='anime-import')&&profileReady&&profileId!==undefined&&<MalAnimeLibrary key={profileId+':'+pane} profileId={profileId} posterPattern={posterPattern} showMalBadges={showMalBadges} sources={sources} busy={busy} historyActive={pane==='anime'&&historyActive} setupOnly={!onPlay||pane==='anime-import'} detailOpen={!!title} searchMount={searchMount} initialSearch={pane==='anime'?animeSearch:undefined} collections={collections} following={following} onFollow={item=>toggleTitleFollowing(item,true)} onUnfollow={changeFollowing} run={run} cardActions={onPlay?cardActions:undefined} openTitle={(item,sourceId)=>void openTitle(item,sourceId)} openHistory={openHistory} clearTitle={clearTitle} openAddons={()=>void selectPane('addons')} openPlaybackSettings={onPlay?()=>void selectPane('playback'):undefined}/>}
-    {workspace&&pane==='artwork'&&profileReady&&profileId!==undefined&&(nativePoster?<WatchPosterSettings key={profileId} showMalBadges={showMalBadges} onMalBadgesChange={enabled=>{writeMalPosterBadges(profileId,enabled);setMalPosterOverride({profileId,enabled});}} configured={!!posterPattern} unavailable={!!nativePoster?.unavailable} onSave={async pattern=>{
+    {workspace&&pane==='artwork'&&profileReady&&profileId!==undefined&&(nativePoster?<WatchPosterSettings key={profileId} ratings={ratingFlags} onRatingChange={(provider,value)=>{writeWatchRatingFlag(profileId,provider,value);setRatingOverrides({profileId,flags:{...ratingFlags,[provider]:value}});}} showMalBadges={showMalBadges} onMalBadgesChange={enabled=>{writeMalPosterBadges(profileId,enabled);setMalPosterOverride({profileId,enabled});}} configured={!!posterPattern} unavailable={!!nativePoster?.unavailable} onSave={async pattern=>{
       const capability=await savePosterPattern(profileId,pattern);
       writePosterPattern(profileId,undefined);
       if(mounted.current)setProtectedPoster(current=>current?.profileId===profileId?{profileId,capability}:current);
@@ -1247,6 +1252,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
             {details?.imdbRating!==undefined&&<span><ProviderRating provider="imdb" label={t`IMDb`} value={details.imdbRating.toFixed(1)+'/10'}/></span>}
             {cinema?.tmdbRating!==undefined&&<span className="tsugi-watch-rating" data-rating-source="tmdb"><ProviderRating provider="tmdb" label={t`TMDB`} value={cinema.tmdbRating.toFixed(1)+'/10'}/></span>}
             {title.malRating!==undefined&&<span className="tsugi-watch-rating"><ProviderRating provider="mal" label={t`MAL`} value={title.malRating.toFixed(1)+'/10'}/></span>}
+            <WatchRatingBadges item={{...title,imdbId:cinema?.imdbId??title.imdbId,identities:[...(title.identities??[]),...(cinema?.identities??[]),...(cinema?[cinema.id]:[])]}} detail={historyActive&&!sourceOpen} imdbScore={details?.imdbRating}/>
             {details?.runtime?<span>{details.runtime}</span>:cinema?.runtime?<span><Trans>{cinemaRuntime} min</Trans></span>:null}
           </div>
           {genres?.length? <p className="tsugi-watch-muted">{genres.join(' · ')}</p>:null}
@@ -1308,7 +1314,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       {!seriesLinks&&!cinema?.related?.length&&<p className="tsugi-watch-muted"><Trans>No related titles available.</Trans></p>}
       {!!cinema?.related?.length&&<section data-ui="watch-related-titles" className="min-w-0 pt-4">
         <MediaRow contained shape="poster" title={t`More Like This`}>
-          {cinema.related.map(item=><PosterCard key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} subtitle={item.releaseInfo?.slice(0,4)} badge={item.tmdbRating!==undefined&&item.tmdbRating>0?<><ProviderRating provider="tmdb" label={t`TMDB`} value={item.tmdbRating.toFixed(1)}/></>:undefined} disabled={busy} contextActions={cardActions(item)} onClick={()=>void openTitle(item,undefined,true)}/>)}
+          {cinema.related.map(item=><WatchPosterCard ratingItem={item} key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} subtitle={item.releaseInfo?.slice(0,4)} disabled={busy} contextActions={cardActions(item)} onClick={()=>void openTitle(item,undefined,true)}/>)}
         </MediaRow>
       </section>}
       </div>}
@@ -1368,7 +1374,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     </div>}
     {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}
     </div>
-  </section>;
+  </section></WatchRatingScope>;
 }
 
 function watchTime(ms:number){

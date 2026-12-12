@@ -21,6 +21,9 @@ export async function verifyWatchCustomPosterBrowser({browser,origin,installDesk
       localStorage.setItem('tsugi.landscape.local-only','true');
       const f=window.__stremioFixture,host=window.aiostreamsApp,send=host.send.bind(host);
       f.boardFixture=true;
+      f.profiles[0].mdblistConnected=true;
+      f.profiles[0].simkl={connected:true,username:'Test',pin:null,retryAfter:0,error:null,autoEnabled:false,autoPending:0,autoReview:0,autoAcknowledged:0,autoOverflow:false};
+      f.ratingCalls=[];
       f.profiles[0].sources=[{sourceId:102,enabled:true,manifest:{id:'fixture.102',name:'Fixture streaming source',version:'1.0.0',resources:['stream'],catalogs:[],configurable:false,configurationRequired:false,p2p:false,adult:false}}];
       host.send=message=>{
         const scope=message.action,action=scope?.action;
@@ -29,6 +32,10 @@ export async function verifyWatchCustomPosterBrowser({browser,origin,installDesk
           if(action?.kind==='poster-pattern-save'&&action.pattern===${JSON.stringify(config)}){
             f.profiles[0].posterPattern='fixture';f.profiles[0].posterRevision=(f.profiles[0].posterRevision??0)+1;
             f.posterImport=action.pattern===${JSON.stringify(config)};return sendResult({configured:true});
+          }
+          if(action?.kind==='watch-rating'){
+            f.ratingCalls.push(action);
+            return sendResult({score:action.itemId==='mal:56000'?(action.provider==='mdblist'?84:8.7):null});
           }
           if(action?.kind==='tmdb-asian-drama'){
             const {originCountry,page}=action;
@@ -46,7 +53,7 @@ export async function verifyWatchCustomPosterBrowser({browser,origin,installDesk
         if(failLandscape&&url.pathname.endsWith('/landscape')){missing.push(url.pathname);return route.fulfill({status:404});}
         return route.fulfill({contentType:'image/webp',headers,body:art});
       }
-      if(url.hostname==='api.tenrai.org')return route.fulfill({headers,json:{data:[anime],pagination:{has_next_page:false}}});
+      if(url.hostname==='api.tenrai.org')return route.fulfill({headers,json:{data:[anime,{...anime,mal_id:56001,title:'Neighboring anime without provider scores',score:7.3}],pagination:{has_next_page:false}}});
       if(url.hostname==='api.tvmaze.com'){
         const show={id:1,name:'Series poster fixture',url:'https://www.tvmaze.com/shows/1',type:'Scripted',language:'English',genres:['Drama'],status:'Running',premiered:'2026-01-01',rating:{average:8},externals:{imdb:'tt0167260'},image:{medium:'https://image.tmdb.org/t/p/w500/series-fixture.webp',original:'https://image.tmdb.org/t/p/w1280/series-fixture.webp'}};
         return route.fulfill({headers,json:url.pathname.includes('/schedule')?[{id:2,show,_embedded:{show}}]:[show]});
@@ -60,7 +67,10 @@ export async function verifyWatchCustomPosterBrowser({browser,origin,installDesk
     const select=label=>rail.getByRole('button',{name:label,exact:true}).click();
     const settings=async()=>{
       await watch.locator('[data-ui="watch-rail-actions"]').getByRole('button',{name:'Settings',exact:true}).click();
-      await watch.locator('[data-ui="watch-settings-navigation"]').getByRole('button',{name:'Artwork',exact:true}).click();
+      const nav=watch.locator('[data-ui="watch-settings-navigation"]');
+      const compact=nav.getByRole('combobox',{name:'Settings section'});
+      if(await compact.isVisible())await compact.selectOption('artwork');
+      else await nav.getByRole('button',{name:'Artwork',exact:true}).click();
       return watch.locator('[data-ui="watch-poster-settings"]');
     };
     const artwork=await settings();
@@ -105,7 +115,7 @@ export async function verifyWatchCustomPosterBrowser({browser,origin,installDesk
     const discover=watch.locator('.tsugi-discover-tile').filter({hasText:'Series poster fixture'}).first();
     await assertCustom(discover,'tt0167260',true);
     await select('Anime Hub');
-    const rank=watch.locator('[data-ui="anime-ranked"] .tsugi-anime-rank-card').first();
+    const rank=watch.locator('[data-ui="anime-ranked"] .tsugi-anime-rank-card').filter({hasText:anime.title});
     await rank.locator('.tsugi-anime-rank-score').waitFor();
     await assertCustom(rank,'mal:56000');
     await (await settings()).getByRole('checkbox',{name:'Show MAL rating badges on posters'}).uncheck();
@@ -142,7 +152,54 @@ export async function verifyWatchCustomPosterBrowser({browser,origin,installDesk
     await watch.getByRole('group',{name:'Catalogue layout',exact:true}).getByRole('button',{name:'Posters',exact:true}).click();
     const discoverCard=watch.locator('[data-layout="poster"] [data-ui="poster-card"]').filter({hasText:'Series poster fixture'}).first();
     await assertCustom(discoverCard,'tt0167260');
-    console.log('PASS: protected manifest and image template, custom art in Home/Discover/Anime/Drama, fallback and optional MAL badges.');
+    await settings();
+    const mdb=artwork.getByRole('checkbox',{name:'Show MDBList score badges'});
+    const simkl=artwork.getByRole('checkbox',{name:'Show SIMKL score badges'});
+    assert.equal(await mdb.isChecked(),false);
+    assert.equal(await simkl.isChecked(),false);
+    await mdb.check();await simkl.focus();await page.keyboard.press('Space');await check.check();
+    for(const name of ['IMDb','TMDB','TVmaze'])await artwork.getByRole('checkbox',{name:`Show ${name} score badges`}).check();
+    assert.equal(await artwork.locator('input[type="checkbox"]:checked').count(),6,'all six independent switches fit and can be on together');
+    await select('Anime Hub');
+    await rank.locator('.tsugi-anime-rank-score').waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.ratingCalls),[],'browsing never bulk-maps an addon catalogue to rating providers');
+    await rank.click();
+    const details=watch.locator('[data-ui="watch-item-details"]');
+    const provider=(where,id)=>where.locator('[data-rating-provider="'+id+'"]');
+    await provider(details,'mdblist').waitFor();
+    await provider(details,'simkl').waitFor();
+    assert.match(await provider(details,'mdblist').textContent(),/84%/);
+    assert.match(await provider(details,'simkl').textContent(),/8\.7\/10/);
+    await details.getByRole('button',{name:'Close title'}).click();
+    const scores=rank.locator('[data-ui="watch-rating-badges"]');
+    await provider(scores,'simkl').waitFor();
+    assert.deepEqual(await scores.locator('[data-rating-provider]').evaluateAll(nodes=>nodes.map(node=>node.dataset.ratingProvider)),['mal','mdblist','simkl']);
+    let wrapped=false;
+    for(const width of [1440,768,480]){
+      await page.setViewportSize({width,height:760});
+      await scores.scrollIntoViewIfNeeded();
+      const positions=await scores.evaluate(group=>{
+        const box=group.getBoundingClientRect();
+        return {width:box.width,rows:[...group.children].map(node=>{const r=node.getBoundingClientRect();return {left:r.left-box.left,right:r.right-box.left,top:r.top,bottom:r.bottom};})};
+      });
+      assert.equal(positions.rows.length,3);
+      for(const row of positions.rows)assert.ok(row.left>=-1&&row.right<=positions.width+1,'score chip remains inside card');
+      for(let i=1;i<positions.rows.length;i++){
+        const a=positions.rows[i-1],b=positions.rows[i];
+        assert.ok(b.left-a.right>=7||b.top-a.bottom>=5,'rating chips keep a readable gap side by side or on wrapped lines');
+        if(b.top-a.bottom>=5)wrapped=true;
+      }
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`watch-rating-badges-${width}.png`),animations:'disabled'});
+    }
+    assert.ok(wrapped,'the narrow desktop fixture exercises actual line wrapping');
+    await settings();await mdb.uncheck();assert.ok(await simkl.isChecked());
+    for(const name of ['IMDb','TMDB','TVmaze']){
+      const badge=artwork.getByRole('checkbox',{name:`Show ${name} score badges`});
+      await badge.uncheck();assert.ok(await simkl.isChecked());
+    }
+    await select('Anime Hub');await provider(scores,'simkl').waitFor();assert.equal(await provider(scores,'mdblist').count(),0);
+    assert.equal(await page.evaluate(()=>window.__stremioFixture.ratingCalls.filter(a=>a.itemId==='mal:56000').length),2,'cached scores do not trigger new provider requests');
+    console.log('PASS: custom artwork, independently toggled MAL/MDBList/SIMKL badges, on-demand requests and three widths without overlap.');
   }catch(error){
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'poster-test-failure.png'),animations:'disabled'}).catch(()=>{});
     throw error;

@@ -1,3 +1,4 @@
+import { useRememberWatchRating } from './watch-rating-badges';
 import { ProviderMark, ProviderRating } from '@/components/provider-mark';
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
@@ -5,6 +6,7 @@ import { t } from '@lingui/core/macro';
 import { AddonError,mdblistStatus,mdblistConnect,mdblistDisconnect,mdblistLists,mdblistPage,type MdblistItem } from '@/lib/hosts/shell/stremio';
 
 export function MdblistSettings({profileId,openTitle}:{profileId:number;openTitle:(item:MdblistItem)=>void}){
+  const remember=useRememberWatchRating();
   const [connected,setConnected]=React.useState(false),[ready,setReady]=React.useState(false);
   const [key,setKey]=React.useState(''),[busy,setBusy]=React.useState(false),[error,setError]=React.useState('');
   const [lists,setLists]=React.useState<Awaited<ReturnType<typeof mdblistLists>>>([]);
@@ -32,6 +34,7 @@ export function MdblistSettings({profileId,openTitle}:{profileId:number;openTitl
       if(offset===0){setPage(null);seen.current.clear();}
       const result=await mdblistPage(profileId,id,offset);
       if(!mounted.current)return;
+      for(const row of result.items)remember?.('mdblist',row,row.ratings.mdblist);
       const fingerprint=JSON.stringify(result.items.map(item=>[item.mediaType,item.id]));
       if(seen.current.has(fingerprint)){setPage(old=>old?{...old,nextOffset:null}:null);setError(t`MDBList repeated a page. Pagination stopped.`);return;}
       seen.current.add(fingerprint);
