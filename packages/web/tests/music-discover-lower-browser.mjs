@@ -51,9 +51,14 @@ function installLowerDiscoverFixture() {
         { contents:{ singleColumnBrowseResultsRenderer:{ tabs:[{ tabRenderer:{ content:{ sectionListRenderer:{
           contents:[shelf('Selected genre playlists',[playlist(1),playlist(2)])],
         } } } }] } } };
-      setTimeout(() => {
-        for(const listener of listeners) listener({ type:'youtube-music-result', request, data, error:null });
-      }, 20);
+      const deliver = (outcome = 'success') => {
+        for(const listener of listeners) listener({ type:'youtube-music-result', request,
+          data:outcome === 'empty' ? { groups:[] } : data,
+          error:outcome === 'error' ? 'Fixture catalogue unavailable' : null });
+      };
+      if (operation === 'mood-list' && window.__tsugiHoldMoodList) {
+        window.__tsugiReleaseMoodList = outcome => { delete window.__tsugiReleaseMoodList; deliver(outcome); };
+      } else setTimeout(deliver,20);
     },
   };
 }
@@ -84,7 +89,35 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
     const loads=()=>page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length);
     assert.equal(await loads(),0,'Discovery must not start playback');
     assert.deepEqual(await page.evaluate(()=>window.__tsugiLowerMoodRequests),[]);
-    await mood.getByRole('button',{name:'Browse moods & genres',exact:true}).click();
+    const browse=mood.getByRole('button',{name:'Browse moods & genres',exact:true});
+    await page.setViewportSize({width:480,height:940});
+    await page.evaluate(()=>window.__tsugiHoldMoodList=true);
+    for (const [outcome,message] of [['error','YouTube Music couldn’t load this view.'],['empty','No categories are available right now.']]) {
+      await browse.focus();
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(()=>typeof window.__tsugiReleaseMoodList==='function');
+      await page.evaluate(outcome=>window.__tsugiReleaseMoodList(outcome),outcome);
+      await mood.getByText(message,{exact:true}).waitFor();
+      assert.equal(await browse.evaluate(button=>document.activeElement===button),true,`The ${outcome} reply leaves Browse focused for retry`);
+    }
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>typeof window.__tsugiReleaseMoodList==='function');
+    await page.keyboard.press('Tab');
+    const other=await page.evaluateHandle(()=>document.activeElement);
+    assert.equal(await browse.evaluate(button=>document.activeElement===button),false);
+    await page.evaluate(()=>window.__tsugiReleaseMoodList('success'));
+    await mood.getByRole('button',{name:'Chill music',exact:true}).waitFor();
+    assert.equal(await other.evaluate(node=>document.activeElement===node),true,'A late reply does not steal focus after Tab');
+    await other.dispose();
+    assert.equal(await loads(),0,'Browsing or retrying the catalogue never starts audio');
+    await page.setViewportSize({width:1440,height:940});
+    await page.reload({waitUntil:'domcontentloaded'});
+    await mixes.waitFor();
+    await browse.focus();
+    await page.keyboard.press('Enter');
+    const first=mood.getByRole('button',{name:'Chill music',exact:true});
+    await first.waitFor();
+    assert.equal(await first.evaluate(button=>document.activeElement===button),true,'Browse hands keyboard focus to the first loaded category');
     const genres=mood.getByRole('region',{name:'Genres',exact:true});
     const showMore=genres.getByRole('button',{name:'Show more',exact:true});
     await showMore.click();

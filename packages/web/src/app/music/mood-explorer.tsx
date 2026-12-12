@@ -15,6 +15,8 @@ export function MoodExplorer({ onOpen, onPlay, needsMatch = false }: {
 }) {
   const titleId = React.useId();
   const controller = React.useRef<AbortController | null>(null);
+  const browseButton = React.useRef<HTMLButtonElement>(null);
+  const browseFocus = React.useRef<HTMLButtonElement | null>(null);
   const topicButtons = React.useRef(new Map<string, HTMLButtonElement>());
   const groupToggles = React.useRef(new Map<string, HTMLButtonElement>());
   const resultTitle = React.useRef<HTMLHeadingElement>(null);
@@ -24,6 +26,15 @@ export function MoodExplorer({ onOpen, onPlay, needsMatch = false }: {
   const [shelves, setShelves] = React.useState<ReturnType<typeof musicMoodShelves>>([]);
   const [status, setStatus] = React.useState<'idle' | 'pending' | 'error'>('idle');
   React.useLayoutEffect(() => () => controller.current?.abort(), []);
+  React.useLayoutEffect(() => {
+    const launcher = browseFocus.current;
+    browseFocus.current = null;
+    // The launcher only unmounts if there are categories. Leave focus alone
+    // if the listener moved to another control while loading.
+    if (!launcher || (document.activeElement !== launcher && document.activeElement !== document.body)) return;
+    const first = groups?.[0]?.items[0];
+    if (first) topicButtons.current.get(first.token)?.focus();
+  }, [groups]);
   function back() {
     controller.current?.abort();
     controller.current = null;
@@ -51,7 +62,12 @@ export function MoodExplorer({ onOpen, onPlay, needsMatch = false }: {
       if (topic) {
         setShelves(musicMoodShelves(result));
         requestAnimationFrame(() => { if (!active.signal.aborted) resultTitle.current?.focus(); });
-      } else setGroups(musicMoodGroups(result));
+      } else {
+        const categories = musicMoodGroups(result);
+        const launcher = browseButton.current;
+        if (categories.length && launcher === document.activeElement) browseFocus.current = launcher;
+        setGroups(categories);
+      }
       setStatus('idle');
     } catch {
       if (!active.signal.aborted) setStatus('error');
@@ -62,7 +78,7 @@ export function MoodExplorer({ onOpen, onPlay, needsMatch = false }: {
   return <section aria-labelledby={titleId} className="oto-mood-explorer">
     <div className="oto-discover-lane-header">
       <h3 id={titleId} className="text-xl font-semibold"><Trans>Moods &amp; genres</Trans></h3>
-      {!groups && <button type="button" className="oto-discover-text-action" aria-disabled={status === 'pending'} onClick={() => void load()}><Trans>Browse moods &amp; genres</Trans></button>}
+      {!groups?.length && <button ref={browseButton} type="button" className="oto-discover-text-action" aria-disabled={status === 'pending'} onClick={() => void load()}><Trans>Browse moods &amp; genres</Trans></button>}
       {selected && <button type="button" className="oto-discover-text-action" onClick={back}><Trans>Back to moods &amp; genres</Trans></button>}
     </div>
     <p className="text-sm text-[--tsugi-muted]"><Trans>Categories from YouTube Music. Browsing won’t change what’s playing.</Trans></p>
@@ -87,14 +103,14 @@ export function MoodExplorer({ onOpen, onPlay, needsMatch = false }: {
               return next;
             });
           }}>{open ? <Trans>Show less</Trans> : <Trans>Show more</Trans>}</button> : undefined}>
-          {items.map((topic, at) => <button key={topic.token} type="button" title={topic.title}
-            data-music-nav-key={'mood-topic:' + index + ':' + at}
+          {items.map(topic => <button key={topic.token} type="button" title={topic.title}
+            data-music-nav-key={'mood-topic:' + topic.token}
             ref={node => { if (node) topicButtons.current.set(topic.token, node); else topicButtons.current.delete(topic.token); }}
             className="oto-mood-topic" aria-pressed={selected?.token === topic.token}
             onClick={() => { if (selected?.token !== topic.token || status === 'error') void load(topic); }}>{topic.title}</button>)}
         </DiscoverLane>
       </section>;
-    }) : <p className="text-sm text-[--tsugi-muted]"><Trans>No categories are available right now.</Trans></p>)}
+    }) : status === 'idle' && <p className="text-sm text-[--tsugi-muted]"><Trans>No categories are available right now.</Trans></p>)}
     {selected && <div className="oto-mood-results">
       <h4 ref={resultTitle} tabIndex={-1} className="text-lg font-semibold">{selected.title}</h4>
       {status === 'idle' && !shelves.length && <p className="text-sm text-[--tsugi-muted]"><Trans>No tracks or collections are available for this category.</Trans></p>}
