@@ -1,0 +1,92 @@
+name: TSUGI window presentation path repro (no installer)
+on:
+  push:
+    branches: [research/watch-window-presentation-repro]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        order: [standard-first, composition-first]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build standalone test window, not TSUGI
+        working-directory: tools/windows-presentation-repro
+        run: cargo build --locked
+      - name: Capture the visible Windows transitions in both modes
+        shell: pwsh
+        env:
+          TSUGI_REPRO_ORDER: ${{ matrix.order }}
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'tsugi-dcomp-repro'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          if ($true) {
+            Add-Type -TypeDefinition @'
+            using System;
+            using System.Runtime.InteropServices;
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+            public struct TsugiDisplayMode {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string Name;
+              public ushort SpecVersion, DriverVersion, Size, Extra;
+              public uint Fields;
+              public int PositionX, PositionY;
+              public uint DisplayOrientation, DisplayFixedOutput;
+              public short Color, Duplex, YResolution, TTOption, Collate;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string FormName;
+              public ushort LogPixels;
+              public uint Bits, Width, Height, Flags, Frequency, ICMMethod, ICMIntent, MediaType, DitherType,
+                          Reserved1, Reserved2, PanningWidth, PanningHeight;
+            }
+            public static class TsugiRunnerDisplay {
+              [DllImport("user32.dll", EntryPoint="EnumDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern bool Mode(IntPtr name, int index, ref TsugiDisplayMode mode);
+              [DllImport("user32.dll", EntryPoint="ChangeDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern int Change(ref TsugiDisplayMode mode, uint flags);
+              public static TsugiDisplayMode NewMode() {
+                return new TsugiDisplayMode { Size=(ushort)Marshal.SizeOf<TsugiDisplayMode>() };
+              }
+            }
+          '@
+            $before = [TsugiRunnerDisplay]::NewMode()
+            if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,-1,[ref]$before)) {
+              'Windows did not expose a primary physical display mode to this hosted session.' | Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt')
+              throw 'Cannot read current physical display mode.'
+            }
+            $modes = @(for ($n=0; ; $n++) {
+              $mode = [TsugiRunnerDisplay]::NewMode()
+              if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,$n,[ref]$mode)) { break }
+              if ($mode.Width -ge 1920 -and $mode.Height -ge 1040 -and $mode.Bits -ge 32) { $mode }
+            })
+            Write-Host "Advertised wide modes: $($modes | ForEach-Object {"$($_.Width)x$($_.Height)@$($_.Frequency)"})"
+            $changed = $before.Width -ge 1920 -and $before.Height -ge 1040
+            foreach ($candidate in ($modes | Sort-Object { [Math]::Abs(2048-[int]$_.Width)+[Math]::Abs(1124-[int]$_.Height) })) {
+              if ($changed) { break }
+              $mode = $candidate
+              if ([TsugiRunnerDisplay]::Change([ref]$mode,2) -eq 0 -and [TsugiRunnerDisplay]::Change([ref]$mode,0) -eq 0) { $changed=$true }
+            }
+            if (-not $changed) {
+              "Cannot reproduce the 1920+ px display on this hosted runner (current $($before.Width)x$($before.Height)). No wide-frame claim." |
+                Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt') -Encoding utf8
+              throw 'No supported wide mode. A narrow capture would not test the reported breakpoint range.'
+            }
+            Start-Sleep -Milliseconds 650
+          }
+          $root = Join-Path $env:GITHUB_WORKSPACE 'tools/windows-presentation-repro'
+          $probe = Join-Path $root 'target/debug/tsugi-window-presentation-repro.exe'
+          & (Join-Path $root 'capture-presentation.ps1') -Probe $probe -Output $out -Order $env:TSUGI_REPRO_ORDER
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-standalone-presentation-${{ matrix.order }}
+          path: |
+            ${{ runner.temp }}/tsugi-dcomp-repro/**/*.jpg
+            ${{ runner.temp }}/tsugi-dcomp-repro/**/done.txt
+          if-no-files-found: warn
+          retention-days: 7
