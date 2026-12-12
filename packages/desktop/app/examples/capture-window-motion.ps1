@@ -107,6 +107,7 @@ try {
             $set = [WindowAnimationSetting]::DwmSetWindowAttribute($hwnd,3,[ref]$disabled,4)
             $actual = 0
             $read = [WindowAnimationSetting]::DwmGetWindowAttribute($hwnd,3,[ref]$actual,4)
+            "set=$set readback=$read value=$actual" | Set-Content -LiteralPath (Join-Path $Destination 'dwm-probe.txt') -Encoding utf8 -NoNewline
             if ($set -ne 0 -or ($read -eq 0 -and $actual -ne 1)) { throw "Probe could not disable DWM transitions on its own window ($set/$read/$actual)." }
             Write-Host "DWM accepted the per-window transition override for this test arm only (readback result=$read, value=$actual)."
         }
@@ -187,17 +188,17 @@ try {
             }
             $jpg = Join-Path $Destination "$label.jpg"
             $sheet.Save($jpg,[System.Drawing.Imaging.ImageFormat]::Jpeg)
-            $base64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($jpg))
-            for ($offset=0; $offset -lt $base64.Length; $offset+=3072) {
-                Write-Host "FRAME_JPEG $label $offset $($base64.Substring($offset,[Math]::Min(3072,$base64.Length-$offset)))"
-            }
+            Write-Host "Captured $($frames.Count) frames for $label."
         } finally { $surface.Dispose(); $sheet.Dispose() }
     }
     ConvertTo-Json -InputObject $measurements -Depth 4 | Set-Content -LiteralPath (Join-Path $Destination 'native-frame-timing.json') -Encoding utf8 -NoNewline
     if ($phases.Count -ne $labels.Count) { throw 'Not every native window transition was captured.' }
 } finally {
     if ($exerciseProcess -and -not $exerciseProcess.HasExited) { Stop-Process -Id $exerciseProcess.Id }
-    if ($process -and -not $process.HasExited) { Stop-Process -Id $process.Id }
+    if ($process -and -not $process.HasExited) {
+        Stop-Process -Id $process.Id
+        $process.WaitForExit(5000) | Out-Null
+    }
     foreach ($terminal in $hiddenTerminals) { [void][WindowAnimationSetting]::ShowWindowAsync($terminal,8) }
     [void][WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$original,0)
     foreach ($frames in $phases.Values) { foreach ($frame in $frames) { $frame.Bitmap.Dispose() } }

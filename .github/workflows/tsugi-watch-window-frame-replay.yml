@@ -27,15 +27,10 @@ jobs:
         shell: pwsh
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'window-replay-frames'
-          $unpacked = Join-Path $env:RUNNER_TEMP 'window-replay-portable'
           $deps = Join-Path $env:RUNNER_TEMP 'window-replay-tools'
           New-Item -ItemType Directory -Path $out | Out-Null
           $files = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'window-replay-artifact') -File -Filter '*.zip')
           if ($files.Count -ne 1) { throw 'Expected one native portable archive.' }
-          Expand-Archive -LiteralPath $files[0].FullName -DestinationPath $unpacked
-          $roots = @(Get-ChildItem -LiteralPath $unpacked -Filter '.portable' -File -Force -Recurse)
-          if ($roots.Count -ne 1) { throw 'Expected one isolated portable profile.' }
-          $root = $roots[0].DirectoryName
           Add-Type -AssemblyName System.Windows.Forms
           $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
           $w = [int][Math]::Min(1361,[Math]::Floor($work.Width*0.68))
@@ -45,23 +40,36 @@ jobs:
           npm install --prefix $deps --no-audit --no-fund --no-save playwright@1.58.2
           if ($LASTEXITCODE -ne 0) { throw 'CDP client install failed.' }
           $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
-          $current = Join-Path $root 'current'
-          $exe = Join-Path $current 'Tsugi.exe'
-          Write-Host "Baseline 040647500d0f8fb3854b514166fb8139959d4249, portable artifact 16624509502; executable SHA256=$((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash); desktop=$work; configured restored=${w}x${h}"
-          node packages/web/tests/watch-window-native-motion.mjs --prepare (Join-Path $current 'web/index.html')
-          if ($LASTEXITCODE -ne 0) { throw 'Isolated catalogue fixture could not be prepared.' }
-          # Separate fresh user data from the same exact packaged executable.
-          $data = Join-Path $root 'data'
           $exercise = (Resolve-Path 'packages/web/tests/watch-window-native-motion.mjs').Path
           foreach ($arm in @('animated','dwm-disabled')) {
-            if (Test-Path -LiteralPath $data) { Move-Item -LiteralPath $data -Destination (Join-Path $root "replay-$arm-prior-data") }
-            New-Item -ItemType Directory -Path $data | Out-Null
-            $placement | Set-Content -LiteralPath (Join-Path $data 'window.json') -Encoding utf8 -NoNewline
             $target = Join-Path $out $arm
             New-Item -ItemType Directory -Path $target | Out-Null
             $env:TSUGI_WINDOW_CAPTURE = $target
             Write-Host "BEGIN_REPLAY_ARM $arm"
-            ./packages/desktop/app/examples/capture-window-motion.ps1 -Probe $exe -Destination $target -Exercise $exercise -DisableDwmForProbe:($arm -eq 'dwm-disabled')
+            try {
+              # Keep the two WebView2 profiles and data directories independent.
+              $unpacked = Join-Path $env:RUNNER_TEMP "window-replay-$arm"
+              Expand-Archive -LiteralPath $files[0].FullName -DestinationPath $unpacked
+              $roots = @(Get-ChildItem -LiteralPath $unpacked -Filter '.portable' -File -Force -Recurse)
+              if ($roots.Count -ne 1) { throw 'Expected one isolated portable profile.' }
+              $root = $roots[0].DirectoryName
+              $data = Join-Path $root 'data'
+              New-Item -ItemType Directory -Path $data -Force | Out-Null
+              $placement | Set-Content -LiteralPath (Join-Path $data 'window.json') -Encoding utf8 -NoNewline
+              $current = Join-Path $root 'current'
+              $exe = Join-Path $current 'Tsugi.exe'
+              Write-Host "Baseline 040647500d0f8fb3854b514166fb8139959d4249, portable artifact 16624509502; executable SHA256=$((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash); desktop=$work; configured restored=${w}x${h}"
+              node packages/web/tests/watch-window-native-motion.mjs --prepare (Join-Path $current 'web/index.html')
+              if ($LASTEXITCODE -ne 0) { throw 'Isolated catalogue fixture could not be prepared.' }
+              $recorder = (Resolve-Path 'packages/desktop/app/examples/capture-window-motion.ps1').Path
+              $parameters = @('-NoProfile','-File',$recorder,'-Probe',$exe,'-Destination',$target,'-Exercise',$exercise)
+              if ($arm -eq 'dwm-disabled') { $parameters += '-DisableDwmForProbe' }
+              & (Get-Command pwsh).Source @parameters
+              if ($LASTEXITCODE -ne 0) { throw "Windows capture arm $arm exited $LASTEXITCODE." }
+            } catch {
+              ($_ | Out-String) + $_.ScriptStackTrace | Set-Content -LiteralPath (Join-Path $target 'replay-error.txt') -Encoding utf8
+              throw
+            }
           }
       - uses: actions/upload-artifact@v7
         if: always()
