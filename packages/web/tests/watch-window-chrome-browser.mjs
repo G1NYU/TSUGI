@@ -12,13 +12,23 @@ export async function verifyWatchWindowChromeBrowser({ browser, origin, installD
       localStorage.setItem('tsugi-remembered-watch-profile-v1','1');
       localStorage.setItem('tsugi-streaming-destination-v1','"home"');
       localStorage.setItem('tsugi.landscape.local-only','true');
+      window.__stremioFixture.boardFixture=true;
+      window.__stremioFixture.profiles[0].sources=[{sourceId:102,enabled:true,manifest:{id:'fixture.102',name:'Fixture streaming source',version:'1.0.0',resources:['stream'],catalogs:[],configurable:false,configurationRequired:false,p2p:false,adult:false}}];
       const host=window.aiostreamsApp, send=host.send.bind(host), actions=window.__windowActions=[];
       host.send=message=>{
         if(['minimize','window-maximize','close','fullscreen'].includes(message.type)) actions.push(message);
         if(message.type==='close'||message.type==='minimize')return;
         send(message);
       };` });
-    await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.origin === origin) return route.continue();
+      if (url.hostname === 'image.tmdb.org' && url.pathname.includes('/spotlight-')) return route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="#344451"/><circle cx="1030" cy="195" r="220" fill="#8a706b"/><path d="M0 640L720 360 1280 600V720H0Z" fill="#171f2b"/></svg>',
+      });
+      return route.abort();
+    });
     await page.goto(origin);
     const watch = page.locator('[data-page="direct-watch"]');
     await watch.locator('[data-ui="watch-profile-badge"]').waitFor();
@@ -37,7 +47,10 @@ export async function verifyWatchWindowChromeBrowser({ browser, origin, installD
     for (const [pane, label] of [['home', 'Home'], ['anime', 'Anime Hub']]) {
       await rail.getByRole('button', { name: label, exact: true }).click();
       await watch.locator(`.tsugi-watch-hub[data-watch-pane="${pane}"]`).waitFor();
+      const hero = watch.locator(pane === 'home' ? '.tsugi-home-featured' : '.tsugi-anime-hero');
+      await hero.waitFor();
       await page.setViewportSize({ width: 1361, height: 921 });
+      assert.equal(await watch.locator('[data-ui="tsugi-workspace-titlebar"]').isVisible(), false, `${label}: preserve the full-bleed hero, not an opaque titlebar`);
       await check(`${label}: restored window buttons are all visible and hit-testable`);
       if (screenshotDir) await page.screenshot({ path: join(screenshotDir, `watch-window-buttons-${pane}-wide.png`), animations: 'disabled' });
       await buttons.getByRole('button', { name: 'Minimise', exact: true }).click();
@@ -75,6 +88,9 @@ export async function verifyWatchWindowChromeBrowser({ browser, origin, installD
     await check('a retained Music Videos panel must not hide Movies window buttons');
     assert.ok(await page.evaluate(() => window.__windowActions.at(-1)?.value === false), 'leaving the owning workspace releases fullscreen');
     console.log('PASS: Movies Home and Anime window controls across maximize, fullscreen, compact restore and retained Music.');
+  } catch (error) {
+    if (screenshotDir) await page.screenshot({path:join(screenshotDir,'watch-window-chrome-failure.png'),animations:'disabled'}).catch(()=>{});
+    throw error;
   } finally {
     await page.close();
   }

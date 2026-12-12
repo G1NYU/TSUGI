@@ -32,7 +32,7 @@ import type { WatchFollow } from '@/lib/hosts/shell/watch-following';
 type Item=CatalogPage['items'][number];
 type View='home'|'discover'|'seasonal'|'schedule'|'following'|'continue'|'watchlist'|'favorites'|'list'|'import'|'history'|'connections';
 type Props={
-  profileId:number; posterPattern?:string; sources:AddonSource[]; busy:boolean;historyActive:boolean;setupOnly?:boolean;detailOpen?:boolean;initialSearch?:string;searchMount?:HTMLElement|null;
+  profileId:number; posterPattern?:string; showMalBadges?:boolean; sources:AddonSource[]; busy:boolean;historyActive:boolean;setupOnly?:boolean;detailOpen?:boolean;initialSearch?:string;searchMount?:HTMLElement|null;
   collections?:WatchCollections;
   following?:WatchFollow[]; onFollow?(item:Item):void; onUnfollow?(row:WatchFollow):void;
   run(work:()=>Promise<void>):Promise<void>;
@@ -98,7 +98,7 @@ function HistoryShelf({profileId,rows,busy,open,run,onChanged,full=false,all=fal
   </section>;
 }
 
-export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyActive,setupOnly=false,detailOpen=false,initialSearch,searchMount,collections,following,onFollow,onUnfollow,run,openTitle,openHistory,clearTitle,openAddons,openPlaybackSettings,cardActions}:Props){
+export function MalAnimeLibrary({profileId,posterPattern,showMalBadges=true,sources,busy,historyActive,setupOnly=false,detailOpen=false,initialSearch,searchMount,collections,following,onFollow,onUnfollow,run,openTitle,openHistory,clearTitle,openAddons,openPlaybackSettings,cardActions}:Props){
   const [collection,setCollection]=React.useState<MalAnimeCollection|null>(null);
   const [history,setHistory]=React.useState<WatchHistoryEntry[]|null>(null);
   const [view,setView]=React.useState<View>(setupOnly?'list':'home');
@@ -322,15 +322,15 @@ export function MalAnimeLibrary({profileId,posterPattern,sources,busy,historyAct
           </Popover>
         </div>
       </section>
-      {!setupOnly&&!detailOpen&&<PublicAnimeDiscovery posterPattern={posterPattern} active={historyActive} busy={busy} cardActions={cardActions} openTitle={openTitle} onFeatured={receiveFeatured} overview={{resume:<HistoryShelf profileId={profileId} rows={animeHistory} busy={busy} open={openHistory} run={run} onChanged={setHistory} onViewAll={()=>navigate('continue')}/>,openDiscover:()=>navigate('discover'),openSeasonal:()=>navigate('seasonal'),openSchedule:()=>navigate('schedule'),openFilms:()=>browse({format:ANIME_MOVIE_FORMAT}),openGenre:genre=>browse({genre})}}/>}
+      {!setupOnly&&!detailOpen&&<PublicAnimeDiscovery showMalBadges={showMalBadges} posterPattern={posterPattern} active={historyActive} busy={busy} cardActions={cardActions} openTitle={openTitle} onFeatured={receiveFeatured} overview={{resume:<HistoryShelf profileId={profileId} rows={animeHistory} busy={busy} open={openHistory} run={run} onChanged={setHistory} onViewAll={()=>navigate('continue')}/>,openDiscover:()=>navigate('discover'),openSeasonal:()=>navigate('seasonal'),openSchedule:()=>navigate('schedule'),openFilms:()=>browse({format:ANIME_MOVIE_FORMAT}),openGenre:genre=>browse({genre})}}/>}
       <Shelf title={t({id:'Watching in My List',message:'Watching in My List'})} rows={rows.filter(row=>row.status==='active')} busy={busy} onSelect={choose} covers={coverEnabled}/>
       <Shelf title={t({id:'Anime films in My List',message:'Anime films in My List'})} rows={rows.filter(row=>row.format.toLowerCase()==='movie')} busy={busy} onSelect={choose} covers={coverEnabled}/>
       <Shelf title={t({id:'Plan to watch',message:'Plan to watch'})} rows={rows.filter(row=>row.status==='planned')} busy={busy} onSelect={choose} covers={coverEnabled}/>
     </>}
-    {view==='seasonal'&&!setupOnly&&<PublicAnimeDiscovery posterPattern={posterPattern} key="seasonal" seasonal active={historyActive&&!detailOpen} busy={busy} cardActions={cardActions} openTitle={openTitle}/>}
-    {view==='discover'&&!setupOnly&&<PublicAnimeDiscovery posterPattern={posterPattern} key={JSON.stringify(['discover',discoverEntry.genre,discoverEntry.format])} initialGenre={discoverEntry.genre} initialFormat={discoverEntry.format} active={historyActive&&!detailOpen} busy={busy} cardActions={cardActions} openTitle={openTitle}/>}
+    {view==='seasonal'&&!setupOnly&&<PublicAnimeDiscovery showMalBadges={showMalBadges} posterPattern={posterPattern} key="seasonal" seasonal active={historyActive&&!detailOpen} busy={busy} cardActions={cardActions} openTitle={openTitle}/>}
+    {view==='discover'&&!setupOnly&&<PublicAnimeDiscovery showMalBadges={showMalBadges} posterPattern={posterPattern} key={JSON.stringify(['discover',discoverEntry.genre,discoverEntry.format])} initialGenre={discoverEntry.genre} initialFormat={discoverEntry.format} active={historyActive&&!detailOpen} busy={busy} cardActions={cardActions} openTitle={openTitle}/>}
     {view==='discover'&&<details className="tsugi-anime-addon-browser"><summary><Trans>Addon catalogues</Trans></summary><AnimeDiscovery profileId={profileId} posterPattern={posterPattern} sources={sources} busy={busy} run={run} cardActions={cardActions} openTitle={openTitle} clearTitle={clearTitle} openAddons={openAddons}/></details>}
-    {view==='schedule'&&!setupOnly&&<PublicAnimeDiscovery key="schedule" posterPattern={posterPattern} schedule follows={followedIds} onFollow={onFollow} openFollowing={()=>navigate('following')} active={historyActive&&!detailOpen} busy={busy} cardActions={cardActions} openTitle={openTitle}/>}
+    {view==='schedule'&&!setupOnly&&<PublicAnimeDiscovery showMalBadges={showMalBadges} key="schedule" posterPattern={posterPattern} schedule follows={followedIds} onFollow={onFollow} openFollowing={()=>navigate('following')} active={historyActive&&!detailOpen} busy={busy} cardActions={cardActions} openTitle={openTitle}/>}
     {view==='following'&&!setupOnly&&cardActions&&onUnfollow&&<WatchFollowingShelf rows={following??[]} anime posterPattern={posterPattern} busy={busy} cardActions={cardActions} openTitle={openTitle} unfollow={onUnfollow}/>}
     {(view==='history'||view==='continue')&&<><HistoryShelf profileId={profileId} rows={animeHistory} full={view==='history'} all busy={busy} open={openHistory} run={run} onChanged={setHistory}/><button className="tsugi-discover-button" disabled={busy} onClick={()=>void reloadHistory()}><MovieGlyph name="refresh"/><Trans id="Reload history">Reload history</Trans></button></>}
     {(view==='watchlist'||view==='favorites')&&<section className="tsugi-anime-catalogue"><header className="tsugi-discover-intro"><h1>{view==='favorites'?<Trans>Anime favorites</Trans>:<Trans>Anime watchlist</Trans>}</h1></header>{!saved?<p role="status" className="tsugi-anime-empty"><Trans>Loading your library…</Trans></p>:saved.length?<div className="tsugi-anime-poster-grid">{saved.map(item=><PosterCard key={identity(item.mediaType,item.id)} title={item.name} image={watchPosterSources(item,posterPattern)} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}</div>:<p className="tsugi-anime-empty"><Trans>No saved anime in this collection.</Trans></p>}</section>}

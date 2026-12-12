@@ -4,6 +4,17 @@
 #[path = "../src/shell/tao_shell/webview_window.rs"]
 mod webview_window;
 
+// Generated from tao_shell.rs by the Windows smoke job. Use the actual
+// desktop fullscreen logic, not a reconstruction that can diverge from it.
+#[cfg(windows)]
+mod production {
+    use tao::window::{Fullscreen, Window};
+    include!("webview_window_fullscreen.generated.inc");
+    pub(super) fn set(window: &Window, value: bool, remaximize: &mut bool) {
+        set_fullscreen(window, Some(value), remaximize);
+    }
+}
+
 #[cfg(not(windows))]
 fn main() {
     eprintln!("This probe requires Windows with WebView2.");
@@ -18,10 +29,11 @@ fn main() {
         event::{Event, WindowEvent},
         event_loop::{ControlFlow, EventLoopBuilder},
         platform::run_return::EventLoopExtRunReturn,
-        window::{Fullscreen, WindowBuilder},
+        platform::windows::WindowExtWindows,
+        window::WindowBuilder,
     };
-    use windows::Win32::Foundation::RECT;
-    use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
+    use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, IsZoomed, PostMessageW, SC_RESTORE, WM_SYSCOMMAND};
     use wry::{WebContext, WebViewBuilder, WebViewExtWindows};
 
     #[derive(serde::Deserialize)]
@@ -52,6 +64,14 @@ fn main() {
         .build_as_child(&window).expect("real child WebView2");
     let mut layout = webview_window::WindowWebview::default();
     let mut phase = 0;
+    let mut remaximize = false;
+    let restore_from_taskbar = || unsafe {
+        PostMessageW(Some(HWND(window.hwnd() as _)), WM_SYSCOMMAND, WPARAM(SC_RESTORE as usize), LPARAM(0))
+            .expect("post the Windows taskbar restore system command");
+    };
+    let phases = ["windowed", "maximize", "minimize maximized", "restore maximized via system command",
+        "app fullscreen from maximized", "exit app fullscreen to maximized", "restore windowed",
+        "minimize windowed", "restore windowed via system command", "app fullscreen from windowed", "exit app fullscreen to windowed"];
     let mut passed = false;
     let mut sample = None;
     let mut poll_at = Instant::now();
@@ -87,13 +107,15 @@ fn main() {
                     controller.Bounds(&mut renderer).expect("controller bounds");
                     GetClientRect(webview.hwnd(), &mut child).expect("WebView child client rect");
                 }
-                let matched = if phase == 3 {
+                let minimized_phase = matches!(phase, 2 | 7);
+                let zoomed = unsafe { IsZoomed(HWND(window.hwnd() as _)) }.as_bool();
+                let matched = if minimized_phase {
                     size.is_none() && window.is_minimized() && !visible.as_bool() && renderer.right == 0 && renderer.bottom == 0
                 } else if let Some(size) = size {
                     let state = match phase {
-                        1 => window.is_maximized(),
-                        5 => window.fullscreen().is_some(),
-                        _ => !window.is_maximized() && window.fullscreen().is_none(),
+                        1 | 3 | 5 => zoomed && window.is_maximized() && window.fullscreen().is_none(),
+                        4 | 9 => !zoomed && window.fullscreen().is_some() && window.current_monitor().is_some_and(|m| m.size() == size),
+                        _ => !zoomed && !window.is_maximized() && window.fullscreen().is_none(),
                     };
                     let dimensions = |r: RECT| (r.left, r.top, r.right - r.left, r.bottom - r.top);
                     let expected = (0, 0, size.width as i32, size.height as i32);
@@ -102,25 +124,25 @@ fn main() {
                         (s.width - f64::from(size.width)).abs() <= 2. && (s.height - f64::from(size.height)).abs() <= 2.)
                 } else { false };
                 if matched {
-                    println!("PASS WebView2 {}: client={size:?}", ["windowed", "maximize", "restore", "minimize", "restore from taskbar", "fullscreen", "exit fullscreen"][phase]);
+                    println!("PASS WebView2 {}: client={size:?}", phases[phase]);
                     sample = None;
                     phase += 1;
                     deadline = now + Duration::from_secs(12);
                     match phase {
                         1 => window.set_maximized(true),
-                        2 => window.set_maximized(false),
-                        3 => window.set_minimized(true),
-                        4 => window.set_minimized(false),
-                        5 => window.set_fullscreen(Some(Fullscreen::Borderless(None))),
-                        6 => window.set_fullscreen(None),
+                        2 | 7 => window.set_minimized(true),
+                        3 | 8 => restore_from_taskbar(),
+                        4 | 9 => production::set(&window, true, &mut remaximize),
+                        5 | 10 => production::set(&window, false, &mut remaximize),
+                        6 => window.set_maximized(false),
                         _ => { passed = true; *flow = ControlFlow::Exit; return; }
                     }
                 } else if now >= deadline {
-                    eprintln!("Unsettled phase {phase}: window={size:?} child={child:?} controller={renderer:?}, visible={}", visible.as_bool());
+                    eprintln!("Unsettled phase {}: window={size:?} child={child:?} controller={renderer:?}, visible={}, zoomed={zoomed}, maximized={}, fullscreen={}", phases[phase], visible.as_bool(), window.is_maximized(), window.fullscreen().is_some());
                     *flow = ControlFlow::Exit;
                     return;
                 }
-                if phase != 3 { let _ = webview.evaluate_script(&format!("window.measure?.({phase});")); }
+                if !matches!(phase, 2 | 7) { let _ = webview.evaluate_script(&format!("window.measure?.({phase});")); }
                 poll_at = now + Duration::from_millis(100);
                 *flow = ControlFlow::WaitUntil(poll_at);
             }

@@ -1,9 +1,10 @@
+import { WatchPosterCard } from './watch-rating-badges';
 import { SelectionGlide } from '@/components/shell/selection-glide';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { BrushHeading } from '@/components/brush-heading';
-import { Artwork, PosterCard } from '@/components/media/cards';
+import { Artwork } from '@/components/media/cards';
 import { CachedImage } from '@/components/cached-image';
 import type { CardContextAction } from '@/components/media/card-context-menu';
 import { RailGlyph } from '@/components/movie-icons';
@@ -93,7 +94,7 @@ function DramaCard({item, posterPattern, busy, cardActions, openTitle, explore}:
   const subtitle = [year, explore ? regionName(item.originCountry) : extraGenre].filter(Boolean).join(' · ');
   const language = languageName(item.originalLanguage);
   return <article className="tsugi-drama-card" data-tmdb-id={item.id}>
-    <PosterCard title={item.name} image={watchPosterSources(item, posterPattern)} subtitle={subtitle}
+    <WatchPosterCard ratingItem={item} title={item.name} image={watchPosterSources(item, posterPattern)} subtitle={subtitle}
       contextActions={actions} disabled={busy} onClick={() => openTitle(item)}/>
     <DramaBookmark item={item} action={actions.find(action => action.id === 'queue')}/>
     {original && <p className="tsugi-drama-original" lang={item.originalLanguage} title={original}>{original}</p>}

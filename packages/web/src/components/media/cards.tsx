@@ -389,6 +389,8 @@ export interface PosterCardProps {
   /** Episodes left to watch, for a show. */
   unwatched?: number;
   badge?: React.ReactNode;
+  /** Score groups own a separate row so they never cover the art or progress. */
+  ratingRow?: React.ReactNode;
   progress?: number | null;
   className?: string;
   /** Played over the poster while the card is hovered or focused. */
@@ -455,6 +457,7 @@ export function PosterCard(props: PosterCardProps) {
         )}
         {progress != null && progress > 0 && <ProgressBar percent={progress} />}
       </div>
+      {props.ratingRow}
       {(showTitle || showSubtitle) && (
         <div data-ui="poster-card-text" className="min-w-0 px-0.5">
           {showTitle && (

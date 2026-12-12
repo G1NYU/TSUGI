@@ -1,5 +1,6 @@
 import { musicShare } from '@/lib/discord-share-model';
 import { ProviderMark, ProviderArtwork } from '@/components/provider-mark';
+import { SelectionGlide } from '@/components/shell/selection-glide';
 import { BrushDisc as BiDisc, BrushSearch as BiSearch, BrushPlug as BiPlug, BrushClose as FiX, BrushPlus as FiPlus } from '@/components/tsugi-icons';
 import { TransportGlyph } from './transport-glyph';
 import React from 'react';
@@ -2348,10 +2349,11 @@ export function MusicPage({
                 ++generation.current; cancelSearch(); setSearching(false);
               }}><Trans>Cancel search</Trans></button>}
             </form>
-            {activeSource?.kind === 'youtube-music' && <div role="group" aria-label={t`YouTube Music search filters`} className="oto-catalog-filters flex flex-wrap gap-2">
+            {activeSource?.kind === 'youtube-music' && <div role="group" aria-label={t`YouTube Music search filters`} className="oto-catalog-filters flex flex-wrap gap-2" data-selection-glide="underline">
               {YOUTUBE_SEARCH_FILTERS.map(filter => <button key={filter} type="button" aria-pressed={searchFilter === filter}
-                className={'tsugi-read-action' + (searchFilter === filter ? ' oto-primary' : '')}
+                className="tsugi-read-action"
                 onClick={event => chooseSearchFilter(event, filter)}>{filterLabels[filter]}</button>)}
+              <SelectionGlide kind="underline" selection={searchFilter} keyboard />
             </div>}
             {!searching && activeSource && searchSuggestions.length > 0 && <section
               aria-label={query.trim() ? t`Matching recent searches` : t`Recent searches`}

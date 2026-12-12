@@ -317,23 +317,45 @@ function captureSpokenText(request,prepared=false,follow=false){
   if(!ready||!view?.renderer?.setStyles||typeof request!=='string'||!(/^[a-f0-9]{32}$/u.test(request)))return;
   clearSpokenPassage();
   const here=view.lastLocation, section=here?.section?.current;
-  const start=here?.range?.startContainer;
-  const element=start?.nodeType===1?start:start?.parentElement;
-  const doc=element?.ownerDocument;
+  const visible=here?.range,start=visible?.startContainer;
+  const doc=start?.ownerDocument;
   const paragraphs=[],blocks=[];
   const maxParagraphs=prepared?2000:60,maxText=prepared?48000:24000,maxBlock=prepared?24000:2500;
-  let limited=false;
+  let limited=false,startOffset=0;
   if(doc?.body && view.renderer.getContents().some(item=>item.index===section&&item.doc===doc)){
     const selector='h1,h2,h3,h4,p,li,blockquote,dd,dt';
-    const current=element.closest(selector);
     const candidates=doc.body.querySelectorAll(selector);
     const walker=doc.createTreeWalker(doc.body,NodeFilter.SHOW_ELEMENT);
-    let atCurrent=!current, total=0, walked=0;
+    const collapsedToBody=visible.collapsed&&start===doc.body;
+    const frame=doc.defaultView?.frameElement?.getBoundingClientRect();
+    const viewport=view.renderer.getBoundingClientRect();
+    const range=doc.createRange();
+    let total=0, walked=0;
     for(let node=walker.nextNode();node&&walked++<12000;node=walker.nextNode()){
-      if(node===current)atCurrent=true;
-      if(!atCurrent||!node.matches(selector)||node.querySelector(selector)||node.closest('[hidden],[aria-hidden=true],nav,script,style'))continue;
-      const source=(node.textContent??'').trim();
+      if(!node.matches(selector)||node.querySelector(selector)||node.closest('[hidden],[aria-hidden=true],nav,script,style'))continue;
+      const raw=node.textContent??'',source=raw.trim();
       if(!source)continue;
+      if(!paragraphs.length){
+        range.selectNodeContents(node);
+        // Foliate may put the leading edge on a containing div rather than
+        // a paragraph. Compare DOM positions instead of falling back to the
+        // start of the chapter. A collapsed body has no trustworthy position.
+        if(collapsedToBody){
+          if(!frame||!Array.from(range.getClientRects()).some(r=>r.width>0&&r.height>0&&
+              r.right+frame.left>viewport.left&&r.left+frame.left<viewport.right&&
+              r.bottom+frame.top>viewport.top&&r.top+frame.top<viewport.bottom))continue;
+        }else{
+          const at=range.comparePoint(start,visible.startOffset);
+          if(at>0)continue;
+          if(at===0&&node.contains(start)){
+            range.setEnd(start,visible.startOffset);
+            startOffset=Math.max(0,range.toString().length-(raw.length-raw.trimStart().length));
+            if(startOffset>=source.length){startOffset=0;continue;}
+            const prefix=/[\p{L}\p{M}\p{N}'’]+$/u.exec(source.slice(Math.max(0,startOffset-48),startOffset));
+            if(prefix&&/[\p{L}\p{M}\p{N}'’]/u.test(source[startOffset]??''))startOffset-=prefix[0].length;
+          }
+        }
+      }
       if(paragraphs.length>=maxParagraphs||source.length>Math.min(maxBlock,maxText-total)){
         if(prepared){limited=true;break;}
         if(paragraphs.length>=maxParagraphs||total>=maxText)break;
@@ -349,7 +371,7 @@ function captureSpokenText(request,prepared=false,follow=false){
     }
   }
   speechCapture={request,section,blocks,enabled:follow,follow,suspended:false};
-  send('desk-speech-excerpt',{request,section,paragraphs,limited});
+  send('desk-speech-excerpt',{request,section,paragraphs,startOffset,limited});
 }
 function suspendNarrationFollow(){
   if(!speechCapture?.follow||speechCapture.suspended)return;

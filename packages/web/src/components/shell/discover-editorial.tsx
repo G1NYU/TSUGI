@@ -1,3 +1,4 @@
+import { WatchRatingBadges } from './watch-rating-badges';
 import { ProviderRating } from '@/components/provider-mark';
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
@@ -5,7 +6,7 @@ import { t } from '@lingui/core/macro';
 import { Artwork } from '@/components/media/cards';
 import { CardContextMenu,type CardContextAction } from '@/components/media/card-context-menu';
 import { MovieGlyph } from '@/components/movie-icons';
-import { watchPosterSources } from '@/lib/watch-poster-pattern';
+import { watchLandscapeSources, watchPosterSources } from '@/lib/watch-poster-pattern';
 import { watchImdbBackdrop } from '@/lib/hosts/shell/watch-artwork';
 import { loadTmdbTitle,type TmdbTitle,type CatalogPage } from '@/lib/hosts/shell/stremio';
 import type { TvmazeGenreInfo,TvmazeHighlight,SeriesCategory,TvmazeStatus } from '@/lib/hosts/shell/tvmaze';
@@ -69,7 +70,7 @@ export function DiscoverEditorial({features,info,profileId,active,busy,posterPat
         {moods.map(({genre,item})=>{
           const label=moodLabels[genre];if(!label)return null;
           return <button key={genre} type="button" data-mood={genre} className="tsugi-discover-mood" disabled={busy||!item} onClick={()=>onMood(genre)}>
-            {item&&<div className="tsugi-discover-art"><Artwork src={[item.background,watchImdbBackdrop(item.id),...watchPosterSources(item,posterPattern)].filter((value):value is string=>!!value)} alt=""/></div>}
+            {item&&<div className="tsugi-discover-art"><Artwork src={watchLandscapeSources(item,posterPattern,item.background,watchImdbBackdrop(item.id),...watchPosterSources(item))} alt=""/></div>}
             <MovieGlyph name="forward"/><strong>{label.title}</strong><small>{label.subtitle}</small>
           </button>;
         })}
@@ -81,12 +82,11 @@ export function DiscoverTile({item,info,rank,busy,posterPattern,cardActions,open
   return <article className="tsugi-discover-tile" data-ui="watch-discover-tile">
     <CardContextMenu title={item.name} actions={cardActions?.(item)} disabled={busy}>
       <button type="button" className="tsugi-discover-tile-main" aria-label={item.name} disabled={busy} onClick={()=>openTitle(item)}>
-        <div className="tsugi-discover-tile-art"><div className="tsugi-discover-art"><Artwork src={[item.background,watchImdbBackdrop(item.id),...watchPosterSources(item,posterPattern)].filter((value):value is string=>!!value)} alt=""/></div>
+        <div className="tsugi-discover-tile-art"><div className="tsugi-discover-art"><Artwork src={watchLandscapeSources(item,posterPattern,item.background,watchImdbBackdrop(item.id),...watchPosterSources(item))} alt=""/></div>
           {info?.status&&<span className="tsugi-discover-edition">{statusLabel(info.status)}</span>}
-          {!!info?.rating&&<span className="tsugi-discover-score"><ProviderRating provider="tvmaze" label={t`TVmaze`} value={info.rating.toFixed(1)}/></span>}
           {rank!==undefined&&<span className="tsugi-discover-rank" aria-hidden="true">{String(rank).padStart(2,'0')}</span>}
         </div>
-        <div className="tsugi-discover-tile-copy"><h3>{item.name}</h3><DiscoverMeta item={item} info={info} showRating={false}/>{item.description&&<p>{item.description}</p>}</div>
+        <div className="tsugi-discover-tile-copy"><h3>{item.name}</h3><WatchRatingBadges item={{...item,tvmazeRating:info?.rating}}/><DiscoverMeta item={item} info={info} showRating={false}/>{item.description&&<p>{item.description}</p>}</div>
       </button>
     </CardContextMenu>
     <QueueButton item={item} cardActions={cardActions}/>

@@ -1,11 +1,11 @@
+import { WatchPosterCard } from './watch-rating-badges';
 import { SelectionGlide } from '@/components/shell/selection-glide';
-import { ProviderRating } from '@/components/provider-mark';
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { MediaRow } from '@/components/media/media-row';
 import { DiscoverEditorial,DiscoverTile } from './discover-editorial';
-import { Artwork,PosterCard } from '@/components/media/cards';
+import { Artwork } from '@/components/media/cards';
 import { MovieGlyph } from '@/components/movie-icons';
 import type { CardContextAction } from '@/components/media/card-context-menu';
 import { watchPosterSources } from '@/lib/watch-poster-pattern';
@@ -117,7 +117,7 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
         </div>
     {!showShelves&&categories&&<>
       <div className={layout==='wide'?'tsugi-discover-landscape-grid':'tsugi-watch-discover-grid'} data-ui="watch-filtered-series" data-layout={layout}>
-        {results.slice(0,visibleCount).map((item,index)=>layout==='wide'?<DiscoverTile key={item.id} item={item} info={genreInfo[item.id]} rank={sort==='provider'?index+1:undefined} {...shared}/>:<PosterCard key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} subtitle={item.releaseInfo?.slice(0,4)} badge={(genreInfo[item.id]?.rating??0)>0?<><ProviderRating provider="tvmaze" label={t`TVmaze`} value={genreInfo[item.id]?.rating.toFixed(1)}/></>:undefined} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
+        {results.slice(0,visibleCount).map((item,index)=>layout==='wide'?<DiscoverTile key={item.id} item={item} info={genreInfo[item.id]} rank={sort==='provider'?index+1:undefined} {...shared}/>:<WatchPosterCard ratingItem={{...item,tvmazeRating:genreInfo[item.id]?.rating}} key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} subtitle={item.releaseInfo?.slice(0,4)} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
         {!results.length&&<p role="status" className="tsugi-watch-muted"><Trans>No series in this selection.</Trans></p>}
       </div>
       {visibleCount<results.length&&<button type="button" className="tsugi-discover-button tsugi-discover-more" onClick={()=>setVisibleCount(count=>count+24)}><Trans>Load more series</Trans><MovieGlyph name="forward"/></button>}
@@ -125,7 +125,7 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
     </section></>}
     {!calendarOnly&&showShelves&&categories&&seriesCategories.filter(category=>categories[category].length>0).map(category=><section key={category} className="tsugi-watch-shelf" data-ui="series-discovery-category" data-category={category}>
       <MediaRow contained shape="poster" title={categoryLabels[category]}>
-        {categories[category].map(item=><PosterCard key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} itemType={t`Series`} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
+        {categories[category].map(item=><WatchPosterCard ratingItem={item} key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} itemType={t`Series`} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
       </MediaRow>
     </section>)}
     {!calendarOnly&&!categories&&!categoryError&&<p role="status" className="tsugi-watch-muted"><Trans>Loading genre catalogues…</Trans></p>}
@@ -138,7 +138,7 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
           <span><strong>{item.name}</strong>{item.releaseInfo&&<small>{item.releaseInfo.slice(0,4)}</small>}</span>
           <span className="tsugi-watch-text-action"><Trans>View series</Trans><MovieGlyph name="forward"/></span>
         </button>)}</div></>:<MediaRow contained shape="poster" title={labels[feed]} loading={!rows[feed]&&!errors.includes(feed)}>
-        {rows[feed]?.map(item=><PosterCard key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} itemType={t`Series`} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
+        {rows[feed]?.map(item=><WatchPosterCard ratingItem={item} key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} itemType={t`Series`} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
       </MediaRow>}
       {errors.includes(feed)?<p className="tsugi-watch-muted"><Trans>TVmaze schedule unavailable.</Trans> <button className="tsugi-read-action" type="button" disabled={busy} onClick={()=>{setErrors([]);setRetry(n=>n+1);}}><Trans>Retry</Trans></button></p>:rows[feed]?.length===0?<p className="tsugi-watch-muted"><Trans>No mapped series in this schedule.</Trans></p>:null}
     </section>)}

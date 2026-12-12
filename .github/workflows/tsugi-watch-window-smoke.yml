@@ -17,6 +17,14 @@ jobs:
         with:
           workspaces: packages/desktop
           key: watch-window-smoke
+      - name: Use the exact fullscreen logic from the candidate shell
+        shell: pwsh
+        working-directory: packages/desktop
+        run: |
+          $source = Get-Content app/src/shell/tao_shell.rs -Raw
+          $match = [regex]::Match($source, '(?ms)^fn set_fullscreen\(.*?^\}\r?$')
+          if (-not $match.Success) { throw 'Could not extract the current production fullscreen operation' }
+          $match.Value | Set-Content -Encoding utf8 -NoNewline app/examples/webview_window_fullscreen.generated.inc
       - name: Check the real desktop shell and test fixture
         working-directory: packages/desktop
         run: cargo check --locked --package aiostreams-desktop --bins --examples

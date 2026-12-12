@@ -140,6 +140,44 @@ fn list_identity(media:&str,id:&str)->Result<ListIdentity>{
     };
     Ok(ListIdentity{bucket,key,value:value.into()})
 }
+fn rating_target<'a>(location:&'a str,media:&str)->Option<(&'static str,&'a str)> {
+    let tail=location.strip_prefix("https://simkl.com/")?;
+    let (kind,rest)=tail.split_once('/')?;
+    let (id,slug)=rest.split_once('/')?;
+    if slug.is_empty()||slug.contains(['/', '?', '#','\\'])||!numeric_id(id){return None;}
+    let kind=match (media,kind){
+        ("movie","movies")=>"movies",("series","tv")=>"tv",
+        ("anime"|"anime.movie"|"anime.series","anime")=>"anime",_=>return None,
+    };
+    Some((kind,id))
+}
+fn community_score(data:&Value,id:&str)->Option<f64>{
+    let received=&data["ids"]["simkl"];
+    if received.as_str()!=Some(id)&&received.as_u64().map(|n|n.to_string()).as_deref()!=Some(id){return None;}
+    let source=&data["ratings"]["simkl"];
+    if source["votes"].as_u64().is_some_and(|votes|votes==0){return None;}
+    source["rating"].as_f64().filter(|score|*score>0.0&&*score<=10.0)
+}
+#[cfg(windows)]
+fn read_rating(client_id:&str,token:&str,media:&str,id:&str)->Result<Value>{
+    let Ok(identity)=list_identity(media,id)else{return Ok(json!({"score":null}));};
+    let kind=if media.starts_with("anime"){"anime"}else if media=="series"{"tv"}else{"movie"};
+    let mut url=Url::parse(&format!("{API}redirect")).map_err(|_|"simkl-request")?;
+    url.query_pairs_mut().append_pair(identity.key,&identity.value).append_pair("type",kind).append_pair("client_id",client_id)
+        .append_pair("app-name","tsugi").append_pair("app-version",VERSION);
+    let agent:ureq::Agent=ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(5)))
+        .max_redirects(0).http_status_as_error(false).build().into();
+    let bearer=format!("Bearer {token}");
+    let response=agent.get(url.as_str()).header("User-Agent","TSUGI/0.1.5").header("Authorization",bearer.as_str()).call().map_err(|_|"simkl-network")?;
+    match response.status().as_u16(){
+        301=>{},404=>return Ok(json!({"score":null})),429=>return Err("simkl-rate"),401|403=>return Err("simkl-auth"),
+        _=>return Err("simkl-request"),
+    }
+    let Some((kind,simkl_id))=response.headers().get("Location").and_then(|v|v.to_str().ok()).and_then(|v|rating_target(v,media))else{return Ok(json!({"score":null}));};
+    // The Location is data only. Reconstruct the path at the fixed API host.
+    let data=api_request(client_id,Some(token),&format!("{kind}/{simkl_id}"),None).map_err(|e|e.code)?;
+    Ok(json!({"score":community_score(&data,simkl_id)}))
+}
 fn valid_list_status(bucket:&str,status:&str)->bool{
     matches!(status,"plantowatch"|"completed"|"dropped")||(bucket=="shows"&&matches!(status,"watching"|"hold"))
 }
@@ -318,6 +356,12 @@ pub(super) struct Connection{
     review:Option<LibraryReview>,review_sequence:u32,
 }
 impl Connection{
+    #[cfg(windows)]
+    pub(super) fn rating_job(&self,media:String,item_id:String)->Result<Box<dyn FnOnce()->Result<Value>+Send>>{
+        let saved=self.saved.as_ref().ok_or("simkl-disconnected")?;
+        let (client_id,token)=(saved.client_id.clone(),saved.token.clone());
+        Ok(Box::new(move||read_rating(&client_id,&token,&media,&item_id)))
+    }
     pub(super) fn restored(mut saved:Option<Saved>)->Result<Self>{
         if saved.as_ref().is_some_and(|s|!s.valid()){return Err("profile-store");}
         if let Some(auto)=saved.as_mut().and_then(|s|s.auto.as_mut()){auto.recover();}
@@ -532,6 +576,17 @@ impl Connection{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn rating_lookup_accepts_only_matching_canonical_title_and_real_score(){
+        assert_eq!(rating_target("https://simkl.com/anime/9123/a-title","anime.series"),Some(("anime","9123")));
+        assert_eq!(rating_target("https://simkl.com/movies/9123/a-title","series"),None);
+        assert_eq!(rating_target("https://other.example/anime/9123/a-title","anime.series"),None);
+        assert_eq!(rating_target("https://simkl.com/tv/9123/a-title/season-1","series"),None);
+        let data=json!({"ids":{"simkl":9123},"ratings":{"simkl":{"rating":8.7,"votes":98},"imdb":{"rating":9.5}}});
+        assert_eq!(community_score(&data,"9123"),Some(8.7));
+        assert_eq!(community_score(&data,"9124"),None);
+        assert_eq!(community_score(&json!({"ids":{"simkl":9123},"ratings":{"simkl":{"rating":9.8,"votes":0}}}),"9123"),None);
+    }
     const CLIENT:&str="fixture-client-identifier";
     const TOKEN:&str="fixture-access-token-unique";
     #[test]

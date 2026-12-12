@@ -2,6 +2,7 @@ import { pocketVoice } from './reader-pocket-voice';
 
 export const READER_AUDIO_KEY = 'tsugi-reader-desk-audio-v1';
 const NARRATION_FOLLOW_KEY = 'tsugi-reader-narration-follow-v1';
+const NARRATION_VOLUME_KEY = 'tsugi-reader-narration-volume-v1';
 const EDITION_KEY = 'tsugi-reader-desk-edition-audio-v1';
 const MAX_EDITIONS = 250;
 const MAX_STORAGE = 160_000;
@@ -20,6 +21,17 @@ export function readNarrationFollow(storage: ReadStorage | undefined) {
 }
 export function saveNarrationFollow(storage: WriteStorage, enabled: boolean) {
   storage.setItem(NARRATION_FOLLOW_KEY, String(enabled));
+}
+
+export const narrationVolume = (level: number) => Number.isFinite(level) ? Math.min(1, Math.max(0, level)) : 1;
+export function readNarrationVolume(storage: ReadStorage | undefined) {
+  try {
+    const raw = storage?.getItem(NARRATION_VOLUME_KEY);
+    return raw?.trim() ? narrationVolume(Number(raw)) : 1;
+  } catch { return 1; }
+}
+export function saveNarrationVolume(storage: WriteStorage, level: number) {
+  storage.setItem(NARRATION_VOLUME_KEY, String(narrationVolume(level)));
 }
 
 const validEdition = (x: unknown): x is string => typeof x === 'string' && /^[a-f0-9]{64}$/.test(x);
@@ -107,11 +119,13 @@ export function splitReaderSpeech(text: string, limit = 440) {
 
 export type AudiblePassage = { index: number; offset: number };
 
-export function* readerSpeechParts(paragraphs: readonly string[], start: number, end: number) {
+export function* readerSpeechParts(paragraphs: readonly string[], start: number, end: number, startOffset = 0) {
   for (let index = start; index < end; index++) {
     const source = paragraphs[index] ?? '';
-    let cursor = 0;
-    for (const text of splitReaderSpeech(source, 320)) {
+    let cursor = index === start ? Math.max(0, Math.min(source.length, Math.floor(startOffset))) : 0;
+    // Providers address UTF-16 offsets; never start on a low surrogate.
+    if (cursor > 0 && /[\uDC00-\uDFFF]/u.test(source[cursor] ?? '')) cursor--;
+    for (const text of splitReaderSpeech(source.slice(cursor), 320)) {
       // Preserve source offsets across trimmed whitespace and repeated words.
       const offset = source.indexOf(text, cursor);
       cursor = offset + text.length;

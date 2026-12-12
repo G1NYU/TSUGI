@@ -163,6 +163,7 @@ pub enum Action {
     MdblistDisconnect,
     MdblistLists,
     MdblistPage { list_id:u32, offset:u32 },
+    WatchRating { provider:String, media_type:String, item_id:String },
 }
 impl fmt::Debug for Action {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -773,6 +774,7 @@ impl Worker {
                 Action::TmdbSeason{tmdb_id,season}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbSeason{tmdb_id,season}})).is_ok(),
                 Action::TmdbWatchProviders{media_type,tmdb_id}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbWatchProviders{media_type,tmdb_id}})).is_ok(),
                 Action::TmdbCollection{collection_id,tmdb_id}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbCollection{collection_id,tmdb_id}})).is_ok(),
+                Action::WatchRating{provider,media_type,item_id}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::WatchRating{provider,media_type,item_id}})).is_ok(),
                 other=>Action::ProfileRequest{profile_id,action:Box::new(other)},
             },
             other=>other,

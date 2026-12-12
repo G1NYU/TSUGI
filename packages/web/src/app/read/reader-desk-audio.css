@@ -5,6 +5,12 @@
   border-color: color-mix(in srgb, var(--accent) 48%, var(--line));
 }
 .tsugi-reader-desk .rd-audio .rd-audio-actions { margin-block-end: 14px; }
+.tsugi-reader-desk .rd-audio .rd-audio-actions button { min-block-size: 40px; }
+.tsugi-reader-desk .rd-narration-transport:not([data-state="idle"]) { color: var(--accent); }
+.tsugi-reader-desk[data-focus=true] .rd-top-actions button.rd-narration-top { display: inline-flex; }
+@media (min-width: 561px) {
+  .tsugi-reader-desk .rd-reader-actions .rd-book-compact-narration { display: none; }
+}
 .tsugi-reader-desk .rd-audio .rd-audio-reset { font-size: 11px; margin-block-start: 4px; }
 .tsugi-reader-desk .rd-audio-pack {
   display: grid;

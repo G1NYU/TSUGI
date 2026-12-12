@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { t } from '@lingui/core/macro';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { Trans } from '@lingui/react/macro';
-import { FiArrowLeft, FiCheck, FiChevronLeft, FiChevronRight, FiCrosshair, FiFileText, FiGrid, FiHeadphones, FiList, FiLock, FiMaximize, FiMinimize, FiRotateCcw, FiSkipBack, FiSkipForward, FiVolume2, FiX } from 'react-icons/fi';
+import { FiArrowLeft, FiCheck, FiChevronLeft, FiChevronRight, FiCrosshair, FiFileText, FiGrid, FiList, FiLock, FiMaximize, FiMinimize, FiRotateCcw, FiSkipBack, FiSkipForward, FiVolume2, FiX } from 'react-icons/fi';
 import { BrushBook, BrushBookmark, BrushCompass, BrushDownload, BrushSearch, BrushSliders } from '@/components/tsugi-icons';
 import { LNREADER_PROJECT_URL, LNREADER_REPOSITORY_URL } from './lnreader-source-directory';
 import { isTsundokuNovelRepository, novelRepositoryLabel, readNovelRepositories, saveNovelRepositories } from './lnreader-repositories';
@@ -33,7 +33,7 @@ import { NovelPassageActions } from './novel-passage-actions';
 import { readingSectionDigest, resolveReadingQuote, type ReadingQuote } from './reading-note-anchor';
 import { noteTextRange, scrollReaderRange } from './reading-note-dom';
 import { ReaderDeskFrame } from './reader-desk';
-import { ReaderDeskAudioControls, ReaderNarrationFollowButton, ReaderNarrationNotice, useReaderDeskSpeech } from './reader-desk-audio';
+import { ReaderDeskAudioControls, ReaderNarrationFollowButton, ReaderNarrationNotice, ReaderNarrationTransport, useReaderDeskSpeech } from './reader-desk-audio';
 import { ReaderDeskPresets } from './reader-desk-presets';
 import { useMediaPresence } from '@/lib/rich-presence';
 import { NOVEL_POSITION_MARKS_KEY, novelPositionMarkKey, readNovelPositionMarks, removeNovelPositionMark, saveNovelResumeLine, toggleNovelPositionMark, type NovelPositionMark } from './novel-reader-desk-marks';
@@ -732,10 +732,32 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     return()=>{document.removeEventListener('fullscreenchange',sync);compact.removeEventListener('change',collapse);};
   },[reading]);
   function readAloud() {
-    if(speech.speaking){speech.stop();return;}
-    if(reading)speech.start(reading.blocks,captureReadingParagraph());
+    if(speech.speaking){speech.togglePaused();return;}
+    if(!reading)return;
+    const index=captureReadingParagraph();
+    const paragraph=annotationBody.current?.querySelector<HTMLElement>('[data-paragraph="'+index+'"]');
+    const frame=readingViewport.current;
+    let offset=0;
+    // A long block can cross several viewports. Start from its first visible
+    // line, without changing the saved paragraph-oriented resume location.
+    if(paragraph&&frame){
+      const top=frame.getBoundingClientRect().top+(Number.parseFloat(getComputedStyle(paragraph).scrollMarginTop)||0);
+      if(paragraph.getBoundingClientRect().top<top){
+        const text=reading.blocks[index]??'';
+        let lo=0,hi=Math.max(0,text.length-1);
+        while(lo<hi){
+          const middle=(lo+hi)>>1;
+          const rect=noteTextRange(paragraph,middle,middle+1)?.getBoundingClientRect();
+          if(rect&&rect.height>0&&rect.bottom<=top)lo=middle+1;
+          else hi=middle;
+        }
+        const prefix=/[\p{L}\p{M}\p{N}'’]+$/u.exec(text.slice(Math.max(0,lo-48),lo));
+        offset=prefix&&/[\p{L}\p{M}\p{N}'’]/u.test(text[lo]??'')?lo-prefix[0].length:lo;
+      }
+    }
+    speech.start(reading.blocks,index,offset);
   }
-  const followingNarration=speech.speaking&&speech.followEnabled&&!speech.followSuspended;
+  const followingNarration=speech.speaking&&!speech.paused&&speech.followEnabled&&!speech.followSuspended;
   const suspendNarrationFollow=useCallback(()=>{
     if(followingNarration)speech.suspendFollow();
   },[followingNarration,speech.suspendFollow]);
@@ -1447,9 +1469,8 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
             aria-expanded={findOpen} onClick={()=>findOpen?closeFind():switchDeskTab('search')}><BrushSearch aria-hidden/></button>
           {reading.noteScope&&<button type="button" className="rd-icon-button" aria-label={t`Bookmark current position`} title={t`Bookmark current position`}
             aria-keyshortcuts="b" aria-pressed={positionMarked} disabled={!!busy} onClick={bookmarkPosition}><BrushBookmark aria-hidden/></button>}
-          <button type="button" className="rd-icon-button novel-desk-desktop-action" aria-label={speech.speaking?t`Stop reading aloud`:t`Read aloud`}
-            title={speech.speaking?t`Stop reading aloud`:t`Read aloud`} aria-pressed={speech.speaking} aria-keyshortcuts="t"
-            onClick={()=>speech.available?readAloud():(setDeskSettingsTab('audio'),setSettingsOpen(true))}><FiHeadphones aria-hidden/></button>
+          <ReaderNarrationTransport speech={speech} className="novel-desk-desktop-action rd-narration-top" shortcut
+            onClick={()=>speech.available?readAloud():(setDeskSettingsTab('audio'),setSettingsOpen(true))}/>
           <button type="button" className="rd-icon-button novel-desk-focus" data-reader-focus-control aria-label={focusMode?t`Exit focus`:t`Toggle focus mode`}
             title={focusMode?t`Exit focus`:t`Toggle focus mode`} aria-keyshortcuts="f" aria-pressed={focusMode} onClick={toggleFocusMode}>
             <FiCrosshair aria-hidden/>{focusMode&&<span><Trans>Exit focus</Trans></span>}</button>
@@ -1629,17 +1650,16 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
         </>}
         footer={<>
           <div className="rd-reader-actions">
-            <button type="button" className="rd-icon-button" aria-label={speech.speaking?t`Stop reading aloud`:t`Read chapter aloud`}
-              title={speech.speaking?t`Stop reading aloud`:t`Read chapter aloud`} aria-pressed={speech.speaking} onClick={()=>{
+            <ReaderNarrationTransport speech={speech} initialLabel={t`Read chapter aloud`} onClick={()=>{
                 if(speech.available)readAloud();
                 else{setDeskSettingsTab('audio');if(compactDesk)closeDeskNav();setSettingsOpen(true);}
-              }}><FiHeadphones aria-hidden/></button>
+              }}/>
             <ReaderNarrationFollowButton speech={speech}/>
             <NovelReadingTools key={'tools:'+(reading.noteScope?.section??reading.chapter.path)} readerRef={reader} paragraphRoot={annotationBody}
               getScrollFrame={scrollFrame} active={active} blocked={(findOpen&&deskNav)||(compactDesk&&(settingsOpen||deskNav))||!!busy||speech.speaking}/>
             {reading.noteScope&&<div className="novel-desk-notebook" ref={notebookLauncher}><ReadingNotebook key={'notes:'+reading.noteScope.section} root={annotationBody} scope={reading.noteScope} actionsRef={notebookActions} onPassageJump={jumpFromNotebook}
               title={novelTitle} section={shownChapter}/></div>}
-            {speech.speaking&&<span className="rd-speech-indicator rd-active" role="status"><FiVolume2 aria-hidden/><Trans>Reading aloud</Trans></span>}
+            {speech.speaking&&<span className="rd-speech-indicator rd-active" role="status"><FiVolume2 aria-hidden/>{speech.paused?<Trans>Narration paused</Trans>:<Trans>Reading aloud</Trans>}</span>}
             <div className="novel-desk-time"><strong><Trans>{minutesLeft} min left</Trans></strong><small>{shownChapter}</small></div>
           </div>
           <div className="rd-footer-position"><span className="novel-desk-progress-label"><Trans>Chapter progress</Trans></span>

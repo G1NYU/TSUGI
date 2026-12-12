@@ -15,7 +15,7 @@ const marker=/\{([a-z_]+)(\?)?\}/g;
 const imdb=/^tt[0-9]{1,12}$/;
 const tmdb=/^tmdb:(?:(movie|tv):)?([1-9][0-9]{0,9})$/;
 const anime=/^(mal|kitsu|anilist):([1-9][0-9]{0,9})$/;
-const identityKeys=new Set(['imdb_id','tmdb_id','stremio_id']);
+const identityKeys=new Set(['imdb_id','tmdb_id','stremio_id','mal_id','kitsu_id','anilist_id']);
 const identityMarker=(key:string,value:string)=>key==='stremio_id'?/^\{id\??\}$/.test(value):value==='{'+key+'}'||value==='{'+key+'?}';
 const safeId=(id:string)=>imdb.test(id)||tmdb.test(id)||anime.test(id);
 const validStyle=(value:string)=>value.length<=256&&/^[a-zA-Z0-9_.,:+%#() -]*$/.test(value);
@@ -43,18 +43,19 @@ export function validatePosterPattern(input:unknown):string|undefined{
     }
     if(url.hostname==='btttr.cc'){
       const path=decodeURIComponent(url.pathname);
-      if(!/^\/poster\/imdb\/poster-(?:default|[grn]q?a?)\/\{imdb_id\}\.jpg$/.test(path))return undefined;
-      if(entries.some(([key,value])=>key==='tag'?value!=='none':key==='lang'?!/^[a-z]{2}(?:-[A-Z]{2})?$/.test(value):key==='rs'?!/^(IM|TM|RT|MC|LB|RE)$/.test(value):true))return undefined;
+      if(!/^\/poster(?:-(?=[grnqa])[grn]?q?a?)?\/imdb\/poster-(?:default|[grn]q?a?)\/\{imdb_id\}\.jpg$/.test(path))return undefined;
+      if(entries.some(([key,value])=>key==='tag'?value!=='none':key==='lang'?!/^[a-z]{2}(?:-[A-Z]{2})?$/.test(value):key==='rs'?!/^(IM|TM|RT|MC|TR|LB|RE)$/.test(value):true))return undefined;
       return raw;
     }
   }catch{}
   return undefined;
 }
-export function customPosterUrl(pattern:string|undefined,item:Item):string|undefined{
+export function customPosterUrl(pattern:string|undefined,item:Item,shape:'poster'|'landscape'='poster'):string|undefined{
   if(!pattern)return undefined;
   const native=/^http:\/\/tsugi-addon-art\.localhost\/poster\/[a-f0-9]{32}$/.test(pattern);
   const checked=native?pattern:validatePosterPattern(pattern);
   if(!checked)return undefined;
+  if(shape==='landscape'&&!native&&!checked.includes('{shape}'))return undefined;
   const type=item.mediaType==='movie'||item.mediaType==='anime.movie'?'movie':item.mediaType==='series'||item.mediaType==='anime.series'||item.mediaType==='anime'?'series':undefined;
   if(!type)return undefined;
   const ids=[item.id,item.imdbId??'',...(item.identities??[])];
@@ -66,10 +67,10 @@ export function customPosterUrl(pattern:string|undefined,item:Item):string|undef
   const primary=safeId(item.id)&&(!primaryTmdb||!primaryTmdb[1]||primaryTmdb[1]===(type==='movie'?'movie':'tv'))?item.id:
     imdbId??(tmdbId?'tmdb:'+tmdbId:ids.find(id=>anime.test(id)));
   if(!imdbId&&!tmdbId&&!animeIds.some(Boolean))return undefined;
-  const values:Record<string,string|undefined>={id:primary,imdb_id:imdbId,tmdb_id:tmdbId,mal_id:animeId('mal'),kitsu_id:animeId('kitsu'),anilist_id:animeId('anilist'),type,shape:'poster'};
+  const values:Record<string,string|undefined>={id:primary,imdb_id:imdbId,tmdb_id:tmdbId,mal_id:animeId('mal'),kitsu_id:animeId('kitsu'),anilist_id:animeId('anilist'),type,shape};
   // Native substitutes the user's protected template. This URL contains
   // only a random capability and bounded, public title identifiers.
-  if(native)return checked+'/'+[type,primary,imdbId,tmdbId,animeId('mal'),animeId('kitsu'),animeId('anilist')].map(value=>value??'-').join('/');
+  if(native)return checked+'/'+[type,primary,imdbId,tmdbId,animeId('mal'),animeId('kitsu'),animeId('anilist')].map(value=>value??'-').join('/')+(shape==='landscape'?'/landscape':'');
   let missing=false;
   const result=checked.replace(marker,(_match,key:string,optional:string|undefined)=>{
     const value=values[key];
@@ -88,6 +89,17 @@ export function customPosterUrl(pattern:string|undefined,item:Item):string|undef
 }
 export function watchPosterSources(item:Item,pattern?:string,preferred?:string):string[]{
   return [...new Set([customPosterUrl(pattern,item),item.addonPoster,item.poster,preferred,...(item.posterAlternatives??[])].filter((value):value is string=>!!value))];
+}
+export function watchLandscapeSources(item:Item,pattern:string|undefined,...fallback:(string|null|undefined)[]):string[]{
+  return [...new Set([customPosterUrl(pattern,item,'landscape'),...fallback].filter((value):value is string=>!!value))];
+}
+const malPosterKey=(profileId:number)=>'tsugi-watch-mal-poster-badges-v1:'+profileId;
+export function readMalPosterBadges(profileId:number|undefined):boolean{
+  return profileId===undefined||storage.get(malPosterKey(profileId))!=='off';
+}
+export function writeMalPosterBadges(profileId:number,enabled:boolean):void{
+  if(enabled)storage.remove(malPosterKey(profileId));
+  else storage.set(malPosterKey(profileId),'off');
 }
 export function readPosterPattern(profileId:number|undefined):string|undefined{
   return profileId===undefined?undefined:validatePosterPattern(storage.get('tsugi-watch-poster-pattern-v1:'+profileId));
