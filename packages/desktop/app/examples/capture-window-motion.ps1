@@ -72,7 +72,7 @@ if (-not [WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$enabled,0
 $labels = @{ 'maximize'='01-maximize'; 'minimize maximized'='02-minimize-maximized'; 'restore maximized via system command'='03-restore-maximized'; 'restore windowed'='06-restore-windowed'; 'minimize windowed'='07-minimize-windowed'; 'restore windowed via system command'='08-restore-windowed-taskbar' }
 if ($Exercise) {
     $labels = @{}
-    foreach ($pane in @('discover-cold','discover-warm')) {
+    foreach ($pane in @('discover-cold','discover-warm','discover-repeat','settings-control')) {
         foreach ($kind in @('01-maximize','04-restore-windowed')) {
             $labels["$pane-$kind"] = "$pane-$kind"
         }

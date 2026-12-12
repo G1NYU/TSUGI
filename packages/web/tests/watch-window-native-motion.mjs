@@ -84,7 +84,16 @@ await context.route('**/*', route => {
 });
 await page.reload();
 const root = page.locator('[data-page="direct-watch"]');
-await root.locator('[data-ui="watch-profile-badge"]').waitFor();
+try {
+  await root.locator('[data-ui="watch-profile-badge"]').waitFor({timeout:45_000});
+} catch (error) {
+  await page.screenshot({path:fileAt('startup-failure.png')}).catch(()=>{});
+  console.error('Fixture readiness:', await page.evaluate(()=>({
+    url:location.href, title:document.title, native:!!window.aiostreamsApp,
+    fixture:!!window.__stremioFixture, view:document.querySelector('[data-page]')?.getAttribute('data-page'),
+  })).catch(()=>({closed:true})));
+  throw error;
+}
 const buttons = page.locator('[data-ui="window-controls"]:visible');
 const rail = root.locator('[data-ui="watch-hub-navigation"]');
 // An inert high-contrast paint witness makes the actual right/bottom viewport
@@ -147,26 +156,13 @@ async function compare(pane,visible) {
 }
 await rail.getByRole('button',{name:'Discover',exact:true}).click();
 await watchPane('discover').waitFor();
-// Diagnostic style toggles only. Neither change is part of the application
-// bundle: compare the catalogue in its original viewport-contained scroller,
-// a standard document-level scroller, and a separate catalogue paint layer.
-await page.addStyleTag({content:`
-html[data-resize-probe="doc-scroll"] main[data-page="direct-watch"] {
-  height:auto !important;
-  min-height:100dvh;
-  overflow:visible !important;
-}
-html[data-resize-probe="board-paint"] main[data-page="direct-watch"] [data-ui="watch-catalogue-board"] {
-  contain:paint !important;
-}
-`});
-const arm = process.env.TSUGI_MOVIE_PAINT_ARM;
-assert.ok(['baseline','board-paint'].includes(arm),'registered cold-start arm');
-await page.evaluate(mode=>{document.documentElement.dataset.resizeProbe=mode;window.scrollTo(0,0);},arm);
-await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
-if(arm==='board-paint')assert.equal(await root.locator('[data-ui="watch-catalogue-board"]').evaluate(node=>getComputedStyle(node).contain),'paint','the catalogue layer is independently painted');
+// Capture the original layouts without any candidate CSS. Repeat on the same
+// surface, then use Movies Settings in the same window as the control.
 await compare('discover-cold',watchPane('discover'));
 await compare('discover-warm',watchPane('discover'));
+await compare('discover-repeat',watchPane('discover'));
+await root.locator('[data-ui="watch-rail-actions"]').getByRole('button',{name:'Settings',exact:true}).click();
+await compare('settings-control',root.locator('[data-ui="watch-settings-navigation"]:visible'));
 await writeFile(fileAt('done.txt'), 'pass');
 const timeline = await page.evaluate(() => window.__nativeMotion.timeline);
 await writeFile(fileAt('webview-timing.json'), JSON.stringify(timeline,null,2));
