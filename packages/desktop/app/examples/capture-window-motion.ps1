@@ -139,6 +139,8 @@ $hiddenTerminals = @()
 $exerciseFailure = ''
 $frameHold = $null
 $holdPhase = ''
+$normalDestination = $null
+$monitorWork = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
 $holdEvents = [System.Collections.Generic.List[object]]::new()
 $holdMetadata = Join-Path $Destination 'hold-replacement.json'
 $holdSource = Join-Path $Destination 'hold-source.png'
@@ -237,7 +239,21 @@ try {
                     try {
                         $bitmap = $oldFrame.GetHbitmap()
                         if ($bitmap -eq [IntPtr]::Zero) { throw 'Could not allocate the retained frame.' }
-                        $frameHold = [TsugiFrameHold]::new($hwnd,$bitmap,$oldFrame.Width,$oldFrame.Height)
+                        if ($requested.EndsWith('01-maximize')) {
+                            $stored = [WindowAnimationSetting+Rect]::new()
+                            $position = [WindowAnimationSetting+Point]::new()
+                            if (-not [WindowAnimationSetting]::GetClientRect($hwnd,[ref]$stored) -or
+                                -not [WindowAnimationSetting]::ClientToScreen($hwnd,[ref]$position)) {
+                                throw "Could not read the known windowed viewport before $requested."
+                            }
+                            $normalDestination = @{X=$position.X;Y=$position.Y;Width=$stored.Right;Height=$stored.Bottom}
+                        }
+                        $targetRect = if ($requested.EndsWith('04-restore-windowed')) { $normalDestination } else { $monitorWork }
+                        if (-not $targetRect -or $targetRect.Width -lt 480 -or $targetRect.Height -lt 320) {
+                            throw "No valid independent destination for $requested."
+                        }
+                        $frameHold = [TsugiFrameHold]::new($hwnd,$bitmap,$oldFrame.Width,$oldFrame.Height,
+                            $targetRect.X,$targetRect.Y,$targetRect.Width,$targetRect.Height)
                     } finally { $oldFrame.Dispose() }
                     $holdPhase = $requested
                     Publish-FrameStage $holdReady $holdPhase

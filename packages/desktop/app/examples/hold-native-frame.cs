@@ -5,6 +5,15 @@ using System.Threading;
 
 public sealed class TsugiFrameHold : IDisposable {
     [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] struct Point { public int X,Y; public Point(int x,int y){X=x;Y=y;} }
+    [StructLayout(LayoutKind.Sequential)] struct Size { public int Width,Height; public Size(int w,int h){Width=w;Height=h;} }
+    [StructLayout(LayoutKind.Sequential, Pack=1)] struct Blend { public byte Operation, Flags, Alpha, Format; }
+    [DllImport("user32.dll",SetLastError=true)]
+    static extern bool UpdateLayeredWindow(IntPtr wnd,IntPtr dst,ref Point location,ref Size size,IntPtr src,ref Point origin,
+                                           uint colorKey,ref Blend blend,uint flags);
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr w);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr w,IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleBitmap(IntPtr dc,int width,int height);
     [StructLayout(LayoutKind.Sequential)] struct Msg { public IntPtr Hwnd; public uint Id; public IntPtr W, L; public uint Time; public int X, Y; public uint Private; }
     [StructLayout(LayoutKind.Sequential)] struct Paint {
         public IntPtr DC;
@@ -57,7 +66,8 @@ public sealed class TsugiFrameHold : IDisposable {
     readonly Stopwatch clock = new Stopwatch();
     readonly Proc callback;
     IntPtr overlay;
-    int width, height, paints, resizes, paintedMilliseconds;
+    readonly int targetX, targetY, width, height;
+    int paints, resizes, paintedMilliseconds;
     string failure;
     bool started;
     bool disposed;
@@ -67,9 +77,9 @@ public sealed class TsugiFrameHold : IDisposable {
     public int Elapsed { get { return (int)clock.ElapsedMilliseconds; } }
 
     // Takes ownership of the bitmap; only the dedicated window thread frees it.
-    public TsugiFrameHold(IntPtr parentWindow, IntPtr ownedBitmap, int w, int h) {
+    public TsugiFrameHold(IntPtr parentWindow, IntPtr ownedBitmap, int w, int h, int x, int y, int targetWidth, int targetHeight) {
         parent=parentWindow; bitmap=ownedBitmap; sourceWidth=w; sourceHeight=h;
-        width=w; height=h; callback=Dispatch;
+        targetX=x; targetY=y; width=targetWidth; height=targetHeight; callback=Dispatch;
         worker=new Thread(Run) { IsBackground=true, Name="TSUGI diagnostic frame hold" };
         worker.SetApartmentState(ApartmentState.STA);
         try { worker.Start(); started=true; } catch { DeleteObject(bitmap); throw; }
@@ -86,13 +96,15 @@ public sealed class TsugiFrameHold : IDisposable {
         try {
             SetThreadDpiAwarenessContext(new IntPtr(-4));
             if(RegisterClassEx(ref cls)==0) throw new InvalidOperationException("RegisterClassEx "+Marshal.GetLastWin32Error());
-            overlay=CreateWindowEx(0x08000000|0x20, name, null,
-                0x40000000|0x08000000|0x04000000, 0,0,width,height,parent,IntPtr.Zero,instance,IntPtr.Zero);
+            // Owned popup, not a child of the DWM image that was held at the old size.
+            // Pre-size and paint the entire layered surface before it becomes visible.
+            overlay=CreateWindowEx(0x08000000|0x00080000|0x80|0x20, name, null,
+                0x80000000u, targetX,targetY,width,height,parent,IntPtr.Zero,instance,IntPtr.Zero);
             if(overlay==IntPtr.Zero) throw new InvalidOperationException("CreateWindowEx "+Marshal.GetLastWin32Error());
             clock.Start();
-            if(!SetWindowPos(overlay,IntPtr.Zero,0,0,width,height,0x0010|0x0040))
-                throw new InvalidOperationException("Cannot show the retained frame");
-            RedrawWindow(overlay,IntPtr.Zero,IntPtr.Zero,0x0101);
+            PaintLayer();
+            if(!SetWindowPos(overlay,IntPtr.Zero,targetX,targetY,width,height,0x0010|0x0040|0x0200))
+                throw new InvalidOperationException("Cannot show the independent snapshot");
             if(SetTimer(overlay,new UIntPtr(1),10,IntPtr.Zero)==UIntPtr.Zero)
                 throw new InvalidOperationException("Cannot start overlay resize tracking");
             ready.Set();
@@ -115,43 +127,49 @@ public sealed class TsugiFrameHold : IDisposable {
         if(msg==0x10) { DestroyWindow(window); return IntPtr.Zero; }
         if(msg==0x02) { PostQuitMessage(0); return IntPtr.Zero; }
         if(msg==0x113) {
-            if(!IsWindow(parent) || clock.ElapsedMilliseconds>PauseTimeout) { DestroyWindow(window); return IntPtr.Zero; }
-            Rect next;
-            if(!IsIconic(parent) && GetClientRect(parent,out next) &&
-               next.Right>0 && next.Bottom>0 && (next.Right!=width || next.Bottom!=height)) {
-                width=next.Right; height=next.Bottom;
-                if(SetWindowPos(window,IntPtr.Zero,0,0,width,height,0x0010|0x0040)) Interlocked.Increment(ref resizes);
-                RedrawWindow(window,IntPtr.Zero,IntPtr.Zero,0x0101);
-            }
-            return IntPtr.Zero;
-        }
-        if(msg==0x0F) {
-            Paint paint;
-            var target=BeginPaint(window,out paint);
-            if(target==IntPtr.Zero) return IntPtr.Zero;
-            var source=CreateCompatibleDC(target);
-            try {
-                if(source!=IntPtr.Zero) {
-                    var previous=SelectObject(source,bitmap);
-                    SetStretchBltMode(target,3);
-                    // The title controls remain pinned to the live right edge
-                    // at their original size, independent of the stretched page.
-                    const int topStrip=44, captionStrip=148;
-                    var safe=width>captionStrip && sourceWidth>captionStrip &&
-                             height>topStrip && sourceHeight>topStrip &&
-                        StretchBlt(target,0,topStrip,width,height-topStrip,source,0,topStrip,sourceWidth,sourceHeight-topStrip,0x00CC0020) &&
-                        StretchBlt(target,0,0,width-captionStrip,topStrip,source,0,0,sourceWidth-captionStrip,topStrip,0x00CC0020) &&
-                        StretchBlt(target,width-captionStrip,0,captionStrip,topStrip,source,sourceWidth-captionStrip,0,captionStrip,topStrip,0x00CC0020);
-                    if(safe) {
-                        Interlocked.Increment(ref paints);
-                        Interlocked.Exchange(ref paintedMilliseconds,Elapsed);
-                    }
-                    SelectObject(source,previous);
-                }
-            } finally { if(source!=IntPtr.Zero) DeleteDC(source); EndPaint(window,ref paint); }
+            if(!IsWindow(parent) || clock.ElapsedMilliseconds>PauseTimeout) DestroyWindow(window);
             return IntPtr.Zero;
         }
         return DefWindowProcW(window,msg,wp,lp);
+    }
+
+    void PaintLayer() {
+        var screen=GetDC(IntPtr.Zero);
+        if(screen==IntPtr.Zero) throw new InvalidOperationException("Cannot access a compatible display DC");
+        IntPtr source=IntPtr.Zero, composed=IntPtr.Zero, resized=IntPtr.Zero;
+        IntPtr oldSource=IntPtr.Zero, oldResized=IntPtr.Zero;
+        try {
+            source=CreateCompatibleDC(screen);
+            composed=CreateCompatibleDC(screen);
+            resized=CreateCompatibleBitmap(screen,width,height);
+            if(source==IntPtr.Zero || composed==IntPtr.Zero || resized==IntPtr.Zero)
+                throw new InvalidOperationException("Cannot allocate the pre-sized surface");
+            oldSource=SelectObject(source,bitmap);
+            oldResized=SelectObject(composed,resized);
+            SetStretchBltMode(composed,3);
+            const int topStrip=44, captionStrip=148;
+            bool complete=width>captionStrip && sourceWidth>captionStrip && height>topStrip && sourceHeight>topStrip &&
+                StretchBlt(composed,0,topStrip,width,height-topStrip,source,0,topStrip,sourceWidth,sourceHeight-topStrip,0x00CC0020) &&
+                StretchBlt(composed,0,0,width-captionStrip,topStrip,source,0,0,sourceWidth-captionStrip,topStrip,0x00CC0020) &&
+                StretchBlt(composed,width-captionStrip,0,captionStrip,topStrip,source,sourceWidth-captionStrip,0,captionStrip,topStrip,0x00CC0020);
+            if(!complete) throw new InvalidOperationException("Could not fill every pixel of the retained image");
+            var point=new Point(targetX,targetY);
+            var zero=new Point(0,0);
+            var size=new Size(width,height);
+            var alpha=new Blend { Alpha=255 };
+            if(!UpdateLayeredWindow(overlay,screen,ref point,ref size,composed,ref zero,0,ref alpha,2))
+                throw new InvalidOperationException("UpdateLayeredWindow "+Marshal.GetLastWin32Error());
+            Interlocked.Increment(ref paints);
+            Interlocked.Increment(ref resizes);
+            Interlocked.Exchange(ref paintedMilliseconds,Elapsed);
+        } finally {
+            if(oldSource!=IntPtr.Zero) SelectObject(source,oldSource);
+            if(oldResized!=IntPtr.Zero) SelectObject(composed,oldResized);
+            if(resized!=IntPtr.Zero) DeleteObject(resized);
+            if(source!=IntPtr.Zero) DeleteDC(source);
+            if(composed!=IntPtr.Zero) DeleteDC(composed);
+            ReleaseDC(IntPtr.Zero,screen);
+        }
     }
 
     public void Dispose() {
