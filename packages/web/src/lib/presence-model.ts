@@ -15,6 +15,8 @@ export type MediaPresence = {
   subtitle: string | null;
   imdb: string | null;
   artwork?: string;
+  /** Fixed activity-artwork selector; light novels retain Books visibility. */
+  lightNovel?: true;
   position: number;
   duration: number | null;
   paused: boolean;
@@ -67,6 +69,7 @@ export function publicPresence(input: MediaPresence): MediaPresence {
     subtitle: input.subtitle ? publicPresenceText(input.subtitle) : null,
     imdb: input.media === 'video' && /^tt[0-9]{1,10}$/.test(input.imdb ?? '') ? input.imdb : null,
     ...(artwork ? { artwork } : {}),
+    ...(input.media === 'books' && !input.browsing && input.lightNovel === true ? { lightNovel: true as const } : {}),
     position: Math.min(position, duration ?? Number.MAX_SAFE_INTEGER), duration,
     paused: input.paused === true, browsing: input.browsing === true };
 }

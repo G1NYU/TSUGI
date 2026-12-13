@@ -26,6 +26,10 @@ const READING_FALLBACK_ART: &str = concat!(
     "https://raw.githubusercontent.com/G1NYU/TSUGI/921f7241f7d0a653760e8e12c1edc8d06bc8429a/",
     "packages/web/src/assets/design/resume/up-next-book-scene.webp"
 );
+const LIGHT_NOVEL_FALLBACK_ART: &str = concat!(
+    "https://raw.githubusercontent.com/G1NYU/TSUGI/d2923cbfb62679e91fd8073fac636f898a0940ab/",
+    "packages/web/src/assets/design/resume/light-novel-presence.webp"
+);
 const RETRY: Duration = Duration::from_secs(30);
 /// Discord allows five activity updates in twenty seconds. Privacy clears bypass this gap.
 const GAP: Duration = Duration::from_secs(4);
@@ -103,6 +107,8 @@ pub struct Presence {
     pub subtitle: Option<String>,
     pub imdb: Option<String>,
     pub artwork: Option<String>,
+    #[serde(default, rename = "lightNovel")]
+    pub light_novel: bool,
     pub position: i64,
     pub duration: Option<i64>,
     #[serde(default)]
@@ -401,6 +407,7 @@ fn activity(p: &Presence) -> Value {
             .or_else(|| imdb.map(|id| format!("https://images.metahub.space/poster/medium/{id}/img")))
             .or_else(|| match p.media {
                 Media::Music => Some(MUSIC_FALLBACK_ART.to_owned()),
+                Media::Books if p.light_novel => Some(LIGHT_NOVEL_FALLBACK_ART.to_owned()),
                 Media::Manga | Media::Books => Some(READING_FALLBACK_ART.to_owned()),
                 Media::Video => None,
             });
@@ -586,7 +593,7 @@ mod tests {
     use super::*;
     fn presence(media: Media) -> Presence {
         Presence { media, title: "A title".into(), subtitle: Some("Artist or chapter".into()),
-            imdb: Some("tt1234567".into()), artwork: None, position: 2000, duration: Some(90000), paused: false, browsing: false }
+            imdb: Some("tt1234567".into()), artwork: None, light_novel: false, position: 2000, duration: Some(90000), paused: false, browsing: false }
     }
     fn config() -> Config {
         Config { enabled: true, private_mode: false, application_id: "123456789012345678".into(),
@@ -687,6 +694,39 @@ mod tests {
         p.media = Media::Video;
         p.imdb = None;
         assert!(activity(&p).get("assets").is_none());
+    }
+    #[test]
+    fn light_novel_art_is_fixed_and_scoped_to_active_book_sessions() {
+        let mut p: Presence = serde_json::from_value(json!({
+            "media": "books", "title": "Reading a light novel", "subtitle": null,
+            "imdb": null, "position": 0, "duration": null, "lightNovel": true,
+            "artwork": "https://private.example/cover.png"
+        })).unwrap();
+        assert_eq!(activity(&p)["assets"]["large_image"], LIGHT_NOVEL_FALLBACK_ART);
+        assert_eq!(activity(&p)["details"], "Reading a light novel");
+        let mut c = config();
+        assert!(c.permits(&p));
+        c.media.books = false;
+        assert!(!c.permits(&p));
+        c.media.books = true;
+        c.private_mode = true;
+        assert!(!c.permits(&p));
+        p.browsing = true;
+        assert!(activity(&p).get("assets").is_none());
+        p.browsing = false;
+        p.media = Media::Manga;
+        assert_eq!(activity(&p)["assets"]["large_image"], READING_FALLBACK_ART);
+        p.media = Media::Music;
+        assert_eq!(activity(&p)["assets"]["large_image"], MUSIC_FALLBACK_ART);
+        p.media = Media::Books;
+        p.light_novel = false;
+        assert_eq!(activity(&p)["assets"]["large_image"], READING_FALLBACK_ART);
+        let legacy: Presence = serde_json::from_value(json!({
+            "media": "books", "title": "A book", "subtitle": null,
+            "imdb": null, "position": 0, "duration": null
+        })).unwrap();
+        assert!(!legacy.light_novel);
+        assert_eq!(activity(&legacy)["assets"]["large_image"], READING_FALLBACK_ART);
     }
     #[test]
     fn artwork_refuses_private_paths_tokens_and_wrong_provider_scope() {

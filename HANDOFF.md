@@ -1,3 +1,8 @@
+## December 13 — Light Novel Discord artwork
+
+- Active source Light Novel reading selects the approved square anime reading artwork from immutable asset commit `d2923cbfb62679e91fd8073fac636f898a0940ab`. Ordinary EPUB/PDF, Manga, Music and Watch retain their previous artwork behavior. The optional fixed selector is scoped to active Books presence; existing Books consent, private mode, reading priority, and generic activity text are unchanged.
+- Regression checks are in `packages/web/tests/presence.test.ts` and `packages/desktop/core/src/discord.rs`. Run the targeted web and native tests, then verify the artwork in the real Discord desktop client using the next authorized Windows candidate. This is not a public release or installer.
+
 ## December 13 — Discover filters, player entry, and AIO Settings
 
 Keep the [Discover, player, AIO Settings and motion follow-up](docs/design/2026-12-13-screenshot-checklist.md#follow-up-markup-discover-filters-player-entry-and-aio-settings) on the combined branch. The visible player entry must use the existing expand transition and restore focus to the actual opening control. Do not treat browser fixtures as physical Windows acceptance.

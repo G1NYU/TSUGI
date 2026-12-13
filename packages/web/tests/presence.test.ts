@@ -147,6 +147,20 @@ describe('automatic Discord sharing with explicit privacy controls', () => {
     expect(selectMediaPresence(p, candidates.values())?.media).toBe('music');
     candidates.clear(); expect(selectMediaPresence(enabled(), candidates.values())).toBeNull();
   });
+  it('projects the fixed light-novel selector only for active Books presence', () => {
+    const novel: MediaPresence = { ...sample('books'), lightNovel: true, artwork: 'https://private.invalid/cover.png' };
+    const projected = publicPresence(novel);
+    expect(projected.lightNovel).toBe(true);
+    expect(projected).not.toHaveProperty('artwork');
+    expect(publicPresence(sample('books'))).not.toHaveProperty('lightNovel');
+    expect(publicPresence({ ...novel, browsing: true })).not.toHaveProperty('lightNovel');
+    for (const media of ['video', 'music', 'manga'] as const)
+      expect(publicPresence({ ...novel, media })).not.toHaveProperty('lightNovel');
+    expect(selectMediaPresence(enabled(), [sample('music'), novel])?.lightNovel).toBe(true);
+    expect(selectMediaPresence({ ...enabled(), privateMode: true }, [novel])).toBeNull();
+    const disabled = enabled(); disabled.media.books = false;
+    expect(selectMediaPresence(disabled, [novel])).toBeNull();
+  });
   it('projects only public metadata, bounds fields and removes URLs or paths in titles', () => {
     const p = publicPresence({ ...sample('music'), artwork: 'https://secret.invalid', sourceId: 'private', file: 'private' } as MediaPresence);
     expect(Object.keys(p).sort()).toEqual(['media','title','subtitle','imdb','position','duration','paused','browsing'].sort());

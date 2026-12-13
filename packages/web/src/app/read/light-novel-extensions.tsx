@@ -186,7 +186,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
   // Light Novels share the existing Books visibility. Publish generic
   // reading activity only, never the extension path or private cover.
   useMediaPresence(active && !goingHome && reading?.blocks.length ? {
-    media: 'books', title: t({ id: 'Reading a light novel', message: 'Reading a light novel' }),
+    media: 'books', lightNovel: true, title: t({ id: 'Reading a light novel', message: 'Reading a light novel' }),
     subtitle: null, imdb: null, position: 0, duration: null, paused: false, browsing: false,
   } : null);
   const liveReading=useRef(reading);

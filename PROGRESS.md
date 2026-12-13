@@ -1,3 +1,7 @@
+## December 13 — Light Novel Discord artwork
+
+Added the approved 512 × 512 WebP illustration in asset commit `d2923cbfb62679e91fd8073fac636f898a0940ab` and the fixed active light-novel selector across the renderer/native presence boundary. Added regression coverage for artwork scoping, Books visibility, privacy and backward-compatible native decoding. See [Discord Rich Presence](docs/discord-rich-presence.md). Source checks and live Discord/Windows acceptance are separate; no installer or public release is published by this change.
+
 ## December 13 — Discover filters, player entry, and AIO Settings
 
 The [latest screenshot follow-up](docs/design/2026-12-13-screenshot-checklist.md#follow-up-markup-discover-filters-player-entry-and-aio-settings) covers visibly expanded-player entry, independent Discover disclosures, scrollbar-free shelves, aligned AIO Settings choices and interaction motion.
