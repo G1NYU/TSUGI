@@ -53,7 +53,7 @@ import { verifyReaderProgressRaceBrowser } from './reader-progress-race-browser.
 import { verifyReaderPagedProgressBrowser } from './reader-paged-progress-browser.mjs';
 import { verifyReaderRepositoriesBrowser } from './reader-repositories-browser.mjs';
 import { verifySupportSummaryBrowser } from './support-summary-browser.mjs';
-import { verifyReaderDownloadsBrowser } from './reader-downloads-browser.mjs';
+import { verifyMangaChapterBandsBrowser, verifyReaderDownloadsBrowser } from './reader-downloads-browser.mjs';
 import { verifyLocalComicImportBrowser } from './local-comic-import-browser.mjs';
 import { verifyStremioAddonsBrowser } from './stremio-addons-browser.mjs';
 import { verifySourceHealthBrowser } from './source-health-browser.mjs';
@@ -685,6 +685,7 @@ try {
     ['verifyLightNovelShelfTransferBrowser', () => verifyLightNovelShelfTransferBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyVaultAudioImportsBrowser', () => verifyVaultAudioImportsBrowser({ browser, origin, installDesktopFixture })],
     ['verifySupportSummaryBrowser', () => verifySupportSummaryBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyMangaChapterBandsBrowser', () => verifyMangaChapterBandsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderDownloadsBrowser', () => verifyReaderDownloadsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyLocalComicImportBrowser', () => verifyLocalComicImportBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
   ];

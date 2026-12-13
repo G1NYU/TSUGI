@@ -52,6 +52,71 @@ function installReaderDownloadsFixture() {
   };
 }
 
+export async function verifyMangaChapterBandsBrowser({ browser, origin, installDesktopFixture, screenshotDir, baseline = false }) {
+  const page = await browser.newPage({ viewport: { width: 2048, height: 1124 }, locale: 'en-GB', reducedMotion: 'reduce' });
+  const read = page.locator('[data-page="read"]');
+  const rows = read.locator('.tsugi-series-chapters .tsugi-chapter-list-item');
+  const chapter = id => rows.filter({ has: page.locator(`[data-reader-chapter-id="${id}"]`) });
+  const transparent = value => value === 'rgba(0, 0, 0, 0)' || value === 'transparent';
+  const paint = row => row.evaluate(el => ({
+    band: getComputedStyle(el).backgroundColor,
+    children: [...el.children].map(node => getComputedStyle(node).backgroundColor),
+    bandWidth: el.getBoundingClientRect().width,
+    visibleTitle: el.querySelector('.tsugi-chapter-row').getBoundingClientRect().width > 0,
+  }));
+  const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  try {
+    await page.addInitScript({ content: `(${installDesktopFixture.toString()})();(${installReaderDownloadsFixture.toString()})();
+      const chapters = window.__readerDownloadsFixture.chapters;
+      chapters.push({ ...chapters[9], id: 901, scanlator: 'Alternate fixture' });` });
+    await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
+    await page.goto(origin, { waitUntil: 'domcontentloaded' });
+    await read.locator('.tsugi-manga-card').filter({ hasText: 'Tsugi Original Fixture' }).click();
+    await chapter(18).waitFor();
+    const heading = read.getByRole('heading', { name: /^Chapters/ });
+    for (const [width, height] of [[2048, 1124], [480, 780]]) {
+      await page.setViewportSize({ width, height });
+      await heading.evaluate(node => {
+        node.scrollIntoView({ block: 'start', behavior: 'instant' });
+        const scroller = node.closest('.tsugi-manga-content') ?? document.scrollingElement;
+        if (scroller) scroller.scrollTop = Math.max(0, scroller.scrollTop - 48);
+      });
+      await page.mouse.move(2, 2);
+      await settle();
+      const bands = await Promise.all([14, 15, 17, 18].map(id => paint(chapter(id))));
+      assert.equal(new Set(bands.map(row => row.band)).size, 2, 'normal chapters alternate between just two existing tones');
+      assert.notEqual(bands[0].band, bands[1].band);
+      assert.ok(bands.every(row => row.visibleTitle && Math.abs(row.bandWidth - bands[0].bandWidth) < 1));
+      if (baseline) assert.ok(bands.some(row => !transparent(row.children[1])), 'before: the inner read action paints across the parent stripe');
+      else assert.ok(bands.every(row => row.children.slice(1).every(transparent)), 'after: the full row owns the tone; title, bookmark and download do not paint another stripe');
+      if (screenshotDir) await page.screenshot({ path: join(screenshotDir, `manga-chapter-bands-${baseline ? 'before' : 'after'}-${width}.png`), animations: 'disabled' });
+      if (!baseline) {
+        const focusRow = chapter(14);
+        const title = focusRow.locator('[data-reader-chapter-id]');
+        await title.hover();
+        await settle();
+        assert.ok(transparent((await paint(focusRow)).children[1]), 'hover keeps one continuous chapter band');
+        await focusRow.getByRole('checkbox').focus();
+        await page.keyboard.press('Tab');
+        assert.ok(await title.evaluate(node => node === document.activeElement && node.matches(':focus-visible')));
+        assert.ok(transparent((await paint(focusRow)).children[1]), 'keyboard focus retains the same single background and distinct focus treatment');
+        await title.blur();
+        assert.equal(await chapter(11).getByRole('button', { name: 'Remove bookmark', exact: true }).getAttribute('aria-pressed'), 'true');
+        assert.ok(await chapter(12).getByRole('button', { name: 'Download chapter Chapter 2', exact: true }).isDisabled(), 'downloaded controls retain their original state');
+      }
+    }
+    if (!baseline) {
+      const versions = read.locator('.tsugi-chapter-versions').filter({ hasText: 'Chapter 10' });
+      await versions.locator('summary').press('Enter');
+      const alternatives = await Promise.all([20, 901].map(id => paint(chapter(id))));
+      assert.notEqual(alternatives[0].band, alternatives[1].band, 'opened versions retain two tones');
+      assert.ok(alternatives.every(row => row.children.slice(1).every(transparent)), 'version title and actions inherit the full band');
+      assert.ok(await chapter(901).getByRole('button', { name: 'Download chapter Chapter 10', exact: true }).isEnabled());
+    }
+    console.log(`PASS: Manga chapter bands ${baseline ? 'reproduced before at' : 'continuous at'} 2048px and 480px.`);
+  } finally { await page.close(); }
+}
+
 export async function verifyReaderDownloadsBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: 'en-GB', reducedMotion: 'reduce' });
   page.setDefaultTimeout(20_000);
