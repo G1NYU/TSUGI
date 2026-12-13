@@ -1,0 +1,139 @@
+name: TSUGI clean portable 1440p window candidate (no installer)
+on:
+  push:
+    branches: [research/watch-1440-portable-candidate]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  portable:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      TSUGI_TEST_SOURCE: '609f6721831dd5fd65acfe82cf78ee37094a4ae1'
+      TSUGI_WINDOW_ENABLE_FRAME_GUARD: '1'
+      AIOSTREAMS_LOG: debug
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Fetch the previously validated portable support files
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16624509502
+          github-token: ${{ github.token }}
+          run-id: 48991466636
+          path: base-payload
+      - name: Fetch the original tested web interface
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16640915728
+          github-token: ${{ github.token }}
+          run-id: 49029843354
+          path: checked-web
+      - name: Confirm no extra application changes
+        shell: pwsh
+        run: |
+          git fetch --no-tags --depth=1 origin $env:TSUGI_TEST_SOURCE
+          if ($LASTEXITCODE -ne 0) { throw 'Clean candidate source unavailable' }
+          $paths = @(git diff --name-only $env:TSUGI_TEST_SOURCE HEAD)
+          if ($LASTEXITCODE -ne 0 -or $paths.Count -ne 1 -or $paths[0] -cne '.github/workflows/tsugi-watch-1440-portable-candidate.yml') { throw 'Unexpected changes beyond the approved portable test workflow' }
+          if (Select-String -Quiet -LiteralPath 'packages/desktop/app/src/shell/tao_shell/window_frame_guard.rs' -Pattern 'TSUGI_QA_MISSED_PREVIEW|injected first maximize') { throw 'Fault injection must not enter the portable copy.' }
+      - name: Fetch the pinned native libraries and compile uninstrumented application
+        shell: pwsh
+        run: |
+          ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+          Push-Location packages/desktop
+          try {
+            cargo test --release --locked -p aiostreams-desktop --bin aiostreams-desktop -- window_frame_guard
+            if ($LASTEXITCODE -ne 0) { throw 'Window frame tests failed' }
+            cargo build --release --locked -p aiostreams-desktop --bin aiostreams-desktop
+            if ($LASTEXITCODE -ne 0) { throw 'Clean native build failed' }
+          } finally { Pop-Location }
+      - name: Assemble a portable app with synthetic test data only
+        shell: pwsh
+        run: |
+          $base = (Resolve-Path 'base-payload/Tsugi-windows-x64-test.zip').Path
+          $native = (Resolve-Path 'packages/desktop/target/release/aiostreams-desktop.exe').Path
+          $web = (Resolve-Path 'checked-web').Path
+          $webHash = (Get-FileHash -LiteralPath (Join-Path $web 'index.html') -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ((Get-FileHash -LiteralPath $base).Hash.ToLowerInvariant() -cne '4a6f96a6e7691b553cf9ec46dff7b2883ec9217e0147a2b81c80fd1623e113ed' -or $webHash -cne '9977a7566f3af132be12394de5b6fec8fc8564ec7adb273f62631231661125fb') { throw 'Unexpected baseline bytes' }
+          $stage = Join-Path $env:RUNNER_TEMP 'tsugi-1440p-portable-stage'
+          [IO.Compression.ZipFile]::ExtractToDirectory($base, $stage)
+          if (-not (Test-Path -LiteralPath (Join-Path $stage '.portable') -PathType Leaf) -or (Test-Path -LiteralPath (Join-Path $stage 'data'))) { throw 'Expected a fresh portable root without profile data' }
+          $old = Get-Content -LiteralPath (Join-Path $stage 'BUILD-INFO.json') -Raw | ConvertFrom-Json
+          if ($old.repository -cne $env:GITHUB_REPOSITORY -or $old.commit -cne '040647500d0f8fb3854b514166fb8139959d4249' -or $old.run_id -cne '48991466636' -or $old.architecture -cne 'windows-x64') { throw 'Unexpected portable support-file identity' }
+          $current = Join-Path $stage 'current'
+          if ((Get-FileHash -LiteralPath (Join-Path $current 'Tsugi.exe')).Hash.ToLowerInvariant() -cne 'd18cf6c04159e55044c5b9e7b3ac7ae1441473557d0cd81788df3a2f7fb6d8e1') { throw 'Unexpected old native file' }
+          $originalWeb = (Resolve-Path -LiteralPath (Join-Path $current 'web')).Path
+          $stagePath = (Resolve-Path -LiteralPath $stage).Path
+          $aside = [IO.Path]::GetFullPath((Join-Path $env:RUNNER_TEMP 'untouched-1440p-base-web'))
+          if (-not $originalWeb.StartsWith($stagePath + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or (Test-Path -LiteralPath $aside)) { throw 'Bad temporary web staging paths' }
+          Move-Item -LiteralPath $originalWeb -Destination $aside
+          Copy-Item -LiteralPath $web -Destination $originalWeb -Recurse
+          foreach ($item in Get-ChildItem -LiteralPath $web -File -Force -Recurse) {
+            $relative = [IO.Path]::GetRelativePath($web, $item.FullName)
+            $placed = Join-Path $originalWeb $relative
+            if ((Get-FileHash -LiteralPath $item.FullName).Hash -cne (Get-FileHash -LiteralPath $placed).Hash) { throw "Staged web file differs: $relative" }
+          }
+          $exe = Join-Path $current 'Tsugi.exe'
+          Copy-Item -LiteralPath $native -Destination $exe -Force
+          $nativeHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($nativeHash -cne (Get-FileHash -LiteralPath $native -Algorithm SHA256).Hash.ToLowerInvariant()) { throw 'Unexpected staging after native copy' }
+          $fixture = 'packages/web/tests/watch-home-window-frame-guard.mjs'
+          node $fixture --prepare (Join-Path $originalWeb 'index.html')
+          if ($LASTEXITCODE -ne 0) { throw 'Synthetic fixture preparation failed' }
+          $fixtureHash = (Get-FileHash -LiteralPath (Join-Path $originalWeb 'index.html') -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($fixtureHash -ceq $webHash) { throw 'Expected the test-only inline fixture' }
+          [ordered]@{
+            repository = $env:GITHUB_REPOSITORY
+            commit = $env:GITHUB_SHA
+            candidate_source = $env:TSUGI_TEST_SOURCE
+            run_id = $env:GITHUB_RUN_ID
+            architecture = 'windows-x64'
+            artifact_kind = 'isolated-portable-fixture-no-installer'
+            native_sha256 = $nativeHash
+            original_web_index_sha256 = $webHash
+            isolated_web_index_sha256 = $fixtureHash
+            support_artifact_id = '16624509502'
+            web_artifact_id = '16640915728'
+          } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stage 'BUILD-INFO.json') -Encoding utf8
+          "TSUGI_PORTABLE_STAGE=$stage" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Save the portable fixture before starting a disposable smoke copy
+        shell: pwsh
+        run: |
+          $stage = $env:TSUGI_PORTABLE_STAGE
+          if (Test-Path -LiteralPath (Join-Path $stage 'data')) { throw 'Test data must not be bundled' }
+          $out = Join-Path $env:RUNNER_TEMP 'tsugi-portable-output'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $zip = Join-Path $out 'TSUGI-1440p-window-check-portable.zip'
+          [IO.Compression.ZipFile]::CreateFromDirectory($stage,$zip,[IO.Compression.CompressionLevel]::Optimal,$false)
+          $sha = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$sha  TSUGI-1440p-window-check-portable.zip" | Set-Content -LiteralPath (Join-Path $out 'SHA256SUMS.txt') -Encoding ascii
+      - name: Check that the isolated app starts and that the actual controls work
+        shell: pwsh
+        run: |
+          $stage = $env:TSUGI_PORTABLE_STAGE
+          $data = Join-Path $stage 'data'
+          New-Item -ItemType Directory -Path $data | Out-Null
+          @{width=696;height=561;position=$null;maximized=$false;pip=$null} | ConvertTo-Json -Compress | Set-Content -LiteralPath (Join-Path $data 'window.json') -Encoding utf8 -NoNewline
+          $deps = Join-Path $env:RUNNER_TEMP 'window-replay-tools'
+          npm install --prefix $deps --no-audit --no-fund --no-save playwright@1.58.2
+          if ($LASTEXITCODE -ne 0) { throw 'Playwright setup failed on disposable runner' }
+          $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
+          $env:TSUGI_WINDOW_CAPTURE = Join-Path $env:RUNNER_TEMP 'portable-app-smoke'
+          & (Get-Command pwsh).Source -NoProfile -File packages/desktop/app/examples/check-watch-home-window-frame-guard.ps1 -Probe (Join-Path $stage 'current/Tsugi.exe') -Destination $env:TSUGI_WINDOW_CAPTURE -Exercise (Resolve-Path packages/web/tests/watch-home-window-frame-guard.mjs).Path
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $env:TSUGI_WINDOW_CAPTURE 'done.txt'))) { throw 'Portable smoke did not reach the expected exit' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: TSUGI-1440p-window-check-portable
+          path: ${{ runner.temp }}/tsugi-portable-output/
+          if-no-files-found: error
+          retention-days: 7
