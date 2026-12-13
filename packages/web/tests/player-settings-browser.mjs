@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { choosePlayerSetting, playerChoiceValue } from './player-setting-choice-browser.mjs';
+
+export async function verifyPlayerSettingsDrawer({ browser, origin, installDesktopFixture, screenshotDir }) {
+  const page = await browser.newPage({ viewport: { width: 1672, height: 941 }, locale: 'en-GB' });
+  page.setDefaultTimeout(13_000);
+  const yt = 'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
+  const base = installDesktopFixture.toString()
+    .replaceAll('Navigation fixture artist', 'Night Arcade').replaceAll('Navigation fixture album', 'After the Rain');
+  try {
+    await page.addInitScript({ content: `(${base})(false,'City Lights');localStorage.setItem('tsugi-startup-area-v1','"music"');localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('tsugi.landscape.local-only','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));` });
+    await page.route('**/*', async route => {
+      const url = new URL(route.request().url());
+      if (url.origin === origin) return route.continue();
+      if (url.hostname === 'lh3.googleusercontent.com') {
+        return route.fulfill({ response: await route.fetch({ url: origin + '/design/launch/music-resume.webp' }) });
+      }
+      return route.abort();
+    });
+    await page.goto(origin, { waitUntil: 'domcontentloaded' });
+    const music = page.locator('[data-page="music"]');
+    const hero = music.getByRole('region', { name: 'Featured music', exact: true });
+    const mini = music.getByRole('region', { name: 'Music player', exact: true });
+    await hero.getByRole('button', { name: 'Play', exact: true }).click();
+    await mini.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+    await mini.getByRole('button', { name: 'Expand player', exact: true }).click();
+    const expanded = music.getByRole('dialog', { name: 'Now playing', exact: true });
+    const opener = expanded.getByRole('button', { name: 'Player settings', exact: true });
+    await opener.click();
+    const settings = expanded.getByRole('dialog', { name: 'Player settings', exact: true });
+    const find = settings.getByRole('searchbox', { name: 'Search settings' });
+    const layout = settings.getByRole('group', { name: 'Player layout', exact: true });
+    const transport = settings.getByRole('combobox', { name: 'Transport theme', exact: true });
+    const nativeRequests = () => page.evaluate(() => window.__readerFixture.nativeMessages.filter(msg => msg.type === 'music-audio-load').length);
+    const originalRequests = await nativeRequests();
+    const shot = async name => {
+      if (!screenshotDir) return;
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({ path: join(screenshotDir, name + '.png'), animations: 'disabled' });
+    };
+    await choosePlayerSetting(layout, 'nocturne');
+    const finish = await settings.evaluate(el => {
+      const css = getComputedStyle(el), group = getComputedStyle(el.querySelector('.tsugi-player-setting-group'));
+      return { radius:parseFloat(css.borderRadius), glass:css.backdropFilter, groupRadius:parseFloat(group.borderRadius) };
+    });
+    assert.ok(finish.radius>=20 && finish.groupRadius>=14 && finish.glass.includes('blur'), JSON.stringify(finish));
+    assert.equal(await page.locator('[data-ui="music-cover-flight"]').count(),0,'layout changes cannot paint cover flight over the modal drawer');
+    const selected = layout.getByRole('button', { name:'Nocturne', exact:true });
+    await selected.press('ArrowRight');
+    assert.equal(await playerChoiceValue(layout),'offcut','keyboard selection moves the same four-way control');
+    await layout.getByRole('button',{name:'Offcut',exact:true}).press('ArrowLeft');
+    assert.equal(await playerChoiceValue(layout),'nocturne');
+    await settings.evaluate(node => { node.scrollTop = 0; });
+    await page.mouse.move(110, 150);
+    await layout.getByRole('button',{name:'Nocturne',exact:true}).blur();
+    const neutral = await settings.evaluate(el => {
+      const header = getComputedStyle(el.querySelector('.tsugi-player-settings-head'));
+      const search = getComputedStyle(el.querySelector('input[type="search"]'));
+      return [header.backgroundColor, search.backgroundColor, search.backgroundImage];
+    });
+    assert.ok(neutral[0] === 'rgba(0, 0, 0, 0)' && neutral[1] === 'rgba(0, 0, 0, 0)' && neutral[2].startsWith('linear-gradient'),
+      'the header and search do not reintroduce a solid tinted surface: ' + JSON.stringify(neutral));
+    await shot('TSUGI Player settings - desktop');
+    await settings.evaluate(node=>{node.scrollTop=180;});
+    await page.waitForFunction(()=>document.querySelector('.tsugi-player-preferences')?.hasAttribute('data-settings-scrolled'));
+    assert.ok(await settings.locator('.tsugi-player-settings-head').evaluate(head=>getComputedStyle(head).backdropFilter.includes('blur')),
+      'the sticky header stays legible above content while scrolling');
+
+    assert.ok(await transport.evaluate(node => {
+      const indicator = node.querySelector('[data-ui-dropdown-indicator]');
+      return node.tagName === 'BUTTON' && indicator &&
+        (getComputedStyle(indicator).backgroundImage.match(/radial-gradient/g) ?? []).length === 3 &&
+        getComputedStyle(indicator.querySelector('path')).display === 'none';
+    }), 'uses the approved three dots, not a Linux/Windows select or a chevron');
+
+    await find.fill('mércury');
+    await transport.waitFor();
+    assert.equal(await layout.isVisible(), false, 'search filters other sections and finds translated option text');
+    const triggerElement = await transport.elementHandle();
+    await transport.press('Space');
+    const menuId = await triggerElement.getAttribute('aria-controls');
+    const menu = page.locator('[id=' + JSON.stringify(menuId) + ']');
+    const mercury = menu.getByRole('option', { name: 'Mercury', exact: true });
+    await mercury.waitFor();
+    const material = await menu.evaluate(node=>{
+      const css=getComputedStyle(node), idle=[...node.querySelectorAll('[role="option"]:not([data-highlighted],[data-state="checked"])')];
+      return { frost:css.backdropFilter, background:css.backgroundImage, idle:[...new Set(idle.map(el=>getComputedStyle(el).backgroundColor))] };
+    });
+    assert.ok(material.frost.includes('blur') && material.background.startsWith('linear-gradient') &&
+      material.idle.every(color=>color==='rgba(0, 0, 0, 0)'), 'glass popup without opaque zebra rows: '+JSON.stringify(material));
+    const bounds = await menu.boundingBox(), trigger = await triggerElement.boundingBox();
+    assert.ok(Math.abs(bounds.width - trigger.width) <= 2 && bounds.y >= 8 && bounds.y + bounds.height <= 934, 'popup anchors to the trigger and stays on screen');
+    await shot('TSUGI Player settings - dropdown');
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden' });
+    assert.ok(await transport.evaluate(button => button === document.activeElement), 'the popup closes without closing the drawer');
+    await choosePlayerSetting(transport, 'mercury');
+    await find.fill('does not exist 902');
+    await settings.getByText('No setting matches.', { exact: true }).waitFor();
+    await find.press('Escape');
+    assert.equal(await find.inputValue(), '');
+    await layout.waitFor();
+    assert.equal(await playerChoiceValue(transport), 'mercury');
+    assert.equal(await nativeRequests(), originalRequests, 'theme and search changes do not reload audio');
+
+    await page.setViewportSize({ width: 480, height: 820 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await find.fill('transport');
+    await transport.waitFor();
+    await shot('TSUGI Player settings - compact');
+    await transport.press('Space');
+    await menu.waitFor();
+    const compact = await menu.boundingBox();
+    assert.ok(compact.x >= 0 && compact.x + compact.width <= 481 && compact.y >= 0 && compact.y + compact.height <= 821, 'the menu fits a compact drawer');
+    assert.equal(await menu.evaluate(node => getComputedStyle(node).animationName), 'none');
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden' });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setEmulatedMedia',{features:[
+      {name:'prefers-reduced-transparency',value:'reduce'},
+      {name:'prefers-reduced-motion',value:'reduce'},
+    ]});
+    assert.ok(await page.evaluate(()=>matchMedia('(prefers-reduced-transparency: reduce)').matches));
+    await transport.press('Space');
+    await menu.waitFor();
+    assert.equal(await menu.evaluate(node=>getComputedStyle(node).backdropFilter),'none','reduced transparency removes menu frost');
+    await page.keyboard.press('Escape');
+    await menu.waitFor({state:'hidden'});
+    await settings.getByRole('button', { name: 'Close', exact: true }).click();
+    await settings.waitFor({ state: 'hidden' });
+    assert.ok(await opener.evaluate(button => button === document.activeElement), 'drawer restores its real opener');
+    assert.equal(await nativeRequests(), originalRequests);
+  } catch (error) {
+    if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'player-settings-failure.png') }).catch(() => {});
+    throw error;
+  } finally { await page.close(); }
+}

@@ -213,7 +213,9 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
   React.useEffect(() => { if (p.live && dockMode === 'lyrics') setDockMode('now'); }, [p.live, dockMode]);
   const presentation = !visible ? 'hidden' : p.expanded ? 'expanded:' + stageId : dockNow ? 'dock' : 'mini';
   const trackIdentity = JSON.stringify([p.sourceId, p.track?.id, p.track?.artworkURL]);
-  const capturePresentation = usePresentationMotion(motionRoot, presentation, trackIdentity, motionAllowed);
+  // The cover canvas is mounted on the document, not inside the player's
+  // stacking context. Never let it fly over the settings sheet.
+  const capturePresentation = usePresentationMotion(motionRoot, presentation, trackIdentity, motionAllowed && !settingsOpen);
   const changeExpanded = React.useCallback((next: boolean, opener?: string) => {
     if (next === p.expanded) return;
     capturePresentation();

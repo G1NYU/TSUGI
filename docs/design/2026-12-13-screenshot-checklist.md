@@ -69,3 +69,11 @@ Use one centered round accent dot in each Moods & moments chip, replacing the ve
 - Run the upper and lower Discover browser checks, including play/pause, compact and wide slide controls, other palettes, and the unchanged Anime Music shortcut styling. The captures use the built app with fixture music, not the installed Windows app or a live music source.
 
 Follow-up markup: remove the box around all four Explore music icons and the decorative open arrows from Featured collections. Preserve shortcut hit areas and focus, full-card opening, featured overflow menus, and the unmarked navigation arrows.
+
+### Expanded Music player settings: glass drawer
+
+- Compare with the 1672 × 941 reference at the same width: inset frost, the soft top reflection, rounded rim, consistent card edges, headings with line icons, an actual sliding layout selector, and compact transport/seek previews. Keep the approved settings search, three-dot triggers and 44 px menu targets instead of copying the mockup arrows or reducing target size.
+- Preserve the header toggle, imported layouts and mascot slots, preview controls, audio badges/imports, appearance settings, sound profile, crossfade, and every existing playback and save contract.
+- Verify search by heading and by option text, no results and clear, focus, menu collisions and Escape, reduced motion/transparency, and the same playback session before and after the changes. Recheck AIO Settings, which shares the Select control.
+
+Final drawer markup: remove the blue fill behind the pinned header and search, preserve the search itself, and carry the same neutral frosted material through the opened listbox. No alternating opaque rows; keep keyboard focus distinct, a checked item, and an opaque fallback under Reduced Transparency.

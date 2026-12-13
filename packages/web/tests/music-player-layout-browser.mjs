@@ -1,3 +1,4 @@
+import { choosePlayerSetting, playerChoiceValue } from './player-setting-choice-browser.mjs';
 // Actual Music player, original SVG cover and an original PCM tone. All source
 // and lyric responses are synthetic; no account or remote music is accessed.
 import assert from 'node:assert/strict';
@@ -493,11 +494,11 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     const packPicker=accentSettings.getByRole('combobox',{name:'Audio badge pack',exact:true});
     const liveBadges=stage.locator('[data-audio-badges="true"]').first();
     await liveBadges.waitFor();
-    assert.equal(await packPicker.inputValue(),'original');
+    assert.equal(await playerChoiceValue(packPicker),'original');
     const originalBadgeText=await liveBadges.innerText();
     const bundledPacks=JSON.parse(await readFile(new URL('../src/lib/music/audio-badge-packs.json',import.meta.url),'utf8'));
     for(const pack of bundledPacks){
-      await packPicker.selectOption(pack.id);
+      await choosePlayerSetting(packPicker, pack.id);
       await page.waitForFunction(id=>document.querySelector('.oto-player [data-audio-badges="true"]')?.dataset.audioPack===id,pack.id);
       assert.equal(await liveBadges.innerText(),originalBadgeText,'a theme cannot change live audio claims');
       assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request'),accentRequest,'theme changes never reload playback');
@@ -515,23 +516,23 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     const customPack={...bundledPacks.find(p=>p.id==='alloy'),id:'fixture-alloy',name:'Fixture Alloy'};
     const jsonFile=accentSettings.getByLabel('Import audio badge JSON',{exact:true});
     await jsonFile.setInputFiles({name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(customPack))});
-    await page.waitForFunction(()=>document.querySelector('select[aria-label="Audio badge pack"]')?.value==='fixture-alloy');
+    await page.waitForFunction(()=>document.querySelector('[data-ui="player-settings-choice"][aria-label="Audio badge pack"]')?.dataset.value==='fixture-alloy');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-audio-badge-packs-v1')).active),'fixture-alloy');
     await jsonFile.setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...customPack,css:'body{display:none}'}))});
     await accentSettings.getByText('Invalid or conflicting badge pack. Use a valid v1 JSON file with a unique ID.',{exact:true}).waitFor();
-    assert.equal(await packPicker.inputValue(),'fixture-alloy');
+    assert.equal(await playerChoiceValue(packPicker),'fixture-alloy');
     await accentSettings.getByRole('button',{name:'Remove imported pack',exact:true}).click();
-    assert.equal(await packPicker.inputValue(),'original');
+    assert.equal(await playerChoiceValue(packPicker),'original');
     const fixtureUrl='https://raw.githubusercontent.com/G1NYU/TSUGI-Audio-Badges/main/packs/fixture.json';
     await page.route(fixtureUrl,route=>route.fulfill({headers:{'access-control-allow-origin':'*'},json:{...customPack,id:'fixture-remote',name:'Fixture remote'}}));
     await accentSettings.getByLabel('Import from raw GitHub URL',{exact:true}).fill(fixtureUrl);
     await accentSettings.getByRole('button',{name:'Import badge URL',exact:true}).click();
-    await page.waitForFunction(()=>document.querySelector('select[aria-label="Audio badge pack"]')?.value==='fixture-remote');
+    await page.waitForFunction(()=>document.querySelector('[data-ui="player-settings-choice"][aria-label="Audio badge pack"]')?.dataset.value==='fixture-remote');
     await accentSettings.getByRole('button',{name:'Restore original',exact:true}).click();
-    assert.equal(await packPicker.inputValue(),'original');
-    await packPicker.selectOption('fixture-remote');
+    assert.equal(await playerChoiceValue(packPicker),'original');
+    await choosePlayerSetting(packPicker, 'fixture-remote');
     await accentSettings.getByRole('button',{name:'Remove imported pack',exact:true}).click();
-    assert.equal(await packPicker.inputValue(),'original');
+    assert.equal(await playerChoiceValue(packPicker),'original');
     assert.equal(await liveBadges.innerText(),originalBadgeText);
     assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request'),accentRequest);
     console.log('PASS: ten audio badge styles, unchanged playback/provenance, local and public URL imports, invalid pack rejection and restore original.');
@@ -644,9 +645,9 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     const chooseLayout = async layout => {
       await expanded.getByRole('button', { name: 'Player settings', exact: true }).click();
       const settings = expanded.getByRole('dialog', { name: 'Player settings' });
-      const picker = settings.getByRole('combobox', { name: 'Player layout' });
-      await picker.selectOption(layout);
-      assert.equal(await picker.inputValue(),layout,'settings reflects the selected layout');
+      const picker = settings.getByRole('group', { name: 'Player layout' });
+      await choosePlayerSetting(picker, layout);
+      assert.equal(await playerChoiceValue(picker),layout,'settings reflects the selected layout');
       await settings.getByRole('button', { name: 'Close', exact: true }).click();
       await stage.locator('.tsugi-junction-art').waitFor();
       await page.waitForFunction(layout => document.querySelector('.oto-player [data-ui="tsugi-junction"]')?.dataset.layout === layout, layout);
@@ -664,7 +665,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     assert.ok(await layoutSettings.evaluate(node=>node.contains(document.activeElement)&&document.activeElement!==node.querySelector('button[aria-label="Close"]')),'reverse Tab stays inside player settings');
     await page.keyboard.press('Tab');
     assert.ok(await closeLayoutSettings.evaluate(node=>document.activeElement===node),'Tab wraps back to the first player settings control');
-    assert.deepEqual(await layoutSettings.getByRole('combobox',{name:'Player layout'}).locator('option').allTextContents(),['Gallery','Junction','Nocturne','Offcut'],'settings preserves the three existing native layouts and adds Offcut');
+    assert.deepEqual(await layoutSettings.getByRole('group', {name:'Player layout'}).getByRole('button').allTextContents(),['Gallery','Junction','Nocturne','Offcut'],'settings preserves the three existing native layouts and adds Offcut');
     await layoutSettings.getByRole('button',{name:'Close',exact:true}).click();
     for (const layout of ['default', 'junction', 'nocturne']) {
       const positionBefore = await activeAudio.evaluate(media => media.currentTime);
@@ -776,8 +777,8 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
     const offcutSettings=expanded.getByRole('dialog',{name:'Player settings',exact:true});
     const matrixPicker=offcutSettings.getByRole('combobox',{name:'Pixel matrix',exact:true});
-    const previousMatrix=await matrixPicker.inputValue();
-    await matrixPicker.selectOption('frequency');
+    const previousMatrix=await playerChoiceValue(matrixPicker);
+    await choosePlayerSetting(matrixPicker, 'frequency');
     await offcutSettings.getByRole('button',{name:'Close',exact:true}).click();
     const running=stage.getByRole('region',{name:'Running order',exact:true});
     await running.waitFor();
@@ -869,7 +870,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await page.waitForFunction(()=>!document.querySelector('[data-ui="tsugi-audio-engine"]').paused);
     assert.ok(await activeAudio.evaluate((media,request)=>media===document.querySelector('[data-ui="tsugi-audio-engine"]')&&media.dataset.audioRequest===request,audioRequest),'Offcut and spectrum changes retain the active audio element and request');
     await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
-    await matrixPicker.selectOption(previousMatrix);
+    await choosePlayerSetting(matrixPicker, previousMatrix);
     await offcutSettings.getByRole('button',{name:'Close',exact:true}).click();
     await chooseLayout('default');
     await titleSpacing();

@@ -1,3 +1,4 @@
+import { choosePlayerSetting, playerChoiceValue } from './player-setting-choice-browser.mjs';
 // Original SVG fixtures through the real Music provider/parser/player path.
 // No live media, account, browser profile or external artwork is used.
 import assert from 'node:assert/strict';
@@ -135,9 +136,9 @@ export async function verifyMusicArtworkBrowser({ browser, origin, installDeskto
     const chooseLayout = async layout => {
       await expanded.getByRole('button', { name: 'Player settings', exact: true }).click();
       const settings = expanded.getByRole('dialog', { name: 'Player settings', exact: true });
-      const picker = settings.getByRole('combobox', { name: 'Player layout' });
-      await picker.selectOption(layout);
-      assert.equal(await picker.inputValue(), layout);
+      const picker = settings.getByRole('group', { name: 'Player layout' });
+      await choosePlayerSetting(picker, layout);
+      assert.equal(await playerChoiceValue(picker), layout);
       await settings.getByRole('button', { name: 'Close', exact: true }).click();
       await settings.waitFor({ state: 'hidden' });
       await page.waitForFunction(value => document.querySelector('.tsugi-player-dialog')?.dataset.stage === value, layout);

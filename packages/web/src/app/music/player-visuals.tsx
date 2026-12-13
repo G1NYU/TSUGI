@@ -1,9 +1,12 @@
 import React from 'react';
 import { InkCat } from '@/components/ink-cat';
+import { LuActivity, LuCat } from 'react-icons/lu';
 import { paintInkCat } from '@/lib/ink-cat-motion';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { DotSeeker } from './wave-seeker';
+import { PlayerSettingChoice } from './player-setting-choice';
+import { PlayerSettingHeading } from './player-setting-heading';
 import { floatingPalette } from '@/lib/music/floating-player';
 import type { PlayerPalette } from '@/lib/music/player-theme';
 import { nativeMotionLevel, pcmMotionLevel, prepareMascot, readMascots, readPlayerVisuals, savePlayerVisuals, DEFAULT_SEEK_THEME, parseSeekColor, parseSeekTheme,
@@ -176,12 +179,11 @@ export function SeekBarSettings({state, palette, imported = false}: {state:Visua
   const inputRef = React.useRef<HTMLInputElement>(null);
   const color = prefs.seekColor ?? floatingPalette(palette).accent;
   return <section className="tsugi-player-setting-group" aria-label={t`Seek bar`}>
-    <h3><Trans>Seek bar</Trans></h3>
+    <PlayerSettingHeading icon={LuActivity} title={t`Seek bar`}
+      description={t({id:"Customize the seek bar’s look and behavior.",message:"Customize the seek bar’s look and behavior."})} />
     <div className="tsugi-player-setting-fields">
-      <label className="tsugi-player-setting-field">
-        <span><Trans>Seek bar theme</Trans></span>
-        <select className="tsugi-menu-select w-full" value={prefs.seekTheme}
-          onChange={e=>change({...prefs,seekTheme:parseSeekTheme(e.target.value)})}>
+      <PlayerSettingChoice name={t`Seek bar theme`} label={t`Seek bar theme`} value={prefs.seekTheme}
+        onValueChange={value=>change({...prefs,seekTheme:parseSeekTheme(value)})}>
           <option value="pixel">{t`Pixel`}</option>
           <option value="wave">{t`Wave`}</option>
           <option value="wave-line">{t`Wave Line`}</option>
@@ -190,8 +192,7 @@ export function SeekBarSettings({state, palette, imported = false}: {state:Visua
           <option value="ferric">{t`Ferric`}</option>
           <option value="glass">{t`Glass`}</option>
           <option value="splice">{t`Splice`}</option>
-        </select>
-      </label>
+      </PlayerSettingChoice>
       <div className="tsugi-player-seek-color">
         <label className="oto-color-row">
           <span>
@@ -225,11 +226,12 @@ export function ListeningMascotSettings({state}: {state:VisualSettingsState}) {
   const selected = isCustomMascot(prefs.mascot) ? prefs.mascot : null;
   const count = Object.keys(library).length + unavailable.length;
   return <section className="tsugi-player-setting-group" aria-label={t`Listening mascot`}>
-    <h3><Trans>Listening mascot</Trans></h3>
+    <PlayerSettingHeading icon={LuCat} title={t`Listening mascot`}
+      description={t({id:"A small companion that reacts to your music.",message:"A small companion that reacts to your music."})} />
     <div className="tsugi-player-setting-fields">
       <div className="tsugi-player-mascot-choice">
-        <select className="tsugi-menu-select w-full" value={prefs.mascot} aria-label={t`Listening mascot`}
-          onChange={e=>change({...prefs,mascot:e.target.value as PlayerVisuals['mascot']},'mascot')}>
+        <PlayerSettingChoice name={t`Listening mascot`} value={prefs.mascot}
+          onValueChange={value=>change({...prefs,mascot:value as PlayerVisuals['mascot']},'mascot')}>
           <option value="off">{t`Off`}</option>
           <option value="builtin">{t`Listening cat`}</option>
           {CUSTOM_MASCOT_SLOTS.map((slot, index) => {
@@ -237,7 +239,7 @@ export function ListeningMascotSettings({state}: {state:VisualSettingsState}) {
             const position = index + 1;
             return <option value={slot} key={slot} disabled={!library[slot]}>{library[slot]?.label || t`Custom mascot ${position}`}</option>;
           })}
-        </select>
+        </PlayerSettingChoice>
         {urls && <img src={urls.poster} alt={t`Saved mascot preview`} />}
       </div>
       <div className="tsugi-player-mascot-actions">

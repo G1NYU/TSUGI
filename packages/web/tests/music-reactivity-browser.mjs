@@ -1,3 +1,4 @@
+import { choosePlayerSetting, playerChoiceValue } from './player-setting-choice-browser.mjs';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 
@@ -71,7 +72,7 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     let settings=await openSettings();
     assert.equal(await settings.getByRole('checkbox',{name:'Reactive seek bar'}).isChecked(),true);
     const seekThemePicker=settings.getByRole('combobox',{name:'Seek bar theme'});
-    await seekThemePicker.selectOption('pixel');
+    await choosePlayerSetting(seekThemePicker, 'pixel');
     const pixelPreview=settings.locator('[data-seek-preview][data-seek-style="pixel"]');
     await pixelPreview.locator('.tsugi-theme-seek-played rect').first().waitFor();
     const columns=await pixelPreview.locator('.tsugi-theme-seek-played rect').evaluateAll(rects=>{
@@ -90,7 +91,7 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     assert.equal(await pixelPreview.evaluate(node=>getComputedStyle(node.querySelector('.tsugi-theme-seek-played rect')).fill),'rgb(101, 231, 224)','the LED segments follow the chosen color');
     if(screenshotDir)await settings.locator('.tsugi-player-seek-preview').screenshot({path:join(screenshotDir,'pixel-settings-preview.png')});
     await settings.getByRole('button',{name:'Reset to theme',exact:true}).click();
-    await seekThemePicker.selectOption('wave-line');
+    await choosePlayerSetting(seekThemePicker, 'wave-line');
     const linePreview=settings.locator('[data-seek-preview][data-seek-style="wave-line"]');
     assert.equal(await linePreview.locator('.tsugi-theme-seek-base path').getAttribute('d'),'M0 23 H1000');
     const clip=await linePreview.locator('clipPath rect').evaluateAll(rects=>rects.map(r=>({x:Number(r.getAttribute('x')||0),width:Number(r.getAttribute('width'))})));
@@ -122,9 +123,15 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     });
     await page.emulateMedia({reducedMotion:'no-preference'});
     settings=await openSettings();
-    await settings.getByRole('combobox',{name:'Seek bar theme'}).selectOption('wave');
+    await choosePlayerSetting(settings.getByRole('combobox',{name:'Seek bar theme'}), 'wave');
     console.log('PASS: centered LED columns; Wave Line animates only the played track and settles flat on pause.');
-    assert.equal(await settings.getByRole('combobox',{name:'Pixel matrix'}).locator('optgroup').count(),4);
+    const matrixChoice=settings.getByRole('combobox',{name:'Pixel matrix'});
+    await matrixChoice.press('Space');
+    const matrixListbox=page.locator('.tsugi-player-choice-popup[role="listbox"]');
+    await matrixListbox.waitFor();
+    assert.equal(await matrixListbox.getByRole('group').count(),4,'visualizer families remain visible in the themed listbox');
+    await page.keyboard.press('Escape');
+    await matrixListbox.waitFor({state:'hidden'});
     assert.ok(await settings.locator('[data-ui="visualizer-colors"]').evaluate(el=>el.getBoundingClientRect().top<el.parentElement.querySelector('.oto-visualizer-gallery').getBoundingClientRect().top));
     const previewsDisclosure=settings.locator('details.oto-visualizer-gallery > summary');
     assert.equal(await settings.locator('.oto-visualizer-choice canvas').count(),0,'the closed preview grid does not render canvases');
@@ -140,11 +147,11 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     }
     await settings.locator('details.oto-visualizer-classic summary').click();
     await settings.getByRole('button',{name:'Ribbon',exact:true}).click();
-    assert.equal(await settings.getByRole('combobox',{name:'Pixel matrix'}).inputValue(),'ribbon');
+    assert.equal(await playerChoiceValue(settings.getByRole('combobox',{name:'Pixel matrix'})),'ribbon');
     assert.equal(await settings.getByRole('button',{name:'Ribbon',exact:true}).getAttribute('aria-pressed'),'true');
     const previews=()=>settings.locator('.oto-visualizer-choice canvas').evaluateAll(nodes=>nodes.map(node=>node.toDataURL()));
     const beforeColor=await previews();
-    await settings.getByRole('combobox',{name:'Visualizer colors'}).selectOption('custom');
+    await choosePlayerSetting(settings.getByRole('combobox',{name:'Visualizer colors'}), 'custom');
     await settings.getByLabel('Primary visualizer color',{exact:true}).fill('#22aacc');
     await settings.getByRole('checkbox',{name:'Two-color gradient'}).check();
     await settings.getByLabel('Secondary visualizer color',{exact:true}).fill('#e15c42');
@@ -154,7 +161,7 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     // Compare each new mode against its real paused and reduced-motion state.
     // The local fixture is actual decoded PCM, not a fabricated spectrum.
     for(const mode of ['columns','rings','terrain','frequency','ribbon','spectrum-blocks','flow','pulse-field','halo','wave-pixels','radial-fluid']){
-      await settings.getByRole('combobox',{name:'Pixel matrix'}).selectOption(mode);
+      await choosePlayerSetting(settings.getByRole('combobox',{name:'Pixel matrix'}), mode);
       await closeSettings(settings);
       const canvas=expanded.locator('canvas[data-ui="tsugi-pixel-matrix"][data-mode="'+mode+'"]');
       await canvas.waitFor();
@@ -186,10 +193,10 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
       assert.equal(await signature(),still,mode+': reduced motion uses the same still matrix');
       await page.emulateMedia({reducedMotion:'no-preference'});await state('.oto-player','reactive');
       settings=await openSettings();
-      assert.equal(await settings.getByRole('combobox',{name:'Pixel matrix'}).inputValue(),mode);
+      assert.equal(await playerChoiceValue(settings.getByRole('combobox',{name:'Pixel matrix'})),mode);
     }
-    await settings.getByRole('combobox',{name:'Pixel matrix'}).selectOption('off');
-    await settings.getByRole('combobox',{name:'Listening mascot'}).selectOption('builtin');
+    await choosePlayerSetting(settings.getByRole('combobox',{name:'Pixel matrix'}), 'off');
+    await choosePlayerSetting(settings.getByRole('combobox',{name:'Listening mascot'}), 'builtin');
     await closeSettings(settings);
     const cat=expanded.locator('[data-ui="listening-mascot"][data-mascot="builtin"] svg[data-mascot-art="cat"]');
     await cat.waitFor();
@@ -220,14 +227,14 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     await expanded.getByRole('button',{name:'Pause',exact:true}).click();
     await state('.oto-player','still');
     settings=await openSettings();
-    assert.equal(await settings.getByRole('combobox',{name:'Listening mascot'}).locator('option[value="builtin"]').innerText(),'Listening cat');
+    assert.equal(await settings.getByRole('combobox',{name:'Listening mascot'}).locator('xpath=..').locator('select').last().locator('option[value="builtin"]').textContent(),'Listening cat');
     const input=settings.locator('input[accept="image/png,image/webp,image/gif"]');
     await input.setInputFiles({name:'spirit.gif',mimeType:'image/gif',buffer:gif});
     await settings.getByRole('img',{name:'Saved mascot preview'}).waitFor();
-    assert.equal(await settings.getByRole('combobox',{name:'Listening mascot'}).inputValue(),'custom');
+    assert.equal(await playerChoiceValue(settings.getByRole('combobox',{name:'Listening mascot'})),'custom');
     await input.setInputFiles({name:'invalid.png',mimeType:'image/png',buffer:Buffer.from('<svg/>')});
     await settings.getByRole('alert').filter({hasText:'Could not import the mascot'}).waitFor();
-    assert.equal(await settings.getByRole('combobox',{name:'Listening mascot'}).inputValue(),'custom');
+    assert.equal(await playerChoiceValue(settings.getByRole('combobox',{name:'Listening mascot'})),'custom');
     await closeSettings(settings);
     await art.waitFor();
     await page.waitForFunction(()=>{const img=document.querySelector('.oto-player [data-motion-art]');return img?.complete&&img.naturalWidth===12&&img.getAttribute('src')===img.dataset.staticArt;});
@@ -274,7 +281,7 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     assert.equal(await energy('.oto-player'),0);
     for(const [mode,label] of [['frequency','Level-history bars · no frequency data'],['ribbon','Audio level history'],['spectrum-blocks','Audio level history'],['flow','Audio level history'],['pulse-field','Audio level history'],['spectrum-pixels','Audio level history'],['radial-fluid','Audio level history']]){
       settings=await openSettings();
-      await settings.getByRole('combobox',{name:'Pixel matrix'}).selectOption(mode);
+      await choosePlayerSetting(settings.getByRole('combobox',{name:'Pixel matrix'}), mode);
       await closeSettings(settings);
       await expanded.getByText(label,{exact:true}).waitFor();
       const canvas=expanded.locator('canvas[data-mode="'+mode+'"]');
@@ -289,21 +296,21 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
       assert.equal(await canvas.evaluate(node=>node.toDataURL()),idle,mode+': stale native data cannot create movement');
     }
     settings=await openSettings();
-    await settings.getByRole('combobox',{name:'Pixel matrix'}).selectOption('off');
+    await choosePlayerSetting(settings.getByRole('combobox',{name:'Pixel matrix'}), 'off');
     const picker=settings.getByRole('combobox',{name:'Listening mascot'});
     const additional=['Jake','Red ribbons','Teal bob'].map(name=>({name:name+'.gif',mimeType:'image/gif',buffer:gif}));
     const more=settings.locator('input[accept="image/png,image/webp,image/gif"]');
     await more.setInputFiles(additional);
-    await picker.locator('option[value="custom-4"]').waitFor({state:'attached'});
-    assert.equal(await picker.locator('option[value="custom-4"]').innerText(),'Teal bob');
-    assert.equal(await picker.inputValue(),'custom-2');
+    await picker.locator('xpath=..').locator('select').last().locator('option[value="custom-4"]').waitFor({state:'attached'});
+    assert.equal(await picker.locator('xpath=..').locator('select').last().locator('option[value="custom-4"]').textContent(),'Teal bob');
+    assert.equal(await playerChoiceValue(picker),'custom-2');
     assert.ok(await more.isDisabled(),'four saved mascots cannot be overwritten by another import');
-    await picker.selectOption('custom-4');
+    await choosePlayerSetting(picker, 'custom-4');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).mascot),'custom-4');
-    await picker.selectOption('custom');
+    await choosePlayerSetting(picker, 'custom');
     await settings.getByRole('button',{name:'Remove custom image'}).click();
-    await picker.locator('option[value="custom"]').waitFor({state:'detached'});
-    assert.equal(await picker.locator('option[value="custom-4"]').count(),1,'removal preserves other slots');
+    await picker.locator('xpath=..').locator('select').last().locator('option[value="custom"]').waitFor({state:'detached'});
+    assert.equal(await picker.locator('xpath=..').locator('select').last().locator('option[value="custom-4"]').count(),1,'removal preserves other slots');
     await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1'))?.mascot==='off');
     await settings.getByRole('checkbox',{name:'Reactive seek bar'}).uncheck();
     await closeSettings(settings);

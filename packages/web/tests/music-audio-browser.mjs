@@ -1,3 +1,4 @@
+import { choosePlayerSetting, playerChoiceValue } from './player-setting-choice-browser.mjs';
 // Real browser audio and Web Audio samples from an original WAV. All provider
 // responses are fixtures; no account, remote music, or signed URL is involved.
 import assert from 'node:assert/strict';
@@ -265,7 +266,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
       await expand();
       await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
       const options=expanded.getByRole('dialog',{name:'Player settings',exact:true});
-      await options.getByRole('combobox',{name:'Transport theme',exact:true}).selectOption(theme);
+      await choosePlayerSetting(options.getByRole('combobox',{name:'Transport theme',exact:true}), theme);
       await options.getByRole('button',{name:'Close',exact:true}).click();
       await options.waitFor({state:'hidden'});
       await minimise();
@@ -300,7 +301,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     await expand();
     await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
     const clearanceSettings=expanded.getByRole('dialog',{name:'Player settings',exact:true});
-    await clearanceSettings.getByRole('combobox',{name:'Transport theme',exact:true}).selectOption('inkline');
+    await choosePlayerSetting(clearanceSettings.getByRole('combobox',{name:'Transport theme',exact:true}), 'inkline');
     await clearanceSettings.getByRole('button',{name:'Close',exact:true}).click();
     await clearanceSettings.waitFor({state:'hidden'});
     await minimise();
@@ -494,11 +495,11 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     const transportGroup = playerSettings.getByRole('region', {name:'Transport controls', exact:true});
     const transportPicker = transportGroup.getByRole('combobox', {name:'Transport theme', exact:true});
     const transportPreview = transportGroup.locator('[data-transport-preview]');
-    const layoutPicker = playerSettings.getByRole('combobox', {name:'Player layout', exact:true});
-    const initialLayout = await layoutPicker.inputValue();
+    const layoutPicker = playerSettings.getByRole('group', {name:'Player layout', exact:true});
+    const initialLayout = await playerChoiceValue(layoutPicker);
     const previousAccent = await playerSettings.locator('.tsugi-accent-options button[aria-pressed="true"]').innerText();
-    assert.equal(await transportPicker.inputValue(),'inkline');
-    if (initialLayout !== 'default') await layoutPicker.selectOption('default');
+    assert.equal(await playerChoiceValue(transportPicker),'inkline');
+    if (initialLayout !== 'default') await choosePlayerSetting(layoutPicker, 'default');
     const transportRequest = await audio.getAttribute('data-audio-request');
     const transportBox = expanded.locator('[data-ui="gallery-glass-transport"] [data-transport-theme]');
     const captureStudy = async (theme,width) => {
@@ -557,7 +558,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
         painted:getComputedStyle(p).backgroundColor};
     });
     for (const theme of studyThemes) {
-      await transportPicker.selectOption(theme);
+      await choosePlayerSetting(transportPicker, theme);
       await transportBox.locator('[data-transport-action="toggle"]').waitFor();
       assert.equal(await transportBox.getAttribute('data-transport-theme'),theme);
       assert.equal(await transportPreview.getAttribute('data-transport-theme'),theme);
@@ -598,7 +599,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
       assert.equal(await audio.getAttribute('data-audio-request'),transportRequest,'transport style cannot reload playback');
       assert.equal(await expanded.locator('.tsugi-theme-seeker:not([data-seek-preview])').getAttribute('data-seek-style'),'wave');
     }
-    await transportPicker.selectOption('mercury');
+    await choosePlayerSetting(transportPicker, 'mercury');
     await playerSettings.getByRole('button', {name:'Coral', exact:true}).click();
     const accentPaint = transportBox.getByRole('button', {name:'Pause', exact:true});
     await page.waitForFunction(()=>document.querySelector('[data-ui="gallery-glass-transport"] [data-transport-theme="mercury"]')
@@ -606,7 +607,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     assert.match(await accentPaint.evaluate(node=>getComputedStyle(node).backgroundImage),/241, 121, 96/);
     await page.setViewportSize({width:390,height:780});
     for(const theme of studyThemes){
-      await transportPicker.selectOption(theme);
+      await choosePlayerSetting(transportPicker, theme);
       assert.equal(await transportBox.evaluate(node=>{
         const bank=node.querySelector('.tsugi-themed-transport-bank');
         const box=bank.getBoundingClientRect();
@@ -614,9 +615,9 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
       }),true,`${theme}: prototype bank fits the compact Gallery without clipping`);
       await captureStudy(theme,390);
     }
-    await transportPicker.selectOption('halo');
+    await choosePlayerSetting(transportPicker, 'halo');
     for (const layout of ['junction','nocturne','offcut']){
-      await layoutPicker.selectOption(layout);
+      await choosePlayerSetting(layoutPicker, layout);
       const bank=expanded.locator('[data-ui="tsugi-junction"] [data-transport-theme="halo"]');
       const drawn=await studyGeometry(bank);
       assert.equal(drawn.order.length,5,layout+' keeps all five study controls');
@@ -629,17 +630,17 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     }
     await page.setViewportSize({width:1440,height:900});
     await playerSettings.getByRole('button', {name:previousAccent.trim(), exact:true}).click();
-    await transportPicker.selectOption('classic');
+    await choosePlayerSetting(transportPicker, 'classic');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).transportTheme),'classic','Classic remains a saved opt-in');
-    if (await layoutPicker.inputValue() !== initialLayout) await layoutPicker.selectOption(initialLayout);
+    if (await playerChoiceValue(layoutPicker) !== initialLayout) await choosePlayerSetting(layoutPicker, initialLayout);
     assert.equal(await audio.getAttribute('data-audio-request'),transportRequest);
     console.log('PASS: prototype SVGs, all ten optional transport designs, desktop/compact geometry and live accents without changing the seekbar or reloading audio.');
     if (transportChecksOnly) return;
 
     const seekThemePicker=playerSettings.getByRole('combobox',{name:'Seek bar theme',exact:true});
-    assert.equal(await seekThemePicker.inputValue(),'wave');
-    assert.equal(await seekThemePicker.locator('option[value="phantom"]').count(),0);
-    assert.equal(await seekThemePicker.locator('option[value="wave-line"]').textContent(),'Wave Line');
+    assert.equal(await playerChoiceValue(seekThemePicker),'wave');
+    assert.equal(await seekThemePicker.locator('xpath=..').locator('select').last().locator('option[value="phantom"]').count(),0);
+    assert.equal(await seekThemePicker.locator('xpath=..').locator('select').last().locator('option[value="wave-line"]').textContent(),'Wave Line');
     const seekRequest=await audio.getAttribute('data-audio-request');
     const seekColor=playerSettings.getByLabel('Seek bar color',{exact:true});
     const preview=playerSettings.locator('[data-seek-preview]');
@@ -651,7 +652,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     await seekColor.fill('#33c1dd');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).seekColor),'#33c1dd');
     for(const [theme,shape] of [['pixel','rect'],['wave','path'],['wave-line','path.tsugi-seek-wave-line-phase'],['regular','path'],['dots','ellipse']]){
-      await seekThemePicker.selectOption(theme);
+      await choosePlayerSetting(seekThemePicker, theme);
       const themed=expanded.locator('.tsugi-theme-seeker:not([data-seek-preview])[data-seek-style="'+theme+'"]');
       await themed.waitFor();
       const ink=themed.locator('.tsugi-theme-seek-played '+shape).first();
@@ -681,7 +682,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
       assert.equal(await audio.getAttribute('data-audio-request'),seekRequest);
     }
     for (const theme of ['ferric', 'glass', 'splice']) {
-      await seekThemePicker.selectOption(theme);
+      await choosePlayerSetting(seekThemePicker, theme);
       const themed = expanded.locator(`.tsugi-theme-seeker:not([data-seek-preview])[data-seek-style="${theme}"]`);
       const range = themed.getByRole('slider', { name: 'Seek position' });
       await range.waitFor();
@@ -731,7 +732,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     }
     await page.setViewportSize(previousViewport);
     console.log('PASS: all eight seek themes apply custom paint with a non-interactive preview and no audio reload.');
-    await seekThemePicker.selectOption('wave');
+    await choosePlayerSetting(seekThemePicker, 'wave');
     await playerSettings.getByRole('button',{name:'Reset to theme'}).click();
     assert.equal(await seekColor.evaluate(node=>document.activeElement===node),true,'reset restores focus to the picker');
     assert.equal(await expanded.locator('.tsugi-theme-seeker:not([data-seek-preview])[data-seek-style="wave"]').evaluate(node=>node.style.getPropertyValue('--seek-accent')),defaultSeek);
@@ -751,10 +752,10 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
     await playerSettings.getByRole('button',{name:'Reset to theme'}).click();
     assert.notEqual(await studioRange.evaluate(node=>getComputedStyle(node).accentColor),'rgb(51, 193, 221)');
-    await playerSettings.getByRole('combobox',{name:'Player layout'}).selectOption('default');
-    await seekThemePicker.selectOption('pixel');
+    await choosePlayerSetting(playerSettings.getByRole('group', {name:'Player layout'}), 'default');
+    await choosePlayerSetting(seekThemePicker, 'pixel');
     await playerSettings.getByRole('checkbox', { name: 'Reactive seek bar', exact: true }).check();
-    await playerSettings.getByRole('combobox', { name: 'Listening mascot' }).selectOption('builtin');
+    await choosePlayerSetting(playerSettings.getByRole('combobox', { name: 'Listening mascot' }), 'builtin');
     await playerSettings.getByRole('button', { name: 'Close', exact: true }).click();
     await playerSettings.waitFor({ state: 'hidden' });
     await expanded.getByText('Audio-reactive dot wave', { exact: true }).waitFor();
@@ -824,9 +825,9 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     await music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Search',exact:true}).click();
     await expand();
     await expanded.getByRole('button', { name: 'Player settings', exact: true }).click();
-    await playerSettings.getByRole('combobox',{name:'Seek bar theme',exact:true}).selectOption('wave');
+    await choosePlayerSetting(playerSettings.getByRole('combobox',{name:'Seek bar theme',exact:true}), 'wave');
     await playerSettings.getByRole('checkbox', { name: 'Reactive seek bar', exact: true }).uncheck();
-    await playerSettings.getByRole('combobox', { name: 'Listening mascot' }).selectOption('off');
+    await choosePlayerSetting(playerSettings.getByRole('combobox', { name: 'Listening mascot' }), 'off');
     await playerSettings.getByRole('button', { name: 'Close', exact: true }).click();
     await playerSettings.waitFor({ state: 'hidden' });
     await page.evaluate(() => { window.aiostreamsApp.browserAudioMeter = false; });

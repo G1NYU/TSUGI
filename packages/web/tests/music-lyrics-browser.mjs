@@ -1,3 +1,4 @@
+import { choosePlayerSetting } from './player-setting-choice-browser.mjs';
 // Real Music UI, controlled native-clock events and an original PCM recording.
 // Lyrics and recording metadata are original fixtures; no provider is contacted.
 import assert from 'node:assert/strict';
@@ -161,7 +162,7 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     const chooseLayout=async layout=>{
       await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
       const settings=expanded.getByRole('dialog',{name:'Player settings',exact:true});
-      await settings.getByRole('combobox',{name:'Player layout',exact:true}).selectOption(layout);
+      await choosePlayerSetting(settings.getByRole('group', {name:'Player layout',exact:true}), layout);
       await settings.getByRole('button',{name:'Close',exact:true}).click();
       await expanded.locator('[data-ui="tsugi-junction"][data-layout="'+layout+'"]').waitFor();
     };

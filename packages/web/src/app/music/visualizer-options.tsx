@@ -37,7 +37,7 @@ export function visualizerLabel(mode: MatrixMode): string {
   }
 }
 
-export function VisualizerOptions() {
+export function visualizerOptionGroups() {
   const options = (modes: readonly MatrixMode[]) => modes.map(mode=><option key={mode} value={mode}>{visualizerLabel(mode)}</option>);
   return <>
     <optgroup label={t`Waveforms and spectra`}>{options(WAVE_PREVIEWS)}</optgroup>
@@ -47,3 +47,5 @@ export function VisualizerOptions() {
     {options(['off'])}
   </>;
 }
+
+export function VisualizerOptions() { return visualizerOptionGroups(); }

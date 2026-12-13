@@ -1,9 +1,12 @@
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
+import { LuPlay } from 'react-icons/lu';
 import { DEFAULT_TRANSPORT_THEME, parseTransportTheme } from '@/lib/music/player-visuals';
 import type { PlayerPalette } from '@/lib/music/player-theme';
 import type { VisualSettingsState } from './player-visuals';
 import { Transport } from './transport';
+import { PlayerSettingChoice } from './player-setting-choice';
+import { PlayerSettingHeading } from './player-setting-heading';
 
 const noop = () => {};
 const previewPlayer = { paused: false, loading: false, shuffle: false, repeat: 'off' as const,
@@ -13,12 +16,11 @@ export function TransportThemeSettings({ state, palette, imported }: { state: Vi
   const { prefs, change, transportError } = state;
   const theme = prefs.transportTheme ?? DEFAULT_TRANSPORT_THEME;
   return <section className="tsugi-player-setting-group" aria-label={t`Transport controls`}>
-    <h3><Trans>Transport controls</Trans></h3>
+    <PlayerSettingHeading icon={LuPlay} title={t`Transport controls`}
+      description={t({id:"Set the style for play, pause, and navigation.",message:"Set the style for play, pause, and navigation."})} />
     <div className="tsugi-player-setting-fields">
-      <label className="tsugi-player-setting-field">
-        <span><Trans>Transport theme</Trans></span>
-        <select className="tsugi-menu-select w-full" value={theme}
-          onChange={event => change({ ...prefs, transportTheme: parseTransportTheme(event.target.value) }, 'transport')}>
+      <PlayerSettingChoice name={t`Transport theme`} label={t`Transport theme`} value={theme}
+        onValueChange={value => change({ ...prefs, transportTheme: parseTransportTheme(value) }, 'transport')}>
           <option value="classic">{t`Classic`}</option>
           <option value="trace">{t`Trace`}</option>
           <option value="mercury">{t`Mercury`}</option>
@@ -30,8 +32,7 @@ export function TransportThemeSettings({ state, palette, imported }: { state: Vi
           <option value="float">{t`Float`}</option>
           <option value="prism">{t`Prism`}</option>
           <option value="inkline">{t`Inkline`}</option>
-        </select>
-      </label>
+      </PlayerSettingChoice>
       <div className="tsugi-player-transport-preview" aria-hidden="true">
         <Transport p={previewPlayer} palette={palette} large previewTheme={theme} />
       </div>

@@ -1,3 +1,4 @@
+import { choosePlayerSetting } from './player-setting-choice-browser.mjs';
 // Compare the real TSUGI app with the approved HTML, not another mockup.
 // Original HTML and synthetic media only; no external music or account.
 import assert from 'node:assert/strict';
@@ -340,7 +341,7 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       assert.equal(await expanded.getByRole('navigation',{name:'Player layouts',exact:true}).count(),0,'the historical reference selector is intentionally superseded');
       await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
       const layoutSettings=expanded.getByRole('dialog',{name:'Player settings',exact:true});
-      await layoutSettings.getByRole('combobox',{name:'Player layout'}).selectOption(layout);
+      await choosePlayerSetting(layoutSettings.getByRole('group', {name:'Player layout'}), layout);
       await layoutSettings.getByRole('button',{name:'Close',exact:true}).click();
       await page.waitForFunction(value=>document.querySelector('.oto-player [data-ui="tsugi-junction"]')?.dataset.layout===value,layout);
       await reference.evaluate(layout=>{state.mini=false;state.mode=layout;state.panel=null;render()},layout);

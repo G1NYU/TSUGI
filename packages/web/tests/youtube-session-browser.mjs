@@ -1,3 +1,4 @@
+import { choosePlayerSetting, playerChoiceValue } from './player-setting-choice-browser.mjs';
 // Real Music settings UI with an in-process native-session fixture. No browser
 // profile, provider cookie, live account, or external YouTube request is used.
 import assert from 'node:assert/strict';
@@ -383,8 +384,8 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     const closeCrossfade=()=>crossfadeSettings.getByRole('button',{name:'Close',exact:true}).click();
     await openCrossfade();
     const seconds=crossfadeSettings.getByRole('combobox',{name:'Crossfade duration'});
-    assert.equal(await seconds.inputValue(),'0','crossfade is off by default');
-    await seconds.selectOption('3');
+    assert.equal(await playerChoiceValue(seconds),'0','crossfade is off by default');
+    await choosePlayerSetting(seconds, '3');
     if(screenshotDir) await page.screenshot({path:join(screenshotDir,'music-crossfade-settings.png'),animations:'disabled'});
     await closeCrossfade();
     await page.evaluate(()=>window.__youtubeSessionFixture.progress(177));
@@ -416,11 +417,11 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     await page.evaluate(()=>window.__youtubeSessionFixture.progress(177));
     const seekOffer=await arm(resumedOffer.fadeEpoch);
     await openCrossfade();
-    await seconds.selectOption('0');
+    await choosePlayerSetting(seconds, '0');
     await closeCrossfade();
     await sendOffer(event(seekOffer));
     assert.deepEqual(await loads(),beforeFade,'turning off revokes a queued offer');
-    await openCrossfade(); await seconds.selectOption('3'); await closeCrossfade();
+    await openCrossfade(); await choosePlayerSetting(seconds, '3'); await closeCrossfade();
     const secondOffer=await arm(seekOffer.fadeEpoch);
     assert.ok(secondOffer.fadeEpoch>seekOffer.fadeEpoch);
     await sendOffer(event(firstOffer));
@@ -442,7 +443,7 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     await sendOffer({type:'music-audio-state',request:priorityOffer.request,status:'ended',position:180,duration:180,error:null});
     await collection.locator('.tsugi-remote-track-play[aria-current="true"]').filter({hasText:'Collection track 3'}).waitFor();
     assert.equal((await loads()).length,beforeFade.length+1,'duplicate offers and stale EOF cannot advance twice');
-    await openCrossfade(); await seconds.selectOption('0'); await closeCrossfade();
+    await openCrossfade(); await choosePlayerSetting(seconds, '0'); await closeCrossfade();
     assert.ok(await page.evaluate(()=>window.__readerFixture.nativeMessages.some(m=>m.type==='music-audio-control'&&m.action==='fade-off')));
     assert.deepEqual(errors, []);
     // Exercise the detached entry point independently of the main router and engine.

@@ -3,11 +3,17 @@ import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { FiChevronRight, FiX } from 'react-icons/fi';
+import { LuAudioLines, LuPanelsTopLeft, LuSearch, LuVolume2 } from 'react-icons/lu';
+import { TextInput } from '@aiostreams/ui/text-input';
+import { searchWords, hasWords } from '@/app/settings/_components/settings-card';
+import { PlayerSettingChoice } from './player-setting-choice';
+import { PlayerSettingHeading } from './player-setting-heading';
+import { SelectionGlide } from '@/components/shell/selection-glide';
 import type { MatrixMode } from './pixel-matrix';
 import { isArtVisualMode, paintArtVisual } from '@/lib/music/art-visuals';
 import { isReactiveMatrix, paintDotWave, paintReactiveMatrix, paintTransportSpectrum } from '@/lib/music/pixel-patterns';
 import { visualInk } from '@/lib/music/visual-ink';
-import { CLASSIC_PREVIEWS, RADIAL_PREVIEWS, WAVE_PREVIEWS, VisualizerOptions, visualizerLabel } from './visualizer-options';
+import { CLASSIC_PREVIEWS, RADIAL_PREVIEWS, WAVE_PREVIEWS, visualizerOptionGroups, visualizerLabel } from './visualizer-options';
 import './art-visuals.css';
 import './player-settings.css';
 import type { ArtVisualPalette } from '@/lib/music/art-visual-palette';
@@ -85,6 +91,9 @@ export function PlayerSettings({
   onArtworkAccentEnabled(value: boolean): void;
 }) {
   const closeRef = React.useRef<HTMLButtonElement>(null);
+  const sheetRef = React.useRef<HTMLElement>(null);
+  const emptyRef = React.useRef<HTMLParagraphElement>(null);
+  const [query, setQuery] = React.useState('');
   const [showVisualPreviews,setShowVisualPreviews] = React.useState(false);
   const previewColors=visualizerPrefs.mode==='default'?undefined:visualizerColors;
   const previews=(modes:readonly MatrixMode[])=><div className="oto-visualizer-previews">
@@ -93,11 +102,42 @@ export function PlayerSettings({
     </button>)}
   </div>;
 
+  React.useLayoutEffect(() => {
+    const sheet = sheetRef.current;
+    if (!sheet) return;
+    const words = searchWords(query);
+    const filter = () => {
+      const groups = sheet.querySelectorAll<HTMLElement>(':scope > :is(section,details,label.tsugi-primary-action)');
+      let match = false;
+      for (const group of groups) {
+        if (!words.length) { group.hidden = false; continue; }
+        // Option and field names participate even while their menus are closed.
+        const labels = [...group.querySelectorAll('option, h3, h4, label, [data-ui="player-settings-choice"]')]
+          .map(row => row.getAttribute('aria-label') ?? row.textContent);
+        group.hidden = !hasWords([group.textContent, ...labels].join(' '), words);
+        match ||= !group.hidden;
+      }
+      if (emptyRef.current) emptyRef.current.hidden = !words.length || match;
+    };
+    filter();
+    if (!words.length) return;
+    // Preference-dependent controls can appear while filtering. Ignore
+    // attribute mutations from filtering, focus, and the audio animation.
+    const observer = new MutationObserver(filter);
+    observer.observe(sheet, {subtree:true, childList:true, characterData:true});
+    return () => observer.disconnect();
+  }, [query]);
+  const updateQuery = (value: string) => {
+    setQuery(value);
+    if (sheetRef.current) sheetRef.current.scrollTop = 0;
+  };
+
   React.useEffect(() => {
     closeRef.current?.focus({preventScroll:true});
     const sheet=closeRef.current?.closest<HTMLElement>('[role="dialog"]');
     const containFocus=(event:KeyboardEvent)=>{
-      if(!sheet||event.defaultPrevented||event.isComposing||event.key!=='Tab'||document.querySelector('dialog[open]'))return;
+      if(!sheet||event.defaultPrevented||event.isComposing||event.key!=='Tab'||document.querySelector('dialog[open]')||
+        sheet.querySelector('[data-ui="player-settings-choice"][data-state="open"]'))return;
       const controls=Array.from(sheet.querySelectorAll<HTMLElement>('button,a[href],input,select,textarea,summary,[tabindex]')).filter(node=>
         (node.tagName==='SUMMARY'||node.tabIndex>=0)&&!node.matches(':disabled')&&node.getClientRects().length>0&&
         !node.closest('[hidden],[inert],[aria-hidden="true"]')&&getComputedStyle(node).visibility==='visible');
@@ -116,38 +156,39 @@ export function PlayerSettings({
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}>
-      <aside role="dialog" aria-modal="true" aria-label={t`Player settings`}
+      <aside ref={sheetRef} role="dialog" aria-modal="true" aria-label={t`Player settings`}
+        onScroll={event=>event.currentTarget.toggleAttribute('data-settings-scrolled', event.currentTarget.scrollTop > 1)}
         className="tsugi-settings-sheet h-full w-full max-w-[440px] tsugi-player-preferences overflow-y-auto">
-        <div className="tsugi-player-settings-head flex items-center justify-between gap-4">
+        <div className="tsugi-player-settings-head">
           <h2><Trans>Player settings</Trans></h2>
           <button ref={closeRef} type="button" className="tsugi-icon-action"
             onClick={onClose} aria-label={t`Close`}>
             <FiX aria-hidden className="text-xl" />
           </button>
+          <div className="tsugi-player-settings-search">
+            <TextInput type="search" autoComplete="off" enterKeyHint="search" value={query} onValueChange={updateQuery}
+              aria-label={t`Search settings`} placeholder={t`Search settings`} leftIcon={<LuSearch aria-hidden className="text-lg" />}
+              onKeyDown={event=>{if(event.key==='Escape'&&query&&!event.nativeEvent.isComposing){event.preventDefault();updateQuery('');}}} />
+          </div>
         </div>
+        <p ref={emptyRef} hidden role="status" className="tsugi-player-setting-empty"><Trans>No setting matches.</Trans></p>
 
         <section className="tsugi-player-setting-group" aria-label={t`Layout`}>
-          <h3><Trans>Layout</Trans></h3>
+          <PlayerSettingHeading icon={LuPanelsTopLeft} title={t`Layout`}
+            description={stage === 'default' ? t`Large artwork and full-window listening controls.` : stage === 'junction' ? t`Split workspace for artwork, lyrics and queue.` : stage === 'nocturne' ? t`Full-bleed album backdrop and large cover.` : stage === 'offcut' ? t`Record sleeve, running order and a full-width timeline.` : t`Custom imported Studio layout.`}
+            action={<label><Trans>Show player header</Trans>
+              <input type="checkbox" checked={showHeader} onChange={event=>onShowHeader(event.target.checked)} />
+            </label>} />
           <div className="tsugi-player-setting-fields">
-            <label className="tsugi-player-setting-field">
-              <span className="sr-only"><Trans>Player layout</Trans></span>
-              <select aria-label={t`Player layout`} value={stage}
-                onChange={(event) => onStage(event.target.value as PlayerStageId)}
-                className="tsugi-menu-select w-full">
-                <option value="default">{t`Gallery`}</option>
-                <option value="junction">{t`Junction`}</option>
-                <option value="nocturne">{t`Nocturne`}</option>
-                <option value="offcut">{t`Offcut`}</option>
-                {importedName && <option value="imported">{importedName}</option>}
-              </select>
-            </label>
-            <p className="tsugi-player-setting-help">
-              {stage === 'default' ? <Trans>Large artwork and full-window listening controls.</Trans> : stage === 'junction' ? <Trans>Split workspace for artwork, lyrics and queue.</Trans> : stage === 'nocturne' ? <Trans>Full-bleed album backdrop and large cover.</Trans> : stage === 'offcut' ? <Trans>Record sleeve, running order and a full-width timeline.</Trans> : <Trans>Custom imported Studio layout.</Trans>}
-            </p>
-            <label className="flex items-center justify-between gap-4 text-sm">
-              <Trans>Show player header</Trans>
-              <input type="checkbox" checked={showHeader} onChange={(event) => onShowHeader(event.target.checked)} />
-            </label>
+            <div className="tsugi-player-layout-switcher" role="group" aria-label={t`Player layout`}
+              data-ui="player-layout-switcher" data-value={stage} data-selection-glide="pill">
+              {([
+                ['default',t`Gallery`], ['junction',t`Junction`], ['nocturne',t`Nocturne`], ['offcut',t`Offcut`],
+                ...(importedName ? [['imported', importedName] as const] : []),
+              ] as const).map(([id,label])=><button type="button" key={id} data-value={id} title={label}
+                aria-pressed={stage===id} tabIndex={stage===id?0:-1} onClick={()=>onStage(id)}>{label}</button>)}
+              <SelectionGlide kind="pill" selection={stage} keyboard />
+            </div>
             {stage === 'imported' && <label className="flex items-center justify-between gap-4 text-sm">
               <Trans>Fit Studio layout inside window</Trans>
               <input type="checkbox" checked={studioContained} onChange={(event) => onStudioContained(event.target.checked)} />
@@ -159,16 +200,16 @@ export function PlayerSettings({
         <SeekBarSettings state={visualSettings} palette={seekPalette} imported={stage === 'imported'} />
 
         {stage !== 'imported' && <section className="tsugi-player-setting-group tsugi-player-visualizer" aria-label={t`Audio-reactive visuals`}>
-          <h3><Trans>Audio-reactive visuals</Trans></h3>
-          <select id="tsugi-visualizer-mode" aria-label={t`Pixel matrix`} className="tsugi-menu-select w-full" value={matrixMode} onChange={event => onMatrixMode(event.target.value as MatrixMode)}>
-            <VisualizerOptions />
-          </select>
+          <PlayerSettingHeading icon={LuAudioLines} title={t`Audio-reactive visuals`}
+            description={t({id:"Visuals that respond to the music.",message:"Visuals that respond to the music."})} />
+          <PlayerSettingChoice name={t`Pixel matrix`} value={matrixMode} onValueChange={value=>onMatrixMode(value as MatrixMode)}>
+            {visualizerOptionGroups()}
+          </PlayerSettingChoice>
           <div className="oto-visualizer-colors" data-ui="visualizer-colors">
-            <label className="block"><span className="mb-2 block text-[--tsugi-muted]"><Trans>Visualizer colors</Trans></span>
-              <select className="tsugi-menu-select w-full" aria-label={t`Visualizer colors`} value={visualizerPrefs.mode} onChange={event=>onVisualizerPrefs({...visualizerPrefs,mode:event.target.value as ArtVisualPalette['mode']})}>
+            <PlayerSettingChoice name={t`Visualizer colors`} label={t`Visualizer colors`} value={visualizerPrefs.mode}
+              onValueChange={value=>onVisualizerPrefs({...visualizerPrefs,mode:value as ArtVisualPalette['mode']})}>
                 <option value="default">{t`Preset colors`}</option><option value="artwork">{t`Artwork-derived`}</option><option value="custom">{t`Custom`}</option>
-              </select>
-            </label>
+            </PlayerSettingChoice>
             {visualizerPrefs.mode==='custom'&&<div className="oto-visualizer-custom">
               <label className="oto-color-row"><span><Trans>Primary color</Trans></span><code>{visualizerPrefs.primary}</code><input type="color" aria-label={t`Primary visualizer color`} value={visualizerPrefs.primary} onChange={event=>onVisualizerPrefs({...visualizerPrefs,primary:event.target.value})}/></label>
               <label className="flex items-center justify-between gap-4"><Trans>Two-color gradient</Trans><input type="checkbox" checked={visualizerPrefs.gradient} onChange={event=>onVisualizerPrefs({...visualizerPrefs,gradient:event.target.checked})} className="size-4" style={{accentColor:'var(--tsugi-accent)'}}/></label>
@@ -207,11 +248,9 @@ export function PlayerSettings({
         <AudioBadgeSettings preferences={badgePreferences} onChange={onBadgePreferences} lightSurface={badgeLightSurface}/>
 
         <section className="tsugi-player-setting-group" aria-label={t`Audio profiles`}>
-          <h3><Trans>Audio profiles</Trans></h3>
-          <label className="mb-6 block text-sm">
-            <span className="mb-2 block text-[--tsugi-muted]"><Trans>Sound profile</Trans></span>
-            <select className="tsugi-menu-select w-full" value={audioProfile}
-              onChange={(event) => onAudioProfile(event.target.value as AudioProfile)}>
+          <PlayerSettingHeading icon={LuVolume2} title={t`Audio profiles`} />
+          <PlayerSettingChoice name={t`Sound profile`} label={t`Sound profile`} value={audioProfile}
+            onValueChange={value=>onAudioProfile(value as AudioProfile)}>
               {(Object.keys(AUDIO_PROFILES) as AudioProfile[]).map(id => (
                 <option key={id} value={id}>
                   {id === 'flat' ? t`Flat` : id === 'warm' ? t`Warm`
@@ -219,8 +258,7 @@ export function PlayerSettings({
                       : t`Bright`}
                 </option>
               ))}
-            </select>
-          </label>
+          </PlayerSettingChoice>
           <dl className="oto-eq-preview" aria-label={t`Three-band profile gains`}>
             {([
               { label:t`Low`, value:AUDIO_PROFILES[audioProfile].low },
@@ -246,17 +284,14 @@ export function PlayerSettings({
         </section>
 
         {crossfadeAvailable && <section className="tsugi-player-setting-group" aria-label={t`Playback transitions`}>
-          <h3><Trans>Playback transitions</Trans></h3>
-          <label className="block text-sm">
-            <span className="mb-2 block text-[--tsugi-muted]"><Trans>Crossfade</Trans></span>
-            <select className="tsugi-menu-select w-full" aria-label={t`Crossfade duration`} value={crossfadeSeconds}
-              onChange={event => onCrossfadeSeconds(nativeCrossfadeSeconds(Number(event.target.value)))}>
+          <PlayerSettingHeading icon={LuAudioLines} title={t`Playback transitions`} />
+          <PlayerSettingChoice name={t`Crossfade duration`} label={t`Crossfade`} value={String(crossfadeSeconds)}
+            onValueChange={value=>onCrossfadeSeconds(nativeCrossfadeSeconds(Number(value)))}>
               <option value="0">{t`Off`}</option>
               <option value="3">{t`3 seconds`}</option>
               <option value="5">{t`5 seconds`}</option>
               <option value="8">{t`8 seconds`}</option>
-            </select>
-          </label>
+          </PlayerSettingChoice>
           <p className="mt-4 text-xs leading-5 text-[--tsugi-muted]"><Trans>Overlap consecutive YouTube Music tracks on Windows when the next track is ready. Applies to this session only. Shuffle and repeat-one use normal transitions.</Trans></p>
         </section>}
 

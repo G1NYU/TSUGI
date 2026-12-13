@@ -1,11 +1,14 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
+import { LuBadge } from 'react-icons/lu';
 import type { AudioBadge } from '@/lib/music/audio-format';
 import { AUDIO_BADGE_COLLECTION, BUNDLED_AUDIO_BADGE_PACKS, ORIGINAL_AUDIO_BADGE_PACK, MAX_AUDIO_BADGE_PACK_BYTES,
   activeAudioBadgePack, addAudioBadgePack, removeAudioBadgePack, decodeAudioBadgePack, fetchAudioBadgePack,
   type AudioBadgePack, type AudioBadgePreferences } from '@/lib/music/audio-badge-pack';
 import { AudioBadgeRow } from './audio-badge-row';
+import { PlayerSettingChoice } from './player-setting-choice';
+import { PlayerSettingHeading } from './player-setting-heading';
 
 /* eslint-disable lingui/no-unlocalized-strings -- Stable codec labels and units in illustrative specimens, never mixed into playback. */
 const SAMPLE:AudioBadge[]=[
@@ -53,15 +56,12 @@ export function AudioBadgeSettings({preferences,onChange,lightSurface}:{
   }
   const selectedCustom=preferences.custom.some(p=>p.id===pack.id);
   return <section className="tsugi-player-setting-group" aria-label={t`Audio badges`}>
-    <h3><Trans>Audio badges</Trans></h3>
-    <label className="mb-3 block text-sm">
-      <span className="mb-2 block text-[--tsugi-muted]"><Trans>Badge pack</Trans></span>
-      <select aria-label={t`Audio badge pack`} className="tsugi-menu-select w-full" value={pack.id} disabled={busy}
-        onChange={event=>change({...preferences,active:event.target.value})}>
+    <PlayerSettingHeading icon={LuBadge} title={t`Audio badges`} />
+    <PlayerSettingChoice name={t`Audio badge pack`} label={t`Badge pack`} value={pack.id} disabled={busy}
+      onValueChange={value=>change({...preferences,active:value})}>
         {BUNDLED_AUDIO_BADGE_PACKS.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
         {preferences.custom.length>0&&<optgroup label={t`Imported packs`}>{preferences.custom.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</optgroup>}
-      </select>
-    </label>
+    </PlayerSettingChoice>
     <p className="mb-3 text-xs leading-5 text-[--tsugi-muted]">{pack.description}</p>
     <div className="tsugi-audio-pack-preview" aria-label={t`Audio badge preview examples`}>
       <p className="mb-2 text-xs text-[--tsugi-muted]"><Trans>Preview examples</Trans></p>

@@ -1,3 +1,5 @@
+import { verifyPlayerSettingsDrawer } from './player-settings-browser.mjs';
+import { choosePlayerSetting, playerChoiceValue } from './player-setting-choice-browser.mjs';
 // Browser-level test using the real standalone Tsugi web application and
 // an original, deterministic fake native bridge. No external manga source,
 // desktop EXE, Java download, user credentials or package artifact is used.
@@ -630,6 +632,7 @@ try {
     ['verifyLiveTvWorkspaceBrowser', () => verifyLiveTvWorkspaceBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyInkRadioBrowser', () => verifyInkRadioBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicAudioBrowser', () => verifyMusicAudioBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyPlayerSettingsDrawer', () => verifyPlayerSettingsDrawer({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyEclipseHlsBrowser', () => verifyEclipseHlsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicReactivityBrowser', () => verifyMusicReactivityBrowser({ browser, origin, installDesktopFixture })],
     ['verifyUpNextBrowser', () => verifyUpNextBrowser({ browser, origin, installDesktopFixture })],
@@ -2537,8 +2540,8 @@ try {
     assert.equal(await headerToggle.isChecked(), !headerWasChecked);
     await headerToggle.click();
     assert.equal(await headerToggle.isChecked(), headerWasChecked);
-    await settings.getByRole('combobox', { name: 'Player layout' }).selectOption(layout);
-    await settings.getByRole('combobox', { name: 'Pixel matrix' }).selectOption('immersive');
+    await choosePlayerSetting(settings.getByRole('group', { name: 'Player layout' }), layout);
+    await choosePlayerSetting(settings.getByRole('combobox', { name: 'Pixel matrix' }), 'immersive');
     await settings.getByRole('button', { name: 'Close', exact: true }).click();
     const stage = expanded.locator('[data-layout="' + layout + '"]');
     await stage.waitFor();
@@ -2651,10 +2654,10 @@ try {
   await page.setViewportSize({ width: 1440, height: 900 });
   await expanded.getByRole('button', { name: 'Player settings', exact: true }).click();
   const matrixSettings = expanded.getByRole('dialog', { name: 'Player settings' });
-  await matrixSettings.getByRole('combobox', { name: 'Pixel matrix' }).selectOption('wave');
+  await choosePlayerSetting(matrixSettings.getByRole('combobox', { name: 'Pixel matrix' }), 'wave');
   const eqToggle = matrixSettings.getByRole('checkbox', { name: 'Enable equalizer' });
   assert.equal(await eqToggle.isEnabled(),true,'native YouTube Music EQ is available');
-  await matrixSettings.getByLabel('Sound profile').selectOption('bass');
+  await choosePlayerSetting(matrixSettings.getByLabel('Sound profile'), 'bass');
   await eqToggle.check();
   await page.waitForFunction(() => window.__readerFixture.nativeMessages.some(m => m.action === 'dsp' && m.value === 11));
   await matrixSettings.getByRole('button', { name: 'Close', exact: true }).click();
@@ -2663,7 +2666,7 @@ try {
   await capture('08-expanded-wave');
   await expanded.getByRole('button', { name: 'Player settings', exact: true }).click();
   await matrixSettings.getByRole('checkbox', { name: 'Enable equalizer' }).uncheck();
-  await matrixSettings.getByRole('combobox', { name: 'Pixel matrix' }).selectOption('minimal');
+  await choosePlayerSetting(matrixSettings.getByRole('combobox', { name: 'Pixel matrix' }), 'minimal');
   await matrixSettings.getByRole('button', { name: 'Close', exact: true }).click();
   await expanded.locator('canvas[data-ui="tsugi-pixel-matrix"][data-mode="minimal"]').waitFor();
   const upperPixels = await expanded.locator('canvas[data-mode="minimal"]').evaluate(node => {
@@ -2672,8 +2675,8 @@ try {
   });
   assert.equal(upperPixels,false,'minimal mode does not fill the upper canvas');
   await expanded.getByRole('button', { name: 'Player settings', exact: true }).click();
-  assert.equal(await expanded.getByRole('combobox', { name: 'Pixel matrix' }).inputValue(), 'minimal');
-  await expanded.getByRole('combobox', { name: 'Pixel matrix' }).selectOption('off');
+  assert.equal(await playerChoiceValue(expanded.getByRole('combobox', { name: 'Pixel matrix' })), 'minimal');
+  await choosePlayerSetting(expanded.getByRole('combobox', { name: 'Pixel matrix' }), 'off');
   await expanded.getByRole('dialog', { name: 'Player settings' }).getByRole('button', { name: 'Close', exact: true }).click();
   assert.equal(await expanded.locator('canvas[data-ui="tsugi-pixel-matrix"]').count(), 0);
   await expanded.getByRole('button', { name: 'Minimise player', exact: true }).click();

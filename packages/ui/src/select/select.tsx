@@ -62,6 +62,8 @@ export type SelectOption = {
   value: string;
   label?: string;
   disabled?: boolean;
+  /** Optional visible heading for consecutive options in the popup. */
+  group?: string;
 };
 
 export type SelectProps = InputStyling &
@@ -92,6 +94,8 @@ export type SelectProps = InputStyling &
      * Callback fired when the dropdown opens or closes
      */
     onOpenChange?: (open: boolean) => void;
+    /** Anchor the popup to the trigger rather than aligning the selected item. */
+    menuPosition?: 'item-aligned' | 'popper';
     /**
      * Default selected value when uncontrolled
      */
@@ -132,6 +136,7 @@ export const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
         value: controlledValue,
         onValueChange,
         onOpenChange,
+        menuPosition,
         defaultValue,
         inputRef,
         ...rest
@@ -192,6 +197,40 @@ export const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
       if (controlledValue !== undefined && controlledValue !== _value)
         _setValue(controlledValue);
     });
+
+    const optionGroups: { label?: string; options: SelectOption[] }[] = [];
+    for (const option of options ?? []) {
+      const current = optionGroups.at(-1);
+      if (current && current.label === option.group) current.options.push(option);
+      else optionGroups.push({ label: option.group, options: [option] });
+    }
+    const renderOption = (option: SelectOption) => (
+      <SelectPrimitive.Item
+        key={option.value}
+        className={cn(SelectAnatomy.item(), itemClass)}
+        value={option.value}
+        disabled={option.disabled}
+        data-disabled={option.disabled}
+      >
+        <SelectPrimitive.ItemText className={menuPosition === 'popper' ? 'min-w-0 flex-1 truncate' : 'flex-none whitespace-nowrap truncate'}>
+          {option.label}
+        </SelectPrimitive.ItemText>
+        <SelectPrimitive.ItemIndicator asChild>
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={cn(SelectAnatomy.checkIcon(), checkIconClass)}
+          >
+            <path d="M20 6 9 17l-5-5" />
+          </svg>
+        </SelectPrimitive.ItemIndicator>
+      </SelectPrimitive.Item>
+    );
 
     return (
       <BasicField {...basicFieldProps}>
@@ -260,6 +299,8 @@ export const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
             <SelectPrimitive.Portal>
               <SelectPrimitive.Content
                 className={cn(SelectAnatomy.content(), contentClass)}
+                position={menuPosition}
+                {...(menuPosition === 'popper' ? { align: 'start', sideOffset: 6, collisionPadding: 8 } : {})}
               >
                 <SelectPrimitive.ScrollUpButton
                   className={cn(
@@ -299,36 +340,12 @@ export const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
                     </SelectPrimitive.Item>
                   )}
 
-                  {options?.map((option) => (
-                    <SelectPrimitive.Item
-                      key={option.value}
-                      className={cn(SelectAnatomy.item(), itemClass)}
-                      value={option.value}
-                      disabled={option.disabled}
-                      data-disabled={option.disabled}
-                    >
-                      <SelectPrimitive.ItemText className="flex-none whitespace-nowrap truncate">
-                        {option.label}
-                      </SelectPrimitive.ItemText>
-                      <SelectPrimitive.ItemIndicator asChild>
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          className={cn(
-                            SelectAnatomy.checkIcon(),
-                            checkIconClass
-                          )}
-                        >
-                          <path d="M20 6 9 17l-5-5" />
-                        </svg>
-                      </SelectPrimitive.ItemIndicator>
-                    </SelectPrimitive.Item>
-                  ))}
+                  {optionGroups.map(({ label, options }) => label
+                    ? <SelectPrimitive.Group key={options[0].value}>
+                        <SelectPrimitive.Label className="UI-Select__groupLabel">{label}</SelectPrimitive.Label>
+                        {options.map(renderOption)}
+                      </SelectPrimitive.Group>
+                    : options.map(renderOption))}
                 </SelectPrimitive.Viewport>
 
                 <SelectPrimitive.ScrollDownButton
@@ -375,7 +392,9 @@ export const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
                 key={option.value}
                 value={option.value}
                 disabled={option.disabled}
-              />
+              >
+                {option.label}
+              </option>
             ))}
           </select>
 
