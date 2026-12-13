@@ -33,6 +33,15 @@ function cancelScheduled(view: Window, batch: Batch) {
 
 function scheduleFrame(view: Window, batch: Batch) {
   if (!batch.rows.size) return;
+  // The host can report actual pointer-held window sizing, including pauses.
+  // Never do the synchronous per-row layout read until that drag has ended.
+  if (view.document.documentElement.dataset.tsugiNativeResizeHeld === 'true') {
+    batch.timer = view.setTimeout(() => {
+      batch.timer = null;
+      scheduleFrame(view, batch);
+    }, QUIET_MS);
+    return;
+  }
   batch.frame = view.requestAnimationFrame(() => {
     batch.frame = null;
     const row = batch.rows.values().next().value;
@@ -62,7 +71,8 @@ export function deferHomeCarouselResize(row: Row): boolean {
   const previous = viewports.get(row);
   viewports.set(row, size);
   let batch = batches.get(view);
-  if ((previous === undefined || previous === size) && !batch?.rows.has(row)) return false;
+  const held = view.document.documentElement.dataset.tsugiNativeResizeHeld === 'true';
+  if (!held && (previous === undefined || previous === size) && !batch?.rows.has(row)) return false;
   if (!batch) {
     batch = { rows: new Set(), timer: null, frame: null };
     batches.set(view, batch);
