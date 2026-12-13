@@ -45,6 +45,7 @@ if (process.argv[2] === '--prepare') {
     (${installStremioFixture.toString()})(false);
     const host=window.aiostreamsApp;
     const send=host.send.bind(host);
+    window.__applyHomeSurfaceAudit=active=>native.send({type:'watch-home-window-frames',active});
     window.__nativeMotion={actions:[],timeline:[]};
     host.send=m=>{
       if(m.type==='watch-home-window-frames')return;
@@ -130,16 +131,23 @@ let artLayers=[];
 for(let i=0;i<32&&!artLayers.length;i++){artLayers=await inspect();if(!artLayers.length)await pause(200);}
 assert.ok(artLayers.length,'The intended large Home artwork is not visible');
 assert.ok(artLayers.every(x=>mask==='off'?x.mask==='none':x.mask.includes('gradient')), 'Mask setting differs from test arm');
+const scopedTrial=process.env.TSUGI_TEST_SCOPED_OPACITY==='1';
+const opaqueTrial=process.env.TSUGI_TEST_BROWSE_OPAQUE==='1';
+if (scopedTrial && opaqueTrial) {
+  await page.evaluate(()=>window.__applyHomeSurfaceAudit(true));
+  await page.waitForFunction(()=>document.documentElement.dataset.tsugiQaNativeOpaque==='true',{},{timeout:4000});
+}
 await writeFile(at('actual-mask-setting.json'),JSON.stringify({
   scene,mask,artLayers,runtimeMode: process.env.COREWEBVIEW2_FORCED_HOSTING_MODE||'default',
   surfaceMode: process.env.TSUGI_TEST_BROWSE_OPAQUE==='1'?'opaque-during-browse':'transparent',
+  verifiedScopedOpaque: (scopedTrial && opaqueTrial),
 },null,2));
 
 const atomic=async (name,value)=>{
   await writeFile(at(name+'.pending'),value);
   await rename(at(name+'.pending'),at(name));
 };
-let clickId=0, stepId=0, restoreId=0;
+let clickId=0, stepId=0, restoreId=0, dragId=0;
 async function click(label,type){
   const result=await buttons.getByRole('button',{name:label,exact:true}).evaluate(button=>{
     const r=button.getBoundingClientRect(), actions=window.__nativeMotion.actions;
@@ -175,6 +183,26 @@ async function change(label,action){
   await pause(1500);
 }
 const phaseResults=[];
+async function realDrag(direction,delta) {
+  const label=scene+'-drag-'+direction;
+  const before=await size(label+' before',false);
+  phaseResults.push([label,'before',before]);
+  await change(label, async () => {
+    const id=++dragId;
+    await atomic(`drag-${id}.json`, JSON.stringify({id,delta}));
+    const end=Date.now()+3200;
+    let reply;
+    while(!reply&&Date.now()<end) {
+      try { reply=JSON.parse(await readFile(at(`drag-reply-${id}.json`),'utf8')); }
+      catch(error) { if(error?.code!=='ENOENT')throw error; await pause(15); }
+    }
+    assert.deepEqual(reply,{id,success:true},`Native TSUGI right-edge drag ${direction}`);
+  });
+  const after=await size(label+' after',false);
+  assert.ok(Math.sign(after.width-before.width)===Math.sign(delta)&&Math.abs(after.width-before.width)>=120,
+    `The renderer really resized during ${direction}`);
+  phaseResults.push([label,'after',after]);
+}
 async function test(pane, laps){
   for(let i=1;i<=laps;i++){
     const n=pane+'-'+i;
@@ -190,11 +218,20 @@ async function test(pane, laps){
 }
 await pause(800);
 await test(scene,3);
+if(process.env.TSUGI_TEST_MANUAL_DRAG==='1'){
+  await realDrag('outward',240);
+  await realDrag('inward',-240);
+}
+if (scopedTrial && opaqueTrial) {
+  await page.evaluate(()=>window.__applyHomeSurfaceAudit(false));
+  await page.waitForFunction(()=>!document.documentElement.dataset.tsugiQaNativeOpaque,{},{timeout:4000});
+}
 if(scene==='aio-home'){
   for(const tab of ['live','calendar']){
     await page.evaluate(tab=>{location.hash='/'+tab;},tab);
     await page.locator(`[data-page="${tab}"]:not([inert])`).waitFor();
     assert.deepEqual(await inspect(),[],`${tab} must not contain large masked Home art`);
+    if(scopedTrial)assert.equal(await page.locator('html').getAttribute('data-tsugi-qa-native-opaque'),null);
     await test(tab,1);
   }
 }
