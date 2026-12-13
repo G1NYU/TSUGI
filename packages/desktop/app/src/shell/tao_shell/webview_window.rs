@@ -125,8 +125,10 @@ impl WindowWebview {
         }
     }
 
-    pub(super) fn watch_home(&self, active: bool) {
-        if let Some(native) = &self._native_resize { native.state.frames.set_active(active); }
+    pub(super) fn watch_home(&self, active: bool, overlap_replacement: bool) {
+        if let Some(native) = &self._native_resize {
+            native.state.frames.set_active(active, overlap_replacement);
+        }
     }
 
     pub(super) fn prepare_restore(&self) {

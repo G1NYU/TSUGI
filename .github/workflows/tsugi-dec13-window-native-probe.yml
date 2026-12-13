@@ -1,0 +1,255 @@
+name: TSUGI native frame handoff experiment (no installer)
+on:
+  push:
+    branches: [research/tsugi-dec13-window-native-probe]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web typecheck
+      - name: Verify the changed renderer and replay scripts
+        run: |
+          pnpm -F @aiostreams/web exec eslint src/components/shell/stremio-addon-settings.tsx src/components/shell/window-controls.tsx --rule 'react-hooks/rules-of-hooks:error'
+          node --check packages/web/tests/watch-window-chrome-browser.mjs
+          node --check packages/web/tests/watch-home-window-frame-guard.mjs
+      - run: pnpm -F @aiostreams/web build:standalone
+      - uses: actions/upload-artifact@v7
+        with:
+          name: frame-guard-web
+          path: packages/web/dist-standalone/
+          if-no-files-found: error
+          retention-days: 7
+  native:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Fetch pinned libmpv for the native test binary
+        shell: pwsh
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Run native frame guard unit tests and compile a test executable
+        working-directory: packages/desktop
+        shell: pwsh
+        run: |
+          cargo test --release --locked -p aiostreams-desktop --bin aiostreams-desktop -- window_frame_guard
+          if ($LASTEXITCODE -ne 0) { throw 'Windows frame invariant tests failed.' }
+          cargo test --release --locked -p aiostreams-desktop-core watch_home_overlap_hint
+          if ($LASTEXITCODE -ne 0) { throw 'Bridge compatibility test failed.' }
+          cargo build --release --locked -p aiostreams-desktop --bin aiostreams-desktop
+          if ($LASTEXITCODE -ne 0) { throw 'Native test executable did not compile.' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: frame-guard-experiment-exe
+          path: packages/desktop/target/release/aiostreams-desktop.exe
+          if-no-files-found: error
+          retention-days: 7
+  replay:
+    needs: [web, native]
+    runs-on: windows-latest
+    timeout-minutes: 18
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v5
+        with:
+          name: frame-guard-experiment-exe
+          path: ${{ runner.temp }}/frame-guard-experiment
+      - name: Fetch the portable payload used to build the delivered installer
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16689437605
+          github-token: ${{ github.token }}
+          run-id: 49143114619
+          path: ${{ runner.temp }}/window-replay-artifact
+      - uses: actions/download-artifact@v5
+        with:
+          name: frame-guard-web
+          path: ${{ runner.temp }}/movies-resize-web-bundle
+      - name: Capture the visible app during the native transition
+        id: capture
+        shell: pwsh
+        env:
+          AIOSTREAMS_LOG: debug
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'window-replay-frames'
+          $deps = Join-Path $env:RUNNER_TEMP 'window-replay-tools'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $files = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'window-replay-artifact') -File -Filter '*.zip')
+          if ($files.Count -ne 1) { throw 'Expected one native portable archive.' }
+          $expected = '72C7DD78B4D80C1DB1AB8B3145B11B69EA4B75689FF6EFFF4E0E764B8EC7647A'
+          if ((Get-FileHash -LiteralPath $files[0].FullName -Algorithm SHA256).Hash -cne $expected) {
+            throw 'The downloaded nested portable payload is not the verified baseline zip.'
+          }
+          if ((git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) { throw 'QA source mismatch.' }
+          # Only on this disposable hosted runner: use an advertised physical
+          # display mode. Resizing the HTML viewport doesn't exercise DWM.
+          try {
+            Add-Type -TypeDefinition @'
+            using System;
+            using System.Runtime.InteropServices;
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+            public struct TsugiDisplayMode {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string Name;
+              public ushort SpecVersion, DriverVersion, Size, Extra;
+              public uint Fields;
+              public int PositionX, PositionY;
+              public uint DisplayOrientation, DisplayFixedOutput;
+              public short Color, Duplex, YResolution, TTOption, Collate;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string FormName;
+              public ushort LogPixels;
+              public uint Bits, Width, Height, Flags, Frequency, ICMMethod, ICMIntent, MediaType, DitherType,
+                          Reserved1, Reserved2, PanningWidth, PanningHeight;
+            }
+            public static class TsugiRunnerDisplay {
+              [DllImport("user32.dll", EntryPoint="EnumDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern bool Mode(IntPtr name, int index, ref TsugiDisplayMode mode);
+              [DllImport("user32.dll", EntryPoint="ChangeDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern int Change(ref TsugiDisplayMode mode, uint flags);
+              public static TsugiDisplayMode NewMode() {
+                return new TsugiDisplayMode { Size=(ushort)Marshal.SizeOf<TsugiDisplayMode>() };
+              }
+            }
+          '@
+            $before = [TsugiRunnerDisplay]::NewMode()
+            if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,-1,[ref]$before)) {
+              throw 'The hosted session did not expose a primary display mode.'
+            }
+            $modes = @(for ($n=0; ; $n++) {
+              $mode = [TsugiRunnerDisplay]::NewMode()
+              if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,$n,[ref]$mode)) { break }
+              if ($mode.Width -ge 1920 -and $mode.Height -ge 1040 -and $mode.Bits -ge 32) { $mode }
+            })
+            Write-Host "Advertised wide modes: $($modes | ForEach-Object {"$($_.Width)x$($_.Height)@$($_.Frequency)"})"
+            $changed = $before.Width -ge 1920 -and $before.Height -ge 1040
+            foreach ($candidate in ($modes | Sort-Object { [Math]::Abs(2048-[int]$_.Width)+[Math]::Abs(1124-[int]$_.Height) })) {
+              if ($changed) { break }
+              $mode = $candidate
+              if ([TsugiRunnerDisplay]::Change([ref]$mode,2) -eq 0 -and [TsugiRunnerDisplay]::Change([ref]$mode,0) -eq 0) { $changed=$true }
+            }
+            if (-not $changed) { Write-Host "No supported wide mode; will measure and label the actual compact display." }
+            else { Start-Sleep -Milliseconds 650 }
+          } catch {
+            Write-Host "Wide-mode probe unavailable; will measure and label the actual display. $_"
+          }
+          Add-Type -AssemblyName System.Windows.Forms
+          $display = [System.Windows.Forms.Screen]::PrimaryScreen
+          $work = $display.WorkingArea
+          $screen = $display.Bounds
+          $viewport = if ($work.Width -ge 1920 -and $work.Height -ge 990) { 'wide' } else { 'compact' }
+          "viewport=${viewport}-$($screen.Width)x$($screen.Height)" | Out-File -LiteralPath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          [ordered]@{
+            classification=$viewport
+            desktopWidth=$screen.Width
+            desktopHeight=$screen.Height
+            workWidth=$work.Width
+            workHeight=$work.Height
+            baselineSha='a70abf21c3fba50b9d9a169df01c87e2eb4cdae1'
+            candidateSha=$env:GITHUB_SHA
+          } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'display-and-source.json') -Encoding utf8
+          $w = if ($viewport -eq 'wide') { 1090 } else { [int][Math]::Min(1361,[Math]::Floor($work.Width*0.68)) }
+          $h = if ($viewport -eq 'wide') { 738 } else { [int][Math]::Min(921,[Math]::Floor($work.Height*0.78)) }
+          if ($w -lt 480 -or $h -lt 320) { throw "Runner work area too small for the replay: $work" }
+          $placement = @{width=$w;height=$h;position=$null;maximized=$false;pip=$null} | ConvertTo-Json -Compress
+          npm install --prefix $deps --no-audit --no-fund --no-save playwright@1.58.2
+          if ($LASTEXITCODE -ne 0) { throw 'CDP client install failed.' }
+          $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
+          $exercise = (Resolve-Path 'packages/web/tests/watch-home-window-frame-guard.mjs').Path
+          $armFailures = [System.Collections.Generic.List[string]]::new()
+          $baseExeSha = '5B037431386C9811784872B3B486542356456DFAE78FCB9156D294ED5758569F'
+          $paint = Join-Path $env:RUNNER_TEMP 'movies-resize-web-bundle'
+          $webIndexSha = (Get-FileHash -LiteralPath (Join-Path $paint 'index.html') -Algorithm SHA256).Hash
+          $qaBinary = (Resolve-Path (Join-Path $env:RUNNER_TEMP 'frame-guard-experiment/aiostreams-desktop.exe')).Path
+          foreach ($arm in @('candidate','baseline')) {
+            $env:TSUGI_WINDOW_ENABLE_FRAME_GUARD = '1'
+            $target = Join-Path $out $arm
+            New-Item -ItemType Directory -Path $target | Out-Null
+            $env:TSUGI_WINDOW_CAPTURE = $target
+            Write-Host "BEGIN_REPLAY_ARM $arm"
+            $data = $null
+            try {
+              # Keep the two WebView2 profiles and data directories independent.
+              $unpacked = Join-Path $env:RUNNER_TEMP "window-replay-$arm"
+              Expand-Archive -LiteralPath $files[0].FullName -DestinationPath $unpacked
+              $roots = @(Get-ChildItem -LiteralPath $unpacked -Filter '.portable' -File -Force -Recurse)
+              if ($roots.Count -ne 1) { throw 'Expected one isolated portable profile.' }
+              $root = $roots[0].DirectoryName
+              $data = Join-Path $root 'data'
+              New-Item -ItemType Directory -Path $data -Force | Out-Null
+              $placement | Set-Content -LiteralPath (Join-Path $data 'window.json') -Encoding utf8 -NoNewline
+              $current = Join-Path $root 'current'
+              $exe = Join-Path $current 'Tsugi.exe'
+              $buildInfo = Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json
+              if ($buildInfo.repository -cne 'G1NYU/TSUGI' -or
+                  $buildInfo.commit -cne 'a70abf21c3fba50b9d9a169df01c87e2eb4cdae1' -or
+                  $buildInfo.run_id -cne '49143114619' -or [int]$buildInfo.run_attempt -ne 1 -or
+                  $buildInfo.ref -cne 'refs/heads/research/roadmap-windows-candidate' -or
+                  $buildInfo.architecture -cne 'windows-x64' -or $buildInfo.package_format -ne 1) {
+                throw 'Unexpected delivered executable package identity.'
+              }
+              $sha = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+              if ($sha -cne $baseExeSha) { throw 'The packaged baseline native executable does not match the first replay.' }
+              if ($arm -eq 'candidate') { Copy-Item -LiteralPath $qaBinary -Destination $exe -Force }
+              $sha = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+              if ($arm -eq 'candidate' -and $sha -ceq $baseExeSha) { throw 'The experimental executable did not replace the baseline.' }
+              Write-Host "Portable source=$($buildInfo.commit); experiment source=$env:GITHUB_SHA; arm=$arm; exe=$sha; work area=$work; restored=${w}x${h}"
+              # Use one freshly built frontend and the same fixture in both arms; only the executable varies.
+              $web = Join-Path $current 'web'
+              if ((Get-FileHash -LiteralPath (Join-Path $paint 'index.html') -Algorithm SHA256).Hash -cne $webIndexSha) {
+                throw 'The same verified candidate renderer must be used for both native arms.'
+              }
+              Move-Item -LiteralPath $web -Destination (Join-Path $current 'web-packaged')
+              New-Item -ItemType Directory -Path $web | Out-Null
+              Get-ChildItem -LiteralPath $paint -Force | Copy-Item -Destination $web -Recurse
+              Write-Host "Shared web index before fixture: $((Get-FileHash -LiteralPath (Join-Path $web 'index.html') -Algorithm SHA256).Hash)"
+              node packages/web/tests/watch-home-window-frame-guard.mjs --prepare (Join-Path $current 'web/index.html')
+              if ($LASTEXITCODE -ne 0) { throw 'Isolated catalogue fixture could not be prepared.' }
+              $recorder = (Resolve-Path 'packages/desktop/app/examples/check-watch-home-window-frame-guard.ps1').Path
+              $parameters = @('-NoProfile','-File',$recorder,'-Probe',$exe,'-Destination',$target,'-Exercise',$exercise)
+              & (Get-Command pwsh).Source @parameters
+              if ($LASTEXITCODE -ne 0) { throw "Windows capture arm $arm exited $LASTEXITCODE." }
+            } catch {
+              ($_ | Out-String) + $_.ScriptStackTrace | Set-Content -LiteralPath (Join-Path $target 'replay-error.txt') -Encoding utf8
+              $armFailures.Add("${arm}: $($_.Exception.Message)")
+            } finally {
+              if ($data -and (Test-Path -LiteralPath (Join-Path $data 'logs'))) {
+                Get-ChildItem -LiteralPath (Join-Path $data 'logs') -File |
+                  Select-String -Pattern 'Watch Home overlap|Watch Home frame guard presented' |
+                  ForEach-Object { $_.Line } |
+                  Set-Content -LiteralPath (Join-Path $target 'guard-events.log') -Encoding utf8
+              }
+            }
+          }
+          if ($armFailures.Count) { throw ("Isolated replay failed: " + ($armFailures -join '; ')) }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-native-window-replay-${{ steps.capture.outputs.viewport || 'display-unavailable' }}
+          path: ${{ runner.temp }}/window-replay-frames/
+          if-no-files-found: warn
+          retention-days: 7

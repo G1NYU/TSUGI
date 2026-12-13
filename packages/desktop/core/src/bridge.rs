@@ -635,8 +635,14 @@ pub enum Inbound {
         edge: String,
     },
     WindowMaximize,
-    /// Enables native window frame continuity only on the Movies & TV home surface.
-    WatchHomeWindowFrames { active: bool },
+    /// Protective window framing on the standalone Movies & TV surfaces.
+    WatchHomeWindowFrames {
+        active: bool,
+        // Lab-only opt-in for the Home route. Older web and native bundles retain
+        // their previous behavior when this optional hint isn't understood.
+        #[serde(default)]
+        overlap_replacement: bool,
+    },
     /// Opportunistically prepares the guarded restore frame without changing the window.
     PrepareWindowRestore,
     /// Asks for a `window-state` answer.
@@ -1173,6 +1179,26 @@ mod floating_music_tests {
         raw["transportTheme"] = json!("remote");
         assert!(serde_json::from_value::<MusicFloatingSnapshot>(raw).is_err());
     }
+    #[test]
+    fn watch_home_overlap_hint_preserves_old_bridge_messages() {
+        #[derive(Deserialize)]
+        #[serde(tag = "type", rename_all = "kebab-case", rename_all_fields = "camelCase")]
+        enum DeliveredInbound {
+            WatchHomeWindowFrames { active: bool },
+        }
+        let home = r#"{"type":"watch-home-window-frames","active":true,"overlapReplacement":true}"#;
+        let older_web = r#"{"type":"watch-home-window-frames","active":true}"#;
+        let discover = r#"{"type":"watch-home-window-frames","active":true,"overlapReplacement":false}"#;
+        assert!(matches!(serde_json::from_str::<DeliveredInbound>(home).unwrap(),
+            DeliveredInbound::WatchHomeWindowFrames { active: true }));
+        assert!(matches!(serde_json::from_str::<Inbound>(home).unwrap(),
+            Inbound::WatchHomeWindowFrames { active: true, overlap_replacement: true }));
+        for json in [older_web, discover] {
+            assert!(matches!(serde_json::from_str::<Inbound>(json).unwrap(),
+                Inbound::WatchHomeWindowFrames { active: true, overlap_replacement: false }));
+        }
+    }
+
     #[test]
     fn floating_commands_are_bounded_and_display_only() {
         let mut state = snapshot();

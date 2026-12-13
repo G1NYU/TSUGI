@@ -2,6 +2,8 @@
 //! changes the host extent. Neither the catalogue nor the player is reloaded.
 #[path = "window_frame_guard/surface.rs"]
 mod surface;
+#[path = "window_frame_guard/handoff_timing.rs"]
+mod handoff_timing;
 
 use std::cell::{Cell, RefCell};
 use std::io::Cursor;
@@ -28,16 +30,15 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WM_SYSCOMMAND, WM_TIMER,
 };
 
+use handoff_timing::{
+    COMPOSITOR_SETTLE, HANDOFF_LIMIT, HandoffAction, ProbeIdentity, ReplacementTiming,
+};
 use surface::Surface;
 
 const TIMER: usize = 0x5453_4652;
 const TICK: u32 = 25;
 const CAPTURE_BUDGET: Duration = Duration::from_millis(240);
 const PREPARED_RESTORE_AGE: Duration = Duration::from_millis(1800);
-// A correctly sized browser preview precedes DWM switching the parent's old frame.
-// Give that compositor a brief settling window, but never hand off based on time alone.
-const COMPOSITOR_SETTLE: Duration = Duration::from_millis(360);
-const HANDOFF_LIMIT: Duration = Duration::from_millis(875);
 const MAX_PIXELS: usize = 20_000_000;
 const MAX_ENCODED: u64 = 32 * 1024 * 1024;
 
@@ -88,6 +89,13 @@ struct Transition {
     start: Instant,
     probing: bool,
     replacement_ready: bool,
+    overlap: Option<Overlap>,
+}
+
+#[derive(Default)]
+struct Overlap {
+    timing: ReplacementTiming,
+    replacement: Option<Saved>,
 }
 
 struct Frame {
@@ -121,6 +129,7 @@ struct State {
     parent: HWND,
     controller: ICoreWebView2Controller,
     active: Cell<bool>,
+    overlap_replacement: Cell<bool>,
     suspended: Cell<bool>,
     replay: Cell<bool>,
     destroyed: Cell<bool>,
@@ -140,6 +149,7 @@ impl FrameGuard {
             parent,
             controller,
             active: Cell::new(false),
+            overlap_replacement: Cell::new(false),
             suspended: Cell::new(false),
             replay: Cell::new(false),
             destroyed: Cell::new(false),
@@ -154,8 +164,9 @@ impl FrameGuard {
         }))
     }
 
-    pub(super) fn set_active(&self, active: bool) {
+    pub(super) fn set_active(&self, active: bool, overlap_replacement: bool) {
         self.0.active.set(active);
+        self.0.overlap_replacement.set(active && overlap_replacement);
         if active {
             self.0.remember_normal();
             if self.0.normal.get().is_none() {
@@ -240,11 +251,13 @@ impl FrameGuard {
                     state.clear(false);
                 } else {
                     state.restore_ready.borrow_mut().take();
+                    state.invalidate_overlap_geometry(false);
                     state.remember_normal();
                 }
             }
             WM_MOVE | WM_DPICHANGED if state.enabled() => {
                 state.restore_ready.borrow_mut().take();
+                state.invalidate_overlap_geometry(msg == WM_DPICHANGED);
                 state.remember_normal();
             }
             _ => {}
@@ -397,6 +410,7 @@ impl State {
                 start: Instant::now(),
                 probing: false,
                 replacement_ready: false,
+                overlap: self.overlap_replacement.get().then(Overlap::default),
             }));
         }
     }
@@ -408,6 +422,11 @@ impl State {
                 self.next_epoch();
                 self.complete_request(None);
             }
+            return;
+        }
+
+        if self.transition.borrow().as_ref().is_some_and(|state| state.overlap.is_some()) {
+            self.tick_overlap();
             return;
         }
 
@@ -468,6 +487,120 @@ impl State {
                 KillTimer(self.parent.0, TIMER);
             }
             self.remember_normal();
+        }
+    }
+
+    fn invalidate_overlap_geometry(&self, dpi_changed: bool) {
+        let bounds = self.transition.borrow().as_ref().and_then(|state| {
+            state.overlap.as_ref().map(|_| state.bounds)
+        });
+        if let Some(bounds) = bounds
+            && (dpi_changed || client(self.parent) != Some(bounds))
+            && let Some(overlap) = self.transition.borrow_mut().as_mut().and_then(|s| s.overlap.as_mut())
+        {
+            overlap.timing.geometry_changed();
+            overlap.replacement = None;
+        }
+    }
+
+    fn replacement_geometry_is_current(&self, bounds: Bounds) -> bool {
+        if client(self.parent) != Some(bounds) {
+            return false;
+        }
+        // The parent can already report its destination while WebView2 is still
+        // sized to the old client. Only start/accept a probe once both agree.
+        let mut renderer = windows::Win32::Foundation::RECT::default();
+        unsafe { self.controller.Bounds(&mut renderer) }.is_ok()
+            && renderer.left == 0
+            && renderer.top == 0
+            && renderer.right == bounds.width()
+            && renderer.bottom == bounds.height()
+    }
+
+    fn tick_overlap(self: &Rc<Self>) {
+        let Some((epoch, bounds)) = self.transition.borrow().as_ref().map(|s| (s.epoch, s.bounds)) else {
+            return;
+        };
+        // Query live geometry without holding a RefCell borrow across a COM call.
+        let current = self.replacement_geometry_is_current(bounds);
+        let mut retired = None;
+        let next = {
+            let mut slot = self.transition.borrow_mut();
+            let Some(state) = slot.as_mut().filter(|s| s.epoch == epoch && s.bounds == bounds) else {
+                return;
+            };
+            let Some(overlap) = state.overlap.as_mut() else { return };
+            let elapsed = state.start.elapsed();
+            let current = current && self.epoch.get() == epoch;
+            if !current && (overlap.timing.probing() || overlap.replacement.is_some()) {
+                // Invalidate a pending completion or a previously valid frame
+                // when the live window moves off target between timer ticks.
+                overlap.timing.geometry_changed();
+                overlap.replacement = None;
+            }
+            match overlap.timing.action(
+                elapsed,
+                current,
+                overlap.replacement.is_some(),
+                state.surface.accepts_press(),
+                self.capture.get().is_some(),
+            ) {
+                HandoffAction::Wait => return,
+                HandoffAction::Probe => {
+                    let token = overlap.timing.begin(epoch, elapsed);
+                    log::debug!("Watch Home overlap probe at {} ms", elapsed.as_millis());
+                    Some(token)
+                }
+                HandoffAction::Handoff => {
+                    // This is the first point an early PNG may replace the
+                    // retained frame. The native dwell, geometry and press
+                    // checks are still required at retirement, not only callback.
+                    self.last_painted.replace(overlap.replacement.take());
+                    log::debug!("Watch Home overlap handoff at {} ms", elapsed.as_millis());
+                    retired = slot.take();
+                    None
+                }
+                HandoffAction::Timeout => {
+                    // Keep the existing hard fail-open so a persistent mismatch,
+                    // missing callback or held pointer cannot trap the window.
+                    log::debug!("Watch Home overlap fail-open at {} ms", elapsed.as_millis());
+                    retired = slot.take();
+                    None
+                }
+            }
+        };
+        drop(retired);
+        if let Some(token) = next {
+            if !self.capture_frame(epoch, move |state, stream| {
+                state.complete_overlap_probe(token, bounds, stream);
+            }) {
+                self.complete_overlap_probe(token, bounds, None);
+            }
+        } else {
+            unsafe { KillTimer(self.parent.0, TIMER); }
+            self.remember_normal();
+        }
+    }
+
+    fn complete_overlap_probe(&self, token: ProbeIdentity, bounds: Bounds, stream: Option<&IStream>) {
+        let frame = stream.and_then(|stream| Frame::read(stream, bounds));
+        // Recheck after read/decode as well as right before handoff. A PNG alone
+        // does not prove the owning HWND is still using the captured geometry.
+        let current = self.replacement_geometry_is_current(bounds);
+        let scale = self.scale();
+        let mut slot = self.transition.borrow_mut();
+        if let Some(state) = slot.as_mut().filter(|s| s.epoch == token.epoch && s.bounds == bounds)
+            && let Some(overlap) = state.overlap.as_mut()
+        {
+            let eligible = current && self.epoch.get() == token.epoch;
+            if overlap.timing.complete(token, state.epoch, eligible) {
+                overlap.replacement = frame.map(|frame| Saved { frame: Rc::new(frame), scale });
+                log::debug!(
+                    "Watch Home overlap probe {} at {} ms",
+                    if overlap.replacement.is_some() { "accepted" } else { "rejected" },
+                    state.start.elapsed().as_millis(),
+                );
+            }
         }
     }
 
