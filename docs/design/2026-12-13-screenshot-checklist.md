@@ -77,3 +77,7 @@ Follow-up markup: remove the box around all four Explore music icons and the dec
 - Verify search by heading and by option text, no results and clear, focus, menu collisions and Escape, reduced motion/transparency, and the same playback session before and after the changes. Recheck AIO Settings, which shares the Select control.
 
 Final drawer markup: remove the blue fill behind the pinned header and search, preserve the search itself, and carry the same neutral frosted material through the opened listbox. No alternating opaque rows; keep keyboard focus distinct, a checked item, and an opaque fallback under Reduced Transparency.
+
+## Installed v0.1.27 follow-up
+
+The seven later annotations from testing the delivered Windows setup are recorded in the [installed-build acceptance matrix](2026-12-13-installed-feedback.md). This earlier checklist remains the record of the preceding candidate.

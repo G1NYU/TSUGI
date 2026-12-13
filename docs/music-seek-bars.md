@@ -13,3 +13,7 @@ The approved Study 03 mockup defines the seek-bar treatments only. The app keeps
 ## 2026-12-07 development checkpoint
 
 Compared the browser-rendered OFFCUT and compact bars with Study 03. An original local audio fixture verified settings selection, pointer and keyboard seeking, a live Splice timestamp, compact rendering and persistence after reload. Switching themes retained the same playback request. TypeScript, targeted lint and the 356-test Music workflow unit set passed locally. Integrated GitHub CI and physical Windows acceptance are separate. No installer or public release was requested.
+
+## Regular theme: December 13 follow-up
+
+The [approved correction for Regular](design/2026-12-13-installed-feedback.md) calls for a colored, slightly larger playhead and a thicker line. Keep it separate from Wave, Wave Line, Pixel and the other presets, and preserve native range controls.

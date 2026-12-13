@@ -65,6 +65,22 @@ describe('Tsugi music theme pack', () => {
     expect(withPlayerAccent({ ...PLAYER_PALETTES.moss, canvas: '#FFFFFF', surface: '#F6F6F6', panel: '#EEEEEE' }, 'graphite').accent).toBe(PLAYER_ACCENTS.graphite);
   });
 
+  it('uses the Emerald accent for saved Lime preferences without rewriting them', () => {
+    const key = 'tsugi-global-accent-v1';
+    const setItem = vi.fn();
+    vi.stubGlobal('localStorage', { getItem: (at: string) => at === key ? JSON.stringify('chartreuse') : null, setItem });
+    expect(readPlayerAccent()).toBe('chartreuse');
+    expect(setItem).not.toHaveBeenCalled();
+    expect(PLAYER_ACCENTS[readPlayerAccent()]).toBe('#0F7657');
+    for (const palette of Object.values(PLAYER_PALETTES)) {
+      const tone = withPlayerAccent(palette, 'chartreuse').accent;
+      expect(tone).not.toBe(PLAYER_ACCENTS.chartreuse);
+      expect(tone).not.toBe(withPlayerAccent(palette, 'mint').accent);
+    }
+    const light = { ...PLAYER_PALETTES.moss, canvas: '#FFFFFF', surface: '#F6F6F6', panel: '#EEEEEE' };
+    expect(withPlayerAccent(light, 'chartreuse').accent).toBe(PLAYER_ACCENTS.chartreuse);
+  });
+
   it('keeps Soft red distinct from Coral, Crimson and Rose at picker size', () => {
     expect(PLAYER_ACCENTS['soft-red']).toBe('#C44B51');
     expect(PLAYER_ACCENTS.coral).toBe('#F17960');
@@ -174,7 +190,7 @@ describe('Independent accents and expanded album artwork', () => {
         if (!isPlayerAccent(id)) throw new Error('invalid preset');
         const result = withPlayerAccent(palette, id);
         expect(result.canvas).toBe(palette.canvas);
-        if (id === 'graphite' || id === 'crimson' || id === 'blue') expect(result.accent).not.toBe(PLAYER_ACCENTS[id]);
+        if (id === 'graphite' || id === 'crimson' || id === 'blue' || id === 'chartreuse') expect(result.accent).not.toBe(PLAYER_ACCENTS[id]);
         else if (id !== 'soft-red') expect(result.accent).toBe(PLAYER_ACCENTS[id]);
       }
     }

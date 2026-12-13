@@ -36,6 +36,9 @@ export async function verifyAccentOptionsBrowser({browser,origin,installDesktopF
       assert.notEqual(redPaint[0],redPaint[2],'the darker swatch is not used as unreadable text');
       const blue=accents.getByRole('button',{name:'Royal blue',exact:true});
       const rose=accents.getByRole('button',{name:'Rose',exact:true});
+      const emerald=accents.getByRole('button',{name:'Emerald',exact:true});
+      assert.equal(await accents.getByRole('button',{name:'Lime',exact:true}).count(),0);
+      assert.equal(await emerald.locator('i').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(15, 118, 87)');
       assert.equal(await rose.locator('i').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(233, 160, 168)');
       assert.equal(await coral.locator('i').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(241, 121, 96)');
       assert.equal(await red.locator('i').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(196, 75, 81)');
@@ -69,7 +72,23 @@ export async function verifyAccentOptionsBrowser({browser,origin,installDesktopF
           host:document.documentElement.dataset.host,ready:document.readyState,route:document.location.pathname,visible:document.body?.innerText.slice(0,200)})).catch(String);
         throw Error(width+'px accent reload: '+JSON.stringify(state),{cause:reason});
       });
+      await settings.press('Enter');
+      await emerald.scrollIntoViewIfNeeded();
+      if(touch)await emerald.tap();else await emerald.press('Enter');
+      await page.waitForFunction(()=>document.documentElement.dataset.tsugiAccent==='chartreuse');
+      assert.equal(await emerald.getAttribute('aria-pressed'),'true');
+      const emeraldPaint=await page.evaluate(()=>{
+        const css=getComputedStyle(document.documentElement);
+        return ['--tsugi-accent-solid','--tsugi-on-accent-solid','--tsugi-accent'].map(k=>css.getPropertyValue(k).trim().toLowerCase());
+      });
+      assert.deepEqual(emeraldPaint.slice(0,2),['#0f7657','#ffffff'],'Emerald uses a rich green fill, with a white label');
+      assert.notEqual(emeraldPaint[0],emeraldPaint[2],'Emerald text gets an independently legible tint');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'tsugi-emerald-settings-'+width+'.png'),animations:'disabled'});
+      await page.reload({waitUntil:'domcontentloaded'});
+      await page.waitForFunction(()=>document.documentElement.dataset.tsugiAccent==='chartreuse');
+      await settings.press('Enter');
+      assert.equal(await emerald.getAttribute('aria-pressed'),'true','the saved old ID selects Emerald after reload');
     } finally {await page.close();}
   }
-  console.log('PASS: fourteen accent presets in two desktop rows, compact touch/focus targets, Soft red persistence and safe legacy Silver fallback.');
+  console.log('PASS: fourteen accent presets in two desktop rows, compact touch/focus targets, Soft red and Emerald persistence, legacy Silver fallback.');
 }

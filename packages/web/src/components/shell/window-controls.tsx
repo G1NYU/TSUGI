@@ -97,7 +97,11 @@ function WindowButtons({
           onPointerEnter={event => {
             if (shell.platform !== 'windows' || !maximized || event.pointerType !== 'mouse') return;
             cancelPreview();
-            restorePreview.current = setTimeout(() => shell.send({ type: 'prepare-window-restore' }), 75);
+            const prepare = () => shell.send({ type: 'prepare-window-restore' });
+            // The protected Movies Home needs a captured frame before a cold restore.
+            // Start when the pointer reaches Restore, not after a second hover delay.
+            if (document.querySelector('[data-window-restore-intent="true"]')) prepare();
+            else restorePreview.current = setTimeout(prepare, 75);
           }}
           onPointerLeave={cancelPreview}
           onClick={() => { cancelPreview(); shell.send({ type: 'window-maximize' }); }}

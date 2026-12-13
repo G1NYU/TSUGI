@@ -169,6 +169,10 @@ pnpm -F @aiostreams/web prepare:ebooks
 
 Node.js 24+, pnpm 11+ and Rust are required (pnpm is pinned to 11.0.8). See the [Windows development and acceptance guide](docs/windows-development.md) and the [Windows packaging workflow](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/.github/workflows/tsugi-polish-windows-evaluation.yml), [reading runtime notes](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/docs/tsugi-read-runtime.md), [roadmap](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/ROADMAP.md) and [development history](https://github.com/G1NYU/TSUGI/blob/research/app-wide-polish/PROGRESS.md). The latest application candidate passed web, native, browser and evaluation-package checks. Live source compatibility, tracker authorization, provider transfers, physical performance and visual acceptance remain separate checks; see the current progress and provider-specific guides.
 
+## In review: December 13 test-build follow-up
+
+See the [installed-build feedback and acceptance checklist](docs/design/2026-12-13-installed-feedback.md) for the current Music controls, Light Novel narration, Emerald accent and Movies window response pass. The follow-up is separate from the downloadable releases.
+
 ## Support and bug reports
 
 Found a cicada? Use **App settings → Report bugs** or [browse Tsugi issues](https://github.com/G1NYU/TSUGI/issues). The in-app Diagnostics section creates a reviewable, allowlisted build summary without uploading logs or account details. See the [reporting guide](docs/support.md). About Tsugi includes matching source references, credits, dependency licenses and third-party notices.

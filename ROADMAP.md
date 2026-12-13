@@ -1,3 +1,7 @@
+## December 13 — Installed v0.1.27 follow-up
+
+Review the seven fixes against the [installed-build feedback and acceptance checklist](docs/design/2026-12-13-installed-feedback.md) before approving another installer. Keep Movies Home native timing and window-control acceptance separate from browser checks.
+
 ## December 13 — Discover filters, player entry, and AIO Settings
 
 Carry the [latest Discover, player and AIO Settings changes](docs/design/2026-12-13-screenshot-checklist.md#follow-up-markup-discover-filters-player-entry-and-aio-settings) into the next authorized cumulative candidate. Keep the existing Windows and installer gates separate.

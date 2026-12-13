@@ -1,4 +1,5 @@
 import React from 'react';
+import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { BrushDown, BrushRefresh } from '@/components/tsugi-icons';
 import { evidenceState, operationResult, OPERATIONS, sourceHealth, type HealthSource, type HealthState, type SourceKind, type SourceOperation } from '@/lib/source-health';
@@ -66,7 +67,22 @@ export function SourceHealthBadge({ source, announce = false }: { source: Health
   </span>;
 }
 
-export function SourceHealthCheck({ source, disabled, onCheck }: { source: HealthSource; disabled: boolean; onCheck: () => void }) {
+export function SourceHealthCheck({ source, disabled, onCheck, compact = false, checking = false }: {
+  source: HealthSource;
+  disabled: boolean;
+  onCheck: () => void;
+  compact?: boolean;
+  checking?: boolean;
+}) {
+  if (compact) {
+    const unavailable = checking || disabled || !source.enabled;
+    return <button type="button" className="tsugi-source-health-compact" title={t`Check source`}
+      aria-disabled={unavailable || undefined} aria-busy={checking || undefined}
+      onClick={() => { if (!unavailable) onCheck(); }}>
+      <span className="tsugi-source-health-compact-face" aria-hidden="true"><BrushRefresh /></span>
+      <span className="sr-only"><Trans>Check source</Trans>{' '}{source.name}</span>
+    </button>;
+  }
   return <button type="button" className="tsugi-read-action tsugi-source-health-check" disabled={disabled || !source.enabled}
     onClick={onCheck}><BrushRefresh aria-hidden /><Trans>Check source</Trans></button>;
 }

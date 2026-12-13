@@ -96,6 +96,8 @@ export type SelectProps = InputStyling &
     onOpenChange?: (open: boolean) => void;
     /** Anchor the popup to the trigger rather than aligning the selected item. */
     menuPosition?: 'item-aligned' | 'popper';
+    /** Use a scrollable viewport without Radix's hover-to-scroll rows. */
+    nativeMenuScroll?: boolean;
     /**
      * Default selected value when uncontrolled
      */
@@ -137,6 +139,7 @@ export const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
         onValueChange,
         onOpenChange,
         menuPosition,
+        nativeMenuScroll = false,
         defaultValue,
         inputRef,
         ...rest
@@ -302,7 +305,7 @@ export const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
                 position={menuPosition}
                 {...(menuPosition === 'popper' ? { align: 'start', sideOffset: 6, collisionPadding: 8 } : {})}
               >
-                <SelectPrimitive.ScrollUpButton
+                {!nativeMenuScroll && <SelectPrimitive.ScrollUpButton
                   className={cn(
                     SelectAnatomy.scrollButton(),
                     scrollButtonClass
@@ -324,7 +327,7 @@ export const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
                   >
                     <path d="m6 9 6 6 6-6" />
                   </svg>
-                </SelectPrimitive.ScrollUpButton>
+                </SelectPrimitive.ScrollUpButton>}
 
                 <SelectPrimitive.Viewport
                   className={cn(SelectAnatomy.viewport(), viewportClass)}
@@ -348,7 +351,7 @@ export const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
                     : options.map(renderOption))}
                 </SelectPrimitive.Viewport>
 
-                <SelectPrimitive.ScrollDownButton
+                {!nativeMenuScroll && <SelectPrimitive.ScrollDownButton
                   className={cn(
                     SelectAnatomy.scrollButton(),
                     scrollButtonClass
@@ -369,7 +372,7 @@ export const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
                   >
                     <path d="m6 9 6 6 6-6" />
                   </svg>
-                </SelectPrimitive.ScrollDownButton>
+                </SelectPrimitive.ScrollDownButton>}
               </SelectPrimitive.Content>
             </SelectPrimitive.Portal>
           </SelectPrimitive.Root>

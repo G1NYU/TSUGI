@@ -175,5 +175,118 @@ export async function verifyWorkspacePolishBrowser({browser,origin,installDeskto
     await capture('vault-intake',390);
   });
 
+  await verifyMusicSourceActionsBrowser({browser,origin,installDesktopFixture,screenshotDir});
   console.log('PASS: focused workspace polish through App Settings, Reader, Music, Watch and Vault. Four-width layout checks preserve keyboard paths and the user accent.');
+}
+
+export async function verifyMusicSourceActionsBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
+  const page=await browser.newPage({viewport:{width:2048,height:1124},locale:'en-GB',reducedMotion:'reduce'});
+  const sources=[
+    ['stream','Nebula (Tidal - Torrents)',false], ['lossless','NullBeat · Max (ALAC soundtrack library)',true],
+    ['ambient','Aero',true], ['personal','Ultra MAX Music',false],
+  ].map(([key,name,checkable])=>({
+    id:key,kind:'eclipse',url:`https://${key}.music-fixture.test/manifest.json`,
+    manifest:{id:key,name,version:'1',resources:['search','stream',...(checkable?['catalog']:[])],
+      ...(checkable?{catalogs:[{id:'featured',type:'track',name:'Featured'}]}:{})},
+  }));
+  const probes=[];
+  let releaseProbe;
+  const held=new Promise(resolve=>{releaseProbe=resolve;});
+  page.setDefaultTimeout(14_000);
+  try {
+    if(screenshotDir)await mkdir(screenshotDir,{recursive:true});
+    await page.addInitScript({content:`(${installDesktopFixture.toString()})();
+      localStorage.setItem('tsugi-startup-area-v1','"music"');
+      localStorage.setItem('tsugi-onboarding-complete-v1','true');
+      localStorage.setItem('tsugi.landscape.local-only','true');
+      localStorage.setItem('tsugi-global-accent-v1','"mint"');
+      localStorage.setItem('aiostreams-desktop-music-remember-v1','true');
+      localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify(${JSON.stringify(sources)}));`});
+    await page.route('**/*',async route=>{
+      const url=new URL(route.request().url()),headers={'access-control-allow-origin':'*'};
+      if(url.origin===origin)return route.continue();
+      const source=sources.find(item=>new URL(item.url).hostname===url.hostname);
+      if(!source)return route.abort();
+      if(url.pathname==='/manifest.json')return route.fulfill({headers,json:source.manifest});
+      if(url.pathname!=='/catalog/featured')return route.abort();
+      probes.push(source.id);
+      if(source.id==='lossless'){await held;return route.fulfill({headers,json:{items:[]}});}
+      return route.fulfill({headers,status:500});
+    });
+    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    const music=page.locator('[data-page="music"]');
+    await button(music.getByRole('navigation',{name:'Music sections'}),'Anime Music').click();
+    await button(music,'Music sources').click();
+    const drawer=music.getByRole('dialog',{name:'Music sources',exact:true});
+    const rows=drawer.locator('.tsugi-source-row');
+    await rows.nth(3).waitFor();
+    const row=name=>rows.filter({has:page.getByText(name,{exact:true})});
+    const health=name=>row(name).locator('[data-ui="source-health-label"]');
+    const name=sources[1].manifest.name;
+    const check=button(row(name),`Check source ${name}`);
+    const second=button(row('Aero'),'Check source Aero');
+    assert.equal(await rows.getByRole('switch').count(),0,'a one-shot health probe is not a switch');
+    for (const source of [sources[0],sources[3]]) {
+      assert.equal(await row(source.manifest.name).getByRole('button',{name:/Check source/}).count(),0);
+    }
+    assert.deepEqual(probes,[],'opening Anime Music and this drawer sends no background health checks');
+    for(const [width,height] of [[2048,1124],[390,780]]){
+      await page.setViewportSize({width,height});
+      const g=await rows.evaluateAll(nodes=>nodes.map(el=>{
+        const rect=node=>{
+          const box=node?.getBoundingClientRect();
+          return box&&{left:box.left,right:box.right,width:box.width,height:box.height,mid:box.top+box.height/2};
+        };
+        const button=el.querySelector('.tsugi-source-health-compact'),drawer=el.closest('[role=dialog]');
+        return {row:rect(el),drawer:rect(drawer),inline:drawer.clientWidth,scroll:drawer.scrollWidth,
+          name:rect(el.querySelector('.tsugi-source-identity')),health:rect(el.querySelector('.tsugi-source-health-inline')),
+          check:rect(button),face:rect(button?.firstElementChild),remove:rect(el.querySelector('.tsugi-source-remove'))};
+      }));
+      for(const item of g){
+        assert.ok(item.row.right<=item.drawer.right&&item.scroll<=item.inline+1,`source rows stay inside the ${width}px drawer`);
+        assert.ok(item.name.width>=100&&item.name.right<=item.health.left&&item.health.right<=item.remove.left&&item.remove.right<=item.row.right,
+          `provider name and status never overlap actions at ${width}px: ${JSON.stringify(item)}`);
+        assert.equal(Math.round(item.remove.left),Math.round(g[0].remove.left),'removal sets one right edge for every row');
+        assert.equal(Math.round(item.name.left),Math.round(g[0].name.left),'the active indicator does not move the identity column');
+        assert.equal(Math.round(item.health.right),Math.round(g[0].health.right),'unsupported rows keep the same status alignment');
+        if(item.check){
+          assert.ok(item.face.width===36&&item.face.height===24&&item.check.width>=44&&item.check.height>=44,
+            'compact 36×24 paint inside a full-size, 44px hitbox');
+          assert.ok(item.health.right<=item.check.left&&item.check.right<=item.remove.left&&
+            Math.abs(item.check.mid-item.face.mid)<1&&Math.abs(item.check.mid-item.remove.mid)<1,'health, check and removal align without overlap');
+        }
+      }
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`music-source-actions-${width}.png`),animations:'disabled'});
+    }
+    const face=check.locator('.tsugi-source-health-compact-face');
+    const background=await face.evaluate(el=>getComputedStyle(el).backgroundColor);
+    await check.hover();
+    assert.notEqual(await face.evaluate(el=>getComputedStyle(el).backgroundColor),background,'the quiet capsule lights on hover');
+    await page.mouse.move(2,2);
+    await row(name).getByRole('button',{pressed:false,name:/Connected$/}).focus();
+    await page.keyboard.press('Tab');
+    assert.ok(await check.evaluate(el=>el===document.activeElement&&getComputedStyle(el).outlineWidth==='2px'),'Tab reaches a visibly focused probe');
+    await page.keyboard.press('Space');
+    await health(name).filter({hasText:'Checking…'}).waitFor();
+    assert.equal(await check.getAttribute('aria-busy'),'true');
+    assert.equal(await second.getAttribute('aria-busy'),null,'only the in-progress source shows busy');
+    assert.equal(await second.getAttribute('aria-disabled'),'true','other probes are gated while one runs');
+    assert.equal(await check.locator('svg').evaluate(el=>getComputedStyle(el).animationName),'none','busy icon honors reduced motion');
+    await page.keyboard.press('Enter');
+    releaseProbe();
+    await health(name).filter({hasText:'Online'}).waitFor();
+    assert.ok(await check.evaluate(el=>el===document.activeElement),'the requesting device retains keyboard focus during the probe and result');
+    assert.deepEqual(probes,['lossless'],'repeated activation while busy does not send another request');
+    await second.click();
+    await health('Aero').filter({hasText:'Check failed'}).waitFor();
+    assert.deepEqual(probes,['lossless','ambient']);
+    assert.match(await health(sources[0].manifest.name).textContent(),/Not checked/);
+    assert.equal(await row(sources[0].manifest.name).getByRole('button',{name:/Active source$/}).getAttribute('aria-pressed'),'true',
+      'probing a different source never switches the active connection');
+    await row('Aero').getByRole('button',{name:/Connected$/}).click();
+    await row('Aero').getByRole('button',{name:/Active source$/}).waitFor();
+    await page.keyboard.press('Escape');
+    await drawer.waitFor({state:'hidden'});
+    console.log('PASS: populated Anime Music source drawer keeps 36×24 health actions with 44px targets, aligned action lanes at 2048px and 390px, visible focus, and source-specific one-shot status.');
+  } finally {releaseProbe();await page.close();}
 }

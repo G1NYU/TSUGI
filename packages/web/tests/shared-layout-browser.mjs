@@ -283,7 +283,7 @@ const paletteAuditCases = [
   ['carbon', 'Carbon', '#0b0e0f', 'amber', 'Amber', '#e4ba87'],
   ['redwood', 'Redwood', '#201411', 'apricot', 'Apricot', '#ffac83'],
   ['mulberry', 'Mulberry', '#1d121c', 'citrus', 'Citrus', '#f0d36e'],
-  ['moss', 'Moss', '#181d14', 'chartreuse', 'Lime', '#c1dc75'],
+  ['moss', 'Moss', '#181d14', 'chartreuse', 'Emerald', '#0f7657'],
   ['deep-tide', 'Deep Tide', '#102021', 'mint', 'Mint', '#7cdeb5'],
   ['blue-hour', 'Blue Hour', '#151d33', 'cyan', 'Cyan', '#77d8ea'],
   ['dune', 'Dune', '#1f1b13', 'iris', 'Iris', '#b395fb'],
@@ -342,6 +342,11 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
       const [red,green,blue] = actual.accent.slice(1).match(/.{2}/g).map(x => parseInt(x, 16));
       assert.ok(red > blue + 90 && blue > green, theme + ': the text is red without Coral’s orange cast');
       assert.notEqual(actual.accent, actual.fill, theme + ': Soft red text is lightened separately');
+    } else if (accent === 'chartreuse') {
+      const [red,green,blue] = actual.accent.slice(1).match(/.{2}/g).map(x => parseInt(x, 16));
+      const chroma=green-red, emeraldHue=(blue-red)/chroma;
+      assert.ok(chroma>=50 && emeraldHue>.6 && emeraldHue<.8, theme + ': the readable accent stays emerald rather than lime or grey');
+      assert.notEqual(actual.accent, actual.fill, theme + ': Emerald text is lightened separately');
     } else assert.equal(actual.accent, accentColor, theme + ': root accent');
     const period=await page.locator('.tsugi-rail-signature .tsugi-brand-wordmark').first().evaluate(node=>getComputedStyle(node,'::before').backgroundImage);
     assert.ok(period.includes(rgbPaletteColor(actual.accent)),theme+': shared wordmark period uses the active accent');

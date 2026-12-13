@@ -460,3 +460,7 @@ Additional annotated AIOStreams Home items:
 - Home Live TV menu: long channel title fits in a two-line heading above the same shared actions instead of running underneath them. `Remove from Home` dismisses that card locally, with Undo; no server favourite or history is changed.
 - Continue Watching Home items can be dismissed independently of playback progress. Dismissals are local to the connected profile; fresh progress can return a title. Unplayed episode-count chips are off on desktop AIOStreams Home catalogue posters, independent of status/rating artwork.
 - AIO profile login uses the existing Home ocean artwork and frosted-glass material at 2048×1124 and at compact sizes. Verify listed profiles, manual sign-in and Quick Connect without changing authentication.
+
+## December 13 — Installed build follow-up
+
+Follow the [seven screenshot checks](design/2026-12-13-installed-feedback.md) for precise acceptance. Physical Windows timing remains its own gate; passing browser fixtures only establishes the tested UI and simulated actions.

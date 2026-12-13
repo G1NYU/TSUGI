@@ -17,25 +17,34 @@ const waitFor = async (probe, predicate, description) => {
 
 export async function verifyNarrationFollowBrowser(options) {
   await verifyNarrationTransportBrowser(options);
+  await verifyNarrationContinuityBrowser(options);
   await verifyPocketReaderBrowser({...options,format:'epub',followFlow:'paginated'});
   await verifyPocketReaderBrowser({...options,format:'epub',followFlow:'scrolled'});
   await verifyPocketReaderBrowser({...options,format:'novel',followFlow:'scrolled'});
+}
+
+export async function verifyNarrationContinuityBrowser(options) {
+  for(const width of [2048,480])await verifyPocketReaderBrowser({
+    ...options,format:'novel',extra:false,continuityWidth:width,
+  });
 }
 
 export async function verifyNarrationTransportBrowser(options) {
   for(const format of ['epub','novel'])await verifyPocketReaderBrowser({...options,format,followFlow:'scrolled',transport:true,extra:false});
 }
 
-export async function verifyPocketReaderBrowser({browser,origin,installDesktopFixture,screenshotDir,format='epub',rate=1,extra=true,followFlow,transport=false,naturalSeams=false}) {
-  const page=await browser.newPage({viewport:{width:1440,height:followFlow?505:950},locale:'en-GB',reducedMotion:'reduce'});
+export async function verifyPocketReaderBrowser({browser,origin,installDesktopFixture,screenshotDir,format='epub',rate=1,extra=true,followFlow,transport=false,naturalSeams=false,continuityWidth}) {
+  const page=await browser.newPage({viewport:{width:continuityWidth??1440,height:continuityWidth===2048?1124:continuityWidth?780:followFlow?505:950},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(25_000);
   const localBookOrigin=origin.replace('127.0.0.1','localhost');
-  const pack=followFlow?undefined:process.env.TSUGI_TEST_POCKET_CLI;
-  const blocksCount=followFlow?22:6;
+  const pack=followFlow||continuityWidth?undefined:process.env.TSUGI_TEST_POCKET_CLI;
+  const blocksCount=continuityWidth?3:followFlow?22:6;
   if(naturalSeams)assert.ok(pack,'natural seam validation requires a pinned local Pocket pack');
   const liveChildren=new Map();
   const msgs=[];
-  let installed=false, extended=false, renders=0;
+  let installed=Boolean(continuityWidth), extended=false, renders=0;
+  let releaseLateParagraph;
+  const delayedParagraph=new Promise(resolve=>{releaseLateParagraph=resolve;});
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   try {
@@ -55,9 +64,10 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
       assert.ok(action.text.length<=320);
       renders++;
       if(!pack){
+        if(continuityWidth&&renders===2)await delayedParagraph;
         // Vary by paragraph so the analysis can verify real buffer boundaries.
         await new Promise(resolve=>setTimeout(resolve,followFlow?8:renders===2?1100:45));
-        const count=followFlow?24000:24000*4;
+        const count=continuityWidth?Math.round(24000*(renders===1?3.4:1.2)):followFlow?24000:24000*4;
         const pcm=Buffer.alloc(count*2);
         for(let i=0;i<count;i++){
           // Match Pocket's hard digital-zero reset 20 ms *inside* the played
@@ -205,6 +215,59 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
     }
     const prefs=reader.getByRole('complementary',{name:'Reader settings'});
     const engine=()=>page.frames().find(frame=>frame.url().startsWith(localBookOrigin+'/tsugi-books/'));
+    if(continuityWidth){
+      // Start from the footer button marked in the Windows report, not Settings.
+      // At desktop size keep the Type pane open, as in the actual report.
+      const settings=reader.getByRole('button',{name:'Reading settings for this chapter',exact:true});
+      if(await settings.getAttribute('aria-expanded')!=='true')await settings.click();
+      await prefs.getByRole('button',{name:'Audio',exact:true}).click();
+      await prefs.getByRole('combobox',{name:'Voice',exact:true}).waitFor();
+      if(continuityWidth===2048)await prefs.getByRole('button',{name:'Type',exact:true}).click();
+      else await prefs.getByRole('button',{name:'Done',exact:true}).click();
+      const footer=reader.locator('.rd-footer');
+      const transport=footer.locator('[data-ui="reader-narration-transport"]');
+      await footer.getByRole('button',{name:'Read chapter aloud',exact:true}).click();
+      const active=reader.locator('[data-paragraph][data-novel-speaking]');
+      await active.filter({hasText:'Paragraph 1.'}).waitFor();
+      await page.waitForFunction(()=>{
+        const first=window.__pocketAudio.starts[0];
+        return first&&window.__pocketClock().time>first.when+first.duration+.18 || window.__pocketAudio.closes>0;
+      });
+      assert.equal(await transport.getAttribute('data-state'),'playing','the first paragraph ending does not cancel the chapter while Pocket is still generating');
+      assert.equal(await page.evaluate(()=>window.__pocketAudio.closes),0,'an empty queue does not tear down the audio context');
+      assert.deepEqual(msgs.filter(row=>row.kind==='render').map(row=>row.text.match(/^Paragraph \d+/u)?.[0]),['Paragraph 1','Paragraph 2']);
+      if(continuityWidth===2048){
+        // The repro is one click: restore the stalled native reply, not the UI.
+        releaseLateParagraph();
+      }else{
+        // Pausing while waiting must not drop or restart the pending paragraph.
+        await transport.focus();
+        await page.keyboard.press('Space');
+        await page.waitForFunction(()=>window.__pocketClock().state==='suspended');
+        const pausedAt=await page.evaluate(()=>window.__pocketClock().time);
+        releaseLateParagraph();
+        await page.waitForFunction(()=>window.__pocketAudio.starts.length===3);
+        assert.equal(await page.evaluate(()=>window.__pocketClock().time),pausedAt);
+        await footer.getByRole('button',{name:'Resume reading aloud',exact:true}).focus();
+        await page.keyboard.press('Enter');
+      }
+      await active.filter({hasText:'Paragraph 2.'}).waitFor();
+      if(screenshotDir){
+        await mkdir(screenshotDir,{recursive:true});
+        await page.screenshot({path:join(screenshotDir,`novel-narration-continuity-${continuityWidth}.png`)});
+      }
+      await active.filter({hasText:'Paragraph 3.'}).waitFor();
+      await footer.getByRole('button',{name:'Read chapter aloud',exact:true}).waitFor();
+      const clips=await page.evaluate(()=>window.__pocketAudio.starts);
+      assert.equal(clips.length,3,'each synthesized paragraph was scheduled exactly once');
+      assert.ok(clips[1].when>=clips[1].now&&clips[1].when-clips[1].now<.08,'the late clip is scheduled promptly without starting in the past');
+      assert.deepEqual(msgs.filter(row=>row.kind==='render').map(row=>row.text.match(/^Paragraph \d+/u)?.[0]),['Paragraph 1','Paragraph 2','Paragraph 3']);
+      assert.equal(msgs.filter(row=>row.kind==='cancel').length,0,'normal chapter completion never cancels native synthesis');
+      assert.equal(await reader.getByText(/^Pocket could not keep up/).count(),0);
+      assert.deepEqual(errors,[]);
+      console.log(`PASS: Light Novel footer continued all three paragraphs after a forced audio underrun at ${continuityWidth}px (${continuityWidth===2048?'one click':'keyboard pause/resume'}) with audible highlights.`);
+      return;
+    }
     if(followFlow==='scrolled'&&format==='epub'){
       await prefs.getByRole('button',{name:'Layout',exact:true}).click();
       await prefs.getByRole('combobox',{name:'Page layout',exact:true}).selectOption('scrolled');
@@ -414,5 +477,5 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
     })).catch(()=>null), {msgs,errors});
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,`failed-pocket-${format}-${rate}x.png`)}).catch(()=>{});
     throw error;
-  } finally {for(const child of liveChildren.values())child.kill();await page.close();}
+  } finally {releaseLateParagraph();for(const child of liveChildren.values())child.kill();await page.close();}
 }

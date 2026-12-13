@@ -12,6 +12,7 @@ import { useMediaPresence } from '@/lib/rich-presence';
 import { musicPresenceArtwork } from '@/lib/presence-artwork';
 import './offcut-type.css';
 import './oto.css';
+import './music-source-controls.css';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 
@@ -2449,19 +2450,20 @@ export function MusicPage({
               <button type="button" aria-pressed={sourcePane === 'store'} onClick={() => setSourcePane('store')}><Trans>Addon store</Trans></button>
             </div>
             {sourcePane === 'connected' ? <>
-              <section aria-label={t`Connected music sources`} className="tsugi-source-section">
+              <section aria-label={t`Connected music sources`} className="tsugi-source-section tsugi-source-section-installed">
                 <h3><Trans>Your sources</Trans></h3>
                 {connections.length === 0 && <p className="text-sm text-[--tsugi-muted]"><Trans>No sources connected yet.</Trans></p>}
                 <div className="tsugi-source-connected">
                   {connections.map(source => <div key={source.id} className="tsugi-source-row" data-active={selectedId === source.id}>
                     {source.kind==='youtube-music'||source.kind==='soundcloud'?<ProviderMark provider={source.kind}/>:<BiPlug aria-hidden/>}
-                    <button type="button" className="min-w-0 flex-1 text-start" onClick={() => switchSource(source.id)} aria-pressed={selectedId === source.id}>
+                    <button type="button" className="tsugi-source-identity min-w-0 text-start" title={source.manifest.name} onClick={() => switchSource(source.id)} aria-pressed={selectedId === source.id}>
                       <strong className="block truncate">{source.manifest.name}</strong>
                       <small>{selectedId === source.id ? t`Active source` : t`Connected`}</small>
                     </button>
                     <SourceHealthBadge source={musicSourceHealth(source)} announce />
-                    {(source.kind==='youtube-music' || !!source.manifest.catalogs?.length) && <SourceHealthCheck source={musicSourceHealth(source)} disabled={checkingSource!==undefined} onCheck={()=>void checkMusicSource(source)} />}
-                    <button type="button" className="tsugi-icon-action" onClick={() => removeSource(source.id)} aria-label={t`Remove music source`}><FiX aria-hidden /></button>
+                    {(source.kind==='youtube-music' || !!source.manifest.catalogs?.length) && <SourceHealthCheck source={musicSourceHealth(source)}
+                      compact checking={checkingSource===source.id} disabled={checkingSource!==undefined} onCheck={()=>void checkMusicSource(source)} />}
+                    <button type="button" className="tsugi-icon-action tsugi-source-remove" onClick={() => removeSource(source.id)} aria-label={t`Remove music source`}><FiX aria-hidden /></button>
                   </div>)}
                 </div>
                 {activeAddon && <p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Connected to {connectedName}</Trans></p>}

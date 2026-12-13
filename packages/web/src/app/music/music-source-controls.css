@@ -1,0 +1,73 @@
+/* Only installed music sources use the compact probe and reserved action lanes. */
+.tsugi-source-sheet .tsugi-source-section-installed,
+.tsugi-source-sheet .tsugi-source-connected {
+  min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.tsugi-source-sheet .tsugi-source-connected > .tsugi-source-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) minmax(0, max-content) 44px auto;
+  align-items: center;
+  gap: 8px;
+}
+:root[data-host='desktop'] .tsugi-music-root .tsugi-source-sheet .tsugi-source-connected > .tsugi-source-row {
+  padding-block: 4px;
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid transparent;
+}
+:root[data-host='desktop'] .tsugi-music-root .tsugi-source-sheet .tsugi-source-connected > .tsugi-source-row[data-active='true'] {
+  border-inline-start-color: var(--tsugi-accent);
+}
+.tsugi-source-row .tsugi-source-identity { grid-column: 2; grid-row: 1; min-block-size: 44px; }
+.tsugi-source-row > .tsugi-source-health-inline {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  min-inline-size: 0;
+  max-inline-size: min(100%, 6rem);
+  overflow-wrap: anywhere;
+}
+.tsugi-source-row .tsugi-source-health-compact {
+  grid-column: 4;
+  grid-row: 1;
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: var(--tsugi-radius-control);
+  color: var(--tsugi-ink);
+}
+.tsugi-source-row .tsugi-source-remove { grid-column: 5; grid-row: 1; }
+.tsugi-source-health-compact-face {
+  display: grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 24px;
+  border: 1px solid var(--tsugi-line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tsugi-ink) 5%, var(--tsugi-canvas));
+}
+.tsugi-source-health-compact-face > svg { inline-size: 14px; block-size: 14px; }
+.tsugi-source-health-compact:not([aria-disabled]):is(:hover, :focus-visible) .tsugi-source-health-compact-face {
+  background: var(--tsugi-wash);
+  border-color: color-mix(in srgb, var(--tsugi-ink) 35%, var(--tsugi-line));
+}
+.tsugi-source-health-compact[aria-disabled]:not([aria-busy]) { color: var(--tsugi-muted); }
+.tsugi-source-health-compact[aria-busy] .tsugi-source-health-compact-face { border-color: var(--tsugi-accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .tsugi-source-health-compact-face {
+    transition: background-color 140ms var(--tsugi-feedback-ease, ease-out),
+      border-color 140ms var(--tsugi-feedback-ease, ease-out),
+      scale 140ms var(--tsugi-feedback-ease, ease-out);
+  }
+  .tsugi-source-health-compact:not([aria-disabled]):active .tsugi-source-health-compact-face { scale: .94; }
+  .tsugi-source-health-compact[aria-busy] svg { animation: tsugi-source-checking 850ms linear infinite; }
+}
+@keyframes tsugi-source-checking { to { rotate: 1turn; } }
+@media (forced-colors: active) {
+  .tsugi-source-health-compact-face { background: ButtonFace; border-color: ButtonText; color: ButtonText; }
+  .tsugi-source-health-compact[aria-disabled]:not([aria-busy]) .tsugi-source-health-compact-face {
+    border-color: GrayText;
+    color: GrayText;
+  }
+}

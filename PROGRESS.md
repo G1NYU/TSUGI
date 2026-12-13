@@ -1,3 +1,7 @@
+## December 13 — Installed v0.1.27 findings
+
+The combined Windows x64 test build was delivered from [run 49143114619](https://github.com/G1NYU/TSUGI/actions/runs/49143114619). The seven new annotations are tracked separately in the [installed-build feedback and acceptance checklist](docs/design/2026-12-13-installed-feedback.md); they are not part of that installer.
+
 ## December 13 — Discover filters, player entry, and AIO Settings
 
 The [latest screenshot follow-up](docs/design/2026-12-13-screenshot-checklist.md#follow-up-markup-discover-filters-player-entry-and-aio-settings) covers visibly expanded-player entry, independent Discover disclosures, scrollbar-free shelves, aligned AIO Settings choices and interaction motion.

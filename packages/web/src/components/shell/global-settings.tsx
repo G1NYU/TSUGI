@@ -78,14 +78,14 @@ export function applyGlobalAppearance(root = document.documentElement) {
   const focus = useImported ? a.foreground : '#D5D5DC';
   const accentId = readPlayerAccent();
   root.dataset.tsugiAccent = accentId;
-  const solidAccent = accentId === 'graphite' || accentId === 'crimson' || accentId === 'blue' || accentId === 'soft-red';
+  const solidAccent = accentId === 'graphite' || accentId === 'crimson' || accentId === 'blue' || accentId === 'soft-red' || accentId === 'chartreuse';
   const vars = { ...themeVariables({ background: a.canvas, accent: a.accent }),
     '--background': a.canvas, '--foreground': a.foreground, '--paper': a.panel, '--brand': a.accent,
     '--ring': focus, '--tsugi-focus': focus, '--tsugi-on-accent': a.accentText, '--border': border, '--muted': a.muted,
     '--tsugi-canvas': a.canvas, '--tsugi-surface': a.surface, '--tsugi-panel': a.panel,
     '--tsugi-ink': a.foreground, '--tsugi-muted': a.muted, '--tsugi-accent': a.accent,
     '--tsugi-accent-solid': solidAccent ? PLAYER_ACCENTS[accentId] : a.accent,
-    '--tsugi-on-accent-solid': accentId === 'graphite' ? '#F1F1F4' : accentId === 'crimson' ? '#FFF3F0' : accentId === 'blue' || accentId === 'soft-red' ? '#FFFFFF' : a.accentText,
+    '--tsugi-on-accent-solid': accentId === 'graphite' ? '#F1F1F4' : accentId === 'crimson' ? '#FFF3F0' : solidAccent ? '#FFFFFF' : a.accentText,
     '--tsugi-line': border, '--tsugi-wash': 'color-mix(in srgb, ' + a.foreground + ' 7%, ' + a.canvas + ')',
     '--tsugi-glass': a.panel,
     '--tsugi-row': a.surface,
@@ -165,7 +165,7 @@ export function GlobalAppearanceSettings({illustrated=true}:{illustrated?:boolea
     rose: t({ id: 'Rose', message: 'Rose' }),
     apricot: t({ id: 'Apricot', message: 'Apricot' }),
     citrus: t({ id: 'Citrus', message: 'Citrus' }),
-    chartreuse: t`Lime`,
+    chartreuse: t`Emerald`,
     mint: t({ id: 'Mint', message: 'Mint' }),
     cyan: t({ id: 'Cyan', message: 'Cyan' }),
     iris: t({ id: 'Iris', message: 'Iris' }),

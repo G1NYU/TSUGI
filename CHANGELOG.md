@@ -1,5 +1,9 @@
 # Changelog
 
+## TSUGI — Unreleased: December 13 test-build feedback
+
+- Review scope: Player settings wheel scrolling and switch centering, continuous Light Novel narration, Emerald replacing Lime, Movies Home window response, compact Music source actions, and the Regular seek bar. See the [installed-build feedback and acceptance checklist](docs/design/2026-12-13-installed-feedback.md) for per-item status and evidence. These changes are not in the delivered Windows v0.1.27 test installer.
+
 ## TSUGI — Unreleased (2026-12-06)
 
 - Fixed the Music-only gap/overlap between the rail and bottom player: measured live height follows playback status, wrapping, dock/minimise and viewport changes. Both Windows and integrated browser evaluations passed on `f150c46`; not yet published in a stable installer.

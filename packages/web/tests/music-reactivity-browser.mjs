@@ -72,6 +72,58 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     let settings=await openSettings();
     assert.equal(await settings.getByRole('checkbox',{name:'Reactive seek bar'}).isChecked(),true);
     const seekThemePicker=settings.getByRole('combobox',{name:'Seek bar theme'});
+    await choosePlayerSetting(seekThemePicker, 'regular');
+    const regularPreview=settings.locator('[data-seek-preview][data-seek-style="regular"]');
+    const regularPaint=locator=>locator.evaluate(node=>{
+      const thumb=node.querySelector('.tsugi-theme-seek-thumb');
+      const rail=node.querySelector('.tsugi-theme-seek-base path');
+      const played=node.querySelector('.tsugi-theme-seek-played path');
+      const dot=thumb.getBoundingClientRect();
+      const ink=node.querySelector('.tsugi-theme-seek-ink').getBoundingClientRect();
+      return {
+        dot:[dot.width,dot.height], midpoint:Math.abs(dot.top+dot.height/2-ink.top-ink.height/2),
+        color:getComputedStyle(thumb).backgroundColor, played:getComputedStyle(played).stroke,
+        stroke:[getComputedStyle(rail).strokeWidth,getComputedStyle(played).strokeWidth],
+      };
+    });
+    const regularDefault=await regularPaint(regularPreview);
+    assert.deepEqual(regularDefault.dot,[12,12]);
+    assert.deepEqual(regularDefault.stroke,['3px','3px']);
+    assert.ok(regularDefault.midpoint<.51,'Regular dot stays aligned to the rail center');
+    assert.equal(regularDefault.color,regularDefault.played,'Regular dot follows the current theme with no custom color');
+    if(screenshotDir)await regularPreview.screenshot({path:join(screenshotDir,'regular-preview-theme-color.png')});
+    const seekColor=settings.locator('input[type="color"][aria-label="Seek bar color"]');
+    await seekColor.fill('#65e7e0');
+    assert.equal((await regularPaint(regularPreview)).color,'rgb(101, 231, 224)','Regular also follows a custom color');
+    await page.emulateMedia({forcedColors:'active'});
+    const regularContrast=await regularPaint(regularPreview);
+    assert.equal(regularContrast.color,regularContrast.played,'the Regular dot and line use the same system Highlight');
+    assert.notEqual(regularContrast.color,'rgb(101, 231, 224)','Windows high contrast takes priority over custom color');
+    await page.emulateMedia({forcedColors:'none'});
+    if(screenshotDir)await settings.locator('.tsugi-player-seek-preview').screenshot({path:join(screenshotDir,'regular-settings-preview.png')});
+    await closeSettings(settings);
+    const regularLive=expanded.locator('[data-seek-style="regular"]:not([data-seek-preview])');
+    const regularRange=regularLive.getByRole('slider',{name:'Seek position',exact:true});
+    await expanded.getByRole('button',{name:'Pause',exact:true}).click();
+    await regularRange.fill('23');
+    await page.waitForFunction(()=>Math.abs(document.querySelector('[data-ui="tsugi-audio-engine"]')?.currentTime-23)<.04);
+    await regularRange.press('ArrowRight');
+    await page.waitForFunction(()=>Math.abs(document.querySelector('[data-ui="tsugi-audio-engine"]')?.currentTime-23.1)<.04);
+    assert.ok(await regularRange.evaluate(node=>node.matches(':focus-visible')&&getComputedStyle(node.parentElement).outlineStyle==='solid'));
+    if(screenshotDir)await regularLive.screenshot({path:join(screenshotDir,'regular-paused-control.png')});
+    await page.setViewportSize({width:480,height:690});
+    const compact=await regularPaint(regularLive);
+    assert.deepEqual(compact.dot,[12,12]);
+    assert.deepEqual(compact.stroke,['3px','3px']);
+    assert.ok(compact.midpoint<.51,'Regular playhead remains centered after resizing');
+    assert.ok(await regularLive.evaluate(node=>{
+      const {left,right}=node.getBoundingClientRect();
+      return left>=0&&right<=innerWidth;
+    }),'the compact player keeps the complete seek range onscreen');
+    if(screenshotDir)await regularLive.screenshot({path:join(screenshotDir,'regular-compact-control.png')});
+    await page.setViewportSize({width:1440,height:900});
+    await expanded.getByRole('button',{name:'Play',exact:true}).click();
+    settings=await openSettings();
     await choosePlayerSetting(seekThemePicker, 'pixel');
     const pixelPreview=settings.locator('[data-seek-preview][data-seek-style="pixel"]');
     await pixelPreview.locator('.tsugi-theme-seek-played rect').first().waitFor();
@@ -86,7 +138,6 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     });
     assert.ok(columns.length>=14&&columns.some(c=>c.count>=5),'LED pixels form varying-height columns');
     assert.ok(columns.every(c=>Math.abs(c.min+c.max-46)<.01),'each LED column is centered vertically');
-    const seekColor=settings.locator('input[type="color"][aria-label="Seek bar color"]');
     await seekColor.fill('#65e7e0');
     assert.equal(await pixelPreview.evaluate(node=>getComputedStyle(node.querySelector('.tsugi-theme-seek-played rect')).fill),'rgb(101, 231, 224)','the LED segments follow the chosen color');
     if(screenshotDir)await settings.locator('.tsugi-player-seek-preview').screenshot({path:join(screenshotDir,'pixel-settings-preview.png')});

@@ -1,5 +1,10 @@
 # TSUGI app-wide finish pass
 
+## Installed v0.1.27 review — December 13
+
+Use the [installed-build feedback and acceptance checklist](docs/design/2026-12-13-installed-feedback.md) for the narrow control and Reader changes. Preserve approved music layouts, artwork, blur, settings structure, continuation behavior and native frame safeguards.
+
+
 ## MN5 player and source-owned catalogue navigation checkpoint — 2026-12-06
 
 - [274767a](https://github.com/G1NYU/TSUGI/commit/274767a4ce3e22d15fb9f60eb9f5b63a71dfe160): shared verified artist/album byline buttons, keyboard focus and the existing catalogue context/dropdown actions. Compact player retains separate artwork/title expansion and playback controls; listening dock, lyrics view, Gallery, Junction, Nocturne, OFFCUT, imported template artist/album layers and LISTEN metadata use the same validated links. Queue rows have a catalogue-only action, without reordering or starting audio; LISTEN and OFFCUT running-order rows also expose catalogue context. Discovery, history and recommendations now propagate the existing source-owned context actions. Keep original display text when verified metadata is unavailable.

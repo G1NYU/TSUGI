@@ -111,7 +111,8 @@ export const PLAYER_ACCENTS = {
   rose: '#E9A0A8',
   apricot: '#FFAC83',
   citrus: '#F0D36E',
-  chartreuse: '#C1DC75',
+  // Keep the old Lime ID so saved preferences and backups select Emerald.
+  chartreuse: '#0F7657',
   mint: '#7CDEB5',
   cyan: '#77D8EA',
   iris: '#B395FB',
@@ -182,7 +183,7 @@ function crimsonForeground(palette: PlayerPalette) {
 
 /** Paint is exact for swatches and fills. On a dark canvas, tint text and
  * small controls only as much as the three built-in surfaces require. */
-function tintedForeground(palette: PlayerPalette, id: 'blue' | 'soft-red') {
+function tintedForeground(palette: PlayerPalette, id: 'blue' | 'soft-red' | 'chartreuse') {
   const backgrounds = [palette.canvas, palette.surface, palette.panel].map(color => luminance(color) ?? 0);
   const readable = (color: string) => backgrounds.every(bg => contrast(bg, luminance(color) ?? 0) >= 4.5);
   const candidate = PLAYER_ACCENTS[id];
@@ -204,10 +205,10 @@ export function withPlayerAccent(palette: PlayerPalette, id: PlayerAccentId): Pl
   // Imported light layouts must remain readable. Fall back to the derived
   // contrasting text rather than painting a pale control on a pale canvas.
   const accent = id === 'graphite' ? graphiteForeground(palette) : id === 'crimson' ? crimsonForeground(palette)
-    : id === 'blue' || id === 'soft-red' ? tintedForeground(palette, id)
+    : id === 'blue' || id === 'soft-red' || id === 'chartreuse' ? tintedForeground(palette, id)
     : ratio >= 3 ? candidate : palette.foreground;
   const accentLight = luminance(accent) ?? 1;
-  const accentText = id === 'graphite' || id === 'crimson' || id === 'soft-red'
+  const accentText = id === 'graphite' || id === 'crimson' || id === 'soft-red' || id === 'chartreuse'
     ? (contrast(accentLight, 0) >= 4.5 ? '#000000' : '#FFFFFF')
     : (accentLight > .179 ? '#101214' : '#FFFFFF');
   return { ...palette, accent, accentText };

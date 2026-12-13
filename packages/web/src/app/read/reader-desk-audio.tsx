@@ -8,7 +8,7 @@ import {
   type AudiblePassage, type ReaderAudioPreferences, type ReaderAudioSettings,
 } from './reader-desk-audio-model';
 import { inspectPocket, installPocket, installExtraPocket, pocketVoice, removePocket, type PocketStatus } from './reader-pocket';
-import { openPocketPlayback, PocketBufferUnderrun } from './reader-pocket-playback';
+import { openPocketPlayback } from './reader-pocket-playback';
 import { DEFAULT_POCKET_VOICE, pocketVoiceAvailable, POCKET_VOICES } from './reader-pocket-voice';
 import './reader-desk-audio.css';
 
@@ -42,7 +42,7 @@ export function useReaderDeskSpeech(sessionKey: string, active: boolean, edition
     if (enabled) resumeFollow();
     try { saveNarrationFollow(localStorage, enabled); } catch { /* Session only when storage is disabled. */ }
   };
-  const [problem, setProblem] = useState<'speech' | 'limit' | 'buffer' | null>(null);
+  const [problem, setProblem] = useState<'speech' | 'limit' | null>(null);
   const [pocket, setPocket] = useState<PocketStatus | null>(null);
   const pocketPlayback = useRef<ReturnType<typeof openPocketPlayback> | null>(null);
   const token = useRef(0);
@@ -52,7 +52,7 @@ export function useReaderDeskSpeech(sessionKey: string, active: boolean, edition
     pocketPlayback.current?.stop();
     pocketPlayback.current = null;
   }, []);
-  const finish = useCallback((failure: 'speech' | 'limit' | 'buffer' | null = null) => {
+  const finish = useCallback((failure: 'speech' | 'limit' | null = null) => {
     cancel();
     modeRef.current = null;
     pausedRef.current = false;
@@ -140,7 +140,7 @@ export function useReaderDeskSpeech(sessionKey: string, active: boolean, edition
       if (!voice || !playback) throw Error('unavailable');
       await playback.play(parts, voice, rate, onAudible, !reading);
     })().then(() => { if (request === token.current) finish(); })
-      .catch(error => { if (request === token.current) finish(error instanceof PocketBufferUnderrun ? 'buffer' : 'speech'); });
+      .catch(() => { if (request === token.current) finish('speech'); });
   }, [finish]);
   const { rate } = values;
   const start = useCallback((paragraphs: readonly string[], startIndex = 0, startOffset = 0) => {
@@ -206,9 +206,7 @@ export function ReaderNarrationFollowButton({ speech, onResume }: { speech: Read
 function NarrationProblem({ problem }: { problem: NonNullable<ReaderSpeech['problem']> }) {
   return problem === 'limit'
     ? <Trans>This section is too long to read at once. Start farther into it.</Trans>
-    : problem === 'buffer'
-      ? <Trans>Pocket could not keep up at this speed. Lower the reading speed and try again.</Trans>
-      : <Trans>The voice could not start. Try previewing again or reinstall the voice pack.</Trans>;
+    : <Trans>The voice could not start. Try previewing again or reinstall the voice pack.</Trans>;
 }
 
 export function ReaderNarrationNotice({ speech }: { speech: ReaderSpeech }) {

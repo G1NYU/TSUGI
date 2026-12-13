@@ -83,3 +83,7 @@ Restore the existing Movies Sidebar component rather than forcing the new media 
 
 
 **Latest 2026-11-29 correction:** The shared desktop sidebar is a single square full-height tonal surface, with no inset backing panel or gap to the adjoining workspace. Preserve the validated hierarchy, outline glyphs and inner control spacing; use a 48px expanded Search and 40px compact Search. The all-media Home, personalization and Watch hub chooser follow the new illustrated maintainer references, not the superseded centered cards. See the mandatory visual standard's latest section for exact scope.
+
+## Accent and settings controls follow-up
+
+The [December 13 installed-app review](design/2026-12-13-installed-feedback.md) defines deep Emerald as the Lime replacement. Preserve saved choices and use the shared text contrast rules; keep the settings chrome neutral and visually center switch thumbs.

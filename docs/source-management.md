@@ -40,3 +40,7 @@ Local validation passed 13 native production-helper/bridge tests, Windows-target
 The authored runtime case provides a 125-entry repository, 120 matching English entries across two filtered pages and a 105-source installed factory. It checks real metadata, unspecified-rating normalization, update/obsolete transitions, saved reading state and restart without further executable downloads. This case passed against the actual pinned JVM at [4e392da](https://github.com/G1NYU/TSUGI/commit/4e392da86f06eef14c66d2b798ab02e552c2c188). [Unified Windows](https://github.com/G1NYU/TSUGI/actions/runs/45790117208) passed 100 native tests, 283 web tests in 27 suites and the full browser harness; [Reader runtime](https://github.com/G1NYU/TSUGI/actions/runs/45790117202) passed 36 focused tests and all eight packaged-runtime cases.
 
 The subsequent [source settings](source-settings.md) slice adds an explicit Settings action for configurable sources, initially supporting switches, checkboxes and single-choice lists. Native source-icon loading, additional preference types and physical/live-provider acceptance remain separate B1 work.
+
+## Music sources drawer
+
+The [December 13 follow-up](design/2026-12-13-installed-feedback.md) scopes the compact buttons to the Music source health column. Check source is a one-shot action, not an enabled/disabled setting; keep its keyboard and result feedback.

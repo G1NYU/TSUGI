@@ -57,7 +57,7 @@ function SeekShape({theme,width,active}:{theme:SeekTheme;width:number;active:boo
         strokeWidth={1.8} strokeLinecap="round" vectorEffect="non-scaling-stroke"/>
     </g>;
   }
-  return <path d="M0 23 H1000" stroke="currentColor" strokeWidth={2} vectorEffect="non-scaling-stroke"/>;
+  return <path d="M0 23 H1000" stroke="currentColor" strokeWidth={theme==='regular'?3:2} vectorEffect="non-scaling-stroke"/>;
 }
 const MemoShape=React.memo(SeekShape);
 

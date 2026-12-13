@@ -24,8 +24,8 @@ export function PlayerSettingChoice({ name, label, value, onValueChange, disable
   }
   collect(children);
   return <Select aria-label={name} label={label} disabled={disabled} value={value}
-    options={options} onValueChange={onValueChange} menuPosition="popper"
+    options={options} onValueChange={onValueChange} menuPosition="popper" nativeMenuScroll
     fieldClass={label?'tsugi-player-choice-labeled':undefined}
     data-ui="player-settings-choice" data-value={value} className="tsugi-player-choice-trigger"
-    contentClass="tsugi-player-choice-popup" itemClass="tsugi-player-choice-item" />;
+    contentClass="tsugi-player-choice-popup" viewportClass="tsugi-player-choice-viewport" itemClass="tsugi-player-choice-item" />;
 }

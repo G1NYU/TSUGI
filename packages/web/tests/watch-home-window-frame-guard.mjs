@@ -189,7 +189,7 @@ if (await buttons.getByRole('button', { name:'Restore', exact:true }).isVisible(
   await pause(800);
 }
 const watchPane = pane => root.locator(`.tsugi-watch-hub[data-watch-pane="${pane}"]`);
-async function compare(pane,visible) {
+async function compare(pane, visible, hoverRestore = true) {
   await check(pane, visible, false);
   console.log('BEGIN_SURFACE',pane);
   await page.screenshot({path:fileAt(pane+'-resting.png')});
@@ -198,10 +198,12 @@ async function compare(pane,visible) {
   await transition(`${pane}-02-minimize-maximized`, () => press('Minimise','minimize'));
   await transition(`${pane}-03-restore-maximized`, () => restore(`${pane}-03-restore-maximized`));
   await check(pane, visible, true);
-  // Exercising the real Restore hover preserves cold clicks and also measures
-  // the normal path where the cursor enters the button before pressing it.
-  await buttons.getByRole('button', { name:'Restore', exact:true }).hover();
-  await pause(450);
+  // Retain a warmed comparison and one brisk real click (the mouse moves
+  // directly from the neighboring minimize button and clicks with no dwell).
+  if (hoverRestore) {
+    await buttons.getByRole('button', { name:'Restore', exact:true }).hover();
+    await pause(450);
+  }
   await transition(`${pane}-04-restore-windowed`, () => press('Restore','window-maximize'));
   await check(pane, visible, false);
   await transition(`${pane}-05-minimize-windowed`, () => press('Minimise','minimize'));
@@ -212,7 +214,7 @@ async function compare(pane,visible) {
 await rail.getByRole('button',{name:'Home',exact:true}).click();
 await page.waitForFunction(()=>window.__nativeMotion.guard.at(-1)===true);
 for(let lap=0;lap<3;lap++){
-  await compare(lap===0?'movies-home':'movies-home-repeat-'+lap,root.locator('.tsugi-home-featured'));
+  await compare(lap===0?'movies-home':'movies-home-repeat-'+lap,root.locator('.tsugi-home-featured'),lap!==1);
 }
 await rail.getByRole('button',{name:'Discover',exact:true}).click();
 await page.waitForFunction(()=>window.__nativeMotion.guard.at(-1)===true);

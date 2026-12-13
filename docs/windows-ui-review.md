@@ -139,3 +139,7 @@ New screenshots all 2048x1124, two direct annotations and six reference captures
 Verification: exact source readback and fast-forward comparisons passed for all four commits. Intermediate runs 46106424181 and 46106773714 Windows native checks passed; browser runs were cancelled by newer pushes. Consolidated [CI 46106983855](https://github.com/G1NYU/TSUGI/actions/runs/46106983855) started on 530f6da; result pending at this checkpoint. New tests cover profile return, disconnected Refract, long Music title, contained rails, real fixture credits/rating, custom poster failure fallback and profile isolation. New pure poster unit test file must be included in the explicitly enumerated CI test suite before marking it executed.
 
 Next: finish consolidated checks, inspect regenerated full-size Music/Watch/Anime/detail/credits/settings captures and narrow stream filter layout; resolve actual failures, verify real Windows/profile and live provider behavior. Keep P0–P5 open until visual and functional acceptance; no package or stable release.
+
+## December 13 — Movies Home window timing
+
+On the delivered Windows test build, the maintainer reported a remaining delay after minimize and expand/restore on Movies Home. Use the [new checklist](design/2026-12-13-installed-feedback.md) for native timing and black-strip/window-button regression checks. Do not substitute browser timing.

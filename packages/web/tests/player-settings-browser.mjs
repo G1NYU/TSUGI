@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { choosePlayerSetting, playerChoiceValue } from './player-setting-choice-browser.mjs';
 
 export async function verifyPlayerSettingsDrawer({ browser, origin, installDesktopFixture, screenshotDir }) {
-  const page = await browser.newPage({ viewport: { width: 1672, height: 941 }, locale: 'en-GB' });
+  const page = await browser.newPage({ viewport: { width: 2048, height: 1124 }, locale: 'en-GB' });
   page.setDefaultTimeout(13_000);
   const yt = 'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
   const base = installDesktopFixture.toString()
@@ -62,6 +62,99 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     assert.ok(neutral[0] === 'rgba(0, 0, 0, 0)' && neutral[1] === 'rgba(0, 0, 0, 0)' && neutral[2].startsWith('linear-gradient'),
       'the header and search do not reintroduce a solid tinted surface: ' + JSON.stringify(neutral));
     await shot('TSUGI Player settings - desktop');
+    const visuals = settings.getByRole('combobox', { name: 'Pixel matrix', exact: true });
+    const checkWheel = async () => {
+      await visuals.click();
+      const visualMenu = page.getByRole('listbox');
+      const viewport = visualMenu.locator('.UI-Select__viewport');
+      await viewport.waitFor();
+      await viewport.evaluate(el => { el.scrollTop = 0; });
+      const before = await viewport.evaluate(el => ({
+        height:el.clientHeight, max:el.scrollHeight-el.clientHeight, scroll:el.scrollTop,
+        contained:getComputedStyle(el).overscrollBehaviorY, scrollbar:getComputedStyle(el).scrollbarWidth,
+      }));
+      assert.ok(before.max>120 && before.scroll===0,'long visualizer list really overflows');
+      assert.equal(await visualMenu.locator('.UI-Select__scrollButton').count(),0,'no moving hover-scroll rows');
+      assert.equal(before.contained,'contain','wheel stays inside the popup');
+      assert.notEqual(before.scrollbar,'none','native draggable scrollbar remains available');
+      // Radix hides its surroundings from assistive technology while the
+      // listbox is open, but the same drawer must not scroll underneath it.
+      const drawer=page.locator('.tsugi-player-preferences');
+      const drawerScroll=await drawer.evaluate(el=>el.scrollTop);
+      const box = await viewport.boundingBox();
+      await page.mouse.move(box.x+box.width/2, box.y+box.height/2);
+      await page.mouse.wheel(0,120);
+      await page.waitForFunction(()=>document.querySelector('[data-radix-select-viewport]').scrollTop>=100);
+      assert.equal(await viewport.evaluate(el=>el.clientHeight),before.height,'wheel cannot resize the scroll viewport');
+      await page.mouse.wheel(0,before.max*2);
+      await page.waitForFunction(()=>{
+        const el=document.querySelector('[data-radix-select-viewport]');
+        return el.scrollTop+el.clientHeight>=el.scrollHeight-1;
+      });
+      assert.equal(await drawer.evaluate(el=>el.scrollTop),drawerScroll,'wheel cannot move the drawer below the popup');
+      await page.mouse.wheel(0,-120);
+      await page.waitForFunction(()=>{
+        const el=document.querySelector('[data-radix-select-viewport]');
+        return el.scrollTop+el.clientHeight<el.scrollHeight-80;
+      });
+      assert.equal(await viewport.evaluate(el=>el.clientHeight),before.height,'wheel in either direction keeps the viewport steady');
+      await shot('TSUGI Player settings - visualizer scroll '+page.viewportSize().width);
+      await page.keyboard.press('End');
+      const last = await visualMenu.getByRole('option',{name:'Off',exact:true}).elementHandle();
+      await page.waitForFunction(el=>el===document.activeElement,last);
+      await page.keyboard.press('Escape');
+      await visualMenu.waitFor({state:'hidden'});
+      assert.ok(await visuals.evaluate(el=>el===document.activeElement),'keyboard leaves the trigger focused');
+    };
+    const checkSwitch = async (label) => {
+      const field = settings.getByRole('checkbox', { name: label, exact: true });
+      const sample = async () => field.evaluate(el=>{
+        const track=getComputedStyle(el), knob=getComputedStyle(el,'::before');
+        const size=el.getBoundingClientRect();
+        return {
+          checked:el.checked, width:size.width, height:size.height, knobWidth:parseFloat(knob.width), knobHeight:parseFloat(knob.height),
+          top:parseFloat(track.borderTopWidth)+parseFloat(knob.top)+parseFloat(knob.marginTop),
+          start:parseFloat(track.borderLeftWidth)+parseFloat(knob.left),
+          end:parseFloat(track.borderRightWidth)+parseFloat(knob.right),
+          border:parseFloat(knob.borderRightWidth)+parseFloat(knob.borderBottomWidth),
+          transform:knob.transform,
+        };
+      });
+      await field.scrollIntoViewIfNeeded();
+      await field.focus();
+      for (let i=0;i<2;i++) {
+        const mark=await sample();
+        assert.equal(mark.transform,'none','switch dot must not inherit the checkmark rotation and offset');
+        assert.equal(mark.border,0,'switch dot must not inherit the checkmark border');
+        assert.ok(Math.abs((mark.top+mark.knobHeight/2)-mark.height/2)<.1,
+          JSON.stringify({label,mark}));
+        assert.ok(Math.abs((mark.checked?mark.end:mark.start)-3)<.1,
+          'equal inset at the selected end: '+JSON.stringify({label,mark}));
+        await field.press('Space');
+        assert.equal(await field.isChecked(),!mark.checked,'keyboard toggles the switch');
+      }
+    };
+    const checkDrawerSwitches = async () => {
+      await checkSwitch('Show player header');
+      await find.fill('seek bar');
+      const seek = settings.getByRole('combobox',{name:'Seek bar theme',exact:true});
+      const oldSeek=await playerChoiceValue(seek);
+      await choosePlayerSetting(seek,'wave');
+      await checkSwitch('Reactive seek bar');
+      await choosePlayerSetting(seek,oldSeek);
+      await find.fill('visualizer');
+      const colors=settings.getByRole('combobox',{name:'Visualizer colors',exact:true});
+      const oldColors=await playerChoiceValue(colors);
+      await choosePlayerSetting(colors,'custom');
+      await checkSwitch('Two-color gradient');
+      await shot('TSUGI Player settings - gradient switch '+page.viewportSize().width);
+      await choosePlayerSetting(colors,oldColors);
+      await find.fill('');
+    };
+    await checkWheel();
+    await checkDrawerSwitches();
+    await settings.evaluate(node=>{node.scrollTop=0;});
+    await shot('TSUGI Player settings - centered switches');
     await settings.evaluate(node=>{node.scrollTop=180;});
     await page.waitForFunction(()=>document.querySelector('.tsugi-player-preferences')?.hasAttribute('data-settings-scrolled'));
     assert.ok(await settings.locator('.tsugi-player-settings-head').evaluate(head=>getComputedStyle(head).backdropFilter.includes('blur')),
@@ -90,7 +183,7 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     assert.ok(material.frost.includes('blur') && material.background.startsWith('linear-gradient') &&
       material.idle.every(color=>color==='rgba(0, 0, 0, 0)'), 'glass popup without opaque zebra rows: '+JSON.stringify(material));
     const bounds = await menu.boundingBox(), trigger = await triggerElement.boundingBox();
-    assert.ok(Math.abs(bounds.width - trigger.width) <= 2 && bounds.y >= 8 && bounds.y + bounds.height <= 934, 'popup anchors to the trigger and stays on screen');
+    assert.ok(Math.abs(bounds.width - trigger.width) <= 2 && bounds.y >= 8 && bounds.y + bounds.height <= page.viewportSize().height - 7, 'popup anchors to the trigger and stays on screen');
     await shot('TSUGI Player settings - dropdown');
     await page.keyboard.press('Escape');
     await menu.waitFor({ state: 'hidden' });
@@ -106,6 +199,8 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
 
     await page.setViewportSize({ width: 480, height: 820 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
+    await checkWheel();
+    await checkDrawerSwitches();
     await find.fill('transport');
     await transport.waitFor();
     await shot('TSUGI Player settings - compact');

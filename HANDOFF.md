@@ -1,3 +1,7 @@
+## December 13 — Installed v0.1.27 follow-up
+
+Use the [installed-build feedback and acceptance checklist](docs/design/2026-12-13-installed-feedback.md) as the review source. Start from the delivered combined test build at `a70abf21`; retain the previous resize protections, current rollout and approved designs. Do not queue another setup until the maintainer has seen this pass.
+
 ## December 13 — Discover filters, player entry, and AIO Settings
 
 Keep the [Discover, player, AIO Settings and motion follow-up](docs/design/2026-12-13-screenshot-checklist.md#follow-up-markup-discover-filters-player-entry-and-aio-settings) on the combined branch. The visible player entry must use the existing expand transition and restore focus to the actual opening control. Do not treat browser fixtures as physical Windows acceptance.

@@ -53,3 +53,7 @@ it a spectrum. Pause, reduced motion and unavailable audio retain a still
 drawing. The existing player and source graph are unchanged. These shapes
 were independently implemented from the supplied image. Unslop by Damir
 Sokolovsky (@heydamir), CC BY 4.0.
+
+## Player settings drawer acceptance
+
+Verify mouse-wheel and keyboard selection in the Audio-reactive visuals list, and the geometry of the drawer’s switch thumbs, against the [December 13 installed-build review](design/2026-12-13-installed-feedback.md). Keep visualization behavior, reduced motion and preference persistence unchanged.

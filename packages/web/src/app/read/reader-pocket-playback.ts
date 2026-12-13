@@ -6,7 +6,6 @@ type SpeechPart = AudiblePassage & { text: string };
 const MIN_START = 3.25; // Seconds in playback time, not seconds of input PCM.
 const AHEAD_LIMIT = 12;
 const LAUNCH_LEAD = .045;
-export class PocketBufferUnderrun extends Error {}
 
 type Clip = AudiblePassage & { buffer: AudioBuffer };
 type Scheduled = { clip: Clip; node: AudioBufferSourceNode; at: number; end: number };
@@ -70,11 +69,6 @@ export function openPocketPlayback(volume = 1) {
       let end = 0;
       let index: number | undefined;
       let current: Scheduled | undefined;
-      let final = false;
-      let failBuffer: (() => void) | undefined;
-      const underflow = new Promise<never>((_, reject) => {
-        failBuffer = () => reject(new PocketBufferUnderrun());
-      });
       rate = Math.min(2, Math.max(.6, rate));
 
       function announce() {
@@ -91,12 +85,14 @@ export function openPocketPlayback(volume = 1) {
       function enqueue(clip: Clip) {
         if (abort.signal.aborted) return;
         const now = context.currentTime;
-        if (end && end < now - .02) throw new PocketBufferUnderrun();
         const node = context.createBufferSource();
         node.buffer = clip.buffer;
         node.connect(gain);
         const pause = index === undefined ? 0 : index === clip.index ? .045 : .13;
-        const at = (end || now + LAUNCH_LEAD) + pause;
+        // A slow native render can outlast the queued PCM. Keep the chapter and
+        // pending render alive, and rebase the next clip instead of scheduling
+        // into the past or dropping the rest of the text.
+        const at = Math.max(end + pause, now + LAUNCH_LEAD);
         end = at + clip.buffer.duration;
         index = clip.index;
         const row = { clip, node, at, end };
@@ -105,7 +101,6 @@ export function openPocketPlayback(volume = 1) {
           node.disconnect();
           scheduled.delete(row);
           notify();
-          if (!final && !abort.signal.aborted && scheduled.size === 0) failBuffer?.();
         };
         node.start(at);
         announce();
@@ -126,20 +121,18 @@ export function openPocketPlayback(volume = 1) {
           const buffer = context.createBuffer(1, pcm.length, POCKET_SAMPLE_RATE);
           buffer.copyToChannel(pcm, 0);
           const clip = { index: part.index, offset: part.offset, buffer };
-          if (item.done) final = true;
           if (!end) {
             initial.push(clip);
             initialDuration += buffer.duration;
-            if (initialDuration >= MIN_START || preview || final) {
+            if (initialDuration >= MIN_START || preview || item.done) {
               for (const queued of initial.splice(0)) enqueue(queued);
             }
           } else enqueue(clip);
         }
-        final = true;
         if (!end) for (const queued of initial.splice(0)) enqueue(queued);
         while (!abort.signal.aborted && scheduled.size) await changed();
       }
-      await Promise.race([generateAndSchedule(), underflow]);
+      await generateAndSchedule();
     },
   };
 }
