@@ -196,6 +196,58 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     const collectionAudio = await page.locator('[data-ui="tsugi-audio-engine"]').elementHandle();
     assert.ok(collectionAudio);
     const collectionRequest = await collectionAudio.getAttribute('data-audio-request');
+    // The full-stage route is discoverable in the persistent bar, not behind
+    // a hover-only tooltip or a second media session.
+    const mini = music.locator('.oto-mini-player');
+    const expandEntry = mini.getByRole('button', { name:'Expand player', exact:true });
+    const coverEntry = mini.getByRole('button', { name:'Open current track player', exact:true });
+    const entryStreamRequests = streamRequests;
+    for (const width of [2048, 1440, 1301, 1001, 768, 480, 390]) {
+      await page.setViewportSize({ width, height:width >= 1440 ? 900 : 850 });
+      const geometry = await expandEntry.evaluate(button => {
+        const box = button.getBoundingClientRect();
+        const label = button.querySelector('span');
+        const tools = button.parentElement.getBoundingClientRect();
+        const track = button.closest('.tsugi-mini-player-grid').querySelector('.tsugi-mini-track').getBoundingClientRect();
+        const transport = button.closest('.tsugi-mini-player-grid').querySelector('.tsugi-mini-transport').getBoundingClientRect();
+        return {
+          width:box.width, height:box.height, edge:innerWidth-box.right, labelWidth:label.clientWidth, labelContent:label.scrollWidth,
+          clearTrack:tools.left+1>=track.right, clearTransport:tools.left+1>=transport.right || tools.bottom<=transport.top+1,
+          pageFits:document.documentElement.scrollWidth<=innerWidth+1,
+        };
+      });
+      assert.ok(geometry.width>=40 && geometry.height >= (width<=600 ? 44 : 40) && geometry.edge>=8, 'Expand player target fits the '+width+'px bar: '+JSON.stringify(geometry));
+      assert.ok(geometry.labelWidth>0 && geometry.labelContent<=geometry.labelWidth+1 && geometry.clearTrack && geometry.clearTransport && geometry.pageFits, 'Expand label, tools, track and transport stay readable and separate at '+width+'px: '+JSON.stringify(geometry));
+      assert.equal(await expandEntry.getAttribute('aria-haspopup'), 'dialog');
+      if(width===2048 || width===480) await capture('music-expand-entry-'+width);
+    }
+    await page.setViewportSize({width:2048,height:1124});
+    await expandEntry.hover();
+    const expandElement = await expandEntry.elementHandle();
+    await page.waitForFunction(button=>getComputedStyle(button).getPropertyValue('--pill-reflection').trim()==='24%',expandElement);
+    assert.ok(await expandEntry.evaluate(button=>getComputedStyle(button).transitionProperty.includes('--pill-reflection')),'entry uses the shared hover transition');
+    await page.mouse.down();
+    await page.waitForFunction(button=>getComputedStyle(button).scale==='0.96',expandElement);
+    await page.mouse.move(8,100);
+    await page.mouse.up();
+    await expandElement.dispose();
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await expandEntry.press('Tab');
+    await expandEntry.focus();
+    assert.ok(await expandEntry.evaluate(button => {const css=getComputedStyle(button);return css.outlineStyle!=='none' && parseFloat(css.outlineWidth)>=2;}),'labelled entry has visible keyboard focus');
+    for (const opener of [expandEntry, coverEntry]) {
+      const position = await collectionAudio.evaluate(media=>media.currentTime);
+      await opener.press('Enter');
+      const stageDialog=music.getByRole('dialog',{name:'Now playing',exact:true});
+      await stageDialog.waitFor();
+      await page.keyboard.press('Escape');
+      await stageDialog.waitFor({state:'hidden'});
+      assert.ok(await opener.evaluate(button=>document.activeElement===button),'close returns to the exact expand opener');
+      assert.ok(await collectionAudio.evaluate((media, expected)=>media===document.querySelector('[data-ui="tsugi-audio-engine"]') && media.dataset.audioRequest===expected.request && !media.paused && media.currentTime+.25>=expected.position,{request:collectionRequest,position}),'expanded entry preserves playing media and position');
+    }
+    assert.equal(streamRequests,entryStreamRequests,'expanded entry never re-resolves the track');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    console.log('PASS: labelled full-player entry fits 390–2048px, opens by keyboard, restores each opener and preserves the playing session.');
     await music.getByRole('button', { name: 'Open listening panel', exact: true }).click();
     const collectionDock = music.locator('[data-ui="music-listening-dock"]');
     await collectionDock.waitFor();

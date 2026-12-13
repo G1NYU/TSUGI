@@ -1,3 +1,7 @@
+## December 13 — Discover filters, player entry, and AIO Settings
+
+Carry the [latest Discover, player and AIO Settings changes](docs/design/2026-12-13-screenshot-checklist.md#follow-up-markup-discover-filters-player-entry-and-aio-settings) into the next authorized cumulative candidate. Keep the existing Windows and installer gates separate.
+
 ## December 13 — AIO sign-in and INK search
 
 Include the [two-screen markup follow-up](docs/design/2026-12-13-screenshot-checklist.md#follow-up-markup-aio-sign-in-and-ink-search) with the previously pushed December 13 fixes once the combined candidate is authorized. Keep browser proof separate from Windows installation and real-provider acceptance.

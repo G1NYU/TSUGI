@@ -42,3 +42,15 @@ Before queueing, compare the rendered screenshots against the requested geometry
 Check the actual standalone app at the desktop screenshot size and at a compact width. Exercise the AIO navigation actions, profile focus, manual sign-in and Quick Connect. Compare the INK and Theme Videos bars with the same viewport and focus state. Keep accessible labels on compact icon controls and leave native frame behavior and packaging unchanged.
 
 The fixture checks capture AIO sign-in at 2048 × 1124 and 480 px and also exercise a 360 px header. They verify the avatar has no surrounding fill or border during hover, its focus ring follows the rounded avatar, and the header clears the caption strip. INK and Theme Videos use the same search component; desktop and compact checks compare the rendered capsule, focus and control geometry, and exercise exact video selection, YouTube fallback, and unchanged audio during search. Browser evidence does not establish a new Windows installer or real-provider playback.
+
+## Follow-up markup: Discover filters, player entry, and AIO Settings
+
+| Request | Acceptance |
+| --- | --- |
+| Discover Moods & genres | Moods & moments and Genres have independent accessible disclosure controls. The compact genre tags stay visibly distinct from mood chips. Collapse, show more, reopen, and selection are usable without interrupting playback. |
+| Discover horizontal bar | The visible Song mixes scrollbar is hidden, but native scrolling, shelf arrows, focus, and edge fades continue to work. Genre browsing retains access to items past the viewport. |
+| Full music player | A visible Expand player control reuses the established cover glide. At desktop and compact widths it leaves clear space for the title, transport, and seek controls. Esc restores the exact entry control, and opening does not replace the music session. |
+| AIO Settings | Related labels and controls align to the compact Playback form rhythm at wide widths and stack when narrow. Preserve the AIO scope, existing sections, profile security, and menu keyboard behavior. Real dropdowns use three dots; directional arrows keep their meanings. |
+| Hover and Apple-style glide | INK programmes use the shared selection marker and respond to keyboard and quick reversal. Newly touched controls retain subtle hover feedback without layout movement, except the intentional avatar/icon lift. Reduced Motion removes the movement without obscuring focus or selected state. |
+
+The production browser fixture checks the Expand player label at 390, 480, 768, 1001, 1301, 1440, and 2048 px. It keeps focus restoration, the same audio element and play position, and the existing Gallery/Junction/Nocturne/Offcut transitions. AIO's wide choices are approximately 256 px instead of 1,000 px in the 2048 px fixture; the final compact field scrolls clear of the mobile dock. The INK verification slows the shared marker to 10% and reverses it early, then checks the immediate Reduced Motion state. These are fixture results, not physical Windows or live provider acceptance.

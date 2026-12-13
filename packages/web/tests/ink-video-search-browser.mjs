@@ -98,7 +98,14 @@ export async function verifyInkVideoSearchBrowser({ browser, origin, installDesk
     assert.equal(fallback.searchParams.get('search_query'),query);
     await page.setViewportSize({ width: 2048, height: 1124 });
     await videoRow.hover();
+    const resultArrow = videoRow.locator(':scope > svg');
+    await resultArrow.evaluate(node => Promise.all(node.getAnimations().map(anim => anim.finished.catch(() => {}))));
+    assert.equal(await resultArrow.evaluate(node => getComputedStyle(node).translate), '2px', 'only the result arrow gives restrained hover feedback');
     if (screenshotDir) await page.screenshot({path:join(screenshotDir,'ink-video-search-wide-hover.png'),animations:'disabled'});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await resultArrow.evaluate(node => getComputedStyle(node).translate), 'none', 'reduced motion drops result movement while keeping the hover state');
+    assert.notEqual(await videoRow.evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
+    await page.emulateMedia({reducedMotion:'no-preference'});
     await page.setViewportSize({ width: 440, height: 900 });
     await field.focus();
     const inkCompact = await readSearchTreatment(bar);
@@ -130,6 +137,39 @@ export async function verifyInkVideoSearchBrowser({ browser, origin, installDesk
     await ink.getByRole('heading', { name: 'On the air' }).waitFor();
     await ink.getByRole('heading', { name: 'Live sessions' }).waitFor();
     await ink.getByRole('heading', { name: 'Live DJ sets' }).waitFor();
+    await page.setViewportSize({width:2048,height:1124});
+    const programmes = ink.getByRole('group',{name:'Session programmes',exact:true});
+    const programmeChoices = programmes.getByRole('button');
+    const first = programmeChoices.first(), second = programmeChoices.nth(1);
+    const indicator = programmes.locator('.tsugi-selection-glide[data-ready]');
+    await indicator.waitFor();
+    const indicatorX = () => indicator.evaluate(node => new DOMMatrix(getComputedStyle(node).transform).m41);
+    const start = await indicatorX();
+    const end = await second.evaluate(node => node.offsetLeft);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Animation.enable');
+    await cdp.send('Animation.setPlaybackRate',{playbackRate:.1});
+    try {
+      await second.click();
+      assert.equal(await second.getAttribute('aria-pressed'),'true','programme selection takes effect immediately');
+      await page.waitForFunction(([from,to]) => {
+        const node = document.querySelector('[data-ink-shelf="sessions"] .tsugi-selection-glide');
+        if (!node) return false;
+        const x = new DOMMatrix(getComputedStyle(node).transform).m41;
+        return x > from+2 && x < to-2;
+      },[start,end]);
+      await second.press('ArrowLeft');
+      assert.equal(await first.getAttribute('aria-pressed'),'true','keyboard reverses to the previous programme');
+      assert.ok(await indicatorX() < end,'reversing mid-glide does not jump to the rejected endpoint');
+      assert.ok(await first.evaluate(el=>document.activeElement===el),'programme arrow navigation carries focus');
+      await page.emulateMedia({reducedMotion:'reduce'});
+      await second.press('Enter');
+      assert.ok(Math.abs((await indicatorX())-end)<1,'the selected underline updates without a glide in Reduced Motion');
+    } finally {
+      await cdp.send('Animation.setPlaybackRate',{playbackRate:1});
+      await cdp.send('Animation.disable');
+      await page.emulateMedia({reducedMotion:'no-preference'});
+    }
     assert.deepEqual(errors, []);
     console.log('PASS: INK matches the inline Theme Videos search at 2048 and 440 px, with exact in-app embed and watch fallback, current audio preserved until selection, curated shelves unchanged.');
   } finally { await page.close(); }

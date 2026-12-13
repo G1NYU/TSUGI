@@ -55,5 +55,5 @@
   .tsugi-oto .screening-search :is(.screening-search-submit,.screening-search-close) {
     transition:background-color 140ms var(--tsugi-feedback-ease,ease),color 140ms var(--tsugi-feedback-ease,ease),transform 140ms var(--tsugi-feedback-ease,ease);
   }
-  .tsugi-oto .screening-search .screening-search-submit:active:not(:disabled) { transform:scale(.94); }
+  .tsugi-oto .screening-search .screening-search-submit:active:not(:disabled) { transform:scale(.96); }
 }

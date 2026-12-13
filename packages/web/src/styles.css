@@ -3785,9 +3785,9 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
   container:tsugi-aio-settings / inline-size;
 }
 @container tsugi-aio-settings (min-width:540px) {
-  /* Use the same two-column rhythm as settings with switches or actions;
-     ordinary form controls and compact settings keep their native layout. */
-  [data-ui='settings-card'][data-name='next-episode'] .UI-BasicField__field:has(> .UI-Input__inputContainer > .UI-Select__root) {
+  /* Plain choices use the same label/value rhythm as switches and actions.
+     Compound fields (comboboxes, sliders, editors) keep their own layout. */
+  [data-ui='settings-card'] .UI-BasicField__field:has(> .UI-Input__inputContainer > .UI-Select__root) {
     display:grid;
     grid-template-columns:minmax(0,1fr) clamp(12rem,27cqi,16rem);
     grid-template-areas:'label value' 'help value';
@@ -3795,7 +3795,27 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
     align-content:center;
     gap:4px 24px;
   }
-  [data-ui='settings-card'][data-name='next-episode'] .UI-BasicField__field:has(> .UI-Input__inputContainer > .UI-Select__root) > :first-child { grid-area:label; }
-  [data-ui='settings-card'][data-name='next-episode'] .UI-BasicField__field:has(> .UI-Input__inputContainer > .UI-Select__root) > .UI-Input__inputContainer { grid-area:value; margin:0; }
-  [data-ui='settings-card'][data-name='next-episode'] .UI-BasicField__field:has(> .UI-Input__inputContainer > .UI-Select__root) > .UI-BasicField__fieldDetails { grid-area:help; margin:0; }
+  [data-ui='settings-card'] .UI-BasicField__field:has(> .UI-Input__inputContainer > .UI-Select__root) > :has(> .UI-BasicField__fieldLabel) { grid-area:label; }
+  [data-ui='settings-card'] .UI-BasicField__field:has(> .UI-Input__inputContainer > .UI-Select__root) > .UI-Input__inputContainer { grid-area:value; margin:0; }
+  [data-ui='settings-card'] .UI-BasicField__field:has(> .UI-Input__inputContainer > .UI-Select__root) > .UI-BasicField__fieldDetails { grid-area:help; margin:0; }
 }
+/* Connected Settings uses the approved ellipsis, not a directional glyph.
+   Leave Radix's control, option state and popup scroll buttons untouched. */
+:root[data-host='desktop'] .tsugi-video-shell [data-page='settings'] .UI-Select__root [data-ui-dropdown-indicator] {
+  inline-size:14px;
+  block-size:12px;
+  background:
+    radial-gradient(circle closest-side,currentColor 86%,transparent) 0 center / 3px 3px no-repeat,
+    radial-gradient(circle closest-side,currentColor 86%,transparent) center / 3px 3px no-repeat,
+    radial-gradient(circle closest-side,currentColor 86%,transparent) 100% center / 3px 3px no-repeat;
+}
+:root[data-host='desktop'] .tsugi-video-shell [data-page='settings'] .UI-Select__root .UI-DropdownIndicator__dot {
+  display:none;
+}
+@media (forced-colors:active) {
+  :root[data-host='desktop'] .tsugi-video-shell [data-page='settings'] .UI-Select__root [data-ui-dropdown-indicator] {
+    color:ButtonText;
+    forced-color-adjust:none;
+  }
+}
+

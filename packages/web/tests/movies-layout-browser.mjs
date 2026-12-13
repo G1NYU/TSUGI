@@ -288,6 +288,36 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     if (screenshotDir) await page.screenshot({path:join(screenshotDir,'aio-settings-account-2048.png'),animations:'disabled'});
     await page.setViewportSize({ width: 1600, height: 1000 });
 
+    const checkAioSelects = async (id, minimum, width) => {
+      await settingsPage().locator('[data-ui="settings-tab"][data-name="'+id+'"]').click();
+      const panel = settingsPage().locator('[data-ui="settings-panel"][data-name="'+id+'"]:visible');
+      const fields = panel.locator('[data-ui="settings-card"] .UI-BasicField__field:has(.UI-BasicField__fieldLabel) > .UI-Input__inputContainer > .UI-Select__root');
+      await fields.first().waitFor();
+      const rows = await fields.evaluateAll(nodes => nodes.map(node => {
+        const rect = node.getBoundingClientRect();
+        const field = node.closest('.UI-BasicField__field');
+        const label = field.querySelector('.UI-BasicField__fieldLabel');
+        const indicator = node.querySelector('[data-ui-dropdown-indicator]');
+        return {
+          width: rect.width,
+          available: field.getBoundingClientRect().width,
+          trailingGap: field.getBoundingClientRect().right - rect.right,
+          labelStart: label.getBoundingClientRect().left,
+          valueStart: rect.left,
+          dots: (getComputedStyle(indicator).backgroundImage.match(/radial-gradient/g) ?? []).length,
+          chevron: getComputedStyle(indicator.querySelector('path')).display,
+        };
+      }));
+      assert.ok(rows.length >= minimum, JSON.stringify(rows));
+      assert.ok(rows.every(row => row.width < row.available/2 && Math.abs(row.trailingGap) <= 1 &&
+        row.valueStart > row.labelStart && row.dots === 3 && row.chevron === 'none'), id+' choices form a quiet trailing field column: '+JSON.stringify(rows));
+      if (screenshotDir) await page.screenshot({path:join(screenshotDir,'aio-settings-'+id+'-'+width+'.png'),animations:'disabled'});
+    };
+    await page.setViewportSize({ width: 2048, height: 1124 });
+    await checkAioSelects('interface',5,2048);
+    await checkAioSelects('browsing',3,2048);
+    await checkAioSelects('audio',2,2048);
+    await page.setViewportSize({ width: 1600, height: 1000 });
     await settingsPage().locator('[data-ui="settings-tab"][data-name="interface"]').click();
     await settingsPage().locator('[data-ui="settings-panel"][data-name="interface"]').getByText('Navigation', { exact: true }).waitFor();
     const settings = await page.evaluate(() => {
@@ -463,6 +493,46 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     const narrowHeader = await settingsPage().locator('[data-ui="page-body"] > :first-child').boundingBox();
     assert.ok(narrowHeader.y >= 60, 'Narrow Movies settings clear the native drag strip');
     await capture('43-movies-settings-narrow');
+    await settingsPage().locator('[data-ui="settings-tab"][data-name="interface"]').click();
+    const compactInterface = settingsPage().locator('[data-ui="settings-panel"][data-name="interface"]:visible');
+    const compactChoice = compactInterface.locator('.UI-Select__root').first();
+    await compactChoice.waitFor();
+    assert.ok(await compactChoice.evaluate(node => {
+      const field = node.closest('.UI-BasicField__field');
+      const label = field.querySelector('label');
+      const value = node.getBoundingClientRect();
+      return value.width >= field.getBoundingClientRect().width*.95 &&
+        value.top >= label.getBoundingClientRect().bottom &&
+        (getComputedStyle(node.querySelector('[data-ui-dropdown-indicator]')).backgroundImage.match(/radial-gradient/g) ?? []).length === 3;
+    }), 'compact AIO keeps full-width choices beneath their labels with the same indicator');
+    await noHorizontalOverflow('Compact Interface choices');
+    if (screenshotDir) await page.screenshot({path:join(screenshotDir,'aio-settings-interface-700.png'),animations:'disabled'});
+    await compactChoice.focus();
+    await page.keyboard.press('Space');
+    await page.getByRole('listbox').waitFor();
+    assert.ok(await page.getByRole('listbox').getByRole('option').count() > 1, 'select exposes real keyboard options');
+    await page.keyboard.press('Escape');
+    await page.getByRole('listbox').waitFor({state:'hidden'});
+    const finalChoice = compactInterface.locator('.UI-Select__root').last();
+    const lastRow = await finalChoice.evaluate(node => {
+      for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+        if (parent.scrollHeight > parent.clientHeight + 1 && /^(auto|scroll)$/.test(getComputedStyle(parent).overflowY)) parent.scrollTop = parent.scrollHeight;
+      }
+      if (document.scrollingElement) document.scrollingElement.scrollTop = document.scrollingElement.scrollHeight;
+      const choice = node.getBoundingClientRect();
+      const dock = document.querySelector('[data-ui="mobile-nav"]').getBoundingClientRect();
+      return { clear: dock.top - choice.bottom, clickable: node.contains(document.elementFromPoint(choice.left + choice.width/2, choice.top + choice.height/2)) };
+    });
+    assert.ok(lastRow.clear >= 8 && lastRow.clickable, 'the final Interface choice scrolls clear of the mobile dock: '+JSON.stringify(lastRow));
+    if (screenshotDir) await page.screenshot({path:join(screenshotDir,'aio-settings-interface-scrolled-700.png'),animations:'disabled'});
+    await finalChoice.click();
+    await page.getByRole('listbox').waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('listbox').waitFor({state:'hidden'});
+    await compactInterface.getByRole('button',{name:'Back',exact:true}).click();
+    await settingsPage().getByRole('searchbox',{name:'Search settings'}).waitFor();
+    console.log('PASS: connected Settings choices align at desktop width and stay keyboard- and pointer-accessible above the mobile dock at 700px.');
+
     await page.locator('[data-ui="mobile-nav"] button[aria-label="Account"]').click();
     const account = page.locator('[data-ui="account-menu"]');
     await account.waitFor();
@@ -524,8 +594,12 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     const settingsUtility=masthead.getByRole('button',{name:'App settings',exact:true});
     await settingsUtility.hover();
     assert.notEqual(await settingsUtility.evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(0, 0, 0, 0)','hover provides feedback without a persistent tile');
+    await page.emulateMedia({reducedMotion:'no-preference'});
     await profile.hover();
     await assertProfileWithoutTile();
+    await page.waitForFunction(()=>getComputedStyle(document.querySelector('[data-ui="user-picker-user"] [data-focus-frame]')).translate==='0px -2px');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await profile.locator('[data-focus-frame]').evaluate(node=>getComputedStyle(node).translate),'none','reduced motion disables the hovered avatar lift');
     await page.mouse.move(8,160);
     await page.keyboard.press('Tab');
     await profile.focus();

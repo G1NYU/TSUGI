@@ -28,6 +28,7 @@ import type { MatrixMode } from './pixel-matrix';
 import './offcut-type.css';
 import './offcut.css';
 import './player-title-polish.css';
+import './player-expand-entry.css';
 import { musicTime } from '@/lib/music/player-visuals';
 import { DotSeeker } from './wave-seeker';
 import { ListeningSpirit, PlayerVisualsProvider, useMotionAllowed, usePlayerMotion, usePlayerVisualSettings, useVisuals } from './player-visuals';
@@ -447,7 +448,7 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
         className="tsugi-mini-player oto-mini-player fixed inset-x-0 bottom-0 z-30">
         <div className="tsugi-mini-player-grid">
           <div className="tsugi-mini-track flex min-w-0 items-center gap-3 text-left">
-            <span className="relative shrink-0"><button type="button" className="tsugi-mini-art-trigger" aria-label={t`Open current track player`} onClick={()=>changeExpanded(true,'mini-track')}><Artwork track={track} fade /><ListeningSpirit /></button></span>
+            <span className="relative shrink-0"><button type="button" className="tsugi-mini-art-trigger" data-player-expand-origin="mini-art" aria-label={t`Open current track player`} title={t`Expand player`} aria-haspopup="dialog" onClick={()=>changeExpanded(true,'mini-art')}><Artwork track={track} fade /><ListeningSpirit /></button></span>
             <span className="min-w-0 flex-1">
               <button type="button" data-player-expand-origin="mini-track" onClick={()=>changeExpanded(true,'mini-track')} className="tsugi-mini-title tsugi-catalogue-link block truncate font-semibold">{track.title}</button>
               {(track.artist||track.album)&&<span className="tsugi-mini-artist block truncate"><CatalogueByline track={track} kind="artist" open={openCurrent}/>{track.artist&&track.album?' · ':''}<CatalogueByline track={track} kind="album" open={openCurrent}/></span>}
@@ -480,8 +481,10 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
               <VolumeControl compact value={p.volume} onChange={p.onVolume} />
             </div>
             <button type="button" className={`${buttonClass} oto-mini-settings`} aria-label={t`Player settings`} title={t`Player settings`} data-player-expand-origin="mini-settings" onClick={() => { changeExpanded(true, 'mini-settings'); setSettingsOpen(true); }}><TsugiWorkspaceSettingsIcon aria-hidden /></button>
-            <button type="button" data-player-expand-origin="mini-expand" onClick={() => changeExpanded(true, 'mini-expand')} aria-label={t`Expand player`}
-              className={buttonClass}><FiMaximize2 aria-hidden className="text-xl" /></button>
+            <button type="button" data-player-expand-origin="mini-expand" onClick={() => changeExpanded(true, 'mini-expand')}
+              aria-haspopup="dialog" title={t`Expand player`} className="oto-mini-expand" data-surface-finish="glass-pill">
+              <FiMaximize2 aria-hidden /><span><Trans>Expand player</Trans></span>
+            </button>
           </div>
         </div>
         {(p.loading || p.error) && (

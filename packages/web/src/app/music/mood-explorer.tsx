@@ -8,6 +8,12 @@ import { BiDisc } from 'react-icons/bi';
 import { MusicArtwork } from './music-artwork';
 import { DiscoverLane, DiscoverCoverTile } from './discover-lane';
 
+function toggleGroup(groups: Set<string>, key: string) {
+  const next = new Set(groups);
+  if (next.has(key)) next.delete(key); else next.add(key);
+  return next;
+}
+
 export function MoodExplorer({ onOpen, onPlay, needsMatch = false }: {
   needsMatch?: boolean;
   onOpen(item: EclipseCatalogItem): void;
@@ -19,9 +25,11 @@ export function MoodExplorer({ onOpen, onPlay, needsMatch = false }: {
   const browseFocus = React.useRef<HTMLButtonElement | null>(null);
   const topicButtons = React.useRef(new Map<string, HTMLButtonElement>());
   const groupToggles = React.useRef(new Map<string, HTMLButtonElement>());
+  const groupDisclosures = React.useRef(new Map<string, HTMLButtonElement>());
   const resultTitle = React.useRef<HTMLHeadingElement>(null);
   const [groups, setGroups] = React.useState<MusicMoodGroup[]>();
   const [expanded, setExpanded] = React.useState(new Set<string>());
+  const [collapsed, setCollapsed] = React.useState(new Set<string>());
   const [selected, setSelected] = React.useState<MusicMood>();
   const [shelves, setShelves] = React.useState<ReturnType<typeof musicMoodShelves>>([]);
   const [status, setStatus] = React.useState<'idle' | 'pending' | 'error'>('idle');
@@ -45,7 +53,11 @@ export function MoodExplorer({ onOpen, onPlay, needsMatch = false }: {
     if (previous) {
       const index = groups?.findIndex(group => group.items.some(topic => topic.token === previous)) ?? -1;
       const key = index >= 0 ? groups?.[index]?.title + ':' + index : '';
-      requestAnimationFrame(() => (topicButtons.current.get(previous) ?? groupToggles.current.get(key))?.focus());
+      requestAnimationFrame(() => {
+        const target = collapsed.has(key) ? groupDisclosures.current.get(key) :
+          topicButtons.current.get(previous) ?? groupToggles.current.get(key) ?? groupDisclosures.current.get(key);
+        target?.focus();
+      });
     }
   }
   async function load(topic?: MusicMood) {
@@ -88,21 +100,21 @@ export function MoodExplorer({ onOpen, onPlay, needsMatch = false }: {
     </p>}
     {groups && (groups.length ? groups.map((group, index) => {
       const key = group.title + ':' + index;
-      const additional = group.items.length > 8, open = expanded.has(key);
+      const additional = group.items.length > 8, all = expanded.has(key), open = !collapsed.has(key);
       const activeIndex = group.items.findIndex(topic => topic.token === selected?.token);
-      // Keep the current topic visible even if the user later collapses the
-      // row. The displayed items still stay in provider order.
-      const items = open ? group.items : group.items.filter((_, at) => at < 8 || at === activeIndex);
-      return <section key={key} aria-label={group.title} className="oto-mood-group">
-        <DiscoverLane heading={group.title} level="h4" kind="topics" actions={additional ? id =>
-          <button type="button" className="oto-discover-text-action" aria-controls={id} aria-expanded={open}
-            ref={node => { if (node) groupToggles.current.set(key, node); else groupToggles.current.delete(key); }} onClick={() => {
-            setExpanded(current => {
-              const next = new Set(current);
-              if (next.has(key)) next.delete(key); else next.add(key);
-              return next;
-            });
-          }}>{open ? <Trans>Show less</Trans> : <Trans>Show more</Trans>}</button> : undefined}>
+      // Showing fewer options does not hide the selected topic. Folding the
+      // entire group leaves its active results and playback alone.
+      const items = all ? group.items : group.items.filter((_, at) => at < 8 || at === activeIndex);
+      // The desktop metadata bridge requests the provider's English directory.
+      const genre = /^genres?$/i.test(group.title);
+      return <section key={key} aria-label={group.title} data-topic-style={genre ? 'genre' : 'mood'} className="oto-mood-group">
+        <DiscoverLane heading={group.title} level="h4" kind="topics" disclosure={{
+          open, toggle: () => setCollapsed(current => toggleGroup(current, key)),
+          buttonRef: node => { if (node) groupDisclosures.current.set(key, node); else groupDisclosures.current.delete(key); },
+        }} actions={additional ? id =>
+          <button type="button" className="oto-discover-text-action" aria-controls={id} aria-expanded={all}
+            ref={node => { if (node) groupToggles.current.set(key, node); else groupToggles.current.delete(key); }}
+            onClick={() => setExpanded(current => toggleGroup(current, key))}>{all ? <Trans>Show less</Trans> : <Trans>Show more</Trans>}</button> : undefined}>
           {items.map(topic => <button key={topic.token} type="button" title={topic.title}
             data-music-nav-key={'mood-topic:' + topic.token}
             ref={node => { if (node) topicButtons.current.set(topic.token, node); else topicButtons.current.delete(topic.token); }}

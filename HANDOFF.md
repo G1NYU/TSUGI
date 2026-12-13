@@ -1,3 +1,7 @@
+## December 13 — Discover filters, player entry, and AIO Settings
+
+Keep the [Discover, player, AIO Settings and motion follow-up](docs/design/2026-12-13-screenshot-checklist.md#follow-up-markup-discover-filters-player-entry-and-aio-settings) on the combined branch. The visible player entry must use the existing expand transition and restore focus to the actual opening control. Do not treat browser fixtures as physical Windows acceptance.
+
 ## December 13 — AIO sign-in and INK search
 
 Carry the [AIO sign-in and INK search markup](docs/design/2026-12-13-screenshot-checklist.md#follow-up-markup-aio-sign-in-and-ink-search) in the next authorized cumulative candidate. The sign-in masthead is scoped to the AIO entry flows; INK and Theme Videos share the search bar without sharing provider behavior.

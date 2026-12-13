@@ -6,20 +6,27 @@ import './discover-lane.css';
 type LaneProps = {
   heading: React.ReactNode; level?: 'h3' | 'h4' | 'h5'; caption?: React.ReactNode;
   actions?: (viewportId: string) => React.ReactNode; kind?: 'covers' | 'topics'; children?: React.ReactNode;
+  disclosure?: { open: boolean; toggle(): void; buttonRef?: React.Ref<HTMLButtonElement> };
 };
+
+function laneScrollBehavior(): ScrollBehavior {
+  return matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+}
 
 /** Keep native touch/trackpad scrolling. Controls and edge cues reflect
  * actual overflow, not item counts or a hardcoded viewport. */
-export function DiscoverLane({ heading, level: Heading = 'h3', caption, actions, kind = 'covers', children }: LaneProps) {
+export function DiscoverLane({ heading, level: Heading = 'h3', caption, actions, kind = 'covers', children, disclosure }: LaneProps) {
   const id = React.useId();
+  const headingId = id + '-heading';
   const viewport = React.useRef<HTMLDivElement>(null);
   const track = React.useRef<HTMLDivElement>(null);
   const controls = React.useRef<HTMLDivElement>(null);
   const [edges, setEdges] = React.useState({ before: false, after: false });
   const populated = React.Children.count(children) > 0;
+  const open = disclosure?.open ?? true;
   React.useLayoutEffect(() => {
     const node = viewport.current, line = track.current;
-    if (!node || !line) {
+    if (!node || !line || !open) {
       setEdges(current => (current.before || current.after) ? { before: false, after: false } : current);
       return;
     }
@@ -36,7 +43,7 @@ export function DiscoverLane({ heading, level: Heading = 'h3', caption, actions,
     node.addEventListener('scroll', measure, { passive: true });
     measure();
     return () => { observer.disconnect(); node.removeEventListener('scroll', measure); };
-  }, [populated]);
+  }, [populated, open]);
 
   function scroll(direction: -1 | 1) {
     const node = viewport.current;
@@ -44,26 +51,39 @@ export function DiscoverLane({ heading, level: Heading = 'h3', caption, actions,
     const rtl = getComputedStyle(node).direction === 'rtl';
     const item = track.current?.firstElementChild;
     const step = Math.max(item?.getBoundingClientRect().width ?? 0, node.clientWidth * .84);
-    node.scrollBy({ left: Math.round(step) * direction * (rtl ? -1 : 1),
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    node.scrollBy({ left: Math.round(step) * direction * (rtl ? -1 : 1), behavior: laneScrollBehavior() });
   }
 
   return <>
     <header className="oto-discover-lane-header">
       <div className="oto-discover-lane-heading">
-        <Heading>{heading}</Heading>
-        {(edges.before || edges.after) && <div ref={controls} className="oto-discover-lane-controls">
+        <Heading id={headingId}>{disclosure
+          ? <button className="oto-discover-disclosure" type="button" ref={disclosure.buttonRef}
+              aria-controls={id} aria-expanded={open} onClick={disclosure.toggle}>
+              <span className="oto-discover-disclosure-mark" aria-hidden="true"/><span>{heading}</span>
+            </button>
+          : heading}</Heading>
+        {open && (edges.before || edges.after) && <div ref={controls} className="oto-discover-lane-controls">
           <button type="button" className="oto-discover-lane-arrow" aria-controls={id} aria-label={t({ id: "Scroll back", message: "Scroll back" })}
             aria-disabled={!edges.before} tabIndex={edges.before ? undefined : -1} onClick={() => scroll(-1)}><FiChevronLeft aria-hidden/></button>
           <button type="button" className="oto-discover-lane-arrow" aria-controls={id} aria-label={t({ id: "Scroll forward", message: "Scroll forward" })}
             aria-disabled={!edges.after} tabIndex={edges.after ? undefined : -1} onClick={() => scroll(1)}><FiChevronRight aria-hidden/></button>
         </div>}
       </div>
-      {actions && <div className="oto-discover-lane-actions">{actions(id)}</div>}
+      {open && actions && <div className="oto-discover-lane-actions">{actions(id)}</div>}
       {caption && <p className="oto-shelf-origin">{caption}</p>}
     </header>
-    {populated && <div ref={viewport} id={id} data-discover-scroll={kind} data-lane-after={edges.after ? 'true' : undefined}
-      className="oto-discover-lane-viewport" tabIndex={-1}>
+    {populated && <div ref={viewport} id={id} hidden={!open} role="group" aria-labelledby={headingId}
+      data-discover-scroll={kind} data-lane-after={edges.after ? 'true' : undefined}
+      className="oto-discover-lane-viewport" tabIndex={open && (edges.before || edges.after) ? 0 : -1}
+      onKeyDown={event => {
+        if (event.target !== event.currentTarget || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+          (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') || !(edges.before || edges.after)) return;
+        // A native arrow animation can overwrite a subsequent carousel
+        // click. Use the same policy for arrows when the viewport has focus.
+        event.preventDefault();
+        event.currentTarget.scrollBy({ left: event.key === 'ArrowRight' ? 44 : -44, behavior: laneScrollBehavior() });
+      }}>
       <div ref={track} className="oto-discover-lane-track">{children}</div>
     </div>}
   </>;

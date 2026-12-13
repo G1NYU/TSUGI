@@ -47,7 +47,7 @@ function installLowerDiscoverFixture() {
       })) };
       const data = operation==='home' ? [shelf('Song mixes',Array.from({ length:12 },(_,i)=>playlist(i+1))),
         shelf('Take it easy',Array.from({ length:13 },(_,i)=>track(i+1)))] :
-        operation==='mood-list' ? { groups:[{title:'Moods',items:[{title:'Chill music',token:'SAMPLECHILL'}]},moodGroup] } :
+        operation==='mood-list' ? { groups:[{title:'Moods & moments',items:[{title:'Chill music',token:'SAMPLECHILL'}]},moodGroup] } :
         { contents:{ singleColumnBrowseResultsRenderer:{ tabs:[{ tabRenderer:{ content:{ sectionListRenderer:{
           contents:[shelf('Selected genre playlists',[playlist(1),playlist(2)])],
         } } } }] } } };
@@ -118,18 +118,53 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
     const first=mood.getByRole('button',{name:'Chill music',exact:true});
     await first.waitFor();
     assert.equal(await first.evaluate(button=>document.activeElement===button),true,'Browse hands keyboard focus to the first loaded category');
+    const moods=mood.getByRole('region',{name:'Moods & moments',exact:true});
     const genres=mood.getByRole('region',{name:'Genres',exact:true});
+    const moodToggle=moods.getByRole('button',{name:'Moods & moments',exact:true});
+    const genreToggle=genres.getByRole('button',{name:'Genres',exact:true});
+    const genreViewport=genres.locator('[data-discover-scroll]');
+    assert.equal(await moodToggle.getAttribute('aria-expanded'),'true');
+    assert.equal(await genreToggle.getAttribute('aria-expanded'),'true');
+    assert.equal(await genreToggle.getAttribute('aria-controls'),await genreViewport.getAttribute('id'));
+    await moodToggle.press('Enter');
+    assert.equal(await moodToggle.getAttribute('aria-expanded'),'false');
+    await first.waitFor({state:'hidden'});
+    assert.ok(await genreViewport.isVisible(),'Each group can be folded independently');
+    await moodToggle.press('Space');
+    await first.waitFor();
+    assert.equal(await moodToggle.getAttribute('aria-expanded'),'true');
+    assert.ok(await first.evaluate(node=>parseFloat(getComputedStyle(node).borderRadius)>=node.offsetHeight/2),'Mood chips keep the softer capsules');
+    if(screenshotDir) {
+      await page.setViewportSize({width:2048,height:1124});
+      await mood.evaluate(node=>node.scrollIntoView({block:'center'}));
+      await page.screenshot({path:join(screenshotDir,'discover-compact-topics-2048.png')});
+      await page.setViewportSize({width:1440,height:940});
+    }
     const showMore=genres.getByRole('button',{name:'Show more',exact:true});
     await showMore.click();
     assert.equal(await genres.locator('.oto-mood-topic').count(),14);
     const capsule=genres.getByRole('button',{name:'Genre selection 14',exact:true});
     await capsule.click();
     assert.equal(await capsule.getAttribute('aria-pressed'),'true');
-    assert.ok(await capsule.evaluate(node=>parseFloat(getComputedStyle(node).borderRadius)>=node.offsetHeight/2),'Genre chips have capsule corners');
+    assert.ok(await capsule.evaluate(node=>parseFloat(getComputedStyle(node).borderRadius)<node.offsetHeight/2&&node.offsetHeight<=32),'Genre tags are shorter and use tighter corners than mood capsules');
     await mood.getByRole('heading',{name:'Selected genre playlists',exact:true}).waitFor();
     await genres.getByRole('button',{name:'Show less',exact:true}).click();
     assert.equal(await genres.locator('.oto-mood-topic').count(),9,'Collapsed single lane retains the selected category');
     assert.equal(await genres.getByRole('button',{name:'Genre selection 14',exact:true}).getAttribute('aria-pressed'),'true');
+    await genreToggle.press('Space');
+    await genreViewport.waitFor({state:'hidden'});
+    await showMore.waitFor({state:'hidden'});
+    assert.ok(await first.isVisible(),'Folding Genres does not fold Moods & moments');
+    assert.ok(await mood.getByRole('heading',{name:'Selected genre playlists',exact:true}).isVisible(),'Folding controls leaves active results in view');
+    if(screenshotDir) {
+      await page.setViewportSize({width:480,height:940});
+      await mood.evaluate(node=>node.scrollIntoView({block:'center'}));
+      await page.screenshot({path:join(screenshotDir,'discover-folded-genres-480.png')});
+      await page.setViewportSize({width:1440,height:940});
+    }
+    await genreToggle.press('Enter');
+    await genreViewport.waitFor();
+    assert.equal(await capsule.getAttribute('aria-pressed'),'true','Reopening preserves the active tag');
     await mood.getByRole('button',{name:'Back to moods & genres',exact:true}).click();
     assert.equal(await genres.locator('.oto-mood-topic').count(),8);
     await page.waitForFunction(()=>document.activeElement?.textContent?.trim()==='Show more');
@@ -154,8 +189,19 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
     }),'Collection Play stays inside the full-size square artwork');
     assert.equal(await easy.locator('.oto-discover-tile-play').count(),13,'Direct tracks have overlay affordances');
     const mixesViewport=mixes.locator('[data-discover-scroll="covers"]');
+    const mixesId=await mixesViewport.getAttribute('id');
     const mixesForward=mixes.getByRole('button',{name:'Scroll forward',exact:true});
     const mixesBack=mixes.getByRole('button',{name:'Scroll back',exact:true});
+    const settledOffset=viewport=>viewport.evaluate(node=>new Promise(resolve=>{
+      let offset=node.scrollLeft, stable=0;
+      const read=()=>{
+        const next=node.scrollLeft;
+        stable=next===offset ? stable+1 : 0;
+        offset=next;
+        if(stable>=6) resolve(offset); else requestAnimationFrame(read);
+      };
+      requestAnimationFrame(read);
+    }));
     const waitForBeginning=async (viewport,backButton)=>{
       const id=await viewport.getAttribute('id');
       assert.ok(id);
@@ -164,13 +210,26 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
       await page.waitForFunction(id=>{
         const node=document.getElementById(id);
         const back=node?.previousElementSibling?.querySelector('button[aria-label="Scroll back"]');
-        return node?.scrollLeft===0 && node.dataset.laneAfter==='true' && back?.getAttribute('aria-disabled')==='true';
+        return node?.scrollLeft<=2 && node.dataset.laneAfter==='true' && back?.getAttribute('aria-disabled')==='true';
       },id);
     };
     await mixesForward.waitFor();
     await waitForBeginning(mixesViewport,mixesBack);
     await waitForBeginning(lane,back);
     assert.notEqual(await mixesViewport.evaluate(node=>getComputedStyle(node).maskImage),'none');
+    for (const viewport of [mixesViewport,lane,genreViewport]) {
+      assert.equal(await viewport.evaluate(node=>getComputedStyle(node).scrollbarWidth),'none','Discover hides the visual scrollbar only');
+      assert.equal(await viewport.evaluate(node=>getComputedStyle(node).overflowX),'auto','Discover still uses native horizontal scrolling');
+    }
+    for (const reducedMotion of ['reduce','no-preference']) {
+      await page.emulateMedia({reducedMotion});
+      await mixesViewport.press('ArrowRight');
+      await page.waitForFunction(id=>document.getElementById(id)?.scrollLeft>2,mixesId);
+      await mixesBack.click();
+      await waitForBeginning(mixesViewport,mixesBack);
+      assert.ok(await settledOffset(mixesViewport)<=2,'Back remains at the edge when it interrupts a keyboard scroll');
+    }
+    await page.emulateMedia({reducedMotion:'reduce'});
     await mixesForward.press('Enter');
     await page.waitForFunction(id=>{
       const node=document.getElementById(id);
@@ -219,6 +278,15 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
       await waitForBeginning(lane,back);
     }
     await page.setViewportSize({width:1440,height:940});
+    await mixesViewport.hover();
+    const wheelStart=await settledOffset(mixesViewport);
+    await page.mouse.wheel(250,0);
+    await page.waitForFunction(({id,before})=>document.getElementById(id)?.scrollLeft>before+2,{id:mixesId,before:wheelStart});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    assert.ok(await capsule.or(genres.getByRole('button',{name:'Genre selection 1',exact:true})).first().evaluate(node=>
+      getComputedStyle(node).transitionTimingFunction.includes('0.23, 1, 0.32, 1')),'Genre feedback uses the desktop Apple glide curve');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await genres.getByRole('button',{name:'Genre selection 1',exact:true}).evaluate(node=>getComputedStyle(node).transitionDuration),'0s','Reduced motion disables genre transitions');
     const easyTrack=easy.getByRole('button',{name:/Easy track 1 Fixture artist/});
     await easyTrack.hover();
     assert.equal(await overlay.evaluate(node=>getComputedStyle(node).opacity),'1','Track overlay visible on pointer hover');
@@ -251,6 +319,6 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
     await page.waitForFunction(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length===3);
     assert.equal(await recentSection.getByRole('button',{name:/Recently heard/}).getAttribute('data-playing'),'true');
     assert.deepEqual(errorMessages,[]);
-    console.log('PASS: lower Discover moods, carousel states, direct playback and provider collection navigation at 1440/768/480.');
+    console.log('PASS: lower Discover independent collapsible groups, compact genre tags, native and keyboard scroll without bars, and playback/navigation at wide and compact widths.');
   } finally { await page.close(); }
 }

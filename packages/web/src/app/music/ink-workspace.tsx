@@ -2,6 +2,7 @@ import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { BrushDisc, BrushRefresh, BrushSearch } from '@/components/tsugi-icons';
+import { SelectionGlide } from '@/components/shell/selection-glide';
 import { FiArrowUpRight, FiPlay } from 'react-icons/fi';
 import { youtubeMusicConnection, type MusicConnection } from '@/lib/music/connections';
 import type { EclipseTrack } from '@/lib/music/eclipse';
@@ -50,9 +51,10 @@ function RecordedShelf({ kind, source, active, onPlay }: {
       <button type="button" className="oto-ink-refresh" disabled={current.status === 'loading'} onClick={refresh}
         aria-label={kind === 'sessions' ? t`Refresh live sessions` : t`Refresh DJ sets`} title={kind === 'sessions' ? t`Refresh live sessions` : t`Refresh DJ sets`}><BrushRefresh aria-hidden /></button>
     </header>
-    <div className="oto-ink-programmes" role="group" aria-label={kind === 'sessions' ? t`Session programmes` : t`DJ programmes`}>
+    <div className="oto-ink-programmes" role="group" data-selection-glide="underline" aria-label={kind === 'sessions' ? t`Session programmes` : t`DJ programmes`}>
       {programmes.map((item, index) => <button key={item.query} type="button" aria-pressed={programme === index}
         onClick={() => setProgramme(index)}>{item.name}</button>)}
+      <SelectionGlide kind="underline" selection={selected.query} keyboard/>
     </div>
     {current.status === 'loading' ? <p role="status" className="oto-ink-notice"><Trans>Finding recordings…</Trans></p>
       : current.status === 'error' ? <p role="status" className="oto-ink-notice"><Trans>This source could not load recordings. Try refreshing or select another music source.</Trans></p>

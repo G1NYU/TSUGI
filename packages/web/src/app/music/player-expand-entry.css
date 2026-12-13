@@ -1,0 +1,42 @@
+/* Reserve space for the one labelled action without shifting the transport on hover. */
+@media (min-width: 1001px) {
+  :root[data-host='desktop'] .tsugi-oto .oto-mini-player[data-player-material='glass'] .tsugi-mini-player-grid {
+    grid-template-columns: minmax(140px, 1fr) minmax(250px, 1.25fr) minmax(max-content, 1fr);
+  }
+}
+@media (min-width: 1280px) {
+  :root[data-host='desktop'] .tsugi-oto .oto-mini-player[data-player-material='glass'] .tsugi-mini-player-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 1.4fr) minmax(max-content, 1fr);
+  }
+}
+
+.oto-mini-expand {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-block-size: 40px;
+  min-inline-size: 40px;
+  max-inline-size: 172px;
+  margin-inline-start: 4px;
+  padding-inline: 12px;
+  color: var(--tsugi-ink);
+  font-size: 12px;
+  line-height: 1.2;
+  font-weight: 600;
+}
+.oto-mini-expand > svg { inline-size: 15px; block-size: 15px; flex: none; }
+.oto-mini-expand > span { min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.oto-mini-expand:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+@media (max-width: 600px) {
+  .oto-mini-expand { min-block-size: 44px; min-inline-size: 44px; max-inline-size: 37vw; gap: 5px; padding-inline: 9px; }
+}
+@media (pointer: coarse) {
+  .oto-mini-expand { min-block-size: 44px; min-inline-size: 44px; }
+}
+@media (forced-colors: active) {
+  .oto-mini-expand { border: 1px solid ButtonText; }
+  .oto-mini-expand:focus-visible { outline-color: Highlight; }
+}
