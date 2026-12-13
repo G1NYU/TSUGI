@@ -2,7 +2,7 @@ name: TSUGI matched physical Home drag comparison (no installer)
 on:
   push:
     branches: [research/watch-home-matched-drag]
-    paths: ['.github/workflows/tsugi-watch-home-matched-drag.yml']
+    paths: ['.github/workflows/tsugi-watch-home-matched-drag.yml', 'packages/desktop/app/examples/compare-native-home-drag.ps1', 'packages/web/tests/compare-native-home-drag.mjs']
 permissions:
   contents: read
   actions: read
