@@ -197,6 +197,12 @@ pub fn run(app: App) {
             let _ = proxy.send_event(UserEvent::Close);
         }
     });
+    // Hosted diagnostic only: same binary/default, with a separate native
+    // decorated-frame arm to isolate Tao's custom non-client rendering path.
+    #[cfg(windows)]
+    let qa_system_frame = args.debug_port.is_some()
+        && std::env::var_os("TSUGI_QA_SYSTEM_FRAME").as_deref()
+            == Some(std::ffi::OsStr::new("1"));
     let mut placement = placement::load(&data_dir);
     let builder = WindowBuilder::new()
         .with_title("Tsugi")
@@ -218,8 +224,8 @@ pub fn run(app: App) {
     #[cfg(windows)]
     let builder = builder
         .with_visible(false)
-        .with_decorations(false)
-        .with_undecorated_shadow(true)
+        .with_decorations(qa_system_frame)
+        .with_undecorated_shadow(!qa_system_frame)
         .with_window_classname(platform::WINDOW_CLASS)
         .with_taskbar_icon(platform::window_icon());
     let window = builder
