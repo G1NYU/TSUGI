@@ -7,10 +7,12 @@ import React from 'react';
 import { BrushMusicLibrary, BrushFolder, BrushHeart, BrushPlug, BrushCompass } from '@/components/tsugi-icons';
 import { plural, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { FiFolderPlus } from 'react-icons/fi';
+import { Select } from '@aiostreams/ui/select';
+import { FiFolderPlus, FiMoreHorizontal } from 'react-icons/fi';
 import { ProviderMark } from '@/components/provider-mark';
 import { MusicArtwork } from './music-artwork';
 import './library-layout.css';
+import './player-settings.css';
 import type { RecentMusicPlay } from '@/lib/music/history';
 import type { QueueMode } from '@/lib/music/queue';
 import type { MusicLibraryVisit } from '@/lib/music/navigation';
@@ -172,6 +174,13 @@ export function MusicLibrary({
     else playlistFolders.set(list.folder, [list]);
   }
   const recentlyAdded = recentlyAddedMusicCollections(playlists);
+  const sourceOptions = [
+    { value:'all', label:t`All sources` },
+    { value:'local', label:t`Local` },
+    ...sources.map(source => ({ value:source.id, label:source.name })),
+  ];
+  if (!sourceOptions.some(option => option.value === sourceFilter))
+    sourceOptions.push({ value:sourceFilter, label:t`Unknown source` });
   const canEditCurrent = !!current && !current.collection && current.id !== 'tsugi-saved-tracks';
   const localView = selected === 'local';
   const songsView=selected==='songs';
@@ -444,7 +453,16 @@ export function MusicLibrary({
         </section>
       </aside>
       <div className="tsugi-library-main" data-library-view={selected}>
-        {!overview && !smartView && !localLibraryEmpty && <div className="tsugi-hub-search"><label><FiSearch aria-hidden/><input data-music-nav-key="library-filter" value={filter} onChange={event=>setFilter(event.target.value)} aria-label={t`Find tracks`} placeholder={t`Search your library`}/></label><div className="tsugi-hub-source-filters" role="group" data-selection-glide="underline" aria-label={t`Filter music source`}><button type="button" aria-pressed={sourceFilter==='all'} onClick={()=>setSourceFilter('all')}><Trans>All sources</Trans></button><button type="button" aria-pressed={sourceFilter==='local'} onClick={()=>setSourceFilter('local')}><Trans>Local</Trans></button>{sources.map(source=><button key={source.id} type="button" aria-pressed={sourceFilter===source.id} onClick={()=>setSourceFilter(source.id)}>{source.name}</button>)}<SelectionGlide kind="underline" selection={sourceFilter} keyboard/></div></div>}
+        {!overview && !smartView && !localLibraryEmpty && <div className="tsugi-hub-search">
+          <label><FiSearch aria-hidden/><input data-music-nav-key="library-filter" value={filter} onChange={event=>setFilter(event.target.value)} aria-label={t`Find tracks`} placeholder={t`Search your library`}/></label>
+          <Select aria-label={t`Filter music source`} data-music-nav-key="library-source-filter"
+            fieldClass="tsugi-library-source-filter" className="tsugi-player-choice-trigger tsugi-library-source-trigger"
+            contentClass="tsugi-player-choice-popup tsugi-library-source-popup" viewportClass="tsugi-player-choice-viewport"
+            itemClass="tsugi-player-choice-item" menuPosition="popper" nativeMenuScroll
+            title={sourceOptions.find(option => option.value===sourceFilter)?.label}
+            rightIcon={<FiMoreHorizontal aria-hidden data-library-source-dots />}
+            value={sourceFilter} options={sourceOptions} onValueChange={setSourceFilter} />
+        </div>}
         {smartView ? <SmartPlaylists tracks={smartTracks} activity={smartActivity} rememberHistory={rememberHistory} sources={sources}
           onPlay={onPlaySavedCollection} onQueue={onQueueSavedCollection ? tracks => onQueueSavedCollection(tracks, 'append') : undefined}/> : overview?<div className="tsugi-library-overview">
           <div className="tsugi-library-intro"><div><h2><Trans>Collection overview</Trans></h2><p><Trans>Browse your files, saved collections and listening history.</Trans></p><div className="tsugi-collection-actions"><button type="button" className="tsugi-collection-primary" onClick={()=>choose('local')}><FiDisc aria-hidden/><Trans>Browse local music</Trans></button>{folder.supported&&<button type="button" className="tsugi-library-inline-action" disabled={folder.busy} onClick={onChooseFolder}><FiFolderPlus aria-hidden/><Trans>Choose folder</Trans></button>}</div></div><div className="tsugi-library-metrics"><span><strong>{allLocal.length}</strong><Trans>Local tracks</Trans></span><span><strong>{playlists.length}</strong><Trans>Playlists</Trans></span><span><strong>{recent.length}</strong><Trans>Recent tracks</Trans></span></div></div>

@@ -211,7 +211,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   React.useEffect(()=>{
     const shell=appBridge();
     if(shell?.platform!=='windows'||!keepHomeWindowFrame)return;
-    shell.send({type:'watch-home-window-frames',active:true});
+    shell.send({type:'watch-home-window-frames',active:true,overlapReplacement:pane==='home'});
     return ()=>shell.send({type:'watch-home-window-frames',active:false});
   },[keepHomeWindowFrame,pane,profileId]);
   const [seriesLinks,setSeriesLinks]=React.useState<AnimeSeriesIntent|null>(null);

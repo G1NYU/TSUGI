@@ -90,8 +90,8 @@
 .tsugi-player-preferences .UI-BasicField__field:has([data-ui='player-settings-choice']) .UI-BasicField__fieldLabel{
   color:var(--tsugi-muted);font:500 13px/1.35 var(--tsugi-font);
 }
-.tsugi-player-preferences button.tsugi-player-choice-trigger{
-  min-block-size:44px;min-inline-size:0;gap:8px;padding:8px 12px;
+:is(.tsugi-player-preferences,.tsugi-library-source-filter) button.tsugi-player-choice-trigger{
+  min-block-size:44px;min-inline-size:0;gap:8px;padding:8px 12px;padding-inline-end:var(--tsugi-choice-inline-end,12px);
   color:var(--tsugi-ink);
   background:linear-gradient(168deg,color-mix(in srgb,var(--tsugi-ink) 13%,transparent),color-mix(in srgb,var(--tsugi-ink) 6%,transparent));
   border:1px solid var(--player-sheet-rim,var(--tsugi-line));box-shadow:inset 0 1px 0 color-mix(in srgb,var(--tsugi-ink) 5%,transparent);
@@ -101,10 +101,10 @@
 .tsugi-player-preferences .tsugi-player-choice-trigger > [data-radix-select-value]{
   overflow:hidden;text-overflow:ellipsis;min-inline-size:0;
 }
-.tsugi-player-preferences :is(button.tsugi-player-choice-trigger,.tsugi-player-settings-search input):focus-visible{
+:is(.tsugi-player-preferences,.tsugi-library-source-filter) :is(button.tsugi-player-choice-trigger,.tsugi-player-settings-search input):focus-visible{
   outline:2px solid var(--tsugi-focus,var(--tsugi-accent));outline-offset:2px;box-shadow:none;
 }
-.tsugi-player-preferences button.tsugi-player-choice-trigger:is(:hover,[data-state='open']):enabled{
+:is(.tsugi-player-preferences,.tsugi-library-source-filter) button.tsugi-player-choice-trigger:is(:hover,[data-state='open']):enabled{
   border-color:color-mix(in srgb,var(--tsugi-ink) 25%,var(--tsugi-line));
   background:color-mix(in srgb,var(--tsugi-panel) 92%,var(--tsugi-ink));
 }
@@ -154,7 +154,7 @@
   @keyframes tsugi-player-choice-in{from{opacity:0;translate:0 -3px}to{opacity:1;translate:0 0}}
 }
 @media(prefers-reduced-motion:reduce){
-  .tsugi-player-preferences button.tsugi-player-choice-trigger{transition:none}
+  :is(.tsugi-player-preferences,.tsugi-library-source-filter) button.tsugi-player-choice-trigger{transition:none}
 }
 @media(pointer:coarse){
   .tsugi-player-choice-popup .tsugi-player-choice-item{min-block-size:44px}

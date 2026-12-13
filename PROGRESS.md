@@ -1,6 +1,6 @@
 ## December 13 — Installed v0.1.27 findings
 
-The combined Windows x64 test build was delivered from [run 49143114619](https://github.com/G1NYU/TSUGI/actions/runs/49143114619). The seven new annotations are tracked separately in the [installed-build feedback and acceptance checklist](docs/design/2026-12-13-installed-feedback.md); they are not part of that installer. Six follow-up items passed focused Playwright checks. A Windows A/B rejected the first timing hypothesis; an isolated experiment is checking the visible handoff with the frame guard retained.
+The combined Windows x64 test build was delivered from [run 49143114619](https://github.com/G1NYU/TSUGI/actions/runs/49143114619). The ten annotations are tracked separately in the [installed-build feedback and acceptance checklist](docs/design/2026-12-13-installed-feedback.md); they are not part of that installer. The first Windows timing hypothesis did not pan out; the follow-up Windows replay measured a faster Movies Home maximize and Restore handoff with the guard still active, and unchanged minimize timing.
 
 ## December 13 — Discover filters, player entry, and AIO Settings
 

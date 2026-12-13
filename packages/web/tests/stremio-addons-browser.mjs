@@ -2968,6 +2968,111 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
   }finally{await page.close();}
 }
 
+/** Regression: one large Continue watching card used to wait for artwork
+ * enrichment. Hold the optional provider reply instead of relying on a sleep. */
+export async function verifyWatchLeadArtworkBrowser({browser,origin,installDesktopFixture,screenshotDir}){
+  const [art,alternate]=await Promise.all([
+    readFile(new URL('../public/design/shared/hero-neon.webp',import.meta.url)),
+    readFile(new URL('../public/design/anime/art-train.webp',import.meta.url))
+  ]);
+  for(const scenario of [{width:2048,height:1124,borrow:false},{width:900,height:700,borrow:true}]){
+    const {width,height,borrow}=scenario;
+    const page=await browser.newPage({viewport:{width,height},locale:'en-GB',reducedMotion:'reduce'});
+    try{
+      await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+      await page.route('https://image.tmdb.org/t/p/**',route=>route.fulfill({
+        contentType:'image/webp',body:/resume-sibling|episode-two/.test(route.request().url())?alternate:art,headers:{'access-control-allow-origin':'*'}
+      }));
+      await page.route('https://images.metahub.space/background/**',route=>route.fulfill({status:404}));
+      await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(borrow){
+        const f=window.__stremioFixture;
+        f.boardFixture=true;f.directNextFixture='exact';
+        const profile=f.profiles[0];
+        profile.sources=[{sourceId:103,enabled:true,manifest:{id:'fixture.103',name:'Episode artwork source',version:'1.0.0',resources:['meta'],configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[]}}];
+        const at=Date.now();
+        profile.history=[
+          {progress:{mediaType:'series',itemId:'tt90002',videoId:'tt90002:1:1',title:'Fixture anime series',episodeTitle:'Episode one',positionMs:borrow?1080000:180000,durationMs:1200000,completed:false},updatedAt:at+1},
+          {progress:{mediaType:'movie',itemId:'tt90031',videoId:'tt90031',title:'Other active title',episodeTitle:null,positionMs:45000,durationMs:120000,completed:false},updatedAt:at}
+        ];
+        localStorage.setItem('tsugi.landscape.local-only','true');
+        const key=JSON.stringify(['series','tt90002','tt90002:1:1']);
+        localStorage.setItem('tsugi-watch-artwork-v2:1',JSON.stringify({[JSON.stringify(['movie','tt90031','tt90031'])]:['https://image.tmdb.org/t/p/w1280/resume-sibling.jpg']}));
+        localStorage.setItem('tsugi-watch-artwork-v2:2',JSON.stringify({[key]:['https://image.tmdb.org/t/p/w1280/other-profile.jpg']}));
+        const host=window.aiostreamsApp,send=host.send.bind(host);
+        f.leadHeld=[];
+        f.leadRelease=()=>{ for(const msg of f.leadHeld.splice(0))send(msg); };
+        host.send=message=>{
+          const a=message.action?.action;
+          if(message.type==='stremio-request'&&(borrow?a?.kind==='tmdb-title'&&a.itemId==='tt90002':a?.kind==='tmdb-season'&&a.tmdbId===90002)){
+            f.leadHeld.push(message);
+            return;
+          }
+          return send(message);
+        };
+      }.toString()+')('+borrow+');'});
+      const requests=[];
+      page.on('request',request=>requests.push(request.url()));
+      await page.goto(origin);
+      await page.getByRole('button',{name:'Movies & TV',exact:true}).first().click();
+      const watch=page.locator('[data-page="direct-watch"]');
+      await watch.locator('[data-ui="watch-profile-picker"]').getByRole('button',{name:'Default 1 addons',exact:true}).click();
+      const hub=watch.locator('[data-ui="watch-hub-picker"]');
+      await hub.locator('[data-watch-destination="standalone"]').click();
+      await hub.getByRole('button',{name:'Continue',exact:true}).click();
+      const row=watch.locator('[data-home-resume]');
+      const lead=row.locator('.tsugi-home-resume-lead');
+      const sibling=row.locator('[data-ui="wide-card"]').filter({hasText:'Other active title'});
+      await lead.waitFor({timeout:8000});
+      // Don't scroll the shelf into view: an eager lead shouldn't require that.
+      const showStart=Date.now();
+      await page.waitForFunction(()=>[...document.querySelectorAll('.tsugi-home-resume-lead img')].some(img=>img.complete&&img.naturalWidth>0&&Number(getComputedStyle(img).opacity)>.98),undefined,{timeout:5000});
+      const showMs=Date.now()-showStart;
+      const paintedSrc=()=>lead.locator('img[fetchpriority="high"]').evaluate(img=>img.currentSrc);
+      const displayed=await paintedSrc();
+      assert.equal(await lead.locator('img[fetchpriority="high"]').count(),1,'lead bypasses the lazy artwork gate');
+      assert.equal(await sibling.locator('img[fetchpriority="high"]').count(),0,'only the current lead is high priority');
+      const snapshot=()=>page.evaluate(()=>{
+        const key=JSON.stringify(['series','tt90002','tt90002:1:1']);
+        return JSON.parse(localStorage.getItem('tsugi-watch-artwork-v2:1')||'{}')[key];
+      });
+      const expected=borrow?'https://image.tmdb.org/t/p/w300/episode.jpg':'https://image.tmdb.org/t/p/w1280/anime.jpg';
+      assert.equal((await snapshot())?.[0],expected,'lead is already using its own current-episode/title art');
+      assert.ok(requests.includes(expected),'lead artwork requested independently of optional provider work');
+      assert.equal(requests.some(url=>url.includes('other-profile.jpg')),false,"another profile's identical title cannot supply art");
+      const held=await page.evaluate(()=>window.__stremioFixture.leadHeld.length);
+      assert.equal(held,borrow?1:0,borrow?'lead settled while the TMDB title request was held':'the lead did not request an optional TMDB season');
+      if(borrow)await watch.locator('[data-ui="watch-next-episode-shelf"]').getByText('S1 E2 · Episode two',{exact:true}).waitFor();
+      const bounds=()=>lead.locator('[data-ui="wide-card-image"]').evaluate(el=>({width:el.clientWidth,height:el.clientHeight}));
+      const before=await bounds();
+      assert.ok(Math.abs(before.width/before.height-16/9)<0.04,'the lead artwork remains landscape');
+      await page.evaluate(()=>window.__stremioFixture.leadRelease());
+      // Let the late metadata reaction and image pipeline settle before checking.
+      await page.waitForTimeout(500);
+      assert.equal((await snapshot())?.[0],expected,'late metadata does not replace the first usable art');
+      assert.equal(await paintedSrc(),displayed,'art stays on the same decoded image through enrichment');
+      assert.deepEqual(await bounds(),before,'art hydration does not change the lead geometry');
+      if(screenshotDir){
+        await lead.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}));
+        // These ordinary cards are deliberately lazy; capture only after they
+        // have painted in the scrolled view, unlike the eagerly loaded lead.
+        await page.waitForFunction(borrow=>{
+          const frames=[
+            document.querySelectorAll('[data-home-resume] [data-ui="wide-card-image"]')[1],
+            ...borrow?[document.querySelector('[data-ui="watch-next-episode-shelf"] [data-ui="wide-card-image"]')]:[],
+          ];
+          return frames.every(frame=>[...frame?.querySelectorAll('img,canvas')??[]].some(el=>{
+            if(Number(getComputedStyle(el).opacity)<.98)return false;
+            if(el instanceof HTMLImageElement)return el.complete&&el.naturalWidth>0;
+            return Boolean(el.getContext('2d')?.getImageData(el.width>>1,el.height>>1,1,1).data[3]);
+          }));
+        },borrow,{timeout:5000});
+        await page.screenshot({path:join(screenshotDir,'watch-lead-artwork-'+width+'.png'),animations:'disabled'});
+      }
+      console.log('PASS: Continue watching at '+width+'px has usable lead artwork within '+showMs+' ms of the card check without waiting for '+(borrow?'held TMDB title metadata':'optional episode still')+'.');
+    }finally{await page.close();}
+  }
+}
+
 export async function verifyWatchDirectNextBrowser({browser,origin,installDesktopFixture,screenshotDir}){
   const page=await browser.newPage({viewport:{width:1440,height:900},locale:'en-GB'});
   page.setDefaultTimeout(15_000);
@@ -3257,6 +3362,7 @@ export async function verifyWatchDirectNextBrowser({browser,origin,installDeskto
 }
 
 export async function verifyStremioAddonsBrowser({browser,origin,installDesktopFixture,screenshotDir}){
+  await verifyWatchLeadArtworkBrowser({browser,origin,installDesktopFixture,screenshotDir});
   await verifyWatchDirectNextBrowser({browser,origin,installDesktopFixture,screenshotDir});
   await verifyContentFirstWatch({browser,origin,installDesktopFixture,screenshotDir});
   const page=await browser.newPage();

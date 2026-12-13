@@ -576,7 +576,11 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
       else assert.equal(drawn.pauseInk,'M6 4h4v16H6zm8 0h4v16h-4z','the prototype straight pause bars are rendered');
       if(theme==='prism'||theme==='clutch')assert.deepEqual(drawn.trio,['previous','toggle','next'],'the central trio remains distinct');
       assert.deepEqual(drawn.toggle,{trace:[52,52],mercury:[48,48],keys:[65,47],halo:[56,56],split:[97,44],rocker:[75,43],clutch:[70,44],float:[57,52],prism:[62,62],inkline:[52,50]}[theme],`${theme}: prototype play-face dimensions`);
-      if(theme==='trace')assert.equal(drawn.painted,'rgb(239, 238, 237)','Trace retains its neutral disc');
+      if(theme==='trace'){
+        assert.equal(drawn.painted,'rgb(124, 222, 181)','Trace play/pause follows the active Mint accent');
+        assert.equal(await transportPreview.locator('[data-transport-action="toggle"]').evaluate(node=>getComputedStyle(node).backgroundColor),
+          drawn.painted,'settings preview uses the same Trace accent');
+      }
       if(theme==='mercury')assert.equal(drawn.bankRadius,'999px','Mercury retains the single capsule');
       if(theme==='keys')assert.deepEqual(drawn.labels,['Shuffle','Back','Pause','Next','Repeat'],'Keys retains every exact key label');
       if(theme==='halo'){
@@ -658,7 +662,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
       const ink=themed.locator('.tsugi-theme-seek-played '+shape).first();
       // A straight SVG line has zero bounding-box height; its stroke is visible.
       await ink.waitFor({state:'attached'});
-      if(theme==='regular')assert.equal(await ink.getAttribute('stroke-width'),'2');
+      if(theme==='regular')assert.equal(await ink.getAttribute('stroke-width'),'3','Regular uses the approved thicker line');
       assert.equal(await themed.getAttribute('data-seek-color'),'custom');
       assert.equal(await themed.locator('.tsugi-theme-seek-thumb').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(51, 193, 221)','the playhead is colored even before any progress');
       assert.equal(await preview.getAttribute('data-seek-style'),theme);

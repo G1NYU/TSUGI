@@ -96,6 +96,7 @@ export function Artwork({
   own,
   standIn,
   eager = false,
+  highPriority = false,
 }: {
   src: ArtworkSource;
   alt: string;
@@ -105,6 +106,7 @@ export function Artwork({
   standIn?: React.ReactNode;
   /** Large, immediately visible artwork must not wait for a lazy card measurement. */
   eager?: boolean;
+  highPriority?: boolean;
 }) {
   const [box, measure] = useBox();
   const resolved =
@@ -185,6 +187,7 @@ export function Artwork({
           src={current}
           alt={alt}
           loading={eager ? "eager" : "lazy"}
+          fetchPriority={highPriority ? "high" : undefined}
           decoding="async"
           draggable={false}
           onLoad={(e) => onLoad(e.currentTarget)}
@@ -525,6 +528,8 @@ export interface WideCardProps {
   href?: string;
   onClick?: () => void;
   image: ArtworkSource;
+  /** A single lead card may load without waiting for the shelf's near-screen gate. */
+  priorityArtwork?: boolean;
   title: string;
   subtitle?: string;
   meta?: React.ReactNode;
@@ -576,6 +581,8 @@ export function WideCard(props: WideCardProps) {
         <Artwork
           src={image}
           alt={title}
+          eager={props.priorityArtwork}
+          highPriority={props.priorityArtwork}
           standIn={standIn}
           className={cn(
             'group-hover/wide:scale-[1.03] group-focus-visible/wide-link:scale-[1.03]',

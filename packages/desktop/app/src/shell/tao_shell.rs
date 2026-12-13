@@ -1071,8 +1071,8 @@ pub fn run(app: App) {
                 let _ = window.drag_resize_window(direction(edge));
             }
             #[cfg(windows)]
-            Event::UserEvent(UserEvent::WatchHomeWindowFrames(active)) => {
-                webview_window.watch_home(active);
+            Event::UserEvent(UserEvent::WatchHomeWindowFrames { active, overlap_replacement }) => {
+                webview_window.watch_home(active, overlap_replacement);
             }
             #[cfg(windows)]
             Event::UserEvent(UserEvent::PrepareWindowRestore) => {

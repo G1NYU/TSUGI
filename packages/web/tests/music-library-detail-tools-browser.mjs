@@ -5,6 +5,12 @@ export async function verifyMusicLibraryDetailToolsBrowser({browser,origin,insta
   const page = await browser.newPage({ viewport:{width:2048,height:1124}, locale:'en-GB', acceptDownloads:true });
   page.setDefaultTimeout(15_000);
   const yt = 'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
+  const eclipse = 'Eclipse library with a very long provider name for lossless music';
+  const sources=[
+    {id:yt,kind:'youtube-music',url:'https://music.youtube.com/'},
+    {id:'lossless',kind:'eclipse',url:'https://music.fixture.test/manifest.json',
+      manifest:{id:'fixture.lossless',name:eclipse,version:'1',resources:['search','stream']}},
+  ];
   const playlists = [{
     id:'album-shell-fixture',name:'Remember That You Will Die',collection:{type:'album',sourceId:yt,id:'fixture-album'},
     tracks:[{id:'lmnopqrstu1',sourceId:yt,title:'First saved track',artist:'Fixture artist'},
@@ -13,7 +19,7 @@ export async function verifyMusicLibraryDetailToolsBrowser({browser,origin,insta
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   try {
-    await page.addInitScript({ content:`(${installDesktopFixture.toString()})();localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));localStorage.setItem('tsugi-independent-playlists-v1',JSON.stringify(${JSON.stringify(playlists)}));` });
+    await page.addInitScript({ content:`(${installDesktopFixture.toString()})();localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify(${JSON.stringify(sources)}));localStorage.setItem('tsugi-independent-playlists-v1',JSON.stringify(${JSON.stringify(playlists)}));` });
     await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     const music=page.locator('[data-page="music"]');
@@ -25,6 +31,57 @@ export async function verifyMusicLibraryDetailToolsBrowser({browser,origin,insta
     await page.waitForFunction(()=>window.__readerFixture.nativeMessages.some(m=>m.type==='music-audio-load'));
     await music.getByRole('button',{name:'Open saved collection: Remember That You Will Die',exact:true}).click();
     const library=music.locator('[data-ui="tsugi-library"]');
+    const filter=library.getByRole('combobox',{name:'Filter music source',exact:true});
+    const chooser=page.locator('.tsugi-library-source-popup[role="listbox"]');
+    const queue=()=>page.evaluate(()=>{
+      const {queue,index}=JSON.parse(localStorage.getItem('tsugi-music-queue-v1')??'{}');
+      return {queue,index,request:window.__readerFixture.nativeRequest};
+    });
+    const baselineQueue=await queue(), baselineLoads=await loads();
+    assert.ok(baselineQueue.queue?.length&&baselineQueue.request,'source filtering is tested with a playing track and queue');
+    const initialOptions=['All sources','Local','YouTube Music',eclipse];
+    for (const [width,height] of [[2048,1124],[390,900]]) {
+      await page.setViewportSize({width,height});
+      const dots=library.locator('[data-library-source-dots]');
+      await dots.waitFor();
+      assert.equal(await dots.locator('circle').count(),3,'the music source selector paints three dots, not a chevron');
+      assert.equal(await filter.locator('[data-ui-dropdown-indicator]').isVisible(),false);
+      assert.equal(await filter.evaluate(el=>getComputedStyle(el).borderRadius),'8px','the album uses the same desktop radius as the approved Player Settings control');
+      await filter.focus();
+      await page.keyboard.press('Enter');
+      await chooser.waitFor();
+      assert.deepEqual(await chooser.getByRole('option').allTextContents(),initialOptions);
+      const popupStyle=await chooser.evaluate(el=>{
+        const box=el.getBoundingClientRect(),css=getComputedStyle(el);
+        const last=el.querySelector('[role=option]:last-child > span');
+        return {left:box.left,right:box.right,radius:css.borderRadius,blur:css.backdropFilter,nameFits:last.scrollWidth<=last.clientWidth+1};
+      });
+      assert.ok(popupStyle.left>=7&&popupStyle.right<=width-7&&popupStyle.nameFits,'long options wrap within the in-viewport popup');
+      assert.equal(popupStyle.radius,'15px');
+      assert.match(popupStyle.blur,/blur\(20px\)/,'open source chooser shares the approved frost');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`library-source-dropdown-open-${width}.png`),animations:'disabled'});
+      await page.keyboard.press('Escape');
+      await chooser.waitFor({state:'hidden'});
+      await page.waitForFunction(()=>document.activeElement?.dataset.musicNavKey==='library-source-filter');
+      assert.equal(await filter.textContent(),'All sources');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`library-source-dropdown-closed-${width}.png`),animations:'disabled'});
+    }
+    await filter.click();
+    await chooser.getByRole('option',{name:eclipse,exact:true}).click();
+    await library.getByRole('button',{name:'First saved track',exact:true}).waitFor({state:'hidden'});
+    assert.equal(await filter.getAttribute('title'),eclipse,'the compact trigger retains the full selected label');
+    await filter.focus();
+    await page.keyboard.press('Enter');
+    await chooser.getByRole('option',{name:eclipse,exact:true,selected:true}).waitFor();
+    await page.keyboard.press('ArrowUp');
+    await page.waitForFunction(()=>document.activeElement?.textContent?.trim()==='YouTube Music');
+    await page.keyboard.press('Enter');
+    await library.getByRole('button',{name:'First saved track',exact:true}).waitFor();
+    assert.equal(await filter.textContent(),'YouTube Music','arrow keys change the saved-album filter');
+    assert.equal(await loads(),baselineLoads);
+    assert.deepEqual(await queue(),baselineQueue,'changing the library filter does not switch the player or reorder its queue');
+    await filter.click();
+    await chooser.getByRole('option',{name:'All sources',exact:true}).click();
     const actions=library.getByRole('group',{name:'Collection actions',exact:true});
     const playAll=library.getByRole('button',{name:'Play all',exact:true});
     const labels=['Shuffle','Add playing track','Export','Remove saved collection'];

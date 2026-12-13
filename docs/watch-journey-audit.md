@@ -101,3 +101,7 @@ Source entry points: packages/web/src/components/shell/watch-catalogue-board.tsx
 - The UI uses named controls, a labeled native first-boot dialog, shared theme tokens and an inert background during playback. The shared busy flag disables search and unrelated controls during shelf reads. Up to 2,048 videos can appear twice in the detail DOM. Inspect keyboard focus on return, zoomed layouts and long-season navigation in Windows WebView2 before assigning visual or accessibility sign-off.
 
 [Windows CI run](https://github.com/G1NYU/TSUGI/actions/runs/46002993854) · [Stremio protocol](https://stremio.github.io/stremio-addon-sdk/protocol.html) · [RE-Harbor](https://github.com/G1NYU/RE-Harbor) · [NuvioDesktop](https://github.com/NuvioMedia/NuvioDesktop) · [Jikan discontinuation](https://github.com/jikan-me/jikan-rest/issues/613)
+
+## December 13 — Continue watching lead artwork
+
+The [installed-build feedback](design/2026-12-13-installed-feedback.md) targets the first, larger Home card. As long as the shelf is visible, the lead image no longer waits for optional season artwork when usable title art is already available. Home can also reuse an existing exact-episode add-on result for the active profile. Keep sibling-card loading policy, card geometry and exact resume identity unchanged. The slow-provider browser regression uses synthetic art; it does not assert live catalogue timings.

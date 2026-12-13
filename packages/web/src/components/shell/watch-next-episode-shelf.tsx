@@ -15,12 +15,13 @@ type Props={
   profileId:number;history:WatchHistoryEntry[]|null;sources:AddonSource[];active:boolean;busy:boolean;
   open(progress:WatchProgress,metadata:AddonMetadata,mode?:WatchHistoryOpenMode,opener?:HTMLElement):void;
   menuDestination?:WatchHistoryMenuDestination;
+  resumeArtwork?(progress:WatchProgress,metadata:AddonMetadata):void;
   cardActions?(item:CatalogPage['items'][number]):CardContextAction[];
 };
 
 /** A quiet, secondary history shelf. Metadata is passive and profile-scoped;
  * only selecting an action enters the title or exact-episode flow. */
-export function WatchNextEpisodeShelf({profileId,history,sources,active,busy,open,menuDestination,cardActions}:Props){
+export function WatchNextEpisodeShelf({profileId,history,sources,active,busy,open,menuDestination,cardActions,resumeArtwork}:Props){
   const [result,setResult]=React.useState<{profileId:number;history:WatchHistoryEntry[];sources:AddonSource[];rows:NextWatchEpisode[]}|null>(null);
   const completed=React.useRef<{profileId:number;history:WatchHistoryEntry[];sources:AddonSource[]}|null>(null);
   React.useEffect(()=>{
@@ -43,7 +44,10 @@ export function WatchNextEpisodeShelf({profileId,history,sources,active,busy,ope
             // the saved episode. Empty or incompatible metadata can fall back.
             if(!metadata.videos.some(video=>video.id===p.videoId))continue;
             resolved[index]=nextEpisodeFromMetadata(anchor,history!,metadata);
-            if(resolved[index])break;
+            if(resolved[index]){
+              resumeArtwork?.(p,metadata);
+              break;
+            }
           }catch{/* An unavailable provider never blocks the home catalogue. */}
         }
       }
@@ -54,7 +58,7 @@ export function WatchNextEpisodeShelf({profileId,history,sources,active,busy,ope
       setResult({profileId,history,sources,rows:resolved.filter((row):row is NextWatchEpisode=>row!==null)});
     });
     return()=>{live=false;};
-  },[active,profileId,history,sources]);
+  },[active,profileId,history,sources,resumeArtwork]);
   const rows=result?.profileId===profileId&&result.history===history&&result.sources===sources?result.rows:[];
   if(!rows.length)return null;
   return <section className="tsugi-watch-shelf tsugi-home-next-episodes" data-ui="watch-next-episode-shelf">

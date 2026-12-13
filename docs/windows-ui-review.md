@@ -142,4 +142,4 @@ Next: finish consolidated checks, inspect regenerated full-size Music/Watch/Anim
 
 ## December 13 — Movies Home window timing
 
-On the delivered Windows test build, the maintainer reported a remaining delay after minimize and expand/restore on Movies Home. Use the [new checklist](design/2026-12-13-installed-feedback.md) for native timing and black-strip/window-button regression checks. Do not substitute browser timing.
+On the delivered Windows test build, the maintainer reported a remaining delay on the square Maximize/Restore control on Movies Home. The minus button has no reported issue. Use the [new checklist](design/2026-12-13-installed-feedback.md) for native timing and black-strip/window-button regression checks. Do not substitute browser timing. The [hosted Windows A/B](https://github.com/G1NYU/TSUGI/actions/runs/49152293311) found a 171 ms reduction in the median maximize handoff and a 135 ms reduction in its quick Restore sample on Movies Home. Captured controls stayed visible with the guard retained. The separate Minimize control is unchanged; physical acceptance remains separate.

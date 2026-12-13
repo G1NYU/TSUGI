@@ -140,7 +140,17 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     await musicPage.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Library',exact:true}).click();
     await checkGroup('Music collection',musicPage.getByRole('navigation',{name:'Music collection'}));
     await musicPage.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Songs',exact:true}).click();
-    await checkGroup('Music source filter',musicPage.getByRole('group',{name:'Filter music source'}));
+    const sourceFilter=musicPage.getByRole('combobox',{name:'Filter music source',exact:true});
+    await sourceFilter.focus();
+    await music.keyboard.press('Enter');
+    const sourcePopup=music.locator('.tsugi-library-source-popup[role="listbox"]');
+    await sourcePopup.waitFor();
+    assert.equal(await sourcePopup.evaluate(node=>getComputedStyle(node).animationName),'tsugi-player-choice-in',
+      'the source combobox uses the shared short frosted-menu entrance instead of a tab underline');
+    await music.keyboard.press('Escape');
+    await sourcePopup.waitFor({state:'hidden'});
+    assert.equal(await sourceFilter.textContent(),'All sources','escape does not select a source');
+    await music.waitForFunction(()=>document.activeElement?.dataset.musicNavKey==='library-source-filter');
     await measureRail(music,'music');
     await music.close();
     const vault=await open('vault');
@@ -238,6 +248,6 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     const selected=filters.getByRole('button',{name:'Books',exact:true});
     assert.equal(await selected.getAttribute('aria-pressed'),'true');
     assert.equal(await filters.locator('.tsugi-selection-glide').evaluate(node=>node.getAnimations().length),0,'reduced motion uses a static marker');
-    console.log('PASS: all four media rails share a baseline at two widths; six real tab and filter groups glide in both directions and respect reduced motion; Home Up Next selects without a strip. Dock slides across workspaces, supports keyboard focus handoff and keeps all four routes reachable.');
+    console.log('PASS: all four media rails share a baseline at two widths; five tab/filter groups retain directional glide, and the Library source dropdown uses the shared short entrance with keyboard focus restoration. Home Up Next selects without a strip. The dock respects reduced motion and keeps all four routes reachable.');
   }finally{await Promise.all(pages.map(page=>page.close()));}
 }

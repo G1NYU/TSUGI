@@ -1997,13 +1997,13 @@ try {
   }
   await libraryRail.getByRole('button',{name:'Library',exact:true}).click();
   await libraryShell.locator('.tsugi-library-main[data-library-view="overview"]').waitFor();
-  const librarySourceFilter=music.getByRole('group',{name:'Filter music source'});
+  const librarySourceFilter=music.getByRole('combobox',{name:'Filter music source',exact:true});
   assert.equal(await librarySourceFilter.count(),0,'Library Overview has no duplicate track filter');
   await libraryRail.getByRole('button',{name:'Songs',exact:true}).click();
   await libraryShell.locator('.tsugi-library-main[data-library-view="songs"]').waitFor();
-  const localSourceFilter=librarySourceFilter.getByRole('button',{name:'Local',exact:true});
-  await localSourceFilter.click();
-  assert.equal(await localSourceFilter.getAttribute('aria-pressed'),'true','Songs keeps the selected source');
+  await librarySourceFilter.click();
+  await page.getByRole('listbox').getByRole('option',{name:'Local',exact:true}).click();
+  assert.equal(await librarySourceFilter.textContent(),'Local','Songs keeps the selected source');
   assert.equal(await libraryRail.getByRole('button',{name:'Songs',exact:true}).getAttribute('aria-current'),'page','applying a source filter keeps Songs selected in the rail');
   await libraryRail.getByRole('button',{name:'Library',exact:true}).click();
   await libraryShell.locator('.tsugi-library-main[data-library-view="overview"]').waitFor();

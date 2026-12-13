@@ -44,3 +44,7 @@ The subsequent [source settings](source-settings.md) slice adds an explicit Sett
 ## Music sources drawer
 
 The [December 13 follow-up](design/2026-12-13-installed-feedback.md) scopes the compact buttons to the Music source health column. Check source is a one-shot action, not an enabled/disabled setting; keep its keyboard and result feedback.
+
+## Music Library source filter
+
+The [installed-build follow-up](design/2026-12-13-installed-feedback.md) replaces the long Library source row with the shared frosted dropdown. The selected label and three-dot trigger stay visible in the header. It filters the Library view without switching the active playback provider; leave player and queue state untouched.

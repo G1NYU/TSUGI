@@ -40,6 +40,63 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
       await page.screenshot({ path: join(screenshotDir, name + '.png'), animations: 'disabled' });
     };
     await choosePlayerSetting(layout, 'nocturne');
+    const previewTrace=settings.locator('[data-transport-preview][data-transport-theme="trace"] [data-transport-action="toggle"]');
+    const liveTrace=music.locator('[data-ui="tsugi-junction"] [data-transport-theme="trace"] button[data-transport-action="toggle"]');
+    const paint=node=>[getComputedStyle(node).backgroundColor,getComputedStyle(node).color];
+    const expectedPaint=locator=>locator.evaluate(node=>{
+      const bank=node.closest('[data-transport-theme]');
+      return ['--transport-theme-accent','--transport-theme-on-accent'].map(prop=>{
+        const values=bank.style.getPropertyValue(prop).trim().slice(1).match(/../g).map(value=>Number.parseInt(value,16));
+        return 'rgb('+values.join(', ')+')';
+      });
+    });
+    const checkTrace=async(locator)=>{
+      await locator.evaluate(async node=>{
+        void getComputedStyle(node).backgroundColor;
+        await Promise.allSettled(node.getAnimations().map(anim=>anim.finished));
+      });
+      assert.deepEqual(await locator.evaluate(paint),await expectedPaint(locator),'Trace paints the current app accent and its contrasting glyph');
+    };
+    const previousAccent=await settings.locator('.tsugi-accent-options button[aria-pressed="true"]').innerText();
+    await choosePlayerSetting(transport,'trace');
+    for(const [color,width,height] of [['Coral',480,820],['Mint',2048,1124]]){
+      await page.setViewportSize({width,height});
+      await settings.getByRole('button',{name:color,exact:true}).click();
+      await checkTrace(previewTrace);
+      await checkTrace(liveTrace);
+      assert.deepEqual(await liveTrace.evaluate(paint),await previewTrace.evaluate(paint),'preview and player keep the same Trace color');
+      if(screenshotDir) {
+        await previewTrace.scrollIntoViewIfNeeded();
+        await shot('trace-accent-'+color.toLowerCase()+'-'+width);
+        if(width===2048) await settings.getByRole('region',{name:'Transport controls',exact:true})
+          .screenshot({path:join(screenshotDir,'trace-mint-settings-detail.png'),animations:'disabled'});
+      }
+    }
+    await page.setViewportSize({width:2048,height:1124});
+    await settings.getByRole('button',{name:'Close',exact:true}).click();
+    await settings.waitFor({state:'hidden'});
+    await liveTrace.hover();
+    await checkTrace(liveTrace);
+    await shot('trace-live-mint');
+    await liveTrace.click();
+    await liveTrace.locator('svg[data-prototype-glyph="play"]').waitFor();
+    await checkTrace(liveTrace);
+    await liveTrace.click();
+    await liveTrace.locator('svg[data-prototype-glyph="pause"]').waitFor();
+    assert.equal(await nativeRequests(),originalRequests,'Trace play/pause does not reload the track');
+    await page.emulateMedia({forcedColors:'active',reducedMotion:'reduce'});
+    assert.deepEqual(await liveTrace.evaluate(paint),await liveTrace.evaluate(node=>{
+      const probe=document.createElement('span');
+      probe.style.cssText='background-color:Highlight;color:HighlightText;forced-color-adjust:none';
+      node.append(probe);
+      const result=[getComputedStyle(probe).backgroundColor,getComputedStyle(probe).color];
+      probe.remove();
+      return result;
+    }),'Trace respects the OS highlight on pointer hover');
+    await page.emulateMedia({forcedColors:'none',reducedMotion:'no-preference'});
+    await opener.click();
+    await settings.waitFor();
+    await settings.getByRole('button',{name:previousAccent.trim(),exact:true}).click();
     const finish = await settings.evaluate(el => {
       const css = getComputedStyle(el), group = getComputedStyle(el.querySelector('.tsugi-player-setting-group'));
       return { radius:parseFloat(css.borderRadius), glass:css.backdropFilter, groupRadius:parseFloat(group.borderRadius) };

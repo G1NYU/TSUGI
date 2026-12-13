@@ -34,7 +34,9 @@ export async function verifyMusicLibraryHistoryBrowser({ browser, origin, instal
     const filter = library.getByRole('textbox', { name: 'Find tracks', exact: true });
     const sort = library.getByRole('combobox', { name: 'Sort tracks', exact: true });
     await filter.fill('Shared title');
-    await library.getByRole('group', { name: 'Filter music source', exact: true }).getByRole('button', { name: 'YouTube Music', exact: true }).click();
+    const sourceFilter = library.getByRole('combobox', { name: 'Filter music source', exact: true });
+    await sourceFilter.click();
+    await page.getByRole('listbox').getByRole('option', { name: 'YouTube Music', exact: true }).click();
     await sort.selectOption('title');
     await sort.focus();
     await music.dispatchEvent('mouseup', { button: 4, bubbles: true });
@@ -44,7 +46,7 @@ export async function verifyMusicLibraryHistoryBrowser({ browser, origin, instal
     await library.getByRole('heading', { name: 'History fixture songs', exact: true }).waitFor();
     assert.equal(await filter.inputValue(), 'Shared title');
     assert.equal(await sort.inputValue(), 'title');
-    assert.equal(await library.getByRole('group', { name: 'Filter music source', exact: true }).getByRole('button', { name: 'YouTube Music', exact: true }).getAttribute('aria-pressed'), 'true');
+    assert.equal(await sourceFilter.textContent(), 'YouTube Music');
     assert.deepEqual(await library.locator('.tsugi-collection-row .tsugi-track-play-target').evaluateAll(rows => rows.map(row => row.getAttribute('aria-label'))), ['Shared title A', 'Shared title Z']);
     await page.waitForFunction(() => document.activeElement?.dataset.musicNavKey === 'library-sort');
     assert.equal(await page.evaluate(() => window.__readerFixture.nativeMessages.filter(message => message.type === 'music-audio-load').length), 0);

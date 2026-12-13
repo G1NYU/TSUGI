@@ -49,7 +49,7 @@ pub enum UserEvent {
     Resize(Edge),
     ToggleMaximize,
     #[cfg(windows)]
-    WatchHomeWindowFrames(bool),
+    WatchHomeWindowFrames { active: bool, overlap_replacement: bool },
     #[cfg(windows)]
     PrepareWindowRestore,
     WindowState,
@@ -934,11 +934,11 @@ pub fn handle(
             _ => log::warn!("window-resize: unknown edge {edge}"),
         },
         Inbound::WindowMaximize => send(UserEvent::ToggleMaximize),
-        Inbound::WatchHomeWindowFrames { active } => {
+        Inbound::WatchHomeWindowFrames { active, overlap_replacement } => {
             #[cfg(windows)]
-            send(UserEvent::WatchHomeWindowFrames(active));
+            send(UserEvent::WatchHomeWindowFrames { active, overlap_replacement });
             #[cfg(not(windows))]
-            let _ = active;
+            let _ = (active, overlap_replacement);
         }
         Inbound::PrepareWindowRestore => {
             #[cfg(windows)]
