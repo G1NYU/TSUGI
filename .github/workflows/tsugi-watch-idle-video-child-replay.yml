@@ -128,7 +128,7 @@ jobs:
             Remove-Item Env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER
           }
           $original = Get-Content -LiteralPath $recorder -Raw
-          $anchor = '        [void][WindowAnimationSetting]::SetForegroundWindow($hwnd)'
+          $anchor = '        $out = Join-Path $Destination ''exercise-out.txt'''
           if ([regex]::Matches($original,[regex]::Escape($anchor)).Count -ne 1) { throw 'Recorder insertion point changed' }
           $extra = @'
                   $idleWindow = $null
@@ -180,7 +180,7 @@ jobs:
                   }
           '@
           $original = $original.Insert($start,$extraEnd+[Environment]::NewLine)
-          $original.Replace($anchor,$anchor+[Environment]::NewLine+$extra) | Set-Content -LiteralPath $recorder -Encoding utf8
+          $original.Replace($anchor,$extra+[Environment]::NewLine+$anchor) | Set-Content -LiteralPath $recorder -Encoding utf8
           foreach ($scene in @('movies-home','aio-home')) {
             $env:TSUGI_MASK_SCENE = $scene
             $env:TSUGI_QA_PROBE_VERSION = 'current'
