@@ -207,7 +207,7 @@ export function SeekBarSettings({state, palette, imported = false}: {state:Visua
       </div>
       <div className="tsugi-player-seek-preview" aria-hidden="true">
         <span><Trans>Preview</Trans></span>
-        <DotSeeker preview position={92} duration={205} paused palette={palette} theme={prefs.seekTheme} color={prefs.seekColor} />
+        <DotSeeker preview position={92} duration={205} paused={prefs.seekTheme!=='wave-line'} palette={palette} theme={prefs.seekTheme} color={prefs.seekColor} />
       </div>
       {imported && <p className="tsugi-player-setting-help"><Trans>Studio keeps its own seek bar shape and uses this color.</Trans></p>}
       <label className="flex items-center justify-between gap-4 text-sm">

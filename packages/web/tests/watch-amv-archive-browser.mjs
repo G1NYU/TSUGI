@@ -13,7 +13,7 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
       if (url.origin === origin) return route.continue();
       if (url.hostname === 'i.ytimg.com') {
         thumbnailRequests.push(url.href);
-        if (url.pathname === '/vi/N94A1wrfu28/hqdefault.jpg') {
+        if (['/vi/N94A1wrfu28/hqdefault.jpg', '/vi/abcd1234XY5/hqdefault.jpg'].includes(url.pathname)) {
           return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="steelblue"/></svg>' });
         }
       }
@@ -28,7 +28,7 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
       localStorage.setItem('tsugi.landscape.local-only', 'true');
       const host=window.aiostreamsApp, send=host.send.bind(host);
       host.amvCatalogue=true;
-      const amv=window.__amvSearch={calls:[], stopped:[], unavailable:false};
+      const amv=window.__amvSearch={calls:[], stopped:[], unavailable:false, empty:false, hold:false};
       const f = window.__stremioFixture;
       f.profiles.push({ ...structuredClone(f.profiles[0]), profileId: 2, name: 'Other' });
       host.send=message=>{
@@ -38,9 +38,11 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
         if(message.type!=='youtube-music-request'||message.operation!=='amv-search')return send(message);
         amv.calls.push(message);
         const anime=message.value.slice(message.value.indexOf(':')+1);
-        queueMicrotask(()=>f.emitPlayer({type:'youtube-music-result',request:message.request,
-          data:amv.unavailable?null:[{id:'12345abcdef',title:'A new Frieren edit',creator:'Fixture creator',anime}],
-          error:amv.unavailable?'YouTube search is unavailable.':null}));
+        const finish=()=>f.emitPlayer({type:'youtube-music-result',request:message.request,
+          data:amv.unavailable?null:amv.empty?[]:[{id:'12345abcdef',title:'A new Frieren edit',creator:'Fixture creator',anime}],
+          error:amv.unavailable?'YouTube search is unavailable.':null});
+        if(amv.hold)amv.finish=finish;
+        else queueMicrotask(finish);
       };
     }.toString() + ')();' });
     await page.goto(origin);
@@ -92,8 +94,56 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     const starter=discover.getByRole('list',{name:'Starter selection'});
     await starter.getByRole('button',{name:'Watch Still Here',exact:true}).waitFor();
     assert.equal(await starter.getByRole('listitem').count(),3,'the first visit includes real starter content without saved videos');
+    const checkContextSearch = async (width, height) => {
+      await page.setViewportSize({width,height});
+      const field=discover.locator('.tsugi-watch-context-search');
+      const input=field.getByRole('searchbox',{name:'Anime title'});
+      const action=field.getByRole('button',{name:'Search YouTube',exact:true});
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`amv-reader-search-idle-${width}.png`),animations:'disabled'});
+      await input.focus();
+      const visual=await field.evaluate(element=>{
+        const shell=getComputedStyle(element);
+        const input=getComputedStyle(element.querySelector('input'));
+        const action=element.querySelector('button');
+        const control=element.getBoundingClientRect();
+        return {
+          height:control.height,border:shell.borderInlineStartWidth,innerBorder:input.borderInlineStartWidth,
+          ring:shell.outlineWidth,innerRing:input.outlineStyle,innerShadow:input.boxShadow,radius:shell.borderStartStartRadius,
+          actionWidth:action.getBoundingClientRect().width,contained:control.left>=0&&control.right<=innerWidth,
+        };
+      });
+      assert.equal(visual.height,44,'the AMV search matches the approved Reader control height');
+      assert.deepEqual([visual.border,visual.innerBorder,visual.ring,visual.innerRing,visual.innerShadow],['1px','0px','2px','none','none'],'one frame and one visible focus ring without a second input halo');
+      assert.ok(parseFloat(visual.radius)>0&&visual.actionWidth>=44&&visual.contained,'search action remains independently accessible and unclipped');
+      assert.equal(await action.isEnabled(),true);
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`amv-reader-search-${width}.png`),animations:'disabled'});
+      await input.press('Tab');
+      assert.equal(await action.evaluate(element=>element===document.activeElement),true);
+      assert.equal(await action.evaluate(element=>getComputedStyle(element).outlineWidth),'2px','the button owns its own keyboard focus indicator');
+      assert.equal(await field.evaluate(element=>getComputedStyle(element).outlineStyle),'none','the input frame does not also light up while its button is focused');
+      await action.evaluate(element=>element.blur());
+      console.log('AMV contextual search geometry',width,visual);
+    };
+    await checkContextSearch(1440,900);
+    await checkContextSearch(768,900);
+    await page.setViewportSize({width:1440,height:900});
     // Keep thumbnail failure local to its button rather than deriving it
     // from a descendant's mutable inline style.
+    const featuredStarter=starter.locator('[data-featured="true"]');
+    await featuredStarter.getByText('Watch edit',{exact:true}).waitFor();
+    await featuredStarter.getByRole('heading',{name:'Still Here',exact:true}).waitFor();
+    for (const width of [2048,1440,1024,390]) {
+      await page.setViewportSize({width,height:width===2048?1124:900});
+      const geometry=await starter.evaluate(el=>{
+        const [main,...support]=[...el.querySelectorAll('li > button')].map(button=>button.getBoundingClientRect());
+        return {wide:el.clientWidth>700, spans:main.width>support[0].width*1.5 && main.height>support[0].height*1.4,
+          supportStacked:support[0].y<support[1].y, supportBelow:main.bottom<=support[0].top,
+          fits:el.scrollWidth<=el.clientWidth+1};
+      });
+      assert.ok(geometry.fits,`starter gallery fits at ${width}px`);
+      assert.ok(geometry.wide ? geometry.spans && geometry.supportStacked : geometry.supportBelow,`featured starter has distinct geometry at ${width}px`);
+    }
+    await page.setViewportSize({width:1440,height:900});
     const failedThumbnail=starter.getByRole('button',{name:'Watch Still Here',exact:true});
     const loadedThumbnail=starter.getByRole('button',{name:'Watch In the Name of Love',exact:true});
     await failedThumbnail.scrollIntoViewIfNeeded();
@@ -128,15 +178,22 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     const frame=discover.locator('iframe');
     assert.equal(await frame.getAttribute('src'),'https://www.youtube.com/embed/xkbP9sImVro');
     await frame.contentFrame().getByText('Official YouTube player fixture').waitFor();
-    await discover.getByRole('button',{name:'Close player'}).click();
+    await page.keyboard.press('Escape');
     await frame.waitFor({state:'detached'});
     await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Watch Still Here');
     const term=discover.getByRole('searchbox',{name:'Anime title'});
     assert.equal(await discover.getByText('YouTube Data API key',{exact:true}).count(),0);
+    await term.fill('');
+    await term.press('Enter');
+    await discover.getByRole('alert').getByText('Enter an anime title to search YouTube.').waitFor();
     await term.fill('Frieren');
     await discover.getByRole('combobox',{name:'Search for'}).selectOption('edit');
-    await discover.getByRole('button',{name:'Search YouTube',exact:true}).click();
+    await page.evaluate(()=>{window.__amvSearch.hold=true;});
+    await term.press('Enter');
+    await discover.getByRole('status').getByText('Searching YouTube…').waitFor();
+    await page.evaluate(()=>{window.__amvSearch.hold=false;window.__amvSearch.finish();});
     await discover.getByRole('heading',{name:'YouTube edits for Frieren'}).waitFor();
+    assert.equal(await discover.getByRole('button',{name:'Save A new Frieren edit'}).count(),0,'search results do not advertise saving');
     const calls=await page.evaluate(()=>window.__amvSearch.calls);
     assert.equal(calls.length,1);
     assert.deepEqual({...calls[0],request:'request'},{type:'youtube-music-request',operation:'amv-search',request:'request',value:'edit:Frieren'});
@@ -155,16 +212,39 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     await discover.getByRole('alert').getByText(/previous results below/).waitFor();
     await discover.getByRole('button',{name:'Back to starter selection'}).click();
     await still.waitFor();
+    await page.evaluate(()=>{window.__amvSearch.unavailable=false;window.__amvSearch.empty=true;});
+    await term.fill('No matches');
+    await term.press('Enter');
+    await discover.getByRole('status').getByText(/^No videos matched/).waitFor();
+    await discover.getByRole('link',{name:'Search on YouTube',exact:true}).waitFor();
+    await discover.getByRole('button',{name:'Back to starter selection'}).click();
     assert.deepEqual(mediaRequests,['https://www.youtube.com/embed/xkbP9sImVro','https://www.youtube.com/embed/12345abcdef'],'only explicitly selected videos open players');
     mediaRequests.length=0;
-    if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'amv-archive-empty-1440.png'), animations: 'disabled' });
-
+    const emptyArchive=archive.getByRole('region',{name:'No AMVs saved yet.'});
+    const addLink=emptyArchive.getByRole('button',{name:'Add a YouTube link',exact:true});
+    await addLink.click();
+    await page.waitForFunction(()=>document.activeElement?.type==='url');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(()=>document.activeElement?.textContent?.trim()==='Add a YouTube link');
+    if (screenshotDir) {
+      for (const [width,height] of [[2048,1124],[1440,900],[1024,900],[390,900]]) {
+        await page.setViewportSize({width,height});
+        await archive.getByRole('heading',{name:'AMV archive',exact:true}).evaluate(el=>el.scrollIntoView({block:'start'}));
+        await page.screenshot({path:join(screenshotDir,`amv-screening-room-${width}.png`),animations:'disabled'});
+      }
+      await page.setViewportSize({width:1440,height:900});
+    }
+    await featuredStarter.getByRole('button',{name:'Save Still Here',exact:true}).click();
+    await archive.getByRole('list',{name:'Saved AMVs'}).getByText('Still Here',{exact:true}).waitFor();
+    await archive.getByRole('button',{name:'Remove saved video: Still Here',exact:true}).click();
+    await emptyArchive.waitFor();
     const add = archive.getByRole('button', { name: 'Add video', exact: true });
     const youtube = archive.getByLabel('YouTube video link');
     await add.focus();
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.activeElement?.type === 'url');
     await page.keyboard.press('Escape');
+    await page.waitForFunction(()=>document.activeElement?.textContent?.trim()==='Add video');
     assert.equal(await add.evaluate(el => document.activeElement === el), true);
 
     async function save(item) {
@@ -191,6 +271,9 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     await selection.getByRole('button', { name: /Blue hour in motion/ }).click();
     const featured = archive.getByRole('region', { name: 'Featured edit' });
     await featured.getByRole('heading', { name: 'Blue hour in motion' }).waitFor();
+    await featured.locator('.tsugi-amv-archive-art[data-artwork-ready="true"]').waitFor();
+    assert.equal(await featured.locator('img').evaluate(img=>img.complete && img.naturalWidth>0),true);
+    assert.equal(await featured.locator('.tsugi-amv-archive-art > svg').evaluate(svg=>getComputedStyle(svg).visibility),'hidden');
     const source = featured.getByRole('link', { name: 'Open on YouTube: Blue hour in motion', exact: true });
     assert.equal(await source.getAttribute('href'), 'https://www.youtube.com/watch?v=abcd1234XY5');
     assert.equal(await source.getAttribute('target'), '_blank');
@@ -198,6 +281,8 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     await featured.getByRole('button', { name: 'Next featured edit' }).focus();
     await page.keyboard.press('Enter');
     await featured.getByRole('heading', { name: 'All the ways home' }).waitFor();
+    await page.waitForFunction(()=>getComputedStyle(document.querySelector('.tsugi-amv-feature-art img')).visibility==='hidden');
+    assert.equal(await featured.locator('.tsugi-amv-archive-art > svg').evaluate(svg=>getComputedStyle(svg).visibility),'visible');
     assert.equal(await archive.getByRole('region', { name: 'In rotation' }).getByRole('listitem').count(), 4);
     for (const width of [1440, 1024, 768, 390]) {
       await page.setViewportSize({ width, height: width <= 768 ? 844 : 900 });
@@ -212,6 +297,10 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     }
     const browse = archive.getByRole('region', { name: 'Find your cut' });
     const matches = browse.getByRole('list', { name: 'Matching AMVs' });
+    await browse.getByLabel('Sort by').selectOption('title');
+    assert.equal(await matches.getByRole('listitem').first().getByRole('link').getAttribute('aria-label'),'Open saved edit on YouTube: A city on pause');
+    await browse.getByLabel('Sort by').selectOption('recent');
+    assert.equal(await matches.getByRole('listitem').first().getByRole('link').getAttribute('aria-label'),'Open saved edit on YouTube: All the ways home');
     await archive.getByRole('searchbox',{name:'Search AMVs',exact:true}).fill('Moonlit Walk');
     await page.keyboard.press('Enter');
     assert.equal(await browse.getByRole('heading', { name: 'Find your cut' }).evaluate(el => document.activeElement === el), true);
@@ -268,7 +357,7 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     await term.fill('Cowboy Bebop');
     await discover.getByRole('button',{name:'Search on YouTube',exact:true}).click();
     assert.equal(await page.evaluate(()=>window.__amvSearch.external),'https://www.youtube.com/results?search_query=Cowboy%20Bebop%20AMV');
-    assert.equal(await page.evaluate(()=>window.__amvSearch.calls.length),2,'unsupported platforms only open the external search');
+    assert.equal(await page.evaluate(()=>window.__amvSearch.calls.length),3,'unsupported platforms only open the external search');
     await watch.getByRole('button', { name: 'Switch profile', exact: true }).click();
     await enter('Default');
     await amvs.click();

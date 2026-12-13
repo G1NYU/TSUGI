@@ -1,3 +1,10 @@
+
+## December 13 — Home resize repair and screenshot follow-up
+
+- The accepted resize repair is `2c8fd27`. The [Windows x64 test installer](https://github.com/G1NYU/TSUGI/actions/runs/49098822098/artifacts/16671315713) uses the identical source tree, includes the earlier Radio, Search, and Wave Line fixes, and passed both install scopes, upgrade, uninstall, and artifact identity checks. It is not a public release or a build of the new screenshots.
+- Keep the new Home, AMV, Live TV, Search, and seek-bar work separate. Use the [screenshot checklist and evidence](docs/design/2026-12-13-screenshot-checklist.md) for what has passed and what still gates a cumulative Windows test installer. The seek bars now follow the supplied screenshots directly. Preserve the local AMV thumbnail fallback and confirm both Home pages on real Windows before claiming visual acceptance.
+- The standalone Movies Hub's slow minimize was reproduced in archived Windows timing traces. The old frame guard waited for a capture before minimizing. The candidate removes that wait and adds a native timing check without changing the existing maximize and windowed-restore guard.
+
 ## December 12 — v0.1.27 candidate gate
 
 See the [LISTEN timing regression and acceptance evidence](docs/tsugi-visual-audit.md#2026-12-12--listen-live-level-history-release-gate). Keep all accumulated Watch, poster, rating and Reader fixes, and require the complete browser and Windows installer gates before delivering the replacement. This is not a public release.

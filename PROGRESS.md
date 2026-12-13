@@ -1,3 +1,9 @@
+
+## December 13 — Windows resize repair and nine screenshot checks
+
+- The targeted AMV thumbnail selector repair addresses the reproduced Home resize regression without native window changes. All five jobs passed in the [resize installer workflow](https://github.com/G1NYU/TSUGI/actions/runs/49098822098); the downloadable EXE matched the tested installer. No public release was published.
+- The follow-up design work is tracked in the [nine-screenshot checklist](docs/design/2026-12-13-screenshot-checklist.md). Pixel and Wave Line use the supplied screenshots; the same candidate removes the separate Movies Hub minimize delay. Packaging and physical Windows acceptance are distinct from source and browser checks.
+
 ## December 12 — LISTEN timeline stability
 
 Corrected the live meter clock mismatch exposed by the [v0.1.27 candidate browser gate](docs/tsugi-visual-audit.md#2026-12-12--listen-live-level-history-release-gate). Windows packaging and physical acceptance remain separate.

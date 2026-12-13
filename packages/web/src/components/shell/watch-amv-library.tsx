@@ -53,11 +53,21 @@ function SourceLink({ row, primary = false }: { row: WatchAmv; primary?: boolean
   </a>;
 }
 
-function VideoTitleLink({ row, frame }: { row: WatchAmv; frame?: number }) {
+function ArchiveArtwork({ id }: { id: string }) {
+  return <span className="tsugi-amv-archive-art" aria-hidden="true">
+    <img key={id} src={`https://i.ytimg.com/vi/${id}/hqdefault.jpg`} alt="" loading="lazy"
+      decoding="async" referrerPolicy="no-referrer"
+      onLoad={event => event.currentTarget.parentElement?.setAttribute('data-artwork-ready', 'true')}
+      onError={event => event.currentTarget.style.visibility = 'hidden'} />
+    <RailGlyph name="tv" />
+  </span>;
+}
+
+function VideoTitleLink({ row, showArtwork = false }: { row: WatchAmv; showArtwork?: boolean }) {
   const { title } = row;
   return <a className="tsugi-amv-title-link" title={title} href={youtubeAmvUrl(row.id)}
     target="_blank" rel="noopener noreferrer" aria-label={t`Open saved edit on YouTube: ${title}`}>
-    {frame !== undefined && <span className="tsugi-amv-frame" aria-hidden><span>{String(frame).padStart(2, '0')}</span></span>}
+    {showArtwork && <ArchiveArtwork id={row.id} />}
     <span className="tsugi-amv-title-label"><bdi>{title}</bdi><MovieGlyph name="forward" /></span>
   </a>;
 }
@@ -89,6 +99,7 @@ function AmvCollection({ profileId, active, searchWatch }: AmvLibraryProps & { a
   const [error, setError] = React.useState<AmvFailure>();
   const [feedback, setFeedback] = React.useState<'saved' | 'removed'>();
   const addButton = React.useRef<HTMLButtonElement>(null);
+  const formTrigger = React.useRef<HTMLButtonElement | null>(null);
   const linkInput = React.useRef<HTMLInputElement>(null);
   const screeningHeading = React.useRef<HTMLHeadingElement>(null);
   const browseHeading = React.useRef<HTMLHeadingElement>(null);
@@ -124,7 +135,14 @@ function AmvCollection({ profileId, active, searchWatch }: AmvLibraryProps & { a
     setAdding(false);
     setError(undefined);
     setDraft(EMPTY);
-    addButton.current?.focus();
+    const trigger = formTrigger.current;
+    requestAnimationFrame(() => (trigger?.isConnected ? trigger : addButton.current)?.focus());
+  }
+
+  function toggleForm(event: React.MouseEvent<HTMLButtonElement>) {
+    if (adding) { closeForm(); return; }
+    formTrigger.current = event.currentTarget;
+    setAdding(true);
   }
 
   function update(field: keyof AmvDraft, value: string) {
@@ -203,6 +221,7 @@ function AmvCollection({ profileId, active, searchWatch }: AmvLibraryProps & { a
   return <section className="tsugi-watch-amv" aria-labelledby={titleId} data-ui="watch-amv-library">
     <header className="tsugi-amv-mast">
       <div>
+        <p className="tsugi-amv-mast-kicker"><Trans>Screening room</Trans></p>
         <h1 id={titleId}><Trans>AMV archive</Trans></h1>
         <p><Trans>Anime, music and the art of the cut.</Trans></p>
       </div>
@@ -222,7 +241,7 @@ function AmvCollection({ profileId, active, searchWatch }: AmvLibraryProps & { a
         </label>}
         <button ref={addButton} type="button" className={rows.length ? "tsugi-read-action" : "tsugi-read-action tsugi-series-primary"} aria-expanded={adding}
           aria-controls={adding ? formId : undefined} disabled={!collection.writable}
-          onClick={() => adding ? closeForm() : setAdding(true)}>
+          onClick={toggleForm}>
           <MovieGlyph name="add" /><Trans>Add video</Trans>
         </button>
       </div>
@@ -272,10 +291,20 @@ function AmvCollection({ profileId, active, searchWatch }: AmvLibraryProps & { a
     </p>}
 
     <WatchAmvDiscover active={active} searchWatch={searchWatch} save={collection.writable ? saveDiscovered : undefined} savedIds={new Set(rows.map(row => row.id))}/>
-    {collection.writable && !featured && <p className="tsugi-amv-empty-text"><Trans>No AMVs saved yet.</Trans></p>}
+    {collection.writable && !featured && <section className="tsugi-amv-empty-archive" aria-labelledby={savedHeadingId}>
+      <span className="tsugi-amv-empty-icon" aria-hidden="true"><RailGlyph name="amv" /></span>
+      <div>
+        <h2 id={savedHeadingId}><Trans>No AMVs saved yet.</Trans></h2>
+        <p><Trans>Save a starter edit to keep it here, or add a YouTube video you already love.</Trans></p>
+      </div>
+      <button type="button" className="tsugi-read-action" aria-expanded={adding}
+        aria-controls={adding ? formId : undefined} onClick={toggleForm}>
+        <MovieGlyph name="add" /><Trans>Add a YouTube link</Trans>
+      </button>
+    </section>}
     {!!featured && <div className="tsugi-amv-feature-layout">
       <section className="tsugi-amv-feature" aria-label={t`Featured edit`}>
-        <div className="tsugi-amv-feature-art" aria-hidden="true"><span /><span /><span /></div>
+        <div className="tsugi-amv-feature-art"><ArchiveArtwork key={featured.id} id={featured.id} /></div>
         <div className="tsugi-amv-feature-copy">
           <p className="tsugi-amv-kicker"><Trans>From your archive</Trans></p>
           <h2 title={featured.title}><bdi>{featured.title}</bdi></h2>
@@ -299,9 +328,9 @@ function AmvCollection({ profileId, active, searchWatch }: AmvLibraryProps & { a
           {!!reel.length && <span className="tsugi-amv-index" aria-hidden>{String(reel.length).padStart(2, '0')}</span>}
         </div>
         <ul>
-          {reel.map((row, index) => <li key={row.id}><button type="button" className="tsugi-amv-reel-button"
+          {reel.map(row => <li key={row.id}><button type="button" className="tsugi-amv-reel-button"
             aria-pressed={featured.id === row.id} onClick={() => setFeaturedId(row.id)}>
-            <span className="tsugi-amv-frame" aria-hidden><span>{String(index + 1).padStart(2, '0')}</span></span>
+            <ArchiveArtwork id={row.id} />
             <span className="tsugi-amv-reel-text"><strong><bdi>{row.title}</bdi></strong><small><bdi>{row.creator}</bdi></small></span>
           </button></li>)}
         </ul>
@@ -311,8 +340,8 @@ function AmvCollection({ profileId, active, searchWatch }: AmvLibraryProps & { a
     {!!rotation.length && <section className="tsugi-amv-section" aria-label={t`In rotation`}>
       <h2><Trans>In rotation</Trans></h2>
       <ul className="tsugi-amv-rotation">
-        {rotation.map((row, index) => <CardContextMenu key={row.id} title={row.title} actions={rowActions(row)}><li>
-          <h3 className="tsugi-amv-rotation-title"><VideoTitleLink row={row} frame={index + 4} /></h3>
+        {rotation.map(row => <CardContextMenu key={row.id} title={row.title} actions={rowActions(row)}><li>
+          <h3 className="tsugi-amv-rotation-title"><VideoTitleLink row={row} showArtwork /></h3>
           <AmvMeta row={row} />
         </li></CardContextMenu>)}
       </ul>

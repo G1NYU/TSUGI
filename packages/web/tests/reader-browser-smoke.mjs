@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { pdfFixture, epubFixture } from './ebook-fixtures.mjs';
 import { verifyAppSeparatorsBrowser } from './app-separators-browser.mjs';
 import { verifyMoviesLayoutBrowser } from './movies-layout-browser.mjs';
+import { verifyLiveTvWorkspaceBrowser } from './live-tv-workspace-browser.mjs';
 import { verifyInkRadioBrowser, verifyMusicAudioBrowser } from './music-audio-browser.mjs';
 import { verifyEclipseHlsBrowser } from './eclipse-hls-browser.mjs';
 import { verifyAccentOptionsBrowser } from './accent-options-browser.mjs';
@@ -625,6 +626,7 @@ try {
     ['verifyStoriesFloatingGlassBrowser', () => verifyStoriesFloatingGlassBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAppSeparatorsBrowser', () => verifyAppSeparatorsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMoviesLayoutBrowser', () => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyLiveTvWorkspaceBrowser', () => verifyLiveTvWorkspaceBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyInkRadioBrowser', () => verifyInkRadioBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicAudioBrowser', () => verifyMusicAudioBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyEclipseHlsBrowser', () => verifyEclipseHlsBrowser({ browser, origin, installDesktopFixture })],

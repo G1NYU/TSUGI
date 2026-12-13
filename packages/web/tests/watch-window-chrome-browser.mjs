@@ -53,6 +53,28 @@ export async function verifyWatchWindowChromeBrowser({ browser, origin, installD
       assert.equal(await watch.locator('[data-ui="tsugi-workspace-titlebar"]').isVisible(), false, `${label}: preserve the full-bleed hero, not an opaque titlebar`);
       await check(`${label}: restored window buttons are all visible and hit-testable`);
       if (screenshotDir) await page.screenshot({ path: join(screenshotDir, `watch-window-buttons-${pane}-wide.png`), animations: 'disabled' });
+      if (pane === 'home') {
+        // The connected Home has its own gutter; standalone should already clear
+        // the rail through its page grid. Don't add another offset to both.
+        for (const width of [1600, 2048]) {
+          await page.setViewportSize({ width, height: width === 2048 ? 1124 : 900 });
+          const measured = await hero.evaluate(element => {
+            const hub = element.closest('.tsugi-watch-hub');
+            const rail = hub.querySelector('.tsugi-watch-shared-rail').getBoundingClientRect();
+            const art = element.querySelector('.tsugi-watch-featured-art').getBoundingClientRect();
+            const copy = element.querySelector('.tsugi-watch-featured-copy').getBoundingClientRect();
+            const rows = hub.querySelector('[data-ui="watch-home-controls"]').getBoundingClientRect();
+            return { clearance: copy.left - rail.right, alignment: copy.left - rows.left, artStart: art.left - rail.right, artEnd: art.right };
+          });
+          assert.ok(measured.clearance >= 44 && measured.clearance < 68, `Standalone Home ${width}: hero clearance ${JSON.stringify(measured)}`);
+          assert.ok(Math.abs(measured.alignment) <= 1, 'Standalone hero copy and shelf/control column share their leading edge');
+          assert.ok(Math.abs(measured.artStart) <= 2 && measured.artEnd >= width - 18, 'Standalone hero art remains full bleed');
+          await check(`Standalone Home ${width}: the hero never intercepts captions`);
+          console.log('Standalone Home geometry', width, measured);
+          if (screenshotDir) await page.screenshot({ path: join(screenshotDir, `standalone-home-clearance-${width}.png`), animations: 'disabled' });
+        }
+        await page.setViewportSize({ width: 1361, height: 921 });
+      }
       await buttons.getByRole('button', { name: 'Minimise', exact: true }).click();
       await buttons.getByRole('button', { name: 'Maximise', exact: true }).click();
       await emit({ type: 'window-state', maximized: true });

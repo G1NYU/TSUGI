@@ -1,0 +1,21 @@
+# December 13 screenshot checklist
+
+The accepted window-resize repair is the base. Its [verified Windows x64 test installer](https://github.com/G1NYU/TSUGI/actions/runs/49098822098/artifacts/16671315713) is separate. This checklist covers the follow-up UI candidate, not a public release.
+
+| Screenshot | Requirement | Current evidence |
+| --- | --- | --- |
+| 01 | Pixel: centered LED columns with custom color and real reactive playback | Direct implementation from the supplied image. The compact LED preview uses the same centered columns and selected color as the player. |
+| 02 | Keep the cinematic connected Home layout | Sidebar, full-bleed art, Home shelf alignment and playback structure retained in browser fixtures. |
+| 03 | Live TV: give the channel rail and viewing area sensible proportions | Browser fixture verified guide, groups, keyboard selection and a virtualized 155-channel directory with jumps across pages. |
+| 04 | Bring Reader's approved outlined Search treatment to AMVs | Compared the rendered resting and focused control; browser checks confirm a single focus outline, a 44 px action, and keyboard submission. Reader and global Ctrl+K remain unchanged. |
+| 05 | Live TV: make the viewing stage useful without stretching the logo | Browser fixtures verified programme art, channel-only art, missing/broken art, narrow disclosure and dock geometry. Native playback acceptance is separate. |
+| 06 | Give Home content room beside the sidebar | Browser measurements: connected Home 48 px at 2048 px in LTR and RTL; standalone Home has 64 px without changing its layout. |
+| 07 | AMVs: featured edit, compact choices, useful saved archive | Combined browser checks passed at compact and wide sizes, including opt-in, search states, keyboard, saving, filtering and profile isolation. Captured the actual starter artwork at 390, 1024, 1440 and 2048 px. |
+| 08 | Replace the Ethereal Phantom setting with Wave Line | Existing `phantom` storage remains readable, with Wave Line in the theme list. |
+| 09 | Wave Line: straight remaining track, motion only on the played part, flat on pause | Direct implementation from the supplied image: the wave blends into a short straight join at the exact playhead. The entire played line goes straight on pause or reduced motion. |
+
+The earlier integrated standalone bundle passed TypeScript, targeted ESLint, 140 unit tests, and ten focused Chromium suites covering AMVs, both Watch layouts, Search, Live TV, Music, Track Radio, and Reader. The final seek-bar refinements then passed a fresh production build, TypeScript, ESLint, and the full Music reactivity and player-layout suites. Compared the actual settings preview, playing wave, and paused rail with the supplied screenshots. Browser checks are fixture-based, not proof of live WebView2 painting or provider playback. Retain the accepted local AMV thumbnail fallback, both Watch destinations, Search and Track Radio. No Windows package is built from this candidate yet. Check the exact combined source on Windows and verify physical resize again before accepting the follow-up. The earlier minor transient edge strip was not addressed by these UI changes.
+
+## Movies Hub minimize latency
+
+In two prior wide Windows replays of the same executable, the guard-disabled lane had median minimize latencies of 52 and 62 ms. The frame-capture lane measured 163 and 168 ms and reached 329 ms. These measurements run from the renderer's minimize IPC to the first recorded native iconic frame, not the end of the Windows animation. The Window FrameGuard no longer requests a preview for minimize, and pending covers are canceled before passing the command through to Windows. Maximize and windowed restore keep their existing cover, and taskbar restore uses the normal synchronous WebView size handling. The Windows replay now checks prompt minimize separately from caption visibility and restored layout.
