@@ -175,8 +175,8 @@ jobs:
             "Wide mode did not reach the live desktop. Actual work area: $work" | Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt')
             throw 'Cannot verify the selected wide display mode.'
           }
-          $w = if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide') { 1090 } else { [int][Math]::Min(1361,[Math]::Floor($work.Width*0.68)) }
-          $h = if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide') { 738 } else { [int][Math]::Min(921,[Math]::Floor($work.Height*0.78)) }
+          $w = if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide') { 1361 } else { [int][Math]::Min(1361,[Math]::Floor($work.Width*0.68)) }
+          $h = if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide') { 921 } else { [int][Math]::Min(921,[Math]::Floor($work.Height*0.78)) }
           if ($w -lt 480 -or $h -lt 320) { throw "Runner work area too small for the replay: $work" }
           $placement = @{width=$w;height=$h;position=$null;maximized=$false;pip=$null} | ConvertTo-Json -Compress
           npm install --prefix $deps --no-audit --no-fund --no-save playwright@1.58.2
@@ -211,6 +211,7 @@ jobs:
               $web = Join-Path $current 'web'
               $candidate = Join-Path $env:RUNNER_TEMP 'movies-resize-web-bundle'
               if (-not (Test-Path -LiteralPath (Join-Path $candidate 'index.html'))) { throw 'The verified web build did not contain index.html.' }
+              if ((Get-FileHash -LiteralPath (Join-Path $candidate 'index.html') -Algorithm SHA256).Hash -ine '9977a7566f3af132be12394de5b6fec8fc8564ec7adb273f62631231661125fb') { throw 'The verified web bundle identity changed.' }
               Move-Item -LiteralPath $web -Destination (Join-Path $current 'web-baseline')
               New-Item -ItemType Directory -Path $web | Out-Null
               Get-ChildItem -LiteralPath $candidate -Force | Copy-Item -Destination $web -Recurse
