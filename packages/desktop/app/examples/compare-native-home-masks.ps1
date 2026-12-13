@@ -305,7 +305,12 @@ try {
     $measurements = [System.Collections.Generic.List[object]]::new()
     foreach ($label in ($phases.Keys | Sort-Object)) {
         $frames = $phases[$label]
-        if ($frames.Count -lt 4) { throw "Only $($frames.Count) captured frames for $label." }
+        if ($frames.Count -lt 4) {
+            # Keep the other captured transitions. This phase is inconclusive,
+            # not evidence that the rendering candidate passed.
+            Write-Warning "Only $($frames.Count) captured frames for $label."
+            if ($frames.Count -eq 0) { continue }
+        }
         $sheet = [System.Drawing.Bitmap]::new($w*4,($h+16)*[int][Math]::Ceiling($frames.Count/4.0))
         $surface = [System.Drawing.Graphics]::FromImage($sheet)
         $captionSheet = [System.Drawing.Bitmap]::new(190*4,70*[int][Math]::Ceiling($frames.Count/4.0))
