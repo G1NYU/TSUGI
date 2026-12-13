@@ -5,40 +5,7 @@ on:
 permissions:
   contents: read
 jobs:
-  native:
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: packages/desktop
-      - name: Fetch pinned libmpv for the native test binary
-        shell: pwsh
-        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
-      - name: Run native frame guard unit tests and compile a test executable
-        working-directory: packages/desktop
-        shell: pwsh
-        run: |
-          cargo test --release --locked -p aiostreams-desktop --bin aiostreams-desktop -- window_frame_guard
-          if ($LASTEXITCODE -ne 0) { throw 'Windows frame invariant tests failed.' }
-          cargo test --release --locked -p aiostreams-desktop-core --lib discord::tests
-          if ($LASTEXITCODE -ne 0) { throw 'Discord Rich Presence regression tests failed.' }
-          cargo test --release --locked -p aiostreams-desktop-core watch_home_overlap_hint
-          if ($LASTEXITCODE -ne 0) { throw 'Bridge compatibility test failed.' }
-          cargo build --release --locked -p aiostreams-desktop --bin aiostreams-desktop
-          if ($LASTEXITCODE -ne 0) { throw 'Native test executable did not compile.' }
-      - uses: actions/upload-artifact@v7
-        with:
-          name: frame-guard-experiment-exe
-          path: packages/desktop/target/release/aiostreams-desktop.exe
-          if-no-files-found: error
-          retention-days: 7
   replay:
-    needs: native
     strategy:
       fail-fast: false
       matrix:
@@ -52,12 +19,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 3
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - uses: actions/download-artifact@v5
+      - name: Fetch the exact tested native executable without recompiling
+        uses: actions/download-artifact@v5
         with:
-          name: frame-guard-experiment-exe
+          artifact-ids: 16697962317
+          github-token: ${{ github.token }}
+          run-id: 49165809184
           path: ${{ runner.temp }}/frame-guard-experiment
       - name: Fetch the portable payload used to build the delivered installer
         uses: actions/download-artifact@v5
@@ -84,11 +55,23 @@ jobs:
           }
           if ((git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) { throw 'QA source mismatch.' }
           $allowed = @('.github/workflows/tsugi-square-production-replay.yml','packages/desktop/app/examples/check-watch-home-window-frame-guard.ps1','packages/web/tests/watch-home-window-frame-guard.mjs')
-          $changes = @(git diff --name-only HEAD^ HEAD)
+          $product = '7bc5d6f6294324d6d5b12e86810571d9277a01ab'
+          $tested = '0add67d5425d98c7ee88b9b9cfe71da037b24d74'
+          if ((git rev-parse "$product^{tree}").Trim() -cne 'f463bcb60ce52813dcce1ee805ee4d4f6f3e331a') {
+            throw 'Unexpected production tree.'
+          }
+          if ((git rev-parse "$tested^").Trim() -cne $product) {
+            throw 'The previously built executable must come from this product parent.'
+          }
+          $sinceNative = @(git diff --name-only $tested HEAD)
+          if ($sinceNative.Count -ne 1 -or $sinceNative[0] -cne $allowed[0]) {
+            throw 'Only the diagnostic workflow may differ from the tested native checkout.'
+          }
+          $changes = @(git diff --name-only $product HEAD)
           if ($changes.Count -ne $allowed.Count -or ($changes | Where-Object { $_ -notin $allowed })) {
             throw 'The verification commit must differ from its product parent only by replay files.'
           }
-          Write-Host "Exact production source: $(git rev-parse HEAD^)"
+          Write-Host "Exact production source: $product; native binary from run 49165809184"
           # Only on this disposable hosted runner: use an advertised physical
           # display mode. Resizing the HTML viewport doesn't exercise DWM.
           try {
@@ -157,7 +140,7 @@ jobs:
             workWidth=$work.Width
             workHeight=$work.Height
             baselineSha='da0b1c928b6f2193c44f96d910a15d23bdddd6aa'
-            candidateSha=(git rev-parse HEAD^).Trim()
+            candidateSha=$product
           } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'display-and-source.json') -Encoding utf8
           $w = if ($viewport -eq 'wide') { 1090 } else { [int][Math]::Min(1361,[Math]::Floor($work.Width*0.68)) }
           $h = if ($viewport -eq 'wide') { 738 } else { [int][Math]::Min(921,[Math]::Floor($work.Height*0.78)) }
