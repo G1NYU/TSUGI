@@ -165,6 +165,7 @@ $hiddenTerminals = @()
 $exerciseFailure = ''
 
 $seenClick = 0
+$physicalClicks = [System.Collections.Generic.List[object]]::new()
 
 try {
     if ($Exercise) {
@@ -203,11 +204,13 @@ try {
             if ($click -and $click.id -gt $seenClick) {
                 $clickWindow = if ($click.inside) { [WindowAnimationSetting]::OwnedSurface($hwnd) } else { $hwnd }
                 if ($clickWindow -ne [IntPtr]::Zero) {
+                    $physicalStart = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
                     if (-not [WindowAnimationSetting]::ClickCaption($clickWindow,[int]$click.button)) {
                         throw "The physical pointer did not hit caption target $($click.button) on the intended TSUGI HWND."
                     }
                     $seenClick = $click.id
-                    $record = @{id=$seenClick;inside=[bool]$click.inside;button=$click.button}
+                    $record = @{id=$seenClick;inside=[bool]$click.inside;button=$click.button;at=$physicalStart}
+                    $physicalClicks.Add($record)
                     $clickReply = Join-Path $Destination "click-reply-$seenClick.json"
                     $tmp = "$clickReply.pending"
                     [System.IO.File]::WriteAllText($tmp,($record | ConvertTo-Json -Compress))
@@ -348,7 +351,14 @@ try {
             if (-not $click) { throw "Missing minimize IPC timestamp for $label." }
             $iconic = $frames | Where-Object { $_.Iconic -and $_.At -ge $click.at } | Select-Object -First 1
             if (-not $iconic) { throw "Missing native taskbar transition for $label." }
-            [ordered]@{ phase=$label; milliseconds=($iconic.At - $click.at) }
+            $pointer = $physicalClicks | Where-Object { !$_.inside -and $_.button -eq 0 -and $_.at -ge $phaseStart -and $_.at -le $click.at } | Select-Object -Last 1
+            if (-not $pointer) { throw "Missing physical minimize input for $label." }
+            [ordered]@{
+                phase=$label
+                milliseconds=$iconic.At - $click.at
+                inputToIpcMs=$click.at - $pointer.at
+                inputToIconicMs=$iconic.At - $pointer.at
+            }
         })
         ConvertTo-Json -InputObject $latencies | Set-Content -LiteralPath (Join-Path $Destination 'minimize-timing.json') -Encoding utf8 -NoNewline
         if ($latencies.Count -lt 8) { throw 'Not enough physical minimize observations.' }
@@ -370,6 +380,39 @@ try {
         })
         ConvertTo-Json -InputObject $restores | Set-Content -LiteralPath (Join-Path $Destination 'restore-timing.json') -Encoding utf8 -NoNewline
         if ($restores.Count -lt 4) { throw 'Not enough physical restore observations.' }
+        # The first native size and disappearance of the temporary guard need
+        # not coincide. Capture both so a fast HWND resize isn't mistaken for a
+        # fast visible handoff. A missing sample stays null rather than zero.
+        $resizeTransitions = @(foreach ($label in ($phases.Keys | Sort-Object)) {
+            if ($label -notmatch '-(?:01-maximize|04-restore-windowed)$') { continue }
+            $frames = $phases[$label]
+            $phaseStart = $frames[0].At - $frames[0].Time
+            $click = $restoreClicks | Where-Object { $_.at -ge $phaseStart -and $_.at -lt ($phaseStart + 1250) } | Select-Object -First 1
+            if (-not $click) { throw "Missing resize IPC timestamp for $label." }
+            $pointer = $physicalClicks | Where-Object { !$_.inside -and $_.button -eq 1 -and $_.at -ge $phaseStart -and $_.at -le $click.at } | Select-Object -Last 1
+            if (-not $pointer) { throw "Missing physical resize input for $label." }
+            $maximizing = $label -like '*-01-maximize'
+            $target = $frames | Where-Object { $_.Valid -and !$_.Iconic -and $_.Maximized -eq $maximizing -and $_.At -ge $click.at } | Select-Object -First 1
+            if (-not $target) { throw "Missing native target geometry for $label." }
+            $firstCover = $frames | Where-Object { $_.At -ge $click.at -and $_.OwnedSurface } | Select-Object -First 1
+            $handoff = if ($firstCover) { $frames | Where-Object { $_.At -gt $firstCover.At -and $_.At -ge $target.At -and $_.Valid -and !$_.Iconic -and $_.Maximized -eq $maximizing -and !$_.OwnedSurface } | Select-Object -First 1 }
+            $prepare = if (!$maximizing) { $webTiming | Where-Object { $_.event -eq 'ipc-prepare-window-restore' -and $_.at -ge ($click.at - 1500) -and $_.at -le $click.at } | Select-Object -Last 1 }
+            $browserFrame = $webTiming | Where-Object { $_.event -eq 'second-raf' -and $_.at -ge $click.at -and $_.at -lt ($phaseStart + 1250) -and [Math]::Abs($_.width * $_.scale - $target.Width) -le 3 -and [Math]::Abs($_.height * $_.scale - $target.Height) -le 3 } | Select-Object -First 1
+            [ordered]@{
+                phase=$label
+                intendedInput=if ($maximizing) { 'maximize' } elseif ($label -like '*-repeat-1-*') { 'quick-restore' } else { 'hovered-restore' }
+                prepareLeadMs=if ($prepare) { $click.at - $prepare.at }
+                inputToIpcMs=$click.at - $pointer.at
+                inputToNativeGeometryMs=$target.At - $pointer.at
+                nativeGeometryMs=$target.At - $click.at
+                browserSecondRafMs=if ($browserFrame) { $browserFrame.at - $click.at }
+                guardObserved=[bool]$firstCover
+                guardHandoffMs=if ($handoff) { $handoff.At - $click.at }
+            }
+        })
+        ConvertTo-Json -InputObject $resizeTransitions | Set-Content -LiteralPath (Join-Path $Destination 'resize-transition-timing.json') -Encoding utf8 -NoNewline
+        if ($resizeTransitions.Count -lt 8) { throw 'Not enough maximize and Restore observations.' }
+        Write-Host "Physical resize phases: $($resizeTransitions | ConvertTo-Json -Compress)"
         Write-Host "Physical Restore IPC-to-windowed: $($restores | ConvertTo-Json -Compress)"
         # Two previous wide replays gave 52-62 ms without the capture wait and
         # 163-168 ms with it. Leave room for the recorder's sampling interval.

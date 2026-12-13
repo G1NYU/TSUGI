@@ -14,8 +14,9 @@ export async function verifyWatchWindowChromeBrowser({ browser, origin, installD
       localStorage.setItem('tsugi.landscape.local-only','true');
       window.__stremioFixture.boardFixture=true;
       window.__stremioFixture.profiles[0].sources=[{sourceId:102,enabled:true,manifest:{id:'fixture.102',name:'Fixture streaming source',version:'1.0.0',resources:['stream'],catalogs:[],configurable:false,configurationRequired:false,p2p:false,adult:false}}];
-      const host=window.aiostreamsApp, send=host.send.bind(host), actions=window.__windowActions=[];
+      const host=window.aiostreamsApp, send=host.send.bind(host), actions=window.__windowActions=[], previews=window.__restorePreviews=[];
       host.send=message=>{
+        if(message.type==='prepare-window-restore') previews.push(actions.length);
         if(['minimize','window-maximize','close','fullscreen'].includes(message.type)) actions.push(message);
         if(message.type==='close'||message.type==='minimize')return;
         send(message);
@@ -78,9 +79,25 @@ export async function verifyWatchWindowChromeBrowser({ browser, origin, installD
       await buttons.getByRole('button', { name: 'Minimise', exact: true }).click();
       await buttons.getByRole('button', { name: 'Maximise', exact: true }).click();
       await emit({ type: 'window-state', maximized: true });
-      await page.setViewportSize({ width: 2048, height: 1152 });
+      await page.setViewportSize({ width: 2048, height: 1124 });
       await buttons.getByRole('button', { name: 'Restore', exact: true }).waitFor();
       await check(`${label}: maximized window buttons follow the new viewport`);
+      // Record the actual React handler's IPC before a same-input-turn click.
+      // Deliberately don't sleep on the Restore button, as that hid the cold path.
+      const restoreEvents = await buttons.getByRole('button', { name: 'Restore', exact: true }).evaluate(button => {
+        const previousPreviewCount = window.__restorePreviews.length;
+        const previousActionCount = window.__windowActions.length;
+        button.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
+        button.click();
+        return {
+          previews: window.__restorePreviews.slice(previousPreviewCount).map(before => before - previousActionCount),
+          actions: window.__windowActions.slice(previousActionCount).map(message => message.type),
+        };
+      });
+      assert.deepEqual(restoreEvents.actions, ['window-maximize'], `${label}: Restore sends one native command`);
+      assert.deepEqual(restoreEvents.previews, pane === 'home' ? [0] : [], pane === 'home'
+        ? 'Movies Home prewarms before the quick Restore click'
+        : 'Anime does not take the Movies Home fast prewarm path');
       await emit({ type: 'fullscreen', value: true });
       await buttons.getByRole('button', { name: 'Exit full screen', exact: true }).waitFor();
       await check(`${label}: fullscreen keeps minimize, exit, and close available`, 'fullscreen');
@@ -94,7 +111,7 @@ export async function verifyWatchWindowChromeBrowser({ browser, origin, installD
       await page.setViewportSize({ width: 1361, height: 921 });
     }
     assert.deepEqual(await page.evaluate(() => window.__windowActions.map(action => action.type)),
-      ['minimize', 'window-maximize', 'fullscreen', 'close', 'minimize', 'window-maximize', 'fullscreen', 'close']);
+      ['minimize', 'window-maximize', 'window-maximize', 'fullscreen', 'close', 'minimize', 'window-maximize', 'window-maximize', 'fullscreen', 'close']);
 
     await watch.locator('[data-ui="tsugi-desktop-rail"] button[data-name="music"]').click();
     const music = page.locator('[data-page="music"]');
