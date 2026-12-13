@@ -10,7 +10,8 @@ use std::io::Cursor;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use webview2_com::CapturePreviewCompletedHandler;
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use webview2_com::{CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, ICoreWebView2Controller,
     ICoreWebView2Controller3,
@@ -18,7 +19,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 use windows::Win32::Foundation::{HGLOBAL, HWND};
 use windows::Win32::System::Com::StructuredStorage::CreateStreamOnHGlobal;
 use windows::Win32::System::Com::{IStream, STREAM_SEEK_END, STREAM_SEEK_SET};
-use windows::core::Interface;
+use windows::core::{Interface, w};
 use windows_sys::Win32::Foundation::{POINT, RECT, SIZE};
 use windows_sys::Win32::Graphics::Gdi::{
     ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
@@ -130,6 +131,7 @@ struct State {
     controller: ICoreWebView2Controller,
     active: Cell<bool>,
     overlap_replacement: Cell<bool>,
+    qa_fast_png: bool,
     suspended: Cell<bool>,
     replay: Cell<bool>,
     destroyed: Cell<bool>,
@@ -150,6 +152,7 @@ impl FrameGuard {
             controller,
             active: Cell::new(false),
             overlap_replacement: Cell::new(false),
+            qa_fast_png: std::env::var_os("TSUGI_WINDOW_QA_FAST_PNG").is_some_and(|value| value == "1"),
             suspended: Cell::new(false),
             replay: Cell::new(false),
             destroyed: Cell::new(false),
@@ -654,17 +657,61 @@ impl State {
         let Ok(core) = (unsafe { self.controller.CoreWebView2() }) else {
             return false;
         };
+        // Hosted replay only: both arms use this exact binary. The experimental
+        // PNG still goes through the same bounds, opacity and epoch checks.
+        // No remote debugger or port is opened by this internal COM request.
+        if self.qa_fast_png && self.overlap_replacement.get() {
+            let started = Instant::now();
+            let state = Rc::downgrade(self);
+            let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, json| {
+                if let Some(state) = state.upgrade() {
+                    if state.capture.get() == Some(epoch) {
+                        state.capture.set(None);
+                    }
+                    if state.enabled() && state.epoch.get() == epoch {
+                        let stream = result.ok().and_then(|_| qa_png_stream(&json));
+                        log::debug!(
+                            "Watch Home fast PNG callback at {} ms; stream={}",
+                            started.elapsed().as_millis(), stream.is_some()
+                        );
+                        completed(&state, stream.as_ref());
+                    }
+                }
+                Ok(())
+            }));
+            self.capture.set(Some(epoch));
+            let started = unsafe {
+                core.CallDevToolsProtocolMethod(
+                    w!("Page.captureScreenshot"),
+                    w!(r#"{"format":"png","fromSurface":true,"captureBeyondViewport":false,"optimizeForSpeed":true}"#),
+                    &handler,
+                )
+            };
+            if started.is_err() {
+                self.capture.set(None);
+                log::debug!("Watch Home fast PNG command failed to start");
+                return false;
+            }
+            return true;
+        }
         let Ok(stream) = (unsafe { CreateStreamOnHGlobal(HGLOBAL::default(), true) }) else {
             return false;
         };
         let callback_stream = stream.clone();
         let state = Rc::downgrade(self);
+        let started = Instant::now();
         let handler = CapturePreviewCompletedHandler::create(Box::new(move |result| {
             if let Some(state) = state.upgrade() {
                 if state.capture.get() == Some(epoch) {
                     state.capture.set(None);
                 }
                 if state.enabled() && state.epoch.get() == epoch {
+                    if state.overlap_replacement.get() {
+                        log::debug!(
+                            "Watch Home standard PNG callback at {} ms; stream={}",
+                            started.elapsed().as_millis(), result.is_ok()
+                        );
+                    }
                     completed(&state, result.is_ok().then_some(&callback_stream));
                 }
             }
@@ -685,6 +732,23 @@ impl State {
         }
         true
     }
+}
+
+fn qa_png_stream(json: &str) -> Option<IStream> {
+    if json.len() > (MAX_ENCODED as usize).div_ceil(3) * 4 + 128 {
+        return None;
+    }
+    let response: serde_json::Value = serde_json::from_str(json).ok()?;
+    let bytes = STANDARD.decode(response.get("data")?.as_str()?).ok()?;
+    if bytes.len() as u64 > MAX_ENCODED || !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return None;
+    }
+    let stream = unsafe { CreateStreamOnHGlobal(HGLOBAL::default(), true) }.ok()?;
+    let mut written = 0;
+    unsafe { stream.Write(bytes.as_ptr().cast(), bytes.len() as u32, Some(&mut written)) }
+        .ok()
+        .ok()?;
+    (written as usize == bytes.len()).then_some(stream)
 }
 
 fn pixels(width: i32, height: i32) -> Option<usize> {
