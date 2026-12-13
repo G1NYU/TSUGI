@@ -179,6 +179,7 @@ jobs:
                   catch { return fetchRemote(input,init); }
                   if(!url.href.startsWith(localBase+'/'))return fetchRemote(input,init);
                   const path=url.pathname.slice(new URL(localBase).pathname.length);
+                  if(path.includes('/Images/'))return Promise.resolve(new Response(${JSON.stringify(art)},{headers:{'content-type':'image/svg+xml','cache-control':'no-store'}}));
                   used.push(path);
                   let result;
                   if(path==='/Users/Me')result=fakeUser;
@@ -246,6 +247,7 @@ jobs:
               width:innerWidth,height:innerHeight};
           });
           assert.ok(actual.rowCount>0&&actual.captionCount===3&&actual.loadedStyleSheets>0,'Expected Home fixture missing');
+          await page.waitForFunction(()=>[...document.querySelectorAll('[data-ui="backdrop-frame"] img')].some(img=>img.naturalWidth>0),{},{timeout:20000});
           const routes=await page.evaluate(()=>window.__localHomeResponses||[]);
           assert.ok(routes.includes('/Users/Me')&&routes.includes('/Items'),'Rendered a different session than the isolated Home fixture');
           await writeFile(at('synthetic-home-session.json'),JSON.stringify({routes:[...new Set(routes)]},null,2));
