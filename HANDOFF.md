@@ -1,3 +1,7 @@
+## December 13 — Follow-up after the installer cutoff
+
+The [late feedback checklist](docs/design/2026-12-13-late-feedback.md) covers the Popular movies lead image, sidebar dock caption, and dedicated Light Novel Discord artwork. These changes are separate from the already-queued ten-fix Windows build. Keep browser evidence, native presence tests, and live Discord acceptance distinct.
+
 ## December 13 — Installed v0.1.27 follow-up
 
 Use the [installed-build feedback and acceptance checklist](docs/design/2026-12-13-installed-feedback.md) as the review source. Start from the delivered combined test build at `a70abf21`; retain the previous resize protections, current rollout and approved designs. Do not queue another setup until the maintainer has seen this pass.

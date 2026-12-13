@@ -202,8 +202,9 @@ async function assertRailGeometry(page, scope, area) {
   }
   assert.ok(await rail.locator('.tsugi-rail-label').count()>=2,`${area}: navigation has meaningful groups`);
   assert.ok(await rail.locator('.tsugi-rail-label').evaluateAll(nodes=>innerWidth<=760||nodes.filter(node=>node.getClientRects().length).every(node=>{const s=getComputedStyle(node);return s.textTransform==='none'&&parseFloat(s.fontSize)>=11&&Number(s.fontWeight)===500;})),`${area}: expanded rail group labels retain readable sentence-case medium typography`);
-  const media = rail.locator('.tsugi-rail-media');
-  assert.equal(await rail.locator('.tsugi-rail-bottom > .tsugi-rail-label').textContent(),'Media sections',area+': uniform switcher label');
+  const media = rail.getByRole('navigation',{name:'Media sections',exact:true});
+  assert.equal(await rail.locator('.tsugi-rail-bottom > .tsugi-rail-label').count(),0,area+': no duplicate visible dock caption');
+  assert.equal(await media.count(),1,area+': the icon-only dock retains its accessible name');
   assert.ok(await rail.evaluate(node=>{
     const box=node.getBoundingClientRect(),mark=node.querySelector('.tsugi-rail-signature .tsugi-brand-wordmark').getBoundingClientRect();
     const nav=node.querySelector('.tsugi-rail-media'),style=getComputedStyle(nav);

@@ -1,3 +1,7 @@
+## December 13 — Follow-up after the installer cutoff
+
+The [follow-up checklist](docs/design/2026-12-13-late-feedback.md) records the first Popular movies artwork delay, the decorative sidebar caption removal, and the approved Light Novel Discord illustration. These changes are not in [the already-queued Windows build](https://github.com/G1NYU/TSUGI/actions/runs/49155790505).
+
 ## December 13 — Installed v0.1.27 findings
 
 The combined Windows x64 test build was delivered from [run 49143114619](https://github.com/G1NYU/TSUGI/actions/runs/49143114619). The ten annotations are tracked separately in the [installed-build feedback and acceptance checklist](docs/design/2026-12-13-installed-feedback.md); they are not part of that installer. The first Windows timing hypothesis did not pan out; the follow-up Windows replay measured a faster Movies Home maximize and Restore handoff with the guard still active, and unchanged minimize timing.

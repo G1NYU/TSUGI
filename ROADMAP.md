@@ -1,6 +1,10 @@
+## December 13 — Follow-up after the installer cutoff
+
+Track the [late screenshot and Discord requests](docs/design/2026-12-13-late-feedback.md) for the next authorized Windows test candidate, separate from the ten-fix installer already in progress.
+
 ## December 13 — Installed v0.1.27 follow-up
 
-Review the seven fixes against the [installed-build feedback and acceptance checklist](docs/design/2026-12-13-installed-feedback.md) before approving another installer. Keep Movies Home native timing and window-control acceptance separate from browser checks.
+Review the ten fixes against the [installed-build feedback and acceptance checklist](docs/design/2026-12-13-installed-feedback.md). Keep Movies Home native timing and window-control acceptance separate from browser checks.
 
 ## December 13 — Discover filters, player entry, and AIO Settings
 

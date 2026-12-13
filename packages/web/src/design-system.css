@@ -85,7 +85,6 @@
   text-transform:none;
 }
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-label:first-child { padding-top:14px; }
-:root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-bottom > .tsugi-rail-label { padding-top:0; padding-bottom:0; font-size:11px; }
 :root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) > button[data-rail-primary='search'] {
   display:flex; flex-wrap:nowrap; align-items:center; justify-content:flex-start; gap:12px; white-space:nowrap;
   box-sizing:border-box; width:100%; min-width:0; height:48px; min-height:48px; max-height:48px;

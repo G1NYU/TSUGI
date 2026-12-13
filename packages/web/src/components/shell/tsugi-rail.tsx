@@ -57,7 +57,6 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
       <div className="tsugi-rail-workspace">{children}</div>
       <div className="tsugi-rail-bottom">
         {(utilities || footer) && <div className="tsugi-rail-utilities">{utilities}{footer&&<div className="tsugi-rail-local">{footer}</div>}</div>}
-        <span className="tsugi-rail-label" aria-hidden="true"><Trans>Media sections</Trans></span>
         <RailMediaSwitcher area={area} actions={actions} disabled={disabled} className={mediaClassName} onVideoOpen={onVideoOpen}/>
         <div className="tsugi-rail-footer" data-ui="tsugi-shared-rail-footer"><TsugiReleaseShortcut disabled={disabled} className="tsugi-rail-global"/>{globalSettings && <button type="button" className="tsugi-rail-global" disabled={disabled} onClick={actions.openSettings} title={settings} aria-label={settings}><TsugiAppSettingsIcon /><span>{settings}</span></button>}</div>
       </div>

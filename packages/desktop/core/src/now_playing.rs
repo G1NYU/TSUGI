@@ -156,6 +156,7 @@ fn publish(state: &mut State) {
             // The desktop media-control thumbnail can be a private server URL.
             // Discord derives its public poster only from the verified IMDb ID.
             artwork: None,
+            light_novel: false,
             position: s.position.as_millis() as i64,
             duration: s.duration.map(|d| d.as_millis() as i64),
             paused: !s.playing,

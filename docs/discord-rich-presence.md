@@ -27,10 +27,11 @@ a recognized public catalogue cover for an active Eclipse track. YouTube
 resize signatures are not sent; a canonical thumbnail from the same
 video is used, including when a built-in YouTube track has no usable image.
 When no safe Music cover is available, the app uses the fixed **Last Train**
-headphones image. Books, Manga and Light Novels use the fixed **Page Turn**
-book image; the app does not send local or extension reading covers. Light
-Novel reading shares only a generic reading label under the existing Books
-visibility setting. A verified IMDb video still uses its public poster when
+headphones image. Books and Manga use the fixed **Page Turn** book image.
+Active Light Novel chapter reading uses a separate fixed cozy anime reading
+illustration (`light-novel-presence.webp`), with no local or extension reading
+covers sent. Light Novel reading shares only a generic reading label under the
+existing Books visibility setting. A verified IMDb video still uses its public poster when
 no approved image is available, and browsing does not send artwork.
 URL/path-like titles become a fixed private-title placeholder.
 

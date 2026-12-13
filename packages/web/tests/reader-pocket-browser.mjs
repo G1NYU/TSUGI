@@ -210,6 +210,7 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
       await page.waitForFunction(()=>window.__pocketReadingPresence.at(-1)?.media==='books');
       const readingPresence=await page.evaluate(()=>window.__pocketReadingPresence.at(-1));
       assert.equal(readingPresence.title,'Reading a light novel');
+      assert.equal(readingPresence.lightNovel,true,'active Light Novel reading selects only the built-in Discord artwork');
       assert.equal(readingPresence.subtitle,null);
       assert.equal(readingPresence.artwork,undefined,'the extension cannot supply a private artwork URL');
     }

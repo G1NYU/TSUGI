@@ -380,6 +380,8 @@ export interface PosterCardProps {
   disabled?: boolean;
   shape?: CardShape;
   image: ArtworkSource;
+  /** A lead card can load before the shelf's near-screen artwork check. */
+  priorityArtwork?: boolean;
   title: string;
   /** Optional disambiguation when several cards display the same title. */
   accessibleTitle?: string;
@@ -472,6 +474,8 @@ export function PosterCard(props: PosterCardProps) {
         {props.cachedArtwork ? <CachedPosterArtwork urls={props.cachedArtwork} fallbackTitle={showTitle ? undefined : title}/> : <Artwork
           src={image}
           alt={title}
+          eager={props.priorityArtwork}
+          highPriority={props.priorityArtwork}
           className="motion-safe:group-hover/poster:scale-[1.04] motion-reduce:transition-none"
         />}
         {animated && active && <AnimatedPoster src={animated} />}

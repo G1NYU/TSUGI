@@ -21,10 +21,6 @@
   background:color-mix(in srgb,var(--tsugi-accent) 15%,var(--tsugi-panel));
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tsugi-accent) 27%,var(--tsugi-line));
 }
-@media (max-width:760px) {
-  /* The collapsed rail is icon-only; do not clip the label into half a word. */
-  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-bottom > .tsugi-rail-label:has(+ .tsugi-rail-media[data-selection-glide='pill']) { display:none; }
-}
 @media (forced-colors:active) {
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill'] > .tsugi-selection-glide { display:none; }
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill'] > button[aria-current='page'],

@@ -3073,6 +3073,118 @@ export async function verifyWatchLeadArtworkBrowser({browser,origin,installDeskt
   }
 }
 
+/** Hold the lead cards' ResizeObserver delivery to model a busy renderer.
+ * Their exact published landscape images must request and paint independently. */
+export async function verifyWatchSpotlightArtworkBrowser({browser,origin,installDesktopFixture,screenshotDir,baseline=false}){
+  const [movieArt,seriesArt]=await Promise.all([
+    readFile(new URL('../public/design/shared/hero-neon.webp',import.meta.url)),
+    readFile(new URL('../public/design/anime/art-train.webp',import.meta.url))
+  ]);
+  const leadIds=['90008','90025'];
+  for(const viewport of [{width:2048,height:1124},{width:900,height:700}]){
+    const page=await browser.newPage({viewport,locale:'en-GB',reducedMotion:'reduce'});
+    try{
+      await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+      let allowLeadBytes;
+      const leadBytes=new Promise(resolve=>{allowLeadBytes=resolve;});
+      const requested=new Set();
+      let bothRequested;
+      const leadRequests=new Promise(resolve=>{bothRequested=resolve;});
+      await page.route('https://image.tmdb.org/t/p/**',async route=>{
+        const id=/spotlight-([0-9]+)\.jpg$/.exec(route.request().url())?.[1];
+        if(leadIds.includes(id)){
+          requested.add(id);
+          if(requested.size===leadIds.length)bothRequested();
+          await leadBytes;
+        }
+        try{return await route.fulfill({contentType:'image/webp',body:id==='90008'||id==='90021'?movieArt:seriesArt,headers:{'access-control-allow-origin':'*'}});}
+        catch(error){if(!page.isClosed())throw error;}
+      });
+      await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){
+        const f=window.__stremioFixture;
+        f.boardFixture=true;
+        const profile=f.profiles[0];
+        profile.sources=[{sourceId:103,enabled:true,manifest:{id:'fixture.103',name:'Spotlight fixture source',version:'1.0.0',resources:['meta'],configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[]}}];
+        localStorage.setItem('tsugi.landscape.local-only','true');
+        // Prevent the separate hero using the same TMDB asset from warming it
+        // before this shelf can exercise its own independent loading policy.
+        localStorage.setItem('tsugi-watch-home-layout-v1:1',JSON.stringify({hero:false}));
+        f.spotlightGeometry={held:new Map(),released:false};
+        f.releaseSpotlightGeometry=()=>{
+          f.spotlightGeometry.released=true;
+          for(const [callback,delivery] of f.spotlightGeometry.held)callback(...delivery);
+          f.spotlightGeometry.held.clear();
+        };
+        const Original=window.ResizeObserver;
+        window.ResizeObserver=class extends Original{
+          constructor(callback){
+            super((entries,observer)=>{
+              const isLead=entry=>entry.target.parentElement?.matches('[data-ui="poster-card-image"]')&&
+                entry.target.closest('[data-ui="media-row-item"]')?.matches(':first-child')&&entry.target.closest('[data-home-spotlight]');
+              const held=f.spotlightGeometry.released?[]:entries.filter(isLead);
+              if(held.length)f.spotlightGeometry.held.set(callback,[held,observer]);
+              const ready=entries.filter(entry=>!held.includes(entry));
+              if(ready.length)callback(ready,observer);
+            });
+          }
+        };
+      }.toString()+')();'});
+      await page.goto(origin);
+      await page.getByRole('button',{name:'Movies & TV',exact:true}).first().click();
+      const watch=page.locator('[data-page="direct-watch"]');
+      await watch.locator('[data-ui="watch-profile-picker"]').getByRole('button',{name:'Default 1 addons',exact:true}).click();
+      const hub=watch.locator('[data-ui="watch-hub-picker"]');
+      await hub.locator('[data-watch-destination="standalone"]').click();
+      await hub.getByRole('button',{name:'Continue',exact:true}).click();
+      const shelves=watch.locator('[data-home-spotlight]');
+      await Promise.all(['movie','series'].map(kind=>watch.locator('[data-home-spotlight="'+kind+'"] [data-ui="poster-card"]').first().waitFor({timeout:8000})));
+      const geometry=()=>shelves.evaluateAll(rows=>rows.map(row=>{
+        const images=[...row.querySelectorAll('[data-ui="poster-card-image"]')].map(el=>el.getBoundingClientRect());
+        return images.map(({width,height,top})=>({width,height,top:top-images[0].top}));
+      }));
+      const bounds=await geometry();
+      assert.equal(bounds.length,2);
+      assert.ok(bounds.every(row=>row.length===4&&row.every(box=>Math.abs(box.width/box.height-16/9)<.04&&Math.abs(box.top)<1)&&row[0].width>row[1].width),'both shelves keep the wide lead, landscape crops and aligned top edges');
+      const waitForPaint=(lead,timeout=5000)=>page.waitForFunction(lead=>{
+        const frames=[...document.querySelectorAll('[data-home-spotlight]')].map(row=>row.querySelectorAll('[data-ui="poster-card-image"]')[lead?0:1]);
+        return frames.length===2&&frames.every(frame=>[...frame?.querySelectorAll('img,canvas')??[]].some(el=>{
+          if(Number(getComputedStyle(el).opacity)<.98)return false;
+          if(el instanceof HTMLImageElement)return el.complete&&el.naturalWidth>0;
+          return Boolean(el.getContext('2d')?.getImageData(el.width>>1,el.height>>1,1,1).data[3]);
+        }));
+      },lead,{timeout});
+      await waitForPaint(false);
+      await page.waitForFunction(()=>window.__stremioFixture.spotlightGeometry.held.size>=2);
+      const start=Date.now();
+      if(baseline){
+        await page.waitForTimeout(600);
+        assert.equal(requested.size,0,'old lead did not request its art after siblings painted while lead measurements were held');
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-spotlight-before-'+viewport.width+'.png'),animations:'disabled'});
+        console.log('BASELINE '+viewport.width+'px: normalized lead frames held '+(Date.now()-start)+' ms after neighboring artwork painted without either lead requesting art.');
+        allowLeadBytes();
+        await page.evaluate(()=>window.__stremioFixture.releaseSpotlightGeometry());
+        await waitForPaint(true);
+      }else{
+        await Promise.race([leadRequests,page.waitForTimeout(5000).then(()=>assert.fail('lead art still waiting for its geometry'))]);
+        assert.equal(await shelves.locator('img[fetchpriority="high"]').count(),2,'exactly the two featured cards are high priority');
+        assert.equal(await shelves.locator('[data-ui="media-row-item"]:not(:first-child) img[fetchpriority="high"]').count(),0,'ordinary posters still use the lazy artwork path');
+        allowLeadBytes();
+        await waitForPaint(true);
+        assert.equal(await page.evaluate(()=>window.__stremioFixture.spotlightGeometry.released),false,'both leads painted before layout measurements were released');
+        assert.deepEqual(await geometry(),bounds,'painting art does not change shelf or card geometry');
+        if(screenshotDir){
+          await shelves.locator('img[fetchpriority="high"]').evaluateAll(images=>Promise.all(images.map(image=>image.decode())));
+          await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+          await page.screenshot({path:join(screenshotDir,'watch-spotlight-after-'+viewport.width+'.png')});
+        }
+        console.log('PASS '+viewport.width+'px: both lead images painted '+(Date.now()-start)+' ms after sibling art and before releasing layout measurements.');
+        await page.evaluate(()=>window.__stremioFixture.releaseSpotlightGeometry());
+        await waitForPaint(true);
+      }
+    }finally{await page.close();}
+  }
+}
+
 export async function verifyWatchDirectNextBrowser({browser,origin,installDesktopFixture,screenshotDir}){
   const page=await browser.newPage({viewport:{width:1440,height:900},locale:'en-GB'});
   page.setDefaultTimeout(15_000);
@@ -3363,6 +3475,7 @@ export async function verifyWatchDirectNextBrowser({browser,origin,installDeskto
 
 export async function verifyStremioAddonsBrowser({browser,origin,installDesktopFixture,screenshotDir}){
   await verifyWatchLeadArtworkBrowser({browser,origin,installDesktopFixture,screenshotDir});
+  await verifyWatchSpotlightArtworkBrowser({browser,origin,installDesktopFixture,screenshotDir});
   await verifyWatchDirectNextBrowser({browser,origin,installDesktopFixture,screenshotDir});
   await verifyContentFirstWatch({browser,origin,installDesktopFixture,screenshotDir});
   const page=await browser.newPage();
