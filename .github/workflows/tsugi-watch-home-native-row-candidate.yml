@@ -1,0 +1,262 @@
+name: TSUGI verifies the two Home source changes with native resize
+on:
+  push:
+    branches: [research/watch-home-exact-edge-replay]
+    paths: ['.github/workflows/tsugi-watch-home-native-row-candidate.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: b5d50f9bfb1073257582cc2b62229e039104e27b
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Apply only the reviewed Home scroller source
+        shell: bash
+        run: |
+          echo 'ZGlmZiAtLWdpdCBhL3BhY2thZ2VzL3dlYi9zcmMvYXBwL2hvbWUvcGFnZS50c3ggYi9wYWNrYWdlcy93ZWIvc3JjL2FwcC9ob21lL3BhZ2UudHN4CmluZGV4IGI4MTM5ZTMuLjFlZjE0OTcgMTAwNjQ0Ci0tLSBhL3BhY2thZ2VzL3dlYi9zcmMvYXBwL2hvbWUvcGFnZS50c3gKKysrIGIvcGFja2FnZXMvd2ViL3NyYy9hcHAvaG9tZS9wYWdlLnRzeApAQCAtMzUsNyArMzUsNyBAQCBpbXBvcnQgeyBzZXR0aW5ncywgdXNlU2V0dGluZywgdHlwZSBGZWF0dXJlZFNvdXJjZSB9IGZyb20gJ0AvbGliL3NldHRpbmdzJzsKIGltcG9ydCB7IHVzZUZlYXR1cmUsIHVzZVNlcnZlckluZm8gfSBmcm9tICdAL2xpYi9qZWxseWZpbi9zZXJ2ZXItaW5mbyc7CiBpbXBvcnQgeyBGb2xsb3dIZXJvLCBIZXJvIH0gZnJvbSAnQC9jb21wb25lbnRzL21lZGlhL2hlcm8nOwogaW1wb3J0IHsgQ2FyZFByZXZpZXdIb3N0IH0gZnJvbSAnQC9jb21wb25lbnRzL21lZGlhL2NhcmQtcHJldmlldyc7Ci1pbXBvcnQgeyBNZWRpYVJvdyB9IGZyb20gJ0AvY29tcG9uZW50cy9tZWRpYS9tZWRpYS1yb3cnOworaW1wb3J0IHsgTWVkaWFSb3csIFdpbmRvd3NIb21lTWVkaWFSb3dzIH0gZnJvbSAnQC9jb21wb25lbnRzL21lZGlhL21lZGlhLXJvdyc7CiBpbXBvcnQgeyBJdGVtc1JvdywgUk9XX1BBR0UgfSBmcm9tICdAL2NvbXBvbmVudHMvbWVkaWEvaXRlbXMtcm93JzsKIGltcG9ydCB7IENoYW5uZWxDYXJkIH0gZnJvbSAnQC9mZWF0dXJlcy9saXZlLXR2L2NoYW5uZWwtY2FyZCc7CiBpbXBvcnQgewpAQCAtODcsNiArODcsMTAgQEAgZnVuY3Rpb24gaW50ZXJsZWF2ZShsaXN0czogQmFzZUl0ZW1EdG9bXVtdLCBtYXg6IG51bWJlcik6IEJhc2VJdGVtRHRvW10gewogfQogCiBleHBvcnQgZnVuY3Rpb24gSG9tZVBhZ2UoKSB7CisgIHJldHVybiA8V2luZG93c0hvbWVNZWRpYVJvd3M+PEhvbWVQYWdlQ29udGVudCAvPjwvV2luZG93c0hvbWVNZWRpYVJvd3M+OworfQorCitmdW5jdGlvbiBIb21lUGFnZUNvbnRlbnQoKSB7CiAgIGNvbnN0IHJlc3VtZSA9IHVzZVJlc3VtZSgpOwogICBjb25zdCBuZXh0VXAgPSB1c2VOZXh0VXAoKTsKICAgY29uc3Qgdmlld3MgPSB1c2VWaWV3cygpOwpkaWZmIC0tZ2l0IGEvcGFja2FnZXMvd2ViL3NyYy9jb21wb25lbnRzL21lZGlhL21lZGlhLXJvdy50c3ggYi9wYWNrYWdlcy93ZWIvc3JjL2NvbXBvbmVudHMvbWVkaWEvbWVkaWEtcm93LnRzeAppbmRleCAyMjE2ZjkzLi41MjM5NzJmIDEwMDY0NAotLS0gYS9wYWNrYWdlcy93ZWIvc3JjL2NvbXBvbmVudHMvbWVkaWEvbWVkaWEtcm93LnRzeAorKysgYi9wYWNrYWdlcy93ZWIvc3JjL2NvbXBvbmVudHMvbWVkaWEvbWVkaWEtcm93LnRzeApAQCAtMSw1ICsxLDggQEAKIGltcG9ydCBSZWFjdCBmcm9tICdyZWFjdCc7CiBpbXBvcnQgeyB1c2VSb3V0ZXIgfSBmcm9tICdAdGFuc3RhY2svcmVhY3Qtcm91dGVyJzsKK2ltcG9ydCB7IHQgfSBmcm9tICdAbGluZ3VpL2NvcmUvbWFjcm8nOworaW1wb3J0IHsgSWNvbkJ1dHRvbiB9IGZyb20gJ0BhaW9zdHJlYW1zL3VpL2J1dHRvbic7CitpbXBvcnQgeyBhcHBCcmlkZ2UgfSBmcm9tICdAL2xpYi9ob3N0cy9zaGVsbC9icmlkZ2UnOwogaW1wb3J0IHsKICAgQ2Fyb3VzZWwsCiAgIENhcm91c2VsQW5hdG9teSwKQEAgLTEyLDcgKzE1LDcgQEAgaW1wb3J0IHsgU2tlbGV0b24gfSBmcm9tICdAYWlvc3RyZWFtcy91aS9za2VsZXRvbic7CiBpbXBvcnQgeyBjbiB9IGZyb20gJ0BhaW9zdHJlYW1zL3VpL2NvcmUvc3R5bGluZyc7CiBpbXBvcnQgeyB1c2VNZWRpYVF1ZXJ5IH0gZnJvbSAnQGFpb3N0cmVhbXMvdWkvaG9va3MvbWVkaWEtcXVlcnknOwogaW1wb3J0IHsgY3VycmVudEhvc3QgfSBmcm9tICdAL2xpYi9ob3N0cyc7Ci1pbXBvcnQgeyBzY3JvbGxlZCwgc2Nyb2xsVG9TdGFydCwgc3RhcnRPZiB9IGZyb20gJ0AvbGliL2RpcmVjdGlvbic7CitpbXBvcnQgeyBwYWdlUnRsLCBzY3JvbGxlZCwgc2Nyb2xsVG9TdGFydCwgc3RhcnRPZiB9IGZyb20gJ0AvbGliL2RpcmVjdGlvbic7CiBpbXBvcnQgewogICBzZXR0aW5ncywKICAgdXNlU2V0dGluZywKQEAgLTI1Nyw2ICsyNjAsNyBAQCBmdW5jdGlvbiBOYXRpdmVSb3coewogICBvblZpZXcsCiAgIGNvdW50LAogICBjb250YWluZWQsCisgIGRlc2t0b3BWaWV3cG9ydCwKICAgY2hpbGRyZW4sCiB9OiB7CiAgIHJlc3RvcmVLZXk6IHN0cmluZyB8IHVuZGVmaW5lZDsKQEAgLTI2NywxMSArMjcxLDQ1IEBAIGZ1bmN0aW9uIE5hdGl2ZVJvdyh7CiAgIC8qKiBIb3cgbWFueSBjYXJkcywgc28gbmV3IG9uZXMgYXJlIHdhdGNoZWQgdG9vLiAqLwogICBjb3VudDogbnVtYmVyOwogICBjb250YWluZWQ6IGJvb2xlYW47CisgIGRlc2t0b3BWaWV3cG9ydD86IFJlYWN0LlJlZk9iamVjdDxIVE1MRGl2RWxlbWVudCB8IG51bGw+OwogICBjaGlsZHJlbjogUmVhY3QuUmVhY3ROb2RlOwogfSkgewotICBjb25zdCByZWYgPSBSZWFjdC51c2VSZWY8SFRNTERpdkVsZW1lbnQ+KG51bGwpOworICBjb25zdCBsb2NhbFZpZXdwb3J0ID0gUmVhY3QudXNlUmVmPEhUTUxEaXZFbGVtZW50PihudWxsKTsKKyAgY29uc3QgcmVmID0gZGVza3RvcFZpZXdwb3J0ID8/IGxvY2FsVmlld3BvcnQ7CiAgIGNvbnN0IGNvbnRlbnQgPSBSZWFjdC51c2VSZWY8SFRNTERpdkVsZW1lbnQ+KG51bGwpOwogICBjb25zdCBsYXllciA9IFJlYWN0LnVzZVJlZjxIVE1MRGl2RWxlbWVudD4obnVsbCk7CisgIGNvbnN0IGRyYWcgPSBSZWFjdC51c2VSZWY8e2lkOm51bWJlcix4Om51bWJlcix5Om51bWJlcixvZmZzZXQ6bnVtYmVyLGFjdGl2ZTpib29sZWFufXxudWxsPihudWxsKTsKKyAgY29uc3Qgc3VwcHJlc3NDbGljayA9IFJlYWN0LnVzZVJlZihmYWxzZSk7CisKKyAgY29uc3QgcG9pbnRlclN0YXJ0PShldmVudDpSZWFjdC5Qb2ludGVyRXZlbnQ8SFRNTERpdkVsZW1lbnQ+KSA9PiB7CisgICAgc3VwcHJlc3NDbGljay5jdXJyZW50PWZhbHNlOworICAgIGlmKCFkZXNrdG9wVmlld3BvcnQgfHwgIWV2ZW50LmlzUHJpbWFyeSB8fCBldmVudC5wb2ludGVyVHlwZSE9PSdtb3VzZSd8fGV2ZW50LmJ1dHRvbiE9PTAKKyAgICAgIHx8ZXZlbnQuYWx0S2V5fHxldmVudC5tZXRhS2V5fHxldmVudC5jdHJsS2V5fHxldmVudC5zaGlmdEtleSB8fCBldmVudC5jdXJyZW50VGFyZ2V0LnNjcm9sbFdpZHRoPD1ldmVudC5jdXJyZW50VGFyZ2V0LmNsaWVudFdpZHRoKSByZXR1cm47CisgICAgZHJhZy5jdXJyZW50PXtpZDpldmVudC5wb2ludGVySWQseDpldmVudC5jbGllbnRYLHk6ZXZlbnQuY2xpZW50WSxvZmZzZXQ6ZXZlbnQuY3VycmVudFRhcmdldC5zY3JvbGxMZWZ0LGFjdGl2ZTpmYWxzZX07CisgIH07CisgIGNvbnN0IHBvaW50ZXJNb3ZlPShldmVudDpSZWFjdC5Qb2ludGVyRXZlbnQ8SFRNTERpdkVsZW1lbnQ+KSA9PiB7CisgICAgY29uc3Qgc3RhdGU9ZHJhZy5jdXJyZW50LG5vZGU9ZXZlbnQuY3VycmVudFRhcmdldDsKKyAgICBpZighc3RhdGV8fGV2ZW50LnBvaW50ZXJJZCE9PXN0YXRlLmlkKSByZXR1cm47CisgICAgLy8gQSBuYXRpdmUgV2luZG93cyBmcmFtZSBkcmFnIG9yIHJpZ2h0LWNsaWNrIG11c3QgbmV2ZXIgYmVjb21lIGEgY2FyZCBkcmFnLgorICAgIGlmKCEoZXZlbnQuYnV0dG9ucyYxKSl7cG9pbnRlckVuZChldmVudCk7cmV0dXJuO30KKyAgICBjb25zdCBkeD1ldmVudC5jbGllbnRYLXN0YXRlLngsZHk9ZXZlbnQuY2xpZW50WS1zdGF0ZS55OworICAgIGlmKCFzdGF0ZS5hY3RpdmUpeworICAgICAgaWYoTWF0aC5hYnMoZHkpPjcmJk1hdGguYWJzKGR5KT5NYXRoLmFicyhkeCkpe2RyYWcuY3VycmVudD1udWxsO3JldHVybjt9CisgICAgICBpZihNYXRoLmFicyhkeCk8NylyZXR1cm47CisgICAgICBub2RlLnNldFBvaW50ZXJDYXB0dXJlKGV2ZW50LnBvaW50ZXJJZCk7CisgICAgICBzdGF0ZS5hY3RpdmU9dHJ1ZTsKKyAgICAgIHN1cHByZXNzQ2xpY2suY3VycmVudD10cnVlOworICAgIH0KKyAgICBldmVudC5wcmV2ZW50RGVmYXVsdCgpOworICAgIG5vZGUuc2Nyb2xsTGVmdD1zdGF0ZS5vZmZzZXQtZHg7CisgIH07CisgIGNvbnN0IHBvaW50ZXJFbmQ9KGV2ZW50OlJlYWN0LlBvaW50ZXJFdmVudDxIVE1MRGl2RWxlbWVudD4pPT57CisgICAgaWYoZHJhZy5jdXJyZW50Py5pZCE9PWV2ZW50LnBvaW50ZXJJZCkgcmV0dXJuOworICAgIGRyYWcuY3VycmVudD1udWxsOworICAgIGlmKGV2ZW50LmN1cnJlbnRUYXJnZXQuaGFzUG9pbnRlckNhcHR1cmUoZXZlbnQucG9pbnRlcklkKSkKKyAgICAgIGV2ZW50LmN1cnJlbnRUYXJnZXQucmVsZWFzZVBvaW50ZXJDYXB0dXJlKGV2ZW50LnBvaW50ZXJJZCk7CisgIH07CisKICAgUmVhY3QudXNlTGF5b3V0RWZmZWN0KCgpID0+IHsKICAgICBjb25zdCBlbCA9IHJlZi5jdXJyZW50OwogICAgIGlmICghZWwpIHJldHVybjsKQEAgLTM1Nyw2ICszOTUsMTcgQEAgZnVuY3Rpb24gTmF0aXZlUm93KHsKICAgICA8ZGl2CiAgICAgICByZWY9e3JlZn0KICAgICAgIGRhdGEtbmF2LXNlbGYtc2Nyb2xsCisgICAgICBkYXRhLWhvbWUtbmF0aXZlLXJvdz17ZGVza3RvcFZpZXdwb3J0ID8gJycgOiB1bmRlZmluZWR9CisgICAgICBvblBvaW50ZXJEb3duPXtkZXNrdG9wVmlld3BvcnQ/cG9pbnRlclN0YXJ0OnVuZGVmaW5lZH0KKyAgICAgIG9uUG9pbnRlck1vdmU9e2Rlc2t0b3BWaWV3cG9ydD9wb2ludGVyTW92ZTp1bmRlZmluZWR9CisgICAgICBvblBvaW50ZXJVcD17ZGVza3RvcFZpZXdwb3J0P3BvaW50ZXJFbmQ6dW5kZWZpbmVkfQorICAgICAgb25Qb2ludGVyQ2FuY2VsPXtkZXNrdG9wVmlld3BvcnQ/cG9pbnRlckVuZDp1bmRlZmluZWR9CisgICAgICBvbkxvc3RQb2ludGVyQ2FwdHVyZT17ZGVza3RvcFZpZXdwb3J0P3BvaW50ZXJFbmQ6dW5kZWZpbmVkfQorICAgICAgb25EcmFnU3RhcnQ9e2Rlc2t0b3BWaWV3cG9ydD9ldmVudD0+ZXZlbnQucHJldmVudERlZmF1bHQoKTp1bmRlZmluZWR9CisgICAgICBvbkNsaWNrQ2FwdHVyZT17ZGVza3RvcFZpZXdwb3J0P2V2ZW50PT57CisgICAgICAgIGlmKCFzdXBwcmVzc0NsaWNrLmN1cnJlbnR8fGV2ZW50LmRldGFpbD09PTApcmV0dXJuOworICAgICAgICBzdXBwcmVzc0NsaWNrLmN1cnJlbnQ9ZmFsc2U7ZXZlbnQucHJldmVudERlZmF1bHQoKTtldmVudC5zdG9wUHJvcGFnYXRpb24oKTsKKyAgICAgIH06dW5kZWZpbmVkfQogICAgICAgY2xhc3NOYW1lPXtjbigKICAgICAgICAgQ2Fyb3VzZWxBbmF0b215LmNvbnRlbnQoKSwKICAgICAgICAgLy8gUm9vbSBmb3IgYSBmb2N1c2VkIGNhcmQncyByaW5nLCB3aGljaCB0aGUgc2Nyb2xsZXIgY2xpcHM7IHRoZSByb3cgcGFkcyBpdHMgc3RhcnQuCkBAIC0zNjgsNyArNDE3LDcgQEAgZnVuY3Rpb24gTmF0aXZlUm93KHsKICAgICAgICAgICAnb3ZlcmZsb3cteC1hdXRvIG92ZXJmbG93LXktaGlkZGVuIFtzY3JvbGxiYXItd2lkdGg6bm9uZV0gWyY6Oi13ZWJraXQtc2Nyb2xsYmFyXTpoaWRkZW4nCiAgICAgICApfQogICAgID4KLSAgICAgIHtBcnJheS5mcm9tKHsgbGVuZ3RoOiBHTElERV9MQVlFUlMgfSkucmVkdWNlUmlnaHQ8UmVhY3QuUmVhY3ROb2RlPigKKyAgICAgIHtBcnJheS5mcm9tKHsgbGVuZ3RoOiBkZXNrdG9wVmlld3BvcnQgPyAwIDogR0xJREVfTEFZRVJTIH0pLnJlZHVjZVJpZ2h0PFJlYWN0LlJlYWN0Tm9kZT4oCiAgICAgICAgIChpbnNpZGUsIF8sIGkpID0+ICgKICAgICAgICAgICA8ZGl2CiAgICAgICAgICAgICByZWY9e2kgPT09IDAgPyBsYXllciA6IHVuZGVmaW5lZH0KQEAgLTM5NSw2ICs0NDQsNjQgQEAgZnVuY3Rpb24gTmF0aXZlUm93KHsKICAgKTsKIH0KIAorLyoqIExlYXZlIG90aGVyIGRlc2t0b3BzLCBtb2JpbGUgYW5kIHVucmVsYXRlZCBXaW5kb3dzIHZpZXdzIG9uIHRoZWlyIGV4aXN0aW5nIHNjcm9sbGVyLiAqLworY29uc3QgSG9tZU5hdGl2ZVJvd1Njb3BlID0gUmVhY3QuY3JlYXRlQ29udGV4dChmYWxzZSk7CisKK2V4cG9ydCBmdW5jdGlvbiBXaW5kb3dzSG9tZU1lZGlhUm93cyh7IGNoaWxkcmVuLCBlbmFibGVkID0gdHJ1ZSB9OiB7IGNoaWxkcmVuOiBSZWFjdC5SZWFjdE5vZGU7IGVuYWJsZWQ/OiBib29sZWFuIH0pIHsKKyAgY29uc3QgbmF0aXZlID0gZW5hYmxlZCAmJiBjdXJyZW50SG9zdCgpLm5hbWUgPT09ICdkZXNrdG9wJyAmJiBhcHBCcmlkZ2UoKT8ucGxhdGZvcm0gPT09ICd3aW5kb3dzJzsKKyAgcmV0dXJuIDxIb21lTmF0aXZlUm93U2NvcGUuUHJvdmlkZXIgdmFsdWU9e25hdGl2ZX0+e2NoaWxkcmVufTwvSG9tZU5hdGl2ZVJvd1Njb3BlLlByb3ZpZGVyPjsKK30KKworZnVuY3Rpb24gdXNlTmF0aXZlUm93QXJyb3dzKAorICB2aWV3cG9ydDogUmVhY3QuUmVmT2JqZWN0PEhUTUxEaXZFbGVtZW50IHwgbnVsbD4sCisgIGVuYWJsZWQ6IGJvb2xlYW4sCisgIGNhcmRDb3VudDogbnVtYmVyCispIHsKKyAgY29uc3QgW2VkZ2VzLCBzZXRFZGdlc10gPSBSZWFjdC51c2VTdGF0ZSh7cHJldmlvdXM6ZmFsc2UsbmV4dDpmYWxzZX0pOworICBSZWFjdC51c2VFZmZlY3QoKCkgPT4geworICAgIGNvbnN0IG5vZGU9dmlld3BvcnQuY3VycmVudDsKKyAgICBpZighZW5hYmxlZCB8fCAhbm9kZSkgcmV0dXJuOworICAgIGxldCBwZW5kaW5nPTA7CisgICAgY29uc3QgdXBkYXRlPSgpPT57CisgICAgICBwZW5kaW5nPTA7CisgICAgICBjb25zdCBzdGFydD1zY3JvbGxlZChub2RlKTsKKyAgICAgIGNvbnN0IHByZXZpb3VzPXN0YXJ0PjE7CisgICAgICBjb25zdCBuZXh0PXN0YXJ0PG5vZGUuc2Nyb2xsV2lkdGgtbm9kZS5jbGllbnRXaWR0aC0xOworICAgICAgc2V0RWRnZXMob2xkID0+IG9sZC5wcmV2aW91cz09PXByZXZpb3VzICYmIG9sZC5uZXh0PT09bmV4dCA/IG9sZCA6IHtwcmV2aW91cyxuZXh0fSk7CisgICAgfTsKKyAgICBjb25zdCBxdWV1ZT0oKT0+e2lmKCFwZW5kaW5nKXBlbmRpbmc9cmVxdWVzdEFuaW1hdGlvbkZyYW1lKHVwZGF0ZSk7fTsKKyAgICBjb25zdCBybz1uZXcgUmVzaXplT2JzZXJ2ZXIocXVldWUpOworICAgIHJvLm9ic2VydmUobm9kZSk7CisgICAgbm9kZS5hZGRFdmVudExpc3RlbmVyKCdzY3JvbGwnLHF1ZXVlLHtwYXNzaXZlOnRydWV9KTsKKyAgICBxdWV1ZSgpOworICAgIHJldHVybiAoKT0+eworICAgICAgbm9kZS5yZW1vdmVFdmVudExpc3RlbmVyKCdzY3JvbGwnLHF1ZXVlKTsKKyAgICAgIHJvLmRpc2Nvbm5lY3QoKTsKKyAgICAgIGlmKHBlbmRpbmcpY2FuY2VsQW5pbWF0aW9uRnJhbWUocGVuZGluZyk7CisgICAgfTsKKyAgfSxbdmlld3BvcnQsZW5hYmxlZCxjYXJkQ291bnRdKTsKKyAgY29uc3Qgc3RlcCA9IChkaXJlY3Rpb246IDF8LTEpPT57CisgICAgY29uc3Qgbm9kZT12aWV3cG9ydC5jdXJyZW50OworICAgIGlmKCFub2RlKSByZXR1cm47CisgICAgY29uc3QgY2FyZD1ub2RlLnF1ZXJ5U2VsZWN0b3I8SFRNTEVsZW1lbnQ+KCdbZGF0YS11aT0ibWVkaWEtcm93LWl0ZW0iXScpOworICAgIGNvbnN0IGRpc3RhbmNlPWNhcmQ/Lm9mZnNldFdpZHRoIHx8IE1hdGgubWF4KDEwMCwgbm9kZS5jbGllbnRXaWR0aCouNzUpOworICAgIG5vZGUuc2Nyb2xsQnkoe2xlZnQ6KHBhZ2VSdGwoKT8tMToxKSpkaXJlY3Rpb24qZGlzdGFuY2UsCisgICAgICBiZWhhdmlvcjpyZWR1Y2VkTW90aW9uPy5tYXRjaGVzPydhdXRvJzonc21vb3RoJ30pOworICB9OworICBpZighZW5hYmxlZCB8fCAoIWVkZ2VzLnByZXZpb3VzJiYhZWRnZXMubmV4dCkpIHJldHVybiBudWxsOworICByZXR1cm4gPGRpdiBkYXRhLXVpPSJtZWRpYS1yb3ctbmF2IiBjbGFzc05hbWU9ImhpZGRlbiBnYXAtMSBtZDpmbGV4Ij4KKyAgICB7KFstMSwxXSBhcyBjb25zdCkubWFwKGRpcmVjdGlvbiA9PiA8SWNvbkJ1dHRvbgorICAgICAga2V5PXtkaXJlY3Rpb259IGludGVudD0iZ3JheS1zdWJ0bGUiIHNpemU9InNtIiBjbGFzc05hbWU9InJvdW5kZWQtZnVsbCIKKyAgICAgIGRpc2FibGVkPXtkaXJlY3Rpb248MD8hZWRnZXMucHJldmlvdXM6IWVkZ2VzLm5leHR9CisgICAgICBvbkNsaWNrPXsoKT0+c3RlcChkaXJlY3Rpb24pfSB0YWJJbmRleD17LTF9CisgICAgICBhcmlhLWxhYmVsPXtkaXJlY3Rpb248MD90YFByZXZpb3VzYDp0YE5leHRgfQorICAgICAgaWNvbj17PHN2ZyBhcmlhLWhpZGRlbj0idHJ1ZSIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIKKyAgICAgICAgc3Ryb2tlV2lkdGg9IjIiIHN0cm9rZUxpbmVjYXA9InJvdW5kIiBzdHJva2VMaW5lam9pbj0icm91bmQiIGNsYXNzTmFtZT17Q2Fyb3VzZWxBbmF0b215LmNoZXZyb25JY29uKCl9PgorICAgICAgICA8cGF0aCBkPXtkaXJlY3Rpb248MD8nbTE1IDE4LTYtNiA2LTYnOidtOSAxOCA2LTYtNi02J30vPgorICAgICAgPC9zdmc+fS8+KX0KKyAgPC9kaXY+OworfQorCiAvKiogQSB0aXRsZWQsIGRyYWdnYWJsZSByb3cgb2YgY2FyZHMgdGhhdCBwYWdlcyBhcyBpdCBuZWFycyBpdHMgZW5kLiAqLwogZXhwb3J0IGZ1bmN0aW9uIE1lZGlhUm93KHsKICAgaWQsCkBAIC00NDYsOCArNTUzLDExIEBAIGV4cG9ydCBmdW5jdGlvbiBNZWRpYVJvdyh7CiAgIGNvbnN0IHsgZHJhd24sIGZhZGVzLCBvblZpZXcgfSA9IHVzZVdpbmRvdyhpdGVtcy5sZW5ndGgsIHN0YXJ0KTsKICAgLy8gQSBmaW5nZXIgc2Nyb2xscyBhIHBsYWluIHNjcm9sbGVyIG9uIHRoZSBjb21wb3NpdG9yOyBFbWJsYSBpcyBmb3IgYSBtb3VzZSB0byBkcmFnLgogICBjb25zdCB0b3VjaCA9IHVzZU1lZGlhUXVlcnkoJyhwb2ludGVyOiBjb2Fyc2UpJyk7CisgIGNvbnN0IGhvbWVOYXRpdmUgPSBSZWFjdC51c2VDb250ZXh0KEhvbWVOYXRpdmVSb3dTY29wZSkgJiYgIXRvdWNoOworICBjb25zdCBkZXNrdG9wVmlld3BvcnQgPSBSZWFjdC51c2VSZWY8SFRNTERpdkVsZW1lbnQ+KG51bGwpOworICBjb25zdCBkZXNrdG9wQXJyb3dzID0gdXNlTmF0aXZlUm93QXJyb3dzKGRlc2t0b3BWaWV3cG9ydCwgaG9tZU5hdGl2ZSAmJiAoISFsb2FkaW5nIHx8IGl0ZW1zLmxlbmd0aD4wKSwgaXRlbXMubGVuZ3RoKTsKICAgaWYgKCFsb2FkaW5nICYmICFpdGVtcy5sZW5ndGgpIHJldHVybiBudWxsOwotICBjb25zdCBuYXRpdmUgPSAhIWN1cnJlbnRIb3N0KCkudHYgfHwgdG91Y2g7CisgIGNvbnN0IG5hdGl2ZSA9ICEhY3VycmVudEhvc3QoKS50diB8fCB0b3VjaCB8fCBob21lTmF0aXZlOwogICBjb25zdCBza2VsZXRvbnMgPSAoY291bnQ6IG51bWJlcikgPT4KICAgICBBcnJheS5mcm9tKHsgbGVuZ3RoOiBjb3VudCB9LCAoXywgaSkgPT4gKAogICAgICAgPFNsaWRlIGtleT17YHNrZWxldG9uLSR7aX1gfSBjbGFzc05hbWU9e3dpZHRofT4KQEAgLTQ5NCw3ICs2MDQsNyBAQCBleHBvcnQgZnVuY3Rpb24gTWVkaWFSb3coewogICAgICAgICAgICAge2FjdGlvbn0KICAgICAgICAgICA8L2Rpdj4KICAgICAgICAgKX0KLSAgICAgICAgeyFuYXRpdmUgJiYgPFJvd05hdiAvPn0KKyAgICAgICAge2hvbWVOYXRpdmUgPyBkZXNrdG9wQXJyb3dzIDogIW5hdGl2ZSAmJiA8Um93TmF2IC8+fQogICAgICAgPC9kaXY+CiAgICAgPC9kaXY+CiAgICk7CkBAIC01MjAsNiArNjMwLDcgQEAgZXhwb3J0IGZ1bmN0aW9uIE1lZGlhUm93KHsKICAgICAgICAgICAgIG9uVmlldz17b25WaWV3fQogICAgICAgICAgICAgY291bnQ9e2NhcmRzLmxlbmd0aH0KICAgICAgICAgICAgIGNvbnRhaW5lZD17Y29udGFpbmVkfQorICAgICAgICAgICAgZGVza3RvcFZpZXdwb3J0PXtob21lTmF0aXZlP2Rlc2t0b3BWaWV3cG9ydDp1bmRlZmluZWR9CiAgICAgICAgICAgPgogICAgICAgICAgICAge2NhcmRzfQogICAgICAgICAgIDwvTmF0aXZlUm93PgpkaWZmIC0tZ2l0IGEvcGFja2FnZXMvd2ViL3NyYy9jb21wb25lbnRzL3NoZWxsL3dhdGNoLWNhdGFsb2d1ZS1ib2FyZC50c3ggYi9wYWNrYWdlcy93ZWIvc3JjL2NvbXBvbmVudHMvc2hlbGwvd2F0Y2gtY2F0YWxvZ3VlLWJvYXJkLnRzeAppbmRleCBjNjE1Mjg0Li4wNGM5ZDNhIDEwMDY0NAotLS0gYS9wYWNrYWdlcy93ZWIvc3JjL2NvbXBvbmVudHMvc2hlbGwvd2F0Y2gtY2F0YWxvZ3VlLWJvYXJkLnRzeAorKysgYi9wYWNrYWdlcy93ZWIvc3JjL2NvbXBvbmVudHMvc2hlbGwvd2F0Y2gtY2F0YWxvZ3VlLWJvYXJkLnRzeApAQCAtMjEsNyArMjEsNyBAQCBpbXBvcnQgeyBoaXN0b3J5Q2FyZEFjdGlvbnMgfSBmcm9tICcuL3dhdGNoLWhpc3RvcnktYWN0aW9ucyc7CiBpbXBvcnQgeyBXYXRjaE5leHRFcGlzb2RlU2hlbGYsdHlwZSBXYXRjaEhpc3RvcnlNZW51RGVzdGluYXRpb24sdHlwZSBXYXRjaEhpc3RvcnlPcGVuTW9kZSB9IGZyb20gJy4vd2F0Y2gtbmV4dC1lcGlzb2RlLXNoZWxmJzsKIGltcG9ydCB7IEJhY2tkcm9wRnJhbWUgfSBmcm9tICdAL2NvbXBvbmVudHMvbWVkaWEvaGVybyc7CiBpbXBvcnQgeyBCdXR0b24gfSBmcm9tICdAYWlvc3RyZWFtcy91aS9idXR0b24nOwotaW1wb3J0IHsgQ2FyZEdyaWQsIE1lZGlhUm93IH0gZnJvbSAnQC9jb21wb25lbnRzL21lZGlhL21lZGlhLXJvdyc7CitpbXBvcnQgeyBDYXJkR3JpZCwgTWVkaWFSb3csIFdpbmRvd3NIb21lTWVkaWFSb3dzIH0gZnJvbSAnQC9jb21wb25lbnRzL21lZGlhL21lZGlhLXJvdyc7CiBpbXBvcnQgeyBwdWJsaWNDaW5lbWV0YSwgbG9hZEFkZG9uQ2F0YWxvZywgbGlzdFdhdGNoSGlzdG9yeSwgc2VhcmNoVG1kYiwgbG9hZFRtZGJUaXRsZSwgbG9hZFRtZGJQb3B1bGFyLCBpbnZhbGlkYXRlVG1kYlBvcHVsYXIsIHR5cGUgVG1kYlRpdGxlLCB0eXBlIEFkZG9uTWV0YWRhdGEsIHR5cGUgQWRkb25Tb3VyY2UsIHR5cGUgQ2F0YWxvZ1BhZ2UsIHR5cGUgV2F0Y2hIaXN0b3J5RW50cnksIHR5cGUgV2F0Y2hQcm9ncmVzcyB9IGZyb20gJ0AvbGliL2hvc3RzL3NoZWxsL3N0cmVtaW8nOwogaW1wb3J0IHsgcmFua0NhdGFsb2d1ZVNlYXJjaCwgc2VhcmNoQWxpYXNUYXJnZXRzIH0gZnJvbSAnQC9saWIvaG9zdHMvc2hlbGwvd2F0Y2gtc2VhcmNoJzsKIGltcG9ydCAnLi93YXRjaC1jYXRhbG9ndWUtYm9hcmQuY3NzJzsKQEAgLTQ1MSw3ICs0NTEsNyBAQCBleHBvcnQgZnVuY3Rpb24gV2F0Y2hDYXRhbG9ndWVCb2FyZCh7c2NvcGU9J2FsbCcsaW5jbHVkZUhpc3Rvcnk9ZmFsc2Usc2VyaWVzRGlzYwogICByZXR1cm4gPHNlY3Rpb24gY2xhc3NOYW1lPSJ0c3VnaS13YXRjaC1ib2FyZCIgZGF0YS11aT0id2F0Y2gtY2F0YWxvZ3VlLWJvYXJkIiBkYXRhLXdhdGNoLWhvbWU9e2luY2x1ZGVIaXN0b3J5JiYhcmVzdW1lT25seSYmIXNlYXJjaE9ubHl8fHVuZGVmaW5lZH0gZGF0YS1kaXNjb3ZlcnktcHJvdmlkZXI9e3Nlcmllc0Rpc2NvdmVyeT8ndHZtYXplJzp1bmRlZmluZWR9IGRhdGEtc2VhcmNoLW9ubHk9e3NlYXJjaE9ubHl8fHVuZGVmaW5lZH0gaGlkZGVuPXtwcm9wcy5wYXVzZWR9IGluZXJ0PXtwcm9wcy5wYXVzZWR9PgogICAgIHshcHJvcHMucGF1c2VkJiYoc2VhcmNoTW91bnQ/Y3JlYXRlUG9ydGFsKHRvb2xiYXIsc2VhcmNoTW91bnQpOnNlYXJjaE1vdW50PT09dW5kZWZpbmVkP3Rvb2xiYXI6bnVsbCl9CiAgICAgeyFzZWFyY2hPbmx5JiYhcmVzdW1lT25seSYmc2NvcGU9PT0nYWxsJyYmIXByb3BzLnNvdXJjZXMuc29tZShzPT5zLmVuYWJsZWQmJnMubWFuaWZlc3QucmVzb3VyY2VzLmluY2x1ZGVzKCdzdHJlYW0nKSkmJjxwIGNsYXNzTmFtZT0idHN1Z2ktd2F0Y2gtbXV0ZWQiPjxUcmFucz5Ccm93c2UgdGl0bGVzIG5vdy4gQ29ubmVjdCBzdHJlYW1pbmcgYWRkb25zIGluIFNldHRpbmdzIHRvIHdhdGNoIHRoZW0uPC9UcmFucz4gPGJ1dHRvbiB0eXBlPSJidXR0b24iIGNsYXNzTmFtZT0idHN1Z2ktcmVhZC1hY3Rpb24iIGRpc2FibGVkPXtwcm9wcy5idXN5fSBvbkNsaWNrPXtwcm9wcy5vcGVuQWRkb25zfT48VHJhbnM+TWFuYWdlIGFkZG9uczwvVHJhbnM+PC9idXR0b24+PC9wPn0KLSAgICB7IXNlYXJjaE9ubHkmJnNlcmllc0Rpc2NvdmVyeT88PntjYWxlbmRhck9ubHkmJmJyb3dzZU5hdmlnYXRpb259PGRpdiBjbGFzc05hbWU9InRzdWdpLXdhdGNoLWNhdGFsb2d1ZS10b29scyI+e3JlZnJlc2hCdXR0b259PC9kaXY+PFNlcmllc0Rpc2NvdmVyeSBrZXk9e3Byb3BzLnByb2ZpbGVJZCsnOicrcmV2aXNpb259IHByb2ZpbGVJZD17cHJvcHMucHJvZmlsZUlkfSBjYWxlbmRhck9ubHk9e2NhbGVuZGFyT25seX0gYWN0aXZlPXtwcm9wcy5hY3RpdmUmJiFwcm9wcy5wYXVzZWQmJiFzZWFyY2hPcGVufSBidXN5PXtwcm9wcy5idXN5fSBwb3N0ZXJQYXR0ZXJuPXtwcm9wcy5wb3N0ZXJQYXR0ZXJufSBjYXJkQWN0aW9ucz17cHJvcHMuY2FyZEFjdGlvbnN9IG9wZW5UaXRsZT17cHJvcHMub3BlblRpdGxlfS8+PC8+OiFzZWFyY2hPbmx5JiY8Q2F0YWxvZ3VlUm93cyBrZXk9e0pTT04uc3RyaW5naWZ5KFtwcm9wcy5wcm9maWxlSWQsc2NvcGUscmV2aXNpb24saG9tZVRhcmdldHMubWFwKHJvdz0+cm93LmtleSldKX0gey4uLnByb3BzfSBwYXVzZWQ9e3Byb3BzLnBhdXNlZHx8c2VhcmNoT3Blbn0gdGFyZ2V0cz17aG9tZVRhcmdldHN9IHNlYXJjaD0iIiBzY29wZT17c2NvcGV9IGluY2x1ZGVIaXN0b3J5PXtpbmNsdWRlSGlzdG9yeX0gcmVzdW1lT25seT17cmVzdW1lT25seX0gYnJvd3NlTmF2aWdhdGlvbj17YnJvd3NlTmF2aWdhdGlvbn0gY2F0YWxvZ3VlQWN0aW9uPXtyZWZyZXNoQnV0dG9ufS8+fSAKKyAgICB7IXNlYXJjaE9ubHkmJnNlcmllc0Rpc2NvdmVyeT88PntjYWxlbmRhck9ubHkmJmJyb3dzZU5hdmlnYXRpb259PGRpdiBjbGFzc05hbWU9InRzdWdpLXdhdGNoLWNhdGFsb2d1ZS10b29scyI+e3JlZnJlc2hCdXR0b259PC9kaXY+PFNlcmllc0Rpc2NvdmVyeSBrZXk9e3Byb3BzLnByb2ZpbGVJZCsnOicrcmV2aXNpb259IHByb2ZpbGVJZD17cHJvcHMucHJvZmlsZUlkfSBjYWxlbmRhck9ubHk9e2NhbGVuZGFyT25seX0gYWN0aXZlPXtwcm9wcy5hY3RpdmUmJiFwcm9wcy5wYXVzZWQmJiFzZWFyY2hPcGVufSBidXN5PXtwcm9wcy5idXN5fSBwb3N0ZXJQYXR0ZXJuPXtwcm9wcy5wb3N0ZXJQYXR0ZXJufSBjYXJkQWN0aW9ucz17cHJvcHMuY2FyZEFjdGlvbnN9IG9wZW5UaXRsZT17cHJvcHMub3BlblRpdGxlfS8+PC8+OiFzZWFyY2hPbmx5JiY8V2luZG93c0hvbWVNZWRpYVJvd3MgZW5hYmxlZD17aW5jbHVkZUhpc3RvcnkmJiFyZXN1bWVPbmx5fT48Q2F0YWxvZ3VlUm93cyBrZXk9e0pTT04uc3RyaW5naWZ5KFtwcm9wcy5wcm9maWxlSWQsc2NvcGUscmV2aXNpb24saG9tZVRhcmdldHMubWFwKHJvdz0+cm93LmtleSldKX0gey4uLnByb3BzfSBwYXVzZWQ9e3Byb3BzLnBhdXNlZHx8c2VhcmNoT3Blbn0gdGFyZ2V0cz17aG9tZVRhcmdldHN9IHNlYXJjaD0iIiBzY29wZT17c2NvcGV9IGluY2x1ZGVIaXN0b3J5PXtpbmNsdWRlSGlzdG9yeX0gcmVzdW1lT25seT17cmVzdW1lT25seX0gYnJvd3NlTmF2aWdhdGlvbj17YnJvd3NlTmF2aWdhdGlvbn0gY2F0YWxvZ3VlQWN0aW9uPXtyZWZyZXNoQnV0dG9ufS8+PC9XaW5kb3dzSG9tZU1lZGlhUm93cz59CiAgICAgPGRpYWxvZyByZWY9e2F0dGFjaERpYWxvZ30gaWQ9e2RpYWxvZ0lkfSBjbGFzc05hbWU9InRzdWdpLXdhdGNoLXNlYXJjaC1kaWFsb2cgdHN1Z2ktd2F0Y2gtc2VhcmNoLXBhbGV0dGUiIGFyaWEtbGFiZWw9e3RgU2VhcmNoIHRpdGxlc2B9IG9uS2V5RG93bj17ZT0+ewogICAgICAgLy8gQ2hyb21pdW0ncyBuYXRpdmUgc2VhcmNoIGlucHV0IGNhbiBjb25zdW1lIEVzY2FwZSBiZWZvcmUgdGhlIGRpYWxvZwogICAgICAgLy8gZ2V0cyBpdHMgY2FuY2VsIGV2ZW50LiBBIGNvbnRleHR1YWwgbWVudSBrZWVwcyBpdHMgb3duIEVzY2FwZS4K' | base64 --decode > /tmp/tsugi-home-source.patch
+          echo 'd971f041b7a794fea706fe83ca08d42a168494970d05bb56c0e8d97e53e9fff7  /tmp/tsugi-home-source.patch' | sha256sum -c
+          git apply --check /tmp/tsugi-home-source.patch
+          git apply /tmp/tsugi-home-source.patch
+          git diff --check
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web typecheck
+      - run: pnpm -F @aiostreams/web build:standalone
+      - name: Record web payload identity
+        shell: bash
+        run: |
+          ghref="$(git rev-parse HEAD)"
+          test "$ghref" = b5d50f9bfb1073257582cc2b62229e039104e27b
+          sha256sum packages/web/dist-standalone/index.html | cut -d ' ' -f1 > packages/web/dist-standalone/ROW-INDEX-SHA256
+          echo 'd971f041b7a794fea706fe83ca08d42a168494970d05bb56c0e8d97e53e9fff7' > packages/web/dist-standalone/ROW-PATCH-SHA256
+      - uses: actions/upload-artifact@v7
+        with:
+          name: scoped-home-source-web-only
+          path: packages/web/dist-standalone/
+          if-no-files-found: error
+          retention-days: 7
+  replay:
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        scene: [movies-home, aio-home]
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      AIOSTREAMS_LOG: info
+      TSUGI_TEST_MANUAL_DRAG: '1'
+      TSUGI_REPLAY_VIEWPORT: wide
+      TSUGI_HOME_MASK: 'on'
+      TSUGI_QA_HOME_ONLY: '1'
+      TSUGI_MASK_SCENE: ${{ matrix.scene }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: bd75b9b120e7788d6440838fcb6f816aa46780b6
+          path: held-qa
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16651624716
+          github-token: ${{ github.token }}
+          run-id: 49056435197
+          path: controls-ready
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16640915728
+          github-token: ${{ github.token }}
+          run-id: 49029843354
+          path: checked-web
+      - uses: actions/download-artifact@v5
+        with:
+          name: scoped-home-source-web-only
+          path: candidate-web
+      - name: Capture the physical top-right edge with bracketing geometry reads
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'matched-drag'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $zip = (Resolve-Path -LiteralPath 'controls-ready/TSUGI-1440p-window-check-portable.zip').Path
+          if ((Get-FileHash -LiteralPath $zip).Hash -ine '9cfbe5e5c20b1765c50524863002f66044766a9e6348a1dd50c4ec83c66e96b4') { throw 'Unexpected portable app' }
+          $web = (Resolve-Path -LiteralPath 'checked-web').Path
+          if ((Get-FileHash -LiteralPath (Join-Path $web 'index.html')).Hash -ine '9977a7566f3af132be12394de5b6fec8fc8564ec7adb273f62631231661125fb') { throw 'Unexpected original web interface' }
+          $deps = Join-Path $env:RUNNER_TEMP 'matched-home-tools'
+          npm install --prefix $deps --no-audit --no-fund --no-save playwright@1.58.2
+          if ($LASTEXITCODE -ne 0) { throw 'CDP support unavailable on isolated runner' }
+          $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
+          if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide') {
+            # Only on this disposable hosted runner: select an advertised physical display
+            # mode. A larger HTML viewport on the existing screen is not equivalent.
+            Add-Type -TypeDefinition @'
+            using System;
+            using System.Runtime.InteropServices;
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+            public struct TsugiDisplayMode {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string Name;
+              public ushort SpecVersion, DriverVersion, Size, Extra;
+              public uint Fields;
+              public int PositionX, PositionY;
+              public uint DisplayOrientation, DisplayFixedOutput;
+              public short Color, Duplex, YResolution, TTOption, Collate;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string FormName;
+              public ushort LogPixels;
+              public uint Bits, Width, Height, Flags, Frequency, ICMMethod, ICMIntent, MediaType, DitherType,
+                          Reserved1, Reserved2, PanningWidth, PanningHeight;
+            }
+            public static class TsugiRunnerDisplay {
+              [DllImport("user32.dll", EntryPoint="EnumDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern bool Mode(IntPtr name, int index, ref TsugiDisplayMode mode);
+              [DllImport("user32.dll", EntryPoint="ChangeDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern int Change(ref TsugiDisplayMode mode, uint flags);
+              public static TsugiDisplayMode NewMode() {
+                return new TsugiDisplayMode { Size=(ushort)Marshal.SizeOf<TsugiDisplayMode>() };
+              }
+            }
+          '@
+            $before = [TsugiRunnerDisplay]::NewMode()
+            if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,-1,[ref]$before)) {
+              'Windows did not expose a primary physical display mode to this hosted session.' | Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt')
+              throw 'Cannot read current physical display mode.'
+            }
+            $modes = @(for ($n=0; ; $n++) {
+              $mode = [TsugiRunnerDisplay]::NewMode()
+              if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,$n,[ref]$mode)) { break }
+              if ($mode.Width -ge 1920 -and $mode.Height -ge 1040 -and $mode.Bits -ge 32) { $mode }
+            })
+            Write-Host "Advertised wide modes: $($modes | ForEach-Object {"$($_.Width)x$($_.Height)@$($_.Frequency)"})"
+            $changed = $before.Width -ge 1920 -and $before.Height -ge 1040
+            foreach ($candidate in ($modes | Sort-Object { [Math]::Abs(2560-[int]$_.Width)+[Math]::Abs(1440-[int]$_.Height) })) {
+              if ($changed) { break }
+              $mode = $candidate
+              if ([TsugiRunnerDisplay]::Change([ref]$mode,2) -eq 0 -and [TsugiRunnerDisplay]::Change([ref]$mode,0) -eq 0) { $changed=$true }
+            }
+            if (-not $changed) {
+              "Cannot reproduce the 1920+ px display on this hosted runner (current $($before.Width)x$($before.Height)). No wide-frame claim." |
+                Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt') -Encoding utf8
+              throw 'No supported wide mode. A narrow capture would not test the reported breakpoint range.'
+            }
+            Start-Sleep -Milliseconds 650
+          }
+          Add-Type -AssemblyName System.Windows.Forms
+          $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+          if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide' -and ($work.Width -lt 1920 -or $work.Height -lt 990)) {
+            "Wide mode did not reach the live desktop. Actual work area: $work" | Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt')
+            throw 'Cannot verify the selected wide display mode.'
+          }
+          $width = if ($work.Width -ge 1800) { 1090 } else { 696 }
+          $height = if ($work.Height -ge 990) { 738 } else { 561 }
+          $placement = @{width=$width;height=$height;maximized=$false} | ConvertTo-Json -Compress
+          $exercise = (Resolve-Path 'held-qa/packages/web/tests/compare-native-home-held-queue.mjs').Path
+          $source = (Resolve-Path 'packages/web/tests/compare-native-home-native-frame.mjs').Path
+          Copy-Item -LiteralPath $source -Destination $exercise -Force
+          $recorder = (Resolve-Path 'packages/desktop/app/examples/compare-native-home-edge-observer-replay.ps1').Path
+          $latest = Join-Path $env:RUNNER_TEMP 'matched-latest'
+          [IO.Compression.ZipFile]::ExtractToDirectory($zip,$latest)
+          if ((Get-FileHash -LiteralPath (Join-Path $latest 'current/Tsugi.exe')).Hash -ine 'e5ae95d37238740a2143160f63a2081a782655f2bb8b94ca216f3a6b1e54b5ba') { throw 'Unexpected current native test executable' }
+          Move-Item -LiteralPath (Join-Path $latest 'current/web') -Destination (Join-Path $env:RUNNER_TEMP 'matched-unused-web')
+          Copy-Item -LiteralPath $web -Destination (Join-Path $latest 'current/web') -Recurse
+          if (Test-Path Env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER) {
+            Remove-Item Env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER
+          }
+          $testedWeb = (Resolve-Path -LiteralPath 'candidate-web').Path
+          $expectedCandidate = (Get-Content -LiteralPath (Join-Path $testedWeb 'ROW-INDEX-SHA256') -Raw).Trim()
+          if ($expectedCandidate -notmatch '^[a-f0-9]{64}$' -or
+            (Get-FileHash -LiteralPath (Join-Path $testedWeb 'index.html')).Hash -ine $expectedCandidate -or
+            (Get-Content -LiteralPath (Join-Path $testedWeb 'ROW-PATCH-SHA256') -Raw).Trim() -cne 'd971f041b7a794fea706fe83ca08d42a168494970d05bb56c0e8d97e53e9fff7') { throw 'Candidate source artifact mismatch' }
+          $fixtureText = (Get-Content -LiteralPath $exercise -Raw).Replace("`r`n","`n")
+          $old = @'
+          name:'Synthetic catalog',version:'1.0.0',resources:['stream'],
+                  catalogs:[],
+          '@
+          $new = @'
+          name:'Synthetic catalog',version:'1.0.0',resources:['stream','catalog'],
+                  catalogs:[{id:'films',mediaType:'movie',name:'Fixture films',extras:[]},{id:'series',mediaType:'series',name:'Fixture series',extras:[]}],
+          '@
+          $old = $old.Replace("`r`n","`n")
+          $new = $new.Replace("`r`n","`n")
+          if ([regex]::Matches($fixtureText,[regex]::Escape($old)).Count -ne 1) { throw 'Hidden synthetic catalogue seed mismatch' }
+          $fixtureText = $fixtureText.Replace($old,$new)
+          $anchor = "assert.ok(ready,'Expected visible Home route did not mount');"
+          if ([regex]::Matches($fixtureText,[regex]::Escape($anchor)).Count -ne 1) { throw 'Window fixture ready anchor changed' }
+          $extra = @'
+          const mode=process.env.TSUGI_HOME_EFFECTS;
+          assert.ok(mode==='source'||mode==='original');
+          const selector=scene==='movies-home'
+            ? '[data-page="direct-watch"] [data-ui="media-row"] [data-ui="media-row-item"]'
+            : '[data-page="home"]:not([inert]) [data-ui="home-rows"] [data-ui="media-row-item"]';
+          await page.locator(selector).first().waitFor({state:'attached',timeout:11000});
+          if(mode==='source') await page.locator('[data-home-native-row]').first().waitFor({state:'attached',timeout:6000});
+          const actual=await page.evaluate(() => ({
+            rowCount:document.querySelectorAll('[data-ui="media-row"]').length,
+            nativeRowCount:document.querySelectorAll('[data-home-native-row]').length,
+            captionCount:document.querySelectorAll('[data-ui="window-controls"] button').length,
+            width:innerWidth,height:innerHeight,
+          }));
+          assert.ok(actual.rowCount>0 && actual.captionCount===3,'The exact portrait row and three controls did not mount');
+          assert.equal(actual.nativeRowCount>0,mode==='source','Native-row code landed in wrong capture arm');
+          await writeFile(at('actual-home-source.json'),JSON.stringify({mode,scene,actual},null,2));
+          '@
+          $fixtureText.Replace($anchor,$anchor+[Environment]::NewLine+$extra) | Set-Content -LiteralPath $exercise -Encoding utf8
+          node --check $exercise
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture JavaScript syntax check failed' }
+          $scene=$env:TSUGI_MASK_SCENE
+          if ($scene -notin @('movies-home','aio-home')) { throw 'Unapproved scene' }
+          $env:TSUGI_QA_PROBE_VERSION = 'current'
+          $env:TSUGI_VERIFY_HELD_QUEUE = '0'
+          $modes=if ($scene -eq 'movies-home') { @('original','source') } else { @('source','original') }
+          foreach ($mode in $modes) {
+            $env:TSUGI_HOME_EFFECTS=$mode
+            $tag="$scene-$mode"
+            $root = Join-Path $env:RUNNER_TEMP "row-$tag"
+            $target = Join-Path $out $tag
+            $env:TSUGI_WINDOW_CAPTURE = $target
+            $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $root 'wv-profile'
+            New-Item -ItemType Directory -Path $target | Out-Null
+            Copy-Item -LiteralPath $latest -Destination $root -Recurse
+            $webRoot=Join-Path $root 'current/web'
+            if ($mode -eq 'source') {
+              Move-Item -LiteralPath $webRoot -Destination (Join-Path $env:RUNNER_TEMP "unused-original-$tag")
+              Copy-Item -LiteralPath $testedWeb -Destination $webRoot -Recurse
+            }
+            if (-not (Test-Path -LiteralPath (Join-Path $root '.portable') -PathType Leaf) -or (Test-Path -LiteralPath (Join-Path $root 'data'))) { throw 'Portable profile not isolated' }
+            $index = Join-Path $webRoot 'index.html'
+            $exe = Join-Path $root 'current/Tsugi.exe'
+            $data = Join-Path $root 'data'
+            New-Item -ItemType Directory -Path $data | Out-Null
+            [IO.File]::WriteAllText((Join-Path $data 'window.json'),$placement,[Text.UTF8Encoding]::new($false))
+            $nativeHash=(Get-FileHash -LiteralPath $exe).Hash
+            $indexHash=(Get-FileHash -LiteralPath $index).Hash
+            $expectedIndex=if ($mode -eq 'source') {$expectedCandidate} else {'9977a7566f3af132be12394de5b6fec8fc8564ec7adb273f62631231661125fb'}
+            if ($nativeHash -ine 'e5ae95d37238740a2143160f63a2081a782655f2bb8b94ca216f3a6b1e54b5ba' -or $indexHash -ine $expectedIndex) { throw 'Application or web input mismatch' }
+            "Original native SHA256=$nativeHash; pre-fixture web index SHA256=$indexHash; mode=$mode" | Set-Content -LiteralPath (Join-Path $target 'original-hashes.txt')
+            node $exercise --prepare $index
+            if ($LASTEXITCODE -ne 0) { throw 'Synthetic catalogue not seeded' }
+            & (Get-Command pwsh).Source -NoProfile -File $recorder -Probe $exe -Destination $target -Exercise $exercise |
+              Tee-Object -FilePath (Join-Path $target 'capture-out.txt') | Write-Host
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $target 'done.txt')) -or
+              -not (Test-Path -LiteralPath (Join-Path $target 'actual-home-source.json'))) { throw "Incomplete scoped replay: $tag" }
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: home-source-frames-${{ matrix.scene }}
+          path: ${{ runner.temp }}/matched-drag/
+          if-no-files-found: warn
+          retention-days: 7
