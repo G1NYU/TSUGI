@@ -88,10 +88,10 @@ export function DiscoverEditorialEntry({hasSource,picks,onSearch,onCatalogue,onA
 }) {
   const albums=picks.every(pick=>pick.item.type==='album'),tracks=picks.every(pick=>pick.item.type==='track');
   return <section className="oto-discover-entry" aria-labelledby="oto-discover-entry-title">
-    <div className="oto-discover-row-head"><h3 id="oto-discover-entry-title"><Trans>Discover</Trans></h3>
+    <div className="oto-discover-row-head"><h3 id="oto-discover-entry-title"><Trans>Explore music</Trans></h3>
       <button type="button" className="oto-discover-row-link" onClick={onCatalogue}><Trans>All music</Trans><FiArrowRight aria-hidden/></button>
     </div>
-    <CinematicDiscoveryTiles items={[
+    <CinematicDiscoveryTiles appearance="rail" items={[
       [t`Search music`,t`Find songs, albums and artists`,FiSearch,onSearch],
       hasSource?[t`Browse catalogue`,t`Explore your connected source`,FiMusic,onCatalogue]:
         [t`Music sources`,t`Connect a source to get started`,BrushPlug,onConfigure],
@@ -106,7 +106,11 @@ export function DiscoverEditorialEntry({hasSource,picks,onSearch,onCatalogue,onA
           <div className="oto-discover-pick">
             <button type="button" className="oto-discover-pick-target" onClick={open}>
               {item.artworkURL&&<MusicArtwork source={item.artworkURL} loading="lazy" target={768} className="oto-discover-pick-art"/>}
-              <strong>{title}</strong><FiArrowRight aria-hidden/>
+              <span className="oto-discover-pick-copy">
+                <small>{item.type==='album'?<Trans>Album</Trans>:item.type==='track'?<Trans>Track</Trans>:<Trans>Playlist</Trans>}</small>
+                <strong>{title}</strong>
+              </span>
+              <span className="oto-discover-pick-arrow" aria-hidden="true"><FiArrowRight/></span>
             </button>
             {!!actions?.length&&<AnimeCollectionMenu title={title} actions={actions} className="oto-discover-pick-more" cinematic/>}
           </div>

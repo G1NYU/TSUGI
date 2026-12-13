@@ -23,7 +23,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     await feature.getByRole('heading',{name:trackTitle,exact:true}).waitFor();
     assert.equal(await feature.getAttribute('data-spotlight'),'editorial');
     const initialRequest=await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length);
-    const entry=music.getByRole('region',{name:'Discover',exact:true});
+    const entry=music.getByRole('region',{name:'Explore music',exact:true});
     const banner=feature.locator('img.oto-discover-banner-img');
     await banner.evaluate(img=>img.decode());
     assert.match(await banner.getAttribute('src'),/lh3\.googleusercontent\.com\/tsugi-fixture=/,'the hero uses the actual catalogue response art, not a local sample');
@@ -44,7 +44,10 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     await feature.getByRole('heading',{name:trackTitle,exact:true}).waitFor();
     assert.equal(await nav.getByRole('button',{name:'Discover',exact:true}).getAttribute('aria-current'),'page');
     const catalogue=entry.getByRole('button',{name:/Browse catalogue/});
-    await catalogue.click();
+    await catalogue.press('Shift+Tab');
+    await catalogue.focus();
+    assert.ok(await catalogue.evaluate(button=>button.matches(':focus-visible')&&getComputedStyle(button).outlineWidth==='2px'),'the quieter rail still has a visible keyboard focus ring');
+    await catalogue.press('Enter');
     assert.ok(await music.locator('.tsugi-catalog-lane').first().evaluate(node=>node===document.activeElement));
     const firstLane=music.locator('.tsugi-catalog-lane').first();
     await firstLane.getByRole('button',{name:trackTitle}).click({button:'right'});
@@ -59,6 +62,15 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     if(screenshotDir) {
       await feature.evaluate(node=>window.scrollTo(0,0));await page.screenshot({path:join(screenshotDir,'TSUGI Music Discover in app.png'),animations:'disabled'});
     }
+    const aligned=await entry.evaluate(node=>{
+      const shelf=node.querySelector('.discovery-grid').getBoundingClientRect();
+      const source=node.parentElement.querySelector('.oto-source-status').getBoundingClientRect();
+      return Math.abs(shelf.left-source.left)<1&&Math.abs(shelf.right-source.right)<1;
+    });
+    assert.ok(aligned,'source controls share the shortcut and featured collection edges');
+    const featuredCollection=entry.locator('.oto-discover-pick-target').first();
+    assert.equal(await featuredCollection.locator('.oto-discover-pick-copy small').textContent(),'Playlist');
+    assert.ok(await featuredCollection.locator('.oto-discover-pick-arrow').isVisible());
     await page.setViewportSize({width:768,height:900});
     const shelf=await entry.evaluate(node=>[...node.querySelectorAll('.discover-tile')].map(tile=>{
       const box=tile.getBoundingClientRect();const title=tile.querySelector('strong').getBoundingClientRect();
@@ -67,7 +79,8 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     // At 768 px the rail used to leave ~112 px pills in a 4-column row.
     assert.equal(new Set(shelf.map(tile=>Math.round(tile.x))).size,2,'Discover responds to its available width beside the rail');
     assert.equal(new Set(shelf.map(tile=>Math.round(tile.y))).size,2,'four shortcuts form two rows at intermediate width');
-    assert.ok(shelf.every(tile=>tile.w>=160&&Math.abs(tile.h-shelf[0].h)<1&&Math.abs(tile.titleInset-shelf[0].titleInset)<1),'equal card height and aligned title baseline');
+    assert.ok(shelf.every(tile=>tile.w>=160&&Math.abs(tile.h-shelf[0].h)<1),'equal shortcut height');
+    assert.ok(Math.abs(shelf[0].titleInset-shelf[1].titleInset)<1&&Math.abs(shelf[2].titleInset-shelf[3].titleInset)<1,'titles line up within each row');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'discover-aligned-shelf-768.png'),animations:'disabled'});
     await page.setViewportSize({width:390,height:900});
     assert.ok(await entry.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'the entry tiles fit at 390px with the real rail');
@@ -168,7 +181,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
 
 async function verifyFullDiscoverCarousel({browser,origin,installDesktopFixture,screenshotDir,yt,trackTitle}) {
   const cases=[
-    {touch:false,width:320,art:true},{touch:true,width:390,art:true},{touch:true,width:390,art:false},
+    {touch:false,width:320,art:true},{touch:true,width:390,art:true},{touch:true,width:390,art:false},{touch:false,width:480,art:true},
     {touch:false,width:1920,art:true},{touch:false,width:2560,art:true},
   ];
   for (const {touch,width,art} of cases) {
@@ -194,6 +207,16 @@ async function verifyFullDiscoverCarousel({browser,origin,installDesktopFixture,
       const player=music.getByRole('region',{name:'Music player',exact:true});
       await hero.getByRole('heading',{name:title,exact:true}).waitFor();
       const initialHeight=await hero.evaluate(node=>node.getBoundingClientRect().height);
+      if(width===480){
+        const cards=music.locator('.oto-discover-pick-grid > .oto-discover-pick');
+        assert.equal(await cards.count(),3);
+        const dimensions=await cards.evaluateAll(tiles=>[
+          tiles[0].getBoundingClientRect().width,tiles[2].getBoundingClientRect().width,
+          tiles[0].parentElement.getBoundingClientRect().width,
+        ]);
+        assert.ok(dimensions[0]<dimensions[2]&&Math.abs(dimensions[1]-dimensions[2])<1,
+          'the third collection fills the second row in the two-column layout');
+      }
       assert.equal(await dots.getByRole('button').count(),6);
       await hero.getByRole('button',{name:'Play',exact:true}).click();
       const now=dots.getByRole('button',{name:'Now playing slide',exact:true});
@@ -261,7 +284,7 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
     });
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,`reference-home-pill-${palette}-${page.viewportSize().width}.png`),animations:'disabled'});
     await home.getByRole('navigation',{name:'Media sections',exact:true}).getByRole('button',{name:'Music',exact:true}).click();
-    await music.getByRole('region',{name:'Discover',exact:true}).waitFor();
+    await music.getByRole('region',{name:'Explore music',exact:true}).waitFor();
     await page.mouse.move(1,1);
     return material;
   };
@@ -284,14 +307,16 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
       const box=selector=>root.querySelector(selector).getBoundingClientRect();
       const hub=anime?box(scope):null;
       const values={
+        rail:anime?null:get('.oto-discover-entry > .discovery-grid').borderBlockStartWidth,
         tiles:[...root.querySelectorAll(`${scope} .discover-tile`)].map(node=>{
           const surface=getComputedStyle(node),icon=getComputedStyle(node.querySelector('.tile-icon'));
           return {tone:node.dataset.tone,finish:finish(surface),material:surface.backgroundImage,frost:surface.backdropFilter,
-            label:getComputedStyle(node.querySelector('strong')).color,icon:icon.color,iconFill:icon.backgroundColor};
+            label:getComputedStyle(node.querySelector('strong')).color,icon:icon.color,iconFill:icon.backgroundColor,
+            iconBorder:icon.borderInlineStartWidth,divider:surface.borderInlineStartWidth,caption:getComputedStyle(node.querySelector('small')).color};
         }),
         shortcuts:anime?[]:[...root.querySelectorAll('.oto-discover-top-actions button,.oto-discover-hero-actions .oto-discover-secondary')]
           .map(node=>finish(getComputedStyle(node))),
-        ink:resolve('color','var(--tsugi-ink)'),neutralGlyph:resolve('color','color-mix(in srgb,var(--tsugi-ink) 34%,var(--tsugi-muted))'),
+        ink:resolve('color','var(--tsugi-ink)'),muted:resolve('color','var(--tsugi-muted)'),
         panel:resolve('background-color','var(--tsugi-panel)'),
         glass:resolve('background-color','color-mix(in srgb,var(--tsugi-panel) 84%,transparent)'),
         actualGlass:anime?get('.oto-anime-music .tabs').backgroundColor:null,
@@ -320,13 +345,18 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
       ],'Anime Music retains its four approved category fills');
       assert.deepEqual(state.tiles.map(tile=>tile.icon),['rgb(213, 185, 244)','rgb(255, 210, 189)','rgb(250, 220, 158)','rgb(178, 226, 233)']);
       assert.ok(state.tiles.every(tile=>tile.label==='rgb(255, 251, 246)'&&tile.frost==='none'));
-    }else for (const tile of state.tiles) {
-      assert.equal(tile.tone,undefined);
-      assert.deepEqual(tile.finish,reference,`${mode}: each shortcut matches Home’s actual Open Up next pill`);
-      assert.match(tile.frost,/blur\(9px\) saturate\(1\.35\)/);
-      assert.equal(tile.label,state.ink,`${mode}: shortcut label follows palette ink`);
-      assert.equal(tile.icon,state.neutralGlyph,`${mode}: shortcuts use the neutral theme glyph, not a position color or accent`);
-      assert.equal(tile.iconFill,'rgba(0, 0, 0, 0)',`${mode}: there is no colored glyph badge`);
+    }else {
+      assert.equal(state.rail,'1px','Explore music has a continuous hairline rail');
+      assert.ok(state.tiles.every(tile=>tile.tone===undefined&&tile.frost==='none'&&tile.material==='none'),
+        'Discover shortcuts are neutral and leave the underlying album atmosphere visible');
+      assert.equal(state.tiles[0].divider,'0px');
+      assert.equal(state.tiles[1].divider,'1px');
+      for(const tile of state.tiles){
+        assert.equal(tile.label,state.ink,'shortcut label follows palette ink');
+        assert.equal(tile.caption,state.muted,'shortcut caption follows the selected palette');
+        assert.equal(tile.icon,state.muted,'shortcut glyph is neutral');
+        assert.equal(tile.iconBorder,'1px','outlined icon tile');
+      }
     }
     if(!anime){
       assert.equal(state.shortcuts.length,2);
@@ -343,7 +373,7 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
     }
     if(anime)await animeSearch.getByRole('searchbox').press('Escape');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,`music-${mode}-${palette}-${(page.viewportSize()).width}.png`),animations:'disabled'});
-    return state.tiles[0].material;
+    return anime?state.tiles[0].material:state.tiles[0].iconFill;
   };
   const initial=await check('discover','default',await homePill('default'));
   let animeMaterial;

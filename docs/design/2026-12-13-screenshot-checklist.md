@@ -60,3 +60,10 @@ The production browser fixture checks the Expand player label at 390, 480, 768, 
 The clipping is in the title’s own two-line box, not the artwork fade. Keep the approved face, size, and two-line limit. Give the font its descender space and reuse part of the existing title-to-metadata gap. The real “Mix programme 1” fixture previously had −10.25 px of ink clearance at 2048 px. The corrected title clears the ink by 4.83, 3.17, and 1.89 CSS px at 2048, 480, and 390 px, respectively; the metadata remains outside the title box.
 
 Use one centered round accent dot in each Moods & moments chip, replacing the vertical mark. Genre tags remain unmarked. Keep the existing selected state and disclosure behavior.
+
+### Discover follow-up: lighter navigation and clearer collections
+
+- Preserve the full-bleed hero, soft fade, sharp album sleeve, and both album-art blur layers. Compare the same 1439 × 992 fixture before and after with no track loaded, playing, and paused; the hero dimensions, cover bounds, mask and filters must match.
+- Replace the four large shortcut pills with one neutral, divided Explore music rail. Retain the four existing actions, hover and keyboard focus, and make the rail a two-by-two grid at compact widths.
+- Keep Featured collections art-led. Give every item a type caption and a single open target; retain its separate three-dot menu. At 480 px the third item fills the second row rather than leaving an empty column. Align source and refresh controls to the rail edges.
+- Run the upper and lower Discover browser checks, including play/pause, compact and wide slide controls, other palettes, and the unchanged Anime Music shortcut styling. The captures use the built app with fixture music, not the installed Windows app or a live music source.
