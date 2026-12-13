@@ -1,0 +1,186 @@
+name: TSUGI combined Home renderer verification (no installer)
+on:
+  push:
+    branches: [research/watch-home-combined-render]
+    paths: ['.github/workflows/tsugi-watch-home-combined-render.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: windows-latest
+    timeout-minutes: 26
+    env:
+      AIOSTREAMS_LOG: info
+      TSUGI_TEST_SCOPED_OPACITY: '1'
+      TSUGI_TEST_MANUAL_DRAG: '1'
+      TSUGI_REPLAY_VIEWPORT: wide
+      TSUGI_VERIFY_HELD_QUEUE: '1'
+      TSUGI_TEST_PREFIT_HOME_DRAG: '0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: bd75b9b120e7788d6440838fcb6f816aa46780b6
+          path: held-qa
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: 5a9c3b037afb069eadf391713889c8fadc85dc7c
+          path: qa-window-input
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16651624716
+          github-token: ${{ github.token }}
+          run-id: 49056435197
+          path: controls-ready
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16656417532
+          github-token: ${{ github.token }}
+          run-id: 49067711975
+          path: checked-web
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Build a single Windows native opacity diagnostic
+        shell: pwsh
+        run: |
+          ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+          Push-Location packages/desktop
+          try {
+            cargo build --release --locked -p aiostreams-desktop --bin aiostreams-desktop
+            if ($LASTEXITCODE -ne 0) { throw 'Opacity diagnostic did not compile' }
+          } finally { Pop-Location }
+      - name: Replay both arms on identical app bytes
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'home-mask-captures'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $zip = (Resolve-Path -LiteralPath 'controls-ready/TSUGI-1440p-window-check-portable.zip').Path
+          if ((Get-FileHash -LiteralPath $zip).Hash -ine '9cfbe5e5c20b1765c50524863002f66044766a9e6348a1dd50c4ec83c66e96b4') { throw 'Unexpected portable app' }
+          $web = (Resolve-Path -LiteralPath 'checked-web').Path
+          if ((Get-FileHash -LiteralPath (Join-Path $web 'index.html')).Hash -ine '09bbda05ed6a7bcdfb6cfab20c96e3be4ecb685e41f3e43d2db7ea42454a4f0d') { throw 'Unexpected original web interface' }
+          $deps = Join-Path $env:RUNNER_TEMP 'home-mask-tools'
+          npm install --prefix $deps --no-audit --no-fund --no-save playwright@1.58.2
+          if ($LASTEXITCODE -ne 0) { throw 'CDP support unavailable on isolated runner' }
+          $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
+          if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide') {
+            # Only on this disposable hosted runner: select an advertised physical display
+            # mode. A larger HTML viewport on the existing screen is not equivalent.
+            Add-Type -TypeDefinition @'
+            using System;
+            using System.Runtime.InteropServices;
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+            public struct TsugiDisplayMode {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string Name;
+              public ushort SpecVersion, DriverVersion, Size, Extra;
+              public uint Fields;
+              public int PositionX, PositionY;
+              public uint DisplayOrientation, DisplayFixedOutput;
+              public short Color, Duplex, YResolution, TTOption, Collate;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string FormName;
+              public ushort LogPixels;
+              public uint Bits, Width, Height, Flags, Frequency, ICMMethod, ICMIntent, MediaType, DitherType,
+                          Reserved1, Reserved2, PanningWidth, PanningHeight;
+            }
+            public static class TsugiRunnerDisplay {
+              [DllImport("user32.dll", EntryPoint="EnumDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern bool Mode(IntPtr name, int index, ref TsugiDisplayMode mode);
+              [DllImport("user32.dll", EntryPoint="ChangeDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern int Change(ref TsugiDisplayMode mode, uint flags);
+              public static TsugiDisplayMode NewMode() {
+                return new TsugiDisplayMode { Size=(ushort)Marshal.SizeOf<TsugiDisplayMode>() };
+              }
+            }
+          '@
+            $before = [TsugiRunnerDisplay]::NewMode()
+            if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,-1,[ref]$before)) {
+              'Windows did not expose a primary physical display mode to this hosted session.' | Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt')
+              throw 'Cannot read current physical display mode.'
+            }
+            $modes = @(for ($n=0; ; $n++) {
+              $mode = [TsugiRunnerDisplay]::NewMode()
+              if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,$n,[ref]$mode)) { break }
+              if ($mode.Width -ge 1920 -and $mode.Height -ge 1040 -and $mode.Bits -ge 32) { $mode }
+            })
+            Write-Host "Advertised wide modes: $($modes | ForEach-Object {"$($_.Width)x$($_.Height)@$($_.Frequency)"})"
+            $changed = $before.Width -ge 1920 -and $before.Height -ge 1040
+            foreach ($candidate in ($modes | Sort-Object { [Math]::Abs(2560-[int]$_.Width)+[Math]::Abs(1440-[int]$_.Height) })) {
+              if ($changed) { break }
+              $mode = $candidate
+              if ([TsugiRunnerDisplay]::Change([ref]$mode,2) -eq 0 -and [TsugiRunnerDisplay]::Change([ref]$mode,0) -eq 0) { $changed=$true }
+            }
+            if (-not $changed) {
+              "Cannot reproduce the 1920+ px display on this hosted runner (current $($before.Width)x$($before.Height)). No wide-frame claim." |
+                Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt') -Encoding utf8
+              throw 'No supported wide mode. A narrow capture would not test the reported breakpoint range.'
+            }
+            Start-Sleep -Milliseconds 650
+          }
+          Add-Type -AssemblyName System.Windows.Forms
+          $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+          if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide' -and ($work.Width -lt 1920 -or $work.Height -lt 990)) {
+            "Wide mode did not reach the live desktop. Actual work area: $work" | Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt')
+            throw 'Cannot verify the selected wide display mode.'
+          }
+          $width = if ($work.Width -ge 1800) { 1090 } else { 696 }
+          $height = if ($work.Height -ge 990) { 738 } else { 561 }
+          $placement = @{width=$width;height=$height;maximized=$false} | ConvertTo-Json -Compress
+          $exercise = (Resolve-Path 'held-qa/packages/web/tests/compare-native-home-held-queue.mjs').Path
+          $recorder = (Resolve-Path 'qa-window-input/packages/desktop/app/examples/compare-native-home-drag.ps1').Path
+          $nativeProbe = (Resolve-Path -LiteralPath 'packages/desktop/target/release/aiostreams-desktop.exe').Path
+          $nativeHash = (Get-FileHash -LiteralPath $nativeProbe -Algorithm SHA256).Hash
+          "Pinned launched native test SHA256=$nativeHash" | Set-Content -LiteralPath (Join-Path $out 'built-exe.txt')
+          $failed = @()
+          foreach ($scene in @('movies-home','aio-home')) {
+            $env:TSUGI_MASK_SCENE = $scene
+            $arms = if ($scene -eq 'aio-home') { @('opaque','transparent') } else { @('transparent','opaque') }
+            foreach ($setting in $arms) {
+              $env:TSUGI_HOME_MASK = 'on'
+              $env:TSUGI_TEST_BROWSE_OPAQUE = if ($setting -ne 'transparent') { '1' } else { '0' }
+              $root = Join-Path $env:RUNNER_TEMP "home-opacity-replay-$scene-$setting"
+              $original = Join-Path $env:RUNNER_TEMP "untouched-fixture-web-$scene-$setting"
+              $target = Join-Path $out "$scene-$setting"
+              New-Item -ItemType Directory -Path $target | Out-Null
+              $env:TSUGI_WINDOW_CAPTURE = $target
+              try {
+                [IO.Compression.ZipFile]::ExtractToDirectory($zip,$root)
+                if (-not (Test-Path -LiteralPath (Join-Path $root '.portable') -PathType Leaf) -or (Test-Path -LiteralPath (Join-Path $root 'data'))) { throw 'Portable profile not isolated' }
+                $current = Join-Path $root 'current'
+                $exe = Join-Path $current 'Tsugi.exe'
+                if ((Get-FileHash -LiteralPath $exe).Hash -ine 'e5ae95d37238740a2143160f63a2081a782655f2bb8b94ca216f3a6b1e54b5ba') { throw 'Unexpected native test executable' }
+                Copy-Item -LiteralPath $nativeProbe -Destination $exe -Force
+                if ((Get-FileHash -LiteralPath $exe).Hash -cne $nativeHash) { throw 'Native replay arms are not the same executable' }
+                $installedWeb = Join-Path $current 'web'
+                Move-Item -LiteralPath $installedWeb -Destination $original
+                Copy-Item -LiteralPath $web -Destination $installedWeb -Recurse
+                $data = Join-Path $root 'data'
+                New-Item -ItemType Directory -Path $data | Out-Null
+                [IO.File]::WriteAllText((Join-Path $data 'window.json'),$placement,[Text.UTF8Encoding]::new($false))
+                "Scene=$env:TSUGI_MASK_SCENE; Surface=$setting; PhysicalWorkArea=$work; RestoredDimensions=${width}x${height}" | Set-Content -LiteralPath (Join-Path $target 'geometry.txt')
+                node $exercise --prepare (Join-Path $installedWeb 'index.html')
+                if ($LASTEXITCODE -ne 0) { throw 'Unable to seed synthetic test catalogue' }
+                & (Get-Command pwsh).Source -NoProfile -File $recorder -Probe $exe -Destination $target -Exercise $exercise
+                if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $target 'done.txt'))) { throw 'Requested native transitions did not finish in this arm' }
+              } catch {
+                $failed += "$scene-$setting"
+                ($_ | Out-String) | Set-Content -LiteralPath (Join-Path $target 'error.txt')
+              }
+            }
+          }
+          if ($failed.Count -gt 0) { throw ('Invalid comparison arms: ' + ($failed -join ', ')) }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: home-combined-render-frames
+          path: ${{ runner.temp }}/home-mask-captures/
+          if-no-files-found: warn
+          retention-days: 7
