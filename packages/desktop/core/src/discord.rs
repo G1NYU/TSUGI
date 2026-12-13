@@ -22,6 +22,10 @@ const MUSIC_FALLBACK_ART: &str = concat!(
     "https://raw.githubusercontent.com/G1NYU/TSUGI/921f7241f7d0a653760e8e12c1edc8d06bc8429a/",
     "packages/web/src/assets/design/resume/up-next-music-scene.webp"
 );
+const MANGA_FALLBACK_ART: &str = concat!(
+    "https://raw.githubusercontent.com/G1NYU/TSUGI/921f7241f7d0a653760e8e12c1edc8d06bc8429a/",
+    "packages/web/src/assets/design/resume/up-next-manga-scene.webp"
+);
 const READING_FALLBACK_ART: &str = concat!(
     "https://raw.githubusercontent.com/G1NYU/TSUGI/921f7241f7d0a653760e8e12c1edc8d06bc8429a/",
     "packages/web/src/assets/design/resume/up-next-book-scene.webp"
@@ -408,7 +412,8 @@ fn activity(p: &Presence) -> Value {
             .or_else(|| match p.media {
                 Media::Music => Some(MUSIC_FALLBACK_ART.to_owned()),
                 Media::Books if p.light_novel => Some(LIGHT_NOVEL_FALLBACK_ART.to_owned()),
-                Media::Manga | Media::Books => Some(READING_FALLBACK_ART.to_owned()),
+                Media::Manga => Some(MANGA_FALLBACK_ART.to_owned()),
+                Media::Books => Some(READING_FALLBACK_ART.to_owned()),
                 Media::Video => None,
             });
         if let Some(artwork) = artwork {
@@ -627,7 +632,8 @@ mod tests {
             let expected_art = match media {
                 Media::Video => "https://images.metahub.space/poster/medium/tt1234567/img",
                 Media::Music => MUSIC_FALLBACK_ART,
-                Media::Manga | Media::Books => READING_FALLBACK_ART,
+                Media::Manga => MANGA_FALLBACK_ART,
+                Media::Books => READING_FALLBACK_ART,
             };
             assert_eq!(a["assets"]["large_image"], expected_art);
             assert!(!a.to_string().contains("AIOStreams"));
@@ -675,7 +681,7 @@ mod tests {
             assert_eq!(activity(&p)["assets"]["large_image"], art);
         }
         p.media = Media::Manga;
-        assert_eq!(activity(&p)["assets"]["large_image"], READING_FALLBACK_ART);
+        assert_eq!(activity(&p)["assets"]["large_image"], MANGA_FALLBACK_ART);
     }
     #[test]
     fn generic_art_for_music_and_reading_does_not_expose_unapproved_images() {
@@ -687,13 +693,33 @@ mod tests {
         assert_eq!(activity(&p)["assets"]["large_image"], READING_FALLBACK_ART);
         assert!(activity(&p).get("timestamps").is_none());
         p.media = Media::Manga;
-        assert_eq!(activity(&p)["assets"]["large_image"], READING_FALLBACK_ART);
+        assert_eq!(activity(&p)["assets"]["large_image"], MANGA_FALLBACK_ART);
         p.browsing = true;
         assert!(activity(&p).get("assets").is_none());
         p.browsing = false;
         p.media = Media::Video;
         p.imdb = None;
         assert!(activity(&p).get("assets").is_none());
+    }
+    #[test]
+    fn manga_activity_uses_dedicated_manga_art_without_changing_details() {
+        let mut p = presence(Media::Manga);
+        p.title = "Overgeared".into();
+        p.subtitle = Some("Reading · Chapter 4 · Page 1 / 65".into());
+        p.artwork = Some("https://private.example/manga-cover.png".into());
+        let a = activity(&p);
+        assert_eq!(a["assets"]["large_image"], MANGA_FALLBACK_ART);
+        assert_eq!(a["details"], "Overgeared");
+        assert_eq!(a["state"], "Reading · Chapter 4 · Page 1 / 65");
+        assert_ne!(MANGA_FALLBACK_ART, READING_FALLBACK_ART);
+        assert_ne!(MANGA_FALLBACK_ART, LIGHT_NOVEL_FALLBACK_ART);
+        p.browsing = true;
+        assert!(activity(&p).get("assets").is_none());
+        let mut c = config();
+        p.browsing = false;
+        assert!(c.permits(&p));
+        c.media.manga = false;
+        assert!(!c.permits(&p));
     }
     #[test]
     fn light_novel_art_is_fixed_and_scoped_to_active_book_sessions() {
@@ -715,7 +741,7 @@ mod tests {
         assert!(activity(&p).get("assets").is_none());
         p.browsing = false;
         p.media = Media::Manga;
-        assert_eq!(activity(&p)["assets"]["large_image"], READING_FALLBACK_ART);
+        assert_eq!(activity(&p)["assets"]["large_image"], MANGA_FALLBACK_ART);
         p.media = Media::Music;
         assert_eq!(activity(&p)["assets"]["large_image"], MUSIC_FALLBACK_ART);
         p.media = Media::Books;

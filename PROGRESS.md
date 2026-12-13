@@ -1,3 +1,7 @@
+## December 13 — Manga Discord artwork correction
+
+Prepared dedicated Manga artwork routing using the existing immutable manga scene; added native regression checks for the reported chapter/page activity and distinct Books and Light Novel fallbacks. Live Discord acceptance and full native/web CI remain outstanding. No public release or installer.
+
 ## December 13 — Light Novel Discord artwork
 
 Added the approved 512 × 512 WebP illustration in asset commit `d2923cbfb62679e91fd8073fac636f898a0940ab` and the fixed active light-novel selector across the renderer/native presence boundary. Added regression coverage for artwork scoping, Books visibility, privacy and backward-compatible native decoding. See [Discord Rich Presence](docs/discord-rich-presence.md). Source checks and live Discord/Windows acceptance are separate; no installer or public release is published by this change.

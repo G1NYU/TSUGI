@@ -27,7 +27,8 @@ a recognized public catalogue cover for an active Eclipse track. YouTube
 resize signatures are not sent; a canonical thumbnail from the same
 video is used, including when a built-in YouTube track has no usable image.
 When no safe Music cover is available, the app uses the fixed **Last Train**
-headphones image. Books and Manga use the fixed **Page Turn** book image.
+headphones image. Ordinary Books use the fixed **Page Turn** book image.
+Manga uses the existing monochrome and red `up-next-manga-scene.webp` illustration.
 Active Light Novel chapter reading uses a separate fixed cozy anime reading
 illustration (`light-novel-presence.webp`), with no local or extension reading
 covers sent. Light Novel reading shares only a generic reading label under the
