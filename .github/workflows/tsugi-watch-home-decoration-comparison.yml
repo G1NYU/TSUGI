@@ -1,0 +1,215 @@
+name: TSUGI isolates Home motion hover and glass
+on:
+  push:
+    branches: [research/watch-home-exact-edge-replay]
+    paths: ['.github/workflows/tsugi-watch-home-decoration-comparison.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: windows-latest
+    timeout-minutes: 16
+    env:
+      AIOSTREAMS_LOG: info
+      TSUGI_TEST_MANUAL_DRAG: '1'
+      TSUGI_REPLAY_VIEWPORT: wide
+      TSUGI_HOME_MASK: 'on'
+      TSUGI_QA_HOME_ONLY: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: bd75b9b120e7788d6440838fcb6f816aa46780b6
+          path: held-qa
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16651624716
+          github-token: ${{ github.token }}
+          run-id: 49056435197
+          path: controls-ready
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16640915728
+          github-token: ${{ github.token }}
+          run-id: 49029843354
+          path: checked-web
+      - name: Capture the physical top-right edge with bracketing geometry reads
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'matched-drag'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $zip = (Resolve-Path -LiteralPath 'controls-ready/TSUGI-1440p-window-check-portable.zip').Path
+          if ((Get-FileHash -LiteralPath $zip).Hash -ine '9cfbe5e5c20b1765c50524863002f66044766a9e6348a1dd50c4ec83c66e96b4') { throw 'Unexpected portable app' }
+          $web = (Resolve-Path -LiteralPath 'checked-web').Path
+          if ((Get-FileHash -LiteralPath (Join-Path $web 'index.html')).Hash -ine '9977a7566f3af132be12394de5b6fec8fc8564ec7adb273f62631231661125fb') { throw 'Unexpected original web interface' }
+          $deps = Join-Path $env:RUNNER_TEMP 'matched-home-tools'
+          npm install --prefix $deps --no-audit --no-fund --no-save playwright@1.58.2
+          if ($LASTEXITCODE -ne 0) { throw 'CDP support unavailable on isolated runner' }
+          $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
+          if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide') {
+            # Only on this disposable hosted runner: select an advertised physical display
+            # mode. A larger HTML viewport on the existing screen is not equivalent.
+            Add-Type -TypeDefinition @'
+            using System;
+            using System.Runtime.InteropServices;
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+            public struct TsugiDisplayMode {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string Name;
+              public ushort SpecVersion, DriverVersion, Size, Extra;
+              public uint Fields;
+              public int PositionX, PositionY;
+              public uint DisplayOrientation, DisplayFixedOutput;
+              public short Color, Duplex, YResolution, TTOption, Collate;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string FormName;
+              public ushort LogPixels;
+              public uint Bits, Width, Height, Flags, Frequency, ICMMethod, ICMIntent, MediaType, DitherType,
+                          Reserved1, Reserved2, PanningWidth, PanningHeight;
+            }
+            public static class TsugiRunnerDisplay {
+              [DllImport("user32.dll", EntryPoint="EnumDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern bool Mode(IntPtr name, int index, ref TsugiDisplayMode mode);
+              [DllImport("user32.dll", EntryPoint="ChangeDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern int Change(ref TsugiDisplayMode mode, uint flags);
+              public static TsugiDisplayMode NewMode() {
+                return new TsugiDisplayMode { Size=(ushort)Marshal.SizeOf<TsugiDisplayMode>() };
+              }
+            }
+          '@
+            $before = [TsugiRunnerDisplay]::NewMode()
+            if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,-1,[ref]$before)) {
+              'Windows did not expose a primary physical display mode to this hosted session.' | Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt')
+              throw 'Cannot read current physical display mode.'
+            }
+            $modes = @(for ($n=0; ; $n++) {
+              $mode = [TsugiRunnerDisplay]::NewMode()
+              if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,$n,[ref]$mode)) { break }
+              if ($mode.Width -ge 1920 -and $mode.Height -ge 1040 -and $mode.Bits -ge 32) { $mode }
+            })
+            Write-Host "Advertised wide modes: $($modes | ForEach-Object {"$($_.Width)x$($_.Height)@$($_.Frequency)"})"
+            $changed = $before.Width -ge 1920 -and $before.Height -ge 1040
+            foreach ($candidate in ($modes | Sort-Object { [Math]::Abs(2560-[int]$_.Width)+[Math]::Abs(1440-[int]$_.Height) })) {
+              if ($changed) { break }
+              $mode = $candidate
+              if ([TsugiRunnerDisplay]::Change([ref]$mode,2) -eq 0 -and [TsugiRunnerDisplay]::Change([ref]$mode,0) -eq 0) { $changed=$true }
+            }
+            if (-not $changed) {
+              "Cannot reproduce the 1920+ px display on this hosted runner (current $($before.Width)x$($before.Height)). No wide-frame claim." |
+                Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt') -Encoding utf8
+              throw 'No supported wide mode. A narrow capture would not test the reported breakpoint range.'
+            }
+            Start-Sleep -Milliseconds 650
+          }
+          Add-Type -AssemblyName System.Windows.Forms
+          $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+          if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide' -and ($work.Width -lt 1920 -or $work.Height -lt 990)) {
+            "Wide mode did not reach the live desktop. Actual work area: $work" | Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt')
+            throw 'Cannot verify the selected wide display mode.'
+          }
+          $width = if ($work.Width -ge 1800) { 1090 } else { 696 }
+          $height = if ($work.Height -ge 990) { 738 } else { 561 }
+          $placement = @{width=$width;height=$height;maximized=$false} | ConvertTo-Json -Compress
+          $exercise = (Resolve-Path 'held-qa/packages/web/tests/compare-native-home-held-queue.mjs').Path
+          $source = (Resolve-Path 'packages/web/tests/compare-native-home-native-frame.mjs').Path
+          Copy-Item -LiteralPath $source -Destination $exercise -Force
+          $recorder = (Resolve-Path 'packages/desktop/app/examples/compare-native-home-edge-observer-replay.ps1').Path
+          $latest = Join-Path $env:RUNNER_TEMP 'matched-latest'
+          [IO.Compression.ZipFile]::ExtractToDirectory($zip,$latest)
+          if ((Get-FileHash -LiteralPath (Join-Path $latest 'current/Tsugi.exe')).Hash -ine 'e5ae95d37238740a2143160f63a2081a782655f2bb8b94ca216f3a6b1e54b5ba') { throw 'Unexpected current native test executable' }
+          Move-Item -LiteralPath (Join-Path $latest 'current/web') -Destination (Join-Path $env:RUNNER_TEMP 'matched-unused-web')
+          Copy-Item -LiteralPath $web -Destination (Join-Path $latest 'current/web') -Recurse
+          if (Test-Path Env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER) {
+            Remove-Item Env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER
+          }
+          $original = Get-Content -LiteralPath $exercise -Raw
+          $anchor = "assert.ok(ready,'Expected visible Home route did not mount');"
+          if ([regex]::Matches($original,[regex]::Escape($anchor)).Count -ne 1) { throw 'Fixture does not have verified single scope anchor' }
+          $extra = @'
+          const effectResult = await page.evaluate((expected) => {
+            const selector='html[data-home-decoration-audit="plain"]';
+            const matchesHome = Boolean(document.querySelector('[data-page="home"]:not([inert]) [data-ui="home-rows"], [data-page="direct-watch"] .tsugi-home-featured'));
+            if (!matchesHome) throw new Error('Rejected non-Home route for decoration comparison');
+            const root=document.documentElement;
+            root.dataset.homeDecorationAudit=expected;
+            if (expected==='plain') {
+              const style=document.createElement('style');
+              style.id='home-decoration-comparison-only';
+              style.textContent=selector+' *, '+selector+' *::before, '+selector+' *::after {'+
+                'animation:none!important;transition:none!important;backdrop-filter:none!important;'+
+                '-webkit-backdrop-filter:none!important;will-change:auto!important;view-transition-name:none!important}'+
+                selector+' :is(button,[role=button],a,[data-ui=poster-card-image]):hover {'+
+                'scale:none!important;rotate:none!important;translate:none!important;transform:none!important;filter:none!important;}';
+              document.head.append(style);
+            }
+            const motionDecorations=[];
+            for(const node of document.querySelectorAll('body *')) {
+              if(!node.checkVisibility() || node.getBoundingClientRect().width<4) continue;
+              for(const pseudo of [null,'::before','::after']){
+                const style=getComputedStyle(node,pseudo);
+                if(pseudo && (style.content==='none'||style.content==='normal')) continue;
+                const anim=style.animationName!=='none';
+                const transition=style.transitionProperty!=='none' && style.transitionDuration.split(',').some(t=>Number.parseFloat(t)>0);
+                const glass=Boolean(style.backdropFilter && style.backdropFilter!=='none');
+                const promote=style.willChange!=='auto';
+                if(anim||transition||glass||promote)motionDecorations.push({anim,transition,glass,promote});
+              }
+            }
+            return {expected,layers:motionDecorations.length,
+                    glass:motionDecorations.filter(x=>x.glass).length,
+                    animations:motionDecorations.filter(x=>x.anim).length,
+                    transitions:motionDecorations.filter(x=>x.transition).length,
+                    promoted:motionDecorations.filter(x=>x.promote).length};
+          },process.env.TSUGI_HOME_EFFECTS);
+          assert.ok(['plain','original'].includes(effectResult.expected),'Missing effect arm');
+          assert.ok(effectResult.expected==='plain'?effectResult.layers===0:effectResult.layers>0,
+                    'The focused decoration arm was not verified');
+          await writeFile(at('actual-home-effects.json'),JSON.stringify(effectResult,null,2));
+          '@
+          $original.Replace($anchor,$anchor+[Environment]::NewLine+$extra) | Set-Content -LiteralPath $exercise -Encoding utf8
+          node --check $exercise
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture JavaScript syntax check failed' }
+          foreach ($scene in @('movies-home','aio-home')) {
+            $env:TSUGI_MASK_SCENE = $scene
+            $env:TSUGI_QA_PROBE_VERSION = 'current'
+            $env:TSUGI_VERIFY_HELD_QUEUE = '0'
+            $modes = if ($scene -eq 'movies-home') { @('original','plain') } else { @('plain','original') }
+            foreach ($mode in $modes) {
+              $env:TSUGI_HOME_EFFECTS=$mode
+              $tag="$scene-$mode"
+              $root = Join-Path $env:RUNNER_TEMP "decoration-$tag"
+              $target = Join-Path $out $tag
+              $env:TSUGI_WINDOW_CAPTURE = $target
+              $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $root 'wv-profile'
+              New-Item -ItemType Directory -Path $target | Out-Null
+              Copy-Item -LiteralPath $latest -Destination $root -Recurse
+              if (-not (Test-Path -LiteralPath (Join-Path $root '.portable') -PathType Leaf) -or (Test-Path -LiteralPath (Join-Path $root 'data'))) { throw 'Portable profile not isolated' }
+              $index = Join-Path $root 'current/web/index.html'
+              $exe = Join-Path $root 'current/Tsugi.exe'
+              $data = Join-Path $root 'data'
+              New-Item -ItemType Directory -Path $data | Out-Null
+              [IO.File]::WriteAllText((Join-Path $data 'window.json'),$placement,[Text.UTF8Encoding]::new($false))
+              $nativeHash=(Get-FileHash -LiteralPath $exe).Hash
+              $indexHash=(Get-FileHash -LiteralPath $index).Hash
+              if ($nativeHash -ine 'e5ae95d37238740a2143160f63a2081a782655f2bb8b94ca216f3a6b1e54b5ba' -or $indexHash -ine '9977a7566f3af132be12394de5b6fec8fc8564ec7adb273f62631231661125fb') { throw 'Nonidentical application inputs' }
+              "Original native SHA256=$nativeHash; original web index SHA256=$indexHash" | Set-Content -LiteralPath (Join-Path $target 'original-hashes.txt')
+              node $exercise --prepare $index
+              if ($LASTEXITCODE -ne 0) { throw 'Synthetic catalogue not seeded' }
+              & (Get-Command pwsh).Source -NoProfile -File $recorder -Probe $exe -Destination $target -Exercise $exercise |
+                Tee-Object -FilePath (Join-Path $target 'capture-out.txt') | Write-Host
+              if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $target 'done.txt')) -or
+                -not (Test-Path -LiteralPath (Join-Path $target 'actual-home-effects.json'))) { throw "Incomplete scoped replay: $tag" }
+            }
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: home-motion-hover-glass-comparison
+          path: ${{ runner.temp }}/matched-drag/
+          if-no-files-found: warn
+          retention-days: 7
