@@ -42,7 +42,7 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
     await page.exposeBinding('__testPocketCall', async (_, msg)=>{
       msgs.push({id:msg.request,kind:msg.action.kind,voice:msg.action.voice,text:msg.action.text});
       const {action,request}=msg;
-      if(action.kind==='status')return {supported:true,installed,extra:extended};
+      if(action.kind==='status')return {supported:true,installed,extra:extended,expanded:extended};
       if(action.kind==='install'){installed=true;return {installed};}
       if(action.kind==='install-extra'){assert.ok(installed);extended=true;return {extra:true};}
       if(action.kind==='remove'){installed=false;extended=false;return {installed};}
@@ -51,7 +51,7 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
         return {accepted:true};
       }
       assert.equal(action.kind,'render');
-      assert.ok(installed && (['eve','michael'].includes(action.voice) || extended && ['jane','mary','george','anna','charles','paul'].includes(action.voice)));
+      assert.ok(installed && (['eve','michael'].includes(action.voice) || extended && ['jane','mary','george','anna','charles','paul','bill-boerst','javert','marius'].includes(action.voice)));
       assert.ok(action.text.length<=320);
       renders++;
       if(!pack){
@@ -69,7 +69,7 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
       }
       return await new Promise((resolve,reject)=>{
         const child=spawn(join(pack,process.platform==='win32'?'pocket-tts.exe':'pocket-tts'),
-          ['generate','--quiet','--text','-','--output-path','-','--config','config.yaml','--voice',action.voice+'.safetensors'],
+          ['generate','--quiet','--text','-','--output-path','-','--config','config.yaml','--voice',action.voice.replace('-','_')+'.safetensors'],
           {cwd:pack,env:{...process.env,RAYON_NUM_THREADS:'2',HF_HUB_OFFLINE:'1',HTTPS_PROXY:'http://127.0.0.1:1'},stdio:['pipe','pipe','ignore']});
         liveChildren.set(request,child);
         const chunks=[];
@@ -217,10 +217,10 @@ export async function verifyPocketReaderBrowser({browser,origin,installDesktopFi
     await voices.locator('option[value="pocket:eve"]').waitFor({state:'attached'});
     assert.deepEqual(await voices.locator('option').allTextContents(),['Eve','Michael']);
     if(extra){
-      await prefs.getByRole('button',{name:'Download 6 more voices',exact:true}).click();
+      await prefs.getByRole('button',{name:'Download 9 more voices',exact:true}).click();
       await voices.locator('option[value="pocket:paul"]').waitFor({state:'attached'});
       assert.equal(msgs.filter(row=>row.kind==='install').length,1,'extra voices do not re-install Pocket');
-      assert.deepEqual(await voices.locator('option').allTextContents(),['Eve','Jane','Mary','Michael','George','Anna','Charles','Paul']);
+      assert.deepEqual(await voices.locator('option').allTextContents(),['Eve','Jane','Mary','Michael','George','Bill','Anna','Charles','Paul','Javert','Marius']);
     }
     const selected=extra?(rate===2?'pocket:paul':'pocket:jane'):(rate===2?'pocket:michael':'pocket:eve');
     await voices.selectOption(selected);

@@ -50,6 +50,8 @@ pub enum UserEvent {
     ToggleMaximize,
     #[cfg(windows)]
     WatchHomeWindowFrames(bool),
+    #[cfg(windows)]
+    PrepareWindowRestore,
     WindowState,
     WindowButtons(bool),
     #[cfg(target_os = "macos")]
@@ -937,6 +939,10 @@ pub fn handle(
             send(UserEvent::WatchHomeWindowFrames(active));
             #[cfg(not(windows))]
             let _ = active;
+        }
+        Inbound::PrepareWindowRestore => {
+            #[cfg(windows)]
+            send(UserEvent::PrepareWindowRestore);
         }
         Inbound::WindowState => send(UserEvent::WindowState),
         Inbound::WindowButtons { visible } => send(UserEvent::WindowButtons(visible)),

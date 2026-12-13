@@ -41,7 +41,7 @@ import { navigate, to } from '@/lib/paths';
 import { pageOpening } from '@/lib/page-open';
 import { canPlayWithWebGpu } from '@/lib/playback/player-choice';
 import { BackButton } from '@/components/back-button';
-import { PageBody } from '@/components/shell/page';
+import { PageBody, PageHeader } from '@/components/shell/page';
 import { useSession } from '@/lib/jellyfin/session';
 import type { AiostreamsUser, WebActivity } from '@/lib/jellyfin/types';
 import { SettingsLayer, useLayer } from '@/lib/settings';
@@ -497,6 +497,7 @@ function WideSettings({
   const still = useReducedMotion();
   // Built in the background, so a key can cut short a section still building.
   const shown = React.useDeferredValue(active.id);
+  const desktop = currentHost().name === 'desktop';
   const searching = words.length > 0;
   const open = (id: string) => {
     onQuery('');
@@ -506,9 +507,13 @@ function WideSettings({
 
   return (
     <PageBody>
-      <h1 data-ui="page-title" className="text-3xl font-bold">
-        <Trans>Settings</Trans>
-      </h1>
+      {desktop ? (
+        <div className="tsugi-aio-settings-header">
+          <PageHeader title={<Trans>Settings</Trans>} actions={<SearchField value={query} onChange={onQuery} />} />
+        </div>
+      ) : (
+        <h1 data-ui="page-title" className="text-3xl font-bold"><Trans>Settings</Trans></h1>
+      )}
       <Tabs
         data-ui="settings-layout"
         value={searching ? '' : active.id}
@@ -532,7 +537,7 @@ function WideSettings({
           className="sticky top-6 z-[1] flex max-h-[calc(100vh-3rem)] flex-col gap-3 self-start"
         >
           {whoseField}
-          <SearchField value={query} onChange={onQuery} />
+          {!desktop && <SearchField value={query} onChange={onQuery} />}
           <TabsList
             data-ui="settings-tabs"
             data-nav-enter="[role=tab][data-state=active]"

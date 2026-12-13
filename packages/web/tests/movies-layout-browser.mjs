@@ -15,7 +15,8 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
   let washFixture = false;
   const washPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHElEQVR4nGOU04hiYWAgBbEyM5ACRjWMahg6GgCzOAGS0Fm3NwAAAABJRU5ErkJggg==', 'base64');
   page.on('pageerror', error => failures.push(error.message));
-  const basePath = '/__tsugi_movies_layout';
+  const secretCanary = 'fixture-only-connection-capability-'.repeat(7);
+  const basePath = '/__tsugi_movies_layout/' + secretCanary;
   const base = origin + basePath;
   const userId = '22222222222222222222222222222222';
   const user = { Id: userId, Name: 'Original movie viewer', Configuration: {}, Policy: { EnableUserPreferenceAccess: true } };
@@ -80,6 +81,7 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
       if (path === '/Users/Me') json = user;
       else if (path === '/System/Info/Public') json = { ServerName: 'Original movie server', Id: 'original-fixture-server', aiostreams: { features: {} } };
       else if (path === '/UserViews') json = nodes(libraries);
+      else if (path === '/QuickConnect/Enabled') json = true;
       else if (path === '/Items') {
         const items = url.searchParams.has('Ids') ? movies.filter(movie => movie.Id === url.searchParams.get('Ids')) : movies;
         // A distinct artwork tag keeps the PNG wash fixture independent of
@@ -168,10 +170,15 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
           const padding = parseFloat(getComputedStyle(node).paddingInlineStart);
           return dir === 'rtl' ? rail.left - box.right + padding : box.left - rail.right + padding;
         };
-        return { hero: leading(hero), rows: leading(rows), width: innerWidth };
+        const artwork = document.querySelector('[data-slide="0"] [data-ui="backdrop-frame"]');
+        const fade = getComputedStyle(artwork).maskImage;
+        const right = artwork.getBoundingClientRect().right;
+        return { hero: leading(hero), rows: leading(rows), width: innerWidth, fade, right };
       }, direction);
-      assert.ok(measured.hero >= 44, `Connected wide Home ${direction}: ${JSON.stringify(measured)}`);
+      assert.ok(measured.hero >= 68, `Connected wide Home ${direction}: ${JSON.stringify(measured)}`);
       assert.ok(Math.abs(measured.hero - measured.rows) <= 1, 'Hero and shelves keep one leading edge in either direction');
+      assert.ok(measured.fade.includes('8%') && measured.fade.includes('22%'), 'artwork enters progressively, not at a dark vertical seam');
+      if (direction === 'ltr') assert.ok(measured.right >= measured.width - 1, 'artwork still fills the right edge');
       await noHorizontalOverflow(`Connected wide Home ${direction}`);
       console.log('Connected Home geometry', direction, measured);
     };
@@ -206,6 +213,40 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     assert.equal(await firstVersion.getAttribute('aria-checked'),'false');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-watch-first-version-mode'))),'off');
     console.log('PASS: existing Movies Playback switch uses the same device preference as standalone Watch.');
+    await page.setViewportSize({ width: 2048, height: 1124 });
+    const searchField = settingsPage().getByRole('searchbox', { name: 'Search settings' });
+    await searchField.fill('Quick filters');
+    await settingsPage().locator('[data-ui="settings-results"]').getByText('Quick filters', { exact: true }).waitFor();
+    await searchField.clear();
+    await firstVersion.waitFor();
+    await searchField.blur();
+    await page.mouse.move(8, 8);
+    const playbackValues = await playback.locator('[data-name="next-episode"] .UI-Select__root').evaluateAll(nodes => nodes.map(select => {
+      const field = select.closest('.UI-BasicField__field');
+      const box = select.getBoundingClientRect(), container = field.getBoundingClientRect();
+      return { proportion: box.width / container.width, gap: container.right - box.right };
+    }));
+    assert.ok(playbackValues.length >= 3 && playbackValues.every(field=>field.proportion<.5&&Math.abs(field.gap)<=1),
+      'desktop Playback choices use compact, right-aligned controls: '+JSON.stringify(playbackValues));
+    if (screenshotDir) await page.screenshot({path:join(screenshotDir,'aio-settings-playback-2048.png'),animations:'disabled'});
+    await settingsPage().locator('[data-ui="settings-tab"][data-name="account"]').click();
+    const accountPanel = settingsPage().locator('[data-ui="settings-panel"][data-name="account"]:visible');
+    const changeServer = accountPanel.getByRole('button',{name:'Change server',exact:true});
+    await changeServer.waitFor();
+    await accountPanel.getByRole('button',{name:'Enter a code',exact:true}).waitFor();
+    const serverRow = changeServer.locator('xpath=../..');
+    assert.ok((await serverRow.innerText()).includes(new URL(base).host));
+    assert.ok(!(await accountPanel.innerText()).includes(secretCanary), 'the server capability is not rendered anywhere in Account');
+    const accountActions = await accountPanel.evaluate(panel => {
+      const row = [...panel.querySelectorAll('button')].find(button => button.textContent.trim() === 'Change server').parentElement.parentElement;
+      const text = row.firstElementChild.getBoundingClientRect(), action = row.lastElementChild.getBoundingClientRect();
+      return { clear: action.left - text.right, actions: [...panel.querySelectorAll('[data-ui="settings-card-item"] button')].map(button=>button.getBoundingClientRect().right) };
+    });
+    assert.ok(accountActions.clear >= 16, JSON.stringify(accountActions));
+    assert.ok(accountActions.actions.every(edge=>Math.abs(edge-accountActions.actions[0])<=1), 'Account row actions share the same right edge');
+    if (screenshotDir) await page.screenshot({path:join(screenshotDir,'aio-settings-account-2048.png'),animations:'disabled'});
+    await page.setViewportSize({ width: 1600, height: 1000 });
+
     await settingsPage().locator('[data-ui="settings-tab"][data-name="interface"]').click();
     await settingsPage().locator('[data-ui="settings-panel"][data-name="interface"]').getByText('Navigation', { exact: true }).waitFor();
     const settings = await page.evaluate(() => {

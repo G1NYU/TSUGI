@@ -1,7 +1,7 @@
 name: Pocket Reader Windows validation
 on:
   push:
-    branches: [research/pocket-reader-validation]
+    branches: [research/pocket-reader-validation, research/tsugi-feedback-screens]
     paths:
       - .github/workflows/tsugi-pocket-reader-validation.yml
       - packages/desktop/**

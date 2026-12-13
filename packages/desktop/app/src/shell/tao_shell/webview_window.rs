@@ -129,6 +129,12 @@ impl WindowWebview {
         if let Some(native) = &self._native_resize { native.state.frames.set_active(active); }
     }
 
+    pub(super) fn prepare_restore(&self) {
+        if let Some(native) = &self._native_resize {
+            native.state.frames.prepare_restore();
+        }
+    }
+
     pub(super) fn suspend_frames(&self, suspended: bool) {
         if let Some(native) = &self._native_resize { native.state.frames.suspend(suspended); }
     }

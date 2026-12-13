@@ -1,8 +1,8 @@
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
-import { BrushDisc, BrushRefresh, BrushSearch } from '@/components/tsugi-icons';
-import { FiArrowUpRight, FiPlay, FiX } from 'react-icons/fi';
+import { BrushDisc, BrushRefresh, BrushSearch, TsugiIcon } from '@/components/tsugi-icons';
+import { FiArrowUpRight, FiPlay } from 'react-icons/fi';
 import { youtubeMusicConnection, type MusicConnection } from '@/lib/music/connections';
 import type { EclipseTrack } from '@/lib/music/eclipse';
 import { providerFor } from '@/lib/music/providers';
@@ -11,6 +11,7 @@ import { nativeYouTubeTarget } from '@/lib/music/youtube-music';
 import { INK_STATIONS, INK_PROGRAMMES, inkRecordedTracks, type InkProgrammeKind } from '@/lib/music/ink';
 import { MusicArtwork } from './music-artwork';
 import { TransportGlyph } from './transport-glyph';
+import '@/components/shell/local-library-search.css';
 import './ink.css';
 
 type ShelfResult = { key: string; status: 'loading' | 'ready' | 'error'; tracks: EclipseTrack[] };
@@ -220,18 +221,19 @@ export function InkVideoSearch({ onPlay, onVideoSessionChange }: {
         <BrushSearch aria-hidden/><span><Trans>Search videos</Trans></span>
       </button>
     </div>
-    {open && <dialog ref={dialog} id={panelId} className="oto-ink-video-dialog" aria-labelledby={titleId}
+    {open && <dialog ref={dialog} id={panelId} className="tsugi-global-settings tsugi-library-search oto-ink-video-dialog" data-command-palette aria-labelledby={titleId}
       onCancel={event => { event.preventDefault(); close(); }}
       onKeyDown={event => {
         if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
         event.preventDefault(); event.stopPropagation(); close();
       }}>
-      <header className="oto-ink-video-heading">
-        <h2 id={titleId}><Trans>Search videos</Trans></h2>
-        <button type="button" className="tsugi-icon-action" aria-label={t`Close video search`} onClick={close}><FiX aria-hidden/></button>
+      <header className="tsugi-library-search-heading">
+        <div><h2 id={titleId}><Trans>Search videos</Trans></h2>
+          <p><Trans>Find a performance, DJ set, or music video on YouTube Music.</Trans></p></div>
+        <button type="button" className="tsugi-library-palette-close" aria-keyshortcuts="Escape" aria-label={t`Close video search`} onClick={close}><TsugiIcon name="close"/></button>
       </header>
-      <form className="oto-ink-video-form" onSubmit={submit}>
-        <label className="oto-ink-video-input"><BrushSearch aria-hidden/>
+      <form className="tsugi-library-search-controls oto-ink-video-form" onSubmit={submit}>
+        <label className="tsugi-reading-global"><BrushSearch aria-hidden/>
           <input ref={input} type="search" value={term} maxLength={150} aria-label={t`Video title or artist`}
             placeholder={t`Video title or artist`} onChange={event => setTerm(event.currentTarget.value)}/>
         </label>
@@ -248,13 +250,12 @@ export function InkVideoSearch({ onPlay, onVideoSessionChange }: {
           referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation"/>
         <a href={nativeYouTubeTarget(video.id)} target="_blank" rel="noopener noreferrer"><Trans>Watch on YouTube</Trans><FiArrowUpRight aria-hidden/></a>
       </section>}
-      {!result && <p className="oto-ink-notice"><Trans>Find a performance, DJ set, or music video on YouTube Music.</Trans></p>}
       {result?.status === 'loading' && <p className="oto-ink-notice" role="status"><Trans>Searching for videos…</Trans></p>}
       {result?.status === 'error' && <p className="oto-ink-notice" role="alert"><Trans>Couldn’t load videos. Try again or search on YouTube.</Trans></p>}
       {result?.status === 'external' && <p className="oto-ink-notice" role="status"><Trans>In-app video search is unavailable on this build. You can continue on YouTube.</Trans></p>}
       {result?.status === 'ready' && !result.tracks.length && <p className="oto-ink-notice" role="status"><Trans>No matching videos. Try a different title or artist.</Trans></p>}
-      {result?.status === 'ready' && !!result.tracks.length && <ul className="oto-ink-video-results" aria-label={t`Video search results`}>
-        {result.tracks.map(track => <li key={track.id}><button type="button" className="tsugi-read-row"
+      {result?.status === 'ready' && !!result.tracks.length && <ul className="tsugi-library-search-results oto-ink-video-results" aria-label={t`Video search results`}>
+        {result.tracks.map(track => <li key={track.id}><button type="button" className="tsugi-read-row tsugi-library-search-result"
           onClick={event => play(track, event.currentTarget)}>
           <div className="oto-ink-video-thumb">{track.artworkURL ? <MusicArtwork source={track.artworkURL} target={160}
             loading="lazy" className="oto-ink-image"/> : <FiPlay aria-hidden/>}</div>

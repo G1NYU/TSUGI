@@ -15,7 +15,7 @@ import { useSession } from '@/lib/jellyfin/session';
 import { useOwnAvatar } from '@/lib/jellyfin/history';
 import { useCanSwitch } from '@/lib/profiles';
 import { configureUrl } from '@/lib/paths';
-import { serverAddress } from '@/lib/jellyfin/servers';
+import { serverDisplayHost } from '@/lib/jellyfin/servers';
 import { settings, useSetting } from '@/lib/settings';
 import { useServerInfo } from '@/lib/jellyfin/server-info';
 import { UserAvatar } from '@/components/user-avatar';
@@ -56,7 +56,7 @@ export function AccountSection() {
               <span>
                 <span className="block text-base">{user.Name}</span>
                 <span className="block font-normal text-[--muted]">
-                  {info.name ?? serverAddress(client.base)}
+                  {info.name ?? serverDisplayHost(client.base)}
                 </span>
               </span>
             </span>
@@ -85,7 +85,7 @@ export function AccountSection() {
           </SettingsRow>
         )}
         {changeServer && (
-          <SettingsRow label={t`Server`} help={serverAddress(client.base)}>
+          <SettingsRow label={t`Server`} help={serverDisplayHost(client.base)}>
             <Button
               intent="gray-outline"
               className={button}

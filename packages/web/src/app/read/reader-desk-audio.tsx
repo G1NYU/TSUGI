@@ -9,7 +9,7 @@ import {
 } from './reader-desk-audio-model';
 import { inspectPocket, installPocket, installExtraPocket, pocketVoice, removePocket, type PocketStatus } from './reader-pocket';
 import { openPocketPlayback, PocketBufferUnderrun } from './reader-pocket-playback';
-import { DEFAULT_POCKET_VOICE, isExtraPocketVoice, POCKET_VOICES } from './reader-pocket-voice';
+import { DEFAULT_POCKET_VOICE, pocketVoiceAvailable, POCKET_VOICES } from './reader-pocket-voice';
 import './reader-desk-audio.css';
 
 const readAudio = () => {
@@ -118,9 +118,8 @@ export function useReaderDeskSpeech(sessionKey: string, active: boolean, edition
   const selectedVoice = values.voice || defaultVoice;
   const canPlay = useCallback((id: string) => {
     const voice = pocketVoice(id);
-    return !!voice && typeof AudioContext === 'function' && pocket?.installed === true &&
-      (!isExtraPocketVoice(voice) || pocket.extra);
-  }, [pocket?.installed, pocket?.extra]);
+    return !!voice && !!pocket && typeof AudioContext === 'function' && pocketVoiceAvailable(voice, pocket);
+  }, [pocket]);
   const available = canPlay(selectedVoice);
   const prepareVoice = useCallback((id: string) => {
     cancel();
@@ -262,14 +261,16 @@ export function ReaderDeskAudioControls({ speech, onRead, editionLabel }: {
       </div>}
       <label className="rd-setting-row"><span className="rd-setting-label"><Trans>Voice</Trans></span>
         <select value={voice} onChange={event => change({ voice: event.target.value })}>
-          <optgroup label={t`US English`}>
-            {POCKET_VOICES.filter(option => option.language === 'en-US' && (!option.extra || speech.pocket?.extra || voice === `pocket:${option.id}`)).map(option =>
-              <option key={option.id} value={`pocket:${option.id}`} disabled={option.extra && !speech.pocket?.extra}>{option.name}</option>)}
-          </optgroup>
-          {(speech.pocket.extra || POCKET_VOICES.some(option => option.language === 'en-GB' && voice === `pocket:${option.id}`)) && <optgroup label={t`UK English`}>
-            {POCKET_VOICES.filter(option => option.language === 'en-GB' && (speech.pocket?.extra || voice === `pocket:${option.id}`)).map(option =>
-              <option key={option.id} value={`pocket:${option.id}`} disabled={!speech.pocket?.extra}>{option.name}</option>)}
-          </optgroup>}
+          {(['en-US', 'en-GB', 'en'] as const).map(language => {
+            const status = speech.pocket;
+            if (!status) return null;
+            const options = POCKET_VOICES.filter(option => option.language === language &&
+              (pocketVoiceAvailable(option.id, status) || voice === `pocket:${option.id}`));
+            if (!options.length) return null;
+            const label = language === 'en-US' ? t`US English` : language === 'en-GB' ? t`UK English` : t`Other English voices`;
+            return <optgroup key={language} label={label}>{options.map(option =>
+              <option key={option.id} value={`pocket:${option.id}`} disabled={!pocketVoiceAvailable(option.id, status)}>{option.name}</option>)}</optgroup>;
+          })}
         </select>
       </label>
       <label className="rd-range-row"><span className="rd-setting-row"><Trans>Reading speed</Trans><output>{values.rate.toFixed(1)}×</output></span>
@@ -292,7 +293,7 @@ function PocketPackControls({ speech }: { speech: ReaderSpeech }) {
   const task = useRef<AbortController | null>(null);
   useEffect(() => () => task.current?.abort(), []);
   if (!speech.pocket) return <p className="rd-hint"><Trans>Pocket narration is available in the Windows desktop app.</Trans></p>;
-  const { installed, supported, extra } = speech.pocket;
+  const { installed, supported, extra, expanded } = speech.pocket;
 
   async function update(kind: 'install' | 'extra' | 'remove') {
     if (task.current) return;
@@ -314,16 +315,18 @@ function PocketPackControls({ speech }: { speech: ReaderSpeech }) {
     <p className="rd-hint">{!supported
       ? <Trans>This Windows PC cannot run the Pocket voice pack.</Trans>
       : installed
-        ? extra
-          ? <Trans>Eight voices installed. Choose a voice above and listen offline.</Trans>
-          : <Trans>Eve and Michael are installed. Add six US and UK voices (7 MB) without downloading the model again.</Trans>
+        ? extra && expanded
+          ? <Trans>Choose a voice above and listen offline.</Trans>
+          : extra
+            ? <Trans>Add Bill, Javert, and Marius (3 MB) without downloading the model again.</Trans>
+            : <Trans>Eve and Michael are installed. Add nine more English voices (10 MB) without downloading the model again.</Trans>
         : <Trans>Two US English voices for live reading. Download once (77 MB) and listen offline.</Trans>}</p>
     {busy ? <>
       <progress aria-label={t`Updating Pocket voices`}/>
       {busy !== 'remove' && <button type="button" className="rd-audio-reset" onClick={() => task.current?.abort()}><Trans>Cancel Pocket download</Trans></button>}
     </> : supported && (installed
       ? <div className="rd-setting-actions">
-        {!extra && <button type="button" onClick={() => void update('extra')}><Trans>Download 6 more voices</Trans></button>}
+        {!(extra && expanded) && <button type="button" onClick={() => void update('extra')}>{extra ? <Trans>Download 3 more voices</Trans> : <Trans>Download 9 more voices</Trans>}</button>}
         <button type="button" className="rd-audio-reset" onClick={() => void update('remove')}><Trans>Remove Pocket voices</Trans></button>
       </div>
       : <button type="button" onClick={() => void update('install')}><Trans>Download Pocket voices</Trans></button>)}

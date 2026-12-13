@@ -39,6 +39,7 @@ if (action === '--prepare') {
         if(__GUARD__) return native.send(message);
         return;
       }
+      if(message.type==='prepare-window-restore'){mark('ipc-prepare-window-restore');return native.send(message);}
       if (['window-state','minimize','window-maximize','fullscreen'].includes(message.type)) {
         window.__nativeMotion.actions.push(message.type);
         mark('ipc-' + message.type);
@@ -197,6 +198,10 @@ async function compare(pane,visible) {
   await transition(`${pane}-02-minimize-maximized`, () => press('Minimise','minimize'));
   await transition(`${pane}-03-restore-maximized`, () => restore(`${pane}-03-restore-maximized`));
   await check(pane, visible, true);
+  // Exercising the real Restore hover preserves cold clicks and also measures
+  // the normal path where the cursor enters the button before pressing it.
+  await buttons.getByRole('button', { name:'Restore', exact:true }).hover();
+  await pause(450);
   await transition(`${pane}-04-restore-windowed`, () => press('Restore','window-maximize'));
   await check(pane, visible, false);
   await transition(`${pane}-05-minimize-windowed`, () => press('Minimise','minimize'));

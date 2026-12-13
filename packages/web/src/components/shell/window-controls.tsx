@@ -51,6 +51,9 @@ function WindowButtons({
   inBar?: boolean;
 }) {
   const shell = appBridge()!;
+  const restorePreview = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cancelPreview = () => clearTimeout(restorePreview.current);
+  React.useEffect(() => () => clearTimeout(restorePreview.current), []);
   const button = cn(
     'flex items-center justify-center transition-colors hover:text-white',
     inBar
@@ -91,7 +94,13 @@ function WindowButtons({
           aria-label={maximized ? t`Restore` : t`Maximise`}
           tabIndex={-1}
           className={cn(button, plain)}
-          onClick={() => shell.send({ type: 'window-maximize' })}
+          onPointerEnter={event => {
+            if (shell.platform !== 'windows' || !maximized || event.pointerType !== 'mouse') return;
+            cancelPreview();
+            restorePreview.current = setTimeout(() => shell.send({ type: 'prepare-window-restore' }), 75);
+          }}
+          onPointerLeave={cancelPreview}
+          onClick={() => { cancelPreview(); shell.send({ type: 'window-maximize' }); }}
         >
           {maximized ? <VscChromeRestore /> : <VscChromeMaximize />}
         </button>

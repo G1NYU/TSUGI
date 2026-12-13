@@ -7,11 +7,41 @@ const ONSET_FADE = 288; // 12 ms protects the first consonant.
 const RELEASE_FADE = 576; // 24 ms covers Pocket's frame-ending reset.
 const OUTPUT_FADE = 144;
 
+const ENERGY_WINDOW = 240; // 10 ms at Pocket's fixed output rate.
+const QUIET_POWER = .004 ** 2;
+const EDGE_CONTEXT = 720; // Preserve quiet consonants near sustained speech.
+
+function sustainedSpeech(pcm: Float32Array<ArrayBuffer>, start: number, end: number) {
+  let first = -1, last = -1;
+  let previousActive = false;
+  for (let at = start; at < end; at += ENERGY_WINDOW) {
+    const until = Math.min(end, at + ENERGY_WINDOW);
+    let power = 0;
+    for (let i = at; i < until; i++) power += pcm[i] ** 2;
+    const active = until - at === ENERGY_WINDOW && power / ENERGY_WINDOW >= QUIET_POWER;
+    if (active && previousActive) {
+      if (first < 0) first = at - ENERGY_WINDOW;
+      last = until;
+    }
+    previousActive = active;
+  }
+  return first < 0 ? undefined : { first, last };
+}
+
 function voicedTrim(pcm: Float32Array<ArrayBuffer>) {
   let start = 0, end = pcm.length;
   while (start < end && Math.abs(pcm[start]) < TRIM_FLOOR) start++;
   if (start === end) return pcm.subarray(0, 0);
   while (end > start + 1 && Math.abs(pcm[end - 1]) < TRIM_FLOOR) end--;
+  // A single suprathreshold sample in the model's noise floor can make
+  // amplitude-only trimming leave a separate click well inside the buffer.
+  // Keep the original bounds around quiet speech, but reject distant noise
+  // before/after sustained speech rather than treating it as a new onset.
+  const speech = sustainedSpeech(pcm, start, end);
+  if (speech) {
+    start = Math.max(start, speech.first - EDGE_CONTEXT);
+    end = Math.min(end, speech.last + EDGE_CONTEXT);
+  }
   return pcm.subarray(Math.max(0, start - TRIM_PAD), Math.min(pcm.length, end + TRIM_PAD));
 }
 

@@ -74,7 +74,7 @@
   grid-template-columns: 2rem 3.25rem minmax(0, 1fr);
   align-items: center;
   gap: 0.625rem;
-  padding: 0 0.75rem 0.45rem;
+  padding: 0 1rem 0.45rem;
   color: var(--live-muted);
   font-size: 0.75rem;
   border-bottom: 1px solid var(--live-line);
@@ -102,16 +102,14 @@
   align-items: center;
   gap: 0.625rem;
   height: 100%;
-  padding-inline: 0.5rem;
-  border-radius: 0.65rem;
-  border-inline-start: 0.2rem solid transparent;
+  padding-inline: 0.75rem;
+  border-radius: var(--tsugi-radius-control, 0.65rem);
 }
 .tsugi-live-station-body:hover {
   background: color-mix(in srgb, var(--live-ink) 6%, transparent);
 }
 .tsugi-live-tv [data-ui='channel-row'][data-active] .tsugi-live-station-body {
-  border-inline-start-color: var(--live-accent);
-  background: color-mix(in srgb, var(--live-accent) 11%, var(--live-surface));
+  background: var(--tsugi-wash, color-mix(in srgb, var(--live-accent) 11%, var(--live-surface)));
 }
 .tsugi-live-tv [data-ui='channel-row'] [data-name='playing'] {
   background: var(--live-accent);

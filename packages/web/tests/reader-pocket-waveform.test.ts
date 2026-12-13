@@ -47,6 +47,18 @@ describe('Pocket narration waveform at a passage boundary', () => {
     });
   }
 
+  it('discards isolated leading and trailing pops without consuming quiet consonants', () => {
+    const raw = new Float32Array(20_000);
+    raw[900] = -.12;
+    raw[18_000] = .11;
+    for (let i = 4500; i < 13_400; i++) raw[i] = .05 * Math.sin(i * Math.PI / 93);
+    for (let i = 13_400; i < 13_550; i++) raw[i] = .005 * Math.sin(i * Math.PI / 28);
+    const prepared = preparePocketWaveform(raw, 1);
+    expect(prepared.length).toBeLessThan(12_000);
+    expect(peakStep(prepared, 1, prepared.length)).toBeLessThan(.005);
+    expect(Math.max(...prepared)).toBeGreaterThan(.04);
+  });
+
   it('does not turn a silent or minimal render into an audible clip', () => {
     expect(preparePocketWaveform(new Float32Array(400).fill(.0002), 1)).toHaveLength(0);
     expect(preparePocketWaveform(Float32Array.of(.1), 1.25)).toEqual(Float32Array.of(0));

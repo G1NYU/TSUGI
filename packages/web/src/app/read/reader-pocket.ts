@@ -3,8 +3,8 @@ import { appBridge } from '@/lib/hosts/shell/bridge';
 export { pocketVoice, type PocketVoice } from './reader-pocket-voice';
 import type { PocketVoice } from './reader-pocket-voice';
 
-export type PocketStatus = { supported: boolean; installed: boolean; extra: boolean };
-export const unavailablePocket: PocketStatus = { supported: false, installed: false, extra: false };
+export type PocketStatus = { supported: boolean; installed: boolean; extra: boolean; expanded: boolean };
+export const unavailablePocket: PocketStatus = { supported: false, installed: false, extra: false, expanded: false };
 type Action =
   | { kind: 'status' | 'install' | 'install-extra' | 'remove' }
   | { kind: 'render'; text: string; voice: PocketVoice };
@@ -20,7 +20,7 @@ function askPocket(action: Action, signal?: AbortSignal): Promise<unknown> {
   signal?.throwIfAborted();
   const request = id();
   return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => cancel(new Error('timeout')), action.kind === 'install' ? 510_000 : action.kind === 'install-extra' ? 575_000 : 39_000);
+    const timeout = setTimeout(() => cancel(new Error('timeout')), action.kind === 'install' ? 510_000 : action.kind === 'install-extra' ? 845_000 : 39_000);
     const stop = bridge.subscribe(value => {
       if (value.type !== 'reader-pocket-result' || value.request !== request) return;
       clear();
@@ -45,7 +45,7 @@ export async function inspectPocket(): Promise<PocketStatus | null> {
     const info = await askPocket({ kind: 'status' }) as Partial<PocketStatus> | null;
     const supported = info?.supported === true;
     const installed = supported && info.installed === true;
-    return { supported, installed, extra: installed && info.extra === true };
+    return { supported, installed, extra: installed && info.extra === true, expanded: installed && info.expanded === true };
   } catch { return unavailablePocket; }
 }
 

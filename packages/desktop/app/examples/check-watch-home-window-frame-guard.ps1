@@ -356,6 +356,21 @@ try {
         $mid = [int][Math]::Floor($times.Count/2)
         $median = if ($times.Count % 2 -eq 0) { ($times[$mid-1] + $times[$mid])/2.0 } else { $times[$mid] }
         Write-Host "Physical minimize: median ${median}ms from renderer IPC to first native iconic sample ($($times.Count) samples)."
+        $restoreClicks = @($webTiming | Where-Object { $_.event -eq 'ipc-window-maximize' })
+        $restores = @(foreach ($label in ($phases.Keys | Sort-Object)) {
+            if ($label -notmatch '-04-restore-windowed$') { continue }
+            $frames = $phases[$label]
+            $phaseStart = $frames[0].At - $frames[0].Time
+            $click = $restoreClicks | Where-Object { $_.at -ge $phaseStart -and $_.at -lt ($phaseStart + 1250) } | Select-Object -First 1
+            if (-not $click) { throw "Missing restore timestamp for $label." }
+            $windowed = $frames | Where-Object { $_.Valid -and !$_.Iconic -and !$_.Maximized -and $_.At -ge $click.at } | Select-Object -First 1
+            if (-not $windowed) { throw "Missing native restore transition for $label." }
+            $warm = $webTiming | Where-Object { $_.event -eq 'ipc-prepare-window-restore' -and $_.at -ge ($click.at - 1500) -and $_.at -le $click.at } | Select-Object -Last 1
+            [ordered]@{ phase=$label; milliseconds=($windowed.At - $click.at); prepared=($null -ne $warm) }
+        })
+        ConvertTo-Json -InputObject $restores | Set-Content -LiteralPath (Join-Path $Destination 'restore-timing.json') -Encoding utf8 -NoNewline
+        if ($restores.Count -lt 4) { throw 'Not enough physical restore observations.' }
+        Write-Host "Physical Restore IPC-to-windowed: $($restores | ConvertTo-Json -Compress)"
         # Two previous wide replays gave 52-62 ms without the capture wait and
         # 163-168 ms with it. Leave room for the recorder's sampling interval.
         if ($median -ge 150) { throw "Movies Hub minimize response regressed: median ${median}ms." }

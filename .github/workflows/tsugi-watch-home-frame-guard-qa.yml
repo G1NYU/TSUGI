@@ -1,7 +1,7 @@
 name: TSUGI Movies Hub integrated frame verification (no installer)
 on:
   push:
-    branches: [research/watch-home-window-frame-guard-qa]
+    branches: [research/watch-home-window-frame-guard-qa, research/tsugi-feedback-screens]
 permissions:
   contents: read
   actions: read

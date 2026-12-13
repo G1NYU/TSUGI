@@ -1074,6 +1074,12 @@ pub fn run(app: App) {
             Event::UserEvent(UserEvent::WatchHomeWindowFrames(active)) => {
                 webview_window.watch_home(active);
             }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::PrepareWindowRestore) => {
+                if pip.is_none() {
+                    webview_window.prepare_restore();
+                }
+            }
             Event::UserEvent(UserEvent::ToggleMaximize) => {
                 if pip.is_none() {
                     #[cfg(windows)]

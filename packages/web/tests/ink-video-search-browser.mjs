@@ -37,6 +37,17 @@ export async function verifyInkVideoSearchBrowser({ browser, origin, installDesk
     assert.ok(await field.evaluate(node => document.activeElement === node), 'opening puts focus in the search field');
     assert.deepEqual(await field.evaluate(node=>[getComputedStyle(node).outlineStyle,getComputedStyle(node.parentElement).outlineWidth]),['none','2px'],
       'the keyboard focus is drawn once around the entire field');
+    const paletteStyle = await dialog.evaluate(node => ({ top: node.getBoundingClientRect().top, pad: getComputedStyle(node).paddingLeft, on: node.hasAttribute('data-command-palette') }));
+    assert.equal(paletteStyle.on,true,'INK uses the shared TSUGI search surface');
+    assert.ok(paletteStyle.top >= 8 && paletteStyle.top <= 100 && paletteStyle.pad === '20px',JSON.stringify(paletteStyle));
+    const fieldGeometry = await field.evaluate(input => {
+      const row = input.closest('form').getBoundingClientRect();
+      const visual = input.parentElement.getBoundingClientRect();
+      const submit = input.closest('form').querySelector('[type=submit]').getBoundingClientRect();
+      return { proportion: visual.width / row.width, gap:submit.left - visual.right, background:getComputedStyle(input).backgroundColor };
+    });
+    assert.ok(fieldGeometry.proportion > .75 && fieldGeometry.gap >= 6 && fieldGeometry.gap <= 12, JSON.stringify(fieldGeometry));
+    assert.equal(fieldGeometry.background, 'rgba(0, 0, 0, 0)', 'the text input does not draw a second surface');
     const query = 'Specific artist • late DJ set';
     await field.fill(query); await field.press('Enter');
     const videoRow = dialog.getByRole('button', { name: 'Native fixture video', exact: true });
@@ -46,6 +57,9 @@ export async function verifyInkVideoSearchBrowser({ browser, origin, installDesk
     const sent = await page.evaluate(term => window.__readerFixture.musicMetadataRequests
       .filter(r => r.value === 'videos\n' + term).map(r => r.operation), query);
     assert.deepEqual(sent, ['search-by'], 'the exact query uses the video-only provider operation');
+    await page.setViewportSize({ width: 2048, height: 1124 });
+    await videoRow.hover();
+    if (screenshotDir) await page.screenshot({path:join(screenshotDir,'ink-video-search-wide-hover.png'),animations:'disabled'});
     await page.setViewportSize({ width: 440, height: 900 });
     assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'video search fits at compact width');
     if (screenshotDir) await page.screenshot({path:join(screenshotDir,'ink-video-search-compact.png'),animations:'disabled'});

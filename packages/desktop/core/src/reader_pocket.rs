@@ -86,6 +86,26 @@ const EXTRA_ASSETS: [ExtraAsset; 6] = [
         "63e78e5e487381968349d5e74c612482ccce49785d403f9ea5799cef7a0fdf3d",
     ),
 ];
+// These additional embeddings are published for this exact no-cloning model
+// revision. Keep their directory separate so the original eight stay usable.
+const EXPANDED_DIR: &str = "expanded-voices";
+const EXPANDED_ASSETS: [ExtraAsset; 3] = [
+    (
+        "bill_boerst.safetensors",
+        1_091_984,
+        "a050de1080452e84698aaea1e989ac9edcff1d11b4b865530af924bda79dda97",
+    ),
+    (
+        "javert.safetensors",
+        1_026_448,
+        "754595549bddb746c2156ce3ff769948233b80f0f484846c1a59bee399245193",
+    ),
+    (
+        "marius.safetensors",
+        1_042_832,
+        "659cacbfcd15cb49a3ccdb0d32b5f9507e370671ff95f3c172e255906cd8af88",
+    ),
+];
 const MAX_PCM: usize = 24_000 * 2 * 75;
 const MAX_INPUT: usize = 1500;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -101,28 +121,35 @@ pub enum Voice {
     Anna,
     Charles,
     Paul,
+    BillBoerst,
+    Javert,
+    Marius,
 }
 impl Voice {
     fn path(&self) -> PathBuf {
         match self {
             Self::Eve => PathBuf::from("eve.safetensors"),
             Self::Michael => PathBuf::from("michael.safetensors"),
-            _ => Path::new(EXTRA_DIR).join(self.extra_asset().expect("registered voice").0),
+            _ => {
+                let (directory, (name, ..)) = self.voice_asset().expect("registered voice");
+                Path::new(directory).join(name)
+            }
         }
     }
 
-    fn extra_asset(&self) -> Option<ExtraAsset> {
-        Some(
-            EXTRA_ASSETS[match self {
-                Self::Eve | Self::Michael => return None,
-                Self::Jane => 0,
-                Self::Mary => 1,
-                Self::George => 2,
-                Self::Anna => 3,
-                Self::Charles => 4,
-                Self::Paul => 5,
-            }],
-        )
+    fn voice_asset(&self) -> Option<(&'static str, ExtraAsset)> {
+        Some(match self {
+            Self::Eve | Self::Michael => return None,
+            Self::Jane => (EXTRA_DIR, EXTRA_ASSETS[0]),
+            Self::Mary => (EXTRA_DIR, EXTRA_ASSETS[1]),
+            Self::George => (EXTRA_DIR, EXTRA_ASSETS[2]),
+            Self::Anna => (EXTRA_DIR, EXTRA_ASSETS[3]),
+            Self::Charles => (EXTRA_DIR, EXTRA_ASSETS[4]),
+            Self::Paul => (EXTRA_DIR, EXTRA_ASSETS[5]),
+            Self::BillBoerst => (EXPANDED_DIR, EXPANDED_ASSETS[0]),
+            Self::Javert => (EXPANDED_DIR, EXPANDED_ASSETS[1]),
+            Self::Marius => (EXPANDED_DIR, EXPANDED_ASSETS[2]),
+        })
     }
 }
 
@@ -180,12 +207,13 @@ fn files_present(dir: &Path) -> bool {
             .iter()
             .all(|(name, _, size, _)| regular_size(&dir.join(name)) == Some(*size))
 }
-fn extras_present(dir: &Path) -> bool {
-    let extra = dir.join(EXTRA_DIR);
+fn voice_files_present(dir: &Path, group: &str, assets: &[ExtraAsset]) -> bool {
+    let extra = dir.join(group);
     extra.symlink_metadata().is_ok_and(|m| m.is_dir())
-        && EXTRA_ASSETS
-            .iter()
-            .all(|(name, bytes, _)| regular_size(&extra.join(name)) == Some(*bytes))
+        && assets.iter().all(|(name, bytes, _)| regular_size(&extra.join(name)) == Some(*bytes))
+}
+fn extras_present(dir: &Path) -> bool {
+    voice_files_present(dir, EXTRA_DIR, &EXTRA_ASSETS)
 }
 fn checksum(input: &[u8], expected: &str) -> bool {
     format!("{:x}", Sha256::digest(input)) == expected
@@ -304,20 +332,29 @@ fn stage_pack(parent: &Path) -> Result<PathBuf, &'static str> {
 
 fn install_extras(dir: &Path, cancel: &AtomicBool) -> Result<(), &'static str> {
     check_pack(dir)?;
-    let extra = dir.join(EXTRA_DIR);
-    if extras_present(dir)
-        && EXTRA_ASSETS
-            .iter()
-            .all(|(name, bytes, digest)| checked_file(&extra.join(name), *bytes, digest).is_ok())
+    install_voice_group(dir, EXTRA_DIR, &EXTRA_ASSETS, cancel)?;
+    install_voice_group(dir, EXPANDED_DIR, &EXPANDED_ASSETS, cancel)
+}
+
+fn install_voice_group(
+    dir: &Path,
+    group: &str,
+    assets: &[ExtraAsset],
+    cancel: &AtomicBool,
+) -> Result<(), &'static str> {
+    let extra = dir.join(group);
+    if voice_files_present(dir, group, assets)
+        && assets.iter().all(|(name, bytes, digest)| {
+            checked_file(&extra.join(name), *bytes, digest).is_ok()
+        })
     {
         return Ok(());
     }
-    // The existing executable, config, tokenizer and model are never replaced
-    // or fetched here. Until all six files verify, leave both packs unchanged.
+    // Never fetch or replace the model or the other installed voice group.
     let stage = stage_pack(dir)?;
     let result = (|| {
         let agent = pack_agent();
-        for (name, bytes, digest) in EXTRA_ASSETS {
+        for &(name, bytes, digest) in assets {
             let asset = download(
                 &agent,
                 &format!("{MODEL}embeddings/{name}"),
@@ -429,15 +466,15 @@ fn render(
     if cancel.load(Ordering::Acquire) {
         return Err("cancelled");
     }
-    if let Some((name, bytes, digest)) = voice.extra_asset() {
+    if let Some((group, (name, bytes, digest))) = voice.voice_asset() {
         if !dir
-            .join(EXTRA_DIR)
+            .join(group)
             .symlink_metadata()
             .is_ok_and(|m| m.is_dir())
         {
             return Err("extra-voices-unavailable");
         }
-        checked_file(&dir.join(EXTRA_DIR).join(name), bytes, digest)?;
+        checked_file(&dir.join(group).join(name), bytes, digest)?;
     }
     let executable = dir
         .join("pocket-tts.exe")
@@ -563,6 +600,7 @@ impl Desk {
                 reply(Ok(json!({
                     "supported": supported, "installed": installed,
                     "extra": installed && extras_present(&self.dir),
+                    "expanded": installed && voice_files_present(&self.dir, EXPANDED_DIR, &EXPANDED_ASSETS),
                 })));
                 return Ok(());
             }
@@ -606,7 +644,7 @@ impl Desk {
                         install(&service.dir, &cancel).map(|_| json!({ "installed": true }))
                     }
                     Action::InstallExtra {} => {
-                        install_extras(&service.dir, &cancel).map(|_| json!({ "extra": true }))
+                        install_extras(&service.dir, &cancel).map(|_| json!({ "extra": true, "expanded": true }))
                     }
                     Action::Remove {} => {
                         let result = fs::remove_dir_all(&service.dir);
@@ -727,15 +765,28 @@ mod tests {
         assert_eq!(install_extras(&desk.dir, &aborted), Err("cancelled"));
         assert!(!extras_present(&desk.dir));
         assert_eq!(pack_identity(&desk.dir).unwrap(), core_identity);
+        // A user upgrading from the first six optional voices can keep using
+        // their chosen voice before downloading the new expansion.
+        let running = AtomicBool::new(false);
+        install_voice_group(&desk.dir, EXTRA_DIR, &EXTRA_ASSETS, &running).unwrap();
+        let original = fs::metadata(desk.dir.join(EXTRA_DIR).join("george.safetensors")).unwrap().modified().unwrap();
+        let legacy = ask("status-legacy", Action::Status {}, Duration::from_secs(1)).unwrap();
+        assert_eq!(legacy["extra"], true);
+        assert_eq!(legacy["expanded"], false);
+        assert_eq!(install_extras(&desk.dir, &aborted), Err("cancelled"));
+        assert!(extras_present(&desk.dir));
         let result = ask(
             "install-extra",
             Action::InstallExtra {},
-            Duration::from_secs(570),
+            Duration::from_secs(840),
         )
         .unwrap();
         assert_eq!(result["extra"], true);
         let result = ask("status-extra", Action::Status {}, Duration::from_secs(1)).unwrap();
         assert_eq!(result["extra"], true);
+        assert_eq!(result["expanded"], true);
+        assert_eq!(fs::metadata(desk.dir.join(EXTRA_DIR).join("george.safetensors")).unwrap().modified().unwrap(), original);
+
         assert_eq!(
             pack_identity(&desk.dir).unwrap(),
             core_identity,
@@ -750,6 +801,9 @@ mod tests {
             (Voice::Anna, "anna"),
             (Voice::Charles, "charles"),
             (Voice::Paul, "paul"),
+            (Voice::BillBoerst, "bill"),
+            (Voice::Javert, "javert"),
+            (Voice::Marius, "marius"),
         ] {
             let result = ask(id, Action::Render { voice, text: "Mira opened the door. Rain fell in the garden, and beyond it the city was just beginning to wake.".into() }, Duration::from_secs(36)).unwrap();
             let audio = STANDARD.decode(result["pcm"].as_str().unwrap()).unwrap();

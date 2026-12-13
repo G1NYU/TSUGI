@@ -201,7 +201,7 @@ export function HomePage() {
       </FollowHero>
     );
   return (
-    <div className={cn('pb-16', noCatalogs && ['flex flex-col', FILL_WINDOW])}>
+    <div data-ui="server-home" className={cn('pb-16', noCatalogs && ['flex flex-col', FILL_WINDOW])}>
       <Hero items={heroItems} loading={heroLoading} />
       <div
         data-ui="home-rows"

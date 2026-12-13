@@ -33,6 +33,7 @@ use surface::Surface;
 const TIMER: usize = 0x5453_4652;
 const TICK: u32 = 25;
 const CAPTURE_BUDGET: Duration = Duration::from_millis(240);
+const PREPARED_RESTORE_AGE: Duration = Duration::from_millis(1800);
 // A correctly sized browser preview precedes DWM switching the parent's old frame.
 // Give that compositor a brief settling window, but never hand off based on time alone.
 const COMPOSITOR_SETTLE: Duration = Duration::from_millis(360);
@@ -100,6 +101,20 @@ struct Saved {
     scale: f64,
 }
 
+#[derive(Clone, Copy)]
+struct RestorePreview {
+    source: Bounds,
+    scale: f64,
+    started: Instant,
+}
+impl RestorePreview {
+    fn matches(self, source: Bounds, scale: f64) -> bool {
+        self.source == source
+            && (self.scale - scale).abs() < 0.001
+            && self.started.elapsed() <= PREPARED_RESTORE_AGE
+    }
+}
+
 pub(super) struct FrameGuard(Rc<State>);
 
 struct State {
@@ -113,6 +128,8 @@ struct State {
     normal: Cell<Option<Bounds>>,
     capture: Cell<Option<u64>>,
     awaiting: Cell<Option<Request>>,
+    restore_pending: Cell<Option<RestorePreview>>,
+    restore_ready: RefCell<Option<(RestorePreview, Saved)>>,
     last_painted: RefCell<Option<Saved>>,
     transition: RefCell<Option<Transition>>,
 }
@@ -130,6 +147,8 @@ impl FrameGuard {
             normal: Cell::new(None),
             capture: Cell::new(None),
             awaiting: Cell::new(None),
+            restore_pending: Cell::new(None),
+            restore_ready: RefCell::new(None),
             last_painted: RefCell::new(None),
             transition: RefCell::new(None),
         }))
@@ -144,6 +163,40 @@ impl FrameGuard {
             }
         } else {
             self.0.clear(true);
+        }
+    }
+
+    pub(super) fn prepare_restore(&self) {
+        let state = &self.0;
+        if !state.enabled() || state.capture.get().is_some() || state.awaiting.get().is_some()
+            || state.transition.borrow().is_some()
+            || unsafe { IsZoomed(state.parent.0) == 0 || IsIconic(state.parent.0) != 0
+                || GetForegroundWindow() != state.parent.0 }
+        {
+            return;
+        }
+        let Some(source) = client(state.parent) else { return };
+        let request = RestorePreview { source, scale: state.scale(), started: Instant::now() };
+        if state.restore_ready.borrow().as_ref().is_some_and(|(ready, _)| ready.matches(source, request.scale)) {
+            return;
+        }
+        let epoch = state.next_epoch();
+        state.restore_pending.set(Some(request));
+        if !state.capture_frame(epoch, move |state, stream| {
+            state.restore_pending.set(None);
+            let fresh = request.matches(source, state.scale()) && client(state.parent) == Some(source);
+            let frame = stream.filter(|_| fresh).and_then(|stream| Frame::read(stream, source));
+            if state.awaiting.get().is_some_and(|action| {
+                action.command() == SC_RESTORE && request.matches(action.source, action.scale)
+            }) {
+                // A fast click shares the already-running capture. It never waits
+                // longer than the ordinary restore budget starting from that click.
+                state.complete_request(frame);
+            } else if let Some(frame) = frame {
+                state.restore_ready.replace(Some((request, Saved { frame: Rc::new(frame), scale: request.scale })));
+            }
+        }) {
+            state.restore_pending.set(None);
         }
     }
 
@@ -186,10 +239,14 @@ impl FrameGuard {
                     // Shell-initiated minimize can bypass WM_SYSCOMMAND as well.
                     state.clear(false);
                 } else {
+                    state.restore_ready.borrow_mut().take();
                     state.remember_normal();
                 }
             }
-            WM_MOVE | WM_DPICHANGED if state.enabled() => state.remember_normal(),
+            WM_MOVE | WM_DPICHANGED if state.enabled() => {
+                state.restore_ready.borrow_mut().take();
+                state.remember_normal();
+            }
             _ => {}
         }
         false
@@ -249,10 +306,23 @@ impl State {
             scale: self.scale(),
             start: Instant::now(),
         };
+        if command == SC_RESTORE {
+            let ready = self.restore_ready.borrow_mut().take();
+            if let Some((preview, saved)) = ready
+                && preview.matches(request.source, request.scale)
+            {
+                self.cover(&saved.frame, saved.scale, request.target);
+                self.forward(request);
+                return true;
+            }
+        }
         if !self.start_timer() {
             return false;
         }
         self.awaiting.set(Some(request));
+        if command == SC_RESTORE && self.restore_pending.get().is_some_and(|pending| pending.matches(source, request.scale)) {
+            return true;
+        }
         let next = self.next_epoch();
         if self.capture.get().is_some()
             || !self.capture_frame(next, move |state, stream| {
@@ -334,6 +404,8 @@ impl State {
     fn tick(self: &Rc<Self>) {
         if let Some(request) = self.awaiting.get() {
             if request.start.elapsed() >= CAPTURE_BUDGET {
+                self.restore_pending.set(None);
+                self.next_epoch();
                 self.complete_request(None);
             }
             return;
@@ -416,6 +488,8 @@ impl State {
 
     fn clear(&self, finish_native_action: bool) {
         self.next_epoch();
+        self.restore_pending.set(None);
+        self.restore_ready.borrow_mut().take();
         self.remove_surface();
         unsafe {
             KillTimer(self.parent.0, TIMER);
@@ -637,6 +711,17 @@ mod tests {
         assert!(!covers_system_command(SC_CLOSE));
         assert!(covers_system_command(SC_MAXIMIZE));
         assert!(covers_system_command(SC_RESTORE));
+    }
+
+    #[test]
+    fn prepared_frame_is_bound_to_its_window_geometry_scale_and_age() {
+        let source = Bounds { left: 10, top: 20, right: 1210, bottom: 820 };
+        let valid = RestorePreview { source, scale: 1.25, started: Instant::now() };
+        assert!(valid.matches(source, 1.25));
+        assert!(!valid.matches(source, 1.5));
+        assert!(!valid.matches(Bounds { left: 11, ..source }, 1.25));
+        let stale = RestorePreview { started: Instant::now() - PREPARED_RESTORE_AGE - Duration::from_millis(20), ..valid };
+        assert!(!stale.matches(source, 1.25));
     }
 
     fn rgba_png(alpha: u8) -> Vec<u8> {

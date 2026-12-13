@@ -127,6 +127,15 @@ export async function verifyLiveTvWorkspaceBrowser({ browser, origin, installDes
     });
     assert.ok(await getDirectory().getByRole('option').count() < 36, 'Virtualization still renders only near the viewport');
     assert.ok(requests.some(r => r.path === '/LiveTv/Programs'));
+    await boxIs('Selected channels use a shared tonal fill without an accent stripe; numbers align with the heading', root => {
+      const first = root.querySelector('[data-ui="channel-row"][aria-selected="true"]');
+      const body = first.querySelector('.tsugi-live-station-body');
+      const inactive = root.querySelector('[data-ui="channel-row"][aria-selected="false"] .tsugi-live-station-body');
+      const text = node => { const r = new Range(); r.selectNodeContents(node); return r.getBoundingClientRect().right; };
+      const offset = Math.abs(text(first.querySelector('[data-name="number"]')) - text(root.querySelector('.tsugi-live-column-labels > :first-child')));
+      const selected = getComputedStyle(body), rest = getComputedStyle(inactive);
+      return selected.borderInlineStartWidth === '0px' && selected.backgroundColor !== rest.backgroundColor && offset <= 2;
+    });
     await capture('86-live-tv-wide-programme');
 
     await getDirectory().focus();
