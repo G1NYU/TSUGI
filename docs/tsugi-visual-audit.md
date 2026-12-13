@@ -455,3 +455,8 @@ Baseline: combined test installer run 49109495505, commit `4343c41`. This follow
 | Windows Movies Home | Measure taskbar minimize and the highlighted maximized-to-windowed Restore independently. Existing wide replay found guarded Home Restore at 295–313 ms, unguarded 62–67 ms on the same hosted fixture. Warm only Restore and preserve the ordinary guard on cold clicks. Verify physical caption hit targets, captured black strips, and taskbar timing separately from the browser. |
 
 References: [official Pocket preset configuration](https://github.com/kyutai-labs/pocket-tts/blob/v4.0.1/pocket_tts/utils/utils.py), [Voice Zero accent and source](https://github.com/OwenTyme/voice-zero/blob/main/voices/README.md), [Kyutai source licenses](https://huggingface.co/kyutai/tts-voices#voice-zero), [wide Windows replay](https://github.com/G1NYU/TSUGI/actions/runs/49104206847).
+
+Additional annotated AIOStreams Home items:
+- Home Live TV menu: long channel title fits in a two-line heading above the same shared actions instead of running underneath them. `Remove from Home` dismisses that card locally, with Undo; no server favourite or history is changed.
+- Continue Watching Home items can be dismissed independently of playback progress. Dismissals are local to the connected profile; fresh progress can return a title. Unplayed episode-count chips are off on desktop AIOStreams Home catalogue posters, independent of status/rating artwork.
+- AIO profile login uses the existing Home ocean artwork and frosted-glass material at 2048×1124 and at compact sizes. Verify listed profiles, manual sign-in and Quick Connect without changing authentication.

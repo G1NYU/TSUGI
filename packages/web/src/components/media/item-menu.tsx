@@ -139,6 +139,8 @@ interface MenuTarget {
   onPage?: boolean;
   /** Opens the item's details, from a card that has them. */
   onDetails?: () => void;
+  /** Home-only dismissal, independent of server progress and favourites. */
+  onHideHome?: { label: string; run: () => void };
 }
 
 interface Point {
@@ -269,7 +271,7 @@ export function ItemMenu({
   );
 }
 
-function ItemMenuContent({ item, onPage, onDetails }: MenuTarget) {
+function ItemMenuContent({ item, onPage, onDetails, onHideHome }: MenuTarget) {
   const setPlayed = useSetPlayed();
   const setPlayedUpTo = useSetPlayedUpTo();
   const clearResume = useClearResume();
@@ -296,8 +298,10 @@ function ItemMenuContent({ item, onPage, onDetails }: MenuTarget) {
           ?.focus({ preventScroll: true });
       }}
     >
-      <ContextMenuLabel className="tsugi-card-menu-title line-clamp-1">
-        {onPage ? item.Name : itemTitle(item)}
+      <ContextMenuLabel className="tsugi-card-menu-title">
+        <span className="tsugi-card-menu-title-text" data-multiline={channel || undefined}>
+          {onPage ? item.Name : itemTitle(item)}
+        </span>
       </ContextMenuLabel>
       {playable && <PlayEntries item={item} />}
       {playable && !channel && (
@@ -358,7 +362,7 @@ function ItemMenuContent({ item, onPage, onDetails }: MenuTarget) {
               <BiCheckDouble /> <Trans>Mark watched up to here</Trans>
             </ContextMenuItem>
           )}
-          {resumeMs > 0 && (
+          {resumeMs > 0 && !onHideHome && (
             <ContextMenuItem
               data-name="remove-resume"
               onSelect={() => clearResume.mutate(item.Id!)}
@@ -367,6 +371,11 @@ function ItemMenuContent({ item, onPage, onDetails }: MenuTarget) {
             </ContextMenuItem>
           )}
         </>
+      )}
+      {onHideHome && (
+        <ContextMenuItem data-name="hide-from-home" onSelect={onHideHome.run}>
+          <BiReset /> {onHideHome.label}
+        </ContextMenuItem>
       )}
       {offersFavourite(item.Type, favorite) && (
         <ContextMenuItem

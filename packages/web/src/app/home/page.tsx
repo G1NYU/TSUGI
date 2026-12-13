@@ -1,5 +1,8 @@
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
+import { toast } from 'sonner';
 import React from 'react';
 import { BiCalendar, BiHistory, BiTv } from 'react-icons/bi';
 import { Button } from '@aiostreams/ui/button';
@@ -56,6 +59,7 @@ import { NoCatalogs } from '@/components/media/no-catalogs';
 import { FILL_WINDOW, PAGE_TOP } from '@/components/shell/page';
 import type { BaseItemDto } from '@/lib/jellyfin/types';
 import { currentHost } from '@/lib/hosts';
+import { storedMap } from '@/lib/storage';
 
 const HERO_ITEMS = 8;
 const HERO_MAX = 10;
@@ -219,6 +223,42 @@ export function HomePage() {
   );
 }
 
+const homeDismissals = storedMap<string[]>('tsugi-server-home-hidden-v1', 20);
+
+/** Dismiss Home entries without deleting remote history, favourites or progress. */
+function useHomeDismissal(shelf: 'resume' | 'live') {
+  const { client, user } = useSession();
+  const scope = React.useMemo(() =>
+    bytesToHex(sha256(utf8ToBytes(JSON.stringify([client.base, user.Id, shelf])))),
+  [client.base, user.Id, shelf]);
+  const persisted = React.useMemo(() => homeDismissals.get(scope) ?? [], [scope]);
+  const [updates, setUpdates] = React.useState<{ scope: string; ids: string[] }>();
+  const current = updates?.scope === scope ? updates.ids : persisted;
+  function set(key: string, hide: boolean) {
+    // Undo must not bring back other cards removed after this one.
+    const previous = homeDismissals.get(scope) ?? current;
+    const ids = previous.filter(value => value !== key);
+    if (hide) ids.push(key);
+    const bounded = ids.slice(-120);
+    homeDismissals.set(scope, bounded);
+    setUpdates({ scope, ids: bounded });
+  }
+  return {
+    hidden: current,
+    hide(key: string) {
+      set(key, true);
+      toast(t`Removed from Home`, {
+        action: { label: t`Undo`, onClick: () => set(key, false) },
+      });
+    },
+  };
+}
+
+function resumeKey(item: BaseItemDto) {
+  // A fresh play can put the same title back on this shelf.
+  return JSON.stringify([item.Id, item.UserData?.PlaybackPositionTicks ?? 0, item.UserData?.LastPlayedDate ?? '']);
+}
+
 /**
  * Resume points and next episodes play from the row, or list their versions
  * on their own page, which stays behind.
@@ -239,6 +279,9 @@ function EpisodeRow({
   const { client } = useSession();
   const picker = useVersionPicker();
   const straight = useStraightPlay();
+  const dismissal = useHomeDismissal('resume');
+  const canDismiss = currentHost().name === 'desktop' && id === 'resume';
+  const visible = canDismiss ? items?.filter(item => !dismissal.hidden.includes(resumeKey(item))) : items;
   return (
     <MediaRow
       id={id}
@@ -247,11 +290,13 @@ function EpisodeRow({
       loading={loading}
       action={action}
     >
-      {items?.map((item) => {
+      {visible?.map((item) => {
         const left = remainingMs(item);
         const remaining = duration(left);
         return (
-          <ItemMenu key={item.Id} item={item}>
+          <ItemMenu key={item.Id} item={item} onHideHome={canDismiss && item.Id
+            ? { label: t`Remove from Continue watching`, run: () => dismissal.hide(resumeKey(item)) }
+            : undefined}>
             <WideCard
               onClick={() => {
                 const startMs = ticksToMs(item.UserData?.PlaybackPositionTicks);
@@ -327,6 +372,8 @@ function UpcomingRow() {
 /** Favourite channels, then those played here lately, with what is on. */
 function LiveRow() {
   const enabled = useLiveTvShown(true);
+  const dismissal = useHomeDismissal('live');
+  const desktop = currentHost().name === 'desktop';
   const favourites = useChannelPages(FAVOURITES, {
     pageSize: ROW_PAGE,
     enabled,
@@ -336,9 +383,9 @@ function LiveRow() {
     const seen = new Set<string>();
     return [favourites.data, recent.data]
       .flatMap((data) => data?.pages.flatMap((p) => p.Items ?? []) ?? [])
-      .filter((c) => !seen.has(c.Id!) && !!seen.add(c.Id!))
+      .filter((c) => !!c.Id && (!desktop || !dismissal.hidden.includes(c.Id)) && !seen.has(c.Id) && !!seen.add(c.Id))
       .slice(0, ROW_PAGE);
-  }, [favourites.data, recent.data]);
+  }, [favourites.data, recent.data, desktop, dismissal.hidden]);
   const schedules = useSchedules([channels.map((c) => c.Id!)]);
   const now = useNow();
   if (!enabled) return null;
@@ -366,6 +413,9 @@ function LiveRow() {
           channel={channel}
           programmes={schedules.get(channel.Id!)}
           now={now}
+          onHideHome={desktop && channel.Id
+            ? { label: t`Remove from Home`, run: () => dismissal.hide(channel.Id!) }
+            : undefined}
         />
       ))}
     </MediaRow>
@@ -388,6 +438,7 @@ function LibraryRow({ view, first }: { view: BaseItemDto; first: boolean }) {
       label={libraryLabel(view)}
       link={to.discover(view.Id!)}
       first={first}
+      showUnwatched={currentHost().name !== 'desktop'}
     />
   );
 }

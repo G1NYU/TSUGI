@@ -15,6 +15,13 @@
   font-size:13px; line-height:1.4; font-weight:600; color:var(--tsugi-ink,#efeee8);
   margin:0 0 4px; border-block-end:1px solid var(--tsugi-line,#36383f);
 }
+.tsugi-card-menu-title-text {
+  display:block; min-inline-size:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.tsugi-card-menu-title-text[data-multiline] {
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
+  white-space:normal; overflow-wrap:anywhere; max-block-size:2.8em;
+}
 .tsugi-card-menu .tsugi-card-menu-group {
   padding:4px 10px; font-size:11px; line-height:16px; font-weight:500;
   color:var(--tsugi-muted,#969aa5); overflow-wrap:anywhere;

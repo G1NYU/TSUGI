@@ -11,6 +11,8 @@ import { cn } from '@aiostreams/ui/core/styling';
 import { LoadingOverlay, LoadingSpinner } from '@aiostreams/ui/loading-spinner';
 import { UserAvatar } from '@/components/user-avatar';
 import { BrandLogo } from '@/components/brand-logo';
+import { deskOceanStyle } from '@/components/shell/ocean-desk';
+import './profile-desk.css';
 import { currentHost } from '@/lib/hosts';
 import {
   ConnectionError,
@@ -107,16 +109,21 @@ export function Screen({
   children: React.ReactNode;
 }) {
   const desktop = currentHost().name === 'desktop';
+  const profileDesk = desktop && ['user-picker', 'sign-in', 'quick-connect'].includes(name);
   return (
     <div
       data-page="sign-in"
       data-name={name}
+      data-desk-wallpaper={profileDesk ? 'ocean' : undefined}
+      style={profileDesk ? deskOceanStyle : undefined}
       className={cn(
         'relative flex min-h-screen items-center justify-center px-4 pb-[max(3rem,env(safe-area-inset-bottom))] pt-[max(3rem,env(safe-area-inset-top))]',
-        desktop ? 'tsugi-video-entry' : 'bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.18),transparent_60%)]'
+        desktop ? 'tsugi-video-entry' : 'bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.18),transparent_60%)]',
+        profileDesk && 'tsugi-ocean-desk tsugi-profile-desk'
       )}
     >
-      <div className={cn('w-full max-w-3xl space-y-8', desktop && 'tsugi-video-entry-content', className)}>
+      <div className={cn('w-full max-w-3xl space-y-8', desktop && 'tsugi-video-entry-content',
+        profileDesk && 'tsugi-desk-glass tsugi-profile-desk-panel', className)}>
         {!desktop && <motion.div
           initial={{ opacity: 0, scale: 0.92 }}
           animate={{ opacity: 1, scale: 1 }}
@@ -613,6 +620,7 @@ function SharedAvatar({
 }) {
   return (
     <motion.span
+      aria-hidden="true"
       layoutId={`avatar-${pickerKey(user)}`}
       transition={SPRING}
       className="block rounded-full"
@@ -783,6 +791,7 @@ export function UserPicker({
             ) : (
               <motion.div key="grid" className="space-y-8" {...FADE}>
                 <motion.h1
+                  data-ui="page-title"
                   className="text-center text-2xl font-semibold"
                   {...RISE}
                 >

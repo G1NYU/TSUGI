@@ -20,7 +20,10 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
   const base = origin + basePath;
   const userId = '22222222222222222222222222222222';
   const user = { Id: userId, Name: 'Original movie viewer', Configuration: {}, Policy: { EnableUserPreferenceAccess: true } };
-  const libraries = [{ Id: 'original-movies', Name: 'Original movies', CollectionType: 'movies' }];
+  const libraries = [{ Id: 'original-movies', Name: 'Original movies', CollectionType: 'movies' },
+    { Id: 'original-live', Name: 'Live TV', CollectionType: 'livetv' }];
+  const channelTitle = 'Harbour Television — A Long Weekend Sports Special with Live Coverage and Commentary';
+  const channel = { Id:'fixture-channel', Name:channelTitle, Type:'TvChannel', MediaType:'Video', ChannelNumber:'31', UserData:{IsFavorite:true} };
   const movies = ['The Quiet Coast', 'A Winter Crossing', 'The Last Observatory', 'Letters from Home', 'The Paper Moon', 'A Small Departure'].map((Name, i) => ({
     Id: `original-movie-${i + 1}`, Name, Type: 'Movie', MediaType: 'Video',
     ProductionYear: 2024, RunTimeTicks: 54_000_000_000, CommunityRating: 8.1,
@@ -28,7 +31,7 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     Genres: ['Adventure'], People: [], Studios: [], MediaSources: [],
     RemoteTrailers: [{Name:'Fixture trailer',Url:'https://fixture.googlevideo.com/trailer.mp4'}],
     ImageTags: { Primary: 'original-poster' }, BackdropImageTags: ['original-backdrop'],
-    UserData: { Played: false, PlayCount: 0, IsFavorite: false },
+    UserData: { Played: false, PlayCount: 0, IsFavorite: false, UnplayedItemCount: i === 2 ? 601 : undefined },
   }));
   const nodes = Items => ({ Items, TotalRecordCount: Items.length, StartIndex: 0 });
   const originalArt = (poster, i) => `<svg xmlns="http://www.w3.org/2000/svg" width="${poster ? 480 : 1600}" height="${poster ? 720 : 900}" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"><rect width="1600" height="900" fill="${['#45585c','#5c5047','#404e65'][i % 3]}"/><circle cx="1190" cy="200" r="100" fill="#e5d4ae"/><path d="M0 660L310 340L700 620L1080 330L1600 590V900H0Z" fill="#22383e"/><path d="M0 790L420 600L820 810L1220 570L1600 740V900H0Z" fill="#17292f"/></svg>`;
@@ -56,7 +59,8 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
       const put = (key, value) => localStorage.setItem(key, JSON.stringify(value));
       put('aiostreams-web-servers', [{ base, name: 'Original movie server', logo: null, lastUsed: 1 }]);
       put('aiostreams-web-server', base);
-      put('jellyfin_credentials', { Servers: [{ Id: 'original-fixture-server', ManualAddress: base, AccessToken: 'original-test-only', UserId: userId, DateLastAccessed: 1, LastConnectionMode: 2 }] });
+      if (new URL(location.href).searchParams.has('signed-out-fixture')) localStorage.removeItem('jellyfin_credentials');
+      else put('jellyfin_credentials', { Servers: [{ Id: 'original-fixture-server', ManualAddress: base, AccessToken: 'original-test-only', UserId: userId, DateLastAccessed: 1, LastConnectionMode: 2 }] });
       put(`aiostreams-web-picked-user:${base}`, userId);
       // This is an existing configured installation, not a first-launch welcome test.
       put('tsugi-onboarding-complete-v1', true);
@@ -82,16 +86,22 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
       else if (path === '/System/Info/Public') json = { ServerName: 'Original movie server', Id: 'original-fixture-server', aiostreams: { features: {} } };
       else if (path === '/UserViews') json = nodes(libraries);
       else if (path === '/QuickConnect/Enabled') json = true;
+      else if (path === '/Users/Public') json = [{ ...user, HasPassword:true }];
+      else if (path === '/QuickConnect/Initiate') json = { Code:'654321', Secret:'fixture-code-only', Authenticated:false };
+      else if (path === '/QuickConnect/Connect') json = { Code:'654321', Authenticated:false };
+      else if (path === '/LiveTv/Channels') json = nodes([channel]);
+      else if (path === '/LiveTv/Programs') json = nodes([]);
+      else if (path === '/UserItems/Resume') json = nodes([{ ...movies[2], UserData:{ PlaybackPositionTicks: 45_000_000_000 } }]);
       else if (path === '/Items') {
         const items = url.searchParams.has('Ids') ? movies.filter(movie => movie.Id === url.searchParams.get('Ids')) : movies;
         // A distinct artwork tag keeps the PNG wash fixture independent of
         // earlier cached SVG layout art.
         json = nodes(washFixture ? items.map(movie => ({ ...movie, ImageTags:{Primary:'wash-poster'}, BackdropImageTags:['wash-backdrop'] })) : items);
       }
-      else if (['/UserItems/Resume', '/Shows/NextUp', '/Shows/Upcoming', '/Genres'].includes(path) || path.endsWith('/Similar')) json = nodes([]);
+      else if (['/Shows/NextUp', '/Shows/Upcoming', '/Genres'].includes(path) || path.endsWith('/Similar')) json = nodes([]);
       else if (path === '/Sessions') json = [];
       else if (path.startsWith('/DisplayPreferences/')) json = { CustomPrefs: washFixture ? {saved:'1',artBackground:'1',heroSeconds:'30'} : {} };
-      else if (path === '/Sessions/Capabilities/Full' || path === '/Users/Configuration') return route.fulfill({ status: 204 });
+      else if (path === '/Sessions/Capabilities/Full' || path === '/Sessions/Logout' || path === '/Users/Configuration') return route.fulfill({ status: 204 });
       else {
         unexpected.add(`${route.request().method()} ${path}`);
         return route.fulfill({ status: 404, json: { error: 'Unimplemented original fixture route' } });
@@ -102,7 +112,7 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     await page.route('https://api.tenrai.org/v1/**',route=>route.fulfill({json:{data:[]},headers:{'access-control-allow-origin':'*'}}));
     await page.goto(`${origin}/#/`);
     await home().locator('[data-slide="0"][data-details] [data-ui="hero-title"]').filter({ hasText: movies[0].Name }).waitFor();
-    await home().locator('[data-ui="home-rows"]').getByText(movies[2].Name, { exact: true }).waitFor();
+    await home().locator('[data-row="view:original-movies"]').getByText(movies[2].Name, { exact: true }).waitFor();
     assert.ok(requests.has('/Users/Me') && requests.has('/Items'), 'Home uses the real signed-in session and catalog query');
     assert.ok(await page.evaluate(()=>window.__stremioFixture.calls.some(a=>a.kind==='profile-request'&&a.action.kind==='watch-setup-status')),'existing server startup still verifies mandatory native setup');
     const sharedRail=sidebar().locator('[data-ui="tsugi-desktop-rail"][data-area="video"]');
@@ -188,6 +198,37 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     await page.evaluate(() => { document.documentElement.dir = 'ltr'; });
     await page.setViewportSize({ width: 1600, height: 1000 });
     console.log('PASS: connected Movies home shares the desktop rail, retains original navigation order and aligns hero/catalog gutters.');
+    const catalogueShelf = home().locator('[data-row="view:original-movies"]');
+    await catalogueShelf.getByText(movies[2].Name, { exact:true }).waitFor();
+    assert.equal(await catalogueShelf.locator('[data-ui="unwatched-count"]').count(),0,'catalogue posters omit the numeric episode-count badge');
+    const liveShelf = home().locator('[data-row="live"]');
+    const liveCard = liveShelf.getByText(channelTitle,{exact:true});
+    await liveCard.click({button:'right'});
+    const menu = page.locator('[data-ui="item-menu"]:visible');
+    await menu.waitFor();
+    const labelFit = await menu.evaluate(root=>{
+      const title=root.querySelector('.tsugi-card-menu-title-text');
+      const body=root.querySelector('[role=menuitem]');
+      return { titleHeight:title.getBoundingClientRect().height, height:parseFloat(getComputedStyle(title).lineHeight), clear:body.getBoundingClientRect().top-root.querySelector('.tsugi-card-menu-title').getBoundingClientRect().bottom };
+    });
+    assert.ok(labelFit.titleHeight>labelFit.height && labelFit.titleHeight<=labelFit.height*2+1 && labelFit.clear>=2, JSON.stringify(labelFit));
+    await menu.getByRole('menuitem',{name:'Remove favourite',exact:true}).waitFor();
+    if (screenshotDir) await page.screenshot({path:join(screenshotDir,'aio-home-live-card-menu.png'),animations:'disabled'});
+    await menu.getByRole('menuitem',{name:'Remove from Home',exact:true}).click();
+    await liveCard.waitFor({state:'hidden'});
+    await page.getByRole('button',{name:'Undo',exact:true}).click();
+    await liveCard.waitFor();
+    const resumeCard=home().locator('[data-row="resume"]').getByText(movies[2].Name,{exact:true});
+    await resumeCard.click({button:'right'});
+    await menu.getByRole('menuitem',{name:'Remove from Continue watching',exact:true}).click();
+    await resumeCard.waitFor({state:'hidden'});
+    await page.reload();
+    await catalogueShelf.getByText(movies[2].Name,{exact:true}).waitFor();
+    await resumeCard.waitFor({state:'hidden'});
+    assert.ok(![...requests].some(path=>path.includes('/UserData')||path.startsWith('/UserFavoriteItems/')),
+      'dismissing cards never clears server progress or favourites');
+    console.log('PASS: AIO Home hides shelf entries locally and preserves catalogue, favourites and progress.');
+
 
     await home().locator('[data-slide="0"][data-details] [data-ui="hero-action"][data-name="info"]').click();
     await page.locator('[data-ui="item-page"] [data-ui="item-title"]').filter({ hasText: movies[0].Name }).waitFor();
@@ -431,6 +472,29 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     await page.locator('.tsugi-music-root:visible').waitFor();
     console.log('PASS: narrow Movies navigation retains all media destinations and opens Music.');
 
+    await page.setViewportSize({width:2048,height:1124});
+    await page.goto(`${origin}/?signed-out-fixture=1#/`);
+    const entry = page.locator('[data-page="sign-in"][data-name="user-picker"]:visible');
+    await entry.getByRole('heading',{name:"Who's watching?",exact:true}).waitFor();
+    const panel = entry.locator('.tsugi-profile-desk-panel');
+    assert.ok(await panel.evaluate(node=>getComputedStyle(node).backdropFilter.includes('blur') &&
+      getComputedStyle(node.closest('[data-desk-wallpaper]'),'::before').backgroundImage.includes('home-ocean.jpg')));
+    await entry.locator('[data-ui="user-picker-user"]').filter({hasText:'Original movie viewer'}).waitFor();
+    await entry.getByRole('button',{name:'Change server',exact:true}).waitFor();
+    if(screenshotDir) await page.screenshot({path:join(screenshotDir,'aio-profile-desk-2048.png'),animations:'disabled'});
+    await page.setViewportSize({width:480,height:800});
+    await noHorizontalOverflow('Compact AIO profile desk');
+    const compactButtons = await entry.locator('[data-ui="sign-in-links"] button').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().toJSON()));
+    assert.ok(compactButtons.every(rect=>rect.width>=44&&rect.height>=44&&rect.right<=480),'compact sign-in buttons stay readable and reachable');
+    if(screenshotDir) await page.screenshot({path:join(screenshotDir,'aio-profile-desk-480.png'),animations:'disabled'});
+    await entry.getByRole('button',{name:'Other profile',exact:true}).click();
+    await page.locator('[data-page="sign-in"][data-name="sign-in"] input').first().waitFor();
+    await page.getByRole('button',{name:'Back',exact:true}).click();
+    await entry.getByRole('button',{name:'Quick Connect',exact:true}).click();
+    await page.locator('[data-ui="quick-connect-code"]').getByText('654321',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Back',exact:true}).click();
+    await entry.getByRole('heading',{name:"Who's watching?",exact:true}).waitFor();
+    console.log('PASS: Shared Home wallpaper and glass cover the profile picker at desktop/compact widths, without replacing login flows.');
     assert.deepEqual([...unexpected], [], 'All fixture server requests are deliberate');
     assert.deepEqual(failures, [], 'Connected Movie routes and media switches raise no browser errors');
   } catch (error) {
