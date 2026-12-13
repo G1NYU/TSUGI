@@ -6,12 +6,15 @@ import {
   CarouselContent,
   CarouselNext,
   CarouselPrevious,
+  type CarouselApi,
   useCarousel,
 } from '@aiostreams/ui/carousel';
 import { Skeleton } from '@aiostreams/ui/skeleton';
 import { cn } from '@aiostreams/ui/core/styling';
 import { useMediaQuery } from '@aiostreams/ui/hooks/media-query';
 import { currentHost } from '@/lib/hosts';
+import { appBridge } from '@/lib/hosts/shell/bridge';
+import { deferHomeCarouselResize, removeHomeCarouselResize } from './home-carousel-resize';
 import { scrolled, scrollToStart, startOf } from '@/lib/direction';
 import {
   settings,
@@ -446,6 +449,14 @@ export function MediaRow({
   const { drawn, fades, onView } = useWindow(items.length, start);
   // A finger scrolls a plain scroller on the compositor; Embla is for a mouse to drag.
   const touch = useMediaQuery('(pointer: coarse)');
+  const resizeApi = React.useRef<NonNullable<CarouselApi> | null>(null);
+  const watchResize = React.useCallback((api: NonNullable<CarouselApi>) => {
+    resizeApi.current = api;
+    return appBridge()?.platform === 'windows' ? !deferHomeCarouselResize(api) : true;
+  }, []);
+  React.useEffect(() => () => {
+    if (resizeApi.current) removeHomeCarouselResize(resizeApi.current);
+  }, []);
   if (!loading && !items.length) return null;
   const native = !!currentHost().tv || touch;
   const skeletons = (count: number) =>
@@ -526,7 +537,7 @@ export function MediaRow({
         </>
       ) : (
         <Carousel
-          opts={{ align: 'start', dragFree: true, startIndex: start }}
+          opts={{ align: 'start', dragFree: true, startIndex: start, watchResize }}
           restoreKey={restoreKey}
           anchor={anchored}
         >
