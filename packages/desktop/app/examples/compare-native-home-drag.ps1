@@ -99,14 +99,30 @@ public static class WindowAnimationSetting {
                     if(GetForegroundWindow()!=hwnd||!SetCursorPos(hit.X+delta*i/28,hit.Y))return;
                     System.Threading.Thread.Sleep(25);
                     if (i==14) {
+                        // The cursor reaches the midpoint before Windows consumes the
+                        // resize message. Only start measuring stability once the
+                        // requested intermediate width has actually arrived.
                         var timer = System.Diagnostics.Stopwatch.StartNew();
-                        if (!GetClientRect(hwnd,out var midpoint) || System.Math.Abs(midpoint.Right-oldClient.Right)<100) return;
-                        for (var n=0; n<9; n++) {
-                            System.Threading.Thread.Sleep(45);
-                            if (!GetClientRect(hwnd,out var fixedSize)
-                               || fixedSize.Right!=midpoint.Right || GetForegroundWindow()!=hwnd) return;
+                        long firstStable=-1;
+                        int midpointWidth=0;
+                        while (timer.ElapsedMilliseconds < 700) {
+                            if (!GetClientRect(hwnd,out var sample) || GetForegroundWindow()!=hwnd) return;
+                            if (System.Math.Abs(sample.Right-(oldClient.Right+delta/2)) <= 3) {
+                                if (sample.Right!=midpointWidth) {
+                                    midpointWidth=sample.Right;
+                                    firstStable=timer.ElapsedMilliseconds;
+                                }
+                                if (timer.ElapsedMilliseconds-firstStable>=365) {
+                                    DragPlateauMs=(int)(timer.ElapsedMilliseconds-firstStable);
+                                    break;
+                                }
+                            } else {
+                                midpointWidth=0;
+                                firstStable=-1;
+                            }
+                            System.Threading.Thread.Sleep(20);
                         }
-                        DragPlateauMs=(int)timer.ElapsedMilliseconds;
+                        if (DragPlateauMs<365) return;
                     }
                     if(GetClientRect(hwnd,out var interim)) {
                         int change=interim.Right-oldClient.Right;
@@ -374,7 +390,7 @@ try {
             if ($Exercise -and [WindowAnimationSetting]::IsIconic($hwnd)) { $seenIconic[$label] = $true }
             if (-not $phases.ContainsKey($label)) { $phases[$label] = [System.Collections.Generic.List[object]]::new() }
             $frames = $phases[$label]
-            if ($frames.Count -lt 40 -and $elapsed -lt $(if ($label -like '*-drag-*') { 1725 } else { 1250 }) -and ($frames.Count -eq 0 -or $elapsed - $frames[$frames.Count-1].Time -ge 28)) {
+            if ($frames.Count -lt 40 -and $elapsed -lt $(if ($label -like '*-drag-*') { 1975 } else { 1250 }) -and ($frames.Count -eq 0 -or $elapsed - $frames[$frames.Count-1].Time -ge 28)) {
                 $client = [WindowAnimationSetting+Rect]::new()
                 $valid = $Exercise -and [WindowAnimationSetting]::GetClientRect($hwnd,[ref]$client)
                 $iconic = $Exercise -and [WindowAnimationSetting]::IsIconic($hwnd)
