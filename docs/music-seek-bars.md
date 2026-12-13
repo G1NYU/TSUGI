@@ -17,3 +17,7 @@ Compared the browser-rendered OFFCUT and compact bars with Study 03. An original
 ## Regular theme: December 13 follow-up
 
 The [approved correction for Regular](design/2026-12-13-installed-feedback.md) uses a 12 px theme-colored playhead and a 3 px line. Custom seek colors still apply. Keep it separate from Wave, Wave Line, Pixel and the other presets, and preserve native range controls.
+
+The follow-up to the expanded-player screenshot keeps the Regular rail and dot on the same CSS centerline. The separate SVG stroke could paint a fraction of a pixel higher than the dot at fractional zoom. Color, dimensions, the noninteractive settings preview, and the native seek range are unchanged. This source follow-up is separate from the already-queued 13-fix installer.
+
+The reported screenshot was about 0.75 device pixels low. Rendered checks compare the dot center with both rail segments at the reported desktop size, at 80% and 125% zoom, and at compact width. The sampled browser captures differed by less than 0.2 device pixels, including antialiasing. Physical Windows display acceptance was not repeated for this follow-up.

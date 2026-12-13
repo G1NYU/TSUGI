@@ -655,14 +655,14 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     assert.equal(await playerSettings.getByRole('button',{name:'Reset to theme'}).count(),0);
     await seekColor.fill('#33c1dd');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).seekColor),'#33c1dd');
-    for(const [theme,shape] of [['pixel','rect'],['wave','path'],['wave-line','path.tsugi-seek-wave-line-phase'],['regular','path'],['dots','ellipse']]){
+    for(const [theme,shape] of [['pixel','rect'],['wave','path'],['wave-line','path.tsugi-seek-wave-line-phase'],['regular',''],['dots','ellipse']]){
       await choosePlayerSetting(seekThemePicker, theme);
       const themed=expanded.locator('.tsugi-theme-seeker:not([data-seek-preview])[data-seek-style="'+theme+'"]');
       await themed.waitFor();
-      const ink=themed.locator('.tsugi-theme-seek-played '+shape).first();
+      const ink=themed.locator('.tsugi-theme-seek-played'+(shape?' '+shape:'')).first();
       // A straight SVG line has zero bounding-box height; its stroke is visible.
       await ink.waitFor({state:'attached'});
-      if(theme==='regular')assert.equal(await ink.getAttribute('stroke-width'),'3','Regular uses the approved thicker line');
+      if(theme==='regular')assert.equal(await ink.evaluate(node=>getComputedStyle(node).height),'3px','Regular uses the approved thicker line');
       assert.equal(await themed.getAttribute('data-seek-color'),'custom');
       assert.equal(await themed.locator('.tsugi-theme-seek-thumb').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(51, 193, 221)','the playhead is colored even before any progress');
       assert.equal(await preview.getAttribute('data-seek-style'),theme);

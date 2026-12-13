@@ -57,7 +57,7 @@ function SeekShape({theme,width,active}:{theme:SeekTheme;width:number;active:boo
         strokeWidth={1.8} strokeLinecap="round" vectorEffect="non-scaling-stroke"/>
     </g>;
   }
-  return <path d="M0 23 H1000" stroke="currentColor" strokeWidth={theme==='regular'?3:2} vectorEffect="non-scaling-stroke"/>;
+  return <path d="M0 23 H1000" stroke="currentColor" strokeWidth={2} vectorEffect="non-scaling-stroke"/>;
 }
 const MemoShape=React.memo(SeekShape);
 
@@ -98,6 +98,10 @@ export function DotSeeker({position,duration,paused,palette,onSeek,theme,color,r
         {available && <span className="tsugi-seek-material-head">
           {theme === 'splice' && elapsed}
         </span>}
+      </> : theme === 'regular' ? <>
+        <div className="tsugi-seek-regular-line tsugi-theme-seek-base" />
+        <div className="tsugi-seek-regular-line tsugi-theme-seek-played" />
+        {available && <i className="tsugi-theme-seek-thumb" />}
       </> : <>
         <svg ref={svg} viewBox="0 0 1000 46" preserveAspectRatio="none" focusable="false">
           <defs>

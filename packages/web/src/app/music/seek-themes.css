@@ -33,6 +33,10 @@
  .tsugi-theme-seeker[data-seek-style='pixel'] .tsugi-theme-seek-played{filter:none}
 }
 .tsugi-theme-seeker[data-seek-style='wave'] .tsugi-theme-seek-thumb{height:17px}
+/* Keep the 3px rail and 12px dot in the same CSS coordinate space.
+   The former SVG stroke could rasterize slightly higher at fractional zoom. */
+.tsugi-seek-regular-line{position:absolute;left:0;right:0;top:50%;height:3px;transform:translateY(-50%);background:currentColor}
+.tsugi-seek-regular-line.tsugi-theme-seek-played{width:var(--seek-progress);right:auto}
 .tsugi-theme-seeker[data-seek-style='regular'] .tsugi-theme-seek-thumb{height:12px;width:12px;border-radius:50%;background:var(--seek-accent)}
 .tsugi-theme-seeker[data-seek-style='dots'] .tsugi-theme-seek-thumb{height:8px;width:8px;border-radius:50%}
 @media (prefers-reduced-motion:no-preference){

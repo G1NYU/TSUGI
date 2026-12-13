@@ -76,20 +76,21 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     const regularPreview=settings.locator('[data-seek-preview][data-seek-style="regular"]');
     const regularPaint=locator=>locator.evaluate(node=>{
       const thumb=node.querySelector('.tsugi-theme-seek-thumb');
-      const rail=node.querySelector('.tsugi-theme-seek-base path');
-      const played=node.querySelector('.tsugi-theme-seek-played path');
+      const rail=node.querySelector('.tsugi-seek-regular-line.tsugi-theme-seek-base');
+      const played=node.querySelector('.tsugi-seek-regular-line.tsugi-theme-seek-played');
       const dot=thumb.getBoundingClientRect();
-      const ink=node.querySelector('.tsugi-theme-seek-ink').getBoundingClientRect();
+      const base=rail.getBoundingClientRect(), fill=played.getBoundingClientRect();
+      const center=rect=>rect.top+rect.height/2;
       return {
-        dot:[dot.width,dot.height], midpoint:Math.abs(dot.top+dot.height/2-ink.top-ink.height/2),
-        color:getComputedStyle(thumb).backgroundColor, played:getComputedStyle(played).stroke,
-        stroke:[getComputedStyle(rail).strokeWidth,getComputedStyle(played).strokeWidth],
+        dot:[dot.width,dot.height], midpoint:Math.max(Math.abs(center(dot)-center(base)),Math.abs(center(fill)-center(base))),
+        color:getComputedStyle(thumb).backgroundColor, played:getComputedStyle(played).backgroundColor,
+        stroke:[getComputedStyle(rail).height,getComputedStyle(played).height],
       };
     });
     const regularDefault=await regularPaint(regularPreview);
     assert.deepEqual(regularDefault.dot,[12,12]);
     assert.deepEqual(regularDefault.stroke,['3px','3px']);
-    assert.ok(regularDefault.midpoint<.51,'Regular dot stays aligned to the rail center');
+    assert.ok(regularDefault.midpoint<.03,'Regular dot and both rails share one measured center');
     assert.equal(regularDefault.color,regularDefault.played,'Regular dot follows the current theme with no custom color');
     if(screenshotDir)await regularPreview.screenshot({path:join(screenshotDir,'regular-preview-theme-color.png')});
     const seekColor=settings.locator('input[type="color"][aria-label="Seek bar color"]');
@@ -110,12 +111,20 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     await regularRange.press('ArrowRight');
     await page.waitForFunction(()=>Math.abs(document.querySelector('[data-ui="tsugi-audio-engine"]')?.currentTime-23.1)<.04);
     assert.ok(await regularRange.evaluate(node=>node.matches(':focus-visible')&&getComputedStyle(node.parentElement).outlineStyle==='solid'));
+    await page.setViewportSize({width:2048,height:1124});
+    assert.ok((await regularPaint(regularLive)).midpoint<.03,'Regular centers on the reported desktop size');
+    for(const scale of ['.8','1.25']){
+      await regularLive.evaluate((node,zoom)=>{node.style.zoom=zoom;},scale);
+      assert.ok((await regularPaint(regularLive)).midpoint<.03,'Regular forms share their center at fractional zoom '+scale);
+      if(screenshotDir)await regularLive.screenshot({path:join(screenshotDir,'regular-fractional-'+scale+'.png')});
+    }
+    await regularLive.evaluate(node=>{node.style.removeProperty('zoom');});
     if(screenshotDir)await regularLive.screenshot({path:join(screenshotDir,'regular-paused-control.png')});
     await page.setViewportSize({width:480,height:690});
     const compact=await regularPaint(regularLive);
     assert.deepEqual(compact.dot,[12,12]);
     assert.deepEqual(compact.stroke,['3px','3px']);
-    assert.ok(compact.midpoint<.51,'Regular playhead remains centered after resizing');
+    assert.ok(compact.midpoint<.03,'Regular playhead remains centered after resizing');
     assert.ok(await regularLive.evaluate(node=>{
       const {left,right}=node.getBoundingClientRect();
       return left>=0&&right<=innerWidth;
