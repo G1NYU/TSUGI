@@ -1,0 +1,182 @@
+name: TSUGI Movies resize CSS-only backdrop isolation (no installer)
+on:
+  push:
+    branches: [research/watch-css-backdrop-isolation]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: windows-latest
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        viewport: [wide]
+        order: [control-first, no-backdrop-first]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Capture identical Windows window transitions with and without CSS backdrop filters
+        shell: pwsh
+        env:
+          TSUGI_REPLAY_VIEWPORT: ${{ matrix.viewport }}
+          TSUGI_REPLAY_PAIR: ${{ matrix.order }}
+          TSUGI_WEBVIEW_STILLS: '0'
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'window-replay-frames'
+          $deps = Join-Path $env:RUNNER_TEMP 'window-replay-tools'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide') {
+            # Only on this disposable hosted runner: select an advertised physical display
+            # mode. A larger HTML viewport on the existing screen is not equivalent.
+            Add-Type -TypeDefinition @'
+            using System;
+            using System.Runtime.InteropServices;
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+            public struct TsugiDisplayMode {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string Name;
+              public ushort SpecVersion, DriverVersion, Size, Extra;
+              public uint Fields;
+              public int PositionX, PositionY;
+              public uint DisplayOrientation, DisplayFixedOutput;
+              public short Color, Duplex, YResolution, TTOption, Collate;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string FormName;
+              public ushort LogPixels;
+              public uint Bits, Width, Height, Flags, Frequency, ICMMethod, ICMIntent, MediaType, DitherType,
+                          Reserved1, Reserved2, PanningWidth, PanningHeight;
+            }
+            public static class TsugiRunnerDisplay {
+              [DllImport("user32.dll", EntryPoint="EnumDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern bool Mode(IntPtr name, int index, ref TsugiDisplayMode mode);
+              [DllImport("user32.dll", EntryPoint="ChangeDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern int Change(ref TsugiDisplayMode mode, uint flags);
+              public static TsugiDisplayMode NewMode() {
+                return new TsugiDisplayMode { Size=(ushort)Marshal.SizeOf<TsugiDisplayMode>() };
+              }
+            }
+          '@
+            $before = [TsugiRunnerDisplay]::NewMode()
+            if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,-1,[ref]$before)) {
+              'Windows did not expose a primary physical display mode to this hosted session.' | Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt')
+              throw 'Cannot read current physical display mode.'
+            }
+            $modes = @(for ($n=0; ; $n++) {
+              $mode = [TsugiRunnerDisplay]::NewMode()
+              if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,$n,[ref]$mode)) { break }
+              if ($mode.Width -ge 1920 -and $mode.Height -ge 1040 -and $mode.Bits -ge 32) { $mode }
+            })
+            Write-Host "Advertised wide modes: $($modes | ForEach-Object {"$($_.Width)x$($_.Height)@$($_.Frequency)"})"
+            $changed = $before.Width -ge 1920 -and $before.Height -ge 1040
+            foreach ($candidate in ($modes | Sort-Object { [Math]::Abs(2560-[int]$_.Width)+[Math]::Abs(1440-[int]$_.Height) })) {
+              if ($changed) { break }
+              $mode = $candidate
+              if ([TsugiRunnerDisplay]::Change([ref]$mode,2) -eq 0 -and [TsugiRunnerDisplay]::Change([ref]$mode,0) -eq 0) { $changed=$true }
+            }
+            if (-not $changed) {
+              "Cannot reproduce the 1920+ px display on this hosted runner (current $($before.Width)x$($before.Height)). No wide-frame claim." |
+                Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt') -Encoding utf8
+              throw 'No supported wide mode. A narrow capture would not test the reported breakpoint range.'
+            }
+            Start-Sleep -Milliseconds 650
+          }
+          Add-Type -AssemblyName System.Windows.Forms
+          $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+          if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide' -and ($work.Width -lt 1920 -or $work.Height -lt 990)) {
+            "Wide mode did not reach the live desktop. Actual work area: $work" | Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt')
+            throw 'Cannot verify the selected wide display mode.'
+          }
+          $w = 1090
+          $h = 738
+          if ($w -lt 480 -or $h -lt 320) { throw "Runner work area too small for the replay: $work" }
+          $placement = @{width=$w;height=$h;position=$null;maximized=$false;pip=$null} | ConvertTo-Json -Compress
+          npm install --prefix $deps --no-audit --no-fund --no-save playwright@1.58.2
+          if ($LASTEXITCODE -ne 0) { throw 'CDP client install failed.' }
+          $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
+          $exercise = (Resolve-Path 'packages/web/tests/watch-window-css-backdrop.mjs').Path
+          # Stage signed, already-published payloads only on the disposable runner.
+          # The published SHA256 digests and commit identity keep release assets distinct.
+          $versions = @('v0.1.21')
+          $expected = @{
+            'v0.1.21' = @{Sha='322667342F39E4452058E56E987EF5AA7C7666C2B4DD2A1843AF8E33D1890900'; Source='c5d42d74d5fb2e6be1c20ec74fe8f4e342a82226'}
+          }
+          $staged = @{}
+          foreach ($version in $versions) {
+            $setup = Join-Path $env:RUNNER_TEMP "TSUGI-$version-existing-release.exe"
+            Invoke-WebRequest -Uri "https://github.com/G1NYU/TSUGI/releases/download/$version/Tsugi-windows-x64-setup.exe" -OutFile $setup
+            if ((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash -ne $expected[$version].Sha) { throw "Published checksum mismatch: $version." }
+            $staging = Join-Path $env:RUNNER_TEMP "tsugi-stage-$version"
+            $arguments = '/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="' + $staging + '"'
+            if ((Start-Process -FilePath $setup -ArgumentList $arguments -PassThru -Wait -WindowStyle Hidden).ExitCode -ne 0) { throw "Could not stage $version on the disposable runner." }
+            try {
+              if (-not (Test-Path -LiteralPath (Join-Path $staging 'current/Tsugi.exe'))) { throw "Missing $version executable." }
+              $metadata = Get-Content -LiteralPath (Join-Path $staging 'BUILD-INFO.json') -Raw
+              if (-not $metadata.Contains($expected[$version].Source)) { throw "$version source identity differed from its expected release." }
+              $historic = Join-Path $env:RUNNER_TEMP "tsugi-isolated-$version"
+              New-Item -ItemType Directory -Force -Path $historic | Out-Null
+              Copy-Item -LiteralPath (Join-Path $staging 'current') -Destination $historic -Recurse
+              foreach ($identity in @('BUILD-INFO.json','LICENSE')) {
+                Copy-Item -LiteralPath (Join-Path $staging $identity) -Destination $historic
+              }
+              'Isolated comparison profile' | Set-Content -LiteralPath (Join-Path $historic '.portable')
+              $staged[$version] = $historic
+            } finally {
+              $uninstall = Get-ChildItem -LiteralPath $staging -Filter 'unins*.exe' -File | Select-Object -First 1
+              if (-not $uninstall -or (Start-Process -FilePath $uninstall.FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait -WindowStyle Hidden).ExitCode -ne 0) { throw "Failed to clean up temporary $version registration." }
+            }
+          }
+          # Both arms have identical release code and independent temporary profiles.
+          $controlRoot = $staged['v0.1.21']
+          $staged['normal-css'] = $controlRoot
+          $alternate = Join-Path $env:RUNNER_TEMP 'tsugi-no-backdrop-private-profile'
+          New-Item -ItemType Directory -Path $alternate | Out-Null
+          foreach ($item in @('current','.portable','BUILD-INFO.json','LICENSE')) {
+            Copy-Item -LiteralPath (Join-Path $controlRoot $item) -Destination $alternate -Recurse
+          }
+          $staged['no-backdrop'] = $alternate
+          $pair = @('normal-css','no-backdrop')
+          if ($env:TSUGI_REPLAY_PAIR -eq 'no-backdrop-first') { [array]::Reverse($pair) }
+          $failedArms = @()
+          foreach ($arm in $pair) {
+            $target = Join-Path $out $arm
+            New-Item -ItemType Directory -Path $target | Out-Null
+            $env:TSUGI_WINDOW_CAPTURE = $target
+            $env:TSUGI_NO_BACKDROP = if ($arm -eq 'no-backdrop') { '1' } else { '0' }
+            Write-Host "BEGIN_REPLAY_ARM $arm"
+            try {
+              $root = $staged[$arm]
+              $data = Join-Path $root 'data'
+              New-Item -ItemType Directory -Path $data -Force | Out-Null
+              $placement | Set-Content -LiteralPath (Join-Path $data 'window.json') -Encoding utf8 -NoNewline
+              $current = Join-Path $root 'current'
+              $exe = Join-Path $current 'Tsugi.exe'
+              $sha = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+              if ($sha -cne '32892A511973E3DA1410C6A8434A35F5AE75AD0D61D0536BBDFCB55102CAE018') { throw 'Comparison shell is not the exact v0.1.21 executable.' }
+              $indexHash = (Get-FileHash -LiteralPath (Join-Path $current 'web/index.html') -Algorithm SHA256).Hash
+              "$arm executable SHA256=$sha; web index SHA256=$indexHash; workArea=$work; restored=${w}x${h}" |
+                Tee-Object -FilePath (Join-Path $target 'baseline-identity.txt') | Write-Host
+              Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw |
+                Set-Content -LiteralPath (Join-Path $target 'baseline-build-info.json')
+              node packages/web/tests/watch-window-css-backdrop.mjs --prepare (Join-Path $current 'web/index.html')
+              if ($LASTEXITCODE -ne 0) { throw 'Isolated catalogue fixture could not be prepared.' }
+              $recorder = (Resolve-Path 'packages/desktop/app/examples/capture-window-motion.ps1').Path
+              $parameters = @('-NoProfile','-File',$recorder,'-Probe',$exe,'-Destination',$target,'-Exercise',$exercise)
+              & (Get-Command pwsh).Source @parameters
+              if ($LASTEXITCODE -ne 0) { throw "Windows capture arm $arm exited $LASTEXITCODE." }
+            } catch {
+              ($_ | Out-String) + $_.ScriptStackTrace | Set-Content -LiteralPath (Join-Path $target 'replay-error.txt') -Encoding utf8
+              $failedArms += $arm
+            }
+          }
+          if ($failedArms.Count -gt 0) { throw ('Some release replays failed: ' + ($failedArms -join ', ')) }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-window-css-backdrop-${{ matrix.order }}
+          path: ${{ runner.temp }}/window-replay-frames/
+          if-no-files-found: warn
+          retention-days: 7
