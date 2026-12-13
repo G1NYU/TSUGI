@@ -1,0 +1,217 @@
+name: TSUGI traces frame presentation on two Home pages
+on:
+  push:
+    branches: [research/watch-home-exact-edge-replay]
+    paths: ['.github/workflows/tsugi-watch-home-present-trace.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      AIOSTREAMS_LOG: info
+      TSUGI_TEST_MANUAL_DRAG: '1'
+      TSUGI_REPLAY_VIEWPORT: wide
+      TSUGI_HOME_MASK: 'on'
+      TSUGI_QA_HOME_ONLY: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: bd75b9b120e7788d6440838fcb6f816aa46780b6
+          path: held-qa
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16651624716
+          github-token: ${{ github.token }}
+          run-id: 49056435197
+          path: controls-ready
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16640915728
+          github-token: ${{ github.token }}
+          run-id: 49029843354
+          path: checked-web
+      - name: Capture the physical top-right edge with bracketing geometry reads
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'matched-drag'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $zip = (Resolve-Path -LiteralPath 'controls-ready/TSUGI-1440p-window-check-portable.zip').Path
+          if ((Get-FileHash -LiteralPath $zip).Hash -ine '9cfbe5e5c20b1765c50524863002f66044766a9e6348a1dd50c4ec83c66e96b4') { throw 'Unexpected portable app' }
+          $web = (Resolve-Path -LiteralPath 'checked-web').Path
+          if ((Get-FileHash -LiteralPath (Join-Path $web 'index.html')).Hash -ine '9977a7566f3af132be12394de5b6fec8fc8564ec7adb273f62631231661125fb') { throw 'Unexpected original web interface' }
+          $deps = Join-Path $env:RUNNER_TEMP 'matched-home-tools'
+          npm install --prefix $deps --no-audit --no-fund --no-save playwright@1.58.2
+          if ($LASTEXITCODE -ne 0) { throw 'CDP support unavailable on isolated runner' }
+          $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
+          if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide') {
+            # Only on this disposable hosted runner: select an advertised physical display
+            # mode. A larger HTML viewport on the existing screen is not equivalent.
+            Add-Type -TypeDefinition @'
+            using System;
+            using System.Runtime.InteropServices;
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+            public struct TsugiDisplayMode {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string Name;
+              public ushort SpecVersion, DriverVersion, Size, Extra;
+              public uint Fields;
+              public int PositionX, PositionY;
+              public uint DisplayOrientation, DisplayFixedOutput;
+              public short Color, Duplex, YResolution, TTOption, Collate;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string FormName;
+              public ushort LogPixels;
+              public uint Bits, Width, Height, Flags, Frequency, ICMMethod, ICMIntent, MediaType, DitherType,
+                          Reserved1, Reserved2, PanningWidth, PanningHeight;
+            }
+            public static class TsugiRunnerDisplay {
+              [DllImport("user32.dll", EntryPoint="EnumDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern bool Mode(IntPtr name, int index, ref TsugiDisplayMode mode);
+              [DllImport("user32.dll", EntryPoint="ChangeDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern int Change(ref TsugiDisplayMode mode, uint flags);
+              public static TsugiDisplayMode NewMode() {
+                return new TsugiDisplayMode { Size=(ushort)Marshal.SizeOf<TsugiDisplayMode>() };
+              }
+            }
+          '@
+            $before = [TsugiRunnerDisplay]::NewMode()
+            if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,-1,[ref]$before)) {
+              'Windows did not expose a primary physical display mode to this hosted session.' | Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt')
+              throw 'Cannot read current physical display mode.'
+            }
+            $modes = @(for ($n=0; ; $n++) {
+              $mode = [TsugiRunnerDisplay]::NewMode()
+              if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,$n,[ref]$mode)) { break }
+              if ($mode.Width -ge 1920 -and $mode.Height -ge 1040 -and $mode.Bits -ge 32) { $mode }
+            })
+            Write-Host "Advertised wide modes: $($modes | ForEach-Object {"$($_.Width)x$($_.Height)@$($_.Frequency)"})"
+            $changed = $before.Width -ge 1920 -and $before.Height -ge 1040
+            foreach ($candidate in ($modes | Sort-Object { [Math]::Abs(2560-[int]$_.Width)+[Math]::Abs(1440-[int]$_.Height) })) {
+              if ($changed) { break }
+              $mode = $candidate
+              if ([TsugiRunnerDisplay]::Change([ref]$mode,2) -eq 0 -and [TsugiRunnerDisplay]::Change([ref]$mode,0) -eq 0) { $changed=$true }
+            }
+            if (-not $changed) {
+              "Cannot reproduce the 1920+ px display on this hosted runner (current $($before.Width)x$($before.Height)). No wide-frame claim." |
+                Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt') -Encoding utf8
+              throw 'No supported wide mode. A narrow capture would not test the reported breakpoint range.'
+            }
+            Start-Sleep -Milliseconds 650
+          }
+          Add-Type -AssemblyName System.Windows.Forms
+          $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+          if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide' -and ($work.Width -lt 1920 -or $work.Height -lt 990)) {
+            "Wide mode did not reach the live desktop. Actual work area: $work" | Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt')
+            throw 'Cannot verify the selected wide display mode.'
+          }
+          $width = if ($work.Width -ge 1800) { 1090 } else { 696 }
+          $height = if ($work.Height -ge 990) { 738 } else { 561 }
+          $placement = @{width=$width;height=$height;maximized=$false} | ConvertTo-Json -Compress
+          $exercise = (Resolve-Path 'held-qa/packages/web/tests/compare-native-home-held-queue.mjs').Path
+          $source = (Resolve-Path 'packages/web/tests/compare-native-home-native-frame.mjs').Path
+          Copy-Item -LiteralPath $source -Destination $exercise -Force
+          $recorder = (Resolve-Path 'packages/desktop/app/examples/compare-native-home-edge-observer-replay.ps1').Path
+          $latest = Join-Path $env:RUNNER_TEMP 'matched-latest'
+          [IO.Compression.ZipFile]::ExtractToDirectory($zip,$latest)
+          if ((Get-FileHash -LiteralPath (Join-Path $latest 'current/Tsugi.exe')).Hash -ine 'e5ae95d37238740a2143160f63a2081a782655f2bb8b94ca216f3a6b1e54b5ba') { throw 'Unexpected current native test executable' }
+          Move-Item -LiteralPath (Join-Path $latest 'current/web') -Destination (Join-Path $env:RUNNER_TEMP 'matched-unused-web')
+          Copy-Item -LiteralPath $web -Destination (Join-Path $latest 'current/web') -Recurse
+          if (Test-Path Env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER) {
+            Remove-Item Env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER
+          }
+          $presentMon = Join-Path $env:RUNNER_TEMP 'PresentMon-2.6.1-x64.exe'
+          $toolPath = 'https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe'
+          Invoke-WebRequest -Uri $toolPath -OutFile $presentMon -TimeoutSec 60
+          if ((Get-FileHash -LiteralPath $presentMon).Hash -ine '809c339627136cb618b1c702a330045614d90bed42a9a4c74f0d817d8142845a') { throw 'PresentMon official x64 checksum mismatch' }
+          function Write-Clock([string]$path) {
+            $a = [Diagnostics.Stopwatch]::GetTimestamp()
+            $utc = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+            $b = [Diagnostics.Stopwatch]::GetTimestamp()
+            @{qpcLo=$a;qpcHi=$b;qpcFreq=[Diagnostics.Stopwatch]::Frequency;utcMs=$utc} | ConvertTo-Json |
+              Set-Content -LiteralPath $path -Encoding utf8
+          }
+          foreach ($scene in @('movies-home','aio-home')) {
+            $root = Join-Path $env:RUNNER_TEMP "present-$scene"
+            $target = Join-Path $out "$scene-traced"
+            New-Item -ItemType Directory -Path $target | Out-Null
+            $env:TSUGI_MASK_SCENE = $scene
+            $env:TSUGI_QA_PROBE_VERSION = 'current'
+            $env:TSUGI_VERIFY_HELD_QUEUE = '0'
+            $env:TSUGI_WINDOW_CAPTURE = $target
+            $profile = Join-Path $root 'wv-profile'
+            $env:WEBVIEW2_USER_DATA_FOLDER = $profile
+            Copy-Item -LiteralPath $latest -Destination $root -Recurse
+            $data = Join-Path $root 'data'
+            if (-not (Test-Path -LiteralPath (Join-Path $root '.portable') -PathType Leaf) -or (Test-Path -LiteralPath $data)) { throw 'Portable profile not isolated' }
+            New-Item -ItemType Directory -Path $data | Out-Null
+            [IO.File]::WriteAllText((Join-Path $data 'window.json'),$placement,[Text.UTF8Encoding]::new($false))
+            $index = Join-Path $root 'current/web/index.html'
+            $exe = Join-Path $root 'current/Tsugi.exe'
+            $nativeHash=(Get-FileHash -LiteralPath $exe).Hash
+            $indexHash=(Get-FileHash -LiteralPath $index).Hash
+            if ($nativeHash -ine 'e5ae95d37238740a2143160f63a2081a782655f2bb8b94ca216f3a6b1e54b5ba' -or $indexHash -ine '9977a7566f3af132be12394de5b6fec8fc8564ec7adb273f62631231661125fb') { throw 'Nonidentical application inputs' }
+            "Original native SHA256=$nativeHash; original web index SHA256=$indexHash" | Set-Content -LiteralPath (Join-Path $target 'original-hashes.txt')
+            node $exercise --prepare $index
+            if ($LASTEXITCODE -ne 0) { throw 'Synthetic catalogue not seeded' }
+
+            # Only the disposable hosted desktop. Never upload system-wide ETL or unrelated process rows.
+            $rawCsv = Join-Path $root 'presentmon-local.csv'
+            $pmLog = Join-Path $root 'presentmon-local.txt'
+            $pmErr = Join-Path $root 'presentmon-errors-local.txt'
+            Write-Clock (Join-Path $target 'before-clock.json')
+            $pmArgs = "--session_name TsugiHome-$scene --process_name Tsugi.exe --process_name msedgewebview2.exe --no_console_stats --v2_metrics --qpc_time_ms --timed 46 --terminate_after_timed --output_file `"$rawCsv`""
+            $trace = Start-Process -FilePath $presentMon -NoNewWindow -ArgumentList $pmArgs -RedirectStandardOutput $pmLog -RedirectStandardError $pmErr -PassThru
+            Start-Sleep -Milliseconds 900
+            if ($trace.HasExited) { throw "PresentMon did not start a hosted trace: $($trace.ExitCode)" }
+            $psArgs = "-NoProfile -File `"$recorder`" -Probe `"$exe`" -Destination `"$target`" -Exercise `"$exercise`""
+            $cap = Start-Process -FilePath (Get-Command pwsh).Source -NoNewWindow -PassThru -ArgumentList $psArgs -RedirectStandardOutput (Join-Path $target 'capture-out.txt') -RedirectStandardError (Join-Path $target 'capture-error.txt')
+            $owned = @{}
+            $until = [DateTime]::UtcNow.AddSeconds(130)
+            $probePid = $null
+            # The exact executable parent and unique WebView2 user-data-folder are the allowlist.
+            while (-not $cap.HasExited -and [DateTime]::UtcNow -lt $until) {
+              $exact = @(Get-CimInstance Win32_Process -Filter "Name='Tsugi.exe' AND ParentProcessId=$($cap.Id)" | Where-Object { $_.ExecutablePath -ieq $exe })
+              if ($exact.Count -eq 1) {
+                $probePid = [int]$exact[0].ProcessId
+                $owned[$probePid]='host'
+                foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" |
+                  Where-Object { $_.ExecutablePath -and $_.CommandLine -match [regex]::Escape($profile) })) {
+                  # No process command line, profiles or URLs enter the artifact.
+                  $kind = [regex]::Match($p.CommandLine,'(?:^|\s)--type=([a-z-]+)').Groups[1].Value
+                  if (-not $kind -and [int]$p.ParentProcessId -eq $probePid) { $kind='browser' }
+                  if ($kind -in @('browser','gpu-process','renderer','utility')) { $owned[[int]$p.ProcessId]=$kind }
+                }
+              }
+              Start-Sleep -Milliseconds 850
+            }
+            Write-Clock (Join-Path $target 'after-clock.json')
+            if (-not $cap.HasExited -or $cap.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $target 'done.txt'))) { throw "Incomplete Home replay: $scene" }
+            if (-not $trace.WaitForExit(55000)) { throw 'PresentMon did not finish in its fixed time budget' }
+            if ($trace.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $rawCsv)) { throw "No PresentMon CSV for $scene" }
+            if (-not $probePid -or 'browser' -notin $owned.Values) { throw "Cannot identify test WebView2 browser for $scene" }
+            $owned.GetEnumerator() | ForEach-Object { [pscustomobject]@{ProcessID=$_.Name;Role=$_.Value} } |
+              Export-Csv -NoTypeInformation -LiteralPath (Join-Path $target 'scoped-process-roles.csv')
+            $cols=@('ProcessID','SwapChainAddress','PresentRuntime','PresentMode','CPUStartQPCTime','CPUStartQPC','SyncInterval','AllowsTearing','CPUFrameTime','GPULatency','GPUTime','DisplayLatency','DisplayedTime','MsBetweenPresents','MsUntilDisplayed','FrameType','PresentId','LayerIndex','VidPnSourceId')
+            $rows=@(Import-Csv -LiteralPath $rawCsv | Where-Object { $_.ProcessID -match '^\d+$' -and $owned.ContainsKey([int]$_.ProcessID) })
+            if ($rows.Count -lt 6) { throw "Insufficient trace rows for verified TSUGI WebView processes: $scene" }
+            $keep=@($cols | Where-Object { $_ -in $rows[0].PSObject.Properties.Name })
+            if ('CPUStartQPCTime' -notin $keep -and 'CPUStartQPC' -notin $keep) { throw 'PresentMon QPC column missing' }
+            $rows | Select-Object -Property $keep | Export-Csv -NoTypeInformation -LiteralPath (Join-Path $target 'presentmon-scoped.csv')
+            "Samples=$($rows.Count); StagedApplicationPid=$probePid; QPC join is separate from visual matching." |
+              Set-Content -LiteralPath (Join-Path $target 'trace-count.txt')
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: home-resize-present-trace
+          path: ${{ runner.temp }}/matched-drag/
+          if-no-files-found: warn
+          retention-days: 7
