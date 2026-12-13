@@ -129,6 +129,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Playwright setup failed on disposable runner' }
           $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
           $env:TSUGI_WINDOW_CAPTURE = Join-Path $env:RUNNER_TEMP 'portable-app-smoke'
+          New-Item -ItemType Directory -Path $env:TSUGI_WINDOW_CAPTURE | Out-Null
           & (Get-Command pwsh).Source -NoProfile -File packages/desktop/app/examples/check-watch-home-window-frame-guard.ps1 -Probe (Join-Path $stage 'current/Tsugi.exe') -Destination $env:TSUGI_WINDOW_CAPTURE -Exercise (Resolve-Path packages/web/tests/watch-home-window-frame-guard.mjs).Path
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $env:TSUGI_WINDOW_CAPTURE 'done.txt'))) { throw 'Portable smoke did not reach the expected exit' }
       - uses: actions/upload-artifact@v7
