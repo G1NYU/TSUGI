@@ -12,6 +12,8 @@ import { LoadingOverlay, LoadingSpinner } from '@aiostreams/ui/loading-spinner';
 import { UserAvatar } from '@/components/user-avatar';
 import { BrandLogo } from '@/components/brand-logo';
 import { deskOceanStyle } from '@/components/shell/ocean-desk';
+import { StreamingMasthead } from '@/components/shell/streaming-masthead';
+import { useDesktopArea } from '@/lib/desktop-area';
 import './profile-desk.css';
 import { currentHost } from '@/lib/hosts';
 import {
@@ -109,6 +111,7 @@ export function Screen({
   children: React.ReactNode;
 }) {
   const desktop = currentHost().name === 'desktop';
+  const area = useDesktopArea();
   const profileDesk = desktop && ['user-picker', 'sign-in', 'quick-connect'].includes(name);
   return (
     <div
@@ -122,6 +125,9 @@ export function Screen({
         profileDesk && 'tsugi-ocean-desk tsugi-profile-desk'
       )}
     >
+      {profileDesk && area && <StreamingMasthead className="tsugi-profile-mast" current={t`AIOStreams`}
+        onHome={area.openWelcome} onParent={area.openWatchPane ? () => area.openWatchPane?.('hubs') : undefined}
+        onSettings={area.openSettings} appSettings/>}
       <div className={cn('w-full max-w-3xl space-y-8', desktop && 'tsugi-video-entry-content',
         profileDesk && 'tsugi-desk-glass tsugi-profile-desk-panel', className)}>
         {!desktop && <motion.div

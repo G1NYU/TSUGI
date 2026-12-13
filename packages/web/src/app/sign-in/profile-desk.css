@@ -22,20 +22,17 @@
 :root[data-host='desktop'] .tsugi-profile-desk :is([data-ui='user-picker-user'], [data-ui='user-picker-server-tile']) {
   box-sizing:border-box;
   min-inline-size:0;
-  inline-size:clamp(124px,22%,148px);
-  border:1px solid var(--tsugi-line);
-  border-radius:var(--tsugi-radius-control,8px);
-  padding:12px 10px;
-  background:color-mix(in srgb,var(--tsugi-panel) 54%,transparent);
-  transition:background 160ms ease,border-color 160ms ease;
-}
-:root[data-host='desktop'] .tsugi-profile-desk :is([data-ui='user-picker-user'], [data-ui='user-picker-server-tile']):is(:hover,:focus-visible):not(:disabled) {
-  background:var(--tsugi-wash);
-  border-color:var(--tsugi-focus);
+  inline-size:clamp(112px,26%,160px);
+  padding:6px 0;
+  border:0;
+  background:transparent;
 }
 :root[data-host='desktop'] .tsugi-profile-desk :is([data-ui='user-picker-user'], [data-ui='user-picker-server-tile']):focus-visible {
+  outline:none;
+}
+:root[data-host='desktop']:not([data-pointer-focus]) .tsugi-profile-desk :is([data-ui='user-picker-user'], [data-ui='user-picker-server-tile']):focus-visible [data-focus-frame] {
   outline:2px solid var(--tsugi-focus);
-  outline-offset:3px;
+  outline-offset:4px;
 }
 :root[data-host='desktop'] .tsugi-profile-desk [data-ui='sign-in-links'] .UI-Button__root {
   min-block-size:44px;
@@ -48,18 +45,38 @@
   background:var(--tsugi-wash);
   border-color:var(--tsugi-focus);
 }
-:root[data-host='desktop'] body:has(.tsugi-profile-desk:not([inert] *,[hidden] *)) .tsugi-entry-media-nav {
-  background:color-mix(in srgb,var(--tsugi-canvas) 79%,transparent);
-  backdrop-filter:blur(14px);
+/* The approved Streaming hubs header replaces only the AIO entry mast.
+   The native caption remains above the surface and keeps its hit targets. */
+:root[data-host='desktop'] .tsugi-profile-desk .tsugi-profile-mast {
+  position:absolute;
+  inset:0 0 auto;
+  z-index:2;
+  --tsugi-hero-strip:max(40px,var(--tsugi-window-strip,40px));
+}
+:root[data-host='desktop'] body:has(.tsugi-profile-mast:not([inert] *,[hidden] *)) .tsugi-entry-media-nav {
+  display:none;
+}
+:root[data-host='desktop'] .tsugi-profile-desk :is([data-focus-frame],[data-ui='avatar']) {
+  /* Watch's rail avatar has a 12 px radius at 40 px. Keep that silhouette
+     at picker scale, without reintroducing a surrounding profile tile. */
+  border-radius:30%;
+}
+@media (max-width:420px) {
+  :root[data-host='desktop'] .tsugi-profile-desk .tsugi-profile-mast :is(.tsugi-streaming-brand,.tsugi-watch-chooser-settings button) {
+    min-inline-size:44px;
+  }
+  :root[data-host='desktop'] .tsugi-profile-desk .tsugi-profile-mast .tsugi-watch-chooser-settings button > span:not([hidden]) {
+    display:none;
+  }
 }
 @media (prefers-reduced-motion:reduce) {
-  :root[data-host='desktop'] .tsugi-profile-desk :is([data-ui='user-picker-user'], [data-ui='user-picker-server-tile']) {
+  :root[data-host='desktop'] .tsugi-profile-desk [data-ui='user-picker'] [data-focus-frame] {
+    transform:none;
     transition:none;
   }
 }
 @media (prefers-reduced-transparency:reduce), (forced-colors:active) {
-  :root[data-host='desktop'] .tsugi-profile-desk > .tsugi-profile-desk-panel,
-  :root[data-host='desktop'] body:has(.tsugi-profile-desk:not([inert] *,[hidden] *)) .tsugi-entry-media-nav {
+  :root[data-host='desktop'] .tsugi-profile-desk > .tsugi-profile-desk-panel {
     background:var(--tsugi-panel);
     backdrop-filter:none;
   }

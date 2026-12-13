@@ -1,3 +1,7 @@
+## December 13 — AIO sign-in and INK search
+
+Include the [two-screen markup follow-up](docs/design/2026-12-13-screenshot-checklist.md#follow-up-markup-aio-sign-in-and-ink-search) with the previously pushed December 13 fixes once the combined candidate is authorized. Keep browser proof separate from Windows installation and real-provider acceptance.
+
 ## December 11 follow-up to the v0.1.24 test installer
 
 Use the [December 11 v0.1.24 feedback acceptance checklist](docs/tsugi-2026-12-11-installer-feedback.md) for the next combined Windows test candidate, with UI proof and Windows installer gates before delivery.

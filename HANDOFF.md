@@ -1,3 +1,6 @@
+## December 13 — AIO sign-in and INK search
+
+Carry the [AIO sign-in and INK search markup](docs/design/2026-12-13-screenshot-checklist.md#follow-up-markup-aio-sign-in-and-ink-search) in the next authorized cumulative candidate. The sign-in masthead is scoped to the AIO entry flows; INK and Theme Videos share the search bar without sharing provider behavior.
 
 ## December 13 — Home resize repair and screenshot follow-up
 

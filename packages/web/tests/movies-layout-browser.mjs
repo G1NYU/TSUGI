@@ -479,14 +479,86 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     const panel = entry.locator('.tsugi-profile-desk-panel');
     assert.ok(await panel.evaluate(node=>getComputedStyle(node).backdropFilter.includes('blur') &&
       getComputedStyle(node.closest('[data-desk-wallpaper]'),'::before').backgroundImage.includes('home-ocean.jpg')));
-    await entry.locator('[data-ui="user-picker-user"]').filter({hasText:'Original movie viewer'}).waitFor();
+    const profile = entry.getByRole('button',{name:'Original movie viewer',exact:true});
+    const masthead = entry.locator('.tsugi-streaming-mast.tsugi-profile-mast');
+    const navLabels = ['Tsugi Home','Tsugi updates','App settings'];
+    const assertProfileWithoutTile = async () => {
+      const styles = await profile.evaluate(button => {
+        const surface = getComputedStyle(button);
+        const focusFrame = getComputedStyle(button.querySelector('[data-focus-frame]'));
+        const avatar = getComputedStyle(button.querySelector('[data-ui="avatar"]'));
+        return { background:surface.backgroundColor, border:surface.borderTopWidth, outline:surface.outlineStyle, radius:focusFrame.borderTopLeftRadius, avatarRadius:avatar.borderTopLeftRadius };
+      });
+      assert.equal(styles.background,'rgba(0, 0, 0, 0)','profile has no background tile');
+      assert.equal(styles.border,'0px','profile does not have a square frame');
+      assert.equal(styles.outline,'none','profile never draws an outer outline');
+      assert.equal(styles.radius,'30%','profile focus follows the rounded avatar');
+      assert.equal(styles.avatarRadius,'30%','avatar uses the Watch rail proportions, not a circle');
+    };
+    const assertMasthead = async (width, compact=false) => {
+      await masthead.waitFor();
+      const bounds=[];
+      for (const label of navLabels) {
+        const button=masthead.getByRole('button',{name:label,exact:true});
+        await button.waitFor();
+        bounds.push(await button.boundingBox());
+        assert.equal(await button.evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(0, 0, 0, 0)','header controls do not paint a tile at rest');
+      }
+      assert.ok(bounds.every(({x,y,width:w,height:h})=>x>=0&&y>=36&&w>=44&&h>=44&&x+w<=width),'masthead targets fit below the window buttons');
+      assert.ok(bounds.slice(1).every((rect,i)=>rect.x>=bounds[i].x+bounds[i].width-0.5),'brand and utilities remain ordered without overlapping');
+      assert.ok(bounds.every(rect=>Math.abs(rect.y-bounds[0].y)<1),'header controls share the same baseline');
+      const crumbs=masthead.getByRole('navigation',{name:'Watch',exact:true});
+      assert.equal(await crumbs.getByText('Watch',{exact:true}).textContent(),'Watch');
+      assert.equal(await crumbs.locator('[aria-current="page"]').textContent(),'AIOStreams');
+      assert.equal(await masthead.locator('.tsugi-brand-wordmark:visible').count(),1,'reuse the Streaming hubs wordmark, not the square logo');
+      assert.equal(await page.locator('.tsugi-entry-media-nav:visible').count(),0,'do not render the old boxy navigation above the approved header');
+      if (!compact) {
+        assert.ok(await masthead.evaluate(node=>getComputedStyle(node).backdropFilter.includes('blur')),'header uses the Streaming hubs glass treatment');
+        assert.equal(await masthead.getByRole('button',{name:'App settings',exact:true}).getByText('App settings',{exact:true}).isVisible(),true,'desktop keeps utility labels');
+      }
+    };
+    await profile.waitFor();
     await entry.getByRole('button',{name:'Change server',exact:true}).waitFor();
+    await assertProfileWithoutTile();
+    await assertMasthead(2048);
+    const settingsUtility=masthead.getByRole('button',{name:'App settings',exact:true});
+    await settingsUtility.hover();
+    assert.notEqual(await settingsUtility.evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(0, 0, 0, 0)','hover provides feedback without a persistent tile');
+    await profile.hover();
+    await assertProfileWithoutTile();
+    await page.mouse.move(8,160);
+    await page.keyboard.press('Tab');
+    await profile.focus();
+    assert.ok(await profile.locator('[data-focus-frame]').evaluate(node=>getComputedStyle(node).outlineStyle==='solid' &&
+      getComputedStyle(node).outlineWidth==='2px'),'keyboard focus follows the avatar rather than the old tile');
+    await profile.evaluate(node=>node.blur());
     if(screenshotDir) await page.screenshot({path:join(screenshotDir,'aio-profile-desk-2048.png'),animations:'disabled'});
     await page.setViewportSize({width:480,height:800});
     await noHorizontalOverflow('Compact AIO profile desk');
+    await assertMasthead(480,true);
+    await assertProfileWithoutTile();
     const compactButtons = await entry.locator('[data-ui="sign-in-links"] button').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().toJSON()));
     assert.ok(compactButtons.every(rect=>rect.width>=44&&rect.height>=44&&rect.right<=480),'compact sign-in buttons stay readable and reachable');
     if(screenshotDir) await page.screenshot({path:join(screenshotDir,'aio-profile-desk-480.png'),animations:'disabled'});
+    await page.setViewportSize({width:360,height:720});
+    await noHorizontalOverflow('Narrow AIO profile desk');
+    await assertMasthead(360,true);
+    await page.setViewportSize({width:480,height:800});
+    await masthead.getByRole('button',{name:'App settings',exact:true}).click();
+    await page.locator('.tsugi-app-settings-dialog:visible').waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('.tsugi-app-settings-dialog:visible').waitFor({state:'hidden'});
+    await masthead.getByRole('button',{name:'Tsugi updates',exact:true}).click();
+    await page.getByRole('region',{name:'Tsugi updates',exact:true}).waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('.tsugi-app-settings-dialog:visible').waitFor({state:'hidden'});
+    await page.mouse.move(8,160);
+    await profile.press('Enter');
+    const selectedProfileForm=page.locator('[data-page="sign-in"][data-name="sign-in"]:visible');
+    await selectedProfileForm.getByRole('heading',{name:'Original movie viewer',exact:true}).waitFor();
+    await selectedProfileForm.locator('input[type="password"]').waitFor();
+    await selectedProfileForm.getByRole('button',{name:'Back',exact:true}).click();
+    await profile.waitFor();
     await entry.getByRole('button',{name:'Other profile',exact:true}).click();
     await page.locator('[data-page="sign-in"][data-name="sign-in"] input').first().waitFor();
     await page.getByRole('button',{name:'Back',exact:true}).click();
@@ -494,7 +566,7 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     await page.locator('[data-ui="quick-connect-code"]').getByText('654321',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Back',exact:true}).click();
     await entry.getByRole('heading',{name:"Who's watching?",exact:true}).waitFor();
-    console.log('PASS: Shared Home wallpaper and glass cover the profile picker at desktop/compact widths, without replacing login flows.');
+    console.log('PASS: AIO sign-in reuses the Home wallpaper and the Streaming hubs masthead, profile avatars have no surrounding tile, and desktop/compact navigation, focus, manual sign-in and Quick Connect work.');
     assert.deepEqual([...unexpected], [], 'All fixture server requests are deliberate');
     assert.deepEqual(failures, [], 'Connected Movie routes and media switches raise no browser errors');
   } catch (error) {

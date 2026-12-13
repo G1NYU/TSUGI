@@ -1,3 +1,6 @@
+## December 13 — AIO sign-in and INK search
+
+The [AIO sign-in and INK search follow-up](docs/design/2026-12-13-screenshot-checklist.md#follow-up-markup-aio-sign-in-and-ink-search) replaces the old sign-in navigation tiles and INK search modal with their approved in-app counterparts.
 
 ## December 13 — Windows resize repair and nine screenshot checks
 

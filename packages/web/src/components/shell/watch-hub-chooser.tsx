@@ -1,13 +1,11 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Plural, Trans } from '@lingui/react/macro';
-import { FiArrowLeft, FiArrowRight, FiCheck, FiChevronDown, FiChevronRight, FiInfo, FiServer } from 'react-icons/fi';
-import { TsugiBrand } from '@/components/tsugi-brand';
-import { TsugiWorkspaceSettingsIcon } from '@/components/tsugi-icons';
+import { FiArrowLeft, FiArrowRight, FiCheck, FiMoreHorizontal, FiInfo, FiServer } from 'react-icons/fi';
 import { RailGlyph } from '@/components/movie-icons';
 import { ownDirectionalKeys } from '@/lib/input/dispatch';
 import { WatchProfileAvatar } from './watch-profile-avatar';
-import { TsugiReleaseShortcut } from './tsugi-release-settings';
+import { StreamingMasthead } from './streaming-masthead';
 import './watch-hub-chooser.css';
 import { deskOceanStyle } from './ocean-desk';
 
@@ -73,18 +71,7 @@ export function WatchHubChooser({titleId,profile,choice,canOpenServer,busy,onCho
     event.preventDefault();onChoose(next);options.current[next]?.focus();
   }
   return <section className="tsugi-watch-destinations tsugi-streaming-desk tsugi-ocean-desk" data-desk-wallpaper="ocean" style={deskOceanStyle} data-ui="watch-hub-picker" aria-labelledby={titleId}>
-    <header className="tsugi-streaming-mast">
-      <div className="tsugi-streaming-mast-inner">
-        <div className="tsugi-streaming-identity">
-          {onHome?<button className="tsugi-streaming-brand" type="button" aria-label={t`Tsugi Home`} disabled={busy} onClick={onHome}><TsugiBrand/></button>:<TsugiBrand/>}
-          <div className="tsugi-streaming-crumbs"><span><Trans>Watch</Trans></span><FiChevronRight aria-hidden/><span aria-current="page"><Trans>Streaming hubs</Trans></span></div>
-        </div>
-        <nav className="tsugi-watch-chooser-settings" aria-label={t`Watch utilities`}>
-          <TsugiReleaseShortcut disabled={busy}/>
-          <button type="button" disabled={busy} onClick={onSettings}><TsugiWorkspaceSettingsIcon/><Trans>Watch settings</Trans></button>
-        </nav>
-      </div>
-    </header>
+    <StreamingMasthead current={t`Streaming hubs`} onHome={onHome} disabled={busy} onSettings={onSettings}/>
     <div className="tsugi-streaming-shell">
       <div className="tsugi-streaming-titlebar">
         <div><div className="tsugi-streaming-kicker"><Trans>Movies, series &amp; anime</Trans></div>
@@ -94,7 +81,7 @@ export function WatchHubChooser({titleId,profile,choice,canOpenServer,busy,onCho
         {profile&&<button className="tsugi-streaming-profile" type="button" aria-label={t`Watch profile: ${profileName}`} disabled={busy} onClick={onBack}>
           <WatchProfileAvatar profileId={profile.profileId} name={profile.name}/>
           <span className="tsugi-streaming-profile-copy"><small><Trans>Watch profile</Trans></small><strong>{profile.name}</strong></span>
-          <FiChevronDown aria-hidden/>
+          <FiMoreHorizontal aria-hidden/>
         </button>}
       </div>
       <div className="tsugi-streaming-panel tsugi-desk-glass">

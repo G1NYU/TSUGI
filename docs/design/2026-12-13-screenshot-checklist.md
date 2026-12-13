@@ -29,3 +29,16 @@ In two prior wide Windows replays of the same executable, the guard-disabled lan
 - AMVs: at large sizes, the Still Here lead and stacked Play card must finish on the same baseline within one physical CSS pixel. The test reproduces the mismatch on the previous tree and checks the current alignment, caption containment, and compact stack at 2048, 1440, 1024 and 390 px.
 
 Before queueing, compare the rendered screenshots against the requested geometry, not just snapshots of the main view. For card edges and spacing, add measured assertions at the user's width and at the compact breakpoint. Exercise idle and active, hover, keyboard focus, and paused states as applicable. Run the existing release checks and keep native Windows and browser evidence separate.
+
+## Follow-up markup: AIO sign-in and INK search
+
+| Marked area | Pass condition |
+| --- | --- |
+| AIO sign-in top-left controls | Reuse the supplied Streaming hubs masthead: real Tsugi wordmark, small Watch › AIOStreams breadcrumb, single translucent bar; do not retain the old category tile strip. |
+| AIO sign-in top-right controls | Keep Updates and App settings visible and functional as unboxed actions. Keep the 36 px Windows control strip independent. |
+| AIO profile square | Keep the Watch rail avatar silhouette (rounded corners at 30%), the visible name, and a matching keyboard focus ring. Remove the separate square tile behind the avatar in all states. |
+| INK video search | Use the actual inline Theme Videos search bar, not a global-style modal. Keep INK results, source fallback and video playback together without interrupting audio on search. |
+
+Check the actual standalone app at the desktop screenshot size and at a compact width. Exercise the AIO navigation actions, profile focus, manual sign-in and Quick Connect. Compare the INK and Theme Videos bars with the same viewport and focus state. Keep accessible labels on compact icon controls and leave native frame behavior and packaging unchanged.
+
+The fixture checks capture AIO sign-in at 2048 × 1124 and 480 px and also exercise a 360 px header. They verify the avatar has no surrounding fill or border during hover, its focus ring follows the rounded avatar, and the header clears the caption strip. INK and Theme Videos use the same search component; desktop and compact checks compare the rendered capsule, focus and control geometry, and exercise exact video selection, YouTube fallback, and unchanged audio during search. Browser evidence does not establish a new Windows installer or real-provider playback.

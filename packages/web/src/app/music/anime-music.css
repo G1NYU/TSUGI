@@ -446,34 +446,6 @@ html:has(.screening[data-native-full=true]) :is(.tsugi-workspace-titlebar,[data-
   font-size:clamp(31px,3.8vw,52px);line-height:1.04;letter-spacing:-.06em;font-weight:650
 }
 .oto-anime-music .screening-heading p{margin-block-start:7px;color:var(--muted);font-size:13px}
-.oto-anime-music .searchbar.screening-search{
-  width:100%;margin:0;padding:3px;gap:3px;min-height:50px;flex-wrap:nowrap;
-  border:1px solid var(--line);border-radius:999px;
-  background:color-mix(in srgb,var(--panel) 64%,var(--bg))
-}
-.oto-anime-music .screening-search::after{display:none}
-.oto-anime-music .screening-search label{
-  flex:1 1 0;min-width:0;min-height:42px;padding-inline:12px 4px;gap:8px;
-  background:transparent;border:0;border-radius:999px
-}
-.oto-anime-music .screening-search label:focus-within{outline-offset:-1px}
-.oto-anime-music .screening-search label svg{width:16px;height:16px}
-.oto-anime-music .screening-search input{font-size:14px}
-.oto-anime-music .screening-search .dots-choice{
-  min-height:42px;max-width:128px;border:0;border-radius:999px;gap:8px;padding-inline:10px;
-  background:transparent;color:var(--muted);font-size:12px
-}
-.oto-anime-music .screening-search .dots-choice:is(:hover,[data-state=open]){
-  color:var(--ink);background:var(--music-cine-glaze)
-}
-.oto-anime-music .screening-search .dots-choice svg{width:15px;height:15px}
-.oto-anime-music .screening-search .screening-search-submit{
-  --tsugi-radius-control:50%;
-  flex:none;display:grid;place-items:center;inline-size:44px;min-inline-size:44px;block-size:44px;padding:0;border:0;
-  border-radius:50%;background:var(--music-cine-glaze);color:var(--accent)
-}
-.oto-anime-music .screening-search .screening-search-submit:hover{background:var(--edge);color:var(--ink)}
-.oto-anime-music .screening-search-submit svg{width:18px;height:18px}
 .oto-anime-music[data-mode=video] .program .headingline{align-items:center;padding-top:0;gap:4px 10px}
 .oto-anime-music[data-mode=video] .program h2{font-size:19px;letter-spacing:-.035em;text-wrap:pretty}
 .oto-anime-music[data-mode=video] .program .sub{margin-top:4px}
@@ -514,7 +486,7 @@ html:has(.screening[data-native-full=true]) :is(.tsugi-workspace-titlebar,[data-
 .oto-anime-music[data-mode=video] .stage-play{width:62px;height:62px}
 @media (max-width: 1080px){
   .oto-anime-music[data-mode=video] .screening-toolbar{grid-template-columns:minmax(0,1fr)}
-  .oto-anime-music .searchbar.screening-search{max-width:34rem}
+  .oto-anime-music .screening-search{max-width:34rem}
 }
 @media (max-width: 570px){
   .oto-anime-music[data-mode=video] .screening-toolbar{padding-block-end:16px}
@@ -523,21 +495,16 @@ html:has(.screening[data-native-full=true]) :is(.tsugi-workspace-titlebar,[data-
   .oto-anime-music .screening-credit-actions{justify-content:flex-start}
   .oto-anime-music .screening-source-link{padding-inline:0 7px}
 }
-@media (max-width: 400px){
-  .oto-anime-music .screening-search .dots-choice{max-width:100px;padding-inline:8px;gap:5px}
-  .oto-anime-music .screening-search label{padding-inline:8px 0;gap:6px}
-}
 @media (prefers-reduced-motion:no-preference) {
-  .oto-anime-music :is(.screening-search-submit,.screening-source-link){
+  .oto-anime-music .screening-source-link{
     transition:background-color var(--motion) var(--ease),color var(--motion) var(--ease),transform 140ms var(--ease)
   }
-  .oto-anime-music .screening-search-submit:active{transform:scale(.94)}
 }
 
 /* Search is an explicit task, not a second always-visible Music search.
    Keep the same scoped catalogue field and keyboard/filter behavior. */
 .oto-anime-music .searchbar[hidden]{display:none}
-.oto-anime-music[data-mode=video] .screening-toolbar:not(:has(.searchbar:not([hidden]))){grid-template-columns:minmax(0,1fr);padding-block:clamp(10px,1.8vw,22px) 16px}
+.oto-anime-music[data-mode=video] .screening-toolbar:not(:has(.screening-search:not([hidden]))){grid-template-columns:minmax(0,1fr);padding-block:clamp(10px,1.8vw,22px) 16px}
 .oto-anime-music .theme-search-close{flex:none;min-inline-size:44px;min-block-size:44px}
 .oto-anime-music .theme-search-close svg{width:17px;height:17px}
 

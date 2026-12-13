@@ -2213,9 +2213,10 @@ export function MusicPage({
             <span className="oto-discover-crumb">{tab === 'discover' ? t`Discover` : tab === 'anime-music' ? t`Anime Music` : tab === 'listen' ? t`Listen` : tab === 'ink' ? t`INK` : tab === 'search' ? t`Search` : t`Library`}</span>
           </nav>
           {(tab==='discover'||tab==='library')&&<DiscoverSavedAction onSaved={()=>setTab('library',SAVED_PLAYLIST_ID)}/>}
-          {tab==='ink'&&visible&&playbackAllowed&&<InkVideoSearch onPlay={pauseMusicForTvVersion} onVideoSessionChange={changeThemeVideoSession}/>}
         </header>
-        {tab !== 'library' && tab !== 'anime-music' && <div className="tsugi-music-section-header">
+        {tab === 'ink' && visible && playbackAllowed ?
+          <InkVideoSearch onPlay={pauseMusicForTvVersion} onVideoSessionChange={changeThemeVideoSession}/> :
+          tab !== 'library' && tab !== 'anime-music' && <div className="tsugi-music-section-header">
           <h1 id="music-workspace-heading">{tab === 'search' ? <Trans>Search music</Trans> : tab === 'listen' ? <Trans>Listen</Trans> : tab === 'ink' ? <Trans>INK</Trans> : <Trans>Discover</Trans>}</h1>
           {tab === 'search' && desktopArea?.openLibrarySearch && <button className="tsugi-read-action" type="button" onClick={()=>desktopArea.openLibrarySearch?.(query)}><Trans>My Library</Trans></button>}
         </div>}

@@ -18,6 +18,43 @@ export async function verifyInkVideoSearchBrowser({ browser, origin, installDesk
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     const music = page.locator('[data-page="music"]');
     const rail = music.locator('[data-ui="tsugi-desktop-rail"]');
+
+    const readSearchTreatment = form => form.evaluate(node => {
+      const field = node.querySelector('input');
+      const outline = getComputedStyle(field.parentElement);
+      const shell = getComputedStyle(node);
+      const controls = [...node.querySelectorAll('input,button')];
+      const rect = node.getBoundingClientRect();
+      const bounds = controls.map(control => control.getBoundingClientRect());
+      const submit = node.querySelector('[type=submit]');
+      return {
+        theme: [shell.backgroundColor, shell.borderColor, shell.borderRadius, shell.padding,
+          outline.borderRadius, outline.outlineWidth, outline.outlineOffset, getComputedStyle(field).fontSize,
+          getComputedStyle(field).fontFamily, getComputedStyle(submit).borderRadius, getComputedStyle(submit).backgroundColor],
+        outline: getComputedStyle(field).outlineStyle,
+        height: rect.height, width: rect.width,
+        submitWidth: submit.getBoundingClientRect().width, submitHeight: submit.getBoundingClientRect().height,
+        inBounds: bounds.every(box => box.left>=rect.left-.75 && box.right<=rect.right+.75 &&
+          box.top>=rect.top-.75 && box.bottom<=rect.bottom+.75),
+        fitsViewport: rect.left>=0 && rect.right<=innerWidth+.75,
+      };
+    });
+    const themeSearchAt = async (width, height) => {
+      await page.setViewportSize({width,height});
+      await rail.getByRole('button',{name:'Anime Music',exact:true}).click();
+      const anime = music.getByRole('region',{name:'Anime Music',exact:true});
+      await anime.getByRole('tab',{name:'Videos',exact:true}).click();
+      await anime.getByRole('button',{name:'Find anime themes',exact:true}).click();
+      const field = anime.getByRole('searchbox',{name:'Search Videos',exact:true});
+      await field.waitFor();
+      await field.focus();
+      const treatment = await readSearchTreatment(anime.locator('.screening-search:visible'));
+      await page.keyboard.press('Escape');
+      return treatment;
+    };
+    const themeWide = await themeSearchAt(2048,1124);
+    const themeCompact = await themeSearchAt(440,900);
+    await page.setViewportSize({width:2048,height:1124});
     await rail.getByRole('button', { name: 'Search', exact: true }).click();
     const musicSearch = music.getByRole('textbox', { name: 'Search music', exact: true });
     await musicSearch.fill('Fixture'); await musicSearch.press('Enter');
@@ -30,58 +67,70 @@ export async function verifyInkVideoSearchBrowser({ browser, origin, installDesk
     const before = await nativeChanges();
     await rail.getByRole('button', { name: 'INK', exact: true }).click();
     const ink = music.locator('[data-ui="music-ink"]');
-    const searchTrigger = music.locator('.oto-topbar').getByRole('button', { name: 'Search videos', exact: true });
+    const search = music.getByRole('region',{name:'INK',exact:true});
+    const searchTrigger = search.getByRole('button', { name: 'Search videos', exact: true });
     await searchTrigger.click();
-    const dialog = page.getByRole('dialog', { name: 'Search videos', exact: true });
-    const field = dialog.getByRole('searchbox', { name: 'Video title or artist' });
+    const bar = search.getByRole('search', { name: 'Search videos', exact: true });
+    const field = bar.getByRole('searchbox', { name: 'Video title or artist' });
     assert.ok(await field.evaluate(node => document.activeElement === node), 'opening puts focus in the search field');
-    assert.deepEqual(await field.evaluate(node=>[getComputedStyle(node).outlineStyle,getComputedStyle(node.parentElement).outlineWidth]),['none','2px'],
-      'the keyboard focus is drawn once around the entire field');
-    const paletteStyle = await dialog.evaluate(node => ({ top: node.getBoundingClientRect().top, pad: getComputedStyle(node).paddingLeft, on: node.hasAttribute('data-command-palette') }));
-    assert.equal(paletteStyle.on,true,'INK uses the shared TSUGI search surface');
-    assert.ok(paletteStyle.top >= 8 && paletteStyle.top <= 100 && paletteStyle.pad === '20px',JSON.stringify(paletteStyle));
-    const fieldGeometry = await field.evaluate(input => {
-      const row = input.closest('form').getBoundingClientRect();
-      const visual = input.parentElement.getBoundingClientRect();
-      const submit = input.closest('form').querySelector('[type=submit]').getBoundingClientRect();
-      return { proportion: visual.width / row.width, gap:submit.left - visual.right, background:getComputedStyle(input).backgroundColor };
-    });
-    assert.ok(fieldGeometry.proportion > .75 && fieldGeometry.gap >= 6 && fieldGeometry.gap <= 12, JSON.stringify(fieldGeometry));
-    assert.equal(fieldGeometry.background, 'rgba(0, 0, 0, 0)', 'the text input does not draw a second surface');
+    assert.equal(await page.getByRole('dialog',{name:'Search videos'}).count(),0,'INK search is inline, not a command dialog');
+    assert.ok(await ink.getByRole('heading', { name: 'On the air' }).isVisible(), 'the guide is not obscured');
+    const inkWide = await readSearchTreatment(bar);
+    assert.deepEqual(inkWide.theme,themeWide.theme,'INK renders the actual Theme Videos field, tokens and circular arrow');
+    assert.ok(Math.abs(inkWide.height-themeWide.height) <= .75 && inkWide.submitWidth === 44 && inkWide.submitHeight === 44,JSON.stringify({inkWide,themeWide}));
+    assert.equal(inkWide.outline,'none','only the enclosing field draws a focus ring');
+    assert.ok(inkWide.inBounds && inkWide.fitsViewport && inkWide.width <= 545,JSON.stringify(inkWide));
     const query = 'Specific artist • late DJ set';
     await field.fill(query); await field.press('Enter');
-    const videoRow = dialog.getByRole('button', { name: 'Native fixture video', exact: true });
+    const videoRow = search.getByRole('button', { name: 'Native fixture video', exact: true });
     await videoRow.waitFor();
-    assert.equal(await dialog.locator('iframe').count(), 0, 'search does not launch a player');
+    const [barBounds,resultBounds] = await Promise.all([bar.boundingBox(),videoRow.boundingBox()]);
+    assert.ok(barBounds && resultBounds &&
+      Math.abs(barBounds.x - resultBounds.x) < 1 && Math.abs(barBounds.width - resultBounds.width) < 1,
+      'results align with the inline field rather than stretching across the entire workspace');
+    assert.equal(await search.locator('iframe').count(), 0, 'search does not launch a player');
     assert.deepEqual(await nativeChanges(), before, 'search does not interrupt or replace current music');
     const sent = await page.evaluate(term => window.__readerFixture.musicMetadataRequests
       .filter(r => r.value === 'videos\n' + term).map(r => r.operation), query);
     assert.deepEqual(sent, ['search-by'], 'the exact query uses the video-only provider operation');
+    const fallback = new URL(await search.getByRole('link',{name:'Search on YouTube'}).getAttribute('href'));
+    assert.equal(fallback.origin,'https://www.youtube.com');
+    assert.equal(fallback.searchParams.get('search_query'),query);
     await page.setViewportSize({ width: 2048, height: 1124 });
     await videoRow.hover();
     if (screenshotDir) await page.screenshot({path:join(screenshotDir,'ink-video-search-wide-hover.png'),animations:'disabled'});
     await page.setViewportSize({ width: 440, height: 900 });
-    assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'video search fits at compact width');
+    await field.focus();
+    const inkCompact = await readSearchTreatment(bar);
+    assert.deepEqual(inkCompact.theme,themeCompact.theme,'compact INK still matches Theme Videos styling');
+    assert.ok(inkCompact.inBounds && inkCompact.fitsViewport && Math.abs(inkCompact.height-themeCompact.height) <= .75,JSON.stringify(inkCompact));
+    assert.ok(await search.evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'search and results fit at compact width');
     if (screenshotDir) await page.screenshot({path:join(screenshotDir,'ink-video-search-compact.png'),animations:'disabled'});
     await videoRow.click();
-    const frame = dialog.locator('iframe');
+    const frame = search.locator('iframe');
     assert.equal(await frame.getAttribute('src'), 'https://www.youtube.com/embed/abcdefghijl?autoplay=1&playsinline=1');
-    assert.equal(await dialog.getByRole('link',{name:'Watch on YouTube'}).getAttribute('href'), 'https://www.youtube.com/watch?v=abcdefghijl');
-    await dialog.frameLocator('iframe').getByText('Fixture video player').waitFor();
+    assert.equal(await search.getByRole('link',{name:'Watch on YouTube'}).getAttribute('href'), 'https://www.youtube.com/watch?v=abcdefghijl');
+    await search.frameLocator('iframe').getByText('Fixture video player').waitFor();
     const during = await nativeChanges();
     assert.deepEqual(during.slice(0, before.length), before);
     assert.deepEqual(during.slice(before.length).map(row => row.slice(0, 3)), [['music-audio-control', 'pause', 1]],
       'selecting an exact video pauses, but does not replace, the existing audio queue');
-    await dialog.getByRole('button', { name: 'Close video', exact: true }).click();
+    await search.getByRole('button', { name: 'Close video', exact: true }).click();
     await frame.waitFor({ state: 'detached' });
+    assert.ok(await videoRow.evaluate(node => document.activeElement === node), 'closing the video returns focus to its result');
     await field.focus();
     await page.keyboard.press('Escape');
-    await dialog.waitFor({ state: 'detached' });
+    await bar.waitFor({ state: 'detached' });
     assert.ok(await searchTrigger.evaluate(node => document.activeElement === node), 'closing returns focus to the header action');
+    await page.keyboard.press('Enter');
+    assert.equal(await field.inputValue(),query);
+    await bar.getByRole('button',{name:'Close video search',exact:true}).click();
+    await bar.waitFor({state:'detached'});
+    assert.ok(await searchTrigger.evaluate(node => document.activeElement === node), 'closing with the X also returns focus');
     await ink.getByRole('heading', { name: 'On the air' }).waitFor();
     await ink.getByRole('heading', { name: 'Live sessions' }).waitFor();
     await ink.getByRole('heading', { name: 'Live DJ sets' }).waitFor();
     assert.deepEqual(errors, []);
-    console.log('PASS: INK video search, compact dialog, exact in-app embed and watch fallback, current audio preserved until selection, curated shelves unchanged.');
+    console.log('PASS: INK matches the inline Theme Videos search at 2048 and 440 px, with exact in-app embed and watch fallback, current audio preserved until selection, curated shelves unchanged.');
   } finally { await page.close(); }
 }

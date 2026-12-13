@@ -23,6 +23,7 @@ import { browseAnimeMusicWithFallback, lookupAnimeMusicByMalId, searchAnimeMusic
 import { CinematicDiscoveryTiles } from './cinematic-discovery-tiles';
 import { isCinematicDirection, moveCinematicCarousel, useCinematicDirections, useCinematicReducedMotion } from './cinematic-interaction';
 import { AnimeDotsChoice } from './anime-dots-choice';
+import { ScreeningSearchBar } from './screening-search-bar';
 import { AnimeListeningDesk } from './anime-listening';
 import { AnimeScreening, ClipSourceMenu, labelOf, timerLabel, type ClipChoice } from './anime-screening';
 import './anime-music.css';
@@ -508,17 +509,23 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
         <h1><Trans>Theme videos</Trans><span className="period">.</span></h1>
         <p><Trans>Openings and endings, by series, song or artist.</Trans></p>
       </header>}
-      <form id="oto-anime-search" hidden={!searchOpen} className={isVideo?'searchbar screening-search':'searchbar'}
+      {isVideo?<ScreeningSearchBar id="oto-anime-search" hidden={!searchOpen}
+        inputId="anime-theme-query" inputRef={queryInput} inputLabel={t`Search Videos`} shortcut="/" limit={100}
+        query={term} placeholder={t`Find a theme…`} onQueryChange={setVideoTerm}
+        closeLabel={t`Close theme search`} onClose={closeSearch}
         onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();closeSearch();}}}
         onSubmit={event=>{event.preventDefault();submit({query:normalizeAnimeThemeQuery(term),mode,number:1});}}>
-        <label><span className="visually-hidden">{isVideo?t`Search Videos`:t`Search Music`}</span><FiSearch aria-hidden/>
-          <input id="anime-theme-query" ref={queryInput} type="search" aria-keyshortcuts="/" value={term} maxLength={100} onChange={event=>isVideo?setVideoTerm(event.currentTarget.value):setMusicTerm(event.currentTarget.value)}
-            placeholder={isVideo?t`Find a theme…`:t`Search songs, artists or series`}/></label>
-        <AnimeDotsChoice label={t`Search by`} value={mode} choices={choices} onChange={isVideo?setVideoMode:setMusicMode}/>
-        {isVideo?<button className="screening-search-submit" type="submit" aria-label={t`Search`} title={t`Search`}><FiArrowRight aria-hidden/></button>:
-          <button className="button" type="submit"><Trans>Search</Trans></button>}
+        <AnimeDotsChoice label={t`Search by`} value={mode} choices={choices} onChange={setVideoMode}/>
+      </ScreeningSearchBar>:<form id="oto-anime-search" hidden={!searchOpen} className="searchbar"
+        onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();closeSearch();}}}
+        onSubmit={event=>{event.preventDefault();submit({query:normalizeAnimeThemeQuery(term),mode,number:1});}}>
+        <label><span className="visually-hidden">{t`Search Music`}</span><FiSearch aria-hidden/>
+          <input id="anime-theme-query" ref={queryInput} type="search" aria-keyshortcuts="/" value={term} maxLength={100}
+            onChange={event=>setMusicTerm(event.currentTarget.value)} placeholder={t`Search songs, artists or series`}/></label>
+        <AnimeDotsChoice label={t`Search by`} value={mode} choices={choices} onChange={setMusicMode}/>
+        <button className="button" type="submit"><Trans>Search</Trans></button>
         <button className="icon-button theme-search-close" type="button" aria-label={t`Close theme search`} onClick={closeSearch}><FiX aria-hidden/></button>
-      </form>
+      </form>}
       </div>
       {submitted.query&&remote.pending&&<p className="status-note" role="status"><Trans>Looking up anime themes…</Trans></p>}
       {submitted.query&&remote.failed&&<p className="status-note" role="status"><Trans>Theme lookup is unavailable. Saved themes aren’t affected.</Trans>{' '}
