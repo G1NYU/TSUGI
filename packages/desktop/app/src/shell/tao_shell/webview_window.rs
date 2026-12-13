@@ -8,8 +8,8 @@ use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClientRect, IsIconic, IsZoomed, PostMessageW, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SWP_NOACTIVATE,
-    SWP_NOZORDER, SetWindowPos, SIZE_MINIMIZED, WM_NCDESTROY, WM_SIZE, WM_SYSCOMMAND,
+    GetClientRect, GetWindowRect, IsIconic, IsZoomed, PostMessageW, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SWP_NOACTIVATE,
+    SWP_NOZORDER, SetWindowPos, SIZE_MINIMIZED, WM_NCDESTROY, WM_SIZE, WM_SIZING, WM_SYSCOMMAND,
 };
 use wry::{WebView, WebViewExtWindows};
 
@@ -31,6 +31,7 @@ struct NativeResizeState {
     child: HWND,
     controller: ICoreWebView2Controller,
     resizing: Cell<bool>,
+    prefit_home_drag: Cell<bool>,
     frames: FrameGuard,
 }
 
@@ -43,6 +44,7 @@ impl NativeResize {
                 child: webview.hwnd(),
                 controller: webview.controller(),
                 resizing: Cell::new(false),
+                prefit_home_drag: Cell::new(false),
                 frames: FrameGuard::new(parent, webview.controller()),
             }),
         };
@@ -82,6 +84,25 @@ unsafe extern "system" fn native_resize_proc(
         state.frames.shutdown();
         state.parent.set(HWND::default());
         unsafe { RemoveWindowSubclass(hwnd, Some(native_resize_proc), id) };
+    } else if msg == WM_SIZING
+        && state.prefit_home_drag.get()
+        && lparam.0 != 0
+        && !state.resizing.replace(true)
+    {
+        // This is the proposed outer rectangle inside the native drag loop.
+        // Prepare the renderer's client size before the parent exposes it.
+        // WM_SIZE still corrects the actual extent if Windows adjusts the proposal.
+        let proposed = unsafe { *(lparam.0 as *const RECT) };
+        let mut outer = RECT::default();
+        let mut client = RECT::default();
+        if unsafe { GetWindowRect(hwnd, &mut outer) }.is_ok()
+            && unsafe { GetClientRect(hwnd, &mut client) }.is_ok()
+            && let Some(bounds) = drag_client_bounds(outer, client, proposed)
+            && let Err(error) = fit_webview(state.child, &state.controller, bounds)
+        {
+            log::warn!("could not prepare WebView2 during Home drag: {error}");
+        }
+        state.resizing.set(false);
     } else if msg == WM_SIZE
         && wparam.0 != SIZE_MINIMIZED as usize
         && !unsafe { IsIconic(hwnd) }.as_bool()
@@ -127,6 +148,12 @@ impl WindowWebview {
 
     pub(super) fn watch_home(&self, active: bool) {
         if let Some(native) = &self._native_resize { native.state.frames.set_active(active); }
+    }
+
+    pub(super) fn prefit_home_drag(&self, active: bool) {
+        if let Some(native) = &self._native_resize {
+            native.state.prefit_home_drag.set(active);
+        }
     }
 
     pub(super) fn suspend_frames(&self, suspended: bool) {
@@ -180,6 +207,14 @@ impl WindowWebview {
             }
         }
     }
+}
+
+fn drag_client_bounds(outer: RECT, client: RECT, proposed: RECT) -> Option<RECT> {
+    let border_width = (outer.right - outer.left) - (client.right - client.left);
+    let border_height = (outer.bottom - outer.top) - (client.bottom - client.top);
+    let width = proposed.right.checked_sub(proposed.left)?.checked_sub(border_width)?;
+    let height = proposed.bottom.checked_sub(proposed.top)?.checked_sub(border_height)?;
+    (width > 0 && height > 0).then_some(RECT { left: 0, top: 0, right: width, bottom: height })
 }
 
 fn fit_webview(
