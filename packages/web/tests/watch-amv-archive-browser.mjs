@@ -11,7 +11,12 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.origin === origin) return route.continue();
-      if (url.hostname === 'i.ytimg.com') thumbnailRequests.push(url.href);
+      if (url.hostname === 'i.ytimg.com') {
+        thumbnailRequests.push(url.href);
+        if (url.pathname === '/vi/N94A1wrfu28/hqdefault.jpg') {
+          return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="steelblue"/></svg>' });
+        }
+      }
       if (url.origin === 'https://www.youtube.com' && /^\/embed\//.test(url.pathname)) {
         mediaRequests.push(url.href);
         return route.fulfill({contentType:'text/html',body:'<!doctype html><title>Player fixture</title><p>Official YouTube player fixture</p>'});
@@ -87,6 +92,20 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     const starter=discover.getByRole('list',{name:'Starter selection'});
     await starter.getByRole('button',{name:'Watch Still Here',exact:true}).waitFor();
     assert.equal(await starter.getByRole('listitem').count(),3,'the first visit includes real starter content without saved videos');
+    // Keep thumbnail failure local to its button rather than deriving it
+    // from a descendant's mutable inline style.
+    const failedThumbnail=starter.getByRole('button',{name:'Watch Still Here',exact:true});
+    const loadedThumbnail=starter.getByRole('button',{name:'Watch In the Name of Love',exact:true});
+    await failedThumbnail.scrollIntoViewIfNeeded();
+    await loadedThumbnail.scrollIntoViewIfNeeded();
+    await page.mouse.move(0,0);
+    await failedThumbnail.and(starter.locator('[data-artwork-unavailable="true"]')).waitFor();
+    await loadedThumbnail.locator('img').evaluate(img=>img.decode());
+    assert.equal(await failedThumbnail.locator('img').evaluate(img=>getComputedStyle(img).visibility),'hidden');
+    assert.equal(await failedThumbnail.locator('svg').evaluate(icon=>getComputedStyle(icon).opacity),'1','failed artwork keeps the fallback icon visible');
+    assert.equal(await loadedThumbnail.getAttribute('data-artwork-unavailable'),null,'successful artwork never enters the fallback state');
+    assert.equal(await loadedThumbnail.locator('img').evaluate(img=>getComputedStyle(img).visibility),'visible');
+    assert.equal(await loadedThumbnail.locator('svg').evaluate(icon=>getComputedStyle(icon).opacity),'0','loaded artwork retains its existing resting appearance');
     assert.equal(await archive.locator('iframe').count(),0,'opening discovery never starts a player');
     assert.deepEqual(await page.evaluate(()=>window.__amvSearch.calls),[]);
     const amvMenu=page.getByRole('menu',{name:'Actions for Still Here'});

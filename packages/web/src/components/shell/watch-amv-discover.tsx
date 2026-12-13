@@ -167,7 +167,7 @@ export function WatchAmvDiscover({ active, save, savedIds, searchWatch }: {
             <button type="button" className="tsugi-amv-discover-thumb" aria-label={t`Watch ${title}`}
               aria-pressed={playing?.id === video.id} onClick={event => { openButton.current = event.currentTarget; setPlaying(video); }}>
               <img src={thumbnail(video.id)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
-                onError={event => { event.currentTarget.style.visibility = 'hidden'; }}/>
+                onError={event => { event.currentTarget.style.visibility = 'hidden'; event.currentTarget.parentElement?.setAttribute('data-artwork-unavailable','true'); }}/>
               <RailGlyph name="tv"/>
             </button>
             <h4 title={title}><bdi>{title}</bdi></h4>
