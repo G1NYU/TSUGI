@@ -114,9 +114,14 @@ const at=name=>join(out,name);
 await page.reload({waitUntil:'domcontentloaded'});
 assert.equal(await page.locator('html').getAttribute('data-mask-audit'),'home.mask.audit.ready');
 const buttons=page.locator('[data-ui="window-controls"]:visible');
-const home = scene==='aio-home' ? page.getByText('Mask comparison film 0',{exact:true}).first()
+const home = scene==='aio-home' ? page.locator('[data-page="home"]:not([inert]) [data-ui="home-rows"]')
   : page.locator('[data-page="direct-watch"] .tsugi-home-featured');
-await home.waitFor({timeout:30000});
+let ready=false;
+for(let attempt=0;attempt<3&&!ready;attempt++){
+  if(attempt)await page.reload({waitUntil:'domcontentloaded'});
+  ready=await home.waitFor({timeout:12000}).then(()=>true,()=>false);
+}
+assert.ok(ready,'Expected visible Home route did not mount');
 const inspect = () => page.evaluate(() => Array.from(
   document.querySelectorAll('[data-ui="backdrop-frame"]')
 ).filter(el => el.checkVisibility() && el.getBoundingClientRect().width > innerWidth * .5)
@@ -125,7 +130,9 @@ let artLayers=[];
 for(let i=0;i<32&&!artLayers.length;i++){artLayers=await inspect();if(!artLayers.length)await pause(200);}
 assert.ok(artLayers.length,'The intended large Home artwork is not visible');
 assert.ok(artLayers.every(x=>mask==='off'?x.mask==='none':x.mask.includes('gradient')), 'Mask setting differs from test arm');
-await writeFile(at('actual-mask-setting.json'),JSON.stringify({scene,mask,artLayers},null,2));
+await writeFile(at('actual-mask-setting.json'),JSON.stringify({
+  scene,mask,artLayers,runtimeMode: process.env.COREWEBVIEW2_FORCED_HOSTING_MODE||'default',
+},null,2));
 
 const atomic=async (name,value)=>{
   await writeFile(at(name+'.pending'),value);
