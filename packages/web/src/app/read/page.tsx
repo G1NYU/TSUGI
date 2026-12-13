@@ -1291,9 +1291,10 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           const page = Math.max(1, Math.min(pageCount, (chapter?.lastPageRead ?? 0) + 1));
           const showProgress = !!chapter && !chapter.isRead && pageCount > 0;
           return <CardContextMenu key={manga.id} title={manga.title} actions={mangaMenu(manga)} disabled={busy||transferBusy}><button className="tsugi-reading-resume-card" disabled={busy} onClick={() => void run(() => resumeManga(manga))}>
-            <MangaCover manga={manga} imported={catalogueEntry(manga)} visible={visible} fallbackEnabled={visible && coverFallback} />
+            <MangaCover manga={manga} imported={catalogueEntry(manga)} visible={visible} fallbackEnabled={visible && coverFallback}
+              meter={showProgress ? <progress className="tsugi-cover-resume-progress" value={page} max={pageCount} aria-label={t({ id: "Chapter progress", message: "Chapter progress" })} /> : undefined} />
             <span><strong>{manga.title}</strong><small className="manga-resume-chapter">{chapter?.name}</small>
-              {showProgress && <span className="tsugi-reading-resume-progress"><progress value={page} max={pageCount} aria-label={t({ id: "Chapter progress", message: "Chapter progress" })} /><small>{page}/{pageCount}</small></span>}
+              {showProgress && <small className="tsugi-reading-resume-counter">{page}/{pageCount}</small>}
               <small className={chapter?.isRead ? "tsugi-reading-resume-label" : "sr-only"}>{chapter?.isRead ? t({ id: "Next chapter", message: "Next chapter" }) : t({ id: "Resume reading", message: "Resume reading" })}</small>
             </span><FiChevronRight aria-hidden /></button></CardContextMenu>;
         })}</div>
@@ -1329,10 +1330,10 @@ function SeriesArtwork({manga,imported,visible,featured=false,fallbackEnabled=fa
   return <><SeriesBackdrop identity={manga} cover={art} active={visible} featured={featured}/>
     {featured?<div className="tsugi-spotlight-source-cover">{cover}</div>:cover}</>;
 }
-function MangaCover({ manga, imported, visible=true, fallbackEnabled = false, onHeroCover }: { manga: Manga; imported?:ImportedLibraryTitle;visible?:boolean;fallbackEnabled?: boolean; onHeroCover?(cover:HeroCover|null|undefined):void }) {
-  return <SourceMangaCover key={JSON.stringify([manga.id,manga.sourceId,manga.readerIdentity,manga.thumbnailUrl,imported?.key])} manga={manga} imported={imported} visible={visible} fallbackEnabled={fallbackEnabled} onHeroCover={onHeroCover}/>;
+function MangaCover({ manga, imported, visible=true, fallbackEnabled = false, onHeroCover, meter }: { manga: Manga; imported?:ImportedLibraryTitle;visible?:boolean;fallbackEnabled?: boolean; onHeroCover?(cover:HeroCover|null|undefined):void; meter?:React.ReactNode }) {
+  return <SourceMangaCover key={JSON.stringify([manga.id,manga.sourceId,manga.readerIdentity,manga.thumbnailUrl,imported?.key])} manga={manga} imported={imported} visible={visible} fallbackEnabled={fallbackEnabled} onHeroCover={onHeroCover} meter={meter}/>;
 }
-function SourceMangaCover({ manga, imported, visible, fallbackEnabled, onHeroCover }: { manga: Manga; imported?:ImportedLibraryTitle;visible:boolean;fallbackEnabled: boolean; onHeroCover?(cover:HeroCover|null|undefined):void }) {
+function SourceMangaCover({ manga, imported, visible, fallbackEnabled, onHeroCover, meter }: { manga: Manga; imported?:ImportedLibraryTitle;visible:boolean;fallbackEnabled: boolean; onHeroCover?(cover:HeroCover|null|undefined):void; meter?:React.ReactNode }) {
   const box = React.useRef<HTMLDivElement>(null);
   const custom=useCustomMangaCover(customCoverKeys(imported,manga),visible,box);
   const jacket=useCatalogueJacket(imported,visible&&!custom.pending&&!custom.url,box);
@@ -1383,7 +1384,7 @@ function SourceMangaCover({ manga, imported, visible, fallbackEnabled, onHeroCov
     observer.observe(node);
     return () => { observer.disconnect(); controller.abort(); };
   }, [eligible, manga.title, manga.author, manga.artist, manga.inLibrary]);
-  return <div ref={box} className="tsugi-manga-cover">{custom.url?<img key={custom.url} src={custom.url} alt="" decoding="async" data-cover-origin="custom" onLoad={()=>onHeroCover?.({url:custom.url!,provider:'custom',kind:'cover'})} onError={custom.failed}/>:jacket.url ? <img key={jacket.url} src={jacket.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" data-cover-origin="metadata" onLoad={()=>{jacket.loaded();onHeroCover?.({url:jacket.url!,provider:'catalogue',kind:'cover'});}} onError={jacket.failed}/> : useSource && url && !failed ? <img src={url} alt="" data-cover-origin="source" onLoad={({currentTarget})=>onHeroCover?.(currentTarget.naturalWidth>1&&currentTarget.naturalHeight>1?{url,provider:'source',kind:'cover'}:null)} onError={()=>setFailed(true)} /> : eligible && fallback ? <img src={fallback} alt="" referrerPolicy="no-referrer" data-cover-origin="metadata" onError={() => setFallback('')} /> : <span className="yomi-cover-fallback" aria-hidden="true"><FiBookOpen /><span>{manga.title}</span></span>}</div>;
+  return <div ref={box} className="tsugi-manga-cover">{custom.url?<img key={custom.url} src={custom.url} alt="" decoding="async" data-cover-origin="custom" onLoad={()=>onHeroCover?.({url:custom.url!,provider:'custom',kind:'cover'})} onError={custom.failed}/>:jacket.url ? <img key={jacket.url} src={jacket.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" data-cover-origin="metadata" onLoad={()=>{jacket.loaded();onHeroCover?.({url:jacket.url!,provider:'catalogue',kind:'cover'});}} onError={jacket.failed}/> : useSource && url && !failed ? <img src={url} alt="" data-cover-origin="source" onLoad={({currentTarget})=>onHeroCover?.(currentTarget.naturalWidth>1&&currentTarget.naturalHeight>1?{url,provider:'source',kind:'cover'}:null)} onError={()=>setFailed(true)} /> : eligible && fallback ? <img src={fallback} alt="" referrerPolicy="no-referrer" data-cover-origin="metadata" onError={() => setFallback('')} /> : <span className="yomi-cover-fallback" aria-hidden="true"><FiBookOpen /><span>{manga.title}</span></span>}{meter}</div>;
 }
 
 /** One-time native setup without a console window or manual script. */

@@ -51,15 +51,21 @@ function StoryCard({ story, checkpoint, saved, disabled, onPlay, onSave, onParts
         <StoryThumbnail key={story.id} story={story}/><span className="tsugi-story-poster-shade" aria-hidden="true"/><span className="tsugi-story-play-mark" aria-hidden="true"><BrushPlay/></span><span className="tsugi-story-duration">{storyTime(story.duration)}</span>
       </button>
       <button type="button" className="tsugi-story-save" disabled={disabled} aria-pressed={saved} aria-label={t({ id: 'Save story', message: 'Save story' })} aria-describedby={headingId} title={saved ? t({ id: 'Remove from library', message: 'Remove from library' }) : t({ id: 'Save to library', message: 'Save to library' })} onClick={onSave}>{saved ? <BrushCheck aria-hidden/> : <BrushBookmark aria-hidden/>}</button>
+      {checkpoint && <StoryProgress checkpoint={checkpoint}/>}
     </div>
-    <div className="tsugi-story-card-copy"><h3 id={headingId} title={story.title}>{story.title}</h3><p>{story.creator} · <Trans id="YouTube">YouTube</Trans></p>{checkpoint && <StoryProgress checkpoint={checkpoint}/>}<button type="button" className="tsugi-story-parts-trigger" aria-haspopup="dialog" aria-describedby={headingId} disabled={disabled} onClick={onParts}><BrushList aria-hidden/><Trans id="Parts">Parts</Trans></button></div>
+    <div className="tsugi-story-card-copy"><h3 id={headingId} title={story.title}>{story.title}</h3><p>{story.creator} · <Trans id="YouTube">YouTube</Trans></p><button type="button" className="tsugi-story-parts-trigger" aria-haspopup="dialog" aria-describedby={headingId} disabled={disabled} onClick={onParts}><BrushList aria-hidden/><Trans id="Parts">Parts</Trans></button></div>
   </article></CardContextMenu>;
 }
 function ResumeCard({ story, disabled, onPlay, actions }: {story: StoryCheckpoint; disabled: boolean; onPlay(): void; actions: CardContextAction[]}) {
   const headingId = React.useId();
   return <CardContextMenu title={story.title} actions={actions} disabled={disabled}><article className="tsugi-story-resume-card" data-story-id={story.id}>
-    <StoryThumbnail key={story.id} story={story}/><div className="tsugi-story-resume-copy"><span className="yomi-eyebrow"><Trans id="YouTube">YouTube</Trans></span><h3 id={headingId} title={story.title}>{story.title}</h3><StoryProgress checkpoint={story}/><small>{storyTime((story.durationMs-story.positionMs)/1000)} <Trans id="remaining">remaining</Trans></small></div>
-    <button className="tsugi-read-action" type="button" disabled={disabled} onClick={onPlay} aria-label={t({ id: 'Resume', message: 'Resume' })} aria-describedby={headingId}><BrushPlay aria-hidden/></button>
+    <div className="tsugi-story-resume-poster">
+      <button className="tsugi-story-poster-play" type="button" disabled={disabled} onClick={onPlay} aria-label={t({ id: 'Resume', message: 'Resume' })} aria-describedby={headingId}>
+        <StoryThumbnail key={story.id} story={story}/><span className="tsugi-story-play-mark" aria-hidden="true"><BrushPlay/></span>
+      </button>
+      <StoryProgress checkpoint={story}/>
+    </div>
+    <div className="tsugi-story-resume-copy"><span className="yomi-eyebrow"><Trans id="YouTube">YouTube</Trans></span><h3 id={headingId} title={story.title}>{story.title}</h3><small>{storyTime((story.durationMs-story.positionMs)/1000)} <Trans id="remaining">remaining</Trans></small></div>
   </article></CardContextMenu>;
 }
 export function StoriesHub({state, history, saved, pending, failed, historyFailed, libraryFailed, onRefresh, onSearch, onImport, onLoadMore, onCancelDiscovery, onCancelPlayback, onPlay, onSave, onRemoveHistory, onOpenSettings}: Props) {

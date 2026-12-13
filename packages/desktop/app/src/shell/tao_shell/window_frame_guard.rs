@@ -40,6 +40,10 @@ const HANDOFF_LIMIT: Duration = Duration::from_millis(875);
 const MAX_PIXELS: usize = 20_000_000;
 const MAX_ENCODED: u64 = 32 * 1024 * 1024;
 
+fn covers_system_command(command: u32) -> bool {
+    matches!(command, SC_MAXIMIZE | SC_RESTORE)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Bounds {
     left: i32,
@@ -66,7 +70,7 @@ struct Request {
     lp: isize,
     source: Bounds,
     scale: f64,
-    target: Option<Bounds>,
+    target: Bounds,
     start: Instant,
 }
 
@@ -106,11 +110,9 @@ struct State {
     replay: Cell<bool>,
     destroyed: Cell<bool>,
     epoch: Cell<u64>,
-    iconic: Cell<bool>,
     normal: Cell<Option<Bounds>>,
     capture: Cell<Option<u64>>,
     awaiting: Cell<Option<Request>>,
-    minimized: RefCell<Option<Saved>>,
     last_painted: RefCell<Option<Saved>>,
     transition: RefCell<Option<Transition>>,
 }
@@ -125,11 +127,9 @@ impl FrameGuard {
             replay: Cell::new(false),
             destroyed: Cell::new(false),
             epoch: Cell::new(0),
-            iconic: Cell::new(false),
             normal: Cell::new(None),
             capture: Cell::new(None),
             awaiting: Cell::new(None),
-            minimized: RefCell::new(None),
             last_painted: RefCell::new(None),
             transition: RefCell::new(None),
         }))
@@ -167,8 +167,11 @@ impl FrameGuard {
                 return true;
             }
             WM_SYSCOMMAND if !state.replay.get() => match wp as u32 & 0xfff0 {
-                SC_CLOSE => state.clear(false),
-                SC_MINIMIZE | SC_MAXIMIZE | SC_RESTORE if state.enabled() => {
+                // A shrink to the taskbar does not expose a larger client area.
+                // Cancel any in-flight cover and let Windows handle it immediately,
+                // without waiting for a WebView2 capture or showing a stale cover later.
+                SC_CLOSE | SC_MINIMIZE => state.clear(false),
+                command if state.enabled() && covers_system_command(command) => {
                     return state.request(wp, lp);
                 }
                 _ => {}
@@ -179,16 +182,12 @@ impl FrameGuard {
                 state.remove_surface();
             }
             WM_SIZE if state.enabled() => {
-                let minimized = wp as u32 == SIZE_MINIMIZED;
-                let was_minimized = state.iconic.replace(minimized);
-                if minimized {
-                    state.remove_surface();
-                } else if was_minimized {
-                    // The taskbar may restore by changing show state directly rather than
-                    // issuing WM_SYSCOMMAND. Use the same retained frame in either case.
-                    state.restore_saved();
+                if wp as u32 == SIZE_MINIMIZED {
+                    // Shell-initiated minimize can bypass WM_SYSCOMMAND as well.
+                    state.clear(false);
+                } else {
+                    state.remember_normal();
                 }
-                state.remember_normal();
             }
             WM_MOVE | WM_DPICHANGED if state.enabled() => state.remember_normal(),
             _ => {}
@@ -216,8 +215,7 @@ impl State {
     fn request(self: &Rc<Self>, wp: usize, lp: isize) -> bool {
         let command = wp as u32 & 0xfff0;
         if unsafe { IsIconic(self.parent.0) } != 0 {
-            self.iconic.set(true);
-            return false; // WM_SIZE covers the actual restored client extent.
+            return false; // The native resize hook handles the restored client extent.
         }
         if self
             .awaiting
@@ -236,15 +234,13 @@ impl State {
             return false;
         };
         let zoomed = unsafe { IsZoomed(self.parent.0) } != 0;
-        let target = match command {
-            SC_MINIMIZE => None,
+        let Some(target) = (match command {
             SC_MAXIMIZE if !zoomed => monitor_work_area(self.parent),
             SC_RESTORE if zoomed => self.normal.get().or_else(|| restored_client(self.parent)),
             _ => return false,
-        };
-        if command != SC_MINIMIZE && target.is_none() {
+        }) else {
             return false;
-        }
+        };
         let request = Request {
             wp,
             lp,
@@ -296,11 +292,7 @@ impl State {
                 saved
             };
             if let Some(saved) = frame {
-                if let Some(target) = request.target {
-                    self.cover(&saved.frame, saved.scale, target);
-                } else if request.command() == SC_MINIMIZE {
-                    self.minimized.replace(Some(saved));
-                }
+                self.cover(&saved.frame, saved.scale, request.target);
             }
         }
         self.forward(request);
@@ -314,13 +306,6 @@ impl State {
             SendMessageW(self.parent.0, WM_SYSCOMMAND, request.wp, request.lp);
         }
         self.replay.set(false);
-    }
-
-    fn restore_saved(&self) {
-        let saved = self.minimized.borrow_mut().take();
-        if let (Some(saved), Some(bounds)) = (saved, client(self.parent)) {
-            self.cover(&saved.frame, saved.scale, bounds);
-        }
     }
 
     fn cover(&self, frame: &Frame, scale: f64, bounds: Bounds) {
@@ -432,7 +417,6 @@ impl State {
     fn clear(&self, finish_native_action: bool) {
         self.next_epoch();
         self.remove_surface();
-        self.minimized.borrow_mut().take();
         unsafe {
             KillTimer(self.parent.0, TIMER);
         }
@@ -646,6 +630,14 @@ impl Frame {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn minimize_passes_through_without_a_frame_capture() {
+        assert!(!covers_system_command(SC_MINIMIZE));
+        assert!(!covers_system_command(SC_CLOSE));
+        assert!(covers_system_command(SC_MAXIMIZE));
+        assert!(covers_system_command(SC_RESTORE));
+    }
 
     fn rgba_png(alpha: u8) -> Vec<u8> {
         let mut bytes = Vec::new();

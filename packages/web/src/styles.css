@@ -2663,6 +2663,11 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
   :root[data-host='desktop'] .tsugi-video-shell[data-navigation='sidebar'] :is([data-ui='page-body'],[data-ui='item-body'],[data-ui='home-rows'],[data-ui='hero-content']) {
     padding-inline:var(--tsugi-video-gutter);
   }
+  /* Keep the cinematic art full bleed, but give its text and shelves a
+     deliberate, shared leading inset from the native sidebar separator. */
+  :root[data-host='desktop'] .tsugi-video-shell[data-navigation='sidebar'] :is([data-ui='home-rows'],[data-ui='hero-content']) {
+    padding-inline-start:max(var(--tsugi-video-gutter),clamp(32px,3vw,48px));
+  }
   /* MediaRow's default 2.5rem end bleed assumes the original 40px
      page inset. Match the desktop shell's actual gutter instead. */
   :root[data-host='desktop'] .tsugi-video-shell[data-navigation='sidebar'] :is([data-ui='page-body'],[data-ui='item-body'],[data-ui='home-rows']) [data-ui='media-row']:not([data-contained]) [class~='lg:-me-10'] {

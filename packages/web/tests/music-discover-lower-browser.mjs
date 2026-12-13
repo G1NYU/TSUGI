@@ -153,6 +153,17 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
         Math.abs(cover.width-cover.height)<2 && play.right<=cover.right && play.bottom<=cover.bottom;
     }),'Collection Play stays inside the full-size square artwork');
     assert.equal(await easy.locator('.oto-discover-tile-play').count(),13,'Direct tracks have overlay affordances');
+    const mixesViewport=mixes.locator('[data-discover-scroll="covers"]');
+    const mixesForward=mixes.getByRole('button',{name:'Scroll forward',exact:true});
+    const mixesBack=mixes.getByRole('button',{name:'Scroll back',exact:true});
+    await mixesForward.waitFor();
+    assert.equal(await mixesViewport.getAttribute('data-lane-after'),'true');
+    assert.notEqual(await mixesViewport.evaluate(node=>getComputedStyle(node).maskImage),'none');
+    await mixesForward.press('Enter');
+    await page.waitForFunction(()=>document.querySelector('[aria-label="Song mixes"] [data-discover-scroll="covers"]')?.scrollLeft>0);
+    await mixesBack.click();
+    await page.waitForFunction(()=>document.querySelector('[aria-label="Song mixes"] [data-discover-scroll="covers"]')?.scrollLeft===0);
+    assert.equal(await mixesBack.getAttribute('aria-disabled'),'true','Song mixes stays at its own beginning');
     for(const width of [1440,768,480]){
       await page.setViewportSize({width,height:940});
       await easy.scrollIntoViewIfNeeded();

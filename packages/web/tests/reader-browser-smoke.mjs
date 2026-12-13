@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { pdfFixture, epubFixture } from './ebook-fixtures.mjs';
 import { verifyAppSeparatorsBrowser } from './app-separators-browser.mjs';
 import { verifyMoviesLayoutBrowser } from './movies-layout-browser.mjs';
+import { verifyLiveTvWorkspaceBrowser } from './live-tv-workspace-browser.mjs';
 import { verifyInkRadioBrowser, verifyMusicAudioBrowser } from './music-audio-browser.mjs';
 import { verifyEclipseHlsBrowser } from './eclipse-hls-browser.mjs';
 import { verifyAccentOptionsBrowser } from './accent-options-browser.mjs';
@@ -100,7 +101,7 @@ import { verifyReaderDirectionBrowser } from './reader-direction-browser.mjs';
 import { verifyReaderDisplayBrowser } from './reader-display-browser.mjs';
 import { verifyMusicArtistCollaboratorsBrowser } from './music-artist-collaborators-browser.mjs';
 import { verifyMusicPagedPlaylistHistoryBrowser } from './music-paged-playlist-history-browser.mjs';
-import { verifyStoriesBrowser, verifyStoriesFloatingGlassBrowser } from './stories-browser.mjs';
+import { verifyStoriesBrowser, verifyStoriesFloatingGlassBrowser, verifyStoryResumeLayoutBrowser } from './stories-browser.mjs';
 import { verifyWatchCollectionsBrowser } from './watch-collections-browser.mjs';
 import { verifyWorkspacePolishBrowser } from './workspace-polish-browser.mjs';
 import { verifyDesktopDesignCraftBrowser } from './desktop-design-craft-browser.mjs';
@@ -623,8 +624,10 @@ try {
     ['verifyMusicPagedPlaylistHistoryBrowser', () => verifyMusicPagedPlaylistHistoryBrowser({ browser, origin, installDesktopFixture })],
     ['verifyStoriesBrowser', () => verifyStoriesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyStoriesFloatingGlassBrowser', () => verifyStoriesFloatingGlassBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyStoryResumeLayoutBrowser', () => verifyStoryResumeLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAppSeparatorsBrowser', () => verifyAppSeparatorsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMoviesLayoutBrowser', () => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyLiveTvWorkspaceBrowser', () => verifyLiveTvWorkspaceBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyInkRadioBrowser', () => verifyInkRadioBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicAudioBrowser', () => verifyMusicAudioBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyEclipseHlsBrowser', () => verifyEclipseHlsBrowser({ browser, origin, installDesktopFixture })],

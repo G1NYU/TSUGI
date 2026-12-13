@@ -398,6 +398,8 @@
 .tsugi-home-resume-lead [data-ui='wide-card-subtitle']{color:#e4e2e2!important;font-size:12px!important}
 .tsugi-home-resume-lead [data-ui='wide-card-play']{z-index:1;background:transparent}
 .tsugi-home-resume-lead [data-ui='progress-bar']{z-index:2}
+[data-ui='watch-continue-shelf'] [data-ui='progress-bar']{height:3px}
+[data-ui='watch-continue-shelf'] [data-ui='progress-bar-fill']{background:var(--tsugi-accent)}
 @media(max-width:760px){.tsugi-watch-board[data-watch-home]{gap:24px;--tsugi-home-card-width:clamp(190px,42vw,260px);--tsugi-home-lead-width:min(86%,340px)}.tsugi-home-featured .tsugi-watch-featured-copy{max-width:100%}.tsugi-home-featured .tsugi-watch-featured-nav{align-self:flex-start}.tsugi-home-featured .tsugi-watch-featured-pips>button{min-width:23px}.tsugi-home-source{max-width:10ch}}
 
 /* Independent TMDB Home spotlights: one landscape lead and compact neighbours.

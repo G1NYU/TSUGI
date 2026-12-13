@@ -183,6 +183,12 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
     assert.equal(await desk.getAttribute('data-focus'),'false');
     await reader.getByRole('button',{name:'Back to books',exact:true}).click();
     await land();
+    const coverMeter=books.locator('.tsugi-reading-resume-card .tsugi-manga-cover progress');
+    await coverMeter.waitFor();
+    assert.ok(await coverMeter.evaluate(node=>{
+      const art=node.parentElement.getBoundingClientRect(),meter=node.getBoundingClientRect();
+      return node.value>0&&node.value<1&&Math.abs(art.bottom-meter.bottom)<1&&Math.abs(art.width-meter.width)<1;
+    }),'in-progress EPUB shows the saved reading fraction at the cover edge');
     await openBook('Tsugi Original EPUB');
     await chapterTwo();
     await nav.getByRole('button',{name:'Marks',exact:true}).click();

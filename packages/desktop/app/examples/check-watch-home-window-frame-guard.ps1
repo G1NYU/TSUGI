@@ -337,6 +337,29 @@ try {
     ConvertTo-Json -InputObject $measurements -Depth 6 | Set-Content -LiteralPath (Join-Path $Destination 'native-frame-timing.json') -Encoding utf8 -NoNewline
     if ($exerciseFailure) { throw $exerciseFailure }
     if ($phases.Count -ne $labels.Count) { throw 'Not every native window transition was captured.' }
+    if ($Exercise) {
+        $webTiming = @(Get-Content -LiteralPath (Join-Path $Destination 'webview-timing.json') -Raw | ConvertFrom-Json)
+        $minimize = @($webTiming | Where-Object { $_.event -eq 'ipc-minimize' })
+        $latencies = @(foreach ($label in ($phases.Keys | Sort-Object)) {
+            if ($label -notmatch '-(?:02-minimize-maximized|05-minimize-windowed)$') { continue }
+            $frames = $phases[$label]
+            $phaseStart = $frames[0].At - $frames[0].Time
+            $click = $minimize | Where-Object { $_.at -ge $phaseStart -and $_.at -lt ($phaseStart + 1250) } | Select-Object -First 1
+            if (-not $click) { throw "Missing minimize IPC timestamp for $label." }
+            $iconic = $frames | Where-Object { $_.Iconic -and $_.At -ge $click.at } | Select-Object -First 1
+            if (-not $iconic) { throw "Missing native taskbar transition for $label." }
+            [ordered]@{ phase=$label; milliseconds=($iconic.At - $click.at) }
+        })
+        ConvertTo-Json -InputObject $latencies | Set-Content -LiteralPath (Join-Path $Destination 'minimize-timing.json') -Encoding utf8 -NoNewline
+        if ($latencies.Count -lt 8) { throw 'Not enough physical minimize observations.' }
+        $times = @($latencies | ForEach-Object { $_.milliseconds } | Sort-Object)
+        $mid = [int][Math]::Floor($times.Count/2)
+        $median = if ($times.Count % 2 -eq 0) { ($times[$mid-1] + $times[$mid])/2.0 } else { $times[$mid] }
+        Write-Host "Physical minimize: median ${median}ms from renderer IPC to first native iconic sample ($($times.Count) samples)."
+        # Two previous wide replays gave 52-62 ms without the capture wait and
+        # 163-168 ms with it. Leave room for the recorder's sampling interval.
+        if ($median -ge 150) { throw "Movies Hub minimize response regressed: median ${median}ms." }
+    }
 } finally {
     if ($exerciseProcess -and -not $exerciseProcess.HasExited) { Stop-Process -Id $exerciseProcess.Id }
     if ($process -and -not $process.HasExited) {

@@ -537,6 +537,48 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
   }finally{await page.close();}
 }
 
+export async function verifyStoryResumeLayoutBrowser({browser,origin,installDesktopFixture,screenshotDir}){
+  const page=await browser.newPage({viewport:{width:1440,height:940},locale:'en-GB',reducedMotion:'reduce'});
+  const rows=[
+    {id:'abcdefghijk',title:'The Ashen Kingdom',creator:'Fixture channel',duration:7200,positionMs:2700000,durationMs:7200000,updatedAt:2},
+    {id:'abcdefghijl',title:'One Hour in the Library',creator:'Another fixture',duration:3600,positionMs:900000,durationMs:3600000,updatedAt:1},
+  ];
+  try{
+    await page.addInitScript({content:
+      `(${installDesktopFixture.toString()})();(${installStoryFixture.toString()})();localStorage.setItem('tsugi-ai-stories-enabled-v1','true');localStorage.setItem('tsugi-ai-stories-history-v1',${JSON.stringify(JSON.stringify({version:1,rows}))});`});
+    await page.route('**/*',route=>{
+      const url=new URL(route.request().url());
+      if(url.origin===origin)return route.continue();
+      if(url.hostname==='i.ytimg.com')return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="#334760"/><circle cx="105" cy="40" r="20" fill="#ce9d72"/></svg>'});
+      return route.abort();
+    });
+    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    await page.locator('[data-page="read"]').getByRole('button',{name:'AI Slop Stories',exact:true}).click();
+    const shelf=page.locator('[data-ui="story-resume"]');
+    await shelf.waitFor();
+    for (const width of [1440,1024,768,480]){
+      await page.setViewportSize({width,height:940});
+      const boxes=await shelf.evaluate(node=>{
+        const [left,right]=[...node.children].map(card=>card.getBoundingClientRect());
+        const grid=node.getBoundingClientRect();
+        return {sameRow:Math.abs(left.top-right.top)<1,difference:Math.abs(left.width-right.width),
+          fills:Math.abs(left.left-grid.left)<1&&Math.abs(right.right-grid.right)<1,
+          fits:node.scrollWidth<=node.clientWidth+1&&right.right<=innerWidth+1};
+      });
+      assert.equal(boxes.sameRow,width>=901,'Desktop stories fill two columns; compact stories stack');
+      assert.ok(boxes.difference<1&&boxes.fills&&boxes.fits,JSON.stringify(boxes)+' at '+width);
+      assert.deepEqual(await shelf.locator('progress').evaluateAll(nodes=>nodes.map(node=>{
+        const art=node.parentElement.querySelector('.tsugi-story-poster-play').getBoundingClientRect();
+        const bar=node.getBoundingClientRect();
+        return {value:node.value,max:node.max,bottom:Math.abs(art.bottom-bar.bottom)<1,width:Math.abs(art.width-bar.width)<1};
+      })),rows.map(row=>({value:row.positionMs,max:row.durationMs,bottom:true,width:true})),`exact resume progress sits at the edge of each thumbnail at ${width}px`);
+      if(screenshotDir&&(width===1440||width===480))await shelf.screenshot({path:join(screenshotDir,'stories-two-resume-'+width+'.png')});
+    }
+    await shelf.getByRole('button',{name:'Resume',exact:true}).nth(1).press('Enter');
+    await page.waitForFunction(()=>window.__storyFixture.loads.some(item=>item.startMs===900000));
+  }finally{await page.close();}
+}
+
 export async function verifyStoriesFloatingGlassBrowser({browser,origin,installDesktopFixture,screenshotDir}){
   const page=await browser.newPage({viewport:{width:1440,height:940},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(13_000);

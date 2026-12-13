@@ -67,6 +67,15 @@ export async function verifyAnimeMusicShowcaseBrowser({ browser,origin,installDe
     assert.equal(focused.fieldWidth,'2px','the complete search pill retains one visible focus ring');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-music-single-search-field.png'),animations:'disabled'});
     const queue=await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length);
+    // Filling the search can scroll to the catalogue on headless Chromium.
+    // Bring the banner back into view without changing which control has focus.
+    await hero.evaluate(node=>node.scrollIntoView({block:'start',behavior:'instant'}));
+    await hero.evaluate(node=>new Promise(resolve=>{
+      const observer=new IntersectionObserver(([entry])=>{
+        if(entry.intersectionRatio>=.2){observer.disconnect();resolve();}
+      },{threshold:[.2]});
+      observer.observe(node);
+    }));
     await page.mouse.move(18,180);
     await tick();await selected('Attack on Titan',16498);
     assert.equal(await input.inputValue(),'Dragon Ball','rotation does not replace the search');

@@ -2,13 +2,11 @@ import { t } from '@lingui/core/macro';
 import React from 'react';
 import { BiBell } from 'react-icons/bi';
 import { cn } from '@aiostreams/ui/core/styling';
-import { useSession } from '@/lib/jellyfin/session';
-import { posterUrl } from '@/lib/artwork/urls';
 import { airTime, clockTime } from '@/lib/format';
 import { move, runAction } from '@/lib/input';
 import { caughtUp, endOf, startOf } from '@/features/live-tv/live-tv';
 import type { BaseItemDto } from '@/lib/jellyfin/types';
-import { CachedImage } from '@/components/cached-image';
+import { StationLogo } from '@/features/live-tv/station-logo';
 import { OVERSCAN, useKeyFocus } from '@/features/live-tv/channel-list';
 import { useOpenItemMenu } from '@/components/media/item-menu';
 
@@ -406,9 +404,7 @@ const GuideRow = React.memo(function GuideRow({
   playing: boolean;
   reminded: ReadonlySet<string>;
 }) {
-  const { client } = useSession();
   const dayEnd = dayStart + DAY;
-  const logo = channel && posterUrl(client, channel, { maxWidth: 96 });
   const cells: React.ReactNode[] = [];
   for (const p of programmes ?? []) {
     const start = Math.max(startOf(p), dayStart);
@@ -489,13 +485,7 @@ const GuideRow = React.memo(function GuideRow({
               {channel.ChannelNumber}
             </span>
             <div className="relative flex h-10 w-16 flex-none items-center justify-center overflow-hidden rounded-md bg-white/5">
-              {logo && (
-                <CachedImage
-                  src={logo}
-                  alt=""
-                  className="h-full w-full object-contain p-1"
-                />
-              )}
+              <StationLogo channel={channel} width={64} />
               {playing && (
                 <span className="absolute end-1 top-1 size-2 rounded-full bg-brand-500" />
               )}

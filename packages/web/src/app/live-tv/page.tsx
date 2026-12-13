@@ -1,4 +1,4 @@
-import { t } from '@lingui/core/macro';
+import { plural, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import React from 'react';
 import { cn } from '@aiostreams/ui/core/styling';
@@ -67,6 +67,7 @@ import {
   ProgrammeDetails,
 } from './_components/channel-details';
 import { Guide, GuidePlaceholder, programmeAt } from './_components/guide';
+import './live-tv.css';
 
 const WIDE = '(min-width: 1024px)';
 const OWN_GROUPS = new Set([FAVOURITES, RECENT, ALL]);
@@ -82,7 +83,7 @@ const DETAILS_DELAY_MS = 150;
 const PAGE_HEIGHT =
   'h-[calc(100dvh-var(--nav-bar)-var(--mini-bar,0px)-var(--top-bar,0px))]';
 const PAGE = cn(
-  'relative z-[1] flex flex-col gap-4 px-4 lg:ps-0 lg:pe-10',
+  'tsugi-live-tv relative z-[1] flex flex-col px-4 lg:ps-0 lg:pe-10',
   PAGE_TOP,
   PAGE_HEIGHT
 );
@@ -138,6 +139,7 @@ export function LiveTvPage({
   group?: string;
   view?: string;
 }) {
+  const directoryTitle = React.useId();
   const view = useLiveTvView();
   const { groups, isLoading: groupsLoading } = useChannelGroups();
   const wanted = requested ?? lastGroup();
@@ -199,12 +201,14 @@ export function LiveTvPage({
   // The guide and the list move the keys themselves, and the page follows
   // once they rest, so a press redraws only them.
   const following = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+  const pendingFocus = React.useRef<{ row: number; at: number } | null>(null);
   React.useEffect(() => () => clearTimeout(following.current), []);
   // The page puts the keys somewhere on opening, on a typed number and on
   // another day; a view opens where the page last followed them to.
   const [jumps, setJumps] = React.useState(0);
   const place = (row: number, time = at) => {
     clearTimeout(following.current);
+    pendingFocus.current = null;
     setActive(row);
     setAt(time);
     setJumps((n) => n + 1);
@@ -214,7 +218,9 @@ export function LiveTvPage({
   const follow = (row: number, time = at) => {
     rememberChannel(channels[row]?.Id);
     clearTimeout(following.current);
+    pendingFocus.current = { row, at: time };
     following.current = setTimeout(() => {
+      pendingFocus.current = null;
       setActive(row);
       setAt(time);
     }, DETAILS_DELAY_MS);
@@ -284,6 +290,9 @@ export function LiveTvPage({
 
   const shown = channels[active] as BaseItemDto | undefined;
   const shownProgrammes = shown ? schedules.get(shown.Id!) : undefined;
+  const currentProgramme =
+    (shownProgrammes && airingAt(shownProgrammes, now)) ??
+    (shown?.CurrentProgram && airingAt([shown.CurrentProgram], now));
 
   const play = (channel: BaseItemDto) => {
     if (canPreview())
@@ -439,11 +448,25 @@ export function LiveTvPage({
       <Trans>No channels in this group.</Trans>
     </p>
   );
+  const channelFailure = (
+    <div role="alert" className="tsugi-live-message">
+      <p>
+        <Trans>Could not load channels</Trans>
+      </p>
+      <button
+        type="button"
+        className="tsugi-live-retry"
+        onClick={() => void pages.refetch()}
+      >
+        <Trans>Try again</Trans>
+      </button>
+    </div>
+  );
   const numberShown = numbers.typed && (
     <NumberEntry typed={numbers.typed} className="fixed z-50" />
   );
   const header = (
-    <header className="flex flex-none flex-col gap-6">
+    <header className="tsugi-live-header">
       <PageHeader
         title={<Trans>Live TV</Trans>}
         actions={
@@ -490,7 +513,7 @@ export function LiveTvPage({
           )
         }
       />
-      <div data-ui="live-controls" className="flex flex-col gap-3">
+      <div data-ui="live-controls" className="tsugi-live-controls">
         <PillTabs
           name="live-group"
           options={(picked ? ownGroups : groups).map((g) => ({
@@ -509,6 +532,9 @@ export function LiveTvPage({
             ]}
             value={shownView}
             onChange={(next) => {
+              // Preserve the actual, possibly newer keyboard selection across views.
+              const pending = pendingFocus.current;
+              if (pending) place(pending.row, pending.at);
               rememberView(next);
               navigate(to.live({ group: requested, view: next }), {
                 replace: true,
@@ -532,13 +558,10 @@ export function LiveTvPage({
       >
         {numberShown}
         {header}
-        <div
-          data-ui="live-top"
-          className="flex h-[min(34%,20rem)] flex-none gap-6"
-        >
+        <div data-ui="live-top" className="tsugi-live-guide-top">
           {shown ? (
             <ProgrammeDetails
-              className="flex-1"
+              className="tsugi-live-guide-details"
               channel={shown}
               programme={programme}
               now={now}
@@ -556,14 +579,19 @@ export function LiveTvPage({
             programme={programme}
             playing={docked}
             onPress={() => (docked ? expandPlayback() : shown && watch(shown))}
-            className="h-full w-auto flex-none"
+            className="tsugi-live-guide-preview"
           />
         </div>
         {loading ? (
           <GuidePlaceholder className="min-h-0 flex-1" />
+        ) : pages.isError && !channels.length ? (
+          channelFailure
         ) : (
           empty || (
-            <div data-nav-start className="flex min-h-0 flex-1 flex-col pb-4">
+            <div
+              data-nav-start
+              className="tsugi-live-guide-grid flex min-h-0 flex-1 flex-col"
+            >
               <Guide
                 className="min-h-0 flex-1"
                 channels={channels}
@@ -587,11 +615,16 @@ export function LiveTvPage({
   }
 
   const list = loading ? (
-    <div className="space-y-2 p-1">
+    <div role="status" className="min-h-0 space-y-2 overflow-hidden p-2">
+      <span className="sr-only">
+        <Trans>Loading channels</Trans>
+      </span>
       {Array.from({ length: 8 }, (_, i) => (
         <Skeleton key={i} className="h-[68px] w-full rounded-xl" />
       ))}
     </div>
+  ) : pages.isError && !channels.length ? (
+    channelFailure
   ) : (
     empty || (
       <ChannelList
@@ -620,44 +653,62 @@ export function LiveTvPage({
     >
       {numberShown}
       {header}
-      {!wide && docked && (
-        <Preview playing onPress={expandPlayback} className="flex-none" />
-      )}
-      <div className="flex min-h-0 flex-1 gap-8">
-        <div
-          data-nav-start
-          className="flex min-h-0 min-w-0 flex-1 flex-col lg:max-w-md xl:max-w-xl"
+      <div className="tsugi-live-workspace" data-ui="live-workspace">
+        <section
+          className="tsugi-live-stage"
+          data-ui="live-side"
+          aria-label={t`Viewing stage`}
         >
-          {list}
-        </div>
-        {wide && (
-          <aside
-            data-ui="live-side"
-            className="flex min-h-0 min-w-0 flex-1 flex-col gap-5 pb-6"
-          >
-            <Preview
+          <Preview
+            channel={shown}
+            programme={currentProgramme}
+            playing={docked}
+            onPress={() => (docked ? expandPlayback() : shown && watch(shown))}
+          />
+          {shown ? (
+            <ChannelDetails
               channel={shown}
-              programme={
-                shownProgrammes ? airingAt(shownProgrammes, now) : undefined
-              }
-              playing={docked}
-              onPress={() =>
-                docked ? expandPlayback() : shown && watch(shown)
-              }
-              // A short window keeps room for the programme under it.
-              className="w-[min(100%,64dvh)] flex-none"
+              current={currentProgramme}
+              compact={!wide}
+              programmes={shownProgrammes}
+              now={now}
+              playing={docked && playingId === shown.Id}
+              onWatch={() => watch(shown)}
             />
-            {shown && (
-              <ChannelDetails
-                channel={shown}
-                programmes={shownProgrammes}
-                now={now}
-                playing={docked && playingId === shown.Id}
-                onWatch={() => watch(shown)}
-              />
+          ) : (
+            !loading &&
+            channels.length > 0 && (
+              <p className="tsugi-live-message text-[--muted]">
+                <Trans>Select a channel to watch.</Trans>
+              </p>
+            )
+          )}
+        </section>
+        <section
+          className="tsugi-live-directory"
+          data-nav-start
+          aria-labelledby={directoryTitle}
+        >
+          <div className="tsugi-live-directory-header">
+            <h2 id={directoryTitle}>
+              <Trans>Channel directory</Trans>
+            </h2>
+            {!loading && (!pages.isError || channels.length > 0) && (
+              <span data-ui="live-channel-count">
+                {plural(total, { one: '# channel', other: '# channels' })}
+              </span>
             )}
-          </aside>
-        )}
+          </div>
+          {channels.length > 0 && (
+            <div className="tsugi-live-column-labels" aria-hidden="true">
+              <span>#</span>
+              <span className="col-span-2">
+                <Trans>Channel</Trans>
+              </span>
+            </div>
+          )}
+          {list}
+        </section>
       </div>
     </div>
   );

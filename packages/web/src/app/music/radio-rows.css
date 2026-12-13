@@ -32,8 +32,12 @@
   position:absolute;inset:0;display:grid;place-items:center;opacity:0;color:#fff;background:#0b0b0cb3;
   transition:opacity 140ms var(--tsugi-feedback-ease,ease-out);
 }
-.oto-radio-play-overlay svg {inline-size:16px;block-size:16px;fill:currentColor}
+.oto-radio-play-overlay svg {
+  inline-size:16px;block-size:16px;fill:currentColor;
+  transform:translateY(2px);transition:transform 150ms var(--tsugi-feedback-ease,ease-out);
+}
 .oto-radio-play:focus-visible .oto-radio-play-overlay {opacity:1}
+.oto-radio-play:focus-visible .oto-radio-play-overlay svg {transform:none}
 .oto-radio-copy {display:grid;min-inline-size:0;gap:3px}
 .oto-radio-copy :is(strong,small) {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .oto-radio-copy strong {font-size:14px;font-weight:650;line-height:1.25}
@@ -51,15 +55,18 @@
 @media (hover:hover) and (pointer:fine) {
   .oto-radio-row:hover {background:var(--tsugi-row-hover);border-color:var(--tsugi-line)}
   .oto-radio-play:hover .oto-radio-play-overlay {opacity:1}
+  .oto-radio-play:hover .oto-radio-play-overlay svg {transform:none}
   .oto-radio-more:hover {color:var(--tsugi-ink)}
 }
 @media (hover:none),(pointer:coarse) {
   .oto-radio-play-overlay {opacity:1}
+  .oto-radio-play-overlay svg {transform:none}
   .oto-radio-more {inline-size:44px}
 }
 @media (max-width:520px) {
   .oto-radio-play {column-gap:8px;padding-inline:5px}
 }
 @media (prefers-reduced-motion:reduce) {
-  .oto-radio-row,.oto-radio-play-overlay {transition:none}
+  .oto-radio-row,.oto-radio-play-overlay,.oto-radio-play-overlay svg {transition:none}
+  .oto-radio-play-overlay svg {transform:none}
 }

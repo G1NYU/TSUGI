@@ -6,12 +6,37 @@
 .tsugi-theme-seek-played{color:var(--seek-accent);transform-origin:center;transform-box:fill-box}
 .tsugi-theme-seek-thumb{position:absolute;left:var(--seek-progress);top:50%;width:2px;height:13px;border-radius:2px;background:var(--seek-ink);box-shadow:0 0 0 1px var(--seek-base);transform:translate(-50%,-50%)}
 .tsugi-theme-seeker[data-seek-style='pixel'] .tsugi-theme-seek-thumb{width:2px;height:18px;border-radius:0}
-.tsugi-theme-seeker[data-seek-style='pixel'] .tsugi-theme-seek-played{transform-origin:bottom}
+.tsugi-theme-seeker[data-seek-style='pixel'] .tsugi-theme-seek-played{transform-origin:center}
+.tsugi-theme-seeker[data-seek-style='pixel'] .tsugi-theme-seek-played rect{shape-rendering:geometricPrecision}
+/* One small glow on the played LED group, not a filter on each cell. */
+.tsugi-theme-seeker[data-seek-style='pixel'] .tsugi-theme-seek-played{filter:drop-shadow(0 0 2px var(--seek-accent))}
+.tsugi-seek-wave-line-rest{opacity:1}
+.tsugi-seek-wave-line-moving{opacity:0}
+.tsugi-seek-wave-line-amplitude{transform-box:view-box;transform-origin:50% 50%;transform:scaleY(.04)}
+.tsugi-seek-wave-line-phase{transform-box:view-box}
+@keyframes tsugi-seek-wave-phase{from{transform:translateX(0)}to{transform:translateX(var(--seek-wave-shift))}}
+@media(prefers-reduced-motion:no-preference){
+ .tsugi-seek-wave-line-amplitude{transition:transform 240ms cubic-bezier(.2,.8,.2,1)}
+ :is(.tsugi-seek-wave-line-rest,.tsugi-seek-wave-line-moving){transition:opacity 240ms cubic-bezier(.2,.8,.2,1)}
+ [data-seek-style='wave-line'][data-playing='true']:is([data-seek-motion='on'],[data-seek-preview]) .tsugi-seek-wave-line-rest{opacity:0}
+ [data-seek-style='wave-line'][data-playing='true']:is([data-seek-motion='on'],[data-seek-preview]) .tsugi-seek-wave-line-moving{opacity:1}
+ [data-seek-style='wave-line'][data-seek-preview][data-playing='true'] .tsugi-seek-wave-line-amplitude{transform:scaleY(1)}
+ [data-seek-style='wave-line'][data-seek-motion='on'] .tsugi-seek-wave-line-phase{
+  animation:tsugi-seek-wave-phase 1250ms linear infinite paused;
+ }
+ [data-seek-style='wave-line'][data-seek-motion='on'][data-playing='true'] .tsugi-seek-wave-line-phase{animation-play-state:running}
+ [data-seek-style='wave-line'][data-seek-motion='on'][data-playing='true'] .tsugi-seek-wave-line-amplitude{
+  transform:scaleY(calc(1 + .26 * clamp(0,var(--tsugi-audio-energy,0),1)));
+ }
+}
+@media(forced-colors:active){
+ .tsugi-theme-seeker[data-seek-style='pixel'] .tsugi-theme-seek-played{filter:none}
+}
 .tsugi-theme-seeker[data-seek-style='wave'] .tsugi-theme-seek-thumb{height:17px}
 .tsugi-theme-seeker[data-seek-style='regular'] .tsugi-theme-seek-thumb{height:10px;width:10px;border-radius:50%}
 .tsugi-theme-seeker[data-seek-style='dots'] .tsugi-theme-seek-thumb{height:8px;width:8px;border-radius:50%}
 @media (prefers-reduced-motion:no-preference){
- .tsugi-theme-seeker[data-seek-motion='on'][data-playing='true']:is([data-seek-style='pixel'],[data-seek-style='wave'],[data-seek-style='wave-line']) .tsugi-theme-seek-played{
+ .tsugi-theme-seeker[data-seek-motion='on'][data-playing='true']:is([data-seek-style='pixel'],[data-seek-style='wave']) .tsugi-theme-seek-played{
   transform:scaleY(calc(1 + .26 * clamp(0,var(--tsugi-audio-energy,0),1)));
  }
 }

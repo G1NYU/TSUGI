@@ -138,7 +138,7 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     assert.equal(geometry.sidebar.width,geometry.sharedWidth,'Movies reserves the shared TSUGI rail width');
     assert.ok(geometry.logoTop >= 40, 'Sidebar controls clear the native drag strip with the shared 4px clearance');
     assert.ok(!['transparent', 'rgba(0, 0, 0, 0)'].includes(geometry.sidebarBackground), 'Sidebar remains legible over artwork');
-    assert.ok(geometry.heroStart >= geometry.sidebar.width+24, 'Hero content has at least 24px clearance from the shared sidebar');
+    assert.ok(geometry.heroStart >= geometry.sidebar.width+44, 'Wide Home hero content has at least 44px clearance from the shared sidebar');
     assert.equal(geometry.heroStart, geometry.rowsStart, 'Hero and catalog content share an inset');
     const icons = await sharedRail.locator('.tsugi-rail-local > button:not([data-rail-primary])').evaluateAll(nodes => nodes.map(node => {
       const s = getComputedStyle(node);
@@ -156,6 +156,30 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     }),'non-contained desktop carousel bleed equals its page gutter');
     assert.equal(await page.locator('[data-ui="tsugi-workspace-titlebar"]').isVisible(),false,'full-bleed Movies hero is exempt from workspace title strip');
     await capture('40-movies-home-restored-sidebar');
+    await page.setViewportSize({ width: 2048, height: 1124 });
+    const checkWideHome = async (direction) => {
+      const measured = await page.evaluate(dir => {
+        document.documentElement.dir = dir;
+        const rail = document.querySelector('.tsugi-video-shell [data-ui="sidebar"]').getBoundingClientRect();
+        const hero = document.querySelector('[data-ui="hero-content"]');
+        const rows = document.querySelector('[data-ui="home-rows"]');
+        const leading = node => {
+          const box = node.getBoundingClientRect();
+          const padding = parseFloat(getComputedStyle(node).paddingInlineStart);
+          return dir === 'rtl' ? rail.left - box.right + padding : box.left - rail.right + padding;
+        };
+        return { hero: leading(hero), rows: leading(rows), width: innerWidth };
+      }, direction);
+      assert.ok(measured.hero >= 44, `Connected wide Home ${direction}: ${JSON.stringify(measured)}`);
+      assert.ok(Math.abs(measured.hero - measured.rows) <= 1, 'Hero and shelves keep one leading edge in either direction');
+      await noHorizontalOverflow(`Connected wide Home ${direction}`);
+      console.log('Connected Home geometry', direction, measured);
+    };
+    await checkWideHome('ltr');
+    if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'connected-home-clearance-2048.png'), animations: 'disabled' });
+    await checkWideHome('rtl');
+    await page.evaluate(() => { document.documentElement.dir = 'ltr'; });
+    await page.setViewportSize({ width: 1600, height: 1000 });
     console.log('PASS: connected Movies home shares the desktop rail, retains original navigation order and aligns hero/catalog gutters.');
 
     await home().locator('[data-slide="0"][data-details] [data-ui="hero-action"][data-name="info"]').click();
@@ -369,7 +393,7 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     assert.deepEqual([...unexpected], [], 'All fixture server requests are deliberate');
     assert.deepEqual(failures, [], 'Connected Movie routes and media switches raise no browser errors');
   } catch (error) {
-    await capture('movies-layout-failure');
+    await capture('movies-layout-failure').catch(captureError=>console.warn('Could not capture Movies layout failure:',captureError.message));
     throw error;
   } finally {
     await page.close();

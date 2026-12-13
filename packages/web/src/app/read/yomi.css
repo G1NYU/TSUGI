@@ -258,7 +258,14 @@
 .yomi-workspace .tsugi-reading-resume-card small { font-size:10px; }
 .yomi-workspace .tsugi-reading-resume-card .yomi-resume-kicker { color:var(--tsugi-muted); font-size:var(--tsugi-meta-size,12px); letter-spacing:0; text-transform:none; }
 .yomi-workspace .tsugi-reading-resume-card > svg { width:22px; height:22px; flex:none; padding:4px; border-radius:50%; background:var(--tsugi-panel); }
-:root[data-host='desktop'] .yomi-workspace .tsugi-reading-resume-progress progress { height:3px; }
+.yomi-workspace .tsugi-reading-resume-card .tsugi-manga-cover { position:relative; }
+.yomi-workspace .tsugi-reading-resume-card .tsugi-cover-resume-progress {
+  position:absolute; inset-inline:0; inset-block-end:0; z-index:1; display:block;
+  appearance:none; inline-size:100%; block-size:3px; border:0; border-radius:0;
+  background:var(--tsugi-line); pointer-events:none; forced-color-adjust:auto;
+}
+.yomi-workspace .tsugi-cover-resume-progress::-webkit-progress-bar { background:var(--tsugi-line); }
+.yomi-workspace .tsugi-reading-resume-card .tsugi-reading-resume-counter { color:var(--tsugi-muted); font-size:11px; font-variant-numeric:tabular-nums; }
 :root[data-host='desktop'] .yomi-workspace .tsugi-library-controls { margin:6px 0 24px; padding:0; border:0; background:transparent; }
 :root[data-host='desktop'] .yomi-workspace .tsugi-reading-list-header { padding:0; margin:0 0 16px; background:transparent; gap:16px; flex-wrap:wrap; }
 .yomi-workspace .tsugi-reading-filters { gap:10px; flex-wrap:wrap; min-width:0; }

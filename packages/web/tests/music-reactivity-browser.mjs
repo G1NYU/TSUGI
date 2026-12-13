@@ -70,6 +70,60 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     await state('.oto-player','reactive');
     let settings=await openSettings();
     assert.equal(await settings.getByRole('checkbox',{name:'Reactive seek bar'}).isChecked(),true);
+    const seekThemePicker=settings.getByRole('combobox',{name:'Seek bar theme'});
+    await seekThemePicker.selectOption('pixel');
+    const pixelPreview=settings.locator('[data-seek-preview][data-seek-style="pixel"]');
+    await pixelPreview.locator('.tsugi-theme-seek-played rect').first().waitFor();
+    const columns=await pixelPreview.locator('.tsugi-theme-seek-played rect').evaluateAll(rects=>{
+      const byX=new Map();
+      for(const rect of rects){
+        const x=rect.getAttribute('x'), y=Number(rect.getAttribute('y')), h=Number(rect.getAttribute('height'));
+        const range=byX.get(x)??{min:Infinity,max:-Infinity,count:0};
+        range.min=Math.min(range.min,y);range.max=Math.max(range.max,y+h);range.count++;byX.set(x,range);
+      }
+      return [...byX.values()];
+    });
+    assert.ok(columns.length>=14&&columns.some(c=>c.count>=5),'LED pixels form varying-height columns');
+    assert.ok(columns.every(c=>Math.abs(c.min+c.max-46)<.01),'each LED column is centered vertically');
+    const seekColor=settings.locator('input[type="color"][aria-label="Seek bar color"]');
+    await seekColor.fill('#65e7e0');
+    assert.equal(await pixelPreview.evaluate(node=>getComputedStyle(node.querySelector('.tsugi-theme-seek-played rect')).fill),'rgb(101, 231, 224)','the LED segments follow the chosen color');
+    if(screenshotDir)await settings.locator('.tsugi-player-seek-preview').screenshot({path:join(screenshotDir,'pixel-settings-preview.png')});
+    await settings.getByRole('button',{name:'Reset to theme',exact:true}).click();
+    await seekThemePicker.selectOption('wave-line');
+    const linePreview=settings.locator('[data-seek-preview][data-seek-style="wave-line"]');
+    assert.equal(await linePreview.locator('.tsugi-theme-seek-base path').getAttribute('d'),'M0 23 H1000');
+    const clip=await linePreview.locator('clipPath rect').evaluateAll(rects=>rects.map(r=>({x:Number(r.getAttribute('x')||0),width:Number(r.getAttribute('width'))})));
+    assert.equal(clip.length,2);
+    assert.ok(Math.abs(clip[0].width-clip[1].x)<.01&&Math.abs(clip[0].width+clip[1].width-1000)<.01,'played wave and straight remaining track meet at the real progress');
+    const fade=await linePreview.locator('linearGradient').first().evaluate(node=>[Number(node.getAttribute('x1')),Number(node.getAttribute('x2'))]);
+    assert.ok(fade[0]<fade[1]&&Math.abs(fade[1]-clip[0].width)<.01,'the wave blends into the straight line at the actual playhead');
+    if(screenshotDir)await settings.locator('.tsugi-player-seek-preview').screenshot({path:join(screenshotDir,'wave-line-settings-preview.png')});
+    await closeSettings(settings);
+    await page.waitForFunction(()=>{
+      const wave=document.querySelector('.oto-player [data-seek-style="wave-line"]:not([data-seek-preview]) .tsugi-seek-wave-line-phase');
+      return wave&&getComputedStyle(wave).animationPlayState==='running';
+    });
+    const liveLine=expanded.locator('[data-seek-style="wave-line"]:not([data-seek-preview])').first();
+    if(screenshotDir)await liveLine.screenshot({path:join(screenshotDir,'wave-line-playing.png')});
+    await expanded.getByRole('button',{name:'Pause',exact:true}).click();
+    await page.waitForFunction(()=>{
+      const line=document.querySelector('.oto-player [data-seek-style="wave-line"][data-playing="false"]:not([data-seek-preview])');
+      return line&&getComputedStyle(line.querySelector('.tsugi-seek-wave-line-rest')).opacity==='1'
+        &&[...line.querySelectorAll('.tsugi-seek-wave-line-moving')].every(node=>getComputedStyle(node).opacity==='0');
+    });
+    if(screenshotDir)await liveLine.screenshot({path:join(screenshotDir,'wave-line-paused.png')});
+    await expanded.getByRole('button',{name:'Play',exact:true}).click();
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.waitForFunction(()=>{
+      const line=document.querySelector('.oto-player [data-seek-style="wave-line"][data-playing="true"]:not([data-seek-preview])');
+      return line&&getComputedStyle(line.querySelector('.tsugi-seek-wave-line-rest')).opacity==='1'
+        && getComputedStyle(line.querySelector('.tsugi-seek-wave-line-phase')).animationName==='none';
+    });
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    settings=await openSettings();
+    await settings.getByRole('combobox',{name:'Seek bar theme'}).selectOption('wave');
+    console.log('PASS: centered LED columns; Wave Line animates only the played track and settles flat on pause.');
     assert.equal(await settings.getByRole('combobox',{name:'Pixel matrix'}).locator('optgroup').count(),4);
     assert.ok(await settings.locator('[data-ui="visualizer-colors"]').evaluate(el=>el.getBoundingClientRect().top<el.parentElement.querySelector('.oto-visualizer-gallery').getBoundingClientRect().top));
     const previewsDisclosure=settings.locator('details.oto-visualizer-gallery > summary');

@@ -21,6 +21,7 @@
   align-items:center; justify-content:space-between; gap:4px 12px;
 }
 [data-ui='tsugi-library'] .tsugi-library-utility-head h3 { margin:0; overflow-wrap:anywhere; }
+[data-ui='tsugi-library'] .tsugi-library-utility-head > .tsugi-library-inline-action { margin-inline-start:auto; }
 /* The shared OTO panels use a standalone heading margin; this is a flex header. */
 :root[data-host='desktop'] .tsugi-oto [data-ui='tsugi-library'] .tsugi-library-inspector .tsugi-library-utility-head > h3 { margin:0; }
 [data-ui='tsugi-library'] .tsugi-library-folder-header { grid-column:1/-1; }

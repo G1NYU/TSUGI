@@ -2086,6 +2086,18 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await resumedCard.waitFor();
     assert.equal(await resumedCard.getAttribute('data-in-progress'),'true');
     await assertArtwork(resumedCard);
+    assert.ok(await resumedCard.locator('[data-ui="progress-bar-fill"]').evaluate(fill=>{
+      const meter=fill.parentElement;
+      const art=meter.closest('[data-ui="wide-card-image"]');
+      const computed=getComputedStyle(fill).backgroundColor;
+      const accent=document.createElement('span');
+      accent.style.color='var(--tsugi-accent)';
+      art.append(accent);
+      const expected=getComputedStyle(accent).color;
+      accent.remove();
+      const bar=meter.getBoundingClientRect(),frame=art.getBoundingClientRect();
+      return computed===expected&&Math.abs(bar.bottom-frame.bottom)<1&&bar.height>=2.9&&bar.height<=3.1;
+    }),'Continue watching shows the current app accent at the thumbnail edge');
     const savedArtwork=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-watch-artwork-v2:1')));
     const filmArtwork=savedArtwork[JSON.stringify(['movie','tt90001','tt90001'])];
     assert.ok(Array.isArray(filmArtwork)&&filmArtwork.length>=2,'persist multiple same-title artwork candidates');

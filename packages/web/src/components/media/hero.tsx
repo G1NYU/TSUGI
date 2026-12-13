@@ -112,7 +112,7 @@ function HeroSkeleton() {
     <section aria-hidden data-ui="hero" data-loading className={HERO_BOX}>
       <div className="absolute inset-0 animate-pulse bg-[--subtle]" />
       <Shade />
-      <div className={HERO_CONTENT}>
+      <div data-ui="hero-content" className={HERO_CONTENT}>
         <HeroTextSkeleton />
       </div>
     </section>

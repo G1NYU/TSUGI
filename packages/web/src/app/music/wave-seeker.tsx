@@ -22,23 +22,41 @@ const ribbon = (amp: (x: number) => number) =>
   trace(150,x=>23-amp(x))+' '+trace(150,x=>23+amp(x),1,0).replace('M','L')+' Z';
 const envelope=(x:number)=>5+7*Math.pow(Math.sin(x*5.2*Math.PI+.4),2)+5*Math.pow(Math.sin(x*12*Math.PI+.7),2);
 const wave=ribbon(x=>envelope(x)*(.56+.44*Math.pow(Math.sin(x*24*Math.PI),2)));
-// A single even stroke, distinct from the filled waveform of Wave.
-// eslint-disable-next-line lingui/no-unlocalized-strings -- SVG path commands, not visible text.
-const waveLine='M0 23'+' q25 -12 50 0 t50 0'.repeat(10);
+// The wave stays the same physical size on compact and expanded transports.
+// A full extra period at each end lets the clipped stroke travel continuously.
+function waveLineShape(width:number){
+  const cycles=Math.max(6,Math.round(width/28)), period=1000/cycles;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- SVG path commands, not visible text.
+  const path='M'+(-period)+' 23'+(' q'+(period/4)+' -12 '+(period/2)+' 0 t'+(period/2)+' 0').repeat(cycles+2);
+  return {path,shift:(-100/cycles)+'%'};
+}
 
 function SeekShape({theme,width,active}:{theme:SeekTheme;width:number;active:boolean}){
   if(theme==='pixel'){
-    const count=Math.max(14,Math.floor(width/11)), span=1000/count;
-    return Array.from({length:count},(_,i)=>Array.from({length:1+Math.round(3*Math.abs(Math.sin(i*.27)*Math.cos(i*.12+.5)))},(_,j)=>
-      <rect key={i+':'+j} x={i*span} y={35-j*7} width={span*.69} height={5} rx={.8} fill="currentColor"/>));
+    const count=Math.max(14,Math.min(192,Math.floor(width/7))), span=1000/count;
+    return Array.from({length:count},(_,i)=>{
+      const x=(i+.5)/count;
+      const envelope=.18+.82*Math.pow(Math.sin(Math.PI*x),1.25);
+      const peaks=.25+.75*Math.abs(Math.sin(i*.61+.6)*Math.cos(i*.23-.4));
+      const cells=1+2*Math.round(4*envelope*peaks), cellHeight=3.2, pitch=4.4;
+      return Array.from({length:cells},(_,j)=>
+        <rect key={i+':'+j} x={(i+.14)*span} y={23+(j-(cells-1)/2)*pitch-cellHeight/2}
+          width={span*.72} height={cellHeight} rx={.55} fill="currentColor"/>);
+    });
   }
   if(theme==='dots'){
     const count=Math.max(15,Math.floor(width/9)),r=active?2.45:2.05;
     return Array.from({length:count},(_,i)=><ellipse key={i} cx={(i+.5)*1000/count} cy={23} rx={r*1000/width} ry={r} fill="currentColor" />);
   }
   if(theme==='wave')return <path d={wave} fill="currentColor" opacity={active ? .92 : .6}/>;
-  if(theme==='wave-line')return <path d={waveLine} fill="none" stroke="currentColor"
-    strokeWidth={1.6} strokeLinecap="round" vectorEffect="non-scaling-stroke"/>;
+  if(theme==='wave-line'&&active){
+    const {path,shift}=waveLineShape(width);
+    return <g className="tsugi-seek-wave-line-amplitude">
+      <path className="tsugi-seek-wave-line-phase" d={path} fill="none" stroke="currentColor"
+        style={{'--seek-wave-shift':shift} as React.CSSProperties}
+        strokeWidth={1.8} strokeLinecap="round" vectorEffect="non-scaling-stroke"/>
+    </g>;
+  }
   return <path d="M0 23 H1000" stroke="currentColor" strokeWidth={2} vectorEffect="non-scaling-stroke"/>;
 }
 const MemoShape=React.memo(SeekShape);
@@ -50,6 +68,7 @@ export function DotSeeker({position,duration,paused,palette,onSeek,theme,color,r
   const max=available?duration:1;
   const value=available&&Number.isFinite(position)?Math.min(max,Math.max(0,position)):0;
   const progress=value/max;
+  const waveLine=theme==='wave-line';
   const custom = parseSeekColor(color);
   const accent = custom ?? palette.accent;
   const surfaceTheme = theme === 'ferric' || theme === 'glass' || theme === 'splice';
@@ -58,8 +77,9 @@ export function DotSeeker({position,duration,paused,palette,onSeek,theme,color,r
   const handleWidth = `max(39px, calc(${elapsed.length}ch + 9px))`;
   const id=React.useId(), svg=React.useRef<SVGSVGElement>(null);
   const [width,setWidth]=React.useState(700);
+  const waveEnd=Math.max(.01,progress*1000), waveJoin=Math.max(0,waveEnd-10*1000/width);
   React.useLayoutEffect(()=>{
-    if(theme!=='pixel'&&theme!=='dots')return;
+    if(theme!=='pixel'&&theme!=='dots'&&theme!=='wave-line')return;
     const node=svg.current;
     if(!node)return;
     const sync=(next:number)=>{if(next>0)setWidth(Math.max(60,Math.min(4096,Math.round(next))));};
@@ -82,9 +102,27 @@ export function DotSeeker({position,duration,paused,palette,onSeek,theme,color,r
         <svg ref={svg} viewBox="0 0 1000 46" preserveAspectRatio="none" focusable="false">
           <defs>
             <clipPath id={id+'-played'}><rect width={progress*1000} height="46"/></clipPath>
+            {waveLine&&<>
+              <clipPath id={id+'-unplayed'}><rect x={progress*1000} width={(1-progress)*1000} height="46"/></clipPath>
+              {/* Crossfade just the last 10 px into a straight join. The mask
+                  stays at the real playhead while the wave moves underneath. */}
+              <linearGradient id={id+'-wave-end'} gradientUnits="userSpaceOnUse" x1={waveJoin} x2={waveEnd} y1={0} y2={0}>
+                <stop offset={0} stopColor="white"/><stop offset={1} stopColor="white" stopOpacity={0}/>
+              </linearGradient>
+              <mask id={id+'-wave-mask'} maskUnits="userSpaceOnUse" x={0} y={0} width={1000} height={46}>
+                <rect width={1000} height={46} fill={'url(#'+id+'-wave-end)'}/>
+              </mask>
+              <linearGradient id={id+'-wave-join'} gradientUnits="userSpaceOnUse" x1={waveJoin} x2={waveEnd} y1={0} y2={0}>
+                <stop offset={0} stopColor="var(--seek-accent)" stopOpacity={0}/><stop offset={1} stopColor="var(--seek-accent)"/>
+              </linearGradient>
+            </>}
           </defs>
-          <g className="tsugi-theme-seek-base"><MemoShape theme={theme} width={width} active={false}/></g>
-          <g clipPath={'url(#'+id+'-played)'}><g className="tsugi-theme-seek-played"><MemoShape theme={theme} width={width} active/></g></g>
+          <g className="tsugi-theme-seek-base" clipPath={waveLine?'url(#'+id+'-unplayed)':undefined}><MemoShape theme={theme} width={width} active={false}/></g>
+          <g clipPath={'url(#'+id+'-played)'}><g className="tsugi-theme-seek-played">{waveLine?<>
+            <path className="tsugi-seek-wave-line-rest" d="M0 23 H1000" stroke="currentColor" strokeWidth={2} vectorEffect="non-scaling-stroke"/>
+            <g className="tsugi-seek-wave-line-moving" mask={'url(#'+id+'-wave-mask)'}><MemoShape theme={theme} width={width} active/></g>
+            <path className="tsugi-seek-wave-line-moving" d="M0 23 H1000" stroke={'url(#'+id+'-wave-join)'} strokeWidth={1.8} vectorEffect="non-scaling-stroke"/>
+          </>:<MemoShape theme={theme} width={width} active/>}</g></g>
         </svg>
         {available&&<i className="tsugi-theme-seek-thumb"/>}
       </>}
