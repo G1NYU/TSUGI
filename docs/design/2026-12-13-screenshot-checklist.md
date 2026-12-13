@@ -58,3 +58,5 @@ The production browser fixture checks the Expand player label at 390, 480, 768, 
 ### Discover hero title clipping
 
 The clipping is in the title’s own two-line box, not the artwork fade. Keep the approved face, size, and two-line limit. Give the font its descender space and reuse part of the existing title-to-metadata gap. The real “Mix programme 1” fixture previously had −10.25 px of ink clearance at 2048 px. The corrected title clears the ink by 4.83, 3.17, and 1.89 CSS px at 2048, 480, and 390 px, respectively; the metadata remains outside the title box.
+
+Use one centered round accent dot in each Moods & moments chip, replacing the vertical mark. Genre tags remain unmarked. Keep the existing selected state and disclosure behavior.

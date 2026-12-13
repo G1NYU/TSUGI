@@ -161,6 +161,12 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
     await first.waitFor();
     assert.equal(await moodToggle.getAttribute('aria-expanded'),'true');
     assert.ok(await first.evaluate(node=>parseFloat(getComputedStyle(node).borderRadius)>=node.offsetHeight/2),'Mood chips keep the softer capsules');
+    assert.ok(await first.evaluate(node=>{
+      const dot=getComputedStyle(node,'::before');
+      return dot.inlineSize==='4px'&&dot.blockSize==='4px'&&dot.borderRadius==='50%'&&
+        Math.abs(parseFloat(dot.insetBlockStart)-node.clientHeight/2)<=1&&
+        new DOMMatrix(getComputedStyle(node,'::before').transform).m42===-2;
+    }),'Mood chips use a centered dot rather than a vertical stroke');
     if(screenshotDir) {
       await page.setViewportSize({width:2048,height:1124});
       await mood.evaluate(node=>node.scrollIntoView({block:'center'}));
@@ -174,6 +180,7 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
     await capsule.click();
     assert.equal(await capsule.getAttribute('aria-pressed'),'true');
     assert.ok(await capsule.evaluate(node=>parseFloat(getComputedStyle(node).borderRadius)<node.offsetHeight/2&&node.offsetHeight<=32),'Genre tags are shorter and use tighter corners than mood capsules');
+    assert.equal(await capsule.evaluate(node=>getComputedStyle(node,'::before').content),'none','Genre tags stay unmarked');
     await mood.getByRole('heading',{name:'Selected genre playlists',exact:true}).waitFor();
     await genres.getByRole('button',{name:'Show less',exact:true}).click();
     assert.equal(await genres.locator('.oto-mood-topic').count(),9,'Collapsed single lane retains the selected category');

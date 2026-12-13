@@ -140,7 +140,7 @@
 }
 .tsugi-discovery-workspace .oto-discover-disclosure[aria-expanded='true'] .oto-discover-disclosure-mark::after { transform:none; opacity:0; }
 .tsugi-discovery-workspace .oto-mood-topic {
-  position:relative; flex:none; padding:4px 10px 4px 14px; min-block-size:31px;
+  position:relative; flex:none; padding-block:4px; padding-inline:16px 10px; min-block-size:31px;
   max-inline-size:18rem; white-space:nowrap; text-overflow:ellipsis; overflow:hidden;
   border:1px solid var(--tsugi-line); border-radius:999px;
   color:var(--tsugi-muted); background:var(--tsugi-surface); font-size:12px; line-height:1.2; font-weight:500;
@@ -148,8 +148,9 @@
     border-color 140ms var(--tsugi-feedback-ease,ease-out),scale var(--tsugi-feedback-release,140ms) var(--tsugi-feedback-ease,ease-out);
 }
 .tsugi-discovery-workspace .oto-mood-topic::before {
-  content:''; position:absolute; inset-inline-start:6px; inset-block:9px;
-  inline-size:2px; border-radius:2px; background:color-mix(in srgb,var(--tsugi-accent) 46%,transparent);
+  content:''; position:absolute; inset-inline-start:6px; inset-block-start:50%; transform:translateY(-50%);
+  inline-size:4px; block-size:4px; border-radius:50%;
+  background:color-mix(in srgb,var(--tsugi-accent) 46%,transparent);
 }
 .tsugi-discovery-workspace .oto-mood-group[data-topic-style='genre'] .oto-mood-topic {
   min-block-size:29px; padding-inline:9px; border-radius:var(--tsugi-radius-small,6px);
