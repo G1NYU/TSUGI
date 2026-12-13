@@ -1,0 +1,69 @@
+name: Check standard Windows runners for a native 1440p display (read only)
+on:
+  push:
+    branches: [research/watch-1440-host-capability]
+permissions:
+  contents: read
+jobs:
+  modes:
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [windows-2022, windows-2025-vs2026]
+    steps:
+      - name: Read display modes from the runner's desktop
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+          public struct TsugiDisplayMode {
+          [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string Name;
+          public ushort SpecVersion, DriverVersion, Size, Extra;
+          public uint Fields;
+          public int PositionX, PositionY;
+          public uint DisplayOrientation, DisplayFixedOutput;
+          public short Color, Duplex, YResolution, TTOption, Collate;
+          [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string FormName;
+          public ushort LogPixels;
+          public uint Bits, Width, Height, Flags, Frequency, ICMMethod, ICMIntent, MediaType, DitherType,
+          Reserved1, Reserved2, PanningWidth, PanningHeight;
+          }
+          public static class TsugiRunnerDisplay {
+          [DllImport("user32.dll", EntryPoint="EnumDisplaySettingsW", CharSet=CharSet.Unicode)]
+          public static extern bool Mode(IntPtr name, int index, ref TsugiDisplayMode mode);
+          public static TsugiDisplayMode NewMode() {
+          return new TsugiDisplayMode { Size=(ushort)Marshal.SizeOf<TsugiDisplayMode>() };
+          }
+          }
+          '@
+          $primary = [System.Windows.Forms.Screen]::PrimaryScreen
+          if (-not $primary) { throw 'No interactive Windows display was reported.' }
+          $adapter = @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Select-Object Name, DriverVersion)
+          $allModes = @(for ($n = 0; ; $n++) {
+            $mode = [TsugiRunnerDisplay]::NewMode()
+            if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,$n,[ref]$mode)) { break }
+            [ordered]@{ width = $mode.Width; height = $mode.Height; hz = $mode.Frequency; color_depth = $mode.Bits }
+          })
+          if ($allModes.Count -eq 0) { throw 'The Windows display driver did not return any modes.' }
+          $qhd = @($allModes | Where-Object { $_.width -ge 2560 -and $_.height -ge 1440 -and $_.color_depth -ge 32 })
+          $result = [ordered]@{
+            image = '${{ matrix.image }}'
+            active = @{ width=$primary.Bounds.Width; height=$primary.Bounds.Height }
+            work_area = @{ width=$primary.WorkingArea.Width; height=$primary.WorkingArea.Height }
+            adapter = $adapter
+            qhd_modes = $qhd
+            advertised = $allModes
+          } | ConvertTo-Json -Depth 6
+          $result | Write-Host
+          $result | Set-Content -LiteralPath 'display-capability.json' -Encoding utf8
+      - uses: actions/upload-artifact@v7
+        with:
+          name: display-capability-${{ matrix.image }}
+          path: display-capability.json
+          if-no-files-found: error
+          retention-days: 7
