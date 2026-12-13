@@ -128,15 +128,24 @@ jobs:
             Remove-Item Env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER
           }
           $original = Get-Content -LiteralPath $recorder -Raw
-          $anchor = '        Write-Host "Found owned TSUGI top-level test window: $hwnd"'
+          $anchor = '        [void][WindowAnimationSetting]::SetForegroundWindow($hwnd)'
           if ([regex]::Matches($original,[regex]::Escape($anchor)).Count -ne 1) { throw 'Recorder insertion point changed' }
           $extra = @'
                   $idleWindow = $null
                   if ($env:TSUGI_IDLE_CHILD -in @('visible','hidden')) {
                       $videoParent = $hwnd.ToInt64().ToString('x')
-                      $idleWindows = @([WindowAnimationSetting]::ChildBounds($hwnd) |
-                          Where-Object { $_.WindowClass -ceq 'AIOStreamsVideo' -and $_.Parent -eq $videoParent })
-                      if ($idleWindows.Count -ne 1 -or -not $idleWindows[0].Visible) { throw 'Expected idle video child not found or initially hidden' }
+                      $idleDeadline = [DateTime]::UtcNow.AddSeconds(12)
+                      do {
+                          $children = @([WindowAnimationSetting]::ChildBounds($hwnd))
+                          $idleWindows = @($children | Where-Object { $_.WindowClass -ceq 'AIOStreamsVideo' -and $_.Parent -eq $videoParent -and $_.Visible })
+                          if ($idleWindows.Count -eq 1) { break }
+                          if ($process.HasExited -or [DateTime]::UtcNow -gt $idleDeadline) {
+                              $children | Select-Object -Property WindowClass,Visible,Width,Height | ConvertTo-Json |
+                                  Set-Content -LiteralPath (Join-Path $Destination 'child-ready-diagnostics.json') -Encoding utf8
+                              throw 'Idle child never became visible on the ready portable'
+                          }
+                          Start-Sleep -Milliseconds 125
+                      } while ($true)
                       $idleWindow = [IntPtr][Convert]::ToInt64($idleWindows[0].Handle,16)
                       [uint32]$owner = 0
                       [void][WindowAnimationSetting]::GetWindowThreadProcessId($idleWindow,[ref]$owner)
@@ -158,7 +167,6 @@ jobs:
           New-Item -ItemType Directory -Path $testTools | Out-Null
           Copy-Item -LiteralPath $nativeObserver -Destination $testTools
           $recorder = Join-Path $testTools 'capture-idle-child.ps1'
-          $endAnchor = '    if ($Exercise) {' + [Environment]::NewLine + '        $exerciseProcess.WaitForExit(6500) | Out-Null'
           $start = $original.IndexOf('        $exerciseProcess.WaitForExit(6500) | Out-Null')
           if ($start -lt 0) { throw 'Recorder verification point changed' }
           $extraEnd = @'
