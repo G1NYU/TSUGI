@@ -55,6 +55,57 @@ public static class WindowAnimationSetting {
     [DllImport("user32.dll")] private static extern System.IntPtr WindowFromPoint(Point point);
     [DllImport("user32.dll")] private static extern bool SetCursorPos(int x,int y);
     [DllImport("user32.dll")] private static extern void mouse_event(uint flags,uint x,uint y,uint data,System.UIntPtr extra);
+    [DllImport("user32.dll")] private static extern System.IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern System.IntPtr SendMessageTimeout(
+        System.IntPtr window,uint msg,System.IntPtr wp,System.IntPtr lp,uint flags,uint timeout,out System.IntPtr result);
+    public static volatile int DragResult;
+    // Test only, on the disposable hosted desktop. Drive the real Win32 hit
+    // target on the TSUGI window's right edge, never change the window size directly.
+    public static bool BeginRightDrag(System.IntPtr hwnd,int delta) {
+        if (GetForegroundWindow()!=hwnd || IsZoomed(hwnd) || IsIconic(hwnd)
+            || System.Math.Abs(delta)>310 || System.Math.Abs(delta)<140 || DragResult==1)
+            return false;
+        if(!GetWindowRect(hwnd,out var rect) || !GetClientRect(hwnd,out var oldClient))return false;
+        Point hit=new Point{X=0,Y=(rect.Top+rect.Bottom)/2};
+        for(int offset=1;offset<=18;offset++) {
+            var target=new Point{X=rect.Right-offset,Y=hit.Y};
+            if(GetAncestor(WindowFromPoint(target),2)!=hwnd)continue;
+            var lparam=new System.IntPtr((target.X&65535)|((target.Y&65535)<<16));
+            if(SendMessageTimeout(hwnd,0x84,System.IntPtr.Zero,lparam,2,70,out var result)!=System.IntPtr.Zero
+               &&result.ToInt32()==11) { hit=target; break; }
+        }
+        if(hit.X<=0||hit.X+delta<2||hit.X+delta>=GetSystemMetrics(0)-2)return false;
+        DragResult=1;
+        var thread=new System.Threading.Thread(() => {
+            bool held=false;
+            int outcome=-1;
+            try {
+                if(GetForegroundWindow()!=hwnd||!SetCursorPos(hit.X,hit.Y)
+                   ||GetAncestor(WindowFromPoint(hit),2)!=hwnd)return;
+                mouse_event(2,0,0,0,System.UIntPtr.Zero);
+                held=true;
+                System.Threading.Thread.Sleep(60);
+                for(int i=1;i<=28;i++) {
+                    if(GetForegroundWindow()!=hwnd||!SetCursorPos(hit.X+delta*i/28,hit.Y))return;
+                    System.Threading.Thread.Sleep(25);
+                }
+                mouse_event(4,0,0,0,System.UIntPtr.Zero);
+                held=false;
+                System.Threading.Thread.Sleep(100);
+                if(GetClientRect(hwnd,out var measured)
+                   && System.Math.Sign(measured.Right-oldClient.Right)==System.Math.Sign(delta)
+                   && System.Math.Abs(measured.Right-oldClient.Right)>=System.Math.Abs(delta)*.55)
+                   outcome=2;
+            } finally {
+                if(held)mouse_event(4,0,0,0,System.UIntPtr.Zero);
+                DragResult=outcome;
+            }
+        });
+        thread.IsBackground=true;
+        thread.Start();
+        return true;
+    }
     public static System.IntPtr OwnedSurface(System.IntPtr parent) {
         var result=System.IntPtr.Zero;
         EnumWindows((window,_) => {
@@ -147,6 +198,12 @@ if ($Exercise) {
             $labels["$pane-$kind"] = "$pane-$kind"
         }
     }
+    if ($env:TSUGI_TEST_MANUAL_DRAG -eq '1') {
+        foreach ($direction in @('outward','inward')) {
+            $label="$($env:TSUGI_MASK_SCENE)-drag-$direction"
+            $labels[$label]=$label
+        }
+    }
 }
 $phases = @{}
 $root = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -167,6 +224,8 @@ $hiddenTerminals = @()
 $exerciseFailure = ''
 
 $seenClick = 0
+$seenDrag = 0
+$dragInProgress = $false
 
 try {
     if ($Exercise) {
@@ -199,6 +258,23 @@ try {
     while (-not $process.HasExited -and (-not $exerciseProcess -or -not $exerciseProcess.HasExited)) {
         if ([DateTime]::UtcNow -gt $deadline) { throw 'The motion exercise stalled.' }
 
+        if ($env:TSUGI_TEST_MANUAL_DRAG -eq '1') {
+            if ($dragInProgress -and [WindowAnimationSetting]::DragResult -ne 1) {
+                $dragInProgress=$false
+                $reply = Join-Path $Destination "drag-reply-$seenDrag.json"
+                $tmp="$reply.pending"
+                [IO.File]::WriteAllText($tmp,(@{id=$seenDrag;success=([WindowAnimationSetting]::DragResult -eq 2)} | ConvertTo-Json -Compress))
+                [IO.File]::Move($tmp,$reply)
+            }
+            $dragPath = Join-Path $Destination "drag-$($seenDrag+1).json"
+            if (-not $dragInProgress -and (Test-Path -LiteralPath $dragPath)) {
+                $request = Get-Content -LiteralPath $dragPath -Raw | ConvertFrom-Json
+                if ($request.id -ne ($seenDrag+1) -or $request.delta -notin @(-240,240)) { throw 'Unexpected drag protocol' }
+                if (-not [WindowAnimationSetting]::BeginRightDrag($hwnd,[int]$request.delta)) { throw 'Could not hit-test the hosted TSUGI resize handle; drag not exercised.' }
+                $seenDrag++
+                $dragInProgress=$true
+            }
+        }
         $clickPath = Join-Path $Destination "click-$($seenClick+1).json"
         if (Test-Path -LiteralPath $clickPath) {
             $click = Get-Content -LiteralPath $clickPath -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
