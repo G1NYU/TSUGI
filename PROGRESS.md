@@ -1,3 +1,6 @@
+## December 13 — Movies & TV Home window response and Manga Discord artwork
+The [controlled Windows replay](docs/design/2026-12-13-movies-square-response.md) shortened the wait for Maximize and quick Restore. The production path keeps the earlier capture as fallback. The Manga Discord activity now uses its own pinned image again, independent of the Book and Light Novel fallbacks. The exact candidate must pass the Windows replay before packaging.
+
 ## December 13 — Follow-up after the installer cutoff
 
 The [follow-up checklist](docs/design/2026-12-13-late-feedback.md) records the first Popular movies artwork delay, the decorative sidebar caption removal, and the approved Light Novel Discord illustration. These changes are not in [the already-queued Windows build](https://github.com/G1NYU/TSUGI/actions/runs/49155790505).

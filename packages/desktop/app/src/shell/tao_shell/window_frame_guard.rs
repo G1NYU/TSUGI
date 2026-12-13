@@ -10,15 +10,16 @@ use std::io::Cursor;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use webview2_com::CapturePreviewCompletedHandler;
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use webview2_com::{CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, ICoreWebView2Controller,
+    COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, ICoreWebView2, ICoreWebView2Controller,
     ICoreWebView2Controller3,
 };
 use windows::Win32::Foundation::{HGLOBAL, HWND};
 use windows::Win32::System::Com::StructuredStorage::CreateStreamOnHGlobal;
 use windows::Win32::System::Com::{IStream, STREAM_SEEK_END, STREAM_SEEK_SET};
-use windows::core::Interface;
+use windows::core::{Interface, w};
 use windows_sys::Win32::Foundation::{POINT, RECT, SIZE};
 use windows_sys::Win32::Graphics::Gdi::{
     ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
@@ -102,6 +103,8 @@ struct Frame {
     size: SIZE,
     bgra: Vec<u8>,
 }
+
+type CaptureCompletion = Rc<Cell<Option<Box<dyn FnOnce(&State, Option<Frame>)>>>>;
 
 #[derive(Clone)]
 struct Saved {
@@ -193,10 +196,10 @@ impl FrameGuard {
         }
         let epoch = state.next_epoch();
         state.restore_pending.set(Some(request));
-        if !state.capture_frame(epoch, move |state, stream| {
+        if !state.capture_frame(epoch, source, move |state, frame| {
             state.restore_pending.set(None);
             let fresh = request.matches(source, state.scale()) && client(state.parent) == Some(source);
-            let frame = stream.filter(|_| fresh).and_then(|stream| Frame::read(stream, source));
+            let frame = frame.filter(|_| fresh);
             if state.awaiting.get().is_some_and(|action| {
                 action.command() == SC_RESTORE && request.matches(action.source, action.scale)
             }) {
@@ -338,8 +341,7 @@ impl State {
         }
         let next = self.next_epoch();
         if self.capture.get().is_some()
-            || !self.capture_frame(next, move |state, stream| {
-                let frame = stream.and_then(|stream| Frame::read(stream, source));
+            || !self.capture_frame(next, source, |state, frame| {
                 state.complete_request(frame);
             })
         {
@@ -463,8 +465,7 @@ impl State {
         };
         drop(retired);
         if let Some((epoch, bounds)) = next {
-            if !self.capture_frame(epoch, move |state, stream| {
-                let frame = stream.and_then(|stream| Frame::read(stream, bounds));
+            if !self.capture_frame(epoch, bounds, move |state, frame| {
                 let ready = frame.is_some();
                 if let Some(transition) = state.transition.borrow_mut().as_mut()
                     && transition.epoch == epoch
@@ -571,8 +572,8 @@ impl State {
         };
         drop(retired);
         if let Some(token) = next {
-            if !self.capture_frame(epoch, move |state, stream| {
-                state.complete_overlap_probe(token, bounds, stream);
+            if !self.capture_frame(epoch, bounds, move |state, frame| {
+                state.complete_overlap_probe(token, bounds, frame);
             }) {
                 self.complete_overlap_probe(token, bounds, None);
             }
@@ -582,8 +583,7 @@ impl State {
         }
     }
 
-    fn complete_overlap_probe(&self, token: ProbeIdentity, bounds: Bounds, stream: Option<&IStream>) {
-        let frame = stream.and_then(|stream| Frame::read(stream, bounds));
+    fn complete_overlap_probe(&self, token: ProbeIdentity, bounds: Bounds, frame: Option<Frame>) {
         // Recheck after read/decode as well as right before handoff. A PNG alone
         // does not prove the owning HWND is still using the captured geometry.
         let current = self.replacement_geometry_is_current(bounds);
@@ -649,24 +649,84 @@ impl State {
     fn capture_frame(
         self: &Rc<Self>,
         epoch: u64,
-        completed: impl FnOnce(&State, Option<&IStream>) + 'static,
+        bounds: Bounds,
+        completed: impl FnOnce(&State, Option<Frame>) + 'static,
     ) -> bool {
         let Ok(core) = (unsafe { self.controller.CoreWebView2() }) else {
             return false;
         };
+        let completed: CaptureCompletion = Rc::new(Cell::new(Some(Box::new(completed))));
+        // Only Movies & TV Home opts into overlapped handoff. Preserve the
+        // existing capture path for Discover and keep the same exact-frame gate.
+        if self.overlap_replacement.get()
+            && self.capture_fast_frame(&core, epoch, bounds, completed.clone())
+        {
+            return true;
+        }
+        self.capture_preview(&core, epoch, bounds, completed)
+    }
+
+    fn capture_fast_frame(
+        self: &Rc<Self>,
+        core: &ICoreWebView2,
+        epoch: u64,
+        bounds: Bounds,
+        completed: CaptureCompletion,
+    ) -> bool {
+        let state = Rc::downgrade(self);
+        let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, json| {
+            if let Some(state) = state.upgrade()
+                && state.finish_capture(epoch)
+            {
+                let frame = result.ok().and_then(|_| Frame::from_screenshot(&json, bounds));
+                if frame.is_none()
+                    && let Ok(core) = unsafe { state.controller.CoreWebView2() }
+                    && state.capture_preview(&core, epoch, bounds, completed.clone())
+                {
+                    // A missing, unsupported or wrongly sized PNG is not a
+                    // completed capture. Give CapturePreview the remaining budget.
+                    return Ok(());
+                }
+                if let Some(completed) = completed.take() {
+                    completed(&state, frame);
+                }
+            }
+            Ok(())
+        }));
+        self.capture.set(Some(epoch));
+        // This is an in-process WebView2 call, not a remote debugging connection.
+        if unsafe {
+            core.CallDevToolsProtocolMethod(
+                w!("Page.captureScreenshot"),
+                w!(r#"{"format":"png","fromSurface":true,"captureBeyondViewport":false,"optimizeForSpeed":true}"#),
+                &handler,
+            )
+        }.is_err() {
+            self.capture.set(None);
+            return false;
+        }
+        true
+    }
+
+    fn capture_preview(
+        self: &Rc<Self>,
+        core: &ICoreWebView2,
+        epoch: u64,
+        bounds: Bounds,
+        completed: CaptureCompletion,
+    ) -> bool {
         let Ok(stream) = (unsafe { CreateStreamOnHGlobal(HGLOBAL::default(), true) }) else {
             return false;
         };
         let callback_stream = stream.clone();
         let state = Rc::downgrade(self);
         let handler = CapturePreviewCompletedHandler::create(Box::new(move |result| {
-            if let Some(state) = state.upgrade() {
-                if state.capture.get() == Some(epoch) {
-                    state.capture.set(None);
-                }
-                if state.enabled() && state.epoch.get() == epoch {
-                    completed(&state, result.is_ok().then_some(&callback_stream));
-                }
+            if let Some(state) = state.upgrade()
+                && state.finish_capture(epoch)
+                && let Some(completed) = completed.take()
+            {
+                let frame = result.ok().and_then(|_| Frame::read(&callback_stream, bounds));
+                completed(&state, frame);
             }
             Ok(())
         }));
@@ -684,6 +744,14 @@ impl State {
             return false;
         }
         true
+    }
+
+    fn finish_capture(&self, epoch: u64) -> bool {
+        if self.capture.get() != Some(epoch) {
+            return false;
+        }
+        self.capture.set(None);
+        self.enabled() && self.epoch.get() == epoch
     }
 }
 
@@ -773,6 +841,22 @@ fn monitor_work_area(parent: HWND) -> Option<Bounds> {
 }
 
 impl Frame {
+    fn from_screenshot(response: &str, bounds: Bounds) -> Option<Self> {
+        if response.len() > (MAX_ENCODED as usize).div_ceil(3) * 4 + 128 {
+            return None;
+        }
+        #[derive(serde::Deserialize)]
+        struct Screenshot<'a> {
+            data: &'a str,
+        }
+        let screenshot: Screenshot<'_> = serde_json::from_str(response).ok()?;
+        let bytes = STANDARD.decode(screenshot.data).ok()?;
+        if bytes.len() as u64 > MAX_ENCODED {
+            return None;
+        }
+        Self::decode(&bytes, bounds.width(), bounds.height())
+    }
+
     fn read(stream: &IStream, bounds: Bounds) -> Option<Self> {
         let mut length = 0;
         unsafe {
@@ -881,5 +965,18 @@ mod tests {
         assert!(Frame::decode(&bytes[..22], 2, 1).is_none());
         assert!(Frame::decode(&rgba_png(0), 2, 1).is_none());
         assert!(Frame::decode(&bytes, 7680, 4320).is_none());
+    }
+
+    #[test]
+    fn speed_optimized_screenshot_requires_a_valid_opaque_png_at_the_expected_size() {
+        let bounds = Bounds { left: 10, top: 20, right: 12, bottom: 21 };
+        let message = |bytes: Vec<u8>| serde_json::json!({ "data": STANDARD.encode(bytes) }).to_string();
+        let opaque = message(rgba_png(255));
+        let frame = Frame::from_screenshot(&opaque, bounds).unwrap();
+        assert_eq!(frame.bgra, [80, 50, 24, 255, 8, 9, 7, 255]);
+        assert!(Frame::from_screenshot(&opaque, Bounds { right: 13, ..bounds }).is_none());
+        assert!(Frame::from_screenshot(&message(rgba_png(0)), bounds).is_none());
+        assert!(Frame::from_screenshot(r#"{"data":"%%%%"}"#, bounds).is_none());
+        assert!(Frame::from_screenshot(r#"{"error":"unsupported"}"#, bounds).is_none());
     }
 }

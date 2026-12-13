@@ -1,3 +1,7 @@
+## December 13 — Movies & TV Home window response and Manga Discord artwork
+- The Windows-only Movies & TV Home path uses a speed-optimized WebView2 capture for the square Maximize/Restore control. The existing capture is the fallback; dimensions, opacity, current geometry, dwell and timeout checks stay in place. The minus Minimize control and other routes are unchanged. See [the Windows replay notes](docs/design/2026-12-13-movies-square-response.md); exact candidate replay is the packaging gate.
+- Incorporates [the dedicated Manga Rich Presence artwork](https://github.com/G1NYU/TSUGI/commit/99def6519f43b6b97da6554c1562f142cc31c23c). Ordinary Books and Light Novels keep their separate images. Confirm the three artwork transitions in a live Discord client separately from native payload tests.
+
 ## December 13 — Follow-up after the installer cutoff
 
 The [late feedback checklist](docs/design/2026-12-13-late-feedback.md) covers the Popular movies lead image, sidebar dock caption, and dedicated Light Novel Discord artwork. These changes are separate from the already-queued ten-fix Windows build. Keep browser evidence, native presence tests, and live Discord acceptance distinct.
