@@ -132,6 +132,7 @@ assert.ok(artLayers.length,'The intended large Home artwork is not visible');
 assert.ok(artLayers.every(x=>mask==='off'?x.mask==='none':x.mask.includes('gradient')), 'Mask setting differs from test arm');
 await writeFile(at('actual-mask-setting.json'),JSON.stringify({
   scene,mask,artLayers,runtimeMode: process.env.COREWEBVIEW2_FORCED_HOSTING_MODE||'default',
+  surfaceMode: process.env.TSUGI_TEST_BROWSE_OPAQUE==='1'?'opaque-during-browse':'transparent',
 },null,2));
 
 const atomic=async (name,value)=>{
