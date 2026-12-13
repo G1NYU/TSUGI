@@ -1,0 +1,38 @@
+name: Check the scoped TSUGI edge probe without launching an app
+on:
+  push:
+    branches: [research/watch-home-exact-edge-replay]
+    paths: ['.github/workflows/tsugi-watch-owned-edge-probe-check.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Compile the diagnostic helper and reject out-of-scope requests
+        shell: pwsh
+        run: |
+          $path='packages/desktop/app/examples/OwnedHomeEdgeProbe.cs'
+          if ((Get-FileHash -LiteralPath $path).Hash -ine 'b407ed2ba5486d9f97760212199bc01f2a50565d6eca7da221c425b9d5ea034c') { throw 'Unexpected probe source' }
+          Add-Type -LiteralPath $path
+          $cases=@(
+            @{name='not a Home route'; handle=1; pid=1; delta=240; label='v20:calendar:outward'},
+            @{name='opposite drag direction'; handle=1; pid=1; delta=-240; label='current:aio-home:outward'},
+            @{name='missing owned window'; handle=0; pid=0; delta=240; label='v20:movies-home:outward'},
+            @{name='overlong drag'; handle=1; pid=1; delta=600; label='current:movies-home:outward'}
+          )
+          foreach ($case in $cases) {
+            $rejected=$false
+            try {
+              [OwnedHomeEdgeProbe]::Drag([IntPtr][int]$case.handle,[uint32]$case.pid,[int]$case.delta,$case.label)
+            } catch {
+              if ($_.Exception.InnerException -isnot [System.ArgumentException]) { throw }
+              $rejected=$true
+            }
+            if (-not $rejected) { throw ('Unsafe diagnostic case accepted: '+$case.name) }
+            Write-Host ('Safely rejected: '+$case.name)
+          }
