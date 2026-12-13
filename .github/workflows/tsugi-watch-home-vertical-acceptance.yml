@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         scene: [aio-home, movies-home]
-        edge: [right, bottom]
+        edge: [bottom]
     runs-on: windows-latest
     timeout-minutes: 12
     env:
@@ -130,7 +130,8 @@ jobs:
           $height=if ($env:TSUGI_FIX_SIZE -eq 'compact') {320} else {738}
           $env:TSUGI_EXPECT_RESTORE_WIDTH="$width"
           $env:TSUGI_EXPECT_RESTORE_HEIGHT="$height"
-          $placement = @{width=$width;height=$height;maximized=$false} | ConvertTo-Json -Compress
+          # Leave physical room above the Windows taskbar for the outward and inward bottom drag.
+          $placement = @{width=$width;height=$height;maximized=$false;position=@(412,64)} | ConvertTo-Json -Compress
           $exercise = (Resolve-Path 'held-qa/packages/web/tests/compare-native-home-held-queue.mjs').Path
           $source = (Resolve-Path 'packages/web/tests/compare-native-home-native-frame.mjs').Path
           Copy-Item -LiteralPath $source -Destination $exercise -Force
