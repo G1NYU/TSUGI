@@ -86,6 +86,33 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
     const easy=music.locator('.tsugi-catalog-lane').filter({ has:page.getByRole('heading',{name:'Take it easy',exact:true}) });
     await mixes.waitFor();
     await easy.waitFor();
+    const hero=music.getByRole('region',{name:'Featured music',exact:true});
+    const heroTitle=hero.getByRole('heading',{name:'Mix programme 1',exact:true});
+    await heroTitle.waitFor();
+    await page.evaluate(()=>document.fonts.ready);
+    for(const width of [2048,480,390]) {
+      await page.setViewportSize({width,height:940});
+      const ink=await heroTitle.evaluate(node=>{
+        // An empty inline block reports the real baseline; Canvas reports
+        // the font's painted descender rather than the text selection box.
+        const probe=document.createElement('span');
+        probe.style.cssText='display:inline-block;width:0;height:0;padding:0;margin:0;border:0;vertical-align:baseline';
+        node.append(probe);
+        try {
+          const box=node.getBoundingClientRect(), baseline=probe.getBoundingClientRect().top;
+          const style=getComputedStyle(node);
+          const context=document.createElement('canvas').getContext('2d');
+          context.font=`${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+          const descent=context.measureText('gypq').actualBoundingBoxDescent;
+          const byline=node.nextElementSibling.getBoundingClientRect();
+          return {clearance:box.bottom-baseline-descent,gap:byline.top-box.bottom,
+            lines:(box.height-parseFloat(style.paddingBlockEnd))/parseFloat(style.lineHeight),clamp:style.webkitLineClamp};
+        } finally { probe.remove(); }
+      });
+      assert.ok(ink.clearance>=1&&ink.gap>=0&&ink.lines<=2.01&&ink.clamp==='2',
+        'Discover title keeps the complete descender and its existing two-line limit at '+width+': '+JSON.stringify(ink));
+    }
+    await page.setViewportSize({width:1440,height:940});
     const loads=()=>page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length);
     assert.equal(await loads(),0,'Discovery must not start playback');
     assert.deepEqual(await page.evaluate(()=>window.__tsugiLowerMoodRequests),[]);

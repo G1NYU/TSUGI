@@ -54,3 +54,7 @@ The fixture checks capture AIO sign-in at 2048 × 1124 and 480 px and also exerc
 | Hover and Apple-style glide | INK programmes use the shared selection marker and respond to keyboard and quick reversal. Newly touched controls retain subtle hover feedback without layout movement, except the intentional avatar/icon lift. Reduced Motion removes the movement without obscuring focus or selected state. |
 
 The production browser fixture checks the Expand player label at 390, 480, 768, 1001, 1301, 1440, and 2048 px. It keeps focus restoration, the same audio element and play position, and the existing Gallery/Junction/Nocturne/Offcut transitions. AIO's wide choices are approximately 256 px instead of 1,000 px in the 2048 px fixture; the final compact field scrolls clear of the mobile dock. The INK verification slows the shared marker to 10% and reverses it early, then checks the immediate Reduced Motion state. These are fixture results, not physical Windows or live provider acceptance.
+
+### Discover hero title clipping
+
+The clipping is in the title’s own two-line box, not the artwork fade. Keep the approved face, size, and two-line limit. Give the font its descender space and reuse part of the existing title-to-metadata gap. The real “Mix programme 1” fixture previously had −10.25 px of ink clearance at 2048 px. The corrected title clears the ink by 4.83, 3.17, and 1.89 CSS px at 2048, 480, and 390 px, respectively; the metadata remains outside the title box.
