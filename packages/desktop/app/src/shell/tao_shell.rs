@@ -333,9 +333,16 @@ pub fn run(app: App) {
     #[cfg(windows)]
     let floating_web = web.clone().filter(|_| backup_root.is_some());
     let mut context = WebContext::new(Some(data_dir.join(platform::WEB_DATA_DIR)));
+    // Test only: compare opaque browsing to the current permanently transparent
+    // renderer, while preserving transparency for every active native video frame.
+    #[cfg(windows)]
+    let opaque_browse_test = std::env::var_os("TSUGI_TEST_BROWSE_OPAQUE").as_deref()
+        == Some(std::ffi::OsStr::new("1"));
+    #[cfg(not(windows))]
+    let opaque_browse_test = false;
     let builder = WebViewBuilder::new_with_web_context(&mut context)
         .with_bounds(page_bounds(size))
-        .with_transparent(true)
+        .with_transparent(!opaque_browse_test)
         .with_devtools(args.devtools)
         .with_initialization_script(bridge)
         .with_custom_protocol("aiostreams".into(), {
@@ -757,6 +764,11 @@ pub fn run(app: App) {
         if let Some(port) = args.debug_port {
             browser_args.push_str(&format!(" --remote-debugging-port={port}"));
         }
+        let builder = if opaque_browse_test {
+            builder.with_background_color((11, 11, 12, 255))
+        } else {
+            builder
+        };
         builder
             .with_additional_browser_args(browser_args)
             .build_as_child(&window)
@@ -765,6 +777,16 @@ pub fn run(app: App) {
     let webview = builder.build_as_child(&window);
     let webview =
         webview.unwrap_or_else(|e| platform::fatal(&format!("could not start the web view: {e}")));
+    #[cfg(windows)]
+    let mut test_video_is_transparent = false;
+    #[cfg(windows)]
+    if opaque_browse_test {
+        // Check the Win32 controller accepts this presentation configuration.
+        if let Err(error) = webview.set_background_color((11, 11, 12, 255)) {
+            platform::fatal(&format!("opaque browsing test unavailable: {error}"));
+        }
+        log::info!("window qa: opaque browsing composition enabled");
+    }
     #[cfg(windows)]
     let taskbar=if backup_root.is_some(){
         let proxy=proxy.clone();
@@ -1058,6 +1080,19 @@ pub fn run(app: App) {
                 settle_window(&mut save_at, flow);
             }
             Event::UserEvent(UserEvent::VideoFrame(frame)) => {
+                #[cfg(windows)]
+                if opaque_browse_test && frame.is_some() != test_video_is_transparent {
+                    let transparent = frame.is_some();
+                    let background = if transparent {
+                        (0, 0, 0, 0)
+                    } else {
+                        (11, 11, 12, 255)
+                    };
+                    match webview.set_background_color(background) {
+                        Ok(()) => test_video_is_transparent = transparent,
+                        Err(error) => log::warn!("window qa: could not set video surface transparency: {error}"),
+                    }
+                }
                 #[cfg(windows)]
                 let scale = platform::page_scale(&webview).unwrap_or(window.scale_factor());
                 #[cfg(not(windows))]
