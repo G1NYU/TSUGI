@@ -1,0 +1,52 @@
+name: Stage the published TSUGI reference without creating an installer
+on:
+  push:
+    branches: [research/watch-home-exact-edge-replay]
+    paths: ['.github/workflows/tsugi-watch-known-good-portable-fixture.yml']
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: windows-latest
+    timeout-minutes: 9
+    steps:
+      - name: Materialize v0.1.20 stock reference in the disposable runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $download=Join-Path $env:RUNNER_TEMP 'tsugi-v0.1.20-original.exe'
+          $staging=Join-Path $env:RUNNER_TEMP 'tsugi-v0.1.20-transient-setup'
+          $portable=Join-Path $env:RUNNER_TEMP 'tsugi-stock-v0.1.20-portable'
+          $out=Join-Path $env:RUNNER_TEMP 'reference-output'
+          New-Item -ItemType Directory -Path $portable,$out | Out-Null
+          Invoke-WebRequest -Uri 'https://github.com/G1NYU/TSUGI/releases/download/v0.1.20/Tsugi-windows-x64-setup.exe' -OutFile $download
+          $setupHash=(Get-FileHash -LiteralPath $download).Hash
+          if ($setupHash -ine '81ee3b103f5b15d292c5d5c5c17e9fc25c3553b5d979fa73deb3ce31bbdd3d82') { throw 'Reference release setup hash does not match' }
+          $arguments='/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="' + $staging + '"'
+          if ((Start-Process -FilePath $download -ArgumentList $arguments -PassThru -Wait -WindowStyle Hidden).ExitCode -ne 0) { throw 'Disposable staging failed' }
+          try {
+            Copy-Item -LiteralPath (Join-Path $staging 'current') -Destination $portable -Recurse
+            Copy-Item -LiteralPath (Join-Path $staging 'BUILD-INFO.json') -Destination $portable
+            [IO.File]::WriteAllText((Join-Path $portable '.portable'),'')
+            if (Test-Path -LiteralPath (Join-Path $portable 'data')) { throw 'Portable input unexpectedly includes a profile' }
+            $exeHash=(Get-FileHash -LiteralPath (Join-Path $portable 'current/Tsugi.exe')).Hash
+            $webHash=(Get-FileHash -LiteralPath (Join-Path $portable 'current/web/index.html')).Hash
+            if ($exeHash -ine '6da3e6bbc66ce5cd4ece4e0a3ac977d3eba3f17cc8498e865b7bc9950ca7ab0f') { throw 'Reference executable changed' }
+            if ($webHash -ine 'a6bae5caa25eadb3071069d05e5a72ff83647f608ecf10aa4a556aa0a660c408') { throw 'Reference web changed' }
+            $zip=Join-Path $out 'TSUGI-v0.1.20-unchanged-portable-reference.zip'
+            [IO.Compression.ZipFile]::CreateFromDirectory($portable,$zip,[IO.Compression.CompressionLevel]::Fastest,$false)
+            @{
+              tag='v0.1.20'; release_setup_sha256=$setupHash; exe_sha256=$exeHash;
+              web_index_sha256=$webHash; portable_zip_sha256=(Get-FileHash -LiteralPath $zip).Hash;
+              kind='unmodified-stock-replay-fixture-no-installer'
+            } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'REFERENCE-HASHES.json') -Encoding utf8
+          } finally {
+            $uninstall=Get-ChildItem -LiteralPath $staging -Filter 'unins*.exe' -File | Select-Object -First 1
+            if (-not $uninstall -or (Start-Process -FilePath $uninstall.FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait -WindowStyle Hidden).ExitCode -ne 0) { throw 'Disposable staging cleanup failed' }
+          }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: v20-stock-portable-reference
+          path: ${{ runner.temp }}/reference-output/
+          if-no-files-found: error
+          retention-days: 7
