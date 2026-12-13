@@ -57,9 +57,13 @@ public static class WindowAnimationSetting {
     [DllImport("user32.dll")] private static extern void mouse_event(uint flags,uint x,uint y,uint data,System.UIntPtr extra);
     [DllImport("user32.dll")] private static extern System.IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll",EntryPoint="SystemParametersInfoW")] public static extern bool ReadDragSetting(uint action,uint unused,out int enabled,uint flags);
+    [DllImport("user32.dll",EntryPoint="SystemParametersInfoW")] public static extern bool SetDragSetting(uint action,uint enabled,System.IntPtr unused,uint flags);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern System.IntPtr SendMessageTimeout(
         System.IntPtr window,uint msg,System.IntPtr wp,System.IntPtr lp,uint flags,uint timeout,out System.IntPtr result);
     public static volatile int DragResult;
+    public static volatile int DragLiveSamples;
+    public static volatile bool DragHeld;
     // Test only, on the disposable hosted desktop. Drive the real Win32 hit
     // target on the TSUGI window's right edge, never change the window size directly.
     public static bool BeginRightDrag(System.IntPtr hwnd,int delta) {
@@ -77,6 +81,8 @@ public static class WindowAnimationSetting {
         }
         if(hit.X<=0||hit.X+delta<2||hit.X+delta>=GetSystemMetrics(0)-2)return false;
         DragResult=1;
+        DragLiveSamples=0;
+        DragHeld=false;
         var thread=new System.Threading.Thread(() => {
             bool held=false;
             int outcome=-1;
@@ -85,10 +91,16 @@ public static class WindowAnimationSetting {
                    ||GetAncestor(WindowFromPoint(hit),2)!=hwnd)return;
                 mouse_event(2,0,0,0,System.UIntPtr.Zero);
                 held=true;
+                DragHeld=true;
                 System.Threading.Thread.Sleep(60);
                 for(int i=1;i<=28;i++) {
                     if(GetForegroundWindow()!=hwnd||!SetCursorPos(hit.X+delta*i/28,hit.Y))return;
                     System.Threading.Thread.Sleep(25);
+                    if(GetClientRect(hwnd,out var interim)) {
+                        int change=interim.Right-oldClient.Right;
+                        if(System.Math.Sign(change)==System.Math.Sign(delta) && System.Math.Abs(change)>=12
+                           && System.Math.Abs(change)<System.Math.Abs(delta)-10) DragLiveSamples++;
+                    }
                 }
                 mouse_event(4,0,0,0,System.UIntPtr.Zero);
                 held=false;
@@ -99,6 +111,7 @@ public static class WindowAnimationSetting {
                    outcome=2;
             } finally {
                 if(held)mouse_event(4,0,0,0,System.UIntPtr.Zero);
+                DragHeld=false;
                 DragResult=outcome;
             }
         });
@@ -226,8 +239,22 @@ $exerciseFailure = ''
 $seenClick = 0
 $seenDrag = 0
 $dragInProgress = $false
+$originalDragSetting = $null
 
 try {
+    if ($env:TSUGI_TEST_MANUAL_DRAG -eq '1') {
+        $previousDrag = 0
+        if (-not [WindowAnimationSetting]::ReadDragSetting(0x0026,0,[ref]$previousDrag,0)) {
+            throw 'Cannot determine live Windows drag setting in the disposable runner.'
+        }
+        $originalDragSetting=$previousDrag
+        $nowDrag=0
+        if (-not [WindowAnimationSetting]::SetDragSetting(0x0025,1,[IntPtr]::Zero,0) -or
+            -not [WindowAnimationSetting]::ReadDragSetting(0x0026,0,[ref]$nowDrag,0) -or $nowDrag -eq 0) {
+            throw 'Could not enable full-window content while dragging on the hosted runner.'
+        }
+        "Previous=$previousDrag; LiveDuringReplay=$nowDrag" | Set-Content -LiteralPath (Join-Path $Destination 'live-drag-settings.txt')
+    }
     if ($Exercise) {
         # Reuse the runner console rather than applying SW_HIDE to TSUGI's
         # first ShowWindow. The renderer window itself must be visible.
@@ -263,7 +290,7 @@ try {
                 $dragInProgress=$false
                 $reply = Join-Path $Destination "drag-reply-$seenDrag.json"
                 $tmp="$reply.pending"
-                [IO.File]::WriteAllText($tmp,(@{id=$seenDrag;success=([WindowAnimationSetting]::DragResult -eq 2)} | ConvertTo-Json -Compress))
+                [IO.File]::WriteAllText($tmp,(@{id=$seenDrag;success=([WindowAnimationSetting]::DragResult -eq 2);liveSamples=[WindowAnimationSetting]::DragLiveSamples} | ConvertTo-Json -Compress))
                 [IO.File]::Move($tmp,$reply)
             }
             $dragPath = Join-Path $Destination "drag-$($seenDrag+1).json"
@@ -343,6 +370,7 @@ try {
                 # write of the JSON must not substitute for what existed here.
                 $beforeChildren = if ($Exercise) { @([WindowAnimationSetting]::ChildBounds($hwnd)) } else { @() }
                 $owned = [WindowAnimationSetting]::OwnedSurface($hwnd)
+                $dragHeld = [WindowAnimationSetting]::DragHeld
                 $grabStart = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
                 $capture.CopyFromScreen($root.Location,[System.Drawing.Point]::Empty,$root.Size)
                 $grabEnd = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
@@ -364,7 +392,7 @@ try {
                 $frames.Add(@{ Bitmap=$frame; Caption=$caption; CaptionBounds=$nativeCaption;
                     ClientX=$clientOrigin.X; ClientY=$clientOrigin.Y; Time=$elapsed; At=([long]$Matches[1] + $elapsed);
                     Width=($client.Right - $client.Left); Height=($client.Bottom - $client.Top);
-                    Valid=$valid; Iconic=$iconic; Maximized=$maximized;
+                    Valid=$valid; Iconic=$iconic; Maximized=$maximized; DragHeld=$dragHeld;
                     OwnedSurface=($owned -ne [IntPtr]::Zero); GrabStart=$grabStart; GrabEnd=$grabEnd; BeforeChildren=$beforeChildren; AfterChildren=$afterChildren })
             }
         }
@@ -408,7 +436,7 @@ try {
                 $surface.DrawString("$($f.Time) ms  $($f.Width)x$($f.Height)  maximized=$($f.Maximized)",[System.Drawing.SystemFonts]::DefaultFont,[System.Drawing.Brushes]::White,$x+2,$y+$h)
                 $measurements.Add([ordered]@{ phase=$label; at=$f.At; elapsed=$f.Time;
                     clientWidth=$f.Width; clientHeight=$f.Height; clientX=$f.ClientX; clientY=$f.ClientY;
-                    nativeCaptionBounds=$f.CaptionBounds; valid=$f.Valid; iconic=$f.Iconic; maximized=$f.Maximized;
+                    nativeCaptionBounds=$f.CaptionBounds; valid=$f.Valid; iconic=$f.Iconic; maximized=$f.Maximized; dragHeld=$f.DragHeld;
                     ownedSurface=$f.OwnedSurface; grabStart=$f.GrabStart; grabEnd=$f.GrabEnd; childrenBefore=@($f.BeforeChildren); childrenAfter=@($f.AfterChildren) })
             }
             $jpg = Join-Path $Destination "$label.jpg"
@@ -427,6 +455,9 @@ try {
         $process.WaitForExit(5000) | Out-Null
     }
     foreach ($terminal in $hiddenTerminals) { [void][WindowAnimationSetting]::ShowWindowAsync($terminal,8) }
+    if ($null -ne $originalDragSetting) {
+        [void][WindowAnimationSetting]::SetDragSetting(0x0025,[uint32]$originalDragSetting,[IntPtr]::Zero,0)
+    }
     [void][WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$original,0)
     foreach ($frames in $phases.Values) { foreach ($frame in $frames) { $frame.Bitmap.Dispose(); if ($frame.Caption) {$frame.Caption.Dispose()} } }
     $capture.Dispose()
