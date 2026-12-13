@@ -775,7 +775,7 @@ pub fn run(app: App) {
     #[cfg(windows)]
     let mut test_opaque_applied = false;
     #[cfg(windows)]
-    let mut sync_test_surface = |view: &wry::WebView, home_active: bool, video_visible: bool| {
+    let mut sync_test_surface = move |view: &wry::WebView, home_active: bool, video_visible: bool| {
         let opaque = home_active && !video_visible;
         if opaque == test_opaque_applied {
             return;
