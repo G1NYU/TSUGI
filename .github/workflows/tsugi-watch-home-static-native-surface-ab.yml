@@ -209,6 +209,9 @@ jobs:
           if ([regex]::Matches($fixtureText,[regex]::Escape($cdpStart)).Count -ne 1) { throw 'Expected independent surface capture boundary missing' }
           $fixtureText=$fixtureText.Replace($cdpStart,$nograb)
           # Disable the previous snapshot cover only in every experimental arm.
+          $homeLocator="const home = scene==='aio-home' ?"
+          if ([regex]::Matches($fixtureText,[regex]::Escape($homeLocator)).Count -ne 1) { throw 'Expected Home scope selector missing' }
+          $fixtureText=$fixtureText.Replace($homeLocator,"const home = process.env.TSUGI_HOME_EFFECTS==='static' ? page.locator('html[data-native-resize-lab=minimal] main') : scene==='aio-home' ?")
           $forward="if(m.type==='watch-home-window-frames')return native.send(m);"
           if ([regex]::Matches($fixtureText,[regex]::Escape($forward)).Count -ne 1) { throw 'Frame-cover neutralization could not be verified' }
           $fixtureText=$fixtureText.Replace($forward,"if(m.type==='watch-home-window-frames')return native.send({type:'watch-home-window-frames',active:false});")
