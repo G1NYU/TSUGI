@@ -1,0 +1,294 @@
+name: TSUGI confirms normal-size live resizing on AIOStreams Home
+on:
+  push:
+    branches: [research/watch-home-exact-edge-replay]
+    paths: ['.github/workflows/tsugi-watch-home-aio-normal-confirmation.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    strategy:
+      fail-fast: false
+      matrix:
+        scene: [aio-home]
+        size: [normal]
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      AIOSTREAMS_LOG: info
+      TSUGI_TEST_MANUAL_DRAG: '1'
+      TSUGI_REPLAY_VIEWPORT: wide
+      TSUGI_HOME_MASK: 'on'
+      TSUGI_QA_HOME_ONLY: '1'
+      TSUGI_MASK_SCENE: ${{ matrix.scene }}
+      TSUGI_FIX_SIZE: ${{ matrix.size }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: bd75b9b120e7788d6440838fcb6f816aa46780b6
+          path: held-qa
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16651624716
+          github-token: ${{ github.token }}
+          run-id: 49056435197
+          path: controls-ready
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16640915728
+          github-token: ${{ github.token }}
+          run-id: 49029843354
+          path: checked-web
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16664580892
+          github-token: ${{ github.token }}
+          run-id: 49086011802
+          path: candidate-web
+      - name: Capture the physical top-right edge with bracketing geometry reads
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'matched-drag'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $zip = (Resolve-Path -LiteralPath 'controls-ready/TSUGI-1440p-window-check-portable.zip').Path
+          if ((Get-FileHash -LiteralPath $zip).Hash -ine '9cfbe5e5c20b1765c50524863002f66044766a9e6348a1dd50c4ec83c66e96b4') { throw 'Unexpected portable app' }
+          $web = (Resolve-Path -LiteralPath 'checked-web').Path
+          if ((Get-FileHash -LiteralPath (Join-Path $web 'index.html')).Hash -ine '9977a7566f3af132be12394de5b6fec8fc8564ec7adb273f62631231661125fb') { throw 'Unexpected original web interface' }
+          $deps = Join-Path $env:RUNNER_TEMP 'matched-home-tools'
+          npm install --prefix $deps --no-audit --no-fund --no-save playwright@1.58.2
+          if ($LASTEXITCODE -ne 0) { throw 'CDP support unavailable on isolated runner' }
+          $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
+          if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide') {
+            # Only on this disposable hosted runner: select an advertised physical display
+            # mode. A larger HTML viewport on the existing screen is not equivalent.
+            Add-Type -TypeDefinition @'
+            using System;
+            using System.Runtime.InteropServices;
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+            public struct TsugiDisplayMode {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string Name;
+              public ushort SpecVersion, DriverVersion, Size, Extra;
+              public uint Fields;
+              public int PositionX, PositionY;
+              public uint DisplayOrientation, DisplayFixedOutput;
+              public short Color, Duplex, YResolution, TTOption, Collate;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string FormName;
+              public ushort LogPixels;
+              public uint Bits, Width, Height, Flags, Frequency, ICMMethod, ICMIntent, MediaType, DitherType,
+                          Reserved1, Reserved2, PanningWidth, PanningHeight;
+            }
+            public static class TsugiRunnerDisplay {
+              [DllImport("user32.dll", EntryPoint="EnumDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern bool Mode(IntPtr name, int index, ref TsugiDisplayMode mode);
+              [DllImport("user32.dll", EntryPoint="ChangeDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern int Change(ref TsugiDisplayMode mode, uint flags);
+              public static TsugiDisplayMode NewMode() {
+                return new TsugiDisplayMode { Size=(ushort)Marshal.SizeOf<TsugiDisplayMode>() };
+              }
+            }
+          '@
+            $before = [TsugiRunnerDisplay]::NewMode()
+            if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,-1,[ref]$before)) {
+              'Windows did not expose a primary physical display mode to this hosted session.' | Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt')
+              throw 'Cannot read current physical display mode.'
+            }
+            $modes = @(for ($n=0; ; $n++) {
+              $mode = [TsugiRunnerDisplay]::NewMode()
+              if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,$n,[ref]$mode)) { break }
+              if ($mode.Width -ge 1920 -and $mode.Height -ge 1040 -and $mode.Bits -ge 32) { $mode }
+            })
+            Write-Host "Advertised wide modes: $($modes | ForEach-Object {"$($_.Width)x$($_.Height)@$($_.Frequency)"})"
+            $changed = $before.Width -ge 1920 -and $before.Height -ge 1040
+            foreach ($candidate in ($modes | Sort-Object { [Math]::Abs(2560-[int]$_.Width)+[Math]::Abs(1440-[int]$_.Height) })) {
+              if ($changed) { break }
+              $mode = $candidate
+              if ([TsugiRunnerDisplay]::Change([ref]$mode,2) -eq 0 -and [TsugiRunnerDisplay]::Change([ref]$mode,0) -eq 0) { $changed=$true }
+            }
+            if (-not $changed) {
+              "Cannot reproduce the 1920+ px display on this hosted runner (current $($before.Width)x$($before.Height)). No wide-frame claim." |
+                Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt') -Encoding utf8
+              throw 'No supported wide mode. A narrow capture would not test the reported breakpoint range.'
+            }
+            Start-Sleep -Milliseconds 650
+          }
+          Add-Type -AssemblyName System.Windows.Forms
+          $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+          if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide' -and ($work.Width -lt 1920 -or $work.Height -lt 990)) {
+            "Wide mode did not reach the live desktop. Actual work area: $work" | Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt')
+            throw 'Cannot verify the selected wide display mode.'
+          }
+          $width=if ($env:TSUGI_FIX_SIZE -eq 'compact') {480} else {1090}
+          $height=if ($env:TSUGI_FIX_SIZE -eq 'compact') {320} else {738}
+          $env:TSUGI_EXPECT_RESTORE_WIDTH="$width"
+          $env:TSUGI_EXPECT_RESTORE_HEIGHT="$height"
+          $placement = @{width=$width;height=$height;maximized=$false} | ConvertTo-Json -Compress
+          $exercise = (Resolve-Path 'held-qa/packages/web/tests/compare-native-home-held-queue.mjs').Path
+          $source = (Resolve-Path 'packages/web/tests/compare-native-home-native-frame.mjs').Path
+          Copy-Item -LiteralPath $source -Destination $exercise -Force
+          $recorder = (Resolve-Path 'packages/desktop/app/examples/compare-native-home-edge-observer-replay.ps1').Path
+          $latest = Join-Path $env:RUNNER_TEMP 'matched-latest'
+          [IO.Compression.ZipFile]::ExtractToDirectory($zip,$latest)
+          if ((Get-FileHash -LiteralPath (Join-Path $latest 'current/Tsugi.exe')).Hash -ine 'e5ae95d37238740a2143160f63a2081a782655f2bb8b94ca216f3a6b1e54b5ba') { throw 'Unexpected current native test executable' }
+          Move-Item -LiteralPath (Join-Path $latest 'current/web') -Destination (Join-Path $env:RUNNER_TEMP 'matched-unused-web')
+          Copy-Item -LiteralPath $web -Destination (Join-Path $latest 'current/web') -Recurse
+          if (Test-Path Env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER) {
+            Remove-Item Env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER
+          }
+          $testedWeb = (Resolve-Path -LiteralPath 'candidate-web').Path
+          $expectedCandidate = (Get-Content -LiteralPath (Join-Path $testedWeb 'ROW-INDEX-SHA256') -Raw).Trim()
+          if ($expectedCandidate -notmatch '^[a-f0-9]{64}$' -or
+            (Get-FileHash -LiteralPath (Join-Path $testedWeb 'index.html')).Hash -ine $expectedCandidate -or
+            (Get-Content -LiteralPath (Join-Path $testedWeb 'ROW-PATCH-SHA256') -Raw).Trim() -cne '0a23292f687c58c4e18e54f72fa831031018b577c5e3941620b74744fe725c1b') { throw 'Candidate source artifact mismatch' }
+          $fixtureText = (Get-Content -LiteralPath $exercise -Raw).Replace("`r`n","`n")
+          $old = @'
+          name:'Synthetic catalog',version:'1.0.0',resources:['stream'],
+                  catalogs:[],
+          '@
+          $new = @'
+          name:'Synthetic catalog',version:'1.0.0',resources:['stream','catalog'],
+                  catalogs:[{id:'films',mediaType:'movie',name:'Fixture films',extras:[]},{id:'series',mediaType:'series',name:'Fixture series',extras:[]}],
+          '@
+          $old = $old.Replace("`r`n","`n")
+          $new = $new.Replace("`r`n","`n")
+          if ([regex]::Matches($fixtureText,[regex]::Escape($old)).Count -ne 1) { throw 'Hidden synthetic catalogue seed mismatch' }
+          $fixtureText = $fixtureText.Replace($old,$new)
+          # Disable the previous snapshot cover only in every experimental arm.
+          $forward="if(m.type==='watch-home-window-frames')return native.send(m);"
+          if ([regex]::Matches($fixtureText,[regex]::Escape($forward)).Count -ne 1) { throw 'Frame-cover neutralization could not be verified' }
+          $fixtureText=$fixtureText.Replace($forward,"if(m.type==='watch-home-window-frames')return native.send({type:'watch-home-window-frames',active:false});")
+          $originalReload="await page.reload({waitUntil:'domcontentloaded'});"
+          $watchFixture=@'
+          const fixtureEvents={errors:[],requests:[]};
+          page.on('pageerror',error=>fixtureEvents.errors.push(String(error?.stack??error).slice(0,2000)));
+          page.on('requestfailed',request=>{
+            const url=new URL(request.url());
+            if(url.href.startsWith(base+'/'))fixtureEvents.requests.push({path:url.pathname,failure:request.failure()?.errorText});
+          });
+          await context.routeWebSocket(url=>url.pathname.startsWith('/__home_mask_fixture/'),()=>{});
+          await page.reload({waitUntil:'domcontentloaded'});
+          '@
+          if ([regex]::Matches($fixtureText,[regex]::Escape($originalReload)).Count -ne 2) {
+            throw 'Unexpected Home fixture reload structure'
+          }
+          $spot=$fixtureText.IndexOf($originalReload)
+          $fixtureText=$fixtureText.Substring(0,$spot)+$watchFixture+$fixtureText.Substring($spot+$originalReload.Length)
+          $anchor = "assert.ok(ready,'Expected visible Home route did not mount');"
+          if ([regex]::Matches($fixtureText,[regex]::Escape($anchor)).Count -ne 1) { throw 'Window fixture ready anchor changed' }
+          $extra = @'
+          const mode=process.env.TSUGI_HOME_EFFECTS;
+          assert.ok(mode==='source'||mode==='original');
+          const selector=scene==='movies-home'
+            ? '[data-page="direct-watch"] [data-ui="media-row"] [data-ui="media-row-item"]'
+            : '[data-page="home"]:not([inert]) [data-ui="home-rows"] [data-ui="media-row-item"]';
+          await page.locator(selector).first().waitFor({state:'attached',timeout:11000});
+          const actual=await page.evaluate(() => {
+            let old=0,replacement=0;
+            let loadedStyleSheets=0;
+            const visit=rules=>{
+              for(const rule of rules){
+                const sel=rule.selectorText||'';
+                if(sel.includes('.tsugi-amv-discover-thumb:has(')&&sel.includes('img[style*=')) old++;
+                if(sel.includes('.tsugi-amv-discover-thumb[data-artwork-unavailable')) replacement++;
+                if(rule.cssRules) visit(rule.cssRules);
+              }
+            };
+            for (const sheet of document.styleSheets) {
+              try {visit(sheet.cssRules);loadedStyleSheets++;} catch {}
+            }
+            return {old,replacement,loadedStyleSheets,
+              rowCount:document.querySelectorAll('[data-ui="media-row"]').length,
+              nativeHomeRows:document.querySelectorAll('[data-home-native-row]').length,
+              captionCount:document.querySelectorAll('[data-ui="window-controls"] button').length,
+              width:innerWidth,height:innerHeight};
+          });
+          assert.ok(actual.rowCount>0&&actual.captionCount===3&&actual.loadedStyleSheets>0,'Expected Home fixture missing');
+          assert.ok(mode==='source'?(actual.old===0&&actual.replacement===1):(actual.old===1&&actual.replacement===0),
+            'The correct exact thumbnail selector did not load: '+JSON.stringify(actual));
+          assert.equal(actual.nativeHomeRows>0,mode==='source','Both performance corrections must load together');
+          assert.ok(Math.abs(actual.width-Number(process.env.TSUGI_EXPECT_RESTORE_WIDTH))<=2
+            &&Math.abs(actual.height-Number(process.env.TSUGI_EXPECT_RESTORE_HEIGHT))<=2,'Wrong physical start geometry');
+          await writeFile(at('actual-home-source.json'),JSON.stringify({mode,scene,actual,nativeFrameCover:false},null,2));
+          '@
+          $beforeReady=@'
+          if(!ready && scene==='aio-home' && await page.locator('[data-page="music"]:visible').count()){
+            const settings=page.getByRole('dialog',{name:'App settings',exact:true}).filter({visible:true});
+            const close=settings.getByRole('button',{name:'Close',exact:true});
+            if(await close.count()) await close.first().click();
+            const movies=page.locator('[data-ui="tsugi-desktop-rail"] button[data-name="video"]:visible');
+            if(await movies.count()){
+              await movies.first().click();
+              const chooser=page.locator('[data-page="direct-watch"] [data-ui="watch-hub-picker"]:visible');
+              if(await chooser.count()){
+                await chooser.locator('[data-watch-destination="aio"]').click();
+                await chooser.getByRole('button',{name:'Continue',exact:true}).click();
+              }
+              ready=await home.waitFor({timeout:10000}).then(()=>true,()=>false);
+            }
+          }
+          if(!ready){
+            const summary=await page.evaluate(() => ({
+              pathname:location.pathname,hash:location.hash,
+              routeHosts:[...document.querySelectorAll('[data-page]')].map(e=>[e.getAttribute('data-page'),e.hidden,e.hasAttribute('inert')]).slice(0,20),
+              shell:document.documentElement.dataset.host,
+              fixture:document.documentElement.dataset.maskAudit,
+              viewport:[innerWidth,innerHeight],
+              headings:[...document.querySelectorAll('h1,h2,h3,[role="alert"]')].map(e=>e.textContent?.trim().slice(0,150)).slice(0,18)
+            }));
+            await writeFile(at('failed-home-fixture.json'),JSON.stringify({summary,fixtureEvents},null,2));
+          }
+          '@
+          $fixtureText.Replace($anchor,$beforeReady+[Environment]::NewLine+$anchor+[Environment]::NewLine+$extra) | Set-Content -LiteralPath $exercise -Encoding utf8
+          node --check $exercise
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture JavaScript syntax check failed' }
+          $scene=$env:TSUGI_MASK_SCENE
+          if ($scene -notin @('movies-home','aio-home')) { throw 'Unapproved scene' }
+          $env:TSUGI_QA_PROBE_VERSION = 'current'
+          $env:TSUGI_VERIFY_HELD_QUEUE = '0'
+          $modes=if ($scene -eq 'movies-home') { @('original','source') } else { @('source','original') }
+          foreach ($mode in $modes) {
+            $env:TSUGI_HOME_EFFECTS=$mode
+            $tag="$scene-$mode"
+            $root = Join-Path $env:RUNNER_TEMP "row-$tag"
+            $target = Join-Path $out $tag
+            $env:TSUGI_WINDOW_CAPTURE = $target
+            $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $root 'wv-profile'
+            New-Item -ItemType Directory -Path $target | Out-Null
+            Copy-Item -LiteralPath $latest -Destination $root -Recurse
+            $webRoot=Join-Path $root 'current/web'
+            if ($mode -eq 'source') {
+              Move-Item -LiteralPath $webRoot -Destination (Join-Path $env:RUNNER_TEMP "unused-original-$tag")
+              Copy-Item -LiteralPath $testedWeb -Destination $webRoot -Recurse
+            }
+            if (-not (Test-Path -LiteralPath (Join-Path $root '.portable') -PathType Leaf) -or (Test-Path -LiteralPath (Join-Path $root 'data'))) { throw 'Portable profile not isolated' }
+            $index = Join-Path $webRoot 'index.html'
+            $exe = Join-Path $root 'current/Tsugi.exe'
+            $data = Join-Path $root 'data'
+            New-Item -ItemType Directory -Path $data | Out-Null
+            [IO.File]::WriteAllText((Join-Path $data 'window.json'),$placement,[Text.UTF8Encoding]::new($false))
+            $nativeHash=(Get-FileHash -LiteralPath $exe).Hash
+            $indexHash=(Get-FileHash -LiteralPath $index).Hash
+            $expectedIndex=if ($mode -eq 'source') {$expectedCandidate} else {'9977a7566f3af132be12394de5b6fec8fc8564ec7adb273f62631231661125fb'}
+            if ($nativeHash -ine 'e5ae95d37238740a2143160f63a2081a782655f2bb8b94ca216f3a6b1e54b5ba' -or $indexHash -ine $expectedIndex) { throw 'Application or web input mismatch' }
+            "Original native SHA256=$nativeHash; pre-fixture web index SHA256=$indexHash; mode=$mode" | Set-Content -LiteralPath (Join-Path $target 'original-hashes.txt')
+            node $exercise --prepare $index
+            if ($LASTEXITCODE -ne 0) { throw 'Synthetic catalogue not seeded' }
+            & (Get-Command pwsh).Source -NoProfile -File $recorder -Probe $exe -Destination $target -Exercise $exercise |
+              Tee-Object -FilePath (Join-Path $target 'capture-out.txt') | Write-Host
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $target 'done.txt')) -or
+              -not (Test-Path -LiteralPath (Join-Path $target 'actual-home-source.json'))) { throw "Incomplete scoped replay: $tag" }
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: home-aio-normal-confirmation-${{ matrix.scene }}-${{ matrix.size }}
+          path: ${{ runner.temp }}/matched-drag/
+          if-no-files-found: warn
+          retention-days: 7
