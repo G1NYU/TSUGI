@@ -1,7 +1,7 @@
-name: TSUGI isolate Home drag to native shell or web UI (no installer)
+name: TSUGI isolate Home drag to compiled style or page code (no installer)
 on:
   push:
-    branches: [research/watch-home-shell-vs-web]
+    branches: [research/watch-home-css-vs-script]
     paths: ['.github/workflows/tsugi-watch-home-matched-drag.yml', 'packages/desktop/app/examples/compare-native-home-drag.ps1', 'packages/web/tests/compare-native-home-drag.mjs']
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
           github-token: ${{ github.token }}
           run-id: 49029843354
           path: checked-web
-      - name: Replay held drags with old and current native/web halves swapped
+      - name: Replay held Home drags with compiled styles and page scripts independently paired
         shell: pwsh
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'matched-drag'
@@ -136,21 +136,24 @@ jobs:
           $failed=@()
           foreach ($scene in @('movies-home','aio-home')) {
             $env:TSUGI_MASK_SCENE = $scene
-            $versions = if ($scene -eq 'movies-home') { @('v20','v20-native-current-web','current-native-v20-web','current') } else { @('current','current-native-v20-web','v20-native-current-web','v20') }
+            $versions = if ($scene -eq 'movies-home') { @('v20','v20-script-current-css','current-script-v20-css','current') } else { @('current','current-script-v20-css','v20-script-current-css','v20') }
             foreach ($version in $versions) {
-              $base = if ($version -in @('v20','v20-native-current-web')) { $v20 } else { $latest }
+              $base = $latest
               $root = Join-Path $env:RUNNER_TEMP "matched-$scene-$version"
               $target = Join-Path $out "$scene-$version"
               New-Item -ItemType Directory -Path $target | Out-Null
               $env:TSUGI_WINDOW_CAPTURE = $target
               try {
                 Copy-Item -LiteralPath $base -Destination $root -Recurse
-                if ($version -in @('v20-native-current-web','current-native-v20-web')) {
-                  $replacement = if ($version -eq 'v20-native-current-web') { Join-Path $latest 'current/web' } else { Join-Path $v20 'current/web' }
+                if ($version -in @('v20','v20-script-current-css')) {
+                  $oldWeb = Join-Path $v20 'current/web'
                   $unused = Join-Path $env:RUNNER_TEMP "unselected-$scene-$version-web"
                   Move-Item -LiteralPath (Join-Path $root 'current/web') -Destination $unused
-                  Copy-Item -LiteralPath $replacement -Destination (Join-Path $root 'current/web') -Recurse
+                  Copy-Item -LiteralPath $oldWeb -Destination (Join-Path $root 'current/web') -Recurse
                 }
+                $donor = if ($version -in @('v20','current-script-v20-css')) { Join-Path $v20 'current/web' } else { Join-Path $latest 'current/web' }
+                node packages/web/tests/pair-home-compiled-css.mjs (Join-Path $root 'current/web') $donor (Join-Path $target 'css-pair.json')
+                if ($LASTEXITCODE -ne 0) { throw 'Compiled entry stylesheet pairing did not preserve the JS entrypoint' }
                 if (-not (Test-Path -LiteralPath (Join-Path $root '.portable') -PathType Leaf) -or (Test-Path -LiteralPath (Join-Path $root 'data'))) { throw 'Portable profile not isolated' }
                 $index = Join-Path $root 'current/web/index.html'
                 $exe = Join-Path $root 'current/Tsugi.exe'
@@ -176,7 +179,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: shell-web-home-drag-frames
+          name: css-script-home-drag-frames
           path: ${{ runner.temp }}/matched-drag/
           if-no-files-found: warn
           retention-days: 7
