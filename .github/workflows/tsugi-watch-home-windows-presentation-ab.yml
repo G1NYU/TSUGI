@@ -19,13 +19,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: packages/desktop
-      - name: Build one diagnostic executable with optional parent transparency
+      - name: Build one diagnostic executable with optional parent no-redirection style
         shell: pwsh
         run: |
           $path = 'packages/desktop/app/src/shell/tao_shell.rs'
           $source = [IO.File]::ReadAllText((Resolve-Path $path)).Replace("`r`n","`n")
           $old = "        .with_visible(false)`n        .with_decorations(false)"
-          $new = "        .with_visible(false)`n        .with_transparent(std::env::var_os(`"TSUGI_QA_TRANSPARENT_PARENT`").as_deref() == Some(std::ffi::OsStr::new(`"1`")))`n        .with_decorations(false)"
+          $new = "        .with_visible(false)`n        .with_no_redirection_bitmap(std::env::var_os(`"TSUGI_QA_NO_REDIRECTION_PARENT`").as_deref() == Some(std::ffi::OsStr::new(`"1`")))`n        .with_decorations(false)"
           if ([regex]::Matches($source,[regex]::Escape($old)).Count -ne 1) { throw 'Unexpected native Windows window builder' }
           [IO.File]::WriteAllText((Resolve-Path $path),$source.Replace($old,$new),[Text.UTF8Encoding]::new($false))
           git diff --check
@@ -52,6 +52,8 @@ jobs:
             size: normal
           - scene: aio-home
             size: compact
+          - scene: aio-home
+            size: normal
     runs-on: windows-latest
     timeout-minutes: 12
     env:
@@ -200,9 +202,9 @@ jobs:
           $check=@'
           $extended=[WindowAnimationSetting]::ReadStyle($hwnd,-20)
           $native=($extended -band 0x00200000) -ne 0
-          @{requested=($env:TSUGI_QA_TRANSPARENT_PARENT -eq '1');redirectionDisabled=$native;extendedStyle=$extended} |
+          @{requested=($env:TSUGI_QA_NO_REDIRECTION_PARENT -eq '1');redirectionDisabled=$native;extendedStyle=$extended} |
             ConvertTo-Json -Compress | Set-Content -LiteralPath (Join-Path $Destination 'native-presentation.json') -Encoding utf8 -NoNewline
-          if ($native -ne ($env:TSUGI_QA_TRANSPARENT_PARENT -eq '1')) { throw 'Parent redirection style did not match test arm' }
+          if ($native -ne ($env:TSUGI_QA_NO_REDIRECTION_PARENT -eq '1')) { throw 'Parent redirection style did not match test arm' }
           '@
           $probe=$probe.Insert($at,$check+"`n        ")
           [IO.File]::WriteAllText($scriptPath,$probe,[Text.UTF8Encoding]::new($false))
@@ -227,6 +229,43 @@ jobs:
           $new = $new.Replace("`r`n","`n")
           if ([regex]::Matches($fixtureText,[regex]::Escape($old)).Count -ne 1) { throw 'Hidden synthetic catalogue seed mismatch' }
           $fixtureText = $fixtureText.Replace($old,$new)
+          # This serves only fake API paths at the reserved local test origin.
+          # The captured app and Windows presentation are not replaced.
+          $fixtureMarker="    document.documentElement.dataset.maskAudit='home.mask.audit.ready';"
+          $localApi=@'
+              if(location.origin===${JSON.stringify(origin)} && ${JSON.stringify(scene)}==='aio-home'){
+                const localBase=${JSON.stringify(base)};
+                const testId=${JSON.stringify(id)};
+                const films=${JSON.stringify(films)};
+                const fakeUser={Id:testId,Name:'Synthetic Viewer',Policy:{},Configuration:{}};
+                const respond=Response.json.bind(Response);
+                const fetchRemote=window.fetch.bind(window);
+                const used=[];
+                window.__localHomeResponses=used;
+                window.fetch=(input,init)=>{
+                  let url;
+                  try { url=new URL(typeof input==='string'||input instanceof URL?input:input.url,location.href); }
+                  catch { return fetchRemote(input,init); }
+                  if(!url.href.startsWith(localBase+'/'))return fetchRemote(input,init);
+                  const path=url.pathname.slice(new URL(localBase).pathname.length);
+                  if(path.includes('/Images/'))return Promise.resolve(new Response(${JSON.stringify(art)},{headers:{'content-type':'image/svg+xml','cache-control':'no-store'}}));
+                  used.push(path);
+                  let result;
+                  if(path==='/Users/Me')result=fakeUser;
+                  else if(path==='/System/Info/Public')result={Id:'synthetic-mask-server',ServerName:'Synthetic AIOStreams',aiostreams:{features:{liveTv:true,calendar:true}}};
+                  else if(path.startsWith('/DisplayPreferences/'))result={CustomPrefs:{}};
+                  else if(path==='/Sessions'||path==='/Users/Public')result=[];
+                  else if(path==='/QuickConnect/Enabled')result=false;
+                  else{
+                    const Items=path==='/UserViews'?[{Id:'synthetic-movies',Name:'Synthetic catalog',CollectionType:'movies'}]:path==='/Items'?films:[];
+                    result={Items,TotalRecordCount:Items.length,StartIndex:0};
+                  }
+                  return Promise.resolve(respond(result,{headers:{'cache-control':'no-store'}}));
+                };
+              }
+          '@
+          if ([regex]::Matches($fixtureText,[regex]::Escape($fixtureMarker)).Count -ne 1) { throw 'Synthetic Home startup script marker not found' }
+          $fixtureText=$fixtureText.Replace($fixtureMarker,$localApi+[Environment]::NewLine+$fixtureMarker)
           # Disable the previous snapshot cover only in every experimental arm.
           $forward="if(m.type==='watch-home-window-frames')return native.send(m);"
           if ([regex]::Matches($fixtureText,[regex]::Escape($forward)).Count -ne 1) { throw 'Frame-cover neutralization could not be verified' }
@@ -277,6 +316,12 @@ jobs:
               width:innerWidth,height:innerHeight};
           });
           assert.ok(actual.rowCount>0&&actual.captionCount===3&&actual.loadedStyleSheets>0,'Expected Home fixture missing');
+          if(scene==='aio-home'){
+            await page.waitForFunction(()=>[...document.querySelectorAll('[data-ui="backdrop-frame"] img')].some(img=>img.naturalWidth>0),{},{timeout:20000});
+            const routes=await page.evaluate(()=>window.__localHomeResponses||[]);
+            assert.ok(routes.includes('/Users/Me')&&routes.includes('/Items'),'Rendered a different AIO session');
+            await writeFile(at('synthetic-home-session.json'),JSON.stringify({routes:[...new Set(routes)]},null,2));
+          }
           assert.ok(mode==='source'?(actual.old===0&&actual.replacement===1):(actual.old===1&&actual.replacement===0),
             'The correct exact thumbnail selector did not load: '+JSON.stringify(actual));
           assert.equal(actual.nativeHomeRows>0,mode==='source','Both performance corrections must load together');
@@ -308,7 +353,7 @@ jobs:
           $failed=@()
           foreach ($mode in $modes) {
             $env:TSUGI_HOME_EFFECTS='source'
-            $env:TSUGI_QA_TRANSPARENT_PARENT=if ($mode -eq 'direct') {'1'} else {'0'}
+            $env:TSUGI_QA_NO_REDIRECTION_PARENT=if ($mode -eq 'direct') {'1'} else {'0'}
             $tag="$scene-$mode"
             try {
             $root = Join-Path $env:RUNNER_TEMP "row-$tag"
