@@ -1,4 +1,4 @@
-name: TSUGI late web changes Movies Home regression (no installer)
+name: TSUGI late web changes, matched to the reproduced route (no installer)
 on:
   push:
     branches: [research/watch-v21-webview-bisect]
@@ -6,36 +6,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  web:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 18
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: 725cabc80117421f9b3767a56b1f293e362dc8a9
-          persist-credentials: false
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm -F @aiostreams/core build
-      - run: pnpm -F @aiostreams/web build:standalone
-      - name: Record web provenance
-        shell: bash
-        run: |
-          test "$(git rev-parse HEAD)" = "725cabc80117421f9b3767a56b1f293e362dc8a9"
-          git rev-parse HEAD > packages/web/dist-standalone/BISCT-REVISION
-          sha256sum packages/web/dist-standalone/index.html | cut -d ' ' -f1 > packages/web/dist-standalone/BISCT-INDEX-SHA256
-      - uses: actions/upload-artifact@v7
-        with:
-          name: bisect-web-separate-novel-shelf
-          path: packages/web/dist-standalone/
-          if-no-files-found: error
-          retention-days: 7
   replay:
-    needs: [web]
     runs-on: windows-latest
     timeout-minutes: 22
     strategy:
@@ -58,7 +29,9 @@ jobs:
           path: ${{ runner.temp }}/bisect-web/bisect-web-before-reader-room
       - uses: actions/download-artifact@v5
         with:
-          name: bisect-web-separate-novel-shelf
+          artifact-ids: 16650522107
+          github-token: ${{ github.token }}
+          run-id: 49053940725
           path: ${{ runner.temp }}/bisect-web/bisect-web-separate-novel-shelf
       - uses: actions/download-artifact@v5
         with:
@@ -66,12 +39,12 @@ jobs:
           github-token: ${{ github.token }}
           run-id: 49051970528
           path: ${{ runner.temp }}/bisect-web/bisect-web-after-last-watch-change
-      - name: Replay twelve visible Movies Home resize cycles in each release slice
+      - name: Replay the exact Discover then Movies Home route from the reproduced failure
         shell: pwsh
         env:
           TSUGI_REPLAY_VIEWPORT: ${{ matrix.viewport }}
           TSUGI_REPLAY_PAIR: ${{ matrix.order }}
-          TSUGI_WEBVIEW_STILLS: '0'
+          TSUGI_WEBVIEW_STILLS: ${{ matrix.order == 'newest-first' && '1' || '0' }}
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'window-replay-frames'
           $deps = Join-Path $env:RUNNER_TEMP 'window-replay-tools'
