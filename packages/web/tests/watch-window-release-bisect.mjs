@@ -172,26 +172,17 @@ if (await buttons.getByRole('button', { name:'Restore', exact:true }).isVisible(
   await press('Restore','window-maximize');
   await pause(800);
 }
-const watchPane = pane => root.locator(`.tsugi-watch-hub[data-watch-pane="${pane}"]`);
-async function compare(pane,visible) {
-  await check(pane, visible, false);
-  console.log('BEGIN_SURFACE',pane);
-  await page.screenshot({path:fileAt(pane+'-resting.png')});
-  await transition(`${pane}-01-maximize`, () => press('Maximise','window-maximize'));
-  await check(pane, visible, true);
-  await transition(`${pane}-02-minimize-maximized`, () => press('Minimise','minimize'));
-  await transition(`${pane}-03-restore-maximized`, () => restore(`${pane}-03-restore-maximized`));
-  await check(pane, visible, true);
-  await transition(`${pane}-04-restore-windowed`, () => press('Restore','window-maximize'));
-  await check(pane, visible, false);
-  console.log(`PASS real TSUGI ${pane}: settled caption controls and geometry; review the captured intermediate frames separately.`);
-}
-await rail.getByRole('button',{name:'Discover',exact:true}).click();
-await compare('movies-discover',watchPane('discover'));
-await compare('movies-discover-repeat',watchPane('discover'));
 await rail.getByRole('button',{name:'Home',exact:true}).click();
-for(let lap=0;lap<4;lap++){
-  await compare(lap===0?'movies-home':'movies-home-repeat-'+lap,root.locator('.tsugi-home-featured'));
+const home = root.locator('.tsugi-home-featured');
+await check('movies-home', home, false);
+await page.screenshot({path:fileAt('movies-home-resting.png')});
+for (let lap = 0; lap < 12; lap++) {
+  const phase = lap === 0 ? 'movies-home' : 'movies-home-repeat-'+lap;
+  await transition(phase + '-01-maximize', () => press('Maximise','window-maximize'));
+  await check(phase, home, true);
+  await transition(phase + '-04-restore-windowed', () => press('Restore','window-maximize'));
+  await check(phase, home, false);
+  console.log('PASS cycle ' + (lap+1) + ': native maximize and windowed restore');
 }
 if(useCdpTrace)await browser.stopTracing();
 await writeFile(fileAt('done.txt'), 'pass');
