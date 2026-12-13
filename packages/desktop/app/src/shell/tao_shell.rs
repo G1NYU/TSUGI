@@ -769,13 +769,16 @@ pub fn run(app: App) {
     let opaque_browse_test = std::env::var_os("TSUGI_TEST_BROWSE_OPAQUE").as_deref()
         == Some(std::ffi::OsStr::new("1"));
     #[cfg(windows)]
+    let prefit_drag_test = std::env::var_os("TSUGI_TEST_PREFIT_HOME_DRAG").as_deref()
+        == Some(std::ffi::OsStr::new("1"));
+    #[cfg(windows)]
     let mut test_home_active = false;
     #[cfg(windows)]
     let mut test_video_visible = false;
     #[cfg(windows)]
     let mut test_opaque_applied = false;
     #[cfg(windows)]
-    let mut sync_test_surface = move |view: &wry::WebView, home_active: bool, video_visible: bool| {
+    let mut sync_test_surface = |view: &wry::WebView, home_active: bool, video_visible: bool| {
         let opaque = home_active && !video_visible;
         if opaque == test_opaque_applied {
             return;
@@ -1090,6 +1093,7 @@ pub fn run(app: App) {
                 if opaque_browse_test {
                     test_video_visible = frame.is_some();
                     sync_test_surface(&webview, test_home_active, test_video_visible);
+                    webview_window.prefit_home_drag(prefit_drag_test && test_home_active && !test_video_visible);
                 }
                 #[cfg(windows)]
                 let scale = platform::page_scale(&webview).unwrap_or(window.scale_factor());
@@ -1110,6 +1114,7 @@ pub fn run(app: App) {
                     // Home pages. Do not apply it to the whole window or other tabs.
                     test_home_active = active;
                     sync_test_surface(&webview, test_home_active, test_video_visible);
+                    webview_window.prefit_home_drag(prefit_drag_test && active && !test_video_visible);
                 } else {
                     webview_window.watch_home(active);
                 }
