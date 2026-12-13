@@ -39,7 +39,19 @@ export async function verifyCinematicPillMotion(page, pill, toRight, toLeft, sel
     await cdp.send('Animation.disable');
     await page.emulateMedia({ reducedMotion: 'reduce' });
   }
-  assert.equal(await indicatorX(pill),0);
+  // The CDP media change can land between style reads. Observe the next
+  // painted state, then exercise both sides with reduced motion active.
+  await nextFrame(page);
+  assert.ok(await pill.evaluate(node => matchMedia('(prefers-reduced-motion: reduce)').matches &&
+    getComputedStyle(node, '::before').transitionDuration.split(',').every(value => parseFloat(value) === 0)),
+  'the indicator does not transition in Reduced Motion');
+  assert.equal(await indicatorX(pill), 0);
+  await toRight.click();
+  const destination = await pill.evaluate(node => parseFloat(getComputedStyle(node, '::before').width));
+  assert.ok(Math.abs((await indicatorX(pill)) - destination) < 0.1, 'reduced-motion selection snaps to the destination');
+  await toRight.press('ArrowLeft');
+  assert.equal(await toLeft.getAttribute(selected), selected === 'aria-current' ? 'page' : 'true');
+  assert.equal(await indicatorX(pill), 0, 'keyboard return snaps without interpolating');
 }
 
 export async function verifyCinematicTileAndMenuMotion(page,{tile,more,menu,screenshotDir,tag}){

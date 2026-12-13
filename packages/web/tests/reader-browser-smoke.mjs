@@ -1215,10 +1215,12 @@ try {
   assert.ok(await page.evaluate(()=>window.scrollY>100),'narrow Home requires real scrolling to reach the Music card');
   await compactMusicEntry.click();
   const compactMusic=page.locator('[data-page="music"]');
-  await compactMusic.getByRole('heading',{name:'Discover',exact:true}).waitFor();
+  // The editorial hero is Discover's visible heading; the old page header is intentionally hidden.
+  const compactDiscoverTitle=compactMusic.getByRole('region',{name:'Featured music',exact:true}).getByRole('heading',{level:2});
+  await compactDiscoverTitle.waitFor();
   await landing.waitFor({state:'detached'});
   await page.waitForFunction(()=>window.scrollY===0);
-  assert.ok(await compactMusic.getByRole('heading',{name:'Discover',exact:true}).evaluate(node=>node.getBoundingClientRect().top>=40),'Music heading is not hidden under title strip after compact Home entry');
+  assert.ok(await compactDiscoverTitle.evaluate(node=>node.getBoundingClientRect().top>=40),'the visible Discover headline is not hidden under the title strip after compact Home entry');
   await capture('01-music-compact-entry');
   await compactMusic.getByRole('button',{name:'All media',exact:true}).click();
   await landing.waitFor();
@@ -2138,7 +2140,7 @@ try {
   await music.locator('img.oto-discover-banner-img').waitFor();
   assert.equal(await music.locator('[data-ui="landscape-decoration"],[data-ui="landscape-artwork-controls"]').count(),0,'Music does not use anime decoration or its controls');
   assert.equal(await music.locator('.oto-discover-editorial .oto-discover-banner-img').count(),1,'Music projects the original provider cover into the featured hero');
-  assert.equal(await music.getByRole('heading', { name: 'Discover', exact: true }).count(), 1);
+  assert.equal(await featuredMusic.getByRole('heading', { level: 2 }).count(), 1,'Discover has one visible editorial headline');
   const discoveryShelf=music.locator('.tsugi-catalog-lane').filter({ hasText: 'Fixture recommendations' }).filter({hasText:'Native fixture track'});
   await discoveryShelf.waitFor();
   const discoveryFontRoles = [
@@ -2534,7 +2536,14 @@ try {
     await expanded.getByRole('button', { name: 'Player settings', exact: true }).click();
     const settings = expanded.getByRole('dialog', { name: 'Player settings' });
     const headerToggle = settings.getByRole('checkbox', { name: 'Show player header' });
-    assert.equal(await headerToggle.evaluate(node => getComputedStyle(node).borderRadius), '5px');
+    const switchPaint = await headerToggle.evaluate(node => {
+      const rail = getComputedStyle(node), thumb = getComputedStyle(node, '::before');
+      return { width:parseFloat(rail.width), height:parseFloat(rail.height),
+        radius:parseFloat(rail.borderTopLeftRadius), thumb:parseFloat(thumb.width), appearance:rail.appearance };
+    });
+    assert.ok(switchPaint.appearance === 'none' && switchPaint.width >= switchPaint.height * 1.5 &&
+      switchPaint.radius >= switchPaint.height / 2 && switchPaint.thumb > 0 && switchPaint.thumb < switchPaint.height,
+    'the real player header toggle uses the approved rounded switch, not the former square checkbox');
     const headerWasChecked = await headerToggle.isChecked();
     await headerToggle.click();
     assert.equal(await headerToggle.isChecked(), !headerWasChecked);

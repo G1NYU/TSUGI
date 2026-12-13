@@ -151,13 +151,21 @@ export async function verifyAppSeparatorsBrowser({ browser, origin, installDeskt
     const focusMark = (control.outline > 0 && control.outlineStyle !== 'none') || (control.border > 0 && control.borderColor !== restingBorder);
     assert.ok(control.focused && control.focusVisible && focusMark, `Movie select retains a visible keyboard focus boundary: ${JSON.stringify(control)}`);
     assert.ok(control.border > 0, 'Movie select retains its control boundary');
-    assert.ok(await startSelect.evaluate(node=>{
-      const marker=node.querySelector('[data-ui-dropdown-indicator]');
-      const dot=marker?.querySelector('circle');
-      if(!dot)return false;
-      const b=dot.getBoundingClientRect(),r=node.getBoundingClientRect();
-      return getComputedStyle(marker.querySelector('path')).display==='none'&&b.width>=5&&b.width<=7&&r.right-b.right>=14;
-    }), 'shared Radix Movie select uses the same inset filled dot');
+    const indicator = await startSelect.evaluate(node => {
+      const marker = node.querySelector('[data-ui-dropdown-indicator]');
+      if (!marker) return null;
+      const paint = getComputedStyle(marker), box = marker.getBoundingClientRect(), control = node.getBoundingClientRect();
+      return { dots:(paint.backgroundImage.match(/radial-gradient/g) ?? []).length,
+        sizes:paint.backgroundSize.split(',').map(size => size.trim()),
+        oldDot:getComputedStyle(marker.querySelector('circle')).display,
+        chevron:getComputedStyle(marker.querySelector('path')).display,
+        rightInset:control.right - box.right, centerOffset:Math.abs((control.top + control.height / 2) - (box.top + box.height / 2)) };
+    });
+    assert.ok(indicator?.dots === 3 && indicator.sizes.length === 3 &&
+      indicator.sizes.every(size => size === '3px 3px') &&
+      indicator.oldDot === 'none' && indicator.chevron === 'none' &&
+      indicator.rightInset >= 8 && indicator.centerOffset <= 2,
+    'shared Radix Movie select uses three centered, inset dots, not the old glyph: ' + JSON.stringify(indicator));
 
     await startSelect.click();
     const choices = page.getByRole('listbox');
