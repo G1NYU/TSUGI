@@ -1,0 +1,238 @@
+name: TSUGI compares WebView2 runtimes on two Home pages
+on:
+  push:
+    branches: [research/watch-home-exact-edge-replay]
+    paths: ['.github/workflows/tsugi-watch-webview-runtime-comparison.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: windows-latest
+    timeout-minutes: 23
+    env:
+      AIOSTREAMS_LOG: info
+      TSUGI_TEST_MANUAL_DRAG: '1'
+      TSUGI_REPLAY_VIEWPORT: wide
+      TSUGI_HOME_MASK: 'on'
+      TSUGI_QA_HOME_ONLY: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: bd75b9b120e7788d6440838fcb6f816aa46780b6
+          path: held-qa
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16651624716
+          github-token: ${{ github.token }}
+          run-id: 49056435197
+          path: controls-ready
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16640915728
+          github-token: ${{ github.token }}
+          run-id: 49029843354
+          path: checked-web
+      - name: Capture the physical top-right edge with bracketing geometry reads
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'matched-drag'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $zip = (Resolve-Path -LiteralPath 'controls-ready/TSUGI-1440p-window-check-portable.zip').Path
+          if ((Get-FileHash -LiteralPath $zip).Hash -ine '9cfbe5e5c20b1765c50524863002f66044766a9e6348a1dd50c4ec83c66e96b4') { throw 'Unexpected portable app' }
+          $web = (Resolve-Path -LiteralPath 'checked-web').Path
+          if ((Get-FileHash -LiteralPath (Join-Path $web 'index.html')).Hash -ine '9977a7566f3af132be12394de5b6fec8fc8564ec7adb273f62631231661125fb') { throw 'Unexpected original web interface' }
+          $deps = Join-Path $env:RUNNER_TEMP 'matched-home-tools'
+          npm install --prefix $deps --no-audit --no-fund --no-save playwright@1.58.2
+          if ($LASTEXITCODE -ne 0) { throw 'CDP support unavailable on isolated runner' }
+          $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
+          if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide') {
+            # Only on this disposable hosted runner: select an advertised physical display
+            # mode. A larger HTML viewport on the existing screen is not equivalent.
+            Add-Type -TypeDefinition @'
+            using System;
+            using System.Runtime.InteropServices;
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+            public struct TsugiDisplayMode {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string Name;
+              public ushort SpecVersion, DriverVersion, Size, Extra;
+              public uint Fields;
+              public int PositionX, PositionY;
+              public uint DisplayOrientation, DisplayFixedOutput;
+              public short Color, Duplex, YResolution, TTOption, Collate;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string FormName;
+              public ushort LogPixels;
+              public uint Bits, Width, Height, Flags, Frequency, ICMMethod, ICMIntent, MediaType, DitherType,
+                          Reserved1, Reserved2, PanningWidth, PanningHeight;
+            }
+            public static class TsugiRunnerDisplay {
+              [DllImport("user32.dll", EntryPoint="EnumDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern bool Mode(IntPtr name, int index, ref TsugiDisplayMode mode);
+              [DllImport("user32.dll", EntryPoint="ChangeDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern int Change(ref TsugiDisplayMode mode, uint flags);
+              public static TsugiDisplayMode NewMode() {
+                return new TsugiDisplayMode { Size=(ushort)Marshal.SizeOf<TsugiDisplayMode>() };
+              }
+            }
+          '@
+            $before = [TsugiRunnerDisplay]::NewMode()
+            if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,-1,[ref]$before)) {
+              'Windows did not expose a primary physical display mode to this hosted session.' | Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt')
+              throw 'Cannot read current physical display mode.'
+            }
+            $modes = @(for ($n=0; ; $n++) {
+              $mode = [TsugiRunnerDisplay]::NewMode()
+              if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,$n,[ref]$mode)) { break }
+              if ($mode.Width -ge 1920 -and $mode.Height -ge 1040 -and $mode.Bits -ge 32) { $mode }
+            })
+            Write-Host "Advertised wide modes: $($modes | ForEach-Object {"$($_.Width)x$($_.Height)@$($_.Frequency)"})"
+            $changed = $before.Width -ge 1920 -and $before.Height -ge 1040
+            foreach ($candidate in ($modes | Sort-Object { [Math]::Abs(2560-[int]$_.Width)+[Math]::Abs(1440-[int]$_.Height) })) {
+              if ($changed) { break }
+              $mode = $candidate
+              if ([TsugiRunnerDisplay]::Change([ref]$mode,2) -eq 0 -and [TsugiRunnerDisplay]::Change([ref]$mode,0) -eq 0) { $changed=$true }
+            }
+            if (-not $changed) {
+              "Cannot reproduce the 1920+ px display on this hosted runner (current $($before.Width)x$($before.Height)). No wide-frame claim." |
+                Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt') -Encoding utf8
+              throw 'No supported wide mode. A narrow capture would not test the reported breakpoint range.'
+            }
+            Start-Sleep -Milliseconds 650
+          }
+          Add-Type -AssemblyName System.Windows.Forms
+          $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+          if ($env:TSUGI_REPLAY_VIEWPORT -eq 'wide' -and ($work.Width -lt 1920 -or $work.Height -lt 990)) {
+            "Wide mode did not reach the live desktop. Actual work area: $work" | Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt')
+            throw 'Cannot verify the selected wide display mode.'
+          }
+          $width = if ($work.Width -ge 1800) { 1090 } else { 696 }
+          $height = if ($work.Height -ge 990) { 738 } else { 561 }
+          $placement = @{width=$width;height=$height;maximized=$false} | ConvertTo-Json -Compress
+          $exercise = (Resolve-Path 'held-qa/packages/web/tests/compare-native-home-held-queue.mjs').Path
+          $source = (Resolve-Path 'packages/web/tests/compare-native-home-native-frame.mjs').Path
+          Copy-Item -LiteralPath $source -Destination $exercise -Force
+          $recorder = (Resolve-Path 'packages/desktop/app/examples/compare-native-home-edge-observer-replay.ps1').Path
+          $latest = Join-Path $env:RUNNER_TEMP 'matched-latest'
+          [IO.Compression.ZipFile]::ExtractToDirectory($zip,$latest)
+          if ((Get-FileHash -LiteralPath (Join-Path $latest 'current/Tsugi.exe')).Hash -ine 'e5ae95d37238740a2143160f63a2081a782655f2bb8b94ca216f3a6b1e54b5ba') { throw 'Unexpected current native test executable' }
+          Move-Item -LiteralPath (Join-Path $latest 'current/web') -Destination (Join-Path $env:RUNNER_TEMP 'matched-unused-web')
+          Copy-Item -LiteralPath $web -Destination (Join-Path $latest 'current/web') -Recurse
+          if (Test-Path Env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER) {
+            Remove-Item Env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER
+          }
+          $evergreenHome = [IO.Path]::GetFullPath((Join-Path ${env:ProgramFiles(x86)} 'Microsoft/EdgeWebView/Application'))
+          $expectedEvergreen = Get-ChildItem -LiteralPath $evergreenHome -Directory |
+            Where-Object { $_.Name -match '^\d+\.\d+\.\d+\.\d+$' -and (Test-Path -LiteralPath (Join-Path $_.FullName 'msedgewebview2.exe') -PathType Leaf) } |
+            Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+          if (-not $expectedEvergreen) { throw 'Installed Evergreen executable unavailable' }
+          $runtimeCandidates = [ordered]@{
+            '159.0.4402.55' = 'https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/23187849-6448-4ddb-a795-f73e2e5381e5/Microsoft.WebView2.FixedVersionRuntime.159.0.4402.55.x64.cab'
+            '158.0.4370.61' = 'https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/fb04cb1e-4719-4b6d-adbd-c0733f160944/Microsoft.WebView2.FixedVersionRuntime.158.0.4370.61.x64.cab'
+          }
+          $fixedVersion = $null
+          $fixedRoot = $null
+          $script:evergreenSeen = $null
+          function Assert-Runtime([int]$probePid,[string]$runtime,[string]$profile,[string]$dest) {
+            $until = [DateTime]::UtcNow.AddSeconds(12)
+            $executables = @()
+            while ([DateTime]::UtcNow -lt $until) {
+              $executables = @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe' AND ParentProcessId=$probePid" |
+                Where-Object { $_.ExecutablePath -and $_.CommandLine -match [regex]::Escape($profile) -and $_.CommandLine -notmatch '(?:^|\s)--type=' })
+              if ($executables.Count -eq 1) { break }
+              Start-Sleep -Milliseconds 120
+            }
+            if ($executables.Count -ne 1) { throw 'Could not verify the WebView2 browser process for this portable profile' }
+            $browser = $executables[0]
+            $path = [IO.Path]::GetFullPath($browser.ExecutablePath)
+            $version = [regex]::Match((Get-Item -LiteralPath $path).VersionInfo.ProductVersion,'\d+\.\d+\.\d+\.\d+').Value
+            if (-not $version) { throw 'WebView2 browser version missing' }
+            if ($runtime -eq 'evergreen') {
+              if (-not $path.StartsWith($evergreenHome+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) { throw "Evergreen not active: $path" }
+              if ($script:evergreenSeen -and $script:evergreenSeen -ne $version) { throw 'Evergreen changed during comparison' }
+              $script:evergreenSeen = $version
+            } else {
+              if (-not $path.Equals((Join-Path $fixedRoot 'msedgewebview2.exe'),[StringComparison]::OrdinalIgnoreCase) -or $version -ne $fixedVersion -or $version -eq $script:evergreenSeen) { throw 'Fixed runtime was not active or not distinct' }
+            }
+            @{mode=$runtime; version=$version; executable=$path; isolatedProfile=$profile; browserPid=$browser.ProcessId; portablePid=$probePid} |
+              ConvertTo-Json | Set-Content -LiteralPath (Join-Path $dest 'runtime-receipt.json') -Encoding utf8
+          }
+          function Invoke-HomeReplay([string]$runtime,[string]$scene,[int]$pass) {
+            $tag = "$scene-$runtime-$pass"
+            $root = Join-Path $env:RUNNER_TEMP "runtime-$tag"
+            $target = Join-Path $out $tag
+            New-Item -ItemType Directory -Path $target | Out-Null
+            $env:TSUGI_MASK_SCENE = $scene
+            $env:TSUGI_QA_PROBE_VERSION = 'current'
+            $env:TSUGI_VERIFY_HELD_QUEUE = '0'
+            $env:TSUGI_WINDOW_CAPTURE = $target
+            $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $root 'wv-profile'
+            if ($runtime -eq 'fixed') { $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER = $fixedRoot }
+            else { Remove-Item Env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER -ErrorAction SilentlyContinue }
+            Copy-Item -LiteralPath $latest -Destination $root -Recurse
+            if (-not (Test-Path -LiteralPath (Join-Path $root '.portable') -PathType Leaf) -or (Test-Path -LiteralPath (Join-Path $root 'data'))) { throw 'Portable profile not isolated' }
+            $index = Join-Path $root 'current/web/index.html'
+            $exe = Join-Path $root 'current/Tsugi.exe'
+            $data = Join-Path $root 'data'
+            New-Item -ItemType Directory -Path $data | Out-Null
+            [IO.File]::WriteAllText((Join-Path $data 'window.json'),$placement,[Text.UTF8Encoding]::new($false))
+            "Scene=$scene; Runtime=$runtime; Pass=$pass; PhysicalWorkArea=$work; RestoredDimensions=${width}x${height}" | Set-Content -LiteralPath (Join-Path $target 'geometry.txt')
+            $nativeHash=(Get-FileHash -LiteralPath $exe).Hash
+            $indexHash=(Get-FileHash -LiteralPath $index).Hash
+            if ($nativeHash -ine 'e5ae95d37238740a2143160f63a2081a782655f2bb8b94ca216f3a6b1e54b5ba' -or $indexHash -ine '9977a7566f3af132be12394de5b6fec8fc8564ec7adb273f62631231661125fb') { throw 'Nonidentical application inputs' }
+            "Original native SHA256=$nativeHash; original web index SHA256=$indexHash" | Set-Content -LiteralPath (Join-Path $target 'original-hashes.txt')
+            node $exercise --prepare $index
+            if ($LASTEXITCODE -ne 0) { throw 'Synthetic catalogue not seeded' }
+            # Observe runtime identity while the existing, independently verified runner drives input.
+            $before = [DateTime]::UtcNow
+            $cap = Start-Process -FilePath (Get-Command pwsh).Source -PassThru -NoNewWindow -ArgumentList "-NoProfile -File `"$recorder`" -Probe `"$exe`" -Destination `"$target`" -Exercise `"$exercise`"" -RedirectStandardOutput (Join-Path $target 'capture-out.txt') -RedirectStandardError (Join-Path $target 'capture-error.txt')
+            try {
+              do {
+                if ($cap.HasExited -or ([DateTime]::UtcNow-$before).TotalSeconds -ge 18) { throw 'Capture did not launch the portable app' }
+                $exact = @(Get-CimInstance Win32_Process -Filter "Name='Tsugi.exe' AND ParentProcessId=$($cap.Id)" | Where-Object { $_.ExecutablePath -ieq $exe })
+                if ($exact.Count -ne 1) { Start-Sleep -Milliseconds 125 }
+              } while ($exact.Count -ne 1)
+              Assert-Runtime $exact[0].ProcessId $runtime $env:WEBVIEW2_USER_DATA_FOLDER $target
+            } finally { if (-not $cap.WaitForExit(158000)) { throw 'Timed out awaiting scoped capture' } }
+            if ($cap.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $target 'done.txt'))) { throw "Failed to verify both native drag directions: $tag" }
+            $receipts = @(Get-Content -LiteralPath (Join-Path $target 'owned-observer-receipts.json') -Raw | ConvertFrom-Json)
+            if ($receipts.Count -ne 2 -or @($receipts | Where-Object { $_.frames -lt 6 -or ($_.widths -split '/').Count -lt 2 }).Count) { throw "Missing independent live drag receipts: $tag" }
+          }
+          foreach ($scene in @('movies-home','aio-home')) { Invoke-HomeReplay 'evergreen' $scene 1 }
+          $fixedVersion = @($runtimeCandidates.Keys | Where-Object { $_ -ne $script:evergreenSeen } | Where-Object { [version]$_ -gt [version]$script:evergreenSeen } | Select-Object -First 1)[0]
+          if (-not $fixedVersion) { $fixedVersion = @($runtimeCandidates.Keys | Where-Object { $_ -ne $script:evergreenSeen } | Select-Object -First 1)[0] }
+          if (-not $fixedVersion) { throw 'No distinct official fixed runtime is available' }
+          $fixedDir = Join-Path $env:RUNNER_TEMP 'fixed-webview-diagnostic'
+          New-Item -ItemType Directory -Path $fixedDir | Out-Null
+          $cab = Join-Path $env:RUNNER_TEMP 'webview-diagnostic-original.cab'
+          Invoke-WebRequest -Uri $runtimeCandidates[$fixedVersion] -OutFile $cab -TimeoutSec 120
+          & expand.exe $cab '-F:*' $fixedDir | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'Official cabinet could not be expanded' }
+          $fixed = @(Get-ChildItem -LiteralPath $fixedDir -Filter 'msedgewebview2.exe' -Recurse -File)
+          if ($fixed.Count -ne 1) { throw 'Unexpected fixed runtime file layout' }
+          $fixedRoot = $fixed[0].Directory.FullName
+          $signature = Get-AuthenticodeSignature -LiteralPath $fixed[0].FullName
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'Official WebView2 executable signature did not verify' }
+          if (-not $fixed[0].VersionInfo.ProductVersion.StartsWith($fixedVersion)) { throw 'Packaged runtime did not match requested version' }
+          foreach ($scope in @('*S-1-15-2-2:(OI)(CI)(RX)','*S-1-15-2-1:(OI)(CI)(RX)')) {
+            & icacls.exe $fixedRoot /grant $scope | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'Test runtime package ACL failed' }
+          }
+          foreach ($scene in @('movies-home','aio-home')) {
+            Invoke-HomeReplay 'fixed' $scene 1
+            Invoke-HomeReplay 'fixed' $scene 2
+            Invoke-HomeReplay 'evergreen' $scene 2
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: webview2-runtime-home-comparison
+          path: ${{ runner.temp }}/matched-drag/
+          if-no-files-found: warn
+          retention-days: 7
