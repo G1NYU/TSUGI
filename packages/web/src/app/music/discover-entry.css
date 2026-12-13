@@ -104,7 +104,7 @@
 .oto-discover-collection-title{margin-top:12px;min-height:24px}
 .oto-discover-row-link{display:inline-flex;align-items:center;min-height:39px;gap:6px;background:none;border:0;color:var(--tsugi-muted);font-size:12px;padding:0 5px}
 .oto-discover-row-link:hover{color:var(--tsugi-ink)}
-.oto-discover-row-link svg,.oto-discover-pick-arrow svg{width:15px;height:15px;flex:none}
+.oto-discover-row-link svg{width:15px;height:15px;flex:none}
 /* A quiet shortcut rail lets the hero and cover art carry the atmosphere. */
 .tsugi-oto .oto-discover-entry > .discovery-grid[data-appearance=rail]{
   grid-auto-rows:1fr;gap:0;border-block:1px solid var(--music-cine-line);
@@ -123,9 +123,7 @@
   color:var(--tsugi-muted);line-height:1.35;margin-block-start:3px;
 }
 .oto-discover-entry .discovery-grid[data-appearance=rail] .tile-icon{
-  border:1px solid var(--music-cine-line);border-radius:8px;
-  background:color-mix(in srgb,var(--tsugi-panel) 22%,transparent);color:var(--tsugi-muted);
-  transition:color 140ms var(--ease),border-color 140ms var(--ease);
+  color:var(--tsugi-muted);transition:color 140ms var(--ease);
 }
 .oto-discover-entry .discovery-grid[data-appearance=rail] .discover-tile:focus-visible{
   outline-offset:-3px;
@@ -135,7 +133,7 @@
   background-color:color-mix(in srgb,var(--tsugi-ink) 6%,transparent);
 }
 .oto-discover-entry .discovery-grid[data-appearance=rail] .discover-tile:is(:hover,:focus-visible) .tile-icon{
-  color:var(--tsugi-ink);border-color:color-mix(in srgb,var(--tsugi-ink) 24%,transparent);
+  color:var(--tsugi-ink);
 }
 .oto-discover-pick-grid{display:grid;grid-template-columns:repeat(var(--discover-pick-count,3),minmax(0,1fr));grid-auto-rows:1fr;gap:12px}
 .oto-discover-pick{
@@ -155,11 +153,6 @@
 .oto-discover-pick-copy{min-width:0;flex:1}
 .oto-discover-pick-copy small{display:block;color:var(--music-cine-ink);opacity:.88;font-size:11px;line-height:1.35;margin-block-end:3px}
 .oto-discover-pick-copy strong{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;line-height:1.35}
-.oto-discover-pick-arrow{
-  display:grid;place-items:center;flex:none;inline-size:31px;block-size:31px;border:1px solid #fff3;border-radius:7px;
-  background:color-mix(in srgb,var(--music-cine-canvas) 66%,transparent);
-}
-.oto-discover-pick-arrow svg{transition:translate 180ms var(--tsugi-feedback-ease)}
 .oto-discover-pick-more{
   position:absolute;right:5px;top:5px;display:grid;place-items:center;width:34px;height:34px;border-radius:9px;
   border:1px solid #fff3;background:var(--music-cine-glass);color:var(--music-cine-ink);opacity:0;transition:opacity 140ms var(--tsugi-feedback-ease);
@@ -171,7 +164,6 @@
 @media(hover:hover) and (pointer:fine){.oto-discover-pick:hover{border-color:#fff5}}
 @media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
   .oto-discover-pick:hover{translate:0 -2px}
-  .oto-discover-pick-target:hover .oto-discover-pick-arrow svg{translate:2px 0}
 }
 @media(hover:none),(pointer:coarse){.oto-discover-pick-more{opacity:1}}
 @media(min-width:1021px){
@@ -221,7 +213,6 @@
   .oto-discover-top-actions button{width:34px;height:34px;min-height:34px;padding:0}
   .oto-discover-top-actions button span{display:none}
   .oto-discover-pick-target{min-height:88px;padding:8px}
-  .oto-discover-pick-arrow{display:none}
 }
 /* On extra-narrow views, keep every slide target and the sleeve in flow. */
 @media(max-width:350px),(max-width:420px) and (pointer:coarse){

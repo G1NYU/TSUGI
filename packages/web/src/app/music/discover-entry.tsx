@@ -110,7 +110,6 @@ export function DiscoverEditorialEntry({hasSource,picks,onSearch,onCatalogue,onA
                 <small>{item.type==='album'?<Trans>Album</Trans>:item.type==='track'?<Trans>Track</Trans>:<Trans>Playlist</Trans>}</small>
                 <strong>{title}</strong>
               </span>
-              <span className="oto-discover-pick-arrow" aria-hidden="true"><FiArrowRight/></span>
             </button>
             {!!actions?.length&&<AnimeCollectionMenu title={title} actions={actions} className="oto-discover-pick-more" cinematic/>}
           </div>

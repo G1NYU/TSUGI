@@ -67,3 +67,5 @@ Use one centered round accent dot in each Moods & moments chip, replacing the ve
 - Replace the four large shortcut pills with one neutral, divided Explore music rail. Retain the four existing actions, hover and keyboard focus, and make the rail a two-by-two grid at compact widths.
 - Keep Featured collections art-led. Give every item a type caption and a single open target; retain its separate three-dot menu. At 480 px the third item fills the second row rather than leaving an empty column. Align source and refresh controls to the rail edges.
 - Run the upper and lower Discover browser checks, including play/pause, compact and wide slide controls, other palettes, and the unchanged Anime Music shortcut styling. The captures use the built app with fixture music, not the installed Windows app or a live music source.
+
+Follow-up markup: remove the box around all four Explore music icons and the decorative open arrows from Featured collections. Preserve shortcut hit areas and focus, full-card opening, featured overflow menus, and the unmarked navigation arrows.

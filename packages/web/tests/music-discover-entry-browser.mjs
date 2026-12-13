@@ -70,7 +70,9 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     assert.ok(aligned,'source controls share the shortcut and featured collection edges');
     const featuredCollection=entry.locator('.oto-discover-pick-target').first();
     assert.equal(await featuredCollection.locator('.oto-discover-pick-copy small').textContent(),'Playlist');
-    assert.ok(await featuredCollection.locator('.oto-discover-pick-arrow').isVisible());
+    assert.equal(await entry.locator('.oto-discover-pick-target .oto-discover-pick-arrow, .oto-discover-pick-target > svg').count(),0,
+      'featured cards are still semantic buttons but no longer show an open arrow');
+    assert.ok(await entry.getByRole('button',{name:'All music'}).locator('svg').isVisible(),'the unmarked catalogue link keeps its arrow');
     await page.setViewportSize({width:768,height:900});
     const shelf=await entry.evaluate(node=>[...node.querySelectorAll('.discover-tile')].map(tile=>{
       const box=tile.getBoundingClientRect();const title=tile.querySelector('strong').getBoundingClientRect();
@@ -355,7 +357,8 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
         assert.equal(tile.label,state.ink,'shortcut label follows palette ink');
         assert.equal(tile.caption,state.muted,'shortcut caption follows the selected palette');
         assert.equal(tile.icon,state.muted,'shortcut glyph is neutral');
-        assert.equal(tile.iconBorder,'1px','outlined icon tile');
+        assert.equal(tile.iconBorder,'0px','shortcut glyph has no surrounding box');
+        assert.equal(tile.iconFill,'rgba(0, 0, 0, 0)','shortcut glyph has no tile fill');
       }
     }
     if(!anime){
@@ -373,7 +376,7 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
     }
     if(anime)await animeSearch.getByRole('searchbox').press('Escape');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,`music-${mode}-${palette}-${(page.viewportSize()).width}.png`),animations:'disabled'});
-    return anime?state.tiles[0].material:state.tiles[0].iconFill;
+    return anime?state.tiles[0].material:JSON.stringify(state.shortcuts[0]);
   };
   const initial=await check('discover','default',await homePill('default'));
   let animeMaterial;
