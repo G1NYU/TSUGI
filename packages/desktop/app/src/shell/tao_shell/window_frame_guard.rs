@@ -33,6 +33,7 @@ use surface::Surface;
 const TIMER: usize = 0x5453_4652;
 const TICK: u32 = 25;
 const CAPTURE_BUDGET: Duration = Duration::from_millis(240);
+const INITIAL_PREVIEW_DELAY: Duration = Duration::from_millis(180);
 // A correctly sized browser preview precedes DWM switching the parent's old frame.
 // Give that compositor a brief settling window, but never hand off based on time alone.
 const COMPOSITOR_SETTLE: Duration = Duration::from_millis(360);
@@ -109,6 +110,8 @@ struct State {
     iconic: Cell<bool>,
     normal: Cell<Option<Bounds>>,
     capture: Cell<Option<u64>>,
+    prime_at: Cell<Option<Instant>>,
+    priming: Cell<Option<u64>>,
     awaiting: Cell<Option<Request>>,
     minimized: RefCell<Option<Saved>>,
     last_painted: RefCell<Option<Saved>>,
@@ -128,6 +131,8 @@ impl FrameGuard {
             iconic: Cell::new(false),
             normal: Cell::new(None),
             capture: Cell::new(None),
+            prime_at: Cell::new(None),
+            priming: Cell::new(None),
             awaiting: Cell::new(None),
             minimized: RefCell::new(None),
             last_painted: RefCell::new(None),
@@ -136,11 +141,14 @@ impl FrameGuard {
     }
 
     pub(super) fn set_active(&self, active: bool) {
-        self.0.active.set(active);
+        let was_active = self.0.active.replace(active);
         if active {
             self.0.remember_normal();
             if self.0.normal.get().is_none() {
                 self.0.normal.set(restored_client(self.0.parent));
+            }
+            if !was_active {
+                self.0.schedule_prime();
             }
         } else {
             self.0.clear(true);
@@ -151,6 +159,8 @@ impl FrameGuard {
         self.0.suspended.set(suspended);
         if suspended {
             self.0.clear(true);
+        } else {
+            self.0.schedule_prime();
         }
     }
 
@@ -177,6 +187,9 @@ impl FrameGuard {
             WM_ACTIVATE if (wp & 0xffff) as u32 == WA_INACTIVE && !state.replay.get() => {
                 // Don't leave a non-activating owned surface over the newly active window.
                 state.remove_surface();
+            }
+            WM_ACTIVATE if state.enabled() && state.last_painted.borrow().is_none() => {
+                state.schedule_prime();
             }
             WM_SIZE if state.enabled() => {
                 let minimized = wp as u32 == SIZE_MINIMIZED;
@@ -210,6 +223,49 @@ impl State {
             && let Some(bounds) = client(self.parent)
         {
             self.normal.set(Some(bounds));
+        }
+    }
+
+    fn schedule_prime(&self) {
+        if self.enabled() && self.awaiting.get().is_none() && self.start_timer() {
+            self.prime_at.set(Some(Instant::now() + INITIAL_PREVIEW_DELAY));
+        }
+    }
+
+    fn prime(self: &Rc<Self>) {
+        if !self.enabled()
+            || self.capture.get().is_some()
+            || unsafe { IsIconic(self.parent.0) != 0 || GetForegroundWindow() != self.parent.0 }
+        {
+            return;
+        }
+        let Some(bounds) = client(self.parent) else {
+            return;
+        };
+        let epoch = self.next_epoch();
+        let scale = self.scale();
+        self.priming.set(Some(epoch));
+        if !self.capture_frame(epoch, move |state, stream| {
+            state.priming.set(None);
+            let frame = if client(state.parent) == Some(bounds) {
+                stream.and_then(|stream| Frame::read(stream, bounds))
+            } else {
+                None
+            };
+            if state.awaiting.get().is_some() {
+                let frame = frame.filter(|_| {
+                    state.awaiting.get().is_some_and(|request| request.source == bounds)
+                });
+                state.complete_request(frame);
+            } else if let Some(frame) = frame {
+                state.last_painted.replace(Some(Saved {
+                    frame: Rc::new(frame),
+                    scale,
+                }));
+                log::debug!("Watch frame guard: prepared initial {}x{} preview", bounds.width(), bounds.height());
+            }
+        }) {
+            self.priming.set(None);
         }
     }
 
@@ -257,6 +313,12 @@ impl State {
             return false;
         }
         self.awaiting.set(Some(request));
+        self.prime_at.set(None);
+        if can_share_prime(self.epoch.get(), self.capture.get(), self.priming.get()) {
+            // Let the already-running preview finish instead of invalidating it
+            // and resizing with no fallback. The original command deadline applies.
+            return true;
+        }
         let next = self.next_epoch();
         if self.capture.get().is_some()
             || !self.capture_frame(next, move |state, stream| {
@@ -273,6 +335,10 @@ impl State {
         let Some(request) = self.awaiting.take() else {
             return;
         };
+        // A late prime callback must not service a different request later.
+        if self.priming.replace(None).is_some() {
+            self.next_epoch();
+        }
         if self.enabled() && unsafe { GetForegroundWindow() } == self.parent.0 {
             let frame = if let Some(frame) = frame {
                 let saved = Saved {
@@ -301,6 +367,11 @@ impl State {
                 } else if request.command() == SC_MINIMIZE {
                     self.minimized.replace(Some(saved));
                 }
+            } else {
+                log::warn!(
+                    "Watch frame guard: no complete preview; continuing native command {:#x} from {}x{}",
+                    request.command(), request.source.width(), request.source.height()
+                );
             }
         }
         self.forward(request);
@@ -343,6 +414,8 @@ impl State {
                 probing: false,
                 replacement_ready: false,
             }));
+        } else {
+            log::warn!("Watch frame guard: could not present replacement {}x{}", bounds.width(), bounds.height());
         }
     }
 
@@ -407,10 +480,16 @@ impl State {
                 transition.probing = false;
             }
         } else {
+            if self.prime_at.get().is_some_and(|at| Instant::now() < at) {
+                return;
+            }
             unsafe {
                 KillTimer(self.parent.0, TIMER);
             }
             self.remember_normal();
+            if self.prime_at.take().is_some() {
+                self.prime();
+            }
         }
     }
 
@@ -432,7 +511,10 @@ impl State {
     fn clear(&self, finish_native_action: bool) {
         self.next_epoch();
         self.remove_surface();
+        self.prime_at.set(None);
+        self.priming.set(None);
         self.minimized.borrow_mut().take();
+        self.last_painted.borrow_mut().take();
         unsafe {
             KillTimer(self.parent.0, TIMER);
         }
@@ -494,6 +576,10 @@ impl State {
         }
         true
     }
+}
+
+fn can_share_prime(epoch: u64, capture: Option<u64>, prime: Option<u64>) -> bool {
+    capture == Some(epoch) && prime == capture
 }
 
 fn pixels(width: i32, height: i32) -> Option<usize> {
@@ -660,6 +746,35 @@ mod tests {
                 .unwrap();
         }
         bytes
+    }
+
+    #[test]
+    fn a_caption_click_waits_for_a_prime_only_while_it_is_current() {
+        assert!(can_share_prime(10, Some(10), Some(10)));
+        assert!(!can_share_prime(11, Some(10), Some(10)));
+        assert!(!can_share_prime(10, Some(10), None));
+        assert!(!can_share_prime(10, None, Some(10)));
+        assert!(!can_share_prime(10, None, None));
+    }
+
+    #[test]
+    fn decodes_the_reported_maximized_preview_size() {
+        const WIDTH: u32 = 2560;
+        const HEIGHT: u32 = 1405;
+        let mut bytes = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut bytes, WIDTH, HEIGHT);
+            encoder.set_color(png::ColorType::Rgb);
+            encoder.set_depth(png::BitDepth::Eight);
+            encoder
+                .write_header()
+                .unwrap()
+                .write_image_data(&vec![19; (WIDTH * HEIGHT * 3) as usize])
+                .unwrap();
+        }
+        let frame = Frame::decode(&bytes, WIDTH as i32, HEIGHT as i32).unwrap();
+        assert_eq!(frame.bgra.len(), (WIDTH * HEIGHT * 4) as usize);
+        assert!(Frame::decode(&bytes, 1920, 1032).is_none());
     }
 
     #[test]
