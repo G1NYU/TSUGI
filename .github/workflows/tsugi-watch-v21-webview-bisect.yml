@@ -1,4 +1,4 @@
-name: TSUGI first-regression WebView2 bisect (no installer)
+name: TSUGI first-regression WebView2 bisect at known reproduction size (no installer)
 on:
   push:
     branches: [research/watch-v21-webview-bisect]
@@ -6,46 +6,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  web:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 18
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - label: before-collections
-            revision: 1be9b60aa287bae3e6a0b1d6ead77a51a93674bc
-          - label: first-collections
-            revision: 6ba6bda159972c0926ea0e5ce3958cae140edf8c
-          - label: after-last-watch-change
-            revision: a18e42036ebdbdc6fce6cecde62830b0b3a03e7b
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ matrix.revision }}
-          persist-credentials: false
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm -F @aiostreams/core build
-      - run: pnpm -F @aiostreams/web build:standalone
-      - name: Record web provenance
-        shell: bash
-        run: |
-          test "$(git rev-parse HEAD)" = "${{ matrix.revision }}"
-          git rev-parse HEAD > packages/web/dist-standalone/BISCT-REVISION
-          sha256sum packages/web/dist-standalone/index.html | cut -d ' ' -f1 > packages/web/dist-standalone/BISCT-INDEX-SHA256
-      - uses: actions/upload-artifact@v7
-        with:
-          name: bisect-web-${{ matrix.label }}
-          path: packages/web/dist-standalone/
-          if-no-files-found: error
-          retention-days: 7
   replay:
-    needs: [web]
     runs-on: windows-latest
     timeout-minutes: 22
     strategy:
@@ -62,8 +23,22 @@ jobs:
           node-version: '24'
       - uses: actions/download-artifact@v5
         with:
-          pattern: bisect-web-*
-          path: ${{ runner.temp }}/bisect-web
+          artifact-ids: 16649522820
+          github-token: ${{ github.token }}
+          run-id: 49051970528
+          path: ${{ runner.temp }}/bisect-web/bisect-web-before-collections
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16650290066
+          github-token: ${{ github.token }}
+          run-id: 49051970528
+          path: ${{ runner.temp }}/bisect-web/bisect-web-first-collections
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16649354927
+          github-token: ${{ github.token }}
+          run-id: 49051970528
+          path: ${{ runner.temp }}/bisect-web/bisect-web-after-last-watch-change
       - name: Capture WebView2 and the visible Windows app during the same user flow
         shell: pwsh
         env:
@@ -133,8 +108,8 @@ jobs:
             "Wide mode did not reach the live desktop. Actual work area: $work" | Set-Content -LiteralPath (Join-Path $out 'wide-display-unavailable.txt')
             throw 'Cannot verify the selected wide display mode.'
           }
-          $w = 1361
-          $h = 921
+          $w = 1090
+          $h = 738
           if ($w -lt 480 -or $h -lt 320) { throw "Runner work area too small for the replay: $work" }
           $placement = @{width=$w;height=$h;position=$null;maximized=$false;pip=$null} | ConvertTo-Json -Compress
           npm install --prefix $deps --no-audit --no-fund --no-save playwright@1.58.2
