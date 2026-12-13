@@ -1,24 +1,26 @@
-name: TSUGI trace Windows Home redraw (no installer)
+name: TSUGI profile remaining Home resize work (no installer)
 on:
   push:
-    branches: [research/watch-home-resize-trace]
-    paths: ['.github/workflows/tsugi-watch-home-matched-drag.yml', 'packages/desktop/app/examples/compare-native-home-drag.ps1', 'packages/web/tests/compare-native-home-drag.mjs']
+    branches: [research/watch-home-carousel-profile]
+    paths: ['.github/workflows/tsugi-watch-home-matched-drag.yml']
 permissions:
   contents: read
   actions: read
 jobs:
   replay:
     runs-on: windows-latest
-    timeout-minutes: 22
+    timeout-minutes: 18
     env:
       AIOSTREAMS_LOG: info
       TSUGI_TEST_MANUAL_DRAG: '1'
       TSUGI_REPLAY_VIEWPORT: wide
       TSUGI_HOME_MASK: 'on'
     steps:
+      # Use only test fixtures from the already-verified diagnostic commit.
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          ref: 33cc9a03a861031d5575b4dca1e92efda003c31b
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
@@ -34,7 +36,13 @@ jobs:
           github-token: ${{ github.token }}
           run-id: 49029843354
           path: checked-web
-      - name: Trace Windows redraw in matched v0.1.20 and current Home pages
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16655403837
+          github-token: ${{ github.token }}
+          run-id: 49066182891
+          path: candidate-web
+      - name: Profile original and carousel candidate during real Home drags
         shell: pwsh
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'matched-drag'
@@ -43,6 +51,11 @@ jobs:
           if ((Get-FileHash -LiteralPath $zip).Hash -ine '9cfbe5e5c20b1765c50524863002f66044766a9e6348a1dd50c4ec83c66e96b4') { throw 'Unexpected portable app' }
           $web = (Resolve-Path -LiteralPath 'checked-web').Path
           if ((Get-FileHash -LiteralPath (Join-Path $web 'index.html')).Hash -ine '9977a7566f3af132be12394de5b6fec8fc8564ec7adb273f62631231661125fb') { throw 'Unexpected original web interface' }
+          $candidateWeb=(Resolve-Path -LiteralPath 'candidate-web').Path
+          $candidateSource=(Get-Content -LiteralPath (Join-Path $candidateWeb 'source-candidate.txt') -Raw).Trim()
+          if ($candidateSource -cne '95c695ffa92edb5115cd7d9fef838a5d691100c3') { throw 'Candidate source mismatches workflow commit' }
+          $expectedCandidate=((Get-Content -LiteralPath (Join-Path $candidateWeb 'index-candidate.sha256') -Raw).Trim() -split '\s+')[0]
+          if ((Get-FileHash -LiteralPath (Join-Path $candidateWeb 'index.html')).Hash -ine $expectedCandidate) { throw 'Compiled candidate hash mismatch' }
           $deps = Join-Path $env:RUNNER_TEMP 'matched-home-tools'
           npm install --prefix $deps --no-audit --no-fund --no-save playwright@1.58.2
           if ($LASTEXITCODE -ne 0) { throw 'CDP support unavailable on isolated runner' }
@@ -111,23 +124,6 @@ jobs:
           $placement = @{width=$width;height=$height;maximized=$false} | ConvertTo-Json -Compress
           $exercise = (Resolve-Path 'packages/web/tests/trace-native-home-drag.mjs').Path
           $recorder = (Resolve-Path 'packages/desktop/app/examples/compare-native-home-drag.ps1').Path
-          # Only stage the pinned, already-published release on this disposable runner.
-          $setup = Join-Path $env:RUNNER_TEMP 'TSUGI-v0.1.20-existing-release.exe'
-          Invoke-WebRequest -Uri 'https://github.com/G1NYU/TSUGI/releases/download/v0.1.20/Tsugi-windows-x64-setup.exe' -OutFile $setup
-          if ((Get-FileHash -LiteralPath $setup).Hash -ine '81EE3B103F5B15D292C5D5C5C17E9FC25C3553B5D979FA73DEB3CE31BBDD3D82') { throw 'Published v0.1.20 checksum mismatch' }
-          $staging = Join-Path $env:RUNNER_TEMP 'matched-stage-v20'
-          $v20 = Join-Path $env:RUNNER_TEMP 'matched-base-v20'
-          $arguments = '/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="' + $staging + '"'
-          if ((Start-Process -FilePath $setup -ArgumentList $arguments -PassThru -Wait -WindowStyle Hidden).ExitCode -ne 0) { throw 'Could not stage pinned v0.1.20' }
-          try {
-            New-Item -ItemType Directory -Path $v20 | Out-Null
-            Copy-Item -LiteralPath (Join-Path $staging 'current') -Destination $v20 -Recurse
-            Copy-Item -LiteralPath (Join-Path $staging 'BUILD-INFO.json') -Destination $v20
-            [IO.File]::WriteAllText((Join-Path $v20 '.portable'),'')
-          } finally {
-            $uninstall = Get-ChildItem -LiteralPath $staging -Filter 'unins*.exe' -File | Select-Object -First 1
-            if (-not $uninstall -or (Start-Process -FilePath $uninstall.FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait -WindowStyle Hidden).ExitCode -ne 0) { throw 'Failed to remove disposable setup registration' }
-          }
           $latest = Join-Path $env:RUNNER_TEMP 'matched-latest'
           [IO.Compression.ZipFile]::ExtractToDirectory($zip,$latest)
           if ((Get-FileHash -LiteralPath (Join-Path $latest 'current/Tsugi.exe')).Hash -ine 'e5ae95d37238740a2143160f63a2081a782655f2bb8b94ca216f3a6b1e54b5ba') { throw 'Unexpected current native test executable' }
@@ -136,7 +132,7 @@ jobs:
           $failed=@()
           foreach ($scene in @('movies-home','aio-home')) {
             $env:TSUGI_MASK_SCENE = $scene
-            $versions = if ($scene -eq 'movies-home') { @('v20','current') } else { @('current','v20') }
+            $versions = if ($scene -eq 'movies-home') { @('original','candidate') } else { @('candidate','original') }
             foreach ($version in $versions) {
               $base = $latest
               $root = Join-Path $env:RUNNER_TEMP "matched-$scene-$version"
@@ -145,16 +141,12 @@ jobs:
               $env:TSUGI_WINDOW_CAPTURE = $target
               try {
                 Copy-Item -LiteralPath $base -Destination $root -Recurse
-                if ($version -in @('v20','v20-script-current-css')) {
-                  $oldWeb = Join-Path $v20 'current/web'
-                  $unused = Join-Path $env:RUNNER_TEMP "unselected-$scene-$version-web"
-                  Move-Item -LiteralPath (Join-Path $root 'current/web') -Destination $unused
-                  Copy-Item -LiteralPath $oldWeb -Destination (Join-Path $root 'current/web') -Recurse
-                }
-                $donor = if ($version -in @('v20','current-script-v20-css')) { Join-Path $v20 'current/web' } else { Join-Path $latest 'current/web' }
-                node packages/web/tests/pair-home-compiled-css.mjs (Join-Path $root 'current/web') $donor (Join-Path $target 'css-pair.json')
-                if ($LASTEXITCODE -ne 0) { throw 'Compiled entry stylesheet pairing did not preserve the JS entrypoint' }
                 if (-not (Test-Path -LiteralPath (Join-Path $root '.portable') -PathType Leaf) -or (Test-Path -LiteralPath (Join-Path $root 'data'))) { throw 'Portable profile not isolated' }
+                if ($version -eq 'candidate') {
+                  $backup = Join-Path $env:RUNNER_TEMP "carousel-unused-$scene"
+                  Move-Item -LiteralPath (Join-Path $root 'current/web') -Destination $backup
+                  Copy-Item -LiteralPath $candidateWeb -Destination (Join-Path $root 'current/web') -Recurse
+                }
                 $index = Join-Path $root 'current/web/index.html'
                 $exe = Join-Path $root 'current/Tsugi.exe'
                 $data = Join-Path $root 'data'
@@ -179,7 +171,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: home-resize-chromium-traces
+          name: home-carousel-followup-traces
           path: ${{ runner.temp }}/matched-drag/
           if-no-files-found: warn
           retention-days: 7
