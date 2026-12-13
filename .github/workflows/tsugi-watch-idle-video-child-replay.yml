@@ -171,9 +171,9 @@ jobs:
           if ($start -lt 0) { throw 'Recorder verification point changed' }
           $extraEnd = @'
                   if ($idleWindow -and $env:TSUGI_IDLE_CHILD -in @('visible','hidden')) {
-                      $h = $idleWindow.ToInt64().ToString('x')
+                      $idleChildHandleHex = $idleWindow.ToInt64().ToString('x')
                       $sample = @([WindowAnimationSetting]::ChildBounds($hwnd) |
-                          Where-Object { $_.Handle -eq $h -and $_.WindowClass -ceq 'AIOStreamsVideo' })
+                          Where-Object { $_.Handle -eq $idleChildHandleHex -and $_.WindowClass -ceq 'AIOStreamsVideo' })
                       if ($sample.Count -ne 1 -or $sample[0].Visible -ne ($env:TSUGI_IDLE_CHILD -eq 'visible')) { throw 'Idle child state changed during capture' }
                       @{mode=$env:TSUGI_IDLE_CHILD;visible=$sample[0].Visible;width=$sample[0].Width} |
                         ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Destination 'idle-child-end.json') -Encoding utf8
