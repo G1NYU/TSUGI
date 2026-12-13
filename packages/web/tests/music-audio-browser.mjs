@@ -650,7 +650,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     assert.equal(await playerSettings.getByRole('button',{name:'Reset to theme'}).count(),0);
     await seekColor.fill('#33c1dd');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).seekColor),'#33c1dd');
-    for(const [theme,shape] of [['pixel','rect'],['wave','path'],['wave-line','path'],['regular','path'],['dots','ellipse']]){
+    for(const [theme,shape] of [['pixel','rect'],['wave','path'],['wave-line','path.tsugi-seek-wave-line-phase'],['regular','path'],['dots','ellipse']]){
       await seekThemePicker.selectOption(theme);
       const themed=expanded.locator('.tsugi-theme-seeker:not([data-seek-preview])[data-seek-style="'+theme+'"]');
       await themed.waitFor();
@@ -668,6 +668,12 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
         assert.equal(await ink.getAttribute('stroke'),'currentColor');
         assert.equal(await ink.getAttribute('vector-effect'),'non-scaling-stroke');
         assert.ok(await ink.evaluate(node=>node.getBBox().height>0),'the line undulates instead of appearing straight');
+        const rest=themed.locator('.tsugi-seek-wave-line-rest');
+        assert.ok(await rest.evaluate(node=>node.getBBox().height===0 && getComputedStyle(node).opacity==='1'),
+          'With reactive motion disabled, the actual player paints the straight rail');
+        const previewWave=preview.locator('path.tsugi-seek-wave-line-phase');
+        assert.equal(await previewWave.evaluate(node=>node.getBBox().height>0 && getComputedStyle(node).fill==='none'),true,
+          'The settings preview uses the same unfilled Wave Line geometry');
       }
       assert.equal(await themed.locator('input[type="range"]').count(),1);
       if(screenshotDir)await themed.screenshot({path:screenshotDir+'/seek-theme-'+theme+'.png',animations:'disabled'});

@@ -156,13 +156,29 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
     const mixesViewport=mixes.locator('[data-discover-scroll="covers"]');
     const mixesForward=mixes.getByRole('button',{name:'Scroll forward',exact:true});
     const mixesBack=mixes.getByRole('button',{name:'Scroll back',exact:true});
+    const waitForBeginning=async (viewport,backButton)=>{
+      const id=await viewport.getAttribute('id');
+      assert.ok(id);
+      assert.equal(await backButton.getAttribute('aria-controls'),id,'Each control owns its own shelf');
+      // Scrolling can finish before React publishes the scroll event's new edge state.
+      await page.waitForFunction(id=>{
+        const node=document.getElementById(id);
+        const back=node?.previousElementSibling?.querySelector('button[aria-label="Scroll back"]');
+        return node?.scrollLeft===0 && node.dataset.laneAfter==='true' && back?.getAttribute('aria-disabled')==='true';
+      },id);
+    };
     await mixesForward.waitFor();
-    assert.equal(await mixesViewport.getAttribute('data-lane-after'),'true');
+    await waitForBeginning(mixesViewport,mixesBack);
+    await waitForBeginning(lane,back);
     assert.notEqual(await mixesViewport.evaluate(node=>getComputedStyle(node).maskImage),'none');
     await mixesForward.press('Enter');
-    await page.waitForFunction(()=>document.querySelector('[aria-label="Song mixes"] [data-discover-scroll="covers"]')?.scrollLeft>0);
+    await page.waitForFunction(id=>{
+      const node=document.getElementById(id);
+      return node?.scrollLeft>0 && node.previousElementSibling?.querySelector('button[aria-label="Scroll back"]')?.getAttribute('aria-disabled')==='false';
+    },await mixesViewport.getAttribute('id'));
+    assert.equal(await lane.evaluate(node=>node.scrollLeft),0,'Moving Song mixes does not scroll Take it easy');
     await mixesBack.click();
-    await page.waitForFunction(()=>document.querySelector('[aria-label="Song mixes"] [data-discover-scroll="covers"]')?.scrollLeft===0);
+    await waitForBeginning(mixesViewport,mixesBack);
     assert.equal(await mixesBack.getAttribute('aria-disabled'),'true','Song mixes stays at its own beginning');
     for(const width of [1440,768,480]){
       await page.setViewportSize({width,height:940});
@@ -172,23 +188,35 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
       assert.ok(await genres.locator('[data-discover-scroll]').evaluate(node=>new Set(Array.from(node.querySelectorAll('button'),child=>Math.round(child.getBoundingClientRect().top))).size===1),'Genres must stay one visual row');
       assert.ok(await cover.evaluate(node=>Math.abs(node.getBoundingClientRect().width-node.getBoundingClientRect().height)<2),'Cover tile stays square');
       await forward.waitFor();
-      assert.equal(await lane.getAttribute('data-lane-after'),'true');
+      await waitForBeginning(lane,back);
       assert.notEqual(await lane.evaluate(node=>getComputedStyle(node).maskImage),'none');
       assert.equal(await back.getAttribute('aria-disabled'),'true');
       await forward.focus();
       for(let clicks=0;clicks<13&&await forward.getAttribute('aria-disabled')!=='true';clicks++){
         const prior=await lane.evaluate(node=>node.scrollLeft);
         await forward.press('Enter');
-        await page.waitForFunction(before=>Array.from(document.querySelectorAll('[data-discover-scroll="covers"]')).some(node=>node.closest('section')?.querySelector('h3')?.textContent==='Take it easy'&&(node.scrollLeft>before+1||node.dataset.laneAfter!=='true')),prior);
+        await page.waitForFunction(({id,before})=>{
+          const node=document.getElementById(id);
+          if (!node || node.scrollLeft<=before) return false;
+          const remaining=node.scrollWidth-node.clientWidth-node.scrollLeft;
+          return (remaining>2)===(node.dataset.laneAfter==='true');
+        },{id:await lane.getAttribute('id'),before:prior});
       }
       assert.equal(await forward.getAttribute('aria-disabled'),'true','At end the forward action is inactive');
       assert.equal(await lane.getAttribute('data-lane-after'),null,'Last card is no longer faded');
       assert.equal(await lane.evaluate(node=>getComputedStyle(node).maskImage),'none');
       assert.equal(await forward.evaluate(node=>node===document.activeElement),true,'Keyboard focus stays in carousel controls at the edge');
       if(screenshotDir) await page.screenshot({path:join(screenshotDir,'discover-lower-'+width+'.png')});
-      await back.click();
-      await lane.evaluate(node=>node.scrollLeft=0);
-      await page.waitForFunction(()=>Array.from(document.querySelectorAll('[data-discover-scroll="covers"]')).some(node=>node.closest('section')?.querySelector('h3')?.textContent==='Take it easy'&&node.scrollLeft===0&&node.dataset.laneAfter==='true'));
+      for(let clicks=0;clicks<13&&await back.getAttribute('aria-disabled')!=='true';clicks++){
+        const prior=await lane.evaluate(node=>node.scrollLeft);
+        await back.click();
+        await page.waitForFunction(({id,before})=>{
+          const node=document.getElementById(id);
+          const control=node?.previousElementSibling?.querySelector('button[aria-label="Scroll back"]');
+          return node?.scrollLeft<before && (node.scrollLeft<=2)===(control?.getAttribute('aria-disabled')==='true');
+        },{id:await lane.getAttribute('id'),before:prior});
+      }
+      await waitForBeginning(lane,back);
     }
     await page.setViewportSize({width:1440,height:940});
     const easyTrack=easy.getByRole('button',{name:/Easy track 1 Fixture artist/});
