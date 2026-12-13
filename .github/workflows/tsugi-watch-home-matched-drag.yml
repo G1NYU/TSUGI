@@ -1,7 +1,7 @@
-name: TSUGI isolate Home drag to native shell or web UI (no installer)
+name: TSUGI compare Home artwork layer load during resize (no installer)
 on:
   push:
-    branches: [research/watch-home-shell-vs-web]
+    branches: [research/watch-home-art-layer-load]
     paths: ['.github/workflows/tsugi-watch-home-matched-drag.yml', 'packages/desktop/app/examples/compare-native-home-drag.ps1', 'packages/web/tests/compare-native-home-drag.mjs']
 permissions:
   contents: read
@@ -9,7 +9,7 @@ permissions:
 jobs:
   replay:
     runs-on: windows-latest
-    timeout-minutes: 22
+    timeout-minutes: 18
     env:
       AIOSTREAMS_LOG: info
       TSUGI_TEST_MANUAL_DRAG: '1'
@@ -34,7 +34,7 @@ jobs:
           github-token: ${{ github.token }}
           run-id: 49029843354
           path: checked-web
-      - name: Replay held drags with old and current native/web halves swapped
+      - name: Replay held Home drags with matching art and quieter artwork layers
         shell: pwsh
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'matched-drag'
@@ -109,25 +109,8 @@ jobs:
           $width = if ($work.Width -ge 1800) { 1090 } else { 696 }
           $height = if ($work.Height -ge 990) { 738 } else { 561 }
           $placement = @{width=$width;height=$height;maximized=$false} | ConvertTo-Json -Compress
-          $exercise = (Resolve-Path 'packages/web/tests/compare-native-home-drag.mjs').Path
+          $exercise = (Resolve-Path 'packages/web/tests/compare-native-home-layer-load.mjs').Path
           $recorder = (Resolve-Path 'packages/desktop/app/examples/compare-native-home-drag.ps1').Path
-          # Only stage the pinned, already-published release on this disposable runner.
-          $setup = Join-Path $env:RUNNER_TEMP 'TSUGI-v0.1.20-existing-release.exe'
-          Invoke-WebRequest -Uri 'https://github.com/G1NYU/TSUGI/releases/download/v0.1.20/Tsugi-windows-x64-setup.exe' -OutFile $setup
-          if ((Get-FileHash -LiteralPath $setup).Hash -ine '81EE3B103F5B15D292C5D5C5C17E9FC25C3553B5D979FA73DEB3CE31BBDD3D82') { throw 'Published v0.1.20 checksum mismatch' }
-          $staging = Join-Path $env:RUNNER_TEMP 'matched-stage-v20'
-          $v20 = Join-Path $env:RUNNER_TEMP 'matched-base-v20'
-          $arguments = '/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="' + $staging + '"'
-          if ((Start-Process -FilePath $setup -ArgumentList $arguments -PassThru -Wait -WindowStyle Hidden).ExitCode -ne 0) { throw 'Could not stage pinned v0.1.20' }
-          try {
-            New-Item -ItemType Directory -Path $v20 | Out-Null
-            Copy-Item -LiteralPath (Join-Path $staging 'current') -Destination $v20 -Recurse
-            Copy-Item -LiteralPath (Join-Path $staging 'BUILD-INFO.json') -Destination $v20
-            [IO.File]::WriteAllText((Join-Path $v20 '.portable'),'')
-          } finally {
-            $uninstall = Get-ChildItem -LiteralPath $staging -Filter 'unins*.exe' -File | Select-Object -First 1
-            if (-not $uninstall -or (Start-Process -FilePath $uninstall.FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait -WindowStyle Hidden).ExitCode -ne 0) { throw 'Failed to remove disposable setup registration' }
-          }
           $latest = Join-Path $env:RUNNER_TEMP 'matched-latest'
           [IO.Compression.ZipFile]::ExtractToDirectory($zip,$latest)
           if ((Get-FileHash -LiteralPath (Join-Path $latest 'current/Tsugi.exe')).Hash -ine 'e5ae95d37238740a2143160f63a2081a782655f2bb8b94ca216f3a6b1e54b5ba') { throw 'Unexpected current native test executable' }
@@ -136,21 +119,16 @@ jobs:
           $failed=@()
           foreach ($scene in @('movies-home','aio-home')) {
             $env:TSUGI_MASK_SCENE = $scene
-            $versions = if ($scene -eq 'movies-home') { @('v20','v20-native-current-web','current-native-v20-web','current') } else { @('current','current-native-v20-web','v20-native-current-web','v20') }
+            $versions = if ($scene -eq 'movies-home') { @('original','quiescent') } else { @('quiescent','original') }
             foreach ($version in $versions) {
-              $base = if ($version -in @('v20','v20-native-current-web')) { $v20 } else { $latest }
+              $env:TSUGI_HOME_LAYER_LOAD = $version
+              $base = $latest
               $root = Join-Path $env:RUNNER_TEMP "matched-$scene-$version"
               $target = Join-Path $out "$scene-$version"
               New-Item -ItemType Directory -Path $target | Out-Null
               $env:TSUGI_WINDOW_CAPTURE = $target
               try {
                 Copy-Item -LiteralPath $base -Destination $root -Recurse
-                if ($version -in @('v20-native-current-web','current-native-v20-web')) {
-                  $replacement = if ($version -eq 'v20-native-current-web') { Join-Path $latest 'current/web' } else { Join-Path $v20 'current/web' }
-                  $unused = Join-Path $env:RUNNER_TEMP "unselected-$scene-$version-web"
-                  Move-Item -LiteralPath (Join-Path $root 'current/web') -Destination $unused
-                  Copy-Item -LiteralPath $replacement -Destination (Join-Path $root 'current/web') -Recurse
-                }
                 if (-not (Test-Path -LiteralPath (Join-Path $root '.portable') -PathType Leaf) -or (Test-Path -LiteralPath (Join-Path $root 'data'))) { throw 'Portable profile not isolated' }
                 $index = Join-Path $root 'current/web/index.html'
                 $exe = Join-Path $root 'current/Tsugi.exe'
@@ -176,7 +154,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: shell-web-home-drag-frames
+          name: home-art-layer-load-frames
           path: ${{ runner.temp }}/matched-drag/
           if-no-files-found: warn
           retention-days: 7
