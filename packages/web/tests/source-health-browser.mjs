@@ -88,5 +88,26 @@ export async function verifySourceHealthBrowser({browser, origin, installDesktop
     assert.doesNotMatch(JSON.stringify(report),/Original source|Unavailable source|12345|45678/);
     assert.equal(await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='catalogue').length),3,'opening Settings and exporting counts sends no probes');
     console.log('PASS: Source Health is collapsed by default, expands by keyboard, retains source-specific results and exports redacted counts without extra requests.');
+    await page.setViewportSize({width:1440,height:900});
+    await page.goto(origin);
+    await manga.getByRole('button',{name:'Browse',exact:true}).click();
+    await page.evaluate(()=>window.__readerFixture.enableMangaRefreshFixture());
+    await row('12345').getByRole('button',{name:/Original source/}).click();
+    const card = manga.locator('.tsugi-manga-card').filter({hasText:'Tsugi Original Fixture'});
+    const warning = manga.locator('[data-ui="reader-refresh-warning"]');
+    await card.click();
+    await warning.getByText('Source extension reported missing issue data.',{exact:true}).waitFor();
+    await manga.locator('[data-reader-chapter-id="11"]').waitFor();
+    await manga.getByRole('button',{name:'Back',exact:true}).click();
+    await manga.locator('[data-ui="source-health-label"]').filter({hasText:'Limited'}).waitFor();
+    await card.click();
+    await warning.waitFor();
+    await page.evaluate(()=>{window.__readerFixture.mangaRefreshFailure=false;});
+    await warning.getByRole('button',{name:'Retry refresh',exact:true}).click();
+    await warning.waitFor({state:'hidden'});
+    await manga.locator('[data-reader-chapter-id="11"]').waitFor();
+    await manga.getByRole('button',{name:'Back',exact:true}).click();
+    await manga.locator('[data-ui="source-health-label"]').filter({hasText:'Online'}).waitFor();
+    console.log('PASS: partial source refresh keeps saved issues readable, marks source Limited, and clears the warning after a successful explicit retry.');
   } finally { await page.close(); }
 }

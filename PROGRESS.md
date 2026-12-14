@@ -1,3 +1,7 @@
+## December 14 — HR0 BatCave partial refresh diagnosis
+
+Prepared source-level partial-refresh handling against pinned Suwayomi, with exact owned persisted data validation, stale warning, retry, source health and fixed error categories. The reported BatCave catalogue loads; the underlying issue-list/page failure remains unconfirmed. Compare Harbor Paperback and Mihon DTO behavior only after actual diagnostic evidence. See [HR0](docs/tsugi-harbor-source-compatibility.md#hr0--batcave-installed-screenshot-and-partial-refresh-correction). No Windows/live acceptance or release.
+
 ## December 14 — Harbor source catalogue compatibility (maintainer-approved scope)
 
 Reviewed Harbor Main publication allowlist (41 intended IDs) and deployed manifest (36 entries), alongside the Keiyoushi 1.6 catalogue. HR0 exact package/source identification for both priorities is complete; runtime acceptance remains open. See [Harbor source compatibility](docs/tsugi-harbor-source-compatibility.md). HR4–HR6 removed; HR8 deferred. Earlier artwork push `99def6519f43b6b97da6554c1562f142cc31c23c` passed the branch's [web/timing QA workflow](https://github.com/G1NYU/TSUGI/actions/runs/49165244635), which is not native Discord or Reader acceptance. This checkpoint is documentation only.

@@ -31,6 +31,14 @@ Source inspection: [BatCave Kotlin](https://github.com/keiyoushi/extensions-sour
 
 Harbor's [historical progress](https://github.com/G1NYU/harbor-plugins/blob/2f756ad33dcc517196244f4b4f498d00c74e0c1b/PROGRESS.md) describes prior challenge failures. The live catalogue has since included both entries. Neither historical Harbor failures nor inclusion establishes current TSUGI compatibility. Use ordinary authorized requests and respect site access controls; no challenge bypass or credential transfer.
 
+## HR0 — BatCave installed screenshot and partial refresh correction
+
+The maintainer's December 14 screenshot shows BatCave catalogue cards and covers, a Limited source-health state and "Reading server rejected the operation." This is evidence of partial functionality in the installed app, not proof of a particular site/parser failure. The exact installed extension version and underlying GraphQL error are not available.
+
+Pinned [Suwayomi MangaMutation](https://github.com/Suwayomi/Suwayomi-Server/blob/v2.4.2373/server/src/main/kotlin/suwayomi/tachidesk/graphql/mutations/MangaMutation.kt#L173-L229) returns persisted manga/chapters plus an error when refresh fails. TSUGI previously rejected the entire response. The proposed correction preserves only an identity-checked complete persisted payload for that operation, marks it stale and offers an explicit retry. Other source requests continue to fail closed, using fixed diagnostic messages rather than raw provider errors.
+
+The [Paperback implementation used by Harbor](https://github.com/karrot0/KakarotExtension/blob/0.9/stable/src/Batcave/main.ts) tolerates optional issue titles and dates; the inspected Mihon DTO requires both. This is a plausible format-compatibility difference, not a confirmed cause. Do not patch source parsing or challenge handling without the actual error and authorized fixtures. Native and integrated browser regressions are added; Windows compilation and physical source acceptance remain outstanding.
+
 ## Acceptance
 
 1. Use isolated Windows Reader data and the pinned production-equivalent Suwayomi runtime. Add the user-approved existing store through the current trust boundary; review exact package/version, verify installed source identity and record installation result. Do not automatically execute third-party bundles.

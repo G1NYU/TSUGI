@@ -1,3 +1,8 @@
+## December 14 — HR0 BatCave partial refresh diagnosis
+
+- User screenshot proves BatCave catalogue/cover loading with a Limited badge and generic Reader rejection. Exact failed action and installed version are not established. Pinned Suwayomi returns saved manga/chapters plus a resolver error; TSUGI previously discarded both. Proposed focused correction retains only validated same-title saved data, labels it stale, permits explicit retry and emits fixed source-operation diagnostics. No provider access-control changes, custom ports or runtime replacement.
+- Native partial-response tests and integrated browser stale-warning/retry scenario added; not yet executed. Next verify exact source CI and Windows, then retest BatCave and Read Comics Online through their reviewed existing extensions. HR0 remains open.
+
 ## December 14 — Harbor source catalogue compatibility (maintainer-approved scope)
 
 The maintainer approved the reduced Harbor roadmap and made BatCave and Read Comics Online the first milestone. Exact Mihon 1.6 package/source identities and source references are in [Harbor source compatibility](docs/tsugi-harbor-source-compatibility.md). Both have published JAR metadata; installation and real reading on TSUGI's pinned Suwayomi remain unverified. Next: HR0 isolated Windows acceptance, using existing extension review and installation mechanisms; report specific failures before proposing code changes. No custom ports or separate JS runtime in this cycle. No installer/publication authorization.

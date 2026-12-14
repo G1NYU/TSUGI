@@ -145,6 +145,7 @@ try {
     const replacementChapters = [{ id: 31, name: 'Chapter 1', chapterNumber: 1, isRead: false, isBookmarked: false, lastPageRead: 0, pageCount: 4 }];
     const batchTitle = { id: '4', sourceId: '67890', title: 'Batch Fixture', author: 'Tsugi', inLibrary: false, categories: { nodes: [] } };
     const state = window.__readerFixture = { requests: [], lastPath: '', serial: 0, installed: false, stores: [], progress: [], nativeMessages: [], nativeRequest: null, musicMetadataRequests: [], vaultJobs: [], vaultRequests: [], categories: [], categorySequence: 0, updateChecks: 0 };
+    state.enableMangaRefreshFixture = () => { manga.sourceId = '12345'; state.mangaRefreshFailure = true; };
     state.enableScrollReturnFixture = () => {
       for (let at = 3; at <= 64; at++)
         chapters.push({ ...chapters[0], id: 100 + at, chapterNumber: at, name: 'Chapter ' + at });
@@ -535,7 +536,7 @@ try {
             if (a.source === '45678') error = 'Fixture source unavailable';
             else data = { mangas: a.source === '34567' ? [] : a.source === '67890' ? a.query === 'Batch Fixture' ? [batchTitle] : [replacement] : [manga], hasNextPage: false };
             break;
-          case 'manga': data = a.id === 3 ? { manga: state.titleSettingsFixture?{...replacement,title:'Second reader fixture',inLibrary:true}:replacement, chapters: replacementChapters } : { manga, chapters }; break;
+          case 'manga': data = a.id === 3 ? { manga: state.titleSettingsFixture?{...replacement,title:'Second reader fixture',inLibrary:true}:replacement, chapters: replacementChapters } : { manga, chapters, ...(state.mangaRefreshFailure ? {refreshWarning: 'Source extension reported missing issue data.'} : {}) }; break;
           case 'chapter':
             state.activeChapter = { id: a.id, session: 'chapter-' + ++state.serial };
             data = { ...state.activeChapter, pageCount: state.invalidChapterPages ? 0 : 4 };
