@@ -1,5 +1,7 @@
 # Tsugi Read: embedded runtime acceptance
 
+> Current scope (2026-12-14): this document describes the existing Suwayomi adapter. See [Reader engine roadmap](tsugi-reader-engines-roadmap.md) for RE1–RE3; new adapters do not replace this runtime.
+
 The Read environment is a native Tsugi frontend backed by a separately managed,
 bundled Suwayomi server. The user must not install Java, Suwayomi, or a separate
 reader. Use the existing desktop shell rather than replacing the application.

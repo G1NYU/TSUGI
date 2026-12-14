@@ -1,0 +1,52 @@
+# TSUGI Reader engines — three-phase roadmap
+
+Owner decision: 2026-12-14. Prioritize maintained community ecosystems and stop further Harbor-specific catalogue work. The active development scope is RE1–RE3 only. RE4–RE5 are a later phase; RE6–RE9 are deferred to a distant future phase. Today's target is a verified Windows candidate through RE3, not a promise of completion or authorization to skip checks.
+
+## Baseline and preservation
+
+- Keep the existing Suwayomi/Mihon reader, extension stores, library, preferences, downloads, trackers, local imports and reading progress working. Do not remove any installed source or migrate a user's database on account of this pivot.
+- Start the new QA line at [3214d2e](https://github.com/G1NYU/TSUGI/commit/3214d2e774a293dba82cbdfd3eefb921049ad465), whose [detached Reader window and local session replay](https://github.com/G1NYU/TSUGI/actions/runs/49343794774) passed. This is Eve's verified native-window baseline, not a new installer or proof of the new engines.
+- Preserve the earlier [Reader refresh/retry recovery](https://github.com/G1NYU/TSUGI/commit/9f2363f843a0353fa60de38c1d71973b1af436cd) and its [passing verification](https://github.com/G1NYU/TSUGI/actions/runs/49322191148). It is on a different descendant of the packaged Beta 2 base; reconcile just the recovery change and its tests against the selected baseline before declaring combined acceptance.
+- Freeze [the Harbor line and its research](https://github.com/G1NYU/TSUGI/tree/f6980b8eb850feff5b817d5079c12606d288aad7) at its existing state. Do not introduce the Harbor-specific catalogue/bridge into the new candidate. Prior HR research is retained; HR acceptance is no longer a release gate for the new engine roadmap. Do not delete the archive or existing installations.
+- Leave Eve's active branches, the published release and packaging branch untouched. No public release authorized.
+
+## Phase 1 — active: RE1–RE3
+
+| ID | Deliverable | Acceptance |
+| --- | --- | --- |
+| RE1 | Shared engine interface and routing; Suwayomi is the first adapter | Typed, backend-scoped source/title/chapter identities; existing numeric Suwayomi IDs stay lossless; preserve old library/history and progress; route queries and page operations to the owning backend; capability and error reporting; no cross-engine ID collisions, wrong-source writes or credentials in the renderer; existing native/browser regression tests pass. |
+| RE2 | Kotatsu Redo desktop adapter | Use reviewed pinned Kotlin/JVM upstream, compile it for desktop with its dependencies and attribution; isolated lazy worker with restricted app-data ownership, bounded IPC and shutdown; source enumeration and explicit selection; search/browse, pagination, metadata, chapter list, authorized page rendering and resume with synthetic/authorized test content; support only verified host capabilities; report unavailable/unsupported sources clearly. |
+| RE3 | Kaisoku adapter using the same normalized contract | Separately pinned upstream and isolated JVM worker/classpath; independent repository/source provenance and settings; no conflating the two forks or using Android binaries as JVM JARs; exercise the same contract tests and user flow; confirm one backend failure does not break other engines. Build a cumulative Windows test artifact and verify its integrity before sharing. |
+
+The initial implementation supports per-engine browsing and searching through the existing Reader flow. Full cross-engine federated search, library migration and automatic tracker changes remain RE7–RE8, but basic engine-local persistence and safe restoration are prerequisites in RE1–RE3. Source/edition identity must not be inferred from display names. BatCave/Read Comics Online remain the maintainer's priority examples only where an authorized test is available; no assumption that alternate implementations provide more results or access. Compare equivalent page/result counts without fetching unauthorized copyrighted content or changing access controls.
+
+### Technical approach and evidence
+
+- TSUGI's existing [embedded Reader runtime](tsugi-read-runtime.md) is pinned Suwayomi v2.4.2373 plus Zulu JRE 25. Preserve that implementation; the new library workers use the existing managed Java distribution when verified compatible.
+- Native routing currently lives in `packages/desktop/app/src/reading.rs`; the typed wire contract in `packages/desktop/core/src/bridge.rs` and `packages/web/src/lib/hosts/shell/reading.ts` currently mixes string source IDs with numeric manga/chapter database IDs. RE1 starts with a backend-qualified identity contract, capability representation and exhaustive routing tests. Do not change the renderer's existing numeric Suwayomi actions or persist a second identity format in the existing database until compatibility is proven.
+- [Kotatsu Redo build](https://github.com/Kotatsu-Redo/kotatsu-parsers-redo/blob/d036a84e907d3a01751ba5cfd1606d65b163d703/build.gradle.kts), [parser contract](https://github.com/Kotatsu-Redo/kotatsu-parsers-redo/blob/d036a84e907d3a01751ba5cfd1606d65b163d703/src/contract/kotlin/org/koitharu/kotatsu/parsers/MangaParser.kt) and [host contract](https://github.com/Kotatsu-Redo/kotatsu-parsers-redo/blob/d036a84e907d3a01751ba5cfd1606d65b163d703/src/contract/kotlin/org/koitharu/kotatsu/parsers/MangaLoaderContext.kt) confirm a Java 17 JVM library with search/list/details/pages/configuration host services.
+- [Redo bundle format](https://github.com/Kotatsu-Redo/kotatsu-parsers-redo/blob/d036a84e907d3a01751ba5cfd1606d65b163d703/docs/BUNDLE.md) is signed Android DEX, not a desktop JVM extension format. The supplied website JSON is a source inventory, not an executable desktop repository. Compile a pinned JVM library during CI instead. Do not present source discovery as independently installable updates until an actual compatible artifact pipeline exists.
+- [Kaisoku build](https://github.com/glitch-228/kaisoku-parsers/blob/d4f6610519c7b93e96dc630da945d696ff3f1491/build.gradle.kts) and [host contract](https://github.com/glitch-228/kaisoku-parsers/blob/d4f6610519c7b93e96dc630da945d696ff3f1491/src/main/kotlin/org/koitharu/kotatsu/parsers/MangaLoaderContext.kt) also target Java 17. Both forks use overlapping Kotlin package names and different host contracts; do not load both versions on one classpath. Kaisoku's current module release and acceptance are Android-focused. Use the compatible JVM source library instead of assuming module ZIPs can be installed directly.
+- [Desktop CLI example](https://github.com/KotatsuApp/kotatsu-dl) demonstrates a JVM host but is archived and uses obsolete interfaces, including a Nashorn assumption. Use as historical reference only. Reimplement only the host capabilities required for reviewed sources; reject unsupported operations. No browser credential extraction, challenge automation, arbitrary filesystem authority or automatic access-control workarounds.
+- Review GPL-3.0 source and redistribution obligations for both libraries alongside TSUGI's AGPL-3.0 license; preserve notices and corresponding source/build references. Keep runtime updates pinned, reproducible and reviewed. No unreviewed dynamic code loading from source-list URLs.
+- Design: maintain existing compact Reader UI, typography, artwork, quiet source status and theme controls. Show engine provenance with existing control patterns; no broad redesign. Unslop by @heydamir, CC BY 4.0, used as design guidance.
+
+## Phase 2 — later, not active
+
+| ID | Deliverable |
+| --- | --- |
+| RE4 | Production Aidoku WASM host: evaluate the existing [Wasmer-based Aidoku runner](https://github.com/Aidoku/aidoku-rs/tree/main/crates/test-runner), complete required safe host functions, resource isolation, cancellation and compatibility tests. |
+| RE5 | Aidoku Community and Amqx index/package installation and reviewed update handling; validate AIX ABI and source identities, trust, permissions, rollback and supported capabilities. |
+
+## Phase 3 — distant future, not active
+
+| ID | Deliverable |
+| --- | --- |
+| RE6 | Seanime manga-provider host feasibility and implementation, isolated and explicitly reviewed. |
+| RE7 | Unified cross-engine search with pagination, cancellation, provenance and distinct-edition handling. |
+| RE8 | Explicit cross-engine migration, library and tracking reconciliation preserving progress and backups. |
+| RE9 | Seanime video-provider feasibility; separate media, permissions and licensing review. |
+
+## Current checkpoint
+
+RE1 contract and implementation are next. RE2 and RE3 are not started; no new dependencies, runtime, code or test build has been introduced by this roadmap commit. Native compiler/desktop build verification must run on a suitable Windows CI runner. Advance only after actual tests for each milestone; stop at RE3 and report any blocked acceptance criteria. No public release or Phase 2/3 work in this cycle.

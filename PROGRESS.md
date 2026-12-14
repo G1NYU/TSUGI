@@ -1,3 +1,7 @@
+## December 14 — Reader engine pivot: RE1–RE3 active
+
+Maintainer explicitly froze Harbor-specific work and divided the Reader expansion into three phases: **RE1–RE3 now** (shared Reader routing, Kotatsu Redo, Kaisoku), **RE4–RE5 later** (Aidoku runtime and repositories), **RE6–RE9 distant future** (Seanime, unified search, migration/tracking, video feasibility). See [three-phase Reader engine roadmap](docs/tsugi-reader-engines-roadmap.md). This branch starts from Eve's verified [3214d2e](https://github.com/G1NYU/TSUGI/commit/3214d2e774a293dba82cbdfd3eefb921049ad465) native Reader replay ([CI](https://github.com/G1NYU/TSUGI/actions/runs/49343794774)); earlier Reader recovery at 9f2363f8 must be reconciled separately, without the Harbor catalogue changes. The [Harbor research line](https://github.com/G1NYU/TSUGI/tree/f6980b8eb850feff5b817d5079c12606d288aad7) is frozen, not deleted. Preserve existing Suwayomi and reading data. Redo and Kaisoku are JVM libraries, but published Android DEX/module bundles cannot be used directly on the desktop JVM; a pinned desktop build and separate host/classpath are required. RE1 implementation is next; RE2–RE3 are open; no application code, new runtime, workflow or package changes in this checkpoint.
+
 ## December 14 — Beta 1 shipped; Beta 2 in development
 
 - Beta 2 post-installer: [Reader source WebView, Settings search and Movies Home Restore](docs/tsugi-beta-2-reader-window-follow-up.md). Settings browser checks passed; native WebView and Restore checks remain gated.
