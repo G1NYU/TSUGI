@@ -1,0 +1,187 @@
+name: TSUGI historical Home Restore A/B (no installer)
+on:
+  push:
+    branches: [research/tsugi-restore-history-ab]
+permissions:
+  contents: read
+jobs:
+  replay:
+    strategy:
+      fail-fast: false
+      matrix:
+        display: [wide, compact]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Fetch known-good portable candidate
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16140137453
+          github-token: ${{ github.token }}
+          run-id: 47997325464
+          path: ${{ runner.temp }}/window-replay-artifact-v0.1.20
+      - name: Fetch first-bad portable candidate
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16213304044
+          github-token: ${{ github.token }}
+          run-id: 48156394463
+          path: ${{ runner.temp }}/window-replay-artifact-v0.1.21
+      - name: Capture the visible app during the native transition
+        id: capture
+        shell: pwsh
+        env:
+          AIOSTREAMS_LOG: debug
+          REPLAY_DISPLAY: ${{ matrix.display }}
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'window-replay-frames'
+          $deps = Join-Path $env:RUNNER_TEMP 'window-replay-tools'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted runner only.' }
+          if ((git rev-parse HEAD^).Trim() -cne '02f954b6d7708a6eeb5a2b4331638914cbf3df3c') { throw 'Unexpected QA replay parent.' }
+          # Only on this disposable hosted runner: use an advertised physical
+          # display mode. Resizing the HTML viewport doesn't exercise DWM.
+          try {
+            Add-Type -TypeDefinition @'
+            using System;
+            using System.Runtime.InteropServices;
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+            public struct TsugiDisplayMode {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string Name;
+              public ushort SpecVersion, DriverVersion, Size, Extra;
+              public uint Fields;
+              public int PositionX, PositionY;
+              public uint DisplayOrientation, DisplayFixedOutput;
+              public short Color, Duplex, YResolution, TTOption, Collate;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string FormName;
+              public ushort LogPixels;
+              public uint Bits, Width, Height, Flags, Frequency, ICMMethod, ICMIntent, MediaType, DitherType,
+                          Reserved1, Reserved2, PanningWidth, PanningHeight;
+            }
+            public static class TsugiRunnerDisplay {
+              [DllImport("user32.dll", EntryPoint="EnumDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern bool Mode(IntPtr name, int index, ref TsugiDisplayMode mode);
+              [DllImport("user32.dll", EntryPoint="ChangeDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern int Change(ref TsugiDisplayMode mode, uint flags);
+              public static TsugiDisplayMode NewMode() {
+                return new TsugiDisplayMode { Size=(ushort)Marshal.SizeOf<TsugiDisplayMode>() };
+              }
+            }
+          '@
+            $before = [TsugiRunnerDisplay]::NewMode()
+            if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,-1,[ref]$before)) {
+              throw 'The hosted session did not expose a primary display mode.'
+            }
+            $modes = @(for ($n=0; ; $n++) {
+              $mode = [TsugiRunnerDisplay]::NewMode()
+              if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,$n,[ref]$mode)) { break }
+              $isWide = $mode.Width -ge 1920 -and $mode.Height -ge 1040
+              $isCompact = $mode.Width -ge 1000 -and $mode.Width -le 1440 -and $mode.Height -ge 700 -and $mode.Height -le 1000
+              if ($mode.Bits -ge 32 -and (($env:REPLAY_DISPLAY -eq 'wide' -and $isWide) -or ($env:REPLAY_DISPLAY -eq 'compact' -and $isCompact))) { $mode }
+            })
+            Write-Host "Advertised wide modes: $($modes | ForEach-Object {"$($_.Width)x$($_.Height)@$($_.Frequency)"})"
+            $changed = if ($env:REPLAY_DISPLAY -eq 'wide') { $before.Width -ge 1920 -and $before.Height -ge 1040 } else { $before.Width -ge 1000 -and $before.Width -le 1440 -and $before.Height -ge 700 -and $before.Height -le 1000 }
+            $targetWidth = if ($env:REPLAY_DISPLAY -eq 'wide') { 1920 } else { 1280 }
+            $targetHeight = if ($env:REPLAY_DISPLAY -eq 'wide') { 1080 } else { 800 }
+            foreach ($candidate in ($modes | Sort-Object { [Math]::Abs($targetWidth-[int]$_.Width)+[Math]::Abs($targetHeight-[int]$_.Height) })) {
+              if ($changed) { break }
+              $mode = $candidate
+              if ([TsugiRunnerDisplay]::Change([ref]$mode,2) -eq 0 -and [TsugiRunnerDisplay]::Change([ref]$mode,0) -eq 0) { $changed=$true }
+            }
+            if (-not $changed) { Write-Host "No supported wide mode; will measure and label the actual compact display." }
+            else { Start-Sleep -Milliseconds 650 }
+          } catch {
+            Write-Host "Wide-mode probe unavailable; will measure and label the actual display. $_"
+          }
+          Add-Type -AssemblyName System.Windows.Forms
+          $display = [System.Windows.Forms.Screen]::PrimaryScreen
+          $work = $display.WorkingArea
+          $screen = $display.Bounds
+          $viewport = if ($work.Width -ge 1920 -and $work.Height -ge 990) { 'wide' } else { 'compact' }
+          if ($viewport -cne $env:REPLAY_DISPLAY) { throw "Requested $env:REPLAY_DISPLAY display, obtained $viewport ($screen)." }
+          "viewport=${viewport}-$($screen.Width)x$($screen.Height)" | Out-File -LiteralPath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          [ordered]@{
+            classification=$viewport
+            desktopWidth=$screen.Width
+            desktopHeight=$screen.Height
+            workWidth=$work.Width
+            workHeight=$work.Height
+            baselineSha='21307e031e930c6a8caaa32d4892a375acc39a95'
+            regressionSha='c5d42d74d5fb2e6be1c20ec74fe8f4e342a82226'
+            labSha=$env:GITHUB_SHA
+          } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'display-and-source.json') -Encoding utf8
+          $w = if ($viewport -eq 'wide') { 1090 } else { [int][Math]::Min(1361,[Math]::Floor($work.Width*0.68)) }
+          $h = if ($viewport -eq 'wide') { 738 } else { [int][Math]::Min(921,[Math]::Floor($work.Height*0.78)) }
+          if ($w -lt 480 -or $h -lt 320) { throw "Runner work area too small for the replay: $work" }
+          $placement = @{width=$w;height=$h;position=$null;maximized=$false;pip=$null} | ConvertTo-Json -Compress
+          npm install --prefix $deps --no-audit --no-fund --no-save playwright@1.58.2
+          if ($LASTEXITCODE -ne 0) { throw 'CDP client install failed.' }
+          $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
+          $exercise = (Resolve-Path 'packages/web/tests/watch-home-window-frame-history.mjs').Path
+          $recorder = (Resolve-Path 'packages/desktop/app/examples/check-watch-home-window-frame-history.ps1').Path
+          $env:TSUGI_WINDOW_ENABLE_FRAME_GUARD = '0'
+          $identities = @{
+            'v0.1.20' = @{ commit='21307e031e930c6a8caaa32d4892a375acc39a95'; run='47997325464'; exe='6da3e6bbc66ce5cd4ece4e0a3ac977d3eba3f17cc8498e865b7bc9950ca7ab0f'; html='a6bae5caa25eadb3071069d05e5a72ff83647f608ecf10aa4a556aa0a660c408' }
+            'v0.1.21' = @{ commit='c5d42d74d5fb2e6be1c20ec74fe8f4e342a82226'; run='48156394463'; exe='32892a511973e3da1410c6a8434a35f5ae75ad0d61d0536bbdfcb55102cae018'; html='430560d55b16983bdc843c4e3ab70188135dc69ce1e753945ae522e178dbbe4f' }
+          }
+          $armFailures = [System.Collections.Generic.List[string]]::new()
+          $arms = if ($env:REPLAY_DISPLAY -eq 'wide') { @('v0.1.20','v0.1.21') } else { @('v0.1.21','v0.1.20') }
+          foreach ($arm in $arms) {
+            $target = Join-Path $out $arm
+            $env:TSUGI_WINDOW_CAPTURE = $target
+            New-Item -ItemType Directory -Path $target | Out-Null
+            try {
+              $files = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP "window-replay-artifact-$arm") -File -Filter '*.zip')
+              if ($files.Count -ne 1) { throw 'Expected one historical portable zip.' }
+              $unpacked = Join-Path $env:RUNNER_TEMP "window-replay-$arm"
+              Expand-Archive -LiteralPath $files[0].FullName -DestinationPath $unpacked
+              $roots = @(Get-ChildItem -LiteralPath $unpacked -Filter '.portable' -File -Force -Recurse)
+              if ($roots.Count -ne 1) { throw 'Expected one isolated portable profile.' }
+              $root = $roots[0].DirectoryName
+              $record = $identities[$arm]
+              $info = Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json
+              if ($info.repository -cne 'G1NYU/TSUGI' -or $info.commit -cne $record.commit -or
+                  $info.run_id -cne $record.run -or [int]$info.run_attempt -ne 1 -or
+                  $info.ref -cne 'refs/heads/research/app-wide-polish' -or
+                  $info.architecture -cne 'windows-x64' -or $info.package_format -ne 1) {
+                throw 'Unexpected historical payload identity.'
+              }
+              $exe = Join-Path $root 'current/Tsugi.exe'
+              $index = Join-Path $root 'current/web/index.html'
+              function Get-VerifiedHash($file) { (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() }
+              if ((Get-VerifiedHash $exe) -cne $record.exe -or (Get-VerifiedHash $index) -cne $record.html) {
+                throw 'The packaged app binary or original web entry differs from its pinned payload.'
+              }
+              $data = Join-Path $root 'data'
+              New-Item -ItemType Directory -Path $data -Force | Out-Null
+              $placement | Set-Content -LiteralPath (Join-Path $data 'window.json') -Encoding utf8 -NoNewline
+              Copy-Item -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Destination $target
+              node $exercise --prepare $index
+              if ($LASTEXITCODE -ne 0) { throw 'Deterministic catalogue fixtures could not be injected.' }
+              $parameters = @('-NoProfile','-File',$recorder,'-Probe',$exe,'-Destination',$target,'-Exercise',$exercise,
+                '-RestoredWidth',$w,'-RestoredHeight',$h,'-MaximizedWidth',$work.Width,'-MaximizedHeight',$work.Height)
+              & (Get-Command pwsh).Source @parameters
+              if ($LASTEXITCODE -ne 0) { throw "Windows replay exited $LASTEXITCODE." }
+            } catch {
+              ($_ | Out-String) + $_.ScriptStackTrace | Set-Content -LiteralPath (Join-Path $target 'replay-error.txt') -Encoding utf8
+              $armFailures.Add("${arm}: $($_.Exception.Message)")
+            }
+          }
+          if ($armFailures.Count) { throw ("Isolated historical replay failed: " + ($armFailures -join '; ')) }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-restore-history-${{ matrix.display }}-${{ steps.capture.outputs.viewport || 'display-unavailable' }}
+          path: ${{ runner.temp }}/window-replay-frames/
+          if-no-files-found: warn
+          retention-days: 7
