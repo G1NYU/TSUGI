@@ -85,7 +85,8 @@ impl Request {
 }
 
 struct Transition {
-    surface: Surface,
+    surface: Rc<Surface>,
+    waiting_to_reveal: bool,
     bounds: Bounds,
     epoch: u64,
     start: Instant,
@@ -302,6 +303,9 @@ impl FrameGuard {
                     // Shell-initiated minimize can bypass WM_SYSCOMMAND as well.
                     state.clear(false);
                 } else {
+                    // WM_SIZE arrives after Windows has positioned the parent.
+                    // Paint the prepared surface before resizing its WebView child.
+                    state.reveal_positioned_restore();
                     state.restore_ready.borrow_mut().take();
                     state.invalidate_overlap_geometry(false);
                     state.remember_normal();
@@ -456,6 +460,34 @@ impl State {
             SendMessageW(self.parent.0, WM_SYSCOMMAND, request.wp, request.lp);
         }
         self.replay.set(false);
+        // Some window managers complete placement without a distinct WM_SIZE.
+        // Never show a second window over a parent that stayed maximized.
+        self.reveal_positioned_restore();
+        let unpositioned = self.transition.borrow().as_ref().is_some_and(|s| s.waiting_to_reveal);
+        if unpositioned {
+            log::debug!("Watch Home positioned Restore: discarded unmatched target");
+            self.remove_surface();
+        }
+    }
+
+    fn reveal_positioned_restore(&self) {
+        let surface = {
+            let mut slot = self.transition.borrow_mut();
+            let Some(state) = slot.as_mut().filter(|s| s.waiting_to_reveal) else {
+                return;
+            };
+            if unsafe { IsZoomed(self.parent.0) != 0 || IsIconic(self.parent.0) != 0 }
+                || client(self.parent) != Some(state.bounds)
+            {
+                return;
+            }
+            state.waiting_to_reveal = false;
+            Rc::clone(&state.surface)
+        };
+        // ShowWindow may dispatch messages synchronously. Release the state's
+        // borrow before entering Win32 and keep the surface alive for the call.
+        surface.reveal();
+        log::debug!("Watch Home positioned Restore: revealed at target");
     }
 
     fn cover(&self, frame: &Frame, scale: f64, request: Request) {
@@ -474,7 +506,11 @@ impl State {
             if wants_scoped {
                 log::debug!("Watch Home scoped DWM Restore: applied={scoped}; early-probe={eager}");
             }
-            surface.reveal();
+            let waiting_to_reveal = eager
+                && std::env::var("TSUGI_QA_MOVIES_RESTORE_AT_TARGET").as_deref() == Ok("1");
+            if !waiting_to_reveal {
+                surface.reveal();
+            }
             log::debug!(
                 "Watch Home frame guard presented {}×{}",
                 bounds.width(),
@@ -482,7 +518,8 @@ impl State {
             );
             let epoch = self.next_epoch();
             self.transition.replace(Some(Transition {
-                surface,
+                surface: Rc::new(surface),
+                waiting_to_reveal,
                 bounds,
                 epoch,
                 start: Instant::now(),
