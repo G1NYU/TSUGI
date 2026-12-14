@@ -104,6 +104,15 @@ function WindowButtons({
             else restorePreview.current = setTimeout(prepare, 75);
           }}
           onPointerLeave={cancelPreview}
+          onPointerDown={event => {
+            if (shell.platform !== 'windows' || !maximized ||
+                !event.isPrimary || event.pointerType !== 'mouse' || event.button !== 0 ||
+                !document.querySelector('[data-window-restore-intent="true"]')) return;
+            // Keep the existing Movies focus during a pointer Restore. Otherwise
+            // the focus change invalidates the prepared frame just before click.
+            // This does not affect keyboard or assistive activation of the button.
+            event.preventDefault();
+          }}
           onClick={() => { cancelPreview(); shell.send({ type: 'window-maximize' }); }}
         >
           {maximized ? <VscChromeRestore /> : <VscChromeMaximize />}

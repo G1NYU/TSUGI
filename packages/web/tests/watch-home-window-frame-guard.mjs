@@ -33,7 +33,8 @@ if (action === '--prepare') {
         visibility:document.visibilityState, captionRight:rect?.right, captionTop:rect?.top,
         captionVisibility:style?.visibility, captionDisplay:style?.display, captionOpacity:style?.opacity,
         playing:document.documentElement.classList.contains('playing'), captionOwner:document.documentElement.dataset.windowButtons,
-        trailerCover:!!document.querySelector('[data-page="direct-watch"][data-trailer-cover]') });
+        trailerCover:!!document.querySelector('[data-page="direct-watch"][data-trailer-cover]'),
+        focusInWatchNavigation:!!document.querySelector('[data-ui="watch-hub-navigation"]')?.contains(document.activeElement) });
     };
     addEventListener('resize',()=>{
       mark('dom-resize');
@@ -222,6 +223,8 @@ async function compare(pane, visible, hoverRestore = true, expired = false) {
   // Compare identical direct clicks after focus moved to navigation. In the
   // second Movies lap keep that focus when the physical mouse presses Restore.
   // This is a QA-only variation, not a change to the packaged app or keyboard.
+  const productionFocus = process.env.TSUGI_REPLAY_PRODUCTION_FOCUS === '1';
+  const verifyFocus = productionFocus && direct && expired && pane.startsWith('movies-home');
   if (direct && expired) {
     const movies = pane.startsWith('movies-home');
     const source = movies ? rail.getByRole('button',{name:'Home',exact:true})
@@ -233,7 +236,7 @@ async function compare(pane, visible, hoverRestore = true, expired = false) {
   }
   await page.evaluate(keep => {
     window.__nativeMotion.keepRestoreMouseFocus = keep;
-  }, direct && pane === 'movies-home-repeat-4');
+  }, !productionFocus && direct && pane === 'movies-home-repeat-4');
   if (expired) await pause(2400);
   // Retain a warmed comparison and one brisk real click (the mouse moves
   // directly from the neighboring minimize button and clicks with no dwell).
@@ -242,6 +245,12 @@ async function compare(pane, visible, hoverRestore = true, expired = false) {
     await pause(450);
   }
   await transition(`${pane}-04-restore-windowed`, () => press('Restore','window-maximize'));
+  if (verifyFocus) {
+    const beforeNativeResize = await page.evaluate(() =>
+      window.__nativeMotion.timeline.findLast(event => event.event === 'ipc-window-maximize'));
+    assert.equal(beforeNativeResize?.focusInWatchNavigation,true,
+      'Production Movies Restore retains navigation focus at the moment of the native click.');
+  }
   await page.evaluate(() => { window.__nativeMotion.keepRestoreMouseFocus = false; });
   await check(pane, visible, false);
   await transition(`${pane}-05-minimize-windowed`, () => press('Minimise','minimize'));
