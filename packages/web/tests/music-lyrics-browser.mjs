@@ -352,8 +352,23 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     const sources=music.getByRole('dialog',{name:'Music sources',exact:true});
     await sources.getByRole('textbox',{name:'Eclipse addon manifest URL'}).fill(source+'/manifest.json');
     await sources.getByRole('button',{name:'Connect',exact:true}).click();await sources.waitFor({state:'hidden'});
-    await music.getByRole('textbox',{name:'Search music',exact:true}).fill('Original');
-    await music.locator('.tsugi-music-search form').getByRole('button',{name:'Search',exact:true}).click();
+    // Adding an addon does not replace the remembered search catalogue.
+    const sourceFilter=music.getByRole('combobox',{name:'Search source',exact:true});
+    await sourceFilter.waitFor();
+    assert.equal(await sourceFilter.getAttribute('title'),'YouTube Music');
+    const query='Original Eclipse fixture';
+    const search=music.getByRole('textbox',{name:'Search music',exact:true});
+    await search.fill(query);
+    await sourceFilter.click();
+    const popup=page.getByRole('listbox');
+    await popup.getByRole('option',{name:'Original lyrics source',exact:true}).click();
+    await popup.waitFor({state:'hidden'});
+    assert.equal(await sourceFilter.getAttribute('title'),'Original lyrics source');
+    assert.equal(await search.inputValue(),query);
+    await Promise.all([
+      page.waitForRequest(request=>{const target=new URL(request.url());return target.origin===source&&target.pathname==='/search'&&target.searchParams.get('q')===query;}),
+      music.locator('.tsugi-music-search form').getByRole('button',{name:'Search',exact:true}).click(),
+    ]);
     await play('Original Eclipse recording');
     await credit.getByRole('link',{name:'Lyrics from Unison'}).waitFor();
     assert.equal(await credit.getByRole('link',{name:'Lyrics from Unison'}).getAttribute('href'),
