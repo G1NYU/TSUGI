@@ -5,6 +5,10 @@ use std::time::Duration;
 const EARLY_PROBE: Duration = Duration::from_millis(200);
 pub(super) const COMPOSITOR_SETTLE: Duration = Duration::from_millis(360);
 const RESTORE_SETTLE: Duration = Duration::from_millis(280);
+// Host-only experiment: still demand the exact opaque replacement and a
+// released input. The reduced floor is evaluated against Windows screen pixels.
+const SCOPED_RESTORE_PROBE: Duration = Duration::from_millis(85);
+const SCOPED_RESTORE_SETTLE: Duration = Duration::from_millis(160);
 // Probe sooner when HWND and WebView2 already have the shrink target. Never
 // advance the ordinary 200 ms probe or the 360 ms fallback if this fails.
 const FIRST_RESTORE_PROBE: Duration = Duration::from_millis(90);
@@ -30,6 +34,7 @@ pub(super) enum HandoffAction {
 #[derive(Default)]
 pub(super) struct ReplacementTiming {
     restoring: bool,
+    scoped: bool,
     attempted_early: bool,
     attempted_restore_probe: bool,
     early_restore_completed: bool,
@@ -40,6 +45,10 @@ pub(super) struct ReplacementTiming {
 impl ReplacementTiming {
     pub(super) fn new(restoring: bool) -> Self {
         Self { restoring, ..Self::default() }
+    }
+
+    pub(super) fn scoped_restore() -> Self {
+        Self { restoring: true, scoped: true, ..Self::default() }
     }
 
     pub(super) fn action(
@@ -57,7 +66,9 @@ impl ReplacementTiming {
             return HandoffAction::Wait;
         }
         if frame_ready {
-            let settle = if self.early_restore_completed {
+            let settle = if self.scoped {
+                SCOPED_RESTORE_SETTLE
+            } else if self.early_restore_completed {
                 EARLY_RESTORE_SETTLE
             } else if self.restoring {
                 RESTORE_SETTLE
@@ -72,6 +83,8 @@ impl ReplacementTiming {
         }
         let probe_at = if self.attempted_early {
             COMPOSITOR_SETTLE
+        } else if self.scoped && !self.attempted_restore_probe {
+            SCOPED_RESTORE_PROBE
         } else if self.restoring && !self.attempted_restore_probe {
             FIRST_RESTORE_PROBE
         } else {
@@ -205,6 +218,20 @@ mod tests {
         assert!(timing.probing());
         assert!(!timing.complete(next, 9, true));
         assert!(!timing.probing());
+    }
+
+    #[test]
+    fn scoped_restore_still_requires_matching_frame_and_released_press() {
+        let mut timing = ReplacementTiming::scoped_restore();
+        assert_eq!(timing.action(at(84), true, false, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(85), true, false, false, false), HandoffAction::Probe);
+        let token = timing.begin(7, at(85));
+        assert!(timing.complete(token, 7, true));
+        assert_eq!(timing.action(at(159), true, true, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(160), true, true, true, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(160), false, true, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(160), true, false, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(160), true, true, false, false), HandoffAction::Handoff);
     }
 
     #[test]

@@ -21,6 +21,7 @@ use windows::Win32::System::Com::StructuredStorage::CreateStreamOnHGlobal;
 use windows::Win32::System::Com::{IStream, STREAM_SEEK_END, STREAM_SEEK_SET};
 use windows::core::{Interface, w};
 use windows_sys::Win32::Foundation::{POINT, RECT, SIZE};
+use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED};
 use windows_sys::Win32::Graphics::Gdi::{
     ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
 };
@@ -91,6 +92,31 @@ struct Transition {
     probing: bool,
     replacement_ready: bool,
     overlap: Option<Overlap>,
+    dwm_restore: Option<ScopedDwmRestore>,
+}
+
+// Restores the app's normal DWM policy when the current test cover retires.
+// This is confined to the main TSUGI HWND and a covered Movies Home Restore.
+struct ScopedDwmRestore(HWND);
+impl ScopedDwmRestore {
+    fn apply(parent: HWND) -> Option<Self> {
+        (Self::set(parent, 1) >= 0).then(|| Self(parent))
+    }
+
+    fn set(parent: HWND, disabled: i32) -> i32 {
+        // SAFETY: parent is TSUGI's owned HWND; attribute expects one BOOL.
+        unsafe { DwmSetWindowAttribute(
+            parent.0, DWMWA_TRANSITIONS_FORCEDISABLED as u32,
+            (&disabled as *const i32).cast(), size_of::<i32>() as u32,
+        ) }
+    }
+}
+
+impl Drop for ScopedDwmRestore {
+    fn drop(&mut self) {
+        let hr = Self::set(self.0, 0);
+        log::debug!("Watch Home scoped DWM Restore: restored default={}", hr >= 0);
+    }
 }
 
 struct Overlap {
@@ -335,6 +361,10 @@ impl State {
         if let Some(prior) = self.awaiting.take() {
             self.forward(prior);
         }
+        // A reversal must not inherit the previous Restore's DWM state.
+        let prior_dwm = self.transition.borrow_mut().as_mut().and_then(|state| state.dwm_restore.take());
+        drop(prior_dwm);
+
         if unsafe { GetForegroundWindow() } != self.parent.0 {
             return false;
         }
@@ -434,6 +464,15 @@ impl State {
             return;
         }
         if let Some(surface) = Surface::show(self.parent.0, frame, bounds, scale, self.scale()) {
+            let wants_scoped = request.command() == SC_RESTORE
+                && self.overlap_replacement.get()
+                && option_env!("TSUGI_BUILD_RESTORE_CONTROL_LAB") == Some("1")
+                && std::env::var("TSUGI_QA_MOVIES_RESTORE_DWM").as_deref() == Ok("1");
+            let dwm_restore = wants_scoped.then(|| ScopedDwmRestore::apply(self.parent)).flatten();
+            let scoped = dwm_restore.is_some();
+            if wants_scoped {
+                log::debug!("Watch Home scoped DWM Restore: applied={scoped}");
+            }
             surface.reveal();
             log::debug!(
                 "Watch Home frame guard presented {}×{}",
@@ -449,9 +488,11 @@ impl State {
                 probing: false,
                 replacement_ready: false,
                 overlap: self.overlap_replacement.get().then(|| Overlap {
-                    timing: ReplacementTiming::new(request.command() == SC_RESTORE),
+                    timing: if scoped { ReplacementTiming::scoped_restore() }
+                            else { ReplacementTiming::new(request.command() == SC_RESTORE) },
                     replacement: None,
                 }),
+                dwm_restore,
             }));
         }
     }
