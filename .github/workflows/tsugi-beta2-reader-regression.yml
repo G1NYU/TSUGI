@@ -1,0 +1,54 @@
+name: TSUGI Beta 2 Windows Reader Regression
+on:
+  push:
+    branches: [research/tsugi-beta-2-reader-probe]
+    paths:
+      - '.github/workflows/tsugi-beta2-reader-regression.yml'
+permissions:
+  contents: read
+concurrency:
+  group: tsugi-beta2-windows-reader-probe
+  cancel-in-progress: false
+jobs:
+  reader:
+    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta-2-reader-probe'
+    runs-on: windows-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Fetch pinned libmpv for x64
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Verify the stale extension recovery against the pinned Windows Reader runtime
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $runtime = Join-Path $env:RUNNER_TEMP 'tsugi-beta2-read-runtime'
+          $classes = Join-Path $env:RUNNER_TEMP 'tsugi-beta2-fixture-classes'
+          $fixture = Join-Path $env:RUNNER_TEMP 'tsugi-beta2-fixture-data'
+          $java = Join-Path $env:JAVA_HOME_21_X64 'bin'
+          ./packages/desktop/scripts/fetch-read-tools.ps1 -Destination $runtime
+          New-Item -ItemType Directory -Force "$runtime/launcher", "$runtime/test-fixtures", $classes, $fixture | Out-Null
+          & "$java/javac.exe" --release 21 -d "$runtime/launcher" packages/desktop/scripts/read-runtime/TsugiReadLauncher.java
+          if ($LASTEXITCODE -ne 0) { throw 'Reader launcher fixture compilation failed' }
+          & "$java/javac.exe" --release 21 -cp "$runtime/bin/Suwayomi-Server.jar" -d $classes packages/desktop/scripts/read-runtime/fixture/FixtureSource.java
+          if ($LASTEXITCODE -ne 0) { throw 'Extension fixture compilation failed' }
+          Copy-Item packages/desktop/scripts/read-runtime/fixture/AndroidManifest.xml $classes
+          & "$java/jar.exe" --create --file "$runtime/test-fixtures/tsugi-fixture-v1.6.1.jar" -C $classes .
+          if ($LASTEXITCODE -ne 0) { throw 'Extension fixture packaging failed' }
+          $env:TSUGI_READ_RUNTIME = $runtime
+          $env:TSUGI_READ_FIXTURE = $fixture
+          Push-Location packages/desktop
+          try {
+            $result = cargo test --locked -p aiostreams-desktop-core --lib read_runtime::tests::packaged_runtime_extension -- --exact --ignored --nocapture
+            $nativeExit = $LASTEXITCODE
+            $result | Write-Host
+            if ($nativeExit -ne 0 -or -not ($result -match 'test result: ok\. 1 passed;')) { throw 'Native stale extension recovery failed or ran no test' }
+          } finally { Pop-Location }
