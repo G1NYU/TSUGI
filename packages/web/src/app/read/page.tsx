@@ -37,6 +37,7 @@ import type { FeedManga } from './source-feed-state';
 import { normalizedContentWarning, sourceLanguages, sourceMatchesFilters, type ContentFilter, type SourceMetadata as Source } from './source-metadata';
 import { SourceSettings } from './source-settings';
 import { SourceIcon } from './source-icon';
+import { HARBOR_REPOSITORY_URL, HARBOR_PROVIDER_STORE_URL, HarborRepositoryPanel, readHarborRepositoryEnabled, saveHarborRepositoryEnabled, type HarborCatalogue } from './harbor-repository';
 import { SourceHealthBadge, SourceHealthCheck } from '@/components/shell/source-health';
 import { healthSource, readHealthFailure, sourceHealth } from '@/lib/source-health';
 import { MangaTracking, type Tracker } from './tracking';
@@ -200,6 +201,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [browse, setBrowse] = React.useState<{ source: string; query: string; mode: Mode; page: number; result: Catalogue } | null>(null);
   const [stores, setStores] = React.useState<Store[]>([]);
   const [repository, setRepository] = React.useState('');
+  const [harborEnabled, setHarborEnabled] = React.useState(readHarborRepositoryEnabled);
+  const [harborCatalogue, setHarborCatalogue] = React.useState<HarborCatalogue | null>(null);
   const [extensions, setExtensions] = React.useState<Nodes<Extension> | null>(null);
   const [offset, setOffset] = React.useState(0);
   const [filter, setFilter] = React.useState('');
@@ -307,7 +310,14 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   async function loadStores() {
     setStores((await readRequest<Nodes<Store>>({ kind: 'stores' })).nodes);
   }
+  async function loadHarborCatalogue() {
+    setHarborCatalogue(null);
+    const result = await readRequest<HarborCatalogue>({ kind: 'harbor-catalogue' });
+    if (!result || result.indexUrl !== HARBOR_REPOSITORY_URL || result.providerStoreUrl !== HARBOR_PROVIDER_STORE_URL || !Array.isArray(result.plugins)) throw new Error(t({ id: 'Invalid Harbor catalogue response.', message: 'Invalid Harbor catalogue response.' }));
+    setHarborCatalogue(result);
+  }
   async function loadExtensions(next = 0, term = appliedFilter, store = storeFilter, language = extensionLanguage, state = extensionState, content = extensionContent, retainRows = false) {
+    if (store === HARBOR_REPOSITORY_URL) { setExtensions(null); setSelectedExtensions([]); await loadHarborCatalogue(); return; }
     if (!retainRows) { setExtensions(null); setSelectedExtensions([]); }
     await loadStores();
     const result = await readRequest<Nodes<Extension>>({ kind: 'extensions', offset: next, query: term || undefined, store: store || undefined, language: language.trim() || undefined, installed: state === 'all' ? undefined : state !== 'available', updatesOnly: state === 'updates', obsoleteOnly: state === 'obsolete', contentWarning: content || undefined });
@@ -489,13 +499,16 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     if (next === 'browse') { setBrowseTab('sources'); setSource(''); setBrowse(null); }
     void run(next === 'migrate' || next === 'batch' ? async () => { await loadLibrary(); await loadSources(); } : next === 'library' || next === 'categories' ? loadLibrary : next === 'history' ? loadHistory : next === 'updates' ? loadUpdates : loadSources);
   }
-  function switchBrowse(next: BrowseTab) {
+  function switchBrowse(next: BrowseTab, repositoryOverride?: string) {
     if (transferBusy) return;
     if (next === 'search' && tab === 'browse' && browseTab === 'search' && !details && !previewManga) return;
     stopGlobalSearch(); clearPreview(); setSettingsReturn(null);
     setDetails(null); setImportedTitleKey(null); setReader(null); setTab('browse'); setBrowseTab(next); setSource(''); setBrowse(null); setError('');
     content.current?.scrollTo(0, 0);
-    if (next === 'extensions') void run(() => loadExtensions());
+    if (next === 'extensions') {
+      if (repositoryOverride !== undefined) { setStoreFilter(repositoryOverride); void run(() => loadExtensions(0, '', repositoryOverride)); }
+      else void run(() => loadExtensions());
+    }
     else if (next === 'sources') void run(loadSources);
   }
   function openSettings(next: SettingsPage, initialQuery = '') {
@@ -1140,7 +1153,13 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
             <form className="yomi-repository-form" onSubmit={(event) => {
               event.preventDefault();
               void run(async () => {
-                await readRequest({ kind: 'add-store', index: repository.trim() });
+                const index = repository.trim();
+                if (index === HARBOR_REPOSITORY_URL) {
+                  await loadHarborCatalogue();
+                  saveHarborRepositoryEnabled(true); setHarborEnabled(true); setRepository('');
+                  return;
+                }
+                await readRequest({ kind: 'add-store', index });
                 setRepository('');
                 await loadStores();
                 await readRequest({ kind: 'refresh-extensions' });
@@ -1152,8 +1171,12 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
               </label>
               <button className="tsugi-read-action" disabled={busy || !repository.trim()}><Trans id="Add repository">Add repository</Trans></button>
             </form>
-            {!stores.length && !busy && <p className="yomi-repository-empty"><Trans id="No repositories added yet.">No repositories added yet.</Trans></p>}
-            {!!stores.length && <ul className="yomi-repository-list" aria-label={t({ id: "Extension repositories", message: "Extension repositories" })}>
+            {!stores.length && !harborEnabled && !busy && <p className="yomi-repository-empty"><Trans id="No repositories added yet.">No repositories added yet.</Trans></p>}
+            {(!!stores.length || harborEnabled) && <ul className="yomi-repository-list" aria-label={t({ id: "Extension repositories", message: "Extension repositories" })}>
+              {harborEnabled && <li className="yomi-repository-row" key={HARBOR_REPOSITORY_URL}>
+                <div className="yomi-repository-identity"><strong>{harborCatalogue?.name || <Trans id="Harbor manga catalogue">Harbor manga catalogue</Trans>}</strong><span>{HARBOR_REPOSITORY_URL}</span><small className="text-xs text-[--tsugi-muted]"><Trans id="Curated compatibility catalogue">Curated compatibility catalogue</Trans></small></div>
+                <div className="flex flex-wrap gap-2"><button type="button" className="tsugi-read-action" disabled={busy} onClick={() => switchBrowse('extensions', HARBOR_REPOSITORY_URL)}><Trans id="Browse Harbor catalogue">Browse Harbor catalogue</Trans></button><button type="button" className="tsugi-read-action" disabled={busy} onClick={() => { saveHarborRepositoryEnabled(false); setHarborEnabled(false); setHarborCatalogue(null); if (storeFilter === HARBOR_REPOSITORY_URL) setStoreFilter(''); }}><Trans id="Remove Harbor catalogue">Remove Harbor catalogue</Trans></button></div>
+              </li>}
               {stores.map((store) => <li className="yomi-repository-row" key={store.indexUrl}>
                 <div className="yomi-repository-identity"><strong>{store.name}</strong><span>{store.indexUrl}</span></div>
                 <button className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => { await readRequest({ kind: 'remove-store', index: store.indexUrl }); if (storeFilter === store.indexUrl) setStoreFilter(''); await loadStores(); await readRequest({ kind: 'refresh-extensions' }); })}><Trans id="Remove">Remove</Trans></button>
@@ -1241,12 +1264,18 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           <div className="mb-5 flex flex-wrap items-center gap-3">
             <h2 className="mr-auto text-xl font-semibold"><Trans id="Extensions">Extensions</Trans></h2>
             <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => openSettings('repositories')}><Trans id="Manage repositories">Manage repositories</Trans></button>
-            <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => void run(checkExtensionUpdates)}><Trans id="Check extension updates">Check extension updates</Trans></button>
+            {storeFilter !== HARBOR_REPOSITORY_URL && <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => void run(checkExtensionUpdates)}><Trans id="Check extension updates">Check extension updates</Trans></button>}
           </div>
+          {storeFilter === HARBOR_REPOSITORY_URL ? <HarborRepositoryPanel catalogue={harborCatalogue} busy={busy}
+            onRefresh={() => void run(async () => { if (harborCatalogue?.providerStoreRegistered) await readRequest({ kind: 'refresh-extensions' }); await loadHarborCatalogue(); })}
+            onRegisterProvider={() => void run(async () => { await readRequest({ kind: 'add-store', index: HARBOR_PROVIDER_STORE_URL }); await loadStores(); await readRequest({ kind: 'refresh-extensions' }); await loadHarborCatalogue(); })}
+            onInstall={id => void run(async () => { await readRequest({ kind: 'install-harbor-extension', id }); await loadHarborCatalogue(); })}
+            onBack={() => { setStoreFilter(''); void run(() => loadExtensions(0, '', '')); }}
+            onBrowseSources={() => switchBrowse('sources')} /> : <>
           <form className="tsugi-reading-filters mb-4" onSubmit={(event) => { event.preventDefault(); void run(() => loadExtensions(0, filter.trim())); }}>
             <CompactSearch fieldClass="grow" value={filter} maxLength={200} onChange={(event) => setFilter(event.target.value)} placeholder={t({ id: "Search all extensions", message: "Search all extensions" })} aria-label={t({ id: "Search extensions", message: "Search extensions" })} />
             <select className="tsugi-read-input" aria-label={t({ id: "Repository", message: "Repository" })} value={storeFilter} disabled={busy} onChange={(event) => { const index = event.target.value; setStoreFilter(index); void run(() => loadExtensions(0, filter.trim(), index)); }}>
-              <option value=""><Trans id="All repositories">All repositories</Trans></option>{stores.map((store) => <option key={store.indexUrl} value={store.indexUrl}>{store.name}</option>)}
+              <option value=""><Trans id="All repositories">All repositories</Trans></option>{harborEnabled && <option value={HARBOR_REPOSITORY_URL}>{harborCatalogue?.name || t({ id: "Harbor manga catalogue", message: "Harbor manga catalogue" })}</option>}{stores.map((store) => <option key={store.indexUrl} value={store.indexUrl}>{store.name}</option>)}
             </select>
             <select className="tsugi-read-input" aria-label={t({ id: "Extension status", message: "Extension status" })} value={extensionState} disabled={busy} onChange={(event) => { const value = event.target.value as typeof extensionState; setExtensionState(value); void run(() => loadExtensions(0, filter.trim(), storeFilter, extensionLanguage, value)); }}><option value="all"><Trans id="All extensions">All extensions</Trans></option><option value="installed"><Trans id="Installed">Installed</Trans></option><option value="available"><Trans id="Available">Available</Trans></option><option value="updates"><Trans id="Updates available">Updates available</Trans></option><option value="obsolete"><Trans id="Obsolete">Obsolete</Trans></option></select>
             <select className="tsugi-read-input" aria-label={t({ id: "Extension language", message: "Extension language" })} value={extensionLanguage} disabled={busy} onChange={(event) => { const value = event.target.value; setExtensionLanguage(value); void run(() => loadExtensions(0, filter.trim(), storeFilter, value)); }}><option value=""><Trans id="All languages">All languages</Trans></option>{extensionLanguages.map(lang => <option key={lang} value={lang}>{languageLabel(lang)}</option>)}</select>
@@ -1283,6 +1312,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
             {extensionFailures[extension.pkgName] && <p className="basis-full text-xs text-[--tsugi-muted]" role="alert">{extensionFailures[extension.pkgName]}</p>}
           </div>)}
           {!!extensions?.totalCount && <div className="mt-4 flex items-center justify-between gap-3"><button className="tsugi-read-action" disabled={busy || offset === 0} onClick={() => void run(() => loadExtensions(Math.max(0, offset - 100)))}><Trans id="Previous">Previous</Trans></button><span>{offset + extensions.nodes.length} / {extensions.totalCount}</span><button className="tsugi-read-action" disabled={busy || offset + 100 >= extensions.totalCount} onClick={() => void run(() => loadExtensions(offset + 100))}><Trans id="Next">Next</Trans></button></div>}
+          </>}
         </section> : browseTab === 'search' ? <section className="tsugi-global-search-workspace">
           <div className="tsugi-search-console">
             {desktopArea?.openLibrarySearch&&<button type="button" className="tsugi-read-action" onClick={()=>desktopArea.openLibrarySearch?.(globalQuery)}><Trans id="My Library">My Library</Trans></button>}
