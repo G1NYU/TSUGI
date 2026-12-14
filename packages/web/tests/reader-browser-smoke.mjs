@@ -1712,7 +1712,13 @@ try {
   // The header and dedicated search use the same discovery path.
   await rail.getByRole('button', { name: 'Library', exact: true }).click();
   const headerSearch = page.locator('.tsugi-reading-global');
-  await assertSearchFieldVisibility(headerSearch,'.tsugi-reading-header');
+  for (const width of [1440, 440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await assertSearchFieldVisibility(headerSearch,'.tsugi-reading-header');
+    await capture(width === 1440 ? '03-reader-header-search' : '03-reader-header-search-compact');
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  console.log('PASS: Reader header search keeps a contrasting boundary at desktop and compact widths.');
   await headerSearch.getByRole('textbox',{name:'Global manga search',exact:true}).fill('Tsugi');
   await headerSearch.getByRole('button',{name:'Search',exact:true}).click();
   await search.getByText('Fixture source unavailable',{exact:true}).waitFor();

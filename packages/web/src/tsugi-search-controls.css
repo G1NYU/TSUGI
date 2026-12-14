@@ -27,7 +27,9 @@
   padding:0 13px;
   gap:8px;
 }
-:root :is(.tsugi-global-search-field,.reader-manga-chapter-search)[data-tsugi-search] {
+/* Match the dedicated Reader search and its header entry point. The subtler
+   border elsewhere stays unchanged. */
+:root :is(.tsugi-global-search-field,.reader-manga-chapter-search,.tsugi-reading-header > .tsugi-reading-global)[data-tsugi-search] {
   --tsugi-search-border:color-mix(in srgb,var(--tsugi-muted) 72%,var(--tsugi-canvas));
 }
 :root .tsugi-global-search-field[data-tsugi-search] {--tsugi-search-compact-height:48px;}
