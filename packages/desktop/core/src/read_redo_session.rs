@@ -30,10 +30,22 @@ pub enum SessionRequest {
     First { mode: CatalogueMode, query: Option<String> },
     Next,
     Details { id: String },
+    Snapshot { id: String },
+    Restore { saved: SavedTitle },
     Chapter { manga_id: String, id: String },
     Page { chapter_id: String, index: usize },
     CloseChapter { id: String },
     Shutdown,
+}
+
+/// Private, credential-free source locator. Never send this record to the
+/// renderer or accept it from a renderer action.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SavedTitle {
+    pub id: String,
+    pub title: String,
+    pub locator: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -62,6 +74,7 @@ pub struct Chapter {
 pub enum ReplyData {
     Catalogue { items: Vec<Title>, next_offset: Option<usize> },
     Details { title: Title, description: Option<String>, chapters: Vec<Chapter> },
+    Snapshot { saved: SavedTitle },
     Chapter { chapter_id: String, count: usize },
     Image { chapter_id: String, index: usize, mime: String },
     Closed,
@@ -98,13 +111,13 @@ struct ReplyEnvelope {
 type WireReply = (ReplyEnvelope, Vec<u8>);
 type ExchangeResult = Result<WireReply, &'static str>;
 
-fn valid_source(source: &str) -> bool {
+pub(crate) fn valid_source(source: &str) -> bool {
     (4..=256).contains(&source.len())
         && source.as_bytes().first().is_some_and(|b| b.is_ascii_uppercase() || *b == b'_')
         && source.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
 }
 
-fn valid_id(id: &str, source: &str, numbers: usize) -> bool {
+pub(crate) fn valid_id(id: &str, source: &str, numbers: usize) -> bool {
     if id.len() > 320 { return false; }
     let mut parts = id.split(':');
     if parts.next() != Some(source) { return false; }
@@ -126,9 +139,18 @@ fn optional_text(value: Option<&str>, limit: usize) -> bool {
     value.is_none_or(|value| text(value, limit, true))
 }
 
-fn owns_chapter(manga: &str, chapter: &str, source: &str) -> bool {
+pub(crate) fn owns_chapter(manga: &str, chapter: &str, source: &str) -> bool {
     valid_id(manga, source, 1) && valid_id(chapter, source, 2)
         && chapter.rsplit_once(':').is_some_and(|(owner, _)| owner == manga)
+}
+
+pub(crate) fn valid_saved_title(saved: &SavedTitle, source: &str) -> bool {
+    source == "MANGADEX" && valid_id(&saved.id, source, 1)
+        && text(&saved.title, 500, false) && saved.locator.len() == 36
+        && saved.locator.bytes().enumerate().all(|(i, b)| {
+            if matches!(i, 8 | 13 | 18 | 23) { b == b'-' }
+            else { b.is_ascii_digit() || (b'a'..=b'f').contains(&b) }
+        })
 }
 
 fn validate_request(request: &SessionRequest, source: &str) -> bool {
@@ -136,7 +158,8 @@ fn validate_request(request: &SessionRequest, source: &str) -> bool {
         SessionRequest::First { mode: CatalogueMode::Search, query } =>
             query.as_deref().is_some_and(|q| text(q, 300, false)),
         SessionRequest::First { query, .. } => query.is_none(),
-        SessionRequest::Details { id } => valid_id(id, source, 1),
+        SessionRequest::Details { id } | SessionRequest::Snapshot { id } => valid_id(id, source, 1),
+        SessionRequest::Restore { saved } => valid_saved_title(saved, source),
         SessionRequest::Chapter { manga_id, id } => owns_chapter(manga_id, id, source),
         SessionRequest::Page { chapter_id, index } => valid_id(chapter_id, source, 2) && *index < 2000,
         SessionRequest::CloseChapter { id } => valid_id(id, source, 2),
@@ -215,12 +238,15 @@ fn validate_reply(source: &str, seq: u32, request: &SessionRequest, reply: WireR
             items.len() <= 500 && next_offset.is_none_or(|n| (1..=10_000).contains(&n))
                 && items.iter().all(|item| valid_title(item, source) && ids.insert(item.id.as_str()))
         }
-        (SessionRequest::Details { id }, ReplyData::Details { title, description, chapters }) => {
+        (SessionRequest::Details { id }, ReplyData::Details { title, description, chapters })
+        | (SessionRequest::Restore { saved: SavedTitle { id, .. } }, ReplyData::Details { title, description, chapters }) => {
             let mut ids = std::collections::BTreeSet::new();
             title.id == *id && valid_title(title, source) && optional_text(description.as_deref(), 20_000)
                 && chapters.len() <= 10_000 && chapters.iter().all(|chapter|
                     valid_chapter(chapter, id, source) && ids.insert(chapter.id.as_str()))
         }
+        (SessionRequest::Snapshot { id }, ReplyData::Snapshot { saved }) =>
+            saved.id == *id && valid_saved_title(saved, source),
         (SessionRequest::Chapter { id, .. }, ReplyData::Chapter { chapter_id, count }) =>
             chapter_id == id && (1..=2000).contains(count),
         (SessionRequest::Page { chapter_id, index }, ReplyData::Image { chapter_id: got, index: at, mime }) =>
@@ -496,6 +522,61 @@ mod tests {
         data(session.request(SessionRequest::Shutdown, &stopped).unwrap());
         assert!(session.child.try_wait().unwrap().is_some());
         assert_eq!(session.request(SessionRequest::Next, &stopped).unwrap_err(), CLOSED);
+    }
+
+    #[test]
+    #[ignore = "requires pinned offline JVM parser fixture"]
+    fn saved_library_and_progress_restore_in_fresh_jvm() {
+        use crate::read_redo_library::{LibraryStore, SavedReader};
+        let root = FixtureDirectory::new();
+        let storage = root.0.join("saved-library");
+        let stopped = AtomicBool::new(false);
+        let mut cmd = fixture_command(&root, "org.tsugi.reader.redo.host.RedoOfflineSessionMain");
+        let mut store = LibraryStore::open(&storage).unwrap();
+        let mut reader = SavedReader::new(NativeSession::start(&mut cmd, "MANGADEX", &stopped).unwrap());
+        let ReplyData::Catalogue { items, .. } = reader.catalogue(
+            SessionRequest::First { mode: CatalogueMode::Popular, query: None }, &stopped).unwrap()
+            else { panic!("expected catalogue"); };
+        let id = items[0].id.clone();
+        let ReplyData::Details { chapters, .. } = reader.details(&id, &store, &stopped).unwrap()
+            else { panic!("expected details"); };
+        let chapter = chapters[0].id.clone();
+        reader.set_library(&id, true, &mut store, &stopped).unwrap();
+        let open = reader.open_chapter(&id, &chapter, &store, &stopped).unwrap();
+        let (_, image) = reader.page(&chapter, &open.session, 0, &stopped).unwrap();
+        let saved = reader.progress(&chapter, &open.session, 0, true, &mut store, &stopped).unwrap();
+        assert!(saved.finished);
+        assert!(reader.progress(&chapter, "stale-session", 0, false, &mut store, &stopped).is_err());
+        assert_eq!(store.rows(true).len(), 1);
+        assert_eq!(store.rows(false)[0].last_chapter.as_deref(), Some(chapter.as_str()));
+        reader.shutdown(&stopped).unwrap();
+        drop(reader);
+        drop(store);
+
+        let mut store = LibraryStore::open(&storage).unwrap();
+        let rows = store.rows(true);
+        assert_eq!(rows[0].id, id);
+        assert_eq!(rows[0].progress.as_ref().unwrap(), &saved);
+        let public = serde_json::to_string(&rows).unwrap();
+        assert!(!public.contains("locator"));
+        assert!(!public.contains("10000000-0000-4000-8000-000000000001"));
+        let mut reader = SavedReader::new(NativeSession::start(&mut cmd, "MANGADEX", &stopped).unwrap());
+        // Restore without catalogue replay; ask the actual parser for fresh
+        // details and pages belonging to the exact saved identity.
+        let ReplyData::Details { title, chapters, .. } = reader.details(&id, &store, &stopped).unwrap()
+            else { panic!("expected restored details"); };
+        assert_eq!(title.id, id);
+        assert_eq!(chapters[0].id, chapter);
+        let resumed = reader.open_chapter(&id, &chapter, &store, &stopped).unwrap();
+        assert_ne!(resumed.session, open.session);
+        assert_eq!(resumed.resume, saved);
+        assert_eq!(reader.page(&chapter, &resumed.session, 0, &stopped).unwrap().1, image);
+        assert!(reader.progress(&chapter, &open.session, 0, false, &mut store, &stopped).is_err());
+        assert!(!reader.close_chapter(&chapter, &open.session, &stopped).unwrap());
+        reader.set_library(&id, false, &mut store, &stopped).unwrap();
+        assert!(store.rows(true).is_empty());
+        assert_eq!(store.rows(false).len(), 1);
+        reader.shutdown(&stopped).unwrap();
     }
 
     #[test]

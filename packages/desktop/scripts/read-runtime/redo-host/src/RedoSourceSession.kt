@@ -17,6 +17,7 @@ import org.koitharu.kotatsu.parsers.model.MangaPage
 import org.koitharu.kotatsu.parsers.model.MangaSource
 import org.koitharu.kotatsu.parsers.model.ParserMangaSource
 import org.koitharu.kotatsu.parsers.model.SortOrder
+import org.koitharu.kotatsu.parsers.model.RATING_UNKNOWN
 
 internal enum class CatalogueMode { POPULAR, LATEST, SEARCH }
 
@@ -27,6 +28,9 @@ internal data class TitleSummary(
     val contentRating: String?,
     val state: String?,
 )
+// Private native persistence record, never a renderer response. Each
+// reviewed source has a credential-free, source-specific locator codec.
+internal data class SavedTitle(val id: String, val title: String, val locator: String)
 internal data class CatalogueBatch(val items: List<TitleSummary>, val nextOffset: Int?)
 internal data class ChapterSummary(
     val id: String,
@@ -182,8 +186,49 @@ internal class RedoSourceSession private constructor(
         return CatalogueBatch(staged.items, nextOffset)
     }
 
+    private fun savedLocator(locator: String): String {
+        // MangaDex's pinned getDetails contract uses the title UUID, not a
+        // network destination or a serialized Java object. Other source
+        // codecs must be reviewed separately before enabling restoration.
+        require(source.name == "MANGADEX" &&
+            Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}").matches(locator)) {
+            "Saved title restoration is unsupported for this source"
+        }
+        return locator
+    }
+
+    suspend fun snapshot(id: String): SavedTitle = mutex.withLock {
+        val model = requireNotNull(titles[id]) { "Unknown source-local title" }
+        val summary = summary(model)
+        require(summary.id == id)
+        SavedTitle(id, summary.title, savedLocator(model.url))
+    }
+
+    suspend fun restore(saved: SavedTitle): TitleDetails = mutex.withLock {
+        val prefix = source.name + ":"
+        require(saved.id.startsWith(prefix))
+        val rawId = saved.id.removePrefix(prefix).toLong()
+        require(saved.id == titleId(rawId))
+        val locator = savedLocator(saved.locator)
+        val title = text(saved.title, 500)
+        val previous = titles[saved.id]
+        require(previous == null || previous.url == locator) { "Saved identity conflicts with session" }
+        // The minimal seed follows the pinned MangaDex getDetails contract.
+        // On success the real parser must return the same ID and locator.
+        val seed = Manga(id = rawId, title = title, altTitles = emptySet(), url = locator,
+            publicUrl = "https://mangadex.org/title/" + locator, rating = RATING_UNKNOWN,
+            contentRating = null, coverUrl = null, tags = emptySet(), state = null,
+            authors = emptySet(), source = source)
+        loadDetails(seed)
+    }
+
     suspend fun details(id: String): TitleDetails = mutex.withLock {
         val old = requireNotNull(titles[id]) { "Unknown source-local title" }
+        loadDetails(old)
+    }
+
+    private suspend fun loadDetails(old: Manga): TitleDetails {
+        val id = titleId(old.id)
         val current = context.newParserInstance(source)
         owned(current.source)
         val fresh = withTimeout(TIMEOUT_MS) { current.getDetails(old) }
@@ -209,13 +254,14 @@ internal class RedoSourceSession private constructor(
         }
         // Publish only the validated result. A failed detail refresh leaves
         // the previously accepted parser and chapters available.
+        require(id in titles || titles.size < MAX_TITLES) { "Session title limit reached" }
         titles[id] = fresh
         detailParser = current
         detailsManga = id
         chapters = indexed
         openedChapter = null
         pages = emptyList()
-        TitleDetails(title, description, rows)
+        return TitleDetails(title, description, rows)
     }
 
     suspend fun openChapter(mangaId: String, id: String): PageSet = mutex.withLock {

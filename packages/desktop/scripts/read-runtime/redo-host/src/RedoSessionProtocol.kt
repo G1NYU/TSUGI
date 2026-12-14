@@ -134,6 +134,10 @@ internal class RedoSessionProtocol(private val session: RedoSourceSession) {
         .put("number", value.number ?: JSONObject.NULL).put("volume", value.volume ?: JSONObject.NULL)
         .put("branch", value.branch ?: JSONObject.NULL).put("scanlator", value.scanlator ?: JSONObject.NULL)
 
+    private fun details(value: TitleDetails) = Result(JSONObject().put("kind", "details")
+        .put("title", title(value.title)).put("description", value.description ?: JSONObject.NULL)
+        .put("chapters", JSONArray(value.chapters.map(::chapter))))
+
     private suspend fun dispatch(request: JSONObject, kind: String): Result = when (kind) {
         "first" -> {
             fields(request, "mode", "query")
@@ -152,10 +156,20 @@ internal class RedoSessionProtocol(private val session: RedoSourceSession) {
         }
         "details" -> {
             fields(request, "id")
-            val value = session.details(string(request, "id", 300))
-            Result(JSONObject().put("kind", "details").put("title", title(value.title))
-                .put("description", value.description ?: JSONObject.NULL)
-                .put("chapters", JSONArray(value.chapters.map(::chapter))))
+            details(session.details(string(request, "id", 300)))
+        }
+        "snapshot" -> {
+            fields(request, "id")
+            val value = session.snapshot(string(request, "id", 300))
+            Result(JSONObject().put("kind", "snapshot").put("saved", JSONObject()
+                .put("id", value.id).put("title", value.title).put("locator", value.locator)))
+        }
+        "restore" -> {
+            fields(request, "saved")
+            val value = request.getJSONObject("saved")
+            require(value.keySet() == setOf("id", "title", "locator"))
+            details(session.restore(SavedTitle(string(value, "id", 300),
+                string(value, "title", 500), string(value, "locator", 36))))
         }
         "chapter" -> {
             fields(request, "mangaId", "id")

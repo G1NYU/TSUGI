@@ -156,6 +156,30 @@ internal class RedoHostTest {
     }
 
     @Test
+    fun savedIdentityRestoresWithoutPriorCatalogue(): Unit = runBlocking {
+        val firstSession = offlineSession()
+        val title = firstSession.first(CatalogueMode.POPULAR).items.first()
+        val saved = firstSession.snapshot(title.id)
+        assertEquals(mangaA, saved.locator)
+        val resumed = offlineSession()
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { resumed.details(title.id) }
+        }
+        val detail = resumed.restore(saved)
+        assertEquals(title.id, detail.title.id)
+        val chapter = detail.chapters.single()
+        assertEquals(1, resumed.openChapter(title.id, chapter.id).count)
+        assertArrayEquals(png, resumed.page(chapter.id, 0).bytes)
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { resumed.restore(saved.copy(locator = "https://fixture.invalid/private")) }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { resumed.restore(saved.copy(id = "MANGADEX:1")) }
+        }
+        assertArrayEquals(png, resumed.page(chapter.id, 0).bytes)
+    }
+
+    @Test
     fun unsupportedDesktopServicesRemainUnavailable() {
         val host = context()
         assertThrows(UnsupportedOperationException::class.java) {

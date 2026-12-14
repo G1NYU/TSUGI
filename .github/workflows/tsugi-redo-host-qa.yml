@@ -7,6 +7,7 @@ on:
       - '.github/workflows/tsugi-redo-host-qa.yml'
       - 'packages/desktop/scripts/read-runtime/redo-host/**'
       - 'packages/desktop/core/src/read_redo_session.rs'
+      - 'packages/desktop/core/src/read_redo_library.rs'
 
 permissions:
   contents: read
@@ -90,5 +91,7 @@ jobs:
           $env:TSUGI_REDO_HOST_CLASSPATH_FILE = "$env:RUNNER_TEMP/tsugi-redo-host-classpath.txt"
           cargo test --locked -p aiostreams-desktop-core --lib read_redo_session:: -- --include-ignored --test-threads=1 --nocapture
           if ($LASTEXITCODE -ne 0) { throw 'Redo native session tests failed' }
+          cargo test --locked -p aiostreams-desktop-core --lib read_redo_library:: -- --test-threads=1
+          if ($LASTEXITCODE -ne 0) { throw 'Redo native library tests failed' }
           cargo check --locked -p aiostreams-desktop
           if ($LASTEXITCODE -ne 0) { throw 'Reader desktop compilation failed' }
