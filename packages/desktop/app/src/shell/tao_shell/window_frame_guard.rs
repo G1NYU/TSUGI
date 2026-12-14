@@ -361,6 +361,7 @@ impl State {
             if let Some((preview, saved)) = ready
                 && preview.matches(request.source, request.scale)
             {
+                log::debug!("Watch Home source profile: restore used ready hover preview");
                 self.cover(&saved.frame, saved.scale, request);
                 self.forward(request);
                 return true;
@@ -388,6 +389,9 @@ impl State {
         let Some(request) = self.awaiting.take() else {
             return;
         };
+        if self.overlap_replacement.get() && request.command() == SC_RESTORE {
+            log::debug!("Watch Home source profile: request frame {}ms ready={}", request.start.elapsed().as_millis(), frame.is_some());
+        }
         if self.enabled() && unsafe { GetForegroundWindow() } == self.parent.0 {
             let frame = if let Some(frame) = frame {
                 let saved = Saved {
@@ -460,8 +464,12 @@ impl State {
         if !self.start_timer() {
             return;
         }
+        let surface_started = Instant::now();
         if let Some(surface) = Surface::show(self.parent.0, frame, bounds, scale, self.scale()) {
             let wants_scoped = request.command() == SC_RESTORE && self.overlap_replacement.get();
+            if wants_scoped {
+                log::debug!("Watch Home source profile: create cover_us={} request_age_ms={}", surface_started.elapsed().as_micros(), request.start.elapsed().as_millis());
+            }
             let dwm_restore = wants_scoped.then(|| ScopedDwmRestore::apply(self.parent)).flatten();
             let scoped = dwm_restore.is_some();
             if wants_scoped {
@@ -752,11 +760,15 @@ impl State {
         completed: CaptureCompletion,
     ) -> bool {
         let state = Rc::downgrade(self);
+        let capture_started = Instant::now();
         let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, json| {
             if let Some(state) = state.upgrade()
                 && state.finish_capture(epoch)
             {
+                let callback_at = Instant::now();
                 let frame = result.ok().and_then(|_| Frame::from_screenshot(&json, bounds));
+                log::debug!("Watch Home source profile: cdp body {}x{} callback_us={} decode_us={} ready={}",
+                    bounds.width(), bounds.height(), (callback_at - capture_started).as_micros(), callback_at.elapsed().as_micros(), frame.is_some());
                 if frame.is_none()
                     && let Ok(core) = unsafe { state.controller.CoreWebView2() }
                     && state.capture_preview(&core, epoch, bounds, completed.clone())
@@ -798,12 +810,18 @@ impl State {
         };
         let callback_stream = stream.clone();
         let state = Rc::downgrade(self);
+        let capture_started = Instant::now();
         let handler = CapturePreviewCompletedHandler::create(Box::new(move |result| {
             if let Some(state) = state.upgrade()
                 && state.finish_capture(epoch)
                 && let Some(completed) = completed.take()
             {
+                let callback_at = Instant::now();
                 let frame = result.ok().and_then(|_| Frame::read(&callback_stream, bounds));
+                if state.overlap_replacement.get() {
+                    log::debug!("Watch Home source profile: preview body {}x{} callback_us={} decode_us={} ready={}",
+                        bounds.width(), bounds.height(), (callback_at - capture_started).as_micros(), callback_at.elapsed().as_micros(), frame.is_some());
+                }
                 completed(&state, frame);
             }
             Ok(())
