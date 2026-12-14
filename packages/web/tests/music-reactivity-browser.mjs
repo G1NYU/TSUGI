@@ -72,6 +72,87 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     let settings=await openSettings();
     assert.equal(await settings.getByRole('checkbox',{name:'Reactive seek bar'}).isChecked(),true);
     const seekThemePicker=settings.getByRole('combobox',{name:'Seek bar theme'});
+    const colorInput=settings.locator('input[aria-label="Seek bar color"]');
+    for(const theme of ['kinetic-soundwave','heatmap-energy-ribbon']){
+      const kinetic=theme==='kinetic-soundwave';
+      const head=kinetic?'.tsugi-kinetic-head':'.tsugi-heatmap-head';
+      const shape=kinetic?'.tsugi-kinetic-played':'.tsugi-heatmap-ridge';
+      await choosePlayerSetting(seekThemePicker,theme);
+      const preview=settings.locator(`[data-seek-preview][data-seek-style="${theme}"]`);
+      await preview.locator(head).waitFor();
+      assert.equal(await preview.locator('input').count(),0,'settings sample is not a second range');
+      if(kinetic){
+        const bars=await preview.locator('.tsugi-kinetic-played rect').evaluateAll(rects=>rects.map(rect=>[Number(rect.getAttribute('y')),Number(rect.getAttribute('height'))]));
+        assert.ok(bars.length>=16&&Math.max(...bars.map(([,h])=>h))>3*Math.min(...bars.map(([,h])=>h)));
+        assert.ok(bars.every(([y,h])=>Math.abs(y+h/2-23)<.01),'soundwave peaks are centered');
+      }else{
+        assert.equal(await preview.locator('.tsugi-heatmap-time').innerText(),'2:14');
+        assert.equal(await preview.locator('.tsugi-heatmap-ridge path').count(),2);
+        assert.ok(await preview.evaluate(node=>{
+          const time=node.querySelector('.tsugi-heatmap-time').getBoundingClientRect();
+          const card=node.closest('.tsugi-player-seek-preview').getBoundingClientRect();
+          return time.top>=card.top+2&&time.bottom<card.bottom;
+        }),'time badge stays fully inside its reference preview');
+      }
+      if(screenshotDir)await settings.locator('.tsugi-player-seek-preview').screenshot({path:join(screenshotDir,`${theme}-settings.png`)});
+      await colorInput.fill('#22aacc');
+      assert.ok(await preview.locator(head).evaluate(el=>{
+        const color=getComputedStyle(el);
+        return (color.backgroundColor+color.backgroundImage).includes('34, 170, 204');
+      }),'selected custom color reaches the playhead');
+      await page.emulateMedia({forcedColors:'active'});
+      const highContrast=await preview.locator(head).evaluate(el=>getComputedStyle(el).backgroundColor);
+      assert.notEqual(highContrast,'rgb(34, 170, 204)');
+      assert.notEqual(highContrast,'rgba(0, 0, 0, 0)');
+      await page.emulateMedia({forcedColors:'none'});
+      await settings.getByRole('button',{name:'Reset to theme',exact:true}).click();
+      await closeSettings(settings);
+
+      const live=expanded.locator(`[data-seek-style="${theme}"]:not([data-seek-preview])`);
+      const range=live.getByRole('slider',{name:'Seek position',exact:true});
+      await page.evaluate(()=>document.activeElement?.blur());
+      if(!kinetic){
+        await page.mouse.move(0,0);
+        assert.equal(await live.locator('.tsugi-heatmap-time').isVisible(),false,'the timeline stays quiet when not engaged');
+      }
+      await page.emulateMedia({reducedMotion:'reduce'});
+      assert.equal(await live.locator(shape).evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
+      await page.emulateMedia({reducedMotion:'no-preference'});
+      await expanded.getByRole('button',{name:'Pause',exact:true}).click();
+      const rangeBox=await range.boundingBox();
+      await range.click({position:{x:rangeBox.width*.25,y:rangeBox.height/2}});
+      await page.waitForFunction(()=>{
+        const audio=document.querySelector('[data-ui="tsugi-audio-engine"]');
+        return audio&&Math.abs(audio.currentTime-audio.duration*.25)<2;
+      });
+      if(!kinetic){
+        await range.press('Home');
+        await page.waitForFunction(()=>document.querySelector('[data-ui="tsugi-audio-engine"]')?.currentTime<.04);
+        assert.equal(await live.locator('.tsugi-heatmap-time').innerText(),'0:00');
+        assert.ok(await live.evaluate(el=>el.querySelector('.tsugi-heatmap-time').getBoundingClientRect().left>=el.querySelector('.tsugi-theme-seek-ink').getBoundingClientRect().left-1));
+      }
+      await range.fill('24');
+      await page.waitForFunction(()=>Math.abs(document.querySelector('[data-ui="tsugi-audio-engine"]')?.currentTime-24)<.04);
+      await range.press('ArrowRight');
+      await page.waitForFunction(()=>Math.abs(document.querySelector('[data-ui="tsugi-audio-engine"]')?.currentTime-24.1)<.04);
+      if(!kinetic)assert.equal(await live.locator('.tsugi-heatmap-time').innerText(),'0:24');
+      await page.setViewportSize({width:480,height:690});
+      assert.ok(await live.evaluate((el,head)=>{
+        const ink=el.querySelector('.tsugi-theme-seek-ink').getBoundingClientRect();
+        const marker=el.querySelector(head).getBoundingClientRect();
+        const pct=parseFloat(el.style.getPropertyValue('--seek-progress'))/100;
+        return ink.left>=0&&ink.right<=innerWidth&&Math.abs(marker.left+marker.width/2-ink.left-pct*ink.width)<.75;
+      },head),'compact playhead is aligned with the real audio position');
+      if(screenshotDir)await live.screenshot({path:join(screenshotDir,`${theme}-compact.png`)});
+      await page.setViewportSize({width:1440,height:900});
+      if(screenshotDir){
+        const box=await live.locator('..').boundingBox();
+        const top=Math.max(0,box.y-26);
+        await page.screenshot({path:join(screenshotDir,`${theme}-timeline.png`),clip:{x:box.x,y:top,width:box.width,height:box.y-top+box.height}});
+      }
+      await expanded.getByRole('button',{name:'Play',exact:true}).click();
+      settings=await openSettings();
+    }
     await choosePlayerSetting(seekThemePicker, 'regular');
     const regularPreview=settings.locator('[data-seek-preview][data-seek-style="regular"]');
     const regularPaint=locator=>locator.evaluate(node=>{

@@ -276,7 +276,13 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
   },[]);
   const closeSearch=React.useCallback(()=>{
     setSearchOpen(false);
-    requestAnimationFrame(()=>searchTrigger.current?.focus());
+    requestAnimationFrame(()=>{
+      const focused=document.activeElement;
+      // Do not steal focus if the user moved to a tab while the pill closed.
+      if(focused===document.body||queryInput.current?.form?.contains(focused)){
+        searchTrigger.current?.focus({preventScroll:true});
+      }
+    });
   },[]);
   const recordDuration=React.useCallback((key:string,duration:number)=>{
     if(!Number.isFinite(duration)||duration<=0)return;

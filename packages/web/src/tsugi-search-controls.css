@@ -53,6 +53,9 @@
   background:transparent!important;
   color:var(--tsugi-muted);
 }
+/* Preserve the native Watch catalogue's larger typing target inside the shared pill. */
+:root .tsugi-watch-search-field[data-tsugi-search-entry] {min-block-size:48px;}
+:root .tsugi-watch-search-field[data-tsugi-search-entry] > input[type='search'] {min-block-size:44px;}
 :root [data-tsugi-search]:has(> input) > svg,
 :root [data-tsugi-search-entry] > svg {
   position:static!important;

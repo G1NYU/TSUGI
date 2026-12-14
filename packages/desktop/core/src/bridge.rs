@@ -58,6 +58,10 @@ pub enum MusicSeekTheme {
     Ferric,
     Glass,
     Splice,
+    #[serde(rename = "kinetic-soundwave")]
+    KineticSoundwave,
+    #[serde(rename = "heatmap-energy-ribbon")]
+    HeatmapEnergyRibbon,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1127,7 +1131,7 @@ mod floating_music_tests {
     fn floating_seek_theme_accepts_only_built_in_display_choices() {
         let baseline = serde_json::to_value(snapshot()).unwrap();
         assert!(baseline.get("seekTheme").is_none());
-        for theme in ["pixel", "wave", "wave-line", "regular", "dots", "ferric", "glass", "splice"] {
+        for theme in ["pixel", "wave", "wave-line", "regular", "dots", "ferric", "glass", "splice", "kinetic-soundwave", "heatmap-energy-ribbon"] {
             let mut raw = baseline.clone();
             raw["seekTheme"] = json!(theme);
             let item: MusicFloatingSnapshot = serde_json::from_value(raw).unwrap();

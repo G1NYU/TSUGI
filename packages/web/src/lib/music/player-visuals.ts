@@ -6,7 +6,7 @@ export type MascotMode = 'off' | 'builtin' | CustomMascotSlot;
 export function isCustomMascot(value: unknown): value is CustomMascotSlot {
   return typeof value === 'string' && (CUSTOM_MASCOT_SLOTS as readonly string[]).includes(value);
 }
-export const SEEK_THEMES = ['pixel','wave','wave-line','regular','dots','ferric','glass','splice'] as const;
+export const SEEK_THEMES = ['pixel','wave','wave-line','regular','dots','ferric','glass','splice','kinetic-soundwave','heatmap-energy-ribbon'] as const;
 export type SeekTheme = typeof SEEK_THEMES[number];
 export const DEFAULT_SEEK_THEME: SeekTheme = 'wave';
 export const TRANSPORT_THEMES = ['classic', 'trace', 'mercury', 'keys', 'halo', 'split', 'rocker', 'clutch', 'float', 'prism', 'inkline'] as const;

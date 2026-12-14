@@ -2,6 +2,7 @@ import React from 'react';
 import { t } from '@lingui/core/macro';
 import type { PlayerPalette } from '@/lib/music/player-theme';
 import { musicTime, parseSeekColor, seekColorInk, type SeekTheme } from '@/lib/music/player-visuals';
+import { HeatmapInk, KineticInk } from './seek-spectrum';
 import './seek-themes.css';
 
 type Props = {
@@ -69,6 +70,7 @@ export function DotSeeker({position,duration,paused,palette,onSeek,theme,color,r
   const value=available&&Number.isFinite(position)?Math.min(max,Math.max(0,position)):0;
   const progress=value/max;
   const waveLine=theme==='wave-line';
+  const kinetic=theme==='kinetic-soundwave';
   const custom = parseSeekColor(color);
   const accent = custom ?? palette.accent;
   const surfaceTheme = theme === 'ferric' || theme === 'glass' || theme === 'splice';
@@ -79,7 +81,7 @@ export function DotSeeker({position,duration,paused,palette,onSeek,theme,color,r
   const [width,setWidth]=React.useState(700);
   const waveEnd=Math.max(.01,progress*1000), waveJoin=Math.max(0,waveEnd-10*1000/width);
   React.useLayoutEffect(()=>{
-    if(theme!=='pixel'&&theme!=='dots'&&theme!=='wave-line')return;
+    if(!kinetic&&theme!=='pixel'&&theme!=='dots'&&theme!=='wave-line')return;
     const node=svg.current;
     if(!node)return;
     const sync=(next:number)=>{if(next>0)setWidth(Math.max(60,Math.min(4096,Math.round(next))));};
@@ -87,12 +89,14 @@ export function DotSeeker({position,duration,paused,palette,onSeek,theme,color,r
     const observer=new ResizeObserver(([entry])=>sync(entry.contentRect.width));
     observer.observe(node);
     return ()=>observer.disconnect();
-  },[theme]);
+  },[theme,kinetic]);
   return <div className="tsugi-theme-seeker" data-seek-motion={reactive?'on':'off'} data-seek-style={theme}
       data-seek-preview={preview || undefined} aria-hidden={preview || undefined}
       data-seek-color={custom ? 'custom' : undefined} data-playing={!paused&&available?'true':'false'} style={{'--seek-progress':progress*100+'%','--seek-accent':accent,'--seek-focus':palette.accent,'--seek-label-ink':custom ? seekColorInk(custom) : undefined,'--seek-handle-width':handleWidth,'--seek-muted':palette.muted,'--seek-ink':palette.foreground,'--seek-base':palette.surface} as React.CSSProperties}>
     <div className="tsugi-theme-seek-ink" aria-hidden="true">
-      {surfaceTheme ? <>
+      {kinetic ? <KineticInk id={id} svgRef={svg} width={width} progress={progress} available={available}/>
+      : theme === 'heatmap-energy-ribbon' ? <HeatmapInk id={id} elapsed={elapsed} available={available}/>
+      : surfaceTheme ? <>
         <div className="tsugi-seek-material-rail" />
         <div className="tsugi-seek-material-fill" />
         {available && <span className="tsugi-seek-material-head">

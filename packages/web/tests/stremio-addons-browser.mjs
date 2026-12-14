@@ -1927,10 +1927,18 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
       const previous=Object.keys(roles).map(key=>[key,root.style.getPropertyValue(key),root.style.getPropertyPriority(key)]);
       try{for(const [key,value] of Object.entries(roles))root.style.setProperty(key,value,'important');
         const name=dialog.querySelector('[data-ui="version-name"]'),rail=dialog.querySelector('.tsugi-stream-filter-rail'),select=dialog.querySelector('[data-ui="watch-version-filters"] select');
-        return {page:getComputedStyle(dialog).backgroundColor,rail:getComputedStyle(rail).backgroundColor,text:getComputedStyle(name).color,control:getComputedStyle(select).backgroundColor,search:getComputedStyle(dialog.querySelector('.tsugi-stream-search')).backgroundColor,sort:getComputedStyle(dialog.querySelector('.tsugi-stream-sort select')).backgroundColor};
+        const search=dialog.querySelector('.tsugi-stream-search[data-tsugi-search="compact"]');
+        const searchStyle=getComputedStyle(search);
+        const probe=document.createElement('span');
+        probe.style.backgroundColor='color-mix(in srgb,#e8e7e4 64%,#f7f6f3)';
+        probe.hidden=true;
+        dialog.append(probe);
+        const searchMatchesPalette=searchStyle.backgroundColor===getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return {page:getComputedStyle(dialog).backgroundColor,rail:getComputedStyle(rail).backgroundColor,text:getComputedStyle(name).color,control:getComputedStyle(select).backgroundColor,searchMatchesPalette,searchRadius:searchStyle.borderRadius,sort:getComputedStyle(dialog.querySelector('.tsugi-stream-sort select')).backgroundColor};
       }finally{for(const [key,value,priority] of previous){if(value)root.style.setProperty(key,value,priority);else root.style.removeProperty(key);}}
     });
-    assert.deepEqual(themed,{page:'rgb(247, 246, 243)',rail:'rgba(0, 0, 0, 0)',text:'rgb(36, 40, 39)',control:'rgb(219, 229, 221)',search:'rgb(219, 229, 221)',sort:'rgb(219, 229, 221)'},'selector inherits a custom light palette through the portal');
+    assert.deepEqual(themed,{page:'rgb(247, 246, 243)',rail:'rgba(0, 0, 0, 0)',text:'rgb(36, 40, 39)',control:'rgb(219, 229, 221)',searchMatchesPalette:true,searchRadius:'999px',sort:'rgb(219, 229, 221)'},'selector and shared search pill inherit the custom light palette through the portal');
     await assertFormatterLayout(false);
     await groups.getByRole('button',{name:/Fewer filters/}).click();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-stream-formatter-wide.png'),animations:'disabled'});

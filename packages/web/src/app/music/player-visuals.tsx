@@ -178,6 +178,7 @@ export function SeekBarSettings({state, palette, imported = false}: {state:Visua
   const {prefs,change,seekError} = state;
   const inputRef = React.useRef<HTMLInputElement>(null);
   const color = prefs.seekColor ?? floatingPalette(palette).accent;
+  const spectrum = prefs.seekTheme === 'kinetic-soundwave' || prefs.seekTheme === 'heatmap-energy-ribbon';
   return <section className="tsugi-player-setting-group" aria-label={t`Seek bar`}>
     <PlayerSettingHeading icon={LuActivity} title={t`Seek bar`}
       description={t({id:"Customize the seek bar’s look and behavior.",message:"Customize the seek bar’s look and behavior."})} />
@@ -192,6 +193,8 @@ export function SeekBarSettings({state, palette, imported = false}: {state:Visua
           <option value="ferric">{t`Ferric`}</option>
           <option value="glass">{t`Glass`}</option>
           <option value="splice">{t`Splice`}</option>
+          <option value="kinetic-soundwave">{t`Kinetic Soundwave`}</option>
+          <option value="heatmap-energy-ribbon">{t`Heatmap Energy Ribbon`}</option>
       </PlayerSettingChoice>
       <div className="tsugi-player-seek-color">
         <label className="oto-color-row">
@@ -208,7 +211,7 @@ export function SeekBarSettings({state, palette, imported = false}: {state:Visua
       </div>
       <div className="tsugi-player-seek-preview" aria-hidden="true">
         <span><Trans>Preview</Trans></span>
-        <DotSeeker preview position={92} duration={205} paused={prefs.seekTheme!=='wave-line'} palette={palette} theme={prefs.seekTheme} color={prefs.seekColor} />
+        <DotSeeker preview position={spectrum ? 134 : 92} duration={spectrum ? 224 : 205} paused={prefs.seekTheme!=='wave-line'} palette={palette} theme={prefs.seekTheme} color={prefs.seekColor} />
       </div>
       {imported && <p className="tsugi-player-setting-help"><Trans>Studio keeps its own seek bar shape and uses this color.</Trans></p>}
       <label className="flex items-center justify-between gap-4 text-sm">

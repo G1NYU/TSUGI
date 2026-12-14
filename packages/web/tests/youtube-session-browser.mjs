@@ -476,7 +476,7 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
       assert.equal(await detached.evaluate(()=>window.__floatingFixture.messages.at(-1).value),false);
       await detached.setViewportSize({width:340,height:280});
       assert.ok(await surface.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'floating controls fit minimum width');
-      for (const seekTheme of ['pixel','wave','wave-line','regular','dots','ferric','glass','splice']) {
+      for (const seekTheme of ['pixel','wave','wave-line','regular','dots','ferric','glass','splice','kinetic-soundwave','heatmap-energy-ribbon']) {
         await detached.evaluate(snapshot => window.__floatingFixture.publish({snapshot,pinned:false}),
           {...current,title:'Floating fixture track',seekTheme,seekColor:'#33c1dd',position:42,duration:180});
         const themed = surface.locator(`[data-seek-style="${seekTheme}"]`);
@@ -486,6 +486,9 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
         assert.equal(await themed.getAttribute('data-seek-color'),'custom','the detached entry point applies the mirrored customization');
         if (['ferric','glass','splice'].includes(seekTheme)) {
           assert.match(await themed.locator('.tsugi-seek-material-fill').evaluate(node=>getComputedStyle(node).backgroundImage),/51, 193, 221/);
+        } else if (seekTheme==='kinetic-soundwave' || seekTheme==='heatmap-energy-ribbon') {
+          const head=themed.locator(seekTheme==='kinetic-soundwave'?'.tsugi-kinetic-head':'.tsugi-heatmap-head');
+          assert.match(await head.evaluate(node=>getComputedStyle(node).backgroundColor+getComputedStyle(node).backgroundImage),/51, 193, 221/);
         } else {
           assert.equal(await themed.locator('.tsugi-theme-seek-thumb').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(51, 193, 221)');
         }
