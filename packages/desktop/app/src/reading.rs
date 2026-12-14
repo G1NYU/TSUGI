@@ -596,9 +596,9 @@ fn execute(
         ReadAction::RemoveStore { index } => reader.remove_store(&index),
         ReadAction::RefreshExtensions => reader.refresh_extensions().map(|()| json!({"ok": true})),
         action @ (ReadAction::InstallExtension { .. } | ReadAction::InstallHarborExtension { .. }) => {
-            let review = match action {
-                ReadAction::InstallExtension { package } => reader.review_fresh_extension(&package)?,
-                ReadAction::InstallHarborExtension { id } => reader.review_harbor_extension(&id, stopped)?,
+            let (review, harbor_id) = match action {
+                ReadAction::InstallExtension { package } => (reader.review_fresh_extension(&package)?, None),
+                ReadAction::InstallHarborExtension { id } => (reader.review_harbor_extension(&id, stopped)?, Some(id)),
                 _ => unreachable!(),
             };
             if stopped.load(Ordering::Acquire) { return Err("Reading is closing."); }
@@ -607,7 +607,10 @@ fn execute(
                 return Err("Extension installation cancelled.");
             }
             if stopped.load(Ordering::Acquire) { return Err("Reading is closing."); }
-            reader.install_reviewed_extension(review)
+            match harbor_id {
+                Some(id) => reader.install_reviewed_harbor_extension(review, &id),
+                None => reader.install_reviewed_extension(review),
+            }
         }
         ReadAction::UpdateExtension { package } => {
             let review = reader.review_extension_update(&package)?;

@@ -132,6 +132,20 @@ fn fetch_https(url: &Url, timeout: Duration) -> Result<Vec<u8>> {
     read_body(response.into_body().into_reader(), MAX_BODY)
 }
 
+// The official Reader provider's JSON index is larger than the normal
+// one-megabyte guest response cap. This native-only fixed route shares the
+// existing public DNS resolver, no-redirect transport, timeout and cancellation;
+// no guest request or arbitrary URL can select the larger body allowance.
+#[cfg(windows)]
+pub(crate) fn reader_provider_index(cancelled: &AtomicBool) -> Result<Vec<u8>> {
+    let mut broker = Broker::from_reviewed_origins(&["https://raw.githubusercontent.com"])?;
+    broker.attempt("https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json", cancelled, |url, timeout| {
+        let response = request_https(url, timeout)?;
+        if !response.status().is_success() { return Err("broker-status"); }
+        read_body(response.into_body().into_reader(), 4 * 1024 * 1024)
+    })
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct NovelPage {
     pub body: Vec<u8>,

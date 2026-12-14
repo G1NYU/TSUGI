@@ -1961,12 +1961,16 @@ impl ReadRuntime {
         let nodes = stores["nodes"].as_array().ok_or("Invalid reading repository list.")?;
         catalogue.provider_store_registered = nodes.iter().any(|node| node["indexUrl"].as_str().is_some_and(harbor::is_provider_store));
         if catalogue.provider_store_registered {
+            let provider = harbor::fetch_provider_catalogue(stopped).ok();
+            catalogue.provider_catalogue_available = provider.is_some();
             for plugin in &mut catalogue.plugins {
                 if stopped.load(Ordering::Acquire) { return Err("Reading is closing."); }
                 let Some(identity) = plugin.matched else { continue; };
                 plugin.status = "unavailable";
                 let Ok(record) = self.extension_record(identity.package) else { continue; };
-                if !harbor::record_matches(&record, identity) { continue; }
+                let verified = if record["isInstalled"] == true { harbor::record_matches(&record, identity) }
+                    else { provider.as_ref().is_some_and(|index| harbor::provider_matches(index, &record, identity)) };
+                if !verified { continue; }
                 let Some(version) = record["versionName"].as_str().filter(|v| !v.is_empty() && v.len() <= 80 && !v.chars().any(char::is_control)) else { continue; };
                 plugin.current_version = Some(version.to_owned());
                 plugin.status = if record["isObsolete"] == true { "obsolete" }
@@ -1987,12 +1991,25 @@ impl ReadRuntime {
         let identity = catalogue.plugins.iter().find(|plugin| plugin.id == id).and_then(|plugin| plugin.matched)
             .ok_or("No reviewed compatible extension exists for this Harbor source.")?;
         let mut review = self.review_fresh_extension(identity.package)?;
-        if !harbor::record_matches(&review.metadata, identity)
+        let provider = harbor::fetch_provider_catalogue(stopped)?;
+        if !harbor::provider_matches(&provider, &review.metadata, identity)
             || !review.metadata["jarUrl"].as_str().is_some_and(|url| extension_download(url, ".jar").is_ok()) {
             return Err("The compatible extension identity is not available in the registered provider store.");
         }
         review.description.push_str(&format!("\nHarbor catalogue source: {id}\nReviewed source ID: {}", identity.source_id));
         Ok(review)
+    }
+
+    pub fn install_reviewed_harbor_extension(&self, review: ExtensionReview, id: &str) -> Result<Value, &'static str> {
+        let identity = harbor::registry_identity(id).ok_or("No reviewed compatible extension exists for this Harbor source.")?;
+        if review.package != identity.package { return Err("The compatible extension identity changed."); }
+        let result = self.install_reviewed_extension(review)?;
+        let confirmed = self.extension_record(identity.package).is_ok_and(|record| record["isInstalled"] == true
+            && harbor::record_matches(&record, identity));
+        if !confirmed {
+            return Err("The extension installed, but its source identity could not be confirmed. Review it in All extensions before using it.");
+        }
+        Ok(result)
     }
 
     pub fn review_extension(&self, package: &str) -> Result<ExtensionReview, &'static str> {

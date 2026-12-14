@@ -29,7 +29,7 @@ function installRepositoryFixture() {
       const matched = (id, name, domain, sourceId, pkg) => ({ id, name, language: 'en', nsfw: false,
         matched: { package: 'eu.kanade.tachiyomi.extension.en.' + pkg, sourceId, sourceLanguage: 'en', domain, sourceName: name, observedVersion: '1.6.1', contentWarning: 'SAFE' },
         status: !providerStoreRegistered ? 'store-required' : fixture.harborInstalled && id === 'batcave' ? 'installed' : 'available', currentVersion: providerStoreRegistered ? '1.6.1' : null });
-      reply(message, { name: 'Original Harbor fixture', indexUrl: 'https://g1nyu.github.io/harbor-plugins/manga/repo.json', providerStoreUrl, providerStoreRegistered, matchedCount: 2, plugins: [
+      reply(message, { name: 'Original Harbor fixture', indexUrl: 'https://g1nyu.github.io/harbor-plugins/manga/repo.json', providerStoreUrl, providerStoreRegistered, providerCatalogueAvailable: providerStoreRegistered, matchedCount: 2, plugins: [
         matched('batcave', 'BatCave', 'batcave.biz', '7422099479605463706', 'batcave'),
         matched('readcomicsonline-ru', 'Read Comics Online', 'readcomicsonline.ru', '7185601298150078890', 'readcomicsonline'),
         { id: 'unmatched-fixture', name: 'Unmatched fixture', language: 'en', nsfw: false, matched: null, status: 'unsupported', currentVersion: null },

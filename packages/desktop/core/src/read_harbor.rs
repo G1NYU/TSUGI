@@ -4,7 +4,7 @@
 use std::{collections::BTreeSet, sync::atomic::{AtomicBool, Ordering}};
 use serde::Serialize;
 use serde_json::Value;
-use crate::stremio::nuvio_broker::Broker;
+use crate::stremio::nuvio_broker::{Broker, reader_provider_index};
 
 pub const INDEX_URL: &str = "https://g1nyu.github.io/harbor-plugins/manga/repo.json";
 pub const PROVIDER_STORE: &str = "https://github.com/keiyoushi/extensions/raw/repo/index.pb";
@@ -78,6 +78,7 @@ pub(super) struct Catalogue {
     pub index_url: &'static str,
     pub provider_store_url: &'static str,
     pub provider_store_registered: bool,
+    pub provider_catalogue_available: bool,
     pub matched_count: usize,
     pub plugins: Vec<Plugin>,
 }
@@ -140,7 +141,7 @@ pub(super) fn parse_manifest(bytes: &[u8]) -> Result<Catalogue, &'static str> {
     }
     let matched_count = plugins.iter().filter(|row| row.matched.is_some()).count();
     Ok(Catalogue { name, index_url: INDEX_URL, provider_store_url: PROVIDER_STORE,
-        provider_store_registered: false, matched_count, plugins })
+        provider_store_registered: false, provider_catalogue_available: false, matched_count, plugins })
 }
 
 pub(super) fn fetch_catalogue(cancelled: &AtomicBool) -> Result<Catalogue, &'static str> {
@@ -148,6 +149,45 @@ pub(super) fn fetch_catalogue(cancelled: &AtomicBool) -> Result<Catalogue, &'sta
     let bytes = broker.get(INDEX_URL, cancelled).map_err(|_| "Could not retrieve the Harbor manga catalogue.")?;
     if cancelled.load(Ordering::Acquire) { return Err("Reading is closing."); }
     parse_manifest(&bytes)
+}
+
+/// The engine's SourceType loader only returns actual loaded sources; an
+/// uninstalled extension can legitimately have an empty source connection.
+/// Obtain the current advertised source IDs from the fixed official index.
+pub(super) fn fetch_provider_catalogue(cancelled: &AtomicBool) -> Result<Value, &'static str> {
+    let bytes = reader_provider_index(cancelled).map_err(|_| "Could not verify the compatible extension catalogue.")?;
+    let value: Value = serde_json::from_slice(&bytes).map_err(|_| "Invalid compatible extension catalogue.")?;
+    value["extensionList"]["extensions"].as_array().filter(|rows| !rows.is_empty() && rows.len() <= 5000)
+        .ok_or("Invalid compatible extension catalogue.")?;
+    Ok(value)
+}
+
+pub(super) fn registry_identity(id: &str) -> Option<Identity> {
+    REGISTRY.iter().find(|entry| entry.id == id).map(|entry| entry.identity)
+}
+
+pub(super) fn provider_matches(catalogue: &Value, record: &Value, identity: Identity) -> bool {
+    if record["pkgName"].as_str() != Some(identity.package)
+        || !record["storeIndexUrl"].as_str().is_some_and(is_provider_store)
+        || record["isInstalled"] != false || record["isObsolete"] != false { return false; }
+    let Some(rows) = catalogue["extensionList"]["extensions"].as_array() else { return false; };
+    let mut matching = rows.iter().filter(|row| row["packageName"].as_str() == Some(identity.package));
+    let Some(row) = matching.next() else { return false; };
+    if matching.next().is_some() || row["extensionLib"] != "1.6"
+        || row["versionName"].as_str().is_none()
+        || row["versionName"] != record["versionName"]
+        || row["versionCode"].as_str().is_none()
+        || row["versionCode"] != record["versionCodeLong"]
+        || row["resources"]["jarUrl"].as_str().is_none()
+        || row["resources"]["jarUrl"] != record["jarUrl"] { return false; }
+    let Some(sources) = row["sources"].as_array() else { return false; };
+    let mut sources = sources.iter().filter(|source| source["id"].as_str() == Some(identity.source_id));
+    let Some(source) = sources.next() else { return false; };
+    if sources.next().is_some() || source["language"].as_str() != Some(identity.source_language) { return false; }
+    source["homeUrl"].as_str().and_then(|raw| url::Url::parse(raw).ok()).is_some_and(|url| {
+        url.scheme() == "https" && url.username().is_empty() && url.password().is_none() && url.port().is_none()
+            && matches!(url.host(), Some(url::Host::Domain(host)) if same_host(host, identity.domain))
+    })
 }
 
 pub(super) fn is_provider_store(index: &str) -> bool {
@@ -223,6 +263,37 @@ mod tests {
         assert!(catalogue(vec![row("batcave","en","batcave.biz"),row("batcave","en","batcave.biz")]).is_err());
         assert!(parse_manifest(&vec![b' '; MAX_MANIFEST+1]).is_err());
         assert!(catalogue(Vec::new()).is_err());
+    }
+
+    #[test]
+    fn uninstalled_package_requires_current_official_source_and_exact_download_metadata() {
+        let identity = registry_identity("batcave").unwrap();
+        let jar = "https://example.test/fixture.jar";
+        let record = json!({"pkgName":identity.package,"storeIndexUrl":PROVIDER_STORE,"isInstalled":false,"isObsolete":false,
+            "versionName":"1.6.1","versionCodeLong":"106001","jarUrl":jar,"source":{"nodes":[]}});
+        let provider = json!({"extensionList":{"extensions":[{"packageName":identity.package,"extensionLib":"1.6",
+            "versionName":"1.6.1","versionCode":"106001","resources":{"jarUrl":jar},
+            "sources":[{"id":identity.source_id,"language":identity.source_language,"homeUrl":"https://batcave.biz"}]}]}});
+        assert!(provider_matches(&provider, &record, identity));
+        assert!(!record_matches(&record, identity));
+        for (field, value) in [("versionName",json!("1.6.2")),("versionCodeLong",json!("106002")),("jarUrl",json!("https://example.test/other.jar")),("storeIndexUrl",json!("https://example.test/index.pb"))] {
+            let mut changed = record.clone();
+            changed[field] = value;
+            assert!(!provider_matches(&provider, &changed, identity));
+        }
+        let mut wrong = provider.clone();
+        wrong["extensionList"]["extensions"][0]["sources"][0]["homeUrl"] = json!("https://batcave.biz.example.test");
+        assert!(!provider_matches(&wrong, &record, identity));
+        let mut wrong = provider.clone();
+        wrong["extensionList"]["extensions"][0]["sources"][0]["id"] = json!("1");
+        assert!(!provider_matches(&wrong, &record, identity));
+        let mut wrong = provider.clone();
+        wrong["extensionList"]["extensions"][0]["sources"][0]["language"] = json!("fr");
+        assert!(!provider_matches(&wrong, &record, identity));
+        let mut ambiguous = provider.clone();
+        let duplicate = ambiguous["extensionList"]["extensions"][0].clone();
+        ambiguous["extensionList"]["extensions"].as_array_mut().unwrap().push(duplicate);
+        assert!(!provider_matches(&ambiguous, &record, identity));
     }
 
     #[test]

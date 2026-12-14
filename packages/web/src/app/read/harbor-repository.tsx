@@ -25,7 +25,7 @@ export type HarborPlugin = {
 };
 export type HarborCatalogue = {
   name: string; indexUrl: string; providerStoreUrl: string;
-  providerStoreRegistered: boolean; matchedCount: number; plugins: HarborPlugin[];
+  providerStoreRegistered: boolean; providerCatalogueAvailable: boolean; matchedCount: number; plugins: HarborPlugin[];
 };
 
 function statusLabel(status: Status) {
@@ -79,6 +79,7 @@ export function HarborRepositoryPanel({ catalogue, busy, onRefresh, onRegisterPr
         </div>
         <button type="button" className="tsugi-read-action" disabled={busy} onClick={onRegisterProvider}><Trans id="Add compatible extension store">Add compatible extension store</Trans></button>
       </div>}
+      {catalogue.providerStoreRegistered && !catalogue.providerCatalogueAvailable && <p className="mb-4 text-sm text-[--tsugi-muted]" role="status"><Trans id="The compatible store catalogue could not be verified. Refresh before installing.">The compatible store catalogue could not be verified. Refresh before installing.</Trans></p>}
       <div className="tsugi-reading-filters mb-4">
         <CompactSearch fieldClass="grow" value={query} maxLength={200} onChange={event => setQuery(event.target.value)} placeholder={t({ id: 'Search Harbor sources', message: 'Search Harbor sources' })} aria-label={t({ id: 'Search Harbor sources', message: 'Search Harbor sources' })} />
         <select className="tsugi-read-input" value={status} onChange={event => setStatus(event.target.value as typeof status)} aria-label={t({ id: 'Harbor source status', message: 'Harbor source status' })}>
