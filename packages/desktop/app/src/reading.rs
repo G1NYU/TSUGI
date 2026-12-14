@@ -14,7 +14,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use aiostreams_desktop_core::bridge::{Outbound, ReadAction};
 use aiostreams_desktop_core::read_engines::{EngineRoute, project_suwayomi_inventory};
-use aiostreams_desktop_core::read_redo;
+use aiostreams_desktop_core::{read_redo, read_redo_repositories};
 use aiostreams_desktop_core::read_redo_dispatch::{RedoController, RedoResponse};
 use aiostreams_desktop_core::downloads::Downloads;
 use aiostreams_desktop_core::read_tracker_provider::{TrackerActor, provider_from_id};
@@ -214,6 +214,14 @@ impl Worker {
                             // cache, chapter session or tracker actor. Its root
                             // is a sibling of the existing reading data.
                             let result = read_redo::packaged_inventory(&runtime, &data.with_file_name("reading-redo"), &stopped);
+                            if !stopped.load(Ordering::Acquire) { answer(&reply, request, result); }
+                            continue;
+                        }
+                        Ok(EngineRoute::RedoRepository(action)) => {
+                            // A repository index is metadata, never a classpath,
+                            // network grant for a source, or executable package.
+                            let result = read_redo_repositories::execute(
+                                &data.with_file_name("reading-redo-repositories"), action, &stopped);
                             if !stopped.load(Ordering::Acquire) { answer(&reply, request, result); }
                             continue;
                         }

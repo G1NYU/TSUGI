@@ -30,7 +30,8 @@ export type EngineSourceInventory = {
 };
 export type EngineReadRequest =
   | { kind: 'capabilities' }
-  | { kind: 'sources' | 'source-inventory' | 'library' | 'history'; engine: ReaderEngine }
+  | { kind: 'sources' | 'source-inventory' | 'library' | 'history' | 'repositories'; engine: ReaderEngine }
+  | { kind: 'add-repository' | 'refresh-repository' | 'remove-repository' | 'repository-sources'; engine: ReaderEngine; url: string }
   | { kind: 'catalogue'; source: ReaderIdentity<'source'>; page: number; mode: 'popular' | 'latest' | 'search'; query?: string }
   | { kind: 'manga' | 'cover'; manga: ReaderIdentity<'manga'> }
   | { kind: 'set-library'; manga: ReaderIdentity<'manga'>; inLibrary: boolean }
@@ -60,4 +61,14 @@ export type EngineSaved = {
   engine: ReaderEngine;
   items: { identity: ReaderIdentity<'manga'>; title: string; inLibrary: boolean;
     lastChapter: ReaderIdentity<'chapter'> | null; progress: EngineProgress | null }[];
+};
+
+/** A source directory is metadata only; parserId is a reviewed bundled match. */
+export type RedoRepositorySummary = { url: string; siteCount: number; languageCount: number; matchedCount: number };
+export type RedoRepositoryEntry = {
+  name: string; lang: string; contentType: string; upstreamBroken: boolean; parserId: string | null;
+};
+export type RedoRepositorySnapshot = {
+  repositories: RedoRepositorySummary[];
+  selected: { summary: RedoRepositorySummary; entries: RedoRepositoryEntry[] } | null;
 };

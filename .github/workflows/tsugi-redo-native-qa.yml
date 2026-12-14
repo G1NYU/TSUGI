@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/tsugi-redo-native-qa.yml'
       - 'packages/desktop/core/src/read_engines.rs'
+      - 'packages/desktop/core/src/read_redo_repositories.rs'
       - 'packages/web/src/lib/hosts/shell/reader-engines.ts'
 
 permissions:
@@ -30,6 +31,12 @@ jobs:
       - name: Validate qualified engine routing and inventory projection
         working-directory: packages/desktop
         run: 'cargo test --locked -p aiostreams-desktop-core --lib read_engines::'
+      - name: Test Kotatsu directory import, persistence and recovery
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib read_redo_repositories::
+      - name: Import the maintainer's public Kotatsu directory through native HTTPS
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib read_redo_repositories::tests::imports_public_redo_directory_via_native_broker -- --ignored --nocapture
       - name: Compile desktop Reader worker
         working-directory: packages/desktop
         run: cargo check --locked -p aiostreams-desktop

@@ -435,7 +435,25 @@ readerSmoke: try {
             const same = (v,kind,id) => v?.kind === kind && v.engine === engine && v.id === id;
             const session = () => same(q.chapter,'chapter',chapterId) && f.active === q.session && !!f.active;
             const image = () => { state.lastPath = '/__tsugi_read/page/' + ++state.serial; return state.lastPath; };
-            if (q.kind === 'source-inventory' && q.engine === engine) {
+            const repoUrl = 'https://directory.example.org/kotatsu.json';
+            const repoEntries = [
+              {name:'MangaDex',lang:'all',contentType:'MANGA',upstreamBroken:false,parserId:'MANGADEX'},
+              {name:'Original French',lang:'fr',contentType:'COMICS',upstreamBroken:false,parserId:null},
+              {name:'Original Portuguese',lang:'pt-BR',contentType:'MANGA',upstreamBroken:true,parserId:null}
+            ];
+            const repoSummary = {url:repoUrl,siteCount:repoEntries.length,languageCount:3,matchedCount:1};
+            const repositories = selected => ({repositories:f.repoAdded?[repoSummary]:[],selected:selected&&f.repoAdded?{summary:repoSummary,entries:repoEntries}:null});
+            if (q.engine===engine && q.kind==='repositories') {
+              data=repositories(false);
+            } else if (q.engine===engine && q.kind==='add-repository' && q.url===repoUrl) {
+              f.repoAdded=true;data=repositories(true);
+            } else if (q.engine===engine && q.kind==='repository-sources' && q.url===repoUrl && f.repoAdded) {
+              data=repositories(true);
+            } else if (q.engine===engine && q.kind==='refresh-repository' && q.url===repoUrl && f.repoAdded) {
+              if(f.failRepoRefresh)error='Original repository refresh failure';else data=repositories(true);
+            } else if (q.engine===engine && q.kind==='remove-repository' && q.url===repoUrl) {
+              f.repoAdded=false;data=repositories(false);
+            } else if (q.kind === 'source-inventory' && q.engine === engine) {
               const nodes = [['MANGADEX','MangaDex','en'],['FRENCH','Fixture French','fr'],['PORTUGUESE','Fixture Portuguese','pt-BR'],['UNKNOWN','Fixture unknown',''],['MULTILINGUAL','Fixture multilingual','all']]
                 .map(([id,name,lang]) => ({ identity:identity('source',id), name,lang,displayName:null,supportsLatest:null,isConfigurable:null,contentWarning:null,contentType:'MANGA',upstreamBroken:false }));
               data = { engine,nodes,totalCount:nodes.length,complete:true };

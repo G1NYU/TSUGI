@@ -106,6 +106,11 @@ pub enum EngineReadRequest {
     Capabilities {},
     Sources { engine: ReaderEngine },
     SourceInventory { engine: ReaderEngine },
+    Repositories { engine: ReaderEngine },
+    AddRepository { engine: ReaderEngine, url: String },
+    RefreshRepository { engine: ReaderEngine, url: String },
+    RemoveRepository { engine: ReaderEngine, url: String },
+    RepositorySources { engine: ReaderEngine, url: String },
     Library { engine: ReaderEngine },
     History { engine: ReaderEngine },
     Catalogue { source: ReaderIdentity, page: u32, mode: EngineCatalogueMode, query: Option<String> },
@@ -121,6 +126,15 @@ pub enum EngineReadRequest {
 
 /// A validated, explicit operation for the reviewed Redo backend. These IDs
 /// never enter the legacy numeric database or its tracker/session machinery.
+#[derive(Debug)]
+pub enum RedoRepositoryAction {
+    List,
+    Add { url: String },
+    Refresh { url: String },
+    Remove { url: String },
+    Open { url: String },
+}
+
 #[derive(Debug)]
 pub enum RedoAction {
     Catalogue { source: String, page: u32, mode: EngineCatalogueMode, query: Option<String> },
@@ -313,6 +327,7 @@ pub enum EngineRoute {
     Capabilities(Vec<EngineCapabilities>),
     Suwayomi(ReadAction),
     RedoInventory,
+    RedoRepository(RedoRepositoryAction),
     Redo(RedoAction),
 }
 
@@ -338,6 +353,18 @@ impl EngineReadRequest {
             | Self::SourceInventory { engine: ReaderEngine::KotatsuRedo } if redo_inventory => {
                 return Ok(EngineRoute::RedoInventory);
             }
+            Self::Repositories { engine: ReaderEngine::KotatsuRedo } if redo_inventory =>
+                return Ok(EngineRoute::RedoRepository(RedoRepositoryAction::List)),
+            Self::AddRepository { engine: ReaderEngine::KotatsuRedo, url } if redo_inventory =>
+                return Ok(EngineRoute::RedoRepository(RedoRepositoryAction::Add { url })),
+            Self::RefreshRepository { engine: ReaderEngine::KotatsuRedo, url } if redo_inventory =>
+                return Ok(EngineRoute::RedoRepository(RedoRepositoryAction::Refresh { url })),
+            Self::RemoveRepository { engine: ReaderEngine::KotatsuRedo, url } if redo_inventory =>
+                return Ok(EngineRoute::RedoRepository(RedoRepositoryAction::Remove { url })),
+            Self::RepositorySources { engine: ReaderEngine::KotatsuRedo, url } if redo_inventory =>
+                return Ok(EngineRoute::RedoRepository(RedoRepositoryAction::Open { url })),
+            Self::Repositories { .. } | Self::AddRepository { .. } | Self::RefreshRepository { .. }
+            | Self::RemoveRepository { .. } | Self::RepositorySources { .. } => return Err(NOT_IMPLEMENTED),
             Self::Library { engine: ReaderEngine::KotatsuRedo } if redo_session =>
                 return Ok(EngineRoute::Redo(RedoAction::Saved { library_only: true })),
             Self::History { engine: ReaderEngine::KotatsuRedo } if redo_session =>
@@ -632,6 +659,24 @@ mod tests {
         let rows = serde_json::to_value(rows).unwrap();
         assert_eq!(rows[1],json!({"engine":"kotatsu-redo","implemented":true,"inventory":true,"browse":false,"read":false,"library":false}));
         assert_eq!(rows[2]["inventory"],false);
+    }
+
+    #[test]
+    fn redo_repositories_are_metadata_only_and_native_gated() {
+        let route = |kind: &str, engine: &str, inventory: bool| {
+            let mut raw = json!({"kind":kind,"engine":engine});
+            if kind != "repositories" { raw["url"] = json!("https://example.org/index.json"); }
+            serde_json::from_value::<EngineReadRequest>(raw).unwrap().route_with_redo_inventory(inventory)
+        };
+        for kind in ["repositories","add-repository","refresh-repository","remove-repository","repository-sources"] {
+            assert!(matches!(route(kind,"kotatsu-redo",true).unwrap(),EngineRoute::RedoRepository(_)));
+            assert_eq!(route(kind,"kotatsu-redo",false).unwrap_err(),NOT_IMPLEMENTED);
+            assert_eq!(route(kind,"suwayomi",true).unwrap_err(),NOT_IMPLEMENTED);
+            assert_eq!(route(kind,"kaisoku",true).unwrap_err(),NOT_IMPLEMENTED);
+        }
+        let raw=json!({"kind":"add-repository","engine":"kotatsu-redo","url":"https://example.org/index.json",
+            "jar":"https://example.org/unknown.jar"});
+        assert!(serde_json::from_value::<EngineReadRequest>(raw).is_err());
     }
 
     #[test]
