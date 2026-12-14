@@ -7,6 +7,10 @@ use std::mem::size_of;
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
+    Graphics::Gdi::{
+        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
+        DeleteDC, DeleteObject, HBITMAP, SelectObject,
+    },
     System::LibraryLoader::GetModuleHandleW,
     UI::{
         Shell::{
@@ -16,10 +20,11 @@ use windows_sys::Win32::{
             SetWindowSubclass, Shell_NotifyIconGetRect, Shell_NotifyIconW,
         },
         WindowsAndMessaging::{
-            AppendMenuW, CreatePopupMenu, CreateWindowExW, DestroyMenu, DestroyWindow,
-            GetCursorPos, GetSystemMetrics, HICON, HMENU, IMAGE_ICON, LR_SHARED, LoadImageW,
-            MF_GRAYED, MF_SEPARATOR, MF_STRING, PostMessageW, RegisterWindowMessageW, SM_CXSMICON,
-            SM_CYSMICON, SetForegroundWindow, TPM_BOTTOMALIGN, TPM_NONOTIFY, TPM_RETURNCMD,
+            AppendMenuW, CreatePopupMenu, CreateWindowExW, DI_NORMAL, DestroyMenu, DestroyWindow,
+            DrawIconEx, GetCursorPos, GetSystemMetrics, HICON, HMENU, IMAGE_ICON, LR_SHARED,
+            LoadImageW, MENUITEMINFOW, MF_GRAYED, MF_SEPARATOR, MF_STRING, MIIM_BITMAP,
+            PostMessageW, RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON, SetForegroundWindow,
+            SetMenuDefaultItem, SetMenuItemInfoW, TPM_BOTTOMALIGN, TPM_NONOTIFY, TPM_RETURNCMD,
             TPM_RIGHTALIGN, TPM_RIGHTBUTTON, TPMPARAMS, TrackPopupMenuEx, WM_APP, WM_CONTEXTMENU,
             WM_NCDESTROY, WM_NULL, WS_EX_TOOLWINDOW, WS_POPUP,
         },
@@ -99,14 +104,75 @@ impl Inner {
     }
 }
 
-struct Popup(HMENU);
+// The approved ICO has alpha. Drawing it on a cleared 32-bit DIB keeps the
+// native menu theme visible around the mark; no menu row is owner-drawn.
+fn menu_bitmap(icon: HICON) -> HBITMAP {
+    let (width, height) = unsafe { (GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON)) };
+    if icon.is_null() || width <= 0 || height <= 0 {
+        return null_mut();
+    }
+    let Some(bytes) = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|pixels| pixels.checked_mul(4))
+        .filter(|bytes| *bytes <= isize::MAX as usize)
+    else {
+        return null_mut();
+    };
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: width,
+            biHeight: -height,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    unsafe {
+        let dc = CreateCompatibleDC(null_mut());
+        if dc.is_null() {
+            return null_mut();
+        }
+        let mut pixels = null_mut();
+        let bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut pixels, null_mut(), 0);
+        let mut drawn = false;
+        if !bitmap.is_null() && !pixels.is_null() {
+            // 32 bpp has no per-row padding. These bytes belong to the DIB.
+            pixels.cast::<u8>().write_bytes(0, bytes);
+            let previous = SelectObject(dc, bitmap);
+            if !previous.is_null() && previous as usize != usize::MAX {
+                drawn = DrawIconEx(dc, 0, 0, icon, width, height, 0, null_mut(), DI_NORMAL) != 0;
+                let _ = SelectObject(dc, previous);
+            }
+        }
+        let _ = DeleteDC(dc);
+        if drawn {
+            bitmap
+        } else {
+            if !bitmap.is_null() {
+                let _ = DeleteObject(bitmap);
+            }
+            null_mut()
+        }
+    }
+}
+
+struct Popup {
+    handle: HMENU,
+    open_bitmap: HBITMAP,
+}
 impl Popup {
-    fn create(items: &[Item]) -> Option<Self> {
+    fn create(items: &[Item], icon: HICON) -> Option<Self> {
         let handle = unsafe { CreatePopupMenu() };
         if handle.is_null() {
             return None;
         }
-        let this = Self(handle);
+        let mut this = Self {
+            handle,
+            open_bitmap: null_mut(),
+        };
         for item in items {
             let ok = match item {
                 Item::Separator => unsafe { AppendMenuW(handle, MF_SEPARATOR, 0, null()) },
@@ -124,12 +190,35 @@ impl Popup {
                 return None;
             }
         }
+        let open = Choice::Open as u32;
+        // The default label and its icon are independent; if bitmap setup
+        // fails, Windows still presents a complete and usable text menu.
+        let _ = unsafe { SetMenuDefaultItem(handle, open, 0) };
+        let bitmap = menu_bitmap(icon);
+        if !bitmap.is_null() {
+            let item = MENUITEMINFOW {
+                cbSize: size_of::<MENUITEMINFOW>() as u32,
+                fMask: MIIM_BITMAP,
+                hbmpItem: bitmap,
+                ..Default::default()
+            };
+            if unsafe { SetMenuItemInfoW(handle, open, 0, &item) } != 0 {
+                this.open_bitmap = bitmap;
+            } else {
+                let _ = unsafe { DeleteObject(bitmap) };
+            }
+        }
         Some(this)
     }
 }
 impl Drop for Popup {
     fn drop(&mut self) {
-        unsafe { DestroyMenu(self.0) };
+        unsafe {
+            let _ = DestroyMenu(self.handle);
+            if !self.open_bitmap.is_null() {
+                let _ = DeleteObject(self.open_bitmap);
+            }
+        }
     }
 }
 
@@ -214,14 +303,14 @@ impl TrayMenu {
     }
 
     fn choose(&self) -> Option<Command> {
-        let (owner, state) = {
+        let (owner, icon, state) = {
             let inner = self.inner.borrow();
             if !inner.registered || inner.owner.is_null() {
                 return None;
             }
-            (inner.owner, inner.state)
+            (inner.owner, inner.icon, inner.state)
         };
-        let popup = Popup::create(&menu(state))?;
+        let popup = Popup::create(&menu(state), icon)?;
         let identity = NOTIFYICONIDENTIFIER {
             cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32,
             hWnd: owner,
@@ -248,7 +337,7 @@ impl TrayMenu {
         let selected = unsafe {
             SetForegroundWindow(owner);
             let result = TrackPopupMenuEx(
-                popup.0,
+                popup.handle,
                 TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON | TPM_RIGHTALIGN | TPM_BOTTOMALIGN,
                 x,
                 y,
@@ -319,4 +408,32 @@ unsafe extern "system" fn callback(
         }
     }
     unsafe { DefSubclassProc(hwnd, message, wparam, lparam) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetMenuDefaultItem, GetMenuItemCount, GetMenuItemInfoW,
+    };
+
+    #[test]
+    fn native_menu_keeps_open_as_default_without_a_bitmap() {
+        let popup = Popup::create(&menu(None), null_mut()).expect("native Windows popup");
+        assert_eq!(unsafe { GetMenuItemCount(popup.handle) }, 3);
+        assert_eq!(
+            unsafe { GetMenuDefaultItem(popup.handle, 0, 0) },
+            Choice::Open as u32
+        );
+        let mut item = MENUITEMINFOW {
+            cbSize: size_of::<MENUITEMINFOW>() as u32,
+            fMask: MIIM_BITMAP,
+            ..Default::default()
+        };
+        assert_ne!(
+            unsafe { GetMenuItemInfoW(popup.handle, Choice::Open as u32, 0, &mut item) },
+            0
+        );
+        assert!(item.hbmpItem.is_null());
+    }
 }
