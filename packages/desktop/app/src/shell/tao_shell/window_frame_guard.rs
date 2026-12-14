@@ -93,7 +93,6 @@ struct Transition {
     overlap: Option<Overlap>,
 }
 
-#[derive(Default)]
 struct Overlap {
     timing: ReplacementTiming,
     replacement: Option<Saved>,
@@ -327,7 +326,7 @@ impl State {
             if let Some((preview, saved)) = ready
                 && preview.matches(request.source, request.scale)
             {
-                self.cover(&saved.frame, saved.scale, request.target);
+                self.cover(&saved.frame, saved.scale, request);
                 self.forward(request);
                 return true;
             }
@@ -377,7 +376,7 @@ impl State {
                 saved
             };
             if let Some(saved) = frame {
-                self.cover(&saved.frame, saved.scale, request.target);
+                self.cover(&saved.frame, saved.scale, request);
             }
         }
         self.forward(request);
@@ -393,7 +392,8 @@ impl State {
         self.replay.set(false);
     }
 
-    fn cover(&self, frame: &Frame, scale: f64, bounds: Bounds) {
+    fn cover(&self, frame: &Frame, scale: f64, request: Request) {
+        let bounds = request.target;
         if !self.start_timer() {
             return;
         }
@@ -412,7 +412,10 @@ impl State {
                 start: Instant::now(),
                 probing: false,
                 replacement_ready: false,
-                overlap: self.overlap_replacement.get().then(Overlap::default),
+                overlap: self.overlap_replacement.get().then(|| Overlap {
+                    timing: ReplacementTiming::new(request.command() == SC_RESTORE),
+                    replacement: None,
+                }),
             }));
         }
     }

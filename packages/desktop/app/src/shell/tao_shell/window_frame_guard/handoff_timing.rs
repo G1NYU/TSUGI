@@ -1,9 +1,13 @@
 //! Pure timing predicates for the isolated Windows Movies Home capture-overlap lab.
 use std::time::Duration;
 
-// Probe can run early; DWM's existing settle interval still governs release.
+// Probe can run early; the compositor settle interval still governs release.
 const EARLY_PROBE: Duration = Duration::from_millis(200);
 pub(super) const COMPOSITOR_SETTLE: Duration = Duration::from_millis(360);
+// For shrink-only Restore on Movies Home an exact-size replacement was
+// already accepted at 259–289 ms in the wide production replay. Keep a
+// 280 ms floor, and still require that replacement and a released caption.
+const RESTORE_SETTLE: Duration = Duration::from_millis(280);
 pub(super) const HANDOFF_LIMIT: Duration = Duration::from_millis(875);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -22,12 +26,17 @@ pub(super) enum HandoffAction {
 
 #[derive(Default)]
 pub(super) struct ReplacementTiming {
+    restoring: bool,
     attempted_early: bool,
     geometry: u64,
     pending: Option<ProbeIdentity>,
 }
 
 impl ReplacementTiming {
+    pub(super) fn new(restoring: bool) -> Self {
+        Self { restoring, ..Self::default() }
+    }
+
     pub(super) fn action(
         &self,
         elapsed: Duration,
@@ -43,7 +52,8 @@ impl ReplacementTiming {
             return HandoffAction::Wait;
         }
         if frame_ready {
-            return if elapsed >= COMPOSITOR_SETTLE && !pointer_held {
+            let settle = if self.restoring { RESTORE_SETTLE } else { COMPOSITOR_SETTLE };
+            return if elapsed >= settle && !pointer_held {
                 HandoffAction::Handoff
             } else {
                 HandoffAction::Wait
@@ -98,6 +108,21 @@ mod tests {
         assert_eq!(timing.action(at(360), true, true, true, false), HandoffAction::Wait);
         assert_eq!(timing.action(at(361), false, true, false, false), HandoffAction::Wait);
         assert_eq!(timing.action(at(361), true, true, false, false), HandoffAction::Handoff);
+    }
+
+    #[test]
+    fn protected_restore_releases_a_current_frame_earlier_only_after_caption_release() {
+        let mut timing = ReplacementTiming::new(true);
+        assert_eq!(timing.action(at(200), true, false, false, false), HandoffAction::Probe);
+        let token = timing.begin(7, at(200));
+        assert!(timing.complete(token, 7, true));
+        assert_eq!(timing.action(at(279), true, true, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(280), true, true, true, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(280), false, true, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(280), true, false, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(280), true, true, false, false), HandoffAction::Handoff);
+        assert_eq!(timing.action(at(360), true, false, false, false), HandoffAction::Probe);
+        assert_eq!(timing.action(at(875), false, false, true, true), HandoffAction::Timeout);
     }
 
     #[test]

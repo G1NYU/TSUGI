@@ -139,7 +139,7 @@ if (-not [WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$enabled,0
 $labels = @{ 'maximize'='01-maximize'; 'minimize maximized'='02-minimize-maximized'; 'restore maximized via system command'='03-restore-maximized'; 'restore windowed'='06-restore-windowed'; 'minimize windowed'='07-minimize-windowed'; 'restore windowed via system command'='08-restore-windowed-taskbar' }
 if ($Exercise) {
     $labels = @{}
-    $repeat = 1..2 | ForEach-Object { "movies-home-repeat-$_" }
+    $repeat = 1..4 | ForEach-Object { "movies-home-repeat-$_" }
     foreach ($pane in (@('movies-home','movies-discover') + $repeat)) {
         foreach ($kind in @('01-maximize','02-minimize-maximized','03-restore-maximized','04-restore-windowed','05-minimize-windowed','06-restore-taskbar')) {
             $labels["$pane-$kind"] = "$pane-$kind"
@@ -400,7 +400,7 @@ try {
             $browserFrame = $webTiming | Where-Object { $_.event -eq 'second-raf' -and $_.at -ge $click.at -and $_.at -lt ($phaseStart + 1250) -and [Math]::Abs($_.width * $_.scale - $target.Width) -le 3 -and [Math]::Abs($_.height * $_.scale - $target.Height) -le 3 } | Select-Object -First 1
             [ordered]@{
                 phase=$label
-                intendedInput=if ($maximizing) { 'maximize' } elseif ($label -like '*-repeat-1-*') { 'quick-restore' } else { 'hovered-restore' }
+                intendedInput=if ($maximizing) { 'maximize' } elseif ($label -match '-repeat-(1|3)-') { 'quick-restore' } else { 'hovered-restore' }
                 prepareLeadMs=if ($prepare) { $click.at - $prepare.at }
                 inputToIpcMs=$click.at - $pointer.at
                 inputToNativeGeometryMs=$target.At - $pointer.at
@@ -411,7 +411,7 @@ try {
             }
         })
         ConvertTo-Json -InputObject $resizeTransitions | Set-Content -LiteralPath (Join-Path $Destination 'resize-transition-timing.json') -Encoding utf8 -NoNewline
-        if ($resizeTransitions.Count -lt 8) { throw 'Not enough maximize and Restore observations.' }
+        if ($resizeTransitions.Count -ne 12) { throw 'Expected 12 maximize and Restore observations.' }
         Write-Host "Physical resize phases: $($resizeTransitions | ConvertTo-Json -Compress)"
         Write-Host "Physical Restore IPC-to-windowed: $($restores | ConvertTo-Json -Compress)"
         # Two previous wide replays gave 52-62 ms without the capture wait and
