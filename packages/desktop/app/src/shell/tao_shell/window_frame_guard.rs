@@ -223,7 +223,7 @@ impl FrameGuard {
         }
         let epoch = state.next_epoch();
         state.restore_pending.set(Some(request));
-        if !state.capture_frame(epoch, source, move |state, frame| {
+        if !state.capture_source_frame(epoch, source, SC_RESTORE, move |state, frame| {
             state.restore_pending.set(None);
             let fresh = request.matches(source, state.scale()) && client(state.parent) == Some(source);
             let frame = frame.filter(|_| fresh);
@@ -376,7 +376,7 @@ impl State {
         }
         let next = self.next_epoch();
         if self.capture.get().is_some()
-            || !self.capture_frame(next, source, |state, frame| {
+            || !self.capture_source_frame(next, source, command, |state, frame| {
                 state.complete_request(frame);
             })
         {
@@ -732,6 +732,46 @@ impl State {
         (zoom * raster).clamp(0.5, 6.)
     }
 
+    // Diagnostic arm only: change the initial Restore capture transport
+    // without changing opacity, bounds, fallback budget or live-frame checks.
+    fn capture_source_frame(
+        self: &Rc<Self>,
+        epoch: u64,
+        bounds: Bounds,
+        command: u32,
+        completed: impl FnOnce(&State, Option<Frame>) + 'static,
+    ) -> bool {
+        if command != SC_RESTORE || !self.overlap_replacement.get()
+            || std::env::var("TSUGI_QA_CAPTURE_PREVIEW_FIRST").as_deref() != Ok("1")
+        {
+            return self.capture_frame(epoch, bounds, completed);
+        }
+        let Ok(core) = (unsafe { self.controller.CoreWebView2() }) else {
+            return false;
+        };
+        let completed: CaptureCompletion = Rc::new(Cell::new(Some(Box::new(completed))));
+        let next = completed.clone();
+        let owner = Rc::downgrade(self);
+        let primary: CaptureCompletion = Rc::new(Cell::new(Some(Box::new(move |state, frame| {
+            if frame.is_none()
+                && let Some(owner) = owner.upgrade()
+                && let Ok(core) = unsafe { owner.controller.CoreWebView2() }
+                && owner.capture_fast_frame(&core, epoch, bounds, next.clone(), false)
+            {
+                log::debug!("Watch Home source profile: native preview fell back to CDP");
+                return;
+            }
+            if let Some(done) = next.take() {
+                done(state, frame);
+            }
+        }))));
+        log::debug!("Watch Home source profile: native preview selected for Restore source");
+        if self.capture_preview(&core, epoch, bounds, primary) {
+            return true;
+        }
+        self.capture_fast_frame(&core, epoch, bounds, completed, false)
+    }
+
     fn capture_frame(
         self: &Rc<Self>,
         epoch: u64,
@@ -745,7 +785,7 @@ impl State {
         // Only Movies & TV Home opts into overlapped handoff. Preserve the
         // existing capture path for Discover and keep the same exact-frame gate.
         if self.overlap_replacement.get()
-            && self.capture_fast_frame(&core, epoch, bounds, completed.clone())
+            && self.capture_fast_frame(&core, epoch, bounds, completed.clone(), true)
         {
             return true;
         }
@@ -758,6 +798,7 @@ impl State {
         epoch: u64,
         bounds: Bounds,
         completed: CaptureCompletion,
+        allow_preview_fallback: bool,
     ) -> bool {
         let state = Rc::downgrade(self);
         let capture_started = Instant::now();
@@ -769,7 +810,7 @@ impl State {
                 let frame = result.ok().and_then(|_| Frame::from_screenshot(&json, bounds));
                 log::debug!("Watch Home source profile: cdp body {}x{} callback_us={} decode_us={} ready={}",
                     bounds.width(), bounds.height(), (callback_at - capture_started).as_micros(), callback_at.elapsed().as_micros(), frame.is_some());
-                if frame.is_none()
+                if frame.is_none() && allow_preview_fallback
                     && let Ok(core) = unsafe { state.controller.CoreWebView2() }
                     && state.capture_preview(&core, epoch, bounds, completed.clone())
                 {
