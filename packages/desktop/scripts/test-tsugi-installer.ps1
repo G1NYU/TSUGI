@@ -116,7 +116,7 @@ try {
     Assert-ApplicationIdentity $portableExe
     $negativeProbe = Start-Process -FilePath $portableExe -ArgumentList @('--check-windows-app-id', 'velopack.aiostreams-desktop') -PassThru -Wait
     if ($negativeProbe.ExitCode -ne 2) { throw 'Portable TSUGI must reject the inherited AIOStreams AppUserModelID' }
-    if ($Version -ceq '0.9.0-beta.1' -and (Get-Item -LiteralPath $setup).VersionInfo.ProductVersion -cne $Version) {
+    if ($Version -ceq '0.9.0-beta.1' -and ([string](Get-Item -LiteralPath $setup).VersionInfo.ProductVersion).TrimEnd([char]32) -cne $Version) {
         throw 'Beta package product version differs from the requested installed display version'
     }
     Write-Host "PASS: portable process uses $expectedAppId, not the inherited AIOStreams identity."

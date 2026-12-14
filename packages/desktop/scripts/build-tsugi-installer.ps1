@@ -136,11 +136,16 @@ The executable and installer are unsigned. Verify the published SHA-256.
     }
     if ($AcceptedBetaManifest) {
         $versionInfo = (Get-Item -LiteralPath $exe).VersionInfo
-        if ($versionInfo.ProductVersion -cne $displayVersion -or $versionInfo.FileVersion -cne $displayVersion -or
-            $versionInfo.ProductMajorPart -ne 0 -or $versionInfo.ProductMinorPart -ne 9 -or
-            $versionInfo.ProductBuildPart -ne 0 -or $versionInfo.ProductPrivatePart -ne 0) {
-            throw 'Beta installer PE version metadata mismatch'
+        # Inno replaces a fixed-length string field; its unused bytes remain ASCII spaces.
+        $product = ([string]$versionInfo.ProductVersion).TrimEnd([char]32)
+        $file = ([string]$versionInfo.FileVersion).TrimEnd([char]32)
+        $numericProduct = "$($versionInfo.ProductMajorPart).$($versionInfo.ProductMinorPart).$($versionInfo.ProductBuildPart).$($versionInfo.ProductPrivatePart)"
+        $numericFile = "$($versionInfo.FileMajorPart).$($versionInfo.FileMinorPart).$($versionInfo.FileBuildPart).$($versionInfo.FilePrivatePart)"
+        if ($product -cne $displayVersion -or $file -cne $displayVersion -or
+            $numericProduct -cne "$Version.0" -or $numericFile -cne "$Version.0") {
+            throw "Beta installer PE version metadata mismatch (product='$product' $numericProduct, file='$file' $numericFile)"
         }
+        Write-Host "PASS: beta setup PE product and file version are '$product' ($numericProduct)."
         $installerInfo.windows_version = $Version
         $installerInfo.display_version = $displayVersion
         $installerInfo.packaging_commit = $env:GITHUB_SHA

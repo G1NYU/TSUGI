@@ -1,5 +1,6 @@
 {
   "repository": "G1NYU/TSUGI",
+  "pe_version_check_revision": 2,
   "tag": "v0.9.0-beta.1",
   "windows_version": "0.9.0",
   "display_version": "0.9.0-beta.1",

@@ -96,6 +96,28 @@ jobs:
           $result = Start-Process -FilePath $file -ArgumentList $arguments -PassThru -Wait
           if ($result.ExitCode -ne 0 -or -not (Test-Path (Join-Path $dir 'ISCC.exe'))) { throw 'Inno Setup compiler installation failed' }
           "TSUGI_ISCC=$(Join-Path $dir 'ISCC.exe')" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Preflight the beta PE resources before compressing the app payload
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $probe = Join-Path $env:RUNNER_TEMP 'tsugi-beta-version-probe'
+          $stage = Join-Path $probe 'stage'
+          $out = Join-Path $probe 'out'
+          New-Item -ItemType Directory -Path (Join-Path $stage 'current'),$out -Force | Out-Null
+          foreach ($file in @('BUILD-INFO.json','LICENSE','.tsugi-installed','README-INSTALL.txt','current/Tsugi.exe')) {
+            'Compiler-only identity fixture; do not install.' | Set-Content -LiteralPath (Join-Path $stage $file) -Encoding ascii
+          }
+          & $env:TSUGI_ISCC "/DStageDir=$stage" "/DOutputDir=$out" "/DAppVersion=0.9.0-beta.1" "/DWindowsVersion=0.9.0" ./packages/desktop/installer/tsugi.iss
+          if ($LASTEXITCODE -ne 0) { throw "Probe compiler exited $LASTEXITCODE" }
+          $info = (Get-Item -LiteralPath (Join-Path $out 'Tsugi-windows-x64-setup.exe')).VersionInfo
+          $product = ([string]$info.ProductVersion).TrimEnd([char]32)
+          $file = ([string]$info.FileVersion).TrimEnd([char]32)
+          $pn = "$($info.ProductMajorPart).$($info.ProductMinorPart).$($info.ProductBuildPart).$($info.ProductPrivatePart)"
+          $fn = "$($info.FileMajorPart).$($info.FileMinorPart).$($info.FileBuildPart).$($info.FilePrivatePart)"
+          if ($product -cne '0.9.0-beta.1' -or $file -cne '0.9.0-beta.1' -or $pn -cne '0.9.0.0' -or $fn -cne '0.9.0.0') {
+            throw "Beta PE preflight failed (product='$product' $pn, file='$file' $fn)"
+          }
+          Write-Host "PASS: Inno fixture reports exact beta text and numeric PE version after removing padding."
+          Remove-Item -LiteralPath $probe -Recurse -Force
       - name: Build correctly versioned Beta 1 setup from the accepted app bytes
         run: |
           ./packages/desktop/scripts/build-tsugi-installer.ps1 -PortableZip payload/Tsugi-windows-x64-test.zip -OutputDir installer-output -Compiler $env:TSUGI_ISCC -Version 0.9.0 -AcceptedBetaManifest .github/tsugi-package-v0.9.0-beta.1.json
@@ -155,7 +177,7 @@ jobs:
               $info.packaging_commit -cne $env:GITHUB_SHA -or $info.packaging_run_id -cne $env:GITHUB_RUN_ID -or
               $info.packaging_run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or
               (Get-Content installer-roundtrip/SHA256SUMS.txt -Raw).Trim() -cne "$hash  Tsugi-windows-x64-setup.exe" -or
-              (Get-Item installer-roundtrip/Tsugi-windows-x64-setup.exe).VersionInfo.ProductVersion -cne $m.display_version -or
+              ([string](Get-Item installer-roundtrip/Tsugi-windows-x64-setup.exe).VersionInfo.ProductVersion).TrimEnd([char]32) -cne $m.display_version -or
               $env:PACKAGING_ARTIFACT_ID -cnotmatch '^[1-9][0-9]{0,19}$' -or $env:PACKAGING_ARCHIVE_SHA256 -cnotmatch '^[0-9a-f]{64}$') {
             throw 'Downloaded beta checksum or provenance mismatch'
           }
