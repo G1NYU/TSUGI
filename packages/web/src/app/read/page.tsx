@@ -1254,8 +1254,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
             <span>{extensions.totalCount.toLocaleString()} <Trans id="matching extensions">matching extensions</Trans></span>
             {pageUpdateCount > 0 && <span><Trans id="{pageUpdateCount} updates on this page">{pageUpdateCount} updates on this page</Trans></span>}
             <span role="status" data-ui="extension-check-status" className="text-[--tsugi-ink]">
-              {extensionCheck === 'checking' ? <Trans>Checking extension repositories…</Trans> :
-                extensionCheck === 'done' ? pageUpdateCount > 0 ? <Trans>Check complete. Updates are marked below.</Trans> : <Trans>Check complete. No updates on this page.</Trans> : null}
+              {extensionCheck === 'checking' ? <Trans id="Checking extension repositories…">Checking extension repositories…</Trans> :
+                extensionCheck === 'done' ? pageUpdateCount > 0 ? <Trans id="Check complete. Updates are marked below.">Check complete. Updates are marked below.</Trans> : <Trans id="Check complete. No updates on this page.">Check complete. No updates on this page.</Trans> : null}
             </span>
           </div>}
           {extensionState === 'updates' && <p className="mb-3 text-sm text-[--tsugi-muted]"><Trans id="Each update requires approval in a native window. Updates run one at a time with a recovery copy and stop if an update fails or is cancelled.">Each update requires approval in a native window. Updates run one at a time with a recovery copy and stop if an update fails or is cancelled.</Trans></p>}

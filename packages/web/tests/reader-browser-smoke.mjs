@@ -2788,7 +2788,10 @@ try {
   await page.getByText('Search complete. Review the matches before adding.', { exact: true }).waitFor();
   assert.equal(await page.locator('.tsugi-batch-row').count(), 2);
   await capture('11-reader-batch');
-  await page.getByRole('button', { name: 'Add reviewed titles (1)', exact: true }).click();
+  const reviewedImport = page.getByRole('button', { name: 'Add reviewed titles 1', exact: true });
+  await reviewedImport.waitFor();
+  assert.equal(await reviewedImport.locator('[data-count-badge="compact"]').textContent(), '1', 'the reviewed import button shows exactly one selected title');
+  await reviewedImport.click();
   await page.getByText('1 titles added. Existing entries were not overwritten.', { exact: true }).waitFor();
   assert.ok(await page.evaluate(() => window.__readerFixture.requests.some(a => a.kind === 'set-library' && a.id === 4 && a.inLibrary)));
   const batchInput = page.getByRole('textbox', { name: 'Titles to import', exact: true });

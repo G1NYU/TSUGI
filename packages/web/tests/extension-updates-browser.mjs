@@ -82,7 +82,10 @@ export async function verifyExtensionUpdatesBrowser({ browser, origin, installDe
   const requests = () => page.evaluate(() => window.__extensionUpdateFixture.requests);
   const chooseAll = async () => {
     await page.getByRole('button', { name: 'Select updates on this page', exact: true }).click();
-    await page.getByRole('button', { name: 'Update selected (3)', exact: true }).click();
+    const updateSelected = page.getByRole('button', { name: 'Update selected 3', exact: true });
+    await updateSelected.waitFor();
+    assert.equal(await updateSelected.locator('[data-count-badge="compact"]').textContent(), '3', 'the batch button shows the three eligible updates');
+    await updateSelected.click();
   };
   const ready = async () => {
     await page.locator('.tsugi-reading-rail').getByRole('button', { name: 'Extensions', exact: true }).click();
@@ -157,6 +160,29 @@ export async function verifyExtensionUpdatesBrowser({ browser, origin, installDe
     assert.deepEqual(await requests(), [pkg(1)], 'stop never starts the next selected update');
     assert.equal(await row(names[1]).getByRole('button', { name: 'Update', exact: true }).count(), 1);
     assert.equal(await row(names[2]).getByRole('button', { name: 'Update', exact: true }).count(), 1);
+    await fresh();
+    await page.evaluate(() => {
+      const state = window.__extensionUpdateFixture;
+      const [alpha] = state.rows;
+      state.rows.unshift(...Array.from({ length: 1700 }, (_, i) => ({
+        ...alpha, name: `Catalog extension ${i + 1}`, pkgName: `org.tsugi.catalogfixture${i + 1}`,
+        isInstalled: i === 0, hasUpdate: false,
+      })));
+    });
+    // A check retains All extensions. The Updates available filter has to
+    // reach results outside that current 100-item page without paging there.
+    await page.getByRole('button', { name: 'Check extension updates', exact: true }).click();
+    await page.getByRole('status').filter({ hasText: 'Check complete. No updates on this page.' }).waitFor();
+    assert.equal(await row(names[0]).count(), 0, 'a distant update is not shown on the first unfiltered page');
+    const extensionFilter = page.getByRole('combobox', { name: 'Extension status', exact: true });
+    await extensionFilter.selectOption({ label: 'Updates available' });
+    await row(names[0]).getByRole('button', { name: 'Update', exact: true }).waitFor();
+    await row(names[1]).getByText('Update available', { exact: true }).waitFor();
+    assert.equal(await page.getByText('Catalog extension 1', { exact: true }).count(), 0, 'up-to-date installed packages are not returned');
+    assert.ok(await page.evaluate(() => window.__readerFixture.requests.some(action =>
+      action.kind === 'extensions' && action.updatesOnly && action.installed === true && action.offset === 0)),
+    'the catalog is filtered before pagination, not just within current rows');
+    assert.deepEqual(await requests(), [], 'checking and filtering do not install updates');
     assert.deepEqual(errors, [], 'extension update UI has no uncaught errors');
     console.log('PASS: extension single/selected updates, sequential execution, obsolete exclusion, rollback/error stops, retry and stop-after-current.');
   } finally {
