@@ -15,6 +15,14 @@ if (action === '--prepare') {
     window.aiostreamsApp = { ...native };
     (${installStremioFixture.toString()})(false);
     const host = window.aiostreamsApp;
+    // Show the real Reader Library without provisioning Java on the replay runner.
+    // Only catalogue data is scripted; the window controls use the real host.
+    host.reading = true;
+    const shelf = Array.from({length: 8}, (_,index) => ({
+      id:String(index + 1), title:'Restore fixture manga ' + (index + 1),
+      author:'TSUGI Reader', sourceId:'12345', inLibrary:true, unreadCount:index + 1,
+      categories:{nodes:[]}
+    }));
     const motion = window.__nativeMotion = { actions: [], timeline: [], guard: [] };
     const mark = event => {
       const bar = document.querySelector('[data-ui="window-controls"]');
@@ -34,6 +42,15 @@ if (action === '--prepare') {
     document.addEventListener('visibilitychange',()=>mark('visibility'));
     const mock = host.send.bind(host);
     host.send = message => {
+      if(message.type==='read-request'){
+        const kind = message.action.kind;
+        const values = kind === 'library' ? shelf : [];
+        const data = kind === 'library-update-status' ? {jobsInfo:{isRunning:false,totalJobs:0,finishedJobs:0,skippedCategoriesCount:0,skippedMangasCount:0}} :
+          kind === 'auto-tracker-status' ? {accounts:[],links:[],storageError:false,busy:false} :
+          {nodes:values,totalCount:values.length,complete:true};
+        queueMicrotask(() => window.__stremioFixture.emitPlayer({type:'read-result',request:message.request,data,error:null}));
+        return;
+      }
       if(message.type==='watch-home-window-frames'){
         motion.guard.push(message.active);
         if(__GUARD__) return native.send(message);
@@ -220,9 +237,29 @@ await rail.getByRole('button',{name:'Discover',exact:true}).click();
 await page.waitForFunction(()=>window.__nativeMotion.guard.at(-1)===true);
 await compare('movies-discover',watchPane('discover'));
 
+const music = page.locator('[data-page="music"]:visible');
+const reader = page.locator('[data-page="read"][data-read-view="library"]:visible');
+await area('Music').click();
+await music.waitFor();
+await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Discover',exact:true}).click();
+const musicDiscover = page.locator('[data-page="music"][data-music-view="discover"]:visible');
+await musicDiscover.locator('.oto-topbar[data-discover-available]').waitFor();
+await page.waitForFunction(()=>window.__nativeMotion.guard.at(-1)===false);
+for(let lap=0;lap<3;lap++) {
+  await compare(lap===0?'music-discover':'music-discover-repeat-'+lap,musicDiscover,lap!==1);
+}
+await area('Read').click();
+await reader.getByText('Restore fixture manga 1',{exact:true}).first().waitFor();
+assert.equal(await page.locator('[data-page="read-setup"]').isVisible(),false,'the control is Reader Library, not preparation');
+await page.waitForFunction(()=>window.__nativeMotion.guard.at(-1)===false);
+for(let lap=0;lap<3;lap++) {
+  await compare(lap===0?'reader-library':'reader-library-repeat-'+lap,reader,lap!==1);
+}
+
 const timeline = await page.evaluate(() => window.__nativeMotion.timeline);
 await writeFile(fileAt('webview-timing.json'), JSON.stringify(timeline,null,2));
 if (guard) {
+  await area('Movies & TV').click();
   await rail.getByRole('button',{name:'Home',exact:true}).click();
   await page.waitForFunction(()=>window.__nativeMotion.guard.at(-1)===true);
   // Hit each real HWND-backed caption action while the old WebView surface is still covered.
