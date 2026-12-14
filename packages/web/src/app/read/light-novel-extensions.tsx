@@ -1328,7 +1328,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
         </aside>
         <div className="yomi-series-body">
           <div className="tsugi-series-chapters">
-            <div className="tsugi-reading-list-header tsugi-novel-subheading"><h3><Trans>Chapters</Trans> <span>({detail.edition.chapters.length})</span></h3>
+            <div className="tsugi-reading-list-header tsugi-novel-subheading"><h3 className="reader-chapter-heading"><Trans>Chapters</Trans> <span className="reader-chapter-count">{detail.edition.chapters.length}</span></h3>
               {!!detail.edition.chapters.length&&<button type="button" className="tsugi-read-action" onClick={()=>setChapterOrder(chapterOrder==='source'?'reverse':'source')}>
                 {chapterOrder==='source'?<Trans>Reverse order</Trans>:<Trans>Source order</Trans>}</button>}
             </div>
@@ -1390,7 +1390,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
                 const downloaded=downloadedKeys.has(chapterKey);
                 const downloadLabel=downloaded?t`Downloaded: ${label}`:t`Download ${label}`;
                 const bookmarkLabel=t`Bookmark ${label}`;
-                return <li key={chapter.path} className="tsugi-novel-chapter-item">
+                return <li key={chapter.path} className="tsugi-novel-chapter-item" data-current-chapter={current||undefined}>
                   <input className="tsugi-novel-chapter-check" type="checkbox" aria-label={t`Select chapter ${label}`}
                     disabled={!!busy||locked||downloaded||downloadState!=='ready'} checked={!downloaded&&chapterSelection.has(chapterKey)}
                     onChange={event=>{

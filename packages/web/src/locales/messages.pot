@@ -1489,6 +1489,11 @@ msgstr ""
 msgid "Cursive"
 msgstr ""
 
+#. js-lingui-explicit-id
+#: src/components/shell/global-settings.tsx
+msgid "Custard cream"
+msgstr "Custard cream"
+
 #: src/app/settings/theme.tsx
 msgid "Custom CSS"
 msgstr ""
@@ -6579,6 +6584,11 @@ msgstr ""
 #: src/app/settings/interface.tsx
 msgid "While you're in it"
 msgstr ""
+
+#. js-lingui-explicit-id
+#: src/components/shell/global-settings.tsx
+msgid "White"
+msgstr "White"
 
 #: src/lib/i18n.ts
 msgid "White"

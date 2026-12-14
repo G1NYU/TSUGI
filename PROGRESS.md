@@ -1,3 +1,7 @@
+## December 14 — Appearance and Reader screenshot follow-up
+
+The [Appearance and Reader screenshot follow-up](docs/design/2026-12-14-appearance-reader-follow-up.md) adds Custard cream and White, refines the Manga chapter/synopsis layout, and paints the full Light Novel current row. The focused production browser checks passed. No installer requested for this pass.
+
 ## December 13 — Movies & TV Home window response and Manga Discord artwork
 The [controlled Windows replay](docs/design/2026-12-13-movies-square-response.md) shortened the wait for Maximize and quick Restore. The production path keeps the earlier capture as fallback. The Manga Discord activity now uses its own pinned image again, independent of the Book and Light Novel fallbacks. The exact candidate must pass the Windows replay before packaging.
 

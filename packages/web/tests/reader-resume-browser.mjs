@@ -202,11 +202,26 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
     await read.locator('.tsugi-manga-card').filter({hasText:'Tsugi Original Fixture'}).click();
     const edition=read.locator('.reader-edition-hero');
     await edition.locator('[data-artwork-provider="source"] img').waitFor();
-    for(const width of [1440,1024,768,390]){
-      await page.setViewportSize({width,height:1000});
+    for(const width of [2048,1440,1024,768,390]){
+      await page.setViewportSize({width,height:width===2048?1124:1000});
       const box=await edition.boundingBox();
       assert.ok(box.height>=(width>760?460:370));
       assert.ok(await edition.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'title fits '+width);
+      assert.equal(await edition.getByText('Manga / In your library',{exact:true}).count(),0);
+      assert.ok(await edition.locator('.tsugi-series-actions > button').first().evaluate(el=>el.classList.contains('tsugi-series-primary')));
+      assert.equal(await edition.locator('.reader-cover-actions').getByRole('button',{name:'Remove from library',exact:true}).count(),1);
+      const badge=read.locator('.reader-chapter-count');
+      assert.equal(await badge.textContent(),'2');
+      const badgeBox=await badge.boundingBox();
+      assert.ok(badgeBox.width>=32&&Math.abs(badgeBox.width-badgeBox.height)<=1,'count stays circular at '+width);
+      const about=read.locator('.reader-manga-edition .yomi-series-summary');
+      assert.ok(await about.locator('p').evaluate(p=>parseFloat(getComputedStyle(p).fontSize)>=15&&parseFloat(getComputedStyle(p).lineHeight)>=23),'synopsis has a comfortable reading size');
+      if(width>1050){
+        const body=await about.boundingBox();
+        const table=await read.locator('.tsugi-series-chapters').boundingBox();
+        assert.ok(body.x-(table.x+table.width)>=23&&body.x-(table.x+table.width)<=41,'desktop chapter index and synopsis share a balanced gutter');
+      }
+
       assert.ok(await read.locator('.tsugi-chapter-list-item').first().getByRole('button',{name:/Download chapter/}).isVisible());
       const selectAll=await read.locator('.tsugi-chapter-selection input').boundingBox();
       const firstCheck=await read.locator('.tsugi-chapter-list-item input').first().boundingBox();
@@ -218,6 +233,17 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
       }
       if(screenshotDir)await page.screenshot({path:screenshotDir+'/reader-edition-'+width+'.png'});
     }
+    const filter=read.getByRole('textbox',{name:'Find a chapter',exact:true});
+    await filter.press('Tab');
+    await filter.focus();
+    assert.equal(await filter.evaluate(el=>getComputedStyle(el.parentElement).outlineStyle),'solid');
+    await filter.fill('Chapter 2');
+    assert.equal(await read.locator('.reader-chapter-count').textContent(),'1');
+    assert.equal(await read.locator('button[data-reader-chapter-id="11"]').count(),0);
+    await filter.fill('');
+    await edition.getByRole('button',{name:'Tracking',exact:true}).press('Enter');
+    assert.equal(await edition.getByRole('button',{name:'Tracking',exact:true}).getAttribute('aria-expanded'),'true');
+    await edition.getByRole('button',{name:'Tracking',exact:true}).press('Enter');
     const row=read.locator('.tsugi-chapter-list-item').first();
     const id=Number(await row.locator('[data-reader-chapter-id]').getAttribute('data-reader-chapter-id'));
     await row.getByRole('button',{name:/Download chapter/}).click();

@@ -235,3 +235,15 @@
 :root[data-host='desktop'] .tsugi-oto .tsugi-discovery-workspace>.oto-discover-editorial>.oto-discover-hero-art{margin:0}
 .oto-discover-banner-img{max-width:none}
 :root[data-host='desktop'] .tsugi-oto .tsugi-discovery-workspace>.oto-discover-entry>.oto-discover-row-head:first-child{margin:0}
+
+/* Custard cream uses a light scrim under text instead of darkening the
+   artwork/canvas seam. Keep the existing art position and fade mask. */
+:root[data-tsugi-tone='light'] .oto-discover-editorial .oto-discover-hero-art::after {
+  background:linear-gradient(90deg,var(--tsugi-canvas) 0%,color-mix(in srgb,var(--tsugi-canvas) 93%,transparent) 29%,color-mix(in srgb,var(--tsugi-canvas) 81%,transparent) 48%,transparent 86%),
+    linear-gradient(180deg,var(--tsugi-canvas),transparent 16%,transparent 58%,var(--tsugi-canvas));
+}
+@media(max-width:700px) {
+  :root[data-tsugi-tone='light'] .oto-discover-editorial .oto-discover-hero-art::after {
+    background:linear-gradient(0deg,var(--tsugi-canvas) 12%,color-mix(in srgb,var(--tsugi-canvas) 89%,transparent) 47%,color-mix(in srgb,var(--tsugi-canvas) 42%,transparent) 78%,var(--tsugi-canvas));
+  }
+}

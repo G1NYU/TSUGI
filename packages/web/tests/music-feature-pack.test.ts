@@ -97,12 +97,33 @@ describe('Tsugi music theme pack', () => {
   it('uses a deep red Crimson swatch and a readable red foreground without a pink cast', () => {
     expect(PLAYER_ACCENTS.crimson).toBe('#AE1627');
     for (const palette of Object.values(PLAYER_PALETTES)) {
-      const [red, green, blue] = withPlayerAccent(palette, 'crimson').accent.slice(1).match(/.{2}/g)!.map(x => parseInt(x, 16));
+      const color=withPlayerAccent(palette, 'crimson').accent;
+      const [red, green, blue] = color.slice(1).match(/.{2}/g)!.map(x => parseInt(x, 16));
       expect(red).toBeGreaterThan(green + 100);
-      expect(green).toBeGreaterThan(blue);
+      if (color!==PLAYER_ACCENTS.crimson) expect(green).toBeGreaterThan(blue);
+      if (palette===PLAYER_PALETTES.dune) expect(color).toBe(PLAYER_ACCENTS.crimson);
     }
     const light = { ...PLAYER_PALETTES.moss, canvas: '#FFFFFF', surface: '#F6F6F6', panel: '#EEEEEE' };
     expect(withPlayerAccent(light, 'crimson').accent).toBe(PLAYER_ACCENTS.crimson);
+  });
+
+  it('keeps all Custard cream tones legible, with a white accent swatch and a usable UI tint', () => {
+    const cream=PLAYER_PALETTES.dune;
+    const relative=(hex: string)=>hex.slice(1).match(/.{2}/g)!.map(x=>parseInt(x,16)/255)
+      .map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4)
+      .reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0)+.05;
+    const ratio=(a: string,b: string)=>Math.max(relative(a),relative(b))/Math.min(relative(a),relative(b));
+    expect(PLAYER_ACCENTS.apricot).toBe('#FFFFFF');
+    expect(withPlayerAccent(PLAYER_PALETTES.matte,'apricot').accent).toBe('#FFFFFF');
+    expect(withPlayerAccent(cream,'apricot').accent).toBe(cream.accent);
+    for(const id of Object.keys(PLAYER_ACCENTS)) {
+      if(!isPlayerAccent(id)) throw Error('invalid accent');
+      const colors=withPlayerAccent(cream,id);
+      for(const background of [cream.canvas,cream.surface,cream.panel]) {
+        for(const ink of [cream.foreground,cream.muted,colors.accent]) expect(ratio(ink,background),id).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(ratio(colors.accent,colors.accentText),id).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it('keeps new presets independent while reading old saved preferences', () => {
@@ -190,6 +211,9 @@ describe('Independent accents and expanded album artwork', () => {
         if (!isPlayerAccent(id)) throw new Error('invalid preset');
         const result = withPlayerAccent(palette, id);
         expect(result.canvas).toBe(palette.canvas);
+        expect(result.surface).toBe(palette.surface);
+        expect(result.panel).toBe(palette.panel);
+        if (palette===PLAYER_PALETTES.dune) continue;
         if (id === 'graphite' || id === 'crimson' || id === 'blue' || id === 'chartreuse') expect(result.accent).not.toBe(PLAYER_ACCENTS[id]);
         else if (id !== 'soft-red') expect(result.accent).toBe(PLAYER_ACCENTS[id]);
       }

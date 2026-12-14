@@ -37,7 +37,7 @@ export function useCustomMangaCover(keys:readonly string[],active:boolean,target
   const [failed,setFailed]=React.useState<string>();
   return {url:url!==failed?url:undefined,pending:active&&(!ready||!!record&&!url),failed:()=>setFailed(url)};
 }
-export function CustomCoverEditor({keys,disabled=false,onRefresh}:{keys:readonly string[];disabled?:boolean;onRefresh?:()=>Promise<void>}){
+export function CustomCoverEditor({keys,disabled=false,onRefresh,trailingAction}:{keys:readonly string[];disabled?:boolean;onRefresh?:()=>Promise<void>;trailingAction?:React.ReactNode}){
   const {record,ready}=useCoverRecord(keys,true);
   const [draft,setDraft]=React.useState<CoverImage>();
   const [busy,setBusy]=React.useState(false),[error,setError]=React.useState(''),[notice,setNotice]=React.useState(''),[reset,setReset]=React.useState(false);
@@ -68,10 +68,11 @@ export function CustomCoverEditor({keys,disabled=false,onRefresh}:{keys:readonly
   if(!keys.length)return null;
   return <section className="mt-4 space-y-3" data-ui="custom-manga-cover-editor">
     <input type="file" className="sr-only" tabIndex={-1} ref={input} accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" aria-label={t`Choose custom manga cover`} disabled={disabled||busy} onChange={event=>{const file=event.target.files?.[0];event.target.value='';void choose(file);}}/>
-    <div className="flex flex-wrap gap-2">
+    <div className="reader-cover-actions flex flex-wrap gap-2">
       <button type="button" className="tsugi-read-action" disabled={disabled||busy||!ready} onClick={()=>input.current?.click()}>{record?<Trans>Replace cover</Trans>:<Trans>Change cover</Trans>}</button>
       {onRefresh&&!record&&!draft&&<button type="button" className="tsugi-read-action" disabled={disabled||busy||!ready} onClick={()=>void refresh()}><Trans>Refresh automatic cover</Trans></button>}
       {record&&!draft&&<button type="button" className="tsugi-read-action" disabled={disabled||busy} onClick={()=>setReset(true)}><Trans>Reset cover</Trans></button>}
+      {trailingAction}
     </div>
     {preview&&draft&&<div className="flex items-start gap-4"><div className="w-24 shrink-0"><img className="w-full rounded-md" src={preview} alt={t`Custom cover preview`}/></div><div className="space-y-2"><p><Trans>Cover preview</Trans></p><p className="text-sm text-[--tsugi-muted]">{draft.width} × {draft.height}</p><div className="flex flex-wrap gap-2"><button type="button" className="tsugi-read-action tsugi-series-primary" disabled={disabled||busy} onClick={()=>void save()}><Trans>Save cover</Trans></button><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>setDraft(undefined)}><Trans>Cancel</Trans></button></div></div></div>}
     {reset&&<div className="space-y-2"><p><Trans>Remove your custom image and return to automatic artwork?</Trans></p><div className="flex flex-wrap gap-2"><button type="button" className="tsugi-read-action" disabled={disabled||busy} onClick={()=>void save(true)}><Trans>Confirm reset</Trans></button><button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>setReset(false)}><Trans>Cancel</Trans></button></div></div>}

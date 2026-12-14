@@ -339,8 +339,42 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await chapterFilter.fill('Chapter 363');
     await picker.getByRole('button',{name:'Jump to current',exact:true}).click();
     assert.equal(await chapterFilter.inputValue(),'');
-    assert.equal(await picker.getByRole('button',{name:'Chapter 2',exact:true}).getAttribute('aria-current'),'location');
-    await picker.getByRole('button',{name:'Chapter 2',exact:true}).click();
+    const resumeRow=picker.getByRole('button',{name:'Chapter 2',exact:true});
+    assert.equal(await resumeRow.getAttribute('aria-current'),'location');
+    for(const width of [2048,390]) {
+      await page.setViewportSize({width,height:width===2048?1124:780});
+      await resumeRow.scrollIntoViewIfNeeded();
+      const colors=await resumeRow.evaluate(open=>{
+        const item=open.closest('li'), other=item.nextElementSibling;
+        const checkbox=item.querySelector('input'), actions=item.querySelector('.tsugi-novel-chapter-actions');
+        const rect=item.getBoundingClientRect();
+        const probe=item.ownerDocument.createElement('span');
+        probe.style.backgroundColor='var(--tsugi-row-active)';
+        item.append(probe);
+        const expected=getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return {
+          row:getComputedStyle(item).backgroundColor,
+          sibling:getComputedStyle(other).backgroundColor, expected,
+          children:[checkbox,open,actions].map(node=>getComputedStyle(node).backgroundColor),
+          inset:getComputedStyle(item,'::before').insetInlineStart,
+          shadow:getComputedStyle(open).boxShadow,
+          fit:checkbox.getBoundingClientRect().left>=rect.left&&actions.getBoundingClientRect().right<=rect.right,
+        };
+      });
+      assert.equal(colors.row,colors.expected,'active paint belongs to the entire list item, including selection and actions');
+      assert.notEqual(colors.sibling,colors.row,'a non-current row does not inherit the active paint');
+      assert.deepEqual(colors.children.slice(1),['rgba(0, 0, 0, 0)','rgba(0, 0, 0, 0)'],'no inner rectangles cut the highlight');
+      assert.equal(colors.inset,'0px');
+      assert.equal(colors.shadow,'none');
+      assert.equal(colors.fit,true,'checkbox and action rail stay within the highlight at '+width);
+      if(screenshotDir) {
+        await picker.locator('.tsugi-novel-subheading').evaluate(el=>el.scrollIntoView({block:'start'}));
+        await page.screenshot({path:join(screenshotDir,'light-novel-current-row-'+width+'.png'),animations:'disabled'});
+      }
+    }
+    await page.setViewportSize({width:1440,height:900});
+    await resumeRow.click();
     await picker.getByRole('heading',{name:'Chapter 2',exact:true}).waitFor();
     assert.equal(await picker.locator('article script').count(),0);
     assert.ok(!network.some(url=>url.startsWith('https://unsafe.example.org')||url.includes('/cdn-cgi/')));

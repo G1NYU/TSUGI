@@ -1,3 +1,7 @@
+## December 14 — Appearance and Reader screenshot follow-up
+
+Carry the [three-screen feedback fixes](docs/design/2026-12-14-appearance-reader-follow-up.md) in the next authorized combined build. Browser acceptance is recorded; Windows packaging remains separate.
+
 ## December 13 — Follow-up after the installer cutoff
 
 Track the [late screenshot and Discord requests](docs/design/2026-12-13-late-feedback.md) for the next authorized Windows test candidate, separate from the ten-fix installer already in progress.

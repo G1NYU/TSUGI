@@ -68,10 +68,11 @@ export const PLAYER_PALETTES = {
     panel: '#25304A', border: '#3F4C69', accent: '#A4B8F4',
     accentText: '#151D33', muted: '#AAB7D5',
   },
+  // Keep the Dune ID so existing profiles and backups select Custard cream.
   dune: {
-    foreground: '#F2EDE0', surface: '#2C271C', canvas: '#1F1B13',
-    panel: '#373023', border: '#554A36', accent: '#DFBF86',
-    accentText: '#1F1B13', muted: '#C1B295',
+    foreground: '#342719', surface: '#FBEDCA', canvas: '#FFF5D9',
+    panel: '#F4E4BB', border: '#C9B384', accent: '#78571F',
+    accentText: '#FFF5D9', muted: '#655238',
   },
 } satisfies Record<string, PlayerPalette>;
 
@@ -109,7 +110,8 @@ export const PLAYER_ACCENTS = {
   lavender: '#B4BEFE',
   amber: '#E4BA87',
   rose: '#E9A0A8',
-  apricot: '#FFAC83',
+  // Keep the Apricot ID so existing profiles and backups select White.
+  apricot: '#FFFFFF',
   citrus: '#F0D36E',
   // Keep the old Lime ID so saved preferences and backups select Emerald.
   chartreuse: '#0F7657',
@@ -202,10 +204,14 @@ export function withPlayerAccent(palette: PlayerPalette, id: PlayerAccentId): Pl
   const candidate = PLAYER_ACCENTS[id];
   const light = luminance(candidate) ?? 1;
   const ratio = contrast(canvas, light);
+  const readableAcrossLightSurfaces = (ink: number) => [palette.canvas, palette.surface, palette.panel]
+    .every(color => contrast(luminance(color) ?? 0, ink) >= 4.5);
   // Imported light layouts must remain readable. Fall back to the derived
   // contrasting text rather than painting a pale control on a pale canvas.
   const accent = id === 'graphite' ? graphiteForeground(palette) : id === 'crimson' ? crimsonForeground(palette)
     : id === 'blue' || id === 'soft-red' || id === 'chartreuse' ? tintedForeground(palette, id)
+    : canvas > .5 && !readableAcrossLightSurfaces(light)
+      ? (readableAcrossLightSurfaces(luminance(palette.accent) ?? 1) ? palette.accent : palette.foreground)
     : ratio >= 3 ? candidate : palette.foreground;
   const accentLight = luminance(accent) ?? 1;
   const accentText = id === 'graphite' || id === 'crimson' || id === 'soft-red' || id === 'chartreuse'

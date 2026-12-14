@@ -216,15 +216,17 @@
 .tsugi-novel-chapter-row{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:start;width:100%;min-height:44px;margin:0;padding:8px 12px;scroll-margin-block:96px;overflow-wrap:anywhere}
 .tsugi-novel-chapter-item{display:flex;align-items:center;min-width:0;gap:4px;padding-inline-end:4px;border-block-end:1px solid var(--tsugi-line)}
 .tsugi-novel-chapter-item:nth-child(even){background:var(--tsugi-row-alt)}
-.tsugi-novel-chapter-item:hover{background:var(--tsugi-row-hover)}
-.tsugi-novel-chapter-item:has(.tsugi-novel-chapter-row[aria-current='location']){background:var(--tsugi-row-hover)}
+.tsugi-novel-chapter-item:is(:hover,:focus-within){background:var(--tsugi-row-hover)}
+/* Paint the current location on the whole row, not just its open button. */
+.tsugi-novel-chapter-item[data-current-chapter='true']{position:relative;background:var(--tsugi-row-active)}
+.tsugi-novel-chapter-item[data-current-chapter='true']::before{content:'';position:absolute;inset-block:0;inset-inline-start:0;inline-size:2px;background:var(--tsugi-accent);pointer-events:none}
 .tsugi-novel-chapter-check{flex:none;margin-inline-start:var(--reader-chapter-check-inset,8px);accent-color:var(--tsugi-accent)}
 .tsugi-novel-chapter-check:focus-visible{outline:2px solid var(--tsugi-accent);outline-offset:3px}
 .tsugi-novel-batch-progress{display:grid;gap:6px;overflow-wrap:anywhere}
 .tsugi-novel-batch-progress progress{width:min(100%,240px);height:8px;accent-color:var(--tsugi-accent)}
 .tsugi-novel-batch-progress summary{cursor:pointer;width:fit-content}
 .tsugi-novel-batch-progress ul{margin-block:5px 0;padding-inline-start:18px}
-.tsugi-novel-chapter-item .tsugi-novel-chapter-row[aria-current='location']{font-weight:650}
+.tsugi-novel-chapter-item[data-current-chapter='true'] .reader-chapter-main bdi{font-weight:650}
 .tsugi-novel-chapter-item .tsugi-novel-chapter-row,
 :root[data-host='desktop'] .yomi-workspace .tsugi-series-chapters .tsugi-novel-chapter-item .tsugi-novel-chapter-row{flex:1;min-width:0;width:auto;border:0;background:transparent}
 .tsugi-novel-chapter-actions{display:flex;align-items:center;gap:2px;flex:none}

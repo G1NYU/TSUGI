@@ -660,6 +660,7 @@ html[data-blur-spoilers]:not([data-tv])
   --tsugi-glass: rgb(30 30 46 / 84%);
   color-scheme: dark;
 }
+:root[data-host='desktop'][data-tsugi-tone='light'] { color-scheme:light; }
 :root[data-host='desktop'][data-tsugi-theme='matte'] {
   --tsugi-canvas: #08090b;
   --tsugi-surface: #101114;
@@ -3197,10 +3198,10 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 :root[data-host='desktop'] :is(.tsugi-hub-columns,.tsugi-hub-remote-columns) { border-bottom-width:0!important; }
 
 /* Rows share the same palette in Music, Reader, Vault, Movies and menus.
-   The Manga chapter band owns the stripe; its open-chapter button is a child
+   The Reader chapter band owns the stripe; its open-chapter button is a child
    control, not a row with an independent even/hover/focus background. */
 :root[data-host='desktop'] :is(
-  .tsugi-read-row:not(:where(.tsugi-series-chapters .tsugi-chapter-list-item > .tsugi-chapter-row)),
+  .tsugi-read-row:not(:where(.tsugi-series-chapters :is(.tsugi-chapter-list-item,.tsugi-novel-chapter-item) > .tsugi-chapter-row)),
   .tsugi-chapter-list-item,.tsugi-chapter-versions,
   .tsugi-reader-setting-toggle,.tsugi-reading-resume-card,
   .tsugi-search-track-line,[data-ui='music-track-row'],.tsugi-collection-row,
@@ -3233,7 +3234,7 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 ) { padding-inline:12px; }
 /* Nested controls belong to their parent's band, not an independent stripe. */
 :root[data-host='desktop'] :is(
-  .tsugi-chapter-list-item > .tsugi-chapter-row,
+  :is(.tsugi-chapter-list-item,.tsugi-novel-chapter-item) > .tsugi-chapter-row,
   .tsugi-search-track-line > [data-ui='music-track-row'],
   .tsugi-queue-list > li > .tsugi-queue-track
 ) { background:transparent; border-width:0!important; }
@@ -3671,6 +3672,7 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 }
 :root[data-host='desktop'] .tsugi-global-appearance .tsugi-accent-options button span {min-width:0;overflow-wrap:anywhere;text-wrap:balance}
 :root[data-host='desktop'] .tsugi-global-appearance .tsugi-accent-options button i {width:9px;height:9px;outline:1px solid oklch(1 0 0 / 0.14);outline-offset:-1px;}
+:root[data-host='desktop'] .tsugi-global-appearance .tsugi-accent-options button i[data-light-swatch] {outline-color:#15171a55;}
 @media (pointer:coarse) {
   :root[data-host='desktop'] .tsugi-global-appearance .tsugi-accent-options button {min-height:44px;}
 }
