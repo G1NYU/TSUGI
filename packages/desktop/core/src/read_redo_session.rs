@@ -27,6 +27,7 @@ pub enum CatalogueMode { Popular, Latest, Search }
 #[derive(Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", rename_all_fields = "camelCase")]
 pub enum SessionRequest {
+    Ready,
     First { mode: CatalogueMode, query: Option<String> },
     Next,
     Details { id: String },
@@ -72,6 +73,7 @@ pub struct Chapter {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum ReplyData {
+    Ready { source: String },
     Catalogue { items: Vec<Title>, next_offset: Option<usize> },
     Details { title: Title, description: Option<String>, chapters: Vec<Chapter> },
     Snapshot { saved: SavedTitle },
@@ -163,7 +165,7 @@ fn validate_request(request: &SessionRequest, source: &str) -> bool {
         SessionRequest::Chapter { manga_id, id } => owns_chapter(manga_id, id, source),
         SessionRequest::Page { chapter_id, index } => valid_id(chapter_id, source, 2) && *index < 2000,
         SessionRequest::CloseChapter { id } => valid_id(id, source, 2),
-        SessionRequest::Next | SessionRequest::Shutdown => true,
+        SessionRequest::Ready | SessionRequest::Next | SessionRequest::Shutdown => true,
     }
 }
 
@@ -233,6 +235,7 @@ fn validate_reply(source: &str, seq: u32, request: &SessionRequest, reply: WireR
     }
     let data = envelope.data.ok_or(INVALID)?;
     let valid = match (request, &data) {
+        (SessionRequest::Ready, ReplyData::Ready { source: actual }) => actual == source,
         (SessionRequest::First { .. } | SessionRequest::Next, ReplyData::Catalogue { items, next_offset }) => {
             let mut ids = std::collections::BTreeSet::new();
             items.len() <= 500 && next_offset.is_none_or(|n| (1..=10_000).contains(&n))
@@ -500,6 +503,8 @@ mod tests {
         let stopped = AtomicBool::new(false);
         let mut cmd = fixture_command(&root, "org.tsugi.reader.redo.host.RedoOfflineSessionMain");
         let mut session = NativeSession::start(&mut cmd, "MANGADEX", &stopped).unwrap();
+        assert!(matches!(session.request(SessionRequest::Ready, &stopped).unwrap(),
+            SessionOutcome::Data { data: ReplyData::Ready { source }, .. } if source == "MANGADEX"));
         let (ReplyData::Catalogue { items, next_offset }, _) = data(session.request(
             SessionRequest::First { mode: CatalogueMode::Popular, query: None }, &stopped).unwrap())
             else { panic!("expected catalogue"); };

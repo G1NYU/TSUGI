@@ -80,6 +80,8 @@ internal class RedoSourceSession private constructor(
         }
     }
 
+    val sourceId: String get() = source.name
+
     private val mutex = Mutex()
     private var catalogueParser: MangaParser? = null
     private var detailParser: MangaParser? = null

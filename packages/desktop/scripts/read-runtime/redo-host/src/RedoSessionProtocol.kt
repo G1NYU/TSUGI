@@ -139,6 +139,10 @@ internal class RedoSessionProtocol(private val session: RedoSourceSession) {
         .put("chapters", JSONArray(value.chapters.map(::chapter))))
 
     private suspend fun dispatch(request: JSONObject, kind: String): Result = when (kind) {
+        "ready" -> {
+            fields(request)
+            Result(JSONObject().put("kind", "ready").put("source", session.sourceId))
+        }
         "first" -> {
             fields(request, "mode", "query")
             val mode = when (string(request, "mode", 10)) {

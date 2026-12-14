@@ -4,7 +4,7 @@ gradle.beforeProject { project ->
     if (project.path == ':' && project.name == 'kotatsu-parsers') {
         project.pluginManager.withPlugin('org.jetbrains.kotlin.jvm') {
             def sources = project.providers.gradleProperty('tsugiRedoHostSources')
-            def names = ['DesktopLoaderContext.kt', 'RedoSourceSession.kt', 'RedoSessionProtocol.kt']
+            def names = ['DesktopLoaderContext.kt', 'RedoSourceSession.kt', 'RedoSessionProtocol.kt', 'RedoSessionMain.kt', 'MangaDexTransport.kt']
             def staged = project.layout.buildDirectory.dir('tsugi-redo-production-host/kotlin')
             def stage = project.tasks.register('tsugiRedoProductionHostSources', Sync) {
                 from(sources.map { project.file(it) }) {

@@ -15,6 +15,8 @@ use serde::Deserialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use crate::read_engines::project_redo_inventory;
+use crate::read_redo_library::SavedReader;
+use crate::read_redo_session::{NativeSession, ReplyData, SessionOutcome, SessionRequest};
 use crate::read_runtime::{ReadJob, private_storage::CurrentUser};
 
 const NO_WINDOW: u32 = 0x08000000;
@@ -90,7 +92,7 @@ impl Storage {
     }
 }
 
-fn inventory_command(java: &Path, classpath: &std::ffi::OsStr, data: &Path, temp: &Path) -> Result<Command, &'static str> {
+fn java_command(java: &Path, classpath: &std::ffi::OsStr, data: &Path, temp: &Path) -> Result<Command, &'static str> {
     plain(java, false)?;
     let mut command = Command::new(java);
     command
@@ -98,13 +100,18 @@ fn inventory_command(java: &Path, classpath: &std::ffi::OsStr, data: &Path, temp
         .arg(format!("-Djava.io.tmpdir={}", temp.display()))
         .arg(format!("-Duser.home={}", data.display()))
         .arg("-cp").arg(classpath)
-        .arg("org.tsugi.reader.redo.InventoryGate")
         .current_dir(data)
         .env_remove("JAVA_TOOL_OPTIONS")
         .env_remove("JDK_JAVA_OPTIONS")
         .env_remove("_JAVA_OPTIONS")
         .env_remove("CLASSPATH")
         .creation_flags(NO_WINDOW);
+    Ok(command)
+}
+
+fn inventory_command(java: &Path, classpath: &std::ffi::OsStr, data: &Path, temp: &Path) -> Result<Command, &'static str> {
+    let mut command = java_command(java, classpath, data, temp)?;
+    command.arg("org.tsugi.reader.redo.InventoryGate");
     Ok(command)
 }
 
@@ -326,6 +333,58 @@ pub fn packaged_inventory(read_tools: &Path, redo_data: &Path, stopped: &AtomicB
     inventory_verified(&java, &runtime, redo_data, manifest, stopped)
 }
 
+// The session owner outlives every request, and field drop order terminates
+// the JVM before releasing its locked package assets or private storage.
+pub struct PackagedSession {
+    reader: SavedReader,
+    _assets: VerifiedAssets,
+    _storage: Storage,
+}
+
+impl PackagedSession {
+    pub fn reader(&mut self) -> &mut SavedReader { &mut self.reader }
+}
+
+pub fn reviewed_session_source(source: &str) -> bool { source == "MANGADEX" }
+
+fn session_verified(java: &Path, runtime: &Path, redo_data: &Path, manifest: &str,
+    source: &str, stopped: &AtomicBool) -> Result<PackagedSession, &'static str> {
+    if !reviewed_session_source(source) { return Err("This Redo source is not reviewed for desktop reading."); }
+    if stopped.load(Ordering::Acquire) { return Err(CANCELLED); }
+    let runtime = std::path::absolute(runtime).map_err(|_| PACKAGE_INVALID)?;
+    let java = std::path::absolute(java).map_err(|_| INVALID_RUNTIME)?;
+    let root = std::path::absolute(redo_data).map_err(|_| "Could not locate Redo storage.")?;
+    let assets = verified_assets(&runtime, manifest, stopped)?;
+    let user = CurrentUser::get()?;
+    user.create_root(&root)?;
+    user.verify(&root, true)?;
+    // Inventory remains independently available during a reading session.
+    let data = root.join("session");
+    let storage = Storage::open(&data)?;
+    let mut command = java_command(&java, &assets.classpath, &data, &storage.temp)?;
+    command.arg("org.tsugi.reader.redo.SessionGate").arg(source);
+    let mut session = NativeSession::start(&mut command, source, stopped)?;
+    // Do not publish a process until the pinned parser host acknowledges
+    // its actual source identity using the bounded, versioned protocol.
+    if !matches!(session.request(SessionRequest::Ready, stopped)?,
+        SessionOutcome::Data { data: ReplyData::Ready { source: actual }, .. } if actual == source) {
+        return Err("Redo session startup was rejected.");
+    }
+    Ok(PackagedSession { reader: SavedReader::new(session), _assets: assets, _storage: storage })
+}
+
+/// Native-only entry point. No renderer path, command, classpath or
+/// network destination can affect the executable or the package manifest.
+pub fn packaged_session(read_tools: &Path, redo_data: &Path, source: &str,
+    stopped: &AtomicBool) -> Result<PackagedSession, &'static str> {
+    let manifest = PACKAGE_MANIFEST.ok_or(PACKAGE_UNAVAILABLE)?;
+    let exe = std::env::current_exe().map_err(|_| PACKAGE_INVALID)?;
+    let runtime = exe.parent().ok_or(PACKAGE_INVALID)?.join("reader-redo");
+    let java = read_tools.join("jre/bin/java.exe");
+    if !java.is_file() { return Err("Prepare the shared Reader Java runtime first."); }
+    session_verified(&java, &runtime, redo_data, manifest, source, stopped)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -460,6 +519,36 @@ mod tests {
         assert!(verified_assets(runtime, &bad.to_string(), &stop).is_err());
         assert_eq!(verified_assets(runtime, &manifest, &AtomicBool::new(true)).unwrap_err(), CANCELLED);
         assert!(verified_assets(runtime, &manifest, &stop).is_ok());
+    }
+
+    #[test]
+    #[ignore = "requires the actual staged production Redo package; no source-site requests"]
+    fn packaged_session_owns_assets_and_storage_until_exit() {
+        let java = asset("TSUGI_REDO_SESSION_QA_JAVA");
+        let runtime = asset("TSUGI_REDO_SESSION_QA_RUNTIME");
+        let data = TestData::new();
+        let stopped = AtomicBool::new(false);
+        let manifest = PACKAGE_MANIFEST.expect("CI must embed the reviewed runtime manifest");
+        assert!(session_verified(&java, &runtime, &data.0, manifest, "OTHER_SOURCE", &stopped).is_err());
+        assert!(session_verified(&java, &runtime, &data.0, "{}", "MANGADEX", &stopped).is_err());
+        assert!(session_verified(&java, &runtime, &data.0, manifest, "MANGADEX", &AtomicBool::new(true)).is_err());
+
+        let mut session = session_verified(&java, &runtime, &data.0, manifest, "MANGADEX", &stopped).unwrap();
+        let gate = runtime.join("tsugi-redo-gate.jar");
+        assert!(fs::OpenOptions::new().write(true).open(&gate).is_err());
+        assert!(Storage::open(&data.0.join("session")).is_err());
+        // A separate inventory operation is allowed without invalidating
+        // the live source's process or reading state.
+        let inventory = inventory_verified(&java, &runtime, &data.0, manifest, &stopped).unwrap();
+        assert_eq!(inventory["engine"], "kotatsu-redo");
+        // No catalogue has been opened; this logical error must not kill the host.
+        assert!(session.reader().catalogue(SessionRequest::Next, &stopped).is_err());
+        session.reader().shutdown(&stopped).unwrap();
+        drop(session);
+        assert!(fs::OpenOptions::new().write(true).open(&gate).is_ok());
+        assert!(Storage::open(&data.0.join("session")).is_ok());
+        let mut restarted = session_verified(&java, &runtime, &data.0, manifest, "MANGADEX", &stopped).unwrap();
+        restarted.reader().shutdown(&stopped).unwrap();
     }
 
     #[test]

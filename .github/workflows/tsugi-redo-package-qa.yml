@@ -10,6 +10,10 @@ on:
       - 'packages/desktop/scripts/read-runtime/redo-host/src/DesktopLoaderContext.kt'
       - 'packages/desktop/scripts/read-runtime/redo-host/src/RedoSourceSession.kt'
       - 'packages/desktop/scripts/read-runtime/redo-host/src/RedoSessionProtocol.kt'
+      - 'packages/desktop/scripts/read-runtime/redo-host/src/RedoSessionMain.kt'
+      - 'packages/desktop/scripts/read-runtime/redo-host/src/MangaDexTransport.kt'
+      - 'packages/desktop/core/src/read_redo.rs'
+      - 'packages/desktop/core/src/read_redo_session.rs'
 
 permissions:
   contents: read
@@ -66,7 +70,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Redo inventory probe compilation failed' }
           & jar --create --file "$runtime/jars/tsugi-redo-inventory.jar" -C $classes .
           if ($LASTEXITCODE -ne 0) { throw 'Redo inventory probe packaging failed' }
-          & javac --release 17 -encoding UTF-8 -d $gate "$probe/InventoryGate.java"
+          & javac --release 17 -encoding UTF-8 -d $gate "$probe/InventoryGate.java" "$env:GITHUB_WORKSPACE/packages/desktop/scripts/read-runtime/redo-package/SessionGate.java"
           if ($LASTEXITCODE -ne 0) { throw 'Redo gate compilation failed' }
           & jar --create --file "$runtime/tsugi-redo-gate.jar" -C $gate .
           if ($LASTEXITCODE -ne 0) { throw 'Redo gate packaging failed' }
@@ -85,6 +89,20 @@ jobs:
           $manifest = & python "$pack/verify_host_package.py" $runtime $java $qa
           if ($LASTEXITCODE -ne 0 -or !$manifest) { throw 'Redo production host package verification failed' }
           $manifest | Set-Content -LiteralPath "$env:RUNNER_TEMP/tsugi-redo-package-manifest.json" -Encoding utf8
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Verify native packaged session startup, locks and cleanup
+        working-directory: packages/desktop
+        run: |
+          $env:TSUGI_REDO_SESSION_QA_RUNTIME = "$env:RUNNER_TEMP/tsugi-redo-package/reader-redo"
+          $env:TSUGI_REDO_SESSION_QA_JAVA = "$env:RUNNER_TEMP/tsugi-redo-package-java/jre/bin/java.exe"
+          $env:TSUGI_REDO_PACKAGE_MANIFEST = Get-Content -LiteralPath "$env:RUNNER_TEMP/tsugi-redo-package-manifest.json" -Raw
+          cargo test --locked -p aiostreams-desktop-core --lib read_redo::tests::packaged_session_owns_assets_and_storage_until_exit -- --include-ignored --test-threads=1 --nocapture
+          if ($LASTEXITCODE -ne 0) { throw 'Native packaged Redo session test failed' }
+          cargo check --locked -p aiostreams-desktop
+          if ($LASTEXITCODE -ne 0) { throw 'Desktop compilation failed' }
       - uses: actions/upload-artifact@v7
         with:
           name: tsugi-redo-package-manifest-qa

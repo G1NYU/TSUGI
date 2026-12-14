@@ -14,12 +14,14 @@ HOST_TYPES = frozenset({
     "CatalogueMode", "TitleSummary", "SavedTitle", "CatalogueBatch",
     "ChapterSummary", "TitleDetails", "PageSet", "PageBytes",
     "DesktopLoaderContext", "RedoSourceSession", "RedoSessionProtocol",
+    "RedoSessionMain", "MangaDexTransport",
 })
 TEST_PREFIXES = (
     "org/junit/", "junit/", "org/opentest4j/", "org/apiguardian/",
     "io/webfolder/quickjs/", "kotlinx/coroutines/test/",
 )
 GATE = "org/tsugi/reader/redo/InventoryGate.class"
+SESSION_GATE = "org/tsugi/reader/redo/SessionGate.class"
 PROBE = "org/tsugi/reader/redo/SourceInventory.class"
 
 
@@ -50,7 +52,7 @@ def verify_host_package(root):
                     owner = local.removesuffix(".class").split("$", 1)[0]
                     require(owner in HOST_TYPES, "Unexpected host class: " + path)
                     host_jars.add(name)
-                elif path not in (GATE, PROBE):
+                elif path not in (GATE, SESSION_GATE, PROBE):
                     continue
                 require(path not in owners, "Duplicate host class: " + path)
                 owners[path] = name
@@ -58,6 +60,7 @@ def verify_host_package(root):
     require(required <= owners.keys(), "Missing compiled production host classes")
     require(len(host_jars) == 1, "Host classes must belong to one pinned parser JAR")
     require(owners.get(GATE) == "tsugi-redo-gate.jar", "Wrong inventory gate owner")
+    require(owners.get(SESSION_GATE) == "tsugi-redo-gate.jar", "Wrong session gate owner")
     require(owners.get(PROBE) == "jars/tsugi-redo-inventory.jar", "Wrong inventory probe owner")
     require(not host_jars & {owners[GATE], owners[PROBE]}, "Host must not be packed with gate or probe")
     return manifest

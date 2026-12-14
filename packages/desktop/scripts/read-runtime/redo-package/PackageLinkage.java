@@ -11,7 +11,8 @@ public final class PackageLinkage {
         for (String name : new String[] {
             "CatalogueMode", "TitleSummary", "SavedTitle", "CatalogueBatch",
             "ChapterSummary", "TitleDetails", "PageSet", "PageBytes",
-            "DesktopLoaderContext", "RedoSourceSession", "RedoSessionProtocol"
+            "DesktopLoaderContext", "RedoSourceSession", "RedoSessionProtocol",
+            "RedoSessionMain", "MangaDexTransport"
         }) {
             Class<?> type = Class.forName(PREFIX + name, false, loader);
             type.getDeclaredConstructors();

@@ -93,7 +93,7 @@ jobs:
           $manifest = & python "$env:GITHUB_WORKSPACE/packages/desktop/scripts/read-runtime/redo/package_manifest.py" $env:TSUGI_REDO_NATIVE_RUNTIME
           if ($LASTEXITCODE -ne 0 -or !$manifest) { throw 'Redo asset manifest generation failed' }
           $env:TSUGI_REDO_PACKAGE_MANIFEST = $manifest
-          cargo test --locked -p aiostreams-desktop-core --lib read_redo:: -- --include-ignored --test-threads=1 --nocapture
+          cargo test --locked -p aiostreams-desktop-core --lib read_redo:: -- --include-ignored --test-threads=1 --nocapture --skip packaged_session_owns_assets_and_storage_until_exit
           if ($LASTEXITCODE -ne 0) { throw 'Redo native transport/integrity tests failed' }
           cargo test --locked -p aiostreams-desktop-core --lib read_engines::
           if ($LASTEXITCODE -ne 0) { throw 'Redo qualified engine routing tests failed' }

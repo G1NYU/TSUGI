@@ -2,6 +2,8 @@ package org.tsugi.reader.redo.host
 
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import java.net.InetAddress
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -177,6 +179,29 @@ internal class RedoHostTest {
             runBlocking { resumed.restore(saved.copy(id = "MANGADEX:1")) }
         }
         assertArrayEquals(png, resumed.page(chapter.id, 0).bytes)
+    }
+
+    @Test
+    fun productionTransportRejectsUnreviewedDestinations() {
+        val id = "10000000-0000-4000-8000-000000000001"
+        val image = "https://fixture.mangadex.network/token/data/0123456789abcdef0123456789abcdef/page.png"
+        for (url in listOf("https://api.mangadex.org/manga", "https://api.mangadex.org/manga/$id/feed",
+            "https://api.mangadex.org/at-home/server/$id?forcePort443=false", image)) {
+            assertTrue(MangaDexTransport.allowed(url.toHttpUrl()), url)
+        }
+        for (url in listOf("http://api.mangadex.org/manga", "https://api.mangadex.org:444/manga",
+            "https://user@api.mangadex.org/manga", "https://api.mangadex.org/account",
+            "https://api.mangadex.org.example.invalid/manga", "https://127.0.0.1/manga",
+            image.replace("fixture.mangadex.network", "fixture.invalid"),
+            image.replace("/data/", "/admin/"), image + "?unexpected=1")) {
+            assertFalse(MangaDexTransport.allowed(url.toHttpUrl()), url)
+        }
+        for (ip in listOf("127.0.0.1", "10.1.2.3", "100.64.0.1", "169.254.169.254",
+            "172.16.0.1", "192.168.1.1", "198.18.0.1", "203.0.113.1", "224.0.0.1", "::1")) {
+            // Numeric literals only; this test never resolves a public hostname.
+            assertFalse(MangaDexTransport.publicAddress(InetAddress.getByName(ip)), ip)
+        }
+        assertTrue(MangaDexTransport.publicAddress(InetAddress.getByAddress(byteArrayOf(8, 8, 8, 8))))
     }
 
     @Test

@@ -4,7 +4,7 @@ import tempfile
 import unittest
 import zipfile
 
-from verify_host_package import GATE, PROBE, HOST_PREFIX, HOST_TYPES, verify_host_package
+from verify_host_package import GATE, SESSION_GATE, PROBE, HOST_PREFIX, HOST_TYPES, verify_host_package
 
 
 class HostPackageTest(unittest.TestCase):
@@ -14,7 +14,7 @@ class HostPackageTest(unittest.TestCase):
         self.root = Path(self.temp.name)
         (self.root / "jars").mkdir()
         self.host = [HOST_PREFIX + name + ".class" for name in sorted(HOST_TYPES)]
-        self.jar("tsugi-redo-gate.jar", [GATE])
+        self.jar("tsugi-redo-gate.jar", [GATE, SESSION_GATE])
         self.jar("jars/tsugi-redo-inventory.jar", [PROBE])
         self.jar("jars/parser.jar", self.host)
 
@@ -44,7 +44,7 @@ class HostPackageTest(unittest.TestCase):
             verify_host_package(self.root)
 
     def test_reject_wrong_gate_owner(self):
-        self.jar("tsugi-redo-gate.jar", ["original/Other.class"])
+        self.jar("tsugi-redo-gate.jar", [SESSION_GATE, "original/Other.class"])
         self.jar("jars/parser.jar", self.host + [GATE])
         with self.assertRaisesRegex(ValueError, "Wrong inventory gate"):
             verify_host_package(self.root)
