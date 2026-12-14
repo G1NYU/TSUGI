@@ -14,7 +14,15 @@ import { readReaderShortcuts, READER_SHORTCUTS_CHANGED, READER_SHORTCUTS_KEY } f
 import { ReadingCat } from '@/components/reading-cat';
 import { readReaderPreferences, saveReaderPreferences, readTitleReaderPreferences, saveTitleReaderPreferences, READER_DEFAULTS, DEFAULT_READER_GAP, normalizeReaderPreferences, readerArtworkFilter, readReaderScroll, type ReaderPreferences } from './reader-preferences';
 
+/** Bound to one exact native chapter session; presentation IDs never cross engines. */
+export type ChapterTransport = {
+  page(index: number, signal: AbortSignal): Promise<string>;
+  save(index: number, finished: boolean): Promise<{ index: number; finished: boolean }>;
+  close(): Promise<void>;
+};
+
 type Props = {
+  transport?: ChapterTransport;
   title: string;
   identity?: string;
   visible: boolean;
@@ -33,7 +41,7 @@ type Props = {
   completedAt?: number;
 };
 type Page = { url: string; ratio?: number; shown?: boolean; error?: string };
-export function ChapterReader({ title, identity, visible, onMusic, onAppSettings, chapter, session, count, start, chapters, previous, next, onClose, onChapter, onSaved, completedAt }: Props) {
+export function ChapterReader({ title, identity, visible, onMusic, onAppSettings, chapter, session, count, start, chapters, previous, next, onClose, onChapter, onSaved, completedAt, transport }: Props) {
   const [scope, setScope] = React.useState(() => {
     const local = readTitleReaderPreferences(identity);
     return { enabled: local !== null, value: local ?? readReaderPreferences() };
@@ -173,11 +181,11 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
       // release so a replacement setup can retain the current capability.
       queueMicrotask(() => {
         if (releaseGeneration.current === current && !released.current) {
-          void closeReadingChapter(chapter.id, session).catch(() => { /* retained for retry before cleanup */ });
+          void (transport ? transport.close() : closeReadingChapter(chapter.id, session)).catch(() => { /* explicit close is retried by the reader; a stale token cannot close a new session */ });
         }
       });
     };
-  }, [chapter.id, session]);
+  }, [chapter.id, session, transport]);
 
   function selectPage(page: number) {
     setBoundary(null);
@@ -326,7 +334,9 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
           (saved.current !== progress || wantFinish) && (exiting || wantFinish || Date.now() - focusedAt.current >= 550);
         if (shouldSave) {
           try {
-            const result = await readRequest<{ chapter?: { id?: number; lastPageRead?: number; isRead?: boolean } }>({ kind: 'progress', chapterId: chapter.id, session, index: progress, finished: wantFinish });
+            const result = transport
+              ? await transport.save(progress, wantFinish).then(value => ({ chapter: { id: chapter.id, lastPageRead: value.index, isRead: value.finished } }))
+              : await readRequest<{ chapter?: { id?: number; lastPageRead?: number; isRead?: boolean } }>({ kind: 'progress', chapterId: chapter.id, session, index: progress, finished: wantFinish });
             if (!alive()) return;
             if (result?.chapter?.id !== chapter.id || result.chapter.lastPageRead !== progress ||
                 typeof result.chapter.isRead !== 'boolean' || (wantFinish && !result.chapter.isRead)) {
@@ -371,7 +381,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
           closeAction.current = null;
           if (action.release && !released.current) {
             try {
-              await closeReadingChapter(chapter.id, session);
+              if (transport) await transport.close(); else await closeReadingChapter(chapter.id, session);
               if (!alive()) return;
               released.current = true;
             } catch (error) {
@@ -404,7 +414,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
         const missing = wanted.find((number) => !memory.current[number]);
         if (missing === undefined) return;
         try {
-          const url = await readImage({ kind: 'page', chapterId: chapter.id, index: missing }, controller.signal);
+          const url = transport ? await transport.page(missing, controller.signal) : await readImage({ kind: 'page', chapterId: chapter.id, index: missing }, controller.signal);
           if (!alive()) { URL.revokeObjectURL(url); return; }
           if (!readerWindow(current.current, count, mode.current, grouping.current.columns).includes(missing)) { URL.revokeObjectURL(url); return; }
           memory.current[missing] = { url };
@@ -423,7 +433,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
       for (const page of Object.values(memory.current)) if (page.url) URL.revokeObjectURL(page.url);
       memory.current = {};
     };
-  }, [chapter.id, count, session, start]);
+  }, [chapter.id, count, session, start, transport]);
 
   function imageLoaded(page: number, image: HTMLImageElement) {
     const entry = memory.current[page];

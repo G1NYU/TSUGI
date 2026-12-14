@@ -1,0 +1,66 @@
+name: Tsugi Redo Reader Web QA
+
+on:
+  push:
+    branches: [research/tsugi-reader-redo-jvm-qa]
+    paths:
+      - '.github/workflows/tsugi-redo-web-qa.yml'
+      - 'packages/web/src/app/read/redo-workspace.tsx'
+      - 'packages/web/src/app/read/page.tsx'
+      - 'packages/web/src/app/read/chapter-reader.tsx'
+      - 'packages/web/src/lib/hosts/shell/reading.ts'
+      - 'packages/web/src/lib/hosts/shell/reader-engines.ts'
+      - 'packages/web/tests/redo-reader-browser.mjs'
+      - 'packages/web/tests/reader-browser-smoke.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tsugi-redo-web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  redo-reader-browser:
+    if: github.ref == 'refs/heads/research/tsugi-reader-redo-jvm-qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web typecheck
+      - name: Validate browser syntax
+        run: |
+          node --check packages/web/tests/reader-browser-smoke.mjs
+          node --check packages/web/tests/redo-reader-browser.mjs
+      - name: Exercise Redo Reader with original fixtures
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tsugi-reader-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/tsugi-reader-browser/node_modules/.bin/playwright" install chromium
+          pnpm -F @aiostreams/web i18n:extract
+          pnpm -F @aiostreams/web dev:standalone --host 127.0.0.1 --port 4179 > "$RUNNER_TEMP/tsugi-reader-dev.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/tsugi-reader-browser/node_modules/playwright/index.mjs"
+          export TSUGI_REDO_READER_ONLY=1
+          export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/tsugi-redo-reader-screenshots"
+          if ! node packages/web/tests/reader-browser-smoke.mjs; then
+            tail -80 "$RUNNER_TEMP/tsugi-reader-dev.log"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-redo-reader-qa
+          path: ${{ runner.temp }}/tsugi-redo-reader-screenshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7

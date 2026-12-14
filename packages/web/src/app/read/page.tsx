@@ -16,6 +16,7 @@ import { TsugiWorkspaceSettingsIcon, BrushDownload } from '@/components/tsugi-ic
 import { useDesktopArea } from '@/lib/desktop-area';
 import { closeReadingChapter, prepareReading, readRequest, readImage, supportsSourceWebview, type ReadAction } from '@/lib/hosts/shell/reading';
 import { ChapterReader } from './chapter-reader';
+import { RedoBrowser, RedoReader, useRedoWorkspace } from './redo-workspace';
 import { BatchAddWorkspace, MigrationWorkspace } from './collection-transfer';
 import { MalMangaLibrary } from './mal-manga-library';
 import { ImportedMangaDetail, ImportedMangaSnapshot } from './imported-manga-detail';
@@ -92,7 +93,7 @@ function activityDate(value?: number | string) {
   const date = new Date(n < 100000000000 ? n * 1000 : n);
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
-type BrowseTab = 'sources' | 'extensions' | 'search' | 'feed';
+type BrowseTab = 'sources' | 'extensions' | 'search' | 'feed' | 'redo';
 type SettingsPage = 'repositories' | 'reader' | 'trackers' | 'transfer' | null;
 type SearchGroup = { source: Source; result?: Catalogue; error?: string };
 type Mode = 'popular' | 'latest' | 'search';
@@ -234,6 +235,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     try { return await readRequest<T>(action); }
     finally { lock.current = false; if (active.current) setBusy(false); }
   }, []);
+  const redoActive = tab === 'browse' && browseTab === 'redo' && !details && !reader && !previewManga && !importedEntry;
+  const redo = useRedoWorkspace({ probe: visible && tab === 'browse', active: redoActive, visible, busy, releaseChapter, request: serializedRequest });
   const downloads = useReaderDownloads(visible && tab === 'downloads' && !details && !reader, serializedRequest);
   const localImport = useLocalComicImport(serializedRequest);
   const handledVaultComic = React.useRef<unknown>(null);
@@ -429,7 +432,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   // The reader service owns the unread count; failed refreshes leave the last
   // confirmed value intact, and stale responses cannot overwrite newer state.
   React.useEffect(() => {
-    if (!visible || !library || details || reader || busy || globalSearching || previewManga) return;
+    if (!visible || !library || details || reader || redoActive || busy || globalSearching || previewManga) return;
     let cancelled = false;
     void readRequest<Nodes<Activity>>({ kind: 'updates' }).then(result => {
       if (!cancelled && active.current && Number.isSafeInteger(result.totalCount) && result.totalCount >= 0) {
@@ -437,7 +440,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       }
     }).catch(() => { /* Preserve the last confirmed count on transient errors. */ });
     return () => { cancelled = true; };
-  }, [visible, library, details, reader, busy, globalSearching, previewManga]);
+  }, [visible, library, details, reader, redoActive, busy, globalSearching, previewManga]);
   React.useEffect(() => {
     const imported = () => setImportRevision(value => value + 1);
     window.addEventListener('tsugi-reader-imported', imported);
@@ -841,6 +844,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       filter?.focus({preventScroll:true});
     }
   },[reader,busy,visible,details]);
+  if (redoActive && redo.open && redo.details) return <RedoReader workspace={redo} visible={visible} onMusic={desktopArea?.openMusic} onAppSettings={desktopArea?.openSettings}/>;
   if (reader && details) return <ChapterReader key={reader.session} title={details.manga.title} identity={reader.identity} visible={visible} onMusic={desktopArea?.openMusic} onAppSettings={desktopArea?.openSettings}
     chapter={reader.chapter} session={reader.session} count={reader.count} start={reader.index} chapters={details.chapters}
     completedAt={catCompletion?.mangaId === String(details.manga.id) ? catCompletion.at : 0}
@@ -993,7 +997,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
         {tabs.map(({ id, label, Icon }) => <button key={id} aria-label={label} aria-describedby={id === 'updates' && unreadUpdates > 0 ? 'tsugi-reading-unread-description' : undefined} title={label} aria-current={tab === id ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => switchTab(id)}><Icon aria-hidden />{label}{id === 'updates' && unreadUpdates > 0 && <><span className="tsugi-reading-unread-dot" aria-hidden="true" /><span id="tsugi-reading-unread-description" className="sr-only"><Trans id="New unread chapters">New unread chapters</Trans> {unreadUpdates}</span></>}</button>)}
         
         <span className="tsugi-rail-label"><Trans id="Discover">Discover</Trans></span>
-        <button title={t({ id: "Browse", message: "Browse" })} aria-current={tab === 'browse' && browseTab === 'sources' ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => switchBrowse('sources')}><FiCompass aria-hidden /><Trans id="Browse">Browse</Trans></button>
+        <button title={t({ id: "Browse", message: "Browse" })} aria-current={tab === 'browse' && (browseTab === 'sources' || browseTab === 'redo') ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => switchBrowse('sources')}><FiCompass aria-hidden /><Trans id="Browse">Browse</Trans></button>
         <button title={t({ id: "Feed", message: "Feed" })} aria-current={tab === 'browse' && browseTab === 'feed' ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => switchBrowse('feed')}><FiCompass aria-hidden /><Trans id="Feed">Feed</Trans></button>
         <button title={t({ id: "Extensions", message: "Extensions" })} aria-current={tab === 'browse' && browseTab === 'extensions' ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => switchBrowse('extensions')}><FiGrid aria-hidden /><Trans id="Extensions">Extensions</Trans></button>
       </nav>
@@ -1244,11 +1248,11 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     ) : tab === 'browse' ? (
       <section>
         <nav className="tsugi-read-subnav mb-7" data-selection-glide="underline" aria-label={t({ id: "Browse sections", message: "Browse sections" })}>
-          {[{ id: 'sources' as const, label: t({ id: "Sources", message: "Sources" }), Icon: FiCompass }, { id: 'feed' as const, label: t({ id: "Feed", message: "Feed" }), Icon: FiCompass }, { id: 'extensions' as const, label: t({ id: "Extensions", message: "Extensions" }), Icon: FiGrid }, { id: 'search' as const, label: t({ id: "Global search", message: "Global search" }), Icon: FiSearch }].map(({ id, label, Icon }) =>
+          {[{ id: 'sources' as const, label: t({ id: "Sources", message: "Sources" }), Icon: FiCompass }, ...(redo.capability?.inventory ? [{ id: 'redo' as const, label: 'Kotatsu Redo', Icon: FiCompass }] : []), { id: 'feed' as const, label: t({ id: "Feed", message: "Feed" }), Icon: FiCompass }, { id: 'extensions' as const, label: t({ id: "Extensions", message: "Extensions" }), Icon: FiGrid }, { id: 'search' as const, label: t({ id: "Global search", message: "Global search" }), Icon: FiSearch }].map(({ id, label, Icon }) =>
             <button key={id} disabled={busy} aria-current={browseTab === id ? 'page' : undefined} onClick={() => switchBrowse(id)}><Icon aria-hidden />{label}</button>)}
           <SelectionGlide kind="underline" selection={browseTab} keyboard/>
         </nav>
-        {browseTab === 'feed' ? <SourceFeed feed={feed} busy={busy} onRequest={() => setError('')} renderManga={(items, select) => mangaGrid(items, item => select(item as FeedManga))} onOpen={item => { void run(async () => { await showManga(item); }); }} /> : browseTab === 'extensions' ? <section data-ui="extension-browser">
+        {browseTab === 'redo' && redo.capability?.inventory ? <RedoBrowser workspace={redo} visible={visible}/> : browseTab === 'feed' ? <SourceFeed feed={feed} busy={busy} onRequest={() => setError('')} renderManga={(items, select) => mangaGrid(items, item => select(item as FeedManga))} onOpen={item => { void run(async () => { await showManga(item); }); }} /> : browseTab === 'extensions' ? <section data-ui="extension-browser">
           <div className="mb-5 flex flex-wrap items-center gap-3">
             <h2 className="mr-auto text-xl font-semibold"><Trans id="Extensions">Extensions</Trans></h2>
             <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => openSettings('repositories')}><Trans id="Manage repositories">Manage repositories</Trans></button>

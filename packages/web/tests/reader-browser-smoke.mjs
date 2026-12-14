@@ -112,6 +112,7 @@ import { verifyWorkspacePolishBrowser } from './workspace-polish-browser.mjs';
 import { verifyDesktopDesignCraftBrowser } from './desktop-design-craft-browser.mjs';
 import { verifyWorkspaceCraftBrowser } from './workspace-craft-browser.mjs';
 import { verifyReaderExtensionRecoveryBrowser } from './reader-extension-recovery-browser.mjs';
+import { verifyRedoReaderBrowser } from './redo-reader-browser.mjs';
 import { pathToFileURL } from 'node:url';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -419,6 +420,47 @@ readerSmoke: try {
         let data;
         let error = null;
         switch (a.kind) {
+          case 'engine-read': {
+            const q = a.request, f = state.redoFixture;
+            const engine = 'kotatsu-redo';
+            const identity = (kind,id) => ({ kind, engine, id });
+            const capability = (engine, reviewedSources) => ({ engine, implemented:true, inventory:true, browse:true, read:true, library:true, reviewedSources });
+            if (q.kind === 'capabilities') {
+              data = [capability('suwayomi'), ...(f ? [capability(engine,['MANGADEX'])] : [])];
+              break;
+            }
+            if (!f) { error = 'Engine not enabled'; break; }
+            const mangaId = 'MANGADEX:-9223372036854775808', chapterId = mangaId + ':71';
+            const title = { identity:identity('manga',mangaId), title:'Original Redo title', authors:['Fixture artist'], contentRating:null, state:null };
+            const same = (v,kind,id) => v?.kind === kind && v.engine === engine && v.id === id;
+            const session = () => same(q.chapter,'chapter',chapterId) && f.active === q.session && !!f.active;
+            const image = () => { state.lastPath = '/__tsugi_read/page/' + ++state.serial; return state.lastPath; };
+            if (q.kind === 'source-inventory' && q.engine === engine) {
+              const nodes = [['MANGADEX','MangaDex','en'],['FRENCH','Fixture French','fr'],['PORTUGUESE','Fixture Portuguese','pt-BR'],['UNKNOWN','Fixture unknown',''],['MULTILINGUAL','Fixture multilingual','all']]
+                .map(([id,name,lang]) => ({ identity:identity('source',id), name,lang,displayName:null,supportsLatest:null,isConfigurable:null,contentWarning:null,contentType:'MANGA',upstreamBroken:false }));
+              data = { engine,nodes,totalCount:nodes.length,complete:true };
+            } else if (q.kind === 'catalogue' && same(q.source,'source','MANGADEX') && [1,2].includes(q.page)) {
+              data = { engine,source:q.source,items:q.page===1?[title]:[],nextPage:q.page===1?2:null };
+            } else if (q.kind === 'manga' && same(q.manga,'manga',mangaId)) {
+              data = { title,description:'Original deterministic fixture.',saved:f.saved,chapters:[{identity:identity('chapter',chapterId),title:'Original Redo chapter',number:1,volume:1,branch:'English',scanlator:'Fixture'}] };
+            } else if (q.kind === 'set-library' && same(q.manga,'manga',mangaId)) {
+              f.saved=q.inLibrary; data={identity:q.manga,inLibrary:f.saved};
+            } else if (['library','history'].includes(q.kind) && q.engine===engine) {
+              data={engine,items:(q.kind==='library'?f.saved:f.progress!==null)?[{identity:title.identity,title:title.title,inLibrary:f.saved,lastChapter:f.progress?identity('chapter',chapterId):null,progress:f.progress}]:[]};
+            } else if (q.kind === 'cover' && same(q.manga,'manga',mangaId)) {
+              data={path:image(),mangaId};
+            } else if (q.kind === 'chapter' && same(q.chapter,'chapter',chapterId)) {
+              f.active='redo-'+(++state.serial).toString(16).padStart(32,'0');
+              data={identity:q.chapter,session:f.active,pageCount:2,resume:f.progress??{index:0,pageCount:2,finished:false}};
+            } else if (q.kind === 'session-page' && session() && [0,1].includes(q.index)) {
+              data={path:image(),index:q.index,session:q.session};
+            } else if (q.kind === 'progress' && session() && [0,1].includes(q.index)) {
+              f.progress={index:q.index,pageCount:2,finished:q.finished||!!f.progress?.finished};data=f.progress;
+            } else if (q.kind === 'close-chapter') {
+              const closed=session(); if(closed)f.active=null;data={closed};
+            } else { error='Unexpected engine fixture request: '+q.kind; }
+            break;
+          }
           case 'library': data = nodes([state.heroFeatured ? {...manga,lastReadChapter:{...chapters[0],lastReadAt:200}} : manga, { id: '2', title: 'ZZ Missing Fixture', author: 'Tsugi', inLibrary: true, unreadCount: 0, ...(state.heroFeatured?{lastReadChapter:{...chapters[0],id:21,lastReadAt:100}}:{}) }, ...(state.titleSettingsFixture ? [{...replacement,title:'Second reader fixture',inLibrary:true}] : [replacement, batchTitle].filter(item => item.inLibrary))]); break;
           case 'set-library': {
             const target = [manga, replacement, batchTitle].find(item => Number(item.id) === a.id);
@@ -739,6 +781,10 @@ readerSmoke: try {
   };
   // Targeted QA must execute the real Source Health verifier and propagate
   // any failure; ordinary release smoke still executes the complete suite.
+  if (process.env.TSUGI_REDO_READER_ONLY === '1') {
+    await verifyRedoReaderBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+    break readerSmoke;
+  }
   if (process.env.TSUGI_READER_SOURCE_HEALTH_ONLY === '1') {
     await verifySourceHealthBrowser({ browser, origin, installDesktopFixture, screenshotDir });
     break readerSmoke;
@@ -751,6 +797,7 @@ readerSmoke: try {
     }
   }
   await verifyReaderExtensionRecoveryBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+  await verifyRedoReaderBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyAsianDramaBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyWatchAmvArchiveBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyStremioAddonsBrowser({ browser, origin, installDesktopFixture, screenshotDir });
