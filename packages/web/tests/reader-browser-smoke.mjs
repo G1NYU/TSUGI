@@ -732,6 +732,7 @@ readerSmoke: try {
   // any failure; ordinary release smoke still executes the complete suite.
   if (process.env.TSUGI_READER_SOURCE_HEALTH_ONLY === '1') {
     await verifySourceHealthBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+    await verifyReaderRepositoriesBrowser({ browser, origin, installDesktopFixture, screenshotDir });
     break readerSmoke;
   }
   if (process.env.TSUGI_MUSIC_FIRST === '1') {

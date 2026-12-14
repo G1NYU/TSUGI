@@ -8,7 +8,7 @@ function installRepositoryFixture() {
   localStorage.setItem('tsugi-onboarding-complete-v1', 'true');
   localStorage.setItem('tsugi-startup-area-v1', JSON.stringify('read'));
   localStorage.setItem('tsugi.landscape.local-only', 'true');
-  const fixture = window.__readerRepositoryFixture = { hold: false, failAdd: false, complete: null };
+  const fixture = window.__readerRepositoryFixture = { hold: false, failAdd: false, complete: null, harborInstalled: false };
   window.__readerFixture.stores.push({ name: 'Original fixture store', indexUrl: 'https://example.test/reader-repository/index.min.json' });
   const bridge = window.aiostreamsApp;
   const send = bridge.send.bind(bridge), subscribe = bridge.subscribe.bind(bridge);
@@ -22,6 +22,26 @@ function installRepositoryFixture() {
     for (const listener of listeners) listener({ type: 'read-result', request: message.request, data, error });
   });
   bridge.send = message => {
+    if (message.type === 'read-request' && message.action.kind === 'harbor-catalogue') {
+      window.__readerFixture.requests.push(message.action);
+      const providerStoreUrl = 'https://github.com/keiyoushi/extensions/raw/repo/index.pb';
+      const providerStoreRegistered = window.__readerFixture.stores.some(store => store.indexUrl === providerStoreUrl);
+      const matched = (id, name, domain, sourceId, pkg) => ({ id, name, language: 'en', nsfw: false,
+        matched: { package: 'eu.kanade.tachiyomi.extension.en.' + pkg, sourceId, sourceLanguage: 'en', domain, sourceName: name, observedVersion: '1.6.1', contentWarning: 'SAFE' },
+        status: !providerStoreRegistered ? 'store-required' : fixture.harborInstalled && id === 'batcave' ? 'installed' : 'available', currentVersion: providerStoreRegistered ? '1.6.1' : null });
+      reply(message, { name: 'Original Harbor fixture', indexUrl: 'https://g1nyu.github.io/harbor-plugins/manga/repo.json', providerStoreUrl, providerStoreRegistered, matchedCount: 2, plugins: [
+        matched('batcave', 'BatCave', 'batcave.biz', '7422099479605463706', 'batcave'),
+        matched('readcomicsonline-ru', 'Read Comics Online', 'readcomicsonline.ru', '7185601298150078890', 'readcomicsonline'),
+        { id: 'unmatched-fixture', name: 'Unmatched fixture', language: 'en', nsfw: false, matched: null, status: 'unsupported', currentVersion: null },
+      ] });
+      return;
+    }
+    if (message.type === 'read-request' && message.action.kind === 'install-harbor-extension') {
+      window.__readerFixture.requests.push(message.action);
+      fixture.harborInstalled = message.action.id === 'batcave';
+      reply(message, { ok: true });
+      return;
+    }
     if (message.type !== 'read-request' || !['add-store', 'remove-store'].includes(message.action.kind)) return send(message);
     const complete = () => {
       fixture.complete = null;
@@ -166,6 +186,36 @@ export async function verifyReaderRepositoriesBrowser({ browser, origin, install
     const changes = await page.evaluate(() => window.__readerFixture.requests.filter(action => ['add-store', 'remove-store'].includes(action.kind)));
     assert.deepEqual(changes.map(action => action.kind), ['add-store', 'add-store', 'remove-store', 'remove-store']);
     assert.deepEqual(changes.filter(action => action.kind === 'remove-store').map(action => action.index), [originalUrl, longUrl]);
+    const harborUrl = 'https://g1nyu.github.io/harbor-plugins/manga/repo.json';
+    const providerUrl = 'https://github.com/keiyoushi/extensions/raw/repo/index.pb';
+    await page.evaluate(() => { window.__readerRepositoryFixture.failAdd = false; });
+    await input.fill(harborUrl); await add.click();
+    await settings.getByText(harborUrl, { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => localStorage.getItem('tsugi-harbor-manga-repository-v1')), 'true');
+    assert.equal(await page.evaluate(url => window.__readerFixture.requests.some(action => action.kind === 'add-store' && action.index === url), harborUrl), false, 'Harbor URL never reaches Suwayomi store registration');
+    await settings.getByRole('button', { name: 'Browse Harbor catalogue', exact: true }).click();
+    const harbor = read.locator('[data-ui="harbor-catalogue"]');
+    await harbor.getByText('Original Harbor fixture', { exact: true }).waitFor();
+    assert.equal(await harbor.getByRole('button', { name: 'Install', exact: true }).count(), 0, 'no installation without a registered provider');
+    await harbor.getByRole('button', { name: 'Add compatible extension store', exact: true }).click();
+    const batcave = harbor.locator('[data-harbor-source="batcave"]');
+    await batcave.getByRole('button', { name: 'Install', exact: true }).waitFor();
+    assert.equal(await harbor.locator('[data-harbor-source="unmatched-fixture"]').getByRole('button', { name: 'Install', exact: true }).count(), 0);
+    await harbor.getByLabel('Search Harbor sources', { exact: true }).fill('read comics');
+    assert.equal(await harbor.locator('[data-harbor-source]').count(), 1);
+    await harbor.getByLabel('Search Harbor sources', { exact: true }).fill('');
+    await batcave.getByRole('button', { name: 'Install', exact: true }).click();
+    await batcave.getByText('Installed', { exact: true }).waitFor();
+    const harborActions = await page.evaluate(() => window.__readerFixture.requests.filter(action => action.kind === 'install-harbor-extension'));
+    assert.deepEqual(harborActions, [{ kind: 'install-harbor-extension', id: 'batcave' }]);
+    await capture('reader-harbor-catalogue');
+    await read.locator('[data-ui="extension-browser"]').getByRole('button', { name: 'Manage repositories', exact: true }).click();
+    await settings.getByRole('button', { name: 'Remove Harbor catalogue', exact: true }).click();
+    await settings.getByText(harborUrl, { exact: true }).waitFor({ state: 'detached' });
+    assert.equal(await settings.getByText(providerUrl, { exact: true }).isVisible(), true, 'remove virtual catalogue keeps independently registered provider');
+    assert.equal(await page.evaluate(() => localStorage.getItem('tsugi-harbor-manga-repository-v1')), null);
+    assert.equal(await page.evaluate(url => window.__readerFixture.requests.some(action => action.kind === 'remove-store' && action.index === url), harborUrl), false);
+    console.log('PASS: Harbor exact URL adds a separate curated catalogue, retains unsupported rows, registers provider only on explicit request, and installs only the selected mapped ID.');
     await read.locator('.tsugi-reading-rail').getByRole('button',{name:'Extensions',exact:true}).click();
     await read.locator('[data-ui="extension-browser"]').getByRole('button',{name:'Manage repositories',exact:true}).click();
     await settings.waitFor();

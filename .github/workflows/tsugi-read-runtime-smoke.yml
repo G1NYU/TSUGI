@@ -9,6 +9,12 @@ on:
       - 'packages/desktop/scripts/test-read-runtime.ps1'
       - 'packages/desktop/scripts/read-runtime/**'
       - 'packages/desktop/core/src/read_runtime.rs'
+      - 'packages/desktop/core/src/read_harbor.rs'
+      - 'packages/desktop/core/src/bridge.rs'
+      - 'packages/desktop/app/src/reading.rs'
+      - 'packages/web/src/app/read/harbor-repository.tsx'
+      - 'packages/web/src/lib/hosts/shell/reading.ts'
+      - 'packages/web/tests/reader-repositories-browser.mjs'
       - 'packages/desktop/core/src/read_extension_update.rs'
       - 'packages/desktop/core/src/read_checkpoint.rs'
       - 'packages/desktop/core/src/read_download_cleanup.rs'
@@ -46,7 +52,7 @@ jobs:
   smoke:
     if: github.ref == 'refs/heads/feature/tsugi-read-runtime' || github.ref == 'refs/heads/research/tsugi-beta2-harbor-reader-qa'
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     defaults:
       run:
         shell: pwsh
@@ -138,7 +144,14 @@ jobs:
           workspaces: packages/desktop
       - name: Validate native reading broker
         working-directory: packages/desktop
-        run: 'cargo test --locked -p aiostreams-desktop-core --lib read_runtime:: -- --skip packaged_runtime'
+        run: |
+          cargo test --locked -p aiostreams-desktop-core --lib read_runtime:: -- --skip packaged_runtime
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked -p aiostreams-desktop-core --lib harbor_bridge_has_no_arbitrary_repository_or_package_authority
+      - name: Compile desktop Reader bridge
+        if: github.ref == 'refs/heads/research/tsugi-beta2-harbor-reader-qa'
+        working-directory: packages/desktop
+        run: cargo check --locked -p aiostreams-desktop
       - name: Exercise native broker against packaged server
         working-directory: packages/desktop
         run: |
@@ -196,6 +209,7 @@ jobs:
           pnpm exec vitest run packages/web/tests/source-health.test.ts
           node --check packages/web/tests/reader-browser-smoke.mjs
           node --check packages/web/tests/source-health-browser.mjs
+          node --check packages/web/tests/reader-repositories-browser.mjs
       - name: Exercise saved issue warning and explicit retry (original fixtures)
         run: |
           npm install --prefix "$RUNNER_TEMP/tsugi-reader-browser" --no-audit --no-fund --no-save playwright@1.58.2

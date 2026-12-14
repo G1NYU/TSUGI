@@ -361,6 +361,15 @@ mod reading_metadata_tests {
     use super::*;
 
     #[test]
+    fn harbor_bridge_has_no_arbitrary_repository_or_package_authority() {
+        assert!(serde_json::from_value::<ReadAction>(serde_json::json!({"kind":"harbor-catalogue"})).is_ok());
+        assert!(serde_json::from_value::<ReadAction>(serde_json::json!({"kind":"install-harbor-extension","id":"batcave"})).is_ok());
+        for action in [serde_json::json!({"kind":"harbor-catalogue","url":"https://example.test/repo.json"}), serde_json::json!({"kind":"install-harbor-extension","id":"batcave","package":"example.other"})] {
+            assert!(serde_json::from_value::<ReadAction>(action).is_err());
+        }
+    }
+
+    #[test]
     fn automatic_tracker_bridge_redacts_credentials_and_refuses_extra_authority() {
         let action: ReadAction=serde_json::from_value(serde_json::json!({"kind":"auto-tracker-connect","id":1,"token":"synthetic-only-credential"})).unwrap();
         assert!(!format!("{action:?}").contains("synthetic-only-credential"));
