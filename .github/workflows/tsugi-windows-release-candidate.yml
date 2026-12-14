@@ -10,19 +10,23 @@ permissions:
   contents: read
 
 env:
+  TSUGI_KOTATSU_WEBVIEW_REPLACEMENT: ${{ github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' && contains(github.event.head_commit.message, '[reuse verified kotatsu web]') && '1' || '' }}
   TSUGI_KOTATSU_CANDIDATE: ${{ github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' && '1' || '' }}
   TSUGI_PREVIEW_DISPLAY_VERSION: ${{ (github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' || github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined') && '0.9.0-beta.2' || '' }}
   TSUGI_CANDIDATE_VERSION: ${{ (github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' || github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined') && '0.9.0' || github.ref == 'refs/heads/research/roadmap-windows-candidate' && (contains(github.event.head_commit.message, '[test v0.1.27]') && '0.1.27' || contains(github.event.head_commit.message, '[test v0.1.26]') && '0.1.26' || contains(github.event.head_commit.message, '[test v0.1.25]') && '0.1.25' || contains(github.event.head_commit.message, '[test v0.1.24]') && '0.1.24' || contains(github.event.head_commit.message, '[test v0.1.23]') && '0.1.23' || '0.1.22') || (contains(github.event.head_commit.message, '[package collections candidate]') && '0.1.21' || '0.1.20') }}
 
 concurrency:
-  group: tsugi-full-windows-candidate-${{ github.ref }}
+  group: tsugi-full-windows-candidate-${{ github.ref }}${{ contains(github.event.head_commit.message, '[reuse verified kotatsu web]') && '-webview-replacement' || '' }}
   cancel-in-progress: false
 
 jobs:
   web:
     if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && contains(github.event.head_commit.message, '[package beta 2 test candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' && contains(github.event.head_commit.message, '[package kotatsu test candidate]'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -31,29 +35,96 @@ jobs:
       - name: Require an unchanged verified source tree for candidate markers
         if: env.TSUGI_CANDIDATE_VERSION != '0.1.20'
         run: git diff --exit-code HEAD^ HEAD --
+      - name: Reuse the exact verified web and corresponding source
+        if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          prior_run=49397660995
+          prior_sha=041910a2cb9486f274beffa97d4f50ab8ff21c46
+          git fetch --no-tags --depth=1 origin "$prior_sha"
+          test "$(git rev-parse FETCH_HEAD)" = "$prior_sha"
+          printf '%s\n' '.github/workflows/tsugi-windows-release-candidate.yml' 'packages/desktop/app/src/main.rs' 'packages/desktop/scripts/test-tsugi-installer.ps1' > "$RUNNER_TEMP/approved-native-paths"
+          git diff --name-only "$prior_sha" HEAD | diff -u "$RUNNER_TEMP/approved-native-paths" -
+          prior_json="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$prior_run")"
+          jq -e --arg sha "$prior_sha" '.head_sha == $sha and .repository.full_name == "G1NYU/TSUGI" and .head_branch == "research/tsugi-beta2-kotatsu-combined"' <<< "$prior_json" >/dev/null
+          verified=false
+          for _ in {1..46}; do
+            result="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$prior_run/jobs?per_page=50" --jq '.jobs[] | select(.name == "web") | .conclusion // ""')"
+            case "$result" in
+              success) verified=true; break ;;
+              '') sleep 50 ;;
+              *) echo "Original web verification concluded $result; artifacts will not be reused."; exit 1 ;;
+            esac
+          done
+          test "$verified" = true
+          download_exact() {
+            local name="$1" dest="$2" row id digest archive
+            row="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$prior_run/artifacts?per_page=50" | jq -ce --arg name "$name" --arg sha "$prior_sha" '[.artifacts[] | select(.name == $name and (.expired | not) and .workflow_run.head_sha == $sha)] | if length == 1 then .[0] else error("Expected one exact artifact") end')"
+            id="$(jq -er '.id' <<< "$row")"
+            digest="$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$")) | ltrimstr("sha256:")' <<< "$row")"
+            archive="$RUNNER_TEMP/$name.zip"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$archive"
+            echo "$digest  $archive" | sha256sum --check
+            mkdir -p "$dest"
+            unzip -q "$archive" -d "$dest"
+          }
+          download_exact tsugi-standalone-web packages/web/dist-standalone
+          download_exact tsugi-aria2-corresponding-source "$RUNNER_TEMP/tsugi-aria2-source"
+      - name: Upload the verified web for this replacement run
+        if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT == '1'
+        uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-standalone-web
+          path: packages/web/dist-standalone/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload the verified corresponding source for this replacement run
+        if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT == '1'
+        uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-aria2-corresponding-source
+          path: ${{ runner.temp }}/tsugi-aria2-source/
+          if-no-files-found: error
+          retention-days: 7
       - uses: pnpm/action-setup@v6
+        if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT != '1'
       - uses: actions/setup-node@v7
+        if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT != '1'
         with:
           node-version: '24'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+        if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT != '1'
       - run: pnpm -F @aiostreams/core build
+        if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT != '1'
       - run: pnpm -F @aiostreams/web typecheck
+        if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT != '1'
       - run: pnpm -F @aiostreams/web lint
+        if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT != '1'
       - name: Verify pinned ebook engine preparation
+        if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT != '1'
         run: pnpm -F @aiostreams/web prepare:ebooks
       - name: Desktop navigation and music regression tests
+        if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT != '1'
         run: pnpm exec vitest run packages/web/tests/reader-utils.test.ts packages/web/tests/desktop-area.test.ts packages/web/tests/eclipse.test.ts packages/web/tests/music-connections.test.ts packages/web/tests/player-template.test.ts packages/web/tests/player-layout.test.ts packages/web/tests/music-feature-pack.test.ts packages/web/tests/music-lyrics.test.ts packages/web/tests/music-history.test.ts packages/web/tests/eclipse-appearance.test.ts packages/web/tests/music-library.test.ts packages/web/tests/audio-profiles.test.ts packages/web/tests/music-reactivity.test.ts packages/web/tests/up-next.test.ts packages/web/tests/vault-audio.test.ts packages/web/tests/preferences-backup.test.ts packages/web/tests/music-backup.test.ts packages/web/tests/book-backup.test.ts packages/web/tests/manga-backup.test.ts packages/web/tests/portable-archive.test.ts packages/web/tests/manga-categories.test.ts packages/web/tests/managed-archive.test.ts packages/web/tests/backup-schedule.test.ts packages/web/tests/tsugi-release.test.ts packages/web/tests/restore-session.test.ts packages/web/tests/mihon-backup.test.ts packages/web/tests/download-cleanup.test.ts packages/web/tests/reader-cache-cleanup.test.ts packages/web/tests/source-feed-preferences.test.ts packages/web/tests/source-feed.test.ts packages/web/tests/source-metadata.test.ts packages/web/tests/reader-settings-search.test.ts packages/web/tests/title-reader-preferences.test.ts packages/web/tests/support-summary.test.ts packages/web/tests/reader-downloads.test.ts packages/web/tests/local-comic-import.test.ts packages/web/tests/presence.test.ts packages/web/tests/mihon-writer.test.ts packages/web/tests/youtube-session.test.ts packages/web/tests/stories.test.ts packages/web/tests/landscape-artwork.test.ts packages/web/tests/vault-transfer.test.ts packages/web/tests/watch-search.test.ts packages/web/tests/watch-identities.test.ts packages/web/tests/watch-stream-tags.test.ts packages/web/tests/watch-version-preference.test.ts packages/web/tests/tvmaze.test.ts packages/web/tests/series-artwork.test.ts packages/web/tests/lnreader-extension-package.test.ts packages/web/tests/lnreader-actions.test.ts packages/web/tests/lnreader-free-web-novel.test.ts packages/web/tests/lnreader-queue.test.ts packages/web/tests/novel-reader-preferences.test.ts packages/web/tests/book-reader-preferences.test.ts
       - name: Exact Anime Music sources and fallback tests
+        if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT != '1'
         run: pnpm exec vitest run packages/web/tests/anime-tv-clips.test.ts packages/web/tests/openings-moe.test.ts packages/web/tests/music-playback-fallback.test.ts packages/web/tests/anime-themes.test.ts packages/web/tests/mal-anime-themes.test.ts
       - name: Reader narration, saved passages and batch downloads
+        if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT != '1'
         run: pnpm exec vitest run packages/web/tests/reader-desk-audio.test.ts packages/web/tests/reader-pocket-speed.test.ts packages/web/tests/reader-pocket-waveform.test.ts packages/web/tests/novel-reader-desk-marks.test.ts packages/web/tests/reading-note-anchor.test.ts packages/web/tests/chapter-download-batch.test.ts packages/web/tests/novel-chapter-storage.test.ts
       # Re-run the production and browser checks on the exact packaged tree.
       - name: Build standalone web
+        if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT != '1'
         run: pnpm -F @aiostreams/web build:standalone
       - name: Isolated LNReader worker compatibility
+        if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT != '1'
         run: node --test packages/web/tests/lnreader-worker-runtime.test.mjs
       - name: Browser interaction smoke (no desktop packaging)
+        if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT != '1'
         run: |
           npm install --prefix "$RUNNER_TEMP/tsugi-reader-browser" --no-audit --no-fund --no-save playwright@1.58.2
           "$RUNNER_TEMP/tsugi-reader-browser/node_modules/.bin/playwright" install chromium
@@ -72,13 +143,14 @@ jobs:
           fi
       - name: Upload synthetic UI previews
         uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT != '1'
         with:
           name: tsugi-ui-previews
           path: ${{ runner.temp }}/tsugi-design-screenshots/*.png
           if-no-files-found: ignore
           retention-days: 7
       - uses: actions/upload-artifact@v7
+        if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT != '1'
         with:
           name: tsugi-source-catalogs
           retention-days: 7
@@ -86,6 +158,7 @@ jobs:
             packages/web/src/locales/en-GB.po
             packages/web/src/locales/messages.pot
       - uses: actions/upload-artifact@v7
+        if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT != '1'
         with:
           name: tsugi-standalone-web
           retention-days: 7
@@ -94,12 +167,14 @@ jobs:
 
       - name: Check out corresponding Aria2 Next source
         uses: actions/checkout@v7
+        if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT != '1'
         with:
           repository: AnInsomniacy/aria2-next
           ref: 2a13a664edb5314d86bfd7d488305266be6688e8
           path: upstream-aria2-next
           persist-credentials: false
       - name: Archive exact Aria2 Next source and notices
+        if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT != '1'
         shell: bash
         run: |
           set -euo pipefail
@@ -124,6 +199,7 @@ jobs:
           done
           (cd "$out" && sha256sum aria2-next-3.1.2-source.tar.gz > SOURCE.sha256)
       - uses: actions/upload-artifact@v7
+        if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT != '1'
         with:
           name: tsugi-aria2-corresponding-source
           retention-days: 7
@@ -252,6 +328,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Native FFmpeg fixture failed' }
       - name: Build Windows desktop application
         working-directory: packages/desktop
+        env:
+          TSUGI_READER_WEBVIEW_TRIAL: ${{ env.TSUGI_KOTATSU_CANDIDATE }}
         run: cargo build --locked --release
       - name: Stage native application and tools
         run: |
@@ -376,6 +454,8 @@ jobs:
           if ($probe.ExitCode -ne 0) { throw "Packaged EXE does not detect the prepared reading runtime, exit $($probe.ExitCode)" }
           ./packages/desktop/scripts/test-read-runtime.ps1 -Runtime stage/current/read-tools
           if ($env:TSUGI_KOTATSU_CANDIDATE) {
+            $viewer = Start-Process -FilePath $exe -ArgumentList '--check-reader-webview' -Wait -PassThru
+            if ($viewer.ExitCode -ne 0) { throw 'Assembled EXE did not advertise Reader Open in WebView' }
             $redo = Start-Process -FilePath $exe -ArgumentList '--check-kotatsu-read-setup' -Wait -PassThru
             if ($redo.ExitCode -ne 0) { throw "Assembled EXE could not open the packaged Kotatsu registry: $($redo.ExitCode)" }
           }
@@ -643,6 +723,22 @@ jobs:
             throw 'Published Beta 1 setup checksum mismatch'
           }
           ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer installer-output/Tsugi-windows-x64-setup.exe -PortableZip payload/Tsugi-windows-x64-test.zip -Version $env:TSUGI_PREVIEW_DISPLAY_VERSION -PreviousInstaller $previous -PreviousVersion '0.9.0-beta.1'
+      - name: Download the exact previous same-version Beta 2 setup
+        if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT == '1'
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16759227481
+          github-token: ${{ github.token }}
+          run-id: 49289814535
+          path: ${{ runner.temp }}/tsugi-previous-beta2
+      - name: Verify the installed Beta 2 can upgrade without a clean install
+        if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT == '1'
+        run: |
+          $previous = Join-Path $env:RUNNER_TEMP 'tsugi-previous-beta2/Tsugi-windows-x64-setup.exe'
+          if ((Get-FileHash -LiteralPath $previous -Algorithm SHA256).Hash.ToLowerInvariant() -cne '1a6baa207c9ad686987cab4e0236ff912785a9fe843afe0c53fad0a509190807') {
+            throw 'Previous Beta 2 setup checksum mismatch'
+          }
+          ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer installer-output/Tsugi-windows-x64-setup.exe -PortableZip payload/Tsugi-windows-x64-test.zip -Version $env:TSUGI_PREVIEW_DISPLAY_VERSION -PreviousInstaller $previous -PreviousVersion '0.9.0-beta.2'
       - uses: actions/upload-artifact@v7
         id: upload-installer
         with:

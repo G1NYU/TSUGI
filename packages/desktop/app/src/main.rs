@@ -375,6 +375,12 @@ fn main() {
         };
         std::process::exit(code);
     }
+    // Assert the same capability the desktop bridge advertises, before
+    // opening any window or reading a profile.
+    #[cfg(windows)]
+    if std::env::args().any(|arg| arg == "--check-reader-webview") {
+        std::process::exit(if reader_webview_supported() { 0 } else { 2 });
+    }
     // Validate the embedded Kotatsu registry using the actual executable's
     // adjacent JARs and the same pinned Java setup as the Reader. Do not
     // start a source session, read any profile, or accept a data path.

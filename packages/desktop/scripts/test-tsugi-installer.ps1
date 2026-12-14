@@ -76,6 +76,10 @@ function Assert-Payload {
         $result = Start-Process -FilePath $exe -ArgumentList $probe[0] -PassThru -Wait
         if ($result.ExitCode -ne $probe[1]) { throw "Installed probe $($probe[0]) returned $($result.ExitCode), expected $($probe[1])" }
     }
+    if (Test-Path -LiteralPath (Join-Path $expected 'current/reader-redo') -PathType Container) {
+        $viewer = Start-Process -FilePath $exe -ArgumentList '--check-reader-webview' -PassThru -Wait
+        if ($viewer.ExitCode -ne 0) { throw 'Installed EXE did not advertise Reader Open in WebView' }
+    }
     & (Join-Path $PSScriptRoot 'verify-music-tools.ps1') -Directory (Join-Path $target 'current/music-tools')
     $entry = Get-ItemProperty -LiteralPath $registry
     if (Test-Path $otherRegistry) { throw 'Installer registered the wrong or duplicate scope' }
@@ -126,7 +130,12 @@ try {
         if ($previousEntry.DisplayVersion -cne $PreviousVersion -or $previousEntry.InstallLocation.TrimEnd('\') -ne $target.TrimEnd('\') -or (Test-Path $otherRegistry)) {
             throw 'Previous installer registration does not match the upgrade fixture'
         }
-        Assert-ApplicationIdentity (Join-Path $target 'current/Tsugi.exe')
+        $previousExe = Join-Path $target 'current/Tsugi.exe'
+        Assert-ApplicationIdentity $previousExe
+        if ($PreviousVersion -ceq $Version -and
+            (Get-FileHash -LiteralPath $previousExe -Algorithm SHA256).Hash -ceq (Get-FileHash -LiteralPath $portableExe -Algorithm SHA256).Hash) {
+            throw 'Same-version upgrade fixture already contains the new EXE'
+        }
     } else {
         Install-Test $target
         Assert-Payload
