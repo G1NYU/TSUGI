@@ -308,6 +308,18 @@ impl NativeSession {
         Ok(session)
     }
 
+    /// A chapter capability is no longer valid after the host or pipe dies,
+    /// even if the caller is about to perform a local-only progress write.
+    pub(crate) fn is_live(&mut self) -> bool {
+        if self.sender.is_none() { return false; }
+        if self.io.as_ref().is_none_or(|io| io.is_finished())
+            || !matches!(self.child.try_wait(), Ok(None)) {
+            self.terminate();
+            return false;
+        }
+        true
+    }
+
     pub fn request(&mut self, request: SessionRequest, stopped: &AtomicBool)
         -> Result<SessionOutcome, &'static str> {
         self.request_with_timeout(request, stopped, Duration::from_secs(60))
@@ -577,6 +589,37 @@ mod tests {
         assert!(store.rows(true).is_empty());
         assert_eq!(store.rows(false).len(), 1);
         reader.shutdown(&stopped).unwrap();
+    }
+
+    #[test]
+    #[ignore = "requires pinned offline JVM parser fixture"]
+    fn terminated_worker_cannot_write_old_chapter_progress() {
+        use crate::read_redo_library::{LibraryStore, SavedReader};
+        let root = FixtureDirectory::new();
+        let stopped = AtomicBool::new(false);
+        let mut cmd = fixture_command(&root, "org.tsugi.reader.redo.host.RedoOfflineSessionMain");
+        let mut store = LibraryStore::open(&root.0.join("saved-library")).unwrap();
+        let mut reader = SavedReader::new(NativeSession::start(&mut cmd, "MANGADEX", &stopped).unwrap());
+        let ReplyData::Catalogue { items, .. } = reader.catalogue(
+            SessionRequest::First { mode: CatalogueMode::Popular, query: None }, &stopped).unwrap()
+            else { panic!("expected catalogue"); };
+        let id = items[0].id.clone();
+        let ReplyData::Details { chapters, .. } = reader.details(&id, &store, &stopped).unwrap()
+            else { panic!("expected details"); };
+        let chapter = chapters[0].id.clone();
+        let open = reader.open_chapter(&id, &chapter, &store, &stopped).unwrap();
+        reader.page(&chapter, &open.session, 0, &stopped).unwrap();
+        assert!(store.rows(false).is_empty());
+
+        // Cancel a request to deterministically terminate the JVM. Reset the
+        // test flag only, to model a late queued write after transport failure.
+        stopped.store(true, Ordering::Release);
+        assert!(reader.page(&chapter, &open.session, 0, &stopped).is_err());
+        stopped.store(false, Ordering::Release);
+        assert_eq!(reader.progress(&chapter, &open.session, 0, true, &mut store, &stopped)
+            .unwrap_err(), "Reading session changed. Open the chapter again.");
+        assert!(store.rows(false).is_empty(), "dead session must not create history");
+        assert!(!reader.close_chapter(&chapter, &open.session, &stopped).unwrap());
     }
 
     #[test]

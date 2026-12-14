@@ -371,7 +371,13 @@ impl SavedReader {
 
     pub fn progress(&mut self, chapter: &str, session: &str, index: usize, finished: bool,
         store: &mut LibraryStore, stopped: &AtomicBool) -> Result<Progress, &'static str> {
-        if stopped.load(std::sync::atomic::Ordering::Acquire) { return Err(SESSION_CHANGED); }
+        // Progress is local storage, but authority still belongs to the
+        // current live chapter session. A dead worker cannot authorize a
+        // delayed renderer message, even if its old token still matches.
+        if stopped.load(std::sync::atomic::Ordering::Acquire) || !self.session.is_live() {
+            self.active = None;
+            return Err(SESSION_CHANGED);
+        }
         let active = self.active(chapter, session)?;
         store.save_progress(active.saved.clone(), chapter, index, active.count, finished)
     }
