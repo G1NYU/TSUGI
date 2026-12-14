@@ -278,6 +278,7 @@ interface ShellBridge {
   stremioAddons?: boolean;
   simkl?: boolean;
   reading?: boolean;
+  readingWebview?: boolean;
   readingSetup?: boolean;
   novelSources?: boolean;
   backupStore?: boolean;

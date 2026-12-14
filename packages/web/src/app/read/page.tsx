@@ -14,7 +14,7 @@ import { MediaNavigation } from '@/components/shell/media-navigation';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
 import { TsugiWorkspaceSettingsIcon, BrushDownload } from '@/components/tsugi-icons';
 import { useDesktopArea } from '@/lib/desktop-area';
-import { closeReadingChapter, prepareReading, readRequest, readImage, type ReadAction } from '@/lib/hosts/shell/reading';
+import { closeReadingChapter, prepareReading, readRequest, readImage, supportsSourceWebview, type ReadAction } from '@/lib/hosts/shell/reading';
 import { ChapterReader } from './chapter-reader';
 import { BatchAddWorkspace, MigrationWorkspace } from './collection-transfer';
 import { MalMangaLibrary } from './mal-manga-library';
@@ -197,6 +197,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [sources, setSources] = React.useState<Source[]>([]);
   const [source, setSource] = React.useState('');
   const [query, setQuery] = React.useState('');
+  const [openingSourceWebview, setOpeningSourceWebview] = React.useState(false);
   const [browse, setBrowse] = React.useState<{ source: string; query: string; mode: Mode; page: number; result: Catalogue } | null>(null);
   const [stores, setStores] = React.useState<Store[]>([]);
   const [repository, setRepository] = React.useState('');
@@ -1003,8 +1004,18 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           {!details && tab === 'settings' && settingsPage === null && <p className="yomi-settings-summary"><Trans id="Set up your sources, reading layout and connected trackers.">Set up your sources, reading layout and connected trackers.</Trans></p>}
           {!details && !importedEntry && tab === 'library' && (library || collectionItems.length>0) && <p className="tsugi-library-summary"><Trans id="Saved titles">Saved titles</Trans> <strong data-count-badge="compact">{collectionItems.length}</strong><span aria-hidden="true"> · </span><Trans id="Unread chapters">Unread chapters</Trans> <strong data-count-badge="compact">{allLibrary.reduce((sum, manga) => sum + (manga.unreadCount || 0), 0)}</strong></p>}
         </div>
-        {tab === 'settings' ? settingsPage === null && <form className="tsugi-reading-global" data-tsugi-search="compact" data-search-inline-action onSubmit={(event) => { event.preventDefault(); if (!settingsQuery.trim() || busy || transferBusy) return; const query=settingsQuery.trim(); if(matchesTransferSettings(query)) openSettings('transfer'); else openSettings('reader', query); }}>
-          <FiSearch aria-hidden /><input type="text" role="searchbox" value={settingsQuery} onChange={(event) => setSettingsQuery(event.target.value)} maxLength={120} disabled={busy} placeholder={t({ id: 'Search reader settings', message: 'Search reader settings' })} aria-label={t({ id: 'Search reader settings', message: 'Search reader settings' })} /><button data-tsugi-search-action="submit" disabled={busy || !settingsQuery.trim()} aria-label={t({ id: 'Search', message: 'Search' })}><FiChevronRight aria-hidden /></button>
+        {tab === 'settings' ? settingsPage === null && <form className="tsugi-manga-global-search" data-tsugi-search="bar" onSubmit={(event) => {
+          event.preventDefault();
+          const query = settingsQuery.trim();
+          if (!query || busy || transferBusy) return;
+          if (matchesTransferSettings(query)) openSettings('transfer');
+          else openSettings('reader', query);
+        }}>
+          <label data-tsugi-search-entry>
+            <FiSearch aria-hidden />
+            <input type="text" role="searchbox" value={settingsQuery} onChange={(event) => setSettingsQuery(event.target.value)} maxLength={120} disabled={busy || transferBusy} placeholder={t({ id: 'Search reader settings', message: 'Search reader settings' })} aria-label={t({ id: 'Search reader settings', message: 'Search reader settings' })} />
+          </label>
+          <SearchAction disabled={busy || transferBusy || !settingsQuery.trim()} label={t({ id: 'Search', message: 'Search' })} />
         </form> : !(tab === 'browse' && browseTab === 'search' && !details && !previewManga) && <form className="tsugi-manga-global-search" data-tsugi-search="bar" onSubmit={(event) => { event.preventDefault(); if (!globalQuery.trim() || busy) return; setDetails(null); setImportedTitleKey(null); setTab('browse'); setBrowseTab('search'); void searchAll(); }}>
           <label data-tsugi-search-entry>
             <FiSearch aria-hidden />
@@ -1318,9 +1329,19 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
             <button className="tsugi-read-action" disabled={busy} onClick={() => { setSource(''); setBrowse(null); void run(loadSources); }}><FiArrowLeft aria-hidden /><Trans id="Sources">Sources</Trans></button>
             <h2 className="mr-auto text-xl font-semibold">{selectedSource?.displayName || selectedSource?.name}</h2>
             {selectedSource && <SourceHealthBadge source={mangaHealth(selectedSource)} announce />}
+            {selectedSource && supportsSourceWebview() && <button type="button" className="tsugi-read-action tsugi-series-primary" aria-description={t({ id: "Opens the source in a separate window", message: "Opens the source in a separate window" })} aria-busy={openingSourceWebview || undefined} disabled={busy} onClick={() => void run(async () => {
+              setOpeningSourceWebview(true);
+              try {
+                const result = await readRequest<{ opened: boolean }>({ kind: 'open-source-webview', source: selectedSource.id });
+                if (!result.opened) throw new Error(t({ id: "Could not open the reading source WebView.", message: "Could not open the reading source WebView." }));
+              } finally {
+                if (active.current) setOpeningSourceWebview(false);
+              }
+            })}><FiCompass aria-hidden /><Trans id="Open in WebView">Open in WebView</Trans></button>}
             <button className="tsugi-read-action" disabled={busy} onClick={() => void run(() => catalogue('popular'))}><Trans id="Popular">Popular</Trans></button>
             <button className="tsugi-read-action" disabled={busy || !selectedSource?.supportsLatest} onClick={() => void run(() => catalogue('latest'))}><Trans id="Latest">Latest</Trans></button>
           </div>
+          {openingSourceWebview && <p role="status" className="mb-4 text-sm text-[--tsugi-muted]"><Trans id="Opening source WebView. The first visit prepares the browser engine.">Opening source WebView. The first visit prepares the browser engine.</Trans></p>}
           <form className="mb-5 flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void run(() => catalogue('search')); }}><CompactSearch fieldClass="grow" value={query} maxLength={200} onChange={(event) => setQuery(event.target.value)} placeholder={t({ id: "Search manga", message: "Search manga" })} aria-label={t({ id: "Search manga", message: "Search manga" })} /><button className="tsugi-read-action" disabled={busy || !query.trim()}><Trans id="Search">Search</Trans></button></form>
           {mangaGrid(rows)}
           {!rows.length && !busy && <p className="py-6 text-[--tsugi-muted]"><Trans id="No manga found.">No manga found.</Trans></p>}

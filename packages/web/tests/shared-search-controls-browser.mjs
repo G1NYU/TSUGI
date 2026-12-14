@@ -68,6 +68,29 @@ export async function verifySharedSearchControlsBrowser({browser,origin,installD
     await chapters.fill('Chapter 2');
     assert.equal(await manga.locator('.tsugi-chapter-row').count(),1);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'shared-control-manga-chapter-search-480.png'),animations:'disabled'});
-    console.log('PASS: shared pill, single keyboard ring and original query behavior for Music, App settings and Manga across wide and compact views.');
+    const readerSettings=manga.locator('.tsugi-reading-rail').getByRole('button',{name:'Settings',exact:true});
+    await readerSettings.click();
+    const settingsHeader=manga.locator('.tsugi-reading-header');
+    const readerSettingsSearch=settingsHeader.getByRole('searchbox',{name:'Search reader settings',exact:true});
+    const settingsSubmit=settingsHeader.getByRole('button',{name:'Search',exact:true});
+    for (const [width,height] of [[2048,1124],[480,800]]) {
+      await page.setViewportSize({width,height});
+      const look=await measure(readerSettingsSearch,'bar',true);
+      assert.deepEqual(look.barTreatment,musicTreatment.get(width),'Reader Settings reuses the actual Music bar height, inset, and submit glyph');
+      assert.ok(await settingsSubmit.isDisabled(),'empty Reader Settings query cannot submit');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`shared-control-reader-settings-search-${width}.png`),animations:'disabled'});
+    }
+    await readerSettingsSearch.fill('  rotate page artwork  ');
+    await readerSettingsSearch.press('Tab');
+    assert.ok(await settingsSubmit.evaluate(node=>node.matches(':focus-visible')),'keyboard can reach and visibly focus the submit');
+    await settingsSubmit.press('Enter');
+    const matchedSettings=manga.locator('[data-ui="reader-settings"]');
+    await matchedSettings.locator('[data-reader-setting="rotation"]').waitFor();
+    assert.equal(await matchedSettings.getByRole('searchbox',{name:'Search reader settings',exact:true}).inputValue(),'rotate page artwork');
+    await readerSettings.click();
+    await readerSettingsSearch.fill('import');
+    await settingsSubmit.click();
+    await manga.locator('[data-ui="reader-transfer-settings"]').waitFor();
+    console.log('PASS: shared pill, single keyboard ring and original query behavior for Music, App settings, Manga and Reader Settings across wide and compact views.');
   }finally{await page.close();}
 }

@@ -1514,6 +1514,16 @@ fn await_tracker_callback(listener: TcpListener, redirect: &url::Url, state: &Va
     Err("Tracker authorization expired or was cancelled. Try again.")
 }
 
+/// Trial gate. Keep the existing headless reader unchanged in installers until
+/// the bundled WebView and Windows session handoff pass native acceptance.
+pub fn source_webview_available() -> bool {
+    cfg!(target_arch = "x86_64") && option_env!("TSUGI_READER_WEBVIEW_TRIAL") == Some("1")
+}
+
+#[path = "read_source_viewer.rs"]
+mod source_viewer;
+pub use source_viewer::SourceWebview;
+
 /// Owns the launched process, private client, kill-on-close job and exclusive storage lock.
 pub struct ReadRuntime {
     child: Child,
@@ -1522,6 +1532,7 @@ pub struct ReadRuntime {
     _storage: ReadStorage,
     runtime_path: std::path::PathBuf,
     data_path: std::path::PathBuf,
+    source_viewer_enabled: bool,
 }
 
 impl ReadRuntime {
@@ -1539,7 +1550,7 @@ impl ReadRuntime {
         let storage = ReadStorage::open(&data, port)?;
         local_import::remove_abandoned_stages(&data);
         drop(listener);
-        let (child, client, job) = Self::spawn(&runtime, &data, &storage, port)?;
+        let (child, client, job) = Self::spawn(&runtime, &data, &storage, port, false)?;
         let mut managed = Self {
             child,
             client,
@@ -1547,13 +1558,14 @@ impl ReadRuntime {
             _storage: storage,
             runtime_path: runtime,
             data_path: data,
+            source_viewer_enabled: false,
         };
         managed.await_ready()?;
         Ok(managed)
     }
 
     /// Launch or restart while the caller retains the same exclusive data lock.
-    fn spawn(runtime: &Path, data: &Path, storage: &ReadStorage, port: u16) -> Result<(Child, ReadClient, ReadJob), &'static str> {
+    fn spawn(runtime: &Path, data: &Path, storage: &ReadStorage, port: u16, source_viewer: bool) -> Result<(Child, ReadClient, ReadJob), &'static str> {
         let java = runtime.join("jre/bin/java.exe");
         let jar = runtime.join("bin/Suwayomi-Server.jar");
         let launcher = runtime.join("launcher");
@@ -1575,7 +1587,7 @@ impl ReadRuntime {
                 "-Dsuwayomi.tachidesk.config.server.webUIEnabled=false",
                 "-Dsuwayomi.tachidesk.config.server.initialOpenInBrowserEnabled=false",
                 "-Dsuwayomi.tachidesk.config.server.systemTrayEnabled=false",
-                "-Dsuwayomi.tachidesk.config.server.kcefEnabled=false",
+                if source_viewer { "-Dsuwayomi.tachidesk.config.server.kcefEnabled=true" } else { "-Dsuwayomi.tachidesk.config.server.kcefEnabled=false" },
                 "-cp",
             ])
             .arg(classpath)
@@ -1622,21 +1634,55 @@ impl ReadRuntime {
     }
 
     fn restart_after_stop(&mut self) -> Result<(), &'static str> {
+        self.restart_with_viewer(false)
+    }
+
+    fn restart_with_viewer(&mut self, source_viewer: bool) -> Result<(), &'static str> {
         if self.child.try_wait().map_err(|_| "Could not check reading runtime.")?.is_none() {
             return Err("Reading runtime must be stopped before recovery.");
         }
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|_| "Could not allocate reading port.")?;
         let port = listener.local_addr().map_err(|_| "Could not allocate reading port.")?.port();
         drop(listener);
-        let (child, client, job) = Self::spawn(&self.runtime_path, &self.data_path, &self._storage, port)?;
+        let (child, client, job) = Self::spawn(&self.runtime_path, &self.data_path, &self._storage, port, source_viewer)?;
         self.child = child;
         self.client = client;
+        self.source_viewer_enabled = source_viewer;
         self.job = Some(job);
         if let Err(error) = self.await_ready() {
             let _ = self.shutdown();
             return Err(error);
         }
         Ok(())
+    }
+
+    pub fn source_webview(&mut self, source: &str, stopped: &AtomicBool) -> Result<SourceWebview, &'static str> {
+        if !source_webview_available() { return Err("Source WebView is not available in this build."); }
+        if !source.parse::<i64>().is_ok_and(|id| id != 0 && id.to_string() == source) {
+            return Err("Invalid reading source.");
+        }
+        let source_details = self.client.document(
+            "query TsugiSourceHome($id: LongString!) { source(id: $id) { id name homeUrl } }",
+            "source", json!({"id": source}),
+        )?;
+        let home = source_details["homeUrl"].as_str().ok_or("This source does not provide a public HTTPS website for WebView.")?;
+        let name: String = source_details["name"].as_str().unwrap_or("Reading source")
+            .chars().filter(|c| !c.is_control()).take(100).collect();
+        let fragment = source_viewer::validated_source(home)?;
+        if !self.source_viewer_enabled {
+            self.require_empty_download_queue()?;
+            source_viewer::prepare(&self.data_path, stopped)?;
+            let stop = self.shutdown();
+            if let Err(error) = stop {
+                let _ = self.restart_with_viewer(false);
+                return Err(error);
+            }
+            if self.restart_with_viewer(true).is_err() {
+                self.restart_with_viewer(false)?;
+                return Err("The source WebView failed to start. Ordinary reading is still available.");
+            }
+        }
+        source_viewer::open(&self.client, name, fragment)
     }
 
     pub fn query(&self, operation: ReadOperation) -> Result<Value, &'static str> {
@@ -3373,3 +3419,4 @@ mod tests {
         client.join().unwrap();
     }
 }
+

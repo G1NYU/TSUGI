@@ -19,7 +19,7 @@ export type ReadAction =
   | { kind: 'extensions'; offset: number; query?: string; store?: string; language?: string; installed?: boolean; updatesOnly?: boolean; obsoleteOnly?: boolean; contentWarning?: 'SAFE' | 'MIXED' | 'NSFW' }
   | { kind: 'install-extension' | 'update-extension' | 'uninstall-extension'; package: string }
   | { kind: 'extension-icon'; package: string }
-  | { kind: 'source-preferences'; source: string }
+  | { kind: 'source-preferences' | 'open-source-webview'; source: string }
   | { kind: 'cancel-source-preferences'; reviewId: string }
   | { kind: 'apply-source-preference'; reviewId: string; controlId: string; value: boolean | number }
   | { kind: 'catalogue'; source: string; page: number; mode: 'popular' | 'latest' | 'search'; query?: string }
@@ -59,6 +59,10 @@ export function supportsReadingSection(): boolean {
   return bridge?.platform === 'windows' && (bridge.reading === true || bridge.readingSetup === true);
 }
 
+export function supportsSourceWebview(): boolean {
+  return appBridge()?.readingWebview === true && supportsReading();
+}
+
 let preparedInSession = false;
 
 export function supportsReading(): boolean {
@@ -77,7 +81,7 @@ export async function readRequest<T>(action: ReadAction): Promise<T> {
   }
   const request = 'read-' + Date.now() + '-' + ++sequence;
   const response = await ask({ type: 'read-request', request, action }, 'read-result', {
-    timeoutMs: action.kind === 'prepare' ? 20 * 60_000 : action.kind === 'update-extension' || action.kind === 'apply-download-cleanup' || action.kind === 'review-download-cleanup' || action.kind === 'review-image-cache-cleanup' || action.kind === 'apply-image-cache-cleanup' || action.kind === 'apply-source-preference' || action.kind === 'begin-local-import' || action.kind === 'begin-vault-comic-import' || action.kind === 'apply-local-import' || action.kind === 'review-mihon-import' || action.kind === 'apply-mihon-import' ? 10 * 60_000 : action.kind === 'tracker-login' ? 240_000 : 180_000, matches: (message) => message.request === request,
+    timeoutMs: action.kind === 'prepare' || action.kind === 'open-source-webview' ? 20 * 60_000 : action.kind === 'update-extension' || action.kind === 'apply-download-cleanup' || action.kind === 'review-download-cleanup' || action.kind === 'review-image-cache-cleanup' || action.kind === 'apply-image-cache-cleanup' || action.kind === 'apply-source-preference' || action.kind === 'begin-local-import' || action.kind === 'begin-vault-comic-import' || action.kind === 'apply-local-import' || action.kind === 'review-mihon-import' || action.kind === 'apply-mihon-import' ? 10 * 60_000 : action.kind === 'tracker-login' ? 240_000 : 180_000, matches: (message) => message.request === request,
   });
   if (response.error || response.data == null) throw new Error(response.error || t({ id: "Reading request returned no data.", message: "Reading request returned no data." }));
   return response.data as T;

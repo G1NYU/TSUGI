@@ -26,6 +26,11 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use updates::{Command, Updater};
 
+#[cfg(windows)]
+fn reader_webview_supported() -> bool { aiostreams_desktop_core::read_runtime::source_webview_available() }
+#[cfg(not(windows))]
+fn reader_webview_supported() -> bool { false }
+
 #[derive(Debug)]
 pub enum UserEvent {
     Emit(String),
@@ -43,6 +48,8 @@ pub enum UserEvent {
     MusicBrowserMeter(String),
     #[cfg(windows)]
     MusicFloatingInput(u64, aiostreams_desktop_core::bridge::MusicFloatingRequest),
+    #[cfg(windows)]
+    ReadSourceWebview { request: String, viewer: aiostreams_desktop_core::read_runtime::SourceWebview },
     VideoFrame(Option<VideoFrame>),
     Minimize,
     Close,
@@ -307,6 +314,7 @@ fn bridge_script(reading: bool, reading_setup: bool, backup_store: bool, tsugi_r
         )
         .replace("__PIP__", &platform::PIP.to_string())
         .replace("__READING__", &reading.to_string())
+        .replace("__READING_WEBVIEW__", if cfg!(windows) && reader_webview_supported() { "true" } else { "false" })
         .replace("__READING_SETUP__", &reading_setup.to_string())
         .replace("__BACKUP_STORE__", &backup_store.to_string())
         .replace("__TSUGI_RELEASE_CHECK__", &tsugi_release_check.to_string())

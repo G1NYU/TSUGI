@@ -182,7 +182,7 @@ try {
     state.emitMusicControl = (epoch, action) => emit({ type: 'music-floating-command', epoch, command: { action } });
     state.emitBrowserAudioMeter = (request, level) => emit({ type: 'music-browser-meter', request, level });
     window.aiostreamsApp = {
-      protocol: 2, version: 'fixture', platform: 'windows', reading: !new URLSearchParams(location.search).has('readerSetup'), readingSetup: true, backupStore: true, tsugiReleaseCheck: true, youtubeMusic: true, youtubeMusicDiscography: true, musicFloating: enableFloating === true, musicFloatingCatalogue: enableFloating === true, nativeMusicAudio: true, torbox: true, device: 'Fixture',
+      protocol: 2, version: 'fixture', platform: 'windows', reading: !new URLSearchParams(location.search).has('readerSetup'), readingSetup: true, readingWebview: new URLSearchParams(location.search).has('sourceWebview'), backupStore: true, tsugiReleaseCheck: true, youtubeMusic: true, youtubeMusicDiscography: true, musicFloating: enableFloating === true, musicFloatingCatalogue: enableFloating === true, nativeMusicAudio: true, torbox: true, device: 'Fixture',
       subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
       send(message) {
         if(message.type==='tsugi-release-check'){
@@ -554,6 +554,14 @@ try {
             if (a.kind === 'source-inventory' && state.failManagementInventory) { error = 'Fixture management metadata unavailable'; break; }
             if (a.kind === 'sources' && state.failSearchInventory) { error = 'Fixture search inventory unavailable'; break; }
             data = { ...nodes(state.installed ? [{ id: '12345', name: 'Original source', lang: 'en', supportsLatest: true }, ...(state.transferEnabled ? [{ id: '67890', name: 'Replacement source', lang: 'en', supportsLatest: true }] : []), ...(state.searchLayout ? [{ id: '23456', name: 'Additional source', lang: 'fr', supportsLatest: true }, { id: '34567', name: 'Empty source', lang: 'en', supportsLatest: true }, { id: '45678', name: 'Unavailable source', lang: 'en', supportsLatest: true }] : [])] : []), complete: true }; break;
+          case 'open-source-webview':
+            if (state.holdSourceWebview) {
+              state.finishSourceWebview = () => emit({ type: 'read-result', request: message.request, data: {opened: a.source === '12345'}, error: null });
+              return;
+            }
+            if (state.webviewFailure) error = 'Source WebView is not ready.';
+            else data = { opened: a.source === '12345' };
+            break;
           case 'catalogue':
             if (state.deferSearchSource === a.source && a.mode === 'search') {
               state.completeSearchSource = () => emit({ type: 'read-result', request: message.request, data: {mangas:[manga],hasNextPage:false}, error: null });
@@ -630,6 +638,7 @@ try {
     ['verifyMusicMoodBrowser', () => verifyMusicMoodBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicAlbumDiscsBrowser', () => verifyMusicAlbumDiscsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicTrackInformationBrowser', () => verifyMusicTrackInformationBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyReaderSourceWebviewBrowser', () => verifyReaderSourceWebviewBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderHeroBrowser', () => verifyReaderHeroBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderResumeBrowser', () => verifyReaderResumeBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderReturnScrollBrowser', () => verifyReaderReturnScrollBrowser({ browser, origin, installDesktopFixture })],
@@ -3061,3 +3070,46 @@ try {
   }
   if (independentFailures.length) throw new AggregateError(independentFailures, `${independentFailures.length} independent browser regression(s) failed`);
 } finally { await browser.close(); }
+
+
+// The renderer fixture validates layout, keyboard access, and source identity.
+// Real platform window and cookie handoff are separate Windows QA obligations.
+async function verifyReaderSourceWebviewBrowser({ browser, origin, installDesktopFixture }) {
+  for (const [width, height] of [[2048, 1124], [440, 850]]) {
+    const page = await browser.newPage({ viewport: { width, height }, locale: 'en-GB' });
+    try {
+      await page.addInitScript(installDesktopFixture);
+      await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
+      await page.goto(origin + '/?sourceWebview', { waitUntil: 'domcontentloaded' });
+      await page.locator('.tsugi-world-card[data-world="read"]').click();
+      await page.evaluate(() => { window.__readerFixture.installed = true; });
+      await page.locator('.tsugi-reading-rail').getByRole('button', { name: 'Browse', exact: true }).click();
+      const open = page.getByRole('button', { name: 'Open in WebView', exact: true });
+      assert.equal(await open.count(), 0, 'not shown on source directory');
+      await page.locator('[data-source-id="12345"]').click();
+      await open.waitFor({ state: 'visible' });
+      const rect = await open.boundingBox();
+      assert.ok(rect && rect.x >= 0 && rect.x + rect.width <= width && rect.height >= 36, 'primary action does not clip');
+      await open.focus();
+      assert.equal(await open.evaluate(element => document.activeElement === element), true);
+      await page.evaluate(() => { window.__readerFixture.holdSourceWebview = true; });
+      await open.press('Enter');
+      const opening = page.getByText('Opening source WebView. The first visit prepares the browser engine.', { exact: true });
+      await opening.waitFor();
+      assert.equal(await open.getAttribute('aria-busy'), 'true');
+      await page.evaluate(() => { window.__readerFixture.holdSourceWebview = false; window.__readerFixture.finishSourceWebview(); });
+      await opening.waitFor({state:'detached'});
+      assert.deepEqual(await page.evaluate(() => window.__readerFixture.requests.find(action => action.kind === 'open-source-webview')), { kind: 'open-source-webview', source: '12345' });
+      assert.ok(await page.getByRole('heading', { name: 'Original source', exact: true }).isVisible(), 'source page is preserved');
+      await page.evaluate(() => { window.__readerFixture.webviewFailure = true; });
+      await open.click();
+      await page.getByText('Source WebView is not ready.', { exact: true }).waitFor();
+      await page.evaluate(() => { window.__readerFixture.webviewFailure = false; });
+      await open.click();
+      await page.getByText('Source WebView is not ready.', { exact: true }).waitFor({ state: 'detached' });
+    } finally {
+      await page.close();
+    }
+  }
+  console.log('PASS: Reader source WebView action at reported and compact widths, keyboard, error, and retry.');
+}

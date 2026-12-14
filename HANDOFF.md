@@ -1,5 +1,7 @@
 ## December 14 — Beta 2 handoff
 
+Post-installer follow-up: [Reader source WebView, Settings search and Movies Home Restore](docs/tsugi-beta-2-reader-window-follow-up.md). Two dedicated Windows QA runs are separate from packaging. Do not treat the trial WebView or shortened Restore hold as verified until the documented native checks pass.
+
 [TSUGI 0.9 Beta 1](https://github.com/G1NYU/TSUGI/releases/tag/v0.9.0-beta.1) is published as a prerelease from approved app source `d1d368c`. Both install scopes, upgrade from stable and the downloadable installer passed; the official Discord release post was confirmed. Stable remains v0.1.22. The section history below records earlier test candidates.
 
 For Beta 2, use the [scope and acceptance checklist](docs/tsugi-0.9-beta-2.md). The latest screenshot pass aligns the Manga search arrow with its field edge and fixes the clipped New playlist focus outline in Music Library. Native Windows tray replay and configured Discord account sign-in still need acceptance. Do not substitute account linking for the separately opted-in local presence transport.
