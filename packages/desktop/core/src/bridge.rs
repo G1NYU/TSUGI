@@ -298,6 +298,8 @@ pub enum ReadAction {
     Stores,
     AddStore { index: String },
     RemoveStore { index: String },
+    HarborCatalogue {},
+    InstallHarborExtension { id: String },
     RefreshExtensions,
     Extensions { offset: u32, query: Option<String>, store: Option<String>, language: Option<String>, installed: Option<bool>, #[serde(default)] updates_only: bool, #[serde(default)] obsolete_only: bool, content_warning: Option<ReadContentWarning> },
     InstallExtension { package: String },

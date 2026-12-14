@@ -588,14 +588,19 @@ fn execute(
         ReadAction::TrackerSync { manga_id } => reader.sync_tracker_progress(manga_id),
         ReadAction::ChapterFlags { ids, read, bookmarked } => reader.update_chapter_flags(&ids, read, bookmarked),
         ReadAction::Stores => reader.query(ReadOperation::Stores),
+        ReadAction::HarborCatalogue {} => reader.harbor_catalogue(stopped),
         ReadAction::AddStore { index } => {
             if !confirm_store(owner, &index) { return Err("Repository registration cancelled."); }
             reader.add_store(&index)
         }
         ReadAction::RemoveStore { index } => reader.remove_store(&index),
         ReadAction::RefreshExtensions => reader.refresh_extensions().map(|()| json!({"ok": true})),
-        ReadAction::InstallExtension { package } => {
-            let review = reader.review_fresh_extension(&package)?;
+        action @ (ReadAction::InstallExtension { .. } | ReadAction::InstallHarborExtension { .. }) => {
+            let review = match action {
+                ReadAction::InstallExtension { package } => reader.review_fresh_extension(&package)?,
+                ReadAction::InstallHarborExtension { id } => reader.review_harbor_extension(&id, stopped)?,
+                _ => unreachable!(),
+            };
             if stopped.load(Ordering::Acquire) { return Err("Reading is closing."); }
             let message = format!("Install executable extension code?\n\n{}\n\nExtensions run with your Windows account permissions, not inside a security sandbox. Package signatures are not independently verified, and the repository may redirect downloads. Only continue if you trust the publisher.", review.description());
             if !confirm(owner, "Tsugi extension installation", &message) {

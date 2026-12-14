@@ -35,6 +35,9 @@ pub use crate::bridge::SourcePreferenceValue;
 #[path = "read_icons.rs"]
 mod icons;
 
+#[path = "read_harbor.rs"]
+mod harbor;
+
 #[path = "read_downloads.rs"]
 mod downloads;
 
@@ -1866,6 +1869,7 @@ impl ReadRuntime {
     /// This validates the initial index URL only; it is not an SSRF sandbox
     /// for the upstream engine or a signature/trust check for executable code.
     pub fn add_store(&self, index: &str) -> Result<Value, &'static str> {
+        if index == harbor::INDEX_URL { return Err("Harbor is a catalogue, not an executable extension repository."); }
         let index = repository_index(index)?;
         self.add_store_inner(index.as_str())
     }
@@ -1947,6 +1951,48 @@ impl ReadRuntime {
             return Err("Extension identity did not match.");
         }
         Ok(value)
+    }
+
+    /// Resolve reviewed Harbor metadata against the actual registered provider.
+    /// No source catalogue, script or comic pages are requested here.
+    pub fn harbor_catalogue(&self, stopped: &AtomicBool) -> Result<Value, &'static str> {
+        let mut catalogue = harbor::fetch_catalogue(stopped)?;
+        let stores = self.query(ReadOperation::Stores)?;
+        let nodes = stores["nodes"].as_array().ok_or("Invalid reading repository list.")?;
+        catalogue.provider_store_registered = nodes.iter().any(|node| node["indexUrl"].as_str().is_some_and(harbor::is_provider_store));
+        if catalogue.provider_store_registered {
+            for plugin in &mut catalogue.plugins {
+                if stopped.load(Ordering::Acquire) { return Err("Reading is closing."); }
+                let Some(identity) = plugin.matched else { continue; };
+                plugin.status = "unavailable";
+                let Ok(record) = self.extension_record(identity.package) else { continue; };
+                if !harbor::record_matches(&record, identity) { continue; }
+                let Some(version) = record["versionName"].as_str().filter(|v| !v.is_empty() && v.len() <= 80 && !v.chars().any(char::is_control)) else { continue; };
+                plugin.current_version = Some(version.to_owned());
+                plugin.status = if record["isObsolete"] == true { "obsolete" }
+                    else if record["isObsolete"] == false && record["isInstalled"] == true { "installed" }
+                    else if record["isObsolete"] == false && record["isInstalled"] == false
+                        && record["jarUrl"].as_str().is_some_and(|url| extension_download(url, ".jar").is_ok()) { "available" }
+                    else { "unavailable" };
+            }
+        }
+        serde_json::to_value(catalogue).map_err(|_| "Invalid Harbor catalogue response.")
+    }
+
+    /// The caller still presents the ordinary native executable review dialog.
+    /// Refresh the live manifest and actual provider record before that review;
+    /// do not allow a UI-supplied package, URL or unreviewed source identity.
+    pub fn review_harbor_extension(&self, id: &str, stopped: &AtomicBool) -> Result<ExtensionReview, &'static str> {
+        let catalogue = harbor::fetch_catalogue(stopped)?;
+        let identity = catalogue.plugins.iter().find(|plugin| plugin.id == id).and_then(|plugin| plugin.matched)
+            .ok_or("No reviewed compatible extension exists for this Harbor source.")?;
+        let mut review = self.review_fresh_extension(identity.package)?;
+        if !harbor::record_matches(&review.metadata, identity)
+            || !review.metadata["jarUrl"].as_str().is_some_and(|url| extension_download(url, ".jar").is_ok()) {
+            return Err("The compatible extension identity is not available in the registered provider store.");
+        }
+        review.description.push_str(&format!("\nHarbor catalogue source: {id}\nReviewed source ID: {}", identity.source_id));
+        Ok(review)
     }
 
     pub fn review_extension(&self, package: &str) -> Result<ExtensionReview, &'static str> {
