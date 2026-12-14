@@ -6,6 +6,23 @@ export type ReaderIdentity<K extends 'source' | 'manga' | 'chapter'> = {
 export type ReaderEngineCapabilities = {
   engine: ReaderEngine; implemented: boolean; browse: boolean; read: boolean; library: boolean;
 };
+// Keep the declared source language code, including regional, multilingual
+// and empty (unknown) values. Engine-qualified IDs are never JS numbers.
+export type EngineSource = {
+  identity: ReaderIdentity<'source'>;
+  name: string;
+  lang: string;
+  displayName: string | null;
+  supportsLatest: boolean;
+  isConfigurable: boolean | null;
+  contentWarning: 'SAFE' | 'MIXED' | 'NSFW' | null;
+};
+export type EngineSourceInventory = {
+  engine: ReaderEngine;
+  nodes: EngineSource[];
+  totalCount: number;
+  complete: boolean;
+};
 export type EngineReadRequest =
   | { kind: 'capabilities' }
   | { kind: 'sources' | 'source-inventory'; engine: ReaderEngine }

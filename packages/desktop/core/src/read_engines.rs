@@ -105,6 +105,68 @@ fn capabilities(engine: ReaderEngine) -> EngineCapabilities {
     EngineCapabilities { engine, implemented, browse: implemented, read: implemented, library: implemented }
 }
 
+// Common source inventory for engine-aware callers. Suwayomi already validates
+// and bounds its two-pass inventory; project it into the common shape without
+// carrying arbitrary backend response fields or rounding source identifiers.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineSource {
+    identity: ReaderIdentity,
+    name: String,
+    lang: String,
+    display_name: Option<String>,
+    supports_latest: bool,
+    is_configurable: Option<bool>,
+    content_warning: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineSourceInventory {
+    engine: ReaderEngine,
+    nodes: Vec<EngineSource>,
+    total_count: u64,
+    complete: bool,
+}
+
+const INVALID_INVENTORY: &str = "Invalid Reader engine source inventory.";
+
+fn inventory_text(value: &serde_json::Value, limit: usize) -> Result<String, &'static str> {
+    value.as_str().filter(|text| text.len() <= limit * 4
+        && text.chars().count() <= limit && !text.chars().any(char::is_control))
+        .map(str::to_owned).ok_or(INVALID_INVENTORY)
+}
+
+pub fn project_suwayomi_inventory(value: serde_json::Value) -> Result<serde_json::Value, &'static str> {
+    let count = value["totalCount"].as_u64().filter(|count| *count <= 1000).ok_or(INVALID_INVENTORY)?;
+    if value["complete"] != true { return Err(INVALID_INVENTORY); }
+    let rows = value["nodes"].as_array().filter(|rows| rows.len() as u64 <= count).ok_or(INVALID_INVENTORY)?;
+    let mut ids = std::collections::BTreeSet::new();
+    let mut nodes = Vec::with_capacity(rows.len());
+    for row in rows {
+        let id = row["id"].as_str().ok_or(INVALID_INVENTORY)?.to_owned();
+        let identity = ReaderIdentity::Source { engine: ReaderEngine::Suwayomi, id };
+        let canonical = identity.clone().source().map_err(|_| INVALID_INVENTORY)?;
+        if !ids.insert(canonical) { return Err(INVALID_INVENTORY); }
+        let name = inventory_text(&row["name"], 500)?;
+        let lang = inventory_text(&row["lang"], 64)?;
+        let display_name = match row.get("displayName").filter(|v| !v.is_null()) {
+            Some(value) => Some(inventory_text(value, 500)?),
+            None => None,
+        };
+        let supports_latest = row["supportsLatest"].as_bool().ok_or(INVALID_INVENTORY)?;
+        let is_configurable = match row.get("isConfigurable").filter(|v| !v.is_null()) {
+            Some(value) => Some(value.as_bool().ok_or(INVALID_INVENTORY)?),
+            None => None,
+        };
+        let content_warning = row["contentWarning"].as_str()
+            .filter(|value| matches!(*value, "SAFE" | "MIXED" | "NSFW")).map(str::to_owned);
+        nodes.push(EngineSource { identity, name, lang, display_name, supports_latest, is_configurable, content_warning });
+    }
+    serde_json::to_value(EngineSourceInventory { engine: ReaderEngine::Suwayomi, nodes,
+        total_count: count, complete: true }).map_err(|_| INVALID_INVENTORY)
+}
+
 #[derive(Debug)]
 pub enum EngineRoute {
     Capabilities(Vec<EngineCapabilities>),
@@ -222,6 +284,50 @@ mod tests {
             json!({"kind":"engine-read","request":{"kind":"sources","engine":"suwayomi"}}),
             json!({"kind":"catalogue","source":identity("source","suwayomi","71"),"page":1,"mode":"arbitrary"}),
         ] { assert!(serde_json::from_value::<ReadAction>(json!({"kind":"engine-read","request":request})).is_err()); }
+    }
+
+    #[test]
+    fn qualified_inventory_keeps_declared_language_and_signed_ids() {
+        let raw = json!({"totalCount":6,"complete":true,"nodes":[
+            {"id":"-9223372036854775808","name":"Fixture French","lang":"fr","supportsLatest":true,"isConfigurable":false,"contentWarning":"MIXED","displayName":"Fixture French (FR)","private":"not a public field"},
+            {"id":"9007199254740993","name":"Fixture Portuguese","lang":"pt-BR","supportsLatest":false,"contentWarning":"FUTURE"},
+            {"id":"9223372036854775807","name":"Fixture multilingual","lang":"all","supportsLatest":true},
+            {"id":"0","name":"Fixture local","lang":"","supportsLatest":false}
+        ]});
+        let projected = project_suwayomi_inventory(raw).unwrap();
+        assert_eq!(projected["engine"],"suwayomi");
+        assert_eq!(projected["totalCount"],6);
+        assert_eq!(projected["complete"],true);
+        let rows = projected["nodes"].as_array().unwrap();
+        assert_eq!(rows.len(),4);
+        for (row, (id, lang)) in rows.iter().zip([
+            ("-9223372036854775808","fr"),("9007199254740993","pt-BR"),
+            ("9223372036854775807","all"),("0","")
+        ]) {
+            assert_eq!(row["identity"], identity("source","suwayomi",id));
+            assert_eq!(row["lang"],lang);
+            assert!(row.get("id").is_none());
+            assert!(row.get("private").is_none());
+        }
+        assert_eq!(rows[0]["contentWarning"],"MIXED");
+        assert!(rows[1]["contentWarning"].is_null());
+        assert_eq!(rows[0]["isConfigurable"],false);
+        assert!(rows[1]["isConfigurable"].is_null());
+    }
+
+    #[test]
+    fn malformed_or_duplicate_source_inventory_is_not_partially_accepted() {
+        let row = json!({"id":"71","name":"Fixture","lang":"tr","supportsLatest":true});
+        for raw in [
+            json!({"totalCount":1,"complete":false,"nodes":[row.clone()]}),
+            json!({"totalCount":1,"complete":true,"nodes":[row.clone(),row.clone()]}),
+            json!({"totalCount":2,"complete":true,"nodes":[row.clone(),row.clone()]}),
+            json!({"totalCount":1001,"complete":true,"nodes":[]}),
+            json!({"totalCount":1,"complete":true,"nodes":[{"id":71,"name":"Fixture","lang":"tr","supportsLatest":true}]}),
+            json!({"totalCount":1,"complete":true,"nodes":[{"id":"71","name":"Fixture","lang":null,"supportsLatest":true}]})
+        ] {
+            assert_eq!(project_suwayomi_inventory(raw).unwrap_err(),INVALID_INVENTORY);
+        }
     }
 
     #[test]

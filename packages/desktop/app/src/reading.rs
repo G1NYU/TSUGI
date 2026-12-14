@@ -13,7 +13,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use aiostreams_desktop_core::bridge::{Outbound, ReadAction};
-use aiostreams_desktop_core::read_engines::EngineRoute;
+use aiostreams_desktop_core::read_engines::{EngineRoute, project_suwayomi_inventory};
 use aiostreams_desktop_core::downloads::Downloads;
 use aiostreams_desktop_core::read_tracker_provider::{TrackerActor, provider_from_id};
 use aiostreams_desktop_core::read_runtime::{CatalogueMode, ChapterPages, DownloadCleanupReview, ImageCacheCleanupReview, LocalImportReview, MihonImportReview, SourcePreferencesReview, ReadJob, ReadOperation, ReadRuntime};
@@ -200,9 +200,12 @@ impl Worker {
                 if stopped.load(Ordering::Acquire) { break; }
                 // Validate engine ownership before starting a backend or
                 // entering the existing mutation and session guards.
-                let action = match action {
+                let (action, qualified_inventory) = match action {
                     ReadAction::EngineRead { request: engine_request } => match engine_request.route() {
-                        Ok(EngineRoute::Suwayomi(action)) => action,
+                        Ok(EngineRoute::Suwayomi(action)) => {
+                            let inventory = matches!(&action, ReadAction::Sources | ReadAction::SourceInventory);
+                            (action, inventory)
+                        },
                         Ok(EngineRoute::Capabilities(engines)) => {
                             let result = serde_json::to_value(engines).map_err(|_| "Could not report Reader engine capabilities.");
                             if !stopped.load(Ordering::Acquire) { answer(&reply, request, result); }
@@ -213,7 +216,7 @@ impl Worker {
                             continue;
                         }
                     },
-                    legacy => legacy,
+                    legacy => (legacy, false),
                 };
                 if reading_novels::is_novel(&action) {
                     let result = novels.handle(action, &stopped, |message|
@@ -257,6 +260,7 @@ impl Worker {
                     }
                     execute(reader.as_mut().unwrap(), &mut automatic, &mut chapter, &mut cleanup, &mut image_cleanup, &mut preferences, &mut local_import, &mut mihon_import, &images, &mut serial, owner, &stopped, &downloads, action)
                 })();
+                let result = if qualified_inventory { result.and_then(project_suwayomi_inventory) } else { result };
                 if !stopped.load(Ordering::Acquire) {
                     answer(&reply, request, result);
                 }
