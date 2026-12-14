@@ -206,7 +206,7 @@ if (await buttons.getByRole('button', { name:'Restore', exact:true }).isVisible(
   await pause(800);
 }
 const watchPane = pane => root.locator(`.tsugi-watch-hub[data-watch-pane="${pane}"]`);
-async function compare(pane, visible, hoverRestore = true) {
+async function compare(pane, visible, hoverRestore = true, expired = false) {
   await check(pane, visible, false);
   console.log('BEGIN_SURFACE',pane);
   await page.screenshot({path:fileAt(pane+'-resting.png')});
@@ -215,6 +215,8 @@ async function compare(pane, visible, hoverRestore = true) {
   await transition(`${pane}-02-minimize-maximized`, () => press('Minimise','minimize'));
   await transition(`${pane}-03-restore-maximized`, () => restore(`${pane}-03-restore-maximized`));
   await check(pane, visible, true);
+  // Also distinguish a true cold quick click from one after reactivation.
+  if (expired) await pause(2400);
   // Retain a warmed comparison and one brisk real click (the mouse moves
   // directly from the neighboring minimize button and clicks with no dwell).
   if (hoverRestore) {
@@ -230,8 +232,8 @@ async function compare(pane, visible, hoverRestore = true) {
 }
 await rail.getByRole('button',{name:'Home',exact:true}).click();
 await page.waitForFunction(()=>window.__nativeMotion.guard.at(-1)===true);
-for(let lap=0;lap<5;lap++){
-  await compare(lap===0?'movies-home':'movies-home-repeat-'+lap,root.locator('.tsugi-home-featured'),lap%2===0);
+for(let lap=0;lap<6;lap++){
+  await compare(lap===0?'movies-home':'movies-home-repeat-'+lap,root.locator('.tsugi-home-featured'),lap%2===0,lap===5);
 }
 await rail.getByRole('button',{name:'Discover',exact:true}).click();
 await page.waitForFunction(()=>window.__nativeMotion.guard.at(-1)===true);
@@ -245,15 +247,15 @@ await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{
 const musicDiscover = page.locator('[data-page="music"][data-music-view="discover"]:visible');
 await musicDiscover.locator('.oto-topbar[data-discover-available]').waitFor();
 await page.waitForFunction(()=>window.__nativeMotion.guard.at(-1)===false);
-for(let lap=0;lap<5;lap++) {
-  await compare(lap===0?'music-discover':'music-discover-repeat-'+lap,musicDiscover,lap%2===0);
+for(let lap=0;lap<6;lap++) {
+  await compare(lap===0?'music-discover':'music-discover-repeat-'+lap,musicDiscover,lap%2===0,lap===5);
 }
 await area('Read').click();
 await reader.getByText('Restore fixture manga 1',{exact:true}).first().waitFor();
 assert.equal(await page.locator('[data-page="read-setup"]').isVisible(),false,'the control is Reader Library, not preparation');
 await page.waitForFunction(()=>window.__nativeMotion.guard.at(-1)===false);
-for(let lap=0;lap<5;lap++) {
-  await compare(lap===0?'reader-library':'reader-library-repeat-'+lap,reader,lap%2===0);
+for(let lap=0;lap<6;lap++) {
+  await compare(lap===0?'reader-library':'reader-library-repeat-'+lap,reader,lap%2===0,lap===5);
 }
 
 const timeline = await page.evaluate(() => window.__nativeMotion.timeline);

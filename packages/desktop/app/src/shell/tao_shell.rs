@@ -1008,6 +1008,8 @@ pub fn run(app: App) {
                 #[cfg(windows)]
                 let _ = sync_window(&mut webview_window, &window, &webview, &video);
                 let _ = webview.focus();
+                #[cfg(windows)]
+                webview_window.prime_restore_on_activation();
             }
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,

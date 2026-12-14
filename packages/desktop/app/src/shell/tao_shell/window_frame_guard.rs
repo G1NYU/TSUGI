@@ -139,6 +139,7 @@ struct State {
     normal: Cell<Option<Bounds>>,
     capture: Cell<Option<u64>>,
     awaiting: Cell<Option<Request>>,
+    activation_generation: Cell<u64>,
     restore_pending: Cell<Option<RestorePreview>>,
     restore_ready: RefCell<Option<(RestorePreview, Saved)>>,
     last_painted: RefCell<Option<Saved>>,
@@ -159,6 +160,7 @@ impl FrameGuard {
             normal: Cell::new(None),
             capture: Cell::new(None),
             awaiting: Cell::new(None),
+            activation_generation: Cell::new(0),
             restore_pending: Cell::new(None),
             restore_ready: RefCell::new(None),
             last_painted: RefCell::new(None),
@@ -180,9 +182,18 @@ impl FrameGuard {
     }
 
     pub(super) fn prepare_restore(&self) {
+        self.prepare_restore_from(false);
+    }
+
+    pub(super) fn prime_restore_on_activation(&self) {
+        if self.0.lab_prewarm_active() {
+            self.prepare_restore_from(true);
+        }
+    }
+
+    fn prepare_restore_from(&self, activation: bool) {
         let state = &self.0;
-        if state.lab_direct_movies_restore()
-            || !state.enabled() || state.capture.get().is_some() || state.awaiting.get().is_some()
+        if !state.enabled() || state.capture.get().is_some() || state.awaiting.get().is_some()
             || state.transition.borrow().is_some()
             || unsafe { IsZoomed(state.parent.0) == 0 || IsIconic(state.parent.0) != 0
                 || GetForegroundWindow() != state.parent.0 }
@@ -190,16 +201,26 @@ impl FrameGuard {
             return;
         }
         let Some(source) = client(state.parent) else { return };
+        if activation && !state.replacement_geometry_is_current(source) { return; }
+        let activation_generation = state.activation_generation.get();
         let request = RestorePreview { source, scale: state.scale(), started: Instant::now() };
         if state.restore_ready.borrow().as_ref().is_some_and(|(ready, _)| ready.matches(source, request.scale)) {
             return;
         }
         let epoch = state.next_epoch();
+        if activation { log::debug!("Watch Home Restore activation: began a single source capture"); }
         state.restore_pending.set(Some(request));
         if !state.capture_frame(epoch, source, move |state, frame| {
             state.restore_pending.set(None);
-            let fresh = request.matches(source, state.scale()) && client(state.parent) == Some(source);
+            let fresh = request.matches(source, state.scale()) && client(state.parent) == Some(source)
+                && (!activation || (activation_generation == state.activation_generation.get()
+                    && unsafe { GetForegroundWindow() } == state.parent.0
+                    && state.replacement_geometry_is_current(source)));
             let frame = frame.filter(|_| fresh);
+            if activation {
+                log::debug!("Watch Home Restore activation: capture valid={} at {} ms",
+                    frame.is_some(), request.started.elapsed().as_millis());
+            }
             if state.awaiting.get().is_some_and(|action| {
                 action.command() == SC_RESTORE && request.matches(action.source, action.scale)
             }) {
@@ -246,9 +267,11 @@ impl FrameGuard {
             WM_CLOSE => state.clear(false),
             WM_ACTIVATE if (wp & 0xffff) as u32 == WA_INACTIVE && !state.replay.get() => {
                 // Don't leave a non-activating owned surface over the newly active window.
+                if state.lab_prewarm_active() { state.invalidate_activation_frame(); }
                 state.remove_surface();
             }
             WM_SIZE if state.enabled() => {
+                if state.lab_prewarm_active() { state.invalidate_activation_frame(); }
                 if wp as u32 == SIZE_MINIMIZED {
                     // Shell-initiated minimize can bypass WM_SYSCOMMAND as well.
                     state.clear(false);
@@ -259,6 +282,7 @@ impl FrameGuard {
                 }
             }
             WM_MOVE | WM_DPICHANGED if state.enabled() => {
+                if state.lab_prewarm_active() { state.invalidate_activation_frame(); }
                 state.restore_ready.borrow_mut().take();
                 state.invalidate_overlap_geometry(msg == WM_DPICHANGED);
                 state.remember_normal();
@@ -274,10 +298,15 @@ impl State {
         self.active.get() && !self.suspended.get() && !self.destroyed.get()
     }
 
-    fn lab_direct_movies_restore(&self) -> bool {
+    fn lab_prewarm_active(&self) -> bool {
         option_env!("TSUGI_BUILD_RESTORE_CONTROL_LAB") == Some("1")
             && self.overlap_replacement.get()
-            && std::env::var("TSUGI_QA_MOVIES_RESTORE_DIRECT").as_deref() == Ok("1")
+            && std::env::var("TSUGI_QA_MOVIES_RESTORE_ACTIVATION").as_deref() == Ok("1")
+    }
+
+    fn invalidate_activation_frame(&self) {
+        self.activation_generation.set(self.activation_generation.get().wrapping_add(1));
+        self.restore_ready.borrow_mut().take();
     }
 
     fn remember_normal(&self) {
@@ -328,14 +357,6 @@ impl State {
             scale: self.scale(),
             start: Instant::now(),
         };
-        // Diagnostic build only: isolate whether the current native resize
-        // path can safely animate Home without a cover on an explicit Restore.
-        // Leave taskbar Restore, maximizing, other hubs and an active owned
-        // caption alone. Never compile this branch into a package.
-        if command == SC_RESTORE && self.lab_direct_movies_restore() && self.transition.borrow().is_none() {
-            log::debug!("Watch Home Restore lab: forwarding the direct native command");
-            return false;
-        }
         if command == SC_RESTORE {
             let ready = self.restore_ready.borrow_mut().take();
             if let Some((preview, saved)) = ready
@@ -640,7 +661,7 @@ impl State {
     fn clear(&self, finish_native_action: bool) {
         self.next_epoch();
         self.restore_pending.set(None);
-        self.restore_ready.borrow_mut().take();
+        self.invalidate_activation_frame();
         self.remove_surface();
         unsafe {
             KillTimer(self.parent.0, TIMER);

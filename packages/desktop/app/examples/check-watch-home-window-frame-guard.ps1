@@ -1,5 +1,5 @@
 param([Parameter(Mandatory)][string]$Probe,[Parameter(Mandatory)][string]$Destination,[string]$Exercise,
-    [int]$RestoredWidth,[int]$RestoredHeight,[int]$MaximizedWidth,[int]$MaximizedHeight,[switch]$DirectMoviesRestore)
+    [int]$RestoredWidth,[int]$RestoredHeight,[int]$MaximizedWidth,[int]$MaximizedHeight)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Motion capture requires the isolated Actions runner desktop.' }
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing.Common
@@ -140,8 +140,8 @@ if (-not [WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$enabled,0
 $labels = @{ 'maximize'='01-maximize'; 'minimize maximized'='02-minimize-maximized'; 'restore maximized via system command'='03-restore-maximized'; 'restore windowed'='06-restore-windowed'; 'minimize windowed'='07-minimize-windowed'; 'restore windowed via system command'='08-restore-windowed-taskbar' }
 if ($Exercise) {
     $labels = @{}
-    $repeat = 1..4 | ForEach-Object { "movies-home-repeat-$_" }
-    $controls = @('music-discover','reader-library') + @(1..4 | ForEach-Object { "music-discover-repeat-$_"; "reader-library-repeat-$_" })
+    $repeat = 1..5 | ForEach-Object { "movies-home-repeat-$_" }
+    $controls = @('music-discover','reader-library') + @(1..5 | ForEach-Object { "music-discover-repeat-$_"; "reader-library-repeat-$_" })
     foreach ($pane in (@('movies-home','movies-discover') + $repeat + $controls)) {
         foreach ($kind in @('01-maximize','02-minimize-maximized','03-restore-maximized','04-restore-windowed','05-minimize-windowed','06-restore-taskbar')) {
             $labels["$pane-$kind"] = "$pane-$kind"
@@ -196,7 +196,7 @@ try {
         # The fixture needs a real visible window on the dedicated Windows runner.
         $process = Start-Process -FilePath $Probe -PassThru -NoNewWindow
     }
-    $deadline = [DateTime]::UtcNow.AddSeconds(280)
+    $deadline = [DateTime]::UtcNow.AddSeconds(310)
     while (-not $process.HasExited -and (-not $exerciseProcess -or -not $exerciseProcess.HasExited)) {
         if ([DateTime]::UtcNow -gt $deadline) { throw 'The motion exercise stalled.' }
 
@@ -355,7 +355,6 @@ try {
         } finally { $captionSurface.Dispose(); $captionSheet.Dispose(); $surface.Dispose(); $sheet.Dispose() }
     }
     ConvertTo-Json -InputObject $measurements -Depth 6 | Set-Content -LiteralPath (Join-Path $Destination 'native-frame-timing.json') -Encoding utf8 -NoNewline
-    if ($exerciseFailure) { throw $exerciseFailure }
     if ($phases.Count -ne $labels.Count) { throw 'Not every native window transition was captured.' }
     if ($Exercise) {
         $webTiming = @(Get-Content -LiteralPath (Join-Path $Destination 'webview-timing.json') -Raw | ConvertFrom-Json)
@@ -434,7 +433,7 @@ try {
             }
             [ordered]@{
                 phase=$label
-                intendedInput=if ($maximizing) { 'maximize' } elseif ($label -match '-repeat-(1|3)-') { 'quick-restore' } else { 'hovered-restore' }
+                intendedInput=if ($maximizing) { 'maximize' } elseif ($label -match '-repeat-5-') { 'expired-quick-restore' } elseif ($label -match '-repeat-(1|3)-') { 'quick-restore' } else { 'hovered-restore' }
                 prepareLeadMs=if ($prepare) { $click.at - $prepare.at }
                 inputToIpcMs=$click.at - $pointer.at
                 inputToNativeGeometryMs=$target.At - $pointer.at
@@ -447,14 +446,14 @@ try {
             }
         })
         ConvertTo-Json -InputObject $resizeTransitions | Set-Content -LiteralPath (Join-Path $Destination 'resize-transition-timing.json') -Encoding utf8 -NoNewline
-        if ($resizeTransitions.Count -ne 32) { throw 'Expected 32 matched maximize and Restore observations.' }
+        if ($resizeTransitions.Count -ne 38) { throw 'Expected 38 matched maximize and Restore observations.' }
         $movieRestores = @($resizeTransitions | Where-Object { $_.phase -match '^movies-home(-repeat-\d+)?-04-restore-windowed$' })
-        if ($movieRestores.Count -ne 5 -or (@($movieRestores | Where-Object guardObserved).Count -ne $(if ($DirectMoviesRestore) { 0 } else { 5 }))) {
-            throw 'The Movies Home Restore paths did not observe their assigned cover policy.'
+        if ($movieRestores.Count -ne 6 -or @($movieRestores | Where-Object guardObserved).Count -ne 6) {
+            throw 'Both arms must protect every Movies Home Restore.'
         }
         $controlRestores = @($resizeTransitions | Where-Object { $_.phase -match '^(music-discover|reader-library).+-04-restore-windowed$|^(music-discover|reader-library)-04-restore-windowed$' })
-        if ($controlRestores.Count -ne 10 -or ($controlRestores | Where-Object guardObserved)) {
-            throw 'Both control hubs must have five Restore trials without a native frame cover.'
+        if ($controlRestores.Count -ne 12 -or ($controlRestores | Where-Object guardObserved)) {
+            throw 'Both control hubs must have six Restore trials without a native frame cover.'
         }
         $withoutPaint = @($resizeTransitions | Where-Object { $_.phase -like '*-04-restore-windowed' -and $null -eq $_.inputToLivePaintMs })
         if ($withoutPaint.Count) { throw "No exact live paint witness: $($withoutPaint.phase -join ', ')." }
@@ -464,6 +463,7 @@ try {
         # 163-168 ms with it. Leave room for the recorder's sampling interval.
         if ($median -ge 150) { throw "Movies Hub minimize response regressed: median ${median}ms." }
     }
+    if ($exerciseFailure) { throw $exerciseFailure }
 } finally {
     if ($exerciseProcess -and -not $exerciseProcess.HasExited) { Stop-Process -Id $exerciseProcess.Id }
     if ($process -and -not $process.HasExited) {

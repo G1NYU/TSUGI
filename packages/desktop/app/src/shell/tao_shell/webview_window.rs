@@ -137,6 +137,12 @@ impl WindowWebview {
         }
     }
 
+    pub(super) fn prime_restore_on_activation(&self) {
+        if let Some(native) = &self._native_resize {
+            native.state.frames.prime_restore_on_activation();
+        }
+    }
+
     pub(super) fn suspend_frames(&self, suspended: bool) {
         if let Some(native) = &self._native_resize { native.state.frames.suspend(suspended); }
     }
@@ -171,7 +177,10 @@ impl WindowWebview {
             // Restore visibility only after applying the current geometry. Retry on the next
             // geometry or focus event if the controller does not accept the state yet.
             match unsafe { webview.controller().SetIsVisible(true) } {
-                Ok(()) => self.hidden_for_minimize = false,
+                Ok(()) => {
+                    self.hidden_for_minimize = false;
+                    self.prime_restore_on_activation();
+                }
                 Err(error) => log::warn!("could not restore WebView2 visibility: {error}"),
             }
         }
