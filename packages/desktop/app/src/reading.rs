@@ -14,6 +14,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use aiostreams_desktop_core::bridge::{Outbound, ReadAction};
 use aiostreams_desktop_core::read_engines::{EngineRoute, project_suwayomi_inventory};
+use aiostreams_desktop_core::read_redo;
 use aiostreams_desktop_core::downloads::Downloads;
 use aiostreams_desktop_core::read_tracker_provider::{TrackerActor, provider_from_id};
 use aiostreams_desktop_core::read_runtime::{CatalogueMode, ChapterPages, DownloadCleanupReview, ImageCacheCleanupReview, LocalImportReview, MihonImportReview, SourcePreferencesReview, ReadJob, ReadOperation, ReadRuntime};
@@ -201,11 +202,19 @@ impl Worker {
                 // Validate engine ownership before starting a backend or
                 // entering the existing mutation and session guards.
                 let (action, qualified_inventory) = match action {
-                    ReadAction::EngineRead { request: engine_request } => match engine_request.route() {
+                    ReadAction::EngineRead { request: engine_request } => match engine_request.route_with_redo_inventory(read_redo::inventory_configured()) {
                         Ok(EngineRoute::Suwayomi(action)) => {
                             let inventory = matches!(&action, ReadAction::Sources | ReadAction::SourceInventory);
                             (action, inventory)
                         },
+                        Ok(EngineRoute::RedoInventory) => {
+                            // Redo has no access to the Suwayomi database, image
+                            // cache, chapter session or tracker actor. Its root
+                            // is a sibling of the existing reading data.
+                            let result = read_redo::packaged_inventory(&runtime, &data.with_file_name("reading-redo"), &stopped);
+                            if !stopped.load(Ordering::Acquire) { answer(&reply, request, result); }
+                            continue;
+                        }
                         Ok(EngineRoute::Capabilities(engines)) => {
                             let result = serde_json::to_value(engines).map_err(|_| "Could not report Reader engine capabilities.");
                             if !stopped.load(Ordering::Acquire) { answer(&reply, request, result); }

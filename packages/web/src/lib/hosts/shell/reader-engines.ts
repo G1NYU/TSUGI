@@ -4,7 +4,7 @@ export type ReaderIdentity<K extends 'source' | 'manga' | 'chapter'> = {
   kind: K; engine: ReaderEngine; id: string;
 };
 export type ReaderEngineCapabilities = {
-  engine: ReaderEngine; implemented: boolean; browse: boolean; read: boolean; library: boolean;
+  engine: ReaderEngine; implemented: boolean; inventory: boolean; browse: boolean; read: boolean; library: boolean;
 };
 // Keep the declared source language code, including regional, multilingual
 // and empty (unknown) values. Engine-qualified IDs are never JS numbers.

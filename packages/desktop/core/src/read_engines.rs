@@ -95,14 +95,16 @@ pub enum EngineReadRequest {
 pub struct EngineCapabilities {
     engine: ReaderEngine,
     implemented: bool,
+    inventory: bool,
     browse: bool,
     read: bool,
     library: bool,
 }
 
-fn capabilities(engine: ReaderEngine) -> EngineCapabilities {
-    let implemented = engine == ReaderEngine::Suwayomi;
-    EngineCapabilities { engine, implemented, browse: implemented, read: implemented, library: implemented }
+fn capabilities(engine: ReaderEngine, redo_inventory: bool) -> EngineCapabilities {
+    let full = engine == ReaderEngine::Suwayomi;
+    let inventory = full || (engine == ReaderEngine::KotatsuRedo && redo_inventory);
+    EngineCapabilities { engine, implemented: inventory, inventory, browse: full, read: full, library: full }
 }
 
 // Common source inventory for engine-aware callers. Suwayomi already validates
@@ -254,15 +256,26 @@ pub fn project_redo_inventory(bytes: &[u8]) -> Result<serde_json::Value, &'stati
 pub enum EngineRoute {
     Capabilities(Vec<EngineCapabilities>),
     Suwayomi(ReadAction),
+    RedoInventory,
 }
 
 impl EngineReadRequest {
     pub fn route(self) -> Result<EngineRoute, &'static str> {
+        self.route_with_redo_inventory(false)
+    }
+
+    /// The native caller determines whether a reviewed Redo package was
+    /// compiled into this build. No renderer field grants this capability.
+    pub fn route_with_redo_inventory(self, redo_inventory: bool) -> Result<EngineRoute, &'static str> {
         let action = match self {
             Self::Capabilities {} => return Ok(EngineRoute::Capabilities(
                 [ReaderEngine::Suwayomi, ReaderEngine::KotatsuRedo, ReaderEngine::Kaisoku]
-                    .into_iter().map(capabilities).collect(),
+                    .into_iter().map(|engine| capabilities(engine, redo_inventory)).collect(),
             )),
+            Self::Sources { engine: ReaderEngine::KotatsuRedo }
+            | Self::SourceInventory { engine: ReaderEngine::KotatsuRedo } if redo_inventory => {
+                return Ok(EngineRoute::RedoInventory);
+            }
             Self::Sources { engine } => { require_suwayomi(engine)?; ReadAction::Sources }
             Self::SourceInventory { engine } => { require_suwayomi(engine)?; ReadAction::SourceInventory }
             Self::Catalogue { source, page, mode, query } => ReadAction::Catalogue {
@@ -492,12 +505,39 @@ mod tests {
     }
 
     #[test]
+    fn redo_inventory_route_requires_native_package_and_grants_no_other_operations() {
+        let dispatch = |request: Value, enabled: bool| {
+            let request: EngineReadRequest = serde_json::from_value(request).unwrap();
+            request.route_with_redo_inventory(enabled)
+        };
+        for kind in ["sources","source-inventory"] {
+            let request = json!({"kind":kind,"engine":"kotatsu-redo"});
+            assert_eq!(dispatch(request.clone(),false).unwrap_err(),NOT_IMPLEMENTED);
+            assert!(matches!(dispatch(request,true).unwrap(),EngineRoute::RedoInventory));
+            assert_eq!(dispatch(json!({"kind":kind,"engine":"kaisoku"}),true).unwrap_err(),NOT_IMPLEMENTED);
+        }
+        for request in [
+            json!({"kind":"catalogue","source":identity("source","kotatsu-redo","FIXTURE_SOURCE"),"page":1,"mode":"popular"}),
+            json!({"kind":"manga","manga":identity("manga","kotatsu-redo","71")}),
+            json!({"kind":"set-library","manga":identity("manga","kotatsu-redo","71"),"inLibrary":true}),
+            json!({"kind":"chapter","chapter":identity("chapter","kotatsu-redo","71")}),
+        ] {
+            assert_eq!(dispatch(request,true).unwrap_err(),NOT_IMPLEMENTED);
+        }
+        let EngineRoute::Capabilities(rows) = dispatch(json!({"kind":"capabilities"}),true).unwrap()
+            else { panic!("expected capabilities"); };
+        let rows = serde_json::to_value(rows).unwrap();
+        assert_eq!(rows[1],json!({"engine":"kotatsu-redo","implemented":true,"inventory":true,"browse":false,"read":false,"library":false}));
+        assert_eq!(rows[2]["inventory"],false);
+    }
+
+    #[test]
     fn capabilities_do_not_claim_unimplemented_engines() {
         let EngineRoute::Capabilities(rows)=route(json!({"kind":"capabilities"})).unwrap() else { panic!("expected capabilities"); };
         assert_eq!(serde_json::to_value(rows).unwrap(),json!([
-            {"engine":"suwayomi","implemented":true,"browse":true,"read":true,"library":true},
-            {"engine":"kotatsu-redo","implemented":false,"browse":false,"read":false,"library":false},
-            {"engine":"kaisoku","implemented":false,"browse":false,"read":false,"library":false}
+            {"engine":"suwayomi","implemented":true,"inventory":true,"browse":true,"read":true,"library":true},
+            {"engine":"kotatsu-redo","implemented":false,"inventory":false,"browse":false,"read":false,"library":false},
+            {"engine":"kaisoku","implemented":false,"inventory":false,"browse":false,"read":false,"library":false}
         ]));
     }
 }

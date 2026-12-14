@@ -9,6 +9,7 @@ on:
       - 'packages/desktop/core/src/read_redo.rs'
       - 'packages/desktop/core/src/read_engines.rs'
       - 'packages/desktop/core/src/lib.rs'
+      - 'packages/desktop/app/src/reading.rs'
 
 permissions:
   contents: read
@@ -81,14 +82,23 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: packages/desktop
-      - name: Verify native gated transport and real JVM inventory
+      - name: Verify native routed inventory with the pinned shared Reader Java
         working-directory: packages/desktop
         run: |
-          $env:TSUGI_REDO_TEST_JAVA = Join-Path $env:JAVA_HOME 'bin/java.exe'
+          $tools = "$env:RUNNER_TEMP/tsugi-redo-shared-java"
+          & "$env:GITHUB_WORKSPACE/packages/desktop/scripts/fetch-read-tools.ps1" -Destination $tools
+          $env:TSUGI_REDO_TEST_JAVA = Join-Path $tools 'jre/bin/java.exe'
           $env:TSUGI_REDO_NATIVE_RUNTIME = "$env:RUNNER_TEMP/tsugi-redo-native-runtime"
           $env:TSUGI_REDO_FIXTURE_RUNTIME = "$env:RUNNER_TEMP/tsugi-redo-fixture-runtime"
+          $manifest = & python "$env:GITHUB_WORKSPACE/packages/desktop/scripts/read-runtime/redo/package_manifest.py" $env:TSUGI_REDO_NATIVE_RUNTIME
+          if ($LASTEXITCODE -ne 0 -or !$manifest) { throw 'Redo asset manifest generation failed' }
+          $env:TSUGI_REDO_PACKAGE_MANIFEST = $manifest
           cargo test --locked -p aiostreams-desktop-core --lib read_redo:: -- --include-ignored --test-threads=1 --nocapture
-          if ($LASTEXITCODE -ne 0) { throw 'Redo native transport tests failed' }
+          if ($LASTEXITCODE -ne 0) { throw 'Redo native transport/integrity tests failed' }
+          cargo test --locked -p aiostreams-desktop-core --lib read_engines::
+          if ($LASTEXITCODE -ne 0) { throw 'Redo qualified engine routing tests failed' }
+          cargo check --locked -p aiostreams-desktop
+          if ($LASTEXITCODE -ne 0) { throw 'Redo desktop worker integration compilation failed' }
       - uses: actions/upload-artifact@v7
         with:
           name: tsugi-redo-inventory-qa
