@@ -1,4 +1,5 @@
-param([Parameter(Mandatory)][string]$Probe,[Parameter(Mandatory)][string]$Destination,[string]$Exercise)
+param([Parameter(Mandatory)][string]$Probe,[Parameter(Mandatory)][string]$Destination,[string]$Exercise,
+    [int]$RestoredWidth,[int]$RestoredHeight,[int]$MaximizedWidth,[int]$MaximizedHeight,[switch]$DirectMoviesRestore)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Motion capture requires the isolated Actions runner desktop.' }
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing.Common
@@ -140,7 +141,7 @@ $labels = @{ 'maximize'='01-maximize'; 'minimize maximized'='02-minimize-maximiz
 if ($Exercise) {
     $labels = @{}
     $repeat = 1..4 | ForEach-Object { "movies-home-repeat-$_" }
-    $controls = @('music-discover','reader-library') + @(1..2 | ForEach-Object { "music-discover-repeat-$_"; "reader-library-repeat-$_" })
+    $controls = @('music-discover','reader-library') + @(1..4 | ForEach-Object { "music-discover-repeat-$_"; "reader-library-repeat-$_" })
     foreach ($pane in (@('movies-home','movies-discover') + $repeat + $controls)) {
         foreach ($kind in @('01-maximize','02-minimize-maximized','03-restore-maximized','04-restore-windowed','05-minimize-windowed','06-restore-taskbar')) {
             $labels["$pane-$kind"] = "$pane-$kind"
@@ -195,7 +196,7 @@ try {
         # The fixture needs a real visible window on the dedicated Windows runner.
         $process = Start-Process -FilePath $Probe -PassThru -NoNewWindow
     }
-    $deadline = [DateTime]::UtcNow.AddSeconds(220)
+    $deadline = [DateTime]::UtcNow.AddSeconds(280)
     while (-not $process.HasExited -and (-not $exerciseProcess -or -not $exerciseProcess.HasExited)) {
         if ([DateTime]::UtcNow -gt $deadline) { throw 'The motion exercise stalled.' }
 
@@ -382,6 +383,10 @@ try {
         $mid = [int][Math]::Floor($times.Count/2)
         $median = if ($times.Count % 2 -eq 0) { ($times[$mid-1] + $times[$mid])/2.0 } else { $times[$mid] }
         Write-Host "Physical minimize: median ${median}ms from renderer IPC to first native iconic sample ($($times.Count) samples)."
+        if ($RestoredWidth -le 0 -or $RestoredHeight -le 0 -or
+            $MaximizedWidth -le $RestoredWidth -or $MaximizedHeight -le $RestoredHeight) {
+            throw 'Replay requires the predeclared physical window and work-area dimensions.'
+        }
         $restoreClicks = @($webTiming | Where-Object { $_.event -eq 'ipc-window-maximize' })
         $restores = @(foreach ($label in ($phases.Keys | Sort-Object)) {
             if ($label -notmatch '-04-restore-windowed$') { continue }
@@ -389,7 +394,8 @@ try {
             $phaseStart = $frames[0].At - $frames[0].Time
             $click = $restoreClicks | Where-Object { $_.at -ge $phaseStart -and $_.at -lt ($phaseStart + 1250) } | Select-Object -First 1
             if (-not $click) { throw "Missing restore timestamp for $label." }
-            $windowed = $frames | Where-Object { $_.Valid -and !$_.Iconic -and !$_.Maximized -and $_.At -ge $click.at } | Select-Object -First 1
+            $windowed = $frames | Where-Object { $_.Valid -and !$_.Iconic -and !$_.Maximized -and
+                $_.Width -eq $RestoredWidth -and $_.Height -eq $RestoredHeight -and $_.At -ge $click.at } | Select-Object -First 1
             if (-not $windowed) { throw "Missing native restore transition for $label." }
             $warm = $webTiming | Where-Object { $_.event -eq 'ipc-prepare-window-restore' -and $_.at -ge ($click.at - 1500) -and $_.at -le $click.at } | Select-Object -Last 1
             [ordered]@{ phase=$label; milliseconds=($windowed.At - $click.at); prepared=($null -ne $warm) }
@@ -408,7 +414,12 @@ try {
             $pointer = $physicalClicks | Where-Object { !$_.inside -and $_.button -eq 1 -and $_.at -ge $phaseStart -and $_.at -le $click.at } | Select-Object -Last 1
             if (-not $pointer) { throw "Missing physical resize input for $label." }
             $maximizing = $label -like '*-01-maximize'
-            $target = $frames | Where-Object { $_.Valid -and !$_.Iconic -and $_.Maximized -eq $maximizing -and $_.At -ge $click.at } | Select-Object -First 1
+            $expectedWidth = if ($maximizing) { $MaximizedWidth } else { $RestoredWidth }
+            $expectedHeight = if ($maximizing) { $MaximizedHeight } else { $RestoredHeight }
+            # IsZoomed can flip while the client still has its previous size.
+            # Do not let that intermediate frame poison the paint comparison.
+            $target = $frames | Where-Object { $_.Valid -and !$_.Iconic -and $_.Maximized -eq $maximizing -and
+                $_.Width -eq $expectedWidth -and $_.Height -eq $expectedHeight -and $_.At -ge $click.at } | Select-Object -First 1
             if (-not $target) { throw "Missing native target geometry for $label." }
             $firstCover = $frames | Where-Object { $_.At -ge $click.at -and $_.OwnedSurface } | Select-Object -First 1
             $handoff = if ($firstCover) { $frames | Where-Object { $_.At -gt $firstCover.At -and $_.At -ge $target.At -and $_.Valid -and !$_.Iconic -and $_.Maximized -eq $maximizing -and !$_.OwnedSurface } | Select-Object -First 1 }
@@ -436,10 +447,14 @@ try {
             }
         })
         ConvertTo-Json -InputObject $resizeTransitions | Set-Content -LiteralPath (Join-Path $Destination 'resize-transition-timing.json') -Encoding utf8 -NoNewline
-        if ($resizeTransitions.Count -ne 24) { throw 'Expected 24 matched maximize and Restore observations.' }
+        if ($resizeTransitions.Count -ne 32) { throw 'Expected 32 matched maximize and Restore observations.' }
+        $movieRestores = @($resizeTransitions | Where-Object { $_.phase -match '^movies-home(-repeat-\d+)?-04-restore-windowed$' })
+        if ($movieRestores.Count -ne 5 -or (@($movieRestores | Where-Object guardObserved).Count -ne $(if ($DirectMoviesRestore) { 0 } else { 5 }))) {
+            throw 'The Movies Home Restore paths did not observe their assigned cover policy.'
+        }
         $controlRestores = @($resizeTransitions | Where-Object { $_.phase -match '^(music-discover|reader-library).+-04-restore-windowed$|^(music-discover|reader-library)-04-restore-windowed$' })
-        if ($controlRestores.Count -ne 6 -or ($controlRestores | Where-Object guardObserved)) {
-            throw 'Both control hubs must have three Restore trials without a native frame cover.'
+        if ($controlRestores.Count -ne 10 -or ($controlRestores | Where-Object guardObserved)) {
+            throw 'Both control hubs must have five Restore trials without a native frame cover.'
         }
         $withoutPaint = @($resizeTransitions | Where-Object { $_.phase -like '*-04-restore-windowed' -and $null -eq $_.inputToLivePaintMs })
         if ($withoutPaint.Count) { throw "No exact live paint witness: $($withoutPaint.phase -join ', ')." }

@@ -245,15 +245,15 @@ await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{
 const musicDiscover = page.locator('[data-page="music"][data-music-view="discover"]:visible');
 await musicDiscover.locator('.oto-topbar[data-discover-available]').waitFor();
 await page.waitForFunction(()=>window.__nativeMotion.guard.at(-1)===false);
-for(let lap=0;lap<3;lap++) {
-  await compare(lap===0?'music-discover':'music-discover-repeat-'+lap,musicDiscover,lap!==1);
+for(let lap=0;lap<5;lap++) {
+  await compare(lap===0?'music-discover':'music-discover-repeat-'+lap,musicDiscover,lap%2===0);
 }
 await area('Read').click();
 await reader.getByText('Restore fixture manga 1',{exact:true}).first().waitFor();
 assert.equal(await page.locator('[data-page="read-setup"]').isVisible(),false,'the control is Reader Library, not preparation');
 await page.waitForFunction(()=>window.__nativeMotion.guard.at(-1)===false);
-for(let lap=0;lap<3;lap++) {
-  await compare(lap===0?'reader-library':'reader-library-repeat-'+lap,reader,lap!==1);
+for(let lap=0;lap<5;lap++) {
+  await compare(lap===0?'reader-library':'reader-library-repeat-'+lap,reader,lap%2===0);
 }
 
 const timeline = await page.evaluate(() => window.__nativeMotion.timeline);

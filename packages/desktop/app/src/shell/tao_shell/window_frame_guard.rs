@@ -181,7 +181,8 @@ impl FrameGuard {
 
     pub(super) fn prepare_restore(&self) {
         let state = &self.0;
-        if !state.enabled() || state.capture.get().is_some() || state.awaiting.get().is_some()
+        if state.lab_direct_movies_restore()
+            || !state.enabled() || state.capture.get().is_some() || state.awaiting.get().is_some()
             || state.transition.borrow().is_some()
             || unsafe { IsZoomed(state.parent.0) == 0 || IsIconic(state.parent.0) != 0
                 || GetForegroundWindow() != state.parent.0 }
@@ -273,6 +274,12 @@ impl State {
         self.active.get() && !self.suspended.get() && !self.destroyed.get()
     }
 
+    fn lab_direct_movies_restore(&self) -> bool {
+        option_env!("TSUGI_BUILD_RESTORE_CONTROL_LAB") == Some("1")
+            && self.overlap_replacement.get()
+            && std::env::var("TSUGI_QA_MOVIES_RESTORE_DIRECT").as_deref() == Ok("1")
+    }
+
     fn remember_normal(&self) {
         if self.enabled()
             && !self.replay.get()
@@ -321,6 +328,14 @@ impl State {
             scale: self.scale(),
             start: Instant::now(),
         };
+        // Diagnostic build only: isolate whether the current native resize
+        // path can safely animate Home without a cover on an explicit Restore.
+        // Leave taskbar Restore, maximizing, other hubs and an active owned
+        // caption alone. Never compile this branch into a package.
+        if command == SC_RESTORE && self.lab_direct_movies_restore() && self.transition.borrow().is_none() {
+            log::debug!("Watch Home Restore lab: forwarding the direct native command");
+            return false;
+        }
         if command == SC_RESTORE {
             let ready = self.restore_ready.borrow_mut().take();
             if let Some((preview, saved)) = ready

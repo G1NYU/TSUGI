@@ -1,4 +1,4 @@
-name: TSUGI Beta 2 Restore vs Music and Reader QA (no installer)
+name: TSUGI Beta 2 Restore safety isolation (no installer)
 on:
   push:
     branches: [research/tsugi-beta2-restore-controls-qa]
@@ -27,24 +27,16 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: packages/desktop
-      - name: Compile the Restore-only native candidate
+      - name: Compile one binary for the isolated frames-only lab
         shell: pwsh
         working-directory: packages/desktop
+        env:
+          TSUGI_BUILD_RESTORE_CONTROL_LAB: '1'
         run: |
-          $candidate = (git rev-parse HEAD).Trim()
-          $baseline = '7d1a401d7a133bb3d3187c81e0421db8d2eefa50'
-          if ((git rev-parse HEAD^).Trim() -cne $baseline) { throw 'Expected the verified 280-ms baseline parent.' }
-          git switch --detach $baseline
-          if ($LASTEXITCODE -ne 0) { throw 'Could not check out verified baseline.' }
-          cargo build --locked --release -p aiostreams-desktop
-          if ($LASTEXITCODE -ne 0) { throw 'Baseline native compile failed.' }
-          Copy-Item -LiteralPath 'target/release/aiostreams-desktop.exe' -Destination (Join-Path $env:RUNNER_TEMP 'tsugi-restore-baseline.exe')
-          git switch --detach $candidate
-          if ($LASTEXITCODE -ne 0) { throw 'Could not restore QA candidate checkout.' }
           cargo test --locked --release -p aiostreams-desktop --bin aiostreams-desktop window_frame_guard
           if ($LASTEXITCODE -ne 0) { throw 'Native window-frame tests failed.' }
           cargo build --locked --release -p aiostreams-desktop
-          if ($LASTEXITCODE -ne 0) { throw 'Candidate native compile failed.' }
+          if ($LASTEXITCODE -ne 0) { throw 'Restore lab native compile failed.' }
       - name: Fetch the portable payload used to build the delivered installer
         uses: actions/download-artifact@v5
         with:
@@ -65,10 +57,10 @@ jobs:
           $files = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'window-replay-artifact') -File -Filter '*.zip')
           if ($files.Count -ne 1) { throw 'Expected one native portable archive.' }
           if ((git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) { throw 'QA source mismatch.' }
-          $allowed = @('.github/workflows/tsugi-beta2-restore-controls-qa.yml','packages/desktop/app/examples/check-watch-home-window-frame-guard.ps1','packages/web/tests/watch-home-window-frame-guard.mjs','packages/desktop/app/src/shell/tao_shell/window_frame_guard/handoff_timing.rs')
+          $allowed = @('.github/workflows/tsugi-beta2-restore-controls-qa.yml','packages/desktop/app/examples/check-watch-home-window-frame-guard.ps1','packages/web/tests/watch-home-window-frame-guard.mjs','packages/desktop/app/src/shell/tao_shell/window_frame_guard.rs')
           $product = '70e6f33039a6895e1bfa5ae35a66e232ca71d9f0'
-          $baseline = '7d1a401d7a133bb3d3187c81e0421db8d2eefa50'
-          if ((git rev-parse HEAD^).Trim() -cne $baseline) { throw 'Expected the verified 280-ms baseline parent.' }
+          $baseline = '15d206d2d55552b65fbec776860a79fae66bdc57'
+          if ((git rev-parse HEAD^).Trim() -cne $baseline) { throw 'Expected the already-replayed guarded experiment as parent.' }
           $changes = @(git diff --name-only $baseline HEAD)
           if ($changes.Count -ne $allowed.Count -or ($changes | Where-Object { $_ -notin $allowed })) { throw 'Unexpected changes to product sources.' }
           # Only on this disposable hosted runner: use an advertised physical
@@ -152,10 +144,10 @@ jobs:
           $exercise = (Resolve-Path 'packages/web/tests/watch-home-window-frame-guard.mjs').Path
           $armFailures = [System.Collections.Generic.List[string]]::new()
           $qaBinary = (Resolve-Path 'packages/desktop/target/release/aiostreams-desktop.exe').Path
-          $baselineBinary = (Resolve-Path (Join-Path $env:RUNNER_TEMP 'tsugi-restore-baseline.exe')).Path
-          $arms = if ($env:REPLAY_DISPLAY -eq 'wide') { @('baseline','candidate') } else { @('candidate','baseline') }
+          $arms = if ($env:REPLAY_DISPLAY -eq 'wide') { @('protected','direct') } else { @('direct','protected') }
           foreach ($arm in $arms) {
             $env:TSUGI_WINDOW_ENABLE_FRAME_GUARD = '1'
+            $env:TSUGI_QA_MOVIES_RESTORE_DIRECT = if ($arm -eq 'direct') { '1' } else { '0' }
             $target = Join-Path $out $arm
             New-Item -ItemType Directory -Path $target | Out-Null
             $env:TSUGI_WINDOW_CAPTURE = $target
@@ -180,27 +172,34 @@ jobs:
                   $buildInfo.architecture -cne 'windows-x64' -or $buildInfo.package_format -ne 1) {
                 throw 'Unexpected delivered executable package identity.'
               }
-              # Same packaged renderer and dependencies; only the native arm executable differs.
-              $armBinary = if ($arm -eq 'candidate') { $qaBinary } else { $baselineBinary }
-              Copy-Item -LiteralPath $armBinary -Destination $exe -Force
+              # Same packaged renderer, native executable and dependencies in both arms.
+              Copy-Item -LiteralPath $qaBinary -Destination $exe -Force
               $sha = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
               Write-Host "Portable source=$($buildInfo.commit); lab source=$env:GITHUB_SHA; arm=$arm; exe=$sha; work area=$work; restored=${w}x${h}"
               $web = Join-Path $current 'web'
               node packages/web/tests/watch-home-window-frame-guard.mjs --prepare (Join-Path $current 'web/index.html')
               if ($LASTEXITCODE -ne 0) { throw 'Isolated catalogue fixture could not be prepared.' }
               $recorder = (Resolve-Path 'packages/desktop/app/examples/check-watch-home-window-frame-guard.ps1').Path
-              $parameters = @('-NoProfile','-File',$recorder,'-Probe',$exe,'-Destination',$target,'-Exercise',$exercise)
+              $parameters = @('-NoProfile','-File',$recorder,'-Probe',$exe,'-Destination',$target,'-Exercise',$exercise,
+                '-RestoredWidth',$w,'-RestoredHeight',$h,'-MaximizedWidth',$work.Width,'-MaximizedHeight',$work.Height)
+              if ($arm -eq 'direct') { $parameters += '-DirectMoviesRestore' }
               & (Get-Command pwsh).Source @parameters
-              if ($LASTEXITCODE -ne 0) { throw "Windows capture arm $arm exited $LASTEXITCODE." }
+              $replayExit = $LASTEXITCODE
               $captureLog = Join-Path $target 'guard-events.log'
               $logDir = Join-Path $data 'logs'
               if (!(Test-Path -LiteralPath $logDir)) { throw "No native capture log for $arm." }
               Get-ChildItem -LiteralPath $logDir -File |
-                Select-String -Pattern 'Watch Home overlap|Watch Home frame guard presented' |
+                Select-String -Pattern 'Watch Home overlap|Watch Home frame guard presented|Watch Home Restore lab' |
                 ForEach-Object { $_.Line } |
                 Set-Content -LiteralPath $captureLog -Encoding utf8
               $validFrames = @(Select-String -LiteralPath $captureLog -SimpleMatch 'Watch Home overlap probe accepted')
-              if ($validFrames.Count -lt 10) { throw "Incomplete Home handoffs for $arm." }
+              $minimumCovers = if ($arm -eq 'direct') { 5 } else { 10 }
+              $directCount = @(Select-String -LiteralPath $captureLog -SimpleMatch 'Watch Home Restore lab: forwarding the direct native command').Count
+              $expectedDirect = if ($arm -eq 'direct') { 5 } else { 0 }
+              if ($replayExit -ne 0) { throw "Windows capture arm $arm exited $replayExit." }
+              if ($directCount -ne $expectedDirect -or $validFrames.Count -lt $minimumCovers) {
+                throw "Incorrect guard coverage in $arm, direct=$directCount, valid covers=$($validFrames.Count)."
+              }
               if (Select-String -LiteralPath $captureLog -SimpleMatch 'Watch Home overlap fail-open' -Quiet) {
                 throw "A Home handoff exhausted the fail-open budget for $arm."
               }
@@ -213,7 +212,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: tsugi-beta2-restore-controls-${{ matrix.display }}-${{ steps.capture.outputs.viewport || 'display-unavailable' }}
+          name: tsugi-beta2-restore-isolation-${{ matrix.display }}-${{ steps.capture.outputs.viewport || 'display-unavailable' }}
           path: ${{ runner.temp }}/window-replay-frames/
           if-no-files-found: warn
           retention-days: 7
