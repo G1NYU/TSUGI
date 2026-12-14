@@ -13,9 +13,13 @@ export type EngineSource = {
   name: string;
   lang: string;
   displayName: string | null;
-  supportsLatest: boolean;
+  // Null when a backend enumerates sources without instantiating parsers.
+  supportsLatest: boolean | null;
   isConfigurable: boolean | null;
   contentWarning: 'SAFE' | 'MIXED' | 'NSFW' | null;
+  // Optional upstream metadata, not a live availability or safety verdict.
+  contentType?: string;
+  upstreamBroken?: boolean;
 };
 export type EngineSourceInventory = {
   engine: ReaderEngine;

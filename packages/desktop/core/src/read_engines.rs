@@ -115,9 +115,14 @@ pub struct EngineSource {
     name: String,
     lang: String,
     display_name: Option<String>,
-    supports_latest: bool,
+    // None means the source was enumerated without invoking its parser.
+    supports_latest: Option<bool>,
     is_configurable: Option<bool>,
     content_warning: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    content_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    upstream_broken: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -161,10 +166,88 @@ pub fn project_suwayomi_inventory(value: serde_json::Value) -> Result<serde_json
         };
         let content_warning = row["contentWarning"].as_str()
             .filter(|value| matches!(*value, "SAFE" | "MIXED" | "NSFW")).map(str::to_owned);
-        nodes.push(EngineSource { identity, name, lang, display_name, supports_latest, is_configurable, content_warning });
+        nodes.push(EngineSource { identity, name, lang, display_name, supports_latest: Some(supports_latest),
+            is_configurable, content_warning, content_type: None, upstream_broken: None });
     }
     serde_json::to_value(EngineSourceInventory { engine: ReaderEngine::Suwayomi, nodes,
         total_count: count, complete: true }).map_err(|_| INVALID_INVENTORY)
+}
+
+// The Redo JVM probe returns metadata only, not verified parser capabilities.
+// Pin the wire format and reject unknown fields, inconsistent counts and wrong
+// engines before any response can be forwarded to the webview.
+const REDO_REVISION: &str = "d036a84e90";
+const REDO_API_VERSION: u32 = 2;
+const REDO_SOURCE_LIMIT: usize = 10_000;
+const REDO_OUTPUT_LIMIT: usize = 8 * 1024 * 1024 + 1; // JSON plus newline
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RedoInventoryWire {
+    engine: ReaderEngine,
+    api_version: u32,
+    revision: String,
+    total_count: usize,
+    complete: bool,
+    nodes: Vec<RedoSourceWire>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RedoSourceWire {
+    identity: ReaderIdentity,
+    name: String,
+    lang: String,
+    content_type: String,
+    upstream_broken: bool,
+}
+
+fn valid_redo_text(text: &str, limit: usize, allow_empty: bool) -> bool {
+    text.len() <= limit * 4 && text.chars().count() <= limit
+        && !text.chars().any(char::is_control) && (allow_empty || !text.trim().is_empty())
+}
+
+fn valid_redo_source_id(id: &str) -> bool {
+    // Match the pinned upstream KSP sourceNamePattern, not a title or a URL.
+    (4..=256).contains(&id.len())
+        && id.as_bytes().first().is_some_and(|c| c.is_ascii_uppercase() || *c == b'_')
+        && id.bytes().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_')
+}
+
+/// Validate the bounded output of the separately pinned, native-owned JVM
+/// inventory command. This does not start a process or enable Redo routing.
+pub fn project_redo_inventory(bytes: &[u8]) -> Result<serde_json::Value, &'static str> {
+    if bytes.is_empty() || bytes.len() > REDO_OUTPUT_LIMIT { return Err(INVALID_INVENTORY); }
+    let wire: RedoInventoryWire = serde_json::from_slice(bytes).map_err(|_| INVALID_INVENTORY)?;
+    if wire.engine != ReaderEngine::KotatsuRedo || wire.api_version != REDO_API_VERSION
+        || wire.revision != REDO_REVISION || !wire.complete
+        || !(1..=REDO_SOURCE_LIMIT).contains(&wire.total_count)
+        || wire.nodes.len() != wire.total_count {
+        return Err(INVALID_INVENTORY);
+    }
+    let mut ids = std::collections::BTreeSet::new();
+    let mut nodes = Vec::with_capacity(wire.nodes.len());
+    for row in wire.nodes {
+        let ReaderIdentity::Source { engine: ReaderEngine::KotatsuRedo, ref id } = row.identity else {
+            return Err(INVALID_INVENTORY);
+        };
+        if !valid_redo_source_id(id) || !ids.insert(id.clone())
+            || !valid_redo_text(&row.name, 500, false) || !valid_redo_text(&row.lang, 64, true)
+            || !matches!(row.content_type.as_str(),
+                "MANGA" | "MANHWA" | "MANHUA" | "HENTAI" | "COMICS" | "NOVEL"
+                | "ONE_SHOT" | "DOUJINSHI" | "IMAGE_SET" | "ARTIST_CG" | "GAME_CG" | "OTHER" | "BOOK") {
+            return Err(INVALID_INVENTORY);
+        }
+        // Content type and upstream broken status are not a live health probe
+        // or a content-safety guarantee. Preserve them independently.
+        nodes.push(EngineSource {
+            identity: row.identity, name: row.name, lang: row.lang, display_name: None,
+            supports_latest: None, is_configurable: None, content_warning: None,
+            content_type: Some(row.content_type), upstream_broken: Some(row.upstream_broken),
+        });
+    }
+    serde_json::to_value(EngineSourceInventory { engine: ReaderEngine::KotatsuRedo, nodes,
+        total_count: wire.total_count as u64, complete: true }).map_err(|_| INVALID_INVENTORY)
 }
 
 #[derive(Debug)]
@@ -328,6 +411,84 @@ mod tests {
         ] {
             assert_eq!(project_suwayomi_inventory(raw).unwrap_err(),INVALID_INVENTORY);
         }
+    }
+
+    fn redo_row(id: &str, lang: &str, content_type: &str, broken: bool) -> Value {
+        json!({"identity":identity("source","kotatsu-redo",id),"name":"Original fixture",
+            "lang":lang,"contentType":content_type,"upstreamBroken":broken})
+    }
+
+    fn redo_envelope(nodes: Vec<Value>) -> Value {
+        json!({"engine":"kotatsu-redo","apiVersion":2,"revision":REDO_REVISION,
+            "totalCount":nodes.len(),"complete":true,"nodes":nodes})
+    }
+
+    fn project_redo(raw: &Value) -> Result<Value, &'static str> {
+        project_redo_inventory(&serde_json::to_vec(raw).unwrap())
+    }
+
+    #[test]
+    fn redo_inventory_keeps_language_provenance_and_unknown_capabilities() {
+        let projected = project_redo(&redo_envelope(vec![
+            redo_row("FIXTURE_EN","en","COMICS",false),
+            redo_row("FIXTURE_BR","pt-BR","MANHWA",true),
+            redo_row("FIXTURE_ALL","all","MANGA",false),
+            redo_row("FIXTURE_UNKNOWN","","BOOK",false),
+        ])).unwrap();
+        assert_eq!(projected["engine"],"kotatsu-redo");
+        assert_eq!(projected["totalCount"],4);
+        assert_eq!(projected["complete"],true);
+        let rows = projected["nodes"].as_array().unwrap();
+        assert_eq!(rows[1]["identity"],identity("source","kotatsu-redo","FIXTURE_BR"));
+        assert_eq!(rows[1]["lang"],"pt-BR");
+        assert_eq!(rows[1]["contentType"],"MANHWA");
+        assert_eq!(rows[1]["upstreamBroken"],true);
+        assert_eq!(rows[2]["lang"],"all");
+        assert_eq!(rows[3]["lang"],"");
+        for row in rows {
+            assert!(row["supportsLatest"].is_null());
+            assert!(row["isConfigurable"].is_null());
+            assert!(row["contentWarning"].is_null());
+        }
+    }
+
+    #[test]
+    fn redo_inventory_supports_the_larger_catalogue_without_truncation() {
+        let nodes = (0..1201).map(|i| redo_row(&format!("FIXTURE_{i}"),"fr","MANGA",false)).collect();
+        let projected = project_redo(&redo_envelope(nodes)).unwrap();
+        assert_eq!(projected["totalCount"],1201);
+        assert_eq!(projected["nodes"].as_array().unwrap().len(),1201);
+    }
+
+    #[test]
+    fn redo_inventory_rejects_malformed_or_cross_engine_output() {
+        let valid = redo_envelope(vec![redo_row("FIXTURE_EN","en","COMICS",false)]);
+        for (field, value) in [
+            ("engine",json!("kaisoku")),("apiVersion",json!(1)),("revision",json!("unreviewed")),
+            ("totalCount",json!(2)),("totalCount",json!(10001)),("complete",json!(false)),
+            ("untrusted",json!("https://example.invalid"))
+        ] {
+            let mut raw = valid.clone();
+            raw[field] = value;
+            assert_eq!(project_redo(&raw).unwrap_err(),INVALID_INVENTORY);
+        }
+        for (field, value) in [
+            ("identity",identity("source","suwayomi","1234")),
+            ("identity",identity("chapter","kotatsu-redo","FIXTURE_EN")),
+            ("identity",identity("source","kotatsu-redo","https://example.invalid")),
+            ("identity",identity("source","kotatsu-redo","abc")),
+            ("name",json!(" ")),("lang",json!("\n")),("contentType",json!("UNKNOWN_TYPE")),
+            ("upstreamBroken",json!(null)),("private",json!("fixture"))
+        ] {
+            let mut raw = valid.clone();
+            raw["nodes"][0][field] = value;
+            assert_eq!(project_redo(&raw).unwrap_err(),INVALID_INVENTORY);
+        }
+        assert_eq!(project_redo(&redo_envelope(vec![])).unwrap_err(),INVALID_INVENTORY);
+        let row = redo_row("FIXTURE_EN","en","COMICS",false);
+        assert_eq!(project_redo(&redo_envelope(vec![row.clone(),row])).unwrap_err(),INVALID_INVENTORY);
+        assert_eq!(project_redo_inventory(b"not-json").unwrap_err(),INVALID_INVENTORY);
+        assert_eq!(project_redo_inventory(&vec![b' '; REDO_OUTPUT_LIMIT + 1]).unwrap_err(),INVALID_INVENTORY);
     }
 
     #[test]

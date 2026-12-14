@@ -1,0 +1,51 @@
+name: TSUGI Reader Redo native contract QA
+
+on:
+  push:
+    branches: [research/tsugi-reader-redo-jvm-qa]
+    paths:
+      - '.github/workflows/tsugi-redo-native-qa.yml'
+      - 'packages/desktop/core/src/read_engines.rs'
+      - 'packages/web/src/lib/hosts/shell/reader-engines.ts'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tsugi-redo-native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-contract:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Validate qualified engine routing and inventory projection
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib read_engines::
+      - name: Compile desktop Reader worker
+        working-directory: packages/desktop
+        run: cargo check --locked -p aiostreams-desktop
+
+  web-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web typecheck
