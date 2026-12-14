@@ -1,0 +1,51 @@
+name: TSUGI Reader Redo parser host QA
+
+on:
+  push:
+    branches: [research/tsugi-reader-redo-jvm-qa]
+    paths:
+      - '.github/workflows/tsugi-redo-host-qa.yml'
+      - 'packages/desktop/scripts/read-runtime/redo-host/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tsugi-redo-host-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  parser-host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: Kotatsu-Redo/kotatsu-parsers-redo
+          ref: d036a84e907d3a01751ba5cfd1606d65b163d703
+          path: redo-upstream
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile host and exercise original offline parser fixtures
+        working-directory: redo-upstream
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'd036a84e907d3a01751ba5cfd1606d65b163d703'
+          host="$GITHUB_WORKSPACE/packages/desktop/scripts/read-runtime/redo-host"
+          ./gradlew --no-daemon --no-configure-on-demand --no-configuration-cache \
+            --init-script "$host/host-qa.gradle" "-PtsugiRedoHostSources=$host/src" \
+            test --tests 'org.tsugi.reader.redo.host.RedoHostTest'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-redo-host-test-results
+          path: redo-upstream/build/test-results/test/
+          if-no-files-found: warn
+          retention-days: 7

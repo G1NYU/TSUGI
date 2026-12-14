@@ -1,0 +1,163 @@
+package org.tsugi.reader.redo.host
+
+import kotlinx.coroutines.runBlocking
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
+import org.koitharu.kotatsu.parsers.DirectParsersAccess
+import org.koitharu.kotatsu.parsers.core.ParsersBundleImpl
+import java.io.IOException
+import java.util.Base64
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** All HTTP is intercepted with original synthetic data. No live site is called. */
+@OptIn(DirectParsersAccess::class)
+internal class RedoHostTest {
+    private val mangaA = "10000000-0000-4000-8000-000000000001"
+    private val mangaB = "10000000-0000-4000-8000-000000000002"
+    private val mangaC = "10000000-0000-4000-8000-000000000003"
+    private val chapterA = "20000000-0000-4000-8000-000000000001"
+    private val png = Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=")
+    private val requests = CopyOnWriteArrayList<String>()
+    @Volatile private var badPage = false
+    @Volatile private var failDetails = false
+
+    private fun manga(id: String, title: String): JSONObject = JSONObject()
+        .put("id", id).put("type", "manga")
+        .put("attributes", JSONObject().put("title", JSONObject().put("en", title))
+            .put("altTitles", JSONArray()).put("description", JSONObject().put("en", "<p>Original fixture description.</p>"))
+            .put("tags", JSONArray()).put("status", "completed").put("contentRating", "safe"))
+        .put("relationships", JSONArray())
+
+    private fun feed(): JSONObject = JSONObject().put("result", "ok").put("total", 1)
+        .put("data", JSONArray().put(JSONObject().put("id", chapterA)
+            .put("attributes", JSONObject().put("title", "Original chapter").put("chapter", "1")
+                .put("volume", "1").put("translatedLanguage", "en")
+                .put("externalUrl", JSONObject.NULL).put("publishAt", "2026-01-01T00:00:00+00:00"))
+            .put("relationships", JSONArray())))
+
+    private fun json(body: JSONObject): ResponseBody = body.toString().toResponseBody("application/json".toMediaType())
+
+    private val fixture = Interceptor { chain ->
+        val request = chain.request()
+        val url = request.url
+        requests.add(url.encodedPath + "?" + (url.query ?: ""))
+        if (!url.isHttps || request.method != "GET") throw IOException("Unexpected fixture request")
+        val body = when {
+            url.host == "api.mangadex.org" && url.encodedPath == "/manga" -> {
+                val rows = when (url.queryParameter("offset")) {
+                    "0" -> JSONArray().put(manga(mangaA, "Original A")).put(manga(mangaB, "Original B"))
+                    "2" -> JSONArray().put(manga(mangaB, "Original B")).put(manga(mangaC, "Original C"))
+                    "4" -> JSONArray()
+                    else -> throw IOException("Unexpected catalogue offset")
+                }
+                json(JSONObject().put("data", rows))
+            }
+            url.host == "api.mangadex.org" && url.encodedPath == "/manga/$mangaA" -> {
+                if (failDetails) throw IOException("Original detail failure")
+                json(JSONObject().put("data", manga(mangaA, "Original A")))
+            }
+            url.host == "api.mangadex.org" && url.encodedPath == "/manga/$mangaA/feed" -> json(feed())
+            url.host == "api.mangadex.org" && url.encodedPath == "/at-home/server/$chapterA" ->
+                json(JSONObject().put("baseUrl", "https://fixture.invalid")
+                    .put("chapter", JSONObject().put("hash", "original-fixture")
+                        .put("data", JSONArray().put("page.png")).put("dataSaver", JSONArray().put("page.png"))))
+            url.host == "fixture.invalid" && url.encodedPath == "/data/original-fixture/page.png" ->
+                (if (badPage) "not an image".toByteArray() else png).toResponseBody("image/png".toMediaType())
+            else -> throw IOException("Unexpected fixture URL; live transport prohibited")
+        }
+        Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+            .code(200).message("Original fixture").body(body).build()
+    }
+
+    private fun context() = DesktopLoaderContext(ParsersBundleImpl,
+        OkHttpClient.Builder().addInterceptor(fixture).build())
+
+    @Test
+    fun actualPinnedParserCatalogueDetailsChapterAndPage(): Unit = runBlocking {
+        val session = RedoSourceSession.open(context(), "MANGADEX", setOf("MANGADEX"))
+        val first = session.first(CatalogueMode.POPULAR)
+        assertEquals(listOf("Original A", "Original B"), first.items.map { it.title })
+        assertEquals(2, first.nextOffset)
+        val second = session.next()
+        assertEquals(listOf("Original C"), second.items.map { it.title })
+        assertEquals(4, second.nextOffset, "raw count, not deduplicated count")
+        assertNull(session.next().nextOffset)
+        val search = session.first(CatalogueMode.SEARCH, "Original")
+        assertEquals(first.items, search.items)
+        assertTrue(requests.any { it.startsWith("/manga?") && it.contains("title=Original") })
+        val latest = session.first(CatalogueMode.LATEST)
+        assertEquals(first.items, latest.items)
+        val selected = first.items.first().id
+        assertTrue(selected.startsWith("MANGADEX:"))
+        val detail = session.details(selected)
+        assertEquals("Original fixture description.", detail.description)
+        assertEquals("Original chapter", detail.chapters.single().title)
+        val chapter = detail.chapters.single()
+        assertTrue(chapter.id.startsWith("$selected:"))
+        val pages = session.openChapter(selected, chapter.id)
+        assertEquals(1, pages.count)
+        val image = session.page(chapter.id, 0)
+        assertEquals("image/png", image.mime)
+        assertArrayEquals(png, image.bytes)
+        // Starting another catalogue must not change the active chapter.
+        session.first(CatalogueMode.SEARCH, "Original")
+        assertArrayEquals(png, session.page(chapter.id, 0).bytes)
+        session.closeChapter(chapter.id)
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { session.page(chapter.id, 0) }
+        }
+        Unit
+    }
+
+    @Test
+    fun invalidOwnershipFailedRefreshAndCorruptPageRecover(): Unit = runBlocking {
+        assertThrows(IllegalArgumentException::class.java) {
+            RedoSourceSession.open(context(), "MANGADEX", emptySet())
+        }
+        val session = RedoSourceSession.open(context(), "MANGADEX", setOf("MANGADEX"))
+        val selected = session.first(CatalogueMode.POPULAR).items.first().id
+        val detail = session.details(selected)
+        val chapter = detail.chapters.single().id
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { session.details("OTHER_SOURCE:1") }
+        }
+        failDetails = true
+        assertThrows(IOException::class.java) {
+            runBlocking { session.details(selected) }
+        }
+        // Previously accepted detail remains usable after the failed refresh.
+        failDetails = false
+        assertEquals(1, session.openChapter(selected, chapter).count)
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { session.openChapter("OTHER_SOURCE:1", chapter) }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { session.page(chapter, 1) }
+        }
+        badPage = true
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { session.page(chapter, 0) }
+        }
+        badPage = false
+        assertArrayEquals(png, session.page(chapter, 0).bytes)
+    }
+
+    @Test
+    fun unsupportedDesktopServicesRemainUnavailable() {
+        val host = context()
+        assertThrows(UnsupportedOperationException::class.java) {
+            runBlocking { host.evaluateJs("https://fixture.invalid", "original fixture", 1000) }
+        }
+        assertThrows(UnsupportedOperationException::class.java) { host.createBitmap(1, 1) }
+        assertTrue(requests.isEmpty())
+    }
+}

@@ -1,0 +1,278 @@
+package org.tsugi.reader.redo.host
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.Request
+import org.jsoup.Jsoup
+import org.koitharu.kotatsu.parsers.MangaParser
+import org.koitharu.kotatsu.parsers.model.ContentType
+import org.koitharu.kotatsu.parsers.model.Manga
+import org.koitharu.kotatsu.parsers.model.MangaChapter
+import org.koitharu.kotatsu.parsers.model.MangaListFilter
+import org.koitharu.kotatsu.parsers.model.MangaPage
+import org.koitharu.kotatsu.parsers.model.MangaSource
+import org.koitharu.kotatsu.parsers.model.ParserMangaSource
+import org.koitharu.kotatsu.parsers.model.SortOrder
+
+internal enum class CatalogueMode { POPULAR, LATEST, SEARCH }
+
+internal data class TitleSummary(
+    val id: String,
+    val title: String,
+    val authors: List<String>,
+    val contentRating: String?,
+    val state: String?,
+)
+internal data class CatalogueBatch(val items: List<TitleSummary>, val nextOffset: Int?)
+internal data class ChapterSummary(
+    val id: String,
+    val title: String?,
+    val number: Float?,
+    val volume: Int?,
+    val branch: String?,
+    val scanlator: String?,
+)
+internal data class TitleDetails(
+    val title: TitleSummary,
+    val description: String?,
+    val chapters: List<ChapterSummary>,
+)
+internal data class PageSet(val chapterId: String, val count: Int)
+internal data class PageBytes(val mime: String, val bytes: ByteArray)
+
+/**
+ * One reviewed source per session. Identities include their owning source
+ * and, for chapters, the owning manga. Parser URLs stay private in the JVM.
+ * The caller serializes only normalized DTOs, not raw parser models.
+ * Persistence, native IPC, live-network policy and UI integration are later
+ * acceptance slices; this class does not start a server or expose a route.
+ */
+internal class RedoSourceSession private constructor(
+    private val context: DesktopLoaderContext,
+    private val source: ParserMangaSource,
+) {
+    companion object {
+        private const val MAX_TITLES = 10_000
+        private const val MAX_BATCH = 500
+        private const val MAX_CHAPTERS = 10_000
+        private const val MAX_PAGES = 2_000
+        private const val MAX_IMAGE = 16 * 1024 * 1024
+        private const val TIMEOUT_MS = 30_000L
+        private val SOURCE_NAME = Regex("[A-Z_][A-Z0-9_]{3,255}")
+        private val IMAGE_TYPES = setOf(ContentType.MANGA, ContentType.MANHWA, ContentType.MANHUA,
+            ContentType.COMICS, ContentType.ONE_SHOT)
+
+        fun open(context: DesktopLoaderContext, sourceId: String, reviewedSources: Set<String>): RedoSourceSession {
+            require(SOURCE_NAME.matches(sourceId) && sourceId in reviewedSources) { "Source not reviewed for this host" }
+            val source = requireNotNull(context.parsers.findSource(sourceId)) { "Unknown Reader source" }
+            require(source.name == sourceId && !source.isBroken && source.contentType in IMAGE_TYPES) {
+                "Source unavailable for this image Reader host"
+            }
+            return RedoSourceSession(context, source)
+        }
+    }
+
+    private val mutex = Mutex()
+    private var catalogueParser: MangaParser? = null
+    private var detailParser: MangaParser? = null
+    private var filter = MangaListFilter.EMPTY
+    private var order: SortOrder? = null
+    private var nextOffset: Int? = null
+    private val seen = LinkedHashSet<String>()
+    private val titles = LinkedHashMap<String, Manga>()
+    private var detailsManga: String? = null
+    private var chapters = emptyMap<String, MangaChapter>()
+    private var openedChapter: String? = null
+    private var pages = emptyList<MangaPage>()
+
+    private fun titleId(raw: Long) = source.name + ":" + raw
+    private fun chapterId(manga: Long, raw: Long) = titleId(manga) + ":" + raw
+
+    private fun text(value: String, limit: Int, allowEmpty: Boolean = false): String {
+        require(value.length <= limit && (allowEmpty || value.isNotBlank())
+            && value.none { it.isISOControl() }) { "Invalid Reader metadata" }
+        return value
+    }
+
+    private fun owned(modelSource: MangaSource) {
+        require(modelSource.name == source.name) { "Foreign Reader source identity" }
+    }
+
+    private fun summary(manga: Manga): TitleSummary {
+        owned(manga.source)
+        text(manga.url, 4096)
+        require(manga.authors.size <= 100) { "Too many authors" }
+        return TitleSummary(titleId(manga.id), text(manga.title, 500),
+            manga.authors.map { text(it, 500) }.sorted(), manga.contentRating?.name, manga.state?.name)
+    }
+
+    private fun chooseOrder(parser: MangaParser, mode: CatalogueMode): SortOrder {
+        val supported = parser.availableSortOrders
+        val order = when (mode) {
+            CatalogueMode.POPULAR -> SortOrder.POPULARITY
+            CatalogueMode.LATEST -> SortOrder.UPDATED
+            CatalogueMode.SEARCH -> {
+                require(parser.filterCapabilities.isSearchSupported) { "Source does not support search" }
+                if (SortOrder.RELEVANCE in supported) SortOrder.RELEVANCE
+                else requireNotNull(SortOrder.entries.firstOrNull { it in supported }) { "Source has no sort order" }
+            }
+        }
+        require(order in supported) { "Requested catalogue mode is unsupported" }
+        return order
+    }
+
+    suspend fun first(mode: CatalogueMode, query: String? = null): CatalogueBatch = mutex.withLock {
+        val checkedQuery = when (mode) {
+            CatalogueMode.SEARCH -> text(requireNotNull(query).trim(), 300)
+            else -> { require(query == null) { "Query is only valid for search" }; null }
+        }
+        // Some parsers maintain internal paginator state. Reset the catalogue
+        // parser per query, independently of the current reading session.
+        val nextParser = context.newParserInstance(source)
+        owned(nextParser.source)
+        val nextOrder = chooseOrder(nextParser, mode)
+        val nextFilter = MangaListFilter(query = checkedQuery)
+        val raw = withTimeout(TIMEOUT_MS) { nextParser.getList(0, nextOrder, nextFilter) }
+        val staged = stageCatalogue(raw, 0, emptySet())
+        catalogueParser = nextParser
+        order = nextOrder
+        filter = nextFilter
+        seen.clear()
+        accept(staged)
+    }
+
+    suspend fun next(): CatalogueBatch = mutex.withLock {
+        val current = requireNotNull(catalogueParser) { "Open a catalogue first" }
+        val offset = nextOffset ?: return@withLock CatalogueBatch(emptyList(), null)
+        val raw = withTimeout(TIMEOUT_MS) { current.getList(offset, requireNotNull(order), filter) }
+        accept(stageCatalogue(raw, offset, seen))
+    }
+
+    private data class StagedCatalogue(
+        val models: Map<String, Manga>,
+        val items: List<TitleSummary>,
+        val next: Int?,
+    )
+
+    private fun stageCatalogue(raw: List<Manga>, offset: Int, seen: Set<String>): StagedCatalogue {
+        require(raw.size <= MAX_BATCH && offset + raw.size <= MAX_TITLES) { "Catalogue exceeds host limit" }
+        val staged = LinkedHashMap<String, Manga>()
+        val rows = ArrayList<TitleSummary>()
+        for (manga in raw) {
+            val row = summary(manga)
+            val previous = staged[row.id] ?: titles[row.id]
+            require(previous == null || previous.url == manga.url) { "Conflicting Reader identity" }
+            if (staged.put(row.id, manga) == null && row.id !in seen) rows.add(row)
+        }
+        require(titles.size + staged.keys.count { it !in titles } <= MAX_TITLES) { "Session title limit reached" }
+        // Upstream offset is the raw result count, not the deduplicated
+        // visible count. A short nonempty batch is not evidence of EOF.
+        val next = (offset + raw.size).takeIf { raw.isNotEmpty() && it < MAX_TITLES }
+        return StagedCatalogue(staged, rows, next)
+    }
+
+    private fun accept(staged: StagedCatalogue): CatalogueBatch {
+        titles.putAll(staged.models)
+        seen.addAll(staged.models.keys)
+        nextOffset = staged.next
+        return CatalogueBatch(staged.items, nextOffset)
+    }
+
+    suspend fun details(id: String): TitleDetails = mutex.withLock {
+        val old = requireNotNull(titles[id]) { "Unknown source-local title" }
+        val current = context.newParserInstance(source)
+        owned(current.source)
+        val fresh = withTimeout(TIMEOUT_MS) { current.getDetails(old) }
+        owned(fresh.source)
+        require(fresh.id == old.id && fresh.url == old.url && titleId(fresh.id) == id) { "Title identity changed" }
+        val raw = fresh.chapters.orEmpty()
+        require(raw.size <= MAX_CHAPTERS) { "Chapter list exceeds host limit" }
+        val indexed = LinkedHashMap<String, MangaChapter>()
+        val rows = raw.map { chapter ->
+            owned(chapter.source)
+            text(chapter.url, 4096)
+            val chapterId = chapterId(fresh.id, chapter.id)
+            require(indexed.put(chapterId, chapter) == null) { "Duplicate chapter identity" }
+            ChapterSummary(chapterId, chapter.title?.let { text(it, 500, true) },
+                chapter.number.takeIf { it.isFinite() && it > 0f },
+                chapter.volume.takeIf { it > 0 }, chapter.branch?.let { text(it, 500, true) },
+                chapter.scanlator?.let { text(it, 500, true) })
+        }
+        val title = summary(fresh)
+        val description = fresh.description?.let {
+            require(it.length <= 64 * 1024) { "Description exceeds host limit" }
+            Jsoup.parse(it).text().take(20_000)
+        }
+        // Publish only the validated result. A failed detail refresh leaves
+        // the previously accepted parser and chapters available.
+        titles[id] = fresh
+        detailParser = current
+        detailsManga = id
+        chapters = indexed
+        openedChapter = null
+        pages = emptyList()
+        TitleDetails(title, description, rows)
+    }
+
+    suspend fun openChapter(mangaId: String, id: String): PageSet = mutex.withLock {
+        require(mangaId == detailsManga) { "Chapter is not owned by the selected title" }
+        val chapter = requireNotNull(chapters[id]) { "Unknown source-local chapter" }
+        val current = requireNotNull(detailParser)
+        val raw = withTimeout(TIMEOUT_MS) { current.getPages(chapter) }
+        require(raw.isNotEmpty() && raw.size <= MAX_PAGES) { "Invalid chapter page count" }
+        val ids = HashSet<Long>()
+        raw.forEach {
+            owned(it.source)
+            text(it.url, 4096)
+            require(ids.add(it.id)) { "Duplicate page identity" }
+        }
+        pages = raw.toList()
+        openedChapter = id
+        PageSet(id, pages.size)
+    }
+
+    suspend fun page(chapterId: String, index: Int): PageBytes = mutex.withLock {
+        require(chapterId == openedChapter && index in pages.indices) { "Page is not part of the active chapter" }
+        val current = requireNotNull(detailParser)
+        val resolved = withTimeout(TIMEOUT_MS) { current.getPageUrl(pages[index]) }
+        val url = requireNotNull(resolved.toHttpUrlOrNull()) { "Unsupported page URL" }
+        require(url.isHttps && url.username.isEmpty() && url.password.isEmpty()) { "Unsupported page URL" }
+        // The private HTTP client is provided by the trusted host. No raw
+        // URL, headers or cookies are accepted from the renderer.
+        val request = Request.Builder().url(url).get()
+            .tag(MangaSource::class.java, source).headers(current.getRequestHeaders()).build()
+        withContext(Dispatchers.IO) {
+            context.httpClient.newCall(request).execute().use { reply ->
+                require(reply.isSuccessful) { "Page request failed" }
+                val body = requireNotNull(reply.body)
+                val type = body.contentType()
+                val mime = type?.let { it.type + "/" + it.subtype } ?: ""
+                require(mime in setOf("image/png", "image/jpeg", "image/gif", "image/webp")) { "Unsupported page image" }
+                require(body.contentLength() <= MAX_IMAGE) { "Page image exceeds host limit" }
+                val bytes = body.byteStream().use { it.readNBytes(MAX_IMAGE + 1) }
+                require(bytes.isNotEmpty() && bytes.size <= MAX_IMAGE && imageHeader(mime, bytes)) { "Invalid page image" }
+                PageBytes(mime, bytes)
+            }
+        }
+    }
+
+    suspend fun closeChapter(id: String): Unit = mutex.withLock {
+        require(id == openedChapter) { "Chapter is not active" }
+        openedChapter = null
+        pages = emptyList()
+    }
+
+    private fun imageHeader(mime: String, bytes: ByteArray): Boolean = when (mime) {
+        "image/png" -> bytes.size >= 8 && bytes.copyOfRange(0, 8).contentEquals(
+            byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a))
+        "image/jpeg" -> bytes.size >= 3 && bytes[0] == 0xff.toByte() && bytes[1] == 0xd8.toByte() && bytes[2] == 0xff.toByte()
+        "image/gif" -> bytes.size >= 6 && (String(bytes, 0, 6, Charsets.US_ASCII) in setOf("GIF87a", "GIF89a"))
+        "image/webp" -> bytes.size >= 12 && String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF"
+            && String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP"
+        else -> false
+    }
+}
