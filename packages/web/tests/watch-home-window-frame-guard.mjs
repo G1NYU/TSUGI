@@ -212,10 +212,28 @@ async function compare(pane, visible, hoverRestore = true, expired = false) {
   await page.screenshot({path:fileAt(pane+'-resting.png')});
   await transition(`${pane}-01-maximize`, () => press('Maximise','window-maximize'));
   await check(pane, visible, true);
-  await transition(`${pane}-02-minimize-maximized`, () => press('Minimise','minimize'));
-  await transition(`${pane}-03-restore-maximized`, () => restore(`${pane}-03-restore-maximized`));
+  const direct = process.env.TSUGI_REPLAY_DIRECT_ONLY === '1' &&
+    /^(movies-home|music-discover)(-|$)/.test(pane);
+  if (!direct) {
+    await transition(`${pane}-02-minimize-maximized`, () => press('Minimise','minimize'));
+    await transition(`${pane}-03-restore-maximized`, () => restore(`${pane}-03-restore-maximized`));
+  }
   await check(pane, visible, true);
-  // Also distinguish a true cold quick click from one after reactivation.
+  // Compare identical direct clicks after focus moved to navigation. In the
+  // second Movies lap keep that focus when the physical mouse presses Restore.
+  // This is a QA-only variation, not a change to the packaged app or keyboard.
+  if (direct && expired) {
+    const movies = pane.startsWith('movies-home');
+    const source = movies ? rail.getByRole('button',{name:'Home',exact:true})
+      : page.locator('[data-page="music"]:visible').getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Discover',exact:true});
+    await source.focus();
+    await source.evaluate(node=>{
+      if (document.activeElement !== node) throw new Error('Cannot stage the focused navigation control.');
+    });
+  }
+  await page.evaluate(keep => {
+    window.__nativeMotion.keepRestoreMouseFocus = keep;
+  }, direct && pane === 'movies-home-repeat-4');
   if (expired) await pause(2400);
   // Retain a warmed comparison and one brisk real click (the mouse moves
   // directly from the neighboring minimize button and clicks with no dwell).
@@ -224,11 +242,22 @@ async function compare(pane, visible, hoverRestore = true, expired = false) {
     await pause(450);
   }
   await transition(`${pane}-04-restore-windowed`, () => press('Restore','window-maximize'));
+  await page.evaluate(() => { window.__nativeMotion.keepRestoreMouseFocus = false; });
   await check(pane, visible, false);
   await transition(`${pane}-05-minimize-windowed`, () => press('Minimise','minimize'));
   await transition(`${pane}-06-restore-taskbar`, () => restore(`${pane}-06-restore-taskbar`));
   await check(pane, visible, false);
   console.log(`PASS real TSUGI ${pane}: settled caption controls and geometry; review the captured intermediate frames separately.`);
+}
+if (process.env.TSUGI_REPLAY_DIRECT_ONLY === '1') {
+  await page.evaluate(() => {
+    document.addEventListener('mousedown', event => {
+      if (window.__nativeMotion.keepRestoreMouseFocus && event.button === 0 &&
+          event.target instanceof Element &&
+          event.target.closest('[data-name="maximise"]')?.getAttribute('aria-label') === 'Restore' &&
+          document.querySelector('[data-window-restore-intent="true"]')) event.preventDefault();
+    }, true);
+  });
 }
 await rail.getByRole('button',{name:'Home',exact:true}).click();
 await page.waitForFunction(()=>window.__nativeMotion.guard.at(-1)===true);

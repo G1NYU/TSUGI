@@ -144,6 +144,8 @@ if ($Exercise) {
     $controls = @('music-discover','reader-library','music-discover-repeat-1','reader-library-repeat-1','music-discover-repeat-2','reader-library-repeat-2')
     foreach ($pane in (@('movies-home','movies-discover') + $repeat + $controls)) {
         foreach ($kind in @('01-maximize','02-minimize-maximized','03-restore-maximized','04-restore-windowed','05-minimize-windowed','06-restore-taskbar')) {
+            $direct = $env:TSUGI_REPLAY_DIRECT_ONLY -eq '1' -and $pane -match '^(movies-home|music-discover)(-|$)'
+            if ($direct -and $kind -in @('02-minimize-maximized','03-restore-maximized')) { continue }
             $labels["$pane-$kind"] = "$pane-$kind"
         }
     }
