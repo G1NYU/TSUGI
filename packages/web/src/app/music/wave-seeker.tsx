@@ -92,7 +92,7 @@ export function DotSeeker({position,duration,paused,palette,onSeek,theme,color,r
   },[theme,kinetic]);
   return <div className="tsugi-theme-seeker" data-seek-motion={reactive?'on':'off'} data-seek-style={theme}
       data-seek-preview={preview || undefined} aria-hidden={preview || undefined}
-      data-seek-color={custom ? 'custom' : undefined} data-playing={!paused&&available?'true':'false'} style={{'--seek-progress':progress*100+'%','--seek-accent':accent,'--seek-focus':palette.accent,'--seek-label-ink':custom ? seekColorInk(custom) : undefined,'--seek-handle-width':handleWidth,'--seek-muted':palette.muted,'--seek-ink':palette.foreground,'--seek-base':palette.surface} as React.CSSProperties}>
+      data-seek-color={custom ? 'custom' : undefined} data-playing={!paused&&available?'true':'false'} style={{'--seek-progress':progress*100+'%','--seek-accent':accent,'--seek-label-ink':custom ? seekColorInk(custom) : undefined,'--seek-handle-width':handleWidth,'--seek-muted':palette.muted,'--seek-ink':palette.foreground,'--seek-base':palette.surface} as React.CSSProperties}>
     <div className="tsugi-theme-seek-ink" aria-hidden="true">
       {kinetic ? <KineticInk id={id} svgRef={svg} width={width} progress={progress} available={available}/>
       : theme === 'heatmap-energy-ribbon' ? <HeatmapInk id={id} elapsed={elapsed} available={available}/>

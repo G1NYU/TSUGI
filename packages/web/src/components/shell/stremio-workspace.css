@@ -509,7 +509,7 @@
 :root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] :is(p,small){color:var(--tsugi-muted);line-height:1.65;overflow-wrap:anywhere}
 :root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] p{font-size:14px;max-width:70ch}
 :root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] :is(form,.tsugi-watch-form-stack){display:grid;gap:16px;max-width:min(100%,720px);align-content:start}
-:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] label:not(.tsugi-watch-settings-compact):not(:has(>input[type='checkbox'])){display:grid;gap:8px;font-size:14px;color:var(--tsugi-ink);min-width:0}
+:root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] label:not(.tsugi-watch-settings-compact,[data-tsugi-search]):not(:has(>input[type='checkbox'])){display:grid;gap:8px;font-size:14px;color:var(--tsugi-ink);min-width:0}
 :root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] label:has(>input[type='checkbox']){display:flex;align-items:center;gap:10px;min-height:34px}
 :root[data-host='desktop'] .tsugi-watch-content[data-watch-settings] :is(input:not([type='checkbox'],[type='radio'],[type='range'],[type='file']),select,textarea){
   box-sizing:border-box;min-width:0;width:min(100%,560px);max-width:100%;min-height:44px;

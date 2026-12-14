@@ -55,7 +55,9 @@
 }
 /* Preserve the native Watch catalogue's larger typing target inside the shared pill. */
 :root .tsugi-watch-search-field[data-tsugi-search-entry] {min-block-size:48px;}
-:root .tsugi-watch-search-field[data-tsugi-search-entry] > input[type='search'] {min-block-size:44px;}
+:root .tsugi-watch-search-field[data-tsugi-search-entry] > input[type='search'],
+:root .oto-catalog-search [data-tsugi-search-entry] > input:not([type='checkbox']) {min-block-size:44px;}
+:root .oto-catalog-search [data-tsugi-search-entry] {padding-inline-end:4px;}
 :root [data-tsugi-search]:has(> input) > svg,
 :root [data-tsugi-search-entry] > svg {
   position:static!important;

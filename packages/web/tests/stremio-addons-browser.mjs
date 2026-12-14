@@ -2665,9 +2665,12 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     assert.ok(await playbackSettings.locator('[data-ui="settings-card-body"],[data-ui="settings-card-item"],[data-ui="settings-header-icon"]').evaluateAll(nodes=>nodes.length>=3&&nodes.every(node=>{const s=getComputedStyle(node);return ['transparent','rgba(0, 0, 0, 0)'].includes(s.backgroundColor)&&s.backgroundImage==='none'&&s.boxShadow==='none'&&parseFloat(s.borderTopWidth)===0&&parseFloat(s.borderBottomWidth)===0;})),'Watch playback settings retain the shared unboxed style');
     assert.ok(await playbackSettings.locator('[data-ui="settings-content"]').evaluate(node=>{
       const search=node.querySelector('[data-ui="settings-search"]'),header=node.querySelector('[data-ui="settings-header"]');
-      if(!search||!header)return false;
-      const a=node.getBoundingClientRect(),b=header.getBoundingClientRect(),c=search.getBoundingClientRect();
-      return c.left>=a.left-1&&c.right<=a.right+1&&c.bottom<=b.top&&parseFloat(getComputedStyle(search).paddingInlineStart)>=40&&node.scrollWidth<=node.clientWidth+1;
+      const frame=search?.closest('[data-tsugi-search="compact"]'),icon=frame?.querySelector('svg');
+      if(!search||!frame||!icon||!header)return false;
+      const a=node.getBoundingClientRect(),b=header.getBoundingClientRect(),c=frame.getBoundingClientRect();
+      const magnifier=icon.getBoundingClientRect(),field=search.getBoundingClientRect();
+      return c.left>=a.left-1&&c.right<=a.right+1&&c.bottom<=b.top&&node.scrollWidth<=node.clientWidth+1
+        && magnifier.left>=c.left&&field.left-magnifier.right>=6&&field.right<c.right&&field.width>0;
     }),'search is readable and separate from the direct section heading');
     for(const [label,id] of [['Player','player'],['Audio','audio'],['Subtitles','subtitles'],['Theme','theme'],['Playback','playback']]){
       await config.getByRole('button',{name:label,exact:true}).click();

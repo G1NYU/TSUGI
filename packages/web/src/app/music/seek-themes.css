@@ -1,5 +1,4 @@
 .tsugi-theme-seeker{position:relative;display:flex;flex:1;align-items:center;min-width:0;height:24px;direction:ltr}
-.tsugi-theme-seeker:focus-within{outline:2px solid var(--seek-accent);outline-offset:2px;border-radius:4px}
 .tsugi-theme-seek-ink{position:absolute;inset:0 6px;pointer-events:none}
 .tsugi-theme-seek-ink svg{width:100%;height:100%;display:block;overflow:visible}
 .tsugi-theme-seek-base{color:var(--seek-muted);opacity:.54}
@@ -130,7 +129,6 @@
 
 /* The optional color changes the played paint, not the untouched rail or
    shared focus color. Keep each material's relief and handle silhouette. */
-.tsugi-theme-seeker:focus-within{outline-color:var(--seek-focus)}
 /* The playhead also carries the color: at 0:00 there may be no played pixels. */
 [data-seek-color='custom'] .tsugi-theme-seek-thumb{
   background:var(--seek-accent);
@@ -162,7 +160,6 @@
   background:var(--seek-accent);color:var(--seek-label-ink);box-shadow:0 0 0 1px color-mix(in srgb,var(--seek-ink) 65%,transparent),0 3px 9px #15091182;
 }
 @media (forced-colors:active){
-  .tsugi-theme-seeker:focus-within{outline-color:Highlight}
   .tsugi-theme-seeker .tsugi-theme-seek-base{color:GrayText;forced-color-adjust:none}
   .tsugi-theme-seeker .tsugi-theme-seek-played{color:Highlight;filter:none;forced-color-adjust:none}
   .tsugi-theme-seeker .tsugi-theme-seek-thumb{background:Highlight;box-shadow:none;forced-color-adjust:none}
@@ -266,4 +263,19 @@
   }
   .tsugi-heatmap-rail,.tsugi-heatmap-rail::after{background:GrayText;forced-color-adjust:none}
   .tsugi-heatmap-time{background:Canvas;color:CanvasText;border-color:CanvasText;forced-color-adjust:none}
+}
+
+
+/* Keep keyboard focus clear without outlining the entire transport.
+   The marker remains visually connected to the range's actual value. */
+.tsugi-theme-seeker:has(> input:focus-visible) .tsugi-theme-seek-ink
+  :is(.tsugi-theme-seek-thumb,.tsugi-seek-material-head,.tsugi-kinetic-head,.tsugi-heatmap-head){
+  outline:2px solid var(--seek-ink);
+  outline-offset:3px;
+}
+@media (forced-colors:active){
+  .tsugi-theme-seeker:has(> input:focus-visible) .tsugi-theme-seek-ink
+    :is(.tsugi-theme-seek-thumb,.tsugi-seek-material-head,.tsugi-kinetic-head,.tsugi-heatmap-head){
+    outline-color:CanvasText;
+  }
 }

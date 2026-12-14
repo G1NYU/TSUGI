@@ -136,6 +136,16 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
       await range.press('ArrowRight');
       await page.waitForFunction(()=>Math.abs(document.querySelector('[data-ui="tsugi-audio-engine"]')?.currentTime-24.1)<.04);
       if(!kinetic)assert.equal(await live.locator('.tsugi-heatmap-time').innerText(),'0:24');
+      assert.ok(await range.evaluate((input,head)=>{
+        const frame=input.parentElement,marker=frame.querySelector(head);
+        const sample=document.createElement('span');
+        sample.style.color='var(--seek-ink)';sample.hidden=true;frame.append(sample);
+        const ink=getComputedStyle(sample).color;sample.remove();
+        const focus=getComputedStyle(marker);
+        return input.matches(':focus-visible')&&focus.outlineStyle==='solid'&&focus.outlineWidth==='2px'
+          &&focus.outlineColor===ink
+          &&getComputedStyle(frame).outlineStyle==='none';
+      },head),'keyboard focus is on the playhead rather than outlining the full track');
       await page.setViewportSize({width:480,height:690});
       assert.ok(await live.evaluate((el,head)=>{
         const ink=el.querySelector('.tsugi-theme-seek-ink').getBoundingClientRect();
@@ -191,7 +201,9 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     await page.waitForFunction(()=>Math.abs(document.querySelector('[data-ui="tsugi-audio-engine"]')?.currentTime-23)<.04);
     await regularRange.press('ArrowRight');
     await page.waitForFunction(()=>Math.abs(document.querySelector('[data-ui="tsugi-audio-engine"]')?.currentTime-23.1)<.04);
-    assert.ok(await regularRange.evaluate(node=>node.matches(':focus-visible')&&getComputedStyle(node.parentElement).outlineStyle==='solid'));
+    assert.ok(await regularRange.evaluate(node=>node.matches(':focus-visible')
+      &&getComputedStyle(node.parentElement.querySelector('.tsugi-theme-seek-thumb')).outlineStyle==='solid'
+      &&getComputedStyle(node.parentElement).outlineStyle==='none'),'Regular also focuses the playhead without outlining the whole bar');
     await page.setViewportSize({width:2048,height:1124});
     assert.ok((await regularPaint(regularLive)).midpoint<.03,'Regular centers on the reported desktop size');
     for(const scale of ['.8','1.25']){
