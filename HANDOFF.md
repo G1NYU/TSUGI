@@ -1,3 +1,7 @@
+## December 14 — HR1–HR3: Harbor catalogue implementation
+
+Combined Reader recovery CI at [9f2363f8](https://github.com/G1NYU/TSUGI/actions/runs/49322191148) passed. The published Main manifest has 36 entries; 26 exact reviewed source identities are in the native registry. The exact Harbor URL now opens a separate curated catalogue in Manga repositories, with explicit provider registration and existing native executable review. No Harbor JS execution, fuzzy substitutes, or automatic installs. See [Harbor source compatibility](docs/tsugi-harbor-source-compatibility.md). The latest implementation and fixture QA must pass before integrating Eve's newer follow-up changes and producing the combined test EXE. HR0 live reading and HR7 remain open. No public release.
+
 ## December 14 — Beta 2 / Harbor Reader integration checkpoint
 
 - Maintainer approved a combined Windows test candidate, not a public release. To avoid concurrent changes on Eve's active Beta 2 branches, this isolated integration starts at `70e6f33039a6895e1bfa5ae35a66e232ca71d9f0` (the last successfully packaged Beta 2 source). Port only Reader recovery changes `ffe1b4a1044a4fde1e10f980da94edb58cdcbfd3` and `51e25a4268ec46b5e9d662ffd9fb89da1abaa3db` from the separate QA line. Preserve Beta 2's multiline 404 classification and Reader layout; do not copy unrelated QA-branch changes.

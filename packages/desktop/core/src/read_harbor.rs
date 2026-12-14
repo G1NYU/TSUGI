@@ -221,6 +221,19 @@ mod tests {
     }
 
     #[test]
+    fn published_harbor_main_snapshot_has_36_rows_and_26_exact_matches() {
+        let catalogue = parse_manifest(include_bytes!("read_harbor_manifest_fixture.json")).unwrap();
+        assert_eq!(catalogue.plugins.len(), 36);
+        assert_eq!(catalogue.matched_count, 26);
+        for id in ["batcave", "readcomicsonline-ru"] {
+            assert!(catalogue.plugins.iter().any(|plugin| plugin.id == id && plugin.matched.is_some()));
+        }
+        for id in ["latestcomics-en", "toocomic-fr", "projectsuki", "mangaworld", "lnori"] {
+            assert!(catalogue.plugins.iter().any(|plugin| plugin.id == id && plugin.status == "unsupported"));
+        }
+    }
+
+    #[test]
     fn exact_registry_preserves_all_reviewed_identities_and_priorities() {
         let result = catalogue(REGISTRY.iter().map(|entry| row(entry.id, entry.lang, entry.identity.domain)).collect()).unwrap();
         assert_eq!(result.matched_count, REGISTRY.len());

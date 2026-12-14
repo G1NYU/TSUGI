@@ -1,0 +1,336 @@
+{
+  "name": "giinyu's harbor repo",
+  "plugins": [
+    {
+      "id": "asura-seanime-v2",
+      "name": "★ Asura Scans v2",
+      "lang": "en",
+      "version": "0.2.3",
+      "entry": "asura-seanime-v2.plugin.js",
+      "nsfw": false,
+      "website": "https://asurascans.com",
+      "description": "Seanime-derived AsuraScans source adapted for Harbor. Chapter URL normalization and reader-image fallbacks included."
+    },
+    {
+      "id": "legion-scans",
+      "name": "Legion Scans",
+      "lang": "es",
+      "version": "0.1.0",
+      "entry": "legion-scans.plugin.js",
+      "nsfw": false,
+      "website": "https://legionscans.com/wp/",
+      "description": "Spanish manga, manhwa and manhua from legionscans.com (Cerberus Series). Browse shows the first page of the catalogue only. Based on the Cerberus Series provider by branrgx, used with permission."
+    },
+    {
+      "id": "readcomicsonline-ru",
+      "name": "Read Comics Online",
+      "lang": "en",
+      "version": "0.1.2",
+      "entry": "readcomicsonline-ru.plugin.js",
+      "nsfw": false,
+      "website": "https://readcomicsonline.ru/",
+      "description": "Read Comics Online source for Western comics. Numbered issues, issue-reader fallback and retry for transient HTML failures. Image CDN availability may vary."
+    },
+    {
+      "id": "batcave",
+      "name": "Batcave",
+      "lang": "en",
+      "version": "1.8",
+      "entry": "batcave.plugin.js",
+      "nsfw": false,
+      "description": "Extension that pulls content from batcave.biz."
+    },
+    {
+      "id": "ocecomic-com",
+      "name": "OceComic",
+      "lang": "en",
+      "version": "0.1.1",
+      "entry": "ocecomic-com.plugin.js",
+      "nsfw": false,
+      "website": "https://ocecomic.com/",
+      "description": "English-language Western comics reader; promoted to Main after Harbor user verification."
+    },
+    {
+      "id": "latestcomics-en",
+      "name": "LatestComics EN",
+      "lang": "en",
+      "version": "0.1.3",
+      "entry": "latestcomics-en.plugin.js",
+      "nsfw": false,
+      "website": "https://www.latestcomics.com/en/",
+      "description": "English Western comics. Confirmed working in Harbor with covers, issue lists, deep chapter history and reader pages."
+    },
+    {
+      "id": "toocomic-fr",
+      "name": "🇫🇷 TooComic FR",
+      "lang": "fr",
+      "version": "1.2.2",
+      "entry": "toocomic-fr.plugin.js",
+      "nsfw": false,
+      "website": "https://www.toocomic.com/fr/",
+      "description": "French manga/manhwa. Supports external Mangared-hosted covers on AJAX catalogue pages; bounded chapter loading and reader images preserved."
+    },
+    {
+      "id": "weebcentral",
+      "name": "WeebCentral",
+      "lang": "en",
+      "version": "1.0.0-alpha.25",
+      "entry": "weebcentral.plugin.js",
+      "nsfw": false,
+      "description": "[Verified | Popular] Extension that pulls content from weebcentral.com."
+    },
+    {
+      "id": "projectsuki",
+      "name": "Projectsuki",
+      "lang": "en",
+      "version": "1.1",
+      "entry": "projectsuki.plugin.js",
+      "nsfw": false,
+      "description": "Extension that pulls content from https://projectsuki.com/"
+    },
+    {
+      "id": "nhentai",
+      "name": "NHentai",
+      "lang": "multi",
+      "version": "2.9.2",
+      "entry": "nhentai.plugin.js",
+      "nsfw": true,
+      "description": "Development stopped on this repo. Check the settings page for a direct link to the new repo hosting updated NHentai and Hitomi sources."
+    },
+    {
+      "id": "mgeko",
+      "name": "Mgeko",
+      "lang": "en",
+      "version": "1.0.0-alpha.29",
+      "entry": "mgeko.plugin.js",
+      "nsfw": false,
+      "description": "Extension that pulls content from mgeko.cc."
+    },
+    {
+      "id": "kingofshojo",
+      "name": "KingOfShojo",
+      "lang": "en",
+      "version": "1.0.0-alpha.23",
+      "entry": "kingofshojo.plugin.js",
+      "nsfw": true,
+      "description": "Extension that pulls content from kingofshojo.com."
+    },
+    {
+      "id": "manhuaplus",
+      "name": "ManhuaPlus",
+      "lang": "en",
+      "version": "1.0.0-alpha.14",
+      "entry": "manhuaplus.plugin.js",
+      "nsfw": true,
+      "description": "Extension that pulls content from manhuaplus.com."
+    },
+    {
+      "id": "flamecomics",
+      "name": "FlameComics",
+      "lang": "en",
+      "version": "1.0.0-alpha.2",
+      "entry": "flamecomics.plugin.js",
+      "nsfw": false,
+      "description": "[Verified | Popular] Extension that pulls content from FlameComics.xyz."
+    },
+    {
+      "id": "hivetoons",
+      "name": "HiveToons",
+      "lang": "en",
+      "version": "1.0.0-alpha.4",
+      "entry": "hivetoons.plugin.js",
+      "nsfw": true,
+      "description": "[Verified | Popular] Extension that pulls content from hivetoons.org."
+    },
+    {
+      "id": "mangadistrict",
+      "name": "MangaDistrict",
+      "lang": "en",
+      "version": "1.0.0-alpha.12",
+      "entry": "mangadistrict.plugin.js",
+      "nsfw": true,
+      "description": "Extension that pulls content from mangadistrict.com."
+    },
+    {
+      "id": "manhwaclub",
+      "name": "ManhwaClub",
+      "lang": "en",
+      "version": "1.0.0-alpha.3",
+      "entry": "manhwaclub.plugin.js",
+      "nsfw": true,
+      "description": "Extension that pulls content from manhwaclub.net."
+    },
+    {
+      "id": "lilymanga",
+      "name": "LilyManga",
+      "lang": "en",
+      "version": "1.0.0-alpha.15",
+      "entry": "lilymanga.plugin.js",
+      "nsfw": true,
+      "description": "Extension that pulls content from lilymanga.net."
+    },
+    {
+      "id": "mangaworld",
+      "name": "MangaWorld",
+      "lang": "it",
+      "version": "1.0.0-alpha.5",
+      "entry": "mangaworld.plugin.js",
+      "nsfw": false,
+      "description": "Extension that pulls content from www.mangaworld.mx."
+    },
+    {
+      "id": "mangaworldadult",
+      "name": "MangaWorldAdult",
+      "lang": "it",
+      "version": "1.0.0-alpha.5",
+      "entry": "mangaworldadult.plugin.js",
+      "nsfw": true,
+      "description": "Extension that pulls content from www.mangaworldadult.net."
+    },
+    {
+      "id": "rawkuma",
+      "name": "Rawkuma",
+      "lang": "jp",
+      "version": "1.2",
+      "entry": "rawkuma.plugin.js",
+      "nsfw": false,
+      "description": "Extension that pulls content from https://rawkuma.net"
+    },
+    {
+      "id": "lnori",
+      "name": "LNori",
+      "lang": "en",
+      "version": "1.0.0-alpha.2",
+      "entry": "lnori.plugin.js",
+      "nsfw": false,
+      "description": "Extension that pulls content from LNori."
+    },
+    {
+      "id": "cocomic",
+      "name": "Cocomic",
+      "lang": "en",
+      "version": "1.0.0-alpha.4",
+      "entry": "cocomic.plugin.js",
+      "nsfw": true,
+      "description": "Extension that pulls content from cocomic.co."
+    },
+    {
+      "id": "samuraiscan",
+      "name": "SamuraiScan",
+      "lang": "es",
+      "version": "1.0.0-alpha.14",
+      "entry": "samuraiscan.plugin.js",
+      "nsfw": true,
+      "description": "Extension that pulls content from samurai.j5z.xyz."
+    },
+    {
+      "id": "mangaberri",
+      "name": "MangaBerri",
+      "lang": "en",
+      "version": "1.0.0-alpha.5",
+      "entry": "mangaberri.plugin.js",
+      "nsfw": true,
+      "description": "Extension that pulls content from mangaberri.com."
+    },
+    {
+      "id": "mangacherri",
+      "name": "MangaCherri",
+      "lang": "en",
+      "version": "1.0.0-alpha.5",
+      "entry": "mangacherri.plugin.js",
+      "nsfw": true,
+      "description": "Extension that pulls content from mangacherri.com."
+    },
+    {
+      "id": "chikari",
+      "name": "Chikari",
+      "lang": "en",
+      "version": "1.0.0-alpha.15",
+      "entry": "chikari.plugin.js",
+      "nsfw": false,
+      "description": "Extension that pulls content from chikari.moe."
+    },
+    {
+      "id": "rinkocomics",
+      "name": "RinkoComics",
+      "lang": "en",
+      "version": "1.0.0-alpha.21",
+      "entry": "rinkocomics.plugin.js",
+      "nsfw": false,
+      "description": "Extension that pulls content from rinkocomics.com."
+    },
+    {
+      "id": "rokaricomics",
+      "name": "RokariComics",
+      "lang": "en",
+      "version": "1.0.0-alpha.22",
+      "entry": "rokaricomics.plugin.js",
+      "nsfw": false,
+      "description": "Extension that pulls content from rokaricomics.com."
+    },
+    {
+      "id": "thunderscans",
+      "name": "Thunderscans",
+      "lang": "en",
+      "version": "1.0.0-alpha.11",
+      "entry": "thunderscans.plugin.js",
+      "nsfw": false,
+      "description": "Extension that pulls content from en-thunderscans.com."
+    },
+    {
+      "id": "mangakatana",
+      "name": "MangaKatana",
+      "lang": "en",
+      "version": "1.0.0-alpha.15",
+      "entry": "mangakatana.plugin.js",
+      "nsfw": true,
+      "description": "Extension that pulls content from mangakatana.com."
+    },
+    {
+      "id": "mangademon",
+      "name": "MangaDemon",
+      "lang": "en",
+      "version": "1.0.0-alpha.15",
+      "entry": "mangademon.plugin.js",
+      "nsfw": false,
+      "description": "Extension that pulls content from demonicscans.org."
+    },
+    {
+      "id": "vortexscans",
+      "name": "VortexScans",
+      "lang": "en",
+      "version": "0.0.1-alpha.14",
+      "entry": "vortexscans.plugin.js",
+      "nsfw": true,
+      "description": "Extension that pulls content from vortexscans.org."
+    },
+    {
+      "id": "hijala",
+      "name": "Hijala",
+      "lang": "en",
+      "version": "0.0.1-alpha.6",
+      "entry": "hijala.plugin.js",
+      "nsfw": true,
+      "description": "Extension that pulls content from en-hijala.com."
+    },
+    {
+      "id": "manhwanex",
+      "name": "ManhwaNex",
+      "lang": "en",
+      "version": "0.0.1-alpha.6",
+      "entry": "manhwanex.plugin.js",
+      "nsfw": true,
+      "description": "Native ManhwaNex catalog, search and reader. NSFW exclusion is on by default; unclassified titles are hidden."
+    },
+    {
+      "id": "atsumaru",
+      "name": "Atsumaru",
+      "lang": "en",
+      "version": "1.1.0",
+      "entry": "atsumaru.plugin.js",
+      "nsfw": false,
+      "website": "https://atsu.moe",
+      "description": "Native Harbor source using Atsumaru JSON search, chapter and reader APIs (undocumented, subject to change)."
+    }
+  ]
+}

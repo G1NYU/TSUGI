@@ -10,6 +10,7 @@ on:
       - 'packages/desktop/scripts/read-runtime/**'
       - 'packages/desktop/core/src/read_runtime.rs'
       - 'packages/desktop/core/src/read_harbor.rs'
+      - 'packages/desktop/core/src/read_harbor_manifest_fixture.json'
       - 'packages/desktop/core/src/stremio/nuvio_broker.rs'
       - 'packages/desktop/core/src/bridge.rs'
       - 'packages/desktop/app/src/reading.rs'
