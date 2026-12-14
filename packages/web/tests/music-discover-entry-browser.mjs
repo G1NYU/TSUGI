@@ -62,13 +62,15 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     if(screenshotDir) {
       await feature.evaluate(node=>window.scrollTo(0,0));await page.screenshot({path:join(screenshotDir,'TSUGI Music Discover in app.png'),animations:'disabled'});
     }
-    const assertDiscoverEdges=async()=>{
+    const assertDiscoverEdges=async(gutter)=>{
       const edges=await music.evaluate(node=>{
         const area=node.querySelector('.tsugi-discovery-workspace').getBoundingClientRect();
+        const rail=node.querySelector('.tsugi-desktop-rail').getBoundingClientRect();
+        const hero=node.querySelector('.oto-discover-editorial').getBoundingClientRect();
         const source=node.querySelector('.oto-source-status');
         const left=selector=>node.querySelector(selector).getBoundingClientRect().left;
         const right=selector=>node.querySelector(selector).getBoundingClientRect().right;
-        return {area:[area.left,area.right],
+        return {area:[area.left,area.right],railRight:rail.right,hero:[hero.left,hero.right],
           left:['.oto-breadcrumb','.oto-discover-hero-copy','.oto-discover-row-head h3','.discovery-grid[data-appearance="rail"]',
             '.oto-discover-pick-grid','.oto-source-status > span'].map(left),
           right:['.oto-discover-top-actions','.discovery-grid[data-appearance="rail"]','.oto-discover-pick-grid','.oto-source-status'].map(right),
@@ -77,9 +79,14 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
       assert.ok(edges.left.every(x=>Math.abs(x-edges.area[0])<1)&&edges.right.every(x=>Math.abs(x-edges.area[1])<1),
         'hero, collections and source use the same content gutter as the lower shelves: '+JSON.stringify(edges));
       assert.equal(edges.divider,'0px','no divider separates Browsing from the next shelf');
+      assert.ok(Math.abs(edges.area[0]-edges.railRight-gutter)<1&&Math.abs(edges.hero[1]-edges.area[1]-gutter)<1,
+        'the content frame gives the rail and far edge equal space: '+JSON.stringify(edges));
+      assert.ok(Math.abs(edges.hero[0]-edges.railRight)<1,'hero art still reaches the rail');
     };
-    await page.setViewportSize({width:2048,height:1124});
-    await assertDiscoverEdges();
+    for(const [width,gutter] of [[2048,40],[1600,40],[1599,32]]){
+      await page.setViewportSize({width,height:1124});
+      await assertDiscoverEdges(gutter);
+    }
     await page.setViewportSize({width:1440,height:940});
     const featuredCollection=entry.locator('.oto-discover-pick-target').first();
     assert.equal(await featuredCollection.locator('.oto-discover-pick-copy small').textContent(),'Playlist');
@@ -87,6 +94,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
       'featured cards are still semantic buttons but no longer show an open arrow');
     assert.ok(await entry.getByRole('button',{name:'All music'}).locator('svg').isVisible(),'the unmarked catalogue link keeps its arrow');
     await page.setViewportSize({width:768,height:900});
+    await assertDiscoverEdges(22);
     const shelf=await entry.evaluate(node=>[...node.querySelectorAll('.discover-tile')].map(tile=>{
       const box=tile.getBoundingClientRect();const title=tile.querySelector('strong').getBoundingClientRect();
       return {x:box.x,y:box.y,w:box.width,h:box.height,titleInset:title.y-box.y};
@@ -98,7 +106,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     assert.ok(Math.abs(shelf[0].titleInset-shelf[1].titleInset)<1&&Math.abs(shelf[2].titleInset-shelf[3].titleInset)<1,'titles line up within each row');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'discover-aligned-shelf-768.png'),animations:'disabled'});
     await page.setViewportSize({width:390,height:900});
-    await assertDiscoverEdges();
+    await assertDiscoverEdges(12);
     assert.ok(await entry.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'the entry tiles fit at 390px with the real rail');
     assert.ok(await header.evaluate(node=>{const box=node.getBoundingClientRect();return box.left>=0&&box.right<=innerWidth;}));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'TSUGI Music Discover compact.png'),animations:'disabled'});

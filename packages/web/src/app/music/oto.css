@@ -10,6 +10,11 @@
   font-family:var(--tsugi-font);
   isolation:isolate;
 }
+/* Give wide Discover pages one extra spacing step alongside the rail.
+   The editorial art cancels the gutter to stay full bleed. */
+@media(min-width:1600px) {
+  :root[data-host='desktop'] .tsugi-oto[data-page='music'][data-music-view='discover'] { --oto-gap:40px; }
+}
 :root[data-host='desktop'] .tsugi-oto[data-page='music']:has(.oto-mini-player) { padding-bottom:calc(var(--tsugi-player-height) + 40px); }
 :root[data-host='desktop'] .tsugi-oto[data-page='music']:has(.oto-mini-player) .tsugi-desktop-rail { bottom:var(--tsugi-player-height); }
 :root[data-host='desktop'] .tsugi-oto[data-page='music']:has(.oto-mini-player > [role]) { --tsugi-player-height:var(--oto-measured-player-height,132px); }

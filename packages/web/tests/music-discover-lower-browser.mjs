@@ -92,6 +92,12 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
     await page.evaluate(()=>document.fonts.ready);
     for(const width of [2048,480,390]) {
       await page.setViewportSize({width,height:940});
+      const [copyBox,...sections]=await Promise.all([
+        hero.locator('.oto-discover-hero-copy').boundingBox(),
+        mood.boundingBox(),recentSection.boundingBox(),mixes.boundingBox(),easy.boundingBox(),
+      ]);
+      assert.ok(copyBox&&sections.every(box=>box&&Math.abs(box.x-copyBox.x)<1),
+        'moods, recent plays and both shelves align with the hero at '+width);
       const ink=await heroTitle.evaluate(node=>{
         // An empty inline block reports the real baseline; Canvas reports
         // the font's painted descender rather than the text selection box.
