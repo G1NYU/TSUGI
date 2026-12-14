@@ -405,8 +405,14 @@ fn extension_download_missing(reply: &Reply) -> bool {
             error["path"].as_array().and_then(|path| path.first()).and_then(Value::as_str)
                 == Some("updateExtension")
                 && error["message"].as_str().is_some_and(|message| {
-                    let end = message.trim_end();
-                    end == "HTTP error 404" || end.ends_with(": HTTP error 404")
+                    // The pinned engine can append a JVM stack trace to the
+                    // first-line data-fetcher message. Never classify a
+                    // status found only in that trace or a nested cause.
+                    let summary = message.lines().next().unwrap_or_default().trim();
+                    summary == "HTTP error 404"
+                        || summary.strip_prefix("Exception while fetching data (/updateExtension)")
+                            .and_then(|message| message.trim_start().strip_prefix(':'))
+                            .is_some_and(|status| status.trim() == "HTTP error 404")
                 })
         })
     })
@@ -2751,7 +2757,15 @@ mod tests {
             status, challenge: false,
             body: json!({"errors":[{"path":[path],"message":message}]}),
         };
-        assert!(extension_download_missing(&reply(200, "updateExtension", "Exception while fetching data (/updateExtension) : HTTP error 404")));
+        let missing = "Exception while fetching data (/updateExtension) : HTTP error 404";
+        assert!(extension_download_missing(&reply(200, "updateExtension", missing)));
+        let with_trace = format!("{missing}\r\n\r\njava.lang.Exception: HTTP error 404\n\tat fixture.Download.run(Fixture.java:21)\n");
+        assert!(extension_download_missing(&reply(200, "updateExtension", &with_trace)));
+        assert!(!extension_download_missing(&reply(404, "updateExtension", &with_trace)));
+        assert!(!extension_download_missing(&reply(200, "updateExtension",
+            "Exception while fetching data (/updateExtension) : File system error\nCaused by: HTTP error 404")));
+        assert!(!extension_download_missing(&reply(200, "updateExtension",
+            "Exception while fetching data (/fetchExtensions) : HTTP error 404")));
         assert!(!extension_download_missing(&reply(404, "updateExtension", "HTTP error 404")));
         assert!(!extension_download_missing(&reply(200, "fetchExtensions", "HTTP error 404")));
         assert!(!extension_download_missing(&reply(200, "updateExtension", "HTTP error 403")));
