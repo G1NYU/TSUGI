@@ -92,6 +92,11 @@ export async function verifyMangaChapterBandsBrowser({ browser, origin, installD
       if (screenshotDir) await page.screenshot({ path: join(screenshotDir, `manga-chapter-bands-${baseline ? 'before' : 'after'}-${width}.png`), animations: 'disabled' });
       if (!baseline) {
         const focusRow = chapter(14);
+        const tick = focusRow.getByRole('checkbox');
+        const hit = focusRow.locator('label.reader-chapter-check-hit');
+        const master = read.getByRole('checkbox', { name: 'Select visible chapters', exact: true });
+        const sizes = await tick.evaluate(node => ({box:node.getBoundingClientRect().width, hitWidth:node.parentElement.clientWidth, hitHeight:node.parentElement.clientHeight}));
+        assert.ok(sizes.box===20&&sizes.hitWidth>=30&&sizes.hitHeight>=44,'small visible checkbox retains a generous pointer area');
         const title = focusRow.locator('[data-reader-chapter-id]');
         await title.hover();
         await settle();
@@ -103,6 +108,26 @@ export async function verifyMangaChapterBandsBrowser({ browser, origin, installD
         await title.blur();
         assert.equal(await chapter(11).getByRole('button', { name: 'Remove bookmark', exact: true }).getAttribute('aria-pressed'), 'true');
         assert.ok(await chapter(12).getByRole('button', { name: 'Download chapter Chapter 2', exact: true }).isDisabled(), 'downloaded controls retain their original state');
+        await hit.click({position:{x:2,y:3}});
+        assert.ok(await tick.isChecked(),'click near the label edge selects the native checkbox');
+        assert.ok(await master.evaluate(node=>node.indeterminate),'bulk selection exposes partial selection to assistive tech');
+        assert.ok(await tick.evaluate(node=>{
+          const sample=document.createElement('span');
+          sample.style.backgroundColor='var(--tsugi-accent)';
+          node.parentElement.append(sample);
+          const matches=getComputedStyle(node).backgroundColor===getComputedStyle(sample).backgroundColor;
+          sample.remove();
+          return matches;
+        }),'the selected check uses the configured accent');
+        await master.press('Space');
+        assert.ok(await master.isChecked()&&await tick.isChecked(),'space fills a partially selected chapter list');
+        await master.press('Space');
+        assert.equal(await tick.isChecked(),false);
+        if(width===480){
+          await page.emulateMedia({forcedColors:'active'});
+          assert.equal(await tick.evaluate(node=>getComputedStyle(node).appearance),'auto','high contrast defers to the native checkbox');
+          await page.emulateMedia({forcedColors:'none'});
+        }
       }
     }
     if (!baseline) {

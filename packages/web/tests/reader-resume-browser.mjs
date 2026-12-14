@@ -216,6 +216,35 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
       assert.ok(badgeBox.width>=32&&Math.abs(badgeBox.width-badgeBox.height)<=1,'count stays circular at '+width);
       const about=read.locator('.reader-manga-edition .yomi-series-summary');
       assert.ok(await about.locator('p').evaluate(p=>parseFloat(getComputedStyle(p).fontSize)>=15&&parseFloat(getComputedStyle(p).lineHeight)>=23),'synopsis has a comfortable reading size');
+      const accentProof=await about.evaluate(aside=>{
+        const root=aside.closest('.reader-manga-edition'), badge=root.querySelector('.reader-chapter-count');
+        const reference=document.createElement('span');
+        reference.style.color='var(--tsugi-accent)';
+        const normal=document.createElement('span');
+        normal.style.color='var(--tsugi-ink)';
+        const canvas=document.createElement('span');
+        canvas.style.backgroundColor='var(--tsugi-canvas)';
+        aside.append(reference,normal,canvas);
+        const title=getComputedStyle(aside.querySelector('h3')).color;
+        const expected=getComputedStyle(reference).color;
+        const plain=getComputedStyle(normal).color;
+        const canvasColor=getComputedStyle(canvas).backgroundColor;
+        const badgeInk=getComputedStyle(badge).color;
+        const badgeFill=getComputedStyle(badge).backgroundColor;
+        reference.remove(); normal.remove(); canvas.remove();
+        const sample=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+        const l=color=>{
+          sample.clearRect(0,0,1,1);
+          sample.fillStyle=color;
+          sample.fillRect(0,0,1,1);
+          return [...sample.getImageData(0,0,1,1).data].slice(0,3).map(n=>n/255)
+            .map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4)
+            .reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],.05);
+        };
+        function ratio(a,b){const x=l(a),y=l(b);return Math.max(x,y)/Math.min(x,y);}
+        return {heading: title===expected, badge:badgeInk!==plain, headingRatio:ratio(title,canvasColor), badgeRatio:ratio(badgeInk,badgeFill)};
+      });
+      assert.ok(accentProof.heading&&accentProof.badge&&accentProof.headingRatio>=4.5&&accentProof.badgeRatio>=4.5, 'the marked accents remain readable: '+JSON.stringify(accentProof));
       if(width>1050){
         const body=await about.boundingBox();
         const table=await read.locator('.tsugi-series-chapters').boundingBox();

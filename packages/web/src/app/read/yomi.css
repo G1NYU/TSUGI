@@ -1174,7 +1174,42 @@
 .yomi-workspace .reader-manga-edition .tsugi-chapter-selection { padding-block:8px; font-size:12px; }
 .reader-manga-edition .tsugi-chapter-selection > label { min-height:36px; }
 :root[data-host='desktop'] .yomi-workspace .reader-manga-edition .yomi-series-summary > h3 {
-  color:var(--tsugi-ink); margin-block-end:12px; font-size:20px; font-weight:650; line-height:1.2;
+  color:var(--tsugi-accent); margin-block-end:12px; font-size:20px; font-weight:650; line-height:1.2;
+}
+.yomi-workspace .reader-manga-edition h3.reader-chapter-heading > .reader-chapter-count {
+  color:color-mix(in srgb,var(--tsugi-accent) 78%,var(--tsugi-ink));
+  background:color-mix(in srgb,var(--tsugi-accent) 11%,var(--tsugi-surface));
+  border-color:color-mix(in srgb,var(--tsugi-accent) 54%,var(--tsugi-line));
+}
+/* Keep the shared native control and give its label a larger, aligned hit area.
+   The chapter button and its row stripe remain independent of selection. */
+.reader-manga-edition .reader-chapter-check-hit {
+  display:inline-grid; place-items:center; flex:none; inline-size:30px; min-block-size:44px;
+}
+.reader-manga-edition label.reader-chapter-check-hit,
+.reader-manga-edition .tsugi-chapter-selection > label { cursor:pointer; }
+.reader-manga-edition label:has(input:disabled) { cursor:not-allowed; }
+@media(pointer:coarse) {
+  .reader-manga-edition .reader-chapter-check-hit { inline-size:44px; }
+}
+@media (forced-colors:none) {
+  :root[data-host='desktop'] .reader-manga-edition .reader-chapter-check-hit > input[type='checkbox'] {
+    inline-size:20px; block-size:20px; min-inline-size:20px;
+    background:transparent;
+    border-color:color-mix(in srgb,var(--tsugi-muted) 85%,var(--tsugi-surface));
+  }
+  :root[data-host='desktop'] .reader-manga-edition .reader-chapter-check-hit > input[type='checkbox']:is(:checked,:indeterminate) {
+    background:var(--tsugi-accent); border-color:var(--tsugi-accent);
+  }
+  :root[data-host='desktop'] .reader-manga-edition .reader-chapter-check-hit > input[type='checkbox']:checked::before {
+    width:6px; height:10px;
+  }
+}
+@media (hover:hover) and (forced-colors:none) {
+  :root[data-host='desktop'] .reader-manga-edition .reader-chapter-check-hit:hover > input[type='checkbox']:not(:disabled,:checked,:indeterminate) {
+    border-color:var(--tsugi-accent);
+    background:color-mix(in srgb,var(--tsugi-accent) 8%,transparent);
+  }
 }
 .yomi-workspace .reader-manga-edition .yomi-series-summary p {
   color:color-mix(in srgb,var(--tsugi-ink) 72%,var(--tsugi-muted));

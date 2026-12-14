@@ -11,3 +11,9 @@ This source follow-up extends the combined December 13 candidate and the two Mus
 | Light Novel current chapter highlight ends before the controls | The list item owns the background and leading line; the chapter button no longer paints an inner rectangle. Checked that checkbox and action controls fit inside the highlight and non-current rows keep their alternating bands. |
 
 Validation: Windows-shell bridge fixture in the production Chromium renderer, read-only media data. Manga edition at 2048, 1440, 1024, 768 and 390 CSS px; appearance at 2048, 1440 and 390 CSS px; Light Novel current row at 2048 and 390 CSS px. Checked actual chapter open/return/keyboard focus, filter counts, download and provider-bound resume, as well as appearance reload and contrast. Native Windows installer behavior and live source artwork are not part of this verification. Attached captures use illustrative fixture titles and actual rendered components.
+
+## Final Manga markup
+
+- **“add accent” on the chapter count:** keep the circular shape and use the selected app accent for the tinted fill, rim and legible numeral.
+- **“add accent” on “About this story”:** tint the heading only, preserving the unboxed panel and readable synopsis.
+- **“refine tick boxes”:** consistent 20 px squares on the existing column, larger clickable labels, a crisp accent check and a mixed state for partial selection. Native focus and high-contrast behavior remain available. No change to other Reader surfaces or the chapter stripe.
