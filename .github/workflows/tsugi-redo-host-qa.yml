@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/tsugi-redo-host-qa.yml'
       - 'packages/desktop/scripts/read-runtime/redo-host/**'
+      - 'packages/desktop/core/src/read_redo_session.rs'
 
 permissions:
   contents: read
@@ -49,3 +50,45 @@ jobs:
           path: redo-upstream/build/test-results/test/
           if-no-files-found: warn
           retention-days: 7
+
+  native-session:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: Kotatsu-Redo/kotatsu-parsers-redo
+          ref: d036a84e907d3a01751ba5cfd1606d65b163d703
+          path: redo-upstream
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile the pinned parser and offline session host
+        working-directory: redo-upstream
+        shell: pwsh
+        run: |
+          $revision = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $revision -ne 'd036a84e907d3a01751ba5cfd1606d65b163d703') { throw 'Unexpected Redo revision' }
+          $hostSources = "$env:GITHUB_WORKSPACE/packages/desktop/scripts/read-runtime/redo-host"
+          $cpFile = "$env:RUNNER_TEMP/tsugi-redo-host-classpath.txt"
+          & .\gradlew.bat --no-daemon --no-configure-on-demand --no-configuration-cache --init-script "$hostSources/host-qa.gradle" "-PtsugiRedoHostSources=$hostSources/src" "-PtsugiRedoHostClasspathFile=$cpFile" :tsugiRedoHostClasspath
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $cpFile -PathType Leaf)) { throw 'Redo offline host compilation failed' }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Exercise framed native session, real parser and process cleanup
+        working-directory: packages/desktop
+        shell: pwsh
+        run: |
+          $env:TSUGI_REDO_HOST_JAVA = Join-Path $env:JAVA_HOME 'bin/java.exe'
+          $env:TSUGI_REDO_HOST_CLASSPATH_FILE = "$env:RUNNER_TEMP/tsugi-redo-host-classpath.txt"
+          cargo test --locked -p aiostreams-desktop-core --lib read_redo_session:: -- --include-ignored --test-threads=1 --nocapture
+          if ($LASTEXITCODE -ne 0) { throw 'Redo native session tests failed' }
+          cargo check --locked -p aiostreams-desktop
+          if ($LASTEXITCODE -ne 0) { throw 'Reader desktop compilation failed' }

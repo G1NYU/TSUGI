@@ -81,6 +81,10 @@ internal class RedoHostTest {
     private fun context() = DesktopLoaderContext(ParsersBundleImpl,
         OkHttpClient.Builder().addInterceptor(fixture).build())
 
+    // Shared offline fixture for the actual native IPC integration test.
+    internal fun offlineSession(): RedoSourceSession =
+        RedoSourceSession.open(context(), "MANGADEX", setOf("MANGADEX"))
+
     @Test
     fun actualPinnedParserCatalogueDetailsChapterAndPage(): Unit = runBlocking {
         val session = RedoSourceSession.open(context(), "MANGADEX", setOf("MANGADEX"))
