@@ -1,0 +1,49 @@
+name: Publish accepted TSUGI 0.9 Beta 1
+on:
+  push:
+    branches: [release-preparation/v0.9.0-beta.1]
+    paths:
+      - '.github/tsugi-publish-v0.9.0-beta.1.json'
+permissions:
+  contents: read
+concurrency:
+  group: tsugi-installer-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/release-preparation/v0.9.0-beta.1' && contains(github.event.head_commit.message, '[publish tsugi v0.9.0-beta.1]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      published_now: ${{ steps.publish.outputs.published_now }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Validate beta publication and announcement fixtures
+        run: python3 -m unittest discover -s .github/scripts -p test_publish_tsugi_beta.py -v
+      - name: Verify tested package and publish as prerelease
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/publish_tsugi_beta.py publish
+  announce:
+    needs: publish
+    if: needs.publish.outputs.published_now == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Announce the verified beta once in the configured release channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TSUGI_DISCORD_RELEASE_WEBHOOK: ${{ secrets.TSUGI_DISCORD_RELEASE_WEBHOOK }}
+        run: python3 .github/scripts/publish_tsugi_beta.py announce
