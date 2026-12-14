@@ -1,0 +1,60 @@
+name: TSUGI Beta 2 Reader WebView engine QA (no installer)
+on:
+  push:
+    branches: [research/tsugi-beta2-reader-webview-qa]
+permissions:
+  contents: read
+jobs:
+  engine:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Fetch the exact upstream Reader runtime
+        shell: pwsh
+        run: packages/desktop/scripts/fetch-read-tools.ps1 -Destination "$env:RUNNER_TEMP/reader-runtime"
+      - name: Prepare checksum-pinned browser engine in disposable storage
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP 'reader-webview-fixture'
+          $expanded = Join-Path $stage 'expanded'
+          $archive = Join-Path $stage 'jbr-jcef.zip'
+          $root = Join-Path $stage 'profile'
+          New-Item -ItemType Directory -Path $stage,$expanded,$root | Out-Null
+          & "$env:SystemRoot/System32/curl.exe" --proto '=https' --proto-redir '=https' --fail --location --silent --show-error --retry 2 --connect-timeout 20 --max-time 300 --output $archive 'https://cache-redirector.jetbrains.com/intellij-jbr/jbr_jcef-25.0.4-windows-x64-b508.27.zip'
+          if ($LASTEXITCODE -ne 0) { throw 'Official JCEF archive download failed.' }
+          $expected = '22a9af5b857ab693240d7015955a5e49351c64f01f341876ba150d4f2721c2216ec7ac4997a38eb74caf8c2b85b2392aa3a6bfe0bf72955522d20f6f7f6dd827'
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA512).Hash.ToLowerInvariant() -cne $expected) { throw 'JCEF release SHA512 mismatch.' }
+          Expand-Archive -LiteralPath $archive -DestinationPath $expanded
+          $jbr = @(Get-ChildItem -LiteralPath $expanded -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'release') })
+          if ($jbr.Count -ne 1) { throw 'Unexpected JBR asset layout.' }
+          $cef = Join-Path $root 'bin/kcef'
+          New-Item -ItemType Directory -Path $cef | Out-Null
+          Copy-Item -LiteralPath (Join-Path $jbr[0].FullName 'lib') -Destination (Join-Path $cef 'lib') -Recurse
+          Copy-Item -LiteralPath (Join-Path $jbr[0].FullName 'release') -Destination (Join-Path $cef 'release')
+          Get-ChildItem -LiteralPath (Join-Path $jbr[0].FullName 'bin') -Force | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $cef 'lib') -Recurse -Force
+          }
+          if (!(Test-Path -LiteralPath (Join-Path $cef 'lib/libcef.dll'))) { throw 'Expected browser library not staged.' }
+          'Verifiable upstream JBR/JCEF files staged in disposable Reader storage.'
+      - name: Verify the upstream viewer opens the local fixture through its engine
+        shell: pwsh
+        run: |
+          python -m pip --disable-pip-version-check install websockets==15.0.1
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install fixture WebSocket client.' }
+          python packages/desktop/scripts/read-runtime/probe-source-webview.py "$env:RUNNER_TEMP/reader-runtime" "$env:RUNNER_TEMP/reader-webview-fixture/profile"
+          if ($LASTEXITCODE -ne 0) { throw 'The packaged Reader JRE/JAR did not return a real viewer frame.' }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-reader-webview-engine-proof
+          path: |
+            ${{ runner.temp }}/reader-webview-fixture/profile/engine-probe.log
+            ${{ runner.temp }}/reader-webview-fixture/profile/fixture-frame.png
+          if-no-files-found: warn
+          retention-days: 7
