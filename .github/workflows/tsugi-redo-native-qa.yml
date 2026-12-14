@@ -29,7 +29,7 @@ jobs:
           workspaces: packages/desktop
       - name: Validate qualified engine routing and inventory projection
         working-directory: packages/desktop
-        run: cargo test --locked -p aiostreams-desktop-core --lib read_engines::
+        run: 'cargo test --locked -p aiostreams-desktop-core --lib read_engines::'
       - name: Compile desktop Reader worker
         working-directory: packages/desktop
         run: cargo check --locked -p aiostreams-desktop
