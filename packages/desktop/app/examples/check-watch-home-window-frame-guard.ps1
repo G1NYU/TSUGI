@@ -1,4 +1,5 @@
-param([Parameter(Mandatory)][string]$Probe,[Parameter(Mandatory)][string]$Destination,[string]$Exercise)
+param([Parameter(Mandatory)][string]$Probe,[Parameter(Mandatory)][string]$Destination,[string]$Exercise,
+    [int]$RestoredWidth,[int]$RestoredHeight,[int]$MaximizedWidth,[int]$MaximizedHeight)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Motion capture requires the isolated Actions runner desktop.' }
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing.Common
@@ -50,7 +51,7 @@ public static class WindowAnimationSetting {
         return items.ToArray();
     }
 
-    [DllImport("user32.dll")] private static extern int GetDpiForWindow(System.IntPtr window);
+    [DllImport("user32.dll")] public static extern int GetDpiForWindow(System.IntPtr window);
     [DllImport("user32.dll")] private static extern System.IntPtr GetAncestor(System.IntPtr window,uint flag);
     [DllImport("user32.dll")] private static extern System.IntPtr WindowFromPoint(Point point);
     [DllImport("user32.dll")] private static extern bool SetCursorPos(int x,int y);
@@ -139,8 +140,9 @@ if (-not [WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$enabled,0
 $labels = @{ 'maximize'='01-maximize'; 'minimize maximized'='02-minimize-maximized'; 'restore maximized via system command'='03-restore-maximized'; 'restore windowed'='06-restore-windowed'; 'minimize windowed'='07-minimize-windowed'; 'restore windowed via system command'='08-restore-windowed-taskbar' }
 if ($Exercise) {
     $labels = @{}
-    $repeat = 1..2 | ForEach-Object { "movies-home-repeat-$_" }
-    foreach ($pane in (@('movies-home','movies-discover') + $repeat)) {
+    $repeat = 1..4 | ForEach-Object { "movies-home-repeat-$_" }
+    $controls = @('music-discover','reader-library','music-discover-repeat-1','reader-library-repeat-1','music-discover-repeat-2','reader-library-repeat-2')
+    foreach ($pane in (@('movies-home','movies-discover') + $repeat + $controls)) {
         foreach ($kind in @('01-maximize','02-minimize-maximized','03-restore-maximized','04-restore-windowed','05-minimize-windowed','06-restore-taskbar')) {
             $labels["$pane-$kind"] = "$pane-$kind"
         }
@@ -194,7 +196,7 @@ try {
         # The fixture needs a real visible window on the dedicated Windows runner.
         $process = Start-Process -FilePath $Probe -PassThru -NoNewWindow
     }
-    $deadline = [DateTime]::UtcNow.AddSeconds(135)
+    $deadline = [DateTime]::UtcNow.AddSeconds(310)
     while (-not $process.HasExited -and (-not $exerciseProcess -or -not $exerciseProcess.HasExited)) {
         if ([DateTime]::UtcNow -gt $deadline) { throw 'The motion exercise stalled.' }
 
@@ -272,6 +274,21 @@ try {
                 $capture.CopyFromScreen($root.Location,[System.Drawing.Point]::Empty,$root.Size)
                 $grabEnd = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
                 $afterChildren = if ($Exercise) { @([WindowAnimationSetting]::ChildBounds($hwnd)) } else { @() }
+                # A guard copy can contain the same witnesses, so it never counts as live.
+                # Confirm real displayed right/bottom pixels, not just the client rectangle.
+                $paintWitness = $false
+                if ($mapped -and -not $iconic -and $owned -eq [IntPtr]::Zero) {
+                    $dpi = [WindowAnimationSetting]::GetDpiForWindow($hwnd) / 96.0
+                    $wx = $clientOrigin.X + $client.Right - $root.X - [int][Math]::Round(7.5*$dpi)
+                    $wyTop = $clientOrigin.Y - $root.Y + [int][Math]::Round(14*$dpi)
+                    $wyBottom = $clientOrigin.Y + $client.Bottom - $root.Y - [int][Math]::Round(14*$dpi)
+                    if ($dpi -gt 0 -and $wx -ge 0 -and $wx -lt $root.Width -and $wyTop -ge 0 -and $wyBottom -ge $wyTop -and $wyBottom -lt $root.Height) {
+                        $topWitness = $snapshot.GetPixel($wx,$wyTop)
+                        $bottomWitness = $snapshot.GetPixel($wx,$wyBottom)
+                        $paintWitness = $topWitness.R -le 30 -and $topWitness.G -ge 200 -and $topWitness.B -ge 227 -and
+                            $bottomWitness.R -ge 220 -and [Math]::Abs($bottomWitness.G-85) -le 25 -and [Math]::Abs($bottomWitness.B-211) -le 25
+                    }
+                }
                 $frame = $snapshot.GetThumbnailImage($w,$h,$null,[IntPtr]::Zero)
                 $caption = $null
                 if ($mapped -and -not $iconic) {
@@ -290,7 +307,7 @@ try {
                     ClientX=$clientOrigin.X; ClientY=$clientOrigin.Y; Time=$elapsed; At=([long]$Matches[1] + $elapsed);
                     Width=($client.Right - $client.Left); Height=($client.Bottom - $client.Top);
                     Valid=$valid; Iconic=$iconic; Maximized=$maximized;
-                    OwnedSurface=($owned -ne [IntPtr]::Zero); GrabStart=$grabStart; GrabEnd=$grabEnd; BeforeChildren=$beforeChildren; AfterChildren=$afterChildren })
+                    OwnedSurface=($owned -ne [IntPtr]::Zero); PaintWitness=$paintWitness; GrabStart=$grabStart; GrabEnd=$grabEnd; BeforeChildren=$beforeChildren; AfterChildren=$afterChildren })
             }
         }
         Start-Sleep -Milliseconds 7
@@ -329,7 +346,7 @@ try {
                 $measurements.Add([ordered]@{ phase=$label; at=$f.At; elapsed=$f.Time;
                     clientWidth=$f.Width; clientHeight=$f.Height; clientX=$f.ClientX; clientY=$f.ClientY;
                     nativeCaptionBounds=$f.CaptionBounds; valid=$f.Valid; iconic=$f.Iconic; maximized=$f.Maximized;
-                    ownedSurface=$f.OwnedSurface; grabStart=$f.GrabStart; grabEnd=$f.GrabEnd; childrenBefore=@($f.BeforeChildren); childrenAfter=@($f.AfterChildren) })
+                    ownedSurface=$f.OwnedSurface; paintWitness=$f.PaintWitness; grabStart=$f.GrabStart; grabEnd=$f.GrabEnd; childrenBefore=@($f.BeforeChildren); childrenAfter=@($f.AfterChildren) })
             }
             $jpg = Join-Path $Destination "$label.jpg"
             $sheet.Save($jpg,[System.Drawing.Imaging.ImageFormat]::Jpeg)
@@ -338,7 +355,6 @@ try {
         } finally { $captionSurface.Dispose(); $captionSheet.Dispose(); $surface.Dispose(); $sheet.Dispose() }
     }
     ConvertTo-Json -InputObject $measurements -Depth 6 | Set-Content -LiteralPath (Join-Path $Destination 'native-frame-timing.json') -Encoding utf8 -NoNewline
-    if ($exerciseFailure) { throw $exerciseFailure }
     if ($phases.Count -ne $labels.Count) { throw 'Not every native window transition was captured.' }
     if ($Exercise) {
         $webTiming = @(Get-Content -LiteralPath (Join-Path $Destination 'webview-timing.json') -Raw | ConvertFrom-Json)
@@ -366,6 +382,10 @@ try {
         $mid = [int][Math]::Floor($times.Count/2)
         $median = if ($times.Count % 2 -eq 0) { ($times[$mid-1] + $times[$mid])/2.0 } else { $times[$mid] }
         Write-Host "Physical minimize: median ${median}ms from renderer IPC to first native iconic sample ($($times.Count) samples)."
+        if ($RestoredWidth -le 0 -or $RestoredHeight -le 0 -or
+            $MaximizedWidth -le $RestoredWidth -or $MaximizedHeight -le $RestoredHeight) {
+            throw 'Replay requires the predeclared physical window and work-area dimensions.'
+        }
         $restoreClicks = @($webTiming | Where-Object { $_.event -eq 'ipc-window-maximize' })
         $restores = @(foreach ($label in ($phases.Keys | Sort-Object)) {
             if ($label -notmatch '-04-restore-windowed$') { continue }
@@ -373,7 +393,8 @@ try {
             $phaseStart = $frames[0].At - $frames[0].Time
             $click = $restoreClicks | Where-Object { $_.at -ge $phaseStart -and $_.at -lt ($phaseStart + 1250) } | Select-Object -First 1
             if (-not $click) { throw "Missing restore timestamp for $label." }
-            $windowed = $frames | Where-Object { $_.Valid -and !$_.Iconic -and !$_.Maximized -and $_.At -ge $click.at } | Select-Object -First 1
+            $windowed = $frames | Where-Object { $_.Valid -and !$_.Iconic -and !$_.Maximized -and
+                $_.Width -eq $RestoredWidth -and $_.Height -eq $RestoredHeight -and $_.At -ge $click.at } | Select-Object -First 1
             if (-not $windowed) { throw "Missing native restore transition for $label." }
             $warm = $webTiming | Where-Object { $_.event -eq 'ipc-prepare-window-restore' -and $_.at -ge ($click.at - 1500) -and $_.at -le $click.at } | Select-Object -Last 1
             [ordered]@{ phase=$label; milliseconds=($windowed.At - $click.at); prepared=($null -ne $warm) }
@@ -392,15 +413,27 @@ try {
             $pointer = $physicalClicks | Where-Object { !$_.inside -and $_.button -eq 1 -and $_.at -ge $phaseStart -and $_.at -le $click.at } | Select-Object -Last 1
             if (-not $pointer) { throw "Missing physical resize input for $label." }
             $maximizing = $label -like '*-01-maximize'
-            $target = $frames | Where-Object { $_.Valid -and !$_.Iconic -and $_.Maximized -eq $maximizing -and $_.At -ge $click.at } | Select-Object -First 1
+            $expectedWidth = if ($maximizing) { $MaximizedWidth } else { $RestoredWidth }
+            $expectedHeight = if ($maximizing) { $MaximizedHeight } else { $RestoredHeight }
+            # IsZoomed can flip while the client still has its previous size.
+            # Do not let that intermediate frame poison the paint comparison.
+            $target = $frames | Where-Object { $_.Valid -and !$_.Iconic -and $_.Maximized -eq $maximizing -and
+                $_.Width -eq $expectedWidth -and $_.Height -eq $expectedHeight -and $_.At -ge $click.at } | Select-Object -First 1
             if (-not $target) { throw "Missing native target geometry for $label." }
             $firstCover = $frames | Where-Object { $_.At -ge $click.at -and $_.OwnedSurface } | Select-Object -First 1
             $handoff = if ($firstCover) { $frames | Where-Object { $_.At -gt $firstCover.At -and $_.At -ge $target.At -and $_.Valid -and !$_.Iconic -and $_.Maximized -eq $maximizing -and !$_.OwnedSurface } | Select-Object -First 1 }
             $prepare = if (!$maximizing) { $webTiming | Where-Object { $_.event -eq 'ipc-prepare-window-restore' -and $_.at -ge ($click.at - 1500) -and $_.at -le $click.at } | Select-Object -Last 1 }
             $browserFrame = $webTiming | Where-Object { $_.event -eq 'second-raf' -and $_.at -ge $click.at -and $_.at -lt ($phaseStart + 1250) -and [Math]::Abs($_.width * $_.scale - $target.Width) -le 3 -and [Math]::Abs($_.height * $_.scale - $target.Height) -le 3 } | Select-Object -First 1
+            $presented = if ($browserFrame) {
+                $frames | Where-Object {
+                    $_.GrabEnd -ge $browserFrame.at -and $_.At -ge $target.At -and $_.Valid -and !$_.Iconic -and
+                    $_.Maximized -eq $maximizing -and $_.Width -eq $target.Width -and $_.Height -eq $target.Height -and
+                    !$_.OwnedSurface -and $_.PaintWitness
+                } | Select-Object -First 1
+            }
             [ordered]@{
                 phase=$label
-                intendedInput=if ($maximizing) { 'maximize' } elseif ($label -like '*-repeat-1-*') { 'quick-restore' } else { 'hovered-restore' }
+                intendedInput=if ($maximizing) { 'maximize' } elseif ($label -match '^movies-home-repeat-(2|4)-') { 'steady-window-quick-restore' } elseif ($label -match '-repeat-(1|3)-') { 'quick-restore' } else { 'hovered-restore' }
                 prepareLeadMs=if ($prepare) { $click.at - $prepare.at }
                 inputToIpcMs=$click.at - $pointer.at
                 inputToNativeGeometryMs=$target.At - $pointer.at
@@ -408,16 +441,29 @@ try {
                 browserSecondRafMs=if ($browserFrame) { $browserFrame.at - $click.at }
                 guardObserved=[bool]$firstCover
                 guardHandoffMs=if ($handoff) { $handoff.At - $click.at }
+                inputToLivePaintMs=if ($presented) { $presented.GrabEnd - $pointer.at }
+                paintSampleSpanMs=if ($presented) { $presented.GrabEnd - $presented.GrabStart }
             }
         })
         ConvertTo-Json -InputObject $resizeTransitions | Set-Content -LiteralPath (Join-Path $Destination 'resize-transition-timing.json') -Encoding utf8 -NoNewline
-        if ($resizeTransitions.Count -lt 8) { throw 'Not enough maximize and Restore observations.' }
+        if ($resizeTransitions.Count -ne 20) { throw 'Expected 20 matched maximize and Restore observations.' }
+        $movieRestores = @($resizeTransitions | Where-Object { $_.phase -match '^movies-home(-repeat-\d+)?-04-restore-windowed$' })
+        if ($movieRestores.Count -ne 5 -or @($movieRestores | Where-Object guardObserved).Count -ne 5) {
+            throw 'Both arms must protect every Movies Home Restore.'
+        }
+        $controlRestores = @($resizeTransitions | Where-Object { $_.phase -match '^(music-discover|reader-library).+-04-restore-windowed$|^(music-discover|reader-library)-04-restore-windowed$' })
+        if ($controlRestores.Count -ne 4 -or ($controlRestores | Where-Object guardObserved)) {
+            throw 'Both control hubs must each have two Restore trials without a native frame cover.'
+        }
+        $withoutPaint = @($resizeTransitions | Where-Object { $_.phase -like '*-04-restore-windowed' -and $null -eq $_.inputToLivePaintMs })
+        if ($withoutPaint.Count) { throw "No exact live paint witness: $($withoutPaint.phase -join ', ')." }
         Write-Host "Physical resize phases: $($resizeTransitions | ConvertTo-Json -Compress)"
         Write-Host "Physical Restore IPC-to-windowed: $($restores | ConvertTo-Json -Compress)"
         # Two previous wide replays gave 52-62 ms without the capture wait and
         # 163-168 ms with it. Leave room for the recorder's sampling interval.
         if ($median -ge 150) { throw "Movies Hub minimize response regressed: median ${median}ms." }
     }
+    if ($exerciseFailure) { throw $exerciseFailure }
 } finally {
     if ($exerciseProcess -and -not $exerciseProcess.HasExited) { Stop-Process -Id $exerciseProcess.Id }
     if ($process -and -not $process.HasExited) {

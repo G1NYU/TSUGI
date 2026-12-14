@@ -1,15 +1,26 @@
 //! Pure timing predicates for the isolated Windows Movies Home capture-overlap lab.
 use std::time::Duration;
 
-// Probe can run early; DWM's existing settle interval still governs release.
+// Probe can run early; the compositor settle interval still governs release.
 const EARLY_PROBE: Duration = Duration::from_millis(200);
 pub(super) const COMPOSITOR_SETTLE: Duration = Duration::from_millis(360);
+const RESTORE_SETTLE: Duration = Duration::from_millis(280);
+// Scoped Restore still requires an opaque replacement of the exact size and
+// released input. This earlier probe does not shorten the handoff floor.
+const SCOPED_RESTORE_PROBE: Duration = Duration::from_millis(45);
+const SCOPED_RESTORE_SETTLE: Duration = Duration::from_millis(160);
+// Probe sooner when HWND and WebView2 already have the shrink target. Never
+// advance the ordinary 200 ms probe or the 360 ms fallback if this fails.
+const FIRST_RESTORE_PROBE: Duration = Duration::from_millis(90);
+// Only a successful current early probe can take this faster lane.
+const EARLY_RESTORE_SETTLE: Duration = Duration::from_millis(200);
 pub(super) const HANDOFF_LIMIT: Duration = Duration::from_millis(875);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct ProbeIdentity {
     pub(super) epoch: u64,
     geometry: u64,
+    early_restore: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,12 +33,24 @@ pub(super) enum HandoffAction {
 
 #[derive(Default)]
 pub(super) struct ReplacementTiming {
+    restoring: bool,
+    scoped: bool,
     attempted_early: bool,
+    attempted_restore_probe: bool,
+    early_restore_completed: bool,
     geometry: u64,
     pending: Option<ProbeIdentity>,
 }
 
 impl ReplacementTiming {
+    pub(super) fn new(restoring: bool) -> Self {
+        Self { restoring, ..Self::default() }
+    }
+
+    pub(super) fn scoped_restore() -> Self {
+        Self { restoring: true, scoped: true, ..Self::default() }
+    }
+
     pub(super) fn action(
         &self,
         elapsed: Duration,
@@ -43,13 +66,30 @@ impl ReplacementTiming {
             return HandoffAction::Wait;
         }
         if frame_ready {
-            return if elapsed >= COMPOSITOR_SETTLE && !pointer_held {
+            let settle = if self.scoped {
+                SCOPED_RESTORE_SETTLE
+            } else if self.early_restore_completed {
+                EARLY_RESTORE_SETTLE
+            } else if self.restoring {
+                RESTORE_SETTLE
+            } else {
+                COMPOSITOR_SETTLE
+            };
+            return if elapsed >= settle && !pointer_held {
                 HandoffAction::Handoff
             } else {
                 HandoffAction::Wait
             };
         }
-        let probe_at = if self.attempted_early { COMPOSITOR_SETTLE } else { EARLY_PROBE };
+        let probe_at = if self.attempted_early {
+            COMPOSITOR_SETTLE
+        } else if self.scoped && !self.attempted_restore_probe {
+            SCOPED_RESTORE_PROBE
+        } else if self.restoring && !self.attempted_restore_probe {
+            FIRST_RESTORE_PROBE
+        } else {
+            EARLY_PROBE
+        };
         if !capture_busy && !self.probing() && elapsed >= probe_at {
             HandoffAction::Probe
         } else {
@@ -58,8 +98,11 @@ impl ReplacementTiming {
     }
 
     pub(super) fn begin(&mut self, epoch: u64, elapsed: Duration) -> ProbeIdentity {
-        self.attempted_early |= elapsed < COMPOSITOR_SETTLE;
-        let token = ProbeIdentity { epoch, geometry: self.geometry };
+        let early_restore = self.restoring && !self.attempted_restore_probe && elapsed < EARLY_PROBE;
+        self.attempted_restore_probe |= early_restore;
+        self.attempted_early |= !early_restore && elapsed < COMPOSITOR_SETTLE;
+        self.early_restore_completed = false;
+        let token = ProbeIdentity { epoch, geometry: self.geometry, early_restore };
         self.pending = Some(token);
         token
     }
@@ -73,12 +116,15 @@ impl ReplacementTiming {
             return false;
         }
         self.pending = None;
-        token.epoch == active_epoch && token.geometry == self.geometry && geometry_matches
+        let current = token.epoch == active_epoch && token.geometry == self.geometry && geometry_matches;
+        self.early_restore_completed = current && token.early_restore;
+        current
     }
 
     pub(super) fn geometry_changed(&mut self) {
         self.geometry = self.geometry.wrapping_add(1);
         self.pending = None;
+        self.early_restore_completed = false;
     }
 }
 
@@ -98,6 +144,51 @@ mod tests {
         assert_eq!(timing.action(at(360), true, true, true, false), HandoffAction::Wait);
         assert_eq!(timing.action(at(361), false, true, false, false), HandoffAction::Wait);
         assert_eq!(timing.action(at(361), true, true, false, false), HandoffAction::Handoff);
+    }
+
+    #[test]
+    fn protected_restore_releases_a_current_frame_earlier_only_after_caption_release() {
+        let mut timing = ReplacementTiming::new(true);
+        assert_eq!(timing.action(at(200), true, false, false, false), HandoffAction::Probe);
+        let token = timing.begin(7, at(200));
+        assert!(timing.complete(token, 7, true));
+        assert_eq!(timing.action(at(279), true, true, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(280), true, true, true, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(280), false, true, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(280), true, false, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(280), true, true, false, false), HandoffAction::Handoff);
+        assert_eq!(timing.action(at(360), true, false, false, false), HandoffAction::Probe);
+        assert_eq!(timing.action(at(875), false, false, true, true), HandoffAction::Timeout);
+    }
+
+    #[test]
+    fn early_restore_checks_geometry_before_capturing_and_retiring() {
+        let mut timing = ReplacementTiming::new(true);
+        assert_eq!(timing.action(at(89), true, false, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(90), false, false, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(90), true, false, false, false), HandoffAction::Probe);
+        let token = timing.begin(7, at(90));
+        assert!(timing.complete(token, 7, true));
+        assert_eq!(timing.action(at(199), true, true, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(200), false, true, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(200), true, true, true, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(200), true, true, false, false), HandoffAction::Handoff);
+    }
+
+    #[test]
+    fn stale_restore_capture_leaves_the_tested_fallback_schedule_and_floor() {
+        let mut timing = ReplacementTiming::new(true);
+        let stale = timing.begin(7, at(91));
+        timing.geometry_changed();
+        assert!(!timing.complete(stale, 7, true));
+        assert_eq!(timing.action(at(199), true, false, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(200), true, false, false, true), HandoffAction::Wait);
+        assert_eq!(timing.action(at(200), true, false, false, false), HandoffAction::Probe);
+        let normal = timing.begin(7, at(200));
+        assert!(timing.complete(normal, 7, true));
+        assert_eq!(timing.action(at(279), true, true, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(280), true, true, false, false), HandoffAction::Handoff);
+        assert_eq!(timing.action(at(360), true, false, false, false), HandoffAction::Probe);
     }
 
     #[test]
@@ -127,6 +218,41 @@ mod tests {
         assert!(timing.probing());
         assert!(!timing.complete(next, 9, true));
         assert!(!timing.probing());
+    }
+
+    #[test]
+    fn scoped_restore_still_requires_matching_frame_and_released_press() {
+        let mut timing = ReplacementTiming::scoped_restore();
+        assert_eq!(timing.action(at(44), true, false, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(45), true, false, false, false), HandoffAction::Probe);
+        let token = timing.begin(7, at(45));
+        assert!(timing.complete(token, 7, true));
+        assert_eq!(timing.action(at(159), true, true, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(160), true, true, true, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(160), false, true, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(160), true, false, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(160), true, true, false, false), HandoffAction::Handoff);
+    }
+
+    #[test]
+    fn earlier_scoped_probe_keeps_the_same_release_floor_and_failed_probe_fallback() {
+        let mut timing = ReplacementTiming::scoped_restore();
+        assert_eq!(timing.action(at(44), true, false, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(45), false, false, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(45), true, false, false, true), HandoffAction::Wait);
+        assert_eq!(timing.action(at(45), true, false, false, false), HandoffAction::Probe);
+        let token = timing.begin(7, at(45));
+        assert!(timing.complete(token, 7, true));
+        assert_eq!(timing.action(at(159), true, true, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(160), true, true, true, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(160), true, true, false, false), HandoffAction::Handoff);
+
+        let mut failed = ReplacementTiming::scoped_restore();
+        let token = failed.begin(7, at(45));
+        assert!(!failed.complete(token, 7, false));
+        assert_eq!(failed.action(at(199), true, false, false, false), HandoffAction::Wait);
+        assert_eq!(failed.action(at(200), true, false, false, false), HandoffAction::Probe);
+        assert_eq!(failed.action(at(875), false, false, false, true), HandoffAction::Timeout);
     }
 
     #[test]

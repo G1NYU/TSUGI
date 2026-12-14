@@ -21,6 +21,7 @@ use windows::Win32::System::Com::StructuredStorage::CreateStreamOnHGlobal;
 use windows::Win32::System::Com::{IStream, STREAM_SEEK_END, STREAM_SEEK_SET};
 use windows::core::{Interface, w};
 use windows_sys::Win32::Foundation::{POINT, RECT, SIZE};
+use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED};
 use windows_sys::Win32::Graphics::Gdi::{
     ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
 };
@@ -84,16 +85,42 @@ impl Request {
 }
 
 struct Transition {
-    surface: Surface,
+    surface: Rc<Surface>,
+    waiting_to_reveal: bool,
     bounds: Bounds,
     epoch: u64,
     start: Instant,
     probing: bool,
     replacement_ready: bool,
     overlap: Option<Overlap>,
+    dwm_restore: Option<ScopedDwmRestore>,
 }
 
-#[derive(Default)]
+// TSUGI normally leaves DWM transition behavior to Windows on its own HWND.
+// Its only override is this covered Movies Home Restore. Drop always releases
+// the override before another native command can change the window.
+struct ScopedDwmRestore(HWND);
+impl ScopedDwmRestore {
+    fn apply(parent: HWND) -> Option<Self> {
+        (Self::set(parent, 1) >= 0).then(|| Self(parent))
+    }
+
+    fn set(parent: HWND, disabled: i32) -> i32 {
+        // SAFETY: parent is TSUGI's owned HWND; attribute expects one BOOL.
+        unsafe { DwmSetWindowAttribute(
+            parent.0, DWMWA_TRANSITIONS_FORCEDISABLED as u32,
+            (&disabled as *const i32).cast(), size_of::<i32>() as u32,
+        ) }
+    }
+}
+
+impl Drop for ScopedDwmRestore {
+    fn drop(&mut self) {
+        let hr = Self::set(self.0, 0);
+        log::debug!("Watch Home scoped DWM Restore: restored default={}", hr >= 0);
+    }
+}
+
 struct Overlap {
     timing: ReplacementTiming,
     replacement: Option<Saved>,
@@ -253,6 +280,9 @@ impl FrameGuard {
                     // Shell-initiated minimize can bypass WM_SYSCOMMAND as well.
                     state.clear(false);
                 } else {
+                    // WM_SIZE arrives after Windows has positioned the parent.
+                    // Paint the prepared surface before resizing its WebView child.
+                    state.reveal_positioned_restore();
                     state.restore_ready.borrow_mut().take();
                     state.invalidate_overlap_geometry(false);
                     state.remember_normal();
@@ -300,6 +330,10 @@ impl State {
         if let Some(prior) = self.awaiting.take() {
             self.forward(prior);
         }
+        // A reversal must not inherit the previous Restore's DWM state.
+        let prior_dwm = self.transition.borrow_mut().as_mut().and_then(|state| state.dwm_restore.take());
+        drop(prior_dwm);
+
         if unsafe { GetForegroundWindow() } != self.parent.0 {
             return false;
         }
@@ -327,7 +361,7 @@ impl State {
             if let Some((preview, saved)) = ready
                 && preview.matches(request.source, request.scale)
             {
-                self.cover(&saved.frame, saved.scale, request.target);
+                self.cover(&saved.frame, saved.scale, request);
                 self.forward(request);
                 return true;
             }
@@ -377,7 +411,7 @@ impl State {
                 saved
             };
             if let Some(saved) = frame {
-                self.cover(&saved.frame, saved.scale, request.target);
+                self.cover(&saved.frame, saved.scale, request);
             }
         }
         self.forward(request);
@@ -391,14 +425,52 @@ impl State {
             SendMessageW(self.parent.0, WM_SYSCOMMAND, request.wp, request.lp);
         }
         self.replay.set(false);
+        // Some window managers complete placement without a distinct WM_SIZE.
+        // Never show a second window over a parent that stayed maximized.
+        self.reveal_positioned_restore();
+        let unpositioned = self.transition.borrow().as_ref().is_some_and(|s| s.waiting_to_reveal);
+        if unpositioned {
+            log::debug!("Watch Home positioned Restore: discarded unmatched target");
+            self.remove_surface();
+        }
     }
 
-    fn cover(&self, frame: &Frame, scale: f64, bounds: Bounds) {
+    fn reveal_positioned_restore(&self) {
+        let surface = {
+            let mut slot = self.transition.borrow_mut();
+            let Some(state) = slot.as_mut().filter(|s| s.waiting_to_reveal) else {
+                return;
+            };
+            if unsafe { IsZoomed(self.parent.0) != 0 || IsIconic(self.parent.0) != 0 }
+                || client(self.parent) != Some(state.bounds)
+            {
+                return;
+            }
+            state.waiting_to_reveal = false;
+            Rc::clone(&state.surface)
+        };
+        // ShowWindow may dispatch messages synchronously. Release the state's
+        // borrow before entering Win32 and keep the surface alive for the call.
+        surface.reveal();
+        log::debug!("Watch Home positioned Restore: revealed at target");
+    }
+
+    fn cover(&self, frame: &Frame, scale: f64, request: Request) {
+        let bounds = request.target;
         if !self.start_timer() {
             return;
         }
         if let Some(surface) = Surface::show(self.parent.0, frame, bounds, scale, self.scale()) {
-            surface.reveal();
+            let wants_scoped = request.command() == SC_RESTORE && self.overlap_replacement.get();
+            let dwm_restore = wants_scoped.then(|| ScopedDwmRestore::apply(self.parent)).flatten();
+            let scoped = dwm_restore.is_some();
+            if wants_scoped {
+                log::debug!("Watch Home scoped DWM Restore: applied={scoped}");
+            }
+            let waiting_to_reveal = scoped;
+            if !waiting_to_reveal {
+                surface.reveal();
+            }
             log::debug!(
                 "Watch Home frame guard presented {}×{}",
                 bounds.width(),
@@ -406,13 +478,19 @@ impl State {
             );
             let epoch = self.next_epoch();
             self.transition.replace(Some(Transition {
-                surface,
+                surface: Rc::new(surface),
+                waiting_to_reveal,
                 bounds,
                 epoch,
                 start: Instant::now(),
                 probing: false,
                 replacement_ready: false,
-                overlap: self.overlap_replacement.get().then(Overlap::default),
+                overlap: self.overlap_replacement.get().then(|| Overlap {
+                    timing: if scoped { ReplacementTiming::scoped_restore() }
+                            else { ReplacementTiming::new(request.command() == SC_RESTORE) },
+                    replacement: None,
+                }),
+                dwm_restore,
             }));
         }
     }

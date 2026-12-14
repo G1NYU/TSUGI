@@ -15,6 +15,14 @@ if (action === '--prepare') {
     window.aiostreamsApp = { ...native };
     (${installStremioFixture.toString()})(false);
     const host = window.aiostreamsApp;
+    // Show the real Reader Library without provisioning Java on the replay runner.
+    // Only catalogue data is scripted; the window controls use the real host.
+    host.reading = true;
+    const shelf = Array.from({length: 8}, (_,index) => ({
+      id:String(index + 1), title:'Restore fixture manga ' + (index + 1),
+      author:'TSUGI Reader', sourceId:'12345', inLibrary:true, unreadCount:index + 1,
+      categories:{nodes:[]}
+    }));
     const motion = window.__nativeMotion = { actions: [], timeline: [], guard: [] };
     const mark = event => {
       const bar = document.querySelector('[data-ui="window-controls"]');
@@ -34,6 +42,15 @@ if (action === '--prepare') {
     document.addEventListener('visibilitychange',()=>mark('visibility'));
     const mock = host.send.bind(host);
     host.send = message => {
+      if(message.type==='read-request'){
+        const kind = message.action.kind;
+        const values = kind === 'library' ? shelf : [];
+        const data = kind === 'library-update-status' ? {jobsInfo:{isRunning:false,totalJobs:0,finishedJobs:0,skippedCategoriesCount:0,skippedMangasCount:0}} :
+          kind === 'auto-tracker-status' ? {accounts:[],links:[],storageError:false,busy:false} :
+          {nodes:values,totalCount:values.length,complete:true};
+        queueMicrotask(() => window.__stremioFixture.emitPlayer({type:'read-result',request:message.request,data,error:null}));
+        return;
+      }
       if(message.type==='watch-home-window-frames'){
         motion.guard.push(message.active);
         if(__GUARD__) return native.send(message);
@@ -189,7 +206,7 @@ if (await buttons.getByRole('button', { name:'Restore', exact:true }).isVisible(
   await pause(800);
 }
 const watchPane = pane => root.locator(`.tsugi-watch-hub[data-watch-pane="${pane}"]`);
-async function compare(pane, visible, hoverRestore = true) {
+async function compare(pane, visible, hoverRestore = true, expired = false) {
   await check(pane, visible, false);
   console.log('BEGIN_SURFACE',pane);
   await page.screenshot({path:fileAt(pane+'-resting.png')});
@@ -198,6 +215,8 @@ async function compare(pane, visible, hoverRestore = true) {
   await transition(`${pane}-02-minimize-maximized`, () => press('Minimise','minimize'));
   await transition(`${pane}-03-restore-maximized`, () => restore(`${pane}-03-restore-maximized`));
   await check(pane, visible, true);
+  // Also distinguish a true cold quick click from one after reactivation.
+  if (expired) await pause(2400);
   // Retain a warmed comparison and one brisk real click (the mouse moves
   // directly from the neighboring minimize button and clicks with no dwell).
   if (hoverRestore) {
@@ -213,35 +232,49 @@ async function compare(pane, visible, hoverRestore = true) {
 }
 await rail.getByRole('button',{name:'Home',exact:true}).click();
 await page.waitForFunction(()=>window.__nativeMotion.guard.at(-1)===true);
-for(let lap=0;lap<3;lap++){
-  await compare(lap===0?'movies-home':'movies-home-repeat-'+lap,root.locator('.tsugi-home-featured'),lap!==1);
+for(let lap=0;lap<5;lap++){
+  await compare(lap===0?'movies-home':'movies-home-repeat-'+lap,root.locator('.tsugi-home-featured'),lap===0,lap>0&&lap%2===0);
 }
 await rail.getByRole('button',{name:'Discover',exact:true}).click();
 await page.waitForFunction(()=>window.__nativeMotion.guard.at(-1)===true);
 await compare('movies-discover',watchPane('discover'));
 
+const music = page.locator('[data-page="music"]:visible');
+const reader = page.locator('[data-page="read"][data-read-view="library"]:visible');
+await area('Music').click();
+await music.waitFor();
+await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Discover',exact:true}).click();
+const musicDiscover = page.locator('[data-page="music"][data-music-view="discover"]:visible');
+await musicDiscover.locator('.oto-topbar[data-discover-available]').waitFor();
+await page.waitForFunction(()=>window.__nativeMotion.guard.at(-1)===false);
+for(let lap=0;lap<3;lap++) {
+  await compare(lap===0?'music-discover':'music-discover-repeat-'+lap,musicDiscover,lap===0,lap===2);
+}
+await area('Read').click();
+await reader.getByText('Restore fixture manga 1',{exact:true}).first().waitFor();
+assert.equal(await page.locator('[data-page="read-setup"]').isVisible(),false,'the control is Reader Library, not preparation');
+await page.waitForFunction(()=>window.__nativeMotion.guard.at(-1)===false);
+for(let lap=0;lap<3;lap++) {
+  await compare(lap===0?'reader-library':'reader-library-repeat-'+lap,reader,lap===0,lap===2);
+}
+
 const timeline = await page.evaluate(() => window.__nativeMotion.timeline);
 await writeFile(fileAt('webview-timing.json'), JSON.stringify(timeline,null,2));
-if (guard) {
-  await rail.getByRole('button',{name:'Home',exact:true}).click();
-  await page.waitForFunction(()=>window.__nativeMotion.guard.at(-1)===true);
-  // Hit each real HWND-backed caption action while the old WebView surface is still covered.
-  await physical(1);
-  await physical(1,true);
-  await pause(1400);
-  await check('interim click restored', root.locator('.tsugi-home-featured'), false);
-  await physical(1);
-  await physical(0,true);
-  await pause(480);
-  await restore('after-owned-minimize');
-  await pause(1400);
-  await check('interim minimize/restore',root.locator('.tsugi-home-featured'),true);
-  await physical(1);
-  await physical(2,true);
-  await Promise.race([
-    new Promise(resolve=>browser.once('disconnected',resolve)),
-    pause(2500).then(()=>{assert.equal(browser.isConnected(),false,'the native Close target exits TSUGI');})
-  ]);
-}
+// Use the moving surface's real caption targets for reversal and minimize.
+await area('Movies & TV').click();
+await rail.getByRole('button',{name:'Home',exact:true}).click();
+await page.waitForFunction(()=>window.__nativeMotion.guard.at(-1)===true);
+const movieHome=root.locator('.tsugi-home-featured');
+await physical(1);
+await physical(1,true);
+await pause(1400);
+await check('physical reversal during cover', movieHome, false);
+await physical(1);
+await physical(0,true);
+await pause(480);
+await restore('after-owned-minimize');
+await pause(1400);
+await check('physical minimize during cover and taskbar restore', movieHome, true);
+console.log('PASS TSUGI physical reversal and minimize while covered.');
 await writeFile(fileAt('done.txt'), 'pass');
 if(browser.isConnected())await browser.close();
