@@ -96,6 +96,7 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     await row('vault-audio-running').waitFor();
     assert.equal(await row('vault-audio-waiting').count(),0);
     assert.equal(await row('vault-book-done').count(),0);
+    assert.ok((await search.boundingBox()).width>=80,'filtering out the completed archive keeps the query input usable');
     await search.fill('nobody has this');
     await vault.getByText('No downloads match your search in this view.',{exact:true}).waitFor();
     assert.equal(await vault.locator('[data-ui="vault-empty-art"]').count(),0,'filters do not make a populated queue look empty');

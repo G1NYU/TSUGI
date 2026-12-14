@@ -1,7 +1,7 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { FiChevronRight, FiSearch } from 'react-icons/fi';
+import { FiArrowRight, FiSearch } from 'react-icons/fi';
 import { AnimeCollectionMenu, animeSeriesActions, openCollectionReference } from '@/components/media/anime-collection-menu';
 import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import { RailGlyph } from '@/components/movie-icons';
@@ -114,15 +114,15 @@ export function WatchAmvDiscover({ active, save, savedIds, searchWatch }: {
     <form className="tsugi-amv-discover-form" onSubmit={submit} aria-label={t`Search YouTube for anime edits`}>
       <div className="tsugi-amv-discover-field tsugi-amv-discover-term">
         <label htmlFor={searchInputId}><Trans>Anime title</Trans></label>
-        <div className="tsugi-watch-context-search">
+        <div className="tsugi-watch-context-search" data-tsugi-search="compact" data-search-inline-action>
           <FiSearch aria-hidden />
           <input ref={titleField} id={searchInputId} type="search" placeholder={t`e.g. Frieren`} value={anime} maxLength={100}
             aria-invalid={issue?.type === 'input'} aria-describedby={issue?.type === 'input' ? feedbackId : undefined}
             onChange={event => { setAnime(event.currentTarget.value); if (issue?.type === 'input') setIssue(null); }}/>
-          <button type="submit" data-focus="own" disabled={!active || pending}
+          <button type="submit" data-focus="own" data-tsugi-search-action="submit" disabled={!active || pending}
             aria-label={canSearchInApp ? t`Search YouTube` : t`Search on YouTube`}
             title={canSearchInApp ? t`Search YouTube` : t`Search on YouTube`}>
-            <FiChevronRight aria-hidden />
+            <FiArrowRight aria-hidden />
           </button>
         </div>
       </div>

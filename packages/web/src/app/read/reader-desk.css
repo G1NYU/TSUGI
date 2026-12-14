@@ -389,7 +389,7 @@
 @media(forced-colors:active){.tsugi-reader-desk :is(.rd-chapter-row[aria-current],button[aria-pressed=true]){outline:1px solid Highlight;outline-offset:-2px}}
 @media(min-width:881px){.tsugi-reader-desk button.rd-shade.rd-visible{display:none}}
 [data-page=books]:has(.tsugi-reader-desk) > [data-ui=tsugi-desktop-rail]{visibility:hidden}
-.tsugi-reader-desk input[type=checkbox]{appearance:auto;min-height:0;width:17px;height:17px;padding:0;accent-color:var(--accent);flex:none}
+.tsugi-reader-desk input[type=checkbox]{min-height:0;width:var(--tsugi-checkbox-size,17px);height:var(--tsugi-checkbox-size,17px);padding:0;accent-color:var(--accent);flex:none}
 .tsugi-reader-desk input[type=radio]{min-height:0}
 
 /* Preserve the prototype's touch targets without widening the reading column. */

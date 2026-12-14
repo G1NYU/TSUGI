@@ -80,7 +80,7 @@ export function LocalLibrarySearch({ initialQuery, books, readerReady, sourceAct
       {palette?<button className="tsugi-library-palette-close" type="button" aria-label={t`Close`} aria-keyshortcuts="Escape" onClick={onClose}><TsugiIcon name="close"/></button>:<button className="tsugi-read-action" type="button" onClick={onClose}><Trans>Close</Trans></button>}
     </header>
     <div className="tsugi-library-search-controls">
-      <label className="tsugi-reading-global"><BrushSearch aria-hidden/><input ref={input} type="search" maxLength={200} value={query} aria-label={t`Search My Library`}
+      <label className="tsugi-reading-global" data-tsugi-search="compact"><BrushSearch aria-hidden/><input ref={input} type="search" maxLength={200} value={query} aria-label={t`Search My Library`}
         placeholder={t`Title or name`} onChange={event=>{setQuery(event.target.value);setError(false);}}/></label>
       <select className="tsugi-menu-select" aria-label={t`Library section`} value={scope} onChange={event=>setScope(event.target.value as Scope)}>
         {(Object.keys(labels) as Scope[]).map(kind=><option key={kind} value={kind}>{labels[kind]}</option>)}

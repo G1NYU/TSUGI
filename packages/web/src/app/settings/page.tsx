@@ -19,7 +19,6 @@ import {
   LuSmartphone,
   LuPalette,
   LuPanelsTopLeft,
-  LuSearch,
   LuTv,
   LuUser,
   LuVolume2,
@@ -28,7 +27,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@aiostreams/ui/tabs';
 import { Card } from '@aiostreams/ui/card';
 import { Button } from '@aiostreams/ui/button';
-import { TextInput } from '@aiostreams/ui/text-input';
+import { CompactSearch } from '@/components/shell/search-controls';
 import { Select } from '@aiostreams/ui/select';
 import { LoadingSpinner } from '@aiostreams/ui/loading-spinner';
 import { cn } from '@aiostreams/ui/core/styling';
@@ -285,16 +284,15 @@ function SearchField({
   onChange(value: string): void;
 }) {
   return (
-    <TextInput
+    <CompactSearch
       type="search"
       autoComplete="off"
       enterKeyHint="search"
       aria-label={t`Search settings`}
       placeholder={t`Search settings`}
-      leftIcon={<LuSearch className="text-lg" />}
       data-ui="settings-search"
       value={value}
-      onValueChange={onChange}
+      onChange={event=>onChange(event.currentTarget.value)}
     />
   );
 }

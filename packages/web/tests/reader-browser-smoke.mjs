@@ -1,3 +1,4 @@
+import { verifySharedSearchControlsBrowser } from './shared-search-controls-browser.mjs';
 import { verifyPlayerSettingsDrawer } from './player-settings-browser.mjs';
 import { choosePlayerSetting, playerChoiceValue } from './player-setting-choice-browser.mjs';
 // Browser-level test using the real standalone Tsugi web application and
@@ -637,6 +638,7 @@ try {
     ['verifyMusicReactivityBrowser', () => verifyMusicReactivityBrowser({ browser, origin, installDesktopFixture })],
     ['verifyUpNextBrowser', () => verifyUpNextBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMediaControlGlideBrowser', () => verifyMediaControlGlideBrowser({ browser, origin, installDesktopFixture })],
+    ['verifySharedSearchControlsBrowser', () => verifySharedSearchControlsBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyAccentOptionsBrowser', () => verifyAccentOptionsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyExactUpNextBrowser', () => verifyExactUpNextBrowser({ browser, origin, installDesktopFixture })],
     ['verifyEpubNotebookBrowser', () => verifyEpubNotebookBrowser({ browser, origin, installDesktopFixture })],

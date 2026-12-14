@@ -273,7 +273,7 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
       {open&&bridge?.stremioAddons&&<StremioAddonSettings/>}
     </>:<>
     <div className="tsugi-app-settings-search" data-ui="app-settings-search">
-      <div className="tsugi-app-settings-search-field"><FiSearch aria-hidden/><input type="search" className="tsugi-read-input" aria-label={t`Search app settings`} placeholder={t`Search app settings`} maxLength={120} value={settingsQuery} onChange={event=>setSettingsQuery(event.target.value)}/></div>
+      <div className="tsugi-app-settings-search-field" data-tsugi-search="compact"><FiSearch aria-hidden/><input type="search" className="tsugi-read-input" aria-label={t`Search app settings`} placeholder={t`Search app settings`} maxLength={120} value={settingsQuery} onChange={event=>setSettingsQuery(event.target.value)}/></div>
       {settingsQuery.trim() && <>
         <p role="status" className="text-sm text-[--tsugi-muted]">{matchingSectionCount?<Trans>{matchingSectionCount} matching sections</Trans>:<Trans>No matching app settings</Trans>}</p>
         {matchingSectionCount>0&&<div className="tsugi-app-settings-matches">{settingsMatches.map(({label,section},index)=><button type="button" key={index} onClick={()=>jumpToSetting(section)}>{label}</button>)}</div>}

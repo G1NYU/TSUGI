@@ -1,3 +1,4 @@
+import { CompactSearch } from '@/components/shell/search-controls';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { t } from '@lingui/core/macro';
 import { useDesktopArea } from '@/lib/desktop-area';
@@ -1202,7 +1203,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
       {repoName&&<section className="tsugi-novel-extension-section" aria-labelledby="lnreader-available-heading">
         <div className="tsugi-reading-list-header tsugi-novel-subheading"><h3 id="lnreader-available-heading" ref={availableTitle} tabIndex={-1}>{filteredRepo?<Trans>LNReader extensions for the same websites</Trans>:<Trans>Available extensions</Trans>}</h3><span className="tsugi-novel-publisher" dir="ltr">{repoPublisher}</span></div>
         {!!installable.length&&<div className="tsugi-reading-filters tsugi-novel-filters">
-          <label className="tsugi-reading-global"><BrushSearch aria-hidden/><input type="search" aria-label={t`Filter available novel extensions`} placeholder={t`Filter extensions`} value={filter} onChange={event=>{setFilter(event.target.value);setLimit(pageSize);}}/></label>
+          <label className="tsugi-reading-global" data-tsugi-search="compact"><BrushSearch aria-hidden/><input type="search" aria-label={t`Filter available novel extensions`} placeholder={t`Filter extensions`} value={filter} onChange={event=>{setFilter(event.target.value);setLimit(pageSize);}}/></label>
           <select className="tsugi-read-input" aria-label={t`Extension language`} value={language} onChange={event=>{setLanguage(event.target.value);setLimit(pageSize);}}>
             <option value=""><Trans>All languages</Trans></option>{languages.map(label=><option key={label} value={label}>{label}</option>)}
           </select>
@@ -1264,8 +1265,8 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
         <p><Trans>Install an extension to browse its novels and read chapters.</Trans></p>
         <button className="tsugi-read-action tsugi-series-primary" type="button" onClick={()=>onTabChange('extensions')}><Trans>Find extensions</Trans></button></div>}
       {!!installed.length&&<form className="tsugi-lnreader-browse tsugi-novel-filters" onSubmit={event=>{event.preventDefault();void search(query,selection);}} aria-label={t`Search installed novel sources`}>
-        <label className="tsugi-reading-global"><BrushSearch aria-hidden/>
-          <input ref={titleField} type="search" maxLength={220} value={query} aria-label={t`Novel title or author`}
+        <label className="tsugi-reading-global" data-tsugi-search="compact"><BrushSearch aria-hidden/>
+          <CompactSearch ref={titleField} fieldClass="grow" type="search" maxLength={220} value={query} aria-label={t`Novel title or author`}
             placeholder={chosen?t`Search this source`:t`Search all installed sources`} onChange={event=>setQuery(event.target.value)}/>
         </label>
         <button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={!!busy||(!selection&&query.trim().length<2)}>{query.trim().length>=2?<Trans>Search</Trans>:chosen?<Trans>Browse</Trans>:<Trans>Search</Trans>}</button>
@@ -1273,7 +1274,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
       </form>}
       {!chosen&&!target&&resultQuery===null&&!!installed.length&&<>
         {installed.length>5&&<div className="tsugi-reading-filters tsugi-novel-filters">
-          <input className="tsugi-read-input grow" type="search" aria-label={t`Filter installed sources`} placeholder={t`Filter installed sources`} value={sourceFilter} onChange={event=>setSourceFilter(event.target.value)}/>
+          <CompactSearch fieldClass="grow" type="search" aria-label={t`Filter installed sources`} placeholder={t`Filter installed sources`} value={sourceFilter} onChange={event=>setSourceFilter(event.target.value)}/>
         </div>}
         <ul className="tsugi-novel-source-rows" aria-label={t`Installed novel sources`}>
           {visibleSources.map(row=><li key={row.sourceKey}><button type="button" className="tsugi-read-row tsugi-novel-source-link" disabled={!!busy}
@@ -1337,7 +1338,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
             {downloadState==='error'&&<p className="tsugi-novel-feedback"><Trans>Chapter downloads are unavailable on this device.</Trans></p>}
             {!detail.edition.chapters.length&&<p className="tsugi-novel-feedback"><Trans>This source did not return any chapters.</Trans></p>}
             {!!detail.edition.chapters.length&&<div className="tsugi-lnreader-chapter-filter tsugi-novel-filters">
-              <label className="tsugi-reading-global"><BrushSearch aria-hidden/>
+              <label className="tsugi-reading-global" data-tsugi-search="compact"><BrushSearch aria-hidden/>
                 <input type="search" maxLength={140} aria-label={t`Find a chapter`} placeholder={t`Find a chapter`}
                   value={chapterQuery} onChange={event=>setChapterQuery(event.target.value)}/>
               </label>
@@ -1565,7 +1566,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
             </>}
             {deskTab==='search'&&<form className="novel-desk-find" aria-label={t`Find in this chapter`} onSubmit={event=>{event.preventDefault();visitMatch(1);}}
               onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeFind();}}}>
-              <label className="tsugi-reading-global"><BrushSearch aria-hidden/>
+              <label className="tsugi-reading-global" data-tsugi-search="compact"><BrushSearch aria-hidden/>
                 <input ref={findInput} type="search" maxLength={140} value={findText} placeholder={t`Find in chapter`} aria-label={t`Find chapter text`}
                   onChange={event=>{setFindText(event.target.value);setActiveMatch(-1);}}/></label>
               <div className="novel-desk-find-actions">

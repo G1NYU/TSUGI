@@ -1,9 +1,9 @@
 import type { ComponentProps, ReactNode, Ref } from 'react';
 import { t } from '@lingui/core/macro';
-import { FiArrowRight, FiSearch, FiX } from 'react-icons/fi';
-import './screening-search-bar.css';
+import { FiSearch } from 'react-icons/fi';
+import { SearchAction } from '@/components/shell/search-controls';
 
-type Props = Omit<ComponentProps<'form'>, 'children' | 'className'> & {
+type Props = Omit<ComponentProps<'form'>, 'children'> & {
   inputRef: Ref<HTMLInputElement>;
   inputId?: string;
   inputLabel: string;
@@ -21,20 +21,16 @@ type Props = Omit<ComponentProps<'form'>, 'children' | 'className'> & {
 /** In-workspace video search, shared by Theme Videos and INK. */
 export function ScreeningSearchBar({
   inputRef, inputId, inputLabel, placeholder, query, limit, shortcut, submitDisabled,
-  closeLabel, onQueryChange, onClose, children, ...form
+  closeLabel, onQueryChange, onClose, children, className='', ...form
 }: Props) {
   const search = t`Search`;
-  return <form {...form} className="screening-search">
-    <label className="screening-search-field"><FiSearch aria-hidden/>
+  return <form {...form} data-tsugi-search="bar" className={`screening-search ${className}`}>
+    <label className="screening-search-field" data-tsugi-search-entry><FiSearch aria-hidden/>
       <input id={inputId} ref={inputRef} type="search" aria-label={inputLabel} aria-keyshortcuts={shortcut}
         value={query} maxLength={limit} placeholder={placeholder} onChange={event => onQueryChange(event.currentTarget.value)}/>
     </label>
     {children}
-    <button className="screening-search-submit" type="submit" disabled={submitDisabled} aria-label={search} title={search}>
-      <FiArrowRight aria-hidden/>
-    </button>
-    <button className="screening-search-close" type="button" aria-label={closeLabel} title={closeLabel} onClick={onClose}>
-      <FiX aria-hidden/>
-    </button>
+    <SearchAction className="screening-search-submit" disabled={submitDisabled} label={search}/>
+    <SearchAction className="screening-search-close" action="dismiss" label={closeLabel} onClick={onClose}/>
   </form>;
 }

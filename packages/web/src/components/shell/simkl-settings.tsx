@@ -1,3 +1,4 @@
+import { CompactSearch } from '@/components/shell/search-controls';
 import { ProviderMark } from '@/components/provider-mark';
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
@@ -162,7 +163,7 @@ function SimklLibrarySection({profileId,busy,run,openTitle}:Props&{openTitle?:(i
     </div>}
     {(review||library?.ready)&&<>
       <p><Trans>{count} titles</Trans></p>
-      {count>0&&<label className="block"><Trans>Search SIMKL library</Trans><input className="tsugi-read-input w-full" type="search" value={query} onChange={event=>{setQuery(event.target.value);setLimit(40);}}/></label>}
+      {count>0&&<CompactSearch fieldClass="w-full" type="search" aria-label={t`Search SIMKL library`} placeholder={t`Search SIMKL library`} value={query} onChange={event=>{setQuery(event.target.value);setLimit(40);}}/>}
       <ul className="max-h-96 overflow-auto">{filtered.slice(0,limit).map(row=>{
         const name=row.name,watched=row.watchedEpisodes,recorded=row.recordedEpisodes;
         return <li key={row.mediaType+':'+row.simklId} className="tsugi-read-row flex-wrap" data-ui="simkl-library-row">

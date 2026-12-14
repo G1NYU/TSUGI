@@ -1,3 +1,5 @@
+import { BrushSearch as FiSearch } from '@/components/tsugi-icons';
+import { SearchAction } from '@/components/shell/search-controls';
 import { SelectionGlide } from '@/components/shell/selection-glide';
 import React from 'react';
 import { t } from '@lingui/core/macro';
@@ -105,9 +107,10 @@ export function ReaderSettings({ value, onChange, onClose, titleScope, initialQu
       </label>
       <p className="text-xs text-[--tsugi-muted]">{titleScope.enabled ? <Trans id="Changes apply only to this title. Turn off to inherit current global settings.">Changes apply only to this title. Turn off to inherit current global settings.</Trans> : <Trans id="Changes apply to all titles using global reader settings.">Changes apply to all titles using global reader settings.</Trans>}</p>
     </div>}
-    <div className="flex min-w-0 flex-wrap gap-2">
+    <div data-tsugi-search="compact" data-search-inline-action>
+      <FiSearch aria-hidden/>
       <input ref={search} type="text" role="searchbox" className="tsugi-read-input min-w-0 flex-1" value={query} maxLength={120} aria-label={t({ id: 'Search reader settings', message: 'Search reader settings' })} placeholder={t({ id: 'Search reader settings', message: 'Search reader settings' })} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Escape' && query) { event.preventDefault(); event.stopPropagation(); clearSearch(); } }} />
-      {query && <button type="button" className="tsugi-reader-icon shrink-0" aria-label={t({ id: 'Clear settings search', message: 'Clear settings search' })} onClick={clearSearch}><FiX aria-hidden /></button>}
+      {query && <SearchAction action="dismiss" label={t({ id: 'Clear settings search', message: 'Clear settings search' })} onClick={clearSearch}/>}
     </div>
     <nav className="tsugi-read-subnav" data-selection-glide="underline" aria-label={t({ id: "Reader settings sections", message: "Reader settings sections" })}>{tabs.map((tab) => <button key={tab.id} aria-current={section === tab.id ? 'page' : undefined} onClick={() => { setSection(tab.id); setQuery(''); }}>{tab.label}</button>)}<SelectionGlide kind="underline" selection={section} keyboard/></nav>
     {searching && <p className="text-sm text-[--tsugi-muted]" role="status">{matchingCount ? <><Trans id="Matching settings">Matching settings</Trans>: {matchingCount}</> : <Trans id="No reader settings match this search.">No reader settings match this search.</Trans>}</p>}

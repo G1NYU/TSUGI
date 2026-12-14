@@ -1,3 +1,4 @@
+import { CompactSearch } from '@/components/shell/search-controls';
 import { discordShareActions } from '@/components/media/discord-share';
 import { musicShare } from '@/lib/discord-share-model';
 import React from 'react';
@@ -650,7 +651,7 @@ export function MusicCollection({
           <section aria-label={t`Collection tracks`} className="tsugi-music-detail-tracks">
             <div className="tsugi-library-section-head">
               <h2 className="text-xl font-semibold">{current.type === 'artist' ? <Trans>Top songs</Trans> : <Trans>Tracks</Trans>}</h2>
-              <input data-music-nav-key="filter" className="tsugi-read-input tsugi-detail-search" value={trackFilter} onChange={event=>setTrackFilter(event.target.value)} aria-label={t`Find collection tracks`} placeholder={t`Find tracks`}/>
+              <CompactSearch data-music-nav-key="filter" className="tsugi-detail-search" fieldClass="oto-detail-search-pill" value={trackFilter} onChange={event=>setTrackFilter(event.target.value)} aria-label={t`Find collection tracks`} placeholder={t`Find tracks`}/>
             </div>
             {detail.albumDiscs && detail.albumDiscs.length > 1 && <div role="group" aria-label={t`Album discs`} className="mb-3 flex flex-wrap gap-2">
               <button type="button" className="tsugi-read-action" aria-pressed={!selectedDisc}

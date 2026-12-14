@@ -111,6 +111,11 @@ export async function verifyMangaChapterBandsBrowser({ browser, origin, installD
         await hit.click({position:{x:2,y:3}});
         assert.ok(await tick.isChecked(),'click near the label edge selects the native checkbox');
         assert.ok(await master.evaluate(node=>node.indeterminate),'bulk selection exposes partial selection to assistive tech');
+        const mixedMark = await master.evaluate(node => {
+          const mark = getComputedStyle(node, '::before');
+          return [mark.visibility, mark.borderRightWidth, mark.borderBottomWidth, mark.transform];
+        });
+        assert.deepEqual(mixedMark, ['visible', '0px', '2px', 'none'], 'Partial selection uses a legible horizontal mark, not a regular tick');
         assert.ok(await tick.evaluate(node=>{
           const sample=document.createElement('span');
           sample.style.backgroundColor='var(--tsugi-accent)';

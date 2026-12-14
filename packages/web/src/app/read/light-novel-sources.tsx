@@ -67,7 +67,7 @@ export function LightNovelSources({ active }: { active: boolean }) {
     </p>}
     {entries && <>
       <div className="tsugi-lnreader-filters">
-        <label className="tsugi-reading-global"><BrushSearch aria-hidden/>
+        <label className="tsugi-reading-global" data-tsugi-search="compact"><BrushSearch aria-hidden/>
           <input type="search" aria-label={t`Filter LNReader sources`} placeholder={t`Find a source`} maxLength={120} value={query} onChange={event => {
             setQuery(event.currentTarget.value); setLimit(PAGE_SIZE);
           }}/>

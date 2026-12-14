@@ -1,3 +1,7 @@
+## December 14 — Shared desktop controls
+
+Include the [shared desktop controls](docs/design/2026-12-14-shared-controls.md) at the next authorized combined build; keep intentional sliders and platform-level UI distinct.
+
 ## December 14 — Appearance and Reader screenshot follow-up
 
 Carry the [three-screen feedback fixes](docs/design/2026-12-14-appearance-reader-follow-up.md) in the next authorized combined build. Browser acceptance is recorded; Windows packaging remains separate.

@@ -1,10 +1,10 @@
+import { CompactSearch } from '@/components/shell/search-controls';
 import type { PlayerPalette } from '@/lib/music/player-theme';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { FiChevronRight, FiX } from 'react-icons/fi';
-import { LuAudioLines, LuPanelsTopLeft, LuSearch, LuVolume2 } from 'react-icons/lu';
-import { TextInput } from '@aiostreams/ui/text-input';
+import { LuAudioLines, LuPanelsTopLeft, LuVolume2 } from 'react-icons/lu';
 import { searchWords, hasWords } from '@/app/settings/_components/settings-card';
 import { PlayerSettingChoice } from './player-setting-choice';
 import { PlayerSettingHeading } from './player-setting-heading';
@@ -166,8 +166,8 @@ export function PlayerSettings({
             <FiX aria-hidden className="text-xl" />
           </button>
           <div className="tsugi-player-settings-search">
-            <TextInput type="search" autoComplete="off" enterKeyHint="search" value={query} onValueChange={updateQuery}
-              aria-label={t`Search settings`} placeholder={t`Search settings`} leftIcon={<LuSearch aria-hidden className="text-lg" />}
+            <CompactSearch type="search" autoComplete="off" enterKeyHint="search" value={query} onChange={event=>updateQuery(event.currentTarget.value)}
+              aria-label={t`Search settings`} placeholder={t`Search settings`}
               onKeyDown={event=>{if(event.key==='Escape'&&query&&!event.nativeEvent.isComposing){event.preventDefault();updateQuery('');}}} />
           </div>
         </div>

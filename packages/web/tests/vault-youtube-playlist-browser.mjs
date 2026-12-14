@@ -81,9 +81,10 @@ export async function verifyVaultYouTubePlaylistBrowser({browser,origin,installD
     await region.getByRole('button',{name:'Clear selection',exact:true}).click();
     assert.equal(await region.getByRole('button',{name:'Download 0 tracks',exact:true}).isDisabled(),true);
     await region.getByRole('button',{name:'Select all loaded',exact:true}).click();
-    await region.getByRole('checkbox',{name:'Slow Satellites',exact:true}).focus();
+    const station=region.getByRole('checkbox',{name:'Slow Satellites',exact:true});
+    await station.focus();
     await page.keyboard.press('Space');
-    assert.equal(await region.getByRole('checkbox',{name:'Slow Satellites',exact:true}).isChecked(),false);
+    assert.equal(await station.isChecked(),false);
     await region.getByRole('button',{name:'Load more tracks',exact:true}).click();
     await region.getByRole('alert').getByText(/current selection is still here/).waitFor();
     assert.equal(await region.getByRole('checkbox',{checked:true}).count(),2);
@@ -99,6 +100,12 @@ export async function verifyVaultYouTubePlaylistBrowser({browser,origin,installD
         return el.scrollWidth<=el.clientWidth+1&&tracks.scrollWidth<=tracks.clientWidth+1;
       });
       assert.equal(aligned,true,'playlist rows should never overflow at '+width);
+      const checkbox=await station.evaluate(node=>{
+        const view=node.getBoundingClientRect(),style=getComputedStyle(node);
+        const marker=getComputedStyle(node,'::before');
+        return {width:view.width,height:view.height,radius:style.borderRadius,marker:marker.visibility};
+      });
+      assert.deepEqual(checkbox,{width:20,height:20,radius:'5px',marker:'hidden'},'Vault uses the shared unchecked square at '+width);
       if(screenshotDir){
         await mkdir(screenshotDir,{recursive:true});
         await region.scrollIntoViewIfNeeded();

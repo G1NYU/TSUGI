@@ -1,3 +1,7 @@
+## December 14 — Shared desktop controls
+
+The [shared control pass](docs/design/2026-12-14-shared-controls.md) uses Theme Videos as the search reference and the Manga tick box as the desktop checkbox reference.
+
 ## December 14 — Appearance and Reader screenshot follow-up
 
 The [Appearance and Reader screenshot follow-up](docs/design/2026-12-14-appearance-reader-follow-up.md) adds Custard cream and White, refines the Manga chapter/synopsis layout, and paints the full Light Novel current row. The focused production browser checks passed. No installer requested for this pass.

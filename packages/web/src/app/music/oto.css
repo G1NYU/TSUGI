@@ -130,8 +130,8 @@
 /* Search and collection rows keep every play/save/download action separate. */
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-search { margin:0; max-width:none; border:0; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-search > form { display:flex; gap:10px; padding:8px; margin-bottom:28px; background:var(--tsugi-surface); border-radius:12px; }
-:root[data-host='desktop'] .tsugi-oto .tsugi-music-search > form input { border:0; background:transparent; color:var(--tsugi-ink); min-height:44px; font-size:14px; }
-:root[data-host='desktop'] .tsugi-oto .tsugi-music-search > form button { background:var(--tsugi-accent); color:var(--tsugi-on-accent); border:0; border-radius:8px; min-width:110px; font-size:12px; font-weight:600; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-search > form > input { border:0; background:transparent; color:var(--tsugi-ink); min-height:44px; font-size:14px; }
+:root[data-host='desktop'] .tsugi-oto .tsugi-music-search > form > button { background:var(--tsugi-accent); color:var(--tsugi-on-accent); border:0; border-radius:8px; min-width:110px; font-size:12px; font-weight:600; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-collections { gap:20px; padding-bottom:18px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-collection { width:calc((100% - 100px) / 6); min-width:145px; max-width:210px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-collection img { border-radius:10px; border:0; }
@@ -1363,22 +1363,15 @@
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-search > form.oto-catalog-search {
   flex-direction:row;align-items:center;gap:10px 14px;padding-block-end:12px;margin-block-end:24px;
 }
-:root[data-host='desktop'] .tsugi-oto .tsugi-music-search > form.oto-catalog-search > input {
-  min-width:0;min-height:48px;padding:10px 12px;outline-offset:-2px;border-radius:4px;font-size:18px;line-height:1.4;
-}
-:root[data-host='desktop'] .tsugi-oto .tsugi-music-search > form.oto-catalog-search > input:focus-visible {outline-color:var(--tsugi-focus,var(--tsugi-accent))}
+:root[data-host='desktop'] .tsugi-oto .oto-catalog-search-pill {flex:1 1 0;min-width:0}
 :root[data-host='desktop'] .tsugi-oto .oto-catalog-search > button {white-space:normal;overflow-wrap:anywhere;line-height:1.35}
-/* Align the submit and input at desktop and compact widths. */
-:root[data-host='desktop'] .tsugi-oto .tsugi-music-search > form.oto-catalog-search > button[type='submit'] {min-height:48px}
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-track-list {grid-template-columns:minmax(0,1fr)}
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line {min-width:0}
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line > .tsugi-icon-action {width:40px;height:40px}
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line .tsugi-save-track > svg {width:18px;height:18px}
 @container oto-catalog-search (max-width:640px) {
-  :root[data-host='desktop'] .tsugi-oto .tsugi-music-search > form.oto-catalog-search {display:grid;grid-template-columns:minmax(0,1fr) minmax(84px,min(112px,42%));gap:8px}
-  :root[data-host='desktop'] .tsugi-oto .tsugi-music-search > form.oto-catalog-search > input {width:100%;font-size:16px}
-  :root[data-host='desktop'] .tsugi-oto .oto-catalog-search > button {min-width:0;padding-inline:8px}
-  :root[data-host='desktop'] .tsugi-oto .oto-catalog-search > button:not([type='submit']) {grid-column:1/-1;justify-self:end;padding-inline:8px}
+  :root[data-host='desktop'] .tsugi-oto .tsugi-music-search > form.oto-catalog-search {display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+  :root[data-host='desktop'] .tsugi-oto .oto-catalog-search > button {min-width:0;padding-inline:8px;justify-self:end}
 }
 @container oto-catalog-search (max-width:440px) {
   :root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line {flex-wrap:wrap;justify-content:flex-end;gap:0 4px;padding:0 4px 4px}
@@ -1575,3 +1568,5 @@
 @media (prefers-reduced-transparency:reduce) {
   .oto-collection-atmosphere {display:none}
 }
+
+.oto-detail-search-pill {width:min(100%,264px);}

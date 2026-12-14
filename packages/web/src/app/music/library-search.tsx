@@ -70,7 +70,7 @@ export function MusicLibrarySearch({ collections, tracks, onClose, onOpen, onPla
       <button className="tsugi-library-palette-close" type="button" aria-label={t`Close`} onClick={onClose}><TsugiIcon name="close"/></button>
     </header>
     <div className="tsugi-library-search-controls">
-      <label className="tsugi-reading-global"><BrushSearch aria-hidden/>
+      <label className="tsugi-reading-global" data-tsugi-search="compact"><BrushSearch aria-hidden/>
         <input ref={input} type="search" maxLength={200} aria-label={t`Search saved music`} placeholder={t`Track, artist, album, or playlist`}
           value={query} onChange={event => setQuery(event.target.value)} />
       </label>

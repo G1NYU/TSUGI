@@ -226,7 +226,7 @@ function AmvCollection({ profileId, active, searchWatch }: AmvLibraryProps & { a
         <p><Trans>Anime, music and the art of the cut.</Trans></p>
       </div>
       <div className="tsugi-amv-toolbar">
-        {!!rows.length && <label className="tsugi-amv-search">
+        {!!rows.length && <label className="tsugi-amv-search" data-tsugi-search="compact">
           <span className="sr-only"><Trans>Search AMVs</Trans></span>
           <RailGlyph name="search" />
           <input className="tsugi-read-input" type="search" maxLength={180}

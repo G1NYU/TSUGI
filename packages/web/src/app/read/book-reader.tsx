@@ -1,3 +1,4 @@
+import { CompactSearch } from '@/components/shell/search-controls';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -530,7 +531,7 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
         <div className="rd-side-content">
           {navTab==='contents'&&<>
             <div className="rd-side-heading"><Trans>Table of contents</Trans><span>{toc.length||null}</span></div>
-            {outlineVisible&&<input className="rd-book-filter" type="search" maxLength={150} aria-label={t`Find a chapter`} placeholder={t`Find a chapter`} value={chapterQuery} onChange={event=>setChapterQuery(event.target.value)}/>}
+            {outlineVisible&&<CompactSearch className="rd-book-filter" fieldClass="w-full" type="search" maxLength={150} aria-label={t`Find a chapter`} placeholder={t`Find a chapter`} value={chapterQuery} onChange={event=>setChapterQuery(event.target.value)}/>}
             {chapters.length>0?<ol ref={chapterList} className="rd-chapter-list">
               {chapters.map((item,i)=><li key={i}><button type="button" className="rd-chapter-row" aria-current={item.target===chapter?'location':undefined} style={{paddingInlineStart:8+Math.min(item.depth,3)*9}} onClick={()=>jump(item.target)}>
                 <span aria-hidden="true" className="rd-chapter-no">{String(toc.indexOf(item)+1).padStart(2,'0')}</span><span className="rd-chapter-label"><strong>{item.label}</strong></span></button></li>)}
@@ -551,7 +552,8 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
             </li>)}</ul>:<p className="rd-book-empty"><Trans>Select text, then open Notes to save a highlight or write a note.</Trans></p>}
           </>}
           {navTab==='search'&&canAnnotate&&<>
-            <form className="rd-book-search-form" onSubmit={event=>{event.preventDefault();searchBook();}}>
+            <form className="rd-book-search-form" data-tsugi-search="compact" data-search-inline-action onSubmit={event=>{event.preventDefault();searchBook();}}>
+              <BrushSearch aria-hidden/>
               <input ref={searchInput} className="rd-book-filter" type="search" aria-label={t`Search book text`} placeholder={t`Find a passage`} maxLength={120} value={search} onChange={event=>clearSearch(event.target.value)}/>
               <button type="submit" className="rd-icon-button" aria-label={t`Search passages`} disabled={search.trim().length<2}><BrushSearch aria-hidden/></button>
             </form>

@@ -75,7 +75,7 @@
 .tsugi-subtitle-filter option{background:var(--sub-panel);color:var(--sub-ink)}
 .tsugi-subtitle-checks{display:flex;align-items:center;flex-wrap:wrap;gap:10px 20px;font-size:12px}
 .tsugi-subtitle-checks label,.tsugi-subtitle-off{display:flex;align-items:center;gap:8px;cursor:pointer}
-.tsugi-subtitle-selector input[type=checkbox]{appearance:auto;accent-color:var(--sub-accent);height:16px;width:16px;flex:none;cursor:pointer}
+.tsugi-subtitle-selector input[type=checkbox]{accent-color:var(--sub-accent);height:var(--tsugi-checkbox-size,16px);width:var(--tsugi-checkbox-size,16px);flex:none;cursor:pointer}
 .tsugi-subtitle-search-wrap{display:flex;align-items:center;gap:10px;color:var(--sub-muted)}
 .tsugi-subtitle-search-wrap .tsugi-subtitle-search{flex:1}
 .tsugi-subtitle-result-panel{display:flex;flex-direction:column;flex:1;min-height:96px;overflow:hidden}

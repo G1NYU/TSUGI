@@ -471,13 +471,13 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
       target?.focus({preventScroll:true});target?.scrollIntoView({block:'nearest',inline:'nearest'});
     }} onCancel={e=>{e.preventDefault();if(!e.currentTarget.querySelector('[data-ui="watch-card-menu"][data-state="open"]'))dismissSearch();}} onClick={e=>{if(e.target===e.currentTarget)dismissSearch();}}>
       {searchOpen&&<div className="tsugi-watch-search-panel">
-        <form className="tsugi-watch-search-bar" onSubmit={e=>{e.preventDefault();setSubmitted(query.trim());}}>
-          <div className="tsugi-watch-search-field">
+        <form className="tsugi-watch-search-bar" data-tsugi-search="bar" onSubmit={e=>{e.preventDefault();setSubmitted(query.trim());}}>
+          <div className="tsugi-watch-search-field" data-tsugi-search-entry>
             <TsugiIcon name="search"/>
             <input ref={searchInput} type="search" aria-label={seriesDiscovery?t`Search TVmaze series`:t`Search across addons`} value={query} maxLength={scope==='all'?512:300} placeholder={seriesDiscovery?t`Search television series…`:scope==='all'?t`Search movies, series and anime…`:t`Search anime…`} onChange={e=>setQuery(e.target.value)}/>
             {query&&<button type="button" className="tsugi-watch-search-clear" title={t`Clear search`} aria-label={t`Clear search`} onClick={()=>{setQuery('');setSubmitted('');searchInput.current?.focus();}}><TsugiIcon name="clear"/></button>}
           </div>
-          <button type="button" className="tsugi-watch-search-close" title={t`Close search`} aria-label={t`Close search`} aria-keyshortcuts="Escape" onClick={dismissSearch}><TsugiIcon name="close"/></button>
+          <button type="button" className="tsugi-watch-search-close" data-tsugi-search-action="dismiss" title={t`Close search`} aria-label={t`Close search`} aria-keyshortcuts="Escape" onClick={dismissSearch}><TsugiIcon name="close"/></button>
         </form>
         <div className="tsugi-search-palette-tools">
           {scope==='all'&&!seriesDiscovery&&<div className="tsugi-search-kind" role="group" data-selection-glide="underline" aria-label={t`Media type`}>

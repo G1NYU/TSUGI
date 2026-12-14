@@ -2499,36 +2499,45 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 .tsugi-onboarding-footer { display:flex; flex-direction:column; gap:16px; }
 .tsugi-onboarding-actions { display:flex; flex-wrap:wrap; gap:10px; justify-content:flex-end; }
 
-/* Shared soft geometry: keep structural rails and intentional pixel rules flat.
-   Native checkboxes retain their semantics, keyboard and form behavior. */
-:root[data-host='desktop'] input[type='checkbox'] {
+/* The Manga chapter control is the shared square checkbox. Keep native
+   form semantics, Radix's ARIA states and the intentionally different player switches. */
+:root[data-host='desktop'] { --tsugi-checkbox-size:20px; --tsugi-checkbox-radius:5px; }
+:root[data-host='desktop'] :is(input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input)),button.UI-Checkbox__root) {
   appearance:none; -webkit-appearance:none; box-sizing:border-box;
   display:inline-grid; place-content:center; vertical-align:middle;
-  width:18px; height:18px; min-width:18px; flex:none; padding:0;
-  border:1px solid var(--tsugi-muted); border-radius:5px;
-  background:var(--tsugi-surface); color:var(--tsugi-on-accent);
-  cursor:pointer;
+  inline-size:var(--tsugi-checkbox-size); block-size:var(--tsugi-checkbox-size);
+  min-inline-size:var(--tsugi-checkbox-size); flex:none; padding:0;
+  border:1px solid color-mix(in srgb,var(--tsugi-muted) 85%,var(--tsugi-surface));
+  border-radius:var(--tsugi-checkbox-radius);
+  background:transparent; color:var(--tsugi-on-accent); cursor:pointer; transition:none;
 }
-:root[data-host='desktop'] input[type='checkbox']::before {
-  content:''; width:5px; height:9px; box-sizing:border-box;
+:root[data-host='desktop'] :is(input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input)),button.UI-Checkbox__root)::before {
+  content:''; width:6px; height:10px; box-sizing:border-box;
   border:solid currentColor; border-width:0 2px 2px 0;
-  transform:translateY(-1px) rotate(45deg) scale(0);
+  visibility:hidden; transform:translateY(-1px) rotate(45deg);
 }
-:root[data-host='desktop'] input[type='checkbox']:checked,
-:root[data-host='desktop'] input[type='checkbox']:indeterminate {
+:root[data-host='desktop'] button.UI-Checkbox__root .UI-Checkbox__indicator { display:none; }
+:root[data-host='desktop'] :is(input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input)),button.UI-Checkbox__root):is(:checked,:indeterminate,[data-state='checked'],[data-state='indeterminate']) {
   background:var(--tsugi-accent); border-color:var(--tsugi-accent);
 }
-:root[data-host='desktop'] input[type='checkbox']:checked::before {
-  transform:translateY(-1px) rotate(45deg) scale(1);
-}
-:root[data-host='desktop'] input[type='checkbox']:indeterminate::before {
+:root[data-host='desktop'] :is(input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input)),button.UI-Checkbox__root):is(:checked,:indeterminate,[data-state='checked'],[data-state='indeterminate'])::before { visibility:visible; }
+:root[data-host='desktop'] :is(input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input)),button.UI-Checkbox__root):is(:indeterminate,[data-state='indeterminate'])::before {
   width:9px; height:0; border-width:0 0 2px; transform:none;
 }
-:root[data-host='desktop'] input[type='checkbox']:focus-visible {
-  outline:2px solid var(--tsugi-focus); outline-offset:3px;
+@media (hover:hover) and (forced-colors:none) {
+  :root[data-host='desktop'] :is(input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input)),button.UI-Checkbox__root):is(:hover,label:hover > :is(input,button),.reader-chapter-check-hit:hover > input):not(:disabled,[aria-disabled='true'],:is(:checked,:indeterminate,[data-state='checked'],[data-state='indeterminate'])) {
+    border-color:var(--tsugi-accent);
+    background:color-mix(in srgb,var(--tsugi-accent) 8%,transparent);
+  }
 }
-:root[data-host='desktop'] input[type='checkbox']:disabled { opacity:.45; cursor:not-allowed; }
-:root[data-host='desktop'] .tsugi-vault-form input[type='checkbox'] { width:18px!important; padding:0; }
+@media (prefers-reduced-motion:no-preference) {
+  :root[data-host='desktop'] :is(input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input)),button.UI-Checkbox__root) { transition:border-color 150ms ease,background-color 150ms ease; }
+}
+:root[data-host='desktop'] :is(input[type='checkbox'],button.UI-Checkbox__root):focus-visible {
+  outline:2px solid var(--tsugi-focus); outline-offset:3px; box-shadow:none;
+}
+:root[data-host='desktop'] :is(input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input)),button.UI-Checkbox__root):is(:disabled,[aria-disabled='true']) { opacity:.45; cursor:not-allowed; }
+:root[data-host='desktop'] button.UI-Checkbox__root[data-error='true'] { border-color:var(--destructive,#e66c70); }
 :root[data-host='desktop'] :is(.tsugi-global-swatch,.tsugi-global-swatch i) {
   border-radius:var(--tsugi-radius-small);
 }
@@ -2543,8 +2552,20 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
   border-end-start-radius:var(--tsugi-radius-panel);
 }
 @media (forced-colors:active) {
-  :root[data-host='desktop'] input[type='checkbox'] { appearance:auto; -webkit-appearance:auto; }
-  :root[data-host='desktop'] input[type='checkbox']::before { display:none; }
+  :root[data-host='desktop'] input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input)) {
+    appearance:auto; -webkit-appearance:auto; display:inline-block; accent-color:auto;
+  }
+  :root[data-host='desktop'] input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input))::before { display:none; }
+  /* Radix exposes its checked state on a button, so there is no native glyph
+     to fall back to. Use the same high-contrast system colors instead. */
+  :root[data-host='desktop'] button.UI-Checkbox__root {
+    forced-color-adjust:none; background:Canvas; color:CanvasText; border-color:ButtonText;
+  }
+  :root[data-host='desktop'] button.UI-Checkbox__root:is([data-state='checked'],[data-state='indeterminate']) {
+    background:Highlight; color:HighlightText; border-color:Highlight;
+  }
+  :root[data-host='desktop'] button.UI-Checkbox__root[data-error='true'] { border-color:ButtonText; }
+  :root[data-host='desktop'] :is(input[type='checkbox'],button.UI-Checkbox__root):focus-visible { outline-color:Highlight; }
 }
 
 /* Books reuse the manga workspace rail, cover grid and library controls. */

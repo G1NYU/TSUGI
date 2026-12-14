@@ -1192,25 +1192,6 @@
 @media(pointer:coarse) {
   .reader-manga-edition .reader-chapter-check-hit { inline-size:44px; }
 }
-@media (forced-colors:none) {
-  :root[data-host='desktop'] .reader-manga-edition .reader-chapter-check-hit > input[type='checkbox'] {
-    inline-size:20px; block-size:20px; min-inline-size:20px;
-    background:transparent;
-    border-color:color-mix(in srgb,var(--tsugi-muted) 85%,var(--tsugi-surface));
-  }
-  :root[data-host='desktop'] .reader-manga-edition .reader-chapter-check-hit > input[type='checkbox']:is(:checked,:indeterminate) {
-    background:var(--tsugi-accent); border-color:var(--tsugi-accent);
-  }
-  :root[data-host='desktop'] .reader-manga-edition .reader-chapter-check-hit > input[type='checkbox']:checked::before {
-    width:6px; height:10px;
-  }
-}
-@media (hover:hover) and (forced-colors:none) {
-  :root[data-host='desktop'] .reader-manga-edition .reader-chapter-check-hit:hover > input[type='checkbox']:not(:disabled,:checked,:indeterminate) {
-    border-color:var(--tsugi-accent);
-    background:color-mix(in srgb,var(--tsugi-accent) 8%,transparent);
-  }
-}
 .yomi-workspace .reader-manga-edition .yomi-series-summary p {
   color:color-mix(in srgb,var(--tsugi-ink) 72%,var(--tsugi-muted));
   font-size:15px; line-height:1.65; max-inline-size:60ch;

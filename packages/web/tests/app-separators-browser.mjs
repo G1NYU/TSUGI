@@ -198,6 +198,39 @@ export async function verifyAppSeparatorsBrowser({ browser, origin, installDeskt
     await table.getByText(movies[2].Name, { exact: true }).waitFor();
     await clearInteraction();
     await assertBands(table.locator('tbody > tr'), 'Movie watch history');
+    const pick = table.getByRole('checkbox', { name: 'Select', exact: true }).first();
+    const pickStyle = () => pick.evaluate(node => {
+      const style = getComputedStyle(node), mark = getComputedStyle(node, '::before'), rect = node.getBoundingClientRect();
+      const accent = document.createElement('span');
+      accent.style.backgroundColor = 'var(--tsugi-accent)';
+      node.append(accent);
+      const expectedAccent = getComputedStyle(accent).backgroundColor;
+      accent.remove();
+      return {
+        square: rect.width === 20 && rect.height === 20 && style.borderRadius === '5px',
+        focus: node.matches(':focus-visible') && parseFloat(style.outlineWidth) >= 2 && style.outlineStyle !== 'none',
+        accent: style.backgroundColor === expectedAccent,
+        visibleMark: mark.visibility === 'visible',
+        systemColors: style.forcedColorAdjust === 'none' && style.backgroundColor !== mark.color,
+      };
+    });
+    assert.ok((await pickStyle()).square, 'Movie history uses the shared square checkbox');
+    assert.equal((await pickStyle()).visibleMark, false, 'Unchecked Radix controls have no visible mark');
+    await table.getByRole('checkbox', { name: 'Select all', exact: true }).focus();
+    await page.keyboard.press('Tab');
+    assert.ok((await pickStyle()).focus, 'The focus outline appears when tabbing into the row checkbox');
+    await page.keyboard.press('Space');
+    assert.equal(await pick.getAttribute('aria-checked'), 'true');
+    const checkedPick = await pickStyle();
+    assert.ok(checkedPick.focus && checkedPick.accent && checkedPick.visibleMark, 'Keyboard-selected history uses an accent tick and distinct focus outline: ' + JSON.stringify(checkedPick));
+    await page.emulateMedia({ forcedColors: 'active' });
+    const highContrastPick = await pickStyle();
+    assert.ok(highContrastPick.focus && highContrastPick.systemColors && highContrastPick.visibleMark, 'Selected Radix checkbox stays legible in Windows high contrast');
+    await page.emulateMedia({ forcedColors: 'none' });
+    await pick.press('Space');
+    assert.equal(await pick.getAttribute('aria-checked'), 'false');
+    console.log('PASS: shared Movie checkbox geometry, keyboard focus, checked state and forced colors.');
+    await clearInteraction();
     await capture('22-movie-history-tonal');
 
     // A narrow desktop window uses the real account menu with group separators.

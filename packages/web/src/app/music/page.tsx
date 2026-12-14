@@ -1,3 +1,4 @@
+import { SearchAction } from '@/components/shell/search-controls';
 import { musicShare } from '@/lib/discord-share-model';
 import { ProviderMark, ProviderArtwork } from '@/components/provider-mark';
 import { SelectionGlide } from '@/components/shell/selection-glide';
@@ -2351,13 +2352,13 @@ export function MusicPage({
         {tab === 'search' && activeAddon && (
           <section aria-labelledby="music-workspace-heading" className="tsugi-music-search mb-10 space-y-4" data-empty={!query.trim() ? 'true' : undefined}>
             <form onSubmit={event => void search(event, false, searchFilter, true)} className="oto-catalog-search flex flex-col gap-3 sm:flex-row">
-              <input ref={railSearchInput} data-music-nav-key="search-field" aria-label={t`Search music`} value={query} onChange={(e) => setQuery(e.target.value)}
-                placeholder={t`Artist, album or track`}
-                className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm placeholder:text-[--muted] focus-visible:outline focus-visible:outline-2" />
-              <button type="submit" disabled={searching || !query.trim()}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-6 py-3 text-sm disabled:opacity-50">
-                <BiSearch aria-hidden />{searching ? <Trans>Searching…</Trans> : <Trans>Search</Trans>}
-              </button>
+              <div className="oto-catalog-search-pill" data-tsugi-search="bar">
+                <label data-tsugi-search-entry><BiSearch aria-hidden/>
+                  <input ref={railSearchInput} data-music-nav-key="search-field" aria-label={t`Search music`} value={query} onChange={event=>setQuery(event.currentTarget.value)}
+                    placeholder={t`Artist, album or track`}/>
+                </label>
+                <SearchAction disabled={searching||!query.trim()} label={searching?t`Searching…`:t`Search`}/>
+              </div>
               {activeSource?.kind === 'youtube-music' && <button type="button" className="tsugi-read-action" disabled={searching || !query.trim()}
                 onClick={event => void search(event, true)}><BrushRefresh aria-hidden /><Trans>Refresh results</Trans></button>}
               {searching && activeSource?.kind === 'soundcloud' && <button type="button" className="tsugi-read-action" onClick={() => {

@@ -1,3 +1,4 @@
+import { CompactSearch } from '@/components/shell/search-controls';
 import { BrushBack as FiArrowLeft, BrushLeft as FiChevronLeft, BrushRight as FiChevronRight, BrushMinus as FiMinus, BrushPlus as FiPlus, BrushExpand as FiMaximize, BrushShrink as FiMinimize, BrushList as FiList, BrushClose as FiX, TsugiAppSettingsIcon, TsugiWorkspaceSettingsIcon } from '@/components/tsugi-icons';
 import React from 'react';
 import { useMediaPresence } from '@/lib/rich-presence';
@@ -643,7 +644,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
         <div className="flex items-center justify-between gap-2"><h3 className="font-semibold"><Trans id="Chapters">Chapters</Trans></h3><button type="button" className="tsugi-reader-icon" onClick={dismissReaderPanel} aria-label={t({ id: "Close chapter list", message: "Close chapter list" })}><FiX aria-hidden/></button></div>
         <p className="text-sm text-[--tsugi-muted]"><Trans id="Current chapter">Current chapter</Trans> · {chapter.name}{chapter.scanlator?' · '+chapter.scanlator:''}</p>
         <p className="text-xs tabular-nums text-[--tsugi-muted]">{chapterPosition>=0&&<>{chapterPosition+1} / </>}{allChapterGroups.length} <Trans id="chapters">chapters</Trans> · {index+1} / {count} <Trans id="pages">pages</Trans></p>
-        <input ref={chapterSearch} className="tsugi-read-input" value={chapterQuery} onChange={(event) => setChapterQuery(event.target.value)} placeholder={t({ id: "Find a chapter", message: "Find a chapter" })} aria-label={t({ id: "Find a chapter", message: "Find a chapter" })} />
+        <CompactSearch ref={chapterSearch} value={chapterQuery} onChange={(event) => setChapterQuery(event.target.value)} placeholder={t({ id: "Find a chapter", message: "Find a chapter" })} aria-label={t({ id: "Find a chapter", message: "Find a chapter" })} />
         <div className="flex flex-wrap items-center justify-between gap-2">
         <button className="tsugi-reader-link" onClick={() => setChapterDescending(!chapterDescending)}>{chapterDescending ? t({ id: "Newest first", message: "Newest first" }) : t({ id: "Oldest first", message: "Oldest first" })}</button>
           {chapterPosition>=0&&<button type="button" className="tsugi-reader-link" onClick={()=>{

@@ -140,7 +140,7 @@ export function WatchEpisodeSelector({playback,next,positionMs,durationMs,onClos
           }}>
             <option value="all"><Trans>All episodes</Trans></option><option value="unwatched"><Trans>Unwatched</Trans></option><option value="watched"><Trans>Watched</Trans></option>
           </select></label>
-          <label className="tsugi-episode-search-field"><Trans>Search</Trans><span className="tsugi-episode-search"><LuSearch aria-hidden/><input ref={search} type="search" className="tsugi-subtitle-search" aria-label={t`Search episodes`} placeholder={t`Search by title or episode number`} value={query} onChange={event=>setQuery(event.target.value)}/></span></label>
+          <label className="tsugi-episode-search-field"><Trans>Search</Trans><span className="tsugi-episode-search" data-tsugi-search="compact"><LuSearch aria-hidden/><input ref={search} type="search" className="tsugi-subtitle-search" aria-label={t`Search episodes`} placeholder={t`Search by title or episode number`} value={query} onChange={event=>setQuery(event.target.value)}/></span></label>
         </div>
         {history.status==='unavailable'&&<small className="tsugi-episode-muted" role="status"><Trans>Watch history is unavailable.</Trans></small>}
       </section>

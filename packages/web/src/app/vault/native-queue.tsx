@@ -602,7 +602,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
                 </span>
               </button>}
               <div className="kura-search-downloads">
-                <label>
+                <label data-tsugi-search="compact">
                   <BrushSearch aria-hidden/>
                   <input ref={searchInput} type="search" maxLength={200} value={downloadSearch} onChange={event=>setDownloadSearch(event.target.value)}
                     aria-label={t`Search downloads`} placeholder={t`Search downloads`}/>

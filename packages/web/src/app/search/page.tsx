@@ -10,7 +10,7 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from '@aiostreams/ui/context-menu';
-import { TextInput } from '@aiostreams/ui/text-input';
+import { CompactSearch } from '@/components/shell/search-controls';
 import { cn } from '@aiostreams/ui/core/styling';
 import { useDebounce } from '@aiostreams/ui/hooks/debounce';
 import { currentHost, type Hearing } from '@/lib/hosts';
@@ -162,20 +162,19 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
       {idle && <p className="tsugi-video-search-intro"><Trans>Find movies, series and people across your connected server.</Trans></p>}
       <div className={cn('flex items-center gap-2', desktop ? 'tsugi-video-search-field' : 'max-w-xl')}>
         {voiceFirst && voice.button}
-        <TextInput
+        <CompactSearch
           autoFocus={!voiceFirst}
           type="search"
           autoComplete="off"
           enterKeyHint="search"
           value={term}
-          onValueChange={setTerm}
+          onChange={event=>setTerm(event.currentTarget.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') choose(term);
           }}
           placeholder={
             voice?.hearing ? t`Listening…` : t`Movies, shows and people`
           }
-          leftIcon={<BiSearch className="text-xl" />}
           data-ui="search-input"
           fieldClass="flex-1"
         />

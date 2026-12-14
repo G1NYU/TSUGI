@@ -113,11 +113,13 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     await layout.getByRole('button',{name:'Nocturne',exact:true}).blur();
     const neutral = await settings.evaluate(el => {
       const header = getComputedStyle(el.querySelector('.tsugi-player-settings-head'));
-      const search = getComputedStyle(el.querySelector('input[type="search"]'));
-      return [header.backgroundColor, search.backgroundColor, search.backgroundImage];
+      const input = el.querySelector('input[type="search"]'), search = getComputedStyle(input);
+      const shell=getComputedStyle(input.closest('[data-tsugi-search]'));
+      return [header.backgroundColor, search.backgroundColor, search.backgroundImage, shell.backgroundImage, shell.borderRadius];
     });
-    assert.ok(neutral[0] === 'rgba(0, 0, 0, 0)' && neutral[1] === 'rgba(0, 0, 0, 0)' && neutral[2].startsWith('linear-gradient'),
-      'the header and search do not reintroduce a solid tinted surface: ' + JSON.stringify(neutral));
+    assert.ok(neutral[0] === 'rgba(0, 0, 0, 0)' && neutral[1] === 'rgba(0, 0, 0, 0)' && neutral[2]==='none' &&
+      neutral[3].startsWith('linear-gradient') && parseFloat(neutral[4])>=100,
+      'the translucent pill, not the input or header, supplies the search material: ' + JSON.stringify(neutral));
     await shot('TSUGI Player settings - desktop');
     const visuals = settings.getByRole('combobox', { name: 'Pixel matrix', exact: true });
     const checkWheel = async () => {

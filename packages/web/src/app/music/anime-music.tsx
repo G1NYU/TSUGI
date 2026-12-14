@@ -1,7 +1,7 @@
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
-import { FiArrowRight, FiBookmark, FiDisc, FiFilm, FiHeadphones, FiMusic, FiMoreHorizontal, FiPause, FiPlay, FiSearch, FiStar, FiX } from 'react-icons/fi';
+import { FiArrowRight, FiBookmark, FiDisc, FiFilm, FiHeadphones, FiMusic, FiMoreHorizontal, FiPause, FiPlay, FiSearch, FiStar } from 'react-icons/fi';
 import { AnimeCollectionMenu, animeSeriesActions, openCollectionReference } from '@/components/media/anime-collection-menu';
 import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import { SelectionGlide } from '@/components/shell/selection-glide';
@@ -516,16 +516,14 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
         onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();closeSearch();}}}
         onSubmit={event=>{event.preventDefault();submit({query:normalizeAnimeThemeQuery(term),mode,number:1});}}>
         <AnimeDotsChoice label={t`Search by`} value={mode} choices={choices} onChange={setVideoMode}/>
-      </ScreeningSearchBar>:<form id="oto-anime-search" hidden={!searchOpen} className="searchbar"
+      </ScreeningSearchBar>:<ScreeningSearchBar id="oto-anime-search" hidden={!searchOpen} className="searchbar"
+        inputId="anime-theme-query" inputRef={queryInput} inputLabel={t`Search Music`} shortcut="/" limit={100}
+        query={term} placeholder={t`Search songs, artists or series`} onQueryChange={setMusicTerm}
+        closeLabel={t`Close theme search`} onClose={closeSearch}
         onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();closeSearch();}}}
         onSubmit={event=>{event.preventDefault();submit({query:normalizeAnimeThemeQuery(term),mode,number:1});}}>
-        <label><span className="visually-hidden">{t`Search Music`}</span><FiSearch aria-hidden/>
-          <input id="anime-theme-query" ref={queryInput} type="search" aria-keyshortcuts="/" value={term} maxLength={100}
-            onChange={event=>setMusicTerm(event.currentTarget.value)} placeholder={t`Search songs, artists or series`}/></label>
         <AnimeDotsChoice label={t`Search by`} value={mode} choices={choices} onChange={setMusicMode}/>
-        <button className="button" type="submit"><Trans>Search</Trans></button>
-        <button className="icon-button theme-search-close" type="button" aria-label={t`Close theme search`} onClick={closeSearch}><FiX aria-hidden/></button>
-      </form>}
+      </ScreeningSearchBar>}
       </div>
       {submitted.query&&remote.pending&&<p className="status-note" role="status"><Trans>Looking up anime themes…</Trans></p>}
       {submitted.query&&remote.failed&&<p className="status-note" role="status"><Trans>Theme lookup is unavailable. Saved themes aren’t affected.</Trans>{' '}

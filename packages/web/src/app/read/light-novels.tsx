@@ -387,7 +387,7 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
       </form>}
 
       {!!entries.length && <div className="tsugi-reading-filters">
-        <label className="tsugi-reading-global"><BrushSearch aria-hidden/><input value={query} maxLength={220} aria-label={t`Search light novels`} placeholder={t`Search light novels`} onChange={event => setQuery(event.target.value)}/></label>
+        <label className="tsugi-reading-global" data-tsugi-search="compact"><BrushSearch aria-hidden/><input value={query} maxLength={220} aria-label={t`Search light novels`} placeholder={t`Search light novels`} onChange={event => setQuery(event.target.value)}/></label>
         <select className="tsugi-read-input" aria-label={t`Light novel status filter`} value={filter} onChange={event => setFilter(event.target.value as typeof filter)}><option value="all">{t`All statuses`}</option>{LIGHT_NOVEL_STATUSES.map(status => <option key={status} value={status}>{statusLabel(status)}</option>)}</select>
         <select className="tsugi-read-input" aria-label={t`Sort light novels`} value={sort} onChange={event => setSort(event.target.value as typeof sort)}><option value="recent">{t`Recently updated`}</option><option value="title">{t`Title`}</option></select>
       </div>}

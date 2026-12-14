@@ -1,3 +1,4 @@
+import { CompactSearch } from '@/components/shell/search-controls';
 import { plural, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import React from 'react';
@@ -430,13 +431,12 @@ export function Versions({
           {downloadHint}
           {resumeToggle}
           {filtering && (
-            <TextInput
+            <CompactSearch
               data-ui="versions-filter"
               value={filter}
-              onValueChange={setFilter}
+              onChange={event=>setFilter(event.currentTarget.value)}
               placeholder={t`Filter versions`}
-              leftIcon={<BiSearch />}
-              className="rounded-full"
+              aria-label={t`Filter versions`}
             />
           )}
           {quickRow}

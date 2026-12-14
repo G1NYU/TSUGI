@@ -282,12 +282,12 @@ const paletteAuditCases = [
   ['aio-dark', 'Ink', '#090d10', 'lavender', 'Lavender', '#b4befe'],
   ['nightfall', 'Nightfall', '#0c0b10', 'rose', 'Rose', '#e9a0a8'],
   ['carbon', 'Carbon', '#0b0e0f', 'amber', 'Amber', '#e4ba87'],
-  ['redwood', 'Redwood', '#201411', 'apricot', 'Apricot', '#ffac83'],
+  ['redwood', 'Redwood', '#201411', 'iris', 'Iris', '#b395fb'],
   ['mulberry', 'Mulberry', '#1d121c', 'citrus', 'Citrus', '#f0d36e'],
   ['moss', 'Moss', '#181d14', 'chartreuse', 'Emerald', '#0f7657'],
   ['deep-tide', 'Deep Tide', '#102021', 'mint', 'Mint', '#7cdeb5'],
   ['blue-hour', 'Blue Hour', '#151d33', 'cyan', 'Cyan', '#77d8ea'],
-  ['dune', 'Dune', '#1f1b13', 'iris', 'Iris', '#b395fb'],
+  ['dune', 'Custard cream', '#fff5d9', 'apricot', 'White', '#ffffff'],
   ['matte', 'Matte black', '#08090b', 'crimson', 'Crimson', '#ae1627'],
   ['moss', 'Moss', '#181d14', 'graphite', 'Graphite', '#28292e'],
 ];
@@ -348,6 +348,8 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
       const chroma=green-red, emeraldHue=(blue-red)/chroma;
       assert.ok(chroma>=50 && emeraldHue>.6 && emeraldHue<.8, theme + ': the readable accent stays emerald rather than lime or grey');
       assert.notEqual(actual.accent, actual.fill, theme + ': Emerald text is lightened separately');
+    } else if (theme === 'dune') {
+      assert.equal(actual.accent, '#78571f', 'white fills remain white and cream uses contrast-safe ink');
     } else assert.equal(actual.accent, accentColor, theme + ': root accent');
     const period=await page.locator('.tsugi-rail-signature .tsugi-brand-wordmark').first().evaluate(node=>getComputedStyle(node,'::before').backgroundImage);
     assert.ok(period.includes(rgbPaletteColor(actual.accent)),theme+': shared wordmark period uses the active accent');

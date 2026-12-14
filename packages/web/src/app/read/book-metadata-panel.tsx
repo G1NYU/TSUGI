@@ -53,7 +53,7 @@ export function BookMetadataPanel({book,onChanged,disabled=false}:{book:BookEntr
       <div className="flex flex-wrap gap-3 items-center"><a href={bookWorkUrl(linked)} target="_blank" rel="noopener noreferrer"><Trans>View on Open Library</Trans></a><button type="button" className="tsugi-read-action" disabled={disabled||busy} onClick={()=>void apply(null)}><Trans>Remove online metadata</Trans></button></div>
     </div>}
     <form className="yomi-book-metadata-search" onSubmit={event=>{event.preventDefault();void search();}}>
-      <label className="tsugi-reading-global"><BrushSearch aria-hidden/><input type="search" maxLength={240} value={query} onChange={event=>setQuery(event.target.value)} aria-label={t`Title, author or ISBN`} placeholder={t`Title, author or ISBN`} disabled={disabled||busy}/></label>
+      <label className="tsugi-reading-global" data-tsugi-search="compact"><BrushSearch aria-hidden/><input type="search" maxLength={240} value={query} onChange={event=>setQuery(event.target.value)} aria-label={t`Title, author or ISBN`} placeholder={t`Title, author or ISBN`} disabled={disabled||busy}/></label>
       <button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={disabled||busy||!query.trim()}><Trans>Find metadata</Trans></button>
     </form>
     {busy&&<p role="status">{status==='searching'?t`Searching Open Library…`:t`Saving book metadata…`}</p>}

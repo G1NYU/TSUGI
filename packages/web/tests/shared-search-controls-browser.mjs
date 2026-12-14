@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+
+export async function verifySharedSearchControlsBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
+  const page=await browser.newPage({viewport:{width:2048,height:1124},locale:'en-GB',reducedMotion:'reduce'});
+  page.setDefaultTimeout(20000);
+  try {
+    await page.addInitScript({content:`(${installDesktopFixture.toString()})();
+      localStorage.setItem('tsugi-startup-area-v1','"music"');
+      localStorage.setItem('tsugi-onboarding-complete-v1','true');
+      localStorage.setItem('aiostreams-desktop-music-remember-v1','true');
+      localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9',kind:'youtube-music',url:'https://music.youtube.com/'}]));`});
+    await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    const music=page.locator('[data-page="music"]');
+    const rail=music.locator('[data-ui="tsugi-desktop-rail"]');
+    const measure=async(input,variant,withArrow=false)=>{
+      await input.focus();
+      const visual=await input.evaluate(el=>{
+        const shell=el.closest('[data-tsugi-search]'), entry=el.closest('[data-tsugi-search-entry]')||shell;
+        if(!shell||!entry) return null;
+        const frame=getComputedStyle(shell), field=getComputedStyle(entry), inner=getComputedStyle(el), box=shell.getBoundingClientRect();
+        const arrow=shell.querySelector('[data-tsugi-search-action="submit"]');
+        const arrowBox=arrow?.getBoundingClientRect();
+        const inputBox=el.getBoundingClientRect();
+        return {
+          variant:shell.dataset.tsugiSearch, border:frame.borderInlineStartWidth, radius:parseFloat(frame.borderStartStartRadius),
+          ring:field.outlineWidth, innerRing:inner.outlineStyle, innerBorder:inner.borderInlineStartWidth,
+          fill:frame.backgroundColor, icon:!!entry.querySelector('svg'), contained:box.left>=0&&box.right<=innerWidth+.75,
+          arrow:arrowBox?{width:arrowBox.width,height:arrowBox.height,inFrame:arrowBox.left>=box.left&&arrowBox.right<=box.right && arrowBox.left>=inputBox.right-.75}:null,
+        };
+      });
+      assert.ok(visual?.variant===variant&&visual.border==='1px'&&visual.radius>=100&&visual.ring==='2px'&&visual.innerRing==='none'&&
+        visual.innerBorder==='0px'&&visual.fill!=='rgba(0, 0, 0, 0)'&&visual.icon&&visual.contained,JSON.stringify(visual));
+      if(withArrow)assert.deepEqual(visual.arrow,{width:44,height:44,inFrame:true});
+      return visual;
+    };
+    await rail.getByRole('button',{name:'Search',exact:true}).click();
+    const musicSearch=music.getByRole('textbox',{name:'Search music',exact:true});
+    for(const [width,height] of [[2048,1124],[480,800]]){
+      await page.setViewportSize({width,height});
+      await measure(musicSearch,'bar',true);
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`shared-control-music-search-${width}.png`),animations:'disabled'});
+    }
+    await musicSearch.fill('Fixture');await musicSearch.press('Enter');
+    await music.locator('[data-ui="music-track-row"]').filter({hasText:'Native fixture track'}).first().waitFor();
+    await rail.getByRole('button',{name:'App settings',exact:true}).click();
+    const app=page.getByRole('dialog',{name:'App settings',exact:true});
+    const settingsSearch=app.getByRole('searchbox',{name:'Search app settings',exact:true});
+    await measure(settingsSearch,'compact');
+    await settingsSearch.fill('Discord');
+    await app.getByRole('heading',{name:'Discord Rich Presence',exact:true}).waitFor();
+    await app.getByRole('button',{name:'Close',exact:true}).click();
+    await rail.getByRole('button',{name:'Read',exact:true}).click();
+    const manga=page.locator('[data-page="read"]');
+    await manga.locator('.tsugi-manga-card').filter({hasText:'Tsugi Original Fixture'}).click();
+    const chapters=manga.getByRole('textbox',{name:'Find a chapter',exact:true});
+    await measure(chapters,'compact');
+    await chapters.fill('Chapter 2');
+    assert.equal(await manga.locator('.tsugi-chapter-row').count(),1);
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'shared-control-manga-chapter-search-480.png'),animations:'disabled'});
+    console.log('PASS: shared pill, single keyboard ring and original query behavior for Music, App settings and Manga across wide and compact views.');
+  }finally{await page.close();}
+}

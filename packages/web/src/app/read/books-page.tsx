@@ -185,7 +185,7 @@ export function BooksPage({shelf='books',seriesSearch,onSeriesSearchOpened}:{she
         <header className="tsugi-reading-header">
           <div><p className="yomi-eyebrow"><Trans>Your reading space</Trans></p><h1><Trans>Books</Trans></h1>{loaded && <p className="tsugi-library-summary"><Trans>Saved titles</Trans> <strong>{books.length}</strong><span aria-hidden="true"> · </span><Trans>EPUB & PDF</Trans></p>}</div>
           <div className="tsugi-books-header-tools">
-            {!showBookSettings && <label className="tsugi-reading-global"><BrushSearch aria-hidden/><input ref={railSearchInput} value={query} onChange={event => { setQuery(event.target.value); setDetails(null); }} aria-label={t`Search books`} placeholder={t`Search books`}/></label>}
+            {!showBookSettings && <label className="tsugi-reading-global" data-tsugi-search="compact"><BrushSearch aria-hidden/><input ref={railSearchInput} value={query} onChange={event => { setQuery(event.target.value); setDetails(null); }} aria-label={t`Search books`} placeholder={t`Search books`}/></label>}
             <button type="button" className="tsugi-read-action" ref={openBookSettings} aria-expanded={showBookSettings} aria-controls={showBookSettings ? 'book-reading-defaults' : undefined} disabled={busy} onClick={() => {
               if (showBookSettings) hideBookSettings();
               else { setBookPreferences(readBookReaderPreferences()); setShowBookSettings(true); }

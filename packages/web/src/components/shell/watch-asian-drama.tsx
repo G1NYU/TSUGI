@@ -343,7 +343,7 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
         <button type="button" className="tsugi-drama-text" onClick={() => { setSort('popular'); browse(''); }}><Trans>Reset filters</Trans></button>
       </header>
       <div className="tsugi-drama-filters">
-        <label className="tsugi-drama-search"><span className="sr-only"><Trans>Filter loaded titles</Trans></span><RailGlyph name="search"/><input type="search" maxLength={120} placeholder={t`Filter loaded titles`} value={query} onChange={event => { setQuery(event.currentTarget.value); setLimit(morePerClick); }}/></label>
+        <label className="tsugi-drama-search" data-tsugi-search="compact"><span className="sr-only"><Trans>Filter loaded titles</Trans></span><RailGlyph name="search"/><input type="search" maxLength={120} placeholder={t`Filter loaded titles`} value={query} onChange={event => { setQuery(event.currentTarget.value); setLimit(morePerClick); }}/></label>
         <label><span><Trans>Country</Trans></span><select value={country} onChange={event => { setCountry(event.currentTarget.value as AsianDramaRegion | ''); setYear(''); setLimit(morePerClick); }}>
           <option value=""><Trans>All countries</Trans></option>{ASIAN_DRAMA_REGIONS.map(code => <option key={code} value={code}>{regionName(code)}</option>)}
         </select></label>

@@ -9,7 +9,7 @@
   box-sizing:border-box;
   padding-inline-start:12px;
   border:1px solid color-mix(in srgb,var(--tsugi-muted) 72%,var(--tsugi-canvas));
-  border-radius:var(--tsugi-radius-control,8px);
+  border-radius:999px;
   background:var(--tsugi-canvas);
   color:var(--tsugi-muted);
 }

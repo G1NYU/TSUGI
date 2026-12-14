@@ -1,3 +1,4 @@
+import { CompactSearch } from '@/components/shell/search-controls';
 import { BrushHeart, BrushList, BrushLyrics, BrushDisc, BrushClose, BrushBookmark } from '@/components/tsugi-icons';
 import React from 'react';
 import { FiChevronDown } from 'react-icons/fi';
@@ -228,7 +229,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,re
             <section className="oto-offcut-running" aria-label={t`Running order`}>
               <header><h2><Trans>Running order</Trans></h2><span>{order.length} <Trans>tracks</Trans>{totalDuration !== null && <> · {musicTime(totalDuration)}</>}</span></header>
               <div id="oto-offcut-find" className="oto-offcut-find" hidden={!findOpen}>
-                <input ref={findInput} type="search" value={findQuery} onChange={event => setFindQuery(event.target.value)} aria-label={t`Find a track in the running order`} placeholder={t`Find a track`} />
+                <CompactSearch ref={findInput} fieldClass="w-full" type="search" value={findQuery} onChange={event => setFindQuery(event.target.value)} aria-label={t`Find a track in the running order`} placeholder={t`Find a track`} />
                 <button type="button" onClick={onCloseFind}><Trans>Close</Trans></button>
               </div>
               <ol className="oto-offcut-order">

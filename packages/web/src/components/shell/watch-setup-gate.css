@@ -147,7 +147,7 @@
   display:flex; align-items:flex-start; gap:8px; min-height:40px; cursor:pointer;
 }
 .tsugi-required-panel .tsugi-watch-key-form label > input[type='checkbox'] {
-  flex:0 0 16px; width:16px; height:16px; margin-block-start:4px; accent-color:var(--tsugi-accent);
+  flex:0 0 var(--tsugi-checkbox-size,16px); width:var(--tsugi-checkbox-size,16px); height:var(--tsugi-checkbox-size,16px); margin-block-start:4px; accent-color:var(--tsugi-accent);
 }
 .tsugi-required-panel [data-ui='watch-required-account'] .tsugi-read-action {
   min-height:44px; max-width:100%; white-space:normal; overflow-wrap:anywhere;

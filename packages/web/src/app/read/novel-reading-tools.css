@@ -53,7 +53,7 @@
   grid-template-columns:minmax(0,1fr) auto;
 }
 .tsugi-novel-reading-tools-dialog input[type='range'] { width:100%; min-width:0; accent-color:var(--tsugi-accent); }
-.tsugi-novel-reading-tools-dialog input[type='checkbox'] { width:18px; height:18px; accent-color:var(--tsugi-accent); }
+.tsugi-novel-reading-tools-dialog input[type='checkbox'] { width:var(--tsugi-checkbox-size,18px); height:var(--tsugi-checkbox-size,18px); accent-color:var(--tsugi-accent); }
 .tsugi-novel-reading-tools-dialog output,
 .tsugi-novel-reading-tools-dialog p { color:var(--tsugi-muted); font-size:12px; }
 .tsugi-novel-reading-tools-dialog output { font-variant-numeric:tabular-nums; min-inline-size:5ch; text-align:end; }

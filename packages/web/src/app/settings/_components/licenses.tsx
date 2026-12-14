@@ -1,3 +1,4 @@
+import { CompactSearch } from '@/components/shell/search-controls';
 import { useQuery } from '@tanstack/react-query';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -5,7 +6,6 @@ import React from 'react';
 import { Button } from '@aiostreams/ui/button';
 import { LoadingSpinner } from '@aiostreams/ui/loading-spinner';
 import { Modal } from '@aiostreams/ui/modal';
-import { TextInput } from '@aiostreams/ui/text-input';
 import { useRestoreFocus } from '@/lib/input';
 import { ScrollRoot, useInView } from '@/hooks/use-in-view';
 import { loadLicenses, type Library } from '@/lib/licenses';
@@ -93,11 +93,11 @@ export function Licenses() {
     : list.data.libraries;
   return (
     <>
-      <TextInput
+      <CompactSearch
         aria-label={t`Search`}
         placeholder={t`Search`}
         value={query}
-        onValueChange={setQuery}
+        onChange={event=>setQuery(event.currentTarget.value)}
       />
       <LibraryList
         key={words}

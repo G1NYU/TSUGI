@@ -1,3 +1,7 @@
+## December 14 — Shared desktop controls
+
+Carry the [shared search and checkbox pass](docs/design/2026-12-14-shared-controls.md) with the earlier Appearance, Reader and Discover fixes into the next authorized Windows test build.
+
 ## December 14 — Appearance and Reader screenshot follow-up
 
 Take the [Appearance and Reader follow-up](docs/design/2026-12-14-appearance-reader-follow-up.md) together with the [Music Discover alignments](docs/design/2026-12-14-discover-alignment.md) for the next authorized Windows test installer. Preserve legacy preference IDs; keep browser render evidence separate from an installed Windows check.
