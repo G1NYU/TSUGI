@@ -1,0 +1,62 @@
+name: TSUGI Reader Redo JVM inventory QA
+
+on:
+  push:
+    branches: [research/tsugi-reader-redo-jvm-qa]
+    paths:
+      - '.github/workflows/tsugi-redo-jvm-qa.yml'
+      - 'packages/desktop/scripts/read-runtime/redo/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tsugi-redo-jvm-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  redo-inventory:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: Kotatsu-Redo/kotatsu-parsers-redo
+          ref: d036a84e907d3a01751ba5cfd1606d65b163d703
+          path: redo-upstream
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile pinned desktop JVM library and collect runtime jars
+        working-directory: redo-upstream
+        run: |
+          $revision = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $revision -ne 'd036a84e907d3a01751ba5cfd1606d65b163d703') { throw 'Unexpected Redo revision' }
+          $runtime = "$env:RUNNER_TEMP/tsugi-redo-jars"
+          $probe = "$env:GITHUB_WORKSPACE/packages/desktop/scripts/read-runtime/redo"
+          & .\gradlew.bat --no-daemon --init-script "$probe/prepare-runtime.gradle" "-PtsugiRedoRuntimeDir=$runtime" tsugiRedoJvmRuntime
+          if ($LASTEXITCODE -ne 0) { throw 'Redo JVM build failed' }
+      - name: Compile and exercise bounded inventory launcher
+        run: |
+          $runtime = "$env:RUNNER_TEMP/tsugi-redo-jars"
+          $classes = "$env:RUNNER_TEMP/tsugi-redo-probe-classes"
+          $probe = "$env:GITHUB_WORKSPACE/packages/desktop/scripts/read-runtime/redo"
+          New-Item -ItemType Directory -Force $classes | Out-Null
+          & javac --release 17 -encoding UTF-8 -cp "$runtime/*" -d $classes "$probe/SourceInventory.java"
+          if ($LASTEXITCODE -ne 0) { throw 'Redo JVM inventory launcher compilation failed' }
+          & python "$probe/verify_inventory.py" $classes $runtime "$env:RUNNER_TEMP/tsugi-redo-inventory.json"
+          if ($LASTEXITCODE -ne 0) { throw 'Redo JVM inventory verification failed' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-redo-inventory-qa
+          path: ${{ runner.temp }}/tsugi-redo-inventory.json
+          if-no-files-found: error
+          retention-days: 7

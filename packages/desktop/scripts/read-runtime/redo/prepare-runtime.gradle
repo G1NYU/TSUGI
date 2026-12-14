@@ -1,0 +1,14 @@
+// Run against the exact upstream checkout, without editing its build files.
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    def destination = root.providers.gradleProperty('tsugiRedoRuntimeDir')
+    root.tasks.register('tsugiRedoJvmRuntime', Sync) {
+        dependsOn(root.tasks.named('jar'))
+        into(destination.map { root.file(it) })
+        from(root.tasks.named('jar').flatMap { it.archiveFile })
+        // The upstream jar already includes contract.output. Only resolved
+        // dependency jars belong beside it, never Android DEX or build classes.
+        from({ root.configurations.runtimeClasspath.files.findAll { it.isFile() && it.name.endsWith('.jar') } })
+        duplicatesStrategy = DuplicatesStrategy.FAIL
+    }
+}
