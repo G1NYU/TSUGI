@@ -33,7 +33,7 @@ jobs:
         run: 'cargo test --locked -p aiostreams-desktop-core --lib read_engines::'
       - name: Test Kotatsu directory import, persistence and recovery
         working-directory: packages/desktop
-        run: cargo test --locked -p aiostreams-desktop-core --lib read_redo_repositories::
+        run: 'cargo test --locked -p aiostreams-desktop-core --lib read_redo_repositories::'
       - name: Import the maintainer's public Kotatsu directory through native HTTPS
         working-directory: packages/desktop
         run: cargo test --locked -p aiostreams-desktop-core --lib read_redo_repositories::tests::imports_public_redo_directory_via_native_broker -- --ignored --nocapture
