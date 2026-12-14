@@ -1,0 +1,487 @@
+"""Exact Reader-trial portable executable replay. Never run on a user PC."""
+from __future__ import annotations
+
+import base64
+from contextlib import contextmanager, closing
+import datetime as dt
+import http.client
+from http import cookies
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import socket
+import ssl
+import subprocess as sp
+import sys
+import threading
+import time
+
+HOST = "tsugi-reader-fixture.test"
+ORIGIN = "https://" + HOST
+POINT = (17, 251, 125)
+MARKER = b"fixture-existing-profile-marker"
+TICKET = secrets.token_hex(16)
+
+
+def varint(number):
+    data = bytearray()
+    while number > 127:
+        data.append((number & 127) | 128)
+        number >>= 7
+    return bytes(data + bytearray([number]))
+
+
+def field(number, value):
+    if isinstance(value, int):
+        return varint(number * 8) + varint(value)
+    if isinstance(value, str):
+        value = value.encode()
+    return varint(number * 8 + 2) + varint(len(value)) + value
+
+
+def fixture_index():
+    resources = field(1, ORIGIN + "/fixture.apk") + field(2, ORIGIN + "/fixture-page.png") + field(501, ORIGIN + "/org.tsugi.fixture-v1.6.1.jar")
+    source = field(1, 12345) + field(2, "Tsugi Fixture") + field(3, "en")
+    extension = field(1, "Tsugi Fixture") + field(2, "org.tsugi.fixture") + field(3, resources) + field(4, "1.6") + field(5, 1) + field(6, "1.6.1") + field(7, 1) + field(8, source)
+    return field(1, "TSUGI WebView Fixture Store") + field(2, "TSUGI Fixture") + field(3, "0" * 64) + field(4, field(1, ORIGIN)) + field(101, field(1, extension))
+
+
+class Fixture(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path in {"/index.pb", "/org.tsugi.fixture-v1.6.1.jar"}:
+            body = fixture_index() if self.path == "/index.pb" else self.server.fixture_jar.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.end_headers()
+            self.wfile.write(body)
+        elif self.path == "/":
+            self.server.home_visits += 1
+            self.html(b"""<!doctype html><meta charset=utf-8><title>TSUGI local source fixture</title>
+            <style>body{background:#121322;color:#fff;font:20px sans-serif;padding:24px}
+            button{background:#11fb7d;color:#181e1c;border:0;width:230px;height:68px;font:700 18px sans-serif}</style>
+            <h1>TSUGI local source fixture</h1><p>The chapter stays unavailable until you start this synthetic session.</p>
+            <form method=post action="/start-session"><button>Start fixture session</button></form>""")
+        elif self.path == "/session-comic/chapter-1":
+            cookie = cookies.SimpleCookie(self.headers.get("Cookie", ""))
+            signed = "fixture_session" in cookie and cookie["fixture_session"].value == TICKET
+            self.server.chapter_reads.append(signed)
+            self.send_response(200 if signed else 401)
+            self.end_headers()
+        elif self.path == "/fixture-page.png":
+            from PIL import Image, ImageDraw
+            buffer = io.BytesIO()
+            image = Image.new("RGB", (192, 256), (49, 60, 82))
+            ImageDraw.Draw(image).text((20, 84), "TSUGI FIXTURE", fill=(255, 255, 255))
+            image.save(buffer, format="PNG")
+            self.server.pages += 1
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.end_headers()
+            self.wfile.write(buffer.getvalue())
+        else:
+            self.send_error(404)
+
+    def do_POST(self):
+        if self.path != "/start-session":
+            self.send_error(404)
+            return
+        self.server.activations += 1
+        self.html(b"<!doctype html><meta charset=utf-8><h1>Local fixture session ready</h1>",
+                  f"fixture_session={TICKET}; Secure; HttpOnly; SameSite=Lax; Path=/")
+
+    def html(self, body, session=None):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        if session:
+            self.send_header("Set-Cookie", session)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_):
+        pass
+
+
+def tls_files(work):
+    from cryptography import x509
+    from cryptography.x509.oid import NameOID, ExtendedKeyUsageOID
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    at = dt.datetime.now(dt.timezone.utc)
+    ca_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    leaf_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    name = lambda cn: x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)])
+    ca_name = name("TSUGI hosted fixture " + secrets.token_hex(6))
+    def certificate(subject, issuer, key):
+        return x509.CertificateBuilder().subject_name(subject).issuer_name(issuer).public_key(key.public_key())             .serial_number(x509.random_serial_number()).not_valid_before(at - dt.timedelta(minutes=5))             .not_valid_after(at + dt.timedelta(hours=3))
+    ca = certificate(ca_name, ca_name, ca_key).add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)         .add_extension(x509.KeyUsage(True, False, False, False, False, True, True, None, None), critical=True)         .sign(ca_key, hashes.SHA256())
+    leaf = certificate(name(HOST), ca_name, leaf_key).add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)         .add_extension(x509.SubjectAlternativeName([x509.DNSName(HOST)]), critical=False)         .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)         .sign(ca_key, hashes.SHA256())
+    (work / "ca.cer").write_bytes(ca.public_bytes(serialization.Encoding.DER))
+    (work / "leaf.pem").write_bytes(leaf.public_bytes(serialization.Encoding.PEM))
+    (work / "leaf-key.pem").write_bytes(leaf_key.private_bytes(serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    return ca.fingerprint(hashes.SHA1()).hex()
+
+
+@contextmanager
+def site(work, port=443, fixture_jar=None):
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(work / "leaf.pem", work / "leaf-key.pem")
+    with ThreadingHTTPServer(("127.0.0.1", port), Fixture) as server:
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+        server.home_visits = server.activations = server.pages = 0
+        server.chapter_reads = []
+        server.fixture_jar = fixture_jar
+        server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+        server_thread.start()
+        try:
+            yield server
+        finally:
+            server.shutdown()
+            server_thread.join(3)
+
+
+def quiet(args):
+    result = sp.run([str(x) for x in args], stdout=sp.DEVNULL, stderr=sp.DEVNULL, timeout=30)
+    assert result.returncode == 0, f"Scoped fixture operation failed: {Path(args[0]).name}"
+
+
+@contextmanager
+def scoped_trust(work, thumb, java, copied_runtime):
+    hosts = Path(os.environ["SystemRoot"]) / "System32/drivers/etc/hosts"
+    certutil = Path(os.environ["SystemRoot"]) / "System32/certutil.exe"
+    initial = hosts.read_bytes()
+    assert HOST.encode() not in initial.lower(), "Test domain already exists on this runner"
+    try:
+        hosts.write_bytes(initial + b"\r\n127.0.0.1 " + HOST.encode() + b" # TSUGI disposable QA\r\n")
+        quiet([certutil, "-user", "-addstore", "Root", work / "ca.cer"])
+        quiet([java / "keytool.exe", "-importcert", "-noprompt", "-alias", "tsugi-runner-fixture",
+            "-file", work / "ca.cer", "-keystore", copied_runtime / "jre/lib/security/cacerts", "-storepass", "changeit"])
+        assert {info[4][0] for info in socket.getaddrinfo(HOST, 443, socket.AF_INET)} == {"127.0.0.1"}
+        yield
+    finally:
+        try:
+            hosts.write_bytes(initial)
+        finally:
+            sp.run([certutil, "-user", "-delstore", "Root", thumb],
+                   stdout=sp.DEVNULL, stderr=sp.DEVNULL, timeout=20, check=False)
+
+
+def until(fn, timeout=40, message="Timed out"):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        value = fn()
+        if value:
+            return value
+        time.sleep(0.12)
+    raise AssertionError(message)
+
+
+def reserve_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def reachable(port):
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=.25):
+            return True
+    except OSError:
+        return False
+
+
+def graph(port, credential, query, **variables):
+    with closing(http.client.HTTPConnection("127.0.0.1", port, timeout=15)) as connection:
+        connection.request("POST", "/api/graphql", json.dumps({"query":query,"variables":variables}),
+                     {"Authorization": credential, "Content-Type":"application/json"})
+        response = connection.getresponse()
+        assert response.status == 200 and response.getheader("Content-Type", "").startswith("application/json")
+        payload = json.load(response)
+        assert not payload.get("errors"), f"Synthetic fixture GraphQL failed: {query.split()[1]}"
+        return payload["data"]
+
+
+def install_original_fixture(data):
+    until(lambda: (data / "server.conf").is_file() and (data / ".tsugi-read.key").is_file(),
+          25, "Actual Reader did not initialize its isolated profile")
+    port = int(re.search(r"(?m)^server\.port = (\d+)$", (data / "server.conf").read_text()).group(1))
+    # Read only this disposable app's generated auth secret. Never pass it to the browser or evidence.
+    credential = "Basic " + base64.b64encode(b"tsugi-read:" + (data / ".tsugi-read.key").read_bytes()).decode()
+    until(lambda: reachable(port), message="Native Reader listener did not start")
+    graph(port, credential, "mutation Store($input:AddExtensionStoreInput!) { addExtensionStore(input:$input){ extensionStore { name } } }", input={"indexUrl": ORIGIN + "/index.pb"})
+    graph(port, credential, "mutation Refresh($input:FetchExtensionsInput!){fetchExtensions(input:$input){__typename}}", input={})
+    installed = graph(port, credential, "mutation Install($input:UpdateExtensionInput!){updateExtension(input:$input){extension{pkgName isInstalled}}}",
+                      input={"id":"org.tsugi.fixture","patch":{"install":True}})["updateExtension"]["extension"]
+    assert installed == {"pkgName":"org.tsugi.fixture", "isInstalled":True}
+    rows = graph(port, credential, "mutation Seed($input:FetchSourceMangaInput!) { fetchSourceManga(input:$input){mangas{id title}} }",
+                 input={"source":"12345","page":1,"type":"POPULAR"})["fetchSourceManga"]["mangas"]
+    saved = next(row for row in rows if row["title"] == "Saved fixture comic")
+    graph(port, credential, "mutation Save($input:UpdateMangaInput!) { updateManga(input:$input){manga { id inLibrary }} }",
+          input={"id": int(saved["id"]), "patch": {"inLibrary": True}})
+    return port
+
+
+def win32():
+    import ctypes as c
+    from ctypes import wintypes as t
+    user = c.WinDLL("user32", use_last_error=True)
+    user.GetForegroundWindow.restype = t.HWND
+    user.GetAncestor.argtypes = [t.HWND, t.UINT]
+    user.GetAncestor.restype = t.HWND
+    user.GetWindowThreadProcessId.argtypes = [t.HWND, c.POINTER(t.DWORD)]
+    user.GetWindowTextW.argtypes = [t.HWND, t.LPWSTR, c.c_int]
+    user.IsWindowVisible.argtypes = [t.HWND]
+    user.GetClientRect.argtypes = [t.HWND, c.POINTER(t.RECT)]
+    user.GetClientRect.restype = t.BOOL
+    user.ClientToScreen.argtypes = [t.HWND, c.POINTER(t.POINT)]
+    user.ClientToScreen.restype = t.BOOL
+    user.PostMessageW.argtypes = [t.HWND,t.UINT,t.WPARAM,t.LPARAM]
+    user.PostMessageW.restype = t.BOOL
+    user.SetProcessDPIAware()
+    return user, c, t
+
+
+def windows_of(pid):
+    user, c, t = win32()
+    result = {}
+    @c.WINFUNCTYPE(t.BOOL, t.HWND, t.LPARAM)
+    def visit(hwnd, _):
+        matched = t.DWORD()
+        user.GetWindowThreadProcessId(hwnd, c.byref(matched))
+        if matched.value == pid and user.IsWindowVisible(hwnd):
+            title = c.create_unicode_buffer(256)
+            user.GetWindowTextW(hwnd, title, len(title))
+            result[hwnd] = title.value
+        return True
+    user.EnumWindows(visit, 0)
+    return result
+
+
+def java_exited(root):
+    import psutil
+    java = os.path.normcase(str(root / "current/read-tools/jre/bin/java.exe"))
+    return not any(os.path.normcase(p.info.get("exe") or "") == java
+                   for p in psutil.process_iter(["exe"], ad_value=""))
+
+
+def active_root():
+    user, _, _ = win32()
+    return user.GetAncestor(user.GetForegroundWindow(), 2)
+
+
+def request_close(hwnd):
+    user, _, _ = win32()
+    assert user.PostMessageW(hwnd, 0x0010, 0, 0), "Could not invoke native CloseRequested"
+
+
+def physical_fixture_click(hwnd, evidence):
+    from PIL import ImageGrab
+    user, c, t = win32()
+    def exact_button():
+        # Look only inside this hosted, synthetic fixture window. Sampling of a
+        # broad sentinel rectangle avoids dependence on the toolbar DPI/size.
+        if active_root() != hwnd:
+            return None
+        bounds, top = t.RECT(), t.POINT(0,0)
+        assert user.GetClientRect(hwnd,c.byref(bounds)) and user.ClientToScreen(hwnd,c.byref(top))
+        image = ImageGrab.grab(bbox=(top.x, top.y, top.x + bounds.right, top.y + bounds.bottom)).convert("RGB")
+        pixels = image.load()
+        for y in range(10, image.height-20, 6):
+            for x in range(10, image.width-60, 8):
+                if all(pixels[x+dx,y+dy] == POINT for dx,dy in [(0,0),(24,0),(48,0),(0,10),(48,10)]):
+                    return image, top.x+x+12, top.y+y+4
+        return None
+    image, x, y = until(exact_button, 35, "Actual detached WebView2 did not paint the synthetic HTTPS session button")
+    image.save(evidence / "detached-fixture-before-click.png")
+    assert active_root() == hwnd
+    assert user.SetCursorPos(x,y)
+    user.mouse_event(0x0002,0,0,0,0)
+    user.mouse_event(0x0004,0,0,0,0)
+
+
+@contextmanager
+def launch(playwright, exe):
+    debug = reserve_port()
+    proc = sp.Popen([str(exe), "--remote-debugging-port", str(debug)], cwd=exe.parent)
+    clean = False
+    try:
+        until(lambda: reachable(debug), 60, "TSUGI's actual main WebView2 CDP endpoint did not start")
+        browser = playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{debug}", timeout=20_000)
+        page = until(lambda: next((p for ctx in browser.contexts for p in ctx.pages
+            if p.url.startswith("http://aiostreams.localhost/")), None), message="Packaged main renderer not found")
+        page.set_default_timeout(30_000)
+        page.context.route(re.compile(r"^https?://(?!(?:aiostreams\.localhost|tsugi-books\.localhost)(?:[/:]|$)).+"),
+                           lambda r: r.abort())
+        yield proc, page
+        assert proc.poll() is not None, "Exercise did not close the native app"
+        assert not reachable(debug), "Main WebView2 remained alive after main window closed"
+        clean = True
+    finally:
+        if not clean and proc.poll() is None:
+            proc.terminate()
+            proc.wait(timeout=10)
+
+
+def read_workspace(page):
+    view = page.locator('[data-page="read"]')
+    if not view.is_visible():
+        page.locator('.tsugi-world-card[data-world="read"]').click()
+    view.wait_for()
+    return view
+
+
+def close_main(proc):
+    hwnd = until(lambda: next(iter(windows_of(proc.pid)), None), message="Missing main HWND")
+    request_close(hwnd)
+    assert proc.wait(timeout=25) == 0, "Main app did not exit cleanly"
+
+
+def open_source(view):
+    view.locator(".tsugi-reading-rail").get_by_role("button", name="Browse", exact=True).click()
+    view.locator('[data-source-id="12345"]').click()
+    view.get_by_role("button", name="Open in WebView", exact=True).wait_for()
+    return view.locator(".tsugi-manga-card").filter(has_text="Session fixture comic")
+
+
+def run_replay(root, candidate, web, fixture_jar, setup, work, evidence):
+    from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout
+    exe = root / "current/Tsugi.exe"
+    data = root / "data/reading"
+    with site(work, fixture_jar=fixture_jar) as test_site, sync_playwright() as playwright:
+        # Seed state via the actual previously delivered app/runtime, never by
+        # manufacturing lock/credentials or replacing a user's storage.
+        with launch(playwright, exe) as (proc, page):
+            read_workspace(page).locator(".tsugi-reading-rail").wait_for()
+            port = install_original_fixture(data)
+            (data / "fixture-existing-profile-marker.txt").write_bytes(MARKER)
+            close_main(proc)
+            until(lambda: not reachable(port), 12, "Shipped app left its Reader listener running")
+        until(lambda: java_exited(root), 12, "Shipped app left its owned Java process alive")
+        shutil.copyfile(candidate, exe)
+        shutil.copyfile(setup, root / "current/read-launcher/fetch-read-tools.ps1")
+        # Replace contents via one Python operation inside the disposable
+        # root (rename first to preserve the original stamped payload).
+        installed_web = root / "current/web"
+        installed_web.rename(root / "current/web-original-qa")
+        shutil.copytree(web, installed_web)
+        assert (installed_web / "index.html").is_file()
+        # Explicit missing/incompatible preparation fallback on the same saved profile.
+        staged = data / "bin/kcef"
+        assert not staged.exists()
+        staged.mkdir(parents=True, exist_ok=False)
+        with launch(playwright, exe) as (proc, page):
+            view = read_workspace(page)
+            view.locator(".tsugi-manga-card").filter(has_text="Saved fixture comic").wait_for()
+            open_source(view).wait_for()
+            view.get_by_role("button", name="Open in WebView", exact=True).click()
+            view.get_by_role("alert").filter(has_text="does not match this build").wait_for()
+            assert len(windows_of(proc.pid)) == 1 and test_site.home_visits == 0
+            view.get_by_role("button", name="Popular", exact=True).click()
+            view.locator(".tsugi-manga-card").filter(has_text="Saved fixture comic").click()
+            view.locator(".tsugi-chapter-row").filter(has_text="Saved fixture chapter").wait_for()
+            close_main(proc)
+        until(lambda: java_exited(root), 12, "Fallback app left its owned Java process alive")
+        assert staged.resolve().is_relative_to(root.resolve()) and not any(staged.iterdir())
+        staged.rmdir()
+        print("PASS: failed optional setup left saved library and ordinary chapter usable.", flush=True)
+        # Now the exact candidate prepares optional JCEF through its own
+        # bundled script on the first explicit user gesture.
+        with launch(playwright, exe) as (proc, page):
+            view = read_workspace(page)
+            view.locator(".tsugi-manga-card").filter(has_text="Saved fixture comic").wait_for()
+            comic = open_source(view)
+            comic.click()
+            view.locator(".tsugi-read-error").wait_for()
+            assert test_site.chapter_reads and not any(test_site.chapter_reads)
+            assert test_site.activations == 0
+            assert not staged.exists(), "Ordinary Reader startup prepared an optional browser engine"
+            before = len(test_site.chapter_reads)
+            main_hwnd = until(lambda: next(iter(windows_of(proc.pid)), None))
+            action = view.get_by_role("button", name="Open in WebView", exact=True)
+            action.click()
+            def detached():
+                return next((hwnd for hwnd,title in windows_of(proc.pid).items()
+                    if hwnd != main_hwnd and "Tsugi Fixture" in title and "Source WebView" in title), None)
+            source_hwnd = until(detached, 370, "Scoped source button did not open a distinct actual native window")
+            assert (staged / ".tsugi-source-webview-pin").is_file()
+            until(lambda: test_site.home_visits > 0, 25, "Official viewer did not request local HTTPS source")
+            assert test_site.activations == 0 and not any(test_site.chapter_reads)
+            physical_fixture_click(source_hwnd, evidence)
+            until(lambda: test_site.activations == 1, 15, "Physical click did not start the test site's normal session")
+            request_close(source_hwnd)
+            until(lambda: source_hwnd not in windows_of(proc.pid) and active_root() == main_hwnd,
+                  12, "Detached CloseRequested did not restore actual native focus")
+            print("PASS: actual source button opened a separate window; manual native click activated the test site; close restored focus.", flush=True)
+            assert (data / "fixture-existing-profile-marker.txt").read_bytes() == MARKER
+            assert test_site.activations == 1
+            chapter = view.locator(".tsugi-chapter-row").filter(has_text="Session fixture chapter")
+            for _ in range(5):
+                comic.click()
+                try:
+                    chapter.wait_for(timeout=5000)
+                    break
+                except PlaywrightTimeout:
+                    pass
+            chapter.wait_for()
+            assert len(test_site.chapter_reads) > before and test_site.chapter_reads[-1] is True, "Retry did not reuse the actual source browser session"
+            chapter.click()
+            until(lambda: test_site.pages > 0, 15, "Reader did not request the exact fixture chapter page")
+            artwork = view.get_by_role("img", name="Reading page 1", exact=True)
+            artwork.wait_for()
+            dimensions = artwork.evaluate("async image => { await image.decode(); return [image.naturalWidth, image.naturalHeight]; }")
+            assert dimensions == [192,256], dimensions
+            page.screenshot(path=evidence / "reader-after-retry.png", animations="disabled")
+            close_main(proc)
+        until(lambda: java_exited(root), 12, "Trial left its owned Java process alive")
+        print("PASS: same issue loaded, actual chapter PNG decoded, profile retained, clean portable app shutdown.", flush=True)
+
+
+def self_test(work):
+    """Portable TLS / fixture behavior only, never touches any trust or host store."""
+    tls_files(work)
+    ca = ssl.DER_cert_to_PEM_cert((work / "ca.cer").read_bytes())
+    context = ssl.create_default_context(cadata=ca)
+    with site(work, 0) as server:
+        def http_request(method, path, cookie=None):
+            with socket.create_connection(("127.0.0.1", server.server_port), timeout=3) as raw:
+                with context.wrap_socket(raw, server_hostname=HOST) as client:
+                    fields = [f"{method} {path} HTTP/1.1", "Host: " + HOST, "Connection: close"]
+                    if cookie:
+                        fields.append("Cookie: " + cookie)
+                    client.sendall(("\r\n".join(fields) + "\r\n\r\n").encode())
+                    return client.makefile("rb").read()
+        assert b"Start fixture session" in http_request("GET", "/")
+        assert b" 401 " in http_request("GET", "/session-comic/chapter-1").splitlines()[0]
+        assert server.home_visits == 1 and server.activations == 0
+        activated = http_request("POST", "/start-session")
+        set_cookie = next(line for line in activated.splitlines() if line.startswith(b"Set-Cookie:"))
+        token = set_cookie.split(b":", 1)[1].strip().split(b";", 1)[0].decode()
+        assert b" 200 " in http_request("GET", "/session-comic/chapter-1", token).splitlines()[0]
+        assert http_request("GET", "/fixture-page.png").split(b"\r\n\r\n", 1)[1].startswith(b"\x89PNG")
+        assert server.activations == 1 and server.pages == 1 and server.chapter_reads == [False, True]
+        print("PASS: verified loopback TLS, reference fixture starts unsigned, explicit activation opens same issue, PNG served.")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--self-test":
+        self_test(Path(sys.argv[2]))
+        sys.exit(0)
+    assert sys.platform == "win32" and os.environ.get("GITHUB_ACTIONS") == "true"         and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted", "Hosted Windows QA only"
+    root, candidate, web, fixture_jar, setup, work, evidence = [Path(p).resolve() for p in sys.argv[1:]]
+    temp = Path(os.environ["RUNNER_TEMP"]).resolve()
+    assert all(p.is_relative_to(temp) and p != temp for p in (root, work, evidence))
+    assert (root / ".portable").is_file() and (root / "current/Tsugi.exe").is_file()
+    assert not (root / "data/reading").exists()
+    assert json.loads((root / "BUILD-INFO.json").read_text(encoding="utf-8-sig"))["commit"] == "70e6f33039a6895e1bfa5ae35a66e232ca71d9f0"
+    work.mkdir(exist_ok=True)
+    evidence.mkdir(exist_ok=True)
+    java = Path(os.environ["JAVA_HOME_21_X64"]) / "bin"
+    thumb = tls_files(work)
+    with scoped_trust(work, thumb, java, root / "current/read-tools"):
+        run_replay(root, candidate, web, fixture_jar, setup, work, evidence)

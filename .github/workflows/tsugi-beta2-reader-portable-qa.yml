@@ -1,0 +1,139 @@
+name: TSUGI Beta 2 Reader native portable replay (no installer)
+on:
+  push:
+    branches: [research/tsugi-beta2-reader-portable-qa]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Require only QA additions on the exact Reader follow-up
+        run: |
+          set -euo pipefail
+          base=ef6a4333b26a40d98945872ca423db946350cfa5
+          test "$(git rev-parse HEAD^)" = "$base"
+          changed="$(git diff --name-only "$base" HEAD)"
+          expected="$(printf '%s\n' '.github/workflows/tsugi-beta2-reader-portable-qa.yml' 'packages/desktop/scripts/read-runtime/portable-qa/FixtureSource.java' 'packages/desktop/scripts/read-runtime/portable-qa/probe-portable-reader.py')"
+          test "$changed" = "$expected"
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web build:standalone
+      - uses: actions/upload-artifact@v7
+        with:
+          name: exact-reader-qa-web
+          path: packages/web/dist-standalone/
+          if-no-files-found: error
+          retention-days: 7
+
+  replay:
+    needs: web
+    runs-on: windows-latest
+    timeout-minutes: 34
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - uses: actions/download-artifact@v5
+        with:
+          name: exact-reader-qa-web
+          path: ${{ runner.temp }}/reader-native-web
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16760041958
+          github-token: ${{ github.token }}
+          run-id: 49289814535
+          path: ${{ runner.temp }}/reader-beta2-archive
+      - name: Compile exact branch's native trial and preserve baseline artifact
+        shell: pwsh
+        working-directory: packages/desktop
+        env:
+          TSUGI_READER_WEBVIEW_TRIAL: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD^).Trim() -cne 'ef6a4333b26a40d98945872ca423db946350cfa5') { throw 'Unexpected Reader replay parent.' }
+          cargo build --locked --release -p aiostreams-desktop
+          if ($LASTEXITCODE -ne 0) { throw 'Exact Reader trial EXE failed to compile.' }
+      - name: Exercise actual portable windows and chapter with a local synthetic HTTPS source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $trial = Join-Path $env:RUNNER_TEMP 'reader-native-trial'
+          $out = Join-Path $env:RUNNER_TEMP 'reader-native-evidence'
+          $web = Join-Path $env:RUNNER_TEMP 'reader-native-web'
+          New-Item -ItemType Directory -Path $trial,$out | Out-Null
+          $zip = @(Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP 'reader-beta2-archive') -Filter '*.zip' -File)
+          if ($zip.Count -ne 1) { throw 'Expected exactly one delivered portable archive.' }
+          Expand-Archive -LiteralPath $zip[0].FullName -DestinationPath $trial
+          $roots = @(Get-ChildItem -LiteralPath $trial -Filter '.portable' -File -Force -Recurse)
+          if ($roots.Count -ne 1) { throw 'Expected exactly one isolated portable profile.' }
+          $root = $roots[0].DirectoryName
+          $info = Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json
+          if ($info.repository -cne 'G1NYU/TSUGI' -or
+              $info.commit -cne '70e6f33039a6895e1bfa5ae35a66e232ca71d9f0' -or
+              $info.run_id -cne '49289814535' -or [int]$info.run_attempt -ne 1 -or
+              $info.ref -cne 'refs/heads/research/tsugi-beta-2-windows-candidate' -or
+              $info.architecture -cne 'windows-x64' -or $info.package_format -ne 1) { throw 'Unexpected delivered portable artifact identity.' }
+          $runtime = Join-Path $root 'current/read-tools'
+          if (Test-Path -LiteralPath $runtime) { throw 'Baseline portable unexpectedly includes seeded runtime.' }
+          $fetch = (Resolve-Path 'packages/desktop/scripts/fetch-read-tools.ps1').Path
+          & $fetch -Destination $runtime
+          $candidate = (Resolve-Path 'packages/desktop/target/release/aiostreams-desktop.exe').Path
+          $origin = (Resolve-Path 'packages/desktop/scripts/read-runtime').Path
+          $qa = Join-Path $origin 'portable-qa'
+          $classes = New-Item -ItemType Directory -Path (Join-Path $trial 'fixture-classes')
+          $launcher = New-Item -ItemType Directory -Path (Join-Path $runtime 'launcher')
+          $java = Join-Path $env:JAVA_HOME_21_X64 'bin'
+          & (Join-Path $java 'javac.exe') --release 21 -d $launcher.FullName (Join-Path $origin 'TsugiReadLauncher.java')
+          if ($LASTEXITCODE -ne 0) { throw 'Could not compile pinned base launcher.' }
+          & (Join-Path $java 'javac.exe') --release 21 -cp (Join-Path $runtime 'bin/Suwayomi-Server.jar') -d $classes.FullName (Join-Path $qa 'FixtureSource.java')
+          if ($LASTEXITCODE -ne 0) { throw 'Could not compile synthetic source.' }
+          Copy-Item -LiteralPath (Join-Path $origin 'fixture/AndroidManifest.xml') -Destination $classes.FullName
+          $jar = Join-Path $trial 'tsugi-probe-only-v1.6.1.jar'
+          & (Join-Path $java 'jar.exe') --create --file $jar -C $classes.FullName .
+          if ($LASTEXITCODE -ne 0) { throw 'Could not stage synthetic extension.' }
+          python -m pip --disable-pip-version-check install playwright==1.58.0 Pillow==12.1.1 cryptography==46.0.5 psutil==7.2.2
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install pinned QA client dependencies.' }
+          [ordered]@{
+            baseline=$info.commit
+            replayCommit=(git rev-parse HEAD).Trim()
+            readerCommit=(git rev-parse HEAD^).Trim()
+            portableZipSha256=(Get-FileHash -LiteralPath $zip[0].FullName -Algorithm SHA256).Hash
+            nativeTrialSha256=(Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash
+            webIndexSha256=(Get-FileHash -LiteralPath (Join-Path $web 'index.html') -Algorithm SHA256).Hash
+          } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'source-identity.json') -Encoding utf8
+          python (Join-Path $qa 'probe-portable-reader.py') $root $candidate $web $jar $fetch (Join-Path $trial 'fixture-tls') $out |
+            Tee-Object -FilePath (Join-Path $out 'acceptance.log')
+          if ($LASTEXITCODE -ne 0) { throw 'Actual portable app replay failed.' }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-beta2-reader-native-proof
+          path: |
+            ${{ runner.temp }}/reader-native-evidence/source-identity.json
+            ${{ runner.temp }}/reader-native-evidence/acceptance.log
+            ${{ runner.temp }}/reader-native-evidence/detached-fixture-before-click.png
+            ${{ runner.temp }}/reader-native-evidence/reader-after-retry.png
+          if-no-files-found: warn
+          retention-days: 7
