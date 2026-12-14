@@ -9,3 +9,7 @@ The real Theme Videos / INK control is the search reference: a quiet rounded she
 - **Checkboxes:** the Manga visual baseline applies to native and Radix desktop checkboxes. Clear rounded squares, selected accents, independent focus and mixed states on controls that support selection. Deliberate slider switches remain switches. Windows high-contrast mode retains system controls or colors.
 
 The inherited Appearance matrix now uses *Custard cream* and *White* while retaining the legacy saved IDs. This follow-up stays on the cumulative source branch; a Windows installer is not part of this change.
+
+## Reader search follow-up
+
+The chapter-picker input now stays horizontal with its icon. This overrides the legacy column layout for ordinary reader labels, which was shrinking the flex input to zero width. The desktop and 480 px browser assertions check positive typing width, alignment, keyboard input isolation and Escape dismissal. The separate Reader page header keeps the contrasting border tested by the global-search flow.

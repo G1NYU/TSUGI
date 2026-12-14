@@ -140,7 +140,7 @@ Current public release: **v0.1.13**. The next Music rail/player boundary fix (`f
 
 ## Discord integration
 
-Existing [Rich Presence](docs/discord-rich-presence.md) uses local Discord IPC and can be disabled or put in Private mode. [Official release announcements and personal webhook roadmap](docs/discord-webhooks.md) are separate: the maintainer-only sender is implemented and CI-tested, but live delivery awaits secret configuration. Personal sharing, channel management and weekly recaps are not yet in the installed app. No user activity is routed to an official channel.
+Existing [Rich Presence](docs/discord-rich-presence.md) uses local Discord IPC and can be disabled or put in Private mode. The upcoming Windows test build adds the small coral-and-ink TSUGI mark beside active cover art, without replacing the cover. [Official release announcements and personal webhook roadmap](docs/discord-webhooks.md) are separate: the maintainer-only sender is implemented and CI-tested, but live delivery awaits secret configuration. Personal sharing, channel management and weekly recaps are not yet in the installed app. No user activity is routed to an official channel.
 
 ## Architecture / development
 

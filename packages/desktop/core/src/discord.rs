@@ -16,6 +16,12 @@ use crate::bridge::Outbound;
 const DOWNLOAD_URL: &str = "https://github.com/G1NYU/TSUGI/releases/latest";
 // The public invite is the link on the official TSUGI website, not a webhook.
 const COMMUNITY_URL: &str = "https://discord.gg/sWntVrG";
+// This is an approved first-party static asset, not a second media URL.
+// Pin the bytes so a branch change cannot alter the mark already in a build.
+const TSUGI_SMALL_MARK: &str = concat!(
+    "https://raw.githubusercontent.com/G1NYU/TSUGI/4576da4a5fa4ae487399d1ade9fe81f95303c790/",
+    "branding/discord/tsugi-small-mark.png"
+);
 // Fixed public art from the approved Up Next designs. These links do not
 // depend on user files, artwork URLs, addon credentials or the active title.
 const MUSIC_FALLBACK_ART: &str = concat!(
@@ -417,7 +423,12 @@ fn activity(p: &Presence) -> Value {
                 Media::Video => None,
             });
         if let Some(artwork) = artwork {
-            result["assets"] = json!({ "large_image": artwork, "large_text": clip(&p.title) });
+            result["assets"] = json!({
+                "large_image": artwork,
+                "large_text": clip(&p.title),
+                "small_image": TSUGI_SMALL_MARK,
+                "small_text": "TSUGI",
+            });
         }
     }
     if media && !p.paused && !p.browsing {
@@ -636,6 +647,8 @@ mod tests {
                 Media::Books => READING_FALLBACK_ART,
             };
             assert_eq!(a["assets"]["large_image"], expected_art);
+            assert_eq!(a["assets"]["small_image"], TSUGI_SMALL_MARK);
+            assert_eq!(a["assets"]["small_text"], "TSUGI");
             assert!(!a.to_string().contains("AIOStreams"));
             assert_eq!(a["buttons"], json!([
                 { "label": "Get TSUGI", "url": DOWNLOAD_URL },
@@ -678,7 +691,9 @@ mod tests {
             "https://coverartarchive.org/release-group/4339a21f-e1ad-4538-a36e-6cab33f30b45/front-500",
         ] {
             p.artwork = Some(art.into());
-            assert_eq!(activity(&p)["assets"]["large_image"], art);
+            let assets = &activity(&p)["assets"];
+            assert_eq!(assets["large_image"], art);
+            assert_eq!(assets["small_image"], TSUGI_SMALL_MARK);
         }
         p.media = Media::Manga;
         assert_eq!(activity(&p)["assets"]["large_image"], MANGA_FALLBACK_ART);
@@ -728,8 +743,10 @@ mod tests {
             "imdb": null, "position": 0, "duration": null, "lightNovel": true,
             "artwork": "https://private.example/cover.png"
         })).unwrap();
-        assert_eq!(activity(&p)["assets"]["large_image"], LIGHT_NOVEL_FALLBACK_ART);
-        assert_eq!(activity(&p)["details"], "Reading a light novel");
+        let payload = activity(&p);
+        assert_eq!(payload["assets"]["large_image"], LIGHT_NOVEL_FALLBACK_ART);
+        assert_eq!(payload["assets"]["small_image"], TSUGI_SMALL_MARK);
+        assert_eq!(payload["details"], "Reading a light novel");
         let mut c = config();
         assert!(c.permits(&p));
         c.media.books = false;
@@ -862,7 +879,10 @@ mod tests {
         assert_eq!(connects.load(Ordering::SeqCst), 0);
         tx.send(Command::Configure(config())).unwrap();
         assert_eq!(status(), "idle"); assert_eq!(status(), "connected");
-        assert!(!activities.recv_timeout(Duration::from_secs(1)).unwrap().is_null());
+        let active = activities.recv_timeout(Duration::from_secs(1)).unwrap();
+        assert_eq!(active["assets"]["large_image"], MUSIC_FALLBACK_ART);
+        assert_eq!(active["assets"]["small_image"], TSUGI_SMALL_MARK);
+        assert_eq!(active["assets"]["small_text"], "TSUGI");
         tx.send(Command::Check).unwrap(); assert_eq!(status(), "connected");
         assert!(activities.try_recv().is_err(), "connection checks do not consume activity updates");
         // This title is queued inside the four-second rate gap. Private mode must

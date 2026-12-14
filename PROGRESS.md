@@ -1,3 +1,7 @@
+## December 14 — Discord activity mark
+
+The native payload now sends the [approved TSUGI mark](docs/discord-rich-presence.md#the-small-tsugi-mark) in the small artwork slot alongside the existing large image. The asset is a single fixed public PNG, not a user or provider URL. Candidate packaging and live Discord rendering remain separate checks.
+
 ## December 14 — Shared desktop controls
 
 The [shared control pass](docs/design/2026-12-14-shared-controls.md) uses Theme Videos as the search reference and the Manga tick box as the desktop checkbox reference.

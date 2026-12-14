@@ -1,3 +1,7 @@
+## December 14 — Discord activity mark
+
+Carry the [small TSUGI badge](docs/discord-rich-presence.md#the-small-tsugi-mark) into the combined Windows test build. Native payload verification and the publicly reachable pinned image are required before queuing. Verify Discord client rendering separately before calling the visual issue accepted.
+
 ## December 14 — Shared desktop controls
 
 Include the [shared desktop controls](docs/design/2026-12-14-shared-controls.md) at the next authorized combined build; keep intentional sliders and platform-level UI distinct.

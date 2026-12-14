@@ -10,6 +10,8 @@ covers building it and how it works; using it is in the docs'
 The window shows the web app's standalone build, which picks its own server: any Jellyfin server
 works, and AIOStreams servers get the extras. Switching servers happens in the page.
 
+The [TSUGI Discord Rich Presence integration](../../docs/discord-rich-presence.md) uses the desktop client's local IPC. Its upcoming small badge is separate from the Windows shortcut and taskbar icons.
+
 ## How it fits together
 
 ```

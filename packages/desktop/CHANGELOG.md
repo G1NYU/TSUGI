@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased TSUGI
+
+- Native Discord IPC now sends the [small TSUGI mark](../../docs/discord-rich-presence.md#the-small-tsugi-mark) alongside existing active artwork. No new settings, credentials or application identity.
+
 ## TSUGI fork — current distribution
 
 - Stable [TSUGI v0.1.13](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.13) published 2026-12-06 with verified Windows setup and checksum. Source `ce9f2b4`.

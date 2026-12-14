@@ -22,6 +22,8 @@
 }
 :root [data-tsugi-search='compact']:not([hidden]) {
   display:flex;
+  /* Older drawer labels stack. A search pill is always icon + field. */
+  flex-direction:row;
   align-items:center;
   min-block-size:var(--tsugi-search-compact-height,44px);
   padding:0 13px;

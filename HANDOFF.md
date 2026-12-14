@@ -1,3 +1,7 @@
+## December 14 — Small Discord Rich Presence mark
+
+Verify the [mark on the Windows Discord activity card](docs/discord-rich-presence.md#the-small-tsugi-mark) using the combined candidate. Cover art and the distinct Manga, Books and Light Novel fallbacks must stay intact. Check another viewer and a compact/mobile profile where supported; confirm Private mode still clears. Keep this separate from the unmerged Windows tray menu.
+
 ## December 14 — Shared desktop controls
 
 Carry the [shared search and checkbox pass](docs/design/2026-12-14-shared-controls.md) with the earlier Appearance, Reader and Discover fixes into the next authorized Windows test build.

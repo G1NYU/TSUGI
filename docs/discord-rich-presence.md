@@ -44,6 +44,14 @@ in your own activity view; check them from another account.
 Native status messages are fixed states; raw Discord responses, account
 details, and socket paths are not shown or logged.
 
+## The small TSUGI mark
+
+When active media already has a large Discord image, TSUGI sends the approved [coral-and-ink badge](../branding/discord/tsugi-small-mark.png) as a separate `assets.small_image`, with “TSUGI” as its hover label. The transparent square PNG is inset to survive the circular crop in Discord's compact profile cards. The URL points to a specific Git commit and comes from the desktop app, never from a track, reader extension, or profile. There is no Developer Portal setup required for a user of the app.
+
+The large artwork remains the public cover or the existing media-specific fallback, including distinct Manga, Book, and Light Novel illustrations. Browsing and Watch sessions without an approved image remain unillustrated. Private mode still clears the entire activity. This is separate from both the app's Windows icon and its Discord webhook features.
+
+**Acceptance:** In an actual Discord desktop client, play a song with valid cover art and one that uses the fallback. Inspect the cover and little TSUGI mark together, then check Watch and all three reading states. Check a compact/mobile profile from another account where available, since layouts vary by client. Confirm browsing stays unillustrated and Private mode removes the card. The unit/IPC checks validate what TSUGI sends, not how Discord renders it.
+
 ## Integration
 
 The implementation reuses the existing local IPC transport, with no new dependencies. It requires a validated `DISPATCH/READY` handshake, matches activity response nonces, bounds frames to 64 KiB, handles ping/pong control frames and reports unavailable/refused/failed states. Eligible activity reconnects at thirty-second intervals; private/off states do not connect. Incoming preferences are also enforced natively rather than relying only on disabled UI controls.

@@ -68,6 +68,24 @@ export async function verifyReaderDirectionBrowser({ browser, origin, installDes
     await page.keyboard.press('c');
     const picker = reader.getByRole('complementary', { name: 'Chapter list', exact: true });
     const textbox = picker.getByRole('textbox', { name: 'Find a chapter', exact: true });
+    for (const width of [1100, 480]) {
+      await page.setViewportSize({ width, height: 850 });
+      await textbox.waitFor({ state: 'visible' });
+      const field = await textbox.evaluate(input => {
+        const label = input.closest('[data-tsugi-search]');
+        const icon = label?.querySelector('svg');
+        const rect = input.getBoundingClientRect();
+        const iconRect = icon?.getBoundingClientRect();
+        return {
+          direction: label && getComputedStyle(label).flexDirection,
+          width: rect.width,
+          sameRow: !!iconRect && Math.abs((rect.top + rect.height / 2) - (iconRect.top + iconRect.height / 2)) <= 1,
+        };
+      });
+      assert.ok(field.direction === 'row' && field.width >= 80 && field.sameRow,
+        'the chapter picker keeps the search icon and usable text field in one row: ' + JSON.stringify(field));
+    }
+    await page.setViewportSize({ width: 1100, height: 850 });
     await textbox.focus();
     await page.keyboard.press('Shift+ArrowRight');
     assert.equal(await page.evaluate(() => window.__readerFixture.activeChapter.id), 11, 'chapter search owns the shortcut');

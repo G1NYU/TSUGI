@@ -11,3 +11,7 @@ Compare source vectors at 16, 24, 28 and 48 px on dark and light fills. The prod
 ## Windows app icon
 
 The approved vector now also supplies the native Windows app icon. Regenerate the desktop SVG and multi-size PNG-backed ICO together with `python3 packages/desktop/scripts/update-tsugi-icon.py` (Inkscape required for regeneration only). The frames are 16, 20, 24, 28, 32, 40, 48, 64, 96, 128 and 256 px and retain the transparent cut. The existing executable resource, window/taskbar handles and Inno Setup already consume this ICO; the desktop and Start Menu shortcuts still point to the first icon in `Tsugi.exe`. No Windows application IDs, installation paths, or macOS/Linux package assets changed.
+
+## Discord activity badge
+
+Discord uses a separate PNG made from the same vector, with extra transparent inset for the circular crop. See [the pinned activity badge and acceptance checks](../discord-rich-presence.md#the-small-tsugi-mark). It does not replace the Windows ICO or any media cover.

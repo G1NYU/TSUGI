@@ -1,5 +1,9 @@
 # Changelog
 
+## TSUGI — Unreleased: Discord Rich Presence mark
+
+- Added the small approved TSUGI badge alongside the existing cover or fallback illustration for active Movies & TV, Music, Manga, Books and Light Novels. Browsing and Private mode are unchanged. See [Rich Presence and live acceptance](docs/discord-rich-presence.md#the-small-tsugi-mark).
+
 ## TSUGI — Unreleased: December 13 test-build feedback
 
 - Review scope: Player settings wheel scrolling and switch centering, continuous Light Novel narration, Emerald replacing Lime, Movies Home window response, compact Music source actions, the Regular seek bar, accent-colored Trace playback controls, the slow Continue watching lead card, and the Library source dropdown. See the [installed-build feedback and acceptance checklist](docs/design/2026-12-13-installed-feedback.md) for per-item status and evidence. These changes are not in the delivered Windows v0.1.27 test installer.
