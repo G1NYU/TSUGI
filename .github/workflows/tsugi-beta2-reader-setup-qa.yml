@@ -1,0 +1,39 @@
+name: TSUGI Beta 2 Reader WebView setup and session QA (no installer)
+on:
+  push:
+    branches: [research/tsugi-beta2-reader-setup-qa]
+permissions:
+  contents: read
+jobs:
+  engine:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Fetch the exact upstream Reader runtime
+        shell: pwsh
+        run: packages/desktop/scripts/fetch-read-tools.ps1 -Destination "$env:RUNNER_TEMP/reader-runtime"
+      - name: Stage browser engine using the actual optional TSUGI setup script
+        shell: pwsh
+        run: packages/desktop/scripts/fetch-read-tools.ps1 -SourceWebview -Destination "$env:RUNNER_TEMP/reader-webview-fixture/profile/bin/kcef"
+      - name: Verify the upstream viewer opens the local fixture through its engine
+        shell: pwsh
+        run: |
+          python -m pip --disable-pip-version-check install websockets==15.0.1
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install fixture WebSocket client.' }
+          python packages/desktop/scripts/read-runtime/probe-source-session.py "$env:RUNNER_TEMP/reader-runtime" "$env:RUNNER_TEMP/reader-webview-fixture/profile"
+          if ($LASTEXITCODE -ne 0) { throw 'The Reader did not reuse the WebView session for the same chapter.' }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-reader-webview-setup-proof
+          path: |
+            ${{ runner.temp }}/reader-webview-fixture/profile/engine-probe.log
+            ${{ runner.temp }}/reader-webview-fixture/profile/fixture-frame.png
+          if-no-files-found: warn
+          retention-days: 7

@@ -1,6 +1,6 @@
 # Stage only the server and Java from the pinned official Windows bundle.
 # Never run or redistribute the upstream launcher/Electron UI here.
-param([Parameter(Mandatory = $true)][string]$Destination)
+param([Parameter(Mandatory = $true)][string]$Destination, [switch]$SourceWebview)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
@@ -35,6 +35,38 @@ if (Get-ChildItem -LiteralPath $root -Force | Select-Object -First 1) {
 $temp = Join-Path ([IO.Path]::GetTempPath()) ('tsugi-read-tools-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $temp | Out-Null
 try {
+    if ($SourceWebview) {
+        # The exact JCEF build expected by the pinned Reader. The ordinary
+        # headless Reader setup never downloads these optional browser files.
+        $archive = Join-Path $temp 'jbr-jcef.zip'
+        Get-ReadingDownload 'https://cache-redirector.jetbrains.com/intellij-jbr/jbr_jcef-25.0.4-windows-x64-b508.27.zip' $archive
+        $expected = '22a9af5b857ab693240d7015955a5e49351c64f01f341876ba150d4f2721c2216ec7ac4997a38eb74caf8c2b85b2392aa3a6bfe0bf72955522d20f6f7f6dd827'
+        $stream = [IO.File]::OpenRead($archive)
+        $sha = [Security.Cryptography.SHA512]::Create()
+        try {
+            $actual = ([BitConverter]::ToString($sha.ComputeHash($stream))).Replace('-', '').ToLowerInvariant()
+            if ($actual -cne $expected) { throw 'Official source WebView runtime checksum mismatch' }
+        } finally { $sha.Dispose(); $stream.Dispose() }
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $unpacked = Join-Path $temp 'unpacked'
+        [IO.Compression.ZipFile]::ExtractToDirectory($archive, $unpacked)
+        $jbr = @(Get-ChildItem -LiteralPath $unpacked -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'release') -PathType Leaf })
+        if ($jbr.Count -ne 1) { throw 'Unexpected source WebView archive layout' }
+        foreach ($part in @('lib', 'bin')) {
+            Get-ChildItem -LiteralPath (Join-Path $jbr[0].FullName $part) -Force | ForEach-Object {
+                Copy-Item -LiteralPath $_.FullName -Destination $root -Recurse -Force
+            }
+        }
+        Copy-Item -LiteralPath (Join-Path $jbr[0].FullName 'release') -Destination (Join-Path $root 'release')
+        if (Test-Path -LiteralPath (Join-Path $jbr[0].FullName 'legal') -PathType Container) {
+            Copy-Item -LiteralPath (Join-Path $jbr[0].FullName 'legal') -Destination $root -Recurse
+        }
+        foreach ($essential in @('libcef.dll','jcef.dll','release')) {
+            if (!(Test-Path -LiteralPath (Join-Path $root $essential) -PathType Leaf)) { throw 'Source WebView runtime is incomplete' }
+        }
+        [IO.File]::WriteAllText((Join-Path $root '.tsugi-source-webview-pin'), $expected, [Text.Encoding]::ASCII)
+        return
+    }
     $archive = Join-Path $temp 'upstream.zip'
     Get-ReadingDownload 'https://github.com/Suwayomi/Suwayomi-Server/releases/download/v2.4.2373/Suwayomi-Server-v2.4.2373-windows-x64.zip' $archive
     if ((Get-ReadingSha256 $archive) -ne 'a8f1c7cf45ca3666afc2e8a06c7f4a968e07cee7d668e8be7cf194273a672a15') {
