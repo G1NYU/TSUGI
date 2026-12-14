@@ -31,6 +31,7 @@ struct NativeResizeState {
     child: HWND,
     controller: ICoreWebView2Controller,
     resizing: Cell<bool>,
+    needs_fit: Cell<bool>,
     frames: FrameGuard,
 }
 
@@ -43,6 +44,7 @@ impl NativeResize {
                 child: webview.hwnd(),
                 controller: webview.controller(),
                 resizing: Cell::new(false),
+                needs_fit: Cell::new(false),
                 frames: FrameGuard::new(parent, webview.controller()),
             }),
         };
@@ -76,6 +78,11 @@ unsafe extern "system" fn native_resize_proc(
     // Only the owning UI thread calls this subclass, and Drop removes it before freeing state.
     let state = unsafe { &*(data as *const NativeResizeState) };
     if state.frames.message(msg, wparam.0, lparam.0) {
+        // A nested WM_SIZE may have been held while the protected Restore
+        // was in flight. If the cover was abandoned, fit the actual extent.
+        if state.needs_fit.get() {
+            state.fit_if_ready(hwnd);
+        }
         return LRESULT(0);
     }
     if msg == WM_NCDESTROY {
@@ -85,20 +92,33 @@ unsafe extern "system" fn native_resize_proc(
     } else if msg == WM_SIZE
         && wparam.0 != SIZE_MINIMIZED as usize
         && !unsafe { IsIconic(hwnd) }.as_bool()
-        && !state.resizing.replace(true)
     {
-        // Size the child in the native message, before Tao delivers its buffered event.
-        // In the interim DWM may otherwise animate a larger parent with the old child extent.
+        state.fit_if_ready(hwnd);
+    }
+    unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
+}
+
+impl NativeResizeState {
+    fn fit_if_ready(&self, hwnd: HWND) {
+        if self.frames.holds_child_extent() {
+            // Retain the current frame while the parent is between native
+            // extents. Only the scoped Restore can hold an ordinary fit.
+            self.needs_fit.set(true);
+            return;
+        }
+        if unsafe { IsIconic(hwnd) }.as_bool() || self.resizing.replace(true) {
+            return;
+        }
+        self.needs_fit.set(false);
         let mut client = RECT::default();
         if unsafe { GetClientRect(hwnd, &mut client) }.is_ok()
             && client.right > 0 && client.bottom > 0
-            && let Err(error) = fit_webview(state.child, &state.controller, client)
+            && let Err(error) = fit_webview(self.child, &self.controller, client)
         {
             log::warn!("could not fit WebView2 during native resize: {error}");
         }
-        state.resizing.set(false);
+        self.resizing.set(false);
     }
-    unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
 }
 
 pub(super) fn minimize(window: &Window) -> windows::core::Result<()> {
@@ -147,6 +167,9 @@ impl WindowWebview {
     }
 
     pub(super) fn sync(&mut self, window: &Window, webview: &WebView) -> Option<PhysicalSize<u32>> {
+        if self._native_resize.as_ref().is_some_and(|native| native.state.frames.holds_child_extent()) {
+            return None;
+        }
         if window.is_minimized() {
             // DWM still needs the old WebView surface for the shrinking frame.
             // A minimized parent has no useful new content size.

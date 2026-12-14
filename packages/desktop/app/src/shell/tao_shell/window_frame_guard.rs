@@ -29,7 +29,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetClientRect, GetForegroundWindow, GetWindowPlacement, IsIconic, IsZoomed, KillTimer,
     SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SIZE_MINIMIZED, SendMessageW, SetTimer,
     WA_INACTIVE, WINDOWPLACEMENT, WM_ACTIVATE, WM_CLOSE, WM_DPICHANGED, WM_MOVE, WM_SIZE,
-    WM_SYSCOMMAND, WM_TIMER,
+    WM_SYSCOMMAND, WM_TIMER, WM_WINDOWPOSCHANGED,
 };
 
 use handoff_timing::{
@@ -161,6 +161,7 @@ struct State {
     active: Cell<bool>,
     overlap_replacement: Cell<bool>,
     suspended: Cell<bool>,
+    showing_restore: Cell<bool>,
     replay: Cell<bool>,
     destroyed: Cell<bool>,
     epoch: Cell<u64>,
@@ -181,6 +182,7 @@ impl FrameGuard {
             active: Cell::new(false),
             overlap_replacement: Cell::new(false),
             suspended: Cell::new(false),
+            showing_restore: Cell::new(false),
             replay: Cell::new(false),
             destroyed: Cell::new(false),
             epoch: Cell::new(0),
@@ -241,6 +243,11 @@ impl FrameGuard {
         }
     }
 
+    pub(super) fn holds_child_extent(&self) -> bool {
+        self.0.showing_restore.get()
+            || self.0.transition.borrow().as_ref().is_some_and(|s| s.waiting_to_reveal)
+    }
+
     pub(super) fn suspend(&self, suspended: bool) {
         self.0.suspended.set(suspended);
         if suspended {
@@ -274,6 +281,11 @@ impl FrameGuard {
             WM_ACTIVATE if (wp & 0xffff) as u32 == WA_INACTIVE && !state.replay.get() => {
                 // Don't leave a non-activating owned surface over the newly active window.
                 state.remove_surface();
+            }
+            // DefWindowProc forwards WM_SIZE from WM_WINDOWPOSCHANGED.
+            // If placement is already final here, show the cover first.
+            WM_WINDOWPOSCHANGED if state.enabled() => {
+                state.reveal_positioned_restore();
             }
             WM_SIZE if state.enabled() => {
                 if wp as u32 == SIZE_MINIMIZED {
@@ -451,7 +463,9 @@ impl State {
         };
         // ShowWindow may dispatch messages synchronously. Release the state's
         // borrow before entering Win32 and keep the surface alive for the call.
+        self.showing_restore.set(true);
         surface.reveal();
+        self.showing_restore.set(false);
         log::debug!("Watch Home positioned Restore: revealed at target");
     }
 

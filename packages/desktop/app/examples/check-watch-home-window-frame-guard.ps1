@@ -433,7 +433,7 @@ try {
             }
             [ordered]@{
                 phase=$label
-                intendedInput=if ($maximizing) { 'maximize' } elseif ($label -match '^movies-home-repeat-(2|4)-') { 'steady-window-quick-restore' } elseif ($label -match '-repeat-(1|3)-') { 'quick-restore' } else { 'hovered-restore' }
+                intendedInput=if ($maximizing) { 'maximize' } elseif ($label -match '^(movies-home-repeat-(2|4)|(?:music-discover|reader-library)-repeat-2)-') { 'steady-window-quick-restore' } elseif ($label -match '-repeat-(1|3)-') { 'quick-restore' } else { 'hovered-restore' }
                 prepareLeadMs=if ($prepare) { $click.at - $prepare.at }
                 inputToIpcMs=$click.at - $pointer.at
                 inputToNativeGeometryMs=$target.At - $pointer.at
@@ -446,14 +446,24 @@ try {
             }
         })
         ConvertTo-Json -InputObject $resizeTransitions | Set-Content -LiteralPath (Join-Path $Destination 'resize-transition-timing.json') -Encoding utf8 -NoNewline
-        if ($resizeTransitions.Count -ne 20) { throw 'Expected 20 matched maximize and Restore observations.' }
-        $movieRestores = @($resizeTransitions | Where-Object { $_.phase -match '^movies-home(-repeat-\d+)?-04-restore-windowed$' })
-        if ($movieRestores.Count -ne 5 -or @($movieRestores | Where-Object guardObserved).Count -ne 5) {
-            throw 'Both arms must protect every Movies Home Restore.'
+        $moviesHome = @('movies-home') + @(1..4 | ForEach-Object { "movies-home-repeat-$_" })
+        $controlsByHub = [ordered]@{
+            Music = @('music-discover','music-discover-repeat-1','music-discover-repeat-2')
+            Reader = @('reader-library','reader-library-repeat-1','reader-library-repeat-2')
         }
-        $controlRestores = @($resizeTransitions | Where-Object { $_.phase -match '^(music-discover|reader-library).+-04-restore-windowed$|^(music-discover|reader-library)-04-restore-windowed$' })
-        if ($controlRestores.Count -ne 4 -or ($controlRestores | Where-Object guardObserved)) {
-            throw 'Both control hubs must each have two Restore trials without a native frame cover.'
+        $expectedPhases = @(foreach ($pane in @($moviesHome + @('movies-discover') + $controlsByHub.Music + $controlsByHub.Reader)) {
+            "$pane-01-maximize"
+            "$pane-04-restore-windowed"
+        })
+        $phaseMismatch = @(Compare-Object @($expectedPhases | Sort-Object) @($resizeTransitions.phase | Sort-Object) -CaseSensitive)
+        if ($phaseMismatch.Count) { throw "Unexpected or missing native resize observations: $($phaseMismatch.InputObject -join ', ')." }
+        $movieRestores = @($resizeTransitions | Where-Object { $_.phase -in @($moviesHome | ForEach-Object { "$_-04-restore-windowed" }) })
+        if (@($movieRestores | Where-Object guardObserved).Count -ne $moviesHome.Count) {
+            throw 'Every Movies Home Restore must have a native frame cover.'
+        }
+        foreach ($hub in $controlsByHub.Keys) {
+            $restored = @($resizeTransitions | Where-Object { $_.phase -in @($controlsByHub[$hub] | ForEach-Object { "$_-04-restore-windowed" }) })
+            if ($restored | Where-Object guardObserved) { throw "The $hub control hub unexpectedly showed a native frame cover." }
         }
         $withoutPaint = @($resizeTransitions | Where-Object { $_.phase -like '*-04-restore-windowed' -and $null -eq $_.inputToLivePaintMs })
         if ($withoutPaint.Count) { throw "No exact live paint witness: $($withoutPaint.phase -join ', ')." }
