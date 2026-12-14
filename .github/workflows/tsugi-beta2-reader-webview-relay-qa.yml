@@ -1,0 +1,30 @@
+name: TSUGI Beta 2 Reader viewer relay QA (no installer)
+on:
+  push:
+    branches: [research/tsugi-beta2-reader-viewer-relay-qa]
+permissions:
+  contents: read
+jobs:
+  relay:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Verify native viewer relay and scope on Windows
+        working-directory: packages/desktop
+        shell: pwsh
+        env:
+          TSUGI_READER_WEBVIEW_TRIAL: '1'
+        run: cargo test --locked -p aiostreams-desktop-core --lib source_webview_tests -- --nocapture
+      - name: Verify the isolated TSUGI window and Reader bridge compile
+        working-directory: packages/desktop
+        shell: pwsh
+        env:
+          TSUGI_READER_WEBVIEW_TRIAL: '1'
+        run: cargo check --locked -p aiostreams-desktop --tests

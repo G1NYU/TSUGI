@@ -279,6 +279,7 @@ pub enum ReadAction {
     Status,
     Sources,
     SourceInventory,
+    OpenSourceWebview { source: String },
     SourcePreferences { source: String },
     ApplySourcePreference { review_id: String, control_id: String, value: SourcePreferenceValue },
     CancelSourcePreferences { review_id: String },

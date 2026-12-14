@@ -1514,6 +1514,16 @@ fn await_tracker_callback(listener: TcpListener, redirect: &url::Url, state: &Va
     Err("Tracker authorization expired or was cancelled. Try again.")
 }
 
+/// Trial gate. Keep the existing headless reader unchanged in installers until
+/// the bundled WebView and Windows session handoff pass native acceptance.
+pub fn source_webview_available() -> bool {
+    option_env!("TSUGI_READER_WEBVIEW_TRIAL") == Some("1")
+}
+
+#[path = "read_source_viewer.rs"]
+mod source_viewer;
+pub use source_viewer::SourceWebview;
+
 /// Owns the launched process, private client, kill-on-close job and exclusive storage lock.
 pub struct ReadRuntime {
     child: Child,
@@ -1575,7 +1585,7 @@ impl ReadRuntime {
                 "-Dsuwayomi.tachidesk.config.server.webUIEnabled=false",
                 "-Dsuwayomi.tachidesk.config.server.initialOpenInBrowserEnabled=false",
                 "-Dsuwayomi.tachidesk.config.server.systemTrayEnabled=false",
-                "-Dsuwayomi.tachidesk.config.server.kcefEnabled=false",
+                if source_webview_available() { "-Dsuwayomi.tachidesk.config.server.kcefEnabled=true" } else { "-Dsuwayomi.tachidesk.config.server.kcefEnabled=false" },
                 "-cp",
             ])
             .arg(classpath)
@@ -1637,6 +1647,21 @@ impl ReadRuntime {
             return Err(error);
         }
         Ok(())
+    }
+
+    pub fn source_webview(&self, source: &str) -> Result<SourceWebview, &'static str> {
+        if !source_webview_available() { return Err("Source WebView is not available in this build."); }
+        if !source.parse::<i64>().is_ok_and(|id| id != 0 && id.to_string() == source) {
+            return Err("Invalid reading source.");
+        }
+        let source_details = self.client.document(
+            "query TsugiSourceHome($id: LongString!) { source(id: $id) { id name homeUrl } }",
+            "source", json!({"id": source}),
+        )?;
+        let home = source_details["homeUrl"].as_str().ok_or("This source does not provide a public HTTPS website for WebView.")?;
+        let name: String = source_details["name"].as_str().unwrap_or("Reading source")
+            .chars().filter(|c| !c.is_control()).take(100).collect();
+        source_viewer::open(&self.client, name, home)
     }
 
     pub fn query(&self, operation: ReadOperation) -> Result<Value, &'static str> {
@@ -3373,3 +3398,4 @@ mod tests {
         client.join().unwrap();
     }
 }
+

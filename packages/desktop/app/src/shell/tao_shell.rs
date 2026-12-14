@@ -2,6 +2,8 @@ mod pip;
 #[cfg(windows)]
 mod floating_music;
 #[cfg(windows)]
+mod reader_source_webview;
+#[cfg(windows)]
 mod taskbar_music;
 #[cfg(windows)]
 mod tray_menu;
@@ -290,10 +292,13 @@ pub fn run(app: App) {
 
     #[cfg(windows)]
     let reading = crate::reading::bundled_runtime_path(&args, web.as_deref()).map(|runtime| {
-        let proxy = proxy.clone();
-        std::sync::Arc::new(crate::reading::Worker::new(runtime, data_dir.join("reading"), window.hwnd() as isize, downloads.as_ref().clone(), move |message| {
-            let _ = proxy.send_event(UserEvent::Emit(receive_script(&message)));
-        }))
+        let emit_proxy = proxy.clone();
+        let source_proxy = proxy.clone();
+        std::sync::Arc::new(crate::reading::Worker::new(runtime, data_dir.join("reading"), window.hwnd() as isize,
+            downloads.as_ref().clone(),
+            move |message| { let _ = emit_proxy.send_event(UserEvent::Emit(receive_script(&message))); },
+            move |request, viewer| source_proxy.send_event(UserEvent::ReadSourceWebview { request, viewer }).is_ok(),
+        ))
     });
     #[cfg(windows)]
     let backup_root = crate::reading::bundled_directory(&args, web.as_deref()).map(|_| data_dir.clone());
@@ -828,6 +833,8 @@ pub fn run(app: App) {
     #[cfg(windows)]
     let mut floating: Option<floating_music::FloatingMusic> = None;
     #[cfg(windows)]
+    let mut source_window: Option<reader_source_webview::ReaderSourceWindow> = None;
+    #[cfg(windows)]
     let mut floating_generation = 0u64;
     #[cfg(windows)]
     let mut browser_meter: Option<browser_meter::BrowserMeter> = None;
@@ -862,7 +869,19 @@ pub fn run(app: App) {
         match event {
             #[cfg(windows)]
             Event::WindowEvent { window_id, event, .. } if window_id != window.id() => {
-                if floating.as_ref().is_some_and(|view| view.window.id() == window_id) {
+                if source_window.as_ref().is_some_and(|viewer| viewer.window.id() == window_id) {
+                    match event {
+                        WindowEvent::CloseRequested => {
+                            source_window.take();
+                            window.set_focus();
+                            let _ = webview.focus();
+                        }
+                        WindowEvent::Resized(size) => {
+                            if let Some(viewer) = &source_window { viewer.resize(size); }
+                        }
+                        _ => {}
+                    }
+                } else if floating.as_ref().is_some_and(|view| view.window.id() == window_id) {
                     match event {
                         WindowEvent::CloseRequested => {
                             floating.take();
@@ -879,6 +898,15 @@ pub fn run(app: App) {
                         _ => {}
                     }
                 }
+            }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::ReadSourceWebview { request, viewer }) => {
+                source_window.take();
+                let (data, error) = match reader_source_webview::ReaderSourceWindow::open(_target, viewer, data_dir.join("reader-source-webview")) {
+                    Ok(view) => { source_window = Some(view); (Some(serde_json::json!({"opened": true})), None) }
+                    Err(_) => (None, Some("Could not open the reading source WebView.".to_owned())),
+                };
+                emit(Outbound::ReadResult { request, data, error });
             }
             #[cfg(windows)]
             Event::UserEvent(UserEvent::MusicFloating(on)) => {
