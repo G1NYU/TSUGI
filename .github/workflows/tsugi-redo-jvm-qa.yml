@@ -42,7 +42,7 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or $revision -ne 'd036a84e907d3a01751ba5cfd1606d65b163d703') { throw 'Unexpected Redo revision' }
           $runtime = "$env:RUNNER_TEMP/tsugi-redo-jars"
           $probe = "$env:GITHUB_WORKSPACE/packages/desktop/scripts/read-runtime/redo"
-          & .\gradlew.bat --no-daemon --init-script "$probe/prepare-runtime.gradle" "-PtsugiRedoRuntimeDir=$runtime" tsugiRedoJvmRuntime
+          & .\gradlew.bat --no-daemon --no-configure-on-demand --no-configuration-cache --init-script "$probe/prepare-runtime.gradle" "-PtsugiRedoRuntimeDir=$runtime" :tsugiRedoJvmRuntime
           if ($LASTEXITCODE -ne 0) { throw 'Redo JVM build failed' }
       - name: Compile and exercise bounded inventory launcher
         run: |
