@@ -337,6 +337,9 @@ impl ReadClient {
                     reply.status, reply.body["errors"].as_array().map_or(0, Vec::len), found);
             }
             if key == "updateExtension" {
+                if extension_download_missing(&reply) {
+                    return Err("This extension’s download link was not found. Use Check extension updates, then try Install again.");
+                }
                 return Err("The reading engine rejected the extension operation. The package may be incompatible or its download unavailable.");
             }
             return Err("Reading server rejected the operation.");
@@ -392,6 +395,21 @@ impl ReadClient {
         self.query(ReadOperation::Sources)?;
         Ok(())
     }
+}
+
+fn extension_download_missing(reply: &Reply) -> bool {
+    // Distinguish the extension server's download error from a loopback
+    // authentication rejection (the latter can also return HTTP 404).
+    reply.status == 200 && reply.body["errors"].as_array().is_some_and(|errors| {
+        errors.iter().any(|error| {
+            error["path"].as_array().and_then(|path| path.first()).and_then(Value::as_str)
+                == Some("updateExtension")
+                && error["message"].as_str().is_some_and(|message| {
+                    let end = message.trim_end();
+                    end == "HTTP error 404" || end.ends_with(": HTTP error 404")
+                })
+        })
+    })
 }
 
 fn decode(operation: ReadOperation, reply: Reply) -> Result<Value, &'static str> {
@@ -917,6 +935,13 @@ pub struct ExtensionReview {
     metadata: Value,
     store: Value,
     description: String,
+}
+
+fn validate_refreshed_extension(previous: &ExtensionReview, current: &ExtensionReview) -> Result<(), &'static str> {
+    if previous.package != current.package || previous.store != current.store {
+        return Err("The extension repository changed. Refresh the list and choose the extension again. Nothing was installed.");
+    }
+    Ok(())
 }
 
 impl ExtensionReview {
@@ -1853,6 +1878,19 @@ impl ReadRuntime {
         Ok(ExtensionReview { package: package.to_owned(), metadata, store, description })
     }
 
+    /// Refresh only in response to an explicit Install action, before showing
+    /// the package that will be downloaded. Old release tags can disappear
+    /// while the catalogue remains readable. Never switch repositories on
+    /// the user's behalf, even if another store lists the same package.
+    pub fn review_fresh_extension(&self, package: &str) -> Result<ExtensionReview, &'static str> {
+        let advertised = self.review_extension(package)?;
+        self.refresh_extensions()
+            .map_err(|_| "Could not refresh extension listings. Nothing was installed. Check your connection and try again.")?;
+        let current = self.review_extension(package)?;
+        validate_refreshed_extension(&advertised, &current)?;
+        Ok(current)
+    }
+
     /// The native caller must obtain explicit user approval of review.description().
     /// Recheck the exact metadata and store identity before loading code.
     /// Upstream may follow download redirects and does not guarantee byte-level
@@ -2708,6 +2746,38 @@ mod tests {
     }
 
     #[test]
+    fn extension_download_404_is_distinct_from_missing_graphql_route_or_other_errors() {
+        let reply = |status, path, message| Reply {
+            status, challenge: false,
+            body: json!({"errors":[{"path":[path],"message":message}]}),
+        };
+        assert!(extension_download_missing(&reply(200, "updateExtension", "Exception while fetching data (/updateExtension) : HTTP error 404")));
+        assert!(!extension_download_missing(&reply(404, "updateExtension", "HTTP error 404")));
+        assert!(!extension_download_missing(&reply(200, "fetchExtensions", "HTTP error 404")));
+        assert!(!extension_download_missing(&reply(200, "updateExtension", "HTTP error 403")));
+        assert!(!extension_download_missing(&reply(200, "updateExtension", "HTTP error 4040")));
+    }
+
+    #[test]
+    fn fresh_install_can_update_metadata_but_cannot_switch_repository() {
+        let review = |pkg: &str, store: &str, key: &str, version: &str| ExtensionReview {
+            package: pkg.to_owned(),
+            metadata: json!({"versionName": version}),
+            store: json!({"indexUrl": store, "signingKey": key}),
+            description: version.to_owned(),
+        };
+        let old = review("org.tsugi.fixture", "https://example.test/index.pb", "key", "1.6.1");
+        let updated = review("org.tsugi.fixture", "https://example.test/index.pb", "key", "1.6.2");
+        assert!(validate_refreshed_extension(&old, &updated).is_ok());
+        let other_store = review("org.tsugi.fixture", "https://other.example.test/index.pb", "key", "1.6.2");
+        let other_key = review("org.tsugi.fixture", "https://example.test/index.pb", "other", "1.6.2");
+        let other_package = review("org.tsugi.other", "https://example.test/index.pb", "key", "1.6.2");
+        for changed in [other_store, other_key, other_package] {
+            assert!(validate_refreshed_extension(&old, &changed).is_err());
+        }
+    }
+
+    #[test]
     fn extension_review_requires_safe_package_and_https_artifact() {
         assert!(extension_package("eu.kanade.tachiyomi.extension.en.example").is_ok());
         for value in ["", "a..b", "../example", "a b.c", "1a.b", "a/b.c"] {
@@ -2874,6 +2944,11 @@ mod tests {
                 worker: Some(worker),
                 release,
             }
+        }
+
+        fn advertise_retired_jar(&self) {
+            let url = self.url.replace("/index.pb", "/retired-tsugi-fixture-v1.6.1.jar");
+            *self.release.lock().unwrap() = (fixture_index_version(Some(&url), 1), None);
         }
 
         pub(super) fn replace_jar(&self, version: u64, jar: Vec<u8>) {
@@ -3105,7 +3180,8 @@ mod tests {
         let jar = fs::read(runtime.join("test-fixtures/tsugi-fixture-v1.6.1.jar"))
             .expect("compiled original extension fixture");
         assert!(jar.starts_with(b"PK") && jar.len() < 1024 * 1024);
-        let store = FixtureStore::with_jar(Some(jar));
+        let store = FixtureStore::with_jar(Some(jar.clone()));
+        store.advertise_retired_jar();
         let mut managed = ReadRuntime::start(&runtime, &data).expect("native extension runtime startup");
         managed.add_store_inner(&store.url).expect("add fixture store");
         managed.refresh_extensions().expect("refresh fixture catalogue");
@@ -3117,12 +3193,21 @@ mod tests {
         assert_eq!(entry["storeIndexUrl"], store.url);
         assert_eq!(entry["versionName"], "1.6.1");
         assert_eq!(entry["isInstalled"], false);
-        assert_eq!(entry["jarUrl"], store.url.replace("/index.pb", "/tsugi-fixture-v1.6.1.jar"));
+        assert_eq!(entry["jarUrl"], store.url.replace("/index.pb", "/retired-tsugi-fixture-v1.6.1.jar"));
         // Test-only executable operation; never execute arbitrary repository code.
-        // The production review rejects the loopback repository. Only the
-        // test itself calls the private mutation for this authored fixture.
+        // The production review rejects the loopback repository. Only this test
+        // calls the private mutation with its own local fixture.
         assert!(managed.review_extension("org.tsugi.fixture").is_err());
-        let installed = managed.mutate_extension("org.tsugi.fixture", true).expect("install original fixture");
+        assert!(managed.mutate_extension("org.tsugi.fixture", true).expect_err("retired package is unavailable")
+            .contains("download link was not found"));
+        // A release may change its URL without increasing versionName.
+        store.replace_jar(1, jar);
+        managed.refresh_extensions().expect("refresh rotated package URL");
+        let current = managed.extension_record("org.tsugi.fixture").expect("read refreshed package");
+        assert_eq!(current["storeIndexUrl"], entry["storeIndexUrl"]);
+        assert_eq!(current["versionName"], entry["versionName"]);
+        assert_eq!(current["jarUrl"], store.url.replace("/index.pb", "/tsugi-fixture-v1.6.1.jar"));
+        let installed = managed.mutate_extension("org.tsugi.fixture", true).expect("install original fixture from refreshed URL");
         assert_eq!(installed["extension"]["pkgName"], "org.tsugi.fixture");
         assert_eq!(installed["extension"]["isInstalled"], true);
         let assert_catalogue = |runtime: &ReadRuntime| {

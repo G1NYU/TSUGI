@@ -111,6 +111,7 @@ import { verifyWatchCollectionsBrowser } from './watch-collections-browser.mjs';
 import { verifyWorkspacePolishBrowser } from './workspace-polish-browser.mjs';
 import { verifyDesktopDesignCraftBrowser } from './desktop-design-craft-browser.mjs';
 import { verifyWorkspaceCraftBrowser } from './workspace-craft-browser.mjs';
+import { verifyReaderExtensionRecoveryBrowser } from './reader-extension-recovery-browser.mjs';
 import { pathToFileURL } from 'node:url';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -522,9 +523,32 @@ try {
           case 'chapter-flags': data = { chapters: [...chapters, ...replacementChapters].filter((chapter) => a.ids.includes(chapter.id)).map((chapter) => { if (typeof a.read === 'boolean') { chapter.isRead = a.read; if (!a.read) chapter.lastPageRead = 0; } if (typeof a.bookmarked === 'boolean') chapter.isBookmarked = a.bookmarked; return { id: chapter.id, isRead: chapter.isRead, isBookmarked: !!chapter.isBookmarked, lastPageRead: chapter.lastPageRead }; }) }; break;
           case 'stores': data = nodes(state.stores); break;
           case 'add-store': state.stores.push({ name: 'Original fixture store', indexUrl: a.index }); data = { ok: true }; break;
-          case 'refresh-extensions': data = { ok: true }; break;
-          case 'extensions': data = nodes(state.stores.length && (a.installed === undefined || a.installed === state.installed) && (!a.language || a.language === 'en') && (!a.updatesOnly || (state.installed && state.fixtureHasUpdate)) ? [{ pkgName: 'org.tsugi.fixture', name: 'Original extension', lang: 'en', versionName: '1.6', storeIndexUrl: state.stores[0].indexUrl, isInstalled: state.installed, isObsolete: false, hasUpdate: !!state.fixtureHasUpdate && state.installed }] : []); break;
-          case 'install-extension': state.installed = true; data = { ok: true }; break;
+          case 'refresh-extensions':
+            if (state.recoverExtensionFixture) {
+              state.finishExtensionRefresh = () => {
+                state.recoverExtensionFixture.refreshed = true;
+                emit({ type: 'read-result', request: message.request, data: { ok: true }, error: null });
+              };
+              return;
+            }
+            data = { ok: true }; break;
+          case 'extensions':
+            if (state.recoverExtensionFixture) {
+              const recover = state.recoverExtensionFixture;
+              const entries = [{ pkgName: 'org.tsugi.alreadyinstalled', name: 'Existing fixture', lang: 'en', versionName: '1.6.1', storeIndexUrl: state.stores[0].indexUrl, isInstalled: true, isObsolete: false },
+                { pkgName: 'org.tsugi.freshfixture', name: 'Recoverable fixture', lang: 'en', versionName: recover.refreshed ? '1.6.2' : '1.6.1', storeIndexUrl: state.stores[0].indexUrl, isInstalled: recover.installed, isObsolete: false }];
+              data = nodes(entries.filter(extension => (!a.query || extension.name.toLowerCase().includes(a.query.toLowerCase())) && (a.installed === undefined || a.installed === extension.isInstalled)));
+              break;
+            }
+            data = nodes(state.stores.length && (a.installed === undefined || a.installed === state.installed) && (!a.language || a.language === 'en') && (!a.updatesOnly || (state.installed && state.fixtureHasUpdate)) ? [{ pkgName: 'org.tsugi.fixture', name: 'Original extension', lang: 'en', versionName: '1.6', storeIndexUrl: state.stores[0].indexUrl, isInstalled: state.installed, isObsolete: false, hasUpdate: !!state.fixtureHasUpdate && state.installed }] : []); break;
+          case 'install-extension':
+            if (state.recoverExtensionFixture) {
+              const recover = state.recoverExtensionFixture;
+              if (a.package !== 'org.tsugi.freshfixture') throw Error('Unexpected attempt to change the existing fixture');
+              if (!recover.refreshed) { error = 'This extension’s download link was not found. Use Check extension updates, then try Install again.'; break; }
+              recover.installed = true;
+            }
+            state.installed = true; data = { ok: true }; break;
           case 'sources':
           case 'source-inventory':
             if (a.kind === 'source-inventory' && state.failManagementInventory) { error = 'Fixture management metadata unavailable'; break; }
@@ -710,6 +734,7 @@ try {
       await verifyIndependent(...verifier);
     }
   }
+  await verifyReaderExtensionRecoveryBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyAsianDramaBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyWatchAmvArchiveBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyStremioAddonsBrowser({ browser, origin, installDesktopFixture, screenshotDir });
@@ -1671,7 +1696,11 @@ try {
   await search.getByRole('button',{name:'Search',exact:true}).click();
   await search.getByRole('heading',{name:'Original source',exact:true}).waitFor();
   await search.getByText('Fixture source unavailable',{exact:true}).waitFor();
-  assert.equal(await search.getByText('Results: 1',{exact:true}).count(),2);
+  await search.locator('progress[value="4"]').waitFor();
+  const matchingSources = search.locator('[data-result-state="matches"]');
+  assert.equal(await matchingSources.count(), 2);
+  assert.deepEqual(await matchingSources.locator('.tsugi-search-result-count').allTextContents(), ['Results 1','Results 1']);
+  assert.deepEqual(await matchingSources.locator('[data-count-badge="compact"]').allTextContents(), ['1','1']);
   assert.equal(await search.locator('.tsugi-manga-card').count(),2);
   assert.equal(await search.locator('progress').getAttribute('value'),'4');
   const discoveryRequests = await page.evaluate(() => {

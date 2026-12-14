@@ -595,11 +595,13 @@ fn execute(
         ReadAction::RemoveStore { index } => reader.remove_store(&index),
         ReadAction::RefreshExtensions => reader.refresh_extensions().map(|()| json!({"ok": true})),
         ReadAction::InstallExtension { package } => {
-            let review = reader.review_extension(&package)?;
+            let review = reader.review_fresh_extension(&package)?;
+            if stopped.load(Ordering::Acquire) { return Err("Reading is closing."); }
             let message = format!("Install executable extension code?\n\n{}\n\nExtensions run with your Windows account permissions, not inside a security sandbox. Package signatures are not independently verified, and the repository may redirect downloads. Only continue if you trust the publisher.", review.description());
             if !confirm(owner, "Tsugi extension installation", &message) {
                 return Err("Extension installation cancelled.");
             }
+            if stopped.load(Ordering::Acquire) { return Err("Reading is closing."); }
             reader.install_reviewed_extension(review)
         }
         ReadAction::UpdateExtension { package } => {

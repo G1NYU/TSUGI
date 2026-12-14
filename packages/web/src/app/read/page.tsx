@@ -218,6 +218,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [trackers, setTrackers] = React.useState<Nodes<Tracker> | null>(null);
   const [trackingOpen, setTrackingOpen] = React.useState(false);
   const [extensionFailures, setExtensionFailures] = React.useState<Record<string, string>>({});
+  const [extensionCheck, setExtensionCheck] = React.useState<'checking' | 'done' | null>(null);
   const [selectedExtensions, setSelectedExtensions] = React.useState<string[]>([]);
   const [extensionUpdateNotices, setExtensionUpdateNotices] = React.useState<ExtensionUpdateNotice[]>([]);
   const [updatingExtension, setUpdatingExtension] = React.useState('');
@@ -306,14 +307,26 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   async function loadStores() {
     setStores((await readRequest<Nodes<Store>>({ kind: 'stores' })).nodes);
   }
-  async function loadExtensions(next = 0, term = appliedFilter, store = storeFilter, language = extensionLanguage, state = extensionState, content = extensionContent) {
-    setExtensions(null); setSelectedExtensions([]);
+  async function loadExtensions(next = 0, term = appliedFilter, store = storeFilter, language = extensionLanguage, state = extensionState, content = extensionContent, retainRows = false) {
+    if (!retainRows) { setExtensions(null); setSelectedExtensions([]); }
     await loadStores();
     const result = await readRequest<Nodes<Extension>>({ kind: 'extensions', offset: next, query: term || undefined, store: store || undefined, language: language.trim() || undefined, installed: state === 'all' ? undefined : state !== 'available', updatesOnly: state === 'updates', obsoleteOnly: state === 'obsolete', contentWarning: content || undefined });
     setExtensions(result);
     setSelectedExtensions(previous => previous.filter(pkg => result.nodes.some(extension => extension.pkgName === pkg && extension.isInstalled && extension.hasUpdate && !extension.isObsolete)));
     setOffset(next);
     setAppliedFilter(term);
+  }
+  async function checkExtensionUpdates() {
+    setExtensionCheck('checking');
+    try {
+      await readRequest({ kind: 'refresh-extensions' });
+      await loadExtensions(offset, appliedFilter, storeFilter, extensionLanguage, extensionState, extensionContent, true);
+      setExtensionFailures({});
+      setExtensionCheck('done');
+    } catch (issue) {
+      setExtensionCheck(null);
+      throw issue;
+    }
   }
   function stopGlobalSearch() {
     searchGeneration.current++;
@@ -1224,7 +1237,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           <div className="mb-5 flex flex-wrap items-center gap-3">
             <h2 className="mr-auto text-xl font-semibold"><Trans id="Extensions">Extensions</Trans></h2>
             <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => openSettings('repositories')}><Trans id="Manage repositories">Manage repositories</Trans></button>
-            <button className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => { await readRequest({ kind: 'refresh-extensions' }); await loadExtensions(); })}><Trans id="Check extension updates">Check extension updates</Trans></button>
+            <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => void run(checkExtensionUpdates)}><Trans id="Check extension updates">Check extension updates</Trans></button>
           </div>
           <form className="tsugi-reading-filters mb-4" onSubmit={(event) => { event.preventDefault(); void run(() => loadExtensions(0, filter.trim())); }}>
             <CompactSearch fieldClass="grow" value={filter} maxLength={200} onChange={(event) => setFilter(event.target.value)} placeholder={t({ id: "Search all extensions", message: "Search all extensions" })} aria-label={t({ id: "Search extensions", message: "Search extensions" })} />
@@ -1237,7 +1250,14 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
             <button className="tsugi-read-action" disabled={busy}><Trans id="Search">Search</Trans></button>
           </form>
           <p className="mb-3 text-xs text-[--tsugi-muted]"><Trans id="Content labels come from extensions. Not flagged does not guarantee suitability.">Content labels come from extensions. Not flagged does not guarantee suitability.</Trans></p>
-          {extensions && <p className="mb-3 flex flex-wrap gap-x-4 text-sm text-[--tsugi-muted]"><span>{extensions.totalCount.toLocaleString()} <Trans id="matching extensions">matching extensions</Trans></span>{pageUpdateCount > 0 && <span><Trans id="{pageUpdateCount} updates on this page">{pageUpdateCount} updates on this page</Trans></span>}</p>}
+          {extensions && <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-[--tsugi-muted]">
+            <span>{extensions.totalCount.toLocaleString()} <Trans id="matching extensions">matching extensions</Trans></span>
+            {pageUpdateCount > 0 && <span><Trans id="{pageUpdateCount} updates on this page">{pageUpdateCount} updates on this page</Trans></span>}
+            <span role="status" data-ui="extension-check-status" className="text-[--tsugi-ink]">
+              {extensionCheck === 'checking' ? <Trans>Checking extension repositories…</Trans> :
+                extensionCheck === 'done' ? pageUpdateCount > 0 ? <Trans>Check complete. Updates are marked below.</Trans> : <Trans>Check complete. No updates on this page.</Trans> : null}
+            </span>
+          </div>}
           {extensionState === 'updates' && <p className="mb-3 text-sm text-[--tsugi-muted]"><Trans id="Each update requires approval in a native window. Updates run one at a time with a recovery copy and stop if an update fails or is cancelled.">Each update requires approval in a native window. Updates run one at a time with a recovery copy and stop if an update fails or is cancelled.</Trans></p>}
           {extensions?.nodes.some(extension => extension.isInstalled && extension.hasUpdate && !extension.isObsolete) && <div className="mb-4 flex flex-wrap items-center gap-3">
             <button className="tsugi-read-action" disabled={busy} onClick={() => setSelectedExtensions(extensions.nodes.filter(extension => extension.isInstalled && extension.hasUpdate && !extension.isObsolete).map(extension => extension.pkgName))}><Trans id="Select updates on this page">Select updates on this page</Trans></button>
