@@ -31,6 +31,15 @@ The initial implementation supports per-engine browsing and searching through th
 - Review GPL-3.0 source and redistribution obligations for both libraries alongside TSUGI's AGPL-3.0 license; preserve notices and corresponding source/build references. Keep runtime updates pinned, reproducible and reviewed. No unreviewed dynamic code loading from source-list URLs.
 - Design: maintain existing compact Reader UI, typography, artwork, quiet source status and theme controls. Show engine provenance with existing control patterns; no broad redesign. Unslop by @heydamir, CC BY 4.0, used as design guidance.
 
+### Source language badges — catalogue UI acceptance (maintainer request, December 14)
+
+The maintainer's Kotatsu Redo screenshot shows compact catalogue tiles with source marks, right-aligned language flags and separate multilingual/content indicators. Preserve that clarity using TSUGI's existing Reader row/control styling rather than redesigning Reader.
+
+- Carry declared language metadata in each engine's source inventory and normalized source contract; preserve the original code and do not infer language from a name, country, domain or app locale.
+- When the catalogue UI is implemented in RE2–RE3, show a compact right-aligned language badge on every source/extension row (including non-English, regional variants and multilingual). Use existing assets where available, short language codes with accessible full-language labels, and a globe/multilingual label for declared multi-language sources. Flags may supplement the code, but must not be the only indication. Unknown stays Unknown, not English.
+- Reuse the existing `source-metadata.ts` language/filter logic and `languageLabel` presentation where applicable; extend rather than duplicate for backend-specific codes. Offer All languages, individual language choices and multilingual/unknown choices; keep content flags and engine provenance separate. Preserve regional distinctions such as pt-BR and es-419. Check keyboard focus, readable labels, narrow layouts and representative EN/FR/ES/TR/ID/multilingual/unknown fixtures.
+- This is a later catalogue UI requirement, not a prerequisite to the current native RE1 routing slice. No source-list UI or language badge implementation is claimed by this documentation change.
+
 ## Phase 2 — later, not active
 
 | ID | Deliverable |
