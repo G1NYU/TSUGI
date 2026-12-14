@@ -8,6 +8,7 @@ const RESTORE_SETTLE: Duration = Duration::from_millis(280);
 // Host-only experiment: still demand the exact opaque replacement and a
 // released input. The reduced floor is evaluated against Windows screen pixels.
 const SCOPED_RESTORE_PROBE: Duration = Duration::from_millis(85);
+const SCOPED_EAGER_PROBE: Duration = Duration::from_millis(45);
 const SCOPED_RESTORE_SETTLE: Duration = Duration::from_millis(160);
 // Probe sooner when HWND and WebView2 already have the shrink target. Never
 // advance the ordinary 200 ms probe or the 360 ms fallback if this fails.
@@ -35,6 +36,7 @@ pub(super) enum HandoffAction {
 pub(super) struct ReplacementTiming {
     restoring: bool,
     scoped: bool,
+    eager_scoped: bool,
     attempted_early: bool,
     attempted_restore_probe: bool,
     early_restore_completed: bool,
@@ -47,8 +49,8 @@ impl ReplacementTiming {
         Self { restoring, ..Self::default() }
     }
 
-    pub(super) fn scoped_restore() -> Self {
-        Self { restoring: true, scoped: true, ..Self::default() }
+    pub(super) fn scoped_restore(eager_scoped: bool) -> Self {
+        Self { restoring: true, scoped: true, eager_scoped, ..Self::default() }
     }
 
     pub(super) fn action(
@@ -84,7 +86,7 @@ impl ReplacementTiming {
         let probe_at = if self.attempted_early {
             COMPOSITOR_SETTLE
         } else if self.scoped && !self.attempted_restore_probe {
-            SCOPED_RESTORE_PROBE
+            if self.eager_scoped { SCOPED_EAGER_PROBE } else { SCOPED_RESTORE_PROBE }
         } else if self.restoring && !self.attempted_restore_probe {
             FIRST_RESTORE_PROBE
         } else {
@@ -222,7 +224,7 @@ mod tests {
 
     #[test]
     fn scoped_restore_still_requires_matching_frame_and_released_press() {
-        let mut timing = ReplacementTiming::scoped_restore();
+        let mut timing = ReplacementTiming::scoped_restore(false);
         assert_eq!(timing.action(at(84), true, false, false, false), HandoffAction::Wait);
         assert_eq!(timing.action(at(85), true, false, false, false), HandoffAction::Probe);
         let token = timing.begin(7, at(85));
@@ -232,6 +234,27 @@ mod tests {
         assert_eq!(timing.action(at(160), false, true, false, false), HandoffAction::Wait);
         assert_eq!(timing.action(at(160), true, false, false, false), HandoffAction::Wait);
         assert_eq!(timing.action(at(160), true, true, false, false), HandoffAction::Handoff);
+    }
+
+    #[test]
+    fn earlier_scoped_probe_keeps_the_same_release_floor_and_failed_probe_fallback() {
+        let mut timing = ReplacementTiming::scoped_restore(true);
+        assert_eq!(timing.action(at(44), true, false, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(45), false, false, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(45), true, false, false, true), HandoffAction::Wait);
+        assert_eq!(timing.action(at(45), true, false, false, false), HandoffAction::Probe);
+        let token = timing.begin(7, at(45));
+        assert!(timing.complete(token, 7, true));
+        assert_eq!(timing.action(at(159), true, true, false, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(160), true, true, true, false), HandoffAction::Wait);
+        assert_eq!(timing.action(at(160), true, true, false, false), HandoffAction::Handoff);
+
+        let mut failed = ReplacementTiming::scoped_restore(true);
+        let token = failed.begin(7, at(45));
+        assert!(!failed.complete(token, 7, false));
+        assert_eq!(failed.action(at(199), true, false, false, false), HandoffAction::Wait);
+        assert_eq!(failed.action(at(200), true, false, false, false), HandoffAction::Probe);
+        assert_eq!(failed.action(at(875), false, false, false, true), HandoffAction::Timeout);
     }
 
     #[test]

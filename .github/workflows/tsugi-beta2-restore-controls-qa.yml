@@ -1,7 +1,7 @@
-name: TSUGI Movies Home protected Restore A/B (no installer)
+name: TSUGI Movies Home early Restore probe A/B (no installer)
 on:
   push:
-    branches: [research/tsugi-beta2-restore-scoped-dwm]
+    branches: [research/tsugi-beta2-restore-early-paint]
 permissions:
   contents: read
 jobs:
@@ -57,9 +57,9 @@ jobs:
           $files = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'window-replay-artifact') -File -Filter '*.zip')
           if ($files.Count -ne 1) { throw 'Expected one native portable archive.' }
           if ((git rev-parse HEAD).Trim() -cne $env:GITHUB_SHA) { throw 'QA source mismatch.' }
-          $allowed = @('.github/workflows/tsugi-beta2-restore-controls-qa.yml','packages/desktop/app/examples/check-watch-home-window-frame-guard.ps1','packages/web/tests/watch-home-window-frame-guard.mjs','packages/desktop/app/src/shell/tao_shell/window_frame_guard.rs','packages/desktop/app/src/shell/tao_shell/window_frame_guard/handoff_timing.rs','packages/desktop/app/Cargo.toml')
+          $allowed = @('.github/workflows/tsugi-beta2-restore-controls-qa.yml','packages/desktop/app/examples/check-watch-home-window-frame-guard.ps1','packages/web/tests/watch-home-window-frame-guard.mjs','packages/desktop/app/src/shell/tao_shell/window_frame_guard.rs','packages/desktop/app/src/shell/tao_shell/window_frame_guard/handoff_timing.rs')
           $product = '70e6f33039a6895e1bfa5ae35a66e232ca71d9f0'
-          $baseline = '02f954b6d7708a6eeb5a2b4331638914cbf3df3c'
+          $baseline = '8f56df9471f96ca75b8f6f30833d71365cb079a0'
           if ((git rev-parse HEAD^).Trim() -cne $baseline) { throw 'Expected the already-replayed isolation experiment as parent.' }
           $changes = @(git diff --name-only $baseline HEAD)
           if ($changes.Count -ne $allowed.Count -or ($changes | Where-Object { $_ -notin $allowed })) { throw 'Unexpected changes to product sources.' }
@@ -144,11 +144,12 @@ jobs:
           $exercise = (Resolve-Path 'packages/web/tests/watch-home-window-frame-guard.mjs').Path
           $armFailures = [System.Collections.Generic.List[string]]::new()
           $qaBinary = (Resolve-Path 'packages/desktop/target/release/aiostreams-desktop.exe').Path
-          $arms = if ($env:REPLAY_DISPLAY -eq 'wide') { @('protected','scoped-dwm') } else { @('scoped-dwm','protected') }
+          $arms = if ($env:REPLAY_DISPLAY -eq 'wide') { @('eager','scoped-baseline') } else { @('scoped-baseline','eager') }
           foreach ($arm in $arms) {
             $env:TSUGI_WINDOW_ENABLE_FRAME_GUARD = '1'
             $env:TSUGI_QA_MOVIES_RESTORE_ACTIVATION = '0'
-            $env:TSUGI_QA_MOVIES_RESTORE_DWM = if ($arm -eq 'scoped-dwm') { '1' } else { '0' }
+            $env:TSUGI_QA_MOVIES_RESTORE_DWM = '1'
+            $env:TSUGI_QA_MOVIES_RESTORE_EARLY = if ($arm -eq 'eager') { '1' } else { '0' }
             $target = Join-Path $out $arm
             New-Item -ItemType Directory -Path $target | Out-Null
             $env:TSUGI_WINDOW_CAPTURE = $target
@@ -196,9 +197,10 @@ jobs:
               $applied = @(Select-String -LiteralPath $captureLog -SimpleMatch 'Watch Home scoped DWM Restore: applied=true').Count
               $reverted = @(Select-String -LiteralPath $captureLog -SimpleMatch 'Watch Home scoped DWM Restore: restored default=true').Count
               if ($replayExit -ne 0) { throw "Windows capture arm $arm exited $replayExit." }
-              if ($validFrames.Count -lt 6 -or ($arm -eq 'scoped-dwm' -and ($applied -ne 3 -or $reverted -ne 3)) -or
-                  ($arm -eq 'protected' -and ($applied -ne 0 -or $reverted -ne 0))) {
-                throw "Incorrect guard coverage in $arm, applied=$applied, restored=$reverted, valid covers=$($validFrames.Count)."
+              $eager = @(Select-String -LiteralPath $captureLog -SimpleMatch 'applied=true; early-probe=true').Count
+              $expectedEager = if ($arm -eq 'eager') { 5 } else { 0 }
+              if ($validFrames.Count -lt 10 -or $applied -ne 5 -or $reverted -ne 5 -or $eager -ne $expectedEager) {
+                throw "Incorrect guard coverage in $arm, applied=$applied, restored=$reverted, early=$eager, valid covers=$($validFrames.Count)."
               }
               if (Select-String -LiteralPath $captureLog -SimpleMatch 'Watch Home overlap fail-open' -Quiet) {
                 throw "A Home handoff exhausted the fail-open budget for $arm."
@@ -212,7 +214,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: tsugi-beta2-restore-scoped-dwm-${{ matrix.display }}-${{ steps.capture.outputs.viewport || 'display-unavailable' }}
+          name: tsugi-beta2-restore-early-paint-${{ matrix.display }}-${{ steps.capture.outputs.viewport || 'display-unavailable' }}
           path: ${{ runner.temp }}/window-replay-frames/
           if-no-files-found: warn
           retention-days: 7

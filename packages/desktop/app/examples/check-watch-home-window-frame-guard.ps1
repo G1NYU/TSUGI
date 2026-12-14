@@ -140,7 +140,7 @@ if (-not [WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$enabled,0
 $labels = @{ 'maximize'='01-maximize'; 'minimize maximized'='02-minimize-maximized'; 'restore maximized via system command'='03-restore-maximized'; 'restore windowed'='06-restore-windowed'; 'minimize windowed'='07-minimize-windowed'; 'restore windowed via system command'='08-restore-windowed-taskbar' }
 if ($Exercise) {
     $labels = @{}
-    $repeat = 1..2 | ForEach-Object { "movies-home-repeat-$_" }
+    $repeat = 1..4 | ForEach-Object { "movies-home-repeat-$_" }
     $controls = @('music-discover','reader-library','music-discover-repeat-1','reader-library-repeat-1')
     foreach ($pane in (@('movies-home','movies-discover') + $repeat + $controls)) {
         foreach ($kind in @('01-maximize','02-minimize-maximized','03-restore-maximized','04-restore-windowed','05-minimize-windowed','06-restore-taskbar')) {
@@ -433,7 +433,7 @@ try {
             }
             [ordered]@{
                 phase=$label
-                intendedInput=if ($maximizing) { 'maximize' } elseif ($label -match '-repeat-2-') { 'steady-window-quick-restore' } elseif ($label -match '-repeat-1-') { 'quick-restore' } else { 'hovered-restore' }
+                intendedInput=if ($maximizing) { 'maximize' } elseif ($label -match '^movies-home-repeat-(2|4)-') { 'steady-window-quick-restore' } elseif ($label -match '-repeat-(1|3)-') { 'quick-restore' } else { 'hovered-restore' }
                 prepareLeadMs=if ($prepare) { $click.at - $prepare.at }
                 inputToIpcMs=$click.at - $pointer.at
                 inputToNativeGeometryMs=$target.At - $pointer.at
@@ -446,9 +446,9 @@ try {
             }
         })
         ConvertTo-Json -InputObject $resizeTransitions | Set-Content -LiteralPath (Join-Path $Destination 'resize-transition-timing.json') -Encoding utf8 -NoNewline
-        if ($resizeTransitions.Count -ne 16) { throw 'Expected 16 matched maximize and Restore observations.' }
+        if ($resizeTransitions.Count -ne 20) { throw 'Expected 20 matched maximize and Restore observations.' }
         $movieRestores = @($resizeTransitions | Where-Object { $_.phase -match '^movies-home(-repeat-\d+)?-04-restore-windowed$' })
-        if ($movieRestores.Count -ne 3 -or @($movieRestores | Where-Object guardObserved).Count -ne 3) {
+        if ($movieRestores.Count -ne 5 -or @($movieRestores | Where-Object guardObserved).Count -ne 5) {
             throw 'Both arms must protect every Movies Home Restore.'
         }
         $controlRestores = @($resizeTransitions | Where-Object { $_.phase -match '^(music-discover|reader-library).+-04-restore-windowed$|^(music-discover|reader-library)-04-restore-windowed$' })

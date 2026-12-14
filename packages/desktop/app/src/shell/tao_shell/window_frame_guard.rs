@@ -470,8 +470,9 @@ impl State {
                 && std::env::var("TSUGI_QA_MOVIES_RESTORE_DWM").as_deref() == Ok("1");
             let dwm_restore = wants_scoped.then(|| ScopedDwmRestore::apply(self.parent)).flatten();
             let scoped = dwm_restore.is_some();
+            let eager = scoped && std::env::var("TSUGI_QA_MOVIES_RESTORE_EARLY").as_deref() == Ok("1");
             if wants_scoped {
-                log::debug!("Watch Home scoped DWM Restore: applied={scoped}");
+                log::debug!("Watch Home scoped DWM Restore: applied={scoped}; early-probe={eager}");
             }
             surface.reveal();
             log::debug!(
@@ -488,7 +489,7 @@ impl State {
                 probing: false,
                 replacement_ready: false,
                 overlap: self.overlap_replacement.get().then(|| Overlap {
-                    timing: if scoped { ReplacementTiming::scoped_restore() }
+                    timing: if scoped { ReplacementTiming::scoped_restore(eager) }
                             else { ReplacementTiming::new(request.command() == SC_RESTORE) },
                     replacement: None,
                 }),

@@ -232,8 +232,8 @@ async function compare(pane, visible, hoverRestore = true, expired = false) {
 }
 await rail.getByRole('button',{name:'Home',exact:true}).click();
 await page.waitForFunction(()=>window.__nativeMotion.guard.at(-1)===true);
-for(let lap=0;lap<3;lap++){
-  await compare(lap===0?'movies-home':'movies-home-repeat-'+lap,root.locator('.tsugi-home-featured'),lap===0,lap===2);
+for(let lap=0;lap<5;lap++){
+  await compare(lap===0?'movies-home':'movies-home-repeat-'+lap,root.locator('.tsugi-home-featured'),lap===0,lap>0&&lap%2===0);
 }
 await rail.getByRole('button',{name:'Discover',exact:true}).click();
 await page.waitForFunction(()=>window.__nativeMotion.guard.at(-1)===true);
