@@ -1,3 +1,9 @@
+## December 14 — Beta 2 / Harbor Reader integration checkpoint
+
+- Maintainer approved a combined Windows test candidate, not a public release. To avoid concurrent changes on Eve's active Beta 2 branches, this isolated integration starts at `70e6f33039a6895e1bfa5ae35a66e232ca71d9f0` (the last successfully packaged Beta 2 source). Port only Reader recovery changes `ffe1b4a1044a4fde1e10f980da94edb58cdcbfd3` and `51e25a4268ec46b5e9d662ffd9fb89da1abaa3db` from the separate QA line. Preserve Beta 2's multiline 404 classification and Reader layout; do not copy unrelated QA-branch changes.
+- The original [dedicated Reader CI](https://github.com/G1NYU/TSUGI/actions/runs/49308577672) passed; this combined tree must pass its own targeted native and browser QA. The existing Beta 2 candidate workflow remains unchanged. Eve's separate source WebView/auth probes must be reviewed before a final combined build. No new executable from this checkpoint.
+- The Harbor manifest is **not** a Mihon index. HR1 exact identity registry and HR2/HR3 manifest recognition/curated catalogue are still required before adding the Harbor URL can succeed. Do not send Harbor JavaScript to Suwayomi or silently substitute another repository. HR0 live source acceptance remains open. See [Harbor source compatibility](docs/tsugi-harbor-source-compatibility.md).
+
 ## December 14 — Beta 1 shipped; Beta 2 in development
 
 - [TSUGI 0.9 Beta 1](https://github.com/G1NYU/TSUGI/releases/tag/v0.9.0-beta.1) and the 2×2 announcement are public; stable v0.1.22 is unchanged. Setup round-trip and both upgrade scopes were verified in [Beta 1 packaging](https://github.com/G1NYU/TSUGI/actions/runs/49253890567).
