@@ -1,4 +1,5 @@
 pub mod bridge;
+pub mod read_engines;
 #[cfg(windows)]
 pub mod backup_store;
 #[cfg(windows)]

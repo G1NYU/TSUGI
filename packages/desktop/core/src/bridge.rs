@@ -269,6 +269,7 @@ impl TrackerAccessToken { pub fn into_inner(self) -> String { self.0 } }
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum ReadAction {
+    EngineRead { request: crate::read_engines::EngineReadRequest },
     NovelApprove { digest: String, origin: String, artwork_origin: Option<String> },
     NovelRevoke { digest: String },
     NovelBegin { digest: String },

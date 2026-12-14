@@ -58,4 +58,4 @@ The maintainer's Kotatsu Redo screenshot shows compact catalogue tiles with sour
 
 ## Current checkpoint
 
-RE1 contract and implementation are next. RE2 and RE3 are not started; no new dependencies, runtime, code or test build has been introduced by this roadmap commit. Native compiler/desktop build verification must run on a suitable Windows CI runner. Advance only after actual tests for each milestone; stop at RE3 and report any blocked acceptance criteria. No public release or Phase 2/3 work in this cycle.
+RE1a source draft: port of previously verified refresh recovery, additive Rust/TypeScript engine-qualified routing, explicit ID and capability validation, and six native regression tests. Existing renderer calls and database/session IDs are retained. The detached source window is preserved. Kotatsu Redo and Kaisoku are not implemented yet; they cannot fall through to Suwayomi. Native compilation, packaged runtime and browser QA remain pending. No new dependency, runtime, EXE or public release. The normalized response/storage contract and actual adapters remain open. Language badges remain RE2–RE3 acceptance.

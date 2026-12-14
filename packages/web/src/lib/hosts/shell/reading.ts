@@ -1,6 +1,7 @@
 import type { MihonReconstruction } from '@/lib/backup/mihon';
 import { t } from '@lingui/core/macro';
 import { appBridge, ask } from './bridge';
+import type { EngineReadRequest } from './reader-engines';
 
 export type MangaProgressPatch = {
   identity:string; expectedRead:boolean; expectedBookmarked:boolean;
@@ -9,6 +10,7 @@ export type MangaProgressPatch = {
 };
 
 export type ReadAction =
+  | { kind: 'engine-read'; request: EngineReadRequest }
   | { kind: 'prepare' | 'status' | 'sources' | 'source-inventory' | 'library' | 'history' | 'updates' | 'categories' | 'library-update-status' | 'start-library-update' | 'stores' | 'refresh-extensions' | 'trackers' }
   | { kind: 'library-page'; offset: number }
   | { kind: 'save-category'; id?: number; name: string }
@@ -85,6 +87,11 @@ export async function readRequest<T>(action: ReadAction): Promise<T> {
   });
   if (response.error || response.data == null) throw new Error(response.error || t({ id: "Reading request returned no data.", message: "Reading request returned no data." }));
   return response.data as T;
+}
+
+// Engine-aware callers opt in; existing Suwayomi callers retain their wire shape.
+export function readEngineRequest<T>(request: EngineReadRequest): Promise<T> {
+  return readRequest<T>({ kind: 'engine-read', request });
 }
 
 export async function closeReadingChapter(chapterId: number, session: string): Promise<void> {

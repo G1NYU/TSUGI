@@ -2,13 +2,18 @@ name: Tsugi Read Runtime Smoke
 
 on:
   push:
-    branches: [feature/tsugi-read-runtime]
+    branches: [feature/tsugi-read-runtime, research/tsugi-reader-engines-qa]
     paths:
       - '.github/workflows/tsugi-read-runtime-smoke.yml'
       - 'packages/desktop/scripts/fetch-read-tools.ps1'
       - 'packages/desktop/scripts/test-read-runtime.ps1'
       - 'packages/desktop/scripts/read-runtime/**'
       - 'packages/desktop/core/src/read_runtime.rs'
+      - 'packages/desktop/core/src/read_engines.rs'
+      - 'packages/desktop/core/src/bridge.rs'
+      - 'packages/desktop/app/src/reading.rs'
+      - 'packages/web/src/lib/hosts/shell/reader-engines.ts'
+      - 'packages/web/src/lib/hosts/shell/reading.ts'
       - 'packages/desktop/core/src/read_extension_update.rs'
       - 'packages/desktop/core/src/read_checkpoint.rs'
       - 'packages/desktop/core/src/read_download_cleanup.rs'
@@ -28,6 +33,11 @@ on:
       - 'packages/desktop/core/src/lib.rs'
       - 'packages/desktop/core/Cargo.toml'
       - 'packages/desktop/Cargo.lock'
+      - 'packages/web/src/app/read/page.tsx'
+      - 'packages/web/tests/reader-browser-smoke.mjs'
+      - 'packages/web/tests/source-health-browser.mjs'
+      - 'packages/web/tests/source-health.test.ts'
+      - 'packages/web/src/lib/source-health.ts'
   workflow_dispatch:
 
 permissions:
@@ -39,9 +49,9 @@ concurrency:
 
 jobs:
   smoke:
-    if: github.ref == 'refs/heads/feature/tsugi-read-runtime'
+    if: github.ref == 'refs/heads/feature/tsugi-read-runtime' || github.ref == 'refs/heads/research/tsugi-reader-engines-qa'
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     defaults:
       run:
         shell: pwsh
@@ -134,6 +144,14 @@ jobs:
       - name: Validate native reading broker
         working-directory: packages/desktop
         run: 'cargo test --locked -p aiostreams-desktop-core --lib read_runtime:: -- --skip packaged_runtime'
+      - name: Validate qualified Reader engine routing
+        if: github.ref == 'refs/heads/research/tsugi-reader-engines-qa'
+        working-directory: packages/desktop
+        run: cargo test --locked -p aiostreams-desktop-core --lib read_engines::
+      - name: Compile desktop Reader worker
+        if: github.ref == 'refs/heads/research/tsugi-reader-engines-qa'
+        working-directory: packages/desktop
+        run: cargo check --locked -p aiostreams-desktop
       - name: Exercise native broker against packaged server
         working-directory: packages/desktop
         run: |
@@ -169,3 +187,47 @@ jobs:
               Remove-Item -LiteralPath $env:TSUGI_READ_FIXTURE -Recurse -Force
             }
           }
+
+  source-health-browser:
+    if: github.ref == 'refs/heads/research/tsugi-reader-engines-qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web typecheck
+      - name: Validate source health unit tests and browser syntax
+        run: |
+          pnpm exec vitest run packages/web/tests/source-health.test.ts
+          node --check packages/web/tests/reader-browser-smoke.mjs
+          node --check packages/web/tests/source-health-browser.mjs
+      - name: Exercise saved issue warning and explicit retry (original fixtures)
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tsugi-reader-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/tsugi-reader-browser/node_modules/.bin/playwright" install chromium
+          pnpm -F @aiostreams/web i18n:extract
+          pnpm -F @aiostreams/web dev:standalone --host 127.0.0.1 --port 4179 > "$RUNNER_TEMP/tsugi-reader-dev.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/tsugi-reader-browser/node_modules/playwright/index.mjs"
+          export TSUGI_READER_SOURCE_HEALTH_ONLY=1
+          export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/tsugi-source-health-screenshots"
+          if ! node packages/web/tests/reader-browser-smoke.mjs; then
+            tail -80 "$RUNNER_TEMP/tsugi-reader-dev.log"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-source-health-qa
+          path: ${{ runner.temp }}/tsugi-source-health-screenshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7

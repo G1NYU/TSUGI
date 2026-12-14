@@ -78,7 +78,7 @@ function versionLabel(version: string, installed: boolean) {
 type Manga = { id: number | string; sourceId?: string; readerIdentity?: string; categories?: { nodes: { id: number }[] }; title: string; author?: string | null; artist?: string | null; genre?: string[]; thumbnailUrl?: string | null; description?: string | null; inLibrary: boolean; unreadCount?: number; lastReadChapter?: { id: number; name: string; lastPageRead: number; pageCount: number; isRead: boolean; lastReadAt?: number | string } | null };
 type Chapter = ReadingChapter & { isDownloaded?: boolean };
 const mangaDownloadLocked = (chapter: Chapter) => /^🔒\s*/u.test(chapter.name);
-type Details = { manga: Manga; chapters: Chapter[] };
+type Details = { manga: Manga; chapters: Chapter[]; refreshWarning?: string };
 type Catalogue = { mangas: Manga[]; hasNextPage: boolean };
 type Reader = { chapter: Chapter; count: number; index: number; session: string; identity?: string };
 type Tab = 'library' | 'history' | 'updates' | 'downloads' | 'categories' | 'migrate' | 'batch' | 'browse' | 'settings';
@@ -575,7 +575,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     let data: Details;
     try {
       data = await readRequest<Details>({ kind: cached ? 'cached-manga' : 'manga', id });
-      end?.(current() ? (Array.isArray(data.chapters) && data.chapters.length > 0 ? 'online' : 'limited') : undefined);
+      end?.(current() ? (!data.refreshWarning && Array.isArray(data.chapters) && data.chapters.length > 0 ? 'online' : 'limited') : undefined);
     } catch (reason) {
       end?.(current() ? readHealthFailure('manga', reason) : undefined);
       throw reason;
@@ -1050,6 +1050,10 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       </div>
     </section> : details ? <section>
       <button className="tsugi-read-action mb-6" disabled={busy} onClick={() => { setDetails(null); setError(''); if (tab === 'library') void run(loadLibrary); else if (tab === 'history') void run(loadHistory); else if (tab === 'updates') void run(loadUpdates); content.current?.scrollTo(0, 0); }}><FiArrowLeft aria-hidden /><Trans id="Back">Back</Trans></button>
+      {details.refreshWarning && <div className="tsugi-read-error mb-4 flex flex-wrap items-center justify-between gap-3" role="status" data-ui="reader-refresh-warning">
+        <div><p>{details.refreshWarning}</p><p className="text-xs"><Trans id="Showing saved title details. The issue list may be incomplete.">Showing saved title details. The issue list may be incomplete.</Trans></p></div>
+        <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => { await showManga(details.manga); })}><FiRefreshCw aria-hidden/><Trans id="Retry refresh">Retry refresh</Trans></button>
+      </div>}
       <div className="tsugi-series-layout reader-manga-edition">
       <aside className="tsugi-manga-detail yomi-series-hero reader-edition-hero">
         <SeriesArtwork key={JSON.stringify([details.manga.id,details.manga.title,details.manga.author,details.manga.artist,details.manga.thumbnailUrl])} manga={details.manga} imported={catalogueEntry(details.manga)} visible={visible} fallbackEnabled={visible && coverFallback}/>

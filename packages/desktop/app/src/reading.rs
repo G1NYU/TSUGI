@@ -13,6 +13,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use aiostreams_desktop_core::bridge::{Outbound, ReadAction};
+use aiostreams_desktop_core::read_engines::EngineRoute;
 use aiostreams_desktop_core::downloads::Downloads;
 use aiostreams_desktop_core::read_tracker_provider::{TrackerActor, provider_from_id};
 use aiostreams_desktop_core::read_runtime::{CatalogueMode, ChapterPages, DownloadCleanupReview, ImageCacheCleanupReview, LocalImportReview, MihonImportReview, SourcePreferencesReview, ReadJob, ReadOperation, ReadRuntime};
@@ -197,6 +198,23 @@ impl Worker {
                     Err(RecvTimeoutError::Disconnected) => break,
                 };
                 if stopped.load(Ordering::Acquire) { break; }
+                // Validate engine ownership before starting a backend or
+                // entering the existing mutation and session guards.
+                let action = match action {
+                    ReadAction::EngineRead { request: engine_request } => match engine_request.route() {
+                        Ok(EngineRoute::Suwayomi(action)) => action,
+                        Ok(EngineRoute::Capabilities(engines)) => {
+                            let result = serde_json::to_value(engines).map_err(|_| "Could not report Reader engine capabilities.");
+                            if !stopped.load(Ordering::Acquire) { answer(&reply, request, result); }
+                            continue;
+                        }
+                        Err(error) => {
+                            if !stopped.load(Ordering::Acquire) { answer(&reply, request, Err(error)); }
+                            continue;
+                        }
+                    },
+                    legacy => legacy,
+                };
                 if reading_novels::is_novel(&action) {
                     let result = novels.handle(action, &stopped, |message|
                         confirm(owner, "Tsugi novel extension", message) && !stopped.load(Ordering::Acquire));
@@ -387,6 +405,7 @@ fn execute(
     }
     const AUTO_UNAVAILABLE:&str="Automatic tracking storage is unavailable. Existing reading and manual tracking remain available.";
     match action {
+        ReadAction::EngineRead { .. } => Err("Invalid Reader routing state."),
         ReadAction::OpenSourceWebview { .. } => Err("Source WebView requires the desktop window."),
         ReadAction::AutoTrackerStatus { manga_id } => Ok(automatic.as_ref().ok_or(AUTO_UNAVAILABLE)?.status(manga_id)),
         ReadAction::AutoTrackerConnect { id, token } => {
