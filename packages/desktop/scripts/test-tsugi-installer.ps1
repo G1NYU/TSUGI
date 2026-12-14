@@ -158,6 +158,10 @@ try {
         }
         $ready = Start-Process -FilePath $exe -ArgumentList '--check-reading-setup' -PassThru -Wait
         if ($ready.ExitCode -ne 0) { throw 'Installed Reader runtime not detected after preparation' }
+        if (Test-Path -LiteralPath (Join-Path $expected 'current/reader-redo') -PathType Container) {
+            $redo = Start-Process -FilePath $exe -ArgumentList '--check-kotatsu-read-setup' -PassThru -Wait
+            if ($redo.ExitCode -ne 0) { throw "Installed EXE could not open the packaged Kotatsu registry: $($redo.ExitCode)" }
+        }
         if (Test-Path -LiteralPath (Join-Path $target 'current/read-tools')) { throw 'Reader wrote into Program Files' }
     }
     Remove-TestInstall

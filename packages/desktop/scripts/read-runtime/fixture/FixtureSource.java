@@ -12,10 +12,12 @@ import eu.kanade.tachiyomi.source.model.SManga;
 import eu.kanade.tachiyomi.source.model.SChapter;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
 import rx.Observable;
 
 /** Original deterministic source; no external network requests. */
 public class FixtureSource extends HttpSource implements ConfigurableSource {
+    private final AtomicInteger refreshFixtureCalls = new AtomicInteger();
     @Override public long getId() { return 12345L; }
     @Override public String getName() { return "Tsugi Fixture"; }
     @Override public String getLang() { return "en"; }
@@ -55,6 +57,13 @@ public class FixtureSource extends HttpSource implements ConfigurableSource {
         return Observable.just(catalogue(page, ""));
     }
     @Override public Observable<MangasPage> fetchSearchManga(int page, String query, FilterList filters) {
+        // This distinct, explicitly searched fixture never changes normal catalogue results.
+        if (page == 1 && "tsugi-refresh-fixture".equals(query)) {
+            SManga manga = SManga.Companion.create();
+            manga.setUrl("/refresh-fixture");
+            manga.setTitle("Tsugi Refresh Fixture");
+            return Observable.just(new MangasPage(List.of(manga), false));
+        }
         return Observable.just(catalogue(page, query));
     }
 
@@ -63,8 +72,12 @@ public class FixtureSource extends HttpSource implements ConfigurableSource {
     }
 
     @Override public Observable<List<SChapter>> fetchChapterList(SManga manga) {
+        boolean refreshFixture = "/refresh-fixture".equals(manga.getUrl());
+        if (refreshFixture && refreshFixtureCalls.incrementAndGet() == 2) {
+            return Observable.error(new IllegalStateException("Chapter data script not found"));
+        }
         SChapter chapter = SChapter.Companion.create();
-        chapter.setUrl("/original-comic/chapter-1");
+        chapter.setUrl(refreshFixture ? "/refresh-fixture/chapter-1" : "/original-comic/chapter-1");
         chapter.setName("Original chapter");
         chapter.setChapter_number(1.0f);
         return Observable.just(List.of(chapter));

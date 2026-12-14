@@ -1,0 +1,107 @@
+name: TSUGI Reader Redo JVM inventory QA
+
+on:
+  push:
+    branches: [research/tsugi-reader-redo-jvm-qa]
+    paths:
+      - '.github/workflows/tsugi-redo-jvm-qa.yml'
+      - 'packages/desktop/scripts/read-runtime/redo/**'
+      - 'packages/desktop/core/src/read_redo.rs'
+      - 'packages/desktop/core/src/read_engines.rs'
+      - 'packages/desktop/core/src/lib.rs'
+      - 'packages/desktop/app/src/reading.rs'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tsugi-redo-jvm-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  redo-inventory:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: Kotatsu-Redo/kotatsu-parsers-redo
+          ref: d036a84e907d3a01751ba5cfd1606d65b163d703
+          path: redo-upstream
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile pinned desktop JVM library and collect runtime jars
+        working-directory: redo-upstream
+        run: |
+          $revision = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $revision -ne 'd036a84e907d3a01751ba5cfd1606d65b163d703') { throw 'Unexpected Redo revision' }
+          $runtime = "$env:RUNNER_TEMP/tsugi-redo-jars"
+          $probe = "$env:GITHUB_WORKSPACE/packages/desktop/scripts/read-runtime/redo"
+          & .\gradlew.bat --no-daemon --no-configure-on-demand --no-configuration-cache --init-script "$probe/prepare-runtime.gradle" "-PtsugiRedoDescriptorSource=$probe/SourceDescriptors.kt" "-PtsugiRedoRuntimeDir=$runtime" :tsugiRedoJvmRuntime
+          if ($LASTEXITCODE -ne 0) { throw 'Redo JVM build failed' }
+      - name: Compile and exercise bounded inventory launcher
+        run: |
+          $runtime = "$env:RUNNER_TEMP/tsugi-redo-jars"
+          $classes = "$env:RUNNER_TEMP/tsugi-redo-probe-classes"
+          $probe = "$env:GITHUB_WORKSPACE/packages/desktop/scripts/read-runtime/redo"
+          New-Item -ItemType Directory -Force $classes | Out-Null
+          & javac --release 17 -encoding UTF-8 -cp "$runtime/*" -d $classes "$probe/SourceInventory.java"
+          if ($LASTEXITCODE -ne 0) { throw 'Redo JVM inventory launcher compilation failed' }
+          & python "$probe/verify_inventory.py" $classes $runtime "$env:RUNNER_TEMP/tsugi-redo-inventory.json"
+          if ($LASTEXITCODE -ne 0) { throw 'Redo JVM inventory verification failed' }
+      - name: Stage native gate and offline transport fixture
+        run: |
+          $probe = "$env:GITHUB_WORKSPACE/packages/desktop/scripts/read-runtime/redo"
+          $runtime = "$env:RUNNER_TEMP/tsugi-redo-native-runtime"
+          $fixture = "$env:RUNNER_TEMP/tsugi-redo-fixture-runtime"
+          $gate = "$env:RUNNER_TEMP/tsugi-redo-gate-classes"
+          $fixtureClasses = "$env:RUNNER_TEMP/tsugi-redo-fixture-classes"
+          New-Item -ItemType Directory -Force "$runtime/jars", "$fixture/jars", $gate, $fixtureClasses | Out-Null
+          & javac --release 17 -encoding UTF-8 -d $gate "$probe/InventoryGate.java"
+          if ($LASTEXITCODE -ne 0) { throw 'Redo native gate compilation failed' }
+          & jar --create --file "$runtime/tsugi-redo-gate.jar" -C $gate .
+          if ($LASTEXITCODE -ne 0) { throw 'Redo native gate packaging failed' }
+          Copy-Item "$runtime/tsugi-redo-gate.jar" $fixture
+          Copy-Item "$env:RUNNER_TEMP/tsugi-redo-jars/*.jar" "$runtime/jars"
+          & jar --create --file "$runtime/jars/tsugi-redo-inventory.jar" -C "$env:RUNNER_TEMP/tsugi-redo-probe-classes" .
+          if ($LASTEXITCODE -ne 0) { throw 'Redo native inventory packaging failed' }
+          & javac --release 17 -encoding UTF-8 -d $fixtureClasses "$probe/fixture/SourceInventory.java"
+          if ($LASTEXITCODE -ne 0) { throw 'Redo transport fixture compilation failed' }
+          & jar --create --file "$fixture/jars/tsugi-redo-inventory.jar" -C $fixtureClasses .
+          if ($LASTEXITCODE -ne 0) { throw 'Redo transport fixture packaging failed' }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Verify native routed inventory with the pinned shared Reader Java
+        working-directory: packages/desktop
+        run: |
+          $tools = "$env:RUNNER_TEMP/tsugi-redo-shared-java"
+          & "$env:GITHUB_WORKSPACE/packages/desktop/scripts/fetch-read-tools.ps1" -Destination $tools
+          $env:TSUGI_REDO_TEST_JAVA = Join-Path $tools 'jre/bin/java.exe'
+          $env:TSUGI_REDO_NATIVE_RUNTIME = "$env:RUNNER_TEMP/tsugi-redo-native-runtime"
+          $env:TSUGI_REDO_FIXTURE_RUNTIME = "$env:RUNNER_TEMP/tsugi-redo-fixture-runtime"
+          $manifest = & python "$env:GITHUB_WORKSPACE/packages/desktop/scripts/read-runtime/redo/package_manifest.py" $env:TSUGI_REDO_NATIVE_RUNTIME
+          if ($LASTEXITCODE -ne 0 -or !$manifest) { throw 'Redo asset manifest generation failed' }
+          $env:TSUGI_REDO_PACKAGE_MANIFEST = $manifest
+          cargo test --locked -p aiostreams-desktop-core --lib read_redo:: -- --include-ignored --test-threads=1 --nocapture --skip packaged_session_owns_assets_and_storage_until_exit
+          if ($LASTEXITCODE -ne 0) { throw 'Redo native transport/integrity tests failed' }
+          cargo test --locked -p aiostreams-desktop-core --lib read_engines::
+          if ($LASTEXITCODE -ne 0) { throw 'Redo qualified engine routing tests failed' }
+          cargo check --locked -p aiostreams-desktop
+          if ($LASTEXITCODE -ne 0) { throw 'Redo desktop worker integration compilation failed' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-redo-inventory-qa
+          path: ${{ runner.temp }}/tsugi-redo-inventory.json
+          if-no-files-found: error
+          retention-days: 7

@@ -375,6 +375,39 @@ fn main() {
         };
         std::process::exit(code);
     }
+    // Validate the embedded Kotatsu registry using the actual executable's
+    // adjacent JARs and the same pinned Java setup as the Reader. Do not
+    // start a source session, read any profile, or accept a data path.
+    #[cfg(windows)]
+    if std::env::args().any(|arg| arg == "--check-kotatsu-read-setup") {
+        let args = args();
+        let web = args.web.is_none().then(|| web_dir(&args));
+        let code = if let Some(runtime) = reading::bundled_runtime(&args, web.as_deref()) {
+            let time = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+            let temporary = std::env::temp_dir()
+                .join(format!("tsugi-kotatsu-package-check-{}-{time}", std::process::id()));
+            if std::fs::create_dir(&temporary).is_err() {
+                3
+            } else {
+                let stopped = std::sync::atomic::AtomicBool::new(false);
+                let result = aiostreams_desktop_core::read_redo::packaged_registry(
+                    &runtime, &temporary.join("reader-redo"), &stopped,
+                ).and_then(|registry| registry.project());
+                let verified = result.is_ok_and(|value| {
+                    let total = value.get("totalCount").and_then(serde_json::Value::as_u64);
+                    let count = value.get("nodes").and_then(serde_json::Value::as_array)
+                        .map(|nodes| nodes.len() as u64);
+                    total.is_some_and(|total| total > 1000 && count == Some(total))
+                });
+                let cleaned = std::fs::remove_dir_all(&temporary).is_ok();
+                if verified && cleaned { 0 } else { 3 }
+            }
+        } else {
+            2
+        };
+        std::process::exit(code);
+    }
     // CI exercises the same hidden native preparation operation used by the
     // Read setup button. This never runs arbitrary arguments as commands.
     #[cfg(windows)]

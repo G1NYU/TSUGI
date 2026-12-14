@@ -112,6 +112,7 @@ import { verifyWorkspacePolishBrowser } from './workspace-polish-browser.mjs';
 import { verifyDesktopDesignCraftBrowser } from './desktop-design-craft-browser.mjs';
 import { verifyWorkspaceCraftBrowser } from './workspace-craft-browser.mjs';
 import { verifyReaderExtensionRecoveryBrowser } from './reader-extension-recovery-browser.mjs';
+import { verifyRedoReaderBrowser } from './redo-reader-browser.mjs';
 import { pathToFileURL } from 'node:url';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -126,8 +127,8 @@ while (true) {
   if (Date.now() > deadline) throw new Error('Tsugi reader dev server did not start');
   await new Promise((resolve) => setTimeout(resolve, 1000));
 }
-const browser = await chromium.launch({ headless: true });
-try {
+const browser = await chromium.launch({ headless: true, executablePath: process.env.TSUGI_READER_CHROMIUM || undefined });
+readerSmoke: try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB' });
   page.setDefaultTimeout(30_000);
   // These previews use deliberately synthetic media artwork and mocked provider metadata.
@@ -149,6 +150,7 @@ try {
     const replacementChapters = [{ id: 31, name: 'Chapter 1', chapterNumber: 1, isRead: false, isBookmarked: false, lastPageRead: 0, pageCount: 4 }];
     const batchTitle = { id: '4', sourceId: '67890', title: 'Batch Fixture', author: 'Tsugi', inLibrary: false, categories: { nodes: [] } };
     const state = window.__readerFixture = { requests: [], lastPath: '', serial: 0, installed: false, stores: [], progress: [], nativeMessages: [], nativeRequest: null, musicMetadataRequests: [], vaultJobs: [], vaultRequests: [], categories: [], categorySequence: 0, updateChecks: 0 };
+    state.enableMangaRefreshFixture = () => { manga.sourceId = '12345'; state.mangaRefreshFailure = true; };
     state.enableScrollReturnFixture = () => {
       for (let at = 3; at <= 64; at++)
         chapters.push({ ...chapters[0], id: 100 + at, chapterNumber: at, name: 'Chapter ' + at });
@@ -418,6 +420,66 @@ try {
         let data;
         let error = null;
         switch (a.kind) {
+          case 'engine-read': {
+            const q = a.request, f = state.redoFixture;
+            const engine = 'kotatsu-redo';
+            const identity = (kind,id) => ({ kind, engine, id });
+            const capability = (engine, reviewedSources) => ({ engine, implemented:true, inventory:true, browse:true, read:true, library:true, reviewedSources });
+            if (q.kind === 'capabilities') {
+              data = [capability('suwayomi'), ...(f ? [capability(engine, f.sourceId ? undefined : ['MANGADEX'])] : [])];
+              break;
+            }
+            if (!f) { error = 'Engine not enabled'; break; }
+            const sourceId = f.sourceId || 'MANGADEX', sourceName = f.sourceId ? 'Original HTML source' : 'MangaDex';
+            const mangaId = sourceId + ':-9223372036854775808', chapterId = mangaId + ':71';
+            const title = { identity:identity('manga',mangaId), title:'Original Redo title', authors:['Fixture artist'], contentRating:null, state:null };
+            const same = (v,kind,id) => v?.kind === kind && v.engine === engine && v.id === id;
+            const session = () => same(q.chapter,'chapter',chapterId) && f.active === q.session && !!f.active;
+            const image = () => { state.lastPath = '/__tsugi_read/page/' + ++state.serial; return state.lastPath; };
+            const repoUrl = 'https://directory.example.org/kotatsu.json';
+            const repoEntries = [
+              {name:sourceName,lang:'all',contentType:'MANGA',upstreamBroken:false,parserId:sourceId,matchStatus:'matched'},
+              {name:'Original French',lang:'fr',contentType:'COMICS',upstreamBroken:false,parserId:null},
+              {name:'Original Portuguese',lang:'pt-BR',contentType:'MANGA',upstreamBroken:true,parserId:null}
+            ];
+            const repoSummary = {url:repoUrl,siteCount:repoEntries.length,languageCount:3,matchedCount:1};
+            const repositories = selected => ({repositories:f.repoAdded?[repoSummary]:[],selected:selected&&f.repoAdded?{summary:repoSummary,entries:repoEntries}:null});
+            if (q.engine===engine && q.kind==='repositories') {
+              data=repositories(false);
+            } else if (q.engine===engine && q.kind==='add-repository' && q.url===repoUrl) {
+              f.repoAdded=true;data=repositories(true);
+            } else if (q.engine===engine && q.kind==='repository-sources' && q.url===repoUrl && f.repoAdded) {
+              data=repositories(true);
+            } else if (q.engine===engine && q.kind==='refresh-repository' && q.url===repoUrl && f.repoAdded) {
+              if(f.failRepoRefresh)error='Original repository refresh failure';else data=repositories(true);
+            } else if (q.engine===engine && q.kind==='remove-repository' && q.url===repoUrl) {
+              f.repoAdded=false;data=repositories(false);
+            } else if (q.kind === 'source-inventory' && q.engine === engine) {
+              const nodes = [[sourceId,sourceName,'en'],['FRENCH','Fixture French','fr'],['PORTUGUESE','Fixture Portuguese','pt-BR'],['UNKNOWN','Fixture unknown',''],['MULTILINGUAL','Fixture multilingual','all']]
+                .map(([id,name,lang]) => ({ identity:identity('source',id), name,lang,displayName:null,supportsLatest:null,isConfigurable:null,contentWarning:null,contentType:'MANGA',upstreamBroken:false, ...(f.sourceId ? {desktopReadable:id===sourceId,supportsSearch:id===sourceId} : {}) }));
+              data = { engine,nodes,totalCount:nodes.length,complete:true };
+            } else if (q.kind === 'catalogue' && same(q.source,'source',sourceId) && [1,2].includes(q.page)) {
+              data = { engine,source:q.source,items:q.page===1?[title]:[],nextPage:q.page===1?2:null };
+            } else if (q.kind === 'manga' && same(q.manga,'manga',mangaId)) {
+              data = { title,description:'Original deterministic fixture.',saved:f.saved,chapters:[{identity:identity('chapter',chapterId),title:'Original Redo chapter',number:1,volume:1,branch:'English',scanlator:'Fixture'}, {identity:identity('chapter',mangaId+':72'),title:'Original next chapter',number:2,volume:1,branch:'English',scanlator:'Fixture'}] };
+            } else if (q.kind === 'set-library' && same(q.manga,'manga',mangaId)) {
+              f.saved=q.inLibrary; data={identity:q.manga,inLibrary:f.saved};
+            } else if (['library','history'].includes(q.kind) && q.engine===engine) {
+              data={engine,items:(q.kind==='library'?f.saved:f.progress!==null)?[{identity:title.identity,title:title.title,inLibrary:f.saved,lastChapter:f.progress?identity('chapter',chapterId):null,progress:f.progress}]:[]};
+            } else if (q.kind === 'cover' && same(q.manga,'manga',mangaId)) {
+              data={path:image(),mangaId};
+            } else if (q.kind === 'chapter' && same(q.chapter,'chapter',chapterId)) {
+              f.active='redo-'+(++state.serial).toString(16).padStart(32,'0');
+              data={identity:q.chapter,session:f.active,pageCount:2,resume:f.progress??{index:0,pageCount:2,finished:false}};
+            } else if (q.kind === 'session-page' && session() && [0,1].includes(q.index)) {
+              data={path:image(),index:q.index,session:q.session};
+            } else if (q.kind === 'progress' && session() && [0,1].includes(q.index)) {
+              f.progress={index:q.index,pageCount:2,finished:q.finished||!!f.progress?.finished};data=f.progress;
+            } else if (q.kind === 'close-chapter') {
+              const closed=session(); if(closed)f.active=null;data={closed};
+            } else { error='Unexpected engine fixture request: '+q.kind; }
+            break;
+          }
           case 'library': data = nodes([state.heroFeatured ? {...manga,lastReadChapter:{...chapters[0],lastReadAt:200}} : manga, { id: '2', title: 'ZZ Missing Fixture', author: 'Tsugi', inLibrary: true, unreadCount: 0, ...(state.heroFeatured?{lastReadChapter:{...chapters[0],id:21,lastReadAt:100}}:{}) }, ...(state.titleSettingsFixture ? [{...replacement,title:'Second reader fixture',inLibrary:true}] : [replacement, batchTitle].filter(item => item.inLibrary))]); break;
           case 'set-library': {
             const target = [manga, replacement, batchTitle].find(item => Number(item.id) === a.id);
@@ -570,7 +632,7 @@ try {
             if (a.source === '45678') error = 'Fixture source unavailable';
             else data = { mangas: a.source === '34567' ? [] : a.source === '67890' ? a.query === 'Batch Fixture' ? [batchTitle] : [replacement] : [manga], hasNextPage: false };
             break;
-          case 'manga': data = a.id === 3 ? { manga: state.titleSettingsFixture?{...replacement,title:'Second reader fixture',inLibrary:true}:replacement, chapters: replacementChapters } : { manga, chapters }; break;
+          case 'manga': data = a.id === 3 ? { manga: state.titleSettingsFixture?{...replacement,title:'Second reader fixture',inLibrary:true}:replacement, chapters: replacementChapters } : { manga, chapters, ...(state.mangaRefreshFailure ? {refreshWarning: 'Source extension reported missing issue data.'} : {}) }; break;
           case 'chapter':
             state.activeChapter = { id: a.id, session: 'chapter-' + ++state.serial };
             data = { ...state.activeChapter, pageCount: state.invalidChapterPages ? 0 : 4 };
@@ -736,6 +798,16 @@ try {
       independentFailures.push(new Error(name, { cause: error }));
     }
   };
+  // Targeted QA must execute the real Source Health verifier and propagate
+  // any failure; ordinary release smoke still executes the complete suite.
+  if (process.env.TSUGI_REDO_READER_ONLY === '1') {
+    await verifyRedoReaderBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+    break readerSmoke;
+  }
+  if (process.env.TSUGI_READER_SOURCE_HEALTH_ONLY === '1') {
+    await verifySourceHealthBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+    break readerSmoke;
+  }
   if (process.env.TSUGI_MUSIC_FIRST === '1') {
     for (const name of ['verifyMusicLyricsBrowser','verifyMusicPlayerLayoutBrowser','verifyMusicReferenceBrowser','verifyMusicAudioBrowser']) {
       const verifier = independentVerifiers.find(([candidate]) => candidate === name);
@@ -744,6 +816,7 @@ try {
     }
   }
   await verifyReaderExtensionRecoveryBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+  await verifyRedoReaderBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyAsianDramaBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyWatchAmvArchiveBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyStremioAddonsBrowser({ browser, origin, installDesktopFixture, screenshotDir });

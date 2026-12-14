@@ -1,4 +1,5 @@
 pub mod bridge;
+pub mod read_engines;
 #[cfg(windows)]
 pub mod backup_store;
 #[cfg(windows)]
@@ -26,6 +27,16 @@ pub mod playback;
 pub mod player;
 #[cfg(windows)]
 pub mod read_runtime;
+#[cfg(windows)]
+pub mod read_redo;
+#[cfg(windows)]
+pub mod read_redo_session;
+#[cfg(windows)]
+pub mod read_redo_library;
+#[cfg(windows)]
+pub mod read_redo_dispatch;
+#[cfg(windows)]
+pub mod read_redo_repositories;
 #[cfg(windows)]
 pub mod reader_pocket;
 #[cfg(any(windows, test))]

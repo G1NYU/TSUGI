@@ -1,7 +1,11 @@
 //! Windows notification-area entry. The invisible menu owner is separate
 //! from the main window, so opening the menu need not restore TSUGI.
+#[path = "tray_menu_position.rs"]
+mod position;
+
 use super::tray_menu_model::{Choice, Item, dispatch, menu};
 use aiostreams_desktop_core::bridge::{MusicFloatingAction, MusicTaskbarState};
+use position::{Anchor, Bounds, Point, place, resolve_anchor};
 use std::cell::{Cell, RefCell};
 use std::mem::size_of;
 use std::ptr::{null, null_mut};
@@ -9,10 +13,15 @@ use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
     Graphics::Gdi::{
         BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
-        DeleteDC, DeleteObject, HBITMAP, SelectObject,
+        DeleteDC, DeleteObject, GetMonitorInfoW, HBITMAP, MONITOR_DEFAULTTONEAREST, MONITORINFO,
+        MonitorFromPoint, SelectObject,
     },
     System::LibraryLoader::GetModuleHandleW,
     UI::{
+        Input::{
+            GetCurrentInputMessageSource, IMDT_KEYBOARD, INPUT_MESSAGE_SOURCE,
+            KeyboardAndMouse::{GetAsyncKeyState, VK_APPS, VK_F10, VK_SHIFT},
+        },
         Shell::{
             DefSubclassProc, NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE,
             NIM_SETFOCUS, NIM_SETVERSION, NIN_SELECT, NINF_KEY, NOTIFYICON_VERSION_4,
@@ -52,6 +61,67 @@ pub(super) enum Command {
     Media(u64, MusicFloatingAction),
 }
 
+struct MenuRequest {
+    pointer: Option<Point>,
+    keyboard: bool,
+}
+
+impl MenuRequest {
+    fn capture() -> Self {
+        let mut cursor = POINT::default();
+        let mut source = INPUT_MESSAGE_SOURCE::default();
+        unsafe {
+            let from_keyboard = GetCurrentInputMessageSource(&mut source) != 0
+                && source.deviceType == IMDT_KEYBOARD;
+            // Explorer may forward the callback, losing the input source.
+            // Check the two standard context shortcuts as a keyboard fallback.
+            let keyboard = from_keyboard
+                || GetAsyncKeyState(i32::from(VK_APPS)) < 0
+                || (GetAsyncKeyState(i32::from(VK_SHIFT)) < 0
+                    && GetAsyncKeyState(i32::from(VK_F10)) < 0);
+            let pointer = (GetCursorPos(&mut cursor) != 0).then_some(Point(cursor.x, cursor.y));
+            Self { pointer, keyboard }
+        }
+    }
+}
+
+fn notification_rect(owner: HWND) -> Option<Bounds> {
+    let identity = NOTIFYICONIDENTIFIER {
+        cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32,
+        hWnd: owner,
+        uID: TRAY_ID,
+        ..Default::default()
+    };
+    let mut rect = RECT::default();
+    (unsafe { Shell_NotifyIconGetRect(&identity, &mut rect) } >= 0).then_some(Bounds(
+        rect.left,
+        rect.top,
+        rect.right,
+        rect.bottom,
+    ))
+}
+
+fn monitor_work_area(point: Point) -> Option<Bounds> {
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    let monitor = unsafe {
+        MonitorFromPoint(
+            POINT {
+                x: point.0,
+                y: point.1,
+            },
+            MONITOR_DEFAULTTONEAREST,
+        )
+    };
+    if monitor.is_null() || unsafe { GetMonitorInfoW(monitor, &mut info) } == 0 {
+        return None;
+    }
+    let rect = info.rcWork;
+    Some(Bounds(rect.left, rect.top, rect.right, rect.bottom))
+}
+
 struct Inner {
     owner: HWND,
     icon: HICON,
@@ -59,6 +129,7 @@ struct Inner {
     registered: bool,
     state: Option<MusicTaskbarState>,
     activate: Box<dyn Fn(Activation)>,
+    pending_menu: Option<MenuRequest>,
 }
 
 impl Inner {
@@ -276,6 +347,7 @@ impl TrayMenu {
             registered: false,
             state: None,
             activate: Box::new(activate),
+            pending_menu: None,
         }));
         let data = inner.as_ref() as *const RefCell<Inner> as usize;
         if unsafe { SetWindowSubclass(owner, Some(callback), SUBCLASS, data) } == 0 {
@@ -297,12 +369,13 @@ impl TrayMenu {
         if self.showing.replace(true) {
             return None;
         }
-        let command = self.choose();
+        let request = self.inner.borrow_mut().pending_menu.take();
+        let command = request.and_then(|request| self.choose(request));
         self.showing.set(false);
         command
     }
 
-    fn choose(&self) -> Option<Command> {
+    fn choose(&self, request: MenuRequest) -> Option<Command> {
         let (owner, icon, state) = {
             let inner = self.inner.borrow();
             if !inner.registered || inner.owner.is_null() {
@@ -310,27 +383,31 @@ impl TrayMenu {
             }
             (inner.owner, inner.icon, inner.state)
         };
+        let explorer = notification_rect(owner);
+        let anchor = resolve_anchor(request.keyboard, request.pointer, explorer)?;
+        let placement = place(anchor, monitor_work_area(anchor.monitor_point()));
+        let excluded = match anchor {
+            Anchor::Icon(rect) => Some(TPMPARAMS {
+                cbSize: size_of::<TPMPARAMS>() as u32,
+                rcExclude: RECT {
+                    left: rect.0,
+                    top: rect.1,
+                    right: rect.2,
+                    bottom: rect.3,
+                },
+            }),
+            Anchor::Pointer(_) => None,
+        };
         let popup = Popup::create(&menu(state), icon)?;
-        let identity = NOTIFYICONIDENTIFIER {
-            cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32,
-            hWnd: owner,
-            uID: TRAY_ID,
-            ..Default::default()
-        };
-        let mut rect = RECT::default();
-        let mut cursor = POINT::default();
-        let at_icon = unsafe { Shell_NotifyIconGetRect(&identity, &mut rect) } >= 0;
-        if !at_icon && unsafe { GetCursorPos(&mut cursor) } == 0 {
-            return None;
-        }
-        let (x, y) = if at_icon {
-            (rect.right, rect.top)
+        let horizontal = if placement.right_aligned {
+            TPM_RIGHTALIGN
         } else {
-            (cursor.x, cursor.y)
+            0
         };
-        let params = TPMPARAMS {
-            cbSize: size_of::<TPMPARAMS>() as u32,
-            rcExclude: rect,
+        let vertical = if placement.bottom_aligned {
+            TPM_BOTTOMALIGN
+        } else {
+            0
         };
         // Do not hold a RefCell borrow during the nested Windows menu loop.
         // SetForegroundWindow and the subsequent WM_NULL make click-away work.
@@ -338,11 +415,11 @@ impl TrayMenu {
             SetForegroundWindow(owner);
             let result = TrackPopupMenuEx(
                 popup.handle,
-                TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON | TPM_RIGHTALIGN | TPM_BOTTOMALIGN,
-                x,
-                y,
+                TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON | horizontal | vertical,
+                placement.point.0,
+                placement.point.1,
                 owner,
-                if at_icon { &params } else { null() },
+                excluded.as_ref().map_or_else(null, |params| params),
             );
             PostMessageW(owner, WM_NULL, 0, 0);
             result
@@ -387,6 +464,7 @@ unsafe extern "system" fn callback(
     let cell = unsafe { &*(data as *const RefCell<Inner>) };
     if let Ok(mut inner) = cell.try_borrow_mut() {
         if message == inner.created {
+            inner.pending_menu = None;
             inner.registered = false;
             inner.register();
         } else if message == WM_NCDESTROY {
@@ -398,7 +476,13 @@ unsafe extern "system" fn callback(
         {
             let activation = match (lparam as u32) & 0xffff {
                 NIN_SELECT | KEY_SELECT => Some(Activation::Open),
-                WM_CONTEXTMENU => Some(Activation::Menu),
+                WM_CONTEXTMENU => {
+                    // For a version-4 context notification wParam is undefined.
+                    // Capture the real pointer before handing off to Tao so it
+                    // cannot drift while the user event is waiting to run.
+                    inner.pending_menu = Some(MenuRequest::capture());
+                    Some(Activation::Menu)
+                }
                 _ => None,
             };
             if let Some(action) = activation {

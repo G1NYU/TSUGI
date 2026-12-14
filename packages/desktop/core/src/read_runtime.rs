@@ -216,6 +216,94 @@ struct Reply {
     body: Value,
 }
 
+// Provider error text can contain private URLs or response bodies. Return only
+// fixed diagnostic messages for the three source-facing operations.
+fn source_graphql_rejection(key: &str, reply: &Reply) -> &'static str {
+    let fallback = match key {
+        "fetchSourceManga" => "Source catalogue request was rejected.",
+        "fetchMangaAndChapters" => "Source title or issue list could not be refreshed.",
+        "fetchChapterPages" => "Source reader pages could not be resolved.",
+        _ => return "Reading server rejected the operation.",
+    };
+    if reply.status != 200 || reply.challenge {
+        return "Reading server rejected the operation.";
+    }
+    let Some(errors) = reply.body["errors"].as_array() else { return fallback; };
+    let has = |markers: &[&str]| errors.iter().filter_map(|error| error["message"].as_str())
+        .any(|message| {
+            let lower = message.to_ascii_lowercase();
+            markers.iter().any(|marker| lower.contains(*marker))
+        });
+    if has(&["chapter data script not found"]) {
+        "Source extension reported missing issue data."
+    } else if has(&["missingfieldexception", "serializationexception", "jsondecodingexception", "required for type", "unexpected json token"]) {
+        "Source extension reported an incompatible response format."
+    } else if has(&["http error 403", "http 403", "http status 403", "http error 401", "http 401", "http status 401"]) {
+        "Source extension reported access denied."
+    } else if has(&["http error 429", "http 429", "http status 429"]) {
+        "Source extension reported a rate limit."
+    } else if has(&["sockettimeoutexception", "connectexception", "unknownhostexception", "connection refused", "timed out"]) {
+        "Source extension reported a network failure."
+    } else if has(&["nosuchmethoderror", "noclassdeffounderror", "classnotfoundexception", "unsupportedoperationexception", "notimplementederror"]) {
+        "Source extension reported a runtime compatibility error."
+    } else {
+        fallback
+    }
+}
+
+// Pinned Suwayomi returns the persisted manga and chapter list even when the
+// refresh throws (FetchMangaAndChapters DataFetcherResult). Accept that one
+// complete, identity-checked payload with an explicit stale-data warning;
+// never weaken the ordinary GraphQL error gate for any other operation.
+fn decode_manga_refresh(id: i32, reply: Reply) -> Result<Value, &'static str> {
+    let key = "fetchMangaAndChapters";
+    let rejection = source_graphql_rejection(key, &reply);
+    if reply.status != 200 || reply.challenge {
+        return Err(rejection);
+    }
+    let refresh_failed = reply.body.get("errors").is_some_and(|errors| !errors.is_null());
+    let mut value = reply.body["data"][key].clone();
+    if !value.is_object() {
+        return Err(if refresh_failed { rejection } else { "Reading server returned an invalid result." });
+    }
+    if refresh_failed {
+        // Resolver-level errors can omit path; field-level partial GraphQL
+        // results are not the upstream persisted-payload contract.
+        let resolver_errors = reply.body["errors"].as_array().is_some_and(|errors| {
+            !errors.is_empty() && errors.iter().all(|error| {
+                error["message"].as_str().is_some_and(|message| {
+                    let lower = message.to_ascii_lowercase();
+                    !lower.contains("unauthorized") && !lower.contains("authentication")
+                }) && (error["path"].is_null() || error["path"] == json!([key]))
+            })
+        });
+        let manga = &value["manga"];
+        let valid_manga = manga["id"].as_i64() == Some(i64::from(id))
+            && backup_long(&manga["sourceId"]).is_ok()
+            && backup_url(&manga["url"]).is_ok()
+            && manga["title"].as_str().is_some_and(|title| !title.trim().is_empty())
+            && manga["inLibrary"].is_boolean();
+        let valid_chapters = value["chapters"].as_array().is_some_and(|chapters| {
+            chapters.iter().all(|chapter| {
+                chapter["mangaId"].as_i64() == Some(i64::from(id))
+                    && chapter["name"].is_string()
+                    && chapter["chapterNumber"].is_number()
+                    && chapter["sourceOrder"].as_i64().is_some()
+                    && chapter["isRead"].is_boolean()
+                    && chapter["isBookmarked"].is_boolean()
+                    && chapter["lastPageRead"].as_u64().is_some()
+            })
+        });
+        if !resolver_errors || !valid_manga || !valid_chapters {
+            return Err(rejection);
+        }
+        value["refreshWarning"] = json!(rejection);
+    }
+    downloads::validate_chapter_download_flags(&value["chapters"])?;
+    if let Some(manga) = value.get_mut("manga") { project_reader_identity(manga); }
+    Ok(value)
+}
+
 impl ReadClient {
     fn new(port: u16, owner_pid: u32, password: &str) -> Self {
         Self {
@@ -342,7 +430,7 @@ impl ReadClient {
                 }
                 return Err("The reading engine rejected the extension operation. The package may be incompatible or its download unavailable.");
             }
-            return Err("Reading server rejected the operation.");
+            return Err(source_graphql_rejection(key, &reply));
         }
         let value = reply.body["data"][key].clone();
         if !value.is_object() {
@@ -2009,14 +2097,13 @@ impl ReadRuntime {
         if id <= 0 {
             return Err("Invalid manga identifier.");
         }
-        let mut value = self.client.slow().mutation(
+        let client = self.client.slow();
+        let reply = client.send_document(
             "mutation TsugiManga($input: FetchMangaAndChaptersInput!) { fetchMangaAndChapters(input: $input) { manga { id sourceId url title author artist description genre thumbnailUrl inLibrary } chapters { id name mangaId chapterNumber sourceOrder scanlator pageCount isRead isBookmarked lastPageRead isDownloaded } } }",
-            "fetchMangaAndChapters",
-            json!({ "id": id, "fetchManga": true, "fetchChapters": true }),
+            json!({ "input": { "id": id, "fetchManga": true, "fetchChapters": true } }),
+            Some(&client.authorization),
         )?;
-        downloads::validate_chapter_download_flags(&value["chapters"])?;
-        if let Some(manga) = value.get_mut("manga") { project_reader_identity(manga); }
-        Ok(value)
+        decode_manga_refresh(id, reply)
     }
 
     /// Read persisted metadata and chapters without contacting the extension.
@@ -2781,6 +2868,76 @@ mod tests {
         }
     }
 
+    fn refresh_failure_fixture() -> Value {
+        json!({
+            "data": {"fetchMangaAndChapters": {
+                "manga": {"id": 7, "sourceId": "7422099479605463706", "url": "/private-fixture",
+                    "title": "Original comic fixture", "inLibrary": true},
+                "chapters": [{"id": 9, "mangaId": 7, "name": "Issue 1", "chapterNumber": 1.0,
+                    "sourceOrder": 0, "pageCount": 20, "lastPageRead": 2, "isRead": false,
+                    "isBookmarked": false, "isDownloaded": false}]
+            }},
+            "errors": [{"message": "Chapter data script not found; private-token"}]
+        })
+    }
+
+    #[test]
+    fn refresh_failure_retains_owned_saved_chapters_with_safe_warning() {
+        let reply = Reply { status: 200, challenge: false, body: refresh_failure_fixture() };
+        let value = decode_manga_refresh(7, reply).unwrap();
+        assert_eq!(value["refreshWarning"], "Source extension reported missing issue data.");
+        assert_eq!(value["manga"]["sourceId"], "7422099479605463706");
+        assert_eq!(value["chapters"][0]["lastPageRead"], 2);
+        assert!(value["manga"].get("url").is_none());
+        assert!(value["manga"]["readerIdentity"].is_string());
+        assert!(!value.to_string().contains("private-token"));
+        let mut fresh = refresh_failure_fixture();
+        fresh.as_object_mut().unwrap().remove("errors");
+        let value = decode_manga_refresh(7, Reply { status: 200, challenge: false, body: fresh }).unwrap();
+        assert!(value.get("refreshWarning").is_none());
+        let mut empty = refresh_failure_fixture();
+        empty["data"]["fetchMangaAndChapters"]["chapters"] = json!([]);
+        let value = decode_manga_refresh(7, Reply { status: 200, challenge: false, body: empty }).unwrap();
+        assert_eq!(value["chapters"], json!([]));
+        assert!(value["refreshWarning"].is_string());
+    }
+
+    #[test]
+    fn refresh_failure_does_not_accept_incomplete_or_foreign_partial_payloads() {
+        let mut foreign_manga = refresh_failure_fixture();
+        foreign_manga["data"]["fetchMangaAndChapters"]["manga"]["id"] = json!(8);
+        let mut foreign_chapter = refresh_failure_fixture();
+        foreign_chapter["data"]["fetchMangaAndChapters"]["chapters"][0]["mangaId"] = json!(8);
+        let mut invalid_flags = refresh_failure_fixture();
+        invalid_flags["data"]["fetchMangaAndChapters"]["chapters"][0]["isDownloaded"] = Value::Null;
+        let mut field_error = refresh_failure_fixture();
+        field_error["errors"][0]["path"] = json!(["fetchMangaAndChapters", "manga", "title"]);
+        let mut denied = refresh_failure_fixture();
+        denied["errors"][0]["message"] = json!("Unauthorized");
+        for body in [foreign_manga, foreign_chapter, invalid_flags, field_error, denied,
+            json!({"errors": [{"message": "Chapter data script not found"}]})] {
+            assert!(decode_manga_refresh(7, Reply { status: 200, challenge: false, body }).is_err());
+        }
+        for (status, challenge) in [(403, false), (200, true)] {
+            assert!(decode_manga_refresh(7, Reply { status, challenge, body: refresh_failure_fixture() }).is_err());
+        }
+    }
+
+    #[test]
+    fn source_rejection_reports_fixed_messages_without_raw_provider_data() {
+        for (message, expected) in [
+            ("HTTP error 403; private URL", "Source extension reported access denied."),
+            ("MissingFieldException: secret", "Source extension reported an incompatible response format."),
+            ("Field date is required for type Chapter, but it was missing", "Source extension reported an incompatible response format."),
+            ("NoSuchMethodError: private-path", "Source extension reported a runtime compatibility error."),
+            ("unknown private token", "Source reader pages could not be resolved."),
+        ] {
+            let reply = Reply { status: 200, challenge: false, body: json!({"errors": [{"message": message}]}) };
+            assert_eq!(source_graphql_rejection("fetchChapterPages", &reply), expected);
+            assert_eq!(source_graphql_rejection("updateManga", &reply), "Reading server rejected the operation.");
+        }
+    }
+
     #[test]
     fn page_paths_are_bound_to_the_manga_and_page_index() {
         assert!(PagePath::parse("/api/v1/manga/7/chapter/1/page/0", 7, 0).is_ok());
@@ -3281,6 +3438,24 @@ mod tests {
             assert!(empty["mangas"].as_array().unwrap().is_empty());
         };
         assert_catalogue(&managed);
+
+        // Reproduce the pinned server's real data-plus-error response using an
+        // authored extension, without depending on external websites.
+        let refresh_fixture = managed.catalogue("12345", 1, CatalogueMode::Search("tsugi-refresh-fixture")).unwrap();
+        let manga_id = i32::try_from(refresh_fixture["mangas"][0]["id"].as_i64().unwrap()).unwrap();
+        let initial = managed.manga(manga_id).expect("initial fixture issues");
+        assert_eq!(initial["manga"]["title"], "Tsugi Refresh Fixture");
+        assert_eq!(initial["chapters"].as_array().unwrap().len(), 1);
+        assert!(initial.get("refreshWarning").is_none());
+        let stale = managed.manga(manga_id).expect("retain persisted issues when extension refresh fails");
+        assert!(stale["refreshWarning"].as_str().is_some_and(|warning| !warning.is_empty()));
+        assert_eq!(stale["manga"]["readerIdentity"], initial["manga"]["readerIdentity"]);
+        assert_eq!(stale["chapters"], initial["chapters"]);
+        let retried = managed.manga(manga_id).expect("recover on the next explicit refresh");
+        assert_eq!(retried["chapters"], initial["chapters"]);
+        assert!(retried.get("refreshWarning").is_none());
+        eprintln!("PASS: pinned Suwayomi returns persisted issues on extension error; TSUGI retains them with a warning and recovers on retry.");
+
         managed.shutdown().expect("shutdown installed fixture");
         drop(managed);
         let mut managed = ReadRuntime::start(&runtime, &data).expect("reopen installed fixture");

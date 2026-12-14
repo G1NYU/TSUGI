@@ -13,6 +13,9 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use aiostreams_desktop_core::bridge::{Outbound, ReadAction};
+use aiostreams_desktop_core::read_engines::{EngineRoute, RedoRegistry, project_suwayomi_inventory};
+use aiostreams_desktop_core::{read_redo, read_redo_repositories};
+use aiostreams_desktop_core::read_redo_dispatch::{RedoController, RedoResponse};
 use aiostreams_desktop_core::downloads::Downloads;
 use aiostreams_desktop_core::read_tracker_provider::{TrackerActor, provider_from_id};
 use aiostreams_desktop_core::read_runtime::{CatalogueMode, ChapterPages, DownloadCleanupReview, ImageCacheCleanupReview, LocalImportReview, MihonImportReview, SourcePreferencesReview, ReadJob, ReadOperation, ReadRuntime};
@@ -22,6 +25,14 @@ use crate::Args;
 
 #[path = "reading_novels.rs"]
 mod reading_novels;
+
+fn kotatsu_registry<'a>(cache: &'a mut Option<RedoRegistry>, runtime: &Path,
+    root: &Path, stopped: &AtomicBool) -> Result<&'a RedoRegistry, &'static str> {
+    if cache.is_none() {
+        *cache = Some(read_redo::packaged_registry(runtime, root, stopped)?);
+    }
+    cache.as_ref().ok_or("Could not load the bundled Kotatsu source registry.")
+}
 
 pub(crate) fn bundled_directory(args: &Args, web: Option<&Path>) -> Option<PathBuf> {
     if args.web.is_some() || args.web_dir.is_some() || args.devtools || args.debug_port.is_some()
@@ -178,6 +189,9 @@ impl Worker {
         let (stopped, images, reply) = (stop.clone(), cache.clone(), emit.clone());
         let thread = thread::spawn(move || {
             let mut reader: Option<ReadRuntime> = None;
+            let mut redo = RedoController::default();
+            let mut redo_registry = None;
+            let redo_root = data.with_file_name("reading-redo");
             let mut novels = reading_novels::NovelAccess::new(data.join("novel-source-approvals.json"));
             let mut automatic: Option<TrackerActor> = None;
             let mut chapter = None;
@@ -197,6 +211,67 @@ impl Worker {
                     Err(RecvTimeoutError::Disconnected) => break,
                 };
                 if stopped.load(Ordering::Acquire) { break; }
+                // Validate engine ownership before starting a backend or
+                // entering the existing mutation and session guards.
+                let (action, qualified_inventory) = match action {
+                    ReadAction::EngineRead { request: engine_request } => match engine_request.route_with_redo_session(read_redo::inventory_configured(), read_redo::session_configured()) {
+                        Ok(EngineRoute::Suwayomi(action)) => {
+                            let inventory = matches!(&action, ReadAction::Sources | ReadAction::SourceInventory);
+                            (action, inventory)
+                        },
+                        Ok(EngineRoute::RedoInventory) => {
+                            // Redo has no access to the Suwayomi database, image
+                            // cache, chapter session or tracker actor. Its root
+                            // is a sibling of the existing reading data.
+                            let result = kotatsu_registry(&mut redo_registry, &runtime, &redo_root, &stopped)
+                                .and_then(RedoRegistry::project);
+                            if !stopped.load(Ordering::Acquire) { answer(&reply, request, result); }
+                            continue;
+                        }
+                        Ok(EngineRoute::RedoRepository(action)) => {
+                            // A repository index is metadata, never a classpath,
+                            // network grant for a source, or executable package.
+                            let result = kotatsu_registry(&mut redo_registry, &runtime, &redo_root, &stopped)
+                                .and_then(|registry| read_redo_repositories::execute(
+                                    &data.with_file_name("reading-redo-repositories"), action, &stopped, registry));
+                            if !stopped.load(Ordering::Acquire) { answer(&reply, request, result); }
+                            continue;
+                        }
+                        Ok(EngineRoute::Redo(action)) => {
+                            // Redo retains its own source session and state.
+                            // Only validated binary image bytes use the common
+                            // single-slot native image delivery mechanism.
+                            let result = kotatsu_registry(&mut redo_registry, &runtime, &redo_root, &stopped)
+                                .and_then(|registry| redo.execute(action, &runtime, &redo_root, registry, &stopped))
+                                .and_then(|response| match response {
+                                    RedoResponse::Data(value) => Ok(value),
+                                    RedoResponse::Cover { image, id } => {
+                                        let mut result = stage_image(&images, &mut serial, image)?;
+                                        result["mangaId"] = json!(id);
+                                        Ok(result)
+                                    }
+                                    RedoResponse::Image { image, index, session } => {
+                                        let mut result = stage_image(&images, &mut serial, image)?;
+                                        result["index"] = json!(index);
+                                        result["session"] = json!(session);
+                                        Ok(result)
+                                    }
+                                });
+                            if !stopped.load(Ordering::Acquire) { answer(&reply, request, result); }
+                            continue;
+                        }
+                        Ok(EngineRoute::Capabilities(engines)) => {
+                            let result = serde_json::to_value(engines).map_err(|_| "Could not report Reader engine capabilities.");
+                            if !stopped.load(Ordering::Acquire) { answer(&reply, request, result); }
+                            continue;
+                        }
+                        Err(error) => {
+                            if !stopped.load(Ordering::Acquire) { answer(&reply, request, Err(error)); }
+                            continue;
+                        }
+                    },
+                    legacy => (legacy, false),
+                };
                 if reading_novels::is_novel(&action) {
                     let result = novels.handle(action, &stopped, |message|
                         confirm(owner, "Tsugi novel extension", message) && !stopped.load(Ordering::Acquire));
@@ -239,10 +314,12 @@ impl Worker {
                     }
                     execute(reader.as_mut().unwrap(), &mut automatic, &mut chapter, &mut cleanup, &mut image_cleanup, &mut preferences, &mut local_import, &mut mihon_import, &images, &mut serial, owner, &stopped, &downloads, action)
                 })();
+                let result = if qualified_inventory { result.and_then(project_suwayomi_inventory) } else { result };
                 if !stopped.load(Ordering::Acquire) {
                     answer(&reply, request, result);
                 }
             }
+            drop(redo);
             drop(local_import.take());
             drop(automatic.take());
             if let Some(mut reader) = reader {
@@ -387,6 +464,7 @@ fn execute(
     }
     const AUTO_UNAVAILABLE:&str="Automatic tracking storage is unavailable. Existing reading and manual tracking remain available.";
     match action {
+        ReadAction::EngineRead { .. } => Err("Invalid Reader routing state."),
         ReadAction::OpenSourceWebview { .. } => Err("Source WebView requires the desktop window."),
         ReadAction::AutoTrackerStatus { manga_id } => Ok(automatic.as_ref().ok_or(AUTO_UNAVAILABLE)?.status(manga_id)),
         ReadAction::AutoTrackerConnect { id, token } => {

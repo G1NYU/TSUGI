@@ -1,3 +1,25 @@
+## December 14 — Eve handoff: generic Kotatsu runtime, not per-source certification
+
+Owner decision: Eve takes over from `research/tsugi-reader-redo-jvm-qa` at implementation checkpoint [5330fd9](https://github.com/G1NYU/TSUGI/commit/5330fd9ad886a98cbe31d9d394af041ff8ed3d70). Kotatsu Redo is the sole active new Reader ecosystem; RE3/Kaisoku is paused and RE4–RE9 remain deferred. The target is a real Windows build where a user pastes the [Kotatsu Redo directory](https://kotatsu-83g.pages.dev/kotatsu/kotatsu-parsers-redo.json), selects a compatible source, searches/browses titles, opens chapters and resumes reading. **Do not create a manual per-source integration/review/test queue for 1,283 entries.** Generalize the existing JVM host, source registry, transport and persistence once; validate representative parser families and let maintained upstream parsers supply the source-specific logic. Individual broken/unsupported sites must fail independently and honestly, not block the ecosystem. See [Eve's focused engineering handoff](docs/tsugi-kotatsu-eve-handoff.md) for exact gates, test evidence, scope, and next actions.
+
+| Item | Status | Acceptance |
+| --- | --- | --- |
+| RE2f | Verified | Actual directory import, persistence, refresh failure recovery, language UI and fixture flow. |
+| RE2g | Next | Automatically join pinned parser descriptors; generic source/session/transport routing, no manual source allowlist. |
+| RE2h | Open | Shared restoration/cover/page capabilities, representative parser-family tests, independent source failures and existing regression preservation. |
+| RE2i | Open | Verified Kotatsu-only new-engine Windows test EXE, with existing Suwayomi retained. |
+| RE3 | Paused | Kaisoku is explicitly out of current scope. |
+
+No automatic desktop updater is needed for the initial candidate. The earlier RE1–RE3-active checkpoint below is historical and superseded.
+
+## December 14 — Reader source language badges
+
+Maintainer requested language badges based on the Kotatsu Redo catalogue reference. Record compact visible codes/accessible names, optional flag assets, multilingual/unknown handling, regional variants and language filtering across new source inventories. Reuse existing Reader source metadata/filter helpers. Carry source language in the engine contract; implement the badges when RE2–RE3 catalogue surfaces are ready, without delaying RE1. See [language badge acceptance](docs/tsugi-reader-engines-roadmap.md#source-language-badges--catalogue-ui-acceptance-maintainer-request-december-14). No UI code changed.
+
+## December 14 — Historical Reader engine pivot: RE1–RE3 active (superseded)
+
+Maintainer explicitly froze Harbor-specific work and divided the Reader expansion into three phases: **RE1–RE3 now** (shared Reader routing, Kotatsu Redo, Kaisoku), **RE4–RE5 later** (Aidoku runtime and repositories), **RE6–RE9 distant future** (Seanime, unified search, migration/tracking, video feasibility). See [three-phase Reader engine roadmap](docs/tsugi-reader-engines-roadmap.md). This branch starts from Eve's verified [3214d2e](https://github.com/G1NYU/TSUGI/commit/3214d2e774a293dba82cbdfd3eefb921049ad465) native Reader replay ([CI](https://github.com/G1NYU/TSUGI/actions/runs/49343794774)); earlier Reader recovery at 9f2363f8 must be reconciled separately, without the Harbor catalogue changes. The [Harbor research line](https://github.com/G1NYU/TSUGI/tree/f6980b8eb850feff5b817d5079c12606d288aad7) is frozen, not deleted. Preserve existing Suwayomi and reading data. Redo and Kaisoku are JVM libraries, but published Android DEX/module bundles cannot be used directly on the desktop JVM; a pinned desktop build and separate host/classpath are required. RE1 implementation is next; RE2–RE3 are open; no application code, new runtime, workflow or package changes in this checkpoint.
+
 ## 0.9 Beta 2 — Reader, Windows tray and Discord account
 
 - [x] Correct the Manga Series trailing gutter only at desktop widths, with alignment and compact-width coverage.

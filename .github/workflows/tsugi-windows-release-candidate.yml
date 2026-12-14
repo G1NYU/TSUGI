@@ -3,15 +3,16 @@
 name: TSUGI Full Windows Candidate
 on:
   push:
-    branches: [research/app-wide-polish, research/roadmap-windows-candidate, research/tsugi-beta-2-windows-candidate]
+    branches: [research/app-wide-polish, research/roadmap-windows-candidate, research/tsugi-beta-2-windows-candidate, research/tsugi-beta2-kotatsu-combined]
     # An explicit marker commit can reuse the exact previously tested tree.
 
 permissions:
   contents: read
 
 env:
-  TSUGI_PREVIEW_DISPLAY_VERSION: ${{ github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && '0.9.0-beta.2' || '' }}
-  TSUGI_CANDIDATE_VERSION: ${{ github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && '0.9.0' || github.ref == 'refs/heads/research/roadmap-windows-candidate' && (contains(github.event.head_commit.message, '[test v0.1.27]') && '0.1.27' || contains(github.event.head_commit.message, '[test v0.1.26]') && '0.1.26' || contains(github.event.head_commit.message, '[test v0.1.25]') && '0.1.25' || contains(github.event.head_commit.message, '[test v0.1.24]') && '0.1.24' || contains(github.event.head_commit.message, '[test v0.1.23]') && '0.1.23' || '0.1.22') || (contains(github.event.head_commit.message, '[package collections candidate]') && '0.1.21' || '0.1.20') }}
+  TSUGI_KOTATSU_CANDIDATE: ${{ github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' && '1' || '' }}
+  TSUGI_PREVIEW_DISPLAY_VERSION: ${{ (github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' || github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined') && '0.9.0-beta.2' || '' }}
+  TSUGI_CANDIDATE_VERSION: ${{ (github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' || github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined') && '0.9.0' || github.ref == 'refs/heads/research/roadmap-windows-candidate' && (contains(github.event.head_commit.message, '[test v0.1.27]') && '0.1.27' || contains(github.event.head_commit.message, '[test v0.1.26]') && '0.1.26' || contains(github.event.head_commit.message, '[test v0.1.25]') && '0.1.25' || contains(github.event.head_commit.message, '[test v0.1.24]') && '0.1.24' || contains(github.event.head_commit.message, '[test v0.1.23]') && '0.1.23' || '0.1.22') || (contains(github.event.head_commit.message, '[package collections candidate]') && '0.1.21' || '0.1.20') }}
 
 concurrency:
   group: tsugi-full-windows-candidate-${{ github.ref }}
@@ -19,7 +20,7 @@ concurrency:
 
 jobs:
   web:
-    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && contains(github.event.head_commit.message, '[package beta 2 test candidate]'))
+    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && contains(github.event.head_commit.message, '[package beta 2 test candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' && contains(github.event.head_commit.message, '[package kotatsu test candidate]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -65,6 +66,9 @@ jobs:
           if ! node packages/web/tests/reader-browser-smoke.mjs; then
             tail -80 "$RUNNER_TEMP/tsugi-reader-dev.log"
             exit 1
+          fi
+          if [[ "$TSUGI_KOTATSU_CANDIDATE" == 1 ]]; then
+            TSUGI_REDO_READER_ONLY=1 node packages/web/tests/reader-browser-smoke.mjs
           fi
       - name: Upload synthetic UI previews
         uses: actions/upload-artifact@v7
@@ -127,7 +131,7 @@ jobs:
           if-no-files-found: error
 
   media-tools:
-    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && contains(github.event.head_commit.message, '[package beta 2 test candidate]'))
+    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && contains(github.event.head_commit.message, '[package beta 2 test candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' && contains(github.event.head_commit.message, '[package kotatsu test candidate]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -155,9 +159,9 @@ jobs:
 
   windows-x64:
     needs: media-tools
-    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && contains(github.event.head_commit.message, '[package beta 2 test candidate]'))
+    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && contains(github.event.head_commit.message, '[package beta 2 test candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' && contains(github.event.head_commit.message, '[package kotatsu test candidate]'))
     runs-on: windows-latest
-    timeout-minutes: 75
+    timeout-minutes: ${{ github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' && 100 || 75 }}
     defaults:
       run:
         shell: pwsh
@@ -171,6 +175,35 @@ jobs:
           workspaces: packages/desktop
       - name: Fetch pinned libmpv for x64
         run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - uses: actions/checkout@v7
+        if: env.TSUGI_KOTATSU_CANDIDATE == '1'
+        with:
+          repository: Kotatsu-Redo/kotatsu-parsers-redo
+          ref: d036a84e907d3a01751ba5cfd1606d65b163d703
+          path: redo-upstream
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        if: env.TSUGI_KOTATSU_CANDIDATE == '1'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Build and verify the Kotatsu JVM host against the pinned Reader runtime
+        if: env.TSUGI_KOTATSU_CANDIDATE == '1'
+        run: |
+          ./packages/desktop/scripts/stage-redo-candidate.ps1 -Upstream redo-upstream -Stage "$env:RUNNER_TEMP/tsugi-redo-candidate" -JreTools "$env:RUNNER_TEMP/tsugi-redo-candidate-java"
+      - name: Verify native ownership and startup of the pinned Kotatsu host package
+        if: env.TSUGI_KOTATSU_CANDIDATE == '1'
+        working-directory: packages/desktop
+        run: |
+          $env:TSUGI_REDO_SESSION_QA_RUNTIME = "$env:RUNNER_TEMP/tsugi-redo-candidate/reader-redo"
+          $env:TSUGI_REDO_SESSION_QA_JAVA = "$env:RUNNER_TEMP/tsugi-redo-candidate-java/jre/bin/java.exe"
+          $result = cargo test --locked -p aiostreams-desktop-core --lib read_redo::tests::packaged_session_owns_assets_and_storage_until_exit -- --exact --include-ignored --test-threads=1
+          $exit = $LASTEXITCODE
+          $result | Write-Host
+          if ($exit -ne 0 -or -not ($result -match 'test result: ok\. 1 passed;')) { throw 'Packaged native Kotatsu session failed or ran no test' }
       - name: Test native music and reading core
         working-directory: packages/desktop
         run: cargo test --locked -p aiostreams-desktop-core --lib
@@ -200,9 +233,6 @@ jobs:
             $result | Write-Host
             if ($nativeExit -ne 0 -or -not ($result -match 'test result: ok\. 1 passed;')) { throw 'Native stale extension recovery failed or ran no test' }
           } finally { Pop-Location }
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
       - uses: actions/download-artifact@v5
         with:
           name: tsugi-media-tools
@@ -243,6 +273,10 @@ jobs:
             throw 'Reading setup copies one launcher class; update its explicit asset contract before adding companion classes'
           }
           Copy-Item packages/desktop/scripts/fetch-read-tools.ps1 $launcher
+          if ($env:TSUGI_KOTATSU_CANDIDATE) {
+            $redo = Join-Path $env:RUNNER_TEMP 'tsugi-redo-candidate'
+            Copy-Item -LiteralPath "$redo/reader-redo", "$redo/reader-redo-source" -Destination $current -Recurse
+          }
           Copy-Item LICENSE $stage
       - uses: actions/upload-artifact@v7
         with:
@@ -256,7 +290,7 @@ jobs:
       contents: read
       actions: read
     needs: [web, windows-x64]
-    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && contains(github.event.head_commit.message, '[package beta 2 test candidate]'))
+    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && contains(github.event.head_commit.message, '[package beta 2 test candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' && contains(github.event.head_commit.message, '[package kotatsu test candidate]'))
     runs-on: windows-latest
     timeout-minutes: 25
     defaults:
@@ -313,6 +347,23 @@ jobs:
           }
       - name: Verify assembled unpackaged music tools and companion files
         run: ./packages/desktop/scripts/verify-music-tools.ps1 -Directory stage/current/music-tools
+      - name: Verify Kotatsu staged binaries and corresponding source
+        if: env.TSUGI_KOTATSU_CANDIDATE == '1'
+        run: |
+          $notices = (Resolve-Path stage/current/reader-redo-source).Path
+          $redo = (Resolve-Path stage/current/reader-redo).Path
+          $required = @('kotatsu-redo-upstream.zip', 'tsugi-redo-host-source.zip', 'LICENSE', 'SOURCE.txt', 'PACKAGE-MANIFEST.json')
+          $lines = @(Get-Content -LiteralPath "$notices/SHA256SUMS.txt")
+          if ($lines.Count -ne $required.Count) { throw 'Kotatsu source checksum list is incomplete' }
+          foreach ($name in $required) {
+            $linesForFile = @($lines | Where-Object { $_ -cmatch ("^[0-9a-f]{64}  " + [regex]::Escape($name) + "$") })
+            if ($linesForFile.Count -ne 1 -or $linesForFile[0].Substring(0, 64) -cne (Get-FileHash -LiteralPath (Join-Path $notices $name) -Algorithm SHA256).Hash.ToLowerInvariant()) {
+              throw "Kotatsu source checksum mismatch: $name"
+            }
+          }
+          $embedded = (Get-Content -LiteralPath "$notices/PACKAGE-MANIFEST.json" -Raw).Trim()
+          $generated = python packages/desktop/scripts/read-runtime/redo-package/verify_host_package.py $redo
+          if ($LASTEXITCODE -ne 0 -or $generated -cne $embedded) { throw 'Assembled Kotatsu JARs differ from the build-time package manifest' }
       - name: Exercise native EXE reading preparation against assembled assets
         run: |
           $root = (Resolve-Path stage).Path
@@ -324,6 +375,10 @@ jobs:
           $probe = Start-Process -FilePath $exe -ArgumentList '--check-reading-setup' -Wait -PassThru
           if ($probe.ExitCode -ne 0) { throw "Packaged EXE does not detect the prepared reading runtime, exit $($probe.ExitCode)" }
           ./packages/desktop/scripts/test-read-runtime.ps1 -Runtime stage/current/read-tools
+          if ($env:TSUGI_KOTATSU_CANDIDATE) {
+            $redo = Start-Process -FilePath $exe -ArgumentList '--check-kotatsu-read-setup' -Wait -PassThru
+            if ($redo.ExitCode -ne 0) { throw "Assembled EXE could not open the packaged Kotatsu registry: $($redo.ExitCode)" }
+          }
           $setup = Start-Process -FilePath $exe -ArgumentList '--prepare-reading' -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw 'Repeat native preparation failed' }
           foreach ($file in @('stage/current/read-tools/jre/bin/java.exe', 'stage/current/read-tools/bin/Suwayomi-Server.jar', 'stage/current/read-tools/launcher/TsugiReadLauncher.class', 'stage/current/music-tools/yt-dlp.exe', 'stage/current/music-tools/deno.exe')) {
@@ -434,6 +489,11 @@ jobs:
             }
             foreach ($required in @('.portable', 'current/Tsugi.exe', 'current/music-tools/yt-dlp.exe', 'current/music-tools/deno.exe', 'current/music-tools/MUSIC-TOOLS-SHA256SUMS.txt', 'current/read-launcher/TsugiReadLauncher.class', 'current/read-launcher/fetch-read-tools.ps1', 'current/web/index.html', 'LICENSE', 'README-TEST.txt', 'BUILD-INFO.json')) {
               if ($required -notin $names) { throw "Unified artifact missing $required" }
+            }
+            if ($env:TSUGI_KOTATSU_CANDIDATE) {
+              foreach ($required in @('current/reader-redo/tsugi-redo-gate.jar', 'current/reader-redo/jars/tsugi-redo-inventory.jar', 'current/reader-redo-source/LICENSE', 'current/reader-redo-source/kotatsu-redo-upstream.zip', 'current/reader-redo-source/tsugi-redo-host-source.zip', 'current/reader-redo-source/PACKAGE-MANIFEST.json', 'current/reader-redo-source/SOURCE.txt', 'current/reader-redo-source/SHA256SUMS.txt')) {
+                if (@($names | Where-Object { $_ -ceq $required }).Count -ne 1) { throw "Kotatsu portable artifact missing unique $required" }
+              }
             }
             foreach ($asset in @('yomi/hero-torii.webp','oto/hero-yuna.webp','kura/hero-kura.webp','shared/hero-neon.webp','shared/hero-train.webp','anime/hero-kagezora.webp','anime/art-neon.webp','anime/art-torii.webp','anime/art-train.webp','launch/launch-purple.jpg','launch/world-hero.webp','launch/world-video.webp','launch/world-music.webp','launch/world-read.webp','launch/world-vault.webp')) {
               if ("current/web/design/$asset" -notin $names) { throw "Redesign artwork missing $asset" }
