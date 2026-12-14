@@ -1,1 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 128 128"><title>Tsugi — つ</title><rect width="128" height="128" rx="25" fill="#15151e"/><path transform="translate(7 1) scale(.87)" d="M14 49C20 38 38 30 57 26C77 21 99 27 111 40C122 53 118 73 105 89C92 104 72 113 48 117L58 110L51 112C69 100 83 86 91 73C99 59 98 49 87 44C72 36 49 43 33 53L19 61L23 55L13 60L17 53ZM23 46C44 34 65 29 82 33C60 32 42 39 23 46ZM76 99C89 88 101 76 104 62C103 78 92 91 76 99ZM23 55L39 46L29 53Z" fill="#e4e6f4" fill-rule="evenodd"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
+  <title>Tsugi pictorial mark</title>
+  <!-- Both paths sit inside an equal four-unit safe area. Parallel cuts leave a transparent seam. -->
+  <g stroke="#F5E7CF" stroke-width="3.2" stroke-linejoin="miter">
+    <path d="M5.6 5.6H65.23L14.07 94.4H5.6Z" fill="#FF6B5E"/>
+    <path d="M79.93 5.6H94.4V94.4H28.77Z" fill="#0B0D12"/>
+  </g>
+</svg>
