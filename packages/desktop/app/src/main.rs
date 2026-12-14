@@ -36,6 +36,10 @@ pub enum UserEvent {
     #[cfg(windows)]
     MusicTaskbarState(Option<aiostreams_desktop_core::bridge::MusicTaskbarState>),
     #[cfg(windows)]
+    ShowTrayMenu,
+    #[cfg(windows)]
+    RestoreFromTray,
+    #[cfg(windows)]
     MusicBrowserMeter(String),
     #[cfg(windows)]
     MusicFloatingInput(u64, aiostreams_desktop_core::bridge::MusicFloatingRequest),

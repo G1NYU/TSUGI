@@ -4,6 +4,10 @@ mod floating_music;
 #[cfg(windows)]
 mod taskbar_music;
 #[cfg(windows)]
+mod tray_menu;
+#[cfg(windows)]
+mod tray_menu_model;
+#[cfg(windows)]
 mod browser_meter;
 #[cfg(windows)]
 mod webview_window;
@@ -773,6 +777,19 @@ pub fn run(app: App) {
         })
     }else{None};
     #[cfg(windows)]
+    let tray = if backup_root.is_some() {
+        let proxy = proxy.clone();
+        tray_menu::TrayMenu::attach(move |activation| {
+            let event = match activation {
+                tray_menu::Activation::Open => UserEvent::RestoreFromTray,
+                tray_menu::Activation::Menu => UserEvent::ShowTrayMenu,
+            };
+            let _ = proxy.send_event(event);
+        })
+    } else {
+        None
+    };
+    #[cfg(windows)]
     let mut webview_window = webview_window::WindowWebview::attach(&window, &webview);
     #[cfg(windows)]
     {
@@ -878,6 +895,30 @@ pub fn run(app: App) {
             #[cfg(windows)]
             Event::UserEvent(UserEvent::MusicTaskbarState(state)) => {
                 if let Some(toolbar)=&taskbar { toolbar.publish(state); }
+                if let Some(tray) = &tray { tray.publish(state); }
+            }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::ShowTrayMenu) => {
+                match tray.as_ref().and_then(tray_menu::TrayMenu::show) {
+                    Some(tray_menu::Command::Open) => {
+                        let _ = proxy.send_event(UserEvent::RestoreFromTray);
+                    }
+                    Some(tray_menu::Command::Exit) => {
+                        let _ = proxy.send_event(UserEvent::Close);
+                    }
+                    Some(tray_menu::Command::Media(epoch, command)) => {
+                        emit(Outbound::MusicFloatingCommand { epoch, command });
+                    }
+                    None => {}
+                }
+            }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::RestoreFromTray) => {
+                if window.is_minimized() {
+                    window.set_minimized(false);
+                }
+                window.set_focus();
+                let _ = webview.focus();
             }
             #[cfg(windows)]
             Event::UserEvent(UserEvent::MusicFloatingState(snapshot)) => {
