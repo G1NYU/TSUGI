@@ -79,6 +79,26 @@ export async function verifyMusicLibraryLayoutBrowser({ browser, origin, install
     await library.locator('[data-library-view="layout-collection"]').waitFor();
     await library.getByRole('button',{name:'Overview',exact:true}).click();
     await remember.waitFor();
+    const playlistName = library.getByRole('textbox',{name:'Playlist name',exact:true});
+    const startPlaylist = library.getByRole('button',{name:'New playlist',exact:true});
+    for (const width of [2048,480]) {
+      await page.setViewportSize({width,height:width===2048?1124:900});
+      await startPlaylist.focus();
+      await startPlaylist.press('Enter');
+      await playlistName.scrollIntoViewIfNeeded();
+      const ring=await playlistName.evaluate(input=>{
+        const style=getComputedStyle(input), rect=input.getBoundingClientRect();
+        const clip=input.closest('.tsugi-library-sidebar');
+        return {focused:document.activeElement===input && input.matches(':focus-visible'),
+          width:parseFloat(style.outlineWidth),offset:parseFloat(style.outlineOffset),
+          visible:style.outlineStyle!=='none',
+          leftClearance:rect.left-clip.getBoundingClientRect().left,
+          clippedBy:getComputedStyle(clip).overflowX};
+      });
+      assert.ok(ring.focused && ring.visible && ring.width>=2,'Playlist entry retains visible keyboard focus');
+      if (screenshotDir) await playlistName.locator('..').screenshot({path:join(screenshotDir,'playlist-focus-'+width+'.png')});
+      assert.ok(ring.width+ring.offset<=0,`The focus ring stays inside the field at ${width}px: ${JSON.stringify(ring)}`);
+    }
     for(const width of [1440,768,480]) {
       await page.setViewportSize({ width, height:900 });
       const [left,rightPanel,button,folder,folderBox,libraryBox] = await Promise.all([
@@ -174,6 +194,12 @@ export async function verifyMusicLibraryLayoutBrowser({ browser, origin, install
     const album = library.locator('[data-music-nav-key="library-group:Night Signal"] .tsugi-library-cover');
     await album.waitFor();
     assert.notEqual(await album.evaluate(node=>getComputedStyle(node).borderRadius),'50%','Album art must not adopt artist format');
+    await sections.getByRole('button',{name:'Library',exact:true}).click();
+    await startPlaylist.press('Enter');
+    await playlistName.fill('Playlist focus fixture');
+    await playlistName.press('Enter');
+    await library.getByRole('heading',{name:'Playlist focus fixture',exact:true}).waitFor();
+    console.log('PASS: Music Library playlist focus stays inside the field on desktop and compact widths, with keyboard creation preserved.');
     assert.deepEqual(errors,[]);
     console.log('PASS Library layout, compact inline controls, narrow stacking, loaded artwork and fallback, artist/context navigation, album shape, 1440/768/480.');
   } finally { await page.close(); }

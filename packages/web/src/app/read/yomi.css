@@ -52,6 +52,11 @@
   background:var(--tsugi-surface);
   color:var(--tsugi-muted);
 }
+/* The header submit disc is flush with the pill's inner edge. Retain the
+   search icon's leading padding and the shared compact control dimensions. */
+:root[data-host='desktop'] .yomi-workspace .tsugi-reading-header > .tsugi-reading-global[data-search-inline-action] {
+  padding-inline-end:0;
+}
 :root[data-host='desktop'] .yomi-workspace .tsugi-reading-global input {
   min-width:0;
   min-height:42px;

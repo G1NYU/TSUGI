@@ -2,7 +2,8 @@
 
 ## TSUGI 0.9 Beta 2 — Unreleased
 
-- Manga Series uses a tighter right inset at desktop widths. The global search, hero and chapter body stay aligned; the sidebar clearance and compact layout do not change.
+- Manga Series uses a tighter right inset at desktop widths. The global search, hero and chapter body stay aligned; the sidebar clearance and compact layout do not change. The search submit circle meets the inside edge of its pill.
+- The Music Library's New playlist field keeps its full focus outline inside the row.
 - The Windows notification-area icon opens a native menu with Open TSUGI, applicable Music playback controls and Exit TSUGI. Normal Close, Minimize and the taskbar thumbnail controls are unchanged.
 - Optional Discord account sign-in is separate from local Discord Rich Presence and channel webhooks. It needs the configured Windows OAuth2 build and live consent acceptance before shipping.
 

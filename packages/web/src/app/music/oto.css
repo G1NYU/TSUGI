@@ -173,6 +173,9 @@
 :root[data-host='desktop'] .tsugi-oto .tsugi-library-sidebar .tsugi-library-nav { border-radius:8px; padding:8px; font-size:12px; background:var(--tsugi-panel); }
 :root[data-host='desktop'] .tsugi-oto .tsugi-collection-create { display:flex; gap:8px; padding:0; margin-top:16px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-collection-create input { flex:1; min-width:0; background:var(--tsugi-canvas); border:0; padding:10px 12px; }
+/* The Library panel clips overflow, so paint this field's focus ring inside
+   its border rather than cropping the ring against the playlist grid edge. */
+:root[data-host='desktop'] .tsugi-oto .tsugi-collection-create > .tsugi-library-input:focus-visible { outline-offset:-2px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-library-folder { margin-top:22px; border:0; padding-top:0; gap:10px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-library-folder > svg { color:var(--tsugi-sage,#afc4ac); }
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-inspector { grid-column:auto; order:2; border:0; border-radius:0; padding:16px 0; min-width:0; background:transparent; display:grid; gap:24px; align-content:start; }

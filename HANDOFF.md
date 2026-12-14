@@ -2,7 +2,7 @@
 
 [TSUGI 0.9 Beta 1](https://github.com/G1NYU/TSUGI/releases/tag/v0.9.0-beta.1) is published as a prerelease from approved app source `d1d368c`. Both install scopes, upgrade from stable and the downloadable installer passed; the official Discord release post was confirmed. Stable remains v0.1.22. The section history below records earlier test candidates.
 
-For Beta 2, use the [three-feature scope and acceptance checklist](docs/tsugi-0.9-beta-2.md). Native Windows tray replay and configured Discord account sign-in still need acceptance. Do not substitute account linking for the separately opted-in local presence transport.
+For Beta 2, use the [scope and acceptance checklist](docs/tsugi-0.9-beta-2.md). The latest screenshot pass aligns the Manga search arrow with its field edge and fixes the clipped New playlist focus outline in Music Library. Native Windows tray replay and configured Discord account sign-in still need acceptance. Do not substitute account linking for the separately opted-in local presence transport.
 
 ## December 14 — Small Discord Rich Presence mark
 

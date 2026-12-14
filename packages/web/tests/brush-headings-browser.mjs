@@ -112,12 +112,33 @@ export async function verifyBrushHeadingsBrowser({ browser, origin, installDeskt
         edges: ['.tsugi-reading-global', '.reader-manga-edition .reader-edition-hero', '.reader-manga-edition .yomi-series-body'].map(right),
       };
     });
+    const checkSearchDisc = async (width, direction = 'ltr') => {
+      const field = read.locator('.tsugi-reading-header > .tsugi-reading-global');
+      const control = await field.evaluate((form, dir) => {
+        form.dir = dir;
+        const bounds = form.getBoundingClientRect();
+        const button = form.querySelector('[data-tsugi-search-action="submit"]');
+        const disc = button.getBoundingClientRect();
+        const style = getComputedStyle(form);
+        const border = parseFloat(style.borderInlineEndWidth);
+        const end = dir === 'rtl' ? disc.left - bounds.left : bounds.right - disc.right;
+        form.removeAttribute('dir');
+        return { end, border, width: disc.width, height: disc.height, disabled: button.disabled };
+      }, direction);
+      if (screenshotDir && direction === 'ltr') await field.screenshot({path:join(screenshotDir,'manga-search-disc-'+width+'.png')});
+      assert.ok(Math.abs(control.end - control.border) < 1, `Manga search disc meets the inside edge at ${width}px, ${direction}: ${JSON.stringify(control)}`);
+      assert.equal(control.width, control.height, 'Submit stays circular');
+      assert.ok(control.width >= 42, 'Submit keeps its existing hit target');
+      assert.ok(control.disabled, 'An empty query is still disabled');
+    };
     await page.setViewportSize({ width: 2048, height: 1124 });
     const wide = await mangaEdges();
     assert.equal(wide.start, 32, 'Series keeps the desktop sidebar inset');
     assert.equal(wide.end, 16, 'Series uses a compact right gutter at the reported desktop size');
     assert.ok(wide.edges.every(edge => Math.abs(edge - wide.edges[0]) <= 1), 'Series search, hero and chapter body share the right edge');
     assert.ok(wide.overflow <= 1, 'Series does not scroll horizontally at desktop width');
+    await checkSearchDisc(2048);
+    await checkSearchDisc(2048, 'rtl');
 
     await page.setViewportSize({ width: 440, height: 900 });
     await check(mangaTitle, { labelFreeHero: true });
@@ -126,6 +147,16 @@ export async function verifyBrushHeadingsBrowser({ browser, origin, installDeskt
     assert.equal(compact.end, compact.start, 'Series keeps balanced compact insets');
     assert.ok(compact.overflow <= 1, 'Series does not scroll horizontally at compact width');
     await capture('64-series-brush-title-narrow');
+    await checkSearchDisc(440);
+
+    const mangaSearch = read.getByRole('textbox', { name: 'Global manga search', exact: true });
+    const mangaSubmit = read.locator('.tsugi-reading-header').getByRole('button', { name: 'Search', exact: true });
+    await mangaSearch.fill(title);
+    await mangaSubmit.hover();
+    assert.ok(await mangaSubmit.isEnabled(), 'Entering a title enables search');
+    await mangaSearch.press('Enter');
+    await read.getByRole('heading', { name: 'Global search', exact: true }).waitFor();
+    console.log('PASS: Manga search disc reaches the inside edge at 2048px and 440px, mirrors in RTL and preserves keyboard submission.');
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await rail.getByRole('button', { name: 'Categories', exact: true }).click();
