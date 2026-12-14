@@ -4,10 +4,15 @@ param(
     [Parameter(Mandatory)][string]$OutputDir,
     [Parameter(Mandatory)][string]$Compiler,
     [Parameter(Mandatory)][ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version,
-    [string]$AcceptedEvaluationManifest
+    [string]$AcceptedEvaluationManifest,
+    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$')][string]$DisplayVersion
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+if ($DisplayVersion -and (-not $DisplayVersion.StartsWith("$Version-beta.", [StringComparison]::Ordinal) -or $AcceptedEvaluationManifest)) {
+    throw 'Preview display version must match the numeric version and a same-run payload'
+}
+$installVersion = if ($DisplayVersion) { $DisplayVersion } else { $Version }
 $zip = (Resolve-Path -LiteralPath $PortableZip).Path
 $compilerPath = (Resolve-Path -LiteralPath $Compiler).Path
 $out = (New-Item -ItemType Directory -Path $OutputDir -Force).FullName
@@ -76,22 +81,39 @@ restore features to migrate data you want to keep.
 The executable and installer are unsigned. Verify the published SHA-256.
 '@ | Set-Content -LiteralPath (Join-Path $stage 'README-INSTALL.txt') -Encoding utf8
     $script = (Resolve-Path (Join-Path $PSScriptRoot '../installer/tsugi.iss')).Path
-    & $compilerPath "/DStageDir=$stage" "/DOutputDir=$out" "/DAppVersion=$Version" $script
+    $definitions = @("/DStageDir=$stage", "/DOutputDir=$out", "/DAppVersion=$installVersion")
+    if ($DisplayVersion) { $definitions += "/DWindowsVersion=$Version" }
+    & $compilerPath @definitions $script
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup compiler failed: $LASTEXITCODE" }
     $exe = Join-Path $out 'Tsugi-windows-x64-setup.exe'
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'No installer output' }
+    if ($DisplayVersion) {
+        $info = (Get-Item -LiteralPath $exe).VersionInfo
+        $product = ([string]$info.ProductVersion).TrimEnd([char]32)
+        $file = ([string]$info.FileVersion).TrimEnd([char]32)
+        $pn = "$($info.ProductMajorPart).$($info.ProductMinorPart).$($info.ProductBuildPart).$($info.ProductPrivatePart)"
+        $fn = "$($info.FileMajorPart).$($info.FileMinorPart).$($info.FileBuildPart).$($info.FilePrivatePart)"
+        if ($product -cne $DisplayVersion -or $file -cne $DisplayVersion -or $pn -cne "$Version.0" -or $fn -cne "$Version.0") {
+            throw "Preview PE version mismatch (product='$product' $pn, file='$file' $fn)"
+        }
+    }
     $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  Tsugi-windows-x64-setup.exe" | Set-Content -LiteralPath (Join-Path $out 'SHA256SUMS.txt') -Encoding ascii
-    [ordered]@{
+    $installerInfo = [ordered]@{
         repository = $identity.repository
         commit = $identity.commit
         run_id = $identity.run_id
         run_attempt = $identity.run_attempt
-        tag = "v$Version"
+        tag = "v$installVersion"
         architecture = 'windows-x64'
         portable_payload_sha256 = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
         installer_sha256 = $hash
-    } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'INSTALLER-INFO.json') -Encoding utf8
+    }
+    if ($DisplayVersion) {
+        $installerInfo['windows_version'] = $Version
+        $installerInfo['display_version'] = $DisplayVersion
+    }
+    $installerInfo | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'INSTALLER-INFO.json') -Encoding utf8
     Write-Host "PASS: compiled installer for exact validated payload. SHA256=$hash"
 } finally {
     if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }

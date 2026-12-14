@@ -10,6 +10,12 @@
 #endif
 
 [Setup]
+#ifdef WindowsVersion
+VersionInfoVersion={#WindowsVersion}
+VersionInfoProductVersion={#WindowsVersion}
+VersionInfoTextVersion={#AppVersion}
+VersionInfoProductTextVersion={#AppVersion}
+#endif
 AppId=G1NYU.TSUGI.Windows
 AppName=TSUGI
 AppVersion={#AppVersion}

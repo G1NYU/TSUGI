@@ -3,14 +3,15 @@
 name: TSUGI Full Windows Candidate
 on:
   push:
-    branches: [research/app-wide-polish, research/roadmap-windows-candidate]
+    branches: [research/app-wide-polish, research/roadmap-windows-candidate, research/tsugi-beta-2-windows-candidate]
     # An explicit marker commit can reuse the exact previously tested tree.
 
 permissions:
   contents: read
 
 env:
-  TSUGI_CANDIDATE_VERSION: ${{ github.ref == 'refs/heads/research/roadmap-windows-candidate' && (contains(github.event.head_commit.message, '[test v0.1.27]') && '0.1.27' || contains(github.event.head_commit.message, '[test v0.1.26]') && '0.1.26' || contains(github.event.head_commit.message, '[test v0.1.25]') && '0.1.25' || contains(github.event.head_commit.message, '[test v0.1.24]') && '0.1.24' || contains(github.event.head_commit.message, '[test v0.1.23]') && '0.1.23' || '0.1.22') || (contains(github.event.head_commit.message, '[package collections candidate]') && '0.1.21' || '0.1.20') }}
+  TSUGI_PREVIEW_DISPLAY_VERSION: ${{ github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && '0.9.0-beta.2' || '' }}
+  TSUGI_CANDIDATE_VERSION: ${{ github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && '0.9.0' || github.ref == 'refs/heads/research/roadmap-windows-candidate' && (contains(github.event.head_commit.message, '[test v0.1.27]') && '0.1.27' || contains(github.event.head_commit.message, '[test v0.1.26]') && '0.1.26' || contains(github.event.head_commit.message, '[test v0.1.25]') && '0.1.25' || contains(github.event.head_commit.message, '[test v0.1.24]') && '0.1.24' || contains(github.event.head_commit.message, '[test v0.1.23]') && '0.1.23' || '0.1.22') || (contains(github.event.head_commit.message, '[package collections candidate]') && '0.1.21' || '0.1.20') }}
 
 concurrency:
   group: tsugi-full-windows-candidate-${{ github.ref }}
@@ -18,7 +19,7 @@ concurrency:
 
 jobs:
   web:
-    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]'))
+    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && contains(github.event.head_commit.message, '[package beta 2 test candidate]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -126,7 +127,7 @@ jobs:
           if-no-files-found: error
 
   media-tools:
-    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]'))
+    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && contains(github.event.head_commit.message, '[package beta 2 test candidate]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -154,7 +155,7 @@ jobs:
 
   windows-x64:
     needs: media-tools
-    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]'))
+    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && contains(github.event.head_commit.message, '[package beta 2 test candidate]'))
     runs-on: windows-latest
     timeout-minutes: 75
     defaults:
@@ -173,6 +174,32 @@ jobs:
       - name: Test native music and reading core
         working-directory: packages/desktop
         run: cargo test --locked -p aiostreams-desktop-core --lib
+      - name: Verify the stale extension recovery against the pinned Windows Reader runtime
+        if: env.TSUGI_PREVIEW_DISPLAY_VERSION != ''
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $runtime = Join-Path $env:RUNNER_TEMP 'tsugi-beta2-read-runtime'
+          $classes = Join-Path $env:RUNNER_TEMP 'tsugi-beta2-fixture-classes'
+          $fixture = Join-Path $env:RUNNER_TEMP 'tsugi-beta2-fixture-data'
+          $java = Join-Path $env:JAVA_HOME_21_X64 'bin'
+          ./packages/desktop/scripts/fetch-read-tools.ps1 -Destination $runtime
+          New-Item -ItemType Directory -Force "$runtime/launcher", "$runtime/test-fixtures", $classes, $fixture | Out-Null
+          & "$java/javac.exe" --release 21 -d "$runtime/launcher" packages/desktop/scripts/read-runtime/TsugiReadLauncher.java
+          if ($LASTEXITCODE -ne 0) { throw 'Reader launcher fixture compilation failed' }
+          & "$java/javac.exe" --release 21 -cp "$runtime/bin/Suwayomi-Server.jar" -d $classes packages/desktop/scripts/read-runtime/fixture/FixtureSource.java
+          if ($LASTEXITCODE -ne 0) { throw 'Extension fixture compilation failed' }
+          Copy-Item packages/desktop/scripts/read-runtime/fixture/AndroidManifest.xml $classes
+          & "$java/jar.exe" --create --file "$runtime/test-fixtures/tsugi-fixture-v1.6.1.jar" -C $classes .
+          if ($LASTEXITCODE -ne 0) { throw 'Extension fixture packaging failed' }
+          $env:TSUGI_READ_RUNTIME = $runtime
+          $env:TSUGI_READ_FIXTURE = $fixture
+          Push-Location packages/desktop
+          try {
+            $result = cargo test --locked -p aiostreams-desktop-core --lib read_runtime::tests::packaged_runtime_extension -- --exact --ignored --nocapture
+            $nativeExit = $LASTEXITCODE
+            $result | Write-Host
+            if ($nativeExit -ne 0 -or -not ($result -match 'test result: ok\. 1 passed;')) { throw 'Native stale extension recovery failed or ran no test' }
+          } finally { Pop-Location }
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -229,7 +256,7 @@ jobs:
       contents: read
       actions: read
     needs: [web, windows-x64]
-    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]'))
+    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && contains(github.event.head_commit.message, '[package beta 2 test candidate]'))
     runs-on: windows-latest
     timeout-minutes: 25
     defaults:
@@ -510,15 +537,52 @@ jobs:
           $result = Start-Process -FilePath $file -ArgumentList $arguments -Wait -PassThru
           if ($result.ExitCode -ne 0 -or -not (Test-Path (Join-Path $dir 'ISCC.exe'))) { throw 'Inno Setup compiler installation failed' }
           "TSUGI_ISCC=$(Join-Path $dir 'ISCC.exe')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Check Beta 2 version metadata before compressing the app
+        if: env.TSUGI_PREVIEW_DISPLAY_VERSION != ''
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $probe = Join-Path $env:RUNNER_TEMP 'tsugi-beta2-version-probe'
+          $stage = Join-Path $probe 'stage'
+          $out = Join-Path $probe 'out'
+          New-Item -ItemType Directory -Path (Join-Path $stage 'current'),$out -Force | Out-Null
+          foreach ($file in @('BUILD-INFO.json','LICENSE','.tsugi-installed','README-INSTALL.txt','current/Tsugi.exe')) {
+            'Compiler-only identity fixture; do not install.' | Set-Content -LiteralPath (Join-Path $stage $file) -Encoding ascii
+          }
+          & $env:TSUGI_ISCC "/DStageDir=$stage" "/DOutputDir=$out" "/DAppVersion=$env:TSUGI_PREVIEW_DISPLAY_VERSION" "/DWindowsVersion=$env:TSUGI_CANDIDATE_VERSION" ./packages/desktop/installer/tsugi.iss
+          if ($LASTEXITCODE -ne 0) { throw "Version preflight compiler exited $LASTEXITCODE" }
+          $info = (Get-Item -LiteralPath (Join-Path $out 'Tsugi-windows-x64-setup.exe')).VersionInfo
+          $product = ([string]$info.ProductVersion).TrimEnd([char]32)
+          $file = ([string]$info.FileVersion).TrimEnd([char]32)
+          $pn = "$($info.ProductMajorPart).$($info.ProductMinorPart).$($info.ProductBuildPart).$($info.ProductPrivatePart)"
+          $fn = "$($info.FileMajorPart).$($info.FileMinorPart).$($info.FileBuildPart).$($info.FilePrivatePart)"
+          if ($product -cne $env:TSUGI_PREVIEW_DISPLAY_VERSION -or $file -cne $env:TSUGI_PREVIEW_DISPLAY_VERSION -or $pn -cne "$env:TSUGI_CANDIDATE_VERSION.0" -or $fn -cne "$env:TSUGI_CANDIDATE_VERSION.0") {
+            throw "Preview PE preflight failed (product='$product' $pn, file='$file' $fn)"
+          }
+          Write-Host "PASS: Inno fixture reports exact preview text and numeric PE version."
       - name: Build Windows installer from validated payload
         run: |
-          ./packages/desktop/scripts/build-tsugi-installer.ps1 -PortableZip payload/Tsugi-windows-x64-test.zip -OutputDir installer-output -Compiler $env:TSUGI_ISCC -Version $env:TSUGI_CANDIDATE_VERSION
+          $preview = @{}
+          if ($env:TSUGI_PREVIEW_DISPLAY_VERSION) { $preview['DisplayVersion'] = $env:TSUGI_PREVIEW_DISPLAY_VERSION }
+          ./packages/desktop/scripts/build-tsugi-installer.ps1 -PortableZip payload/Tsugi-windows-x64-test.zip -OutputDir installer-output -Compiler $env:TSUGI_ISCC -Version $env:TSUGI_CANDIDATE_VERSION @preview
       - name: Verify current-user installation, native tools, upgrade and uninstall
         run: |
-          ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer installer-output/Tsugi-windows-x64-setup.exe -PortableZip payload/Tsugi-windows-x64-test.zip -Version $env:TSUGI_CANDIDATE_VERSION
+          $version = if ($env:TSUGI_PREVIEW_DISPLAY_VERSION) { $env:TSUGI_PREVIEW_DISPLAY_VERSION } else { $env:TSUGI_CANDIDATE_VERSION }
+          ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer installer-output/Tsugi-windows-x64-setup.exe -PortableZip payload/Tsugi-windows-x64-test.zip -Version $version
       - name: Verify all-users Program Files installation and Reader preparation
         run: |
-          ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer installer-output/Tsugi-windows-x64-setup.exe -PortableZip payload/Tsugi-windows-x64-test.zip -Version $env:TSUGI_CANDIDATE_VERSION -AllUsers
+          $version = if ($env:TSUGI_PREVIEW_DISPLAY_VERSION) { $env:TSUGI_PREVIEW_DISPLAY_VERSION } else { $env:TSUGI_CANDIDATE_VERSION }
+          ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer installer-output/Tsugi-windows-x64-setup.exe -PortableZip payload/Tsugi-windows-x64-test.zip -Version $version -AllUsers
+      - name: Verify in-place upgrade from the exact published Beta 1 setup
+        if: env.TSUGI_PREVIEW_DISPLAY_VERSION != ''
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $previous = Join-Path $env:RUNNER_TEMP 'Tsugi-Beta1-TestUpgrade.exe'
+          Invoke-WebRequest -UseBasicParsing 'https://github.com/G1NYU/TSUGI/releases/download/v0.9.0-beta.1/Tsugi-windows-x64-setup.exe' -OutFile $previous
+          if ((Get-FileHash -LiteralPath $previous -Algorithm SHA256).Hash.ToLowerInvariant() -cne '8cc29e0c7d0787def4e6209d6387a5979818856732ceaf1cc7c25520f8402e7a') {
+            throw 'Published Beta 1 setup checksum mismatch'
+          }
+          ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer installer-output/Tsugi-windows-x64-setup.exe -PortableZip payload/Tsugi-windows-x64-test.zip -Version $env:TSUGI_PREVIEW_DISPLAY_VERSION -PreviousInstaller $previous -PreviousVersion '0.9.0-beta.1'
       - uses: actions/upload-artifact@v7
         id: upload-installer
         with:
@@ -555,7 +619,9 @@ jobs:
           $original = (Get-FileHash installer-output/Tsugi-windows-x64-setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           $downloaded = (Get-FileHash installer-roundtrip/Tsugi-windows-x64-setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           $info = Get-Content installer-roundtrip/INSTALLER-INFO.json -Raw | ConvertFrom-Json
-          if ($original -cne $downloaded -or $info.installer_sha256 -cne $downloaded -or $info.repository -cne $env:GITHUB_REPOSITORY -or $info.commit -cne $env:GITHUB_SHA -or $info.run_id -cne $env:GITHUB_RUN_ID -or $info.run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or $info.architecture -cne 'windows-x64' -or $info.tag -cne "v$env:TSUGI_CANDIDATE_VERSION") { throw 'Downloaded installer identity mismatch' }
+          $version = if ($env:TSUGI_PREVIEW_DISPLAY_VERSION) { $env:TSUGI_PREVIEW_DISPLAY_VERSION } else { $env:TSUGI_CANDIDATE_VERSION }
+          if ($env:TSUGI_PREVIEW_DISPLAY_VERSION -and ($info.display_version -cne $version -or $info.windows_version -cne $env:TSUGI_CANDIDATE_VERSION -or ([string](Get-Item -LiteralPath installer-roundtrip/Tsugi-windows-x64-setup.exe).VersionInfo.ProductVersion).TrimEnd([char]32) -cne $version)) { throw 'Downloaded preview metadata differs from the checked installer' }
+          if ($original -cne $downloaded -or $info.installer_sha256 -cne $downloaded -or $info.repository -cne $env:GITHUB_REPOSITORY -or $info.commit -cne $env:GITHUB_SHA -or $info.run_id -cne $env:GITHUB_RUN_ID -or $info.run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or $info.architecture -cne 'windows-x64' -or $info.tag -cne "v$version") { throw 'Downloaded installer identity mismatch' }
           if ((Get-Content installer-roundtrip/SHA256SUMS.txt -Raw).Trim() -cne "$downloaded  Tsugi-windows-x64-setup.exe") { throw 'Downloaded installer checksum mismatch' }
           Write-Host "PASS: downloadable installer matches the verified install test. SHA256=$downloaded"
 

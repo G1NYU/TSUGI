@@ -3,10 +3,14 @@ param(
     [Parameter(Mandatory)][string]$Installer,
     [Parameter(Mandatory)][string]$PortableZip,
     [Parameter(Mandatory)][string]$Version,
-    [switch]$AllUsers
+    [switch]$AllUsers,
+    [string]$PreviousInstaller,
+    [string]$PreviousVersion
 )
 $ErrorActionPreference = 'Stop'
 $setup = (Resolve-Path -LiteralPath $Installer).Path
+if ([bool]$PreviousInstaller -ne [bool]$PreviousVersion) { throw 'Both previous installer and version are required for an upgrade test' }
+$previousSetup = if ($PreviousInstaller) { (Resolve-Path -LiteralPath $PreviousInstaller).Path } else { $null }
 $zip = (Resolve-Path -LiteralPath $PortableZip).Path
 $id = [Guid]::NewGuid().ToString('N')
 $root = Join-Path $env:RUNNER_TEMP "tsugi-install-smoke-$id"
@@ -46,9 +50,9 @@ $runtimeCreated = $false
 $expectedAppId = 'G1NYU.TSUGI.Windows'
 if ((Test-Path $registry) -or (Test-Path $otherRegistry) -or (Test-Path -LiteralPath $target) -or (Test-Path -LiteralPath $runtime)) { throw 'Installer smoke requires a clean runner account and installation/runtime location' }
 if ((Test-Path $shortcut) -or (Test-Path $desktopShortcut)) { throw 'Installer smoke requires fresh shortcuts' }
-function Install-Test([string]$Destination) {
+function Install-Test([string]$Destination, [string]$Program = $setup) {
     $arguments = "$mode /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS=desktopicon /DIR=" + '"' + $Destination + '"'
-    $result = Start-Process -FilePath $setup -ArgumentList $arguments -PassThru -Wait
+    $result = Start-Process -FilePath $Program -ArgumentList $arguments -PassThru -Wait
     if ($result.ExitCode -ne 0) { throw "Installer returned $($result.ExitCode)" }
 }
 function Assert-ApplicationIdentity([string]$Executable) {
@@ -116,8 +120,17 @@ try {
     $blocked = Start-Process -FilePath $setup -ArgumentList $blockedArgs -PassThru -Wait
     if ($blocked.ExitCode -eq 0 -or (Test-Path -LiteralPath (Join-Path $portableFixture 'current/Tsugi.exe')) -or (Test-Path $registry)) { throw 'Setup did not protect an existing portable folder' }
     if ((Get-Content -LiteralPath (Join-Path $portableFixture '.portable') -Raw).Trim() -cne 'Portable fixture, do not overwrite') { throw 'Portable marker changed' }
-    Install-Test $target
-    Assert-Payload
+    if ($previousSetup) {
+        Install-Test $target $previousSetup
+        $previousEntry = Get-ItemProperty -LiteralPath $registry
+        if ($previousEntry.DisplayVersion -cne $PreviousVersion -or $previousEntry.InstallLocation.TrimEnd('\') -ne $target.TrimEnd('\') -or (Test-Path $otherRegistry)) {
+            throw 'Previous installer registration does not match the upgrade fixture'
+        }
+        Assert-ApplicationIdentity (Join-Path $target 'current/Tsugi.exe')
+    } else {
+        Install-Test $target
+        Assert-Payload
+    }
     New-Item -ItemType Directory -Path $data -Force | Out-Null
     'Preserve personal data' | Set-Content -LiteralPath $sentinel -Encoding ascii
     # Recreate the two test-owned shortcuts with the old implicit identity.
@@ -151,6 +164,7 @@ try {
     if ($AllUsers -and -not (Test-Path -LiteralPath (Join-Path $runtime 'bin/Suwayomi-Server.jar'))) { throw 'Uninstall deleted per-user Reader runtime' }
     if ((Test-Path -LiteralPath (Join-Path $target 'current/Tsugi.exe')) -or (Test-Path -LiteralPath (Join-Path $target '.tsugi-installed')) -or (Test-Path $registry) -or (Test-Path $shortcut) -or (Test-Path $desktopShortcut)) { throw 'Uninstaller left registered program files or shortcuts' }
     if ((Get-Content -LiteralPath $sentinel -Raw).Trim() -cne 'Preserve personal data') { throw 'Uninstall modified user data' }
+    if ($previousSetup) { Write-Host "PASS: preserved data upgrading TSUGI $PreviousVersion to $Version in the same folder and scope." }
     Write-Host "PASS: $mode selectable install folder ($target), exact program files, native probes, shortcuts, upgrade and uninstall with preserved personal data."
 } finally {
     if (Test-Path -LiteralPath $sentinel) { Remove-Item -LiteralPath $sentinel -Force }
