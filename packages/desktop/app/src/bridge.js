@@ -34,48 +34,62 @@
       || Array.from(document.querySelectorAll('video, canvas')).some(element =>
         element.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) !== false
           && element.getBoundingClientRect().width > 0);
-    const invalidate = () => {
-      if (primed) sendRaw({ type: 'prepare-window-restore', invalidate: true });
+    const invalidate = reason => {
+      if (primed) sendRaw({ type: 'prepare-window-restore', invalidate: true, reason });
       primed = false;
     };
     const schedule = (wait = 180) => {
       clearTimeout(timer);
       if (!stopped && eligible()) timer = setTimeout(prepare, wait);
     };
-    const dirty = () => {
-      invalidate();
+    const dirty = reason => {
+      invalidate(reason);
       schedule();
     };
     function prepare() {
-      if (!eligible()) return dirty();
+      if (!eligible()) return dirty('ineligible');
       if (moving()) return schedule(260);
       primed = true;
       sendRaw({ type: 'prepare-window-restore', opportunistic: true });
       schedule(3850);
     }
-    const observer = new MutationObserver(dirty);
+    // Classify only the source of the invalidation; do not log DOM contents.
+    const mutationReason = (records, atClick = false) => {
+      const captionOnly = records.every(({ target }) =>
+        (target.nodeType === 1 ? target : target.parentElement)?.closest?.(caption));
+      if (atClick) return captionOnly ? 'caption-at-click' : 'content-at-click';
+      return captionOnly ? 'caption' : 'content';
+    };
+    const observer = new MutationObserver(records => dirty(mutationReason(records)));
     observer.observe(document.documentElement, {
       attributes: true, childList: true, characterData: true, subtree: true,
     });
     const onMessage = message => {
       if (message.type !== 'window-state' || maximized === message.maximized) return;
       maximized = message.maximized === true;
-      dirty();
+      dirty('native-state');
     };
     listeners.add(onMessage);
     sendRaw({ type: 'window-state' });
-    for (const event of ['scroll', 'resize', 'blur', 'focus', 'visibilitychange', 'load', 'input']) {
-      window.addEventListener(event, dirty, settings);
+    const events = {
+      scroll: 'scroll', resize: 'resize', blur: 'focus', focus: 'focus',
+      visibilitychange: 'visibility', load: 'load', input: 'input',
+    };
+    for (const [event, reason] of Object.entries(events)) {
+      window.addEventListener(event, () => dirty(reason), settings);
     }
-    document.fonts?.addEventListener('loadingdone', dirty, settings);
+    document.fonts?.addEventListener('loadingdone', () => dirty('fonts'), settings);
     return {
       beforeClick() {
-        if (observer.takeRecords().length || !eligible() || moving()) dirty();
+        const records = observer.takeRecords();
+        if (records.length) dirty(mutationReason(records, true));
+        else if (!eligible()) dirty('ineligible');
+        else if (moving()) dirty('motion-at-click');
       },
       stop() {
         stopped = true;
         clearTimeout(timer);
-        invalidate();
+        invalidate('scope');
         observer.disconnect();
         abort.abort();
         listeners.delete(onMessage);

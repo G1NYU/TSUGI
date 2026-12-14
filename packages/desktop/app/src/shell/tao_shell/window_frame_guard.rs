@@ -6,6 +6,8 @@ mod surface;
 mod handoff_timing;
 
 use std::cell::{Cell, RefCell};
+
+use aiostreams_desktop_core::bridge::RestorePreviewInvalidation;
 use std::io::Cursor;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -148,10 +150,20 @@ struct RestorePreview {
     opportunistic: bool,
 }
 impl RestorePreview {
+    fn rejection(self, source: Bounds, scale: f64) -> Option<&'static str> {
+        if self.source != source {
+            Some("geometry")
+        } else if (self.scale - scale).abs().partial_cmp(&0.001) != Some(std::cmp::Ordering::Less) {
+            Some("scale")
+        } else if self.started.elapsed() > if self.opportunistic { IDLE_RESTORE_AGE } else { PREPARED_RESTORE_AGE } {
+            Some("age")
+        } else {
+            None
+        }
+    }
+
     fn matches(self, source: Bounds, scale: f64) -> bool {
-        self.source == source
-            && (self.scale - scale).abs() < 0.001
-            && self.started.elapsed() <= if self.opportunistic { IDLE_RESTORE_AGE } else { PREPARED_RESTORE_AGE }
+        self.rejection(source, scale).is_none()
     }
 }
 
@@ -211,15 +223,23 @@ impl FrameGuard {
         }
     }
 
-    pub(super) fn invalidate_restore_preview(&self) {
+    pub(super) fn invalidate_restore_preview(&self, reason: Option<RestorePreviewInvalidation>) {
         let state = &self.0;
         if !state.overlap_replacement.get() || state.awaiting.get().is_some()
             || state.transition.borrow().is_some()
         {
             return;
         }
-        state.restore_ready.borrow_mut().take();
-        if state.restore_pending.take().is_some() {
+        let ready = state.restore_ready.borrow_mut().take();
+        let pending = state.restore_pending.take();
+        if ready.is_some() || pending.is_some() {
+            log::debug!(
+                "Watch Home Restore reason: renderer={reason:?}; cached_age_ms={:?}; pending_age_ms={:?}",
+                ready.as_ref().map(|(r, _)| r.started.elapsed().as_millis()),
+                pending.map(|r| r.started.elapsed().as_millis()),
+            );
+        }
+        if pending.is_some() {
             state.next_epoch();
             state.capture.set(None);
         }
@@ -318,13 +338,13 @@ impl FrameGuard {
                     // WM_SIZE arrives after Windows has positioned the parent.
                     // Paint the prepared surface before resizing its WebView child.
                     state.reveal_positioned_restore();
-                    state.restore_ready.borrow_mut().take();
+                    state.drop_restore_ready("window-size");
                     state.invalidate_overlap_geometry(false);
                     state.remember_normal();
                 }
             }
             WM_MOVE | WM_DPICHANGED if state.enabled() => {
-                state.restore_ready.borrow_mut().take();
+                state.drop_restore_ready(if msg == WM_DPICHANGED { "window-dpi" } else { "window-move" });
                 state.invalidate_overlap_geometry(msg == WM_DPICHANGED);
                 state.remember_normal();
             }
@@ -335,6 +355,13 @@ impl FrameGuard {
 }
 
 impl State {
+    fn drop_restore_ready(&self, reason: &'static str) {
+        let ready = self.restore_ready.borrow_mut().take();
+        if self.overlap_replacement.get() && let Some((preview, _)) = ready {
+            log::debug!("Watch Home Restore reason: native={reason}; cached_age_ms={}", preview.started.elapsed().as_millis());
+        }
+    }
+
     fn enabled(&self) -> bool {
         self.active.get() && !self.suspended.get() && !self.destroyed.get()
     }
@@ -393,6 +420,12 @@ impl State {
         };
         if command == SC_RESTORE {
             let ready = self.restore_ready.borrow_mut().take();
+            if self.overlap_replacement.get() {
+                let pending = self.restore_pending.get();
+                let cached = ready.as_ref().map(|(r, _)| r.rejection(source, request.scale).unwrap_or("ready")).unwrap_or("absent");
+                let pending = pending.map(|r| r.rejection(source, request.scale).unwrap_or("ready")).unwrap_or("absent");
+                log::debug!("Watch Home Restore reason: click cached={cached}; pending={pending}; capturing={}", self.capture.get().is_some());
+            }
             if let Some((preview, saved)) = ready
                 && preview.matches(request.source, request.scale)
             {
@@ -738,7 +771,7 @@ impl State {
     fn clear(&self, finish_native_action: bool) {
         self.next_epoch();
         self.restore_pending.set(None);
-        self.restore_ready.borrow_mut().take();
+        self.drop_restore_ready("reset");
         self.remove_surface();
         unsafe {
             KillTimer(self.parent.0, TIMER);

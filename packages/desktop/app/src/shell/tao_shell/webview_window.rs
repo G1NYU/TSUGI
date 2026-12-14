@@ -1,6 +1,7 @@
 use std::cell::Cell;
 use super::window_frame_guard::FrameGuard;
 
+use aiostreams_desktop_core::bridge::RestorePreviewInvalidation;
 use tao::dpi::PhysicalSize;
 use tao::platform::windows::WindowExtWindows;
 use tao::window::Window;
@@ -151,10 +152,10 @@ impl WindowWebview {
         }
     }
 
-    pub(super) fn prepare_restore(&self, opportunistic: bool, invalidate: bool) {
+    pub(super) fn prepare_restore(&self, opportunistic: bool, invalidate: bool, reason: Option<RestorePreviewInvalidation>) {
         if let Some(native) = &self._native_resize {
             if invalidate {
-                native.state.frames.invalidate_restore_preview();
+                native.state.frames.invalidate_restore_preview(reason);
             } else {
                 native.state.frames.prepare_restore(opportunistic);
             }

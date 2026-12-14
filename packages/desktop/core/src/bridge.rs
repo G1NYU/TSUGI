@@ -463,6 +463,28 @@ pub enum BackupAction {
     Open { name: String },
 }
 
+/// Bounded, content-free reason labels for disposable Restore timing runs.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RestorePreviewInvalidation {
+    Caption,
+    Content,
+    CaptionAtClick,
+    ContentAtClick,
+    NativeState,
+    Scroll,
+    Resize,
+    Focus,
+    Visibility,
+    Load,
+    Input,
+    Fonts,
+    Scope,
+    Ineligible,
+    MotionAtClick,
+}
+
+
 #[derive(Debug, Deserialize)]
 #[serde(
     tag = "type",
@@ -654,6 +676,7 @@ pub enum Inbound {
         opportunistic: bool,
         #[serde(default)]
         invalidate: bool,
+        reason: Option<RestorePreviewInvalidation>,
     },
     /// Asks for a `window-state` answer.
     WindowState,
@@ -1252,9 +1275,12 @@ mod floating_music_tests {
 #[test]
 fn restore_preview_bridge_remains_backwards_compatible() {
     assert!(matches!(serde_json::from_str::<Inbound>(r#"{"type":"prepare-window-restore"}"#).unwrap(),
-        Inbound::PrepareWindowRestore { opportunistic: false, invalidate: false }));
+        Inbound::PrepareWindowRestore { opportunistic: false, invalidate: false, reason: None }));
     assert!(matches!(serde_json::from_str::<Inbound>(r#"{"type":"prepare-window-restore","opportunistic":true}"#).unwrap(),
-        Inbound::PrepareWindowRestore { opportunistic: true, invalidate: false }));
+        Inbound::PrepareWindowRestore { opportunistic: true, invalidate: false, reason: None }));
     assert!(matches!(serde_json::from_str::<Inbound>(r#"{"type":"prepare-window-restore","invalidate":true}"#).unwrap(),
-        Inbound::PrepareWindowRestore { opportunistic: false, invalidate: true }));
+        Inbound::PrepareWindowRestore { opportunistic: false, invalidate: true, reason: None }));
+    assert!(matches!(serde_json::from_str::<Inbound>(r#"{"type":"prepare-window-restore","invalidate":true,"reason":"caption-at-click"}"#).unwrap(),
+        Inbound::PrepareWindowRestore { reason: Some(RestorePreviewInvalidation::CaptionAtClick), .. }));
+    assert!(serde_json::from_str::<Inbound>(r#"{"type":"prepare-window-restore","invalidate":true,"reason":"arbitrary"}"#).is_err());
 }

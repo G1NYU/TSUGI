@@ -17,6 +17,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use aiostreams_desktop_core::bridge::{Inbound, Outbound, PROTOCOL_VERSION, VideoFrame, origin};
+#[cfg(windows)]
+use aiostreams_desktop_core::bridge::RestorePreviewInvalidation;
 use aiostreams_desktop_core::downloads::{self, Downloads};
 use aiostreams_desktop_core::external::{self, External};
 use aiostreams_desktop_core::playback::{self, PlayerState};
@@ -62,7 +64,11 @@ pub enum UserEvent {
     #[cfg(windows)]
     WatchHomeWindowFrames { active: bool, overlap_replacement: bool },
     #[cfg(windows)]
-    PrepareWindowRestore { opportunistic: bool, invalidate: bool },
+    PrepareWindowRestore {
+        opportunistic: bool,
+        invalidate: bool,
+        reason: Option<RestorePreviewInvalidation>,
+    },
     WindowState,
     WindowButtons(bool),
     #[cfg(target_os = "macos")]
@@ -952,11 +958,11 @@ pub fn handle(
             #[cfg(not(windows))]
             let _ = (active, overlap_replacement);
         }
-        Inbound::PrepareWindowRestore { opportunistic, invalidate } => {
+        Inbound::PrepareWindowRestore { opportunistic, invalidate, reason } => {
             #[cfg(windows)]
-            send(UserEvent::PrepareWindowRestore { opportunistic, invalidate });
+            send(UserEvent::PrepareWindowRestore { opportunistic, invalidate, reason });
             #[cfg(not(windows))]
-            let _ = (opportunistic, invalidate);
+            let _ = (opportunistic, invalidate, reason);
         }
         Inbound::WindowState => send(UserEvent::WindowState),
         Inbound::WindowButtons { visible } => send(UserEvent::WindowButtons(visible)),
