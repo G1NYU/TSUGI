@@ -1,23 +1,61 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 
-export async function verifyInkVideoSearchBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
+function installInkRecordingsFixture() {
+  if (window.top !== window) return;
+  const host = window.aiostreamsApp;
+  const listeners = new Set();
+  const subscribe = host.subscribe.bind(host), send = host.send.bind(host);
+  host.subscribe = listener => {
+    listeners.add(listener);
+    const stop = subscribe(listener);
+    return () => { listeners.delete(listener); stop(); };
+  };
+  const programmes = new Map([
+    ['videos\nKEXP live performance', 'KEXP live'],
+    ['videos\nBoiler Room DJ set', 'Boiler Room DJ set'],
+  ]);
+  host.send = message => {
+    const label = message.type === 'youtube-music-request' && message.operation === 'search-by' && programmes.get(message.value);
+    if (!label) return send(message);
+    const column = text => ({ musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text }] } } });
+    const data = Array.from({ length: 10 }, (_, index) => ({ musicResponsiveListItemRenderer: {
+      playlistItemData: { videoId: 'InkClip' + String(index + 1).padStart(4, '0') },
+      flexColumns: [column(label + ' ' + (index + 1)), column('Fixture artist')],
+      fixedColumns: [{ musicResponsiveListItemFixedColumnRenderer: { text: { runs: [{ text: '1:26:00' }] } } }],
+      thumbnail: { musicThumbnailRenderer: { thumbnail: { thumbnails: [{
+        url: 'https://lh3.googleusercontent.com/ink-fixture-' + index + '=w640-h360', width: 640, height: 360,
+      }] } } },
+    } }));
+    queueMicrotask(() => { for (const listener of listeners) listener({ type: 'youtube-music-result', request: message.request, data, error: null }); });
+  };
+}
+
+export async function verifyInkVideoSearchBrowser({ browser, origin, installDesktopFixture, screenshotDir, baseline = false }) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB' });
   page.setDefaultTimeout(20_000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   try {
-    await page.addInitScript({ content: `(${installDesktopFixture.toString()})();localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9',kind:'youtube-music',url:'https://music.youtube.com/'}]));` });
-    await page.route('**/*', route => {
+    await page.addInitScript({ content: `(${installDesktopFixture.toString()})();(${installInkRecordingsFixture.toString()})();localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9',kind:'youtube-music',url:'https://music.youtube.com/'}]));` });
+    await page.route('**/*', async route => {
       const url = new URL(route.request().url());
       if (url.origin === origin) return route.continue();
-      if (url.origin === 'https://www.youtube.com' && url.pathname === '/embed/abcdefghijl')
-        return route.fulfill({ contentType: 'text/html', body: '<html><body>Fixture video player</body></html>' });
+      const cover = url.hostname === 'lh3.googleusercontent.com' && /^\/ink-fixture-(\d+)(?:=|$)/.exec(url.pathname);
+      if (cover) {
+        const assets = ['music-resume', 'world-music', 'world-music-redesign', 'welcome-city', 'welcome-rain', 'personalization-room'];
+        return route.fulfill({ response: await route.fetch({ url: origin + '/design/launch/' + assets[Number(cover[1]) % assets.length] + '.webp' }) });
+      }
+      if (url.origin === 'https://www.youtube.com' && url.pathname === '/embed/abcdefghijl') {
+        const artwork = await route.fetch({ url: origin + '/design/launch/world-music-redesign.webp' });
+        const data = (await artwork.body()).toString('base64');
+        return route.fulfill({ contentType: 'text/html', body: `<html><body style="display:grid;place-items:center;margin:0;color:white;background:#17171a url('data:image/webp;base64,${data}') center/cover;font:600 16px system-ui"><span style="background:#181818d9;padding:12px 18px;border-radius:20px">Fixture video player</span></body></html>` });
+      }
       return route.abort();
     });
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     const music = page.locator('[data-page="music"]');
-    const rail = music.locator('[data-ui="tsugi-desktop-rail"]');
+    const rail = music.getByRole('navigation', { name: 'Music sections', exact: true });
 
     const readSearchTreatment = form => form.evaluate(node => {
       const field = node.querySelector('input');
@@ -118,6 +156,26 @@ export async function verifyInkVideoSearchBrowser({ browser, origin, installDesk
     assert.equal(await frame.getAttribute('src'), 'https://www.youtube.com/embed/abcdefghijl?autoplay=1&playsinline=1');
     assert.equal(await search.getByRole('link',{name:'Watch on YouTube'}).getAttribute('href'), 'https://www.youtube.com/watch?v=abcdefghijl');
     await search.frameLocator('iframe').getByText('Fixture video player').waitFor();
+    const measurePlayer = () => search.evaluate(hub => {
+      const bounds = node => node.getBoundingClientRect();
+      const stage = bounds(hub.querySelector('[data-ui="ink-video-content"]'));
+      const root = bounds(hub);
+      const children = [...hub.querySelectorAll('.oto-ink-video-player, .oto-ink-video-results')].map(bounds);
+      return {
+        leftInset: stage.left - root.left, rightInset: root.right - stage.right, width: stage.width, hubWidth: root.width,
+        childrenAligned: children.every(child => Math.abs(stage.left - child.left) < 1 && Math.abs(child.right - stage.right) < 1),
+      };
+    });
+    for (const [width, height] of [[2048, 1124], [440, 900]]) {
+      await page.setViewportSize({ width, height });
+      await search.locator('h1').evaluate(node => node.scrollIntoView({ block: 'center' }));
+      const stage = await measurePlayer();
+      assert.ok(stage.childrenAligned && stage.width <= stage.hubWidth && stage.leftInset >= -.75 && stage.rightInset >= -.75);
+      if (baseline && width === 2048) assert.ok(stage.leftInset - stage.rightInset > 200, JSON.stringify(stage));
+      else assert.ok(Math.abs(stage.leftInset - stage.rightInset) < 1, 'open player and results are centered in the hub: ' + JSON.stringify(stage));
+      console.log(`INK stage ${baseline ? 'baseline' : 'centered'} ${width}px: ${stage.leftInset.toFixed(1)}px / ${stage.rightInset.toFixed(1)}px side insets.`);
+      if (screenshotDir) await page.screenshot({path:join(screenshotDir,`ink-open-video-${width}.png`),animations:'disabled'});
+    }
     const during = await nativeChanges();
     assert.deepEqual(during.slice(0, before.length), before);
     assert.deepEqual(during.slice(before.length).map(row => row.slice(0, 3)), [['music-audio-control', 'pause', 1]],
@@ -137,6 +195,48 @@ export async function verifyInkVideoSearchBrowser({ browser, origin, installDesk
     await ink.getByRole('heading', { name: 'On the air' }).waitFor();
     await ink.getByRole('heading', { name: 'Live sessions' }).waitFor();
     await ink.getByRole('heading', { name: 'Live DJ sets' }).waitFor();
+    await page.setViewportSize({width:2048,height:1124});
+    for (const kind of ['sessions', 'sets']) {
+      const shelf = ink.locator(`[data-ink-shelf="${kind}"] .oto-ink-shelf`);
+      const cards = shelf.getByRole('button');
+      await cards.nth(9).waitFor();
+      const box = await shelf.evaluate(node => ({ width: node.clientWidth, extent: node.scrollWidth, scrollbar: getComputedStyle(node).scrollbarWidth }));
+      assert.ok(box.extent > box.width, 'fixture overflows the ' + kind + ' shelf');
+      assert.equal(box.scrollbar, baseline ? 'thin' : 'none');
+      await shelf.evaluate(node => { node.scrollLeft = 0; node.scrollIntoView({ block: 'center', behavior: 'instant' }); });
+      if (screenshotDir && kind === 'sessions') await page.screenshot({path:join(screenshotDir,'ink-live-sessions-2048.png'),animations:'disabled'});
+      await shelf.hover({ position: { x: 120, y: 120 } });
+      await page.mouse.wheel(650, 0);
+      await page.waitForFunction(kind => document.querySelector(`[data-ink-shelf="${kind}"] .oto-ink-shelf`).scrollLeft > 50, kind);
+      await cards.first().focus();
+      for (let index = 1; index < 10; index++) await page.keyboard.press('Tab');
+      const last = await cards.last().evaluate(node => {
+        const card = node.getBoundingClientRect(), shelf = node.parentElement.getBoundingClientRect(), style = getComputedStyle(node);
+        return { visible: node === document.activeElement && node.matches(':focus-visible') && card.left >= shelf.left - 1 && card.right <= shelf.right + 1,
+          outlineOffset: style.outlineOffset, outlineStyle: style.outlineStyle };
+      });
+      assert.ok(last.visible && last.outlineStyle === 'solid', 'tabbing reaches and focuses the last card without a visible scroll thumb');
+      if (!baseline) assert.equal(last.outlineOffset, '-2px', 'focused cards keep the focus outline inside the clipped shelf');
+    }
+    const shelf = ink.locator('[data-ink-shelf="sessions"] .oto-ink-shelf');
+    await page.setViewportSize({width:440,height:900});
+    await shelf.evaluate(node => { node.scrollLeft = 0; node.scrollIntoView({ block: 'center' }); });
+    const touch = await page.context().newCDPSession(page);
+    try {
+      await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+      const viewport = await shelf.boundingBox();
+      const startX = viewport.x + viewport.width - 24, y = viewport.y + 70;
+      await touch.send('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[{x:startX, y}] });
+      for (const offset of [24, 72, 132, 192]) {
+        await touch.send('Input.dispatchTouchEvent', { type:'touchMove', touchPoints:[{x:startX-offset, y}] });
+      }
+      await touch.send('Input.dispatchTouchEvent', { type:'touchEnd', touchPoints:[] });
+      await page.waitForFunction(node => node.scrollLeft > 50, await shelf.elementHandle());
+      if (screenshotDir) await page.screenshot({path:join(screenshotDir,'ink-live-sessions-440.png'),animations:'disabled'});
+    } finally {
+      await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+      await touch.detach();
+    }
     await page.setViewportSize({width:2048,height:1124});
     const programmes = ink.getByRole('group',{name:'Session programmes',exact:true});
     const programmeChoices = programmes.getByRole('button');
@@ -171,6 +271,6 @@ export async function verifyInkVideoSearchBrowser({ browser, origin, installDesk
       await page.emulateMedia({reducedMotion:'no-preference'});
     }
     assert.deepEqual(errors, []);
-    console.log('PASS: INK matches the inline Theme Videos search at 2048 and 440 px, with exact in-app embed and watch fallback, current audio preserved until selection, curated shelves unchanged.');
+    console.log('PASS: INK search, player and fallbacks at 2048 and 440px; native recording shelves remain scrollable by wheel and keyboard.');
   } finally { await page.close(); }
 }

@@ -43,6 +43,10 @@
   line-height:1.6;
 }
 .yomi-workspace .tsugi-library-summary strong { color:var(--tsugi-muted); font-weight:500; }
+/* Music's shared submit pill sits in the existing Reader header lane. */
+.tsugi-reading-header > .tsugi-manga-global-search {
+  width:min(350px,40%);
+}
 :root[data-host='desktop'] .yomi-workspace .tsugi-reading-global {
   width:min(350px,40%);
   min-height:42px;
@@ -598,7 +602,7 @@
 @media(max-width:1000px) {
   :root[data-host='desktop'] .yomi-workspace .tsugi-reading-content { padding-inline:22px; }
   :root[data-host='desktop'] .yomi-workspace .tsugi-reading-header { flex-wrap:wrap; gap:18px; }
-  :root[data-host='desktop'] .yomi-workspace .tsugi-reading-global { width:min(360px,100%); }
+  :root[data-host='desktop'] .yomi-workspace :is(.tsugi-reading-global,.tsugi-manga-global-search) { width:min(360px,100%); }
   :root[data-host='desktop'] .yomi-workspace .tsugi-spotlight-copy { max-width:78%; padding:28px; }
   :root[data-host='desktop'] .yomi-workspace .tsugi-manga-grid { grid-template-columns:repeat(auto-fill,minmax(126px,1fr)); gap:24px 14px; }
   .yomi-banner { padding:24px; }
@@ -614,7 +618,7 @@
   :root[data-host='desktop'] .yomi-workspace .tsugi-reading-content { padding:20px 16px 48px; }
   :root[data-host='desktop'] .yomi-workspace .tsugi-reading-header { min-height:0; margin-bottom:22px; gap:16px; }
   :root[data-host='desktop'] .yomi-workspace .tsugi-reading-header h1 { font-size:29px; }
-  :root[data-host='desktop'] .yomi-workspace .tsugi-reading-global { width:100%; }
+  :root[data-host='desktop'] .yomi-workspace :is(.tsugi-reading-global,.tsugi-manga-global-search) { width:100%; }
   :root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight { min-height:290px; }
   :root[data-host='desktop'] .yomi-workspace .tsugi-spotlight-copy { max-width:100%; padding:25px 23px 50px; }
   :root[data-host='desktop'] .yomi-workspace .tsugi-spotlight-copy h2 { font-size:clamp(38px,7.5vw,59px); max-width:12ch; }

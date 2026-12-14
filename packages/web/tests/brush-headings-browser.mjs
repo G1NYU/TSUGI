@@ -109,11 +109,11 @@ export async function verifyBrushHeadingsBrowser({ browser, origin, installDeskt
       return {
         start: parseFloat(style.paddingInlineStart), end: parseFloat(style.paddingInlineEnd),
         overflow: content.scrollWidth - content.clientWidth,
-        edges: ['.tsugi-reading-global', '.reader-manga-edition .reader-edition-hero', '.reader-manga-edition .yomi-series-body'].map(right),
+        edges: ['.tsugi-manga-global-search', '.reader-manga-edition .reader-edition-hero', '.reader-manga-edition .yomi-series-body'].map(right),
       };
     });
     const checkSearchDisc = async (width, direction = 'ltr') => {
-      const field = read.locator('.tsugi-reading-header > .tsugi-reading-global');
+      const field = read.locator('.tsugi-reading-header > .tsugi-manga-global-search');
       const control = await field.evaluate((form, dir) => {
         form.dir = dir;
         const bounds = form.getBoundingClientRect();
@@ -126,9 +126,9 @@ export async function verifyBrushHeadingsBrowser({ browser, origin, installDeskt
         return { end, border, width: disc.width, height: disc.height, disabled: button.disabled };
       }, direction);
       if (screenshotDir && direction === 'ltr') await field.screenshot({path:join(screenshotDir,'manga-search-disc-'+width+'.png')});
-      assert.ok(Math.abs(control.end - control.border) < 1, `Manga search disc meets the inside edge at ${width}px, ${direction}: ${JSON.stringify(control)}`);
-      assert.equal(control.width, control.height, 'Submit stays circular');
-      assert.ok(control.width >= 42, 'Submit keeps its existing hit target');
+      assert.ok(Math.abs(control.end - control.border - 3) < 1, `Manga search uses the Music bar's inset at ${width}px, ${direction}: ${JSON.stringify(control)}`);
+      assert.equal(control.width, 44, 'Submit uses the shared Music bar hit target');
+      assert.equal(control.height, control.width, 'Submit stays circular');
       assert.ok(control.disabled, 'An empty query is still disabled');
     };
     await page.setViewportSize({ width: 2048, height: 1124 });
@@ -156,7 +156,7 @@ export async function verifyBrushHeadingsBrowser({ browser, origin, installDeskt
     assert.ok(await mangaSubmit.isEnabled(), 'Entering a title enables search');
     await mangaSearch.press('Enter');
     await read.getByRole('heading', { name: 'Global search', exact: true }).waitFor();
-    console.log('PASS: Manga search disc reaches the inside edge at 2048px and 440px, mirrors in RTL and preserves keyboard submission.');
+    console.log('PASS: Manga search uses the Music bar inset and 44px action at 2048px and 440px, mirrors in RTL and preserves keyboard submission.');
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await rail.getByRole('button', { name: 'Categories', exact: true }).click();

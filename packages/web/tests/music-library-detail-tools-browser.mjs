@@ -32,6 +32,7 @@ export async function verifyMusicLibraryDetailToolsBrowser({browser,origin,insta
     await music.getByRole('button',{name:'Open saved collection: Remember That You Will Die',exact:true}).click();
     const library=music.locator('[data-ui="tsugi-library"]');
     const filter=library.getByRole('combobox',{name:'Filter music source',exact:true});
+    const trackSearch=library.getByRole('textbox',{name:'Find tracks',exact:true});
     const chooser=page.locator('.tsugi-library-source-popup[role="listbox"]');
     const queue=()=>page.evaluate(()=>{
       const {queue,index}=JSON.parse(localStorage.getItem('tsugi-music-queue-v1')??'{}');
@@ -42,6 +43,24 @@ export async function verifyMusicLibraryDetailToolsBrowser({browser,origin,insta
     const initialOptions=['All sources','Local','YouTube Music',eclipse];
     for (const [width,height] of [[2048,1124],[390,900]]) {
       await page.setViewportSize({width,height});
+      await trackSearch.focus();
+      const tools=await trackSearch.evaluate(input=>{
+        const pill=input.closest('[data-tsugi-search]'), toolbar=pill.parentElement;
+        const svg=pill.querySelector('svg'), source=toolbar.querySelector('[role=combobox]');
+        const p=pill.getBoundingClientRect(), i=input.getBoundingClientRect();
+        const g=svg.getBoundingClientRect(), s=source.getBoundingClientRect();
+        const outer=getComputedStyle(pill), inner=getComputedStyle(input);
+        return {height:p.height,sourceHeight:s.height,centerDelta:Math.abs((p.top+p.bottom-s.top-s.bottom)/2),
+          leading:g.left-p.left,gap:i.left-g.right,radius:parseFloat(outer.borderRadius),
+          outline:outer.outlineWidth,innerOutline:inner.outlineStyle,
+          overlap:p.right>s.left+.75 && s.right>p.left+.75 && p.bottom>s.top+.75 && s.bottom>p.top+.75,
+          contained:p.left>=0&&s.left>=0&&p.right<=innerWidth+.75&&s.right<=innerWidth+.75};
+      });
+      assert.equal(tools.height,44,'the live filter keeps the shared compact pill height');
+      assert.ok(tools.leading>=13&&tools.gap>=8&&tools.radius>=100,JSON.stringify(tools));
+      assert.ok(tools.contained&&!tools.overlap&&tools.outline==='2px'&&tools.innerOutline==='none',JSON.stringify(tools));
+      if(width===2048)assert.ok(tools.centerDelta<1&&tools.sourceHeight===44,'search and source filter share the same desktop baseline and height');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`library-inline-filter-${width}.png`),animations:'disabled'});
       const dots=library.locator('[data-library-source-dots]');
       await dots.waitFor();
       assert.equal(await dots.locator('circle').count(),3,'the music source selector paints three dots, not a chevron');
@@ -66,6 +85,11 @@ export async function verifyMusicLibraryDetailToolsBrowser({browser,origin,insta
       assert.equal(await filter.textContent(),'All sources');
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,`library-source-dropdown-closed-${width}.png`),animations:'disabled'});
     }
+    await trackSearch.fill('Second saved');
+    await library.getByRole('button',{name:'First saved track',exact:true}).waitFor({state:'hidden'});
+    await library.getByRole('button',{name:'Second saved track',exact:true}).waitFor();
+    await trackSearch.clear();
+    await library.getByRole('button',{name:'First saved track',exact:true}).waitFor();
     await filter.click();
     await chooser.getByRole('option',{name:eclipse,exact:true}).click();
     await library.getByRole('button',{name:'First saved track',exact:true}).waitFor({state:'hidden'});
@@ -136,6 +160,6 @@ export async function verifyMusicLibraryDetailToolsBrowser({browser,origin,insta
     await remove.click(); await confirm.click();
     await library.getByRole('heading',{name:'Remember That You Will Die',exact:true}).waitFor({state:'detached'});
     assert.deepEqual(errors,[]);
-    console.log('PASS: compact album controls; wide/compact layout, keyboard confirmation, add, export, shuffle, and removal.');
+    console.log('PASS: album filter geometry and live searching; wide/compact layout, keyboard confirmation, add, export, shuffle, and removal.');
   } finally { await page.close(); }
 }

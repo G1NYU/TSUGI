@@ -16,6 +16,11 @@ function installSearchHistoryFixture() {
     const term = message.type === 'youtube-music-result' ? queries.get(message.request) : undefined;
     if (!term || !message.data) return listener(message);
     const data = JSON.parse(JSON.stringify(message.data).replaceAll('Native fixture track', term + ' fixture song'));
+    if (term === 'Alpha' && Array.isArray(data)) {
+      const row = data.find(item => item.musicResponsiveListItemRenderer);
+      if (row) data.splice(data.indexOf(row) + 1, 0,
+        ...[2, 3].map(i => JSON.parse(JSON.stringify(row).replaceAll('abcdefghijk', 'bcdefghijk' + i).replaceAll('Alpha fixture song', 'Alpha band fixture ' + i))));
+    }
     return listener({ ...message, data });
   });
 }
@@ -76,8 +81,49 @@ export async function verifyMusicSearchHistoryBrowser({ browser, origin, install
     assert.equal(await input.inputValue(),'Alpha','typing after the shortcut goes to the actual query');
     await page.keyboard.press('Enter');
     await result('Alpha').first().waitFor();
+    await page.setViewportSize({width:2048,height:1124});
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const bands=music.locator('.tsugi-search-track-list > .tsugi-search-track-line');
+    const count=music.locator('.tsugi-search-track-count');
+    const verifyBands = async () => {
+      const paint=await bands.evaluateAll(rows=>rows.map(row=>{
+        const bg=node=>getComputedStyle(node).backgroundColor;
+        return {row:bg(row),open:bg(row.querySelector('[data-ui="music-track-row"]')),
+          actions:[...row.querySelectorAll(':scope > .tsugi-icon-action')].map(bg),
+          divider:getComputedStyle(row,'::after').content,right:row.getBoundingClientRect().right};
+      }));
+      assert.equal(paint.length,3,'all three provider track rows render');
+      assert.ok(paint.every(r=>r.open==='rgba(0, 0, 0, 0)'&&r.actions.every(c=>c==='rgba(0, 0, 0, 0)')&&r.divider==='none'&&r.right<=page.viewportSize().width),
+        'the row alone paints the stripe through the action cells: '+JSON.stringify(paint));
+      return paint;
+    };
+    await page.mouse.move(1,1);
+    const stripes=await verifyBands();
+    assert.notEqual(stripes[0].row,stripes[1].row,'adjacent search rows use alternating tones');
+    assert.equal(stripes[0].row,stripes[2].row);
+    const countPaint=await count.evaluate(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,
+      radius:getComputedStyle(el).borderRadius,background:getComputedStyle(el).backgroundColor}));
+    assert.equal(await count.textContent(),'3');
+    assert.equal(countPaint.radius,'50%','the track count is a circle');
+    assert.ok(countPaint.width>=34&&Math.abs(countPaint.width-countPaint.height)<1&&countPaint.background!=='rgba(0, 0, 0, 0)');
+    if(screenshotDir) await page.screenshot({path:join(screenshotDir,'music-search-chapter-bands-2048.png'),animations:'disabled'});
+    await bands.nth(1).locator('[data-ui="music-track-row"]').hover();
+    assert.notEqual((await verifyBands())[1].row,stripes[1].row,'hover colors the entire alternate band');
+    await bands.nth(1).locator('[data-ui="music-track-row"]').focus();
+    await page.keyboard.press('Tab');
+    assert.ok(await bands.nth(1).getByRole('button',{name:'Queue actions'}).evaluate(el=>el===document.activeElement),'keyboard reaches the independent row action');
+    await page.mouse.move(1,1);
+    assert.notEqual((await verifyBands())[1].row,stripes[1].row,'keyboard focus colors the entire alternate band');
     await music.locator('[data-ui="music-track-row"]').filter({hasText:'Alpha fixture song'}).first().click();
     await page.waitForFunction(() => window.__readerFixture.nativeMessages.some(message => message.type === 'music-audio-load'));
+    await bands.first().locator('[aria-current=true]').waitFor();
+    assert.notEqual((await verifyBands())[0].row,stripes[0].row,'active playback colors the whole track band');
+    await page.setViewportSize({width:440,height:900});
+    await verifyBands();
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),'Music Search fits the compact viewport');
+    if(screenshotDir) await page.screenshot({path:join(screenshotDir,'music-search-chapter-bands-440.png'),animations:'disabled'});
+    await page.setViewportSize({width:1440,height:900});
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await assertSingleSearch();
     const mini = music.locator('.oto-mini-player');
     const glass = mini.locator('.tsugi-theme-seeker[data-seek-style="glass"]');

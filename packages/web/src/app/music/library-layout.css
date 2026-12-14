@@ -1,8 +1,12 @@
 /* Library only: compact tools and a separate portrait format for Artists. */
+[data-ui='tsugi-library'] .tsugi-hub-search > .tsugi-library-inline-filter {
+  flex:0 1 340px; min-inline-size:min(100%,210px);
+}
 [data-ui='tsugi-library'] .tsugi-hub-search > .tsugi-library-source-filter {
   flex:0 1 11rem; min-inline-size:0; max-inline-size:100%; margin-inline-start:auto;
   --tsugi-choice-inline-end:36px;
 }
+[data-ui='tsugi-library'] .tsugi-hub-search .tsugi-library-source-trigger { min-block-size:44px; }
 [data-ui='tsugi-library'] .tsugi-library-source-trigger > span:first-child { overflow:hidden; text-overflow:ellipsis; min-inline-size:0; }
 [data-ui='tsugi-library'] .tsugi-library-source-filter [data-library-source-dots] { inline-size:16px; block-size:16px; color:var(--tsugi-muted); }
 :root .tsugi-library-source-popup.tsugi-player-choice-popup.UI-Select__content[role='listbox'][data-state='open'] {

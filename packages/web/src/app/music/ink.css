@@ -26,7 +26,8 @@
 :root[data-host='desktop'] .oto-ink-programmes:has(> .tsugi-selection-glide[data-ready]:not([hidden])) > button[aria-pressed='true'] {
   border-block-end-color:transparent;
 }
-.oto-ink-shelf { display:grid;grid-auto-flow:column;grid-auto-columns:clamp(190px,29cqi,348px);gap:20px;overflow-x:auto;padding:2px 2px 12px;scrollbar-width:thin; }
+.oto-ink-shelf { display:grid;grid-auto-flow:column;grid-auto-columns:clamp(190px,29cqi,348px);gap:20px;overflow-x:auto;padding:2px 2px 12px;scrollbar-width:none; }
+.oto-ink-shelf::-webkit-scrollbar { display:none; }
 .oto-ink-recording { display:grid;align-content:start;gap:12px;text-align:start;min-width:0;border-radius:4px; }
 .oto-ink-recording-art { position:relative;overflow:hidden;aspect-ratio:16/9;background:var(--tsugi-panel);border-radius:4px; }
 .oto-ink-image { width:100%;height:100%;object-fit:cover;display:block; }
@@ -37,6 +38,7 @@
 .oto-ink-recording-copy strong { font-size:15px;font-weight:650;line-height:1.35;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere; }
 .oto-ink-recording-copy small { color:var(--tsugi-muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
 .oto-ink-workspace :is(button,a):focus-visible { outline:2px solid var(--tsugi-focus,var(--tsugi-accent));outline-offset:3px; }
+:root[data-host='desktop'] .oto-ink-shelf .oto-ink-recording:focus-visible { outline-offset:-2px; }
 .oto-ink-workspace button:disabled { opacity:.5;cursor:default; }
 .oto-ink-workspace :is(.oto-ink-refresh,.oto-ink-programmes button):hover:not(:disabled) { background:transparent;color:var(--tsugi-accent); }
 .oto-ink-workspace :is(.oto-ink-recording,.oto-ink-station-button):hover strong,.oto-ink-station-button:hover .oto-ink-station-name { color:var(--tsugi-accent); }
@@ -63,7 +65,7 @@
   inline-size:min(100%,34rem);min-inline-size:0;margin-block-end:32px;margin-inline-start:auto;
   border-block-start:1px solid var(--tsugi-line);
 }
-.oto-ink-video-content[data-playing=true] { inline-size:min(100%,65rem); }
+.oto-ink-video-content[data-playing=true] { inline-size:min(100%,65rem);margin-inline:auto; }
 .oto-ink-video-content > .oto-ink-notice { margin-block:14px; }
 .oto-ink-video-heading { display:flex;align-items:center;justify-content:space-between;gap:12px;min-inline-size:0; }
 .oto-ink-video-heading h3 { min-inline-size:0;overflow-wrap:anywhere;font-weight:650; }

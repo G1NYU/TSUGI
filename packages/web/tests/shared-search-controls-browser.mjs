@@ -28,6 +28,7 @@ export async function verifySharedSearchControlsBrowser({browser,origin,installD
           ring:field.outlineWidth, innerRing:inner.outlineStyle, innerBorder:inner.borderInlineStartWidth,
           fill:frame.backgroundColor, icon:!!entry.querySelector('svg'), contained:box.left>=0&&box.right<=innerWidth+.75,
           arrow:arrowBox?{width:arrowBox.width,height:arrowBox.height,inFrame:arrowBox.left>=box.left&&arrowBox.right<=box.right && arrowBox.left>=inputBox.right-.75}:null,
+          barTreatment:arrowBox?{height:box.height,inset:box.right-arrowBox.right,glyph:arrow.querySelector('svg')?.innerHTML}:null,
         };
       });
       assert.ok(visual?.variant===variant&&visual.border==='1px'&&visual.radius>=100&&visual.ring==='2px'&&visual.innerRing==='none'&&
@@ -37,9 +38,10 @@ export async function verifySharedSearchControlsBrowser({browser,origin,installD
     };
     await rail.getByRole('button',{name:'Search',exact:true}).click();
     const musicSearch=music.getByRole('textbox',{name:'Search music',exact:true});
+    const musicTreatment=new Map();
     for(const [width,height] of [[2048,1124],[480,800]]){
       await page.setViewportSize({width,height});
-      await measure(musicSearch,'bar',true);
+      musicTreatment.set(width,(await measure(musicSearch,'bar',true)).barTreatment);
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,`shared-control-music-search-${width}.png`),animations:'disabled'});
     }
     await musicSearch.fill('Fixture');await musicSearch.press('Enter');
@@ -54,6 +56,13 @@ export async function verifySharedSearchControlsBrowser({browser,origin,installD
     await rail.getByRole('button',{name:'Read',exact:true}).click();
     const manga=page.locator('[data-page="read"]');
     await manga.locator('.tsugi-manga-card').filter({hasText:'Tsugi Original Fixture'}).click();
+    const mangaSearch=manga.getByRole('textbox',{name:'Global manga search',exact:true});
+    for (const [width,height] of [[2048,1124],[480,800]]) {
+      await page.setViewportSize({width,height});
+      const look=await measure(mangaSearch,'bar',true);
+      assert.deepEqual(look.barTreatment,musicTreatment.get(width),'Manga reuses the actual Music bar height, inset, and submit glyph');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`shared-control-manga-global-search-${width}.png`),animations:'disabled'});
+    }
     const chapters=manga.getByRole('textbox',{name:'Find a chapter',exact:true});
     await measure(chapters,'compact');
     await chapters.fill('Chapter 2');

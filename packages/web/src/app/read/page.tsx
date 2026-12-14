@@ -1,4 +1,4 @@
-import { CompactSearch } from '@/components/shell/search-controls';
+import { CompactSearch, SearchAction } from '@/components/shell/search-controls';
 import { SelectionGlide } from '@/components/shell/selection-glide';
 import { discordShareActions } from '@/components/media/discord-share';
 import { mangaShare } from '@/lib/discord-share-model';
@@ -992,8 +992,12 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
         </div>
         {tab === 'settings' ? settingsPage === null && <form className="tsugi-reading-global" data-tsugi-search="compact" data-search-inline-action onSubmit={(event) => { event.preventDefault(); if (!settingsQuery.trim() || busy || transferBusy) return; const query=settingsQuery.trim(); if(matchesTransferSettings(query)) openSettings('transfer'); else openSettings('reader', query); }}>
           <FiSearch aria-hidden /><input type="text" role="searchbox" value={settingsQuery} onChange={(event) => setSettingsQuery(event.target.value)} maxLength={120} disabled={busy} placeholder={t({ id: 'Search reader settings', message: 'Search reader settings' })} aria-label={t({ id: 'Search reader settings', message: 'Search reader settings' })} /><button data-tsugi-search-action="submit" disabled={busy || !settingsQuery.trim()} aria-label={t({ id: 'Search', message: 'Search' })}><FiChevronRight aria-hidden /></button>
-        </form> : !(tab === 'browse' && browseTab === 'search' && !details && !previewManga) && <form className="tsugi-reading-global" data-tsugi-search="compact" data-search-inline-action onSubmit={(event) => { event.preventDefault(); if (!globalQuery.trim() || busy) return; setDetails(null); setImportedTitleKey(null); setTab('browse'); setBrowseTab('search'); void searchAll(); }}>
-          <FiSearch aria-hidden /><input value={globalQuery} onChange={(event) => setGlobalQuery(event.target.value)} maxLength={200} placeholder={t({ id: "Search all installed sources", message: "Search all installed sources" })} aria-label={t({ id: "Global manga search", message: "Global manga search" })} /><button data-tsugi-search-action="submit" disabled={busy || !globalQuery.trim()} aria-label={t({ id: "Search", message: "Search" })}><FiChevronRight aria-hidden /></button>
+        </form> : !(tab === 'browse' && browseTab === 'search' && !details && !previewManga) && <form className="tsugi-manga-global-search" data-tsugi-search="bar" onSubmit={(event) => { event.preventDefault(); if (!globalQuery.trim() || busy) return; setDetails(null); setImportedTitleKey(null); setTab('browse'); setBrowseTab('search'); void searchAll(); }}>
+          <label data-tsugi-search-entry>
+            <FiSearch aria-hidden />
+            <input value={globalQuery} onChange={(event) => setGlobalQuery(event.target.value)} maxLength={200} placeholder={t({ id: "Search all installed sources", message: "Search all installed sources" })} aria-label={t({ id: "Global manga search", message: "Global manga search" })} />
+          </label>
+          <SearchAction disabled={busy || !globalQuery.trim()} label={t({ id: "Search", message: "Search" })} />
         </form>}
       </header>
     {visible && !details && !importedEntry && !reader && (tab === 'library' || (tab === 'browse' && browseTab === 'sources')) && <LandscapeSpotlight

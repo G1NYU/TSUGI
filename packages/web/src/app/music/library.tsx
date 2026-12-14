@@ -454,7 +454,11 @@ export function MusicLibrary({
       </aside>
       <div className="tsugi-library-main" data-library-view={selected}>
         {!overview && !smartView && !localLibraryEmpty && <div className="tsugi-hub-search">
-          <label data-tsugi-search="compact"><FiSearch aria-hidden/><input data-music-nav-key="library-filter" value={filter} onChange={event=>setFilter(event.target.value)} aria-label={t`Find tracks`} placeholder={t`Search your library`}/></label>
+          <label className="tsugi-library-inline-filter" data-tsugi-search="compact">
+            <FiSearch aria-hidden />
+            <input data-music-nav-key="library-filter" value={filter} onChange={event=>setFilter(event.target.value)}
+              aria-label={t`Find tracks`} placeholder={t`Search your library`} />
+          </label>
           <Select aria-label={t`Filter music source`} data-music-nav-key="library-source-filter"
             fieldClass="tsugi-library-source-filter" className="tsugi-player-choice-trigger tsugi-library-source-trigger"
             contentClass="tsugi-player-choice-popup tsugi-library-source-popup" viewportClass="tsugi-player-choice-viewport"

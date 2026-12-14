@@ -2412,7 +2412,7 @@ export function MusicPage({
               </section>
             )}
             {remainingTracks > 0 && <>
-              <div className="tsugi-search-results-heading"><h2>{searchFilter === 'songs' ? <Trans>Songs</Trans> : searchFilter === 'videos' ? <Trans>Videos</Trans> : <Trans>Tracks</Trans>} <span>{remainingTracks}</span></h2><span>{connectedName}</span>{eclipseSearch&&activeSource&&<button type="button" className="tsugi-read-action" disabled={searching} onClick={()=>playCollection(activeSource,tracks,0)}><Trans>Play search results</Trans></button>}{saveSearchTracks}</div>
+              <div className="tsugi-search-results-heading"><h2>{searchFilter === 'songs' ? <Trans>Songs</Trans> : searchFilter === 'videos' ? <Trans>Videos</Trans> : <Trans>Tracks</Trans>} <span className="tsugi-search-track-count">{remainingTracks}</span></h2><span>{connectedName}</span>{eclipseSearch&&activeSource&&<button type="button" className="tsugi-read-action" disabled={searching} onClick={()=>playCollection(activeSource,tracks,0)}><Trans>Play search results</Trans></button>}{saveSearchTracks}</div>
               <ul className="tsugi-search-track-list">
                 {tracks.map((track, at) => at === topTrackIndex ? null : renderSearchTrack(track, at))}
               </ul>

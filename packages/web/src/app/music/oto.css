@@ -137,6 +137,18 @@
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-collection img { border-radius:10px; border:0; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-results-heading { display:flex; align-items:center; flex-wrap:wrap; padding:10px 0 14px; margin:14px 0 0; border:0; background:transparent; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-results-heading h2 { font-size:21px; font-weight:600; }
+/* Match the Reader chapter count: a round accent rim, tint and numeral. */
+:root[data-host='desktop'] .tsugi-oto .tsugi-search-results-heading h2 {
+  display:flex; flex-wrap:wrap; align-items:center; gap:9px;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-search-results-heading h2 > .tsugi-search-track-count {
+  display:inline-grid; place-items:center; flex:none; box-sizing:border-box;
+  min-inline-size:34px; min-block-size:34px; aspect-ratio:1; padding-inline:5px;
+  border-radius:50%; border:1px solid color-mix(in srgb,var(--tsugi-accent) 54%,var(--tsugi-line));
+  background:color-mix(in srgb,var(--tsugi-accent) 11%,var(--tsugi-surface));
+  color:color-mix(in srgb,var(--tsugi-accent) 78%,var(--tsugi-ink));
+  font:650 13px/1 var(--tsugi-font); letter-spacing:0; font-variant-numeric:tabular-nums;
+}
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-results-heading > span { color:var(--tsugi-muted); font-size:11px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-track-list { display:grid; gap:4px; padding:0; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line { border:0; border-radius:var(--tsugi-radius-control,8px); padding-inline-end:8px; overflow:visible; background:transparent; }
@@ -188,8 +200,6 @@
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-details dt { color:var(--tsugi-muted); }
 .tsugi-oto .oto-library-links { flex-wrap:wrap; margin-top:15px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-search { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; border:0; margin:0 0 24px; padding:0; }
-:root[data-host='desktop'] .tsugi-oto .tsugi-hub-search > label { flex:0 1 340px; min-width:210px; padding:0 12px; min-height:38px; border:0; border-radius:8px; background:var(--tsugi-surface); }
-:root[data-host='desktop'] .tsugi-oto .tsugi-hub-search input { font-size:12px; min-height:38px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-source-filters { display:flex; flex-wrap:wrap; gap:5px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-source-filters button { border:0; background:transparent; padding:9px 11px; border-radius:7px; font-size:11px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-source-filters button[aria-pressed='true'] { background:var(--tsugi-panel); color:var(--tsugi-ink); }
@@ -1102,7 +1112,6 @@
 :root[data-host='desktop'] .tsugi-oto .tsugi-listening-dock .tsugi-queue-list > li { --oto-track-rule-start:56px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-track:not(:last-child)::after,
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-row:not(:last-child)::after,
-:root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line:not(:last-child)::after,
 :root[data-host='desktop'] :is(.tsugi-oto,.oto-player,.oto-mini-player) .tsugi-queue-list > li:not(:last-child)::after {
   content:''; position:absolute; inset-inline:var(--oto-track-rule-start) 12px;
   inset-block-end:-2px; height:1px; background:var(--oto-track-divider); pointer-events:none;
@@ -1210,12 +1219,6 @@
   flex:0 0 52px;text-align:end;font-variant-numeric:tabular-nums;color:var(--tsugi-muted);
 }
 :root[data-host='desktop'] .tsugi-oto :is(.tsugi-search-collection img,.tsugi-search-collection .tsugi-discovery-placeholder,.tsugi-library-cover,.tsugi-collection-release-grid > button .tsugi-discovery-cover) {border-radius:4px;box-shadow:none;}
-:root[data-host='desktop'] .tsugi-oto .tsugi-hub-search > label {
-  background:transparent;border:0;border-bottom:1px solid var(--oto-editorial-rule);border-radius:0;padding:0;min-height:40px;
-}
-:root[data-host='desktop'] .tsugi-oto .tsugi-hub-search > label > input {
-  min-height:40px;font-size:14px;background:transparent;border:0;border-radius:0;padding-inline:0;
-}
 :root[data-host='desktop'] .tsugi-oto .tsugi-library-intro::before {content:none;}
 :root[data-host='desktop'] .tsugi-oto .tsugi-library-detail-head h2,
 :root[data-host='desktop'] .tsugi-oto .tsugi-hub-collection .tsugi-music-detail-hero h1 {
@@ -1381,7 +1384,6 @@
   :root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line > [data-ui='music-track-row'] {flex:0 0 100%;padding-inline:8px}
   :root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line [data-ui='music-track-row'] > .oto-row-art {width:40px;height:40px}
   :root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line [data-ui='music-track-row'] > .tsugi-track-duration {flex-basis:44px}
-  :root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line {--oto-track-rule-start:60px}
 }
 
 /* Physical-device P5c: keep Settings controls on the same baseline as Watch.
