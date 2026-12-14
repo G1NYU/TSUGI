@@ -35,12 +35,15 @@ jobs:
           if ($jbr.Count -ne 1) { throw 'Unexpected JBR asset layout.' }
           $cef = Join-Path $root 'bin/kcef'
           New-Item -ItemType Directory -Path $cef | Out-Null
-          Copy-Item -LiteralPath (Join-Path $jbr[0].FullName 'lib') -Destination (Join-Path $cef 'lib') -Recurse
-          Copy-Item -LiteralPath (Join-Path $jbr[0].FullName 'release') -Destination (Join-Path $cef 'release')
-          Get-ChildItem -LiteralPath (Join-Path $jbr[0].FullName 'bin') -Force | ForEach-Object {
-            Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $cef 'lib') -Recurse -Force
+          # Suwayomi 2.4.2373 flattens the platform runtime's lib and bin files
+          # into its private bin/kcef directory before loading the native DLLs.
+          foreach ($part in @('lib', 'bin')) {
+            Get-ChildItem -LiteralPath (Join-Path $jbr[0].FullName $part) -Force | ForEach-Object {
+              Copy-Item -LiteralPath $_.FullName -Destination $cef -Recurse -Force
+            }
           }
-          if (!(Test-Path -LiteralPath (Join-Path $cef 'lib/libcef.dll'))) { throw 'Expected browser library not staged.' }
+          Copy-Item -LiteralPath (Join-Path $jbr[0].FullName 'release') -Destination (Join-Path $cef 'release')
+          if (!(Test-Path -LiteralPath (Join-Path $cef 'libcef.dll'))) { throw 'Expected browser library not staged.' }
           'Verifiable upstream JBR/JCEF files staged in disposable Reader storage.'
       - name: Verify the upstream viewer opens the local fixture through its engine
         shell: pwsh
