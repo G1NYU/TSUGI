@@ -74,7 +74,27 @@ export async function verifyReaderSettingsSearchBrowser({ browser, origin, insta
     await page.waitForFunction(()=>{const images=[...document.querySelectorAll('[data-ui="reader-import-menu"] [data-ui="provider-artwork"] img')];return images.length===4&&images.every(img=>img.complete&&img.naturalWidth>0);});
     const backupMenuItem=importMenu.locator('[data-reader-transfer="tsugi"]');
     assert.equal(await backupMenuItem.locator('strong').innerText(),'Backup');
-    await backupMenuItem.locator('[data-ui="tsugi-pictorial-mark"]').evaluate(img=>img.decode());
+    const compactMark=backupMenuItem.locator('[data-ui="tsugi-pictorial-mark"]');
+    await compactMark.evaluate(img=>img.decode());
+    const geometry=await compactMark.evaluate(img=>{
+      const size=400,canvas=document.createElement('canvas');
+      canvas.width=canvas.height=size;
+      const ctx=canvas.getContext('2d',{willReadFrequently:true});
+      ctx.drawImage(img,0,0,size,size);
+      const data=ctx.getImageData(0,0,size,size).data;
+      const opaque=(x,y)=>data[(y*size+x)*4+3]>=128;
+      const axes=[200,200].map((center,axis)=>Array.from({length:size},(_,i)=>axis?opaque(center,i):opaque(i,center)));
+      const insets=axes.flatMap(axis=>[axis.indexOf(true),size-1-axis.lastIndexOf(true)]);
+      const cuts=[18,50,82].map(y=>{
+        const row=Array.from({length:size},(_,x)=>opaque(x,y*4));
+        const start=row.indexOf(false,row.indexOf(true));
+        return [start,row.indexOf(true,start)-start];
+      });
+      return {insets,cuts};
+    });
+    assert.ok(geometry.insets.every(inset=>Math.abs(inset-16)<=1),'mark has equal four-unit outer insets');
+    assert.ok(geometry.cuts.every(([,width])=>Math.abs(width-44)<=1),'slit is a continuous, evenly spaced knockout');
+    assert.ok(Math.abs((geometry.cuts[0][0]-geometry.cuts[2][0])-147.5)<=2,'cut retains the original diagonal direction');
     assert.equal(await backupMenuItem.locator('.tsugi-brand-wordmark').count(),0,'compact backup action never repeats the wordmark');
     assert.equal(await importMenu.locator('[data-provider-mark="mal"]').count(),1);
     for (const [label,count] of [['Local files',2],['Tracker lists',3],['Reader backups',4]]) {
