@@ -50,10 +50,20 @@ export async function verifyMusicLibraryLayoutBrowser({ browser, origin, install
       const badge=await savedListCount.evaluate(el=>{
         const {height,width}=el.getBoundingClientRect();
         const style=getComputedStyle(el);
-        return {height,width,round:style.borderRadius,number:el.textContent};
+        const contents = new Range();
+        contents.selectNodeContents(el);
+        const outer = el.getBoundingClientRect(), ink = contents.getBoundingClientRect();
+        // Font metrics are not ink boundaries; the 1px inward bias centers the numeral ink.
+        return {height,width,round:style.borderRadius,number:el.textContent,
+          horizontalBias:Math.abs(ink.left+ink.width/2-(outer.left+outer.width/2)),
+          verticalBias:ink.top+ink.height/2-(outer.top+outer.height/2),
+          leadingInset:style.paddingBlockStart};
       });
-      assert.deepEqual(badge,{height:22,width:22,round:'11px',number:'13'},
-        'Saved playlist uses the shared compact count at '+width);
+      const { horizontalBias, verticalBias, ...geometry } = badge;
+      assert.deepEqual(geometry,{height:22,width:22,round:'11px',number:'13',leadingInset:'2px'},
+        'Saved playlist keeps the shared compact count outline and numeral inset at '+width);
+      assert.ok(horizontalBias<0.6 && verticalBias>0 && verticalBias<2,
+        'Count stays horizontally centred, with its numeral baseline optically corrected at '+width);
 
     }
     await page.setViewportSize({width:1440,height:900});
