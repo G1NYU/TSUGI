@@ -151,9 +151,13 @@ impl WindowWebview {
         }
     }
 
-    pub(super) fn prepare_restore(&self) {
+    pub(super) fn prepare_restore(&self, opportunistic: bool, invalidate: bool) {
         if let Some(native) = &self._native_resize {
-            native.state.frames.prepare_restore();
+            if invalidate {
+                native.state.frames.invalidate_restore_preview();
+            } else {
+                native.state.frames.prepare_restore(opportunistic);
+            }
         }
     }
 

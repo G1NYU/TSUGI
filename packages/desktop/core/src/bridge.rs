@@ -649,7 +649,12 @@ pub enum Inbound {
         overlap_replacement: bool,
     },
     /// Opportunistically prepares the guarded restore frame without changing the window.
-    PrepareWindowRestore,
+    PrepareWindowRestore {
+        #[serde(default)]
+        opportunistic: bool,
+        #[serde(default)]
+        invalidate: bool,
+    },
     /// Asks for a `window-state` answer.
     WindowState,
     /// Shows or hides the system's own window buttons, where it draws them over the page.
@@ -1241,4 +1246,15 @@ mod floating_music_tests {
         assert!(serde_json::from_str::<MusicFloatingRequest>(r#"{"type":"control","epoch":9,"command":{"action":"load","url":"https://example.test"}}"#).is_err());
         assert!(serde_json::from_str::<MusicFloatingRequest>(r#"{"type":"read-request","request":"x"}"#).is_err());
     }
+}
+
+#[cfg(test)]
+#[test]
+fn restore_preview_bridge_remains_backwards_compatible() {
+    assert!(matches!(serde_json::from_str::<Inbound>(r#"{"type":"prepare-window-restore"}"#).unwrap(),
+        Inbound::PrepareWindowRestore { opportunistic: false, invalidate: false }));
+    assert!(matches!(serde_json::from_str::<Inbound>(r#"{"type":"prepare-window-restore","opportunistic":true}"#).unwrap(),
+        Inbound::PrepareWindowRestore { opportunistic: true, invalidate: false }));
+    assert!(matches!(serde_json::from_str::<Inbound>(r#"{"type":"prepare-window-restore","invalidate":true}"#).unwrap(),
+        Inbound::PrepareWindowRestore { opportunistic: false, invalidate: true }));
 }

@@ -41,6 +41,7 @@ const TIMER: usize = 0x5453_4652;
 const TICK: u32 = 25;
 const CAPTURE_BUDGET: Duration = Duration::from_millis(240);
 const PREPARED_RESTORE_AGE: Duration = Duration::from_millis(1800);
+const IDLE_RESTORE_AGE: Duration = Duration::from_secs(5);
 const MAX_PIXELS: usize = 20_000_000;
 const MAX_ENCODED: u64 = 32 * 1024 * 1024;
 
@@ -144,12 +145,13 @@ struct RestorePreview {
     source: Bounds,
     scale: f64,
     started: Instant,
+    opportunistic: bool,
 }
 impl RestorePreview {
     fn matches(self, source: Bounds, scale: f64) -> bool {
         self.source == source
             && (self.scale - scale).abs() < 0.001
-            && self.started.elapsed() <= PREPARED_RESTORE_AGE
+            && self.started.elapsed() <= if self.opportunistic { IDLE_RESTORE_AGE } else { PREPARED_RESTORE_AGE }
     }
 }
 
@@ -209,9 +211,24 @@ impl FrameGuard {
         }
     }
 
-    pub(super) fn prepare_restore(&self) {
+    pub(super) fn invalidate_restore_preview(&self) {
         let state = &self.0;
-        if !state.enabled() || state.capture.get().is_some() || state.awaiting.get().is_some()
+        if !state.overlap_replacement.get() || state.awaiting.get().is_some()
+            || state.transition.borrow().is_some()
+        {
+            return;
+        }
+        state.restore_ready.borrow_mut().take();
+        if state.restore_pending.take().is_some() {
+            state.next_epoch();
+            state.capture.set(None);
+        }
+    }
+
+    pub(super) fn prepare_restore(&self, opportunistic: bool) {
+        let state = &self.0;
+        if (opportunistic && !state.overlap_replacement.get())
+            || !state.enabled() || state.capture.get().is_some() || state.awaiting.get().is_some()
             || state.transition.borrow().is_some()
             || unsafe { IsZoomed(state.parent.0) == 0 || IsIconic(state.parent.0) != 0
                 || GetForegroundWindow() != state.parent.0 }
@@ -219,8 +236,11 @@ impl FrameGuard {
             return;
         }
         let Some(source) = client(state.parent) else { return };
-        let request = RestorePreview { source, scale: state.scale(), started: Instant::now() };
-        if state.restore_ready.borrow().as_ref().is_some_and(|(ready, _)| ready.matches(source, request.scale)) {
+        let request = RestorePreview { source, scale: state.scale(), started: Instant::now(), opportunistic };
+        if state.restore_ready.borrow().as_ref().is_some_and(|(ready, _)| {
+            ready.matches(source, request.scale)
+                && (!opportunistic || ready.started.elapsed() < Duration::from_secs(3))
+        }) {
             return;
         }
         let epoch = state.next_epoch();
@@ -237,6 +257,9 @@ impl FrameGuard {
                 state.complete_request(frame);
             } else if let Some(frame) = frame {
                 state.restore_ready.replace(Some((request, Saved { frame: Rc::new(frame), scale: request.scale })));
+                if opportunistic {
+                    log::debug!("Watch Home positioned Restore: current idle preview ready");
+                }
             }
         }) {
             state.restore_pending.set(None);
@@ -373,6 +396,7 @@ impl State {
             if let Some((preview, saved)) = ready
                 && preview.matches(request.source, request.scale)
             {
+                log::debug!("Watch Home positioned Restore: prepared source reused");
                 self.cover(&saved.frame, saved.scale, request);
                 self.forward(request);
                 return true;
@@ -1025,11 +1049,15 @@ mod tests {
     #[test]
     fn prepared_frame_is_bound_to_its_window_geometry_scale_and_age() {
         let source = Bounds { left: 10, top: 20, right: 1210, bottom: 820 };
-        let valid = RestorePreview { source, scale: 1.25, started: Instant::now() };
+        let valid = RestorePreview { source, scale: 1.25, started: Instant::now(), opportunistic: false };
         assert!(valid.matches(source, 1.25));
         assert!(!valid.matches(source, 1.5));
         assert!(!valid.matches(Bounds { left: 11, ..source }, 1.25));
         let stale = RestorePreview { started: Instant::now() - PREPARED_RESTORE_AGE - Duration::from_millis(20), ..valid };
+        let still_idle = RestorePreview { opportunistic: true, ..stale };
+        assert!(still_idle.matches(source, 1.25));
+        let expired_idle = RestorePreview { started: Instant::now() - IDLE_RESTORE_AGE - Duration::from_millis(20), ..still_idle };
+        assert!(!expired_idle.matches(source, 1.25));
         assert!(!stale.matches(source, 1.25));
     }
 

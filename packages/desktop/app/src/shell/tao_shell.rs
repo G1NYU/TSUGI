@@ -1159,9 +1159,9 @@ pub fn run(app: App) {
                 webview_window.watch_home(active, overlap_replacement);
             }
             #[cfg(windows)]
-            Event::UserEvent(UserEvent::PrepareWindowRestore) => {
+            Event::UserEvent(UserEvent::PrepareWindowRestore { opportunistic, invalidate }) => {
                 if pip.is_none() {
-                    webview_window.prepare_restore();
+                    webview_window.prepare_restore(opportunistic, invalidate);
                 }
             }
             Event::UserEvent(UserEvent::ToggleMaximize) => {

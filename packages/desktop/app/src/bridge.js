@@ -2,7 +2,86 @@
   if (window.top !== window || window.aiostreamsApp) return;
   const listeners = new Set();
   let idle = true;
-  const send = (message) => window.ipc.postMessage(JSON.stringify(message));
+  const sendRaw = (message) => window.ipc.postMessage(JSON.stringify(message));
+  let restoreObserver;
+  const send = (message) => {
+    if (restoreObserver && message.type === 'window-maximize') restoreObserver.beforeClick();
+    sendRaw(message);
+    if (__PLATFORM__ === 'windows' && message.type === 'watch-home-window-frames') {
+      if (message.active && message.overlapReplacement) {
+        restoreObserver ||= observeMoviesRestore();
+      } else {
+        restoreObserver?.stop();
+        restoreObserver = undefined;
+      }
+    }
+  };
+
+  function observeMoviesRestore() {
+    let timer;
+    let primed = false;
+    let maximized = false;
+    let stopped = false;
+    const abort = new AbortController();
+    const settings = { signal: abort.signal, capture: true };
+    const caption = '[data-ui="window-controls"], [data-name="maximise"], [data-name="minimise"], [data-name="close"]';
+    const eligible = () => maximized && !document.hidden && document.hasFocus()
+      && !!document.querySelector('[data-window-restore-intent="true"]');
+    const moving = () => document.getAnimations().some(animation => {
+      const target = animation.effect?.target;
+      return animation.playState === 'running' && !target?.closest?.(caption);
+    }) || !!document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')
+      || Array.from(document.querySelectorAll('video, canvas')).some(element =>
+        element.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) !== false
+          && element.getBoundingClientRect().width > 0);
+    const invalidate = () => {
+      if (primed) sendRaw({ type: 'prepare-window-restore', invalidate: true });
+      primed = false;
+    };
+    const schedule = (wait = 180) => {
+      clearTimeout(timer);
+      if (!stopped && eligible()) timer = setTimeout(prepare, wait);
+    };
+    const dirty = () => {
+      invalidate();
+      schedule();
+    };
+    function prepare() {
+      if (!eligible()) return dirty();
+      if (moving()) return schedule(260);
+      primed = true;
+      sendRaw({ type: 'prepare-window-restore', opportunistic: true });
+      schedule(3850);
+    }
+    const observer = new MutationObserver(dirty);
+    observer.observe(document.documentElement, {
+      attributes: true, childList: true, characterData: true, subtree: true,
+    });
+    const onMessage = message => {
+      if (message.type !== 'window-state' || maximized === message.maximized) return;
+      maximized = message.maximized === true;
+      dirty();
+    };
+    listeners.add(onMessage);
+    sendRaw({ type: 'window-state' });
+    for (const event of ['scroll', 'resize', 'blur', 'focus', 'visibilitychange', 'load', 'input']) {
+      window.addEventListener(event, dirty, settings);
+    }
+    document.fonts?.addEventListener('loadingdone', dirty, settings);
+    return {
+      beforeClick() {
+        if (observer.takeRecords().length || !eligible() || moving()) dirty();
+      },
+      stop() {
+        stopped = true;
+        clearTimeout(timer);
+        invalidate();
+        observer.disconnect();
+        abort.abort();
+        listeners.delete(onMessage);
+      },
+    };
+  }
 
   Object.defineProperty(window, '__aiostreamsAppReceive', {
     value(message) {

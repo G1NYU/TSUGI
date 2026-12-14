@@ -62,7 +62,7 @@ pub enum UserEvent {
     #[cfg(windows)]
     WatchHomeWindowFrames { active: bool, overlap_replacement: bool },
     #[cfg(windows)]
-    PrepareWindowRestore,
+    PrepareWindowRestore { opportunistic: bool, invalidate: bool },
     WindowState,
     WindowButtons(bool),
     #[cfg(target_os = "macos")]
@@ -952,9 +952,11 @@ pub fn handle(
             #[cfg(not(windows))]
             let _ = (active, overlap_replacement);
         }
-        Inbound::PrepareWindowRestore => {
+        Inbound::PrepareWindowRestore { opportunistic, invalidate } => {
             #[cfg(windows)]
-            send(UserEvent::PrepareWindowRestore);
+            send(UserEvent::PrepareWindowRestore { opportunistic, invalidate });
+            #[cfg(not(windows))]
+            let _ = (opportunistic, invalidate);
         }
         Inbound::WindowState => send(UserEvent::WindowState),
         Inbound::WindowButtons { visible } => send(UserEvent::WindowButtons(visible)),
