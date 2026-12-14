@@ -147,7 +147,7 @@ jobs:
       - name: Validate qualified Reader engine routing
         if: github.ref == 'refs/heads/research/tsugi-reader-engines-qa'
         working-directory: packages/desktop
-        run: cargo test --locked -p aiostreams-desktop-core --lib read_engines::
+        run: 'cargo test --locked -p aiostreams-desktop-core --lib read_engines::'
       - name: Compile desktop Reader worker
         if: github.ref == 'refs/heads/research/tsugi-reader-engines-qa'
         working-directory: packages/desktop
