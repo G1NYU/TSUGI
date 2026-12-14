@@ -123,7 +123,7 @@ while (true) {
   await new Promise((resolve) => setTimeout(resolve, 1000));
 }
 const browser = await chromium.launch({ headless: true });
-try {
+readerSmoke: try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB' });
   page.setDefaultTimeout(30_000);
   // These previews use deliberately synthetic media artwork and mocked provider metadata.
@@ -697,6 +697,12 @@ try {
       independentFailures.push(new Error(name, { cause: error }));
     }
   };
+  // Targeted QA must execute the real Source Health verifier and propagate
+  // any failure; ordinary release smoke still executes the complete suite.
+  if (process.env.TSUGI_READER_SOURCE_HEALTH_ONLY === '1') {
+    await verifySourceHealthBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+    break readerSmoke;
+  }
   if (process.env.TSUGI_MUSIC_FIRST === '1') {
     for (const name of ['verifyMusicLyricsBrowser','verifyMusicPlayerLayoutBrowser','verifyMusicReferenceBrowser','verifyMusicAudioBrowser']) {
       const verifier = independentVerifiers.find(([candidate]) => candidate === name);

@@ -1,3 +1,9 @@
+## December 14 — HR0.1 pushed; targeted Reader QA
+
+- Approved correction `ffe1b4a1044a4fde1e10f980da94edb58cdcbfd3` is on the active QA branch. Harbor v1.0.4-beta inspected at its tagged revision; reference findings are in the [HR0 spec](docs/tsugi-harbor-source-compatibility.md). No Harbor networking or source runtime code imported.
+- Extend the existing isolated Windows Reader smoke to this branch and add targeted browser verification. The original, network-free extension fixture exercises a successful issue refresh, a failed refresh with persisted issues and a successful retry on the pinned runtime. The focused browser runner retains the ordinary full smoke by default.
+- Next: inspect the targeted native and browser results; obtain Windows live acceptance for BatCave and Read Comics Online through reviewed existing extensions. HR0 remains open; no installer/public release.
+
 ## December 14 — HR0 BatCave partial refresh diagnosis
 
 - User screenshot proves BatCave catalogue/cover loading with a Limited badge and generic Reader rejection. Exact failed action and installed version are not established. Pinned Suwayomi returns saved manga/chapters plus a resolver error; TSUGI previously discarded both. Proposed focused correction retains only validated same-title saved data, labels it stale, permits explicit retry and emits fixed source-operation diagnostics. No provider access-control changes, custom ports or runtime replacement.

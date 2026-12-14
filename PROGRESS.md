@@ -1,3 +1,7 @@
+## December 14 — HR0.1 pushed; targeted Reader QA
+
+Pushed `ffe1b4a1044a4fde1e10f980da94edb58cdcbfd3` after approval. Added dedicated QA coverage on the active research branch for the pinned Suwayomi partial-response behavior and the renderer's warning/retry transition; original extension fixture only, no external content. Harbor release/source references recorded. Native and targeted browser results pending; no live source acceptance or packaging.
+
 ## December 14 — HR0 BatCave partial refresh diagnosis
 
 Prepared source-level partial-refresh handling against pinned Suwayomi, with exact owned persisted data validation, stale warning, retry, source health and fixed error categories. The reported BatCave catalogue loads; the underlying issue-list/page failure remains unconfirmed. Compare Harbor Paperback and Mihon DTO behavior only after actual diagnostic evidence. See [HR0](docs/tsugi-harbor-source-compatibility.md#hr0--batcave-installed-screenshot-and-partial-refresh-correction). No Windows/live acceptance or release.

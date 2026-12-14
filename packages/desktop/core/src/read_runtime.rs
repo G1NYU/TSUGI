@@ -3293,6 +3293,24 @@ mod tests {
             assert!(empty["mangas"].as_array().unwrap().is_empty());
         };
         assert_catalogue(&managed);
+
+        // Reproduce the pinned server's real data-plus-error response using an
+        // authored extension, without depending on external websites.
+        let refresh_fixture = managed.catalogue("12345", 1, CatalogueMode::Search("tsugi-refresh-fixture")).unwrap();
+        let manga_id = i32::try_from(refresh_fixture["mangas"][0]["id"].as_i64().unwrap()).unwrap();
+        let initial = managed.manga(manga_id).expect("initial fixture issues");
+        assert_eq!(initial["manga"]["title"], "Tsugi Refresh Fixture");
+        assert_eq!(initial["chapters"].as_array().unwrap().len(), 1);
+        assert!(initial.get("refreshWarning").is_none());
+        let stale = managed.manga(manga_id).expect("retain persisted issues when extension refresh fails");
+        assert!(stale["refreshWarning"].as_str().is_some_and(|warning| !warning.is_empty()));
+        assert_eq!(stale["manga"]["readerIdentity"], initial["manga"]["readerIdentity"]);
+        assert_eq!(stale["chapters"], initial["chapters"]);
+        let retried = managed.manga(manga_id).expect("recover on the next explicit refresh");
+        assert_eq!(retried["chapters"], initial["chapters"]);
+        assert!(retried.get("refreshWarning").is_none());
+        eprintln!("PASS: pinned Suwayomi returns persisted issues on extension error; TSUGI retains them with a warning and recovers on retry.");
+
         managed.shutdown().expect("shutdown installed fixture");
         drop(managed);
         let mut managed = ReadRuntime::start(&runtime, &data).expect("reopen installed fixture");
