@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pdfFixture } from './ebook-fixtures.mjs';
 
-export async function assertBrushHeadingSpacing(page, selector, { labelGap = 12, followingGap = 6 } = {}) {
+export async function assertBrushHeadingSpacing(page, selector, { labelGap = 12, followingGap = 6, labelFreeHero = false } = {}) {
   await page.locator(selector).waitFor();
   await page.evaluate(() => document.fonts.ready);
   await page.waitForFunction(selector => {
@@ -15,7 +15,7 @@ export async function assertBrushHeadingSpacing(page, selector, { labelGap = 12,
     const ink = context.measureText(title.textContent);
     return parseFloat(style.lineHeight) - ink.actualBoundingBoxAscent - ink.actualBoundingBoxDescent >= parseFloat(style.fontSize) * .07;
   }, selector);
-  const ink = await page.locator(selector).evaluate(node => {
+  const ink = await page.locator(selector).evaluate((node, labelFreeHero) => {
     const style = getComputedStyle(node), range = document.createRange();
     range.selectNodeContents(node);
     const lines = [...range.getClientRects()];
@@ -24,15 +24,26 @@ export async function assertBrushHeadingSpacing(page, selector, { labelGap = 12,
     const metrics = context.measureText(node.textContent), bounds = node.getBoundingClientRect();
     const top = lines[0].top + metrics.fontBoundingBoxAscent - metrics.actualBoundingBoxAscent;
     const bottom = lines.at(-1).top + metrics.fontBoundingBoxAscent + metrics.actualBoundingBoxDescent;
+    const previous = node.previousElementSibling, following = node.nextElementSibling;
+    const hero = labelFreeHero ? node.closest('.reader-edition-hero') : null;
     return {
-      label: top - node.previousElementSibling.getBoundingClientRect().bottom,
-      following: node.nextElementSibling.getBoundingClientRect().top - bottom,
+      label: previous ? top - previous.getBoundingClientRect().bottom : null,
+      following: following ? following.getBoundingClientRect().top - bottom : null,
+      heroTop: hero ? top - hero.getBoundingClientRect().top : null,
+      insideCopy: lines.every(line => line.left >= bounds.left - 1 && line.right <= bounds.right + 1),
       leading: parseFloat(style.lineHeight) - metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent,
       size: parseFloat(style.fontSize), lines: lines.length, left: bounds.left, right: bounds.right,
     };
-  });
-  assert.ok(ink.label >= labelGap, `${selector}: ink clears its label: ${JSON.stringify(ink)}`);
-  assert.ok(ink.following >= followingGap, `${selector}: ink clears following content: ${JSON.stringify(ink)}`);
+  }, labelFreeHero);
+  if (labelFreeHero) {
+    assert.equal(ink.label, null, `${selector}: the Manga title is first, without a redundant label`);
+    assert.ok(ink.heroTop !== null && ink.heroTop >= labelGap && ink.insideCopy,
+      `${selector}: title ink stays inside the hero and its copy column: ${JSON.stringify(ink)}`);
+  } else {
+    assert.ok(ink.label !== null && ink.label >= labelGap,
+      `${selector}: ink clears its label: ${JSON.stringify(ink)}`);
+  }
+  assert.ok(ink.following !== null && ink.following >= followingGap, `${selector}: ink clears following content: ${JSON.stringify(ink)}`);
   assert.ok(ink.leading >= ink.size * .07, `${selector}: wrapped glyphs do not overlap: ${JSON.stringify(ink)}`);
   assert.ok(ink.left >= 0 && ink.right <= page.viewportSize().width, `${selector}: title stays within the viewport`);
   return ink;
@@ -64,8 +75,8 @@ export async function verifyBrushHeadingsBrowser({ browser, origin, installDeskt
     await mkdir(screenshotDir, { recursive: true });
     await page.screenshot({ path: join(screenshotDir, name + '.png'), animations: 'disabled', timeout: 10_000 });
   };
-  const check = async selector => {
-    const ink = await assertBrushHeadingSpacing(page, selector);
+  const check = async (selector, options) => {
+    const ink = await assertBrushHeadingSpacing(page, selector, options);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Reading page has no horizontal overflow');
     return ink;
   };
@@ -85,10 +96,14 @@ export async function verifyBrushHeadingsBrowser({ browser, origin, installDeskt
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await read.locator('.tsugi-manga-card').filter({ hasText: title }).click();
-    await check('[data-page="read"] .yomi-series-hero h2');
+    // The approved Manga detail removes its eyebrow. Don't measure the busy
+    // preview or invent a label: verify the real hero boundary and ink instead.
+    const mangaTitle = '[data-page="read"] .reader-manga-edition .reader-edition-hero h2';
+    assert.ok((await check(mangaTitle, { labelFreeHero: true })).lines >= 2,
+      'the Manga edition wraps its long title without clipping');
     await capture('63-series-brush-title-desktop');
     await page.setViewportSize({ width: 440, height: 900 });
-    await check('[data-page="read"] .yomi-series-hero h2');
+    await check(mangaTitle, { labelFreeHero: true });
     await capture('64-series-brush-title-narrow');
 
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -148,7 +163,7 @@ export async function verifyBrushHeadingsBrowser({ browser, origin, installDeskt
     await page.setViewportSize({ width: 1440, height: 900 });
     await check('[data-page="read-setup"] .yomi-banner h2');
     assert.deepEqual(errors, [], 'Font measurement and reading navigation produce no browser errors');
-    console.log('PASS: loaded brush glyphs clear labels, wrapped lines and following content in Read/Books spotlights, long series/book titles, category cards and setup at desktop and narrow sizes.');
+    console.log('PASS: loaded brush glyphs clear labels or label-free hero edges, wrapped lines and following content in Read/Books spotlights, long series/book titles, category cards and setup at desktop and narrow sizes.');
   } catch (error) {
     await capture('brush-headings-failure').catch(() => {});
     throw error;
