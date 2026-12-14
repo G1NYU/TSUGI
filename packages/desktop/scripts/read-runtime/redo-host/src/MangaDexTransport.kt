@@ -24,6 +24,8 @@ import java.util.concurrent.TimeUnit
  */
 internal object MangaDexTransport {
     private const val API = "api.mangadex.org"
+    private const val COVERS = "uploads.mangadex.org"
+    private const val COVER_LIMIT = 4L * 1024 * 1024
     private const val USER_AGENT = "TSUGI Reader (https://github.com/G1NYU/TSUGI)"
     private const val JSON_LIMIT = 8L * 1024 * 1024
     private const val IMAGE_LIMIT = 16L * 1024 * 1024
@@ -35,10 +37,16 @@ internal object MangaDexTransport {
     private fun imageHost(host: String): Boolean =
         host.endsWith(".mangadex.network") && host != "api.mangadex.network"
 
+    internal fun allowedCover(url: HttpUrl): Boolean =
+        url.isHttps && url.port == 443 && url.host == COVERS &&
+            url.username.isEmpty() && url.password.isEmpty() && url.fragment == null &&
+            url.query == null && url.encodedPath.matches(Regex("/covers/$UUID/[A-Za-z0-9][A-Za-z0-9_.-]{0,255}"))
+
     internal fun allowed(url: HttpUrl): Boolean {
         if (!url.isHttps || url.port != 443 || url.username.isNotEmpty() ||
             url.password.isNotEmpty() || url.fragment != null || url.toString().length > 8192) return false
         if (url.host == API) return apiPath.matches(url.encodedPath)
+        if (url.host == COVERS) return allowedCover(url)
         if (!imageHost(url.host) || url.query != null) return false
         // The API may supply a base URL with a path token. The last three
         // components always identify a mode, chapter hash and image filename.
@@ -101,7 +109,7 @@ internal object MangaDexTransport {
         return OkHttpClient.Builder()
             .proxy(Proxy.NO_PROXY)
             .dns(Dns { host ->
-                if (host != API && !imageHost(host)) throw UnknownHostException("Unreviewed Reader destination")
+                if (host != API && host != COVERS && !imageHost(host)) throw UnknownHostException("Unreviewed Reader destination")
                 Dns.SYSTEM.lookup(host).filter(::publicAddress).ifEmpty {
                     throw UnknownHostException("No reviewed public Reader address")
                 }
@@ -141,7 +149,7 @@ internal object MangaDexTransport {
                     reply.close()
                     throw IOException("Reader source rejected the request")
                 }
-                reply.newBuilder().body(limited(body, if (isApi) JSON_LIMIT else IMAGE_LIMIT)).build()
+                reply.newBuilder().body(limited(body, if (isApi) JSON_LIMIT else if (request.url.host == COVERS) COVER_LIMIT else IMAGE_LIMIT)).build()
             })
             .build()
     }

@@ -175,6 +175,18 @@ internal class RedoSessionProtocol(private val session: RedoSourceSession) {
             details(session.restore(SavedTitle(string(value, "id", 300),
                 string(value, "title", 500), string(value, "locator", 36))))
         }
+        "cover" -> {
+            fields(request, "id", "saved")
+            val id = string(request, "id", 300)
+            val saved = if (request.isNull("saved")) null else {
+                val value = request.getJSONObject("saved")
+                require(value.keySet() == setOf("id", "title", "locator"))
+                SavedTitle(string(value, "id", 300), string(value, "title", 500), string(value, "locator", 36))
+            }
+            val value = session.cover(id, saved)
+            Result(JSONObject().put("kind", "cover-image").put("mangaId", id)
+                .put("mime", value.mime), value.bytes)
+        }
         "chapter" -> {
             fields(request, "mangaId", "id")
             val value = session.openChapter(string(request, "mangaId", 300), string(request, "id", 320))

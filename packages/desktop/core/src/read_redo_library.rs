@@ -332,6 +332,11 @@ impl SavedReader {
         Ok(details)
     }
 
+    pub fn cover(&mut self, id: &str, store: &LibraryStore, stopped: &AtomicBool)
+        -> Result<(ReplyData, Vec<u8>), &'static str> {
+        data(self.session.request(SessionRequest::Cover { id:id.to_owned(), saved:store.seed(id) }, stopped)?)
+    }
+
     pub fn set_library(&mut self, id: &str, in_library: bool, store: &mut LibraryStore, stopped: &AtomicBool)
         -> Result<(), &'static str> {
         let saved = if !in_library {

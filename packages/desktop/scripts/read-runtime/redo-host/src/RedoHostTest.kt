@@ -37,7 +37,9 @@ internal class RedoHostTest {
         .put("attributes", JSONObject().put("title", JSONObject().put("en", title))
             .put("altTitles", JSONArray()).put("description", JSONObject().put("en", "<p>Original fixture description.</p>"))
             .put("tags", JSONArray()).put("status", "completed").put("contentRating", "safe"))
-        .put("relationships", JSONArray())
+        .put("relationships", JSONArray().put(JSONObject().put("type", "cover_art")
+            .put("id", "30000000-0000-4000-8000-000000000001")
+            .put("attributes", JSONObject().put("fileName", "original-cover.jpg"))))
 
     private fun feed(): JSONObject = JSONObject().put("result", "ok").put("total", 1)
         .put("data", JSONArray().put(JSONObject().put("id", chapterA)
@@ -72,6 +74,9 @@ internal class RedoHostTest {
                 json(JSONObject().put("baseUrl", "https://fixture.invalid")
                     .put("chapter", JSONObject().put("hash", "original-fixture")
                         .put("data", JSONArray().put("page.png")).put("dataSaver", JSONArray().put("page.png"))))
+            url.host == "uploads.mangadex.org" &&
+                url.encodedPath.matches(Regex("/covers/[0-9a-f-]{36}/original-cover\\.jpg\\.256\\.jpg")) ->
+                png.toResponseBody("image/png".toMediaType())
             url.host == "fixture.invalid" && url.encodedPath == "/data/original-fixture/page.png" ->
                 (if (badPage) "not an image".toByteArray() else png).toResponseBody("image/png".toMediaType())
             else -> throw IOException("Unexpected fixture URL; live transport prohibited")
@@ -182,9 +187,37 @@ internal class RedoHostTest {
     }
 
     @Test
+    fun coversUseOwnedTitleAndDoNotResetActiveChapter(): Unit = runBlocking {
+        val session = offlineSession()
+        val rows = session.first(CatalogueMode.POPULAR).items
+        val title = rows.first()
+        val saved = session.snapshot(title.id)
+        assertArrayEquals(png, session.cover(title.id, null).bytes)
+        val detail = session.details(title.id)
+        val chapter = detail.chapters.single()
+        session.openChapter(title.id, chapter.id)
+        assertArrayEquals(png, session.cover(rows.last().id, null).bytes)
+        assertArrayEquals(png, session.page(chapter.id, 0).bytes)
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { session.cover("MANGADEX:0", saved) }
+        }
+        val fresh = offlineSession()
+        assertArrayEquals(png, fresh.cover(title.id, saved).bytes)
+        // Restoring just a cover cannot publish chapter details or open a page.
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { fresh.openChapter(title.id, chapter.id) }
+        }
+    }
+
+    @Test
     fun productionTransportRejectsUnreviewedDestinations() {
         val id = "10000000-0000-4000-8000-000000000001"
         val image = "https://fixture.mangadex.network/token/data/0123456789abcdef0123456789abcdef/page.png"
+        val cover = "https://uploads.mangadex.org/covers/$id/original-cover.jpg.256.jpg"
+        assertTrue(MangaDexTransport.allowedCover(cover.toHttpUrl()))
+        assertTrue(MangaDexTransport.allowed(cover.toHttpUrl()))
+        assertFalse(MangaDexTransport.allowed(cover.replace("/covers/", "/other/").toHttpUrl()))
+        assertFalse(MangaDexTransport.allowed((cover + "?unexpected=1").toHttpUrl()))
         for (url in listOf("https://api.mangadex.org/manga", "https://api.mangadex.org/manga/$id/feed",
             "https://api.mangadex.org/at-home/server/$id?forcePort443=false", image)) {
             assertTrue(MangaDexTransport.allowed(url.toHttpUrl()), url)

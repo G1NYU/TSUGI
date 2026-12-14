@@ -224,6 +224,11 @@ impl Worker {
                             let result = redo.execute(action, &runtime, &data.with_file_name("reading-redo"), &stopped)
                                 .and_then(|response| match response {
                                     RedoResponse::Data(value) => Ok(value),
+                                    RedoResponse::Cover { image, id } => {
+                                        let mut result = stage_image(&images, &mut serial, image)?;
+                                        result["mangaId"] = json!(id);
+                                        Ok(result)
+                                    }
                                     RedoResponse::Image { image, index, session } => {
                                         let mut result = stage_image(&images, &mut serial, image)?;
                                         result["index"] = json!(index);

@@ -14,6 +14,7 @@ const VERSION: u32 = 1;
 const MAX_REQUEST: usize = 4096;
 const MAX_METADATA: usize = 8 * 1024 * 1024;
 const MAX_IMAGE: usize = 16 * 1024 * 1024;
+const MAX_COVER: usize = 4 * 1024 * 1024;
 const INVALID: &str = "Invalid Reader session protocol.";
 const CLOSED: &str = "Reader source session is closed.";
 const CANCELLED: &str = "Reader source session was cancelled.";
@@ -33,6 +34,7 @@ pub enum SessionRequest {
     Details { id: String },
     Snapshot { id: String },
     Restore { saved: SavedTitle },
+    Cover { id: String, saved: Option<SavedTitle> },
     Chapter { manga_id: String, id: String },
     Page { chapter_id: String, index: usize },
     CloseChapter { id: String },
@@ -79,6 +81,7 @@ pub enum ReplyData {
     Snapshot { saved: SavedTitle },
     Chapter { chapter_id: String, count: usize },
     Image { chapter_id: String, index: usize, mime: String },
+    CoverImage { manga_id: String, mime: String },
     Closed,
 }
 
@@ -162,6 +165,8 @@ fn validate_request(request: &SessionRequest, source: &str) -> bool {
         SessionRequest::First { query, .. } => query.is_none(),
         SessionRequest::Details { id } | SessionRequest::Snapshot { id } => valid_id(id, source, 1),
         SessionRequest::Restore { saved } => valid_saved_title(saved, source),
+        SessionRequest::Cover { id, saved } => valid_id(id, source, 1)
+            && saved.as_ref().is_none_or(|value| value.id == *id && valid_saved_title(value, source)),
         SessionRequest::Chapter { manga_id, id } => owns_chapter(manga_id, id, source),
         SessionRequest::Page { chapter_id, index } => valid_id(chapter_id, source, 2) && *index < 2000,
         SessionRequest::CloseChapter { id } => valid_id(id, source, 2),
@@ -187,8 +192,9 @@ fn read_reply(reader: &mut impl Read) -> ExchangeResult {
     let mut metadata = vec![0; len];
     reader.read_exact(&mut metadata).map_err(|_| IO_FAILED)?;
     let envelope: ReplyEnvelope = serde_json::from_slice(&metadata).map_err(|_| INVALID)?;
-    if envelope.body_bytes > MAX_IMAGE
-        || (matches!(&envelope.data, Some(ReplyData::Image { .. })) != (envelope.body_bytes != 0))
+    let cover = matches!(&envelope.data, Some(ReplyData::CoverImage { .. }));
+    if envelope.body_bytes > (if cover { MAX_COVER } else { MAX_IMAGE })
+        || ((cover || matches!(&envelope.data, Some(ReplyData::Image { .. }))) != (envelope.body_bytes != 0))
         || (envelope.data.is_some() == envelope.error.is_some()) {
         return Err(INVALID);
     }
@@ -254,6 +260,8 @@ fn validate_reply(source: &str, seq: u32, request: &SessionRequest, reply: WireR
             chapter_id == id && (1..=2000).contains(count),
         (SessionRequest::Page { chapter_id, index }, ReplyData::Image { chapter_id: got, index: at, mime }) =>
             got == chapter_id && at == index && image.len() <= MAX_IMAGE && image_header(mime, &image),
+        (SessionRequest::Cover { id, .. }, ReplyData::CoverImage { manga_id, mime }) =>
+            id == manga_id && image.len() <= MAX_COVER && image_header(mime, &image),
         (SessionRequest::CloseChapter { .. } | SessionRequest::Shutdown, ReplyData::Closed) => true,
         _ => false,
     };
@@ -458,6 +466,21 @@ mod tests {
         let mut oversized = valid;
         oversized["bodyBytes"] = json!(MAX_IMAGE + 1);
         assert_eq!(read_reply(&mut Cursor::new(frame(oversized, &[]))).unwrap_err(), INVALID);
+    }
+
+    #[test]
+    fn cover_rejects_wrong_owner_and_oversized_body_before_allocation() {
+        let request = SessionRequest::Cover { id:"MANGADEX:1".into(), saved:None };
+        let png=b"\x89PNG\r\n\x1a\noriginal";
+        let valid=json!({"version":1,"seq":1,"data":{"kind":"cover-image","mangaId":"MANGADEX:1","mime":"image/png"},
+            "error":null,"bodyBytes":png.len()});
+        assert!(validate_reply("MANGADEX",1,&request,read_reply(&mut Cursor::new(frame(valid.clone(),png))).unwrap()).is_ok());
+        let mut wrong=valid.clone();
+        wrong["data"]["mangaId"]=json!("MANGADEX:2");
+        assert!(validate_reply("MANGADEX",1,&request,read_reply(&mut Cursor::new(frame(wrong,png))).unwrap()).is_err());
+        let mut oversized=valid;
+        oversized["bodyBytes"]=json!(MAX_COVER+1);
+        assert_eq!(read_reply(&mut Cursor::new(frame(oversized,&[]))).unwrap_err(),INVALID);
     }
 
     struct FixtureDirectory(PathBuf);

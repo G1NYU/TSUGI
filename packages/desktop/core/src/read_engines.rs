@@ -125,6 +125,7 @@ pub enum EngineReadRequest {
 pub enum RedoAction {
     Catalogue { source: String, page: u32, mode: EngineCatalogueMode, query: Option<String> },
     Manga { id: String },
+    Cover { id: String },
     SetLibrary { id: String, in_library: bool },
     Chapter { id: String },
     Page { id: String, session: String, index: usize },
@@ -356,6 +357,8 @@ impl EngineReadRequest {
             }
             Self::Manga { manga } if redo_session && manga.engine() == ReaderEngine::KotatsuRedo =>
                 return Ok(EngineRoute::Redo(RedoAction::Manga { id: manga.redo_id(IdentityKind::Manga)? })),
+            Self::Cover { manga } if redo_session && manga.engine() == ReaderEngine::KotatsuRedo =>
+                return Ok(EngineRoute::Redo(RedoAction::Cover { id: manga.redo_id(IdentityKind::Manga)? })),
             Self::SetLibrary { manga, in_library } if redo_session && manga.engine() == ReaderEngine::KotatsuRedo =>
                 return Ok(EngineRoute::Redo(RedoAction::SetLibrary { id: manga.redo_id(IdentityKind::Manga)?, in_library })),
             Self::Chapter { chapter } if redo_session && chapter.engine() == ReaderEngine::KotatsuRedo =>

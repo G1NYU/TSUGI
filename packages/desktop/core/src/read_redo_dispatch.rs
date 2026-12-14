@@ -17,6 +17,7 @@ const CHANGED: &str = "Reading session changed. Open the chapter again.";
 pub enum RedoResponse {
     Data(Value),
     Image { image: PageImage, index: usize, session: String },
+    Cover { image: PageImage, id: String },
 }
 
 #[derive(Default)]
@@ -61,6 +62,15 @@ fn required_library(store: Option<&mut LibraryStore>) -> Result<&mut LibraryStor
     store.ok_or("Redo library is unavailable.")
 }
 
+fn image(mime: &str, bytes: Vec<u8>) -> Result<PageImage, &'static str> {
+    let mime = match mime {
+        "image/png" => "image/png", "image/jpeg" => "image/jpeg",
+        "image/gif" => "image/gif", "image/webp" => "image/webp",
+        _ => return Err(INVALID),
+    };
+    Ok(PageImage { mime, bytes })
+}
+
 fn dispatch(reader: &mut SavedReader, library: Option<&mut LibraryStore>, cursor: &mut Option<Cursor>,
     action: RedoAction, stopped: &AtomicBool) -> Result<RedoResponse, &'static str> {
     if stopped.load(Ordering::Acquire) { return Err(CHANGED); }
@@ -96,6 +106,11 @@ fn dispatch(reader: &mut SavedReader, library: Option<&mut LibraryStore>, cursor
                 "chapters":chapters.into_iter().map(chapter).collect::<Vec<_>>(),
                 "saved":store.rows(true).iter().any(|row| row.id == id)})
         }
+        RedoAction::Cover { id } => {
+            let (ReplyData::CoverImage { mime, .. }, bytes) = reader.cover(&id,required_library(library)?,stopped)?
+                else { return Err(INVALID); };
+            return Ok(RedoResponse::Cover { image:image(&mime,bytes)?, id });
+        }
         RedoAction::SetLibrary { id, in_library } => {
             reader.set_library(&id,in_library,required_library(library)?,stopped)?;
             json!({"identity":identity("manga",&id),"inLibrary":in_library})
@@ -109,12 +124,7 @@ fn dispatch(reader: &mut SavedReader, library: Option<&mut LibraryStore>, cursor
         RedoAction::Page { id, session, index } => {
             let (ReplyData::Image { mime, .. }, bytes) = reader.page(&id,&session,index,stopped)?
                 else { return Err(INVALID); };
-            let mime = match mime.as_str() {
-                "image/png" => "image/png", "image/jpeg" => "image/jpeg",
-                "image/gif" => "image/gif", "image/webp" => "image/webp",
-                _ => return Err(INVALID),
-            };
-            return Ok(RedoResponse::Image { image: PageImage { mime, bytes }, index, session });
+            return Ok(RedoResponse::Image { image: image(&mime,bytes)?, index, session });
         }
         RedoAction::Progress { id, session, index, finished } =>
             serde_json::to_value(reader.progress(&id,&session,index,finished,required_library(library)?,stopped)?)
@@ -139,7 +149,7 @@ impl RedoController {
             self.ensure_library(root)?;
             return Ok(RedoResponse::Data(saved(self.library.as_ref().ok_or(INVALID)?,*library_only)));
         }
-        if matches!(&action, RedoAction::Manga { .. } | RedoAction::SetLibrary { .. }
+        if matches!(&action, RedoAction::Manga { .. } | RedoAction::Cover { .. } | RedoAction::SetLibrary { .. }
             | RedoAction::Chapter { .. } | RedoAction::Progress { .. }) {
             self.ensure_library(root)?;
         }
@@ -153,7 +163,7 @@ impl RedoController {
             // or explicit library change can start a worker. Never replay a
             // page/progress/next operation into a fresh source session.
             if !matches!(&action, RedoAction::Catalogue { page:1, .. } | RedoAction::Manga { .. }
-                | RedoAction::SetLibrary { .. }) { return Err(REOPEN); }
+                | RedoAction::Cover { .. } | RedoAction::SetLibrary { .. }) { return Err(REOPEN); }
             self.session = Some(read_redo::packaged_session(read_tools,root,REDO_REVIEWED_SOURCE,stopped)?);
         }
         dispatch(self.session.as_mut().ok_or(REOPEN)?.reader(),self.library.as_mut(),
@@ -206,6 +216,8 @@ mod tests {
         result(dispatch(&mut reader,Some(&mut library),&mut cursor,RedoAction::SetLibrary{id:id.clone(),in_library:true},&stopped).unwrap());
         let open=result(dispatch(&mut reader,Some(&mut library),&mut cursor,RedoAction::Chapter{id:chapter.clone()},&stopped).unwrap());
         let session=open["session"].as_str().unwrap().to_owned();
+        assert!(matches!(dispatch(&mut reader,Some(&mut library),&mut cursor,RedoAction::Cover{id:id.clone()},&stopped).unwrap(),
+            RedoResponse::Cover{image,id:owner} if owner==id && image.mime=="image/png" && !image.bytes.is_empty()));
         assert!(dispatch(&mut reader,None,&mut cursor,RedoAction::Page{id:chapter.clone(),session:"stale".into(),index:0},&stopped).is_err());
         let image=dispatch(&mut reader,None,&mut cursor,RedoAction::Page{id:chapter.clone(),session:session.clone(),index:0},&stopped).unwrap();
         assert!(matches!(image,RedoResponse::Image{image,index:0,..} if image.mime=="image/png" && !image.bytes.is_empty()));

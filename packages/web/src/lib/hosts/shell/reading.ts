@@ -1,7 +1,7 @@
 import type { MihonReconstruction } from '@/lib/backup/mihon';
 import { t } from '@lingui/core/macro';
 import { appBridge, ask } from './bridge';
-import type { EngineReadRequest } from './reader-engines';
+import type { EngineReadRequest, ReaderIdentity } from './reader-engines';
 
 export type MangaProgressPatch = {
   identity:string; expectedRead:boolean; expectedBookmarked:boolean;
@@ -118,11 +118,11 @@ export function isReaderPagePath(path: unknown): path is string {
 // completely into a local blob before issuing the next image operation.
 // Reading pages take priority over queued covers, while one in-flight native
 // transfer remains atomic. Covers and icons cache compressed bytes only, not object URLs.
-type EnginePageAction = { kind: 'engine-read'; request: Extract<EngineReadRequest, { kind: 'session-page' }> };
+type EnginePageAction = { kind: 'engine-read'; request: Extract<EngineReadRequest, { kind: 'session-page' }> | { kind: 'cover'; manga: ReaderIdentity<'manga'> } };
 type ImageAction = Extract<ReadAction, { kind: 'page' | 'extension-icon' }> | { kind: 'cover'; id: number } | EnginePageAction;
 type ImageJob = { action: ImageAction; signal?: AbortSignal; cacheTag?: string; resolve(url: string): void; reject(error: unknown): void };
 const imageQueue: ImageJob[] = [];
-const coverCache = new Map<number, Blob>();
+const coverCache = new Map<number | string, Blob>();
 const iconCache = new Map<string, Blob>();
 let coverBytes = 0;
 let iconBytes = 0;
@@ -146,12 +146,12 @@ function rememberIcon(key: string, blob: Blob) {
 export function peekReaderCover(id: number): Blob | undefined {
   return coverCache.get(id);
 }
-function cachedCover(id: number) {
+function cachedCover(id: number | string) {
   const blob = coverCache.get(id);
   if (blob) { coverCache.delete(id); coverCache.set(id, blob); }
   return blob;
 }
-function rememberCover(id: number, blob: Blob) {
+function rememberCover(id: number | string, blob: Blob) {
   const prior = coverCache.get(id);
   if (prior) coverBytes -= prior.size;
   coverCache.delete(id);
@@ -167,12 +167,17 @@ function rememberCover(id: number, blob: Blob) {
 async function transferImage(action: ImageAction, signal?: AbortSignal, cacheTag?: string): Promise<string> {
   signal?.throwIfAborted();
   const iconKey = action.kind === 'extension-icon' ? JSON.stringify([action.package, cacheTag || '']) : undefined;
-  const cached = action.kind === 'cover' ? cachedCover(action.id) : iconKey ? cachedIcon(iconKey) : undefined;
+  const coverKey = action.kind === 'cover' ? action.id
+    : action.kind === 'engine-read' && action.request.kind === 'cover'
+      ? JSON.stringify([action.request.manga.engine, action.request.manga.id]) : undefined;
+  const cached = coverKey !== undefined ? cachedCover(coverKey) : iconKey ? cachedIcon(iconKey) : undefined;
   if (cached) return URL.createObjectURL(cached);
-  const result = await readRequest<{ path: string; index?: number; session?: string }>(action);
+  const result = await readRequest<{ path: string; index?: number; session?: string; mangaId?: string }>(action);
   signal?.throwIfAborted();
   if (!isReaderPagePath(result.path) || (action.kind === 'page' && result.index !== action.index)
-      || (action.kind === 'engine-read' && (result.index !== action.request.index || result.session !== action.request.session)))
+      || (action.kind === 'engine-read' && (action.request.kind === 'cover'
+        ? result.mangaId !== action.request.manga.id
+        : result.index !== action.request.index || result.session !== action.request.session)))
     throw new Error(t({ id: "Invalid reading image.", message: "Invalid reading image." }));
   // Once a single-slot capability is being transferred, keep the queue
   // occupied until the response body is drained (or its bounded timeout).
@@ -182,17 +187,17 @@ async function transferImage(action: ImageAction, signal?: AbortSignal, cacheTag
   if (!response.ok) throw new Error(t({ id: "Could not load reading image.", message: "Could not load reading image." }));
   const blob = await response.blob();
   signal?.throwIfAborted();
-  const limit = action.kind === 'extension-icon' ? 512 * 1024 : action.kind === 'cover' ? 4 * 1024 * 1024 : 24 * 1024 * 1024;
+  const limit = action.kind === 'extension-icon' ? 512 * 1024 : coverKey !== undefined ? 4 * 1024 * 1024 : 24 * 1024 * 1024;
   if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(blob.type) || blob.size === 0 || blob.size > limit)
     throw new Error(t({ id: "Invalid reading image.", message: "Invalid reading image." }));
-  if (action.kind === 'cover') rememberCover(action.id, blob);
+  if (coverKey !== undefined) rememberCover(coverKey, blob);
   if (iconKey) rememberIcon(iconKey, blob);
   return URL.createObjectURL(blob);
 }
 function pumpImages() {
   if (imageRunning) return;
   while (imageQueue.length) {
-    const priority = imageQueue.findIndex((job) => job.action.kind === 'page' || job.action.kind === 'engine-read');
+    const priority = imageQueue.findIndex((job) => job.action.kind === 'page' || (job.action.kind === 'engine-read' && job.action.request.kind === 'session-page'));
     const [job] = imageQueue.splice(priority < 0 ? 0 : priority, 1);
     if (job.signal?.aborted) { job.reject(job.signal.reason); continue; }
     imageRunning = true;
@@ -210,4 +215,9 @@ export function readImage(action: ImageAction, signal?: AbortSignal, cacheTag?: 
 /** Share the existing single-slot image queue across both Reader engines. */
 export function readEnginePage(request: Extract<EngineReadRequest, { kind: 'session-page' }>, signal?: AbortSignal): Promise<string> {
   return readImage({ kind: 'engine-read', request }, signal);
+}
+
+/** Cover bytes use the common bounded queue, keyed by exact engine/title identity. */
+export function readEngineCover(manga: ReaderIdentity<'manga'>, signal?: AbortSignal): Promise<string> {
+  return readImage({ kind: 'engine-read', request: { kind: 'cover', manga } }, signal);
 }

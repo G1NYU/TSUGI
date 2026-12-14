@@ -65,6 +65,7 @@ internal class RedoSourceSession private constructor(
         private const val MAX_CHAPTERS = 10_000
         private const val MAX_PAGES = 2_000
         private const val MAX_IMAGE = 16 * 1024 * 1024
+        private const val MAX_COVER = 4 * 1024 * 1024
         private const val TIMEOUT_MS = 30_000L
         private val SOURCE_NAME = Regex("[A-Z_][A-Z0-9_]{3,255}")
         private val IMAGE_TYPES = setOf(ContentType.MANGA, ContentType.MANHWA, ContentType.MANHUA,
@@ -206,7 +207,7 @@ internal class RedoSourceSession private constructor(
         SavedTitle(id, summary.title, savedLocator(model.url))
     }
 
-    suspend fun restore(saved: SavedTitle): TitleDetails = mutex.withLock {
+    private fun savedSeed(saved: SavedTitle): Manga {
         val prefix = source.name + ":"
         require(saved.id.startsWith(prefix))
         val rawId = saved.id.removePrefix(prefix).toLong()
@@ -217,11 +218,38 @@ internal class RedoSourceSession private constructor(
         require(previous == null || previous.url == locator) { "Saved identity conflicts with session" }
         // The minimal seed follows the pinned MangaDex getDetails contract.
         // On success the real parser must return the same ID and locator.
-        val seed = Manga(id = rawId, title = title, altTitles = emptySet(), url = locator,
+        return Manga(id = rawId, title = title, altTitles = emptySet(), url = locator,
             publicUrl = "https://mangadex.org/title/" + locator, rating = RATING_UNKNOWN,
             contentRating = null, coverUrl = null, tags = emptySet(), state = null,
             authors = emptySet(), source = source)
-        loadDetails(seed)
+    }
+
+    suspend fun restore(saved: SavedTitle): TitleDetails = mutex.withLock {
+        loadDetails(savedSeed(saved))
+    }
+
+    suspend fun cover(id: String, saved: SavedTitle?): PageBytes = mutex.withLock {
+        require(source.name == "MANGADEX" && (saved == null || saved.id == id))
+        // A saved title may be absent from a restarted worker. Restore only
+        // its metadata through a separate parser instance; never publish
+        // that detail response or reset another title's active chapter.
+        val known = titles[id]
+        val model = if (known != null) known else {
+            val seed = savedSeed(requireNotNull(saved) { "Unknown source-local title" })
+            val parser = context.newParserInstance(source)
+            owned(parser.source)
+            withTimeout(TIMEOUT_MS) { parser.getDetails(seed) }.also {
+                owned(it.source)
+                require(it.id == seed.id && it.url == seed.url) { "Cover identity changed" }
+            }
+        }
+        owned(model.source)
+        require(titleId(model.id) == id)
+        val url = requireNotNull(model.coverUrl?.toHttpUrlOrNull()) { "Cover unavailable" }
+        require(MangaDexTransport.allowedCover(url) &&
+            url.encodedPathSegments[1] == savedLocator(model.url)) { "Unreviewed cover location" }
+        val request = Request.Builder().url(url).get().tag(MangaSource::class.java, source).build()
+        fetchImage(request, MAX_COVER)
     }
 
     suspend fun details(id: String): TitleDetails = mutex.withLock {
@@ -293,18 +321,20 @@ internal class RedoSourceSession private constructor(
         // URL, headers or cookies are accepted from the renderer.
         val request = Request.Builder().url(url).get()
             .tag(MangaSource::class.java, source).headers(current.getRequestHeaders()).build()
-        withContext(Dispatchers.IO) {
-            context.httpClient.newCall(request).execute().use { reply ->
-                require(reply.isSuccessful) { "Page request failed" }
-                val body = requireNotNull(reply.body)
-                val type = body.contentType()
-                val mime = type?.let { it.type + "/" + it.subtype } ?: ""
-                require(mime in setOf("image/png", "image/jpeg", "image/gif", "image/webp")) { "Unsupported page image" }
-                require(body.contentLength() <= MAX_IMAGE) { "Page image exceeds host limit" }
-                val bytes = body.byteStream().use { it.readNBytes(MAX_IMAGE + 1) }
-                require(bytes.isNotEmpty() && bytes.size <= MAX_IMAGE && imageHeader(mime, bytes)) { "Invalid page image" }
-                PageBytes(mime, bytes)
-            }
+        fetchImage(request, MAX_IMAGE)
+    }
+
+    private suspend fun fetchImage(request: Request, limit: Int): PageBytes = withContext(Dispatchers.IO) {
+        context.httpClient.newCall(request).execute().use { reply ->
+            require(reply.isSuccessful) { "Image request failed" }
+            val body = requireNotNull(reply.body)
+            val type = body.contentType()
+            val mime = type?.let { it.type + "/" + it.subtype } ?: ""
+            require(mime in setOf("image/png", "image/jpeg", "image/gif", "image/webp")) { "Unsupported image" }
+            require(body.contentLength() <= limit) { "Image exceeds host limit" }
+            val bytes = body.byteStream().use { it.readNBytes(limit + 1) }
+            require(bytes.isNotEmpty() && bytes.size <= limit && imageHeader(mime, bytes)) { "Invalid image" }
+            PageBytes(mime, bytes)
         }
     }
 
