@@ -62,12 +62,25 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     if(screenshotDir) {
       await feature.evaluate(node=>window.scrollTo(0,0));await page.screenshot({path:join(screenshotDir,'TSUGI Music Discover in app.png'),animations:'disabled'});
     }
-    const aligned=await entry.evaluate(node=>{
-      const shelf=node.querySelector('.discovery-grid').getBoundingClientRect();
-      const source=node.parentElement.querySelector('.oto-source-status').getBoundingClientRect();
-      return Math.abs(shelf.left-source.left)<1&&Math.abs(shelf.right-source.right)<1;
-    });
-    assert.ok(aligned,'source controls share the shortcut and featured collection edges');
+    const assertDiscoverEdges=async()=>{
+      const edges=await music.evaluate(node=>{
+        const area=node.querySelector('.tsugi-discovery-workspace').getBoundingClientRect();
+        const source=node.querySelector('.oto-source-status');
+        const left=selector=>node.querySelector(selector).getBoundingClientRect().left;
+        const right=selector=>node.querySelector(selector).getBoundingClientRect().right;
+        return {area:[area.left,area.right],
+          left:['.oto-breadcrumb','.oto-discover-hero-copy','.oto-discover-row-head h3','.discovery-grid[data-appearance="rail"]',
+            '.oto-discover-pick-grid','.oto-source-status > span'].map(left),
+          right:['.oto-discover-top-actions','.discovery-grid[data-appearance="rail"]','.oto-discover-pick-grid','.oto-source-status'].map(right),
+          divider:getComputedStyle(source).borderBlockEndWidth};
+      });
+      assert.ok(edges.left.every(x=>Math.abs(x-edges.area[0])<1)&&edges.right.every(x=>Math.abs(x-edges.area[1])<1),
+        'hero, collections and source use the same content gutter as the lower shelves: '+JSON.stringify(edges));
+      assert.equal(edges.divider,'0px','no divider separates Browsing from the next shelf');
+    };
+    await page.setViewportSize({width:2048,height:1124});
+    await assertDiscoverEdges();
+    await page.setViewportSize({width:1440,height:940});
     const featuredCollection=entry.locator('.oto-discover-pick-target').first();
     assert.equal(await featuredCollection.locator('.oto-discover-pick-copy small').textContent(),'Playlist');
     assert.equal(await entry.locator('.oto-discover-pick-target .oto-discover-pick-arrow, .oto-discover-pick-target > svg').count(),0,
@@ -85,6 +98,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     assert.ok(Math.abs(shelf[0].titleInset-shelf[1].titleInset)<1&&Math.abs(shelf[2].titleInset-shelf[3].titleInset)<1,'titles line up within each row');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'discover-aligned-shelf-768.png'),animations:'disabled'});
     await page.setViewportSize({width:390,height:900});
+    await assertDiscoverEdges();
     assert.ok(await entry.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'the entry tiles fit at 390px with the real rail');
     assert.ok(await header.evaluate(node=>{const box=node.getBoundingClientRect();return box.left>=0&&box.right<=innerWidth;}));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'TSUGI Music Discover compact.png'),animations:'disabled'});

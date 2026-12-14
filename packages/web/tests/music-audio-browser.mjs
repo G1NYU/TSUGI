@@ -249,7 +249,14 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     assert.equal(await activeFeature.getAttribute('data-artwork'),'false','never borrow unrelated editorial artwork');
     await activeFeature.getByText('Tsugi audio fixture',{exact:true}).waitFor();
     await activeFeature.getByRole('button',{name:'Open player',exact:true}).waitFor();
-    await suggestions.getByRole('heading',{name:'More from this artist',exact:true}).waitFor();
+    const artistHeading=suggestions.getByRole('heading',{name:'More from this artist',exact:true});
+    await artistHeading.waitFor();
+    const [artistBox,featureBox,sourceBox]=await Promise.all([
+      artistHeading.boundingBox(), activeFeature.locator('.oto-discover-hero-copy').boundingBox(),
+      music.locator('.tsugi-discovery-workspace .oto-source-status').boundingBox(),
+    ]);
+    assert.ok(artistBox&&featureBox&&sourceBox&&Math.abs(artistBox.x-featureBox.x)<1&&Math.abs(artistBox.x-sourceBox.x)<1,
+      'Now Playing and Browsing share the actual More from this artist edge');
     await suggestions.getByText('Direct audio fixture',{exact:true}).waitFor();
     assert.equal(await suggestions.getByText('CORS audio fixture',{exact:true}).count(),0,'artist suggestions exclude the current track');
     assert.equal(await suggestions.getByRole('button',{name:/Automix/}).getAttribute('aria-pressed'),'false','cross-provider metadata and automatic continuation are explicit opt-in');

@@ -2,7 +2,6 @@
    share the play target; the adjacent action target works without hover. */
 .tsugi-oto .oto-radio {
   min-inline-size:0;
-  padding-inline:max(0px,calc(var(--discover-pad,32px) - var(--oto-gap,32px)));
 }
 .tsugi-oto .oto-radio .oto-suggestions-head {margin-block-end:12px;gap:8px 16px}
 .tsugi-oto .oto-radio .oto-suggestions-head p {
