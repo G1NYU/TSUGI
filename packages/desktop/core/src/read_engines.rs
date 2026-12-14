@@ -21,6 +21,8 @@ enum IdentityKind { Source, Manga, Chapter }
 const NOT_IMPLEMENTED: &str = "The selected Reader engine is not available in this build.";
 const INVALID_ID: &str = "Invalid Reader identity.";
 const WRONG_KIND: &str = "Reader identity has the wrong type.";
+pub const REDO_REVIEWED_SOURCE: &str = "MANGADEX";
+const REDO_SOURCE_UNAVAILABLE: &str = "This Redo source is not reviewed for desktop reading.";
 
 fn require_suwayomi(engine: ReaderEngine) -> Result<(), &'static str> {
     match engine {
@@ -30,6 +32,31 @@ fn require_suwayomi(engine: ReaderEngine) -> Result<(), &'static str> {
 }
 
 impl ReaderIdentity {
+    fn engine(&self) -> ReaderEngine {
+        match self { Self::Source { engine, .. } | Self::Manga { engine, .. }
+            | Self::Chapter { engine, .. } => *engine }
+    }
+
+    fn redo_id(self, expected: IdentityKind) -> Result<String, &'static str> {
+        let (engine, id, actual) = match self {
+            Self::Source { engine, id } => (engine, id, IdentityKind::Source),
+            Self::Manga { engine, id } => (engine, id, IdentityKind::Manga),
+            Self::Chapter { engine, id } => (engine, id, IdentityKind::Chapter),
+        };
+        if actual != expected { return Err(WRONG_KIND); }
+        if engine != ReaderEngine::KotatsuRedo { return Err(NOT_IMPLEMENTED); }
+        let mut parts = id.split(':');
+        if parts.next() != Some(REDO_REVIEWED_SOURCE) { return Err(REDO_SOURCE_UNAVAILABLE); }
+        let count = match actual { IdentityKind::Source => 0, IdentityKind::Manga => 1, IdentityKind::Chapter => 2 };
+        for _ in 0..count {
+            let raw = parts.next().ok_or(INVALID_ID)?;
+            let n = raw.parse::<i64>().map_err(|_| INVALID_ID)?;
+            if n.to_string() != raw { return Err(INVALID_ID); }
+        }
+        if parts.next().is_some() { return Err(INVALID_ID); }
+        Ok(id)
+    }
+
     fn legacy_id(self, expected: IdentityKind) -> Result<String, &'static str> {
         let (engine, id, actual) = match self {
             Self::Source { engine, id } => (engine, id, IdentityKind::Source),
@@ -62,7 +89,7 @@ impl ReaderIdentity {
     }
 }
 
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum EngineCatalogueMode { Popular, Latest, Search }
 
@@ -79,6 +106,8 @@ pub enum EngineReadRequest {
     Capabilities {},
     Sources { engine: ReaderEngine },
     SourceInventory { engine: ReaderEngine },
+    Library { engine: ReaderEngine },
+    History { engine: ReaderEngine },
     Catalogue { source: ReaderIdentity, page: u32, mode: EngineCatalogueMode, query: Option<String> },
     Manga { manga: ReaderIdentity },
     Cover { manga: ReaderIdentity },
@@ -86,7 +115,28 @@ pub enum EngineReadRequest {
     Chapter { chapter: ReaderIdentity },
     CloseChapter { chapter: ReaderIdentity, session: String },
     Page { chapter: ReaderIdentity, index: usize },
+    SessionPage { chapter: ReaderIdentity, session: String, index: usize },
     Progress { chapter: ReaderIdentity, session: String, index: usize, finished: bool },
+}
+
+/// A validated, explicit operation for the reviewed Redo backend. These IDs
+/// never enter the legacy numeric database or its tracker/session machinery.
+#[derive(Debug)]
+pub enum RedoAction {
+    Catalogue { source: String, page: u32, mode: EngineCatalogueMode, query: Option<String> },
+    Manga { id: String },
+    SetLibrary { id: String, in_library: bool },
+    Chapter { id: String },
+    Page { id: String, session: String, index: usize },
+    Progress { id: String, session: String, index: usize, finished: bool },
+    CloseChapter { id: String, session: String },
+    Saved { library_only: bool },
+}
+
+fn redo_token(session: String) -> Result<String, &'static str> {
+    let valid = session.strip_prefix("redo-").is_some_and(|s| s.len() == 32
+        && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
+    if valid { Ok(session) } else { Err(INVALID_ID) }
 }
 
 /// Implemented operations, not runtime readiness; existing status/setup remains authoritative.
@@ -99,12 +149,17 @@ pub struct EngineCapabilities {
     browse: bool,
     read: bool,
     library: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reviewed_sources: Option<Vec<&'static str>>,
 }
 
-fn capabilities(engine: ReaderEngine, redo_inventory: bool) -> EngineCapabilities {
-    let full = engine == ReaderEngine::Suwayomi;
-    let inventory = full || (engine == ReaderEngine::KotatsuRedo && redo_inventory);
-    EngineCapabilities { engine, implemented: inventory, inventory, browse: full, read: full, library: full }
+fn capabilities(engine: ReaderEngine, redo_inventory: bool, redo_session: bool) -> EngineCapabilities {
+    let legacy = engine == ReaderEngine::Suwayomi;
+    let redo = engine == ReaderEngine::KotatsuRedo && redo_session;
+    let full = legacy || redo;
+    let inventory = legacy || (engine == ReaderEngine::KotatsuRedo && redo_inventory);
+    EngineCapabilities { engine, implemented: inventory, inventory, browse: full, read: full, library: full,
+        reviewed_sources: redo.then(|| vec![REDO_REVIEWED_SOURCE]) }
 }
 
 // Common source inventory for engine-aware callers. Suwayomi already validates
@@ -257,6 +312,7 @@ pub enum EngineRoute {
     Capabilities(Vec<EngineCapabilities>),
     Suwayomi(ReadAction),
     RedoInventory,
+    Redo(RedoAction),
 }
 
 impl EngineReadRequest {
@@ -267,15 +323,59 @@ impl EngineReadRequest {
     /// The native caller determines whether a reviewed Redo package was
     /// compiled into this build. No renderer field grants this capability.
     pub fn route_with_redo_inventory(self, redo_inventory: bool) -> Result<EngineRoute, &'static str> {
+        self.route_with_redo_session(redo_inventory, false)
+    }
+
+    pub fn route_with_redo_session(self, redo_inventory: bool, redo_session: bool) -> Result<EngineRoute, &'static str> {
+        let redo_session = redo_inventory && redo_session;
         let action = match self {
             Self::Capabilities {} => return Ok(EngineRoute::Capabilities(
                 [ReaderEngine::Suwayomi, ReaderEngine::KotatsuRedo, ReaderEngine::Kaisoku]
-                    .into_iter().map(|engine| capabilities(engine, redo_inventory)).collect(),
+                    .into_iter().map(|engine| capabilities(engine, redo_inventory, redo_session)).collect(),
             )),
             Self::Sources { engine: ReaderEngine::KotatsuRedo }
             | Self::SourceInventory { engine: ReaderEngine::KotatsuRedo } if redo_inventory => {
                 return Ok(EngineRoute::RedoInventory);
             }
+            Self::Library { engine: ReaderEngine::KotatsuRedo } if redo_session =>
+                return Ok(EngineRoute::Redo(RedoAction::Saved { library_only: true })),
+            Self::History { engine: ReaderEngine::KotatsuRedo } if redo_session =>
+                return Ok(EngineRoute::Redo(RedoAction::Saved { library_only: false })),
+            Self::Catalogue { source, page, mode, query }
+                if redo_session && source.engine() == ReaderEngine::KotatsuRedo => {
+                let source = source.redo_id(IdentityKind::Source)?;
+                if !(1..=10_000).contains(&page) { return Err(INVALID_ID); }
+                let query = match (mode, query) {
+                    (EngineCatalogueMode::Search, Some(query)) if valid_redo_text(query.trim(), 300, false) =>
+                        Some(query.trim().to_owned()),
+                    (EngineCatalogueMode::Search, _) => return Err(INVALID_ID),
+                    (_, None) => None,
+                    _ => return Err(INVALID_ID),
+                };
+                return Ok(EngineRoute::Redo(RedoAction::Catalogue { source, page, mode, query }));
+            }
+            Self::Manga { manga } if redo_session && manga.engine() == ReaderEngine::KotatsuRedo =>
+                return Ok(EngineRoute::Redo(RedoAction::Manga { id: manga.redo_id(IdentityKind::Manga)? })),
+            Self::SetLibrary { manga, in_library } if redo_session && manga.engine() == ReaderEngine::KotatsuRedo =>
+                return Ok(EngineRoute::Redo(RedoAction::SetLibrary { id: manga.redo_id(IdentityKind::Manga)?, in_library })),
+            Self::Chapter { chapter } if redo_session && chapter.engine() == ReaderEngine::KotatsuRedo =>
+                return Ok(EngineRoute::Redo(RedoAction::Chapter { id: chapter.redo_id(IdentityKind::Chapter)? })),
+            Self::SessionPage { chapter, session, index } if redo_session && chapter.engine() == ReaderEngine::KotatsuRedo => {
+                if index >= 2000 { return Err(INVALID_ID); }
+                return Ok(EngineRoute::Redo(RedoAction::Page { id: chapter.redo_id(IdentityKind::Chapter)?,
+                    session: redo_token(session)?, index }));
+            }
+            Self::Progress { chapter, session, index, finished } if redo_session && chapter.engine() == ReaderEngine::KotatsuRedo => {
+                if index >= 2000 { return Err(INVALID_ID); }
+                return Ok(EngineRoute::Redo(RedoAction::Progress { id: chapter.redo_id(IdentityKind::Chapter)?,
+                    session: redo_token(session)?, index, finished }));
+            }
+            Self::CloseChapter { chapter, session } if redo_session && chapter.engine() == ReaderEngine::KotatsuRedo =>
+                return Ok(EngineRoute::Redo(RedoAction::CloseChapter { id: chapter.redo_id(IdentityKind::Chapter)?,
+                    session: redo_token(session)? })),
+            Self::SessionPage { .. } => return Err(NOT_IMPLEMENTED),
+            Self::Library { engine } => { require_suwayomi(engine)?; ReadAction::Library }
+            Self::History { engine } => { require_suwayomi(engine)?; ReadAction::History }
             Self::Sources { engine } => { require_suwayomi(engine)?; ReadAction::Sources }
             Self::SourceInventory { engine } => { require_suwayomi(engine)?; ReadAction::SourceInventory }
             Self::Catalogue { source, page, mode, query } => ReadAction::Catalogue {
@@ -529,6 +629,45 @@ mod tests {
         let rows = serde_json::to_value(rows).unwrap();
         assert_eq!(rows[1],json!({"engine":"kotatsu-redo","implemented":true,"inventory":true,"browse":false,"read":false,"library":false}));
         assert_eq!(rows[2]["inventory"],false);
+    }
+
+    #[test]
+    fn reviewed_redo_session_routes_only_exact_source_and_capabilities() {
+        let dispatch = |request: Value, enabled: bool| {
+            let request: EngineReadRequest = serde_json::from_value(request).unwrap();
+            request.route_with_redo_session(true, enabled)
+        };
+        let request = json!({"kind":"catalogue","source":identity("source","kotatsu-redo","MANGADEX"),
+            "page":1,"mode":"search","query":" Original "});
+        assert_eq!(dispatch(request.clone(),false).unwrap_err(),NOT_IMPLEMENTED);
+        assert!(matches!(dispatch(request,true).unwrap(),EngineRoute::Redo(RedoAction::Catalogue {
+            source,page:1,mode:EngineCatalogueMode::Search,query:Some(query)
+        }) if source=="MANGADEX" && query=="Original"));
+        for bad in ["OTHER_SOURCE","MANGADEX:1","https://example.invalid"] {
+            assert!(dispatch(json!({"kind":"catalogue","source":identity("source","kotatsu-redo",bad),
+                "page":1,"mode":"popular"}),true).is_err());
+        }
+        for bad in ["MANGADEX:+1","MANGADEX:01","MANGADEX:-0","MANGADEX:1:2","OTHER_SOURCE:1"] {
+            assert!(dispatch(json!({"kind":"manga","manga":identity("manga","kotatsu-redo",bad)}),true).is_err());
+        }
+        assert!(matches!(dispatch(json!({"kind":"manga","manga":identity("manga","kotatsu-redo","MANGADEX:-9223372036854775808")}),true).unwrap(),
+            EngineRoute::Redo(RedoAction::Manga { .. })));
+        let chapter=identity("chapter","kotatsu-redo","MANGADEX:1:-2");
+        assert!(dispatch(json!({"kind":"page","chapter":chapter.clone(),"index":0}),true).is_err());
+        let token="redo-0123456789abcdef0123456789abcdef";
+        assert!(matches!(dispatch(json!({"kind":"session-page","chapter":chapter.clone(),"session":token,"index":0}),true).unwrap(),
+            EngineRoute::Redo(RedoAction::Page { index:0, .. })));
+        assert!(dispatch(json!({"kind":"session-page","chapter":chapter,"session":"chapter-1","index":0}),true).is_err());
+        assert!(matches!(dispatch(json!({"kind":"library","engine":"kotatsu-redo"}),true).unwrap(),
+            EngineRoute::Redo(RedoAction::Saved { library_only:true })));
+        assert!(matches!(dispatch(json!({"kind":"history","engine":"suwayomi"}),true).unwrap(),
+            EngineRoute::Suwayomi(ReadAction::History)));
+        let EngineRoute::Capabilities(rows)=dispatch(json!({"kind":"capabilities"}),true).unwrap()
+            else { panic!("expected capabilities"); };
+        let rows=serde_json::to_value(rows).unwrap();
+        assert_eq!(rows[1]["reviewedSources"],json!(["MANGADEX"]));
+        assert_eq!(rows[1]["read"],true);
+        assert_eq!(rows[2]["read"],false);
     }
 
     #[test]

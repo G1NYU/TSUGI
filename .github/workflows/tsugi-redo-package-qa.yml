@@ -99,6 +99,7 @@ jobs:
           $env:TSUGI_REDO_SESSION_QA_RUNTIME = "$env:RUNNER_TEMP/tsugi-redo-package/reader-redo"
           $env:TSUGI_REDO_SESSION_QA_JAVA = "$env:RUNNER_TEMP/tsugi-redo-package-java/jre/bin/java.exe"
           $env:TSUGI_REDO_PACKAGE_MANIFEST = Get-Content -LiteralPath "$env:RUNNER_TEMP/tsugi-redo-package-manifest.json" -Raw
+          $env:TSUGI_REDO_SESSION_PACKAGE = '1'
           cargo test --locked -p aiostreams-desktop-core --lib read_redo::tests::packaged_session_owns_assets_and_storage_until_exit -- --include-ignored --test-threads=1 --nocapture
           if ($LASTEXITCODE -ne 0) { throw 'Native packaged Redo session test failed' }
           cargo check --locked -p aiostreams-desktop

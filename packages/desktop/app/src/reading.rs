@@ -15,6 +15,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use aiostreams_desktop_core::bridge::{Outbound, ReadAction};
 use aiostreams_desktop_core::read_engines::{EngineRoute, project_suwayomi_inventory};
 use aiostreams_desktop_core::read_redo;
+use aiostreams_desktop_core::read_redo_dispatch::{RedoController, RedoResponse};
 use aiostreams_desktop_core::downloads::Downloads;
 use aiostreams_desktop_core::read_tracker_provider::{TrackerActor, provider_from_id};
 use aiostreams_desktop_core::read_runtime::{CatalogueMode, ChapterPages, DownloadCleanupReview, ImageCacheCleanupReview, LocalImportReview, MihonImportReview, SourcePreferencesReview, ReadJob, ReadOperation, ReadRuntime};
@@ -180,6 +181,7 @@ impl Worker {
         let (stopped, images, reply) = (stop.clone(), cache.clone(), emit.clone());
         let thread = thread::spawn(move || {
             let mut reader: Option<ReadRuntime> = None;
+            let mut redo = RedoController::default();
             let mut novels = reading_novels::NovelAccess::new(data.join("novel-source-approvals.json"));
             let mut automatic: Option<TrackerActor> = None;
             let mut chapter = None;
@@ -202,7 +204,7 @@ impl Worker {
                 // Validate engine ownership before starting a backend or
                 // entering the existing mutation and session guards.
                 let (action, qualified_inventory) = match action {
-                    ReadAction::EngineRead { request: engine_request } => match engine_request.route_with_redo_inventory(read_redo::inventory_configured()) {
+                    ReadAction::EngineRead { request: engine_request } => match engine_request.route_with_redo_session(read_redo::inventory_configured(), read_redo::session_configured()) {
                         Ok(EngineRoute::Suwayomi(action)) => {
                             let inventory = matches!(&action, ReadAction::Sources | ReadAction::SourceInventory);
                             (action, inventory)
@@ -212,6 +214,23 @@ impl Worker {
                             // cache, chapter session or tracker actor. Its root
                             // is a sibling of the existing reading data.
                             let result = read_redo::packaged_inventory(&runtime, &data.with_file_name("reading-redo"), &stopped);
+                            if !stopped.load(Ordering::Acquire) { answer(&reply, request, result); }
+                            continue;
+                        }
+                        Ok(EngineRoute::Redo(action)) => {
+                            // Redo retains its own source session and state.
+                            // Only validated binary image bytes use the common
+                            // single-slot native image delivery mechanism.
+                            let result = redo.execute(action, &runtime, &data.with_file_name("reading-redo"), &stopped)
+                                .and_then(|response| match response {
+                                    RedoResponse::Data(value) => Ok(value),
+                                    RedoResponse::Image { image, index, session } => {
+                                        let mut result = stage_image(&images, &mut serial, image)?;
+                                        result["index"] = json!(index);
+                                        result["session"] = json!(session);
+                                        Ok(result)
+                                    }
+                                });
                             if !stopped.load(Ordering::Acquire) { answer(&reply, request, result); }
                             continue;
                         }
@@ -274,6 +293,7 @@ impl Worker {
                     answer(&reply, request, result);
                 }
             }
+            drop(redo);
             drop(local_import.take());
             drop(automatic.take());
             if let Some(mut reader) = reader {

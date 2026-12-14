@@ -118,7 +118,8 @@ export function isReaderPagePath(path: unknown): path is string {
 // completely into a local blob before issuing the next image operation.
 // Reading pages take priority over queued covers, while one in-flight native
 // transfer remains atomic. Covers and icons cache compressed bytes only, not object URLs.
-type ImageAction = Extract<ReadAction, { kind: 'page' | 'extension-icon' }> | { kind: 'cover'; id: number };
+type EnginePageAction = { kind: 'engine-read'; request: Extract<EngineReadRequest, { kind: 'session-page' }> };
+type ImageAction = Extract<ReadAction, { kind: 'page' | 'extension-icon' }> | { kind: 'cover'; id: number } | EnginePageAction;
 type ImageJob = { action: ImageAction; signal?: AbortSignal; cacheTag?: string; resolve(url: string): void; reject(error: unknown): void };
 const imageQueue: ImageJob[] = [];
 const coverCache = new Map<number, Blob>();
@@ -168,9 +169,10 @@ async function transferImage(action: ImageAction, signal?: AbortSignal, cacheTag
   const iconKey = action.kind === 'extension-icon' ? JSON.stringify([action.package, cacheTag || '']) : undefined;
   const cached = action.kind === 'cover' ? cachedCover(action.id) : iconKey ? cachedIcon(iconKey) : undefined;
   if (cached) return URL.createObjectURL(cached);
-  const result = await readRequest<{ path: string; index?: number }>(action);
+  const result = await readRequest<{ path: string; index?: number; session?: string }>(action);
   signal?.throwIfAborted();
-  if (!isReaderPagePath(result.path) || (action.kind === 'page' && result.index !== action.index))
+  if (!isReaderPagePath(result.path) || (action.kind === 'page' && result.index !== action.index)
+      || (action.kind === 'engine-read' && (result.index !== action.request.index || result.session !== action.request.session)))
     throw new Error(t({ id: "Invalid reading image.", message: "Invalid reading image." }));
   // Once a single-slot capability is being transferred, keep the queue
   // occupied until the response body is drained (or its bounded timeout).
@@ -190,7 +192,7 @@ async function transferImage(action: ImageAction, signal?: AbortSignal, cacheTag
 function pumpImages() {
   if (imageRunning) return;
   while (imageQueue.length) {
-    const priority = imageQueue.findIndex((job) => job.action.kind === 'page');
+    const priority = imageQueue.findIndex((job) => job.action.kind === 'page' || job.action.kind === 'engine-read');
     const [job] = imageQueue.splice(priority < 0 ? 0 : priority, 1);
     if (job.signal?.aborted) { job.reject(job.signal.reason); continue; }
     imageRunning = true;
@@ -203,4 +205,9 @@ export function readImage(action: ImageAction, signal?: AbortSignal, cacheTag?: 
     imageQueue.push({ action, signal, cacheTag, resolve, reject });
     pumpImages();
   });
+}
+
+/** Share the existing single-slot image queue across both Reader engines. */
+export function readEnginePage(request: Extract<EngineReadRequest, { kind: 'session-page' }>, signal?: AbortSignal): Promise<string> {
+  return readImage({ kind: 'engine-read', request }, signal);
 }

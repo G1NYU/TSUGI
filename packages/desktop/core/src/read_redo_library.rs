@@ -300,6 +300,12 @@ fn data(outcome: SessionOutcome) -> Result<(ReplyData, Vec<u8>), &'static str> {
 impl SavedReader {
     pub fn new(session: NativeSession) -> Self { Self { session, active: None } }
 
+    pub fn is_live(&mut self) -> bool {
+        let live = self.session.is_live();
+        if !live { self.active = None; }
+        live
+    }
+
     fn snapshot(&mut self, id: &str, stopped: &AtomicBool) -> Result<SavedTitle, &'static str> {
         let (ReplyData::Snapshot { saved }, _) = data(self.session.request(
             SessionRequest::Snapshot { id: id.to_owned() }, stopped)?)?

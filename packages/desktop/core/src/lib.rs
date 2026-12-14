@@ -34,6 +34,8 @@ pub mod read_redo_session;
 #[cfg(windows)]
 pub mod read_redo_library;
 #[cfg(windows)]
+pub mod read_redo_dispatch;
+#[cfg(windows)]
 pub mod reader_pocket;
 #[cfg(any(windows, test))]
 pub mod read_tracker_provider;

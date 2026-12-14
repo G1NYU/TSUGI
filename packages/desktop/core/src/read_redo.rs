@@ -345,7 +345,13 @@ impl PackagedSession {
     pub fn reader(&mut self) -> &mut SavedReader { &mut self.reader }
 }
 
-pub fn reviewed_session_source(source: &str) -> bool { source == "MANGADEX" }
+pub fn reviewed_session_source(source: &str) -> bool { source == crate::read_engines::REDO_REVIEWED_SOURCE }
+
+/// Separate compile-time gate for packages containing the persistent launcher.
+/// Inventory-only packages keep their original capabilities.
+pub fn session_configured() -> bool {
+    inventory_configured() && option_env!("TSUGI_REDO_SESSION_PACKAGE") == Some("1")
+}
 
 fn session_verified(java: &Path, runtime: &Path, redo_data: &Path, manifest: &str,
     source: &str, stopped: &AtomicBool) -> Result<PackagedSession, &'static str> {
@@ -377,6 +383,7 @@ fn session_verified(java: &Path, runtime: &Path, redo_data: &Path, manifest: &st
 /// network destination can affect the executable or the package manifest.
 pub fn packaged_session(read_tools: &Path, redo_data: &Path, source: &str,
     stopped: &AtomicBool) -> Result<PackagedSession, &'static str> {
+    if !session_configured() { return Err(PACKAGE_UNAVAILABLE); }
     let manifest = PACKAGE_MANIFEST.ok_or(PACKAGE_UNAVAILABLE)?;
     let exe = std::env::current_exe().map_err(|_| PACKAGE_INVALID)?;
     let runtime = exe.parent().ok_or(PACKAGE_INVALID)?.join("reader-redo");

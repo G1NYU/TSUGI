@@ -5,6 +5,7 @@ export type ReaderIdentity<K extends 'source' | 'manga' | 'chapter'> = {
 };
 export type ReaderEngineCapabilities = {
   engine: ReaderEngine; implemented: boolean; inventory: boolean; browse: boolean; read: boolean; library: boolean;
+  reviewedSources?: string[];
 };
 // Keep the declared source language code, including regional, multilingual
 // and empty (unknown) values. Engine-qualified IDs are never JS numbers.
@@ -29,11 +30,34 @@ export type EngineSourceInventory = {
 };
 export type EngineReadRequest =
   | { kind: 'capabilities' }
-  | { kind: 'sources' | 'source-inventory'; engine: ReaderEngine }
+  | { kind: 'sources' | 'source-inventory' | 'library' | 'history'; engine: ReaderEngine }
   | { kind: 'catalogue'; source: ReaderIdentity<'source'>; page: number; mode: 'popular' | 'latest' | 'search'; query?: string }
   | { kind: 'manga' | 'cover'; manga: ReaderIdentity<'manga'> }
   | { kind: 'set-library'; manga: ReaderIdentity<'manga'>; inLibrary: boolean }
   | { kind: 'chapter'; chapter: ReaderIdentity<'chapter'> }
   | { kind: 'close-chapter'; chapter: ReaderIdentity<'chapter'>; session: string }
   | { kind: 'page'; chapter: ReaderIdentity<'chapter'>; index: number }
+  | { kind: 'session-page'; chapter: ReaderIdentity<'chapter'>; session: string; index: number }
   | { kind: 'progress'; chapter: ReaderIdentity<'chapter'>; session: string; index: number; finished: boolean };
+
+export type EngineTitle = {
+  identity: ReaderIdentity<'manga'>; title: string; authors: string[];
+  contentRating: string | null; state: string | null;
+};
+export type EngineChapter = {
+  identity: ReaderIdentity<'chapter'>; title: string | null; number: number | null;
+  volume: number | null; branch: string | null; scanlator: string | null;
+};
+export type EngineProgress = { index: number; pageCount: number; finished: boolean };
+export type EngineCatalogue = {
+  engine: ReaderEngine; source: ReaderIdentity<'source'>; items: EngineTitle[]; nextPage: number | null;
+};
+export type EngineDetails = { title: EngineTitle; description: string | null; chapters: EngineChapter[]; saved: boolean };
+export type EngineOpenChapter = {
+  identity: ReaderIdentity<'chapter'>; session: string; pageCount: number; resume: EngineProgress;
+};
+export type EngineSaved = {
+  engine: ReaderEngine;
+  items: { identity: ReaderIdentity<'manga'>; title: string; inLibrary: boolean;
+    lastChapter: ReaderIdentity<'chapter'> | null; progress: EngineProgress | null }[];
+};
