@@ -1,3 +1,8 @@
+## December 14 — HR0.2: dedicated Reader verification passed
+
+- Exact source `51e25a4268ec46b5e9d662ffd9fb89da1abaa3db`: [dedicated Reader CI](https://github.com/G1NYU/TSUGI/actions/runs/49308577672) succeeded on the active QA branch. Windows: 80 native unit tests passed (1 ignored), 13 packaged-runtime tests passed, and 42 bounded CBZ cases passed. The pinned Suwayomi fixture explicitly retained saved chapters and identity after a failed refresh and recovered on retry. Browser: 5 source-health unit tests and focused browser checks passed, including the stale warning, Limited state and explicit retry; [browser screenshot artifact](https://github.com/G1NYU/TSUGI/actions/runs/49308577672/artifacts/16761578938). The separate [web/timing QA](https://github.com/G1NYU/TSUGI/actions/runs/49308577593) also passed.
+- HR0 remains open: no live BatCave/Read Comics Online issue/page acceptance, no verified installed version, and no new installer or portable package. The controlled extension is not either live source. Next: obtain an explicitly authorized test candidate built from the current source, not the older timing-replay executable; test exact reviewed extensions and capture redacted stage-specific outcomes. No public release or access-control changes.
+
 ## December 14 — HR0.1 pushed; targeted Reader QA
 
 - Approved correction `ffe1b4a1044a4fde1e10f980da94edb58cdcbfd3` is on the active QA branch. Harbor v1.0.4-beta inspected at its tagged revision; reference findings are in the [HR0 spec](docs/tsugi-harbor-source-compatibility.md). No Harbor networking or source runtime code imported.

@@ -8,7 +8,7 @@ Expose the existing compatible implementations of the maintainer's Harbor catalo
 
 | ID | Task | Status |
 | --- | --- | --- |
-| HR0 | BatCave and Read Comics Online: verify exact extension install, catalogue/search, covers, issue lists, page reading and progress on the existing Windows runtime | Priority; identity mapping verified, runtime open |
+| HR0 | BatCave and Read Comics Online: verify exact extension install, catalogue/search, covers, issue lists, page reading and progress on the existing Windows runtime | Priority; identity mapping and HR0.2 controlled-runtime QA passed; live reading open |
 | HR1 | Exact source identity registry for supported Harbor allowlist entries, with domain/language review and no fuzzy automatic installs | Next after HR0 |
 | HR2 | Recognize Harbor manga repository URLs and parse the distinct manifest without passing it to Suwayomi's store parser | Planned |
 | HR3 | Show matched existing extensions, source provenance and supported/unavailable status; use the existing explicit trust/install flow | Planned |
@@ -44,6 +44,12 @@ The [Paperback implementation used by Harbor](https://github.com/karrot0/Kakarot
 The approved native/renderer correction was pushed as [ffe1b4a](https://github.com/G1NYU/TSUGI/commit/ffe1b4a1044a4fde1e10f980da94edb58cdcbfd3). [Harbor v1.0.4-beta](https://github.com/HarborCommunity/Harbor/releases/tag/v1.0.4-beta) (tag commit `c4f0242a65e9a0b57da4f877e0df8b8f360aab06`) documents manga image, cache and extension persistence improvements. Its [Suwayomi GraphQL adapter](https://github.com/HarborCommunity/Harbor/blob/c4f0242a65e9a0b57da4f877e0df8b8f360aab06/src/lib/manga/sources/suwayomi/graphql.ts) distinguishes read results and failed mutations. Its [image-cache tests](https://github.com/HarborCommunity/Harbor/blob/c4f0242a65e9a0b57da4f877e0df8b8f360aab06/tests/manga-chapter-image-cache.test.ts) exercise deduplication, bounded compressed bytes and retry after failures, including BatCave-like header identities. These are separate from TSUGI's native authenticated single-slot page broker; no Harbor code, verification-window behavior, or protected-resource retrieval logic was imported.
 
 The active QA branch previously ran only the renderer and Movies timing replay using an older native executable. Enable the existing isolated Windows Reader smoke on this branch and add a focused Source Health browser job. An authored Java extension fixture now succeeds once, throws an issue-refresh error on the second request, and succeeds on the third. The native regression verifies the actual pinned server response retains the same saved issue list and identity with a warning, then clears the warning on retry. External-source reading and the user's installed BatCave version remain unverified. These tests are not installer or release gates by themselves.
+
+## HR0.2 — Reader verification passed
+
+[Dedicated Reader CI](https://github.com/G1NYU/TSUGI/actions/runs/49308577672) on `51e25a4268ec46b5e9d662ffd9fb89da1abaa3db` completed successfully: 80 native unit tests passed (1 ignored), 13 packaged-runtime tests passed, 42 bounded CBZ cases passed, and 5 source-health unit tests plus the focused browser scenarios passed. The native log explicitly confirms the pinned server returned persisted issues on extension error, TSUGI retained them with a warning and recovered on retry. Browser verification confirmed the saved issues remain readable, the source becomes Limited, and successful explicit retry clears the warning. These are authored fixture results, not external-source acceptance. The [browser screenshot artifact](https://github.com/G1NYU/TSUGI/actions/runs/49308577672/artifacts/16761578938) is not an executable.
+
+HR0 remains open until both exact reviewed extensions can complete the acceptance steps below using a current-source Windows candidate. The timing QA reuses an older native executable and cannot demonstrate the new Reader behavior on an installed desktop. No installer or public release authorized in this checkpoint.
 
 ## Acceptance
 
