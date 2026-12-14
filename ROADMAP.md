@@ -1,3 +1,7 @@
+## December 14 — Harbor source catalogue compatibility (maintainer-approved scope)
+
+Priority: HR0 BatCave and Read Comics Online through existing Mihon/Suwayomi extensions; then HR1 exact identity matching, HR2 Harbor URL recognition, HR3 curated source catalogue/installation, and HR7 end-to-end acceptance. HR4–HR6 (custom ports, unmatched source development, LNori) are removed. HR8 (general Harbor runtime) is deferred outside this cycle. See [Harbor source compatibility](docs/tsugi-harbor-source-compatibility.md). Preserve existing Suwayomi, trust prompts, source IDs, reader behavior and release gates.
+
 ## December 13 — Discover filters, player entry, and AIO Settings
 
 Carry the [latest Discover, player and AIO Settings changes](docs/design/2026-12-13-screenshot-checklist.md#follow-up-markup-discover-filters-player-entry-and-aio-settings) into the next authorized cumulative candidate. Keep the existing Windows and installer gates separate.

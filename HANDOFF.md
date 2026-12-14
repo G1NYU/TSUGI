@@ -1,3 +1,7 @@
+## December 14 — Harbor source catalogue compatibility (maintainer-approved scope)
+
+The maintainer approved the reduced Harbor roadmap and made BatCave and Read Comics Online the first milestone. Exact Mihon 1.6 package/source identities and source references are in [Harbor source compatibility](docs/tsugi-harbor-source-compatibility.md). Both have published JAR metadata; installation and real reading on TSUGI's pinned Suwayomi remain unverified. Next: HR0 isolated Windows acceptance, using existing extension review and installation mechanisms; report specific failures before proposing code changes. No custom ports or separate JS runtime in this cycle. No installer/publication authorization.
+
 ## December 13 — Manga Discord artwork correction
 
 - Manga previously shared the generic red-book fallback with EPUB/PDF. Restore the original `up-next-manga-scene.webp` artwork pinned to `921f7241f7d0a653760e8e12c1edc8d06bc8429a`. The existing Manga consent, title/chapter/page metadata and privacy rules remain intact. Ordinary Books keep Page Turn; active Light Novel reading keeps the separately approved illustration.
