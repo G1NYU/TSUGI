@@ -1,0 +1,30 @@
+name: TSUGI Beta 2 Reader WebView2 bridge QA (no installer)
+on:
+  push:
+    branches: [research/tsugi-beta2-reader-browser-auth-qa]
+permissions:
+  contents: read
+jobs:
+  auth:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Verify that the Rust API does not send unrelated origins credentials
+        working-directory: packages/desktop
+        shell: pwsh
+        env:
+          TSUGI_READER_WEBVIEW_TRIAL: '1'
+        run: cargo test --locked -p aiostreams-desktop-core --lib source_webview_tests -- --nocapture
+      - name: Capture the actual WebView2 document and socket handshake headers on local fixture
+        working-directory: packages/desktop
+        shell: pwsh
+        env:
+          TSUGI_READER_WEBVIEW_TRIAL: '1'
+        run: cargo test --locked -p aiostreams-desktop --bin aiostreams-desktop reader_viewer_sends_auth_only_to_its_document_and_socket -- --ignored --nocapture

@@ -38,6 +38,7 @@
     nativeMusicCrossfade: true,
     torbox: __PLATFORM__ === 'windows',
     reading: __READING__,
+    readingWebview: __READING_WEBVIEW__,
     readingSetup: __READING_SETUP__,
     novelSources: __PLATFORM__ === 'windows' && __READING_SETUP__,
     backupStore: __BACKUP_STORE__,

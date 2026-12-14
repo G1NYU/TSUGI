@@ -169,7 +169,8 @@ pub struct Worker {
 }
 
 impl Worker {
-    pub fn new(runtime: PathBuf, data: PathBuf, owner: isize, downloads: Downloads, emit: impl Fn(Outbound) + Send + Sync + 'static) -> Self {
+    pub fn new(runtime: PathBuf, data: PathBuf, owner: isize, downloads: Downloads, emit: impl Fn(Outbound) + Send + Sync + 'static,
+        open_source: impl Fn(String, aiostreams_desktop_core::read_runtime::SourceWebview) -> bool + Send + 'static) -> Self {
         let (tx, rx) = mpsc::sync_channel::<Request>(4);
         let stop = Arc::new(AtomicBool::new(false));
         let cache: Cache = Arc::new(Mutex::new(None));
@@ -200,6 +201,21 @@ impl Worker {
                     let result = novels.handle(action, &stopped, |message|
                         confirm(owner, "Tsugi novel extension", message) && !stopped.load(Ordering::Acquire));
                     if !stopped.load(Ordering::Acquire) { answer(&reply, request, result); }
+                    continue;
+                }
+                if let ReadAction::OpenSourceWebview { source } = &action {
+                    let result = reader.as_ref().ok_or("Open the browsing source first.")
+                        .and_then(|reader| reader.source_webview(source));
+                    if !stopped.load(Ordering::Acquire) {
+                        match result {
+                            Ok(viewer) => {
+                                if !open_source(request.clone(), viewer) {
+                                    answer(&reply, request, Err("Source WebView window is not available."));
+                                }
+                            }
+                            Err(error) => answer(&reply, request, Err(error)),
+                        }
+                    }
                     continue;
                 }
                 let result = (|| {
@@ -367,6 +383,7 @@ fn execute(
     }
     const AUTO_UNAVAILABLE:&str="Automatic tracking storage is unavailable. Existing reading and manual tracking remain available.";
     match action {
+        ReadAction::OpenSourceWebview { .. } => Err("Source WebView requires the desktop window."),
         ReadAction::AutoTrackerStatus { manga_id } => Ok(automatic.as_ref().ok_or(AUTO_UNAVAILABLE)?.status(manga_id)),
         ReadAction::AutoTrackerConnect { id, token } => {
             let provider=provider_from_id(id)?;

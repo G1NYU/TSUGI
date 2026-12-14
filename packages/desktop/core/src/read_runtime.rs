@@ -1514,6 +1514,71 @@ fn await_tracker_callback(listener: TcpListener, redirect: &url::Url, state: &Va
     Err("Tracker authorization expired or was cancelled. Try again.")
 }
 
+/// Trial gate. Keep the existing headless reader unchanged in installers until
+/// the bundled WebView and Windows session handoff pass native acceptance.
+pub fn source_webview_available() -> bool {
+    option_env!("TSUGI_READER_WEBVIEW_TRIAL") == Some("1")
+}
+
+/// Private capability handed only to the separate, unprivileged WebView2 host.
+/// Neither the Reader page nor a source website receives the server password.
+pub struct SourceWebview {
+    pub name: String,
+    url: url::Url,
+    pid: u32,
+    authorization: String,
+}
+
+impl std::fmt::Debug for SourceWebview {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("SourceWebview(<private>)")
+    }
+}
+
+const SOURCE_VIEW_PATH: &str = "/api/v1/webview";
+
+fn source_webview_url(port: u16, home: &str) -> Option<url::Url> {
+    if home.len() > 2048 || home.chars().any(|c| c.is_control() || c == '\\') { return None; }
+    let mut source = url::Url::parse(home).ok()?;
+    let url::Host::Domain(host) = source.host()? else { return None; };
+    let host = host.trim_end_matches('.');
+    if source.scheme() != "https" || source.port().is_some() || !source.username().is_empty()
+        || source.password().is_some() || !host.contains('.')
+        || [".localhost", ".local", ".lan", ".internal", ".home.arpa"].iter().any(|suffix| host.ends_with(suffix)) {
+        return None;
+    }
+    source.set_fragment(None);
+    let fragment: String = url::form_urlencoded::byte_serialize(source.as_str().as_bytes()).collect();
+    url::Url::parse(&format!("http://127.0.0.1:{port}{SOURCE_VIEW_PATH}#{fragment}")).ok()
+}
+
+impl SourceWebview {
+    pub fn url(&self) -> &str { self.url.as_str() }
+
+    /// In-page anchor changes in the viewer are allowed; no new local routes,
+    /// remote top-level page, proxy auth, or different viewer origin is allowed.
+    pub fn permits_navigation(&self, target: &str) -> bool {
+        url::Url::parse(target).is_ok_and(|url| url.origin() == self.url.origin()
+            && url.path() == SOURCE_VIEW_PATH && url.query().is_none()
+            && url.username().is_empty() && url.password().is_none())
+    }
+
+    pub fn internal_request_url(&self, websocket: bool) -> String {
+        let mut endpoint = self.url.clone();
+        endpoint.set_fragment(None);
+        if websocket { let _ = endpoint.set_scheme("ws"); }
+        endpoint.into()
+    }
+
+    pub fn authorization_for(&self, request: &str) -> Option<&str> {
+        if request != self.internal_request_url(false) && request != self.internal_request_url(true) {
+            return None;
+        }
+        verify_listener(self.url.port()?, self.pid).ok()?;
+        Some(&self.authorization)
+    }
+}
+
 /// Owns the launched process, private client, kill-on-close job and exclusive storage lock.
 pub struct ReadRuntime {
     child: Child,
@@ -1575,7 +1640,7 @@ impl ReadRuntime {
                 "-Dsuwayomi.tachidesk.config.server.webUIEnabled=false",
                 "-Dsuwayomi.tachidesk.config.server.initialOpenInBrowserEnabled=false",
                 "-Dsuwayomi.tachidesk.config.server.systemTrayEnabled=false",
-                "-Dsuwayomi.tachidesk.config.server.kcefEnabled=false",
+                if source_webview_available() { "-Dsuwayomi.tachidesk.config.server.kcefEnabled=true" } else { "-Dsuwayomi.tachidesk.config.server.kcefEnabled=false" },
                 "-cp",
             ])
             .arg(classpath)
@@ -1637,6 +1702,23 @@ impl ReadRuntime {
             return Err(error);
         }
         Ok(())
+    }
+
+    pub fn source_webview(&self, source: &str) -> Result<SourceWebview, &'static str> {
+        if !source_webview_available() { return Err("Source WebView is not available in this build."); }
+        if !source.parse::<i64>().is_ok_and(|id| id != 0 && id.to_string() == source) {
+            return Err("Invalid reading source.");
+        }
+        let source_details = self.client.document(
+            "query TsugiSourceHome($id: LongString!) { source(id: $id) { id name homeUrl } }",
+            "source", json!({"id": source}),
+        )?;
+        let url = source_details["homeUrl"].as_str().and_then(|home| source_webview_url(self.client.port, home))
+            .ok_or("This source does not provide a public HTTPS website for WebView.")?;
+        let name: String = source_details["name"].as_str().unwrap_or("Reading source")
+            .chars().filter(|c| !c.is_control()).take(100).collect();
+        verify_listener(self.client.port, self.client.owner_pid)?;
+        Ok(SourceWebview { name, url, pid: self.client.owner_pid, authorization: self.client.authorization.clone() })
     }
 
     pub fn query(&self, operation: ReadOperation) -> Result<Value, &'static str> {
@@ -3371,5 +3453,33 @@ mod tests {
         let value = await_tracker_callback(listener, &redirect, &state, 2, &AtomicBool::new(false)).unwrap();
         assert_eq!(value, callback.to_string());
         client.join().unwrap();
+    }
+}
+
+#[cfg(test)]
+mod source_webview_tests {
+    use super::*;
+
+    #[test]
+    fn opens_only_public_https_source_metadata() {
+        let valid = source_webview_url(12345, "https://source.example.org/browse?a=1&b=2#old").unwrap();
+        assert_eq!(valid.as_str(), "http://127.0.0.1:12345/api/v1/webview#https%3A%2F%2Fsource.example.org%2Fbrowse%3Fa%3D1%26b%3D2");
+        for invalid in ["file:///tmp/test", "http://source.example.org", "https://127.0.0.1/x", "https://[::1]/", "https://m.localhost./", "https://name:password@source.example.org/", "https://source.example.org:8443/", "https://router/", "https://read.home.arpa/"] {
+            assert!(source_webview_url(12345, invalid).is_none());
+        }
+    }
+
+    #[test]
+    fn isolated_viewer_never_accepts_another_reader_route_or_origin() {
+        let url = source_webview_url(12345, "https://source.example.org").unwrap();
+        let view = SourceWebview { name: "Fixture".into(), url, pid: 0, authorization: "fixture-secret".into() };
+        assert!(view.permits_navigation(view.url()));
+        assert_eq!(view.internal_request_url(true), "ws://127.0.0.1:12345/api/v1/webview");
+        assert!(view.permits_navigation("http://127.0.0.1:12345/api/v1/webview#other"));
+        for invalid in ["http://localhost:12345/api/v1/webview", "http://127.0.0.1:12345/api/graphql", "http://127.0.0.1:1/api/v1/webview", "http://127.0.0.1:12345/api/v1/webview?other=1", "https://source.example.org/", "http://someone@127.0.0.1:12345/api/v1/webview"] {
+            assert!(!view.permits_navigation(invalid));
+            assert!(view.authorization_for(invalid).is_none());
+        }
+        assert!(!format!("{view:?}").contains("fixture-secret"));
     }
 }
