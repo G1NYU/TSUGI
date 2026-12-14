@@ -2,6 +2,8 @@
 [data-ui='tsugi-library'] .tsugi-hub-search > .tsugi-library-inline-filter {
   flex:0 1 340px; min-inline-size:min(100%,210px);
 }
+/* The surrounding pill supplies the only border, radius and focus paint. */
+:root[data-host='desktop'] .tsugi-oto [data-ui='tsugi-library'] .tsugi-library-inline-filter > input { border-radius:0; }
 [data-ui='tsugi-library'] .tsugi-hub-search > .tsugi-library-source-filter {
   flex:0 1 11rem; min-inline-size:0; max-inline-size:100%; margin-inline-start:auto;
   --tsugi-choice-inline-end:36px;

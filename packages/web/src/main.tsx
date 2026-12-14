@@ -1,5 +1,6 @@
 import './styles.css';
 import './design-system.css';
+import './tsugi-count-badge.css';
 import './tsugi-dropdowns.css';
 import './tsugi-search-controls.css';
 import '@fontsource/inter/400.css';

@@ -21,6 +21,7 @@ export async function verifyQueuePlaylistBrowser({ browser, origin, installDeskt
     await sections.getByRole('button', { name: 'Search', exact: true }).click();
     await music.getByRole('textbox', { name: 'Search music', exact: true }).fill(title);
     await music.getByRole('button', { name: 'Search', exact: true }).last().click();
+    await page.getByRole('listbox').getByRole('option', { name: 'YouTube Music', exact: true }).click();
     await music.locator('[data-ui="music-track-row"]').filter({ hasText: title }).click();
     await page.waitForFunction(() => window.__readerFixture.nativeMessages.some(message => message.type === 'music-audio-load'));
     const searchTrack = music.locator('.tsugi-search-track-line').filter({ hasText: title });

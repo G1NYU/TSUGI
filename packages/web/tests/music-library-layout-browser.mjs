@@ -43,6 +43,20 @@ export async function verifyMusicLibraryLayoutBrowser({ browser, origin, install
     const remember = library.getByRole('button', { name:'Remember music folder', exact:true });
     const folderHead = library.locator('.tsugi-library-folder-header');
     await manage.waitFor();
+    const savedListCount=library.getByRole('button',{name:'Library geometry 13',exact:true}).locator('[data-count-badge]');
+    await savedListCount.waitFor();
+    for(const width of [2048,480]){
+      await page.setViewportSize({width,height:width===2048?1124:900});
+      const badge=await savedListCount.evaluate(el=>{
+        const {height,width}=el.getBoundingClientRect();
+        const style=getComputedStyle(el);
+        return {height,width,round:style.borderRadius,number:el.textContent};
+      });
+      assert.deepEqual(badge,{height:22,width:22,round:'11px',number:'13'},
+        'Saved playlist uses the shared compact count at '+width);
+
+    }
+    await page.setViewportSize({width:1440,height:900});
     assert.equal(await library.getByRole('textbox',{name:'Find tracks',exact:true}).count(),0,'Overview must not duplicate global search');
     const searchTrigger=library.getByRole('button',{name:'Search library',exact:true});
     const librarySearch=library.getByRole('dialog',{name:'Search music library',exact:true});

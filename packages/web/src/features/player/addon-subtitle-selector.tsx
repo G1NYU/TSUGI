@@ -164,8 +164,8 @@ export function SubtitleSelectorDialog({player,addon,onClose,onAddFile,onSyncByE
     </div>
     <div className="tsugi-subtitle-selector" data-ui="watch-player-subtitles">
       <div className="tsugi-subtitle-modal-tabs" data-selection-glide="pill" data-glide-finish="cinematic" role="tablist" aria-label={t`Subtitle selector`}>
-        <button type="button" role="tab" aria-selected={panel==='results'&&tab==='available'} onClick={()=>changeTab('available')}><LuLayers aria-hidden/><Trans>Available</Trans><span className="tsugi-subtitle-tab-count">{rows.length}</span></button>
-        <button type="button" role="tab" aria-selected={panel==='results'&&tab==='downloaded'} onClick={()=>changeTab('downloaded')}><LuDownload aria-hidden/><Trans>Downloaded</Trans><span className="tsugi-subtitle-tab-count">{downloaded.length}</span></button>
+        <button type="button" role="tab" aria-selected={panel==='results'&&tab==='available'} onClick={()=>changeTab('available')}><LuLayers aria-hidden/><Trans>Available</Trans><span data-count-badge="compact" className="tsugi-subtitle-tab-count">{rows.length}</span></button>
+        <button type="button" role="tab" aria-selected={panel==='results'&&tab==='downloaded'} onClick={()=>changeTab('downloaded')}><LuDownload aria-hidden/><Trans>Downloaded</Trans><span data-count-badge="compact" className="tsugi-subtitle-tab-count">{downloaded.length}</span></button>
         <button type="button" role="tab" aria-selected={panel==='results'&&tab==='search'} onClick={()=>changeTab('search')}><LuSearch aria-hidden/><Trans>Search</Trans></button>
         <SelectionGlide kind="pill" selection={panel==='results'?tab:panel} keyboard/>
       </div>

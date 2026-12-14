@@ -124,7 +124,7 @@ export function AddonVersionList({groups,sources,busy,resumeMs=0,switching=false
       {hasSize&&<label data-extra-filter className="min-w-[8rem] flex-1"><Trans>Reported size</Trans><select aria-label={t`File size filter`} className="tsugi-menu-select block w-full" value={size} onChange={e=>setSize(e.target.value)}><option value="all"><Trans>Any size</Trans></option><option value="under-1"><Trans>Under 1 GB</Trans></option><option value="1-to-5"><Trans>1 GB to under 5 GB</Trans></option><option value="5-to-15"><Trans>5 GB to under 15 GB</Trans></option><option value="15-plus"><Trans>15 GB or more</Trans></option></select></label>}
       {hasCache&&<label data-extra-filter className="min-w-[8rem] flex-1"><Trans>Provider cache</Trans><select aria-label={t`Provider cache filter`} className="tsugi-menu-select block w-full" value={cacheStatus} onChange={e=>setCacheStatus(e.target.value)}><option value="all"><Trans>Any cache status</Trans></option><option value="cached"><Trans>Reported cached</Trans></option><option value="uncached"><Trans>Reported uncached</Trans></option></select></label>}
       <div className="tsugi-stream-playable"><label><input type="checkbox" checked={playable} onChange={e=>setPlayable(e.target.checked)}/><Trans>Playable only</Trans></label></div>
-      <button type="button" className="tsugi-stream-more-filters" aria-expanded={moreFilters} onClick={()=>setMoreFilters(value=>!value)}>{moreFilters?<Trans>Fewer filters</Trans>:<Trans>More filters</Trans>}{activeExtraCount>0&&<span> ({activeExtraCount})</span>}<FiChevronDown aria-hidden/></button>
+      <button type="button" className="tsugi-stream-more-filters" aria-expanded={moreFilters} onClick={()=>setMoreFilters(value=>!value)}>{moreFilters?<Trans>Fewer filters</Trans>:<Trans>More filters</Trans>}{activeExtraCount>0&&<span data-count-badge="compact">{activeExtraCount}</span>}<FiChevronDown aria-hidden/></button>
       {(audioOptions.length>0||hasSize||hasCache)&&<p data-extra-filter className="basis-full text-xs text-[--muted]"><Trans>Audio, sizes and cache status are provider-reported, not independently verified.</Trans></p>}
     </div>
     <StreamBadgePackControls preferences={appearance} onChange={updateAppearance} busy={busy}/>
@@ -251,12 +251,12 @@ function StreamProviderPicker({value,onChange,options}:{value:string;onChange(va
   }
   return <div ref={root} className="tsugi-stream-provider-picker" data-ui="stream-provider-picker" onKeyDown={keys} onBlur={event=>{if(event.relatedTarget&&!event.currentTarget.contains(event.relatedTarget as Node))close();}}>
     <button ref={trigger} type="button" data-ui="stream-provider-trigger" aria-label={t`Source provider`} aria-expanded={open} aria-controls={open?popupId:undefined} onClick={()=>open?close(true):setOpen(true)}>
-      {selected.id==='all'?<FiList aria-hidden/>:<AddonLogo logo={selected.logo}/>}<span>{selected.name}</span><small>{selected.count}</small><svg aria-hidden className="tsugi-dropdown-marker" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.2" fill="currentColor"/></svg>
+      {selected.id==='all'?<FiList aria-hidden/>:<AddonLogo logo={selected.logo}/>}<span>{selected.name}</span><small data-count-badge="compact">{selected.count}</small><svg aria-hidden className="tsugi-dropdown-marker" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.2" fill="currentColor"/></svg>
     </button>
     {open&&<div id={popupId} className="tsugi-stream-provider-popover" role="group" aria-label={t`Source providers`}>
       <label className="tsugi-stream-provider-search" data-tsugi-search="compact"><FiSearch aria-hidden/><input ref={search} type="search" aria-label={t`Search providers`} placeholder={t`Search providers`} value={query} onChange={event=>setQuery(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&matches.length===1){event.preventDefault();onChange(matches[0].id);close(true);}}}/></label>
       <div className="tsugi-stream-provider-options">{matches.map(option=><button key={option.id} type="button" data-ui="stream-provider-option" data-source-id={option.id} aria-pressed={value===option.id} onClick={()=>{onChange(option.id);close(true);}}>
-        {option.id==='all'?<FiList aria-hidden/>:<AddonLogo logo={option.logo}/>}<span>{option.name}</span><small>{option.count}</small>{value===option.id?<FiCheck aria-hidden/>:<span className="tsugi-stream-provider-check-space" aria-hidden/>}
+        {option.id==='all'?<FiList aria-hidden/>:<AddonLogo logo={option.logo}/>}<span>{option.name}</span><small data-count-badge="compact">{option.count}</small>{value===option.id?<FiCheck aria-hidden/>:<span className="tsugi-stream-provider-check-space" aria-hidden/>}
       </button>)}{!matches.length&&<p role="status"><Trans>No matching providers.</Trans></p>}</div>
     </div>}
   </div>;
@@ -292,7 +292,7 @@ function StreamBadgePackControls({preferences,onChange,busy}:{preferences:Stream
     finally{clearTimeout(timeout);if(controller.current===abort)controller.current=null;if(mounted.current)setWorking(false);}
   }
   return <details className="tsugi-stream-badge-settings">
-    <summary><span><Trans>Badge packs</Trans>{count>0&&<small> · {count}</small>}</span><FiPlus aria-hidden/></summary>
+    <summary><span><Trans>Badge packs</Trans>{count>0&&<> <small data-count-badge="compact">{count}</small></>}</span><FiPlus aria-hidden/></summary>
     <div className="tsugi-stream-badge-body">
     <p className="tsugi-watch-muted"><Trans>Optional badges use explicit provider-reported tags. Original formatter text is always preserved.</Trans></p>
     <label className="tsugi-stream-manifest-label"><Trans>Badge pack URL</Trans><input type="url" aria-label={t`Badge pack URL`} value={url} disabled={working} onChange={event=>setUrl(event.target.value)}/></label>

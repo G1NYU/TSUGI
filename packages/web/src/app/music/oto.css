@@ -141,14 +141,6 @@
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-results-heading h2 {
   display:flex; flex-wrap:wrap; align-items:center; gap:9px;
 }
-:root[data-host='desktop'] .tsugi-oto .tsugi-search-results-heading h2 > .tsugi-search-track-count {
-  display:inline-grid; place-items:center; flex:none; box-sizing:border-box;
-  min-inline-size:34px; min-block-size:34px; aspect-ratio:1; padding-inline:5px;
-  border-radius:50%; border:1px solid color-mix(in srgb,var(--tsugi-accent) 54%,var(--tsugi-line));
-  background:color-mix(in srgb,var(--tsugi-accent) 11%,var(--tsugi-surface));
-  color:color-mix(in srgb,var(--tsugi-accent) 78%,var(--tsugi-ink));
-  font:650 13px/1 var(--tsugi-font); letter-spacing:0; font-variant-numeric:tabular-nums;
-}
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-results-heading > span { color:var(--tsugi-muted); font-size:11px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-track-list { display:grid; gap:4px; padding:0; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line { border:0; border-radius:var(--tsugi-radius-control,8px); padding-inline-end:8px; overflow:visible; background:transparent; }
@@ -175,7 +167,6 @@
 .tsugi-oto .oto-library-tabs button:hover { background:var(--tsugi-surface); color:var(--tsugi-ink); }
 .tsugi-oto .oto-library-tabs button[aria-current='page'] { background:var(--tsugi-panel); color:var(--tsugi-ink); }
 .tsugi-oto .oto-library-tabs button svg { width:14px; height:14px; }
-.tsugi-oto .oto-library-tabs button small { color:var(--tsugi-muted); font-size:10px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-library-shell { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:28px; min-height:0; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-library-main { grid-column:1/-1; order:0; padding:0; width:100%; min-width:0; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-library-sidebar { grid-column:auto; order:1; background:var(--tsugi-surface); border:0; border-radius:14px; padding:24px; min-width:0; }

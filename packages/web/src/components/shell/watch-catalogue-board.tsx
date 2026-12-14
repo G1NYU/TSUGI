@@ -346,7 +346,7 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
           <Button intent="white" className="rounded-full" disabled={busy} onClick={()=>openTitle(hits[0].item,hits[0].target.sourceId)}><Trans>View top match</Trans></Button>
         </div></div>}
       {searchGroups.filter(group=>group.items.length>0).map(group=><section key={group.key} className="tsugi-watch-search-section" data-search-kind={group.key}>
-        <div className="tsugi-watch-search-heading"><h4>{group.label}</h4><span>{group.items.length}</span></div>
+        <div className="tsugi-watch-search-heading"><h4>{group.label}</h4><span data-count-badge="heading">{group.items.length}</span></div>
         <div className="tsugi-watch-search-row">{group.items.slice(0,resultLimit).map(({key,item,target},index)=><CardContextMenu key={key} title={item.name} actions={cardActions?.(item)} disabled={busy}><button type="button" data-ui="watch-search-result" className="tsugi-watch-search-result" aria-label={item.name} disabled={busy} onClick={()=>openTitle(item,target.sourceId)}>
           <span className="tsugi-watch-search-result-art" aria-hidden="true"><Artwork eager={index<3} src={watchPosterSources(item,posterPattern)} alt={item.name}/></span>
           <span className="tsugi-watch-search-result-copy">

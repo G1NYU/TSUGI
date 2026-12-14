@@ -320,7 +320,7 @@ export function PortableArchiveSettings({archive,onArchive}:{archive:PortableArc
       <p><Trans>Managed copies are written into the app's backup folder and reopened for verification before success is reported. Export a separate copy to another drive for protection against disk loss.</Trans></p>
       <button className="tsugi-read-action" type="button" disabled={operationBusy} onClick={()=>void refreshManaged()}><Trans>Refresh managed backups</Trans></button>
       {managed&&<><p className="break-all text-xs"><Trans>Folder</Trans>: {managed.folder}</p>
-        <p><Trans>Saved copies</Trans>: {managed.backups.length} · {(managed.backups.reduce((sum,row)=>sum+row.bytes,0)/1048576).toFixed(2)} MiB</p>
+        <p><Trans>Saved copies</Trans> <span data-count-badge="compact">{managed.backups.length}</span> · {(managed.backups.reduce((sum,row)=>sum+row.bytes,0)/1048576).toFixed(2)} MiB</p>
         {!managed.backups.length&&<p><Trans>No managed backups saved yet.</Trans></p>}
         <div className="max-h-56 overflow-auto">{managed.backups.map(row=><div key={row.name} className="tsugi-read-row flex-wrap"><div className="min-w-0 flex-1"><span>{new Date(row.createdMs).toLocaleString()}</span><small className="block break-all">{row.name} · {row.name.startsWith('tsugi-auto-backup-')?t`Automatic`:t`Manual`} · {(row.bytes/1024).toFixed(1)} KiB</small></div><button className="tsugi-read-action" type="button" disabled={operationBusy||!row.readable} onClick={()=>void openManaged(row)}><Trans>Open and verify</Trans></button></div>)}</div>
       </>}

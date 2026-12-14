@@ -70,6 +70,7 @@ export async function verifyEclipseCatalogueBrowser({ browser, origin, installDe
     await music.getByRole('navigation', { name: 'Music sections' }).getByRole('button', { name: 'Search', exact: true }).click();
     await music.getByRole('textbox', { name: 'Search music', exact: true }).fill('Native fixture track');
     await music.getByRole('button', { name: 'Search', exact: true }).last().click();
+    await page.getByRole('listbox').getByRole('option', { name: 'YouTube Music', exact: true }).click();
     await music.locator('[data-ui="music-track-row"]').filter({ hasText: 'Native fixture track' }).first().click();
     await page.waitForFunction(() => window.__readerFixture.nativeMessages.some(message => message.type === 'music-audio-load'));
     await music.getByRole('button', { name: 'Open saved collection: Ownership test', exact: true }).click();

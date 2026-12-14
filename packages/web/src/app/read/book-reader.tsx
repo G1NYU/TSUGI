@@ -538,7 +538,7 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
             </ol>:<p className="rd-book-empty">{ready?<Trans>No matching chapters</Trans>:<Trans>Opening local book…</Trans>}</p>}
           </>}
           {navTab==='marks'&&<>
-            <div className="rd-side-heading"><Trans>Saved positions</Trans><span>{marks.length}</span></div>
+            <div className="rd-side-heading"><Trans>Saved positions</Trans><span data-count-badge="compact">{marks.length}</span></div>
             {marks.length===0?<p className="rd-book-empty"><Trans>Use the bookmark button to save your current position.</Trans></p>
               :<ul className="rd-chapter-list">{[...marks].reverse().map(mark=>{const position=mark.position;return <li className="rd-book-list-action" key={position}>
                 <button type="button" className="rd-chapter-row" onClick={()=>jump(mark.position)}><BrushBookmark aria-hidden/><span className="rd-chapter-label"><strong>{typeof position==='number'?t`Page ${position}`:mark.chapter||t`Saved position`}</strong><small>{Math.round(mark.fraction*100)}%</small></span></button>
@@ -546,7 +546,7 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
               </li>;})}</ul>}
           </>}
           {navTab==='notes'&&canAnnotate&&<>
-            <div className="rd-side-heading"><Trans>Notes and highlights</Trans><span>{notebook.length}</span></div>
+            <div className="rd-side-heading"><Trans>Notes and highlights</Trans><span data-count-badge="compact">{notebook.length}</span></div>
             {notebook.length>0?<ul className="rd-chapter-list">{notebook.map(note=><li key={note.id}>
               <button type="button" className="rd-chapter-row" disabled={unresolvedNotes.has(note.id)} onClick={()=>{jumpToNote(note.id);if(!isWide())dismissNavigation();}}><span className="rd-chapter-label"><strong>{note.text||note.quote.text}</strong><small>{note.sectionTitle}</small></span></button>
             </li>)}</ul>:<p className="rd-book-empty"><Trans>Select text, then open Notes to save a highlight or write a note.</Trans></p>}

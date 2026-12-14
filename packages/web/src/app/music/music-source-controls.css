@@ -71,3 +71,24 @@
     color: GrayText;
   }
 }
+.oto-catalog-search-source {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  flex:0 1 270px;
+  min-inline-size:0;
+  --tsugi-choice-inline-end:36px;
+}
+.oto-catalog-search-source-label {
+  flex:none;
+  color:var(--tsugi-muted);
+  font:500 13px/1.35 var(--tsugi-font);
+}
+.oto-catalog-search-source > .tsugi-search-source-filter { flex:1 1 0; min-inline-size:0; }
+.tsugi-search-source-filter .tsugi-player-choice-trigger > span:first-child { overflow:hidden; text-overflow:ellipsis; min-inline-size:0; }
+.tsugi-search-source-filter [data-search-source-dots] { inline-size:16px; block-size:16px; color:var(--tsugi-muted); }
+:root .tsugi-search-source-popup.tsugi-player-choice-popup.UI-Select__content[role='listbox'][data-state='open'] {
+  inline-size:max(var(--radix-select-trigger-width),min(19rem,calc(100vw - 16px)));
+}
+.tsugi-search-source-popup .tsugi-player-choice-item { height:auto; padding-block:8px; }
+.tsugi-search-source-popup .tsugi-player-choice-item > span { white-space:normal; overflow-wrap:anywhere; }

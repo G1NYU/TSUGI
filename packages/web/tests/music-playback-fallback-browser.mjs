@@ -59,9 +59,14 @@ export async function verifyMusicPlaybackFallbackBrowser({ browser, origin, inst
     const music = page.locator('[data-page="music"]');
     const sections = music.getByRole('navigation', { name: 'Music sections' });
     await sections.getByRole('button', { name: 'Search', exact: true }).click();
+    let pickedInitialCatalogue = false;
     const search = async text => {
       await music.getByRole('textbox', { name: 'Search music', exact: true }).fill(text);
       await music.getByRole('button', { name: 'Search', exact: true }).last().click();
+      if (!pickedInitialCatalogue) {
+        await page.getByRole('listbox').getByRole('option', { name: 'Relay A', exact: true }).click();
+        pickedInitialCatalogue = true;
+      }
       await music.getByRole('button', { name: 'Search', exact: true }).last().waitFor();
     };
     await search('free text with no matches');

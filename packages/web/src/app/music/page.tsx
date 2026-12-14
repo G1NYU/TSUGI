@@ -1,4 +1,6 @@
 import { SearchAction } from '@/components/shell/search-controls';
+import { Select } from '@aiostreams/ui/select';
+import { FiMoreHorizontal } from 'react-icons/fi';
 import { musicShare } from '@/lib/discord-share-model';
 import { ProviderMark, ProviderArtwork } from '@/components/provider-mark';
 import { SelectionGlide } from '@/components/shell/selection-glide';
@@ -179,12 +181,19 @@ export function MusicPage({
   const activeSource = connections.find((source) => source.id === selectedId);
   const activeAddon = activeSource?.manifest ?? null;
   const connectedName = activeAddon?.name ?? '';
+  const [searchSourceId, setSearchSourceId] = React.useState<string>();
+  const searchSource = connections.find(source => source.id === searchSourceId) ?? activeSource;
+  const searchSourceName = searchSource?.manifest.name ?? '';
+  const [searchSourceOpen, setSearchSourceOpen] = React.useState(false);
+  const [sourceChoiceNeeded, setSourceChoiceNeeded] = React.useState(false);
+  const confirmedSearchSource = React.useRef<string | undefined>(undefined);
+  const pendingSearchSource = React.useRef<{ query: string; filter: YouTubeSearchFilter } | null>(null);
   const [playingSourceId, setPlayingSourceId] = React.useState(restoredQueue.queue[restoredQueue.index]?.queueSourceId ?? '');
   const [connectError, setConnectError] = React.useState('');
   const [connecting, setConnecting] = React.useState(false);
   const [query, setQuery] = React.useState('');
   const [recentSearches, setRecentSearches] = React.useState<RecentMusicSearches>(() => new Map());
-  const searchSuggestions = activeSource ? suggestMusicSearches(recentSearches, activeSource.id, query) : [];
+  const searchSuggestions = searchSource ? suggestMusicSearches(recentSearches, searchSource.id, query) : [];
   const [searchedQuery, setSearchedQuery] = React.useState('');
   const [searchFilter, setSearchFilter] = React.useState<YouTubeSearchFilter>('all');
   const [topResult, setTopResult] = React.useState<EclipseSearchResults['topResult']>();
@@ -194,9 +203,9 @@ export function MusicPage({
   const [searchError, setSearchError] = React.useState('');
   const [tracks, setTracks] = React.useState<EclipseTrack[]>([]);
   const [collections, setCollections] = React.useState<EclipseCatalogItem[]>([]);
-  const currentSearch = React.useRef<MusicSearchVisit>({ query, searchedQuery, filter: searchFilter, tracks, collections,
+  const currentSearch = React.useRef<MusicSearchVisit>({ sourceId: searchSource?.id, query, searchedQuery, filter: searchFilter, tracks, collections,
     topResult, error: searchError, searching });
-  currentSearch.current = { query, searchedQuery, filter: searchFilter, tracks, collections,
+  currentSearch.current = { sourceId: searchSource?.id, query, searchedQuery, filter: searchFilter, tracks, collections,
     topResult, error: searchError, searching };
   const lastSearchKey = React.useRef<string | undefined>(undefined);
   const catalogueSearch = React.useRef<AbortController | null>(null);
@@ -211,6 +220,12 @@ export function MusicPage({
   const {tab,libraryView,collection:selectedCollection,metadata:collectionMetadata,collectionSourceId,collectionFocus} = navigation.visits[navigation.cursor].route;
   const collectionSource=collectionSourceId?connections.find(source=>source.id===collectionSourceId):activeSource;
   const discoveryPlaybackIntent = React.useRef<number | null>(null);
+  React.useEffect(() => {
+    if (visible && tab === 'search' && !selectedCollection) return;
+    pendingSearchSource.current = null;
+    setSourceChoiceNeeded(false);
+    setSearchSourceOpen(false);
+  }, [visible, tab, selectedCollection]);
 
   const rootScrollPort = React.useCallback((): Element | null => {
     for(let node = musicRoot.current; node; node = node.parentElement) {
@@ -291,14 +306,17 @@ export function MusicPage({
       catalogueSearch.current = null;
       lastSearchKey.current = visit.route.searchKey;
       const snapshot = visit.search;
+      const ownerAvailable = !snapshot.sourceId || connectedSources.current.some(source => source.id === snapshot.sourceId);
+      setSearchSourceId(ownerAvailable ? snapshot.sourceId : undefined);
       setQuery(snapshot.query);
-      setSearchedQuery(snapshot.searchedQuery);
-      setSearchFilter(snapshot.filter);
-      setTracks(snapshot.tracks);
-      setCollections(snapshot.collections);
-      setTopResult(snapshot.topResult);
+      setSearchedQuery(ownerAvailable ? snapshot.searchedQuery : '');
+      setSearchFilter(ownerAvailable ? snapshot.filter : 'all');
+      setTracks(ownerAvailable ? snapshot.tracks : []);
+      setCollections(ownerAvailable ? snapshot.collections : []);
+      setTopResult(ownerAvailable ? snapshot.topResult : undefined);
       setSearching(false);
-      setSearchError(snapshot.searching ? t`Search was interrupted. Submit the query again to finish.` : snapshot.error);
+      setSearchError(!ownerAvailable ? '' : snapshot.searching
+        ? t`Search was interrupted. Submit the query again to finish.` : snapshot.error);
     }
     const restore = () => {
       const port = rootScrollPort();
@@ -497,7 +515,7 @@ export function MusicPage({
   const suggestionSource = playing ? playingSource : activeSource;
   const suggestionSeed = playing ?? recent.find(entry=>entry.sourceId===suggestionSource?.id)?.track ?? null;
   const eclipsePlaying = !!playingSource && (playingSource.kind===undefined || playingSource.kind==='eclipse');
-  const eclipseSearch = !!activeSource && (activeSource.kind===undefined || activeSource.kind==='eclipse');
+  const eclipseSearch = !!searchSource && (searchSource.kind===undefined || searchSource.kind==='eclipse');
   const canAutoMix = !!playingSource && (playingSource.kind==='youtube-music' || eclipsePlaying);
   const autoMix = canAutoMix && autoMixSource===playingSource?.id;
   const prefetchRadio=autoMix&&!shuffle&&repeat==='off'&&queueIndex===queue.length-1;
@@ -1034,18 +1052,38 @@ export function MusicPage({
     return runCatalogueSearch(query, refresh, filter, remember);
   }
 
-  async function runCatalogueSearch(value: string, refresh = false, filter = searchFilter, remember = false, lookupSource = activeSource) {
+  function submitVisibleSearch(event: React.FormEvent) {
+    event.preventDefault();
+    if (!searchSource || !query.trim() || searching) return;
+    if (connections.length > 1 && confirmedSearchSource.current !== searchSource.id) {
+      pendingSearchSource.current = { query, filter: searchFilter };
+      setSourceChoiceNeeded(true);
+      setSearchSourceOpen(true);
+      return;
+    }
+    void runCatalogueSearch(query, false, searchFilter, true);
+  }
+
+  function changeSearchSourceMenu(open: boolean) {
+    setSearchSourceOpen(open);
+    if (!open) {
+      pendingSearchSource.current = null;
+      setSourceChoiceNeeded(false);
+    }
+  }
+
+  async function runCatalogueSearch(value: string, refresh = false, filter = searchFilter, remember = false, lookupSource = searchSource) {
     if (!lookupSource || !value.trim()) return;
     const term = value.trim();
     if (remember) setRecentSearches(previous => rememberMusicSearch(previous, lookupSource.id, term));
     const effectiveFilter = lookupSource.kind === 'youtube-music' ? filter : 'all';
     submitSearchVisit(lookupSource.id, term, effectiveFilter);
+    setSearchSourceId(lookupSource.id);
     setSearchedQuery(term);
     const { controller, request } = beginSearch();
     catalogueSearch.current = controller;
     setSearching(true);
     setConnecting(false);
-    setResolving(false);
     setSearchError('');
     setTracks([]);
     setCollections([]);
@@ -1071,6 +1109,41 @@ export function MusicPage({
         if (request === generation.current) setSearching(false);
       }
     }
+  }
+
+  function chooseSearchSource(id: string) {
+    const next = connections.find(source => source.id === id);
+    if (!next) return;
+    const pending = pendingSearchSource.current;
+    confirmedSearchSource.current = next.id;
+    if (pending) {
+      pendingSearchSource.current = null;
+      setSourceChoiceNeeded(false);
+      const filter = next.id === searchSource?.id ? pending.filter : 'all';
+      setSearchFilter(filter);
+      void runCatalogueSearch(pending.query, false, filter, true, next);
+      return;
+    }
+    if (next.id === searchSource?.id) return;
+    setSearchFilter('all');
+    // Re-run the visible submitted query only. Unsubmitted edits stay local,
+    // and changing the catalogue never changes the active player or queue.
+    if (searchedQuery && query.trim() === searchedQuery) {
+      void runCatalogueSearch(searchedQuery, false, 'all', false, next);
+      return;
+    }
+    const obsolete = catalogueSearch.current;
+    obsolete?.abort();
+    catalogueSearch.current = null;
+    if (searchAbort.current === obsolete) searchAbort.current = null;
+    submitSearchVisit(next.id, '', 'all');
+    setSearchSourceId(next.id);
+    setSearchedQuery('');
+    setSearchError('');
+    setSearching(false);
+    setTracks([]);
+    setCollections([]);
+    setTopResult(undefined);
   }
 
   function chooseSearchFilter(event: React.MouseEvent, filter: YouTubeSearchFilter) {
@@ -1107,7 +1180,10 @@ export function MusicPage({
     // Only an explicit known-song lookup can start playback. Free-text searches
     // show results and never send the query to other providers.
     const term = (song.artist + ' ' + song.title).trim();
-    setTab('search');
+    if (source) {
+      submitSearchVisit(source.id, term, 'all');
+      setSearchSourceId(source.id);
+    } else setTab('search');
     setQuery(term);
     setSearchedQuery(term);
     setSearchFilter('all');
@@ -1117,6 +1193,7 @@ export function MusicPage({
     setSearchError('');
     if (!source) return;
     const { controller, request } = beginSearch();
+    catalogueSearch.current = controller;
     const target = metadataTrack ?? { id: '', title: song.title, artist: song.artist };
     const autoMatch = eclipseSource(source) && recordingSearchQuery(target) ? target : undefined;
     const canPlayMatch = () => discoveryPlaybackIntent.current === request &&
@@ -1157,6 +1234,7 @@ export function MusicPage({
     } finally {
       if (discoveryPlaybackIntent.current === request) discoveryPlaybackIntent.current = null;
       if (searchAbort.current === controller) searchAbort.current = null;
+      if (catalogueSearch.current === controller) catalogueSearch.current = null;
       if (request === generation.current) setSearching(false);
     }
   }
@@ -1854,6 +1932,8 @@ export function MusicPage({
     cancelSearch();
     ++generation.current;
     setSelectedId(id);
+    confirmedSearchSource.current = id;
+    setSearchSourceId(undefined);
     setSearchedQuery('');
     setSearchFilter('all');
     setTopResult(undefined);
@@ -1898,8 +1978,10 @@ export function MusicPage({
     setConnections((previous) => previous.filter((source) => source.id !== id));
     forgetSearches(id);
     setRecent((previous) => previous.filter((entry) => entry.sourceId !== id));
-    if (selectedId === id) {
-      setSelectedId(connections.find((source) => source.id !== id)?.id ?? '');
+    if (selectedId === id) setSelectedId(connections.find((source) => source.id !== id)?.id ?? '');
+    if (searchSource?.id === id) {
+      if (confirmedSearchSource.current === id) confirmedSearchSource.current = undefined;
+      setSearchSourceId(undefined);
       setSearchedQuery('');
       setSearchFilter('all');
       setTopResult(undefined);
@@ -1990,26 +2072,26 @@ export function MusicPage({
   const filterLabels: Record<YouTubeSearchFilter, string> = {
     all:t`All`, songs:t`Songs`, videos:t`Videos`, albums:t`Albums`, artists:t`Artists`, playlists:t`Playlists`,
   };
-  const showTop = activeSource?.kind === 'youtube-music' && searchFilter === 'all';
+  const showTop = searchSource?.kind === 'youtube-music' && searchFilter === 'all';
   const topTrackIndex = showTop && topResult?.type === 'track' ? tracks.findIndex(track => track.id === topResult.id) : -1;
   const topCollection = showTop && topResult && topResult.type !== 'track'
     ? collections.find(item => item.type === topResult.type && item.id === topResult.id) : undefined;
   const remainingTracks = tracks.length - (topTrackIndex >= 0 ? 1 : 0);
   const resultTrackCount = tracks.length;
   const resultCollectionCount = collections.length;
-  const saveSearchTracks = activeSource && tracks.length > 0
-    ? <button type="button" className="tsugi-read-action" disabled={tracks.every(track=>isTrackSaved(activeSource,track))}
-        onClick={()=>saveTracksInLibrary(activeSource.id,tracks)}><FiPlus aria-hidden/><Trans>Save all tracks</Trans></button>
+  const saveSearchTracks = searchSource && tracks.length > 0
+    ? <button type="button" className="tsugi-read-action" disabled={tracks.every(track=>isTrackSaved(searchSource,track))}
+        onClick={()=>saveTracksInLibrary(searchSource.id,tracks)}><FiPlus aria-hidden/><Trans>Save all tracks</Trans></button>
     : null;
   const searchNavigation = (track: EclipseTrack) => [
-    ...(activeSource?.kind === 'youtube-music' ? catalogueNavigationActions(track, item => openCollection(item)) : []),
-    trackInformationAction(track, activeSource?.id),
+    ...(searchSource?.kind === 'youtube-music' ? catalogueNavigationActions(track, item => openCollection(item, false, searchSource.id)) : []),
+    trackInformationAction(track, searchSource?.id),
   ];
   const renderSearchTrack = (track: EclipseTrack, at: number) => (
-                <li key={track.id} className="tsugi-search-track-line" data-active={playing?.id === track.id && playingSourceId === activeSource?.id ? 'true' : 'false'}>
-                  <QueueTrackContext title={track.title} navigation={searchNavigation(track)} share={musicShare(track,activeSource?.id)} onQueue={activeSource ? mode=>queueMusic(activeSource.id,[track],mode) : undefined}>
-                  <button type="button" onClick={() => activeSource && playSearchTrack(track, at, activeSource)}
-                    data-ui="music-track-row" aria-current={playing?.id === track.id && playingSourceId === activeSource?.id ? 'true' : undefined} className="flex min-w-0 flex-1 items-center gap-4 px-4 py-3 text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
+                <li key={track.id} className="tsugi-search-track-line" data-active={playing?.id === track.id && playingSourceId === searchSource?.id ? 'true' : 'false'}>
+                  <QueueTrackContext title={track.title} navigation={searchNavigation(track)} share={musicShare(track,searchSource?.id)} onQueue={searchSource ? mode=>queueMusic(searchSource.id,[track],mode) : undefined}>
+                  <button type="button" onClick={() => searchSource && playSearchTrack(track, at, searchSource)}
+                    data-ui="music-track-row" aria-current={playing?.id === track.id && playingSourceId === searchSource?.id ? 'true' : undefined} className="flex min-w-0 flex-1 items-center gap-4 px-4 py-3 text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
                     {track.artworkURL
                       ? <MusicArtwork source={track.artworkURL} target={160} loading="lazy" className="oto-row-art" />
                       : <span className="oto-row-art oto-row-placeholder"><BiDisc aria-hidden /></span>}
@@ -2021,17 +2103,17 @@ export function MusicPage({
                     </span>
                     <span className="tsugi-track-duration">{typeof track.duration === 'number' && Number.isFinite(track.duration) && track.duration >= 0 ? Math.floor(track.duration / 60)+':'+String(Math.floor(track.duration % 60)).padStart(2, '0') : '—'}</span>
                   </button></QueueTrackContext>
-                  {activeSource && <QueueTrackMenu navigation={searchNavigation(track)} share={musicShare(track,activeSource.id)} onQueue={mode=>queueMusic(activeSource.id,[track],mode)} />}
-                  {activeSource?.id === YOUTUBE_MUSIC_ID && desktopArea?.openVaultMusic && <button type="button" className="tsugi-icon-action shrink-0" onClick={() => desktopArea.openVaultMusic?.({ id: track.id, title: track.title })} aria-label={t`Send track to Vault`} title={t`Send track to Vault`}><BrushDownload aria-hidden/></button>}
-                  <button type="button" className="tsugi-icon-action shrink-0 tsugi-save-track" disabled={!activeSource} onClick={() => activeSource && toggleTrackInLibrary(activeSource.id,track)}
-                    aria-pressed={!!activeSource && isTrackSaved(activeSource,track)} aria-label={t`Save track to library`} title={activeSource && isTrackSaved(activeSource,track) ? t`Remove from saved tracks` : t`Save track to library`}>
-                    <BrushHeart aria-hidden fill={activeSource && isTrackSaved(activeSource,track) ? 'currentColor' : 'none'}/>
+                  {searchSource && <QueueTrackMenu navigation={searchNavigation(track)} share={musicShare(track,searchSource.id)} onQueue={mode=>queueMusic(searchSource.id,[track],mode)} />}
+                  {searchSource?.id === YOUTUBE_MUSIC_ID && desktopArea?.openVaultMusic && <button type="button" className="tsugi-icon-action shrink-0" onClick={() => desktopArea.openVaultMusic?.({ id: track.id, title: track.title })} aria-label={t`Send track to Vault`} title={t`Send track to Vault`}><BrushDownload aria-hidden/></button>}
+                  <button type="button" className="tsugi-icon-action shrink-0 tsugi-save-track" disabled={!searchSource} onClick={() => searchSource && toggleTrackInLibrary(searchSource.id,track)}
+                    aria-pressed={!!searchSource && isTrackSaved(searchSource,track)} aria-label={t`Save track to library`} title={searchSource && isTrackSaved(searchSource,track) ? t`Remove from saved tracks` : t`Save track to library`}>
+                    <BrushHeart aria-hidden fill={searchSource && isTrackSaved(searchSource,track) ? 'currentColor' : 'none'}/>
                   </button>
                 </li>
   );
   const renderSearchCollection = (item: EclipseCatalogItem) => (
                     <button key={item.type + ':' + item.id} type="button"
-                      onClick={() => openCollection(item)}
+                      onClick={() => openCollection(item, false, searchSource?.id)}
                       className="tsugi-search-collection flex shrink-0 flex-col items-stretch self-start text-start">
                       {item.artworkURL
                         ? <MusicArtwork source={item.artworkURL} target={384} loading="lazy"
@@ -2041,7 +2123,7 @@ export function MusicPage({
                           </span>}
                       <span className="mt-2 block truncate text-sm font-medium">{item.title}</span>
                       <span className="block truncate text-xs text-[--tsugi-muted]">{item.artist ?? item.type}</span>
-                      {activeSource && isCollectionSaved(activeSource,item) && <span className="text-xs text-[--tsugi-accent]"><Trans>Saved</Trans></span>}
+                      {searchSource && isCollectionSaved(searchSource,item) && <span className="text-xs text-[--tsugi-accent]"><Trans>Saved</Trans></span>}
                     </button>
   );
 
@@ -2341,7 +2423,7 @@ export function MusicPage({
           </>
         )}
 
-        {tab === 'search' && !activeAddon && <section className="tsugi-music-search tsugi-hub-empty">
+        {tab === 'search' && !searchSource && <section className="tsugi-music-search tsugi-hub-empty">
           <h2><Trans>Connect a music source</Trans></h2>
           <p><Trans>Connect a source to search for artists, albums and tracks, or play your local music.</Trans></p>
           <div className="tsugi-empty-actions">
@@ -2349,9 +2431,9 @@ export function MusicPage({
             <button type="button" className="tsugi-read-action" onClick={() => setTab('library')}><Trans>Open library</Trans></button>
           </div>
         </section>}
-        {tab === 'search' && activeAddon && (
+        {tab === 'search' && searchSource && (
           <section aria-labelledby="music-workspace-heading" className="tsugi-music-search mb-10 space-y-4" data-empty={!query.trim() ? 'true' : undefined}>
-            <form onSubmit={event => void search(event, false, searchFilter, true)} className="oto-catalog-search flex flex-col gap-3 sm:flex-row">
+            <form onSubmit={submitVisibleSearch} className="oto-catalog-search flex flex-col gap-3 sm:flex-row">
               <div className="oto-catalog-search-pill" data-tsugi-search="bar">
                 <label data-tsugi-search-entry><BiSearch aria-hidden/>
                   <input ref={railSearchInput} data-music-nav-key="search-field" aria-label={t`Search music`} value={query} onChange={event=>setQuery(event.currentTarget.value)}
@@ -2359,26 +2441,38 @@ export function MusicPage({
                 </label>
                 <SearchAction disabled={searching||!query.trim()} label={searching?t`Searching…`:t`Search`}/>
               </div>
-              {activeSource?.kind === 'youtube-music' && <button type="button" className="tsugi-read-action" disabled={searching || !query.trim()}
+              <div className="oto-catalog-search-source">
+                <span className="oto-catalog-search-source-label"><Trans>Source</Trans></span>
+                <Select aria-label={t`Search source`} data-music-nav-key="search-source" title={searchSourceName}
+                  fieldClass="tsugi-search-source-filter" className="tsugi-player-choice-trigger"
+                  contentClass="tsugi-player-choice-popup tsugi-search-source-popup" viewportClass="tsugi-player-choice-viewport"
+                  itemClass="tsugi-player-choice-item" menuPosition="popper" nativeMenuScroll
+                  rightIcon={<FiMoreHorizontal aria-hidden data-search-source-dots />}
+                  required placeholder={sourceChoiceNeeded ? t`Choose a source` : searchSourceName}
+                  value={sourceChoiceNeeded ? '' : searchSource.id} open={searchSourceOpen} onOpenChange={changeSearchSourceMenu}
+                  options={connections.map(source => ({ value:source.id, label:source.manifest.name }))}
+                  onValueChange={chooseSearchSource} />
+              </div>
+              {searchSource?.kind === 'youtube-music' && <button type="button" className="tsugi-read-action" disabled={searching || !query.trim()}
                 onClick={event => void search(event, true)}><BrushRefresh aria-hidden /><Trans>Refresh results</Trans></button>}
-              {searching && activeSource?.kind === 'soundcloud' && <button type="button" className="tsugi-read-action" onClick={() => {
+              {searching && searchSource?.kind === 'soundcloud' && <button type="button" className="tsugi-read-action" onClick={() => {
                 ++generation.current; cancelSearch(); setSearching(false);
               }}><Trans>Cancel search</Trans></button>}
             </form>
-            {activeSource?.kind === 'youtube-music' && <div role="group" aria-label={t`YouTube Music search filters`} className="oto-catalog-filters flex flex-wrap gap-2" data-selection-glide="underline">
+            {searchSource?.kind === 'youtube-music' && <div role="group" aria-label={t`YouTube Music search filters`} className="oto-catalog-filters flex flex-wrap gap-2" data-selection-glide="underline">
               {YOUTUBE_SEARCH_FILTERS.map(filter => <button key={filter} type="button" aria-pressed={searchFilter === filter}
                 className="tsugi-read-action"
                 onClick={event => chooseSearchFilter(event, filter)}>{filterLabels[filter]}</button>)}
               <SelectionGlide kind="underline" selection={searchFilter} keyboard />
             </div>}
-            {!searching && activeSource && searchSuggestions.length > 0 && <section
+            {!searching && searchSource && searchSuggestions.length > 0 && <section
               aria-label={query.trim() ? t`Matching recent searches` : t`Recent searches`}
               className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold">{query.trim() ? <Trans>Matching recent searches</Trans> : <Trans>Recent searches</Trans>}</h2>
                 {!query.trim() && <button type="button" className="tsugi-read-action" onClick={() => {
                   railSearchInput.current?.focus();
-                  forgetSearches(activeSource.id);
+                  forgetSearches(searchSource.id);
                 }}><Trans>Clear recent searches</Trans></button>}
               </div>
               <ul className="oto-catalog-filters flex flex-wrap gap-2">
@@ -2392,7 +2486,7 @@ export function MusicPage({
                 </li>)}
               </ul>
             </section>}
-            <p role="status" className="sr-only">{searching ? t`Searching music…` : searchedQuery && !searchError ? t`Found ${resultTrackCount} tracks and ${resultCollectionCount} collections` : ''}</p>
+            <p role="status" className="sr-only">{searching ? t`Searching ${searchSourceName}…` : searchedQuery && !searchError ? t`Found ${resultTrackCount} tracks and ${resultCollectionCount} collections on ${searchSourceName}` : ''}</p>
             {searchError && <p role="alert" className="text-sm text-red-300">{searchError}</p>}
             {saveNotice && <p role="status" className="text-sm text-[--tsugi-muted]">{saveNotice}</p>}
             {(topTrackIndex >= 0 || topCollection) && <section aria-label={t`Top result`} data-ui="music-top-result" className="space-y-3">
@@ -2412,12 +2506,12 @@ export function MusicPage({
               </section>
             )}
             {remainingTracks > 0 && <>
-              <div className="tsugi-search-results-heading"><h2>{searchFilter === 'songs' ? <Trans>Songs</Trans> : searchFilter === 'videos' ? <Trans>Videos</Trans> : <Trans>Tracks</Trans>} <span className="tsugi-search-track-count">{remainingTracks}</span></h2><span>{connectedName}</span>{eclipseSearch&&activeSource&&<button type="button" className="tsugi-read-action" disabled={searching} onClick={()=>playCollection(activeSource,tracks,0)}><Trans>Play search results</Trans></button>}{saveSearchTracks}</div>
+              <div className="tsugi-search-results-heading"><h2>{searchFilter === 'songs' ? <Trans>Songs</Trans> : searchFilter === 'videos' ? <Trans>Videos</Trans> : <Trans>Tracks</Trans>} <span data-count-badge="heading" className="tsugi-search-track-count">{remainingTracks}</span></h2><span>{searchSourceName}</span>{eclipseSearch&&searchSource&&<button type="button" className="tsugi-read-action" disabled={searching} onClick={()=>playCollection(searchSource,tracks,0)}><Trans>Play search results</Trans></button>}{saveSearchTracks}</div>
               <ul className="tsugi-search-track-list">
                 {tracks.map((track, at) => at === topTrackIndex ? null : renderSearchTrack(track, at))}
               </ul>
             </>}
-            {eclipsePlaying&&suggestionSource?.id===activeSource?.id&&suggestionSource&&suggestionSeed&&suggestions&&<div className="pt-6"><MusicRecommendations source={suggestionSource} seed={suggestionSeed} state={suggestions} automix={automixControl} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={recommendationCatalogueActionsFor}/></div>}
+            {eclipsePlaying&&suggestionSource?.id===searchSource?.id&&suggestionSource&&suggestionSeed&&suggestions&&<div className="pt-6"><MusicRecommendations source={suggestionSource} seed={suggestionSeed} state={suggestions} automix={automixControl} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={recommendationCatalogueActionsFor}/></div>}
             {!searching && tracks.length === 0 && collections.length === 0 && !searchError &&
               <div className="tsugi-music-search-help">
                 <h2>{searchedQuery ? <Trans>No matching results</Trans> : <Trans>Find your next listen</Trans>}</h2>
@@ -2447,7 +2541,7 @@ export function MusicPage({
               </button>
             </div>
             <div role="group" aria-label={t`Music source views`} className="tsugi-source-tabs">
-              <button type="button" aria-pressed={sourcePane === 'connected'} onClick={() => setSourcePane('connected')}><Trans>Installed sources</Trans> <span>{connections.length}</span></button>
+              <button type="button" aria-pressed={sourcePane === 'connected'} onClick={() => setSourcePane('connected')}><Trans>Installed sources</Trans> <span data-count-badge="compact">{connections.length}</span></button>
               <button type="button" aria-pressed={sourcePane === 'store'} onClick={() => setSourcePane('store')}><Trans>Addon store</Trans></button>
             </div>
             {sourcePane === 'connected' ? <>

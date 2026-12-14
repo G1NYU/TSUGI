@@ -26,6 +26,7 @@ export async function verifyMusicLibraryDetailToolsBrowser({browser,origin,insta
     await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Search',exact:true}).click();
     await music.getByRole('textbox',{name:'Search music',exact:true}).fill('Native fixture track');
     await music.getByRole('button',{name:'Search',exact:true}).last().click();
+    await page.getByRole('listbox').getByRole('option', { name: 'YouTube Music', exact: true }).click();
     await music.locator('[data-ui="music-track-row"]').filter({hasText:'Native fixture track'}).first().click();
     const loads=()=>page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length);
     await page.waitForFunction(()=>window.__readerFixture.nativeMessages.some(m=>m.type==='music-audio-load'));

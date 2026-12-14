@@ -21,6 +21,8 @@ export type MusicLibraryVisit = {
 };
 
 export type MusicSearchVisit = {
+  /** Catalogue owner of the saved result snapshot. */
+  sourceId?: string;
   query: string;
   searchedQuery: string;
   filter: YouTubeSearchFilter;

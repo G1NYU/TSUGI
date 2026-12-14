@@ -520,7 +520,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         <nav className="tsugi-rail-local kura-vault-navigation" aria-label={t`Download views`} data-ui="kura-download-navigation">
           <p className="tsugi-rail-label"><Trans>Downloads</Trans></p>
           {tabs.map(tab=><button type="button" key={tab.id} className="tsugi-dashboard-nav" disabled={!supported||navigationDisabled} aria-label={tab.label} title={tab.label} aria-pressed={filter===tab.id} onClick={()=>setFilter(tab.id)}>
-            {tab.id==='done'?<BrushCheck aria-hidden/>:tab.id==='active'?<BrushDownload aria-hidden/>:tab.id==='queued'?<BrushHistory aria-hidden/>:<BrushList aria-hidden/>}<span>{tab.label}</span><small>{tab.count}</small>
+            {tab.id==='done'?<BrushCheck aria-hidden/>:tab.id==='active'?<BrushDownload aria-hidden/>:tab.id==='queued'?<BrushHistory aria-hidden/>:<BrushList aria-hidden/>}<span>{tab.label}</span><small data-count-badge="compact">{tab.count}</small>
           </button>)}
           <p className="tsugi-rail-label"><Trans>Media</Trans></p>
           <button type="button" className="tsugi-dashboard-nav" disabled={!supported||navigationDisabled} aria-label={t`Music downloads`} title={t`Music downloads`} aria-pressed={kind==='audio'} onClick={()=>{setDestination('local');setKind('audio');}}><BrushDisc aria-hidden/><span><Trans>Music</Trans></span></button>
@@ -631,7 +631,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         {ready&&!persistenceError&&visible.length===0&&<div className="tsugi-vault-empty"><VaultEmptyIcon empty={rows.length===0}/><h3>{rows.length===0?<Trans>No downloads yet</Trans>:<Trans>No matching downloads</Trans>}</h3>{rows.length>0&&<p role="status">{search?<Trans>No downloads match your search in this view.</Trans>:<Trans>No downloads in this view.</Trans>}</p>}{rows.length===0?<><p className="tsugi-vault-hint" role="status"><Trans>Add a file or track link above. Your transfers and completed files will appear here.</Trans></p><button type="button" className="tsugi-read-action" data-surface-finish="glass-pill" onClick={focusCapture}><BrushPlus aria-hidden/><Trans>Add your first link</Trans></button></>:<button type="button" className="tsugi-read-action" onClick={()=>{setFilter('all');setKind('all');setDownloadSearch('');}}><Trans>Show all downloads</Trans></button>}</div>}
 
         {([{id:'active',title:t`Active downloads`,items:visible.filter(row=>row.state==='downloading')},{id:'queued',title:t`Queued`,items:visible.filter(row=>row.state==='queued')},{id:'paused',title:t`Paused`,items:visible.filter(row=>row.state==='paused')},{id:'failed',title:t`Failed`,items:visible.filter(row=>row.state==='failed')},{id:'done',title:t`Completed`,items:completedMatches}]).filter(section=>section.items.length>0).map(section=><section key={section.id} className="tsugi-dashboard-list">
-          <header><h3>{section.title}</h3><span>{section.items.length}</span></header>
+          <header><h3>{section.title}</h3><span data-count-badge="heading">{section.items.length}</span></header>
           {section.id==='done'&&<div id="kura-completed-downloads" hidden={!archiveOpen} className="kura-archive-page">
             {archiveOpen&&archivePageCount>1&&<div className="kura-archive-pagination" role="group" aria-label={t`Completed download pages`}>
               <p role="status"><Trans>{archiveFirst}–{archiveEnd} of {archiveTotal} completed</Trans></p>

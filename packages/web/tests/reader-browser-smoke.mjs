@@ -97,6 +97,7 @@ import { verifyMusicLibraryDetailToolsBrowser } from './music-library-detail-too
 import { verifyMusicSavedOwnerBrowser } from './music-saved-owner-browser.mjs';
 import { verifyEclipseCatalogueBrowser } from './music-eclipse-catalogue-browser.mjs';
 import { verifyMusicSearchHistoryBrowser } from './music-search-history-browser.mjs';
+import { verifyMusicSearchSourceBrowser } from './music-search-source-browser.mjs';
 import { verifyMusicReleaseFeedbackBrowser } from './music-release-feedback-browser.mjs';
 import { verifyMusicFollowingBrowser } from './music-followed-artists-browser.mjs';
 import { verifyMusicCollectionHistoryBrowser } from './music-collection-history-browser.mjs';
@@ -615,6 +616,7 @@ try {
     ['verifyMusicSavedOwnerBrowser', () => verifyMusicSavedOwnerBrowser({ browser, origin, installDesktopFixture })],
     ['verifyEclipseCatalogueBrowser', () => verifyEclipseCatalogueBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicSearchHistoryBrowser', () => verifyMusicSearchHistoryBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyMusicSearchSourceBrowser', () => verifyMusicSearchSourceBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicFollowingBrowser', () => verifyMusicFollowingBrowser({ browser, origin, installDesktopFixture })],
     ['verifyAnimeMusicBrowser', () => verifyAnimeMusicBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAnimeMusicShowcaseBrowser', () => verifyAnimeMusicShowcaseBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

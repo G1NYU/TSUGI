@@ -416,7 +416,6 @@
 .tsugi-watch-episode-toolbar .tsugi-watch-filter-controls{justify-content:flex-start;gap:8px;min-width:0}
 .tsugi-watch-episode-toolbar .tsugi-menu-select{min-height:36px;max-width:100%}
 .tsugi-watch-detail .tsugi-watch-episode-count{font-size:17px;font-weight:650;color:var(--tsugi-ink);line-height:1.3}
-.tsugi-watch-episode-count small{font-size:13px;font-weight:500;color:var(--tsugi-muted);margin-inline-start:3px}
 .tsugi-watch-detail .tsugi-watch-episode-list{gap:6px;container:tsugi-watch-episodes / inline-size}
 .tsugi-watch-detail .tsugi-watch-episode{padding:10px 12px;gap:16px;min-width:0;border:0;border-radius:6px;background:color-mix(in srgb,var(--tsugi-surface) 72%,var(--tsugi-canvas));box-shadow:none}
 /* Explicit row geometry takes precedence over the generic desktop control radius. */
@@ -639,7 +638,6 @@
 .tsugi-stream-provider-picker{position:relative;min-width:0;flex:0 1 232px}
 .tsugi-stream-provider-picker>button{width:100%;display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px;background:var(--tsugi-surface);border:1px solid var(--tsugi-line);border-radius:var(--tsugi-radius-control,8px);color:var(--tsugi-ink);text-align:start}
 .tsugi-stream-provider-picker button>span:not(.tsugi-addon-logo):not(.tsugi-stream-provider-check-space){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tsugi-stream-provider-picker button>small{color:var(--tsugi-muted);font-variant-numeric:tabular-nums}
 .tsugi-stream-provider-picker svg{width:16px;height:16px;flex:none}
 .tsugi-stream-provider-picker .tsugi-addon-logo{width:20px;height:20px;flex:0 0 20px}
 .tsugi-stream-provider-popover{position:absolute;inset-block-start:calc(100% + 6px);inset-inline-start:0;width:min(360px,calc(100vw - 48px));max-width:max(100%,min(360px,calc(100vw - 48px)));padding:8px;z-index:50;background:var(--tsugi-panel);border:1px solid var(--tsugi-line);border-radius:var(--tsugi-radius-control,8px);box-shadow:0 12px 32px #0005}
@@ -711,7 +709,6 @@ button.tsugi-stream-select-row{min-height:40px;border-radius:4px}
 .tsugi-stream-badge-settings summary svg{width:16px;height:16px}
 .tsugi-stream-badge-settings[open] summary{color:var(--tsugi-accent)}
 .tsugi-stream-badge-settings[open] summary svg{transform:rotate(45deg)}
-.tsugi-stream-badge-settings summary small{font-size:11px;color:var(--tsugi-muted)}
 .tsugi-stream-badge-body{display:grid;gap:12px;padding:8px 0 12px}
 .tsugi-stream-badge-body p{font-size:12px;line-height:1.5}
 .tsugi-stream-badge-toggle{display:flex;align-items:center;gap:8px;color:var(--tsugi-ink);min-height:44px}

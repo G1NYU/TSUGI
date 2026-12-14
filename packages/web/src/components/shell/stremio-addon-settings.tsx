@@ -1289,7 +1289,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       {!automatic&&videos.length>0&&<label className="block"><Trans>Video</Trans><select aria-label={t`Video`} className="tsugi-read-input w-full" value={videoId} disabled={busy} onChange={e=>selectVideo(e.target.value)}><option value=""><Trans>Select an episode or video</Trans></option>{videos.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select></label>}
       {automatic&&hasEpisodeTab&&videos.length>0&&<section className="space-y-3" data-ui="watch-episode-grid" hidden={activeDetailTab!=='episodes'}>
         <header className="tsugi-watch-episode-toolbar">
-          <h4 className="tsugi-watch-episode-count">{isWatchMovie(title.mediaType)?<Trans>Videos</Trans>:<Trans>Episodes</Trans>} <small>({shownEpisodes.length})</small></h4>
+          <h4 className="tsugi-watch-episode-count">{isWatchMovie(title.mediaType)?<Trans>Videos</Trans>:<Trans>Episodes</Trans>} <span data-count-badge="heading">{shownEpisodes.length}</span></h4>
           <div className="tsugi-watch-filter-controls">
           <select aria-label={t`Select season`} className="tsugi-menu-select" value={selectedSeason} disabled={busy} onChange={e=>setSeasonChoice(e.target.value)}>
             {seasons.map(s=><option key={s} value={s}>{s==='other'?t`Other episodes`:s==='0'?t`Specials (season 0)`:t`Season ${s}`}</option>)}

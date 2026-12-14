@@ -1329,7 +1329,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
         </aside>
         <div className="yomi-series-body">
           <div className="tsugi-series-chapters">
-            <div className="tsugi-reading-list-header tsugi-novel-subheading"><h3 className="reader-chapter-heading"><Trans>Chapters</Trans> <span className="reader-chapter-count">{detail.edition.chapters.length}</span></h3>
+            <div className="tsugi-reading-list-header tsugi-novel-subheading"><h3 className="reader-chapter-heading"><Trans>Chapters</Trans> <span data-count-badge="heading" className="reader-chapter-count">{detail.edition.chapters.length}</span></h3>
               {!!detail.edition.chapters.length&&<button type="button" className="tsugi-read-action" onClick={()=>setChapterOrder(chapterOrder==='source'?'reverse':'source')}>
                 {chapterOrder==='source'?<Trans>Reverse order</Trans>:<Trans>Source order</Trans>}</button>}
             </div>
@@ -1517,7 +1517,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
                 {busy==='chapter-page'?<Trans>Loading chapters…</Trans>:<Trans>Load more chapters</Trans>}</button>}
             </>}
             {deskTab==='marks'&&<>
-              <div className="rd-side-heading"><span><Trans>Saved positions</Trans></span><span>{visiblePositionMarks.length}</span></div>
+              <div className="rd-side-heading"><span><Trans>Saved positions</Trans></span><span data-count-badge="compact">{visiblePositionMarks.length}</span></div>
               {visiblePositionMarks.length?<div className="rd-chapter-list">
                 {visiblePositionMarks.map(({mark,chapter})=>{
                   const paragraph=mark.paragraph+1;
@@ -1541,7 +1541,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
                 })}
               </div>:<p className="novel-desk-side-message"><strong><Trans>Keep your place</Trans></strong><Trans>Select text to bookmark a passage or save a resume line. Use the top bookmark button to save a paragraph.</Trans></p>}
               {detail&&markedChapters.length>0&&<>
-                <div className="rd-side-heading"><span><Trans>Bookmarked chapters</Trans></span><span>{markedChapters.length}</span></div>
+                <div className="rd-side-heading"><span><Trans>Bookmarked chapters</Trans></span><span data-count-badge="compact">{markedChapters.length}</span></div>
                 <div className="rd-chapter-list">{markedChapters.map(chapter=><button type="button" className="rd-chapter-row" key={chapter.path}
                   disabled={!!busy||chapterLocked(chapter)} onClick={()=>{
                     if(compactDesk)closeDeskNav();
@@ -1554,7 +1554,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
                 onClick={()=>bookmarkChapter(detail,reading.chapter)}><BrushBookmark aria-hidden/><Trans>Bookmark entire chapter</Trans></button>}
             </>}
             {deskTab==='notes'&&<>
-              <div className="rd-side-heading"><span><Trans>Notes &amp; highlights</Trans></span><span>{deskNotes.length}</span></div>
+              <div className="rd-side-heading"><span><Trans>Notes &amp; highlights</Trans></span><span data-count-badge="compact">{deskNotes.length}</span></div>
               {deskNotes.length>0?<div className="rd-annotation-list">{deskNotes.map(note=>
                 <div className="rd-annotation" key={note.id}>
                   <p className="rd-quote">{note.quote.text}</p>{note.text&&<p>{note.text}</p>}

@@ -421,7 +421,7 @@ function FacetSection({ field, rows, onChoose }: {
       <ul>{items.slice(0, showAll ? undefined : 5).map(({ key, label, count }) => <li key={key}>
         <button type="button" className="tsugi-amv-facet-button" onClick={() => onChoose({ field, key, label })}>
           <span className="tsugi-amv-facet-label"><bdi>{label}</bdi></span>
-          <span className="tsugi-amv-index" aria-hidden>{count}</span>
+          <span data-count-badge="compact" aria-hidden>{count}</span>
           <span className="sr-only"><Trans>Saved edits: {count}</Trans></span>
           <MovieGlyph name="forward" />
         </button>

@@ -68,6 +68,15 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     const intake=vault.locator('#kura-link-capture'), search=vault.getByRole('searchbox',{name:'Search downloads'});
     const counts=()=>page.evaluate(()=>window.__vaultControlsFixture);
     const row=id=>vault.locator('[data-vault-job-id="'+id+'"]');
+    const rail=vault.locator('[data-ui="kura-download-navigation"]');
+    const railCounts=rail.locator('[data-count-badge="compact"]');
+    await page.waitForFunction(()=>document.querySelector('[data-ui="kura-download-navigation"] [data-count-badge]')?.textContent==='4');
+    assert.deepEqual(await railCounts.allTextContents(),['4','1','2','1']);
+    const compactCounts=await railCounts.evaluateAll(nodes=>nodes.map(el=>{
+      const {height,width}=el.getBoundingClientRect();
+      return [height,width,getComputedStyle(el).borderRadius];
+    }));
+    assert.deepEqual(compactCounts,Array.from({length:4},()=>[22,22,'11px']));
     const base=await counts();
     assert.equal(base.reads,0);
     await controls.getByRole('button',{name:'New download',exact:true}).click();

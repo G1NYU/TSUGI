@@ -196,7 +196,7 @@ export function ReadingNotebook({root,scope,title,section,epub,actionsRef,onPass
               <button className="tsugi-notebook-action tsugi-notebook-primary" type="submit" disabled={!snapshot}><Trans>Save</Trans></button>
             </div>
           </form>:notes.length?<section className="tsugi-notebook-collection" aria-labelledby={heading+'-saved'}>
-            <h3 id={heading+'-saved'} ref={listHeading} tabIndex={-1}><Trans>Notes and highlights</Trans><span className="tsugi-notebook-count">{notes.length}</span></h3>
+            <h3 id={heading+'-saved'} ref={listHeading} tabIndex={-1}><Trans>Notes and highlights</Trans><span data-count-badge="heading">{notes.length}</span></h3>
             <ol>
               {notes.map(note=>{
                 const unresolved=epub?epub.unresolved.has(note.id):!positions.has(note.id);

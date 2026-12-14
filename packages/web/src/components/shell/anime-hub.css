@@ -227,7 +227,6 @@
 @media(max-width:600px){.tsugi-anime-tracker-banner>.tsugi-anime-tracker-logo{width:56px}.tsugi-anime-tracker-banner h2{overflow-wrap:anywhere}}
 .tsugi-anime-tracker-table{display:grid;gap:5px;min-width:0}
 .tsugi-anime-tracker-table button:focus-visible{outline-offset:-2px}
-.tsugi-anime-hub [data-anime-layout='list'] .tsugi-watch-text-tabs small{color:var(--tsugi-muted);font-variant-numeric:tabular-nums}
 .tsugi-anime-tracker-head,.tsugi-anime-tracker-row-content{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(100px,1fr) minmax(100px,1fr) minmax(65px,.55fr);gap:12px;align-items:center}
 .tsugi-anime-tracker-head{grid-template-columns:minmax(0,2.1fr) minmax(100px,1fr) minmax(100px,1fr) minmax(65px,.55fr) 84px;gap:12px;padding:8px 12px;font-size:12px;font-weight:650;color:var(--tsugi-muted)}
 .tsugi-anime-tracker-table>.tsugi-read-row{display:grid;grid-template-columns:minmax(0,1fr) 84px;gap:12px;padding:10px 12px;border:0;border-radius:5px;background:var(--tsugi-surface);min-width:0}

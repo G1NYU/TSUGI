@@ -42,7 +42,6 @@
   font-size:12px;
   line-height:1.6;
 }
-.yomi-workspace .tsugi-library-summary strong { color:var(--tsugi-muted); font-weight:500; }
 /* Music's shared submit pill sits in the existing Reader header lane. */
 .tsugi-reading-header > .tsugi-manga-global-search {
   width:min(350px,40%);
@@ -294,7 +293,6 @@
 .yomi-workspace .tsugi-library-shelves button { border:0; font-size:11px; }
 .yomi-workspace .tsugi-library-grid-heading { margin:0 0 16px; padding:0; border:0; gap:10px; }
 .yomi-workspace .tsugi-library-grid-heading h2 { font-size:20px; font-weight:600; }
-.yomi-workspace .tsugi-library-grid-heading > span { font-size:11px; color:var(--tsugi-muted); }
 .yomi-library-links { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; margin-top:30px; }
 .yomi-library-links > button { display:flex; align-items:center; gap:16px; min-height:100px; padding:20px; border:0; border-radius:14px; background:var(--tsugi-surface); text-align:start; }
 .yomi-library-links > button:hover:not(:disabled) { background:var(--tsugi-row-hover); }
@@ -1146,13 +1144,6 @@
 .yomi-workspace .reader-chapter-heading {
   display:flex; flex-wrap:wrap; align-items:center; gap:9px;
 }
-.yomi-workspace h3.reader-chapter-heading > .reader-chapter-count {
-  display:inline-grid; place-items:center; flex:none; box-sizing:border-box;
-  min-inline-size:34px; min-block-size:34px; aspect-ratio:1; padding-inline:5px;
-  border-radius:50%; border:1px solid var(--tsugi-line);
-  background:var(--tsugi-panel); color:var(--tsugi-ink);
-  font:650 13px/1 var(--tsugi-font); letter-spacing:0; font-variant-numeric:tabular-nums;
-}
 :root[data-host='desktop'] .yomi-workspace .reader-manga-edition .tsugi-series-actions {
   flex-wrap:wrap; gap:8px; margin-block:20px 0;
 }
@@ -1191,11 +1182,6 @@
 .reader-manga-edition .tsugi-chapter-selection > label { min-height:36px; }
 :root[data-host='desktop'] .yomi-workspace .reader-manga-edition .yomi-series-summary > h3 {
   color:var(--tsugi-accent); margin-block-end:12px; font-size:20px; font-weight:650; line-height:1.2;
-}
-.yomi-workspace .reader-manga-edition h3.reader-chapter-heading > .reader-chapter-count {
-  color:color-mix(in srgb,var(--tsugi-accent) 78%,var(--tsugi-ink));
-  background:color-mix(in srgb,var(--tsugi-accent) 11%,var(--tsugi-surface));
-  border-color:color-mix(in srgb,var(--tsugi-accent) 54%,var(--tsugi-line));
 }
 /* Keep the shared native control and give its label a larger, aligned hit area.
    The chapter button and its row stripe remain independent of selection. */

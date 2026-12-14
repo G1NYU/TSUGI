@@ -94,6 +94,8 @@ export type SelectProps = InputStyling &
      * Callback fired when the dropdown opens or closes
      */
     onOpenChange?: (open: boolean) => void;
+    /** Control the popup when a workflow needs a selection before continuing. */
+    open?: boolean;
     /** Anchor the popup to the trigger rather than aligning the selected item. */
     menuPosition?: 'item-aligned' | 'popper';
     /** Use a scrollable viewport without Radix's hover-to-scroll rows. */
@@ -138,6 +140,7 @@ export const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
         value: controlledValue,
         onValueChange,
         onOpenChange,
+        open,
         menuPosition,
         nativeMenuScroll = false,
         defaultValue,
@@ -247,6 +250,7 @@ export const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
             value={_value}
             onValueChange={handleOnValueChange}
             onOpenChange={onOpenChange}
+            open={open}
             defaultValue={defaultValue}
           >
             <SelectPrimitive.Trigger

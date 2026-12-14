@@ -322,7 +322,7 @@ export function Versions({
           onClick={() => setQuickName(q.name)}
         >
           {q.name}
-          <span className="ms-1.5 opacity-60">{q.count}</span>
+          <span data-count-badge="compact" className="ms-1.5">{q.count}</span>
         </Button>
       ))}
     </div>
