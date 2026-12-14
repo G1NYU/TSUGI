@@ -3,11 +3,15 @@ param(
     [Parameter(Mandatory)][string]$Installer,
     [Parameter(Mandatory)][string]$PortableZip,
     [Parameter(Mandatory)][string]$Version,
-    [switch]$AllUsers
+    [switch]$AllUsers,
+    [string]$UpgradeFromInstaller,
+    [string]$UpgradeFromVersion
 )
 $ErrorActionPreference = 'Stop'
 $setup = (Resolve-Path -LiteralPath $Installer).Path
 $zip = (Resolve-Path -LiteralPath $PortableZip).Path
+if ([bool]$UpgradeFromInstaller -ne [bool]$UpgradeFromVersion) { throw 'Upgrade source installer and version must be supplied together' }
+$upgradeFrom = if ($UpgradeFromInstaller) { (Resolve-Path -LiteralPath $UpgradeFromInstaller).Path } else { $null }
 $id = [Guid]::NewGuid().ToString('N')
 $root = Join-Path $env:RUNNER_TEMP "tsugi-install-smoke-$id"
 $other = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Where-Object { $_.DeviceID -ne $env:SystemDrive -and $_.FreeSpace -gt 3GB } | Select-Object -First 1)
@@ -46,9 +50,9 @@ $runtimeCreated = $false
 $expectedAppId = 'G1NYU.TSUGI.Windows'
 if ((Test-Path $registry) -or (Test-Path $otherRegistry) -or (Test-Path -LiteralPath $target) -or (Test-Path -LiteralPath $runtime)) { throw 'Installer smoke requires a clean runner account and installation/runtime location' }
 if ((Test-Path $shortcut) -or (Test-Path $desktopShortcut)) { throw 'Installer smoke requires fresh shortcuts' }
-function Install-Test([string]$Destination) {
+function Install-Test([string]$Destination, [string]$Executable = $setup) {
     $arguments = "$mode /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS=desktopicon /DIR=" + '"' + $Destination + '"'
-    $result = Start-Process -FilePath $setup -ArgumentList $arguments -PassThru -Wait
+    $result = Start-Process -FilePath $Executable -ArgumentList $arguments -PassThru -Wait
     if ($result.ExitCode -ne 0) { throw "Installer returned $($result.ExitCode)" }
 }
 function Assert-ApplicationIdentity([string]$Executable) {
@@ -66,6 +70,10 @@ function Assert-Payload {
         if ((Get-FileHash -LiteralPath (Join-Path $expected $name) -Algorithm SHA256).Hash -cne (Get-FileHash -LiteralPath (Join-Path $target $name) -Algorithm SHA256).Hash) { throw "Installed identity differs: $name" }
     }
     if (Test-Path -LiteralPath (Join-Path $target '.portable')) { throw 'Installed copy incorrectly marked portable' }
+    if ($Version -ceq '0.9.0-beta.1') {
+        $readmeHeader = Get-Content -LiteralPath (Join-Path $target 'README-INSTALL.txt') -TotalCount 1
+        if ($readmeHeader -cne 'TSUGI 0.9 Beta 1 for Windows x64 (v0.9.0-beta.1)') { throw 'Beta installed README identity mismatch' }
+    }
     $exe = Join-Path $target 'current/Tsugi.exe'
     Assert-ApplicationIdentity $exe
     foreach ($probe in @(@('--check-tsugi-installation',0),@('--check-vault-engine',0),@('--check-media-tools',0),@('--check-reading-setup',2))) {
@@ -108,6 +116,9 @@ try {
     Assert-ApplicationIdentity $portableExe
     $negativeProbe = Start-Process -FilePath $portableExe -ArgumentList @('--check-windows-app-id', 'velopack.aiostreams-desktop') -PassThru -Wait
     if ($negativeProbe.ExitCode -ne 2) { throw 'Portable TSUGI must reject the inherited AIOStreams AppUserModelID' }
+    if ($Version -ceq '0.9.0-beta.1' -and (Get-Item -LiteralPath $setup).VersionInfo.ProductVersion -cne $Version) {
+        throw 'Beta package product version differs from the requested installed display version'
+    }
     Write-Host "PASS: portable process uses $expectedAppId, not the inherited AIOStreams identity."
     $portableFixture = Join-Path $root 'Protected portable folder'
     New-Item -ItemType Directory -Path $portableFixture | Out-Null
@@ -120,6 +131,22 @@ try {
     Assert-Payload
     New-Item -ItemType Directory -Path $data -Force | Out-Null
     'Preserve personal data' | Set-Content -LiteralPath $sentinel -Encoding ascii
+    if ($upgradeFrom) {
+        # The clean beta installation above must succeed on its own. Remove it
+        # before exercising a real upgrade from the pinned public stable EXE.
+        Remove-TestInstall
+        if ((Test-Path $registry) -or (Test-Path -LiteralPath (Join-Path $target 'current/Tsugi.exe')) -or
+            (Get-Content -LiteralPath $sentinel -Raw).Trim() -cne 'Preserve personal data') {
+            throw 'Clean beta uninstall did not preserve the upgrade fixture'
+        }
+        Install-Test $target $upgradeFrom
+        $oldEntry = Get-ItemProperty -LiteralPath $registry
+        if ($oldEntry.DisplayVersion -cne $UpgradeFromVersion -or (Test-Path $otherRegistry) -or
+            $oldEntry.InstallLocation.TrimEnd('\') -ne $target.TrimEnd('\')) {
+            throw 'Pinned stable setup did not register the expected version and scope'
+        }
+        Assert-ApplicationIdentity (Join-Path $target 'current/Tsugi.exe')
+    }
     # Recreate the two test-owned shortcuts with the old implicit identity.
     # Upgrade must replace them, not require a clean install to repair them.
     $legacyShell = New-Object -ComObject WScript.Shell
@@ -133,6 +160,7 @@ try {
     Install-Test $target
     Assert-Payload
     if ((Get-Content -LiteralPath $sentinel -Raw).Trim() -cne 'Preserve personal data') { throw 'Upgrade modified user data' }
+    if ($upgradeFrom) { Write-Host "PASS: $mode stable $UpgradeFromVersion -> beta $Version, with verified exact payload, AppId and preserved personal data." }
     if ($AllUsers) {
         # Exercise the actual first-time Reader setup in Program Files, not
         # merely a successful installer copy. Downloads must stay per-user.

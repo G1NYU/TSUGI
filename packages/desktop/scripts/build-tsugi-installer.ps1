@@ -4,19 +4,20 @@ param(
     [Parameter(Mandatory)][string]$OutputDir,
     [Parameter(Mandatory)][string]$Compiler,
     [Parameter(Mandatory)][ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version,
-    [string]$AcceptedEvaluationManifest
+    [string]$AcceptedEvaluationManifest,
+    [string]$AcceptedBetaManifest
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+if ($AcceptedEvaluationManifest -and $AcceptedBetaManifest) { throw 'Choose exactly one accepted artifact contract' }
+$displayVersion = $Version
+$releaseTag = "v$Version"
 $zip = (Resolve-Path -LiteralPath $PortableZip).Path
 $compilerPath = (Resolve-Path -LiteralPath $Compiler).Path
 $out = (New-Item -ItemType Directory -Path $OutputDir -Force).FullName
 if (Get-ChildItem -LiteralPath $out -Force | Select-Object -First 1) { throw 'Installer output directory must be empty' }
 $stage = Join-Path ([IO.Path]::GetTempPath()) ('tsugi-installer-' + [Guid]::NewGuid().ToString('N'))
 try {
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [IO.Compression.ZipFile]::ExtractToDirectory($zip, $stage)
-    $identity = Get-Content -LiteralPath (Join-Path $stage 'BUILD-INFO.json') -Raw | ConvertFrom-Json
     $expectedCommit = $env:GITHUB_SHA
     $expectedRun = $env:GITHUB_RUN_ID
     $expectedAttempt = $env:GITHUB_RUN_ATTEMPT
@@ -25,11 +26,44 @@ try {
         $approved = Get-Content -LiteralPath $AcceptedEvaluationManifest -Raw | ConvertFrom-Json
         if ($approved.tag -cne "v$Version" -or $approved.commit -cnotmatch '^[0-9a-f]{40}$' -or $approved.run_id -cnotmatch '^[1-9][0-9]{0,19}$' -or $approved.run_attempt -cnotmatch '^[1-9][0-9]{0,19}$' -or $approved.ref -cne 'refs/heads/research/app-wide-polish' -or $approved.sha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'Invalid accepted evaluation identity' }
         if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne $approved.sha256) { throw 'Accepted evaluation checksum mismatch' }
-        if ($identity.evaluation -cne 'polish-refract' -or $identity.base_artifact_id -cne '15631193337' -or (Test-Path -LiteralPath (Join-Path $stage 'data')) -or (Test-Path -LiteralPath (Join-Path $stage 'current/resident-music-runtime'))) { throw 'Not the clean standard evaluation payload' }
         $expectedCommit = $approved.commit
         $expectedRun = $approved.run_id
         $expectedAttempt = $approved.run_attempt
         $expectedRef = $approved.ref
+    }
+    if ($AcceptedBetaManifest) {
+        $beta = Get-Content -LiteralPath $AcceptedBetaManifest -Raw | ConvertFrom-Json
+        if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or
+            $env:GITHUB_REF -cne 'refs/heads/release-preparation/v0.9.0-beta.1' -or
+            $env:GITHUB_SHA -cnotmatch '^[0-9a-f]{40}$' -or $env:GITHUB_RUN_ID -cnotmatch '^[1-9][0-9]{0,19}$' -or
+            $env:GITHUB_RUN_ATTEMPT -cnotmatch '^[1-9][0-9]{0,19}$' -or
+            $beta.repository -cne $env:GITHUB_REPOSITORY -or
+            $beta.tag -cne 'v0.9.0-beta.1' -or $Version -cne '0.9.0' -or
+            $beta.windows_version -cne $Version -or $beta.display_version -cne '0.9.0-beta.1' -or
+            $beta.commit -cne 'd1d368cb084d233f96e4aa3d53059505a1c0c2f5' -or
+            $beta.run_id -cne '49243693765' -or $beta.run_attempt -cne '1' -or
+            $beta.ref -cne 'refs/heads/research/roadmap-windows-candidate' -or
+            $beta.portable_payload_sha256 -cne '42b608c2a36ed98ad869a365c5f47446dcbd562794d7aa86dc81595498116610') {
+            throw 'Invalid accepted beta payload contract'
+        }
+        if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne $beta.portable_payload_sha256) {
+            throw 'Accepted beta payload checksum mismatch'
+        }
+        $releaseTag = $beta.tag
+        $displayVersion = $beta.display_version
+        $expectedCommit = $beta.commit
+        $expectedRun = $beta.run_id
+        $expectedAttempt = $beta.run_attempt
+        $expectedRef = $beta.ref
+    }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::ExtractToDirectory($zip, $stage)
+    $identity = Get-Content -LiteralPath (Join-Path $stage 'BUILD-INFO.json') -Raw | ConvertFrom-Json
+    if ($AcceptedEvaluationManifest -and
+        ($identity.evaluation -cne 'polish-refract' -or $identity.base_artifact_id -cne '15631193337' -or
+         (Test-Path -LiteralPath (Join-Path $stage 'data')) -or
+         (Test-Path -LiteralPath (Join-Path $stage 'current/resident-music-runtime')))) {
+        throw 'Not the clean standard evaluation payload'
     }
     if ($identity.repository -cne $env:GITHUB_REPOSITORY -or $identity.commit -cne $expectedCommit -or $identity.run_id -cne $expectedRun -or $identity.run_attempt -cne $expectedAttempt -or $identity.ref -cne $expectedRef -or $identity.architecture -cne 'windows-x64' -or $identity.package_format -ne 1) {
         throw 'Installer payload does not match the validated build'
@@ -75,23 +109,45 @@ restore features to migrate data you want to keep.
 
 The executable and installer are unsigned. Verify the published SHA-256.
 '@ | Set-Content -LiteralPath (Join-Path $stage 'README-INSTALL.txt') -Encoding utf8
+    if ($AcceptedBetaManifest) {
+        $readme = Join-Path $stage 'README-INSTALL.txt'
+        $body = Get-Content -LiteralPath $readme -Raw
+        ("TSUGI 0.9 Beta 1 for Windows x64 (" + $releaseTag + ")"+[Environment]::NewLine+[Environment]::NewLine+$body) |
+            Set-Content -LiteralPath $readme -Encoding utf8
+    }
     $script = (Resolve-Path (Join-Path $PSScriptRoot '../installer/tsugi.iss')).Path
-    & $compilerPath "/DStageDir=$stage" "/DOutputDir=$out" "/DAppVersion=$Version" $script
+    $compilerArguments = @("/DStageDir=$stage", "/DOutputDir=$out", "/DAppVersion=$displayVersion")
+    if ($AcceptedBetaManifest) { $compilerArguments += "/DWindowsVersion=$Version" }
+    & $compilerPath @compilerArguments $script
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup compiler failed: $LASTEXITCODE" }
     $exe = Join-Path $out 'Tsugi-windows-x64-setup.exe'
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'No installer output' }
     $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  Tsugi-windows-x64-setup.exe" | Set-Content -LiteralPath (Join-Path $out 'SHA256SUMS.txt') -Encoding ascii
-    [ordered]@{
+    $installerInfo = [ordered]@{
         repository = $identity.repository
         commit = $identity.commit
         run_id = $identity.run_id
         run_attempt = $identity.run_attempt
-        tag = "v$Version"
+        tag = $releaseTag
         architecture = 'windows-x64'
         portable_payload_sha256 = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
         installer_sha256 = $hash
-    } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'INSTALLER-INFO.json') -Encoding utf8
+    }
+    if ($AcceptedBetaManifest) {
+        $versionInfo = (Get-Item -LiteralPath $exe).VersionInfo
+        if ($versionInfo.ProductVersion -cne $displayVersion -or $versionInfo.FileVersion -cne $displayVersion -or
+            $versionInfo.ProductMajorPart -ne 0 -or $versionInfo.ProductMinorPart -ne 9 -or
+            $versionInfo.ProductBuildPart -ne 0 -or $versionInfo.ProductPrivatePart -ne 0) {
+            throw 'Beta installer PE version metadata mismatch'
+        }
+        $installerInfo.windows_version = $Version
+        $installerInfo.display_version = $displayVersion
+        $installerInfo.packaging_commit = $env:GITHUB_SHA
+        $installerInfo.packaging_run_id = $env:GITHUB_RUN_ID
+        $installerInfo.packaging_run_attempt = $env:GITHUB_RUN_ATTEMPT
+    }
+    $installerInfo | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'INSTALLER-INFO.json') -Encoding utf8
     Write-Host "PASS: compiled installer for exact validated payload. SHA256=$hash"
 } finally {
     if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }

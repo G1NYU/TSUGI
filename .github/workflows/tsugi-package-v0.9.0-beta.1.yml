@@ -1,0 +1,162 @@
+name: Package TSUGI 0.9 Beta 1 from accepted Windows payload
+on:
+  push:
+    branches: [release-preparation/v0.9.0-beta.1]
+    paths:
+      - '.github/tsugi-package-v0.9.0-beta.1.json'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tsugi-package-v0.9.0-beta.1
+  cancel-in-progress: false
+jobs:
+  verify-source:
+    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/release-preparation/v0.9.0-beta.1' && contains(github.event.head_commit.message, '[package tsugi v0.9.0-beta.1]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify the exact approved candidate and archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          m=.github/tsugi-package-v0.9.0-beta.1.json
+          commit=$(jq -er .commit "$m")
+          run=$(jq -er .run_id "$m")
+          attempt=$(jq -er .run_attempt "$m")
+          artifact=$(jq -er .portable_artifact_id "$m")
+          outer=$(jq -er .portable_archive_sha256 "$m")
+          payload=$(jq -er .portable_payload_sha256 "$m")
+          branch=research/roadmap-windows-candidate
+          test "$commit" = d1d368cb084d233f96e4aa3d53059505a1c0c2f5
+          test "$run:$attempt:$artifact" = 49243693765:1:16733350401
+          test "$outer" = 45970b27043124821b491f87e2a2cb72e713171d0cf269cc6b523281c83840b4
+          test "$payload" = 42b608c2a36ed98ad869a365c5f47446dcbd562794d7aa86dc81595498116610
+          test "$(git rev-parse "$commit^{tree}")" = b41b8f2968ec49985a594b5d4408434c478b1d5e
+          test "$(git rev-parse "$commit^{tree}")" = "$(jq -er .source_tree "$m")"
+          git merge-base --is-ancestor "$commit" HEAD
+          # Packaging may change installer code, but never application or updater files.
+          unexpected=$(git diff --name-only "$commit" HEAD | grep -Exv \
+            '(\.github/tsugi-package-v0\.9\.0-beta\.1\.json|\.github/workflows/tsugi-package-v0\.9\.0-beta\.1\.yml|packages/desktop/(installer/tsugi\.iss|scripts/(build|test)-tsugi-installer\.ps1))' || :)
+          test -z "$unexpected"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$commit" --arg branch "$branch" '
+            .head_sha==$sha and .head_branch==$branch and .workflow_id==443716811 and
+            .path==".github/workflows/tsugi-windows-release-candidate.yml" and .run_attempt==1 and
+            .status=="completed" and .conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/attempts/$attempt/jobs?per_page=100" > jobs.json
+          jq -e '
+            ([.jobs[]|select(.conclusion=="success")|.name]|sort)==["installer","media-tools","package","web","windows-x64"] and
+            any(.jobs[]; .name=="package" and any(.steps[]; .name=="Verify downloadable portable ZIP and build identity" and .conclusion=="success")) and
+            any(.jobs[]; .name=="installer" and ([.steps[]|select(.conclusion=="success")|.name]|contains([
+              "Verify current-user installation, native tools, upgrade and uninstall",
+              "Verify all-users Program Files installation and Reader preparation",
+              "Verify downloadable setup EXE"])))' jobs.json >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" | jq -e --arg sha "$commit" --arg run "$run" --arg id "$artifact" --arg digest "sha256:$outer" '
+            (.id|tostring)==$id and .name=="Tsugi-Windows-x64-test" and .expired==false and .digest==$digest and
+            (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$sha' >/dev/null
+          echo "PASS: exact accepted payload and all five source gates verified"
+  package-beta:
+    needs: verify-source
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: '16733350401'
+          github-token: ${{ github.token }}
+          run-id: '49243693765'
+          path: payload
+      - name: Verify public stable upgrade fixture and install pinned Inno Setup
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $m = Get-Content .github/tsugi-package-v0.9.0-beta.1.json -Raw | ConvertFrom-Json
+          $stable = Join-Path $env:RUNNER_TEMP 'tsugi-stable-0.1.22.exe'
+          Invoke-WebRequest -UseBasicParsing 'https://github.com/G1NYU/TSUGI/releases/download/v0.1.22/Tsugi-windows-x64-setup.exe' -OutFile $stable
+          if ($m.baseline_tag -cne 'v0.1.22' -or $m.baseline_sha256 -cne 'da9596203ce3dc8b5c5a89bfebdc3e020d62a27e54d64e77506d2026bf6ecde7' -or
+              (Get-FileHash -LiteralPath $stable -Algorithm SHA256).Hash.ToLowerInvariant() -cne $m.baseline_sha256) { throw 'Public stable baseline checksum mismatch' }
+          "TSUGI_STABLE_INSTALLER=$stable" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          $file = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
+          $dir = Join-Path $env:RUNNER_TEMP 'inno-6.7.4'
+          Invoke-WebRequest -UseBasicParsing 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -OutFile $file
+          $expected = 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c'
+          if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expected) { throw 'Inno Setup checksum mismatch' }
+          $arguments = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="' + $dir + '"'
+          $result = Start-Process -FilePath $file -ArgumentList $arguments -PassThru -Wait
+          if ($result.ExitCode -ne 0 -or -not (Test-Path (Join-Path $dir 'ISCC.exe'))) { throw 'Inno Setup compiler installation failed' }
+          "TSUGI_ISCC=$(Join-Path $dir 'ISCC.exe')" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Build correctly versioned Beta 1 setup from the accepted app bytes
+        run: |
+          ./packages/desktop/scripts/build-tsugi-installer.ps1 -PortableZip payload/Tsugi-windows-x64-test.zip -OutputDir installer-output -Compiler $env:TSUGI_ISCC -Version 0.9.0 -AcceptedBetaManifest .github/tsugi-package-v0.9.0-beta.1.json
+      - name: Verify per-user clean install, stable upgrade and uninstall
+        run: |
+          ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer installer-output/Tsugi-windows-x64-setup.exe -PortableZip payload/Tsugi-windows-x64-test.zip -Version 0.9.0-beta.1 -UpgradeFromInstaller $env:TSUGI_STABLE_INSTALLER -UpgradeFromVersion 0.1.22
+      - name: Verify all-users clean install, stable upgrade, Reader preparation and uninstall
+        run: |
+          ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer installer-output/Tsugi-windows-x64-setup.exe -PortableZip payload/Tsugi-windows-x64-test.zip -Version 0.9.0-beta.1 -AllUsers -UpgradeFromInstaller $env:TSUGI_STABLE_INSTALLER -UpgradeFromVersion 0.1.22
+      - uses: actions/upload-artifact@v7
+        id: upload-installer
+        with:
+          name: Tsugi-Windows-x64-Beta-Setup
+          retention-days: 14
+          path: installer-output/
+          if-no-files-found: error
+      - name: Download exact uploaded beta setup for round-trip validation
+        id: roundtrip
+        uses: actions/download-artifact@v5
+        continue-on-error: true
+        with:
+          artifact-ids: ${{ steps.upload-installer.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          path: installer-roundtrip
+      - name: Allow artifact propagation before a single retry
+        if: steps.roundtrip.outcome == 'failure'
+        run: |
+          if (Test-Path installer-roundtrip) { Remove-Item installer-roundtrip -Recurse -Force }
+          Start-Sleep -Seconds 30
+      - name: Retry the same immutable beta artifact
+        if: steps.roundtrip.outcome == 'failure'
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ steps.upload-installer.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          path: installer-roundtrip
+      - name: Verify downloadable Beta 1 setup and both provenance identities
+        env:
+          PACKAGING_ARTIFACT_ID: ${{ steps.upload-installer.outputs.artifact-id }}
+          PACKAGING_ARCHIVE_SHA256: ${{ steps.upload-installer.outputs.artifact-digest }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $m = Get-Content .github/tsugi-package-v0.9.0-beta.1.json -Raw | ConvertFrom-Json
+          $names = @((Get-ChildItem installer-roundtrip -Force).Name | Sort-Object)
+          if (($names -join ',') -cne 'INSTALLER-INFO.json,SHA256SUMS.txt,Tsugi-windows-x64-setup.exe') { throw 'Unexpected beta artifact entries' }
+          $hash = (Get-FileHash installer-roundtrip/Tsugi-windows-x64-setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $original = (Get-FileHash installer-output/Tsugi-windows-x64-setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $info = Get-Content installer-roundtrip/INSTALLER-INFO.json -Raw | ConvertFrom-Json
+          if ($original -cne $hash -or $info.installer_sha256 -cne $hash -or
+              $info.repository -cne $m.repository -or $info.commit -cne $m.commit -or
+              $info.run_id -cne $m.run_id -or $info.run_attempt -cne $m.run_attempt -or
+              $info.architecture -cne 'windows-x64' -or $info.tag -cne $m.tag -or
+              $info.windows_version -cne $m.windows_version -or $info.display_version -cne $m.display_version -or
+              $info.portable_payload_sha256 -cne $m.portable_payload_sha256 -or
+              $info.packaging_commit -cne $env:GITHUB_SHA -or $info.packaging_run_id -cne $env:GITHUB_RUN_ID -or
+              $info.packaging_run_attempt -cne $env:GITHUB_RUN_ATTEMPT -or
+              (Get-Content installer-roundtrip/SHA256SUMS.txt -Raw).Trim() -cne "$hash  Tsugi-windows-x64-setup.exe" -or
+              (Get-Item installer-roundtrip/Tsugi-windows-x64-setup.exe).VersionInfo.ProductVersion -cne $m.display_version -or
+              $env:PACKAGING_ARTIFACT_ID -cnotmatch '^[1-9][0-9]{0,19}$' -or $env:PACKAGING_ARCHIVE_SHA256 -cnotmatch '^[0-9a-f]{64}$') {
+            throw 'Downloaded beta checksum or provenance mismatch'
+          }
+          Write-Host "PASS: downloadable beta setup matches the verified installs. Artifact=$env:PACKAGING_ARTIFACT_ID ArchiveSHA256=$env:PACKAGING_ARCHIVE_SHA256 InstallerSHA256=$hash"

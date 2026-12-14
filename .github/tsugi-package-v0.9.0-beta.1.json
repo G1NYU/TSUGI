@@ -1,0 +1,16 @@
+{
+  "repository": "G1NYU/TSUGI",
+  "tag": "v0.9.0-beta.1",
+  "windows_version": "0.9.0",
+  "display_version": "0.9.0-beta.1",
+  "commit": "d1d368cb084d233f96e4aa3d53059505a1c0c2f5",
+  "source_tree": "b41b8f2968ec49985a594b5d4408434c478b1d5e",
+  "run_id": "49243693765",
+  "run_attempt": "1",
+  "ref": "refs/heads/research/roadmap-windows-candidate",
+  "portable_artifact_id": "16733350401",
+  "portable_archive_sha256": "45970b27043124821b491f87e2a2cb72e713171d0cf269cc6b523281c83840b4",
+  "portable_payload_sha256": "42b608c2a36ed98ad869a365c5f47446dcbd562794d7aa86dc81595498116610",
+  "baseline_tag": "v0.1.22",
+  "baseline_sha256": "da9596203ce3dc8b5c5a89bfebdc3e020d62a27e54d64e77506d2026bf6ecde7"
+}
