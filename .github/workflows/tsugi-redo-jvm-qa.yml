@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/tsugi-redo-jvm-qa.yml'
       - 'packages/desktop/scripts/read-runtime/redo/**'
+      - 'packages/desktop/core/src/read_redo.rs'
+      - 'packages/desktop/core/src/read_engines.rs'
+      - 'packages/desktop/core/src/lib.rs'
 
 permissions:
   contents: read
@@ -54,6 +57,38 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Redo JVM inventory launcher compilation failed' }
           & python "$probe/verify_inventory.py" $classes $runtime "$env:RUNNER_TEMP/tsugi-redo-inventory.json"
           if ($LASTEXITCODE -ne 0) { throw 'Redo JVM inventory verification failed' }
+      - name: Stage native gate and offline transport fixture
+        run: |
+          $probe = "$env:GITHUB_WORKSPACE/packages/desktop/scripts/read-runtime/redo"
+          $runtime = "$env:RUNNER_TEMP/tsugi-redo-native-runtime"
+          $fixture = "$env:RUNNER_TEMP/tsugi-redo-fixture-runtime"
+          $gate = "$env:RUNNER_TEMP/tsugi-redo-gate-classes"
+          $fixtureClasses = "$env:RUNNER_TEMP/tsugi-redo-fixture-classes"
+          New-Item -ItemType Directory -Force "$runtime/jars", "$fixture/jars", $gate, $fixtureClasses | Out-Null
+          & javac --release 17 -encoding UTF-8 -d $gate "$probe/InventoryGate.java"
+          if ($LASTEXITCODE -ne 0) { throw 'Redo native gate compilation failed' }
+          & jar --create --file "$runtime/tsugi-redo-gate.jar" -C $gate .
+          if ($LASTEXITCODE -ne 0) { throw 'Redo native gate packaging failed' }
+          Copy-Item "$runtime/tsugi-redo-gate.jar" $fixture
+          Copy-Item "$env:RUNNER_TEMP/tsugi-redo-jars/*.jar" "$runtime/jars"
+          & jar --create --file "$runtime/jars/tsugi-redo-inventory.jar" -C "$env:RUNNER_TEMP/tsugi-redo-probe-classes" .
+          if ($LASTEXITCODE -ne 0) { throw 'Redo native inventory packaging failed' }
+          & javac --release 17 -encoding UTF-8 -d $fixtureClasses "$probe/fixture/SourceInventory.java"
+          if ($LASTEXITCODE -ne 0) { throw 'Redo transport fixture compilation failed' }
+          & jar --create --file "$fixture/jars/tsugi-redo-inventory.jar" -C $fixtureClasses .
+          if ($LASTEXITCODE -ne 0) { throw 'Redo transport fixture packaging failed' }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Verify native gated transport and real JVM inventory
+        working-directory: packages/desktop
+        run: |
+          $env:TSUGI_REDO_TEST_JAVA = Join-Path $env:JAVA_HOME 'bin/java.exe'
+          $env:TSUGI_REDO_NATIVE_RUNTIME = "$env:RUNNER_TEMP/tsugi-redo-native-runtime"
+          $env:TSUGI_REDO_FIXTURE_RUNTIME = "$env:RUNNER_TEMP/tsugi-redo-fixture-runtime"
+          cargo test --locked -p aiostreams-desktop-core --lib read_redo:: -- --include-ignored --test-threads=1 --nocapture
+          if ($LASTEXITCODE -ne 0) { throw 'Redo native transport tests failed' }
       - uses: actions/upload-artifact@v7
         with:
           name: tsugi-redo-inventory-qa
