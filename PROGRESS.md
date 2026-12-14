@@ -1,3 +1,8 @@
+## December 14 — Beta 1 shipped; Beta 2 in development
+
+- [TSUGI 0.9 Beta 1](https://github.com/G1NYU/TSUGI/releases/tag/v0.9.0-beta.1) and the 2×2 announcement are public; stable v0.1.22 is unchanged. Setup round-trip and both upgrade scopes were verified in [Beta 1 packaging](https://github.com/G1NYU/TSUGI/actions/runs/49253890567).
+- Beta 2: Manga Series browser geometry verified; Windows tray menu ported and linked on the Windows target. Physical Windows shell acceptance and real Discord consent remain pending. See the [living verification record](docs/tsugi-0.9-beta-2.md).
+
 ## December 14 — Discord activity mark
 
 The native payload now sends the [approved TSUGI mark](docs/discord-rich-presence.md#the-small-tsugi-mark) in the small artwork slot alongside the existing large image. The asset is a single fixed public PNG, not a user or provider URL. Candidate packaging and live Discord rendering remain separate checks.

@@ -695,6 +695,7 @@ pub enum Inbound {
     DiscordConfigure { config: crate::discord::Config },
     /// Connects to Discord if enabled and answers with a `discord-status`.
     DiscordCheck,
+    DiscordAccount { action: DiscordAccountAction },
     /// The title the player shows; `None` once it closes.
     NowPlaying {
         item: Option<now_playing::Item>,
@@ -766,6 +767,10 @@ pub fn parse(body: &str) -> Option<Inbound> {
     }
     None
 }
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DiscordAccountAction { Status, Connect, Cancel, Disconnect }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -1023,6 +1028,11 @@ pub enum Outbound {
         error: Option<String>,
     },
     /// `connected`, `not-found`, `failed` or `refused`, with the reason for the last two.
+    DiscordAccount {
+        state: &'static str,
+        account: Option<Value>,
+        error: Option<&'static str>,
+    },
     DiscordStatus {
         state: &'static str,
         message: Option<String>,

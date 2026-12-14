@@ -190,6 +190,12 @@ export type ShellMessage =
       state: 'disabled' | 'private' | 'needs-setup' | 'idle' | 'connected' | 'not-found' | 'failed' | 'refused';
       message: string | null;
     }
+  | {
+      type: 'discord-account';
+      state: 'unavailable' | 'unlinked' | 'pending' | 'linked' | 'working' | 'error';
+      account: { username: string; displayName: string | null } | null;
+      error: string | null;
+    }
   | { type: 'link'; url: string }
   | { type: 'voice-hearing'; level?: number; text: string | null }
   | {

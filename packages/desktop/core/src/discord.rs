@@ -146,7 +146,7 @@ pub fn start(emit: impl Fn(Outbound) + Send + 'static) {
     });
 }
 
-const TSUGI_APPLICATION_ID: &str = "1575822403211362365";
+pub(crate) const TSUGI_APPLICATION_ID: &str = "1575822403211362365";
 
 pub fn configure(mut config: Config) {
     // Native startup is still disabled until the renderer loads its policy.

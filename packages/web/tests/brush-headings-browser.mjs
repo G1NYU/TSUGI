@@ -102,8 +102,29 @@ export async function verifyBrushHeadingsBrowser({ browser, origin, installDeskt
     assert.ok((await check(mangaTitle, { labelFreeHero: true })).lines >= 2,
       'the Manga edition wraps its long title without clipping');
     await capture('63-series-brush-title-desktop');
+    const mangaEdges = () => read.evaluate(root => {
+      const content = root.querySelector('.tsugi-reading-content');
+      const style = getComputedStyle(content);
+      const right = selector => root.querySelector(selector).getBoundingClientRect().right;
+      return {
+        start: parseFloat(style.paddingInlineStart), end: parseFloat(style.paddingInlineEnd),
+        overflow: content.scrollWidth - content.clientWidth,
+        edges: ['.tsugi-reading-global', '.reader-manga-edition .reader-edition-hero', '.reader-manga-edition .yomi-series-body'].map(right),
+      };
+    });
+    await page.setViewportSize({ width: 2048, height: 1124 });
+    const wide = await mangaEdges();
+    assert.equal(wide.start, 32, 'Series keeps the desktop sidebar inset');
+    assert.equal(wide.end, 16, 'Series uses a compact right gutter at the reported desktop size');
+    assert.ok(wide.edges.every(edge => Math.abs(edge - wide.edges[0]) <= 1), 'Series search, hero and chapter body share the right edge');
+    assert.ok(wide.overflow <= 1, 'Series does not scroll horizontally at desktop width');
+
     await page.setViewportSize({ width: 440, height: 900 });
     await check(mangaTitle, { labelFreeHero: true });
+    const compact = await mangaEdges();
+    assert.equal(compact.start, 12, 'Series keeps its compact left inset');
+    assert.equal(compact.end, compact.start, 'Series keeps balanced compact insets');
+    assert.ok(compact.overflow <= 1, 'Series does not scroll horizontally at compact width');
     await capture('64-series-brush-title-narrow');
 
     await page.setViewportSize({ width: 1440, height: 900 });

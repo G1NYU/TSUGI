@@ -6,6 +6,13 @@
   padding:28px var(--tsugi-page-gap,32px) 64px;
   min-width:0;
 }
+/* Series uses the available width on the trailing edge while keeping its
+   sidebar clearance. Keep the compact and other Reader views unchanged. */
+@media (width > 1000px) {
+  :root[data-host='desktop'] .yomi-workspace[data-page='read'][data-read-view='series'] .tsugi-reading-content {
+    padding-inline-end:16px;
+  }
+}
 :root[data-host='desktop'] .yomi-workspace .tsugi-reading-header {
   min-height:76px;
   margin:0 0 24px;

@@ -4,6 +4,10 @@ mod floating_music;
 #[cfg(windows)]
 mod taskbar_music;
 #[cfg(windows)]
+mod tray_menu;
+#[cfg(windows)]
+mod tray_menu_model;
+#[cfg(windows)]
 mod browser_meter;
 #[cfg(windows)]
 mod webview_window;
@@ -301,6 +305,13 @@ pub fn run(app: App) {
     let release_root = if backup_root.is_some() && cfg!(target_arch = "x86_64") { crate::tsugi_package_root() } else { None };
     #[cfg(windows)]
     let release_busy = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    #[cfg(windows)]
+    let discord_account = backup_root.as_ref().map(|root| Rc::new(aiostreams_desktop_core::discord_account::Worker::start(
+        root.clone(), crate::platform::open_external, {
+            let proxy = proxy.clone();
+            move |message| { let _ = proxy.send_event(UserEvent::Emit(receive_script(&message))); }
+        },
+    )));
     // The same exact bundled Windows origin gate as managed backups.
     #[cfg(windows)]
     let stremio = backup_root.as_ref().map(|root| Rc::new(aiostreams_desktop_core::stremio::registry::Worker::start(root.clone(), {
@@ -426,6 +437,8 @@ pub fn run(app: App) {
             #[cfg(windows)]
             let stremio = stremio.clone();
             #[cfg(windows)]
+            let discord_account = discord_account.clone();
+            #[cfg(windows)]
             let active_watch=RefCell::new(None::<(u32,String,String)>);
             #[cfg(windows)]
             let imported_font = RefCell::new(None::<(String, String, String)>);
@@ -461,6 +474,12 @@ pub fn run(app: App) {
                     };
                     #[cfg(windows)]
                     let message = match message {
+                        bridge::Inbound::DiscordAccount { action } => {
+                            let emit = |message| { let _ = proxy.send_event(UserEvent::Emit(receive_script(&message))); };
+                            if let Some(worker) = &discord_account { worker.request(action, emit); }
+                            else { emit(Outbound::DiscordAccount { state: "unavailable", account: None, error: None }); }
+                            return;
+                        }
                         message @ (bridge::Inbound::PlayerLoad { .. } | bridge::Inbound::PlayerStop { .. }) => {
                             *active_watch.borrow_mut()=None;
                             if let Some(worker)=&stremio{worker.invalidate_grant();}
@@ -773,6 +792,19 @@ pub fn run(app: App) {
         })
     }else{None};
     #[cfg(windows)]
+    let tray = if backup_root.is_some() {
+        let proxy = proxy.clone();
+        tray_menu::TrayMenu::attach(move |activation| {
+            let event = match activation {
+                tray_menu::Activation::Open => UserEvent::RestoreFromTray,
+                tray_menu::Activation::Menu => UserEvent::ShowTrayMenu,
+            };
+            let _ = proxy.send_event(event);
+        })
+    } else {
+        None
+    };
+    #[cfg(windows)]
     let mut webview_window = webview_window::WindowWebview::attach(&window, &webview);
     #[cfg(windows)]
     {
@@ -878,6 +910,30 @@ pub fn run(app: App) {
             #[cfg(windows)]
             Event::UserEvent(UserEvent::MusicTaskbarState(state)) => {
                 if let Some(toolbar)=&taskbar { toolbar.publish(state); }
+                if let Some(tray) = &tray { tray.publish(state); }
+            }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::ShowTrayMenu) => {
+                match tray.as_ref().and_then(tray_menu::TrayMenu::show) {
+                    Some(tray_menu::Command::Open) => {
+                        let _ = proxy.send_event(UserEvent::RestoreFromTray);
+                    }
+                    Some(tray_menu::Command::Exit) => {
+                        let _ = proxy.send_event(UserEvent::Close);
+                    }
+                    Some(tray_menu::Command::Media(epoch, command)) => {
+                        emit(Outbound::MusicFloatingCommand { epoch, command });
+                    }
+                    None => {}
+                }
+            }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::RestoreFromTray) => {
+                if window.is_minimized() {
+                    window.set_minimized(false);
+                }
+                window.set_focus();
+                let _ = webview.focus();
             }
             #[cfg(windows)]
             Event::UserEvent(UserEvent::MusicFloatingState(snapshot)) => {

@@ -1,6 +1,8 @@
 # Automatic Discord Rich Presence
 
-**Webhook distinction (2026-12-06):** the [Discord webhook integration](discord-webhooks.md) is a separate channel-posting feature. The official release-announcement sender is implemented but not yet connected; personal sharing remains planned and explicitly opt-in. The registered Rich Presence application ID is public; webhook URLs are secrets. The existing local IPC settings and default behavior below have not changed.
+**Account linking is optional and separate.** A Discord account connection in a configured Beta 2 build uses the browser consent flow documented in [Discord account linking](discord-account-linking.md). It neither unlocks nor switches on Rich Presence. Connection and privacy settings for this local desktop activity remain independent.
+
+**Webhook distinction (2026-12-06):** the [Discord webhook integration](discord-webhooks.md) is a separate channel-posting feature. The official release-announcement sender posted the verified Beta 1 announcement; personal sharing remains planned and explicitly opt-in. The registered Rich Presence application ID is public; webhook URLs are secrets. The existing local IPC settings and default behavior below have not changed.
 
 TSUGI uses its registered public application identity (1575822403211362365) with the running Discord desktop client. New installations with no stored sharing preference enable Rich Presence automatically. No developer application, API key, token, bot, account linking or OAuth registration is required from users. Open App settings → Discord Rich Presence to turn sharing off, choose individual media or clear activity with Private mode.
 

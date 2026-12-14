@@ -1,3 +1,10 @@
+## 0.9 Beta 2 — Reader, Windows tray and Discord account
+
+- [x] Correct the Manga Series trailing gutter only at desktop widths, with alignment and compact-width coverage.
+- [x] Integrate the previously approved native Windows notification-area menu with the existing Music controls.
+- [ ] Verify configured Discord OAuth2 account linking against a real test account, including cancellation and revocation. Keep Rich Presence independent.
+- [ ] Run the [Beta 2 verification and packaging gates](docs/tsugi-0.9-beta-2.md) before queuing one combined installer. Do not modify the Beta 1 release.
+
 ## December 14 — Discord activity mark
 
 Carry the [small TSUGI badge](docs/discord-rich-presence.md#the-small-tsugi-mark) into the combined Windows test build. Native payload verification and the publicly reachable pinned image are required before queuing. Verify Discord client rendering separately before calling the visual issue accepted.

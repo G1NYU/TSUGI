@@ -6,6 +6,8 @@ pub mod release_check;
 #[cfg(windows)]
 pub mod portable_package;
 pub mod discord;
+#[cfg(windows)]
+pub mod discord_account;
 pub mod downloads;
 pub mod external;
 pub mod licenses;

@@ -9,6 +9,8 @@
 
 <p align="center"><sub>INDEPENDENT OPEN SOURCE · WINDOWS x64 · BY GIINYU</sub></p>
 
+**Release channels:** [Stable Windows x64](https://github.com/G1NYU/TSUGI/releases/latest) · [TSUGI 0.9 Beta 1](https://github.com/G1NYU/TSUGI/releases/tag/v0.9.0-beta.1). [Beta 2 development and acceptance](docs/tsugi-0.9-beta-2.md) is not part of the current download.
+
 ## 次 / 継ぎ — what comes next
 
 **Tsugi** (つぎ) means *next* when written 次; 継ぎ, another spelling, evokes a join or continuation. The name joins two ideas: the next film, the next song, the next chapter — and a continuous experience across them.
@@ -127,7 +129,7 @@ Import completed books into Read or open downloaded audio in Music. Files remain
 
 ## Get Tsugi
 
-**Windows x64:** [Download the stable v0.1.13 installer](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.13) or check [all GitHub releases](https://github.com/G1NYU/TSUGI/releases). Each current installer release includes the matching application source, verification links and SHA-256 checksum.
+**Windows x64:** [Download the current stable installer](https://github.com/G1NYU/TSUGI/releases/latest) or check [all GitHub releases](https://github.com/G1NYU/TSUGI/releases). Each current installer release includes the matching application source, verification links and SHA-256 checksum.
 
 1. Download `Tsugi-windows-x64-setup.exe` and `SHA256SUMS.txt` from the official release.
 2. Compare the installer's SHA-256 (PowerShell: `Get-FileHash .\Tsugi-windows-x64-setup.exe -Algorithm SHA256`) against the checksum file before running it.

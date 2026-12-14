@@ -1,10 +1,20 @@
 # Changelog
 
-## TSUGI — Unreleased: Discord Rich Presence mark
+## TSUGI 0.9 Beta 2 — Unreleased
+
+- Manga Series uses a tighter right inset at desktop widths. The global search, hero and chapter body stay aligned; the sidebar clearance and compact layout do not change.
+- The Windows notification-area icon opens a native menu with Open TSUGI, applicable Music playback controls and Exit TSUGI. Normal Close, Minimize and the taskbar thumbnail controls are unchanged.
+- Optional Discord account sign-in is separate from local Discord Rich Presence and channel webhooks. It needs the configured Windows OAuth2 build and live consent acceptance before shipping.
+
+## TSUGI 0.9 Beta 1 — 2026-12-14
+
+- [Public Windows prerelease and full notes](https://github.com/G1NYU/TSUGI/releases/tag/v0.9.0-beta.1). Stable remains v0.1.22.
+
+### Beta 1 development note: Discord Rich Presence mark
 
 - Added the small approved TSUGI badge alongside the existing cover or fallback illustration for active Movies & TV, Music, Manga, Books and Light Novels. Browsing and Private mode are unchanged. See [Rich Presence and live acceptance](docs/discord-rich-presence.md#the-small-tsugi-mark).
 
-## TSUGI — Unreleased: December 13 test-build feedback
+### Beta 1 development note: December 13 test-build feedback
 
 - Review scope: Player settings wheel scrolling and switch centering, continuous Light Novel narration, Emerald replacing Lime, Movies Home window response, compact Music source actions, the Regular seek bar, accent-colored Trace playback controls, the slow Continue watching lead card, and the Library source dropdown. See the [installed-build feedback and acceptance checklist](docs/design/2026-12-13-installed-feedback.md) for per-item status and evidence. These changes are not in the delivered Windows v0.1.27 test installer.
 

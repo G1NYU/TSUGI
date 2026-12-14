@@ -36,6 +36,10 @@ pub enum UserEvent {
     #[cfg(windows)]
     MusicTaskbarState(Option<aiostreams_desktop_core::bridge::MusicTaskbarState>),
     #[cfg(windows)]
+    ShowTrayMenu,
+    #[cfg(windows)]
+    RestoreFromTray,
+    #[cfg(windows)]
     MusicBrowserMeter(String),
     #[cfg(windows)]
     MusicFloatingInput(u64, aiostreams_desktop_core::bridge::MusicFloatingRequest),
@@ -1008,6 +1012,7 @@ pub fn handle(
         Inbound::Presence { presence } => now_playing::browsing(presence),
         Inbound::NowPlaying { item } => now_playing::set_item(item),
         Inbound::DiscordCheck => discord::check(),
+        Inbound::DiscordAccount { .. } => emit(Outbound::DiscordAccount { state: "unavailable", account: None, error: None }),
         Inbound::DiscordConfigure { config } => discord::configure(config),
         Inbound::LinksReady => send(UserEvent::LinksReady),
         Inbound::DownloadAdd { jobs } => downloads.send(downloads::Command::Add(jobs)),

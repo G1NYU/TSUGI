@@ -1,5 +1,9 @@
 # TSUGI app-wide finish pass
 
+## Beta 2 polish — December 14
+
+Narrow the Manga Series right inset without applying a global gutter rule. The search, hero, and chapter body must remain aligned at the screenshot width; compact and adjacent Reader views keep their existing insets. The [Windows tray menu](docs/design/windows-background-menu.md) is a native shell surface, not a reskin of the bottom player or titlebar. See [Beta 2 gates](docs/tsugi-0.9-beta-2.md).
+
 ## Installed v0.1.27 review — December 13
 
 Use the [installed-build feedback and acceptance checklist](docs/design/2026-12-13-installed-feedback.md) for the narrow control and Reader changes. Preserve approved music layouts, artwork, blur, settings structure, continuation behavior and native frame safeguards.
