@@ -528,7 +528,43 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     });
     assert.equal(await compactShortcuts.evaluate(row => row.matches(':focus-visible')), true,
       'Tab keeps focus visible above the compact Settings dock');
-    if (screenshotDir) await page.screenshot({path:join(screenshotDir,'aio-settings-keyboard-clear-700.png'),animations:'disabled'});
+    for (const width of [700, 440]) {
+      await page.setViewportSize({ width, height: 820 });
+      await compactTheme.focus();
+      await page.keyboard.press('Tab');
+      const corners = await compactShortcuts.evaluate(row => {
+        const ring = getComputedStyle(row, '::after');
+        const group = row.closest('[data-ui="settings-tab-group"]');
+        const groupRadius = parseFloat(getComputedStyle(group).borderEndEndRadius);
+        const rowBox = row.getBoundingClientRect();
+        const nav = row.closest('.tsugi-video-shell').querySelector('[data-ui="mobile-nav"] > .glass-surface');
+        const tab = nav.querySelector('[data-name="account"]');
+        const dock = nav.getBoundingClientRect();
+        const you = tab.getBoundingClientRect();
+        const dockInset = dock.right-you.right;
+        return {
+          ringGeometry:[ring.content,ring.borderBottomStyle,ring.borderBottomWidth,ring.top,ring.right,ring.bottom,ring.left,ring.borderEndEndRadius,groupRadius],
+          focused:document.activeElement===row && row.matches(':focus-visible'),
+          ringInside: ring.content !== 'none' && ring.borderBottomStyle === 'solid' &&
+            parseFloat(ring.borderBottomWidth) >= 2 &&
+            [ring.top,ring.right,ring.bottom,ring.left].every(edge => parseFloat(edge) >= 3) &&
+            Math.abs(parseFloat(ring.borderEndEndRadius)+parseFloat(ring.bottom)-groupRadius) <= 1,
+          nextGroupGap:group.parentElement.nextElementSibling.getBoundingClientRect().top-rowBox.bottom,
+          dockCentered:Math.abs(dock.left-(innerWidth-dock.right)) <= 1 && dock.left >= 12,
+          safeBottom:innerHeight-dock.bottom,
+          tabConcentric:dockInset >= 6 &&
+            Math.abs(dockInset-(you.top-dock.top)) <= 1 &&
+            Math.abs(dockInset-(dock.bottom-you.bottom)) <= 1 &&
+            parseFloat(getComputedStyle(tab).borderEndEndRadius) >= you.height/2,
+        };
+      });
+      assert.ok(corners.focused && corners.ringInside && corners.nextGroupGap >= 16,
+        `AIO ${width}px: keyboard ring clears both corners and the next heading: ${JSON.stringify(corners)}`);
+      assert.ok(corners.dockCentered && corners.safeBottom >= 12 && corners.tabConcentric,
+        `AIO ${width}px: dock and active tab share a centered capsule with even insets: ${JSON.stringify(corners)}`);
+      if (screenshotDir) await page.screenshot({path:join(screenshotDir,`aio-settings-keyboard-clear-${width}.png`),animations:'disabled'});
+    }
+    await page.setViewportSize({ width: 700, height: 820 });
     await settingsPage().locator('[data-ui="settings-tab"][data-name="interface"]').click();
     const compactInterface = settingsPage().locator('[data-ui="settings-panel"][data-name="interface"]:visible');
     const compactChoice = compactInterface.locator('.UI-Select__root').first();

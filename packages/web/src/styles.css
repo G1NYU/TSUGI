@@ -2672,6 +2672,48 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 /* The compact AIO settings page ends before the floating dock, not behind it.
    Use the shell's existing dock reservation even while the dock glides away. */
 @media (width < 1024px) {
+  :root[data-host='desktop'] .tsugi-video-shell {
+    --nav-bar:calc(5.5rem + env(safe-area-inset-bottom));
+  }
+  :root[data-host='desktop'] .tsugi-video-shell [data-ui='mobile-nav'] {
+    padding-block-end:calc(.75rem + env(safe-area-inset-bottom));
+  }
+  :root[data-host='desktop'] .tsugi-video-shell [data-ui='mobile-nav'] [data-ui='mobile-nav-item'] {
+    /* The selected tab is a nested capsule, not a square tile on the curved rim. */
+    border-radius:999px;
+  }
+  :root[data-host='desktop'] .tsugi-video-shell [data-page='settings'] [data-ui='settings-tab-group'] {
+    --tsugi-settings-row-focus-inset:3px;
+    --tsugi-settings-row-end-radius:calc(var(--tsugi-radius-panel) - var(--tsugi-settings-row-focus-inset));
+  }
+  :root[data-host='desktop'] .tsugi-video-shell [data-page='settings'] [data-ui='settings-tab-group'] [data-ui='settings-tab'] {
+    position:relative;
+  }
+  :root[data-host='desktop'] .tsugi-video-shell [data-page='settings'] [data-ui='settings-tab-group'] [data-ui='settings-tab']:focus-visible {
+    outline:none!important;
+  }
+  :root[data-host='desktop']:not([data-pointer-focus]) .tsugi-video-shell [data-page='settings'] [data-ui='settings-tab-group'] [data-ui='settings-tab']:focus-visible::after {
+    /* Stay inside the first/last row's clipped group corners without moving the label. */
+    content:'';
+    position:absolute;
+    inset:var(--tsugi-settings-row-focus-inset);
+    border-radius:calc(var(--tsugi-radius-control) - var(--tsugi-settings-row-focus-inset));
+    border:2px solid color-mix(in srgb,var(--tsugi-focus) 62%,transparent);
+    pointer-events:none;
+  }
+  :root[data-host='desktop']:not([data-pointer-focus]) .tsugi-video-shell [data-page='settings'] [data-ui='settings-tab-group'] [data-ui='settings-tab']:focus-visible:first-child::after {
+    border-start-start-radius:var(--tsugi-settings-row-end-radius);
+    border-start-end-radius:var(--tsugi-settings-row-end-radius);
+  }
+  :root[data-host='desktop']:not([data-pointer-focus]) .tsugi-video-shell [data-page='settings'] [data-ui='settings-tab-group'] [data-ui='settings-tab']:focus-visible:last-child::after {
+    border-end-start-radius:var(--tsugi-settings-row-end-radius);
+    border-end-end-radius:var(--tsugi-settings-row-end-radius);
+  }
+  @media (forced-colors:active) {
+    :root[data-host='desktop']:not([data-pointer-focus]) .tsugi-video-shell [data-page='settings'] [data-ui='settings-tab-group'] [data-ui='settings-tab']:focus-visible::after {
+      border-color:Highlight;
+    }
+  }
   :root[data-host='desktop'] .tsugi-video-shell [data-page='settings'] [data-ui='page-body'] {
     --tsugi-settings-top:var(--tsugi-window-strip,36px);
     margin-block-start:var(--tsugi-settings-top);
