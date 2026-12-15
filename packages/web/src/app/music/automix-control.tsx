@@ -10,11 +10,11 @@ export function AutoMixControl({state, variant='standard'}:{
 }){
   const standby=state.enabled&&state.suspended;
   const description=standby
-    ? t`Automix is on standby while shuffle or repeat is enabled.`
+    ? state.addon ? t({ id: "Automix is on standby while repeat is enabled.", message: "Automix is on standby while repeat is enabled." }) : t`Automix is on standby while shuffle or repeat is enabled.`
     : state.addon
       ? state.relatedMetadata
-        ? t`Continue after the queue ends using YouTube Music metadata for related tracks, or more from the same artist. Playback stays on this addon.`
-        : t`Continue after the queue ends with more from this artist on this addon.`
+        ? t({ id: "Related tracks join Up next. YouTube Music suggests; Eclipse plays.", message: "Related tracks join Up next. YouTube Music suggests; Eclipse plays." })
+        : t({ id: "More from this artist joins Up next. Audio stays on Eclipse.", message: "More from this artist joins Up next. Audio stays on Eclipse." })
       : t`Continue with radio after the queue ends.`;
   const status=standby?t`Standby`:state.enabled?t`On`:t`Off`;
   const toggle=<button type="button" className={variant==='header'?'oto-reference-automix':'tsugi-read-action'}

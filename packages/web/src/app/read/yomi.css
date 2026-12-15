@@ -1261,3 +1261,51 @@
 }
 .yomi-workspace[data-read-view='downloads'] .yomi-banner .yomi-eyebrow { margin-block-end:8px; }
 .yomi-workspace[data-read-view='downloads'] .yomi-banner-copy > p:last-child { margin-block-start:7px; }
+
+/* Extend the existing Sources rows, without a second panel material. */
+.yomi-workspace .yomi-source-language-panel {
+  border-top: 1px solid var(--tsugi-line);
+  padding-block-start: 10px;
+}
+.yomi-workspace .yomi-source-language-options {
+  max-block-size: min(52vh, 30rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-inline: 3px;
+}
+.yomi-workspace .yomi-source-language-option {
+  min-block-size: 46px;
+  padding-block: 4px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.yomi-workspace .yomi-source-language-option + .yomi-source-language-option {
+  border-top: 1px solid var(--tsugi-line);
+}
+
+.yomi-workspace .yomi-source-language-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-inline-size: 0;
+}
+@media (max-width: 650px) {
+  .yomi-workspace [data-ui='source-browser'] .tsugi-reading-filters > [data-tsugi-search] {
+    flex-basis: 100%;
+  }
+  .yomi-workspace [data-ui='source-browser'] .tsugi-reading-filters > select {
+    flex: 1 1 120px;
+    min-inline-size: 0;
+  }
+  .yomi-workspace .yomi-source-language-option {
+    display: grid;
+    gap: 5px;
+    padding-block: 8px;
+  }
+  .yomi-workspace .yomi-source-language-actions {
+    padding-inline-start: 28px;
+  }
+}

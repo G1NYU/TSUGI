@@ -10,6 +10,7 @@ import { verifyAppSeparatorsBrowser } from './app-separators-browser.mjs';
 import { verifyMoviesLayoutBrowser } from './movies-layout-browser.mjs';
 import { verifyLiveTvWorkspaceBrowser } from './live-tv-workspace-browser.mjs';
 import { verifyInkRadioBrowser, verifyMusicAudioBrowser } from './music-audio-browser.mjs';
+import { verifyEclipseContinuousBrowser } from './eclipse-continuous-browser.mjs';
 import { verifyEclipseHlsBrowser } from './eclipse-hls-browser.mjs';
 import { verifyAccentOptionsBrowser } from './accent-options-browser.mjs';
 import { verifyMediaControlGlideBrowser } from './media-control-glide-browser.mjs';
@@ -47,7 +48,7 @@ import { verifySoundCloudBrowser } from './soundcloud-browser.mjs';
 import { verifyDownloadCleanupBrowser, verifyReaderReleaseBrowser } from './download-cleanup-browser.mjs';
 import { verifyReaderCacheCleanupBrowser } from './reader-cache-cleanup-browser.mjs';
 import { verifySourceFeedBrowser } from './source-feed-browser.mjs';
-import { verifySourceMetadataBrowser } from './source-metadata-browser.mjs';
+import { verifySourceLanguageGroupsBrowser, verifySourceMetadataBrowser } from './source-metadata-browser.mjs';
 import { verifySourceSettingsBrowser } from './source-settings-browser.mjs';
 import { verifySourceIconsBrowser } from './source-icons-browser.mjs';
 import { verifyReaderSettingsSearchBrowser } from './reader-settings-search-browser.mjs';
@@ -745,6 +746,7 @@ readerSmoke: try {
     ['verifyInkRadioBrowser', () => verifyInkRadioBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicAudioBrowser', () => verifyMusicAudioBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyPlayerSettingsDrawer', () => verifyPlayerSettingsDrawer({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyEclipseContinuousBrowser', () => verifyEclipseContinuousBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyEclipseHlsBrowser', () => verifyEclipseHlsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicReactivityBrowser', () => verifyMusicReactivityBrowser({ browser, origin, installDesktopFixture })],
     ['verifyUpNextBrowser', () => verifyUpNextBrowser({ browser, origin, installDesktopFixture })],
@@ -781,6 +783,7 @@ readerSmoke: try {
     ['verifyReaderCacheCleanupBrowser', () => verifyReaderCacheCleanupBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderReleaseBrowser', () => verifyReaderReleaseBrowser({ browser, origin, installDesktopFixture })],
     ['verifySourceFeedBrowser', () => verifySourceFeedBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifySourceLanguageGroupsBrowser', () => verifySourceLanguageGroupsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySourceMetadataBrowser', () => verifySourceMetadataBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySourceSettingsBrowser', () => verifySourceSettingsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySourceIconsBrowser', () => verifySourceIconsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -813,6 +816,17 @@ readerSmoke: try {
   };
   // Targeted QA must execute the real Source Health verifier and propagate
   // any failure; ordinary release smoke still executes the complete suite.
+  if (process.env.TSUGI_READER_SOURCE_LANGUAGES_ONLY === '1') {
+    await verifySourceLanguageGroupsBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+    await verifySourceMetadataBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+    await verifySourceSettingsBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+    break readerSmoke;
+  }
+  if (process.env.TSUGI_ECLIPSE_CONTINUOUS_ONLY === '1') {
+    await verifyEclipseContinuousBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+    await verifyMusicPlaybackFallbackBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+    break readerSmoke;
+  }
   if (process.env.TSUGI_REDO_READER_ONLY === '1') {
     await verifyRedoReaderBrowser({ browser, origin, installDesktopFixture, screenshotDir });
     break readerSmoke;

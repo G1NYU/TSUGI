@@ -15,8 +15,8 @@ import { NOCTURNE_STAGE } from '../src/lib/music/nocturne-stage';
 import { JUNCTION_STAGE } from '../src/lib/music/junction-stage';
 import { artworkCandidates, expandedArtwork, artworkAcceptable, artworkPixelTarget, ArtworkChoiceCache } from '../src/lib/music/artwork';
 import { nativeYouTubeTarget, nextNativeYouTubeTarget, parseYouTubeMusicResults } from '../src/lib/music/youtube-music';
-import {queueTracks,enqueueTracks,nextQueueIndex,consumeQueuePriority,moveUpcoming,removeUpcoming,clearUpcoming} from '../src/lib/music/queue';
-import {fetchEclipseRecommendations,fetchMusicSuggestions,radioContinuation} from '../src/lib/music/suggestions';
+import {queueTracks,enqueueTracks,nextQueueIndex,eclipseAutoMixNextIndex,withoutUpcomingAutoMix,consumeQueuePriority,moveUpcoming,removeUpcoming,clearUpcoming} from '../src/lib/music/queue';
+import {eclipseAutoMixTracks,fetchEclipseRecommendations,fetchMusicSuggestions,radioContinuation} from '../src/lib/music/suggestions';
 import { LOCAL_QUEUE_SOURCE, musicQueueSnapshot, playlistFromMusicQueue } from '../src/lib/music/queue-persistence';
 import { playerShortcut } from '../src/lib/music/player-shortcuts';
 import { floatingArtwork, floatingPalette, floatingCommandAllowed, finiteRange } from '../src/lib/music/floating-player';
@@ -484,6 +484,41 @@ describe('Same-source listening suggestions and opt-in radio continuation',()=>{
     metadata.radio.mockClear();
     await expect(fetchEclipseRecommendations(fallback,seed,ambiguousMetadata)).resolves.toEqual({kind:'artist',tracks:[a]});
     expect(metadata.radio).not.toHaveBeenCalled();
+  });
+  it('uses the artist page anchored by the seed, not the first artist with the same name',async()=>{
+    const sameName = (id:string) => ({id,title:seed.artist,type:'artist' as const});
+    const wrong={...a,id:'wrong-artist-song'};
+    const search=vi.fn(async()=>({...empty,tracks:[wrong],artists:[sameName('wrong'),sameName('right')]}));
+    const detail=vi.fn(async(item:ReturnType<typeof sameName>)=>({
+      id:item.id,title:item.title,albums:[],tracks:item.id==='right'?[seed,a,b]:[wrong],
+    }));
+    await expect(fetchEclipseRecommendations({search,detail},seed,undefined)).resolves.toEqual({kind:'artist',tracks:[a]});
+    await expect(fetchEclipseRecommendations({search,detail},{...seed,id:'unproven'},undefined))
+      .resolves.toEqual({kind:'artist',tracks:[]});
+    const trustedSeed={...seed,artistLinks:[{
+      provider:'eclipse' as const,kind:'artist' as const,sourceId:'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9',id:'right',title:seed.artist,
+    }]};
+    search.mockClear();
+    await expect(fetchEclipseRecommendations({search,detail},trustedSeed,undefined,undefined,trustedSeed.artistLinks[0].sourceId))
+      .resolves.toEqual({kind:'artist',tracks:[a]});
+    expect(search).not.toHaveBeenCalled();
+    await expect(fetchEclipseRecommendations({search,detail},{...trustedSeed,id:'foreign'},undefined,undefined,'different-addon'))
+      .resolves.toEqual({kind:'artist',tracks:[]});
+    expect(search).toHaveBeenCalledTimes(1);
+  });
+  it('preserves archive aliases only when both prove the seed and return the same recordings',async()=>{
+    const exact={...a,artist:seed.artist};
+    const otherCase={...a,id:'other-case',artist:seed.artist.toUpperCase()};
+    const search=vi.fn(async()=>({...empty,tracks:[seed,exact,otherCase],artists:[
+      {id:'exact',type:'artist' as const,title:seed.artist},
+      {id:'upper',type:'artist' as const,title:seed.artist.toUpperCase()},
+    ]}));
+    const detail=vi.fn(async(item:{id:string;title:string})=>({id:item.id,title:item.title,albums:[],tracks:[seed,exact]}));
+    await expect(fetchEclipseRecommendations({search,detail},seed,undefined)).resolves.toEqual({kind:'artist',tracks:[exact]});
+    await expect(fetchEclipseRecommendations({search,detail},{...seed,id:'unproven'},undefined))
+      .resolves.toEqual({kind:'artist',tracks:[]});
+    detail.mockImplementation(async item=>({id:item.id,title:item.title,albums:[],tracks:item.id==='upper'?[seed,otherCase]:[seed,exact]}));
+    await expect(fetchEclipseRecommendations({search,detail},seed,undefined)).resolves.toEqual({kind:'artist',tracks:[]});
   });
   it('avoids replaying the same recording under different addon IDs without changing manual queues',()=>{
     const first={...a,isrc:'AB1234567890'};
@@ -1016,5 +1051,30 @@ describe('scoped MusicBrainz artist appearances', () => {
     expect(musicBrainzArtistAppearances(artist, 7, { ...page, offset: 7 })).toBeUndefined();
     expect(musicBrainzArtistAppearances(artist, 120, { ...page, offset: 120, next: null, limited: true }))
       .toEqual({ releases: [release], next: null, limited: true });
+  });
+});
+
+
+describe('Eclipse AutoMix queue', () => {
+  const seed = { id: 'seed', title: 'AIYOU', artist: 'Eve', isrc: 'JP001' };
+  const fresh = { id: 'fresh', title: 'Kaikai Kitan', artist: 'Eve', isrc: 'JP002' };
+
+  it('queues related tracks after explicit requests, with no shuffle loop at the tail', () => {
+    const base=queueTracks('eclipse-a',[seed]);
+    const picks=eclipseAutoMixTracks(base,0,'eclipse-a',seed.id,[fresh]);
+    expect(picks).toEqual([{...fresh,queueSourceId:'eclipse-a',autoMix:true}]);
+    expect(eclipseAutoMixNextIndex(base,0,true)).toBe(-1);
+    const queue=enqueueTracks([...base,...picks],0,queueTracks('eclipse-b',[{...fresh,id:'explicit'}]),'append');
+    expect(queue.map(item=>item.id)).toEqual(['seed','explicit','fresh']);
+    expect(eclipseAutoMixNextIndex(queue,0,true)).toBe(1);
+    expect(eclipseAutoMixNextIndex(queue,2,true)).toBe(-1);
+    expect(withoutUpcomingAutoMix(queue,0).map(item=>item.id)).toEqual(['seed','explicit']);
+    expect(withoutUpcomingAutoMix(queue,2)).toEqual(queue);
+  });
+
+  it('never repeats the same recording from another Eclipse addon or modifies a stale queue', () => {
+    const base=[...queueTracks('eclipse-b',[fresh]),...queueTracks('eclipse-a',[seed])];
+    expect(eclipseAutoMixTracks(base,1,'eclipse-a',seed.id,[{...fresh,id:'alternate-id'}])).toEqual([]);
+    expect(eclipseAutoMixTracks(base,1,'eclipse-a','old-session',[{...fresh,id:'alternate-id'}])).toEqual([]);
   });
 });

@@ -63,7 +63,20 @@ export async function verifySharedSearchControlsBrowser({browser,origin,installD
     await rail.getByRole('button',{name:'App settings',exact:true}).click();
     const app=page.getByRole('dialog',{name:'App settings',exact:true});
     const settingsSearch=app.getByRole('searchbox',{name:'Search app settings',exact:true});
-    await measure(settingsSearch,'compact');
+    for (const [width,height] of [[2048,1124],[480,800]]) {
+      await page.setViewportSize({width,height});
+      await measure(settingsSearch,'compact');
+      const layout=await settingsSearch.evaluate(input=>{
+        const frame=input.closest('[data-tsugi-search]');
+        const icon=frame.querySelector('svg');
+        const bounds=frame.getBoundingClientRect(), glyph=icon.getBoundingClientRect(), field=input.getBoundingClientRect();
+        const mid=rect=>rect.top+rect.height/2;
+        return {verticalOffset:mid(glyph)-mid(bounds), gap:field.left-glyph.right, hidden:icon.getAttribute('aria-hidden')};
+      });
+      assert.ok(Math.abs(layout.verticalOffset)<=1&&layout.gap>=7&&layout.hidden==='true',
+        'App Settings uses a centered, unobstructed decorative search icon: '+JSON.stringify(layout));
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`shared-control-app-settings-search-${width}.png`),animations:'disabled'});
+    }
     await settingsSearch.fill('Discord');
     await app.getByRole('heading',{name:'Discord Rich Presence',exact:true}).waitFor();
     await app.getByRole('button',{name:'Close',exact:true}).click();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizedContentWarning, sourceLanguages, sourceMatchesFilters, type ContentFilter, type SourceMetadata } from '../src/app/read/source-metadata';
+import { groupInstalledSources, normalizedContentWarning, sourceLanguageEnabled, sourceLanguageKey, sourceLanguages, sourceMatchesFilters, type ContentFilter, type SourceMetadata } from '../src/app/read/source-metadata';
 
 const source: SourceMetadata = {
   id: '9007199254740993', name: 'Original catalogue', displayName: '星 Original catalogue',
@@ -64,5 +64,27 @@ describe('installed-source local filters', () => {
     expect(sourceLanguages(rows)).toEqual(['all', 'en', 'ja', 'legacy_custom']);
     expect(rows.map(row => row.lang)).toEqual(['ja', 'en', 'all', '', 'en', 'legacy_custom']);
     expect(sourceLanguages([])).toEqual([]);
+  });
+});
+
+
+describe('multilingual extension groups', () => {
+  const french = { ...source, id: '-9223372036854775808', lang: 'fr' };
+  const duplicate = { ...french, id: '7', extension: { ...french.extension!, storeIndexUrl: 'https://other.invalid/repository' } };
+  const sameName = { ...french, id: '8', extension: { ...french.extension!, pkgName: 'org.tsugi.other' } };
+
+  it('only groups different languages within the same extension and repository', () => {
+    const groups = groupInstalledSources([source, french, duplicate, sameName]);
+    expect(groups.map(group => group.members.map(member => member.id))).toEqual([[source.id, french.id], [duplicate.id], [sameName.id]]);
+    expect(groupInstalledSources([source, { ...source, id: '3' }])).toHaveLength(2);
+  });
+
+  it('disables a language only inside its owning package and repository', () => {
+    const hidden = new Set([sourceLanguageKey(french)!]);
+    expect(sourceLanguageEnabled(french, hidden)).toBe(false);
+    expect(sourceLanguageEnabled(source, hidden)).toBe(true);
+    expect(sourceLanguageEnabled(duplicate, hidden)).toBe(true);
+    expect(sourceLanguageEnabled(sameName, hidden)).toBe(true);
+    expect(sourceLanguageEnabled({ ...french, extension: null }, hidden)).toBe(true);
   });
 });

@@ -7,14 +7,6 @@
 :root[data-host='desktop'] .tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog .tsugi-onboarding-title { padding-inline-start: 0; }
 :root[data-host='desktop'] .tsugi-global-settings.tsugi-world-setup.tsugi-app-settings-dialog .tsugi-onboarding-title::before { content: none; }
 .tsugi-app-settings-search { display: grid; gap: 8px; flex: none; }
-.tsugi-app-settings-search-field { position: relative; }
-.tsugi-app-settings-search-field > svg {
-  position: absolute; z-index: 1; pointer-events: none; inset-inline-start: 12px; inset-block-start: 50%;
-  transform: translateY(-50%); inline-size: 16px; block-size: 16px; color: var(--tsugi-muted);
-}
-.tsugi-app-settings-search-field > input {
-  inline-size: 100%; min-inline-size: 0; min-block-size: 44px; padding-inline-start: 38px;
-}
 .tsugi-app-settings-index {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
   align-items: stretch; flex: none; gap: 4px 8px; padding-block: 8px;
