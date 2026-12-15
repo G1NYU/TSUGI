@@ -85,7 +85,9 @@ export async function verifyMusicPlaybackFallbackBrowser({ browser, origin, inst
     assert.equal(queued.queue[0].queueSourceId, a.id, 'fallback playback does not rewrite the queue entry owner');
     await music.getByRole('button', { name: 'Music sources', exact: true }).click();
     const sourceDialog = music.getByRole('dialog', { name: 'Music sources', exact: true });
-    assert.equal(await sourceDialog.getByRole('button', { name: /Relay A/ }).getAttribute('aria-pressed'), 'true');
+    const relayASelector = sourceDialog.getByRole('button', { name: /^Relay A(?: Active source)?$/ });
+    assert.equal(await relayASelector.getAttribute('aria-pressed'), 'true',
+      'fallback playback leaves Relay A selected; the separate Remove button is not a source selector');
     await page.keyboard.press('Escape');
     await sourceDialog.waitFor({ state: 'hidden' });
     const priorCalls = calls.length;
