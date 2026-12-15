@@ -108,17 +108,15 @@ export function PlaybackSection() {
     <>
       <SettingsCard name="versions" title={t`Versions`} holds="profile" plain={deviceFirstVersion} description={deviceFirstVersion ? (localWatch?t`Auto-play is shared on this device.`:t`Auto-play is shared on this device. Other version preferences follow your account.`) : undefined}>
         <FirstVersionSwitch />
-        {!localWatch&&<>
-        <Switch
+        {!localWatch && <Switch
           side="right"
           label={t`Find versions when a title opens`}
           help={t`Looks for versions as soon as a title's page opens, so Play and the version list don't wait. Each title you open is looked up, even if you don't play it.`}
           value={preload}
           onValueChange={setPreload}
-        />
-        <QuickFiltersRow />
-        <BadgesRow />
-        </>}
+        />}
+        {!localWatch && <QuickFiltersRow />}
+        {!localWatch && <BadgesRow />}
       </SettingsCard>
       <SettingsCard name="next-episode" title={t`Next episode`} holds="profile">
         {localWatch && <Switch

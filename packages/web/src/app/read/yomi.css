@@ -1247,3 +1247,17 @@
 }
 .yomi-repository-origin strong { font-weight:550; color:var(--tsugi-ink); }
 .yomi-repository-origin small { font-size:inherit; }
+
+/* The downloads queue is a work surface. Keep its illustration, but give
+   the first transfer rows precedence over the decorative introduction. */
+:root[data-host='desktop'] .yomi-workspace[data-read-view='downloads'] .yomi-banner {
+  min-block-size:0;
+  padding:clamp(14px,1.7vw,22px) clamp(16px,2.2vw,28px);
+  margin-block-end:16px;
+}
+:root[data-host='desktop'] .yomi-workspace[data-read-view='downloads'] .yomi-banner h2 {
+  font-size:clamp(24px,2.35vw,37px);
+  line-height:1.2;
+}
+.yomi-workspace[data-read-view='downloads'] .yomi-banner .yomi-eyebrow { margin-block-end:8px; }
+.yomi-workspace[data-read-view='downloads'] .yomi-banner-copy > p:last-child { margin-block-start:7px; }

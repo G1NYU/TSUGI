@@ -19,6 +19,7 @@
   border-inline-start-color: var(--tsugi-accent);
 }
 .tsugi-source-row .tsugi-source-identity { grid-column: 2; grid-row: 1; min-block-size: 44px; }
+.tsugi-source-row .tsugi-source-name { display:block; white-space:normal; overflow-wrap:anywhere; }
 .tsugi-source-row > .tsugi-source-health-inline {
   grid-column: 3;
   grid-row: 1;

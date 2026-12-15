@@ -474,6 +474,20 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
         :rows[Math.min(current+1,rows.length-1)];
       e.preventDefault();e.stopPropagation();
       target?.focus({preventScroll:true});target?.scrollIntoView({block:'nearest',inline:'nearest'});
+      const group=target?.closest('[data-search-kind]');
+      const viewport=target?.closest('[data-ui="watch-search-viewport"]');
+      const heading=group?.querySelector('.tsugi-watch-search-heading');
+      if(target&&viewport&&heading&&group?.querySelector(paletteResultSelector)===target){
+        // Keep a group label and its count with the first keyboard-focused
+        // result rather than leaving a clipped badge at the scroll seam.
+        const frame=viewport.getBoundingClientRect();
+        const header=heading.getBoundingClientRect();
+        const row=target.getBoundingClientRect();
+        const inset=parseFloat(getComputedStyle(viewport).scrollPaddingTop)||0;
+        if(header.top<frame.top+inset&&row.bottom-header.top+inset<=viewport.clientHeight){
+          viewport.scrollTop+=header.top-frame.top-inset;
+        }
+      }
     }} onCancel={e=>{e.preventDefault();if(!e.currentTarget.querySelector('[data-ui="watch-card-menu"][data-state="open"]'))dismissSearch();}} onClick={e=>{if(e.target===e.currentTarget)dismissSearch();}}>
       {searchOpen&&<div className="tsugi-watch-search-panel">
         <div className="tsugi-search-palette-header">

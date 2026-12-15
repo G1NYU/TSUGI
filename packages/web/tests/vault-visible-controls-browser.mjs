@@ -77,6 +77,11 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
       return [height,width,getComputedStyle(el).borderRadius];
     }));
     assert.deepEqual(compactCounts,Array.from({length:4},()=>[22,22,'11px']));
+    const railAdd=vault.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Add links',exact:true});
+    const heroAdd=vault.locator('[data-ui="kura-hero"]').getByRole('button',{name:'Add links',exact:true});
+    assert.equal(await railAdd.getAttribute('data-surface-finish'),'glass-pill','persistent shortcut uses the quiet surface');
+    assert.match(await heroAdd.getAttribute('class'),/\btsugi-series-primary\b/,'hero action keeps the primary treatment');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'vault-action-hierarchy-1440.png'),animations:'disabled'});
     const base=await counts();
     assert.equal(base.reads,0);
     await controls.getByRole('button',{name:'New download',exact:true}).click();

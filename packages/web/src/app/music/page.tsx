@@ -2552,13 +2552,13 @@ export function MusicPage({
                   {connections.map(source => <div key={source.id} className="tsugi-source-row" data-active={selectedId === source.id}>
                     {source.kind==='youtube-music'||source.kind==='soundcloud'?<ProviderMark provider={source.kind}/>:<BiPlug aria-hidden/>}
                     <button type="button" className="tsugi-source-identity min-w-0 text-start" title={source.manifest.name} onClick={() => switchSource(source.id)} aria-pressed={selectedId === source.id}>
-                      <strong className="block truncate">{source.manifest.name}</strong>
+                      <strong className="tsugi-source-name">{source.manifest.name}</strong>
                       <small>{selectedId === source.id ? t`Active source` : t`Connected`}</small>
                     </button>
                     <SourceHealthBadge source={musicSourceHealth(source)} announce />
                     {(source.kind==='youtube-music' || !!source.manifest.catalogs?.length) && <SourceHealthCheck source={musicSourceHealth(source)}
                       compact checking={checkingSource===source.id} disabled={checkingSource!==undefined} onCheck={()=>void checkMusicSource(source)} />}
-                    <button type="button" className="tsugi-icon-action tsugi-source-remove" onClick={() => removeSource(source.id)} aria-label={t`Remove music source`}><FiX aria-hidden /></button>
+                    <button type="button" className="tsugi-icon-action tsugi-source-remove" onClick={() => removeSource(source.id)} aria-label={`${t`Remove music source`}: ${source.manifest.name}`}><FiX aria-hidden /></button>
                   </div>)}
                 </div>
                 {activeAddon && <p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Connected to {connectedName}</Trans></p>}

@@ -3774,19 +3774,35 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 
 /* The settings index is for sections, not a second page header. Keep the
    shared rail's Search distinct from the explicitly labelled Settings search. */
-:root[data-host='desktop'] .tsugi-video-shell .tsugi-aio-settings-header {
-  max-inline-size:1280px;
+:root[data-host='desktop'] .tsugi-video-shell :is(.tsugi-aio-settings-header,.tsugi-aio-settings-header + [data-ui='settings-layout']) {
+  --aio-settings-index:clamp(12rem,15vw,15rem);
+  --aio-settings-gap:24px;
+  max-inline-size:1128px;
+  grid-template-columns:var(--aio-settings-index) minmax(0,1fr);
+  column-gap:var(--aio-settings-gap);
 }
-:root[data-host='desktop'] .tsugi-video-shell .tsugi-aio-settings-header [data-ui='settings-search'] {
-  inline-size:clamp(13rem,24vw,22rem);
+:root[data-host='desktop'] .tsugi-video-shell .tsugi-aio-settings-header {
+  display:grid;
+  align-items:center;
+  padding-block-end:16px;
+  border-block-end:1px solid var(--tsugi-line);
+}
+:root[data-host='desktop'] .tsugi-video-shell .tsugi-aio-settings-header > [data-tsugi-search] {
+  inline-size:min(100%,22rem);
+  min-inline-size:0;
+  justify-self:start;
 }
 :root[data-host='desktop'] .tsugi-video-shell .tsugi-aio-settings-header + [data-ui='settings-layout'] {
-  grid-template-columns:clamp(12rem,15vw,15rem) minmax(0,1fr);
-  margin-block-start:20px;
+  margin-block-start:18px;
 }
 :root[data-host='desktop'] .tsugi-video-shell [data-ui='settings-layout'] [data-ui='settings-tab-group'] > p {
-  margin-block-end:3px;
+  margin-block:0 6px;
   padding-inline:12px;
+  font-size:12px;
+  font-weight:650;
+  letter-spacing:0;
+  text-transform:none;
+  color:var(--tsugi-muted);
 }
 :root[data-host='desktop'] .tsugi-video-shell [data-ui='settings-layout'] [data-ui='settings-content'] :is([data-ui='settings-header'],[data-ui='settings-card']) {
   min-inline-size:0;
@@ -3835,7 +3851,18 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 :root[data-host='desktop'] :is(.tsugi-video-shell [data-page='settings'] .UI-Select__root,.tsugi-player-preferences [data-ui='player-settings-choice']) .UI-DropdownIndicator__dot {
   display:none;
 }
+/* The select's own border and the shell outline should not both read as
+   separate focus rings. Retain one clear inset ring without changing geometry. */
+:root[data-host='desktop'] .tsugi-video-shell [data-page='settings'] .UI-Select__root:focus-visible {
+  outline:2px solid var(--tsugi-focus)!important;
+  outline-offset:-2px;
+  border-color:transparent;
+  box-shadow:none;
+}
 @media (forced-colors:active) {
+  :root[data-host='desktop'] .tsugi-video-shell [data-page='settings'] .UI-Select__root:focus-visible {
+    outline-color:Highlight!important;
+  }
   :root[data-host='desktop'] :is(.tsugi-video-shell [data-page='settings'] .UI-Select__root,.tsugi-player-preferences [data-ui='player-settings-choice']) [data-ui-dropdown-indicator] {
     color:ButtonText;
     forced-color-adjust:none;

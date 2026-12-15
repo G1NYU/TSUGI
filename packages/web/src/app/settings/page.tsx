@@ -40,7 +40,7 @@ import { navigate, to } from '@/lib/paths';
 import { pageOpening } from '@/lib/page-open';
 import { canPlayWithWebGpu } from '@/lib/playback/player-choice';
 import { BackButton } from '@/components/back-button';
-import { PageBody, PageHeader } from '@/components/shell/page';
+import { PageBody } from '@/components/shell/page';
 import { useSession } from '@/lib/jellyfin/session';
 import type { AiostreamsUser, WebActivity } from '@/lib/jellyfin/types';
 import { SettingsLayer, useLayer } from '@/lib/settings';
@@ -365,9 +365,9 @@ function SearchResults({
   );
 }
 
-function DonateButton({ onClick }: { onClick(): void }) {
+function DonateButton({ onClick, align = 'center' }: { onClick(): void; align?: 'start' | 'index' | 'center' }) {
   return (
-    <div className="flex basis-full justify-center pt-1">
+    <div className={cn('flex basis-full pt-1', align === 'center' ? 'justify-center' : 'justify-start', align === 'index' && 'px-2')}>
       <Button
         data-ui="settings-donate"
         size="sm"
@@ -473,7 +473,7 @@ function NarrowSettings({
               </Card>
             </div>
           ))}
-          <DonateButton onClick={onDonate} />
+          <DonateButton onClick={onDonate} align={currentHost().name === 'desktop' ? 'start' : 'center'} />
         </div>
       )}
     </PageBody>
@@ -506,9 +506,10 @@ function WideSettings({
   return (
     <PageBody>
       {desktop ? (
-        <div className="tsugi-aio-settings-header">
-          <PageHeader title={<Trans>Settings</Trans>} actions={<SearchField value={query} onChange={onQuery} />} />
-        </div>
+        <header className="tsugi-aio-settings-header">
+          <h1 data-ui="page-title" className="text-3xl font-bold"><Trans>Settings</Trans></h1>
+          <SearchField value={query} onChange={onQuery} />
+        </header>
       ) : (
         <h1 data-ui="page-title" className="text-3xl font-bold"><Trans>Settings</Trans></h1>
       )}
@@ -573,7 +574,7 @@ function WideSettings({
                 ))}
               </Card>
             ))}
-            <DonateButton onClick={onDonate} />
+            <DonateButton onClick={onDonate} align={desktop ? 'index' : 'center'} />
           </TabsList>
         </div>
         <div data-ui="settings-content" className="min-w-0">
@@ -739,7 +740,7 @@ export function WatchPlaybackSettings({section,subtitleScope}: {section: WatchPl
     <div data-ui="settings-content" className="min-w-0 space-y-6">
       <div className="tsugi-watch-settings-search"><SearchField value={query} onChange={setQuery}/></div>
       {words.length?<SearchResults all={all} words={words}/>:<div data-ui="settings-panel" data-name={picked.id} className="space-y-6"><SectionPanel section={picked}/></div>}
-      <DonateButton onClick={donation.open}/>
+      <DonateButton onClick={donation.open} align="start"/>
     </div>
     <DonationModal open={donation.isOpen} onOpenChange={donation.toggle}/>
   </WatchSubtitleScope.Provider></LocalWatchSettings.Provider>;

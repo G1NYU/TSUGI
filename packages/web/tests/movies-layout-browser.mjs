@@ -244,6 +244,14 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     await workspaceStrip.getByRole('button',{name:'Open workspace settings',exact:true}).click();
     await settingsPage().locator('[data-ui="settings-tab"][data-name="playback"]').click();
     const playback=settingsPage().locator('[data-ui="settings-panel"][data-name="playback"]');
+    const versionRows=playback.locator('[data-ui="settings-card"][data-name="versions"] [data-ui="settings-card-body"] > [data-ui="settings-card-item"]');
+    assert.equal(await versionRows.count(),4,'version settings use four peer rows, not a row containing three cramped controls');
+    const versionActions=await versionRows.evaluateAll(rows=>rows.map(row=>{
+      const action=row.querySelector('button,[role=switch]');
+      const rect=action?.getBoundingClientRect();
+      return {right:rect?.right,height:row.getBoundingClientRect().height};
+    }));
+    assert.ok(versionActions.every(row=>row.height>=40&&row.right!==undefined&&Math.abs(row.right-versionActions[0].right)<.5),'version settings retain equal action alignment and full row insets');
     const firstVersion=playback.getByRole('switch',{name:'Auto-play the first version',exact:true});
     await firstVersion.waitFor();
     assert.equal(await firstVersion.getAttribute('aria-checked'),'false');
@@ -320,15 +328,24 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     await page.setViewportSize({ width: 1600, height: 1000 });
     await settingsPage().locator('[data-ui="settings-tab"][data-name="interface"]').click();
     await settingsPage().locator('[data-ui="settings-panel"][data-name="interface"]').getByText('Navigation', { exact: true }).waitFor();
+    const donateAligned = await settingsPage().evaluate(el => {
+      const firstCategory = el.querySelector('[data-ui="settings-tab-group"] [data-ui="settings-tab"]');
+      const donate = el.querySelector('[data-ui="settings-donate"]');
+      return !!firstCategory && !!donate &&
+        Math.abs(firstCategory.getBoundingClientRect().left - donate.getBoundingClientRect().left) < .5;
+    });
+    assert.ok(donateAligned, 'AIO Donate begins on the same line as the settings navigation actions');
     const settings = await page.evaluate(() => {
       const rect = selector => { const { x, y, width, right } = document.querySelector('[data-page="settings"]:not([inert]) ' + selector).getBoundingClientRect(); return { x, y, width, right }; };
-      return { layout: rect('[data-ui="settings-layout"]'), index: rect('[data-ui="settings-index"]'), content: rect('[data-ui="settings-content"]'), title: rect('[data-ui="page-title"]') };
+      return { layout: rect('[data-ui="settings-layout"]'), index: rect('[data-ui="settings-index"]'), content: rect('[data-ui="settings-content"]'), title: rect('[data-ui="page-title"]'), search: rect('.tsugi-aio-settings-header > [data-tsugi-search]') };
     });
     assert.ok(settings.title.x >= geometry.sidebar.width+24 && settings.title.y >= 60, 'Settings clears both shared sidebar and native titlebar');
     assert.ok(settings.layout.width <= 1280, 'Settings maintains a readable content measure');
     assert.equal(settings.index.width, 240, 'Settings retains its category index');
     assert.ok(settings.content.x - settings.index.right >= 24, 'Settings columns have visible separation');
-    assert.ok(settings.content.width <= 1016, 'Settings labels and controls stay within a bounded panel');
+    assert.ok(settings.content.width <= 880, 'Settings labels and controls share a readable, left-anchored measure');
+    assert.ok(Math.abs(settings.title.x-settings.index.x)<.5&&Math.abs(settings.search.x-settings.content.x)<.5,
+      'Settings title and search align to the navigation and content columns respectively');
     const settingsSurfaces = await settingsPage().evaluate(root => {
       const selectors = [
         '[data-ui="settings-tab-group"]',
@@ -508,20 +525,36 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     await noHorizontalOverflow('Compact Interface choices');
     if (screenshotDir) await page.screenshot({path:join(screenshotDir,'aio-settings-interface-700.png'),animations:'disabled'});
     await compactChoice.focus();
+
     await page.keyboard.press('Space');
     await page.getByRole('listbox').waitFor();
     assert.ok(await page.getByRole('listbox').getByRole('option').count() > 1, 'select exposes real keyboard options');
     await page.keyboard.press('Escape');
     await page.getByRole('listbox').waitFor({state:'hidden'});
+    await page.waitForFunction(()=>document.activeElement?.matches('.UI-Select__root:focus-visible'));
+    const focusStyle=await compactChoice.evaluate(node=>{
+      const css=getComputedStyle(node);
+      return {style:css.outlineStyle,width:css.outlineWidth,offset:css.outlineOffset};
+    });
+    assert.deepEqual(focusStyle,{style:'solid',width:'2px',offset:'-2px'},
+      'keyboard focus uses one visible inset ring, not nested outlines');
+    if (screenshotDir) await page.screenshot({path:join(screenshotDir,'aio-settings-interface-focus-700.png'),animations:'disabled'});
     const finalChoice = compactInterface.locator('.UI-Select__root').last();
-    const lastRow = await finalChoice.evaluate(node => {
-      for (let parent = node.parentElement; parent; parent = parent.parentElement) {
-        if (parent.scrollHeight > parent.clientHeight + 1 && /^(auto|scroll)$/.test(getComputedStyle(parent).overflowY)) parent.scrollTop = parent.scrollHeight;
+    await page.getByRole('listbox', {includeHidden:true}).waitFor({state:'detached'});
+    await page.mouse.move(60, 610);
+    await page.mouse.wheel(0, 1200);
+    const lastRow = await finalChoice.evaluate(async node => {
+      const deadline = performance.now() + 1000;
+      // The compact route can still be settling after the select restores
+      // focus. Measure the settled scroll and hit test, not the pre-paint frame.
+      for (;;) {
+        const choice = node.getBoundingClientRect();
+        const dock = document.querySelector('[data-ui="mobile-nav"]').getBoundingClientRect();
+        const clear = dock.top - choice.bottom;
+        const clickable = node.contains(document.elementFromPoint(choice.left + choice.width/2, choice.top + choice.height/2));
+        if ((clear >= 8 && clickable) || performance.now() >= deadline) return {clear,clickable};
+        await new Promise(resolve => requestAnimationFrame(resolve));
       }
-      if (document.scrollingElement) document.scrollingElement.scrollTop = document.scrollingElement.scrollHeight;
-      const choice = node.getBoundingClientRect();
-      const dock = document.querySelector('[data-ui="mobile-nav"]').getBoundingClientRect();
-      return { clear: dock.top - choice.bottom, clickable: node.contains(document.elementFromPoint(choice.left + choice.width/2, choice.top + choice.height/2)) };
     });
     assert.ok(lastRow.clear >= 8 && lastRow.clickable, 'the final Interface choice scrolls clear of the mobile dock: '+JSON.stringify(lastRow));
     if (screenshotDir) await page.screenshot({path:join(screenshotDir,'aio-settings-interface-scrolled-700.png'),animations:'disabled'});

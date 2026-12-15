@@ -256,6 +256,13 @@ export async function verifyMusicSourceActionsBrowser({browser,origin,installDes
             Math.abs(item.check.mid-item.face.mid)<1&&Math.abs(item.check.mid-item.remove.mid)<1,'health, check and removal align without overlap');
         }
       }
+      assert.ok(await rows.locator('.tsugi-source-identity strong').evaluateAll(names=>names.length===4&&names.every(el=>{
+        const text=document.createRange();text.selectNodeContents(el);
+        const box=el.getBoundingClientRect();
+        return [...text.getClientRects()].every(r=>r.left>=box.left-.5&&r.right<=box.right+.5&&r.bottom<=box.bottom+.5)
+          && getComputedStyle(el).whiteSpace==='normal' && el.scrollWidth<=el.clientWidth+1;
+      })),'each music-source name is readable without a hover-only tooltip');
+      for(const source of sources)await button(row(source.manifest.name),`Remove music source: ${source.manifest.name}`).waitFor();
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,`music-source-actions-${width}.png`),animations:'disabled'});
     }
     const face=check.locator('.tsugi-source-health-compact-face');

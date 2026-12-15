@@ -2680,6 +2680,18 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
       await config.getByRole('button',{name:label,exact:true}).click();
       await playbackSettings.locator('[data-ui="settings-panel"][data-name="'+id+'"]').waitFor({state:'visible'});
       if(id==='theme'){
+        const settingsEdges=await playbackSettings.evaluate(root=>{
+          const left=selector=>root.querySelector(selector)?.getBoundingClientRect().left;
+          const shell=root.closest('[data-page="direct-watch"]');
+          return {
+            content:left('[data-ui="settings-content"]'),
+            action:left('[data-ui="settings-donate"]'),
+            header:shell?.querySelector('.tsugi-watch-workspace-banner .tsugi-watch-heading-copy h3')?.getBoundingClientRect().left,
+          };
+        });
+        assert.ok(Number.isFinite(settingsEdges.content)&&Number.isFinite(settingsEdges.action)&&Number.isFinite(settingsEdges.header)
+          && Math.abs(settingsEdges.content-settingsEdges.action)<.5
+          && Math.abs(settingsEdges.content-settingsEdges.header)<.5,'Watch settings title and Donate action align to the content edge');
         const appearance=playbackSettings.locator('.tsugi-global-appearance');
         const alignment=await appearance.evaluate(node=>[...node.querySelectorAll(':scope > h3')].map(h=>{
           const a=h.getBoundingClientRect(),b=h.querySelector('svg').getBoundingClientRect();

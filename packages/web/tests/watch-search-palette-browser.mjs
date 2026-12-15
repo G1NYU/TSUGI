@@ -207,6 +207,11 @@ export async function verifyWatchSearchPalette({browser,origin,installDesktopFix
         await page.keyboard.press('Home');
         assert.equal(await focused(resultRows.first()),true);
         assert.ok(await resultRows.first().evaluate(el=>{
+          const frame=el.closest('[data-ui="watch-search-viewport"]').getBoundingClientRect();
+          const title=el.closest('[data-search-kind]').querySelector('.tsugi-watch-search-heading').getBoundingClientRect();
+          return title.top>=frame.top-.5&&title.bottom<=el.getBoundingClientRect().top+.5;
+        }),'Home keeps the first result and its entire section label and count visible');
+        assert.ok(await resultRows.first().evaluate(el=>{
           const css=getComputedStyle(el),row=el.getBoundingClientRect();
           const scroller=el.closest('[data-ui="watch-search-viewport"]'),frame=scroller.getBoundingClientRect();
           return el.matches(':focus-visible')&&css.outlineStyle==='solid'&&parseFloat(css.outlineWidth)>=1&&

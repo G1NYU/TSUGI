@@ -192,9 +192,14 @@ export async function verifyReaderDownloadsBrowser({ browser, origin, installDes
     assert.match(await queueRow(13).innerText(), /Attempts: 8/);
     const tones = await downloads.locator('[data-download-id]').evaluateAll(rows => rows.map(row => ({ background: getComputedStyle(row).backgroundColor, border: getComputedStyle(row).borderBottomWidth })));
     assert.notEqual(tones[0].background, tones[1].background); assert.ok(tones.every(row => row.border === '0px'));
+    const downloadBanner=read.locator('[data-ui="yomi-editorial-banner"]');
+    const wideBanner=await downloadBanner.boundingBox();
+    assert.ok(wideBanner.height <= 165,'artwork leaves room for transfer rows on desktop: '+JSON.stringify(wideBanner));
     if (screenshotDir) { await mkdir(screenshotDir, { recursive: true }); await page.screenshot({ path: join(screenshotDir, 'reader-downloads-wide.png'), animations: 'disabled' }); }
     await page.setViewportSize({ width: 440, height: 1000 }); await frames();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, 'queue controls and rows fit a narrow window');
+    const compactBanner=await downloadBanner.boundingBox();
+    assert.ok(compactBanner.height <= 150,'artwork leaves room for transfer rows on compact windows: '+JSON.stringify(compactBanner));
     if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'reader-downloads-narrow.png'), animations: 'disabled' });
     await page.setViewportSize({ width: 1440, height: 1000 });
 

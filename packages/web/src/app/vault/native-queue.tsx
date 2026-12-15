@@ -516,7 +516,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
   return <section data-ui="tsugi-native-vault-queue" className="tsugi-vault-manager tsugi-vault-workspace">
     <TsugiRail area="vault" disabled={navigationDisabled} className="kura-rail" utilities={supported&&shellDownloads.folder?.open&&<nav className="tsugi-rail-local" aria-label={t`Vault tools`}><button type="button" title={t`Open folder`} aria-label={t`Open folder`} disabled={!ready||!folder||navigationDisabled} onClick={()=>shellDownloads.folder?.open?.()}><BrushFolder aria-hidden/><span><Trans>Open folder</Trans></span></button></nav>}>
       <div className="kura-rail-content">
-        <button type="button" className="tsugi-read-action tsugi-series-primary kura-rail-add" disabled={!supported||navigationDisabled} aria-label={t`Add links`} title={t`Add links`} onClick={focusCapture}><BrushPlus aria-hidden/><span><Trans>Add links</Trans></span></button>
+        <button type="button" className="tsugi-read-action kura-rail-add" disabled={!supported||navigationDisabled} aria-label={t`Add links`} title={t`Add links`} data-surface-finish="glass-pill" onClick={focusCapture}><BrushPlus aria-hidden/><span><Trans>Add links</Trans></span></button>
         <nav className="tsugi-rail-local kura-vault-navigation" aria-label={t`Download views`} data-ui="kura-download-navigation">
           <p className="tsugi-rail-label"><Trans>Downloads</Trans></p>
           {tabs.map(tab=><button type="button" key={tab.id} className="tsugi-dashboard-nav" disabled={!supported||navigationDisabled} aria-label={tab.label} title={tab.label} aria-pressed={filter===tab.id} onClick={()=>setFilter(tab.id)}>
