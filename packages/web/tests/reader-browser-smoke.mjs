@@ -1490,6 +1490,7 @@ readerSmoke: try {
   assert.equal(await entry.evaluate((node) => getComputedStyle(node).backgroundColor), 'rgb(12, 13, 16)');
   assert.equal(await entry.locator('.tsugi-auth-brand').count(), 0, 'desktop setup has no redundant foreground wordmark');
   const mediaNav = entry.locator('.tsugi-profile-mast');
+  const entryDestinations = entry.getByRole('navigation', { name: 'Media sections', exact: true });
   const originalViewport = page.viewportSize();
   for (const [width, height] of [[1440,900],[480,800],[360,720]]) {
     await page.setViewportSize({width,height});
@@ -2315,7 +2316,7 @@ readerSmoke: try {
   console.log('PASS: real local WAV playback continues in a chapter, focus mode and Music round trip; video entry pauses music.');
   // Exercise the real frontend native audio protocol with synthetic metadata
   // and a fake native transport. Never contact YouTube or resolve a real URL.
-  await mediaNav.getByRole('button', { name: 'Music', exact: true }).click();
+  await entryDestinations.getByRole('button', { name: 'Music', exact: true }).click();
   await music.waitFor({ state: 'visible' });
   await music.getByRole('button', { name: 'Music sources', exact: true }).click();
   await musicSettings.getByRole('button', { name: 'Connect YouTube Music', exact: true }).click();
@@ -2907,7 +2908,7 @@ readerSmoke: try {
   await page.waitForFunction(() => window.__readerFixture.nativeMessages.some(m => m.action === 'stop'));
   console.log('PASS: simulated native music transport remains loaded through Read and Music round trip; video entry sends stop.');
   await page.evaluate(() => { window.__readerFixture.transferEnabled = true; window.__readerFixture.enableMigrationPages(); });
-  await mediaNav.getByRole('button', { name: 'Read', exact: true }).click();
+  await entryDestinations.getByRole('button', { name: 'Read', exact: true }).click();
   await rail.waitFor();
   await rail.getByRole('button', { name: 'Migrate', exact: true }).click();
   await page.getByRole('combobox', { name: 'Original title', exact: true }).selectOption('1');
