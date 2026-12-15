@@ -50,6 +50,31 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
         return 'rgb('+values.join(', ')+')';
       });
     });
+    const assertSwatch = async (control, screenshot) => {
+      await control.scrollIntoViewIfNeeded();
+      const options = {animations:'disabled',scale:'css',...(screenshotDir && screenshot ? {path:join(screenshotDir,screenshot+'.png')} : {})};
+      const hex = await control.inputValue();
+      const png = await control.screenshot(options);
+      const measured = await page.evaluate(async ({base64,hex}) => {
+        const image = new Image();
+        image.src = 'data:image/png;base64,'+base64;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        const w=canvas.width=image.naturalWidth,h=canvas.height=image.naturalHeight;
+        const ctx=canvas.getContext('2d',{willReadFrequently:true});
+        ctx.drawImage(image,0,0);
+        const rgb=hex.slice(1).match(/../g).map(value=>parseInt(value,16));
+        const ink=(x,y)=>ctx.getImageData(x,y,1,1).data.slice(0,3).every((v,i)=>Math.abs(v-rgb[i])<=3);
+        const horizontal=Array.from({length:w},(_,x)=>x).filter(x=>ink(x,Math.floor(h/2)));
+        const vertical=Array.from({length:h},(_,y)=>y).filter(y=>ink(Math.floor(w/2),y));
+        const insets=[horizontal[0],w-1-horizontal.at(-1),vertical[0],h-1-vertical.at(-1)];
+        const corners=[[4,4],[w-5,4],[4,h-5],[w-5,h-5]].map(([x,y])=>ink(x,y));
+        return {w,h,insets,corners};
+      },{base64:png.toString('base64'),hex});
+      assert.ok(measured.w>=44 && measured.h>=44 && measured.insets.every(n=>Number.isFinite(n) && Math.abs(n-4)<=1) &&
+        measured.corners.every(corner=>!corner),
+        'painted color has a continuous 4px inset and rounded corners: '+JSON.stringify(measured));
+    };
     const checkTrace=async(locator)=>{
       await locator.evaluate(async node=>{
         void getComputedStyle(node).backgroundColor;
@@ -68,8 +93,22 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
       if(screenshotDir) {
         await previewTrace.scrollIntoViewIfNeeded();
         await shot('trace-accent-'+color.toLowerCase()+'-'+width);
-        if(width===2048) await settings.getByRole('region',{name:'Transport controls',exact:true})
+      }
+      const seekSwatch=settings.getByLabel('Seek bar color',{exact:true});
+      await assertSwatch(seekSwatch,'seek-color-corners-'+width);
+      if (screenshotDir) {
+        await settings.getByRole('region',{name:'Seek bar',exact:true})
+          .screenshot({path:join(screenshotDir,'seek-color-context-'+width+'.png'),animations:'disabled'});
+        if (width===2048) await settings.getByRole('region',{name:'Transport controls',exact:true})
           .screenshot({path:join(screenshotDir,'trace-mint-settings-detail.png'),animations:'disabled'});
+      }
+      if (width===2048) {
+        const originalColor=await seekSwatch.inputValue();
+        await seekSwatch.fill('#147bd1');
+        assert.equal(await seekSwatch.inputValue(),'#147bd1');
+        await settings.getByRole('button',{name:'Reset to theme',exact:true}).click();
+        assert.equal(await seekSwatch.inputValue(),originalColor,'the custom color resets to the current theme');
+        assert.ok(await seekSwatch.evaluate(el=>el===document.activeElement),'Reset restores focus to the actual color control');
       }
     }
     await page.setViewportSize({width:2048,height:1124});
@@ -205,6 +244,7 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
       const colors=settings.getByRole('combobox',{name:'Visualizer colors',exact:true});
       const oldColors=await playerChoiceValue(colors);
       await choosePlayerSetting(colors,'custom');
+      await assertSwatch(settings.getByLabel('Primary visualizer color',{exact:true}));
       await checkSwitch('Two-color gradient');
       await shot('TSUGI Player settings - gradient switch '+page.viewportSize().width);
       await choosePlayerSetting(colors,oldColors);
