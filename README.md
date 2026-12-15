@@ -7,7 +7,7 @@
 **One home. Many worlds.** TSUGI is an open-source media app for Windows x64. Watch with your own Stremio-compatible addons, listen to music, read manga and light novels or open local books, and manage downloads without switching apps.
 
 <p align="center">
-  <a href="https://github.com/G1NYU/TSUGI/releases/download/v0.9.0-beta.2/Tsugi-windows-x64-setup.exe"><strong>Download for Windows</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/G1NYU/TSUGI/releases/latest"><strong>Download for Windows</strong></a> &nbsp;·&nbsp;
   <a href="https://g1nyu.github.io/TSUGI/">Website</a> &nbsp;·&nbsp;
   <a href="https://g1nyu.github.io/TSUGI/manga-reader/">Manga reader guide</a> &nbsp;·&nbsp;
   <a href="https://discord.gg/sWntVrG">Discord</a> &nbsp;·&nbsp;
@@ -55,7 +55,7 @@
 
 ## Download & first launch
 
-[Download the Windows x64 setup EXE](https://github.com/G1NYU/TSUGI/releases/download/v0.9.0-beta.2/Tsugi-windows-x64-setup.exe) and run it. This is the recommended build. See the [release page](https://github.com/G1NYU/TSUGI/releases/tag/v0.9.0-beta.2) for the checksum and release notes.
+Open the [latest release](https://github.com/G1NYU/TSUGI/releases/latest), download `Tsugi-windows-x64-setup.exe` under **Assets**, and run it. The setup EXE is all you need. The same page has the release notes and an optional SHA-256 checksum.
 
 Choose a workspace when TSUGI opens. Start with **Manga & Books** if you only want to read; it doesn't require a TMDB key or streaming account. Add your own trusted sources and account connections when you need them.
 
