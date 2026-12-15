@@ -34,7 +34,7 @@ export function PlaybackQueue({ p, onSelect, onClose, grouped = false, compact =
     const sameSource = compact && !!item.artist && item.queueSourceId === p.sourceId;
     const open=p.catalogueOpener?.(item.queueSourceId);
     const navigation=open?catalogueNavigationActions(item,open):[];
-    return <li key={item.queueSourceId + ':' + item.id + ':' + at} data-current={current}>
+    return <li key={item.queueSourceId + ':' + item.id + ':' + at} data-current={current} data-auto-mix={item.autoMix || undefined}>
       <QueueTrackContext title={item.title} navigation={navigation}><button type="button" className="tsugi-queue-track" aria-current={current ? 'true' : undefined} disabled={p.loading}
         onClick={event => { p.onQueue(at); onSelect?.(event); }}>
         <span className={compact ? "tsugi-mini-queue-number sr-only" : "tsugi-mini-queue-number"}>{at + 1}</span>
@@ -42,7 +42,7 @@ export function PlaybackQueue({ p, onSelect, onClose, grouped = false, compact =
         <span className="min-w-0">
           <strong className="block truncate">{item.title}</strong>
           <small className="block truncate" title={fullMetadata}>{sameSource ? <>{item.artist}{source && <span className="sr-only"> · {source}</span>}</> : fullMetadata}</small>
-          <small className={compact ? "sr-only" : "block"}>{current ? <Trans>Now playing</Trans> : at < p.index ? <Trans>Played</Trans> : <Trans>Up next</Trans>}</small>
+          <small className={compact && !item.autoMix ? "sr-only" : "block"}>{current ? <Trans>Now playing</Trans> : at < p.index ? <Trans>Played</Trans> : item.autoMix ? <Trans>Automix</Trans> : <Trans>Up next</Trans>}</small>
         </span>
         {typeof duration === 'number' && Number.isFinite(duration) && duration > 0 && <span className={compact ? "tsugi-queue-duration tabular-nums sr-only" : "tsugi-queue-duration tabular-nums"}>{Math.floor(duration / 60)}:{String(Math.floor(duration % 60)).padStart(2, '0')}</span>}
       </button></QueueTrackContext>

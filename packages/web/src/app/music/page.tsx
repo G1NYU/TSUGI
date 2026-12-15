@@ -56,7 +56,7 @@ import { musicBrainzSearchQuery } from '@/lib/music/musicbrainz';
 import { useMusicArtworkAccent } from './use-artwork-accent';
 import { observeMiniPlayerInset } from './mini-player-inset';
 import { RecentAudioSettings, YouTubeSessionSettings } from './youtube-session-settings';
-import { moveUpcoming, removeUpcoming, clearUpcoming, queueTracks, enqueueTracks, nextQueueIndex, consumeQueuePriority, type QueueEntry, type QueueMode } from '@/lib/music/queue';
+import { moveUpcoming, removeUpcoming, clearUpcoming, queueTracks, enqueueTracks, nextQueueIndex, eclipseAutoMixNextIndex, withoutUpcomingAutoMix, consumeQueuePriority, type QueueEntry, type QueueMode } from '@/lib/music/queue';
 import { ImportedPlaylistMatches, pendingImportedQueue, importedCandidateOrder, firstPlayableImportedEntry,
   commitImportedSelection, importedLookahead, resolvedImportedEntry } from '@/lib/music/imported-playlist';
 import { MusicLibrary } from './library';
@@ -81,7 +81,7 @@ import { AnimeMusic } from './anime-music';
 import { DiscoverSavedAction } from './discover-entry';
 import type { AnimeSeriesIntent } from '@/lib/anime-series-links';
 import { useMusicSuggestions } from './use-music-suggestions';
-import { radioContinuation } from '@/lib/music/suggestions';
+import { eclipseAutoMixTracks, radioContinuation } from '@/lib/music/suggestions';
 import { recommendationArtistName, resolveRecommendationArtist } from '@/lib/music/recommendation-artist';
 import { rememberMusicSearch, suggestMusicSearches, type RecentMusicSearches } from '@/lib/music/search-recent';
 import { exactDiscoveryTrack } from '@/lib/music/metadata-discovery';
@@ -505,6 +505,12 @@ export function MusicPage({
   const [autoMixSource, setAutoMixSource] = React.useState<string | null>(null);
   const [radioEnd,setRadioEnd]=React.useState<{request:number;sourceId:string;seedId:string}|null>(null);
   const playbackRequest = React.useRef(0);
+  const dismissedRadio = React.useRef<{ request: number; tracks: Set<string> }>({request:-1,tracks:new Set()});
+  function eclipseRadioCandidates(tracks: EclipseTrack[]) {
+    const dismissed=dismissedRadio.current;
+    return dismissed.request===playbackRequest.current ? tracks.filter(track=>!dismissed.tracks.has(track.id)) : tracks;
+  }
+
   const streamResolution = React.useRef<AbortController | null>(null);
   function advancePlaybackRequest() {
     streamResolution.current?.abort();
@@ -518,12 +524,19 @@ export function MusicPage({
   const eclipseSearch = !!searchSource && (searchSource.kind===undefined || searchSource.kind==='eclipse');
   const canAutoMix = !!playingSource && (playingSource.kind==='youtube-music' || eclipsePlaying);
   const autoMix = canAutoMix && autoMixSource===playingSource?.id;
-  const prefetchRadio=autoMix&&!shuffle&&repeat==='off'&&queueIndex===queue.length-1;
+  const eclipseAutoMix = autoMix && eclipsePlaying && repeat === 'off';
+  const prefetchRadio=autoMix&&(!shuffle||eclipsePlaying)&&repeat==='off'&&queueIndex===queue.length-1;
   const suggestions = useMusicSuggestions(suggestionSource,suggestionSeed,playbackAllowed&&!resolving&&!playError&&
     ((visible&&(tab==='discover'||tab==='listen'||eclipsePlaying))||prefetchRadio), playbackRequest.current, eclipsePlaying&&autoMix);
+  const queueSuggestions = eclipsePlaying&&suggestions ? {
+    ...suggestions, tracks:suggestions.tracks.filter(item=>!queue.some(entry=>entry.id===item.id&&entry.queueSourceId===suggestions.sourceId)),
+  } : null;
   const automixControl = playing&&playingSource&&canAutoMix ? {
-    enabled:autoMix, addon:eclipsePlaying, relatedMetadata:eclipsePlaying&&supportsYouTubeMusic(), suspended:shuffle||repeat!=='off',
-    onChange:(enabled:boolean)=>setAutoMixSource(enabled?playingSource.id:null),
+    enabled:autoMix, addon:eclipsePlaying, relatedMetadata:eclipsePlaying&&supportsYouTubeMusic(), suspended:(!eclipsePlaying&&shuffle)||repeat!=='off',
+    onChange:(enabled:boolean)=>{
+      setAutoMixSource(enabled?playingSource.id:null);
+      if(!enabled){setRadioEnd(null);setQueue(items=>withoutUpcomingAutoMix(items,queueIndex));}
+    },
   } : undefined;
   const audioRef = React.useRef<HTMLAudioElement>(null);
   useReadingAudioSource(readerMotionWanted, JSON.stringify([playingSourceId, playing?.id, browserPlayback?.request]),
@@ -813,7 +826,7 @@ export function MusicPage({
   React.useEffect(() => {
     if (!rememberSources) { storage.remove(MUSIC_QUEUE_KEY); return; }
     const sources = new Set(connections.map(source => source.id));
-    const persist = () => storage.set(MUSIC_QUEUE_KEY, musicQueueSnapshot({ version: 2, queue, index: queueIndex,
+    const persist = () => storage.set(MUSIC_QUEUE_KEY, musicQueueSnapshot({ version: 2, queue: withoutUpcomingAutoMix(queue, queueIndex), index: queueIndex,
       position: queuePosition.current, shuffle, repeat }, sources));
     persist();
     window.addEventListener('pagehide', persist);
@@ -1164,9 +1177,9 @@ export function MusicPage({
     return providerFor(source).resolve(track, signal);
   }
 
-  function findAlternateRecording(source: MusicConnection, track: EclipseTrack, signal: AbortSignal) {
+  function findAlternateRecording(source: MusicConnection, track: EclipseTrack, signal: AbortSignal, eclipseOnly = false) {
     return resolveEclipseFallback({
-      source, track, signal, alternatives: connectedSources.current,
+      source, track, signal, alternatives: eclipseOnly ? connectedSources.current.filter(eclipseSource) : connectedSources.current,
       isAvailable: candidate => playbackAllowedRef.current &&
         connectedSources.current.some(item => item.id === candidate.id) &&
         (candidate.kind !== 'youtube-music' || supportsYouTubeMusic()) &&
@@ -1282,7 +1295,7 @@ export function MusicPage({
   }
 
   async function play(track: EclipseTrack, at: number, source: MusicConnection, fromQueue = false, resumeAt = 0,
-    fade?: { from: string; epoch: number }, preparedStream?: EclipseStream) {
+    fade?: { from: string; epoch: number }, preparedStream?: EclipseStream, eclipseOnly = false) {
     resumeOnPlay.current = null;
     const request = advancePlaybackRequest();
     const controller = new AbortController();
@@ -1311,6 +1324,7 @@ export function MusicPage({
     nativeMeter.current = null;
     setNativeMeterAvailable(false);
     setPlayingSourceId(source.id);
+    if(eclipseOnly&&eclipseSource(source))setAutoMixSource(current=>current?source.id:current);
     setSearching(false);
     setStreamUrl('');
     setPlayError('');
@@ -1327,10 +1341,19 @@ export function MusicPage({
       } catch (reason) {
         if (controller.signal.aborted || request !== playbackRequest.current || !playbackAllowedRef.current ||
           !fallbackEnabled || !eclipseSource(source) || !isEclipseTrackUnavailable(reason)) throw reason;
-        const alternate = await findAlternateRecording(source, track, controller.signal);
-        if (!alternate) throw new Error(t`No matching recording was found in your connected music sources.`);
+        const alternate = await findAlternateRecording(source, track, controller.signal, eclipseOnly);
+        if (!alternate) {
+          if (eclipseOnly) throw reason;
+          throw new Error(t`No matching recording was found in your connected music sources.`);
+        }
         if (request !== playbackRequest.current || controller.signal.aborted) return;
         ({ source: playbackSource, track: playbackTrack, stream } = alternate);
+        if (eclipseOnly) {
+          setQueue(items => items.map((item, index) => index === at && item.autoMix && item.id === track.id
+            ? { ...alternate.track, queueSourceId: alternate.source.id, autoMix: true }
+            : item));
+          setAutoMixSource(current => current === source.id ? alternate.source.id : current);
+        }
         setPlaying(playbackTrack);
         setPlayingSourceId(playbackSource.id);
         setDuration(playbackTrack.duration ?? track.duration ?? 0);
@@ -1373,6 +1396,14 @@ export function MusicPage({
       }
     } catch (error) {
       if (request === playbackRequest.current && !controller.signal.aborted) {
+        // A missing recording in an automatic batch should not end the mix or
+        // switch to YouTube audio. Advance only through computed Eclipse picks.
+        if (eclipseOnly && isEclipseTrackUnavailable(error) &&
+          queueRef.current[at]?.autoMix && queueRef.current[at]?.id === track.id &&
+          queueRef.current[at + 1]?.autoMix) {
+          playQueueAt(at + 1);
+          return;
+        }
         importedMatches.forgetTrack(source.id, track.id);
         stopNativeAudio();
         if (adopt && fade) appBridge()?.send({ type: 'music-audio-control', request: fade.from, action: 'stop', value: 0 });
@@ -1666,6 +1697,7 @@ export function MusicPage({
     const {queueSourceId,...track}=entry;
     delete track.playNext;
     delete track.pendingMatch;
+    delete track.autoMix;
     const resumeAt = at === queueIndex && playing?.id === entry.id && playingSourceId === queueSourceId ? resumeOnPlay.current ?? 0 : 0;
     if(queueSourceId===LOCAL_SOURCE){
       if(!localTracks.some(item=>item.id===track.id)||(folder.busy&&folderFiles.has(track.id))){toast.error(t`This local file is no longer available. Reopen it from your device.`);return;}
@@ -1676,7 +1708,7 @@ export function MusicPage({
     const source=connections.find(item=>item.id===queueSourceId);
     if(!source){toast.error(t`Connect the original music source to play this track.`);return;}
     setQueue(items=>consumeQueuePriority(items,at));
-    void play(track,at,source,true,resumeAt,fade);
+    void play(track,at,source,true,resumeAt,fade,undefined,entry.autoMix===true);
   }
   function changeArtistFollowing(artist: FollowedArtist, following: boolean) {
     const next = writeArtistFollowing(artist, following);
@@ -1876,41 +1908,54 @@ export function MusicPage({
       }
       return;
     }
-    const at=nextQueueIndex(queue,queueIndex,shuffle,repeat);
+    const currentQueue = queueRef.current;
+    const at=eclipseAutoMix ? eclipseAutoMixNextIndex(currentQueue,queueIndex,shuffle) : nextQueueIndex(currentQueue,queueIndex,shuffle,repeat);
     if(at<0){
-      if(auto){
-        setPaused(true);
-        if(autoMix&&source&&playing)setRadioEnd({request:playbackRequest.current,sourceId:source.id,seedId:playing.id});
-      }
+      if(auto)setPaused(true);
+      if((auto||eclipseAutoMix)&&autoMix&&source&&playing)setRadioEnd({request:playbackRequest.current,sourceId:source.id,seedId:playing.id});
       return;
     }
     playQueueAt(at);
   }
 
-  // Consume the natural-end intent after React has committed pending manual
+  // Prefill the real queue during the last Eclipse song, without interrupting
+  // it. The source/seed identity and current queue guard reject stale results.
+  React.useEffect(()=>{
+    if(!eclipseAutoMix||radioEnd||!playingSource||!playing||resolving||playError||!playbackAllowed||
+      confirmedPlayback!==playbackRequest.current||themeVideoActiveRef.current||importedSelection.current||
+      !suggestions||suggestions.loading||suggestions.error||suggestions.sourceId!==playingSource.id||suggestions.seedId!==playing.id||
+      queueRef.current!==queue)return;
+    const extra=eclipseAutoMixTracks(queue,queueIndex,playingSource.id,playing.id,eclipseRadioCandidates(suggestions.tracks));
+    if(extra.length)setQueue([...queue,...extra]);
+  },[eclipseAutoMix,radioEnd,playingSource,playing,resolving,playError,playbackAllowed,confirmedPlayback,suggestions,queue,queueIndex,setQueue]);
+
+  // Consume the manual-next or natural-end intent after React has committed pending manual
   // queue edits. A manual addition in the same batch always wins over radio;
   // a new playback session or disabled opt-in invalidates the intent.
   React.useEffect(()=>{
     if(!radioEnd)return;
-    if(!autoMix||!playingSource||!playing||resolving||!playbackAllowedRef.current||
+    if(!autoMix||!playingSource||!playing||resolving||!playbackAllowedRef.current||themeVideoActive||importedSelection.current||
       playbackRequest.current!==radioEnd.request||playingSource.id!==radioEnd.sourceId||playing.id!==radioEnd.seedId){
       setRadioEnd(null);return;
     }
-    const manual=nextQueueIndex(queue,queueIndex,shuffle,repeat);
+    const currentQueue=queueRef.current;
+    const manual=eclipseAutoMix ? eclipseAutoMixNextIndex(currentQueue,queueIndex,shuffle) : nextQueueIndex(currentQueue,queueIndex,shuffle,repeat);
     if(manual>=0){setRadioEnd(null);playQueueAt(manual);return;}
     if(!suggestions||(playingSource.kind==='youtube-music'&&suggestions.kind!=='radio')||suggestions.sourceId!==playingSource.id||suggestions.seedId!==playing.id||
-      shuffle||repeat!=='off'||queueIndex!==queue.length-1||queue.length>=1000){setRadioEnd(null);return;}
+      (!eclipseAutoMix&&shuffle)||repeat!=='off'||queueIndex!==currentQueue.length-1||currentQueue.length>=1000){setRadioEnd(null);return;}
     if(suggestions.loading||suggestions.loadingMore)return;
     if(suggestions.error){setRadioEnd(null);return;}
-    const extra=radioContinuation(queue,queueIndex,playingSource.id,playing.id,suggestions.tracks,{automatic:true,enabled:autoMix,shuffle,repeat,distinctRecordings:eclipsePlaying});
+    const extra=eclipseAutoMix
+      ? eclipseAutoMixTracks(currentQueue,queueIndex,playingSource.id,playing.id,eclipseRadioCandidates(suggestions.tracks))
+      : radioContinuation(currentQueue,queueIndex,playingSource.id,playing.id,suggestions.tracks,{automatic:true,enabled:autoMix,shuffle,repeat,distinctRecordings:eclipsePlaying});
     if(!extra.length && suggestions.more && !suggestions.pageError && suggestions.loadMore){
       suggestions.loadMore();return;
     }
     setRadioEnd(null);
     if(!extra.length)return;
-    setQueue([...queue,...extra]);
-    void play(extra[0],queue.length,playingSource,true);
-  },[radioEnd,suggestions,autoMix,playingSource,playing,resolving,queue,queueIndex,shuffle,repeat,eclipsePlaying]);
+    setQueue([...currentQueue,...extra]);
+    playQueueAt(currentQueue.length);
+  },[radioEnd,suggestions,autoMix,playingSource,playing,resolving,queue,queueIndex,shuffle,repeat,eclipsePlaying,eclipseAutoMix,themeVideoActive]);
 
   function previous() {
     if (broadcast || themeVideoActiveRef.current) return;
@@ -2691,10 +2736,19 @@ export function MusicPage({
         onExpanded: setExpanded, onToggle: toggle, onNext: next,
         onPrevious: previous, onSeek: seek, onVolume: changeVolume,
         crossfadeSeconds, crossfadeAvailable: !broadcast && crossfadeAvailable, onCrossfadeSeconds: changeCrossfade,
-        onShuffle: value => { if (!broadcast) { revokeCrossfade(); setShuffle(value); } }, onRepeat: value => { if (!broadcast) { revokeCrossfade(); setRepeat(value); } }, automix:automixControl,
-        recommendations: eclipsePlaying&&suggestionSource&&suggestionSeed&&suggestions ? <MusicRecommendations compact source={suggestionSource} seed={suggestionSeed} state={suggestions} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={recommendationCatalogueActionsFor}/> : undefined,
+        onShuffle: value => { if (!broadcast) { revokeCrossfade(); setShuffle(value); } }, onRepeat: value => { if (!broadcast) { revokeCrossfade(); setRepeat(value); if(value!=='off'){setRadioEnd(null);setQueue(items=>withoutUpcomingAutoMix(items,queueIndex));} } }, automix:automixControl,
+        recommendations: suggestionSource&&suggestionSeed&&queueSuggestions&&(queueSuggestions.tracks.length>0||queueSuggestions.loading||queueSuggestions.error) ? <MusicRecommendations compact source={suggestionSource} seed={suggestionSeed} state={queueSuggestions} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={recommendationCatalogueActionsFor}/> : undefined,
         onMoveQueue: (at,direction) => { if (!resolving) { revokeCrossfade(); setQueue(items => moveUpcoming(items,queueIndex,at,direction)); } },
-        onRemoveQueue: at => { if (!resolving) { revokeCrossfade(); setQueue(items => removeUpcoming(items,queueIndex,at)); } },
+        onRemoveQueue: at => {
+          if (resolving) return;
+          const item=queueRef.current[at];
+          if (at>queueIndex&&item?.autoMix) {
+            if(dismissedRadio.current.request!==playbackRequest.current)
+              dismissedRadio.current={request:playbackRequest.current,tracks:new Set()};
+            dismissedRadio.current.tracks.add(item.id);
+          }
+          revokeCrossfade(); setQueue(items => removeUpcoming(items,queueIndex,at));
+        },
         onClearUpcoming: () => { if (!resolving) { revokeCrossfade(); setQueue(items => clearUpcoming(items,queueIndex)); setAutoMixSource(null); } },
         onSaveQueue: name => {
           const playlist = playlistFromMusicQueue(name, queueRef.current, new Set(connections.map(source => source.id)));

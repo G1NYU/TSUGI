@@ -10,6 +10,7 @@ import { verifyAppSeparatorsBrowser } from './app-separators-browser.mjs';
 import { verifyMoviesLayoutBrowser } from './movies-layout-browser.mjs';
 import { verifyLiveTvWorkspaceBrowser } from './live-tv-workspace-browser.mjs';
 import { verifyInkRadioBrowser, verifyMusicAudioBrowser } from './music-audio-browser.mjs';
+import { verifyEclipseContinuousBrowser } from './eclipse-continuous-browser.mjs';
 import { verifyEclipseHlsBrowser } from './eclipse-hls-browser.mjs';
 import { verifyAccentOptionsBrowser } from './accent-options-browser.mjs';
 import { verifyMediaControlGlideBrowser } from './media-control-glide-browser.mjs';
@@ -745,6 +746,7 @@ readerSmoke: try {
     ['verifyInkRadioBrowser', () => verifyInkRadioBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicAudioBrowser', () => verifyMusicAudioBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyPlayerSettingsDrawer', () => verifyPlayerSettingsDrawer({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyEclipseContinuousBrowser', () => verifyEclipseContinuousBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyEclipseHlsBrowser', () => verifyEclipseHlsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicReactivityBrowser', () => verifyMusicReactivityBrowser({ browser, origin, installDesktopFixture })],
     ['verifyUpNextBrowser', () => verifyUpNextBrowser({ browser, origin, installDesktopFixture })],
@@ -813,6 +815,11 @@ readerSmoke: try {
   };
   // Targeted QA must execute the real Source Health verifier and propagate
   // any failure; ordinary release smoke still executes the complete suite.
+  if (process.env.TSUGI_ECLIPSE_CONTINUOUS_ONLY === '1') {
+    await verifyEclipseContinuousBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+    await verifyMusicPlaybackFallbackBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+    break readerSmoke;
+  }
   if (process.env.TSUGI_REDO_READER_ONLY === '1') {
     await verifyRedoReaderBrowser({ browser, origin, installDesktopFixture, screenshotDir });
     break readerSmoke;

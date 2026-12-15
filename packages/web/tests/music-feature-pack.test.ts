@@ -15,8 +15,8 @@ import { NOCTURNE_STAGE } from '../src/lib/music/nocturne-stage';
 import { JUNCTION_STAGE } from '../src/lib/music/junction-stage';
 import { artworkCandidates, expandedArtwork, artworkAcceptable, artworkPixelTarget, ArtworkChoiceCache } from '../src/lib/music/artwork';
 import { nativeYouTubeTarget, nextNativeYouTubeTarget, parseYouTubeMusicResults } from '../src/lib/music/youtube-music';
-import {queueTracks,enqueueTracks,nextQueueIndex,consumeQueuePriority,moveUpcoming,removeUpcoming,clearUpcoming} from '../src/lib/music/queue';
-import {fetchEclipseRecommendations,fetchMusicSuggestions,radioContinuation} from '../src/lib/music/suggestions';
+import {queueTracks,enqueueTracks,nextQueueIndex,eclipseAutoMixNextIndex,withoutUpcomingAutoMix,consumeQueuePriority,moveUpcoming,removeUpcoming,clearUpcoming} from '../src/lib/music/queue';
+import {eclipseAutoMixTracks,fetchEclipseRecommendations,fetchMusicSuggestions,radioContinuation} from '../src/lib/music/suggestions';
 import { LOCAL_QUEUE_SOURCE, musicQueueSnapshot, playlistFromMusicQueue } from '../src/lib/music/queue-persistence';
 import { playerShortcut } from '../src/lib/music/player-shortcuts';
 import { floatingArtwork, floatingPalette, floatingCommandAllowed, finiteRange } from '../src/lib/music/floating-player';
@@ -1016,5 +1016,30 @@ describe('scoped MusicBrainz artist appearances', () => {
     expect(musicBrainzArtistAppearances(artist, 7, { ...page, offset: 7 })).toBeUndefined();
     expect(musicBrainzArtistAppearances(artist, 120, { ...page, offset: 120, next: null, limited: true }))
       .toEqual({ releases: [release], next: null, limited: true });
+  });
+});
+
+
+describe('Eclipse AutoMix queue', () => {
+  const seed = { id: 'seed', title: 'AIYOU', artist: 'Eve', isrc: 'JP001' };
+  const fresh = { id: 'fresh', title: 'Kaikai Kitan', artist: 'Eve', isrc: 'JP002' };
+
+  it('queues related tracks after explicit requests, with no shuffle loop at the tail', () => {
+    const base=queueTracks('eclipse-a',[seed]);
+    const picks=eclipseAutoMixTracks(base,0,'eclipse-a',seed.id,[fresh]);
+    expect(picks).toEqual([{...fresh,queueSourceId:'eclipse-a',autoMix:true}]);
+    expect(eclipseAutoMixNextIndex(base,0,true)).toBe(-1);
+    const queue=enqueueTracks([...base,...picks],0,queueTracks('eclipse-b',[{...fresh,id:'explicit'}]),'append');
+    expect(queue.map(item=>item.id)).toEqual(['seed','explicit','fresh']);
+    expect(eclipseAutoMixNextIndex(queue,0,true)).toBe(1);
+    expect(eclipseAutoMixNextIndex(queue,2,true)).toBe(-1);
+    expect(withoutUpcomingAutoMix(queue,0).map(item=>item.id)).toEqual(['seed','explicit']);
+    expect(withoutUpcomingAutoMix(queue,2)).toEqual(queue);
+  });
+
+  it('never repeats the same recording from another Eclipse addon or modifies a stale queue', () => {
+    const base=[...queueTracks('eclipse-b',[fresh]),...queueTracks('eclipse-a',[seed])];
+    expect(eclipseAutoMixTracks(base,1,'eclipse-a',seed.id,[{...fresh,id:'alternate-id'}])).toEqual([]);
+    expect(eclipseAutoMixTracks(base,1,'eclipse-a','old-session',[{...fresh,id:'alternate-id'}])).toEqual([]);
   });
 });

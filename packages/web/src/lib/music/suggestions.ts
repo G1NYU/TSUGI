@@ -126,3 +126,14 @@ export function radioContinuation<T extends { id: string } & RecordingIdentity>(
   }
   return result;
 }
+
+
+/** Stage an Eclipse-only tail using the already-matched addon recordings.
+ * Shuffle is a transport preference, not a reason to discard radio matches. */
+export function eclipseAutoMixTracks<T extends { id: string } & RecordingIdentity>(
+  queue: readonly QueueEntry<T>[], index: number, sourceId: string, seedId: string, suggestions: readonly T[],
+): QueueEntry<T>[] {
+  return radioContinuation(queue, index, sourceId, seedId, suggestions.filter(item => !queue.some(entry => sameRecording(entry, item))), {
+    automatic: true, enabled: true, shuffle: false, repeat: 'off', distinctRecordings: true,
+  }).map(item => ({ ...item, autoMix: true }));
+}
