@@ -564,6 +564,9 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
         buttonRadius:getComputedStyle(p).borderTopLeftRadius,
         painted:getComputedStyle(p).backgroundColor};
     });
+    const preservedSeek = expanded.locator('.tsugi-theme-seeker:not([data-seek-preview])');
+    const beforeTransportSeek = await preservedSeek.getAttribute('data-seek-style');
+    assert.equal(beforeTransportSeek,'kinetic-soundwave','unset seek style uses the approved default');
     for (const theme of studyThemes) {
       await choosePlayerSetting(transportPicker, theme);
       await transportBox.locator('[data-transport-action="toggle"]').waitFor();
@@ -608,7 +611,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
       assert.equal(await transportBox.evaluate(node=>node.style.getPropertyValue('--transport-theme-accent')),'#7CDEB5');
       assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).transportTheme),theme);
       assert.equal(await audio.getAttribute('data-audio-request'),transportRequest,'transport style cannot reload playback');
-      assert.equal(await expanded.locator('.tsugi-theme-seeker:not([data-seek-preview])').getAttribute('data-seek-style'),'wave');
+      assert.equal(await preservedSeek.getAttribute('data-seek-style'),beforeTransportSeek,'transport choice leaves the current seek style alone');
     }
     await choosePlayerSetting(transportPicker, 'mercury');
     await playerSettings.getByRole('button', {name:'Coral', exact:true}).click();
