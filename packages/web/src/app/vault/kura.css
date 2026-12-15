@@ -492,13 +492,19 @@
 .kura-page .tsugi-dashboard-list,
 .kura-page .kura-archive-page:not([hidden]),
 .kura-page .kura-archive-rows { gap:0; }
-.kura-page .tsugi-dashboard-list > header h3 { font-weight:650; font-size:16px; color:var(--tsugi-ink); }
+/* Section labels, counts and file tiles follow the same left/right guides. */
+:root[data-host='desktop'] .kura-page .tsugi-dashboard-list > header {
+  align-items:center; min-block-size:40px; padding:0 0 4px;
+}
+.kura-page :is(.tsugi-dashboard-list > header,.tsugi-dashboard-panel) h3 {
+  font-size:16px; font-weight:650; line-height:1.4; color:var(--tsugi-ink);
+}
 .kura-page .tsugi-dashboard-list .tsugi-dashboard-transfer {
   position:relative; border:0; border-radius:var(--tsugi-radius-control,8px);
-  background:transparent; min-height:68px; padding:9px 4px; gap:6px 12px;
+  background:transparent; min-height:68px; padding:9px 0; gap:6px 12px;
 }
 .kura-page .tsugi-dashboard-transfer::after {
-  content:''; position:absolute; inset-inline:56px 4px; inset-block-end:0; height:1px;
+  content:''; position:absolute; inset-inline:54px 0; inset-block-end:0; height:1px;
   background:var(--tsugi-line); pointer-events:none;
 }
 .kura-page .tsugi-dashboard-transfer:focus-within { background:var(--tsugi-row-hover); }
@@ -515,10 +521,15 @@
 .kura-page .tsugi-dashboard-center .tsugi-vault-commandbar h2 { font-size:clamp(21px,2vw,27px); font-weight:650; }
 .kura-page .tsugi-vault-workspace .tsugi-dashboard-right { align-content:start; grid-template-rows:none; }
 .kura-page .tsugi-dashboard-right .tsugi-dashboard-panel { padding:13px 0 15px; background:transparent; border-block-start:1px solid var(--tsugi-line); border-radius:0; }
-.kura-page .tsugi-dashboard-panel h3 { font-size:16px; font-weight:650; }
+.kura-page .tsugi-dashboard-right .kura-destination-panel { border-block-start:0; }
 .kura-page .tsugi-dashboard-metrics > div { min-height:74px; padding:8px 0 12px; }
 .kura-page .tsugi-dashboard-metrics strong { font-weight:650; }
-.kura-page .kura-search-downloads label { min-block-size:42px; border-radius:999px; padding-inline:13px; }
+/* Filter commands share the same height and center line when they sit together. */
+.kura-page .kura-search-downloads label,
+.kura-page .kura-download-command-actions .kura-archive-toggle,
+.kura-page .kura-search-downloads .tsugi-vault-icon-action { min-block-size:44px; border-radius:999px; }
+.kura-page .kura-search-downloads label { padding-inline:13px; }
+.kura-page .kura-search-downloads .tsugi-vault-icon-action { inline-size:44px; }
 .kura-page .kura-search-downloads label:focus-within { outline:2px solid var(--tsugi-focus,var(--tsugi-accent)); outline-offset:-2px; }
 .kura-page .tsugi-vault-empty { background:transparent; border-block-start:1px solid var(--tsugi-line); border-radius:0; }
 @media(max-width:760px) {

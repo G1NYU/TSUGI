@@ -8,3 +8,10 @@ The prior Vault polish quieted one shortcut but left the composition disconnecte
 - **Compact:** group library links without stretching single controls across the column. Artwork attribution remains visible but must not cover the title or action targets; the fixture detects the overlap found in the initial compact capture. Force-colors users still have all controls without the decorative background.
 
 Acceptance uses the real standalone route with a fixture containing active, paused, pending and completed entries. Sample at 2048, 1440 and 390 CSS pixels; compare the first viewport and a transfer row before and after. Keep the queue before the composer, measured edge alignment, no document overflow, no idle row paint, and visible artwork credits and keyboard focus. Exercise hero jumps, single and batch intake, archive/filter/search, empty queue, and clear confirmation. This does not certify installed Windows scaling or live services; no installer is needed to review this pass.
+
+## Markup follow-up
+
+- Keep the divider below the main command strip. Drop the redundant line directly above Destination; keep the dividers between inspector sections.
+- Use one measured heading size and line height for all queue groups, with the same compact count badges as the rail on the right. Align each heading and the leading file tile to the same vertical guide.
+- Match the archive action, search field and refresh action to the same 44px height without changing labels or shortcuts. Keep wrapping at compact width.
+- The rendered previous build trips the Destination divider check. The same browser fixture checks the patched version at 2048, 1440 and 390 CSS pixels before exercising the existing queue controls.

@@ -93,7 +93,18 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
         const art=el.querySelector('.kura-hero-art');
         const hero=el.querySelector('.kura-hero');
         const row=el.querySelector('[data-vault-job-id]');
-        return {pageWidth:innerWidth,scrollWidth:document.documentElement.scrollWidth,
+        const lists=[...el.querySelectorAll('.tsugi-dashboard-list')];
+        const destination=el.querySelector('.kura-destination-panel');
+        const groups=lists.map(list=>{
+          const h=list.querySelector('h3'), badge=list.querySelector('header [data-count-badge]');
+          const tile=list.querySelector('.kura-file-icon');
+          const box=n=>n?.getBoundingClientRect();
+          return {edge:box(h).left,tile:box(tile)?.left,right:box(badge).right,
+            size:getComputedStyle(h).fontSize,line:getComputedStyle(h).lineHeight,
+            badgeWidth:box(badge).width,badgeHeight:box(badge).height};
+        });
+        const commandSizes=['.kura-archive-toggle','.kura-search-downloads label','.kura-search-downloads > button'].map(selector=>measure(selector).height);
+        return {destinationLine:getComputedStyle(destination).borderBlockStartWidth,groups,commandSizes,pageWidth:innerWidth,scrollWidth:document.documentElement.scrollWidth,
           x:measure('#kura-hero-title').left,controlsX:measure('.kura-controls').left,
           heroHeight:hero.clientHeight,mask:getComputedStyle(art).maskImage,
           queueBeforeComposer:measure("#kura-transfers").top<measure("#kura-link-capture").top,
@@ -116,6 +127,16 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
       assert.equal(measured.tile,42,'file tiles align to one square');
       assert.ok(measured.queueBeforeComposer,'transfers should be reachable before the link form');
       assert.ok(measured.creditsClear,'artwork credits do not cover the hero actions');
+      assert.equal(measured.destinationLine,'0px','the toolbar divider is enough above the destination');
+      assert.ok(measured.groups.length>1,'exercise several queue groups');
+      const [reference]=measured.groups;
+      assert.deepEqual([reference.badgeWidth,reference.badgeHeight],[22,22],'Queue groups use the same compact count as the rail');
+      for(const group of measured.groups){
+        assert.ok(Math.abs(group.edge-measured.controlsX)<=1&&Math.abs(group.edge-group.tile)<=1,JSON.stringify(group));
+        assert.deepEqual([group.size,group.line,group.badgeWidth,group.badgeHeight],[reference.size,reference.line,reference.badgeWidth,reference.badgeHeight]);
+        assert.ok(Math.abs(group.right-reference.right)<=1,JSON.stringify(group));
+      }
+      assert.ok(measured.commandSizes.every(size=>Math.abs(size-44)<=.5),JSON.stringify(measured.commandSizes));
     }
     await page.setViewportSize({width:1440,height:950});
     await page.evaluate(()=>window.scrollTo(0,0));
