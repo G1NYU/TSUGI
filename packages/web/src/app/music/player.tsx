@@ -453,7 +453,11 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
             <span className="relative shrink-0"><button type="button" className="tsugi-mini-art-trigger" data-player-expand-origin="mini-art" aria-label={t`Open current track player`} title={t`Expand player`} aria-haspopup="dialog" onClick={()=>changeExpanded(true,'mini-art')}><Artwork track={track} fade /><ListeningSpirit /></button></span>
             <span className="min-w-0 flex-1">
               <button type="button" data-player-expand-origin="mini-track" onClick={()=>changeExpanded(true,'mini-track')} className="tsugi-mini-title tsugi-catalogue-link block truncate font-semibold">{track.title}</button>
-              {(track.artist||track.album)&&<span className="tsugi-mini-artist block truncate"><CatalogueByline track={track} kind="artist" open={openCurrent}/>{track.artist&&track.album?' · ':''}<CatalogueByline track={track} kind="album" open={openCurrent}/></span>}
+              {(track.artist||track.album)&&<span className="tsugi-mini-artist" data-paired={!!(track.artist&&track.album)||undefined}>
+                {track.artist&&<CatalogueByline track={track} kind="artist" open={openCurrent}/>}
+                {track.artist&&track.album&&<span className="tsugi-mini-byline-divider" aria-hidden>·</span>}
+                {track.album&&<CatalogueByline track={track} kind="album" open={openCurrent}/>}
+              </span>}
               {(p.sourceName || p.quality) && <span className="tsugi-mini-meta block truncate">{[p.sourceName, p.quality].filter(Boolean).join(' · ')}</span>}
             </span>
           </div>

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 
-export async function verifyMusicCollectionHistoryBrowser({ browser, origin, installDesktopFixture }) {
+export async function verifyMusicCollectionHistoryBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB' });
   page.setDefaultTimeout(20_000);
   const yt = 'eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
@@ -44,6 +45,37 @@ export async function verifyMusicCollectionHistoryBrowser({ browser, origin, ins
     await searchInput.fill('Native fixture track');
     await music.locator('[data-ui="music-track-row"]').filter({hasText:'Native fixture track'}).first().click();
     await page.waitForFunction(() => window.__readerFixture.nativeMessages.some(message => message.type === 'music-audio-load'));
+    const mini = music.getByRole('region',{name:'Music player',exact:true});
+    const miniArtist = mini.getByRole('button',{name:'Go to artist: '+artist,exact:true});
+    const miniAlbum = mini.getByRole('button',{name:'Go to album: '+album,exact:true});
+    for (const width of [1440,768,440]) {
+      await page.setViewportSize({width,height:900});
+      for (const link of [miniArtist,miniAlbum]) {
+        await link.waitFor();
+        const target = await link.evaluate(button=>{
+          const box=button.getBoundingClientRect();
+          const byline=button.closest('.tsugi-mini-artist').getBoundingClientRect();
+          const hit=document.elementFromPoint(box.x+box.width/2,box.y+box.height/2);
+          return {width:box.width,inside:box.left>=byline.left-.5&&box.right<=byline.right+.5,reachable:button.contains(hit)};
+        });
+        assert.ok(target.width>=20&&target.inside&&target.reachable,
+          `both music byline buttons remain visible and clickable at ${width}px: ${JSON.stringify(target)}`);
+      }
+      const spacing = await mini.locator('.tsugi-mini-byline-divider').evaluate(dot=>{
+        const box=dot.getBoundingClientRect(),artist=dot.previousElementSibling.getBoundingClientRect();
+        const album=dot.nextElementSibling.getBoundingClientRect();
+        return [box.left-artist.right,album.left-box.right];
+      });
+      assert.ok(spacing.every(gap=>Math.abs(gap-4)<=1),'byline pieces stay together rather than stretching the separator');
+      if(screenshotDir) await mini.screenshot({path:join(screenshotDir,`player-byline-${width}.png`),animations:'disabled'});
+    }
+    await page.setViewportSize({width:1440,height:900});
+    await miniAlbum.click();
+    const miniDetail = music.locator('[data-ui="music-collection-workspace"]');
+    await miniDetail.getByRole('heading',{name:album,exact:true}).waitFor();
+    await miniDetail.getByRole('button',{name:'Back to music',exact:true}).click();
+    await miniDetail.waitFor({state:'detached'});
+    await searchTrack.waitFor();
     await searchTrack.getByRole('button', { name: 'Queue actions', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Go to artist: ' + artist, exact: true }).click();
     const detail = music.locator('[data-ui="music-collection-workspace"]');
