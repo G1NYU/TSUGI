@@ -510,6 +510,25 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     const narrowHeader = await settingsPage().locator('[data-ui="page-body"] > :first-child').boundingBox();
     assert.ok(narrowHeader.y >= 60, 'Narrow Movies settings clear the native drag strip');
     await capture('43-movies-settings-narrow');
+    const compactTheme = settingsPage().locator('[data-ui="settings-tab"][data-name="theme"]');
+    const compactShortcuts = settingsPage().locator('[data-ui="settings-tab"][data-name="shortcuts"]');
+    await compactTheme.focus();
+    await page.keyboard.press('Tab');
+    await page.waitForFunction(() => document.activeElement?.getAttribute('data-name') === 'shortcuts');
+    await page.waitForFunction(() => {
+      const row = document.activeElement;
+      if (row?.getAttribute('data-name') !== 'shortcuts') return false;
+      const rect = row.getBoundingClientRect();
+      const dock = row.closest('[data-ui="shell"]').querySelector('[data-ui="mobile-nav"] > :first-child').getBoundingClientRect();
+      return Math.min(dock.top, innerHeight) - rect.bottom >= 7 &&
+        row.contains(document.elementFromPoint(rect.x + rect.width/2, rect.y + rect.height/2));
+    }, undefined, { timeout: 1500, polling: 50 }).catch(async error => {
+      const details=await compactShortcuts.evaluate(row=>({top:row.getBoundingClientRect().top, scrollY:window.scrollY, focused:row===document.activeElement}));
+      throw new Error('Compact Settings focus is not clear of the dock: '+JSON.stringify(details),{cause:error});
+    });
+    assert.equal(await compactShortcuts.evaluate(row => row.matches(':focus-visible')), true,
+      'Tab keeps focus visible above the compact Settings dock');
+    if (screenshotDir) await page.screenshot({path:join(screenshotDir,'aio-settings-keyboard-clear-700.png'),animations:'disabled'});
     await settingsPage().locator('[data-ui="settings-tab"][data-name="interface"]').click();
     const compactInterface = settingsPage().locator('[data-ui="settings-panel"][data-name="interface"]:visible');
     const compactChoice = compactInterface.locator('.UI-Select__root').first();

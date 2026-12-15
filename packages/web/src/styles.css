@@ -2668,6 +2668,22 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 :root[data-host='desktop'] .tsugi-video-shell[data-navigation='sidebar'] [data-ui='page-body'] {
   padding-block-start:calc(var(--tsugi-window-strip,36px) + 24px);
 }
+
+/* The compact AIO settings page ends before the floating dock, not behind it.
+   Use the shell's existing dock reservation even while the dock glides away. */
+@media (width < 1024px) {
+  :root[data-host='desktop'] .tsugi-video-shell [data-page='settings'] [data-ui='page-body'] {
+    --tsugi-settings-top:var(--tsugi-window-strip,36px);
+    margin-block-start:var(--tsugi-settings-top);
+    block-size:calc(100dvh - var(--top-bar,0px) - var(--tsugi-settings-top) - var(--nav-bar) - var(--mini-bar,0px));
+    box-sizing:border-box;
+    overflow-y:auto;
+    overscroll-behavior-y:contain;
+    scrollbar-width:thin;
+    padding-block:24px;
+    scroll-padding-block:12px;
+  }
+}
 @media(min-width:1024px) {
   :root[data-host='desktop'] .tsugi-video-shell[data-navigation='sidebar'] {
     --tsugi-video-gutter:var(--tsugi-page-gap,32px);
