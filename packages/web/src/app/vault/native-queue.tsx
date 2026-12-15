@@ -531,10 +531,10 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
     </TsugiRail>
     {!supported ? <div className="kura-unavailable"><BrushFolder aria-hidden/><h2><Trans>Your downloads, together.</Trans></h2><p><Trans>Native Vault downloads require the Windows desktop application.</Trans></p></div> : <>
       <div className="kura-controls" role="group" aria-label={t`Vault controls`}>
-        <div className="kura-control-group" role="group" aria-label={t`Add downloads`}>
-          <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!!pendingCount} onClick={()=>showIntake()}><BrushPlus aria-hidden/><Trans>New download</Trans></button>
-          <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!!pendingCount||clipboardBusy} onClick={()=>void pasteLinks()}><BrushFile aria-hidden/><Trans>Paste links</Trans></button>
-          <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!!pendingCount} data-surface-finish="glass-pill" onClick={()=>showIntake(true)}><BrushList aria-hidden/><Trans>Batch download</Trans></button>
+        <div className="kura-control-group kura-add-controls" role="group" aria-label={t`Add downloads`}>
+          <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!!pendingCount} onClick={()=>showIntake()}><BrushPlus aria-hidden/><span><Trans>New download</Trans></span></button>
+          <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!!pendingCount||clipboardBusy} onClick={()=>void pasteLinks()}><BrushFile aria-hidden/><span><Trans>Paste links</Trans></span></button>
+          <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!!pendingCount} onClick={()=>showIntake(true)}><BrushList aria-hidden/><span><Trans>Batch download</Trans></span></button>
         </div>
         <div className="kura-control-group kura-queue-controls" role="group" aria-label={t`Local download queue`}>
           <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!paused.length} onClick={()=>paused.forEach(row=>shellDownloads.control(row.id,'resume'))}><BrushPlay aria-hidden/><Trans>Resume all</Trans></button>

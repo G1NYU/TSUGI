@@ -138,6 +138,22 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
       }
       assert.ok(measured.commandSizes.every(size=>Math.abs(size-44)<=.5),JSON.stringify(measured.commandSizes));
     }
+    await page.setViewportSize({width:390,height:900});
+    const addRow=controls.getByRole('group',{name:'Add downloads'});
+    const commands=await addRow.getByRole('button').evaluateAll(nodes=>nodes.map(button=>{
+      const icon=button.querySelector('svg').getBoundingClientRect();
+      const bounds=button.getBoundingClientRect();
+      const style=getComputedStyle(button);
+      return {y:icon.top,centered:Math.abs((icon.left+icon.right-bounds.left-bounds.right)/2)<=1,
+        width:bounds.width,height:bounds.height,clipped:button.scrollWidth>button.clientWidth+1,
+        surface:style.backgroundImage,fill:style.backgroundColor};
+    }));
+    assert.equal(commands.length,3);
+    const [firstCommand]=commands;
+    assert.ok(commands.every(item=>item.centered&&!item.clipped&&item.height>=44&&Math.abs(item.width-firstCommand.width)<=1&&Math.abs(item.y-firstCommand.y)<=1),
+      'compact add commands align their icons and preserve labels: '+JSON.stringify(commands));
+    assert.ok(commands.every(item=>item.surface===firstCommand.surface&&item.fill===firstCommand.fill),
+      'the three toolbar shortcuts use one material: '+JSON.stringify(commands));
     await page.setViewportSize({width:1440,height:950});
     await page.evaluate(()=>window.scrollTo(0,0));
     await hero.getByRole('button',{name:'View transfers',exact:true}).press('Enter');

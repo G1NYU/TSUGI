@@ -454,6 +454,13 @@
     display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); width:100%;
   }
   .kura-page .kura-queue-controls { grid-template-columns:repeat(2,minmax(0,1fr)); border-top:1px solid var(--tsugi-line); padding-top:7px; }
+  /* Keep the icon rail level when labels wrap. The hero owns the primary action. */
+  :root[data-host="desktop"] .kura-page .tsugi-vault-workspace .kura-control-group.kura-add-controls > button {
+    display:grid; grid-template-rows:16px auto; align-content:start; align-items:center;
+    justify-items:center; grid-template-columns:minmax(0,1fr); min-block-size:48px;
+    padding-block:6px; min-inline-size:0;
+  }
+  .kura-add-controls > button > span { min-inline-size:0; overflow-wrap:anywhere; }
   :root[data-host="desktop"] .kura-page .tsugi-vault-workspace .kura-control-group > button {
     padding-inline:5px; gap:5px; min-height:44px; min-width:0; white-space:normal;
     text-align:center; font-size:11px; line-height:1.2;
