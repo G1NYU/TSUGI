@@ -1,6 +1,6 @@
 # Music seek themes · Kinetic Soundwave and Heatmap Energy Ribbon
 
-Both user references are implemented as optional themes under Music → Player settings → Seek bar. The default remains Wave, and existing stored choices, including the Phantom-to-Wave-Line alias, remain unchanged.
+Both user references are available under Music → Player settings → Seek bar. Kinetic Soundwave is the default when no valid seek theme is saved. Existing stored themes, including Wave and the Phantom-to-Wave-Line alias, remain unchanged.
 
 - **Kinetic Soundwave:** narrow, rounded, vertically centered bars; violet-to-cyan played paint; a muted unplayed segment; and a round playhead with a narrow vertical light. Bar spacing adapts to the real track width. The decorative envelope is fixed and is not represented as a decoded waveform. The existing audio meter can gently nudge its amplitude when Reactive seek bar is enabled.
 - **Heatmap Energy Ribbon:** a low rounded rail and bright played core, an upper energy contour, gradient capsule playhead, and elapsed-time badge for pointer hover, focus and the preview. The badge stays inside the rail edges without moving the real playhead. Touch and keyboard retain the normal range input.

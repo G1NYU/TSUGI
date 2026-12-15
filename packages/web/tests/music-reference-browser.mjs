@@ -54,7 +54,7 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       put('tsugi-matrix-mode-v1','off');
       // Explicitly compare the stationary reference state, independent of the
       // default-on, separately tested measured pixel seek motion.
-      put('tsugi-player-visuals-v1',{seekMotion:false,mascot:'off'});
+      put('tsugi-player-visuals-v1',{seekTheme:'wave',seekMotion:false,mascot:'off'});
       put('tsugi-desktop-player-stage-v1',{id:'default',imported:null});
       put('tsugi-player-header-visible-v1',true);
       put('tsugi-music-artwork-accent-v1',true);
@@ -288,7 +288,7 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       if(actual.play.radius!=='0px')differences.push(name+' unboxed action radius: '+actual.play.radius);
     };
     await dock.getByRole('button',{name:fixture.lyrics[2].line,exact:false}).waitFor();
-    assert.equal(await dock.locator('.tsugi-theme-seeker').getAttribute('data-seek-motion'),'off','reference starts with the stationary approved default seeker');
+    assert.equal(await dock.locator('.tsugi-theme-seeker').getAttribute('data-seek-motion'),'off','reference starts with the stationary Wave seeker selected for the reference');
     await dock.locator('.tsugi-theme-seeker[data-seek-style="wave"] .tsugi-theme-seek-played path').waitFor();
     assert.equal(await dock.getByRole('slider',{name:'Seek position',exact:true}).count(),1,'native dock keeps one continuous Wave range');
     await capture('artist-now',browseSelectors,approvedBrowse);

@@ -127,7 +127,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       put('tsugi-onboarding-complete-v1', true);
       put('tsugi-matrix-mode-v1', 'wave');
       // This suite specifically exercises the original Classic glyphs and three-button OFFCUT.
-      put('tsugi-player-visuals-v1', {transportTheme:'classic'});
+      put('tsugi-player-visuals-v1', {transportTheme:'classic',seekTheme:'wave'});
       put('tsugi-desktop-player-stage-v1', { id: 'default', imported: null });
       window.__playerLayoutAnalysers = [];
       const original = AudioContext.prototype.createAnalyser;
@@ -822,7 +822,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     const seekTheme=stage.locator('.tsugi-theme-seeker[data-seek-style="wave"]');
     await seekTheme.locator('.tsugi-theme-seek-played path').waitFor();
     assert.equal(await seekTheme.getByRole('slider',{name:'Seek position',exact:true}).count(),1,
-      'the approved default Wave retains one continuous range under the unboxed transport');
+      'the selected Wave retains one continuous range under the unboxed transport');
     const hasSpectrum=()=>{const canvas=document.querySelector('.oto-player canvas[data-placement="transport"]');if(!canvas?.width||!canvas.height)return false;const ctx=canvas.getContext('2d');const pixels=ctx?.getImageData(0,0,canvas.width,Math.max(1,Math.floor(canvas.height*.65))).data;return !!pixels?.some((v,i)=>i%4===3&&v>0);};
     await page.waitForFunction(hasSpectrum);
     for(const [width,height] of [[1440,900],[1024,600],[440,900],[390,844]]){

@@ -9,9 +9,10 @@ import type { EngineCatalogue, EngineChapter, EngineDetails, EngineOpenChapter, 
 import { ChapterReader, type ChapterTransport } from './chapter-reader';
 import { neighboringChapter, type ReadingChapter } from './reader-utils';
 import { SourceIcon } from './source-icon';
+import { ReaderRepositoryOrigin } from './repository-origin';
 
 type Mode = 'popular' | 'latest' | 'search';
-type View = 'sources' | 'repositories' | 'catalogue' | 'library' | 'history' | 'details';
+type View = 'repositories' | 'catalogue' | 'library' | 'history' | 'details';
 type Send = <T>(action: ReadAction) => Promise<T>;
 type SavedRow = EngineSaved['items'][number];
 type Catalogue = { result: EngineCatalogue; mode: Mode; query: string; page: number };
@@ -39,14 +40,13 @@ async function preferencesKey(identity: ReaderIdentity<'manga'>) {
   } catch { return undefined; }
 }
 
-export function useRedoWorkspace({ probe, active, visible, busy, releaseChapter, request }: {
-  probe: boolean; active: boolean; visible: boolean; busy: boolean; releaseChapter: boolean; request: Send;
+export function useRedoWorkspace({ probe, active, inventoryActive, visible, busy, releaseChapter, request }: {
+  probe: boolean; active: boolean; inventoryActive: boolean; visible: boolean; busy: boolean; releaseChapter: boolean; request: Send;
 }) {
   const [capability, setCapability] = React.useState<ReaderEngineCapabilities | null | undefined>();
   const [inventory, setInventory] = React.useState<EngineSourceInventory | null>(null);
   const [repositories, setRepositories] = React.useState<RedoRepositorySnapshot | null>(null);
-  const sourceOrigin = React.useRef<'sources' | 'repositories'>('sources');
-  const [view, setView] = React.useState<View>('sources');
+  const [view, setView] = React.useState<View>('repositories');
   const [source, setSource] = React.useState<EngineSource | null>(null);
   const [catalogue, setCatalogue] = React.useState<Catalogue | null>(null);
   const [saved, setSaved] = React.useState<EngineSaved | null>(null);
@@ -69,8 +69,7 @@ export function useRedoWorkspace({ probe, active, visible, busy, releaseChapter,
       revision.current++;
       attempted.current = false;
       setOpen(null); setDetails(null); setSource(null); setCatalogue(null); setSaved(null); setRepositories(null);
-      sourceOrigin.current = 'sources';
-      setView('sources'); setProgress({}); setError('');
+      setView('repositories'); setProgress({}); setError('');
     }
   }, [active]);
   React.useLayoutEffect(() => {
@@ -87,12 +86,12 @@ export function useRedoWorkspace({ probe, active, visible, busy, releaseChapter,
 
   const send = <T,>(action: EngineReadRequest) => request<T>({ kind: 'engine-read', request: action });
   async function run(operation: (current: () => boolean) => Promise<void>) {
-    if (flight.current || busy || !scope.current || !visible) return;
+    if (flight.current || busy || !scope.current || !visible) return false;
     flight.current = true; setWorking(true); setError('');
     const stamp = revision.current;
     const current = () => alive.current && scope.current && stamp === revision.current;
-    try { await operation(current); }
-    catch (reason) { if (current()) setError(reason instanceof Error ? reason.message : String(reason)); }
+    try { await operation(current); return current(); }
+    catch (reason) { if (current()) setError(reason instanceof Error ? reason.message : String(reason)); return false; }
     finally { flight.current = false; if (alive.current) setWorking(false); }
   }
   function loadSources() {
@@ -108,9 +107,9 @@ export function useRedoWorkspace({ probe, active, visible, busy, releaseChapter,
     });
   }
   React.useEffect(() => {
-    if (!active || !visible || !capability?.inventory || inventory || attempted.current || busy || working || flight.current) return;
+    if (!inventoryActive || !visible || !capability?.inventory || inventory || attempted.current || busy || working || flight.current) return;
     attempted.current = true; void loadSources();
-  }, [active, visible, capability, inventory, busy, working]);
+  }, [inventoryActive, visible, capability, inventory, busy, working]);
 
   function repositoryAction(kind: 'repositories' | 'add-repository' | 'refresh-repository' | 'remove-repository' | 'repository-sources', url?: string) {
     return run(async current => {
@@ -136,7 +135,7 @@ export function useRedoWorkspace({ probe, active, visible, busy, releaseChapter,
   }
   function showCatalogueOrigin() {
     if (flight.current) return;
-    setDetails(null); setError(''); setView(sourceOrigin.current);
+    setDetails(null); setError(''); setView('repositories');
   }
   function reviewed(item: EngineSource) {
     return capability?.browse === true && !item.upstreamBroken &&
@@ -151,7 +150,6 @@ export function useRedoWorkspace({ probe, active, visible, busy, releaseChapter,
     if (!page || (next && (!catalogue || catalogue.mode !== mode || catalogue.query !== term ||
       !sameIdentity(catalogue.result.source, item.identity)))) return Promise.resolve();
     return run(async current => {
-      if (view === 'sources' || view === 'repositories') sourceOrigin.current = view;
       setSource(item); setView('catalogue');
       if (!next) setCatalogue(null);
       const result = await send<EngineCatalogue>({ kind: 'catalogue', source: item.identity, page, mode, ...(term ? { query: term } : {}) });
@@ -162,10 +160,6 @@ export function useRedoWorkspace({ probe, active, visible, busy, releaseChapter,
       const items = next && catalogue ? [...catalogue.result.items, ...result.items] : result.items;
       setCatalogue({ mode, query: term, page, result: { ...result, items: [...new Map(items.map(row => [row.identity.id, row])).values()] } });
     });
-  }
-  function showSources() {
-    if (flight.current) return;
-    setDetails(null); setView('sources'); setError('');
   }
   function showSaved(kind: 'library' | 'history') {
     return run(async current => {
@@ -194,7 +188,7 @@ export function useRedoWorkspace({ probe, active, visible, busy, releaseChapter,
     const target = returnView.current;
     setDetails(null); setError('');
     if (target === 'library' || target === 'history') void showSaved(target);
-    else setView(target === 'catalogue' && source ? 'catalogue' : 'sources');
+    else setView(target === 'catalogue' && source ? 'catalogue' : 'repositories');
   }
   function toggleLibrary() {
     if (!details) return Promise.resolve();
@@ -230,7 +224,7 @@ export function useRedoWorkspace({ probe, active, visible, busy, releaseChapter,
     setProgress(previous => ({ ...previous, [open.identity.id]: { index, pageCount: open.pageCount, finished: finished || !!previous[open.identity.id]?.finished } }));
   }
   return { capability, inventory, view, source, catalogue, saved, details, open, progress, readerKey, error,
-    busy: busy || working, reviewed, loadSources, browse, showSources, showSaved, showDetails, back, toggleLibrary, openChapter,
+    busy: busy || working, reviewed, loadSources, browse, showSaved, showDetails, back, toggleLibrary, openChapter,
     repositories, repositoryAction, showCatalogueOrigin,
     savedProgress, closeReader: () => setOpen(null) };
 }
@@ -276,7 +270,16 @@ function chapterName(chapter: EngineChapter, index: number) {
   return t({ id: 'Chapter {number}', message: `Chapter ${number}` });
 }
 
-function RedoRepositoryPane({ workspace: w }: { workspace: Workspace }) {
+export function RedoRepositoryPane({ workspace: w, manage = false, onManage }: { workspace: Workspace; manage?: boolean; onManage?: () => void }) {
+  // Managed directories are persisted by the native engine, not seeded from the
+  // bundled parser inventory. A removed directory stays removed on re-entry.
+  const attempted = React.useRef(false);
+  React.useEffect(() => {
+    if (!w.busy && !w.repositories && (manage || w.inventory) && !attempted.current) {
+      attempted.current = true;
+      void w.repositoryAction('repositories');
+    }
+  }, [w.busy, w.repositories, w.inventory, manage, w.repositoryAction]);
   const [url,setUrl] = React.useState('');
   const [filter,setFilter] = React.useState('');
   const [language,setLanguage] = React.useState('*');
@@ -297,28 +300,41 @@ function RedoRepositoryPane({ workspace: w }: { workspace: Workspace }) {
     .sort((a,b)=>Number(available(b))-Number(available(a))||a.name.localeCompare(b.name));
   const pages=Math.max(1,Math.ceil(matches.length/SOURCE_PAGE)), currentPage=Math.min(page,pages-1);
   return <section data-ui="redo-repositories">
-    <form className="mb-4 flex flex-wrap items-end gap-3" onSubmit={event=>{event.preventDefault(); if(url.trim()) void w.repositoryAction('add-repository',url.trim());}}>
-      <label className="min-w-[220px] flex-1 text-sm font-medium">
-        <Trans id="Kotatsu repository URL">Kotatsu repository URL</Trans>
-        <input type="url" className="tsugi-read-input mt-2 w-full" maxLength={2048} value={url}
+    {manage && <>
+    {w.error && <p role="alert" className="tsugi-read-error">{w.error}</p>}
+    <form className="yomi-repository-form" onSubmit={event=>{event.preventDefault(); if(url.trim()) void w.repositoryAction('add-repository',url.trim()).then(ok=>{if(ok)setUrl('');});}}>
+
+      <label className="yomi-repository-field">
+        <span><Trans id="Kotatsu repository URL">Kotatsu repository URL</Trans></span>
+        <input type="url" className="tsugi-read-input" required maxLength={2048} value={url}
           onChange={event=>setUrl(event.target.value)} placeholder="https://example.org/kotatsu.json"/>
       </label>
-      <button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={w.busy||!url.trim()}><Trans id="Add repository">Add repository</Trans></button>
+      <button type="submit" className="tsugi-read-action" disabled={w.busy||!url.trim()}><Trans id="Add repository">Add repository</Trans></button>
     </form>
-    <p className="mb-4 text-xs text-[--tsugi-muted]"><Trans id="Import a Kotatsu JSON source directory. Sources with a compatible bundled parser can be opened; the directory does not install executable code.">Import a Kotatsu JSON source directory. Sources with a compatible bundled parser can be opened; the directory does not install executable code.</Trans></p>
+    </>}
+    {w.error && !w.repositories && (manage || w.inventory) && <button type="button" className="tsugi-read-action" disabled={w.busy} onClick={()=>void w.repositoryAction('repositories')}><Trans id="Retry">Retry</Trans></button>}
     <div className="mb-5">
-      {(w.repositories?.repositories??[]).map(repo=><div key={repo.url} className="tsugi-read-row flex-wrap gap-3">
-        <button type="button" className="min-w-0 flex-1 text-left" aria-pressed={selected?.summary.url===repo.url} disabled={w.busy} onClick={()=>void w.repositoryAction('repository-sources',repo.url)}>
-          <span className="block break-all font-medium">{repo.url}</span>
-          <small className="text-[--tsugi-muted]">{repo.siteCount} <Trans id="sources">sources</Trans> · {repo.languageCount} <Trans id="languages">languages</Trans> · {repo.matchedCount} <Trans id="matched parsers">matched parsers</Trans></small>
-        </button>
-        <button type="button" className="tsugi-read-action" disabled={w.busy} onClick={()=>void w.repositoryAction('refresh-repository',repo.url)}><Trans id="Refresh">Refresh</Trans></button>
-        <button type="button" className="tsugi-read-action" disabled={w.busy} onClick={()=>void w.repositoryAction('remove-repository',repo.url)}><Trans id="Remove">Remove</Trans></button>
+      {(w.repositories?.repositories??[]).map(repo=><div key={repo.url} className="yomi-redo-repository-row">
+        {manage ? <div className="yomi-repository-identity">
+          <strong>{repo.url}</strong>
+          <span><Trans id="Matched parsers">Matched parsers</Trans> <span data-count-badge="compact">{repo.matchedCount}</span></span>
+        </div> : <button type="button" className="tsugi-read-row text-left" aria-pressed={selected?.summary.url===repo.url} disabled={w.busy} onClick={()=>void w.repositoryAction('repository-sources',repo.url)}>
+          <span className="yomi-repository-identity"><strong>{repo.url}</strong><span><Trans id="Matched parsers">Matched parsers</Trans> <span data-count-badge="compact">{repo.matchedCount}</span></span></span><BrushRight aria-hidden/>
+        </button>}
+        {manage && <div className="flex flex-wrap gap-2">
+          <button type="button" className="tsugi-read-action" disabled={w.busy} onClick={()=>void w.repositoryAction('refresh-repository',repo.url)}><Trans id="Refresh">Refresh</Trans></button>
+          <button type="button" className="tsugi-read-action" disabled={w.busy} onClick={()=>void w.repositoryAction('remove-repository',repo.url)}><Trans id="Remove">Remove</Trans></button>
+        </div>}
       </div>)}
       {w.repositories&&!w.repositories.repositories.length&&<p className="py-4 text-sm text-[--tsugi-muted]"><Trans id="No Kotatsu repositories added.">No Kotatsu repositories added.</Trans></p>}
     </div>
-    {selected&&<section data-ui="redo-repository-sources">
-      <h3 className="reader-chapter-heading mb-3"><Trans id="Repository sources">Repository sources</Trans> <span data-count-badge="heading">{selected.summary.siteCount}</span></h3>
+    {!manage && !w.inventory && w.error && <button type="button" className="tsugi-read-action mb-5" disabled={w.busy} onClick={()=>void w.loadSources()}><Trans id="Reload sources">Reload sources</Trans></button>}
+    {!manage && onManage && w.repositories && <button type="button" className="tsugi-read-action mb-5" disabled={w.busy} onClick={onManage}><Trans id="Manage repositories">Manage repositories</Trans></button>}
+    {!manage && selected&&<section data-ui="redo-repository-sources">
+      <div className="mb-3">
+        <h3 className="reader-chapter-heading"><Trans id="Repository sources">Repository sources</Trans> <span data-count-badge="heading">{selected.summary.siteCount}</span></h3>
+        <ReaderRepositoryOrigin index={selected.summary.url}/>
+      </div>
       <div className="tsugi-reading-filters mb-3">
         <CompactSearch fieldClass="grow" maxLength={200} value={filter} onChange={event=>{setFilter(event.target.value);setPage(0);}} aria-label={t({id:'Filter repository sources',message:'Filter repository sources'})} placeholder={t({id:'Filter sources',message:'Filter sources'})}/>
         <select className="tsugi-read-input" aria-label={t({id:'Repository source language',message:'Repository source language'})} value={language} onChange={event=>{setLanguage(event.target.value);setPage(0);}}>
@@ -341,20 +357,11 @@ function RedoRepositoryPane({ workspace: w }: { workspace: Workspace }) {
   </section>;
 }
 
-export function RedoBrowser({ workspace: w, visible }: { workspace: Workspace; visible: boolean }) {
-  const [filter, setFilter] = React.useState('');
-  const [language, setLanguage] = React.useState('*');
-  const [page, setPage] = React.useState(0);
+export function RedoBrowser({ workspace: w, visible, onManage }: { workspace: Workspace; visible: boolean; onManage: () => void }) {
   const [query, setQuery] = React.useState('');
   const rows = w.inventory?.nodes ?? [];
   const detailsSourceId = w.details?.title.identity.id.split(':')[0];
   const detailsSource = detailsSourceId && rows.find(row => row.identity.id === detailsSourceId)?.name;
-  const languages = [...new Set(rows.map(row => row.lang))].sort((a,b) => languageLabel(a).localeCompare(languageLabel(b)));
-  const term = filter.trim().toLocaleLowerCase();
-  const matches = rows.filter(row => (language === '*' || row.lang === language) &&
-    (!term || [row.name, row.identity.id, row.lang, languageLabel(row.lang)].join(' ').toLocaleLowerCase().includes(term)))
-    .sort((a,b) => Number(w.reviewed(b)) - Number(w.reviewed(a)) || a.name.localeCompare(b.name) || a.identity.id.localeCompare(b.identity.id));
-  const pages = Math.max(1, Math.ceil(matches.length / SOURCE_PAGE)), currentPage = Math.min(page, pages - 1);
   const card = (row: {identity: ReaderIdentity<'manga'>; title: string}, saved?: SavedRow) =>
     <button type="button" className="tsugi-manga-card" key={row.identity.id} disabled={w.busy} onClick={() => void w.showDetails(row.identity,saved)}>
       <EngineCover identity={row.identity} title={row.title} visible={visible}/><span className="tsugi-manga-title">{row.title}</span>
@@ -362,39 +369,22 @@ export function RedoBrowser({ workspace: w, visible }: { workspace: Workspace; v
     </button>;
   return <section data-ui="redo-workspace">
     <div className="tsugi-reading-list-header">
-      <h2 className="text-xl font-semibold"><Trans id="Kotatsu Redo">Kotatsu Redo</Trans></h2>
+      <h2 className="text-xl font-semibold"><Trans id="Kotatsu sources">Kotatsu sources</Trans></h2>
       <nav className="tsugi-hub-source-filters flex flex-wrap gap-2" aria-label={t({ id: 'Kotatsu sections', message: 'Kotatsu sections' })}>
-        <button type="button" aria-pressed={w.view === 'sources'} disabled={w.busy} onClick={w.showSources}><Trans id="Sources">Sources</Trans></button>
-        <button type="button" aria-pressed={w.view === 'repositories'} disabled={w.busy} onClick={()=>void w.repositoryAction('repositories')}><Trans id="Repositories">Repositories</Trans></button>
+        <button type="button" aria-pressed={w.view === 'repositories'} disabled={w.busy} onClick={()=>void w.repositoryAction('repositories')}><Trans id="Source directories">Source directories</Trans></button>
         {w.capability?.library && <><button type="button" aria-pressed={w.view === 'library'} disabled={w.busy} onClick={() => void w.showSaved('library')}><Trans id="Library">Library</Trans></button>
         <button type="button" aria-pressed={w.view === 'history'} disabled={w.busy} onClick={() => void w.showSaved('history')}><Trans id="History">History</Trans></button></>}
       </nav>
     </div>
     {w.error && <p role="alert" className="tsugi-read-error">{w.error}</p>}
     {w.busy && <p role="status" className="yomi-loading"><Trans id="Loading…">Loading…</Trans></p>}
-    {w.view === 'sources' ? <section data-ui="source-browser" data-reader-engine={ENGINE}>
-      <div className="tsugi-reading-filters mb-3">
-        <CompactSearch fieldClass="grow" maxLength={200} value={filter} onChange={event => { setFilter(event.target.value); setPage(0); }} aria-label={t({ id: 'Filter sources', message: 'Filter sources' })} placeholder={t({ id: 'Filter sources', message: 'Filter sources' })}/>
-        <select className="tsugi-read-input" aria-label={t({ id: 'Source language', message: 'Source language' })} value={language} onChange={event => { setLanguage(event.target.value); setPage(0); }}>
-          <option value="*"><Trans id="All languages">All languages</Trans></option>{languages.map(code => <option key={code} value={code}>{languageLabel(code)}</option>)}
-        </select>
-        <button type="button" className="tsugi-read-action" disabled={w.busy} onClick={() => void w.loadSources()}><Trans id="Reload sources">Reload sources</Trans></button>
-      </div>
-      <p className="mb-3 text-xs text-[--tsugi-muted]"><Trans id="Open sources matched to a bundled parser. Individual sites may still be unavailable.">Open sources matched to a bundled parser. Individual sites may still be unavailable.</Trans></p>
-      {w.inventory && <p className="mb-3 text-sm text-[--tsugi-muted]" role="status">{matches.length} / {rows.length} <Trans id="sources shown">sources shown</Trans></p>}
-      {matches.slice(currentPage * SOURCE_PAGE, (currentPage + 1) * SOURCE_PAGE).map(row =>
-        <div className="tsugi-read-row flex-wrap gap-3" key={row.identity.id}>
-          <button type="button" data-engine-source={row.identity.id} className="flex min-w-0 basis-52 flex-1 items-center gap-3 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[--tsugi-accent]" disabled={w.busy || !w.reviewed(row)} onClick={() => { setQuery(''); void w.browse(row,'popular'); }}>
-            <SourceIcon/><span className="min-w-0 flex-1"><span className="block break-words font-medium">{row.name}</span><small className="text-[--tsugi-muted]">{languageLabel(row.lang)}{row.contentType ? ' · ' + row.contentType : ''}</small></span><LanguageBadge code={row.lang}/><BrushRight aria-hidden className="shrink-0"/>
-          </button>
-          <span className="text-xs text-[--tsugi-muted]">{row.upstreamBroken ? <Trans id="Upstream marked broken">Upstream marked broken</Trans> : w.reviewed(row) ? <Trans id="Desktop supported">Desktop supported</Trans> : <Trans id="Unsupported on desktop">Unsupported on desktop</Trans>}</span>
-        </div>)}
-      {w.inventory && !matches.length && <p className="py-6 text-[--tsugi-muted]"><Trans id="No sources match these filters.">No sources match these filters.</Trans></p>}
-      {pages > 1 && <div className="mt-4 flex items-center justify-between"><button className="tsugi-read-action" disabled={!currentPage} onClick={() => setPage(currentPage - 1)}><Trans id="Previous">Previous</Trans></button><span>{currentPage + 1} / {pages}</span><button className="tsugi-read-action" disabled={currentPage + 1 >= pages} onClick={() => setPage(currentPage + 1)}><Trans id="Next">Next</Trans></button></div>}
-    </section> : w.view === 'repositories' ? <RedoRepositoryPane workspace={w}/> : w.view === 'catalogue' && w.source ? <section data-ui="redo-catalogue">
+    {w.view === 'repositories' ? <RedoRepositoryPane workspace={w} onManage={onManage}/> : w.view === 'catalogue' && w.source ? <section data-ui="redo-catalogue">
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <button className="tsugi-read-action" disabled={w.busy} onClick={w.showCatalogueOrigin}><BrushBack aria-hidden/><Trans id="Back">Back</Trans></button>
-        <h3 className="mr-auto text-xl font-semibold">{w.source.name}</h3>
+        <div className="mr-auto min-w-0">
+          <h3 className="text-xl font-semibold">{w.source.name}</h3>
+          {w.repositories?.selected && <ReaderRepositoryOrigin index={w.repositories.selected.summary.url}/>}
+        </div>
         <LanguageBadge code={w.source.lang}/>
         <button className="tsugi-read-action" disabled={w.busy} aria-pressed={w.catalogue?.mode === 'popular'} onClick={() => void w.browse(w.source!,'popular')}><Trans id="Popular">Popular</Trans></button>
         <button className="tsugi-read-action" disabled={w.busy || w.source.supportsLatest === false} aria-pressed={w.catalogue?.mode === 'latest'} onClick={() => void w.browse(w.source!,'latest')}><Trans id="Latest">Latest</Trans></button>

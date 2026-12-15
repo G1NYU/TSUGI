@@ -649,7 +649,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     if (transportChecksOnly) return;
 
     const seekThemePicker=playerSettings.getByRole('combobox',{name:'Seek bar theme',exact:true});
-    assert.equal(await playerChoiceValue(seekThemePicker),'wave');
+    assert.equal(await playerChoiceValue(seekThemePicker),'kinetic-soundwave');
     assert.equal(await seekThemePicker.locator('xpath=..').locator('select').last().locator('option[value="phantom"]').count(),0);
     assert.equal(await seekThemePicker.locator('xpath=..').locator('select').last().locator('option[value="wave-line"]').textContent(),'Wave Line');
     const seekRequest=await audio.getAttribute('data-audio-request');
@@ -658,7 +658,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     assert.equal(await preview.getAttribute('aria-hidden'),'true');
     assert.equal(await preview.locator('input').count(),0,'visual preview must not introduce a second seek control');
     const visualizerBeforeColor=await page.evaluate(()=>localStorage.getItem('tsugi-art-visual-palette-v1'));
-    const defaultSeek=await expanded.locator('.tsugi-theme-seeker:not([data-seek-preview])[data-seek-style="wave"]').evaluate(node=>node.style.getPropertyValue('--seek-accent'));
+    const defaultSeek=await expanded.locator('.tsugi-theme-seeker:not([data-seek-preview])[data-seek-style="kinetic-soundwave"]').evaluate(node=>node.style.getPropertyValue('--seek-accent'));
     assert.equal(await playerSettings.getByRole('button',{name:'Reset to theme'}).count(),0);
     await seekColor.fill('#33c1dd');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).seekColor),'#33c1dd');
@@ -743,10 +743,10 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     }
     await page.setViewportSize(previousViewport);
     console.log('PASS: all eight seek themes apply custom paint with a non-interactive preview and no audio reload.');
-    await choosePlayerSetting(seekThemePicker, 'wave');
+    await choosePlayerSetting(seekThemePicker, 'kinetic-soundwave');
     await playerSettings.getByRole('button',{name:'Reset to theme'}).click();
     assert.equal(await seekColor.evaluate(node=>document.activeElement===node),true,'reset restores focus to the picker');
-    assert.equal(await expanded.locator('.tsugi-theme-seeker:not([data-seek-preview])[data-seek-style="wave"]').evaluate(node=>node.style.getPropertyValue('--seek-accent')),defaultSeek);
+    assert.equal(await expanded.locator('.tsugi-theme-seeker:not([data-seek-preview])[data-seek-style="kinetic-soundwave"]').evaluate(node=>node.style.getPropertyValue('--seek-accent')),defaultSeek);
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).seekColor),undefined);
     assert.equal(await page.evaluate(()=>localStorage.getItem('tsugi-art-visual-palette-v1')),visualizerBeforeColor,'seek color does not change visualizer settings');
     await seekColor.fill('#33c1dd');

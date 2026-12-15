@@ -436,24 +436,29 @@ readerSmoke: try {
             const same = (v,kind,id) => v?.kind === kind && v.engine === engine && v.id === id;
             const session = () => same(q.chapter,'chapter',chapterId) && f.active === q.session && !!f.active;
             const image = () => { state.lastPath = '/__tsugi_read/page/' + ++state.serial; return state.lastPath; };
-            const repoUrl = 'https://directory.example.org/kotatsu.json';
+            const repoUrls = ['https://directory.example.org/kotatsu.json','https://replacement.example.org/redo.json'];
             const repoEntries = [
               {name:sourceName,lang:'all',contentType:'MANGA',upstreamBroken:false,parserId:sourceId,matchStatus:'matched'},
               {name:'Original French',lang:'fr',contentType:'COMICS',upstreamBroken:false,parserId:null},
               {name:'Original Portuguese',lang:'pt-BR',contentType:'MANGA',upstreamBroken:true,parserId:null}
             ];
-            const repoSummary = {url:repoUrl,siteCount:repoEntries.length,languageCount:3,matchedCount:1};
-            const repositories = selected => ({repositories:f.repoAdded?[repoSummary]:[],selected:selected&&f.repoAdded?{summary:repoSummary,entries:repoEntries}:null});
+            const activeRepos = f.repoUrls ??= [];
+            const repositories = selected => {
+              const summary = url => ({url,siteCount:repoEntries.length,languageCount:3,matchedCount:1});
+              return {repositories:activeRepos.map(summary),selected:selected?{summary:summary(selected),entries:repoEntries}:null};
+            };
             if (q.engine===engine && q.kind==='repositories') {
-              data=repositories(false);
-            } else if (q.engine===engine && q.kind==='add-repository' && q.url===repoUrl) {
-              f.repoAdded=true;data=repositories(true);
-            } else if (q.engine===engine && q.kind==='repository-sources' && q.url===repoUrl && f.repoAdded) {
-              data=repositories(true);
-            } else if (q.engine===engine && q.kind==='refresh-repository' && q.url===repoUrl && f.repoAdded) {
-              if(f.failRepoRefresh)error='Original repository refresh failure';else data=repositories(true);
-            } else if (q.engine===engine && q.kind==='remove-repository' && q.url===repoUrl) {
-              f.repoAdded=false;data=repositories(false);
+              data=repositories(null);
+            } else if (q.engine===engine && q.kind==='add-repository' && repoUrls.includes(q.url)) {
+              if(!activeRepos.includes(q.url)) activeRepos.push(q.url);
+              data=repositories(q.url);
+            } else if (q.engine===engine && q.kind==='repository-sources' && activeRepos.includes(q.url)) {
+              data=repositories(q.url);
+            } else if (q.engine===engine && q.kind==='refresh-repository' && activeRepos.includes(q.url)) {
+              if(f.failRepoRefresh)error='Original repository refresh failure';else data=repositories(q.url);
+            } else if (q.engine===engine && q.kind==='remove-repository' && activeRepos.includes(q.url)) {
+              activeRepos.splice(activeRepos.indexOf(q.url),1);
+              data=repositories(null);
             } else if (q.kind === 'source-inventory' && q.engine === engine) {
               const nodes = [[sourceId,sourceName,'en'],['FRENCH','Fixture French','fr'],['PORTUGUESE','Fixture Portuguese','pt-BR'],['UNKNOWN','Fixture unknown',''],['MULTILINGUAL','Fixture multilingual','all']]
                 .map(([id,name,lang]) => ({ identity:identity('source',id), name,lang,displayName:null,supportsLatest:null,isConfigurable:null,contentWarning:null,contentType:'MANGA',upstreamBroken:false, ...(f.sourceId ? {desktopReadable:id===sourceId,supportsSearch:id===sourceId} : {}) }));
@@ -595,6 +600,14 @@ readerSmoke: try {
             }
             data = { ok: true }; break;
           case 'extensions':
+            if (state.redoFixture?.testOrigins) {
+              const entries=state.stores.map((store,index)=>({
+                pkgName:'org.tsugi.originfixture'+index,name:'Comic source '+(index+1),lang:'en',versionName:'1.6',
+                storeIndexUrl:store.indexUrl,isInstalled:false,isObsolete:false
+              }));
+              data=nodes(entries.filter(row=>!a.store || a.store===row.storeIndexUrl));
+              break;
+            }
             if (state.recoverExtensionFixture) {
               const recover = state.recoverExtensionFixture;
               const entries = [{ pkgName: 'org.tsugi.alreadyinstalled', name: 'Existing fixture', lang: 'en', versionName: '1.6.1', storeIndexUrl: state.stores[0].indexUrl, isInstalled: true, isObsolete: false },

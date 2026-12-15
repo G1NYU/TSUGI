@@ -1210,3 +1210,40 @@
   :root[data-host='desktop'] .yomi-workspace .reader-manga-edition .reader-manga-chapter-search { width:100%; }
   :root[data-host='desktop'] .yomi-workspace .reader-manga-edition .tsugi-reading-filters > select { flex:1 1 124px; }
 }
+
+/* Reader repository families share the same quiet settings grid. */
+.yomi-repository-families { display:grid; gap:28px; min-width:0; }
+.yomi-repository-settings[data-kotatsu='true'] { max-width:none; }
+.yomi-repository-settings[data-kotatsu='true'] .yomi-repository-families {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));
+  gap:clamp(24px,3vw,48px);
+}
+.yomi-repository-family { display:grid; align-content:start; gap:16px; min-width:0; }
+.yomi-repository-family header > p { margin-top:6px; }
+.yomi-repository-family [data-ui='redo-repositories'] { display:grid; align-content:start; gap:20px; min-width:0; }
+.yomi-redo-repository-row { display:flex; flex-wrap:wrap; align-items:start; gap:12px; min-width:0; padding-block:8px; }
+.yomi-redo-repository-row > .yomi-repository-identity { flex:1 1 200px; }
+.yomi-redo-repository-row > .tsugi-read-row { width:100%; min-width:0; }
+.yomi-repository-family-title { display:flex; align-items:center; gap:8px; min-height:28px; font-size:16px; font-weight:600; }
+.yomi-repository-family-title > img { display:block; flex:none; border-radius:5px; object-fit:contain; }
+.yomi-repository-settings[data-kotatsu='true'] .yomi-repository-families { container-type:inline-size; }
+@container (min-width:780px) {
+  .yomi-repository-settings[data-kotatsu='true'] .yomi-repository-family > header { min-block-size:96px; }
+}
+.yomi-repository-family-body { display:grid; align-content:start; gap:20px; min-width:0; }
+@supports (grid-template-rows:subgrid) {
+  @container (min-width:780px) {
+    .yomi-repository-settings[data-kotatsu='true'] .yomi-repository-family {
+      grid-row:span 2;
+      grid-template-rows:subgrid;
+      row-gap:16px;
+    }
+    .yomi-repository-settings[data-kotatsu='true'] .yomi-repository-family > header { min-block-size:0; }
+  }
+}
+.yomi-repository-origin {
+  display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; min-width:0;
+  margin-top:5px; font-size:12px; line-height:1.55; color:var(--tsugi-muted); overflow-wrap:anywhere;
+}
+.yomi-repository-origin strong { font-weight:550; color:var(--tsugi-ink); }
+.yomi-repository-origin small { font-size:inherit; }

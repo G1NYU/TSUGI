@@ -14,4 +14,14 @@ The combined candidate also fixes native tray menu placement: mouse activation u
 
 ## Open in the test app
 
-In **Reader → Browse → Kotatsu Redo → Repositories**, paste `https://kotatsu-83g.pages.dev/kotatsu/kotatsu-parsers-redo.json`. Add it, select an entry with a bundled parser, and browse the catalogue. Save a title, open a chapter, turn a page, then reopen it from History. On a fresh profile, the shared Reader Java runtime must be prepared first. Existing Suwayomi Sources and Extensions remain on their original path.
+In **Reader → Settings → Extension repositories → Kotatsu repositories**, paste `https://kotatsu-83g.pages.dev/kotatsu/kotatsu-parsers-redo.json`. Add it, then use **Browse → Sources → Kotatsu sources** to select an entry with a bundled parser and browse the catalogue. Save a title, open a chapter, turn a page, then reopen it from History. On a fresh profile, the shared Reader Java runtime must be prepared first. Existing Suwayomi Sources and Extensions remain on their original path.
+
+## Installed feedback follow-up (Dec 15)
+
+Repository setup belongs in **Reader → Settings → Extension repositories**. The Mihon/Komikku and Kotatsu forms manage separate stores. The native Kotatsu parser inventory still ships with the test app, but it does not add a directory or repopulate one after removal. In **Browse → Sources → Kotatsu sources**, the user opens a configured directory. Removing a directory does not remove saved titles or reading progress; the older Reader runtime is unchanged.
+
+The maintainer confirmed Kotatsu chapter images work generally; BatCave and a small set of sources are exceptions. The pinned upstream BatCave chapter parser can require WebView/JavaScript recovery when normal requests do not return the chapter data. The TSUGI Kotatsu JVM does not implement that host capability. The exact cause of the reported live image failure is not established by that source inspection alone; the Suwayomi WebView is not shared with Kotatsu.
+
+Extension cards show the current repository’s name and address before installation; identical repository names remain distinguishable in the filter. Kotatsu directories retain their address above source results and on catalogue pages. A Playwright test exercised two Mihon-compatible repositories alongside a Kotatsu directory, keyboard addition, a failed refresh, removal, replacement, and history preservation at 2048×1124 and 440×844. These are app renders with deterministic test data, not a live BatCave replay.
+
+Watch Home, Discover and Anime use the same search palette and keep All Titles, Series, Movies and Anime available. Discover defaults to TVmaze Series; Anime defaults to Anime. The compact visual treatment preserves keyboard navigation, My Library and contextual actions. Music defaults to Kinetic Soundwave only when no valid selection was saved. These source changes do not replace the previously delivered installer.

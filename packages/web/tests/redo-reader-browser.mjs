@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 
 export async function verifyRedoReaderBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
-  for (const width of [1440, 440]) {
-  const page = await browser.newPage({viewport:{width,height:960},locale:'en-GB',reducedMotion:'reduce'});
+  for (const width of [2048, 440]) {
+  const page = await browser.newPage({viewport:{width,height:width===2048?1124:844},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(30_000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -23,34 +23,94 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
       localStorage.setItem('tsugi-onboarding-complete-v1','true');
       localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));
       localStorage.setItem('tsugi-reader-preferences',JSON.stringify({mode:'single',rtl:false,resume:true}));
-      window.__readerFixture.redoFixture={saved:false,progress:null,active:null,sourceId:'ORIGINAL_HTML'};
+      window.__readerFixture.redoFixture={saved:false,progress:null,active:null,sourceId:'ORIGINAL_HTML',testOrigins:true};
+      window.__readerFixture.stores.push({name:'Keiyoushi',indexUrl:'https://keiyoushi.example.org/index.min.json'},{name:'Reader community',indexUrl:'https://community.example.org/reader/index.min.json'});
     }.toString()+')();'});
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     await page.getByText('Tsugi Original Fixture',{exact:true}).last().waitFor();
     const rail=page.getByRole('navigation',{name:'Reading sections'});
+    await rail.getByRole('button',{name:'Extensions',exact:true}).click();
+    const extensions=page.locator('[data-ui="extension-browser"]');
+    const originA=extensions.locator('[data-extension-package="org.tsugi.originfixture0"] [data-ui="reader-repository-origin"]');
+    const originB=extensions.locator('[data-extension-package="org.tsugi.originfixture1"] [data-ui="reader-repository-origin"]');
+    await originA.getByText('Keiyoushi',{exact:true}).waitFor();
+    await originB.getByText('Reader community',{exact:true}).waitFor();
+    assert.ok((await originA.innerText()).includes('keiyoushi.example.org/index.min.json'));
+    assert.ok((await originB.innerText()).includes('community.example.org/reader/index.min.json'));
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,`redo-extension-origins-${width}.png`),animations:'disabled'});
+    const filter=extensions.getByRole('combobox',{name:'Repository',exact:true});
+    await filter.selectOption('https://community.example.org/reader/index.min.json');
+    await originB.waitFor();
+    assert.equal(await originA.count(),0);
     await rail.getByRole('button',{name:'Browse',exact:true}).click();
-    await page.getByRole('navigation',{name:'Browse sections'}).getByRole('button',{name:'Kotatsu Redo',exact:true}).click();
+    const browseNav=page.getByRole('navigation',{name:'Browse sections'});
+    const sourceSwitch=page.getByRole('group',{name:'Sources by engine'});
+    const openKotatsu=()=>sourceSwitch.getByRole('button',{name:'Kotatsu sources',exact:true}).click();
+    assert.equal(await browseNav.getByText('Kotatsu Redo',{exact:true}).count(),0);
+    await openKotatsu();
     const workspace=page.locator('[data-ui="redo-workspace"]');
-    const mangaDex=workspace.locator('[data-engine-source="'+sourceId+'"]');
-    await mangaDex.waitFor();
-    assert.ok(await mangaDex.isEnabled());
-    assert.equal(await workspace.locator('[data-engine-source="PORTUGUESE"] [data-source-language]').getAttribute('data-source-language'),'pt-BR');
-    const language=workspace.getByRole('combobox',{name:'Source language'});
-    await language.selectOption('fr');
-    assert.equal(await mangaDex.count(),0);
-    assert.ok(await workspace.locator('[data-engine-source="FRENCH"]').isDisabled());
-    await language.selectOption('');
-    assert.ok(await workspace.locator('[data-engine-source="UNKNOWN"]').isDisabled());
-    await language.selectOption('*');
-    if(screenshotDir)await page.screenshot({path:join(screenshotDir,`redo-source-directory-${width}.png`),animations:'disabled'});
-    await workspace.getByRole('button',{name:'Repositories',exact:true}).click();
+    const settings=page.locator('[data-ui="reader-repositories"]');
+    const manage=settings.locator('[data-ui="redo-repositories"]');
+    const openSettings=async()=>{
+      await page.locator('.tsugi-reading-rail').getByRole('button',{name:'Settings',exact:true}).click();
+      await page.getByRole('button',{name:/Extension repositories Add or remove/}).click();
+      await manage.waitFor();
+    };
+    await workspace.getByText('No Kotatsu repositories added.',{exact:true}).waitFor();
+    await workspace.getByRole('button',{name:'Manage repositories',exact:true}).click();
+    await manage.getByText('No Kotatsu repositories added.',{exact:true}).waitFor();
+    const url='https://directory.example.org/kotatsu.json';
+    const replacement='https://replacement.example.org/redo.json';
+    const field=manage.getByRole('textbox',{name:'Kotatsu repository URL'});
+    await field.fill(url);
+    await field.press('Enter');
+    await manage.getByText(url,{exact:true}).waitFor();
+    assert.equal(await field.inputValue(),'');
+    await page.mouse.move(1,1);
+    await field.blur();
+    const images = settings.locator('.yomi-repository-family-title img');
+    assert.equal(await images.count(),3);
+    await page.waitForFunction(()=>[...document.querySelectorAll('.yomi-repository-family-title img')].every(i=>i.complete&&i.naturalWidth>0));
+    const metrics=await settings.locator('.yomi-repository-family').evaluateAll(nodes=>nodes.map(el=>{
+      const r=el.getBoundingClientRect();
+      return {x:r.x,y:r.y,right:r.right,fieldY:el.querySelector('input').getBoundingClientRect().y,overflow:el.scrollWidth>el.clientWidth+1};
+    }));
+    assert.equal(metrics.length,2);
+    assert.ok(metrics.every(m=>!m.overflow&&m.right<=width));
+    if(width===2048) {
+      assert.ok(Math.abs(metrics[0].y-metrics[1].y)<1);
+      assert.ok(Math.abs(metrics[0].fieldY-metrics[1].fieldY)<1, JSON.stringify(metrics));
+      assert.ok(metrics[0].right+20<=metrics[1].x);
+    } else assert.ok(metrics[0].y<metrics[1].y);
+    if(screenshotDir) {
+      await page.screenshot({path:join(screenshotDir,`redo-repositories-settings-${width}.png`),animations:'disabled'});
+      if(width===440) {
+        await manage.getByRole('button',{name:'Remove',exact:true}).scrollIntoViewIfNeeded();
+        await page.screenshot({path:join(screenshotDir,'redo-repositories-settings-440-kotatsu.png'),animations:'disabled'});
+      }
+    }
+    await page.evaluate(()=>{window.__readerFixture.redoFixture.failRepoRefresh=true;});
+    await manage.getByRole('button',{name:'Refresh',exact:true}).click();
+    await manage.getByRole('alert').filter({hasText:'Original repository refresh failure'}).waitFor();
+    await manage.getByText(url,{exact:true}).waitFor();
+    await page.evaluate(()=>{window.__readerFixture.redoFixture.failRepoRefresh=false;});
+    await manage.getByRole('button',{name:'Refresh',exact:true}).click();
+    await manage.getByRole('alert').waitFor({state:'detached'});
+    await field.fill(replacement);
+    await manage.getByRole('button',{name:'Add repository',exact:true}).click();
+    await manage.getByText(replacement,{exact:true}).waitFor();
+    assert.equal(await manage.getByText(url,{exact:true}).count(),1,'both directories can list the same source');
+    await settings.getByRole('button',{name:'Return to Browse',exact:true}).click();
+    await openKotatsu();
     const repos=workspace.locator('[data-ui="redo-repositories"]');
-    await repos.getByText('No Kotatsu repositories added.',{exact:true}).waitFor();
-    await repos.getByRole('textbox',{name:'Kotatsu repository URL'}).fill('https://directory.example.org/kotatsu.json');
-    await repos.getByRole('button',{name:'Add repository',exact:true}).click();
     const repoSources=repos.locator('[data-ui="redo-repository-sources"]');
+    await repos.getByRole('button',{name:/replacement\.example\.org/}).click();
+    await repoSources.locator('[data-ui="reader-repository-origin"]').getByText('replacement.example.org/redo.json',{exact:true}).waitFor();
+    assert.equal(await repoSources.locator('[data-repository-source="'+sourceName+'"]').count(),1);
+    await repos.getByRole('button',{name:/https:\/\/directory\.example\.org\/kotatsu\.json/}).click();
     const repoMangaDex=repoSources.locator('[data-repository-source="'+sourceName+'"]');
     await repoMangaDex.waitFor();
+    await repoSources.locator('[data-ui="reader-repository-origin"]').getByText('directory.example.org/kotatsu.json',{exact:true}).waitFor();
     assert.ok(await repoMangaDex.isEnabled());
     assert.equal(await repoMangaDex.locator('[data-source-language]').getAttribute('data-source-language'),'all');
     assert.ok(await repoSources.locator('[data-repository-source="Original French"]').isDisabled());
@@ -58,23 +118,13 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     assert.equal(await repoMangaDex.count(),0);
     assert.ok(await repoSources.locator('[data-repository-source="Original Portuguese"]').isDisabled());
     await repoSources.getByRole('combobox',{name:'Repository source language'}).selectOption('*');
-    await page.evaluate(()=>{window.__readerFixture.redoFixture.failRepoRefresh=true;});
-    await repos.getByRole('button',{name:'Refresh',exact:true}).click();
-    await workspace.getByRole('alert').filter({hasText:'Original repository refresh failure'}).waitFor();
-    assert.ok(await repoMangaDex.isEnabled());
-    await page.evaluate(()=>{window.__readerFixture.redoFixture.failRepoRefresh=false;});
-    await repos.getByRole('button',{name:'Refresh',exact:true}).click();
-    await workspace.getByRole('alert').waitFor({state:'detached'});
-    await workspace.getByRole('button',{name:'Sources',exact:true}).click();
-    await mangaDex.waitFor();
-    await workspace.getByRole('button',{name:'Repositories',exact:true}).click();
-    await repos.getByRole('button',{name:/https:\/\/directory\.example\.org\/kotatsu\.json/}).click();
-    await repoMangaDex.waitFor();
-    if(screenshotDir)await page.screenshot({path:join(screenshotDir,`redo-repositories-${width}.png`),animations:'disabled'});
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,`redo-source-directory-${width}.png`),animations:'disabled'});
     await repoMangaDex.click();
     const catalogue=workspace.locator('[data-ui="redo-catalogue"]');
     const card=catalogue.locator('.tsugi-manga-card').filter({hasText:'Original Redo title'});
     await card.waitFor();
+    await catalogue.locator('[data-ui="reader-repository-origin"]').getByText('directory.example.org/kotatsu.json',{exact:true}).waitFor();
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,`redo-catalogue-origin-${width}.png`),animations:'disabled'});
     await catalogue.getByRole('button',{name:'More results',exact:true}).click();
     await catalogue.getByRole('button',{name:'More results',exact:true}).waitFor({state:'detached'});
     await catalogue.getByRole('textbox',{name:'Search manga',exact:true}).fill('Original');
@@ -120,11 +170,24 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     assert.notEqual(await page.evaluate(()=>window.__readerFixture.redoFixture.active),firstSession);
     await reader.getByRole('button',{name:'Chapters',exact:true}).first().click();
     await details.waitFor();
-    await workspace.getByRole('button',{name:'Repositories',exact:true}).click();
-    await repos.getByRole('button',{name:'Remove',exact:true}).click();
-    await repos.getByText('No Kotatsu repositories added.',{exact:true}).waitFor();
+    await openSettings();
+    const remove=(index)=>manage.locator('.yomi-redo-repository-row').filter({hasText:index}).getByRole('button',{name:'Remove',exact:true}).click();
+    await remove(url);
+    await manage.getByText(url,{exact:true}).waitFor({state:'detached'});
+    await manage.getByText(replacement,{exact:true}).waitFor();
+    await remove(replacement);
+    await manage.getByText('No Kotatsu repositories added.',{exact:true}).waitFor();
+    await settings.getByRole('button',{name:'Return to Browse',exact:true}).click();
+    await openKotatsu();
+    await workspace.getByText('No Kotatsu repositories added.',{exact:true}).waitFor();
+    assert.equal(await workspace.locator('[data-repository-source],[data-engine-source]').count(),0);
     await workspace.getByRole('button',{name:'History',exact:true}).click();
     await workspace.locator('[data-ui="redo-saved"] .tsugi-manga-card').filter({hasText:'Original Redo title'}).waitFor();
+    await openSettings();
+    await field.fill(replacement);
+    await manage.getByRole('button',{name:'Add repository',exact:true}).click();
+    await manage.getByText(replacement,{exact:true}).waitFor();
+    assert.equal(await manage.getByText(url,{exact:true}).count(),0);
     await rail.getByRole('button',{name:'Library',exact:true}).click();
     await page.getByText('Tsugi Original Fixture',{exact:true}).last().waitFor();
     const requests=await page.evaluate(()=>window.__readerFixture.requests);
@@ -142,7 +205,11 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     }
     assert.equal(requests.filter(a=>['chapter','page','progress','close-chapter'].includes(a.kind)).length,legacyAt);
     assert.deepEqual(errors,[]);
-  } finally {await page.close();}
+  } catch (error) {
+    if (screenshotDir) await page.screenshot({path:join(screenshotDir,`redo-failure-${width}.png`)}).catch(()=>{});
+    if (errors.length) console.error('Redo browser page errors:', errors);
+    throw error;
+  } finally {await page.unrouteAll({behavior:'ignoreErrors'}); await page.close();}
   }
   console.log('PASS: Redo pasted repository, language/compatibility filtering, failed refresh recovery, catalogue, cover, shared Reader, save/close/resume, repository removal preserves history and Suwayomi library.');
 }

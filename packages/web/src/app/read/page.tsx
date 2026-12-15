@@ -16,7 +16,8 @@ import { TsugiWorkspaceSettingsIcon, BrushDownload } from '@/components/tsugi-ic
 import { useDesktopArea } from '@/lib/desktop-area';
 import { closeReadingChapter, prepareReading, readRequest, readImage, supportsSourceWebview, type ReadAction } from '@/lib/hosts/shell/reading';
 import { ChapterReader } from './chapter-reader';
-import { RedoBrowser, RedoReader, useRedoWorkspace } from './redo-workspace';
+import { RedoBrowser, RedoReader, RedoRepositoryPane, useRedoWorkspace } from './redo-workspace';
+import { ReaderRepositoryOrigin, repositoryAddress } from './repository-origin';
 import { BatchAddWorkspace, MigrationWorkspace } from './collection-transfer';
 import { MalMangaLibrary } from './mal-manga-library';
 import { ImportedMangaDetail, ImportedMangaSnapshot } from './imported-manga-detail';
@@ -236,7 +237,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     finally { lock.current = false; if (active.current) setBusy(false); }
   }, []);
   const redoActive = tab === 'browse' && browseTab === 'redo' && !details && !reader && !previewManga && !importedEntry;
-  const redo = useRedoWorkspace({ probe: visible && tab === 'browse', active: redoActive, visible, busy, releaseChapter, request: serializedRequest });
+  const redoSettings = tab === 'settings' && settingsPage === 'repositories';
+  const redo = useRedoWorkspace({ probe: visible && (tab === 'browse' || redoSettings), active: redoActive || redoSettings, inventoryActive: redoActive, visible, busy, releaseChapter, request: serializedRequest });
   const downloads = useReaderDownloads(visible && tab === 'downloads' && !details && !reader, serializedRequest);
   const localImport = useLocalComicImport(serializedRequest);
   const handledVaultComic = React.useRef<unknown>(null);
@@ -1147,34 +1149,53 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
               <AutomaticTrackerAccounts busy={busy} run={run} />
             </section>
           : settingsPage === 'reader' ? <><ReaderSettings value={readerPreferences} initialQuery={settingsQuery} onChange={(value) => { setReaderPreferences(value); saveReaderPreferences(value); }} /><div className="tsugi-reader-settings-content mt-8 border-t border-[--tsugi-line] pt-6"><h3 className="text-lg font-semibold"><Trans id="Library artwork">Library artwork</Trans></h3><label className="tsugi-reader-setting-toggle"><span><strong><Trans id="Find missing library covers">Find missing library covers</Trans></strong><small><Trans id="Search MangaBaka and MyAnimeList for saved titles with missing or broken covers.">Search MangaBaka and MyAnimeList for saved titles with missing or broken covers.</Trans></small></span><input type="checkbox" checked={coverFallback} onChange={event => { saveCoverFallback(event.target.checked); setCoverFallback(event.target.checked); }} /></label></div></>
-          : <div className="yomi-repository-settings" data-ui="reader-repositories">
-            <header>
-              <h2 className="text-xl font-semibold"><Trans id="Extension repositories">Extension repositories</Trans></h2>
-              <p><Trans id="Paste the HTTPS extension repository index URL you use with Mihon, Komikku or another compatible Tachiyomi fork. Adding a repository lists its extensions; install the ones you want from Extensions.">Paste the HTTPS extension repository index URL you use with Mihon, Komikku or another compatible Tachiyomi fork. Adding a repository lists its extensions; install the ones you want from Extensions.</Trans></p>
-            </header>
-            <form className="yomi-repository-form" onSubmit={(event) => {
-              event.preventDefault();
-              void run(async () => {
-                await readRequest({ kind: 'add-store', index: repository.trim() });
-                setRepository('');
-                await loadStores();
-                await readRequest({ kind: 'refresh-extensions' });
-              });
-            }}>
-              <label className="yomi-repository-field">
-                <span><Trans id="Repository index URL">Repository index URL</Trans></span>
-                <input className="tsugi-read-input" type="url" required value={repository} onChange={(event) => setRepository(event.target.value)} placeholder={t({ id: "HTTPS repository index URL", message: "HTTPS repository index URL" })} aria-label={t({ id: "Repository index URL", message: "Repository index URL" })} />
-              </label>
-              <button className="tsugi-read-action" disabled={busy || !repository.trim()}><Trans id="Add repository">Add repository</Trans></button>
-            </form>
-            {!stores.length && !busy && <p className="yomi-repository-empty"><Trans id="No repositories added yet.">No repositories added yet.</Trans></p>}
-            {!!stores.length && <ul className="yomi-repository-list" aria-label={t({ id: "Extension repositories", message: "Extension repositories" })}>
-              {stores.map((store) => <li className="yomi-repository-row" key={store.indexUrl}>
-                <div className="yomi-repository-identity"><strong>{store.name}</strong><span>{store.indexUrl}</span></div>
-                <button className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => { await readRequest({ kind: 'remove-store', index: store.indexUrl }); if (storeFilter === store.indexUrl) setStoreFilter(''); await loadStores(); await readRequest({ kind: 'refresh-extensions' }); })}><Trans id="Remove">Remove</Trans></button>
-              </li>)}
-            </ul>}
-            <p className="yomi-repository-trust"><Trans id="Only install extensions from publishers you trust. Extensions run with your Windows account permissions; their signatures are not independently verified.">Only install extensions from publishers you trust. Extensions run with your Windows account permissions; their signatures are not independently verified.</Trans></p>
+          : <div className="yomi-repository-settings" data-ui="reader-repositories" data-kotatsu={!!redo.capability?.inventory}>
+            <h2 className="text-xl font-semibold"><Trans id="Extension repositories">Extension repositories</Trans></h2>
+            <div className="yomi-repository-families">
+              <section className="yomi-repository-family">
+                <header>
+                  <h3 className="yomi-repository-family-title">
+                    <img src="/reader-marks/mihon.png" alt="" width="24" height="24"/>
+                    <img src="/reader-marks/komikku.png" alt="" width="24" height="24"/>
+                    <Trans id="Mihon and compatible apps">Mihon and compatible apps</Trans>
+                  </h3>
+                  <p className="yomi-repository-trust"><Trans id="Paste the HTTPS extension repository index URL you use with Mihon, Komikku or another compatible Tachiyomi fork. Adding a repository lists its extensions; install the ones you want from Extensions.">Paste the HTTPS extension repository index URL you use with Mihon, Komikku or another compatible Tachiyomi fork. Adding a repository lists its extensions; install the ones you want from Extensions.</Trans></p>
+                </header>
+                <div className="yomi-repository-family-body">
+                <form className="yomi-repository-form" onSubmit={(event) => {
+                  event.preventDefault();
+                  void run(async () => {
+                    await readRequest({ kind: 'add-store', index: repository.trim() });
+                    setRepository('');
+                    await loadStores();
+                    await readRequest({ kind: 'refresh-extensions' });
+                  });
+                }}>
+                  <label className="yomi-repository-field">
+                    <span><Trans id="Repository index URL">Repository index URL</Trans></span>
+                    <input className="tsugi-read-input" type="url" required value={repository} onChange={(event) => setRepository(event.target.value)} placeholder={t({ id: "HTTPS repository index URL", message: "HTTPS repository index URL" })} aria-label={t({ id: "Repository index URL", message: "Repository index URL" })} />
+                  </label>
+                  <button className="tsugi-read-action" disabled={busy || !repository.trim()}><Trans id="Add repository">Add repository</Trans></button>
+                </form>
+                {!stores.length && !busy && <p className="yomi-repository-empty"><Trans id="No repositories added yet.">No repositories added yet.</Trans></p>}
+                {!!stores.length && <ul className="yomi-repository-list" aria-label={t({ id: "Extension repositories", message: "Extension repositories" })}>
+                  {stores.map((store) => <li className="yomi-repository-row" key={store.indexUrl}>
+                    <div className="yomi-repository-identity"><strong>{store.name}</strong><span>{store.indexUrl}</span></div>
+                    <button className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => { await readRequest({ kind: 'remove-store', index: store.indexUrl }); if (storeFilter === store.indexUrl) setStoreFilter(''); await loadStores(); await readRequest({ kind: 'refresh-extensions' }); })}><Trans id="Remove">Remove</Trans></button>
+                  </li>)}
+                </ul>}
+                <p className="yomi-repository-trust"><Trans id="Only install extensions from publishers you trust. Extensions run with your Windows account permissions; their signatures are not independently verified.">Only install extensions from publishers you trust. Extensions run with your Windows account permissions; their signatures are not independently verified.</Trans></p>
+                </div>
+              </section>
+              {redo.capability?.inventory && <section className="yomi-repository-family">
+                <header><h3 className="yomi-repository-family-title">
+                  <img src="/reader-marks/kotatsu.png" alt="" width="24" height="24"/>
+                  <Trans id="Kotatsu repositories">Kotatsu repositories</Trans>
+                </h3>
+                <p className="yomi-repository-trust"><Trans id="Paste a Kotatsu JSON directory URL. Sources with matching parsers appear under Browse. Removing a directory keeps your library and reading progress.">Paste a Kotatsu JSON directory URL. Sources with matching parsers appear under Browse. Removing a directory keeps your library and reading progress.</Trans></p></header>
+                <RedoRepositoryPane workspace={redo} manage/>
+              </section>}
+            </div>
             <button className="tsugi-read-action" disabled={busy} onClick={() => switchTab('browse')}><Trans id="Return to Browse">Return to Browse</Trans></button>
           </div>}
       </section>
@@ -1248,20 +1269,25 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     ) : tab === 'browse' ? (
       <section>
         <nav className="tsugi-read-subnav mb-7" data-selection-glide="underline" aria-label={t({ id: "Browse sections", message: "Browse sections" })}>
-          {[{ id: 'sources' as const, label: t({ id: "Sources", message: "Sources" }), Icon: FiCompass }, ...(redo.capability?.inventory ? [{ id: 'redo' as const, label: t({ id: "Kotatsu Redo", message: "Kotatsu Redo" }), Icon: FiCompass }] : []), { id: 'feed' as const, label: t({ id: "Feed", message: "Feed" }), Icon: FiCompass }, { id: 'extensions' as const, label: t({ id: "Extensions", message: "Extensions" }), Icon: FiGrid }, { id: 'search' as const, label: t({ id: "Global search", message: "Global search" }), Icon: FiSearch }].map(({ id, label, Icon }) =>
-            <button key={id} disabled={busy} aria-current={browseTab === id ? 'page' : undefined} onClick={() => switchBrowse(id)}><Icon aria-hidden />{label}</button>)}
-          <SelectionGlide kind="underline" selection={browseTab} keyboard/>
+          {[{ id: 'sources' as const, label: t({ id: "Sources", message: "Sources" }), Icon: FiCompass }, { id: 'feed' as const, label: t({ id: "Feed", message: "Feed" }), Icon: FiCompass }, { id: 'extensions' as const, label: t({ id: "Extensions", message: "Extensions" }), Icon: FiGrid }, { id: 'search' as const, label: t({ id: "Global search", message: "Global search" }), Icon: FiSearch }].map(({ id, label, Icon }) =>
+            <button key={id} disabled={busy} aria-current={browseTab === id || (id === 'sources' && browseTab === 'redo') ? 'page' : undefined} onClick={() => switchBrowse(id)}><Icon aria-hidden />{label}</button>)}
+          <SelectionGlide kind="underline" selection={browseTab === 'redo' ? 'sources' : browseTab} keyboard/>
         </nav>
-        {browseTab === 'redo' && redo.capability?.inventory ? <RedoBrowser workspace={redo} visible={visible}/> : browseTab === 'feed' ? <SourceFeed feed={feed} busy={busy} onRequest={() => setError('')} renderManga={(items, select) => mangaGrid(items, item => select(item as FeedManga))} onOpen={item => { void run(async () => { await showManga(item); }); }} /> : browseTab === 'extensions' ? <section data-ui="extension-browser">
+        {redo.capability?.inventory && (browseTab === 'sources' || browseTab === 'redo') && !source && <div className="tsugi-hub-source-filters mb-5 flex flex-wrap gap-2" role="group" aria-label={t({id:'Sources by engine',message:'Sources by engine'})}>
+          <button type="button" aria-pressed={browseTab === 'sources'} disabled={busy} onClick={() => switchBrowse('sources')}><Trans id="Installed extensions">Installed extensions</Trans></button>
+          <button type="button" aria-pressed={browseTab === 'redo'} disabled={busy} onClick={() => switchBrowse('redo')}><Trans id="Kotatsu sources">Kotatsu sources</Trans></button>
+        </div>}
+        {browseTab === 'redo' && redo.capability?.inventory ? <RedoBrowser workspace={redo} visible={visible} onManage={() => openSettings('repositories')}/> : browseTab === 'feed' ? <SourceFeed feed={feed} busy={busy} onRequest={() => setError('')} renderManga={(items, select) => mangaGrid(items, item => select(item as FeedManga))} onOpen={item => { void run(async () => { await showManga(item); }); }} /> : browseTab === 'extensions' ? <section data-ui="extension-browser">
           <div className="mb-5 flex flex-wrap items-center gap-3">
             <h2 className="mr-auto text-xl font-semibold"><Trans id="Extensions">Extensions</Trans></h2>
+            {redo.capability?.inventory && <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => switchBrowse('redo')}><Trans id="Browse Kotatsu sources">Browse Kotatsu sources</Trans></button>}
             <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => openSettings('repositories')}><Trans id="Manage repositories">Manage repositories</Trans></button>
             <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => void run(checkExtensionUpdates)}><Trans id="Check extension updates">Check extension updates</Trans></button>
           </div>
           <form className="tsugi-reading-filters mb-4" onSubmit={(event) => { event.preventDefault(); void run(() => loadExtensions(0, filter.trim())); }}>
             <CompactSearch fieldClass="grow" value={filter} maxLength={200} onChange={(event) => setFilter(event.target.value)} placeholder={t({ id: "Search all extensions", message: "Search all extensions" })} aria-label={t({ id: "Search extensions", message: "Search extensions" })} />
             <select className="tsugi-read-input" aria-label={t({ id: "Repository", message: "Repository" })} value={storeFilter} disabled={busy} onChange={(event) => { const index = event.target.value; setStoreFilter(index); void run(() => loadExtensions(0, filter.trim(), index)); }}>
-              <option value=""><Trans id="All repositories">All repositories</Trans></option>{stores.map((store) => <option key={store.indexUrl} value={store.indexUrl}>{store.name}</option>)}
+              <option value=""><Trans id="All repositories">All repositories</Trans></option>{stores.map((store) => <option key={store.indexUrl} value={store.indexUrl}>{store.name}{stores.some(other => other.indexUrl !== store.indexUrl && other.name === store.name) && repositoryAddress(store.indexUrl) ? ' · ' + repositoryAddress(store.indexUrl) : ''}</option>)}
             </select>
             <select className="tsugi-read-input" aria-label={t({ id: "Extension status", message: "Extension status" })} value={extensionState} disabled={busy} onChange={(event) => { const value = event.target.value as typeof extensionState; setExtensionState(value); void run(() => loadExtensions(0, filter.trim(), storeFilter, extensionLanguage, value)); }}><option value="all"><Trans id="All extensions">All extensions</Trans></option><option value="installed"><Trans id="Installed">Installed</Trans></option><option value="available"><Trans id="Available">Available</Trans></option><option value="updates"><Trans id="Updates available">Updates available</Trans></option><option value="obsolete"><Trans id="Obsolete">Obsolete</Trans></option></select>
             <select className="tsugi-read-input" aria-label={t({ id: "Extension language", message: "Extension language" })} value={extensionLanguage} disabled={busy} onChange={(event) => { const value = event.target.value; setExtensionLanguage(value); void run(() => loadExtensions(0, filter.trim(), storeFilter, value)); }}><option value=""><Trans id="All languages">All languages</Trans></option>{extensionLanguages.map(lang => <option key={lang} value={lang}>{languageLabel(lang)}</option>)}</select>
@@ -1292,7 +1318,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           {extensions?.nodes.map((extension) => <div key={extension.pkgName} data-extension-package={extension.pkgName} className="tsugi-read-row flex-wrap">
             {extension.isInstalled && extension.hasUpdate && !extension.isObsolete && <input type="checkbox" aria-label={extensionUpdateLabel(extension.name)} disabled={busy} checked={selectedExtensions.includes(extension.pkgName)} onChange={event => setSelectedExtensions(previous => event.target.checked ? [...previous, extension.pkgName] : previous.filter(pkg => pkg !== extension.pkgName))} />}
             <SourceIcon extension={extension} variant="extension" />
-            <span className="min-w-0 basis-56 flex-1"><span className="block break-words font-medium">{extension.name}{extension.isInstalled && extension.hasUpdate === true && !extension.isObsolete && <small className="ms-2 text-[--tsugi-accent]"><Trans id="Update available">Update available</Trans></small>}{extension.isInstalled && extension.isObsolete && <small className="ms-2 text-[--tsugi-muted]"><Trans id="Obsolete">Obsolete</Trans></small>}</span><span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[--tsugi-muted]"><span>{languageLabel(extension.lang)}</span><span>{contentWarningLabel(extension.contentWarning)}</span><span>{versionLabel(extension.versionName, extension.isInstalled)}</span></span><span className="block break-all text-xs text-[--tsugi-muted]">{extension.pkgName}</span><span className="block break-words text-xs text-[--tsugi-muted]"><Trans id="Current repository">Current repository</Trans>: {stores.find(store => store.indexUrl === extension.storeIndexUrl)?.name || t({ id: 'Unknown', message: 'Unknown' })}</span></span>
+            <span className="min-w-0 basis-56 flex-1"><span className="block break-words font-medium">{extension.name}{extension.isInstalled && extension.hasUpdate === true && !extension.isObsolete && <small className="ms-2 text-[--tsugi-accent]"><Trans id="Update available">Update available</Trans></small>}{extension.isInstalled && extension.isObsolete && <small className="ms-2 text-[--tsugi-muted]"><Trans id="Obsolete">Obsolete</Trans></small>}</span><span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[--tsugi-muted]"><span>{languageLabel(extension.lang)}</span><span>{contentWarningLabel(extension.contentWarning)}</span><span>{versionLabel(extension.versionName, extension.isInstalled)}</span></span><span className="block break-all text-xs text-[--tsugi-muted]">{extension.pkgName}</span><ReaderRepositoryOrigin index={extension.storeIndexUrl} name={stores.find(store => store.indexUrl === extension.storeIndexUrl)?.name}/></span>
             {extension.isInstalled && extension.hasUpdate && !extension.isObsolete && <button className="tsugi-read-action" disabled={busy} onClick={() => void run(() => updateExtensions([extension]))}><Trans id="Update">Update</Trans></button>}
             <button className="tsugi-read-action" disabled={busy || (!extension.isInstalled && extension.isObsolete)} onClick={() => void run(() => changeExtension(extension))}>{extension.isInstalled ? t({ id: "Uninstall", message: "Uninstall" }) : t({ id: "Install", message: "Install" })}</button>
             {extensionFailures[extension.pkgName] && <p className="basis-full text-xs text-[--tsugi-muted]" role="alert">{extensionFailures[extension.pkgName]}</p>}
@@ -1330,12 +1356,13 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           {sourcesLoaded && !sources.length && !busy && <div className="py-6"><p className="mb-3 text-[--tsugi-muted]"><Trans id="No installed sources. Install an extension to start browsing.">No installed sources. Install an extension to start browsing.</Trans></p><button className="tsugi-read-action" onClick={() => switchBrowse('extensions')}><Trans id="Browse extensions">Browse extensions</Trans></button></div>}
           {sourcesLoaded && sources.length > 0 && !matchingSources.length && <p className="py-6 text-[--tsugi-muted]"><Trans id="No sources match these filters.">No sources match these filters.</Trans></p>}
           {matchingSources.map(item => <div key={item.id} className="tsugi-read-row flex-wrap gap-3"><button data-source-id={item.id} className="flex min-w-0 basis-52 flex-1 items-center gap-3 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[--tsugi-accent]" disabled={busy} onClick={() => { setSource(item.id); setQuery(''); setBrowse(null); void run(() => catalogue('popular', 1, item.id, '')); }}>
-            <SourceIcon extension={item.extension} /><span className="min-w-0 flex-1 text-left"><span className="block break-words font-medium">{item.displayName || item.name}</span><span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[--tsugi-muted]"><span>{languageLabel(item.lang)}</span><span>{contentWarningLabel(item.contentWarning)}</span>{item.supportsLatest && <span><Trans id="Latest supported">Latest supported</Trans></span>}{item.isConfigurable && <span><Trans id="Configurable source">Configurable source</Trans></span>}</span>{item.extension && <><span className="block break-words text-xs text-[--tsugi-muted]">{item.extension.name} · {versionLabel(item.extension.versionName, item.extension.isInstalled)}</span><span className="block break-all text-xs text-[--tsugi-muted]">{item.extension.pkgName}</span>{item.extension.isObsolete ? <span className="text-xs text-[--tsugi-muted]"><Trans id="Obsolete extension">Obsolete extension</Trans></span> : item.extension.hasUpdate && <span className="text-xs text-[--tsugi-accent]"><Trans id="Extension update available">Extension update available</Trans></span>}</>}</span><FiChevronRight className="shrink-0" aria-hidden />
+            <SourceIcon extension={item.extension} /><span className="min-w-0 flex-1 text-left"><span className="block break-words font-medium">{item.displayName || item.name}</span><span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[--tsugi-muted]"><span>{languageLabel(item.lang)}</span><span>{contentWarningLabel(item.contentWarning)}</span>{item.supportsLatest && <span><Trans id="Latest supported">Latest supported</Trans></span>}{item.isConfigurable && <span><Trans id="Configurable source">Configurable source</Trans></span>}</span>{item.extension && <><span className="block break-words text-xs text-[--tsugi-muted]">{item.extension.name} · {versionLabel(item.extension.versionName, item.extension.isInstalled)}</span><span className="block break-all text-xs text-[--tsugi-muted]">{item.extension.pkgName}</span><ReaderRepositoryOrigin index={item.extension.storeIndexUrl} name={stores.find(store => store.indexUrl === item.extension?.storeIndexUrl)?.name}/>{item.extension.isObsolete ? <span className="text-xs text-[--tsugi-muted]"><Trans id="Obsolete extension">Obsolete extension</Trans></span> : item.extension.hasUpdate && <span className="text-xs text-[--tsugi-accent]"><Trans id="Extension update available">Extension update available</Trans></span>}</>}</span><FiChevronRight className="shrink-0" aria-hidden />
           </button><SourceHealthBadge source={mangaHealth(item)} announce /><SourceHealthCheck source={mangaHealth(item)} disabled={busy || globalSearching} onCheck={() => void run(() => checkMangaSource(item))} />{item.isConfigurable && <button className="tsugi-read-action" aria-label={sourceSettingsLabel(item.displayName || item.name)} disabled={busy} onClick={() => setSourceSettings(item)}><TsugiWorkspaceSettingsIcon /><Trans id="Settings">Settings</Trans></button>}</div>)}
         </section> : <section>
           <div className="mb-5 flex flex-wrap items-center gap-3">
             <button className="tsugi-read-action" disabled={busy} onClick={() => { setSource(''); setBrowse(null); void run(loadSources); }}><FiArrowLeft aria-hidden /><Trans id="Sources">Sources</Trans></button>
             <h2 className="mr-auto text-xl font-semibold">{selectedSource?.displayName || selectedSource?.name}</h2>
+            {selectedSource?.extension && <ReaderRepositoryOrigin index={selectedSource.extension.storeIndexUrl} name={stores.find(store => store.indexUrl === selectedSource.extension?.storeIndexUrl)?.name}/>}
             {selectedSource && <SourceHealthBadge source={mangaHealth(selectedSource)} announce />}
             {selectedSource && supportsSourceWebview() && <button type="button" className="tsugi-read-action tsugi-series-primary" aria-description={t({ id: "Opens the source in a separate window", message: "Opens the source in a separate window" })} aria-busy={openingSourceWebview || undefined} disabled={busy} onClick={() => void run(async () => {
               setOpeningSourceWebview(true);

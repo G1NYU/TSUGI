@@ -1,6 +1,6 @@
 # Music seek-bar themes
 
-In **Player settings → Seek bar → Seek bar theme**, the existing five themes are joined by Ferric, Glass, and Splice. Wave remains the default; saved choices are not reset.
+In **Player settings → Seek bar → Seek bar theme**, the existing five themes are joined by Ferric, Glass, and Splice. Kinetic Soundwave is the default for unconfigured profiles; saved choices are not reset.
 
 | Theme | Approved design |
 | --- | --- |

@@ -16,7 +16,7 @@ function fixture() {
   localStorage.setItem('tsugi-onboarding-complete-v1','true');
   localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));
   localStorage.setItem('tsugi-matrix-mode-v1',JSON.stringify('off'));
-  // Exercise explicit opt-in independently of the plain reference default.
+  // Leave the theme unset to exercise the shipped default independently of the reference.
   // Init scripts also run on reload; never overwrite the custom mascot just saved.
   if (localStorage.getItem('tsugi-player-visuals-v1') === null)
     localStorage.setItem('tsugi-player-visuals-v1',JSON.stringify({seekMotion:true,mascot:'off'}));
@@ -73,6 +73,19 @@ export async function verifyMusicReactivityBrowser({browser,origin,installDeskto
     assert.equal(await settings.getByRole('checkbox',{name:'Reactive seek bar'}).isChecked(),true);
     const seekThemePicker=settings.getByRole('combobox',{name:'Seek bar theme'});
     const colorInput=settings.locator('input[aria-label="Seek bar color"]');
+    assert.equal(await playerChoiceValue(seekThemePicker),'kinetic-soundwave','unconfigured theme uses Kinetic Soundwave');
+    const defaultPreview=settings.locator('[data-seek-preview][data-seek-style="kinetic-soundwave"]');
+    const defaultLive=expanded.locator('[data-seek-style="kinetic-soundwave"]:not([data-seek-preview])');
+    for (const [width,height] of [[2048,1124],[440,900]]) {
+      await page.setViewportSize({width,height});
+      await defaultPreview.scrollIntoViewIfNeeded();
+      for (const node of [defaultPreview,defaultLive.getByRole('slider',{name:'Seek position',exact:true})]) {
+        const rect=await node.boundingBox();
+        assert.ok(rect&&rect.x>=-1&&rect.x+rect.width<=width+1,'default Kinetic seek fits at '+width+'px');
+      }
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'kinetic-default-'+width+'.png'),animations:'disabled'});
+    }
+    await page.setViewportSize({width:1440,height:900});
     for(const theme of ['kinetic-soundwave','heatmap-energy-ribbon']){
       const kinetic=theme==='kinetic-soundwave';
       const head=kinetic?'.tsugi-kinetic-head':'.tsugi-heatmap-head';
