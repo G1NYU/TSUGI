@@ -38,7 +38,7 @@ export async function verifyMusicSearchSourceBrowser({ browser, origin, installD
     });
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     const music = page.locator('[data-page="music"]');
-    await music.getByRole('navigation', { name: 'Music sections' }).getByRole('button', { name: 'Search', exact: true }).click();
+    await music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button', { name: 'Search', exact: true }).click();
     const search = music.getByRole('textbox', { name: 'Search music', exact: true });
     const source = music.getByRole('combobox', { name: 'Search source', exact: true });
     const list = page.getByRole('listbox');
@@ -59,6 +59,18 @@ export async function verifyMusicSearchSourceBrowser({ browser, origin, installD
     const nativeSearches = () => page.evaluate(q => window.__readerFixture.musicMetadataRequests.filter(
       r => ['search','search-by'].includes(r.operation) && r.value?.endsWith(q)).length,term);
     await search.fill(term);
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    const sourceFocus=await source.evaluate(el=>{
+      const paint=getComputedStyle(el), probe=document.createElement('span');
+      probe.style.color='var(--tsugi-field-focus)';el.after(probe);
+      const token=getComputedStyle(probe).color;probe.remove();
+      return {focused:document.activeElement===el,ring:paint.outlineWidth,offset:paint.outlineOffset,
+        color:paint.outlineColor,token,shadow:paint.boxShadow};
+    });
+    assert.ok(sourceFocus.focused&&sourceFocus.ring==='2px'&&sourceFocus.offset==='-2px'&&
+      sourceFocus.color===sourceFocus.token&&sourceFocus.shadow==='none','source dropdown has one quiet keyboard ring: '+JSON.stringify(sourceFocus));
+    await capture('music-search-source-keyboard-focus');
     await music.getByRole('button', { name: 'Search', exact: true }).last().click();
     await list.waitFor();
     assert.equal(await nativeSearches(), 0, 'first Search opens the source chooser without submitting');

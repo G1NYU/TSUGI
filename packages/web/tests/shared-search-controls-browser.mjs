@@ -15,23 +15,37 @@ export async function verifySharedSearchControlsBrowser({browser,origin,installD
     const music=page.locator('[data-page="music"]');
     const rail=music.locator('[data-ui="tsugi-desktop-rail"]');
     const measure=async(input,variant,withArrow=false)=>{
-      await input.focus();
+      await input.click();
+      const pointer = await input.evaluate(el => {
+        const shell = el.closest('[data-tsugi-search]'), entry = el.closest('[data-tsugi-search-entry]') ?? shell;
+        return [...new Set([el,entry,shell])].map(node=>getComputedStyle(node).outlineStyle);
+      });
+      assert.ok(pointer.every(style=>style==='none'), 'pointer focus does not add a visible rim: '+pointer);
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Tab');
+      await input.evaluate(el=>{
+        if(document.activeElement!==el)throw new Error('Keyboard navigation did not return to '+el.getAttribute('aria-label'));
+      });
       const visual=await input.evaluate(el=>{
         const shell=el.closest('[data-tsugi-search]'), entry=el.closest('[data-tsugi-search-entry]')||shell;
         if(!shell||!entry) return null;
         const frame=getComputedStyle(shell), field=getComputedStyle(entry), inner=getComputedStyle(el), box=shell.getBoundingClientRect();
         const arrow=shell.querySelector('[data-tsugi-search-action="submit"]');
         const arrowBox=arrow?.getBoundingClientRect();
-        const inputBox=el.getBoundingClientRect();
+        const inputBox=el.getBoundingClientRect(), probe=document.createElement('span');
+        probe.style.color='var(--tsugi-field-focus)';shell.after(probe);
+        const token=getComputedStyle(probe).color;probe.remove();
         return {
           variant:shell.dataset.tsugiSearch, border:frame.borderInlineStartWidth, radius:parseFloat(frame.borderStartStartRadius),
-          ring:field.outlineWidth, innerRing:inner.outlineStyle, innerBorder:inner.borderInlineStartWidth,
+          ring:frame.outlineWidth, ringOffset:frame.outlineOffset, ringColor:frame.outlineColor,
+          token,
+          entryRing:entry!==shell?field.outlineStyle:'none', innerRing:inner.outlineStyle, innerBorder:inner.borderInlineStartWidth,
           fill:frame.backgroundColor, icon:!!entry.querySelector('svg'), contained:box.left>=0&&box.right<=innerWidth+.75,
           arrow:arrowBox?{width:arrowBox.width,height:arrowBox.height,inFrame:arrowBox.left>=box.left&&arrowBox.right<=box.right && arrowBox.left>=inputBox.right-.75}:null,
           barTreatment:arrowBox?{height:box.height,inset:box.right-arrowBox.right,glyph:arrow.querySelector('svg')?.innerHTML}:null,
         };
       });
-      assert.ok(visual?.variant===variant&&visual.border==='1px'&&visual.radius>=100&&visual.ring==='2px'&&visual.innerRing==='none'&&
+      assert.ok(visual?.variant===variant&&visual.border==='1px'&&visual.radius>=100&&visual.ring==='2px'&&visual.ringOffset==='-2px'&&visual.ringColor===visual.token&&visual.entryRing==='none'&&visual.innerRing==='none'&&
         visual.innerBorder==='0px'&&visual.fill!=='rgba(0, 0, 0, 0)'&&visual.icon&&visual.contained,JSON.stringify(visual));
       if(withArrow)assert.deepEqual(visual.arrow,{width:44,height:44,inFrame:true});
       return visual;

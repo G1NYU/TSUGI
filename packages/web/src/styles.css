@@ -3909,18 +3909,7 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 :root[data-host='desktop'] :is(.tsugi-video-shell [data-page='settings'] .UI-Select__root,.tsugi-player-preferences [data-ui='player-settings-choice']) .UI-DropdownIndicator__dot {
   display:none;
 }
-/* The select's own border and the shell outline should not both read as
-   separate focus rings. Retain one clear inset ring without changing geometry. */
-:root[data-host='desktop'] .tsugi-video-shell [data-page='settings'] .UI-Select__root:focus-visible {
-  outline:2px solid var(--tsugi-focus)!important;
-  outline-offset:-2px;
-  border-color:transparent;
-  box-shadow:none;
-}
 @media (forced-colors:active) {
-  :root[data-host='desktop'] .tsugi-video-shell [data-page='settings'] .UI-Select__root:focus-visible {
-    outline-color:Highlight!important;
-  }
   :root[data-host='desktop'] :is(.tsugi-video-shell [data-page='settings'] .UI-Select__root,.tsugi-player-preferences [data-ui='player-settings-choice']) [data-ui-dropdown-indicator] {
     color:ButtonText;
     forced-color-adjust:none;

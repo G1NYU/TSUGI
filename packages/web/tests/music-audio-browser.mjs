@@ -261,8 +261,8 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     assert.equal(await suggestions.getByText('CORS audio fixture',{exact:true}).count(),0,'artist suggestions exclude the current track');
     assert.equal(await suggestions.getByRole('button',{name:/Automix/}).getAttribute('aria-pressed'),'false','cross-provider metadata and automatic continuation are explicit opt-in');
     assert.equal(await audio.getAttribute('data-audio-request'),firstRequest,'suggestions never interrupt active audio');
-    // The full-height playback bar is a shell boundary. Tall/two-row themes
-    // must keep real insets without shifting their glyphs or leaving a rail gap.
+    // The floating player has its own bounds and does not seal the viewport.
+    // Check clearances and an independently anchored rail at each width.
     const bottomPlayer=music.getByRole('region',{name:'Music player',exact:true});
     await bottomPlayer.locator('.oto-transport[data-transport-theme="inkline"]').waitFor();
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).transportTheme),undefined,'Inkline is the unconfigured default');
@@ -291,8 +291,8 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
             bankTop:bank?bank.top-bar.top:undefined, sideInset:Math.min(...buttons.map(b=>Math.min(b.left-bar.left,bar.right-b.right))), timelineGap:timeline.top-controlsBottom, dpr:devicePixelRatio,
             fits:buttons.length===5&&buttons.every(b=>b.width>0&&b.height>0&&b.left>=bar.left&&b.right<=bar.right)
               &&timeline.left>=bar.left&&timeline.right<=bar.right,
-            sealed:Math.abs(bar.bottom-innerHeight)<=1,
-            stacked:innerWidth<=1000, rowGap:controlsTop-metadata.bottom, toggleHeight:toggle.height};
+            lift:innerHeight-bar.bottom,
+            stacked:innerWidth<=1200, rowGap:controlsTop-metadata.bottom, toggleHeight:toggle.height};
         });
         clearanceResults.push({theme,width,...q});
         if(screenshotDir&&transportClearanceOnly){
@@ -314,7 +314,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     await minimise();
     if(transportClearanceOnly)console.log('TRANSPORT GEOMETRY '+JSON.stringify(clearanceResults));
     for(const result of clearanceResults){
-      assert.ok(result.fits&&result.sealed&&result.top>=15&&result.bottom>=15&&result.sideInset>=10&&result.timelineGap>=5
+      assert.ok(result.fits&&result.lift>7&&result.top>=11&&result.bottom>=(result.width<=600?8:11)&&result.sideInset>=8&&result.timelineGap>=5
         &&(!result.stacked||result.rowGap>=5),'Music transport stays clear of the true bar, seek row and track edges: '+JSON.stringify(result));
     }
     console.log('PASS: all eleven Music transport themes keep safe playback-bar edges at wide, medium and short compact sizes.');

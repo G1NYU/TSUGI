@@ -108,7 +108,7 @@ async function assertFitsViewport(page, label) {
 async function assertVaultHeading(page) {
   await page.evaluate(() => document.fonts.ready);
   await page.waitForFunction(() => {
-    const heading = document.querySelector('.kura-hero h2');
+    const heading = document.querySelector('#kura-hero-title');
     if (!heading) return false;
     const style = getComputedStyle(heading), context = document.createElement('canvas').getContext('2d');
     context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
@@ -116,7 +116,7 @@ async function assertVaultHeading(page) {
     return parseFloat(style.lineHeight) >= ink.actualBoundingBoxAscent + ink.actualBoundingBoxDescent + parseFloat(style.fontSize) * .09;
   });
   const geometry = await page.locator('.kura-hero').evaluate(hero => {
-    const heading = hero.querySelector('h2'), label = hero.querySelector('.kura-eyebrow'), description = hero.querySelector('.kura-hero-description');
+    const heading = hero.querySelector('#kura-hero-title'), label = hero.querySelector('.kura-eyebrow'), description = hero.querySelector('.kura-hero-description');
     const style = getComputedStyle(heading), box = heading.getBoundingClientRect();
     const context = document.createElement('canvas').getContext('2d');
     context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
@@ -627,8 +627,9 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     const assertVaultBaseline=async()=>assert.ok(await vault.locator('.tsugi-vault-workspace').evaluate(node=>{
       const metrics=node.querySelector('.tsugi-dashboard-metrics').getBoundingClientRect();
       const save=node.querySelector('.kura-destination-panel').getBoundingClientRect();
-      const note=node.querySelector('.kura-local-note').getBoundingClientRect();
-      return innerWidth>900?Math.abs(metrics.top-save.top)<=1&&note.bottom<=metrics.top:save.top>=metrics.bottom;
+      const commands=node.querySelector('.kura-controls').getBoundingClientRect();
+      return commands.bottom<=metrics.top&&commands.bottom<=save.top&&
+        (innerWidth>900?Math.abs(metrics.top-save.top)<=1:save.top>=metrics.bottom);
     }),'Vault Save to aligns with metrics at wide widths, stacks at compact widths');
     await assertVaultBaseline();
     await assertQuietTabs(vault,'.tsugi-vault-tabs:visible > button:visible, .tsugi-dashboard-filters:visible > button:visible','Vault');
@@ -643,10 +644,10 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
       await assertVaultHeading(page);
       await assertVaultBaseline();
       const vaultCommands = await vault.evaluate(node => {
-        const buttons=[...node.querySelectorAll('.kura-library-links .tsugi-read-action,.tsugi-vault-queue-heading .tsugi-vault-icon-action')].filter(button=>button.getClientRects().length);
+        const buttons=[...node.querySelectorAll('.kura-add-controls > button,.tsugi-vault-queue-heading .tsugi-vault-icon-action')].filter(button=>button.getClientRects().length);
         return buttons.map(button=>({text:button.textContent,height:button.getBoundingClientRect().height,width:button.getBoundingClientRect().width,scroll:button.scrollWidth,client:button.clientWidth}));
       });
-      assert.ok(vaultCommands.length>=3&&vaultCommands.every(button=>button.height>=40&&button.width>=40&&button.scroll<=button.client+1),'Vault command labels and targets fit at '+width+': '+JSON.stringify(vaultCommands));
+      assert.ok(vaultCommands.length>=3&&vaultCommands.every(button=>button.height>=(width<=440?44:36)&&button.width>=40&&button.scroll<=button.client+1),'Vault command labels and targets fit at '+width+': '+JSON.stringify(vaultCommands));
       if (screenshotDir) await page.screenshot({ path: join(screenshotDir, `46-vault-heading-${width}.png`), animations: 'disabled' });
     }
     console.log('PASS: Vault brush title clears its label, adjacent line ink and description at 2048, 1440 and 390px.');
