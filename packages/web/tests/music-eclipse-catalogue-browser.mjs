@@ -28,6 +28,7 @@ export async function verifyEclipseCatalogueBrowser({ browser, origin, installDe
   ];
   const link = { provider: 'eclipse', kind: 'album', id: albumId, sourceId: a, title: album };
   const row = { id: 'eclipse-public-track', title: 'Linked recording', artist: 'Fixture artist', album };
+  const suggestedRow = { ...row, id: 'recommended-recording', title: 'Suggested recording' };
   const saved = [{ id: 'owner-scope', name: 'Ownership test', tracks: [
     { ...row, sourceId: a, albumLink: link, artistLinks: [{ ...link, kind: 'artist', id: artistId, title: artist }] },
     { ...row, title: 'Foreign hint', sourceId: b, albumLink: link },
@@ -48,12 +49,12 @@ export async function verifyEclipseCatalogueBrowser({ browser, origin, installDe
       if (/^owner-[ab]\.test$/.test(url.hostname) && url.pathname.startsWith('/artist/')) {
         visited.push(url.hostname);
         return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {
-          id: artistId, title: artist, albums: [{ id: albumId, type: 'album', title: album, year: 2024 }], topTracks: [row],
+          id: artistId, title: artist, albums: [{ id: albumId, type: 'album', title: album, year: 2024 }], topTracks: [row, suggestedRow],
         } });
       }
       if (url.hostname === 'owner-a.test' && url.pathname === '/search') {
         return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {
-          tracks: [row, {...row,id:'recommended-recording',title:'Suggested recording'}],
+          tracks: [row, suggestedRow],
           artists: [{id:artistId,title:artist,type:'artist'}],
         } });
       }

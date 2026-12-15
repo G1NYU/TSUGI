@@ -399,7 +399,11 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     assert.equal(await shuffleControl.getAttribute('aria-pressed'),'false');
     await shuffleControl.click();
     assert.equal(await shuffleControl.getAttribute('aria-pressed'),'true');
-    await headerAutomix.getByText('Standby',{exact:false}).waitFor();
+    // Eclipse AutoMix now stays active with Shuffle; only conflicting repeat
+    // modes suspend it. Shuffle must not restart this real audio session.
+    await headerAutomix.getByText('On',{exact:false}).waitFor();
+    assert.equal(await headerAutomix.getAttribute('aria-pressed'),'true');
+    assert.equal(await audio.getAttribute('data-audio-request'),firstRequest);
     await shuffleControl.click();
     assert.equal(await shuffleControl.getAttribute('aria-pressed'),'false');
     await headerAutomix.getByText('On',{exact:false}).waitFor();
@@ -1107,6 +1111,14 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     const radioQueue=music.locator('[data-ui="mini-queue"]');
     await radioQueue.locator('summary').click();
     assert.deepEqual(await radioQueue.locator('.tsugi-queue-track strong').allTextContents(),['CORS audio fixture','New radio fixture']);
+    const radioToggle = radioQueue.getByRole('button', { name: 'Automix', exact: true });
+    assert.equal(await radioToggle.getAttribute('aria-pressed'),'true');
+    const onRadioRequest = await audio.getAttribute('data-audio-request');
+    // Keep the following unrelated metadata-album checks on an explicit
+    // manual queue. Otherwise active AutoMix immediately refills singles.
+    await radioToggle.click();
+    assert.equal(await radioToggle.getAttribute('aria-pressed'),'false');
+    assert.equal(await audio.getAttribute('data-audio-request'),onRadioRequest);
     await radioQueue.locator('summary').click();
     console.log('PASS: single-track Eclipse search, immediate same-artist suggestions, opt-in different-artist metadata matching, and natural queue-tail continuation through the original addon.');
     // A search-only addon gets metadata shelves and album browsing. Only an
