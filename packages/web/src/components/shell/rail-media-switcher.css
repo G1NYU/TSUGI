@@ -30,9 +30,10 @@
   }
 }
 
-/* Let the workspace links scroll first; keep the media dock reachable above
-   the bottom player. Very short windows keep a single scrollable rail. */
-@media (min-height:640px) and (min-width:761px),(min-height:760px) {
+/* Keep the media dock on the same baseline in every hub. Scroll the
+   workspace links independently, including in compact desktop windows.
+   Very short windows still keep a single scrollable rail. */
+@media (min-height:640px) and (min-width:761px),(min-height:600px) and (max-width:760px) {
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-body:has(.tsugi-rail-media[data-selection-glide='pill']) {
     overflow:hidden;
     scrollbar-gutter:auto;

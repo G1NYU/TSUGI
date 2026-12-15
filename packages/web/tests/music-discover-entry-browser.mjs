@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { verifyCinematicTileAndMenuMotion } from './cinematic-motion-browser.mjs';
+import { assertMusicRailPlayerSeam } from './music-player-seam.mjs';
 
 export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDesktopFixture,screenshotDir}){
   const page=await browser.newPage({viewport:{width:1440,height:940},locale:'en-GB',reducedMotion:'reduce'});
@@ -23,7 +23,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     await feature.getByRole('heading',{name:trackTitle,exact:true}).waitFor();
     assert.equal(await feature.getAttribute('data-spotlight'),'editorial');
     const initialRequest=await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length);
-    const entry=music.getByRole('region',{name:'Explore music',exact:true});
+    const entry=music.locator('.oto-discover-entry');
     const banner=feature.locator('img.oto-discover-banner-img');
     await banner.evaluate(img=>img.decode());
     assert.match(await banner.getAttribute('src'),/lh3\.googleusercontent\.com\/tsugi-fixture=/,'the hero uses the actual catalogue response art, not a local sample');
@@ -33,9 +33,11 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     const header=music.locator('.oto-topbar[data-discover-available]');
     assert.equal(await header.getByRole('button',{name:/Search|Discover|Library/}).count(),0,'the sidebar owns Search, Discover and Library');
     assert.equal(await header.getByRole('button',{name:'Open saved tracks',exact:true}).count(),1);
-    await verifyCinematicTileAndMenuMotion(page,{tile:entry.locator('.discover-tile').first(),
-      more:entry.getByRole('button',{name:'More actions for Fixture playlist'}),menu:page.getByRole('menu',{name:'Actions for Fixture playlist'}),
-      screenshotDir,tag:'discover'});
+    assert.equal(await entry.locator('.discover-tile').count(),0,'Discover does not duplicate sidebar routes');
+    await entry.getByRole('button',{name:'More actions for Fixture playlist'}).press('Enter');
+    await page.getByRole('menu',{name:'Actions for Fixture playlist'}).waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('menu',{name:'Actions for Fixture playlist'}).waitFor({state:'hidden'});
 
     await nav.getByRole('button',{name:'Library',exact:true}).press('Enter');
     assert.equal(await music.getAttribute('data-music-view'),'library');
@@ -71,9 +73,9 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
         const left=selector=>node.querySelector(selector).getBoundingClientRect().left;
         const right=selector=>node.querySelector(selector).getBoundingClientRect().right;
         return {area:[area.left,area.right],railRight:rail.right,hero:[hero.left,hero.right],
-          left:['.oto-breadcrumb','.oto-discover-hero-copy','.oto-discover-row-head h3','.discovery-grid[data-appearance="rail"]',
+          left:['.oto-breadcrumb','.oto-discover-hero-copy','.oto-discover-row-head h3',
             '.oto-discover-pick-grid','.oto-source-status > span'].map(left),
-          right:['.oto-discover-top-actions','.discovery-grid[data-appearance="rail"]','.oto-discover-pick-grid','.oto-source-status'].map(right),
+          right:['.oto-discover-top-actions','.oto-discover-pick-grid','.oto-source-status'].map(right),
           divider:getComputedStyle(source).borderBlockEndWidth};
       });
       assert.ok(edges.left.every(x=>Math.abs(x-edges.area[0])<1)&&edges.right.every(x=>Math.abs(x-edges.area[1])<1),
@@ -92,18 +94,10 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     assert.equal(await featuredCollection.locator('.oto-discover-pick-copy small').textContent(),'Playlist');
     assert.equal(await entry.locator('.oto-discover-pick-target .oto-discover-pick-arrow, .oto-discover-pick-target > svg').count(),0,
       'featured cards are still semantic buttons but no longer show an open arrow');
-    assert.ok(await entry.getByRole('button',{name:'All music'}).locator('svg').isVisible(),'the unmarked catalogue link keeps its arrow');
+    assert.ok(await entry.getByRole('button',{name:'Browse catalogue'}).locator('svg').isVisible(),'the unmarked catalogue link keeps its arrow');
     await page.setViewportSize({width:768,height:900});
     await assertDiscoverEdges(22);
-    const shelf=await entry.evaluate(node=>[...node.querySelectorAll('.discover-tile')].map(tile=>{
-      const box=tile.getBoundingClientRect();const title=tile.querySelector('strong').getBoundingClientRect();
-      return {x:box.x,y:box.y,w:box.width,h:box.height,titleInset:title.y-box.y};
-    }));
-    // At 768 px the rail used to leave ~112 px pills in a 4-column row.
-    assert.equal(new Set(shelf.map(tile=>Math.round(tile.x))).size,2,'Discover responds to its available width beside the rail');
-    assert.equal(new Set(shelf.map(tile=>Math.round(tile.y))).size,2,'four shortcuts form two rows at intermediate width');
-    assert.ok(shelf.every(tile=>tile.w>=160&&Math.abs(tile.h-shelf[0].h)<1),'equal shortcut height');
-    assert.ok(Math.abs(shelf[0].titleInset-shelf[1].titleInset)<1&&Math.abs(shelf[2].titleInset-shelf[3].titleInset)<1,'titles line up within each row');
+    assert.ok(await entry.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'collection heading and catalogue link fit beside the rail');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'discover-aligned-shelf-768.png'),animations:'disabled'});
     await page.setViewportSize({width:390,height:900});
     await assertDiscoverEdges(12);
@@ -111,7 +105,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     assert.ok(await header.evaluate(node=>{const box=node.getBoundingClientRect();return box.left>=0&&box.right<=innerWidth;}));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'TSUGI Music Discover compact.png'),animations:'disabled'});
     await page.setViewportSize({width:1440,height:940});
-    await entry.getByRole('button',{name:/Anime Music Explore openings/}).click();
+    await nav.getByRole('button',{name:'Anime Music',exact:true}).click();
     await music.getByRole('region',{name:'Anime Music',exact:true}).waitFor();
     await nav.getByRole('button',{name:'Discover',exact:true}).click();
     await feature.evaluate(node=>{window.__initialDiscoverHero=node;});
@@ -133,6 +127,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,`discover-${label}-${page.viewportSize().width}.png`),animations:'disabled'});
     };
     await assertFrame('playing','playing');
+    await assertMusicRailPlayerSeam(page,'Discover playing at 1440px');
     const original=await feature.locator('.oto-discover-playing-art').evaluate(node=>getComputedStyle(node).filter);
     const projected=music.locator('.oto-workspace-backdrop .oto-workspace-art');
     await projected.waitFor();
@@ -166,6 +161,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
         for(let parent=node.parentElement;parent;parent=parent.parentElement){if(parent.scrollTop)parent.scrollTop=0;}
       });
       await assertFrame(label,'playing');
+      await assertMusicRailPlayerSeam(page,label);
       const geometry=await feature.evaluate((hero,checkAbovePlayer)=>{
         const within=(a,b)=>a.left>=b.left-.5&&a.right<=b.right+.5&&a.top>=b.top-.5&&a.bottom<=b.bottom+.5;
         const overlaps=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
@@ -184,6 +180,9 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
         label+' has a full-width hero and separate usable controls: '+JSON.stringify(geometry));
     };
     await assertPlayingLayout(390,900,'compact-playing');
+    await page.evaluate(()=>document.documentElement.dir='rtl');
+    await assertMusicRailPlayerSeam(page,'Compact right-to-left labels keep the player clear of the rail');
+    await page.evaluate(()=>document.documentElement.dir='ltr');
     await pause();
     await assertPlayingLayout(320,520,'compact-paused');
     await assertPlayingLayout(768,610,'mid-width-paused');
@@ -199,7 +198,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length),initialRequest+1);
     await verifyFullDiscoverCarousel({browser,origin,installDesktopFixture,screenshotDir,yt,trackTitle});
-    console.log('PASS: shared Discover entry tiles, real source actions, responsive editorial feature, full compact carousel, and unchanged now-playing album projection and audio ownership.');
+    console.log('PASS: the compact Discover catalogue entry, real source actions, responsive editorial feature, full compact carousel, and unchanged now-playing album projection and audio ownership.');
   }catch(error){if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-discover-entry-failure.png')}).catch(()=>{});throw error;}finally{await page.close();}
 }
 
@@ -308,14 +307,15 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
     });
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,`reference-home-pill-${palette}-${page.viewportSize().width}.png`),animations:'disabled'});
     await home.getByRole('navigation',{name:'Media sections',exact:true}).getByRole('button',{name:'Music',exact:true}).click();
-    await music.getByRole('region',{name:'Explore music',exact:true}).waitFor();
+    await music.locator('.oto-discover-entry').waitFor();
     await page.mouse.move(1,1);
     return material;
   };
   const check=async(mode,palette,reference)=>{
     const anime=mode==='anime';
     const entry=music.locator(anime?'.oto-anime-music .discovery':'.oto-discover-entry');
-    await entry.locator('.discover-tile').last().waitFor();
+    if(anime) await entry.locator('.discover-tile').last().waitFor();
+    else await entry.getByRole('button',{name:'Browse catalogue',exact:true}).waitFor();
     const animeSearch=music.locator('#oto-anime-search');
     if(anime){
       assert.equal(await animeSearch.isVisible(),false,'Anime search is tucked away until needed');
@@ -331,7 +331,6 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
       const box=selector=>root.querySelector(selector).getBoundingClientRect();
       const hub=anime?box(scope):null;
       const values={
-        rail:anime?null:get('.oto-discover-entry > .discovery-grid').borderBlockStartWidth,
         tiles:[...root.querySelectorAll(`${scope} .discover-tile`)].map(node=>{
           const surface=getComputedStyle(node),icon=getComputedStyle(node.querySelector('.tile-icon'));
           return {tone:node.dataset.tone,finish:finish(surface),material:surface.backgroundImage,frost:surface.backdropFilter,
@@ -358,7 +357,7 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
       };
       probe.remove();return values;
     },anime);
-    assert.equal(state.tiles.length,4,`${mode}: four shortcut tiles`);
+    assert.equal(state.tiles.length,anime?4:0,`${mode}: only Anime Music keeps its category tiles`);
     if(anime){
       assert.deepEqual(state.tiles.map(tile=>tile.tone),['violet','coral','gold','teal']);
       assert.deepEqual(state.tiles.map(tile=>tile.material),[
@@ -369,19 +368,6 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
       ],'Anime Music retains its four approved category fills');
       assert.deepEqual(state.tiles.map(tile=>tile.icon),['rgb(213, 185, 244)','rgb(255, 210, 189)','rgb(250, 220, 158)','rgb(178, 226, 233)']);
       assert.ok(state.tiles.every(tile=>tile.label==='rgb(255, 251, 246)'&&tile.frost==='none'));
-    }else {
-      assert.equal(state.rail,'1px','Explore music has a continuous hairline rail');
-      assert.ok(state.tiles.every(tile=>tile.tone===undefined&&tile.frost==='none'&&tile.material==='none'),
-        'Discover shortcuts are neutral and leave the underlying album atmosphere visible');
-      assert.equal(state.tiles[0].divider,'0px');
-      assert.equal(state.tiles[1].divider,'1px');
-      for(const tile of state.tiles){
-        assert.equal(tile.label,state.ink,'shortcut label follows palette ink');
-        assert.equal(tile.caption,state.muted,'shortcut caption follows the selected palette');
-        assert.equal(tile.icon,state.muted,'shortcut glyph is neutral');
-        assert.equal(tile.iconBorder,'0px','shortcut glyph has no surrounding box');
-        assert.equal(tile.iconFill,'rgba(0, 0, 0, 0)','shortcut glyph has no tile fill');
-      }
     }
     if(!anime){
       assert.equal(state.shortcuts.length,2);

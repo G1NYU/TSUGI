@@ -1,13 +1,11 @@
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
-import { FiArrowRight, FiBookmark, FiFilm, FiFolder, FiHeadphones, FiMusic, FiPlay, FiPlus, FiSearch } from 'react-icons/fi';
-import { BrushPlug } from '@/components/tsugi-icons';
+import { FiArrowRight, FiBookmark, FiFolder, FiHeadphones, FiMusic, FiPlay, FiPlus, FiSearch } from 'react-icons/fi';
 import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import { AnimeCollectionMenu } from '@/components/media/anime-collection-menu';
 import { largerDiscoverCover } from '@/lib/music/discover-artwork';
 import { type EclipseCatalogItem } from '@/lib/music/eclipse';
-import { CinematicDiscoveryTiles } from './cinematic-discovery-tiles';
 import { moveCinematicCarousel, useCinematicDirections } from './cinematic-interaction';
 import { MusicArtwork } from './music-artwork';
 import './discover-entry.css';
@@ -83,23 +81,17 @@ export function DiscoverEditorialHero({featured,byline,providerLabel,slides,curr
   </section>;
 }
 
-export function DiscoverEditorialEntry({hasSource,picks,onSearch,onCatalogue,onAnime,onLibrary,onConfigure}:{
-  hasSource:boolean;picks:readonly LiveDiscoverPick[];onSearch:()=>void;onCatalogue:()=>void;onAnime:()=>void;onLibrary:()=>void;onConfigure:()=>void;
+export function DiscoverEditorialEntry({picks,onCatalogue}:{
+  picks:readonly LiveDiscoverPick[];onCatalogue:()=>void;
 }) {
-  const albums=picks.every(pick=>pick.item.type==='album'),tracks=picks.every(pick=>pick.item.type==='track');
+  const title=!picks.length?t`Explore music`:picks.every(pick=>pick.item.type==='album')?t`Featured albums`
+    :picks.every(pick=>pick.item.type==='track')?t`Featured tracks`:t`Featured collections`;
   return <section className="oto-discover-entry" aria-labelledby="oto-discover-entry-title">
-    <div className="oto-discover-row-head"><h3 id="oto-discover-entry-title"><Trans>Explore music</Trans></h3>
-      <button type="button" className="oto-discover-row-link" onClick={onCatalogue}><Trans>All music</Trans><FiArrowRight aria-hidden/></button>
+    <div className="oto-discover-row-head">
+      <h3 id="oto-discover-entry-title">{title}</h3>
+      <button type="button" className="oto-discover-row-link" onClick={onCatalogue}><Trans>Browse catalogue</Trans><FiArrowRight aria-hidden/></button>
     </div>
-    <CinematicDiscoveryTiles appearance="rail" items={[
-      [t`Search music`,t`Find songs, albums and artists`,FiSearch,onSearch],
-      hasSource?[t`Browse catalogue`,t`Explore your connected source`,FiMusic,onCatalogue]:
-        [t`Music sources`,t`Connect a source to get started`,BrushPlug,onConfigure],
-      [t`Anime Music`,t`Explore openings and endings`,FiFilm,onAnime],
-      [t`Your library`,t`Open saved and local music`,FiFolder,onLibrary],
-    ]}/>
     {picks.length>0&&<>
-      <div className="oto-discover-row-head oto-discover-collection-title"><h3>{albums?<Trans>Featured albums</Trans>:tracks?<Trans>Featured tracks</Trans>:<Trans>Featured collections</Trans>}</h3></div>
       <div className="oto-discover-pick-grid" style={{'--discover-pick-count':picks.length} as React.CSSProperties}>{picks.map(({key,item,open,actions})=>{
         const title=item.title;
         return <CardContextMenu key={key} title={title} actions={actions} cinematic>

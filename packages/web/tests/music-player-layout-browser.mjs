@@ -210,10 +210,11 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         const label = button.querySelector('span');
         const tools = button.parentElement.getBoundingClientRect();
         const track = button.closest('.tsugi-mini-player-grid').querySelector('.tsugi-mini-track').getBoundingClientRect();
-        const transport = button.closest('.tsugi-mini-player-grid').querySelector('.tsugi-mini-transport').getBoundingClientRect();
+        const transport = [...button.closest('.tsugi-mini-player-grid').querySelectorAll('.oto-transport,.oto-timeline')].map(node=>node.getBoundingClientRect());
+        const disjoint=(a,b)=>a.left>=b.right-1||a.right<=b.left+1||a.top>=b.bottom-1||a.bottom<=b.top+1;
         return {
           width:box.width, height:box.height, edge:innerWidth-box.right, labelWidth:label.clientWidth, labelContent:label.scrollWidth,
-          clearTrack:tools.left+1>=track.right, clearTransport:tools.left+1>=transport.right || tools.bottom<=transport.top+1,
+          clearTrack:disjoint(tools,track),clearTransport:transport.every(box=>disjoint(tools,box)),
           pageFits:document.documentElement.scrollWidth<=innerWidth+1,
         };
       });
@@ -225,8 +226,8 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await page.setViewportSize({width:2048,height:1124});
     await expandEntry.hover();
     const expandElement = await expandEntry.elementHandle();
-    await page.waitForFunction(button=>getComputedStyle(button).getPropertyValue('--pill-reflection').trim()==='24%',expandElement);
-    assert.ok(await expandEntry.evaluate(button=>getComputedStyle(button).transitionProperty.includes('--pill-reflection')),'entry uses the shared hover transition');
+    await page.waitForFunction(button=>getComputedStyle(button).backgroundColor!=='rgba(0, 0, 0, 0)',expandElement);
+    assert.ok(await expandEntry.evaluate(button=>getComputedStyle(button).boxShadow==='none'&&getComputedStyle(button).backdropFilter==='none'),'hover fills the flat action without adding a second glass surface');
     await page.mouse.down();
     await page.waitForFunction(button=>getComputedStyle(button).scale==='0.96',expandElement);
     await page.mouse.move(8,100);
@@ -1148,7 +1149,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       await page.setViewportSize({width,height});
       await assertMusicRailPlayerSeam(page, 'restored mini player at ' + width + 'px');
     }
-    console.log('PASS: Music rail tracks the measured mini-player boundary across dock switches, minimising and viewport changes.');
+    console.log('PASS: Music rail stays on the shared window baseline across dock switches, minimising and viewport changes.');
     await page.setViewportSize({width:440,height:900});
     const dockToggle=music.getByRole('button',{name:'Toggle listening panel',exact:true});
     if(await dockToggle.getAttribute('aria-expanded')!=='true')await dockToggle.click();

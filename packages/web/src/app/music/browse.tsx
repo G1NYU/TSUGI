@@ -849,7 +849,7 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,c
 
 export function MusicDiscover({
   source, onPlay, recent, onPlayRecent, onConfigure, onLibrary, onSearch, saving, recommendations, onOpenCollection, catalogueActionsFor,
-  metadataAvailable, onFindMetadataTrack, nowPlaying, onOpenPlayer, onAnimeMusic, recommendationsFirst,
+  metadataAvailable, onFindMetadataTrack, nowPlaying, onOpenPlayer, recommendationsFirst,
   collectionPlayAvailable, captureCollectionPlay,
 }: {
   source: MusicConnection | undefined;
@@ -857,7 +857,6 @@ export function MusicDiscover({
   captureCollectionPlay(): () => boolean;
   nowPlaying?: { track: EclipseTrack; sourceId: string; sourceName?: string; paused: boolean };
   onOpenPlayer(): void;
-  onAnimeMusic(): void;
   onOpenCollection(item: EclipseCatalogItem, metadata?: boolean): void;
   catalogueActionsFor?:(track:EclipseTrack,sourceId?:string)=>CardContextAction[];
   metadataAvailable: boolean;
@@ -1056,8 +1055,7 @@ export function MusicDiscover({
     ];
     return [{key:JSON.stringify([row.metadata,item.type,item.id]),item,open,actions}];
   });
-  const entry=<DiscoverEditorialEntry hasSource={!!source} picks={visiblePicks} onSearch={onSearch}
-    onCatalogue={catalogueJump} onAnime={onAnimeMusic} onLibrary={onLibrary} onConfigure={onConfigure}/>;
+  const entry=<DiscoverEditorialEntry picks={visiblePicks} onCatalogue={catalogueJump}/>;
   const slides=heroItems.length>0?heroItems.map(({row,item})=>({key:JSON.stringify([row.metadata,item.type,item.id]),title:item.title}))
     : featured?[{key:featured.id,title:featured.title}]:[];
   const editorialHero=<DiscoverEditorialHero featured={featured} byline={featured?.artist||featured?.album}
@@ -1086,7 +1084,6 @@ export function MusicDiscover({
   if (!source) return (
     <section ref={discoverRoot} aria-label={t`Music discovery`} className="tsugi-hub tsugi-discovery-workspace" data-discover-style="cinematic">
       {editorialHero}
-      {entry}
       <div className="oto-welcome-heading"><h3><Trans>Music sources and library</Trans></h3></div>
       <div className="oto-start-grid">
         <section className="oto-start-card"><FiMusic aria-hidden /><div><h3><Trans>Music sources</Trans></h3><p><Trans>Connect a music source to browse albums, playlists and tracks.</Trans></p></div><button type="button" className="tsugi-read-action" onClick={onConfigure}><BrushPlug aria-hidden /><Trans>Manage music sources</Trans><FiArrowRight aria-hidden /></button></section>

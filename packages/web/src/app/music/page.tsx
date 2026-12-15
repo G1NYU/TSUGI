@@ -2272,7 +2272,7 @@ export function MusicPage({
         <button type="button" aria-label={t`Close music controls`} title={t`Hide controls; music keeps playing`} onClick={()=>setReadingPlayerMode('closed')}><FiX aria-hidden/></button>
       </div>
     </div>}
-    <main ref={musicRoot} data-page="music" data-music-view={tab} data-music-artwork-accent={!expanded && !!artworkAppearance.accent || undefined} style={{ display: visible ? 'block' : 'none', ...artworkAccentVariables(expanded ? null : artworkAppearance.accent) }}
+    <main ref={musicRoot} data-page="music" data-music-view={tab} data-music-artwork-accent={!expanded && !!artworkAppearance.accent || undefined} style={{ display: visible ? 'block' : 'none', ...artworkAccentVariables(expanded ? null : artworkAppearance.accent), '--oto-player-cover-accent': artworkAppearance.ambient ?? 'transparent' } as React.CSSProperties & { '--oto-player-cover-accent': string }}
       className="tsugi-music-root tsugi-oto min-h-screen px-6 pb-36 pt-14 sm:px-[3vw]"
       onKeyDown={event => {
         if (!navigationAvailable() || event.defaultPrevented || event.nativeEvent.isComposing || event.repeat ||
@@ -2324,7 +2324,7 @@ export function MusicPage({
             setQueue(queueTracks(source.id,[entry.track]));
             void play(entry.track, 0, source, true);
           }}
-          onConfigure={openSourceSettings} onLibrary={() => setTab('library','overview')} onSearch={openMusicSearch} onAnimeMusic={()=>setTab('anime-music')}
+          onConfigure={openSourceSettings} onLibrary={() => setTab('library','overview')} onSearch={openMusicSearch}
           recommendationsFirst={suggestions?.kind==='radio'}
           recommendations={suggestionSource&&suggestionSeed&&suggestions&&<MusicRecommendations key={JSON.stringify([suggestionSource.id,suggestionSeed.id])} collapsibleRadio source={suggestionSource} seed={suggestionSeed} state={suggestions} automix={automixControl} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={recommendationCatalogueActionsFor}/>}/>}
 

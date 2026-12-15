@@ -237,6 +237,15 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
       assert.equal((await arrow.evaluate(feedbackStyle)).translate,motion==='reduce'?'none':'2px','the Home arrow nudges only when motion is enabled');
       await swap('desktop-landing','music',world('Music'),true);
       const music=area(page,'music');
+      const railOffset=owner=>owner.locator('[data-ui="tsugi-desktop-rail"] .tsugi-rail-media:visible').evaluate(node=>{
+        const bounds=node.getBoundingClientRect();
+        return innerHeight-bounds.bottom;
+      });
+      const musicRail=await railOffset(music);
+      const assertSameRail=async(owner,hub)=>{
+        const offset=await railOffset(owner);
+        assert.ok(Math.abs(offset-musicRail)<=1,hub+' and Music use one media-switcher baseline: '+JSON.stringify({offset,musicRail}));
+      };
       await shot('music');
       await verifyButtonFeedback(page,rail(music,'Read'),'music-media-rail',motion);
       const musicSources=music.getByRole('button',{name:'Music sources',exact:true});
@@ -266,6 +275,7 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
       await verifyButtonFeedback(page,music.getByRole('button',{name:'Browse local music',exact:true}),'music-browse-local',motion);
       await swap('music','read',rail(music,'Read'),false);
       const reader=area(page,'read');
+      await assertSameRail(reader,'Reader');
       for (const selector of ['.tsugi-rail-body','.tsugi-reading-content']) {
         assert.equal(await reader.locator(selector).evaluate(node=>getComputedStyle(node).overscrollBehaviorY),'contain');
       }
@@ -291,6 +301,7 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
       await verifyButtonFeedback(page,reader.locator('.tsugi-reading-settings-index').getByRole('button',{name:/^Reader Set the default/}),'reader-settings-link',motion,{scale:false});
       await swap('read','vault',rail(reader,'Vault'),true);
       const vault=area(page,'vault');
+      await assertSameRail(vault,'Vault');
       await verifyButtonFeedback(page,rail(vault,'Music downloads'),'vault-sidebar-link',motion,{scale:false});
       await rail(vault,'Add links').press('Enter');
       const file=vault.getByRole('textbox',{name:'Download link',exact:true});
@@ -327,6 +338,7 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
       assert.equal((await check(anime)).opacity,0,'no stale indicator survives repeated changes');
       assert.equal(chosen.duration==='0s',motion==='reduce','only normal motion gives the check a transition');
       await hub.getByRole('button',{name:'Continue',exact:true}).click();
+      await assertSameRail(watch,'Movies');
       const history=watch.getByRole('navigation',{name:'Watch navigation'}).getByRole('button',{name:'Watch history',exact:true});
       await history.press('Enter');
       await watch.locator('[data-ui="watch-history"]').getByText('No Watch history for this profile.',{exact:true}).waitFor();

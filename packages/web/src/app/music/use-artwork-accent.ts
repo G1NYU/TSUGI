@@ -28,7 +28,7 @@ export function useMusicArtworkAccent(root: React.RefObject<HTMLElement | null>,
   }, []);
   React.useEffect(() => {
     const element = root.current;
-    if (!sampleWanted || !active || !source || !element) { setSample(null); return; }
+    if ((!sampleWanted && expanded) || !active || !source || !element) { setSample(null); return; }
     const selector = expanded ? '[data-ui="tsugi-album-backdrop"] img' : '[data-ui="music-workspace-backdrop"] img';
     const read = () => {
       const image = element.querySelector<HTMLImageElement>(selector);
@@ -46,8 +46,8 @@ export function useMusicArtworkAccent(root: React.RefObject<HTMLElement | null>,
       element.removeEventListener('error', artworkEvent, true);
     };
   }, [root, active, source, expanded, sampleWanted]);
-  const hue = sampleWanted && active && sample?.source === source ? sample?.hue ?? null : null;
+  const hue = (sampleWanted || !expanded) && active && sample?.source === source ? sample?.hue ?? null : null;
   const derived=React.useMemo(()=>deriveArtworkAccent(palette,hue),[palette,hue]);
   const visualizerColors=React.useMemo(()=>resolveArtVisualColors(visualizerPrefs,derived?.accent??palette.accent),[visualizerPrefs,derived,palette.accent]);
-  return {enabled,changeEnabled,accent:enabled?derived:null,visualizerPrefs,changeVisualizerPrefs,visualizerColors,readable:sampleWanted};
+  return {enabled,changeEnabled,accent:enabled?derived:null,visualizerPrefs,changeVisualizerPrefs,visualizerColors,readable:sampleWanted,ambient:derived?.accent};
 }

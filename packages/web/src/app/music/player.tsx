@@ -433,7 +433,7 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
   };
   const cataloguePlayer={...p,catalogueOpener:openCatalogue};
   const openCurrent=p.live?undefined:openCatalogue(p.sourceId);
-  if (!track) return <>{workspaceToolbar}{p.visible !== false && !suppressTransport && p.queue.length > 0 && <section aria-label={t`Music player`} className="tsugi-mini-player oto-mini-player fixed inset-x-0 bottom-0 z-30">
+  if (!track) return <>{workspaceToolbar}{p.visible !== false && !suppressTransport && p.queue.length > 0 && <section aria-label={t`Music player`} data-player-material="glass" className="tsugi-mini-player oto-mini-player fixed inset-x-0 bottom-0 z-30">
     <div className="tsugi-idle-queue">
       <button type="button" className="tsugi-read-action" onClick={()=>p.onQueue(0)}><BiPlay aria-hidden/><Trans>Play queue</Trans></button>
       <details className="tsugi-mini-queue" data-ui="mini-queue">
@@ -484,7 +484,7 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
             </div>
             <button type="button" className={`${buttonClass} oto-mini-settings`} aria-label={t`Player settings`} title={t`Player settings`} data-player-expand-origin="mini-settings" onClick={() => { changeExpanded(true, 'mini-settings'); setSettingsOpen(true); }}><TsugiWorkspaceSettingsIcon aria-hidden /></button>
             <button type="button" data-player-expand-origin="mini-expand" onClick={() => changeExpanded(true, 'mini-expand')}
-              aria-haspopup="dialog" title={t`Expand player`} className="oto-mini-expand" data-surface-finish="glass-pill">
+              aria-haspopup="dialog" title={t`Expand player`} aria-label={t`Expand player`} className="oto-mini-expand">
               <FiMaximize2 aria-hidden /><span><Trans>Expand player</Trans></span>
             </button>
           </div>
