@@ -272,5 +272,10 @@ export async function verifyInkVideoSearchBrowser({ browser, origin, installDesk
     }
     assert.deepEqual(errors, []);
     console.log('PASS: INK search, player and fallbacks at 2048 and 440px; native recording shelves remain scrollable by wheel and keyboard.');
-  } finally { await page.close(); }
+  } finally {
+    // A cover fixture may be finishing a local asset fetch after the final
+    // assertion. Let Playwright drain its active handlers before closing.
+    try { await page.unrouteAll({ behavior: 'wait' }); }
+    finally { await page.close(); }
+  }
 }
