@@ -4,6 +4,34 @@ import { mkdir,readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { assertPrimarySearchLine, assertSettingsGlyph } from './shared-layout-browser.mjs';
 
+// The command header is outside the results scroller. Its position style is
+// not the contract: it must stay available without shrinking the input.
+export async function assertCompactWatchSearchCommands(dialog) {
+  const commands = await dialog.evaluate(modal => {
+    const row = modal.querySelector('.tsugi-watch-search-bar');
+    const viewport = modal.querySelector('[data-ui="watch-search-viewport"]');
+    const field = row.querySelector('.tsugi-watch-search-field');
+    const rect = element => {
+      const r = element.getBoundingClientRect();
+      return { left:r.left, right:r.right, top:r.top, bottom:r.bottom,
+        width:r.width, height:r.height, center:r.top+r.height/2 };
+    };
+    return {
+      row:rect(row), field:rect(field), input:rect(field.querySelector('input')),
+      clear:rect(row.querySelector('.tsugi-watch-search-clear')),
+      close:rect(row.querySelector('.tsugi-watch-search-close')),
+      viewport:rect(viewport), separate:!viewport.contains(row),
+      viewportScrolls:['auto','scroll'].includes(getComputedStyle(viewport).overflowY),
+    };
+  });
+  const { row,field,input,clear,close,viewport,separate,viewportScrolls } = commands;
+  assert.ok(separate && viewportScrolls && row.bottom <= viewport.top + .5 &&
+    row.height <= 68 && field.height >= 48 && input.width >= 120 &&
+    clear.width >= 40 && close.width >= 44 && Math.abs(clear.center-close.center) <= 1 &&
+    clear.right <= field.right && field.right < close.left,
+    'compact search keeps all commands on one usable row above the results scroller: '+JSON.stringify(commands));
+}
+
 export function installStremioFixture(initializeStartup=true){
   if(window.top!==window)return;
   if(initializeStartup){
@@ -2348,12 +2376,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     assert.ok(await longTitle.evaluate(node=>node.scrollHeight<=node.clientHeight+1&&node.scrollWidth<=node.clientWidth+1),'long related title stays readable in the narrow overlay');
     const searchDialog=page.getByRole('dialog',{name:'Search titles',exact:true});
     assert.ok(await searchDialog.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'only result rows, not the whole search dialog, scroll horizontally');
-    const commandRow=await searchDialog.locator('.tsugi-watch-search-bar').evaluate(node=>{
-      const rect=element=>{const r=element.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,center:r.top+r.height/2};};
-      const field=node.querySelector('.tsugi-watch-search-field');
-      return {row:rect(node),field:rect(field),input:rect(field.querySelector('input')),clear:rect(node.querySelector('.tsugi-watch-search-clear')),close:rect(node.querySelector('.tsugi-watch-search-close')),sticky:getComputedStyle(node).position};
-    });
-    assert.ok(commandRow.sticky==='sticky'&&commandRow.row.height<=68&&commandRow.field.height>=48&&commandRow.input.width>=120&&commandRow.clear.width>=40&&commandRow.close.width>=44&&Math.abs(commandRow.clear.center-commandRow.close.center)<=1&&commandRow.clear.right<=commandRow.field.right&&commandRow.field.right<commandRow.close.left,'compact search keeps all commands on one usable row: '+JSON.stringify(commandRow));
+    await assertCompactWatchSearchCommands(searchDialog);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-search-overlay-narrow.png'),animations:'disabled'});
     await page.setViewportSize({width:1600,height:900});
     await searchDialog.getByRole('button',{name:'Clear search',exact:true}).click();

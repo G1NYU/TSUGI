@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { installStremioFixture } from './stremio-addons-browser.mjs';
+import { assertCompactWatchSearchCommands, installStremioFixture } from './stremio-addons-browser.mjs';
 
 export async function verifyWatchSearchPalette({browser,origin,installDesktopFixture,screenshotDir,verify=true}) {
   const page=await browser.newPage({viewport:{width:1440,height:940},locale:'en-GB',reducedMotion:'reduce'});
@@ -91,6 +91,7 @@ export async function verifyWatchSearchPalette({browser,origin,installDesktopFix
     await capture('search-results-480');
     await page.setViewportSize({width:390,height:600});
     await dialog.locator('.tsugi-watch-search-bar').evaluate(el=>el.scrollIntoView({block:'start'}));
+    if(verify) await assertCompactWatchSearchCommands(dialog);
     await capture('search-results-390');
     await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
     if(verify){
