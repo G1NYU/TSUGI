@@ -1778,8 +1778,15 @@ readerSmoke: try {
   await assertSearchFieldVisibility(searchField,'.tsugi-search-console');
   assert.equal(await submitSearch.isEnabled(),false,'empty query still disables submit');
   await capture('03-reader-search-empty');
-  await searchInput.focus();
-  assert.equal(await searchField.evaluate(node=>getComputedStyle(node).outlineWidth),'2px','the whole input has a visible focus ring');
+  await searchInput.click();
+  assert.equal(await searchField.evaluate(node=>getComputedStyle(node).outlineStyle),'none','mouse focus does not add a bright outline');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  assert.equal(await searchInput.evaluate(node=>node===document.activeElement),true,'Tab returns to the manga search');
+  assert.deepEqual(await searchField.evaluate(node=>{
+    const css=getComputedStyle(node);
+    return [css.outlineWidth,css.outlineOffset];
+  }),['2px','-2px'],'keyboard focus has one inset ring on the field');
   await searchInput.fill('Tsugi');
   assert.ok(await submitSearch.isEnabled());
   await capture('03-reader-search-focused');

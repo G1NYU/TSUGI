@@ -100,7 +100,12 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
       const input=field.getByRole('searchbox',{name:'Anime title'});
       const action=field.getByRole('button',{name:'Search YouTube',exact:true});
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,`amv-reader-search-idle-${width}.png`),animations:'disabled'});
-      await input.focus();
+      await input.click();
+      assert.equal(await field.evaluate(element=>getComputedStyle(element).outlineStyle),'none','mouse focus does not add a bright outline');
+      await page.keyboard.press('Tab');
+      assert.equal(await action.evaluate(element=>element===document.activeElement),true);
+      await page.keyboard.press('Shift+Tab');
+      assert.equal(await input.evaluate(element=>element===document.activeElement),true);
       const visual=await field.evaluate(element=>{
         const shell=getComputedStyle(element);
         const input=getComputedStyle(element.querySelector('input'));
@@ -108,12 +113,12 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
         const control=element.getBoundingClientRect();
         return {
           height:control.height,border:shell.borderInlineStartWidth,innerBorder:input.borderInlineStartWidth,
-          ring:shell.outlineWidth,innerRing:input.outlineStyle,innerShadow:input.boxShadow,radius:shell.borderStartStartRadius,
+          ring:shell.outlineWidth,ringOffset:shell.outlineOffset,innerRing:input.outlineStyle,innerShadow:input.boxShadow,radius:shell.borderStartStartRadius,
           actionWidth:action.getBoundingClientRect().width,contained:control.left>=0&&control.right<=innerWidth,
         };
       });
       assert.equal(visual.height,44,'the AMV search matches the approved Reader control height');
-      assert.deepEqual([visual.border,visual.innerBorder,visual.ring,visual.innerRing,visual.innerShadow],['1px','0px','2px','none','none'],'one frame and one visible focus ring without a second input halo');
+      assert.deepEqual([visual.border,visual.innerBorder,visual.ring,visual.ringOffset,visual.innerRing,visual.innerShadow],['1px','0px','2px','-2px','none','none'],'one frame and one visible focus ring without a second input halo');
       assert.ok(parseFloat(visual.radius)>0&&visual.actionWidth>=44&&visual.contained,'search action remains independently accessible and unclipped');
       assert.equal(await action.isEnabled(),true);
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,`amv-reader-search-${width}.png`),animations:'disabled'});
