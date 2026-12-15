@@ -4,11 +4,35 @@
 .tsugi-watch-search-palette.tsugi-watch-search-dialog{
   inset-block-start:clamp(8px,11dvh,96px);inset-block-end:auto;margin-block:0;
   width:min(45rem,calc(100vw - 32px));max-height:calc(100dvh - clamp(16px,14dvh,120px));
-  border-color:var(--tsugi-line);border-radius:16px;scroll-padding-block:76px 52px
+  border-color:color-mix(in srgb,var(--tsugi-ink) 16%,var(--tsugi-line));border-radius:16px;
+  overflow:visible;background:transparent;
 }
-.tsugi-watch-search-palette::backdrop{background:#0008;backdrop-filter:blur(4px)}
-@media(prefers-reduced-transparency:reduce){.tsugi-watch-search-palette::backdrop{backdrop-filter:none}}
-.tsugi-watch-search-palette .tsugi-watch-search-panel{padding:16px 20px 0}
+.tsugi-watch-search-palette::backdrop{background:#0009;backdrop-filter:none}
+/* Keep the glass on its own plane so the dialog's portalled context menus
+ * retain viewport-fixed positioning and aren't clipped by the search shell. */
+.tsugi-watch-search-palette::before{
+  content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(155deg,color-mix(in srgb,var(--tsugi-ink) 10%,transparent),transparent 58%),
+    color-mix(in srgb,var(--tsugi-surface) 86%,transparent);
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--tsugi-ink) 12%,transparent);
+  backdrop-filter:blur(20px) saturate(115%);
+}
+.tsugi-watch-search-palette .tsugi-watch-search-panel{
+  position:relative;display:flex;flex-direction:column;max-block-size:inherit;box-sizing:border-box;
+  padding:16px 20px 0;
+}
+.tsugi-search-palette-header,.tsugi-search-palette-keys{flex:none}
+.tsugi-search-palette-viewport{
+  flex:0 1 auto;min-block-size:0;min-inline-size:0;overflow:auto;overscroll-behavior:contain;
+  margin-inline-end:-8px;padding-inline-end:8px;
+  scrollbar-width:thin;scrollbar-color:var(--tsugi-muted) transparent;scroll-padding-block:8px;
+}
+@media(prefers-reduced-transparency:reduce),(forced-colors:active){
+  .tsugi-watch-search-palette::before{background:var(--tsugi-surface);backdrop-filter:none;box-shadow:none}
+}
+@media(forced-colors:active){
+  .tsugi-search-palette-viewport{scrollbar-color:auto}
+}
 .tsugi-watch-search-palette .tsugi-watch-search-field input:is(:focus,:focus-visible){outline:none!important;box-shadow:none!important}
 .tsugi-search-palette-tools{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
 .tsugi-search-palette-tools:empty{display:none}
@@ -25,6 +49,13 @@
   overflow:visible;scroll-snap-type:none;gap:4px;padding:0
 }
 .tsugi-watch-search-palette .tsugi-watch-search-result{min-height:60px;padding:6px;gap:10px;transition:background-color .14s ease}
+/* Render focus inside the row, not in the scroll viewport's clipped gutter. */
+.tsugi-watch-search-palette .tsugi-watch-search-result:focus-visible{
+  outline:1px solid color-mix(in srgb,var(--tsugi-focus) 82%,var(--tsugi-surface));outline-offset:-2px;
+}
+@media(forced-colors:active){
+  .tsugi-watch-search-palette .tsugi-watch-search-result:focus-visible{outline:2px solid Highlight;outline-offset:-2px}
+}
 .tsugi-watch-search-palette .tsugi-watch-search-result-art{flex-basis:36px}
 .tsugi-watch-search-art-fallback{position:absolute;inset:0;margin:auto;width:16px;height:16px;color:var(--tsugi-muted)}
 .tsugi-watch-search-palette .tsugi-watch-search-result-copy{gap:2px}
@@ -36,8 +67,8 @@
 .tsugi-watch-search-palette .tsugi-search-best-copy h4{font-size:clamp(18px,2.4vw,25px);overflow-wrap:anywhere}
 .tsugi-watch-search-palette .tsugi-search-best-copy > button{margin-block-start:4px}
 .tsugi-search-palette-keys{
-  position:sticky;inset-block-end:0;z-index:1;display:flex;flex-wrap:wrap;gap:8px 16px;
-  min-width:0;padding:8px 0 12px;border-top:1px solid var(--tsugi-line);background:var(--tsugi-surface);color:var(--tsugi-muted);font-size:12px
+  display:flex;flex-wrap:wrap;gap:8px 16px;
+  min-width:0;padding:8px 0 12px;border-top:1px solid var(--tsugi-line);color:var(--tsugi-muted);font-size:12px
 }
 .tsugi-search-palette-keys>span{display:inline-flex;align-items:center;gap:4px}
 .tsugi-search-palette-keys kbd{
@@ -47,6 +78,7 @@
 @media(max-width:600px){
   .tsugi-watch-search-palette.tsugi-watch-search-dialog{inset-block-start:8px;width:calc(100vw - 16px);max-height:calc(100dvh - 16px);border-radius:12px}
   .tsugi-watch-search-palette .tsugi-watch-search-panel{padding:12px 12px 0}
+  .tsugi-search-palette-viewport{margin-inline-end:-4px;padding-inline-end:4px}
   .tsugi-watch-search-palette .tsugi-watch-search-results{gap:16px;padding-block-end:18px}
   .tsugi-watch-search-palette .tsugi-search-best-copy{padding:14px 16px;gap:5px}
   .tsugi-search-palette-tools{gap:0 8px}
@@ -59,7 +91,7 @@
 }
 
 /* Match TSUGI's quiet field and keep the result groups on a single rhythm. */
-.tsugi-watch-search-palette .tsugi-watch-search-bar{padding:0 0 6px;border-bottom:0}
+.tsugi-watch-search-palette .tsugi-watch-search-bar{position:static;padding:0 0 6px;border-bottom:0;background:transparent}
 :root .tsugi-watch-search-palette .tsugi-watch-search-field[data-tsugi-search='compact']{
   --tsugi-search-compact-height:48px;padding-inline:12px 4px
 }

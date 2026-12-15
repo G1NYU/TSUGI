@@ -390,7 +390,11 @@ export function installStremioFixture(initializeStartup=true){
         const names=movie?['Fixture franchise sequel','Spotlight movie fixture','Spotlight movie three','Spotlight movie four']:['Related fixture series','Spotlight series fixture','Spotlight series three','Spotlight series four'];
         return reply({mediaType:a.mediaType,items:f.boardFixture?ids.map((id,index)=>({id:'tmdb:'+(movie?'movie':'tv')+':'+id,mediaType:a.mediaType,name:names[index],background:'https://image.tmdb.org/t/p/w1280/spotlight-'+id+'.jpg',releaseInfo:'2025'})):[]});
       }
-      case 'tmdb-search':return reply({items:f.boardFixture&&a.query.toLowerCase()==='family guy'?[
+      case 'tmdb-search':return reply({items:f.boardFixture&&f.paletteOverflowFixture&&a.query.toLowerCase()==='collection fixture'?Array.from({length:42},(_,i)=>({
+        id:'tmdb:'+(i<21?'tv':'movie')+':'+(91000+i),mediaType:i<21?'series':'movie',name:'Collection fixture '+String(i+1).padStart(2,'0'),
+        description:'A collection result shown in a scrollable catalogue.',releaseInfo:String(1984+i),poster:'https://image.tmdb.org/t/p/w500/series-fixture.jpg',
+        background:'https://image.tmdb.org/t/p/w1280/series-fixture.jpg',
+      })):f.boardFixture&&a.query.toLowerCase()==='family guy'?[
         {id:'tmdb:movie:90022',mediaType:'movie',name:'Family Guy Presents: Blue Harvest',poster:'https://image.tmdb.org/t/p/w500/film-fixture.jpg',description:'Synthetic movie result.',releaseInfo:'2007'},
         {id:'tmdb:tv:90021',mediaType:'series',name:'Family Guy',poster:'https://image.tmdb.org/t/p/w500/series-fixture.jpg',background:'https://image.tmdb.org/t/p/w1280/series-fixture.jpg',description:'Synthetic series result.',releaseInfo:'1999'},
         {id:'tmdb:movie:90023',mediaType:'movie',name:'Family Guy Presents: Something, Something, Something, Dark Side',poster:'https://image.tmdb.org/t/p/w500/second-film-fixture.jpg',releaseInfo:'2009'},

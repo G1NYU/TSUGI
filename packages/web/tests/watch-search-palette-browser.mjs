@@ -16,6 +16,7 @@ export async function verifyWatchSearchPalette({browser,origin,installDesktopFix
       localStorage.setItem('tsugi.landscape.local-only','true');
       const f=window.__stremioFixture;
       f.boardFixture=true;
+      f.paletteOverflowFixture=true;
       f.profiles[0].sources=[{sourceId:102,enabled:true,manifest:{id:'fixture.102',name:'Fixture streaming source',version:'1.0.0',resources:['stream'],catalogs:[],configurable:false,configurationRequired:false,p2p:false,adult:false}}];`});
     await page.route('**/*',route=>{
       const url=new URL(route.request().url());
@@ -142,6 +143,89 @@ export async function verifyWatchSearchPalette({browser,origin,installDesktopFix
       assert.equal(await focused(entryTrigger),true);
       await page.setViewportSize({width:2048,height:1124});
     }
+    const glassPaint=[];
+    for(const [palette,accent,expectedSurface] of [['sumi','coral','#17191e'],['deep-tide','blue','#182b2c']]){
+      await page.evaluate(([theme,accent])=>{
+        localStorage.setItem('aiokai-desktop-player-theme-v1',JSON.stringify(theme));
+        localStorage.setItem('tsugi-global-accent-v1',JSON.stringify(accent));
+        localStorage.setItem('tsugi-streaming-destination-v1','"home"');
+      },[palette,accent]);
+      await page.reload({waitUntil:'domcontentloaded'});
+      await trigger.waitFor();
+      await page.waitForFunction(accent=>document.documentElement.dataset.tsugiAccent===accent,accent);
+      await trigger.click();
+      await dialog.getByRole('searchbox').fill('collection fixture');
+      const viewport=dialog.locator('[data-ui="watch-search-viewport"]');
+      const resultRows=viewport.locator('[data-ui="watch-search-result"]');
+      await resultRows.first().waitFor();
+      assert.equal(await resultRows.count(),42,'the fixture must overflow even at desktop height');
+      const paint=await dialog.evaluate(modal=>{
+        const glass=getComputedStyle(modal,'::before');
+        return {surface:glass.getPropertyValue('--tsugi-surface').trim().toLowerCase(),color:glass.backgroundColor,
+          image:glass.backgroundImage,filter:glass.backdropFilter};
+      });
+      assert.equal(paint.surface,expectedSurface);
+      assert.match(paint.image,/linear-gradient/);
+      assert.match(paint.filter,/blur\(20px\) saturate\(1\.15\)/);
+      glassPaint.push(paint.color);
+      for(const [width,height] of [[2048,1124],[440,800]]){
+        await page.setViewportSize({width,height});
+        await dialog.getByRole('searchbox').focus();
+        await viewport.evaluate(el=>el.scrollTop=0);
+        const metrics=await viewport.evaluate(el=>{
+          const outer=el.closest('dialog'),box=el.getBoundingClientRect(),dialogBox=outer.getBoundingClientRect();
+          const head=outer.querySelector('.tsugi-search-palette-header').getBoundingClientRect();
+          const foot=outer.querySelector('.tsugi-search-palette-keys').getBoundingClientRect();
+          return {right:dialogBox.right-box.right,top:box.top-dialogBox.top,bottom:dialogBox.bottom-box.bottom,
+            headerGap:box.top-head.bottom,footerGap:foot.top-box.bottom,
+            scrollHeight:el.scrollHeight,clientHeight:el.clientHeight,
+            bar:el.offsetWidth-el.clientWidth,barStyle:getComputedStyle(el).scrollbarWidth,outerOverflow:getComputedStyle(outer).overflowY};
+        });
+        assert.ok(metrics.scrollHeight>metrics.clientHeight+250,'real results overflow: '+JSON.stringify(metrics));
+        assert.ok(metrics.top>=80&&metrics.right>=8&&metrics.bottom>=30,'scrollbar is away from all rounded edges: '+JSON.stringify(metrics));
+        assert.ok(metrics.headerGap>=-.5&&metrics.footerGap>=-.5&&metrics.outerOverflow!=='auto','only results scroll');
+        assert.equal(metrics.barStyle,'thin');
+        if(process.env.TSUGI_WATCH_VISIBLE_SCROLLBAR==='1')assert.ok(metrics.bar>=4,'non-overlay scrollbar occupies visible pixels');
+        console.log('Watch palette overflow',palette,width,JSON.stringify(metrics));
+        await capture('watch-glass-overflow-'+palette+'-'+width);
+        const headBefore=await dialog.locator('.tsugi-search-palette-header').boundingBox();
+        const footerBefore=await dialog.locator('.tsugi-search-palette-keys').boundingBox();
+        await viewport.hover();
+        await page.mouse.wheel(0,350);
+        await viewport.evaluate(el=>new Promise((resolve,reject)=>{
+          const start=performance.now();
+          const check=()=>el.scrollTop>100?resolve():performance.now()-start>1500?reject(new Error('Wheel did not scroll results')):requestAnimationFrame(check);
+          check();
+        }));
+        assert.deepEqual(await dialog.locator('.tsugi-search-palette-header').boundingBox(),headBefore);
+        assert.deepEqual(await dialog.locator('.tsugi-search-palette-keys').boundingBox(),footerBefore);
+        await dialog.getByRole('searchbox').focus();
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('End');
+        assert.equal(await focused(resultRows.last()),true);
+        assert.ok(await resultRows.last().evaluate(el=>el.getBoundingClientRect().bottom<=el.closest('[data-ui="watch-search-viewport"]').getBoundingClientRect().bottom+.5),'keyboard scroll keeps the final focused row clear of the footer');
+        await page.keyboard.press('Home');
+        assert.equal(await focused(resultRows.first()),true);
+        assert.ok(await resultRows.first().evaluate(el=>{
+          const css=getComputedStyle(el),row=el.getBoundingClientRect();
+          const scroller=el.closest('[data-ui="watch-search-viewport"]'),frame=scroller.getBoundingClientRect();
+          return el.matches(':focus-visible')&&css.outlineStyle==='solid'&&parseFloat(css.outlineWidth)>=1&&
+            parseFloat(css.outlineOffset)<=-parseFloat(css.outlineWidth)&&
+            row.left>=frame.left&&row.right<=frame.left+scroller.clientWidth+.5;
+        }),'keyboard focus stays visibly inset on both sides of the viewport');
+        if(width===440)await capture('watch-glass-keyboard-'+palette+'-440');
+      }
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({state:'hidden'});
+    }
+    assert.notEqual(glassPaint[0],glassPaint[1],'glass tint follows the actual selected palette');
+    const beforeForced=await page.evaluate(()=>document.documentElement.dataset.tsugiAccent);
+    assert.equal(beforeForced,'blue');
+    await page.emulateMedia({forcedColors:'active'});
+    await trigger.click();
+    assert.equal(await dialog.evaluate(el=>getComputedStyle(el,'::before').backdropFilter),'none','forced-colors switches to solid material');
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'hidden'});
     console.log('PASS: Watch search fixture states'+(verify?', keyboard groups/activation, nested Escape, debounce, routing and focus return':''));
   }finally{await page.close();}
 }

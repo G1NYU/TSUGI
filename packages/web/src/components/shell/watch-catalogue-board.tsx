@@ -476,6 +476,7 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
       target?.focus({preventScroll:true});target?.scrollIntoView({block:'nearest',inline:'nearest'});
     }} onCancel={e=>{e.preventDefault();if(!e.currentTarget.querySelector('[data-ui="watch-card-menu"][data-state="open"]'))dismissSearch();}} onClick={e=>{if(e.target===e.currentTarget)dismissSearch();}}>
       {searchOpen&&<div className="tsugi-watch-search-panel">
+        <div className="tsugi-search-palette-header">
         <form className="tsugi-watch-search-bar" onSubmit={e=>{e.preventDefault();setSubmitted(query.trim());}}>
           <div className="tsugi-watch-search-field" data-tsugi-search="compact">
             <TsugiIcon name="search"/>
@@ -491,8 +492,11 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
           </div>
           {librarySearch&&<button type="button" className="tsugi-watch-text-action tsugi-search-palette-library" onClick={()=>{setSearchOpen(false);librarySearch(query);}}><FiBookmark aria-hidden/><Trans>My Library</Trans></button>}
         </div>
+        </div>
+        <div key={JSON.stringify([kind,submitted])} className="tsugi-search-palette-viewport" data-ui="watch-search-viewport">
         {!query.trim()&&<p className="tsugi-search-palette-idle"><Trans>Type a title to start searching.</Trans></p>}
         {submitted&&<CardContextMenuPortal.Provider value={menuContainer}><CatalogueRows key={JSON.stringify([props.profileId,scope,kind,submitted,targets.map(row=>row.key)])} {...props} openTitle={(item,sourceId)=>{setSearchOpen(false);props.openTitle(item,sourceId);}} targets={targets} search={submitted} scope={searchScope} kind={kind} seriesDiscovery={tvmazeSearch} includeHistory={false}/></CardContextMenuPortal.Provider>}
+        </div>
         <div className="tsugi-search-palette-keys" aria-hidden="true">
           <span><kbd>↑</kbd><kbd>↓</kbd><Trans>Navigate</Trans></span>
           <span><kbd><Trans>Enter</Trans></kbd><Trans>Open selected</Trans></span>
