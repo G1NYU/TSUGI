@@ -10,18 +10,19 @@ type Props = {
   current: string;
   onSettings(): void;
   onHome?: () => void;
+  homeLabel?: string;
   onParent?: () => void;
   disabled?: boolean;
   appSettings?: boolean;
   className?: string;
 };
 
-export function StreamingMasthead({ current, onSettings, onHome, onParent, disabled, appSettings, className }: Props) {
+export function StreamingMasthead({ current, onSettings, onHome, homeLabel, onParent, disabled, appSettings, className }: Props) {
   const title = appSettings ? t`App settings` : t`Watch settings`;
   return <header className={className ? 'tsugi-streaming-mast ' + className : 'tsugi-streaming-mast'}>
     <div className="tsugi-streaming-mast-inner">
       <div className="tsugi-streaming-identity">
-        {onHome ? <button className="tsugi-streaming-brand" type="button" aria-label={t`Tsugi Home`} disabled={disabled} onClick={onHome}><TsugiBrand/></button> : <TsugiBrand/>}
+        {onHome ? <button className="tsugi-streaming-brand" type="button" aria-label={homeLabel ?? t`Tsugi Home`} disabled={disabled} onClick={onHome}><TsugiBrand/></button> : <TsugiBrand/>}
         <nav className="tsugi-streaming-crumbs" aria-label={t`Watch`}>
           {onParent ? <button className="tsugi-streaming-parent" type="button" aria-label={t`Streaming hubs`} disabled={disabled} onClick={onParent}><Trans>Watch</Trans></button> : <span><Trans>Watch</Trans></span>}
           <FiChevronRight aria-hidden/>

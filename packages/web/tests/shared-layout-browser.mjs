@@ -667,10 +667,17 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     await landing.waitFor({ state: 'visible' });
     await landing.locator('.tsugi-world-card[data-world="video"]').click();
     await page.locator('.tsugi-video-entry').getByRole('textbox', { name: /Server address/ }).waitFor();
-    const entryNavigation = page.locator('.tsugi-entry-media-nav');
-    await assertMasthead(page, entryNavigation, 'Narrow Movies entry');
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await assertMasthead(page, entryNavigation, 'Movies entry');
+    const entry = page.locator('.tsugi-server-desk');
+    const entryNavigation = entry.locator('.tsugi-profile-mast');
+    for (const width of [390,1440]) {
+      await page.setViewportSize({width,height:900});
+      await entryNavigation.getByRole('button',{name:'All media',exact:true}).waitFor();
+      await assertSettingsGlyph(entryNavigation.getByRole('button',{name:'App settings',exact:true}),'app','AIO entry');
+      assert.ok(await entryNavigation.getByRole('button',{name:'Tsugi updates',exact:true}).isVisible());
+      assert.ok(await entry.getByRole('navigation',{name:'Media sections',exact:true}).getByRole('button',{name:'Music',exact:true}).isVisible());
+      assert.equal(await page.locator('.tsugi-entry-media-nav:visible').count(),0);
+      await assertFitsViewport(page,'AIO entry '+width);
+    }
     await entryNavigation.getByRole('button', { name: 'App settings', exact: true }).click();
     await settings.getByRole('button', { name: 'Close', exact: true }).click();
 

@@ -1451,8 +1451,32 @@ readerSmoke: try {
   const field = entry.getByRole('textbox', { name: /Server address/ });
   await field.waitFor();
   await page.locator('.tsugi-index-pattern').waitFor({ state: 'detached' });
-  await field.focus();
-  assert.equal(await field.evaluate((node) => getComputedStyle(node).outlineColor), 'rgb(213, 213, 220)');
+  const assertServerFieldFocus = async () => {
+    await field.click();
+    assert.deepEqual(await field.evaluate(node => {
+      const css = getComputedStyle(node);
+      return [node === document.activeElement, css.outlineStyle, css.boxShadow];
+    }), [true, 'none', 'none'], 'mouse input does not add a focus rim');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    const ring = await field.evaluate(node => {
+      const probe = document.createElement('span');
+      probe.style.outlineColor = 'var(--tsugi-field-focus)';
+      probe.hidden = true;
+      node.parentElement.append(probe);
+      const tokenColor = getComputedStyle(probe).outlineColor;
+      probe.remove();
+      const css = getComputedStyle(node);
+      return { active: node === document.activeElement, style: css.outlineStyle,
+        width: css.outlineWidth, offset: css.outlineOffset, color: css.outlineColor,
+        tokenColor, shadow: css.boxShadow };
+    });
+    const { color, tokenColor, ...geometry } = ring;
+    assert.deepEqual(geometry, { active: true, style: 'solid', width: '2px',
+      offset: '-2px', shadow: 'none' }, 'keyboard has one inset ring');
+    assert.equal(color, tokenColor, 'keyboard ring follows the active palette');
+  };
+  await assertServerFieldFocus();
   assert.equal(await field.evaluate((node) => getComputedStyle(node).borderRadius), '8px');
   assert.equal(await entry.locator('[data-ui="auth-card"]').evaluate((node) => getComputedStyle(node).borderRadius), '0px');
   assert.equal(await entry.locator('[data-ui="auth-card"]').evaluate((node) => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
@@ -1465,8 +1489,34 @@ readerSmoke: try {
   assert.equal(await entry.getByRole('button', { name: 'Connect', exact: true }).evaluate((node) => getComputedStyle(node).borderRadius), '999px', 'desktop action capsule');
   assert.equal(await entry.evaluate((node) => getComputedStyle(node).backgroundColor), 'rgb(12, 13, 16)');
   assert.equal(await entry.locator('.tsugi-auth-brand').count(), 0, 'desktop setup has no redundant foreground wordmark');
+  const mediaNav = entry.locator('.tsugi-profile-mast');
+  const originalViewport = page.viewportSize();
+  for (const [width, height] of [[1440,900],[480,800],[360,720]]) {
+    await page.setViewportSize({width,height});
+    await mediaNav.waitFor();
+    assert.equal(await entry.getAttribute('data-desk-wallpaper'),'ocean');
+    assert.equal(await page.locator('.tsugi-entry-media-nav:visible').count(),0);
+    assert.ok(await mediaNav.locator('.tsugi-brand-wordmark').isVisible());
+    assert.match(await mediaNav.getByRole('navigation',{name:'Watch',exact:true}).innerText(),/Watch.*AIOStreams/s);
+    const paint = await entry.evaluate(node=>{
+      const mast=node.querySelector('.tsugi-profile-mast'),panel=node.querySelector('.tsugi-desk-glass');
+      const form=node.querySelector('[data-ui="auth-card"]'),button=form.querySelector('button[type="submit"]');
+      const box=el=>el.getBoundingClientRect();
+      return {art:getComputedStyle(node,'::before').backgroundImage,glass:getComputedStyle(panel).backdropFilter,
+        headerBottom:box(mast).bottom,panelTop:box(panel).top,buttonBottom:box(button).bottom,
+        formLeft:box(form).left,formRight:box(form).right,
+        utilities:[...mast.querySelectorAll('button')].map(btn=>({top:box(btn).top,left:box(btn).left,right:box(btn).right,height:box(btn).height,fill:getComputedStyle(btn).backgroundColor}))};
+    });
+    assert.match(paint.art,/home-ocean\.jpg/);
+    assert.match(paint.glass,/blur\(20px\)/);
+    assert.ok(paint.panelTop >= paint.headerBottom + 10 && paint.buttonBottom < height && paint.formLeft >= 12 && paint.formRight <= width-12,JSON.stringify(paint));
+    assert.ok(paint.utilities.every(({top,left,right,height,fill})=>top>=36&&left>=0&&right<=width+1&&height>=43&&fill==='rgba(0, 0, 0, 0)'),JSON.stringify(paint));
+    await assertServerFieldFocus();
+    await page.mouse.move(1,Math.floor(height/2));
+    await capture('02-movie-setup-'+width);
+  }
+  await page.setViewportSize(originalViewport);
   await capture('02-movie-setup');
-  const mediaNav = page.locator('.tsugi-entry-media-nav');
   await mediaNav.getByRole('button', { name: 'App settings', exact: true }).click();
   const globalDialog = page.getByRole('dialog');
   assert.equal(await globalDialog.evaluate(node => getComputedStyle(node).borderRadius), '16px', 'server entry uses the same illustrated frame as Introduction');
@@ -1485,11 +1535,10 @@ readerSmoke: try {
   await globalDialog.getByRole('button', { name: 'Amber', exact: true }).click();
   await page.waitForFunction(() => document.documentElement.dataset.tsugiAccent === 'amber' && document.documentElement.style.getPropertyValue('--tsugi-accent') === '#E4BA87');
   await globalDialog.getByRole('button', { name: 'Close', exact: true }).click();
-  await field.focus();
-  assert.equal(await field.evaluate((node) => getComputedStyle(node).outlineColor), 'rgb(213, 213, 220)');
+  await assertServerFieldFocus();
   await mediaNav.getByRole('button', { name: 'All media', exact: true }).click();
   await landing.waitFor();
-  console.log('PASS: centered unboxed movie setup, consistent controls and palette-independent field focus.');
+  console.log('PASS: AIO server entry uses the shared moon background, one glass panel, unboxed masthead and keyboard-only field focus.');
   await landing.locator('.tsugi-world-toolbar').getByRole('button', { name: 'App settings', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Carbon', exact: true }).click();
   await page.waitForFunction(() => document.documentElement.dataset.tsugiTheme === 'carbon' && document.documentElement.style.getPropertyValue('--background') === document.documentElement.style.getPropertyValue('--tsugi-canvas'));

@@ -81,3 +81,7 @@ Final drawer markup: remove the blue fill behind the pinned header and search, p
 ## Installed v0.1.27 follow-up
 
 The seven later annotations from testing the delivered Windows setup are recorded in the [installed-build acceptance matrix](2026-12-13-installed-feedback.md). This earlier checklist remains the record of the preceding candidate.
+
+## Follow-up: first-time AIO server connection (Dec 15)
+
+The URL entry, saved-server list and connection recovery are part of the same AIO sign-in flow. Use the existing moon and ocean artwork, shared Watch › AIOStreams masthead and one glass panel. Keep Updates, App settings, the native caption controls and the media destinations working; do not bring back the boxed media strip. Verify the form and masthead at 1440, 480 and 360 px, including real pointer and keyboard focus.

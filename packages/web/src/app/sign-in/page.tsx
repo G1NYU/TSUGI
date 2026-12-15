@@ -13,6 +13,7 @@ import { UserAvatar } from '@/components/user-avatar';
 import { BrandLogo } from '@/components/brand-logo';
 import { deskOceanStyle } from '@/components/shell/ocean-desk';
 import { StreamingMasthead } from '@/components/shell/streaming-masthead';
+import { mediaDestinations } from '@/components/shell/media-navigation';
 import { useDesktopArea } from '@/lib/desktop-area';
 import './profile-desk.css';
 import { currentHost } from '@/lib/hosts';
@@ -112,7 +113,8 @@ export function Screen({
 }) {
   const desktop = currentHost().name === 'desktop';
   const area = useDesktopArea();
-  const profileDesk = desktop && ['user-picker', 'sign-in', 'quick-connect'].includes(name);
+  const serverDesk = desktop && (name === 'servers' || name === 'unreachable');
+  const profileDesk = serverDesk || (desktop && ['user-picker', 'sign-in', 'quick-connect'].includes(name));
   return (
     <div
       data-page="sign-in"
@@ -122,11 +124,12 @@ export function Screen({
       className={cn(
         'relative flex min-h-screen items-center justify-center px-4 pb-[max(3rem,env(safe-area-inset-bottom))] pt-[max(3rem,env(safe-area-inset-top))]',
         desktop ? 'tsugi-video-entry' : 'bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.18),transparent_60%)]',
-        profileDesk && 'tsugi-ocean-desk tsugi-profile-desk'
+        profileDesk && 'tsugi-ocean-desk tsugi-profile-desk',
+        serverDesk && 'tsugi-server-desk'
       )}
     >
       {profileDesk && area && <StreamingMasthead className="tsugi-profile-mast" current={t`AIOStreams`}
-        onHome={area.openWelcome} onParent={area.openWatchPane ? () => area.openWatchPane?.('hubs') : undefined}
+        onHome={area.openWelcome} homeLabel={serverDesk ? t`All media` : undefined} onParent={area.openWatchPane ? () => area.openWatchPane?.('hubs') : undefined}
         onSettings={area.openSettings} appSettings/>}
       <div className={cn('w-full max-w-3xl space-y-8', desktop && 'tsugi-video-entry-content',
         profileDesk && 'tsugi-desk-glass tsugi-profile-desk-panel', className)}>
@@ -138,6 +141,10 @@ export function Screen({
           <BrandLogo className="mx-auto max-h-16 max-w-[16rem] object-contain" />
         </motion.div>}
         {children}
+        {serverDesk && area && <nav className="tsugi-server-desk-destinations" aria-label={t`Media sections`}>
+          {mediaDestinations(area).filter(({ id }) => id !== 'video').map(({ id, label, open }) =>
+            <button type="button" key={id} onClick={() => open()}>{label}</button>)}
+        </nav>}
       </div>
     </div>
   );

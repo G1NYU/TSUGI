@@ -44,7 +44,11 @@ export async function verifyMusicLibraryDetailToolsBrowser({browser,origin,insta
     const initialOptions=['All sources','Local','YouTube Music',eclipse];
     for (const [width,height] of [[2048,1124],[390,900]]) {
       await page.setViewportSize({width,height});
-      await trackSearch.focus();
+      await trackSearch.click();
+      assert.equal(await trackSearch.evaluate(input=>getComputedStyle(input.closest('[data-tsugi-search]')).outlineStyle),'none','pointer focus does not add a rim');
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Shift+Tab');
+      assert.ok(await trackSearch.evaluate(input=>input===document.activeElement),'Tab returns to the track filter');
       const tools=await trackSearch.evaluate(input=>{
         const pill=input.closest('[data-tsugi-search]'), toolbar=pill.parentElement;
         const svg=pill.querySelector('svg'), source=toolbar.querySelector('[role=combobox]');
@@ -53,13 +57,13 @@ export async function verifyMusicLibraryDetailToolsBrowser({browser,origin,insta
         const outer=getComputedStyle(pill), inner=getComputedStyle(input);
         return {height:p.height,sourceHeight:s.height,centerDelta:Math.abs((p.top+p.bottom-s.top-s.bottom)/2),
           leading:g.left-p.left,gap:i.left-g.right,radius:parseFloat(outer.borderRadius),
-          outline:outer.outlineWidth,innerOutline:inner.outlineStyle,
+          outline:outer.outlineWidth,outlineOffset:outer.outlineOffset,innerOutline:inner.outlineStyle,
           overlap:p.right>s.left+.75 && s.right>p.left+.75 && p.bottom>s.top+.75 && s.bottom>p.top+.75,
           contained:p.left>=0&&s.left>=0&&p.right<=innerWidth+.75&&s.right<=innerWidth+.75};
       });
       assert.equal(tools.height,44,'the live filter keeps the shared compact pill height');
       assert.ok(tools.leading>=13&&tools.gap>=8&&tools.radius>=100,JSON.stringify(tools));
-      assert.ok(tools.contained&&!tools.overlap&&tools.outline==='2px'&&tools.innerOutline==='none',JSON.stringify(tools));
+      assert.ok(tools.contained&&!tools.overlap&&tools.outline==='2px'&&tools.outlineOffset==='-2px'&&tools.innerOutline==='none',JSON.stringify(tools));
       if(width===2048)assert.ok(tools.centerDelta<1&&tools.sourceHeight===44,'search and source filter share the same desktop baseline and height');
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,`library-inline-filter-${width}.png`),animations:'disabled'});
       const dots=library.locator('[data-library-source-dots]');

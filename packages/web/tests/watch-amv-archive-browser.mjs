@@ -406,14 +406,15 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     assert.equal(await archive.count(),0);
 
     await changeAmvs(true);
-    await page.reload();
+    // Persistence is observed through the restored controls, not unrelated artwork loads.
+    await page.reload({waitUntil:'domcontentloaded'});
     if (!await watch.isVisible()) await page.getByRole('button',{name:'Movies & TV',exact:true}).first().click();
     await amvs.waitFor();
     const restored=await appSettings();
     assert.equal(await amvSetting(restored).isChecked(),true,'the preference survives application reload');
     await amvSetting(restored).uncheck();
     await restored.getByRole('button',{name:'Close',exact:true}).click();
-    await page.reload();
+    await page.reload({waitUntil:'domcontentloaded'});
     if (!await watch.isVisible()) await page.getByRole('button',{name:'Movies & TV',exact:true}).first().click();
     await nav.getByRole('button',{name:'Asian Drama',exact:true}).waitFor();
     assert.equal(await amvs.count(),0,'the disabled preference also survives application reload');

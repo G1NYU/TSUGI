@@ -75,7 +75,6 @@ import { supportsReading, supportsReadingSection } from './lib/hosts/shell/readi
 import { RichPresenceSession } from './lib/rich-presence';
 import { GlobalAppearance, GlobalSettingsDialog } from './components/shell/global-settings';
 import { DiscordShareHost } from './components/media/discord-share';
-import { MediaNavigation } from './components/shell/media-navigation';
 import { startScheduledBackups } from './lib/backup/scheduled-runner';
 import { TsugiReleasePrompt } from './components/shell/tsugi-release-prompt';
 
@@ -465,7 +464,6 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
       <PageBackground router={webRouter} serverActive={!desktop || (area === 'video' && !!base && !picking)} />
       {desktop && <><RichPresenceSession /><GlobalAppearance /><DiscordShareHost /><GlobalSettingsDialog open={globalSettings} initialSection={settingsSection} onClose={() => setGlobalSettings(false)} hasReadSection={reading || books} /></>}
       {desktop && libraryQuery !== null && <LocalLibrarySearch initialQuery={libraryQuery} books={books} readerReady={readerReady} sourceActions={librarySourceActions} onClose={closeLibrarySearch} onOpen={openLibraryResult} />}
-      {desktop && area === 'video' && (!base || picking) && <MediaNavigation area="video" className="tsugi-entry-media-nav" />}
       <WorkspaceSwitch desktop={desktop} workspaceKey={desktop && area !== 'video' ? area : (picking && base ? 'picker' : (base ?? 'servers'))}>
           {desktop && area === 'welcome' ? (
             <ServerInfoProvider value={NO_SERVER_INFO}>
@@ -578,7 +576,6 @@ function Session({
   changeServer?: () => void;
   askAll?: () => void;
 }) {
-  const desktopArea = React.useContext(DesktopAreaContext);
   const { phase, signIn, signInWithQuickConnect, switchUser, signOut, retry } =
     useSessionPhase(base, askAll);
   const changeServer = leave ?? currentHost().selectServer;
@@ -685,7 +682,6 @@ function Session({
           transition={{ duration: 0.18 }}
         >
           {screen}
-          {!ready && desktopArea && <MediaNavigation area="video" className="tsugi-entry-media-nav" />}
           {!waiting && <SplashEnd />}
         </motion.div>
       </AnimatePresence>

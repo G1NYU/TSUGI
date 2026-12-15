@@ -51,20 +51,29 @@ export async function verifyAnimeMusicShowcaseBrowser({ browser,origin,installDe
     const tick=()=>page.clock.fastForward(6_150);
     await selected('One Piece',21);
     const paint=()=>input.evaluate(node=>{
-      const input=getComputedStyle(node),field=getComputedStyle(node.parentElement);
+      const input=getComputedStyle(node),entry=getComputedStyle(node.closest('[data-tsugi-search-entry]'));
+      const shell=getComputedStyle(node.closest('[data-tsugi-search]'));
       return {inputBackground:input.backgroundColor,inputOutline:input.outlineStyle,inputRadius:input.borderRadius,
-        fieldBackground:field.backgroundColor,fieldOutline:field.outlineStyle,fieldWidth:field.outlineWidth};
+        fieldBackground:entry.backgroundColor,entryOutline:entry.outlineStyle,
+        fieldOutline:shell.outlineStyle,fieldWidth:shell.outlineWidth,fieldOffset:shell.outlineOffset};
     });
     const resting=await paint();
     assert.equal(resting.inputBackground,'rgba(0, 0, 0, 0)','no desktop fill is painted inside the search field');
     assert.equal(resting.inputRadius,'0px','no inner rounded rectangle');
+    await input.click();
+    assert.equal((await paint()).fieldOutline,'none','pointer focus does not add a rim');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    assert.ok(await input.evaluate(node=>node===document.activeElement),'Tab returns to the catalogue search');
     await input.fill('Dragon Ball');
     const focused=await paint();
     assert.equal(focused.inputBackground,resting.inputBackground);
     assert.equal(focused.fieldBackground,resting.fieldBackground);
-    assert.equal(focused.inputOutline,'none','there is no inner focus ring');
+    assert.equal(focused.inputOutline,'none','there is no inner input ring');
+    assert.equal(focused.entryOutline,'none','there is no intermediate wrapper ring');
     assert.equal(focused.fieldOutline,'solid');
     assert.equal(focused.fieldWidth,'2px','the complete search pill retains one visible focus ring');
+    assert.equal(focused.fieldOffset,'-2px','the keyboard ring is inset');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-music-single-search-field.png'),animations:'disabled'});
     const queue=await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length);
     // Filling the search can scroll to the catalogue on headless Chromium.

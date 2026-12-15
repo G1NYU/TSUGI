@@ -53,9 +53,6 @@
   z-index:2;
   --tsugi-hero-strip:max(40px,var(--tsugi-window-strip,40px));
 }
-:root[data-host='desktop'] body:has(.tsugi-profile-mast:not([inert] *,[hidden] *)) .tsugi-entry-media-nav {
-  display:none;
-}
 :root[data-host='desktop'] .tsugi-profile-desk :is([data-focus-frame],[data-ui='avatar']) {
   /* Watch's rail avatar has a 12 px radius at 40 px. Keep that silhouette
      at picker scale, without reintroducing a surrounding profile tile. */
@@ -103,3 +100,41 @@
     transition:none;
   }
 }
+
+/* The first connection and recovery belong to the same desk as AIO sign-in.
+   The form itself is flat inside a single glass layer. */
+:root[data-host='desktop'] .tsugi-server-desk > .tsugi-profile-desk-panel:not(.max-w-5xl) {
+  max-inline-size:34rem;
+}
+:root[data-host='desktop'] .tsugi-server-desk [data-ui='auth-card'] {
+  border-block-start:0;
+  padding:0;
+}
+.tsugi-server-desk-destinations {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:center;
+  gap:4px 8px;
+  margin-block-start:20px;
+  padding-block-start:10px;
+  border-block-start:1px solid var(--tsugi-line);
+}
+.tsugi-server-desk-destinations button {
+  min-inline-size:44px;
+  min-block-size:44px;
+  padding-inline:10px;
+  border-radius:var(--tsugi-radius-control,8px);
+  color:var(--tsugi-muted);
+  font-size:12px;
+}
+.tsugi-server-desk-destinations button:hover {color:var(--tsugi-ink);background:var(--tsugi-wash)}
+.tsugi-server-desk-destinations button:focus-visible {outline:2px solid var(--tsugi-focus);outline-offset:-2px}
+@media (max-width:480px) {
+  :root[data-host='desktop'] .tsugi-video-entry.tsugi-server-desk {padding-block-start:clamp(128px,20dvh,155px)}
+}
+.tsugi-server-desk .tsugi-streaming-mast .tsugi-streaming-parent {
+  min-inline-size:44px;
+  min-block-size:44px;
+}
+.tsugi-server-desk .tsugi-streaming-mast .tsugi-streaming-parent::after {content:none}
