@@ -28,3 +28,64 @@ export function sourceMatchesFilters(source: SourceMetadata, query: string, lang
 export function sourceLanguages(sources: ReadonlyArray<Pick<SourceMetadata, 'lang'>>): string[] {
   return [...new Set(sources.map(source => source.lang).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 }
+
+export const HIDDEN_SOURCE_LANGUAGES_KEY = 'tsugi-hidden-source-languages-v1';
+const MAX_HIDDEN_SOURCE_LANGUAGES = 4_096;
+
+// Package and repository are both part of the grouping identity. Names and
+// language codes can be identical across unrelated packages and repositories.
+export function extensionSourceKey(extension: Pick<SourceExtensionMetadata, 'pkgName' | 'storeIndexUrl'>): string {
+  return JSON.stringify([extension.pkgName, extension.storeIndexUrl ?? '']);
+}
+
+export function sourceLanguageKey(source: SourceMetadata): string | null {
+  return source.extension?.pkgName && source.lang
+    ? JSON.stringify([extensionSourceKey(source.extension), source.lang])
+    : null;
+}
+
+type SourceGroup = { key: string; members: SourceMetadata[]; extension?: SourceExtensionMetadata };
+export function groupInstalledSources(sources: ReadonlyArray<SourceMetadata>): SourceGroup[] {
+  const groups = new Map<string, SourceGroup>();
+  for (const source of sources) {
+    const extension = source.extension;
+    const key = extension?.pkgName ? extensionSourceKey(extension) : 'id:' + source.id;
+    const current = groups.get(key);
+    if (current) current.members.push(source);
+    else groups.set(key, { key, members: [source], extension: extension ?? undefined });
+  }
+  return [...groups.values()].flatMap(group =>
+    sourceLanguages(group.members).length > 1 ? [group] : group.members.map(member => ({ key: 'id:' + member.id, members: [member] })),
+  );
+}
+
+export function readHiddenSourceLanguages(): Set<string> {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(HIDDEN_SOURCE_LANGUAGES_KEY) ?? '[]');
+    return new Set(Array.isArray(value) ? value.slice(0, MAX_HIDDEN_SOURCE_LANGUAGES)
+      .filter((entry): entry is string => typeof entry === 'string' && entry.length <= 8_192) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export function sourceLanguageEnabled(source: SourceMetadata, hidden: ReadonlySet<string>): boolean {
+  const key = sourceLanguageKey(source);
+  return key === null || !hidden.has(key);
+}
+
+export function saveSourceLanguageEnabled(current: ReadonlySet<string>, source: SourceMetadata, enabled: boolean): Set<string> | null {
+  const key = sourceLanguageKey(source);
+  if (!key || key.length > 8_192) return null;
+  const next = new Set(current);
+  if (enabled) next.delete(key);
+  else next.add(key);
+  if (next.size > MAX_HIDDEN_SOURCE_LANGUAGES) return null;
+  try {
+    const value = JSON.stringify([...next]);
+    localStorage.setItem(HIDDEN_SOURCE_LANGUAGES_KEY, value);
+    return localStorage.getItem(HIDDEN_SOURCE_LANGUAGES_KEY) === value ? next : null;
+  } catch {
+    return null;
+  }
+}

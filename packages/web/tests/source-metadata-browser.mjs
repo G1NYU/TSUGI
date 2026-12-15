@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-function installSourceMetadataFixture() {
+function installSourceMetadataFixture(grouped = false) {
   if (window.top !== window) return;
   localStorage.setItem('tsugi-onboarding-complete-v1', 'true');
   localStorage.setItem('tsugi-startup-area-v1', JSON.stringify('read'));
@@ -41,6 +41,13 @@ function installSourceMetadataFixture() {
     source('42', 'Unrated source', extensions[3], false),
     source('43', 'Multilingual source', extensions[4], false),
   ];
+  if (grouped) {
+    sources.splice(1, sources.length - 1,
+      source('78', 'Fixture Press', { ...extensions[4], name: 'Fixture Press', lang: 'en' }, false),
+      source('79', 'Fixture Press', { ...extensions[4], name: 'Fixture Press', lang: 'fr' }, false),
+      source('77', 'Fixture Press', { ...extensions[4], name: 'Fixture Press', lang: 'pt-BR' }, false),
+      source('80', 'Fixture Press', { ...extensions[4], name: 'Other repository copy', lang: 'fr', storeIndexUrl: 'https://other.example.invalid/index.pb' }, false));
+  }
   const state = window.__sourceMetadataFixture = { calls: [], failSources: false, failExtensions: false, failRefreshAfterMutation: false, acceptedMutations: [] };
   const send = host.send.bind(host), subscribe = host.subscribe.bind(host), listeners = new Set();
   host.subscribe = listener => {
@@ -55,7 +62,7 @@ function installSourceMetadataFixture() {
     if (message.type !== 'read-request') return send(message);
     const action = message.action;
     state.calls.push(action);
-    if (action.kind === 'source-inventory') {
+    if (action.kind === 'source-inventory' || (grouped && action.kind === 'sources')) {
       base.requests.push(action);
       if (state.failSources) return emit(message.request, null, 'The original source inventory could not be verified.');
       return emit(message.request, { nodes: sources, totalCount: sources.length + 2, complete: true });
@@ -264,4 +271,72 @@ export async function verifySourceMetadataBrowser({ browser, origin, installDesk
     assert.deepEqual(errors, [], 'metadata filters have no uncaught browser errors');
     console.log('PASS: source and extension content/language metadata, exact local filters, native pagination/counts, keyboard selection, unknown ratings, error recovery, obsolete/update separation and accepted install/uninstall refresh failures.');
   } finally { await page.close(); }
+}
+
+
+export async function verifySourceLanguageGroupsBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
+  for (const width of [2048, 480]) {
+    const page = await browser.newPage({ viewport: { width, height: width === 2048 ? 1124 : 800 }, locale: 'en-GB' });
+    const read = page.locator('[data-page="read"]');
+    const rail = read.locator('.tsugi-reading-rail');
+    const group = read.locator('[data-ui="source-language-group"]');
+    const languages = group.getByRole('button', { name: 'Languages', exact: true });
+    const french = group.getByRole('checkbox', { name: 'French', exact: true });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    try {
+      await page.addInitScript({ content: `(${installDesktopFixture.toString()})();(${installSourceMetadataFixture.toString()})(true);` });
+      await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await rail.getByRole('button', { name: 'Browse', exact: true }).click();
+      await group.getByText('3 / 3 languages enabled').waitFor();
+      assert.equal(await group.count(), 1);
+      assert.equal(await read.locator('[data-source-id="78"]').count(), 0, 'translations collapse without hiding another repository');
+      assert.equal(await read.locator('[data-source-id="80"]').isEnabled(), true);
+      assert.equal(await languages.getAttribute('aria-expanded'), 'false');
+      await languages.focus();
+      await page.keyboard.press('Enter');
+      await french.waitFor();
+      await french.focus();
+      await page.keyboard.press('Space');
+      await group.getByText('2 / 3 languages enabled').waitFor();
+      assert.equal(await read.locator('[data-source-id="79"]').isDisabled(), true);
+      assert.equal(await read.locator('[data-source-id="80"]').isEnabled(), true, 'same package/lang from another repo stays enabled');
+      let geometry = await group.evaluate(node => ({ overflow: node.scrollWidth - node.clientWidth, right: node.getBoundingClientRect().right }));
+      assert.ok(geometry.overflow <= 1 && geometry.right <= width, JSON.stringify(geometry));
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+      const labelWidths = await group.locator('.yomi-source-language-option label').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().width));
+      assert.ok(labelWidths.every(value => value >= 130), `language labels must not collapse: ${labelWidths}`);
+      if (width === 480) {
+        const input = read.getByRole('textbox', { name: 'Filter installed sources' });
+        assert.ok((await input.boundingBox()).width >= 230, 'the compact search must not collapse beside the filters');
+      }
+      if (screenshotDir) await page.screenshot({ path: join(screenshotDir, `reader-extension-languages-${width}.png`), animations: 'disabled' });
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await rail.getByRole('button', { name: 'Browse', exact: true }).click();
+      await group.getByText('2 / 3 languages enabled').waitFor();
+      await languages.click();
+      assert.equal(await french.isChecked(), false, 'preference persists across reload');
+      await rail.getByRole('button', { name: 'Global search', exact: true }).click();
+      const search = read.getByRole('textbox', { name: 'Global manga search' });
+      await search.fill('fictional');
+      await search.press('Enter');
+      await page.waitForFunction(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'catalogue' && action.mode === 'search').length === 3);
+      assert.deepEqual(await page.evaluate(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'catalogue' && action.mode === 'search').map(action => action.source)), ['78', '77', '80']);
+      await rail.getByRole('button', { name: 'Browse', exact: true }).click();
+      await group.getByText('2 / 3 languages enabled').waitFor();
+      if (!(await french.count())) await languages.click();
+      await french.check();
+      await group.getByText('3 / 3 languages enabled').waitFor();
+      assert.equal(await read.locator('[data-source-id="79"]').isEnabled(), true);
+      assert.deepEqual(await page.evaluate(() => window.__sourceMetadataFixture.acceptedMutations), [], 'toggling never touches the package or library');
+      assert.deepEqual(errors, []);
+    } catch (error) {
+      console.error(await read.innerText().catch(() => '[no Reader]'));
+      console.error(await page.evaluate(() => window.__sourceMetadataFixture).catch(() => null));
+      console.error(errors);
+      throw error;
+    } finally { await page.close(); }
+  }
+  console.log('PASS: one extension group, separate repo origins, keyboard language toggles, persistence, search exclusion, recovery, compact layout.');
 }
