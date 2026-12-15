@@ -3226,7 +3226,7 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
   .tsugi-entry-list > button,
   .tsugi-music-chart-row,.tsugi-library-tracks > li,.tsugi-queue-list > li,
   .tsugi-source-row,.tsugi-source-addon,
-  .tsugi-dashboard-list .tsugi-dashboard-transfer,.tsugi-vault-task,
+  .tsugi-dashboard-list .tsugi-dashboard-transfer:not(:where(.kura-page *)),.tsugi-vault-task:not(:where(.kura-page *)),
   .tsugi-vault-service,.tsugi-dashboard-service,.tsugi-hub-details > div,
   .tsugi-torbox-row:not(.tsugi-torbox-columns),
   [data-ui='settings-card-item'],[data-ui='settings-tab'],

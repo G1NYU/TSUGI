@@ -530,10 +530,9 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
       </div>
     </TsugiRail>
     {!supported ? <div className="kura-unavailable"><BrushFolder aria-hidden/><h2><Trans>Your downloads, together.</Trans></h2><p><Trans>Native Vault downloads require the Windows desktop application.</Trans></p></div> : <>
-      <p className="kura-local-note"><Trans>New Vault and Watch downloads use this folder. Existing jobs keep their folders.</Trans></p>
       <div className="kura-controls" role="group" aria-label={t`Vault controls`}>
         <div className="kura-control-group" role="group" aria-label={t`Add downloads`}>
-          <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={controlsDisabled||!!pendingCount} onClick={()=>showIntake()}><BrushPlus aria-hidden/><Trans>New download</Trans></button>
+          <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!!pendingCount} onClick={()=>showIntake()}><BrushPlus aria-hidden/><Trans>New download</Trans></button>
           <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!!pendingCount||clipboardBusy} onClick={()=>void pasteLinks()}><BrushFile aria-hidden/><Trans>Paste links</Trans></button>
           <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!!pendingCount} data-surface-finish="glass-pill" onClick={()=>showIntake(true)}><BrushList aria-hidden/><Trans>Batch download</Trans></button>
         </div>
@@ -551,42 +550,6 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
           <div><small><Trans>Downloaded</Trans></small><strong>{ready?(completedBytes/1048576).toFixed(1)+' MiB':'—'}</strong><span>{done.length} <Trans>completed files</Trans></span></div>
           <div><small>TorBox</small><strong className="tsugi-dashboard-status-value">{!supportsNativeTorBox()?<Trans>Unavailable</Trans>:torboxConnected===true?<Trans>Connected</Trans>:torboxConnected===false?<Trans>Not connected</Trans>:<Trans>Unknown</Trans>}</strong><span><Trans>Cloud destination</Trans></span></div>
         </div>
-
-        {showHelp&&<section className="tsugi-vault-onboarding" aria-label={t`Getting started with Vault`}>
-          <div><p className="tsugi-vault-overline"><Trans>Get started</Trans></p><h2><Trans>From a link to your library</Trans></h2><p><Trans>Paste an authorized media or file link, choose where it goes, and start the download. You can also use Download on the music player.</Trans></p></div>
-          <div className="tsugi-vault-onboarding-steps"><span><strong>01</strong><Trans>Paste a link</Trans></span><span><strong>02</strong><Trans>Choose a destination</Trans></span><span><strong>03</strong><Trans>Download</Trans></span></div>
-          <button type="button" className="tsugi-read-action" onClick={dismissHelp}><Trans>Got it</Trans><BrushCheck aria-hidden/></button>
-        </section>}
-
-        <section ref={capturePanel} tabIndex={-1} className="tsugi-vault-composer" aria-labelledby="kura-capture-heading" id="kura-link-capture">
-          <header className="tsugi-vault-commandbar"><div><p className="kura-eyebrow"><Trans>Link capture</Trans></p><h2 id="kura-capture-heading"><Trans>New download</Trans></h2></div><button type="button" className="tsugi-vault-quiet" data-surface-finish="glass-pill" aria-expanded={showHelp} onClick={()=>setShowHelp(v=>!v)}><Trans>How it works</Trans></button></header>
-          {destination==='torbox'?<TorBoxPanel initialLink={batch?'':input} onConnectionChange={setTorboxConnected}/>:<form className="tsugi-vault-form tsugi-vault-intake" onSubmit={event=>{event.preventDefault();enqueue();}}>
-            <div className="tsugi-vault-input-header"><span className="kura-intake-destination"><BrushFolder aria-hidden/><Trans>Save to this PC</Trans></span><button type="button" className="tsugi-vault-quiet" aria-pressed={batch} disabled={!!pendingCount} onClick={()=>{cancelClipboard();setBatch(v=>!v);setTrackTitle('');setInput('');setPreviewId('');setIntakeError('');}}>{batch?<Trans>Single link</Trans>:<Trans>Batch links</Trans>}</button></div>
-            {batch?<label><Trans>Download links (one per line)</Trans><textarea rows={4} maxLength={40000} value={input} disabled={!!pendingCount} onChange={event=>{cancelClipboard();setInput(event.target.value);setIntakeError('');}} placeholder={t`Up to 20 links`}/></label>:<>
-              <label><span><Trans>Download link</Trans></span><input type="url" required value={input} disabled={!!pendingCount} placeholder={t`Paste a YouTube or direct file link`} onChange={event=>{cancelClipboard();setInput(event.target.value);setTrackTitle('');setPreviewId('');setIntakeError('');}}/></label>
-              {input.trim()&&<div className="tsugi-vault-source-info flex-wrap">{mode==='youtube'?<BrushDisc aria-hidden/>:<BrushFolder aria-hidden/>}<span className="min-w-0 break-words">{trackTitle||(playlistOnly?t`YouTube playlist · M4A audio`:mode==='youtube'?t`YouTube · M4A audio`:t`Direct file · PDF, EPUB, CBZ or audio`)}</span></div>}
-            </>}
-            <div className="kura-local-folder" role="group" aria-labelledby="kura-local-folder-title">
-              <div className="kura-local-folder-copy">
-                <strong id="kura-local-folder-title"><Trans>Download folder</Trans></strong>
-                <span className="tsugi-vault-saved-path" title={folder || undefined} aria-live="polite">
-                  {folder || (ready ? <Trans>Folder unavailable</Trans> : <Trans>Loading download folder…</Trans>)}
-                </span>
-              </div>
-              {shellDownloads.folder && <button type="button" className="tsugi-read-action" disabled={!ready || !!pendingCount || !!persistenceError || navigationDisabled}
-                data-surface-finish="glass-pill" onClick={()=>shellDownloads.folder?.choose()}><BrushFolder aria-hidden/><Trans>Choose download folder</Trans></button>}
-            </div>
-            <div className="tsugi-vault-submit-row">
-              {!(playlistOnly&&previewId&&!batch)&&<button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={!ready||!!persistenceError||!input.trim()||!!pendingCount}>
-                {playlistOnly&&!batch?<><BrushList aria-hidden/><Trans>Load playlist</Trans></>:<><BrushDownload aria-hidden/>{batch?<Trans>Download batch</Trans>:<Trans>Download</Trans>}</>}
-              </button>}
-              {!batch&&playlistsAvailable&&playlist?.hasTrack&&!previewId&&<button type="button" className="tsugi-read-action" disabled={!ready||!!persistenceError||!!pendingCount} onClick={()=>{setIntakeError('');setPreviewId(playlist.id);}}><BrushList aria-hidden/><Trans>Open playlist</Trans></button>}
-            </div>
-            {!batch&&previewId&&<VaultYouTubePlaylistPreview key={previewId} id={previewId} disabled={!ready||!!persistenceError||!!pendingCount} onClose={closePlaylist} onDownload={queuePlaylist}/>}
-            {intakeError&&<p role="alert" className="tsugi-vault-hint">{intakeError}</p>}
-            <p className="tsugi-vault-hint"><Trans>Only download content you have permission to save. YouTube audio is limited to 64 MiB per track.</Trans></p>
-          </form>}
-        </section>
 
         <section ref={transfersRef} tabIndex={-1} className="tsugi-vault-queue-heading" aria-labelledby="kura-transfers-heading" id="kura-transfers">
           <header className="tsugi-vault-commandbar"><div><p className="kura-eyebrow"><Trans>Transfers</Trans></p><h2 id="kura-transfers-heading"><Trans>Downloads</Trans></h2><p className="tsugi-vault-hint">{active.length} <Trans>active</Trans> · {queued.length} <Trans>queued</Trans> · {paused.length} <Trans>paused</Trans> · {failed.length} <Trans>failed</Trans> · {vaultTransferRate(speed)}</p></div>
@@ -644,6 +607,44 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
           </div>}
           {section.id!=='done'&&section.items.map(renderTransfer)}
         </section>)}
+
+        {showHelp&&<section className="tsugi-vault-onboarding" aria-label={t`Getting started with Vault`}>
+          <div><p className="tsugi-vault-overline"><Trans>Get started</Trans></p><h2><Trans>From a link to your library</Trans></h2><p><Trans>Paste an authorized media or file link, choose where it goes, and start the download. You can also use Download on the music player.</Trans></p></div>
+          <div className="tsugi-vault-onboarding-steps"><span><strong>01</strong><Trans>Paste a link</Trans></span><span><strong>02</strong><Trans>Choose a destination</Trans></span><span><strong>03</strong><Trans>Download</Trans></span></div>
+          <button type="button" className="tsugi-read-action" onClick={dismissHelp}><Trans>Got it</Trans><BrushCheck aria-hidden/></button>
+        </section>}
+
+        <section ref={capturePanel} tabIndex={-1} className="tsugi-vault-composer" aria-labelledby="kura-capture-heading" id="kura-link-capture">
+          <header className="tsugi-vault-commandbar"><div><p className="kura-eyebrow"><Trans>Link capture</Trans></p><h2 id="kura-capture-heading"><Trans>New download</Trans></h2></div><button type="button" className="tsugi-vault-quiet" data-surface-finish="glass-pill" aria-expanded={showHelp} onClick={()=>setShowHelp(v=>!v)}><Trans>How it works</Trans></button></header>
+          {destination==='torbox'?<TorBoxPanel initialLink={batch?'':input} onConnectionChange={setTorboxConnected}/>:<form className="tsugi-vault-form tsugi-vault-intake" onSubmit={event=>{event.preventDefault();enqueue();}}>
+            <div className="tsugi-vault-input-header"><span className="kura-intake-destination"><BrushFolder aria-hidden/><Trans>Save to this PC</Trans></span><button type="button" className="tsugi-vault-quiet" aria-pressed={batch} disabled={!!pendingCount} onClick={()=>{cancelClipboard();setBatch(v=>!v);setTrackTitle('');setInput('');setPreviewId('');setIntakeError('');}}>{batch?<Trans>Single link</Trans>:<Trans>Batch links</Trans>}</button></div>
+            {batch?<label><Trans>Download links (one per line)</Trans><textarea rows={4} maxLength={40000} value={input} disabled={!!pendingCount} onChange={event=>{cancelClipboard();setInput(event.target.value);setIntakeError('');}} placeholder={t`Up to 20 links`}/></label>:<>
+              <label><span><Trans>Download link</Trans></span><input type="url" required value={input} disabled={!!pendingCount} placeholder={t`Paste a YouTube or direct file link`} onChange={event=>{cancelClipboard();setInput(event.target.value);setTrackTitle('');setPreviewId('');setIntakeError('');}}/></label>
+              {input.trim()&&<div className="tsugi-vault-source-info flex-wrap">{mode==='youtube'?<BrushDisc aria-hidden/>:<BrushFolder aria-hidden/>}<span className="min-w-0 break-words">{trackTitle||(playlistOnly?t`YouTube playlist · M4A audio`:mode==='youtube'?t`YouTube · M4A audio`:t`Direct file · PDF, EPUB, CBZ or audio`)}</span></div>}
+            </>}
+            <div className="kura-local-folder" role="group" aria-labelledby="kura-local-folder-title">
+              <div className="kura-local-folder-copy">
+                <strong id="kura-local-folder-title"><Trans>Download folder</Trans></strong>
+                <span className="tsugi-vault-saved-path" title={folder || undefined} aria-live="polite">
+                  {folder || (ready ? <Trans>Folder unavailable</Trans> : <Trans>Loading download folder…</Trans>)}
+                </span>
+              </div>
+              {shellDownloads.folder && <button type="button" className="tsugi-read-action" disabled={!ready || !!pendingCount || !!persistenceError || navigationDisabled}
+                data-surface-finish="glass-pill" onClick={()=>shellDownloads.folder?.choose()}><BrushFolder aria-hidden/><Trans>Choose download folder</Trans></button>}
+            </div>
+            <p className="tsugi-vault-hint"><Trans>New Vault and Watch downloads use this folder. Existing jobs keep their folders.</Trans></p>
+            <div className="tsugi-vault-submit-row">
+              {!(playlistOnly&&previewId&&!batch)&&<button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={!ready||!!persistenceError||!input.trim()||!!pendingCount}>
+                {playlistOnly&&!batch?<><BrushList aria-hidden/><Trans>Load playlist</Trans></>:<><BrushDownload aria-hidden/>{batch?<Trans>Download batch</Trans>:<Trans>Download</Trans>}</>}
+              </button>}
+              {!batch&&playlistsAvailable&&playlist?.hasTrack&&!previewId&&<button type="button" className="tsugi-read-action" disabled={!ready||!!persistenceError||!!pendingCount} onClick={()=>{setIntakeError('');setPreviewId(playlist.id);}}><BrushList aria-hidden/><Trans>Open playlist</Trans></button>}
+            </div>
+            {!batch&&previewId&&<VaultYouTubePlaylistPreview key={previewId} id={previewId} disabled={!ready||!!persistenceError||!!pendingCount} onClose={closePlaylist} onDownload={queuePlaylist}/>}
+            {intakeError&&<p role="alert" className="tsugi-vault-hint">{intakeError}</p>}
+            <p className="tsugi-vault-hint"><Trans>Only download content you have permission to save. YouTube audio is limited to 64 MiB per track.</Trans></p>
+          </form>}
+        </section>
+
 
       </div>
 

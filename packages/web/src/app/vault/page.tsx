@@ -5,7 +5,6 @@ import { BrushBook, BrushDisc, BrushDownload, BrushFolder, BrushPlus, BrushRight
 import { useDesktopArea } from '@/lib/desktop-area';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { LandscapeDecoration } from '@/components/landscape-decoration';
-import { BrushHeading } from '@/components/brush-heading';
 import { saveVaultFile, vaultPicker, vaultTarget } from './transfer';
 import { NativeVaultQueue } from './native-queue';
 import './kura.css';
@@ -52,7 +51,7 @@ export function VaultPage({ track = null }: { track?: { id: string; title: strin
 
   return <main className="tsugi-vault-root kura-page" data-page="vault">
     <header className="tsugi-vault-page-header">
-      <div className="kura-page-title"><p className="tsugi-feature-kicker"><Trans>Your space</Trans><span aria-hidden="true"> / </span><Trans>Download center</Trans></p><h1><Trans>Vault</Trans></h1></div>
+      <p className="kura-location"><Trans>Your space</Trans><span aria-hidden="true"> / </span><Trans>Vault</Trans></p>
       <div className="tsugi-vault-actions kura-library-links">
         {actions?.openBooks && <button className="tsugi-read-action" onClick={actions.openBooks} disabled={busy}><BrushBook aria-hidden/><Trans>Local books</Trans></button>}
         <button className="tsugi-read-action" onClick={actions?.openLocalMusic} disabled={busy || !actions?.openLocalMusic}><BrushDisc aria-hidden/><Trans>Local music</Trans></button>
@@ -63,15 +62,14 @@ export function VaultPage({ track = null }: { track?: { id: string; title: strin
     <section className="kura-hero" aria-labelledby="kura-hero-title" data-ui="kura-hero">
       <LandscapeDecoration className="kura-hero-art" fallback="/design/kura/hero-kura.webp"/>
       <div className="kura-hero-copy">
-        <p className="kura-eyebrow"><Trans>TSUGI / YOUR PERSONAL VAULT</Trans></p>
-        <BrushHeading as="h2" id="kura-hero-title"><Trans>Everything worth keeping.</Trans></BrushHeading>
-        <p className="kura-hero-description"><Trans>A book. A song. A little discovery. Bring the things you love into one beautiful place.</Trans></p>
+        <p className="kura-eyebrow"><Trans>Download center</Trans></p>
+        <h1 id="kura-hero-title"><Trans>Vault</Trans></h1>
+        <p className="kura-hero-description"><Trans>Save files to your library and manage your transfers.</Trans></p>
         <div className="kura-hero-actions">
           <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={!nativeSupported || busy} onClick={() => focusPanel(capture, true)}><BrushPlus aria-hidden/><Trans>Add links</Trans></button>
           <button type="button" className="tsugi-read-action kura-hero-secondary" data-surface-finish="glass-pill" disabled={!nativeSupported || busy} onClick={() => focusPanel(transfers)}><Trans>View transfers</Trans><BrushRight aria-hidden/></button>
         </div>
       </div>
-      <span className="kura-hero-japanese" lang="ja" aria-hidden="true">好きなものを、ここに。</span>
     </section>
 
     <NativeVaultQueue track={track} captureRef={capture} transfersRef={transfers} navigationDisabled={busy}/>
