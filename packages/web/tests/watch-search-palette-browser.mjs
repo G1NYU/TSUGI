@@ -137,8 +137,18 @@ export async function verifyWatchSearchPalette({browser,origin,installDesktopFix
       assert.deepEqual(await results.locator('[data-search-kind]').evaluateAll(nodes=>nodes.map(node=>node.dataset.searchKind)),['movie']);
       assert.equal(await focused(getFilter('Movies')),false,'typing returns keyboard focus to the search field');
       await getFilter('All titles').click();
-      await family.waitFor();
-      assert.deepEqual(await results.locator('[data-search-kind]').evaluateAll(nodes=>nodes.map(node=>node.dataset.searchKind)),['series','movie']);
+      // Switching filters can replace the result tree while requests settle.
+      // Assert both exact groups together against the current, settled results.
+      await page.waitForFunction(() => {
+        const modal=document.querySelector('dialog.tsugi-watch-search-palette[open]');
+        const current=modal?.querySelector('[data-ui="watch-search-results"]');
+        if(!current || current.querySelector('[role="status"]')) return false;
+        const groups=[...current.querySelectorAll('[data-search-kind]')];
+        return groups.length===2 && groups[0].dataset.searchKind==='series' &&
+          groups[1].dataset.searchKind==='movie' &&
+          !!groups[0].querySelector('button[aria-label="Family Guy"]') &&
+          !!groups[1].querySelector('button[aria-label="Family Guy Presents: Blue Harvest"]');
+      },undefined,{timeout:10_000});
       await page.keyboard.press('Escape');
       await dialog.waitFor({state:'hidden'});
       assert.equal(await focused(entryTrigger),true);
