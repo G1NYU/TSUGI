@@ -7,7 +7,8 @@
 **One home. Many worlds.** TSUGI is an open-source media app for Windows x64. Watch with your own Stremio-compatible addons, listen to music, read manga and light novels or open local books, and manage downloads without switching apps.
 
 <p align="center">
-  <a href="https://github.com/G1NYU/TSUGI/releases/latest"><strong>Download for Windows</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/G1NYU/TSUGI/releases/tag/v0.1.22"><strong>Windows Stable</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/G1NYU/TSUGI/releases/tag/v0.9.0-beta.2">Windows Beta 2</a> &nbsp;·&nbsp;
   <a href="https://g1nyu.github.io/TSUGI/">Website</a> &nbsp;·&nbsp;
   <a href="https://g1nyu.github.io/TSUGI/manga-reader/">Manga reader guide</a> &nbsp;·&nbsp;
   <a href="https://discord.gg/sWntVrG">Discord</a> &nbsp;·&nbsp;
@@ -43,11 +44,12 @@
 | :--- | :--- | :--- | :--- |
 | Movies, series, anime, Asian dramas and optional AMVs | YouTube Music, SoundCloud, Eclipse, local audio and anime themes | Mihon-compatible manga, LNReader sources, EPUB, PDF and CBZ | Direct HTTPS files, YouTube audio and optional TorBox |
 
-> **Public release: [v0.1.22](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.22).** See [what’s new](#whats-new-in-v0122) or [download the Windows x64 installer](https://github.com/G1NYU/TSUGI/releases/latest).
+> **Stable: [v0.1.22](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.22).** See [what’s new](#whats-new-in-v0122).
+> **Prerelease: [0.9 Beta 2](https://github.com/G1NYU/TSUGI/releases/tag/v0.9.0-beta.2).** Try the latest beta and read its release notes.
 
 ## Download & first launch
 
-1. Download `Tsugi-windows-x64-setup.exe` and `SHA256SUMS.txt` from the same [GitHub release](https://github.com/G1NYU/TSUGI/releases/latest).
+1. Choose [Stable v0.1.22](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.22) or [0.9 Beta 2 (prerelease)](https://github.com/G1NYU/TSUGI/releases/tag/v0.9.0-beta.2). Download `Tsugi-windows-x64-setup.exe` and use the `SHA256SUMS.txt` from that same release to verify it. The Aria2 Next source archive is not needed to install TSUGI.
 2. In PowerShell, run `Get-FileHash .\Tsugi-windows-x64-setup.exe -Algorithm SHA256` in the download folder and compare it with the installer entry in `SHA256SUMS.txt`. Back up your TSUGI data before upgrading.
 3. Choose a workspace. Start with **Manga & Books** if you only want to read; it doesn't require a TMDB key or streaming account. Add your own trusted sources and account connections when you need them.
 
