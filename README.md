@@ -7,8 +7,7 @@
 **One home. Many worlds.** TSUGI is an open-source media app for Windows x64. Watch with your own Stremio-compatible addons, listen to music, read manga and light novels or open local books, and manage downloads without switching apps.
 
 <p align="center">
-  <a href="https://github.com/G1NYU/TSUGI/releases/tag/v0.1.22"><strong>Windows Stable</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/G1NYU/TSUGI/releases/tag/v0.9.0-beta.2">Windows Beta</a> &nbsp;·&nbsp;
+  <a href="https://github.com/G1NYU/TSUGI/releases/download/v0.9.0-beta.2/Tsugi-windows-x64-setup.exe"><strong>Download for Windows</strong></a> &nbsp;·&nbsp;
   <a href="https://g1nyu.github.io/TSUGI/">Website</a> &nbsp;·&nbsp;
   <a href="https://g1nyu.github.io/TSUGI/manga-reader/">Manga reader guide</a> &nbsp;·&nbsp;
   <a href="https://discord.gg/sWntVrG">Discord</a> &nbsp;·&nbsp;
@@ -19,22 +18,32 @@
 <table width="100%" aria-label="TSUGI screenshots">
   <tr>
     <td width="50%" valign="top">
-      <a href="branding/readme/screenshots/anime-hub.jpg?raw=true"><img src="branding/readme/screenshots/anime-hub.jpg" width="100%" alt="TSUGI Anime Hub with a featured title, airing schedule and continue watching"></a><br>
-      <sub><strong>Anime Hub</strong></sub>
+      <a href="branding/readme/screenshots/movies-tv-home.jpg?raw=true"><img src="branding/readme/screenshots/movies-tv-home.jpg" width="100%" alt="TSUGI Movies and TV Home with a featured film and Continue watching shelf"></a><br>
+      <sub><strong>Movies &amp; TV Home</strong></sub>
     </td>
     <td width="50%" valign="top">
-      <a href="branding/readme/screenshots/music-discover.jpg?raw=true"><img src="branding/readme/screenshots/music-discover.jpg" width="100%" alt="TSUGI Music Discover with now playing, album artwork, track radio and the playback dock"></a><br>
+      <a href="branding/readme/screenshots/music-discover-current.jpg?raw=true"><img src="branding/readme/screenshots/music-discover-current.jpg" width="100%" alt="TSUGI Music Discover with featured collections, tracks, and floating playback controls"></a><br>
       <sub><strong>Music Discover</strong></sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="branding/readme/screenshots/manga-library.jpg?raw=true"><img src="branding/readme/screenshots/manga-library.jpg" width="100%" alt="TSUGI Manga Library with continue reading, categories and a grid of saved manga covers"></a><br>
+      <a href="branding/readme/screenshots/manga-library-current.jpg?raw=true"><img src="branding/readme/screenshots/manga-library-current.jpg" width="100%" alt="TSUGI Manga Library with a featured title, reading progress, and a shelf of covers"></a><br>
       <sub><strong>Manga Library</strong></sub>
     </td>
     <td width="50%" valign="top">
-      <a href="branding/readme/screenshots/light-novel-reader.png?raw=true"><img src="branding/readme/screenshots/light-novel-reader.png" width="100%" alt="TSUGI Light Novel Reader with chapter navigation, reading progress and typography settings"></a><br>
-      <sub><strong>Light Novel Reader</strong></sub>
+      <a href="branding/readme/screenshots/expanded-music-player.jpg?raw=true"><img src="branding/readme/screenshots/expanded-music-player.jpg" width="100%" alt="TSUGI Expanded Music player with album artwork, queue preview, and playback controls"></a><br>
+      <sub><strong>Expanded Music Player</strong></sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="branding/readme/screenshots/discover-series.jpg?raw=true"><img src="branding/readme/screenshots/discover-series.jpg" width="100%" alt="TSUGI Series discovery with spotlight artwork, mood filters, and landscape cards"></a><br>
+      <sub><strong>Discover Series</strong></sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="branding/readme/screenshots/anime-hub.jpg?raw=true"><img src="branding/readme/screenshots/anime-hub.jpg" width="100%" alt="TSUGI Anime Hub with a featured title, airing schedule, and Continue watching"></a><br>
+      <sub><strong>Anime Hub</strong></sub>
     </td>
   </tr>
 </table>
@@ -46,11 +55,11 @@
 
 ## Download & first launch
 
-1. Choose [Stable](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.22) or [Beta (prerelease)](https://github.com/G1NYU/TSUGI/releases/tag/v0.9.0-beta.2), then download `Tsugi-windows-x64-setup.exe`. The setup EXE is all you need to install TSUGI. Download `SHA256SUMS.txt` from the same release if you want to verify the EXE.
-2. In PowerShell, run `Get-FileHash .\Tsugi-windows-x64-setup.exe -Algorithm SHA256` in the download folder and compare it with the installer entry in `SHA256SUMS.txt`. Back up your TSUGI data before upgrading.
-3. Choose a workspace. Start with **Manga & Books** if you only want to read; it doesn't require a TMDB key or streaming account. Add your own trusted sources and account connections when you need them.
+[Download the Windows x64 setup EXE](https://github.com/G1NYU/TSUGI/releases/download/v0.9.0-beta.2/Tsugi-windows-x64-setup.exe) and run it. This is the recommended build. See the [release page](https://github.com/G1NYU/TSUGI/releases/tag/v0.9.0-beta.2) for the checksum and release notes.
 
-See the [Windows installation guide](https://g1nyu.github.io/TSUGI/download/) for help and [release notes](https://github.com/G1NYU/TSUGI/releases) for changes and build-specific requirements. Some features below may require the beta.
+Choose a workspace when TSUGI opens. Start with **Manga & Books** if you only want to read; it doesn't require a TMDB key or streaming account. Add your own trusted sources and account connections when you need them.
+
+See the [Windows installation guide](https://g1nyu.github.io/TSUGI/download/) for help and [release notes](https://github.com/G1NYU/TSUGI/releases) for changes and build-specific requirements.
 
 ## 01 / Movies & TV
 
