@@ -1,3 +1,21 @@
+## December 16 — Production Movies Home wheel delivery and poster visibility
+
+Branch `research/watch-home-scroll-profile`. [b4be3d4](https://github.com/G1NYU/TSUGI/actions/runs/49889640193) built the standalone production bundle and completed 24 Windows Chromium passes. With 75 paced 80 px wheel commands, 2048px Home advanced on 32 sampled frames in each order, versus 75 for 900px Home and the plain page. Serial driver backpressure alone does not explain the difference.
+
+[639df8c](https://github.com/G1NYU/TSUGI/actions/runs/49891220948) added poster visibility controls and rendering traces. The restored pass sampled 5280 px of wheel input and 5120 px of movement at the fixed cutoff. [7823c56](https://github.com/G1NYU/TSUGI/actions/runs/49892659986/job/153757527803) now waits up to six additional seconds for delivered input and sampled movement, retaining the distance assertion. All 28 passes covered 6000 px. All 20 wheel passes received 6000 px. Both Restore checks and all four menu checks passed.
+
+| Paced input, narrow-first / wide-first | DOM wheel events | Sampled position changes | Longest movement gap, ms |
+| --- | --- | --- | --- |
+| 900px Home | 75 / 75 | 75 / 75 | 50 / 50 |
+| 2048px Home | 56 / 52 | 38 / 29 | 183 / 183 |
+| 2048px artwork hidden | 75 / 75 | 75 / 75 | 50 / 67 |
+| 2048px artwork restored | 53 / 56 | 30 / 43 | 183 / 183 |
+| 2048px plain control | 75 / 75 | 75 / 75 | 33 / 34 |
+
+The test retained 432 artwork nodes and a 178 × 295 px reference card. CSS-visible artwork counts went from 216 to zero for the hidden pass. This isolates an artwork display cost in this fixture. DOM events may coalesce and requestAnimationFrame position samples do not measure physical display frames. Long Commit events occurred in only two of four visible wide passes. No single compositor operation is established as the cause.
+
+Next compare original and display-sized versions of the same local fixture at equal card geometry, then isolate visual effects with artwork retained. Use `packages/web/tests/home-scroll-profile.mjs` and `.github/workflows/home-scroll-profile.yml`. Confirm in installed WebView2 before changing the protected artwork path or native Restore. No shipping UI changes, packaging or release. AIO Live TV remains deferred.
+
 ## December 16 — Windows Movies Home scroll measurements
 
 On `research/watch-home-scroll-profile`, [19468d3](https://github.com/G1NYU/TSUGI/actions/runs/49885541616) timed out before profiling while waiting for canvas invalidation. The fixture now mutates the canvas in the same task as the latest primed-frame check and checks the next Restore message. [ffdcebb](https://github.com/G1NYU/TSUGI/actions/runs/49886828534/job/153736929214) passed both orders, all 12 passes of 6000 px, Restore assertions and shared-menu checks. No application or installer change.
