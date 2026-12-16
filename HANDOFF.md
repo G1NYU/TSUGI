@@ -1,3 +1,15 @@
+## December 16 — WH7 combined installer requirement (owner-confirmed)
+
+The next Watch Home test installer must preserve the complete newest Eve/Reader and app-wide feature/tweak set, not replace it with an older Watch-only research branch.
+
+- Minimum integration baseline: [successful combined Windows build 49710786786](https://github.com/G1NYU/TSUGI/actions/runs/49710786786), branch `research/tsugi-beta2-kotatsu-combined`, exact source `04e884e2b509d2c8d9a9d104b4d618014e300be7`. User-selected [Windows setup artifact 16962161209](https://github.com/G1NYU/TSUGI/actions/runs/49710786786/artifacts/16962161209) is verified in Actions metadata, not expired as of December 16.
+- At WH7, reread the combined branch HEAD and Eve's handoff/progress, use the latest compatible combined source (never regress below the pinned build), inspect overlapping diffs, and integrate only validated Watch performance fixes. Preserve Kotatsu repository/runtime/Reader improvements, all newer app features and tweaks, profile/library data, and existing native protections until a replacement is verified. Do not copy entire older files over newer work or merge diagnostic workflows/test-only guard bypass into production.
+- Run the full Windows candidate pipeline and compare source ancestry/diffs against Eve's latest integrated checkpoint. Verify native and browser regressions, Reader repo/import/open/resume coverage, Movies/AIO Home rendering/Restore, and installer/portable package integrity. Produce one combined test installer, not a public release. The existing installer and combined branch remain untouched.
+
+### WH4 — Restore diagnostic results
+
+[Run 49744494020](https://github.com/G1NYU/TSUGI/actions/runs/49744494020): wide passed; compact failed because AIO Home did not mount in the fixture. The wide run supplied five exact live-paint witnesses per arm. Median physical input-to-live-paint: guarded Movies 351 ms, unguarded Movies 395 ms, AIO Home 354 ms. Brisk Restore native geometry: guarded Movies 190/186 ms, AIO Home 109/104 ms; corresponding live paint 434/430 vs 354/410 ms. Hovered clicks and overall medians do not establish that guard removal improves live presentation. Compact Movies guarded/unguarded medians 300/345 ms, but no valid compact AIO control. Do not remove protection based on this evidence. Next: recover the compact AIO fixture and isolate brisk/cold Restore capture overhead; use repeatable steady-state large-catalogue comparison before approving integration. No production changes in this documentation update.
+
 ## December 16 — Catalogue prefetch verification and matched Restore parity
 
 - First catalogue row candidate [49741212735](https://github.com/G1NYU/TSUGI/actions/runs/49741212735) passed baseline and candidate typecheck/lint, but candidate timed out at automatic shelf seven. A separate end marker did not trigger when the sixth actual shelf was visible.
