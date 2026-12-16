@@ -109,7 +109,7 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
     try {
       await fontSession.send('DOM.enable'); await fontSession.send('CSS.enable');
       const rail=music.locator('[data-ui="tsugi-desktop-rail"]');
-      for(const [destination,label] of [['Discover','Discover'],['Listen','Listen'],['INK','INK'],['Library','Library'],['Search','Search music']]) {
+      for(const [destination,label] of [['Discover','Discover'],['Listen','Listen'],['Radio & Sets','Radio & Sets'],['Library','Library'],['Search','Search music']]) {
         await rail.getByRole('button',{name:destination,exact:true}).click();
         // The approved Discover masthead is an editorial hero, not the
         // old OFFCUT page label. The remaining workspaces retain OFFCUT type.
