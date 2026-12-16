@@ -1,3 +1,19 @@
+## December 16 — Movies Home first-scroll comparison
+
+On `research/watch-home-scroll-profile`, [1cce564](https://github.com/G1NYU/TSUGI/actions/runs/49913138354) tried bounded asynchronous image decoding and added draw timings. First-pass maximum gaps were 350/333 ms. [f6cba9c](https://github.com/G1NYU/TSUGI/actions/runs/49916603097) grouped measurements and prepared previews on load. Both passes reached 417 ms while nine draw calls took only 1.2–1.5 ms total per pass. Neither scheduling experiment remains enabled.
+
+[637ab47](https://github.com/G1NYU/TSUGI/actions/runs/49920095051/job/153856085872) restores quiet-time scheduling in packages/web/src/components/media/catalogue-poster.tsx, hides the original after a successful draw and preserves its accessible name. The browser checks in packages/web/tests/home-scroll-profile.mjs and stremio-addons-browser.mjs cover draw activity, names, dimensions and fallback. Typecheck, lint, standalone build and Windows Chromium passed. All 76 passes covered 6000 px, including 56 wheel passes.
+
+| 2048px Home, narrow-first / wide-first | Preview | Forced original |
+| --- | --- | --- |
+| First traversal maximum frame gap (ms) | 150 / 183 | 183 / 167 |
+| First traversal gaps over 32 ms | 10 / 14 | 11 / 7 |
+| Warmed scripted gaps over 32 ms | 0 / 0 | 10 / 11 |
+| Movement samples from 75 paced commands | 74 / 73 | 35 / 42 |
+| Longest movement gap (ms) | 50 / 50 | 200 / 200 |
+
+No preview draw calls occurred during either measured full-size first traversal. The worst pause matched fallback, but first-pass consistency remains open. Next isolate first-visit shelf mounting and original-image decode/paint with matched cold passes. Recheck real portrait quality, memory, high DPI and Restore under installed WebView2 before release. This branch has no installer or native timing change. Keep AIO Live TV deferred.
+
 ## December 16 — Adaptive Movies Home poster previews
 
 On `research/watch-home-scroll-profile`, [0f86604](https://github.com/G1NYU/TSUGI/actions/runs/49905990124) added centered, device-scaled canvas previews for oversized lazy protected Home shelf posters. The original image remains available. No additional fetch or persistent cache, hero change, or native timing change. First traversal stalled for 517/567 ms. [a2e3abf](https://github.com/G1NYU/TSUGI/actions/runs/49909661869/job/153819098158) delays processing until 160 ms after scrolling, reduces the batch budget to 3 ms and uses medium smoothing.
