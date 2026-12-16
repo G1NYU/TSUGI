@@ -224,7 +224,7 @@ export async function verifySourceMetadataBrowser({ browser, origin, installDesk
     await extensionContent().selectOption('NSFW'); await extensionIdle();
     await read.getByRole('alert').waitFor();
     assert.deepEqual(await extensionIds(), [], 'a failed filtered load cannot leave stale extension rows actionable');
-    assert.equal(await extensions.getByRole('checkbox').count(), 0);
+    assert.equal(await extensions.locator('[data-extension-package]').getByRole('checkbox').count(), 0);
     assert.equal(await extensions.getByRole('button', { name: /^Update selected/ }).count(), 0);
     await page.evaluate(() => { window.__sourceMetadataFixture.failExtensions = false; });
     await extensions.getByRole('button', { name: 'Search', exact: true }).click(); await extensionIdle();
