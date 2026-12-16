@@ -32,7 +32,10 @@ export async function profileScroll(page, cdp, shelf, order, phase) {
   const collect = ({ value }) => {
     for (const { name, ph, dur } of value) {
       if (ph !== 'X' || !['Paint', 'RasterTask', 'Layout', 'UpdateLayoutTree',
-        'CompositeLayers', 'DrawFrame', 'Commit', 'EventDispatch'].includes(name)) continue;
+        'CompositeLayers', 'DrawFrame', 'Commit', 'EventDispatch',
+        'LayerTreeHostImpl::PrepareToDraw', 'Display::DrawAndSwap', 'TileManager::PrepareTiles',
+        'LayerTreeHostImpl::DrawLayers', 'RasterBufferProvider::PlaybackToMemory',
+        'ProxyMain::BeginMainFrame', 'SubmitCompositorFrame', 'GPUTask'].includes(name)) continue;
       const bucket = trace[name] ??= { count: 0, totalUs: 0, maxUs: 0 };
       bucket.count++;
       bucket.totalUs += dur;
@@ -54,7 +57,7 @@ export async function profileScroll(page, cdp, shelf, order, phase) {
   try {
     if (wheel) {
       cdp.on('Tracing.dataCollected', collect);
-      await cdp.send('Tracing.start', { categories: 'devtools.timeline,disabled-by-default-devtools.timeline.frame',
+      await cdp.send('Tracing.start', { categories: 'devtools.timeline,disabled-by-default-devtools.timeline,disabled-by-default-devtools.timeline.frame,cc,viz,benchmark,gpu',
         transferMode: 'ReportEvents' });
     }
     await cdp.send('Profiler.start');
@@ -136,6 +139,31 @@ export async function profileScroll(page, cdp, shelf, order, phase) {
   }
   if (phase === 'wheel') {
     await profileScroll(page, cdp, shelf, order, 'wheel-paced');
+    if (page.viewportSize().width === 2048) {
+      // Remove only artwork paint in this page. Keep decoded images and card layout.
+      const selector = '[data-ui="watch-catalogue-shelf"] [data-ui="poster-card"] [data-ui="artwork"]';
+      const measurement = () => page.evaluate(selector => {
+        const images = [...document.querySelectorAll(selector)];
+        const card = document.querySelector('[data-ui="watch-catalogue-shelf"] [data-ui="poster-card"]');
+        return { count: images.length, visible: images.filter(img => getComputedStyle(img).visibility !== 'hidden').length,
+          size: [card.offsetWidth, card.offsetHeight] };
+      }, selector);
+      const before = await measurement();
+      assert.ok(before.visible > 0);
+      const style = await page.addStyleTag({ content: selector + ' { visibility: hidden !important; }' });
+      try {
+        const hidden = await measurement();
+        assert.equal(hidden.visible, 0);
+        assert.ok(hidden.count > 0);
+        assert.deepEqual(hidden.size, before.size);
+        console.log('HOME_ART_CONTROL', JSON.stringify({ order, before, hidden }));
+        await profileScroll(page, cdp, shelf, order, 'wheel-hidden-art-paced');
+      } finally {
+        await style.evaluate(node => node.remove());
+      }
+      assert.ok((await measurement()).visible > 0);
+      await profileScroll(page, cdp, shelf, order, 'wheel-restored-art-paced');
+    }
     const control = await page.context().browser().newPage({ viewport: page.viewportSize(), reducedMotion: "reduce" });
     try {
       await control.setContent('<style>body{margin:0}main{overflow:auto;height:100vh}section{height:10000px;background:repeating-linear-gradient(#eee,#fff 80px)}</style><main><section></section></main>');
