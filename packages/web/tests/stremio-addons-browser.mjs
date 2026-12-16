@@ -4700,6 +4700,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
 /** Standalone Home with real poster URLs routed to deterministic fixture art. */
 export async function verifyMoviesHomePerformanceBrowser({browser,origin,installDesktopFixture,screenshotDir,baseline=false}){
   const art=await readFile(new URL('../public/design/shared/hero-neon.webp',import.meta.url));
+  const stress=process.env.TSUGI_HOME_SHARED_MENU_AB==='1';
   for(const viewport of [{width:2048,height:1124},{width:900,height:700}]){
     const page=await browser.newPage({viewport,locale:'en-GB',reducedMotion:'reduce'});
     try{
@@ -4710,12 +4711,12 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
         if(url.includes('981'))custom.add(url);
         return route.fulfill({contentType:'image/webp',body:art,headers:{'access-control-allow-origin':'*'}});
       });
-      await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){
+      await page.addInitScript({content:'window.__homeSharedMenuStress='+JSON.stringify(stress)+';('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){
         const f=window.__stremioFixture;f.boardFixture=true;f.homePerfFixture=true;
         const profile=f.profiles[0];
         profile.posterPattern='https://posters.invalid/poster/{imdb_id}.jpg';
         profile.sources=[{sourceId:103,enabled:true,manifest:{id:'fixture.103',name:'Performance fixture source',version:'1.0.0',resources:['meta','catalog'],configurable:false,configurationRequired:false,p2p:false,adult:false,
-          catalogs:Array.from({length:4},(_,i)=>({id:'perf-'+(i+1),name:'Fixture shelf '+(i+1),mediaType:'movie',extras:[]}))}}];
+          catalogs:Array.from({length:window.__homeSharedMenuStress?24:4},(_,i)=>({id:'perf-'+(i+1),name:'Fixture shelf '+(i+1),mediaType:'movie',extras:[]}))}}];
       }.toString()+')();'});
       await page.goto(origin);
       await page.getByRole('button',{name:'Movies & TV',exact:true}).first().click();
@@ -4759,6 +4760,101 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
       assert.equal(now.width,layout.width);
       assert.equal(now.height,layout.height);
       assert.ok([...custom].some(url=>url.includes('9814')),'custom poster attempts when the shelf is in view');
+
+      if(stress){
+        const cdp=await page.context().newCDPSession(page);
+        await cdp.send('Performance.enable');
+        const metrics=async()=>Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(({name,value})=>[name,value]));
+        const shelf=n=>watch.locator('[data-ui="watch-catalogue-shelf"]').filter({hasText:new RegExp('Fixture shelf '+n+'(?:\\D|$)')}).first();
+        const firstCard=n=>shelf(n).locator('[data-ui="poster-card"]').first();
+        const initial=await metrics();
+        for(const count of [6,12,18]){
+          await firstCard(count).waitFor({state:'attached',timeout:15000});
+          await watch.getByRole('button',{name:'Show more titles',exact:true}).click();
+        }
+        await firstCard(24).waitFor({state:'attached',timeout:15000});
+        const populated=await metrics();
+        const host=watch.locator('[data-ui="watch-catalogue-menu-host"]');
+        assert.equal(await host.count(),baseline?0:1,'One shared menu host, not one menu per card');
+        let fixtureCards=0;
+        for(let n=1;n<=24;n++){
+          const row=shelf(n);
+          assert.equal(await row.locator('[data-ui="poster-card"]').count(),18,'Every declared title retains its actual card');
+          if(!baseline)assert.equal(await row.locator('[data-watch-shared-menu-trigger]').count(),18,'Every card uses the same menu host');
+          fixtureCards+=18;
+          await firstCard(n).scrollIntoViewIfNeeded();
+          await firstCard(n).locator('img[data-ui="artwork"]').first().waitFor({state:'attached'});
+          await firstCard(n).locator('img[data-ui="artwork"]').first().evaluate(img=>img.decode());
+        }
+        assert.equal(fixtureCards,432);
+        await firstCard(1).scrollIntoViewIfNeeded();
+        await page.waitForTimeout(600);
+        const warmed=await metrics();
+        const scroll=await page.evaluate(async()=>{
+          const shelves=[...document.querySelectorAll('[data-ui="watch-catalogue-shelf"]')];
+          const first=shelves.find(node=>/^Fixture shelf 1(?:\D|$)/.test(node.textContent.trim()));
+          const last=shelves.find(node=>/^Fixture shelf 24(?:\D|$)/.test(node.textContent.trim()));
+          if(!first||!last)throw Error('Missing stress catalogue range');
+          let root=first.parentElement;
+          while(root&&!(root.scrollHeight>root.clientHeight+1&&/^(auto|scroll)$/.test(getComputedStyle(root).overflowY)))root=root.parentElement;
+          root??=document.scrollingElement;
+          if(!root)throw Error('Missing actual Home scroll root');
+          const start=root.scrollTop;
+          const end=Math.min(root.scrollHeight-root.clientHeight,start+last.getBoundingClientRect().top-first.getBoundingClientRect().top);
+          if(end-start<500)throw Error('Stress scroll did not cover real catalogue distance');
+          const loops=[];
+          for(let lap=0;lap<3;lap++){
+            const gaps=[];
+            const from=lap%2?end:start,to=lap%2?start:end;
+            root.scrollTop=from;
+            await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+            await new Promise(resolve=>{
+              let started,lastFrame;
+              function tick(now){
+                started??=now;
+                if(lastFrame!==undefined)gaps.push(now-lastFrame);
+                lastFrame=now;
+                const progress=Math.min(1,(now-started)/2500);
+                root.scrollTop=from+(to-from)*progress;
+                if(progress<1)requestAnimationFrame(tick);else resolve();
+              }
+              requestAnimationFrame(tick);
+            });
+            const sorted=[...gaps].sort((a,b)=>a-b);
+            loops.push({samples:gaps.length,over32ms:gaps.filter(gap=>gap>32).length,p95Ms:sorted[Math.floor((sorted.length-1)*.95)],maxMs:Math.max(...gaps)});
+            if(Math.abs(root.scrollTop-to)>4)throw Error('Stress scroll did not reach target');
+            await new Promise(resolve=>setTimeout(resolve,200));
+          }
+          return {distance:Math.round(end-start),loops};
+        });
+        const afterScroll=await metrics();
+        const selected=['Nodes','JSHeapUsedSize','LayoutCount','RecalcStyleCount','LayoutDuration','RecalcStyleDuration','ScriptDuration','TaskDuration'];
+        const phase=(before,after)=>Object.fromEntries(selected.filter(key=>Number.isFinite(before[key])&&Number.isFinite(after[key])).map(key=>[key,{start:before[key],end:after[key],delta:after[key]-before[key]}]));
+        console.log('HOME_SHARED_MENU_STRESS '+JSON.stringify({arm:baseline?'baseline':'candidate',width:viewport.width,fixtureCards,scroll,expansion:phase(initial,populated),warmup:phase(populated,warmed),steady:phase(warmed,afterScroll)}));
+        await cdp.detach();
+
+        const card=firstCard(1);
+        await card.scrollIntoViewIfNeeded();
+        const menu=page.locator('[data-ui="watch-card-menu"]:visible');
+        await card.click({button:'right'});
+        await menu.getByText('Movie 1 / 1',{exact:true}).waitFor();
+        await menu.getByRole('menuitem',{name:'Add to favorites',exact:true}).click();
+        await page.waitForFunction(()=>window.__stremioFixture.profiles[0].collections.favorites.some(item=>item.id==='tt981100'));
+        await card.click({button:'right'});
+        await menu.getByRole('menuitem',{name:'Remove from favorites',exact:true}).click();
+        await page.waitForFunction(()=>!window.__stremioFixture.profiles[0].collections.favorites.some(item=>item.id==='tt981100'));
+        await menu.waitFor({state:'hidden'});
+        if(!baseline){
+          const second=shelf(1).locator('[data-ui="poster-card"]').nth(1);
+          await second.focus();
+          await second.press('Shift+F10');
+          await menu.getByText('Movie 1 / 2',{exact:true}).waitFor();
+          await page.keyboard.press('Escape');
+          await menu.waitFor({state:'hidden'});
+          assert.equal(await second.evaluate(node=>document.activeElement===node),true,'Keyboard menu restores focus to the actual card');
+        }
+        console.log('PASS shared-menu stress: '+fixtureCards+' cards, live scoped favorite actions, '+(baseline?'local menu baseline':'single host and keyboard focus restoration'));
+      }
       console.log(`${baseline?'BASELINE':'PASS'} Movies Home ${viewport.width}px: ${beforeScroll} catalogue custom artwork requests before scroll; ${beforeDeep} from shelf 4; ${artworkMounts} artwork elements mounted in shelf 4 before scroll; shelf loads on demand with unchanged card geometry.`);
     }finally{await page.close();}
   }
