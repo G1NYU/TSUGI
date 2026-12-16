@@ -4777,14 +4777,17 @@ export async function verifyMoviesRestoreBridgeBrowser({browser}){
       window.__restoreIpc=[];
       window.__restoreObservation={active:0,records:0,callbacks:0};
       const Observer=window.MutationObserver;
-      window.MutationObserver=class extends Observer{
+      window.__restoreObserverClass=class extends Observer{
         constructor(callback){super((records,observer)=>{window.__restoreObservation.records+=records.length;window.__restoreObservation.callbacks++;callback(records,observer);});}
         observe(...args){if(!this.active){this.active=true;window.__restoreObservation.active++;}return super.observe(...args);}
         disconnect(){if(this.active){this.active=false;window.__restoreObservation.active--;}return super.disconnect();}
       };
       window.ipc={postMessage:message=>window.__restoreIpc.push(JSON.parse(message))};
     });
-    await page.addScriptTag({content:bridge});
+    // Instrument only the bridge's own observer, not Playwright's wait/selector observers.
+    const observerAnchor='const observer = new MutationObserver(';
+    assert.equal(bridge.split(observerAnchor).length,2);
+    await page.addScriptTag({content:bridge.replace(observerAnchor,'const observer = new window.__restoreObserverClass(')});
     await page.evaluate(()=>{
       window.aiostreamsApp.send({type:'watch-home-window-frames',active:true,overlapReplacement:true});
       window.__aiostreamsAppReceive({type:'window-state',maximized:false});
