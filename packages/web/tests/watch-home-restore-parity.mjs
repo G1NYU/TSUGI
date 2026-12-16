@@ -32,6 +32,8 @@ const settings={
     jellyfin_credentials:{Servers:[{Id:'synthetic-parity-server',ManualAddress:base,
       AccessToken:'synthetic-only',UserId:user,DateLastAccessed:1,LastConnectionMode:2}]},
     ['aiostreams-web-picked-user:'+base]:user,
+    // Same cached identity the real app uses for immediate session startup.
+    ['aiostreams-web-saved-user:'+base]:{Id:user,Name:'Synthetic Viewer',Policy:{},Configuration:{}},
   }:{}),
 };
 
@@ -67,6 +69,7 @@ function boot(arm,settings,installFixture){
     requestAnimationFrame(()=>{mark('first-raf');requestAnimationFrame(()=>mark('second-raf'));});
   });
   for(const [key,value] of Object.entries(settings))localStorage.setItem(key,JSON.stringify(value));
+  if(arm==='aio-home'&&location.hash!=='#/')history.replaceState(null,'',location.pathname+location.search+'#/');
   const fixture=window.__stremioFixture;
   fixture.boardFixture=true;
   fixture.homePerfFixture=true;
@@ -97,6 +100,7 @@ while(true){
 }
 const browser=await chromium.connectOverCDP(port);
 const [context]=browser.contexts();
+const aioRequests=new Map();
 const hero='<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="#426069"/><circle cx="1050" cy="240" r="160" fill="#aa8a6c"/></svg>';
 const poster='<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="600" height="900" fill="#426069"/><circle cx="350" cy="240" r="160" fill="#aa8a6c"/></svg>';
 const image=(route,body)=>route.fulfill({contentType:'image/svg+xml',body,headers:{'access-control-allow-origin':'*'}});
@@ -104,6 +108,8 @@ await context.route('**/*',route=>{
   const url=new URL(route.request().url());
   if(url.href.startsWith(base+'/')){
     const path=url.pathname.slice(new URL(base).pathname.length);
+    const kind=path.includes('/Images/')?'artwork':path;
+    aioRequests.set(kind,(aioRequests.get(kind)??0)+1);
     if(path.includes('/Images/'))return image(route,path.includes('/Backdrop')?hero:poster);
     if(path==='/Users/Me')return route.fulfill({json:{Id:user,Name:'Synthetic Viewer',Policy:{},Configuration:{}}});
     if(path==='/System/Info/Public')return route.fulfill({json:{ServerName:'Synthetic AIOStreams',Id:'synthetic-parity-server',aiostreams:{features:{liveTv:false,calendar:false}}}});
@@ -131,10 +137,23 @@ const out=process.env.TSUGI_WINDOW_CAPTURE;
 const at=name=>join(out,name);
 const home=aio?page.locator('[data-page="home"]:not([inert]) [data-ui="home-rows"]'):
   page.locator('[data-page="direct-watch"] .tsugi-home-featured');
+const startupErrors=[];
+page.on('pageerror',error=>startupErrors.push(error.message.slice(0,300)));
 let ready=false;
 for(let attempt=0;attempt<3&&!ready;attempt++){
   await page.reload({waitUntil:'domcontentloaded'});
   ready=await home.waitFor({timeout:15000}).then(()=>true,()=>false);
+}
+if(!ready){
+  const state=await page.evaluate(()=>({
+    url:location.href,viewport:[innerWidth,innerHeight],fixture:document.documentElement.dataset.restoreParity,
+    pages:Array.from(document.querySelectorAll('[data-page]'),node=>({name:node.getAttribute('data-page'),inert:node.inert,visible:node.checkVisibility()})),
+    text:document.body.innerText.slice(0,500),
+  })).catch(()=>({closed:true}));
+  const diagnostics={arm,state,aioRequests:Object.fromEntries(aioRequests),startupErrors};
+  await writeFile(at('startup-diagnostics.json'),JSON.stringify(diagnostics,null,2));
+  await page.screenshot({path:at('startup-failure.png')}).catch(()=>{});
+  console.error('RESTORE_PARITY_STARTUP '+JSON.stringify(diagnostics));
 }
 assert.ok(ready,'Expected actual Home route did not mount');
 assert.equal(await page.locator('html').getAttribute('data-restore-parity'),'ready');
