@@ -48,7 +48,7 @@ function installSourceMetadataFixture(grouped = false) {
       source('77', 'Fixture Press', { ...extensions[4], name: 'Fixture Press', lang: 'pt-BR' }, false),
       source('80', 'Fixture Press', { ...extensions[4], name: 'Other repository copy', lang: 'fr', storeIndexUrl: 'https://other.example.invalid/index.pb' }, false));
   }
-  const state = window.__sourceMetadataFixture = { calls: [], failSources: false, failExtensions: false, failRefreshAfterMutation: false, acceptedMutations: [] };
+  const state = window.__sourceMetadataFixture = { calls: [], failSources: false, failExtensions: false, failRefreshAfterMutation: false, acceptedMutations: [], catalogueFailure: null };
   const send = host.send.bind(host), subscribe = host.subscribe.bind(host), listeners = new Set();
   host.subscribe = listener => {
     listeners.add(listener);
@@ -67,6 +67,13 @@ function installSourceMetadataFixture(grouped = false) {
       if (state.failSources) return emit(message.request, null, 'The original source inventory could not be verified.');
       return emit(message.request, { nodes: sources, totalCount: sources.length + 2, complete: true });
     }
+    if (action.kind === 'extension-website-status') {
+      const row = extensions.find(row => row.pkgName === action.package);
+      if (!row || row.isInstalled || row.versionCodeLong !== action.version || row.storeIndexUrl !== action.store) {
+        return emit(message.request, null, 'Unexpected website check identity.');
+      }
+      return emit(message.request, { status: row.pkgName.endsWith('.page0') ? 'website-error' : 'website-responded' });
+    }
     if (action.kind === 'extensions') {
       base.requests.push(action);
       if (state.failExtensions) return emit(message.request, null, 'The original extension catalogue could not be verified.');
@@ -81,6 +88,7 @@ function installSourceMetadataFixture(grouped = false) {
     }
     if (action.kind === 'catalogue') {
       base.requests.push(action);
+      if (state.catalogueFailure) return emit(message.request, null, state.catalogueFailure);
       const title = grouped && action.mode !== 'search' ? { 78: 'English fixture title', 79: 'French fixture title', 77: 'Portuguese fixture title' }[action.source] : undefined;
       return emit(message.request, { mangas: title ? [{ id: Number(action.source), sourceId: action.source, title, thumbnailUrl: '' }] : [], hasNextPage: false });
     }
@@ -442,4 +450,73 @@ export async function verifySourceLanguageGroupsBrowser({ browser, origin, insta
     } finally { await page.close(); }
   }
   console.log('PASS: slim source rows, exact filtered language menu and switching, separate repositories, keyboard, persistence, search exclusion, recovery and compact geometry.');
+}
+
+export async function verifyPreinstallHealthBrowser({browser, origin, installDesktopFixture, screenshotDir}) {
+  for (const width of [1440, 480]) {
+    const page = await browser.newPage({viewport:{width,height:900},locale:'en-GB'});
+    page.setDefaultTimeout(30_000);
+    const read = page.locator('[data-page=read]'), rail = read.locator('.tsugi-reading-rail');
+    const card = name => read.locator(`[data-extension-package="org.tsugi.metadata.${name}"]`);
+    try {
+      await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${installSourceMetadataFixture.toString()})();`});
+      await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
+      await page.goto(origin, {waitUntil:'domcontentloaded'});
+      await rail.getByRole('button',{name:'Browse',exact:true}).click();
+      const installedSource = read.locator('[data-source-id="12345"]');
+      await installedSource.waitFor();
+      await page.evaluate(() => { window.__sourceMetadataFixture.catalogueFailure = 'Source extension reported access denied.'; });
+      await installedSource.click();
+      const error = read.getByRole('alert').filter({ hasText: 'Could not load this source' });
+      await error.waitFor();
+      assert.equal(await read.getByText('No manga found.',{exact:true}).count(),0,'request error is not an empty catalogue');
+      // Retry the exact failed request without manual re-entry.
+      await page.evaluate(() => { window.__sourceMetadataFixture.catalogueFailure = null; });
+      await read.getByRole('button',{name:'Retry',exact:true}).click();
+      await read.getByText('No manga found.',{exact:true}).waitFor();
+      assert.equal(await error.count(),0);
+      // A newer failure should be visible before subsequent reinstall.
+      await page.evaluate(() => { window.__sourceMetadataFixture.catalogueFailure = 'Source catalogue request was rejected.'; });
+      await read.getByRole('button',{name:'Popular',exact:true}).click();
+      await error.waitFor();
+      const catalogueRequests = () => page.evaluate(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'catalogue'));
+      const before = await catalogueRequests();
+      assert.deepEqual(before.map(x=>[x.mode,x.page,x.source]),[['popular',1,'12345'],['popular',1,'12345'],['popular',1,'12345']]);
+      await rail.getByRole('button',{name:'Extensions',exact:true}).click();
+      await card('alpha').getByRole('button',{name:'Uninstall',exact:true}).click();
+      await card('alpha').getByRole('button',{name:'Install',exact:true}).waitFor();
+      await card('alpha').getByText('Recent source issue',{exact:true}).waitFor();
+      const unknown = card('page0');
+      await unknown.getByText('Availability not checked',{exact:true}).waitFor();
+      const hide = read.getByRole('checkbox',{name:'Hide available extensions with recent issues',exact:true});
+      await hide.focus(); await page.keyboard.press('Space');
+      assert.equal(await card('alpha').count(),0);
+      await unknown.waitFor();
+      assert.deepEqual(await catalogueRequests(),before,'reading or filtering uninstalled rows does not fetch catalogues');
+      const websiteRequests = () => page.evaluate(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'extension-website-status'));
+      assert.deepEqual(await websiteRequests(),[],'no website checks before enabling the bounded live pass');
+      await hide.uncheck();
+      await read.getByRole('checkbox',{name:'Check websites while browsing',exact:true}).check();
+      await unknown.scrollIntoViewIfNeeded();
+      await unknown.getByText('Website error',{exact:true}).waitFor();
+      const next = card('page1');
+      await next.scrollIntoViewIfNeeded();
+      await next.getByText('Website responded',{exact:true}).waitFor();
+      assert.equal(await next.locator('[data-ui=preinstall-health]').getAttribute('data-health'),'not-checked','HTTP success is not a green source health result');
+      await read.getByRole('checkbox',{name:'Check websites while browsing',exact:true}).uncheck();
+      const requested = await websiteRequests();
+      assert.ok(requested.length >= 2 && requested.length <= 8,'checks are limited to the viewport');
+      assert.ok(requested.every(x=>x.package.startsWith('org.tsugi.metadata.page')||x.package==='org.tsugi.metadata.alpha'),'no installed extension or whole-directory sweep');
+      await hide.check();
+      assert.equal(await unknown.count(),0,'hide skips a visible red website result');
+      await hide.uncheck();
+      if (screenshotDir) {
+        await mkdir(screenshotDir,{recursive:true});
+        await card('alpha').scrollIntoViewIfNeeded();
+        await page.screenshot({path:join(screenshotDir,`preinstall-health-${width}.png`),animations:'disabled'});
+      }
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),true);
+    } finally { await page.close(); }
+  }
+  console.log('PASS: passive pre-install status, red-only filtering, unknown rows retained, exact retry, no probe traffic, and compact geometry.');
 }

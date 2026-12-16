@@ -1,3 +1,4 @@
+import { ExtensionHealthBadge } from '@/components/shell/source-health';
 import { readerLanguageMatches } from './source-metadata';
 import React from 'react';
 import { t } from '@lingui/core/macro';
@@ -285,6 +286,7 @@ export function RedoRepositoryPane({ workspace: w, manage = false, onManage, ena
   const [filter,setFilter] = React.useState('');
   const [language,setLanguage] = React.useState('*');
   const [page,setPage] = React.useState(0);
+  const [hideWarnings,setHideWarnings] = React.useState(false);
   const selected = w.repositories?.selected;
   React.useEffect(() => { setFilter(''); setLanguage('*'); setPage(0); }, [selected?.summary.url]);
   const rows = (selected?.entries ?? []).filter(row => readerLanguageMatches(row.lang, enabledLanguages));
@@ -297,7 +299,7 @@ export function RedoRepositoryPane({ workspace: w, manage = false, onManage, ena
     return !row.upstreamBroken && !!source && w.reviewed(source);
   };
   const effectiveLanguage = languages.includes(language) ? language : '*';
-  const matches=rows.filter(row=>(effectiveLanguage==='*'||row.lang===effectiveLanguage)&&
+  const matches=rows.filter(row=>(!hideWarnings||!row.upstreamBroken)&&(effectiveLanguage==='*'||row.lang===effectiveLanguage)&&
     (!term||[row.name,row.lang,languageLabel(row.lang)].join(' ').toLocaleLowerCase().includes(term)))
     .sort((a,b)=>Number(available(b))-Number(available(a))||a.name.localeCompare(b.name));
   const pages=Math.max(1,Math.ceil(matches.length/SOURCE_PAGE)), currentPage=Math.min(page,pages-1);
@@ -343,6 +345,10 @@ export function RedoRepositoryPane({ workspace: w, manage = false, onManage, ena
           <option value="*"><Trans id="All languages">All languages</Trans></option>{languages.map(code=><option key={code} value={code}>{languageLabel(code)}</option>)}
         </select>
       </div>
+      <label className="mb-3 inline-flex items-center gap-2 text-sm text-[--tsugi-muted]">
+        <input type="checkbox" checked={hideWarnings} onChange={event=>{setHideWarnings(event.target.checked);setPage(0);}} />
+        <Trans id="Hide sources marked broken upstream">Hide sources marked broken upstream</Trans>
+      </label>
       <p className="mb-3 text-xs text-[--tsugi-muted]" role="status">{matches.length} / {rows.length} <Trans id="sources shown">sources shown</Trans></p>
       {matches.slice(currentPage*SOURCE_PAGE,(currentPage+1)*SOURCE_PAGE).map((row,index)=>{
         const source=actualSource(row.parserId);
@@ -350,7 +356,7 @@ export function RedoRepositoryPane({ workspace: w, manage = false, onManage, ena
           <button type="button" data-repository-source={row.name} className="flex min-w-0 flex-1 items-center gap-3 text-left" disabled={w.busy||!available(row)} onClick={()=>{if(source)void w.browse({...source,lang:row.lang},'popular');}}>
             <SourceIcon/><span className="min-w-0 flex-1"><span className="block break-words font-medium">{row.name}</span><small className="text-[--tsugi-muted]">{languageLabel(row.lang)} · {row.contentType}</small></span><LanguageBadge code={row.lang}/><BrushRight aria-hidden className="shrink-0"/>
           </button>
-          <span className="text-xs text-[--tsugi-muted]">{row.upstreamBroken?<Trans id="Upstream marked broken">Upstream marked broken</Trans>:available(row)?<Trans id="Desktop supported">Desktop supported</Trans>:row.matchStatus==='ambiguous'?<Trans id="Multiple parser matches">Multiple parser matches</Trans>:row.matchStatus==='unsupported'?<Trans id="Unsupported on desktop">Unsupported on desktop</Trans>:<Trans id="Parser not available">Parser not available</Trans>}</span>
+          {row.upstreamBroken ? <ExtensionHealthBadge status="upstream-broken" /> : <span className="text-xs text-[--tsugi-muted]">{available(row)?<Trans id="Desktop supported">Desktop supported</Trans>:row.matchStatus==='ambiguous'?<Trans id="Multiple parser matches">Multiple parser matches</Trans>:row.matchStatus==='unsupported'?<Trans id="Unsupported on desktop">Unsupported on desktop</Trans>:<Trans id="Parser not available">Parser not available</Trans>}</span>}
         </div>;
       })}
       {!matches.length&&<p className="py-6 text-[--tsugi-muted]"><Trans id="No sources match these filters.">No sources match these filters.</Trans></p>}

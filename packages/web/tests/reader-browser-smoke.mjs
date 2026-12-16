@@ -48,7 +48,7 @@ import { verifySoundCloudBrowser } from './soundcloud-browser.mjs';
 import { verifyDownloadCleanupBrowser, verifyReaderReleaseBrowser } from './download-cleanup-browser.mjs';
 import { verifyReaderCacheCleanupBrowser } from './reader-cache-cleanup-browser.mjs';
 import { verifySourceFeedBrowser } from './source-feed-browser.mjs';
-import { verifySourceLanguageGroupsBrowser, verifySourceMetadataBrowser } from './source-metadata-browser.mjs';
+import { verifyPreinstallHealthBrowser, verifySourceLanguageGroupsBrowser, verifySourceMetadataBrowser } from './source-metadata-browser.mjs';
 import { verifySourceSettingsBrowser } from './source-settings-browser.mjs';
 import { verifySourceIconsBrowser } from './source-icons-browser.mjs';
 import { verifyReaderSettingsSearchBrowser } from './reader-settings-search-browser.mjs';
@@ -785,6 +785,7 @@ readerSmoke: try {
     ['verifySourceFeedBrowser', () => verifySourceFeedBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySourceLanguageGroupsBrowser', () => verifySourceLanguageGroupsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySourceMetadataBrowser', () => verifySourceMetadataBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyPreinstallHealthBrowser', () => verifyPreinstallHealthBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySourceSettingsBrowser', () => verifySourceSettingsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySourceIconsBrowser', () => verifySourceIconsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderSettingsSearchBrowser', () => verifyReaderSettingsSearchBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -820,6 +821,10 @@ readerSmoke: try {
     const baseline = process.env.TSUGI_MOVIES_HOME_BASELINE === '1';
     if (!baseline) await verifyMoviesRestoreBridgeBrowser({ browser });
     await verifyMoviesHomePerformanceBrowser({ browser, origin, installDesktopFixture, screenshotDir, baseline });
+    break readerSmoke;
+  }
+  if (process.env.TSUGI_READER_PREINSTALL_HEALTH_ONLY === '1') {
+    await verifyPreinstallHealthBrowser({ browser, origin, installDesktopFixture, screenshotDir });
     break readerSmoke;
   }
   if (process.env.TSUGI_READER_SOURCE_LANGUAGES_ONLY === '1') {

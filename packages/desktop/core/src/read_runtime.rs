@@ -1625,6 +1625,7 @@ pub struct ReadRuntime {
     data_path: std::path::PathBuf,
     source_viewer_enabled: bool,
     extension_languages: std::cell::RefCell<extension_languages::LanguageIndex>,
+    extension_website_checks: std::cell::RefCell<Vec<Instant>>,
 }
 
 impl ReadRuntime {
@@ -1652,6 +1653,7 @@ impl ReadRuntime {
             data_path: data,
             source_viewer_enabled: false,
             extension_languages: Default::default(),
+            extension_website_checks: Default::default(),
         };
         managed.await_ready()?;
         Ok(managed)
@@ -2056,6 +2058,41 @@ impl ReadRuntime {
         }
         Ok(json!({"totalCount": matched.len(), "languageMetadataIncomplete": incomplete,
             "nodes": matched.into_iter().skip(offset as usize).take(100).collect::<Vec<_>>()}))
+    }
+
+    pub fn extension_website_status(&self, package: &str, version: &str, store: &str, cancelled: &AtomicBool) -> Result<Value, &'static str> {
+        use crate::stremio::nuvio_broker::Broker;
+        // A renderer cannot turn this browsing aid into a large request queue.
+        // Count attempts before resolving an extension or contacting any site.
+        let mut checks = self.extension_website_checks.borrow_mut();
+        checks.retain(|at| at.elapsed() < Duration::from_secs(15 * 60));
+        if checks.len() >= 24 || cancelled.load(Ordering::Acquire) {
+            return Ok(json!({ "status": "unverified" }));
+        }
+        checks.push(Instant::now());
+        drop(checks);
+        let version = version.parse::<u64>().map_err(|_| "Invalid extension version.")?;
+        let row = self.extension_record(package)?;
+        if row["storeIndexUrl"] != store || metadata_i64(&row["versionCodeLong"]).and_then(|v| u64::try_from(v).ok()) != Some(version)
+            || row["isInstalled"] != false || row["isObsolete"] != false {
+            return Ok(json!({ "status": "unverified" }));
+        }
+        let stores = self.query(ReadOperation::Stores)?;
+        if !stores["nodes"].as_array().is_some_and(|nodes| nodes.iter().any(|origin| origin["indexUrl"] == store)) {
+            return Ok(json!({ "status": "unverified" }));
+        }
+        let mut cache = self.extension_languages.borrow_mut();
+        if cache.get(store).is_none_or(|(time, data)| time.elapsed() > Duration::from_secs(if data.is_some() { 300 } else { 30 })) {
+            if cancelled.load(Ordering::Acquire) { return Ok(json!({ "status": "unverified" })); }
+            cache.insert(store.to_owned(), (Instant::now(), extension_languages::fetch(store)));
+        }
+        let site = cache.get(store).and_then(|(_, data)| data.as_ref())
+            .and_then(|map| extension_languages::verified_site(map, package, version));
+        let status = match site.and_then(|origin| Broker::from_reviewed_origins(&[origin]).ok().map(|broker| (origin, broker))) {
+            Some((origin, mut broker)) => broker.reader_website_status(&format!("{origin}/"), cancelled).unwrap_or("unverified"),
+            None => "unverified",
+        };
+        Ok(json!({ "status": status }))
     }
 
     fn extension_record(&self, package: &str) -> Result<Value, &'static str> {

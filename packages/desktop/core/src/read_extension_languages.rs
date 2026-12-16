@@ -2,7 +2,7 @@
 use serde::Deserialize;
 use std::collections::{BTreeSet, HashMap};
 
-pub(super) type Packages = HashMap<String, (u64, BTreeSet<String>)>;
+pub(super) type Packages = HashMap<String, (u64, BTreeSet<String>, BTreeSet<String>)>;
 
 pub(super) fn valid_language(lang: &str) -> bool {
     !lang.is_empty() && lang.len() <= 24
@@ -10,8 +10,23 @@ pub(super) fn valid_language(lang: &str) -> bool {
 }
 
 pub(super) fn verified_match(map: &Packages, pkg: &str, version: u64, selected: &[String]) -> Option<bool> {
-    let (known_version, languages) = map.get(pkg)?;
+    let (known_version, languages, _) = map.get(pkg)?;
     (*known_version == version).then(|| languages.iter().any(|lang| selected.contains(lang)))
+}
+
+pub(super) fn verified_site<'a>(map: &'a Packages, pkg: &str, version: u64) -> Option<&'a str> {
+    let (version_at_index, _, origins) = map.get(pkg)?;
+    if *version_at_index != version || origins.len() != 1 { return None; }
+    origins.first().map(String::as_str)
+}
+
+fn site_origin(raw: &str) -> Option<String> {
+    let url = url::Url::parse(raw).ok()?;
+    if raw.len() > 2048 || url.scheme() != "https" || url.port_or_known_default() != Some(443)
+        || url.domain().is_none() || !url.username().is_empty() || url.password().is_some()
+        || url.query().is_some() || url.fragment().is_some() || raw.contains('\\')
+        || raw.chars().any(|c| c.is_whitespace() || c.is_control()) { return None; }
+    Some(url.origin().ascii_serialization())
 }
 
 fn varint(bytes: &mut &[u8]) -> Option<u64> {
@@ -44,19 +59,22 @@ fn field<'a>(bytes: &mut &'a [u8]) -> Option<(u64, Wire<'a>)> {
     Some((key >> 3, item))
 }
 
-fn pb_language(mut source: &[u8]) -> Option<&str> {
+fn pb_source(mut source: &[u8]) -> Option<(&str, Option<&str>)> {
+    let (mut lang, mut home) = (None, None);
     while !source.is_empty() {
-        if let (3, Wire::Blob(bytes)) = field(&mut source)? {
-            return std::str::from_utf8(bytes).ok().filter(|lang| valid_language(lang));
+        match field(&mut source)? {
+            (3, Wire::Blob(bytes)) => lang = std::str::from_utf8(bytes).ok().filter(|lang| valid_language(lang)),
+            (4, Wire::Blob(bytes)) => home = std::str::from_utf8(bytes).ok(),
+            _ => (),
         }
     }
-    None
+    Some((lang?,home))
 }
 
-fn insert(map: &mut Packages, pkg: String, version: u64, languages: BTreeSet<String>) -> Option<()> {
+fn insert(map: &mut Packages, pkg: String, version: u64, languages: BTreeSet<String>, origins: BTreeSet<String>) -> Option<()> {
     super::extension_package(&pkg).ok()?;
     if languages.is_empty() { return Some(()); }
-    if map.insert(pkg, (version, languages)).is_some() { return None; }
+    if map.insert(pkg, (version, languages, origins)).is_some() { return None; }
     Some(())
 }
 
@@ -68,16 +86,21 @@ fn pb_packages(mut wrapper: &[u8]) -> Option<Packages> {
             let mut result = Packages::new();
             while !list.is_empty() {
                 let (1, Wire::Blob(mut row)) = field(&mut list)? else { continue; };
-                let (mut pkg, mut version, mut langs) = (None, None, BTreeSet::new());
+                let (mut pkg, mut version, mut langs, mut origins) = (None, None, BTreeSet::new(), BTreeSet::new());
                 while !row.is_empty() {
                     match field(&mut row)? {
                         (2, Wire::Blob(value)) => pkg = Some(std::str::from_utf8(value).ok()?.to_owned()),
                         (5, Wire::Number(value)) => version = Some(value),
-                        (8, Wire::Blob(source)) => { if let Some(lang) = pb_language(source) { langs.insert(lang.to_owned()); } },
+                        (8, Wire::Blob(source)) => {
+                            if let Some((lang, home)) = pb_source(source) {
+                                langs.insert(lang.to_owned());
+                                if let Some(origin) = home.and_then(site_origin) { origins.insert(origin); }
+                            }
+                        },
                         _ => (),
                     }
                 }
-                insert(&mut result, pkg?, version?, langs)?;
+                insert(&mut result, pkg?, version?, langs, origins)?;
             }
             packages = Some(result);
         }
@@ -89,13 +112,14 @@ fn pb_packages(mut wrapper: &[u8]) -> Option<Packages> {
 #[derive(Deserialize)]
 struct LegacyRow { pkg: String, code: serde_json::Value, #[serde(default)] sources: Vec<LegacySource> }
 #[derive(Deserialize)]
-struct LegacySource { lang: String }
+struct LegacySource { lang: String, #[serde(rename = "baseUrl")] base_url: Option<String> }
 
 fn legacy_packages(bytes: &[u8]) -> Option<Packages> {
     let mut result = Packages::new();
     for row in serde_json::from_slice::<Vec<LegacyRow>>(bytes).ok()? {
         let Some(version) = row.code.as_u64().or_else(|| row.code.as_str()?.parse().ok()) else { continue; };
-        insert(&mut result, row.pkg, version, row.sources.into_iter().map(|s| s.lang).filter(|lang| valid_language(lang)).collect())?;
+        let origins = row.sources.iter().filter_map(|s| s.base_url.as_deref().and_then(site_origin)).collect();
+        insert(&mut result, row.pkg, version, row.sources.into_iter().map(|s| s.lang).filter(|lang| valid_language(lang)).collect(), origins)?;
     }
     Some(result)
 }
@@ -163,6 +187,11 @@ mod tests {
         assert_eq!(verified_match(&map, "org.fixture.all.comikey", 15, &["pt-BR".into()]), Some(true));
         assert_eq!(verified_match(&map, "org.fixture.all.comikey", 15, &["pt".into()]), Some(false));
         assert_eq!(verified_match(&map, "org.fixture.all.orbit", 1, &wanted), Some(false));
+        let sites = legacy_packages(br#"[{"pkg":"org.fixture.one","code":1,"sources":[{"lang":"en","baseUrl":"https://example.org/books"}]}]"#).unwrap();
+        assert_eq!(verified_site(&sites, "org.fixture.one", 1), Some("https://example.org"));
+        assert_eq!(verified_site(&sites, "org.fixture.one", 2), None);
+        let sites = legacy_packages(br#"[{"pkg":"org.fixture.two","code":1,"sources":[{"lang":"en","baseUrl":"https://example.org"},{"lang":"fr","baseUrl":"https://example.net"}]}]"#).unwrap();
+        assert_eq!(verified_site(&sites, "org.fixture.two", 1), None);
         assert!(direct_index("https://github.com/keiyoushi/extensions/raw/repo/index.pb").unwrap().as_str().starts_with("https://raw.githubusercontent.com/"));
         assert!(direct_index("http://127.0.0.1/index.pb").is_none());
     }

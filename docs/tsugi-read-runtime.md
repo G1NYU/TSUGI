@@ -406,3 +406,22 @@ read-only index check has bounded size and timeout, no redirects and no
 executable downloads. When languages cannot be verified, the filtered list
 explains that All languages still shows those entries. This is coverage
 metadata, not a live availability rating.
+
+### Source triage before installing
+
+Extensions open with a passive availability label. It uses the last 15
+minutes of ordinary Reader operations on this device, scoped to the exact
+repository, package, version, source variant and operation. Unknown stays
+visible; the optional hide switch skips only red results on the current
+available page. Publisher warnings in Kotatsu directories are separate from
+live checks. Catalogue and chapter-list successes get neutral labels, not green;
+neither proves that a chapter’s pages load. Failures get a retry, not a simultaneous empty-results message.
+
+A visitor can enable **Check websites while browsing** once; the setting is remembered on the device.
+It contacts only visible, uninstalled sources from the exact registered
+package/version, serially and with a 24-request budget per 15 minutes. It
+does not run, install, or download source code. The native broker only
+contacts the declared public HTTPS origin, without credentials, redirects,
+or response bodies. A server error or refusal can be skipped; verification,
+unknown and a website that merely answered are not a green source-health
+claim. Turning the option off or leaving the list stops issuing new checks.

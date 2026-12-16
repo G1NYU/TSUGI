@@ -3,6 +3,7 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { BrushDown, BrushRefresh } from '@/components/tsugi-icons';
 import { evidenceState, operationResult, OPERATIONS, sourceHealth, type HealthSource, type HealthState, type SourceKind, type SourceOperation } from '@/lib/source-health';
+import { extensionHealth } from '@/lib/extension-health';
 import './source-health.css';
 
 const stateLabels: Record<HealthState, React.ReactNode> = {
@@ -144,4 +145,31 @@ function SourceHealthReport({ actions }: { actions: SourceHealthActions }) {
     })}
     {rows.length > limit && <button type="button" className="tsugi-read-action" onClick={() => setLimit(count => count + PAGE)}><Trans>Show more sources</Trans></button>}
   </>;
+}
+
+export function useExtensionHealthTime() {
+  React.useSyncExternalStore(extensionHealth.subscribe, extensionHealth.revision, extensionHealth.revision);
+  return Math.max(Date.now(), React.useSyncExternalStore(subscribeClock, () => now, () => now));
+}
+
+const extensionStates = {
+  'not-checked': { color: 'not-checked', label: <Trans id="Availability not checked">Availability not checked</Trans> },
+  'recent-issue': { color: 'failed', label: <Trans id="Recent source issue">Recent source issue</Trans> },
+  mixed: { color: 'limited', label: <Trans id="Mixed source results">Mixed source results</Trans> },
+  'catalogue-responded': { color: 'not-checked', label: <Trans id="Catalogue responded recently">Catalogue responded recently</Trans> },
+  'chapter-list-responded': { color: 'not-checked', label: <Trans id="Chapter list loaded recently">Chapter list loaded recently</Trans> },
+  'upstream-broken': { color: 'failed', label: <Trans id="Upstream marked broken">Upstream marked broken</Trans> },
+  'website-responded': { color: 'not-checked', label: <Trans id="Website responded">Website responded</Trans> },
+  'website-refused': { color: 'failed', label: <Trans id="Website refused this check">Website refused this check</Trans> },
+  'website-error': { color: 'failed', label: <Trans id="Website error">Website error</Trans> },
+  'verification-required': { color: 'limited', label: <Trans id="Website needs verification">Website needs verification</Trans> },
+  'rate-limited': { color: 'limited', label: <Trans id="Website rate-limited the check">Website rate-limited the check</Trans> },
+  unverified: { color: 'not-checked', label: <Trans id="Website could not be verified">Website could not be verified</Trans> },
+} as const;
+
+export function ExtensionHealthBadge({ status }: { status: keyof typeof extensionStates }) {
+  const state = extensionStates[status];
+  return <span className="tsugi-source-health-label" data-ui="preinstall-health" data-health={state.color}>
+    <span className="tsugi-source-health-dot" aria-hidden="true" />{state.label}
+  </span>;
 }
