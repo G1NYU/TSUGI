@@ -5,9 +5,26 @@ const active = new Set<() => void>();
 const pending = new Set<() => void>();
 let frame: number | undefined;
 let timer: number | undefined;
+let resume: number | undefined;
+let quietAt = 0;
+
+// During a first traversal let the normal image paint. Resampling and scrolling
+// compete for the main thread, even when the resampling is split across frames.
+function scrolling() {
+  quietAt = performance.now() + 160;
+}
 
 function flush() {
-  const end = performance.now() + 4;
+  frame = undefined;
+  const wait = quietAt - performance.now();
+  if (wait > 0) {
+    resume = window.setTimeout(() => {
+      resume = undefined;
+      if (pending.size) frame = requestAnimationFrame(flush);
+    }, Math.ceil(wait));
+    return;
+  }
+  const end = performance.now() + 3;
   for (const draw of pending) {
     pending.delete(draw);
     draw();
@@ -18,7 +35,7 @@ function flush() {
 
 function enqueue(draw: () => void) {
   pending.add(draw);
-  frame ??= requestAnimationFrame(flush);
+  if (resume === undefined) frame ??= requestAnimationFrame(flush);
 }
 
 function resize() {
@@ -68,7 +85,7 @@ export function CataloguePoster({
         const ch = h * ratio;
         canvas.width = width;
         canvas.height = height;
-        ctx.imageSmoothingQuality = 'high';
+        ctx.imageSmoothingQuality = 'medium';
         ctx.drawImage(img, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, width, height);
         canvas.hidden = false;
         img.style.opacity = '0';
@@ -78,7 +95,10 @@ export function CataloguePoster({
     };
     const loaded = () => enqueue(draw);
     active.add(draw);
-    if (active.size === 1) window.addEventListener('resize', resize);
+    if (active.size === 1) {
+      window.addEventListener('resize', resize);
+      document.addEventListener('scroll', scrolling, { capture: true, passive: true });
+    }
     img.addEventListener('load', loaded);
     img.addEventListener('error', restore);
     canvas.addEventListener('contextlost', restore);
@@ -88,7 +108,12 @@ export function CataloguePoster({
       pending.delete(draw);
       if (!active.size) {
         window.removeEventListener('resize', resize);
+        document.removeEventListener('scroll', scrolling, true);
         window.clearTimeout(timer);
+        window.clearTimeout(resume);
+        if (frame !== undefined) cancelAnimationFrame(frame);
+        frame = resume = undefined;
+        quietAt = 0;
       }
       img.removeEventListener('load', loaded);
       img.removeEventListener('error', restore);
