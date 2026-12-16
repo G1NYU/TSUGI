@@ -4765,10 +4765,28 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
       await page.waitForFunction(()=>[...performance.getEntriesByType('resource')].some(e=>e.name.includes('tsugi-addon-art.localhost')&&e.name.includes('9814')),null,{timeout:8000});
       const directPoster=cards.first().locator('img[data-ui="artwork"]');
       await directPoster.waitFor({state:'attached'});
+      await page.waitForFunction(()=>[...document.querySelectorAll('[data-ui="watch-catalogue-shelf"]')].some(shelf=>shelf.textContent.includes('Fixture shelf 4')&&shelf.querySelector('img[data-ui="artwork"]')?.naturalWidth>0));
       await directPoster.evaluate(img=>img.decode());
       const observed=await directPoster.evaluate(img=>window.__homeObservedArtwork.has(img));
-      if(!baseline)assert.equal(observed,false,'Fixed URL catalogue artwork must not attach a resize observer');
+      if(!baseline||process.env.TSUGI_HOME_POSTER_OBSERVER_AB==='1')assert.equal(observed,baseline,'Fixed URL catalogue artwork resize observer matches A/B arm');
       console.log('Home fixed URL artwork observed: '+observed);
+      if(process.env.TSUGI_HOME_POSTER_OBSERVER_AB==='1'){
+        await page.evaluate(()=>{
+          const gaps=[];let last=performance.now(),frame;
+          const tick=now=>{gaps.push(now-last);last=now;frame=requestAnimationFrame(tick);};
+          frame=requestAnimationFrame(tick);
+          window.__stopHomeFrameAudit=()=>{cancelAnimationFrame(frame);return {samples:gaps.length,over32ms:gaps.filter(gap=>gap>32).length,maxGapMs:Math.round(Math.max(0,...gaps))};};
+        });
+        const shelves=watch.locator('[data-ui="watch-catalogue-shelf"]');
+        for(let i=0;i<4;i++){
+          await shelves.filter({hasText:'Fixture shelf '+(i+1)}).first().scrollIntoViewIfNeeded();
+          await page.setViewportSize({width:viewport.width-(i%2?0:80),height:viewport.height});
+          await page.waitForTimeout(150);
+        }
+        await page.setViewportSize(viewport);
+        const metrics=await page.evaluate(()=>window.__stopHomeFrameAudit());
+        console.log('Home scroll/resize frame audit '+JSON.stringify(metrics));
+      }
       const now=await cards.first().boundingBox();
       assert.equal(now.width,layout.width);
       assert.equal(now.height,layout.height);
