@@ -138,7 +138,7 @@ $enabled.Enabled = 1
 if (-not [WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$enabled,0)) { throw 'Cannot enable runner window animations.' }
 
 $arm = $env:TSUGI_RESTORE_PARITY_ARM
-if (!$Exercise -or $arm -notin @('movies-guarded','movies-unguarded','aio-home')) { throw 'Expected an isolated Restore parity arm.' }
+if (!$Exercise -or $arm -notin @('movies-guarded-full','movies-guarded-thumb')) { throw 'Expected an isolated Restore parity arm.' }
 $labels = @{}
 foreach ($lap in 1..5) {
     foreach ($kind in @('01-maximize','04-restore-windowed')) {
@@ -403,8 +403,7 @@ try {
     Write-Host "RESTORE_PARITY_TIMINGS $($resizeTransitions | ConvertTo-Json -Compress)"
     $restores = @($resizeTransitions | Where-Object { $_.phase -like '*-04-restore-windowed' })
     if ($restores.Count -ne 5) { throw 'Missing Restore repetitions.' }
-    if ($arm -eq 'movies-guarded' -and @($restores | Where-Object guardObserved).Count -eq 0) { throw 'No protected Restore cover was actually observed.' }
-    if ($arm -ne 'movies-guarded' -and @($resizeTransitions | Where-Object guardObserved).Count) { throw 'Unexpected native frame cover in the unguarded comparison.' }
+    if (@($restores | Where-Object guardObserved).Count -eq 0) { throw 'No protected Restore cover was actually observed.' }
     $missing = @($restores | Where-Object { $null -eq $_.inputToLivePaintMs })
     if ($missing.Count) {
         # Keep these samples as null. This is diagnostic evidence, not a release gate.
