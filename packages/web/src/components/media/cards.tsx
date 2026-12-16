@@ -182,7 +182,9 @@ export function Artwork({
         />
       ) : (
         <CachedImage
-          ref={measure}
+          // A direct, fixed URL has no use for measured dimensions. Keep the
+          // observer only for sources that resolve their URL from the width.
+          ref={typeof src === 'function' ? measure : undefined}
           data-ui="artwork"
           src={current}
           alt={alt}
