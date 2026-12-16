@@ -1,0 +1,45 @@
+name: Profile Movies Home scrolling
+on:
+  push:
+    branches: [research/watch-home-scroll-profile]
+    paths:
+      - .github/workflows/home-scroll-profile.yml
+      - packages/web/tests/home-scroll-profile.mjs
+      - packages/web/tests/stremio-addons-browser.mjs
+permissions:
+  contents: read
+jobs:
+  profile:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web prepare:ebooks
+      - run: pnpm -F @aiostreams/web i18n:extract
+      - name: Compare both viewport orders in fresh Chromium processes
+        env:
+          TSUGI_MOVIES_HOME_ONLY: '1'
+          TSUGI_HOME_SHARED_MENU_AB: '1'
+        run: |
+          runner="$(cygpath -u "$RUNNER_TEMP")/home-browser"
+          npm install --prefix "$runner" --no-audit --no-fund --no-save playwright@1.58.2
+          "$runner/node_modules/.bin/playwright" install chromium
+          export TSUGI_READER_PLAYWRIGHT="$(cygpath -m "$runner/node_modules/playwright/index.mjs")"
+          pnpm -F @aiostreams/web dev:standalone --host 127.0.0.1 --port 4179 > "$runner/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for order in narrow-first wide-first; do
+            TSUGI_SCROLL_PROFILE="$order" node packages/web/tests/reader-browser-smoke.mjs
+          done

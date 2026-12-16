@@ -4701,7 +4701,10 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
 export async function verifyMoviesHomePerformanceBrowser({browser,origin,installDesktopFixture,screenshotDir,baseline=false}){
   const art=await readFile(new URL('../public/design/shared/hero-neon.webp',import.meta.url));
   const stress=process.env.TSUGI_HOME_SHARED_MENU_AB==='1';
-  for(const viewport of [{width:2048,height:1124},{width:900,height:700}]){
+  const order=stress && process.env.TSUGI_SCROLL_PROFILE;
+  const viewports=[{width:2048,height:1124},{width:900,height:700}];
+  if(order==='narrow-first')viewports.reverse();
+  for(const viewport of viewports){
     const page=await browser.newPage({viewport,locale:'en-GB',reducedMotion:'reduce'});
     try{
       const rowPrefetchAudit=stress||process.env.TSUGI_HOME_ROW_PREFETCH_AB==='1';
@@ -4827,6 +4830,10 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
         }
         await firstCard(24).waitFor({state:'attached',timeout:15000});
         const populated=await metrics();
+        if(order){
+          const { profileScroll }=await import('./home-scroll-profile.mjs');
+          await profileScroll(page,cdp,shelf(1),order,'before-shelf-warmup');
+        }
         const host=watch.locator('[data-ui="watch-catalogue-menu-host"]');
         assert.equal(await host.count(),baseline?0:1,'One shared menu host, not one menu per card');
         let fixtureCards=0;
@@ -4842,6 +4849,13 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
         assert.equal(fixtureCards,432);
         await firstCard(1).scrollIntoViewIfNeeded();
         await page.waitForTimeout(600);
+        if(order){
+          const { profileScroll }=await import('./home-scroll-profile.mjs');
+          await profileScroll(page,cdp,shelf(1),order,'warmed');
+          await profileScroll(page,cdp,shelf(1),order,'wheel');
+          await firstCard(1).scrollIntoViewIfNeeded();
+          await page.waitForTimeout(600);
+        }
         const warmed=await metrics();
         const scroll=await page.evaluate(async()=>{
           const shelves=[...document.querySelectorAll('[data-ui="watch-catalogue-shelf"]')];

@@ -1,3 +1,7 @@
+## December 16 — Movies Home controlled scroll profiling
+
+QA branch `research/watch-home-scroll-profile` from combined comparison `8f98977`. The Windows profile workflow runs the 432-card fixture in both viewport orders. Compare HOME_PROFILE entries for 6000 px before and after the full shelf warmup, then Playwright wheel input. The first pass follows catalogue expansion and is not a cold launch. Inspect actual elapsed time and sampled stacks before attributing delays to application code. Local syntax, workflow parsing and simulated input checks passed. Windows results pending. Keep 98bee2b as the installed baseline and leave native timing and AIO Live TV unchanged.
+
 ## December 16 — Keep 98bee2b as the Movies Home comparison baseline
 
 [Windows candidate 49853947332](https://github.com/G1NYU/TSUGI/actions/runs/49853947332) passed all five jobs with the Reader relay fix. Owner feedback: best experience so far, still laggy scrolling and delayed resize. Keep the native timing path stable while profiling the repeatable wide-first scrolling discrepancy. [Evidence, confounds and next checks](docs/watch-live-acceptance.md). AIO Live TV remains deferred.
