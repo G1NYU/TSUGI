@@ -1,0 +1,54 @@
+name: Watch Home poster observer QA
+on:
+  push:
+    branches: [research/watch-home-poster-pipeline-qa]
+    paths:
+      - '.github/workflows/watch-home-poster-observer-qa.yml'
+      - 'packages/web/src/components/media/cards.tsx'
+      - 'packages/web/tests/stremio-addons-browser.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [baseline, candidate]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Restore exact pre-fix artwork implementation for baseline
+        if: matrix.arm == 'baseline'
+        run: |
+          git fetch --depth=1 origin 04e884e2b509d2c8d9a9d104b4d618014e300be7
+          git show FETCH_HEAD:packages/web/src/components/media/cards.tsx > packages/web/src/components/media/cards.tsx
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web typecheck
+      - run: pnpm -F @aiostreams/web exec eslint src/components/media/cards.tsx
+      - run: node --check packages/web/tests/stremio-addons-browser.mjs
+      - run: pnpm -F @aiostreams/web i18n:extract
+      - name: Install Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/watch-playwright" playwright@1.58.2
+          "$RUNNER_TEMP/watch-playwright/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Exercise poster shelves and record frame gaps
+        env:
+          TSUGI_MOVIES_HOME_ONLY: '1'
+          TSUGI_MOVIES_HOME_BASELINE: ${{ matrix.arm == 'baseline' && '1' || '0' }}
+          TSUGI_HOME_POSTER_OBSERVER_AB: '1'
+        run: |
+          pnpm -F @aiostreams/web dev:standalone --host 127.0.0.1 --port 4179 > "$RUNNER_TEMP/watch-dev.log" 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/watch-playwright/node_modules/playwright/index.mjs"
+          node packages/web/tests/reader-browser-smoke.mjs
+      - name: Print development server log on failure
+        if: failure()
+        run: if [ -f "$RUNNER_TEMP/watch-dev.log" ]; then tail -100 "$RUNNER_TEMP/watch-dev.log"; fi
