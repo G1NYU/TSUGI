@@ -1,0 +1,40 @@
+name: Watch Home Restore observer scope QA
+on:
+  push:
+    branches: [research/watch-home-restore-observer-scope]
+    paths:
+      - '.github/workflows/watch-home-restore-observer-scope.yml'
+      - 'packages/desktop/app/src/bridge.js'
+      - 'packages/web/tests/stremio-addons-browser.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bridge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Validate source and regression test syntax
+        run: |
+          node --check packages/desktop/app/src/bridge.js
+          node --check packages/web/tests/stremio-addons-browser.mjs
+      - name: Install Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/watch-playwright" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/watch-playwright/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Exercise actual injected desktop bridge
+        run: |
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/watch-playwright/node_modules/playwright/index.mjs"
+          node --input-type=module <<'JS'
+          import { verifyMoviesRestoreBridgeBrowser } from './packages/web/tests/stremio-addons-browser.mjs';
+          const { chromium } = await import(process.env.TSUGI_READER_PLAYWRIGHT);
+          const browser = await chromium.launch({headless:true});
+          try { await verifyMoviesRestoreBridgeBrowser({browser}); }
+          finally { await browser.close(); }
+          JS
