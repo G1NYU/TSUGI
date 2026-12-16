@@ -182,7 +182,7 @@ export async function profileScroll(page, cdp, shelf, order, phase) {
       const measurement = () => page.evaluate(selector => {
         const images = [...document.querySelectorAll(selector)];
         const card = document.querySelector('[data-ui="watch-catalogue-shelf"] [data-ui="poster-card"]');
-        return { count: images.length, visible: images.filter(img => getComputedStyle(img).visibility !== 'hidden').length,
+        return { count: images.length, visible: images.filter(img => !img.hidden && getComputedStyle(img).visibility !== 'hidden').length,
           size: [card.offsetWidth, card.offsetHeight] };
       }, selector);
       const before = await measurement();
@@ -190,7 +190,7 @@ export async function profileScroll(page, cdp, shelf, order, phase) {
       const dimensions = await page.evaluate(selector => {
         const sizes = new Set();
         for (const img of document.querySelectorAll(selector)) {
-          if (img.naturalWidth && getComputedStyle(img).visibility !== 'hidden') {
+          if (img.naturalWidth && (getComputedStyle(img).visibility !== 'hidden' || img.nextElementSibling?.matches('canvas[data-catalogue-preview]:not([hidden])'))) {
             sizes.add([img.naturalWidth, img.naturalHeight, img.offsetWidth, img.offsetHeight].join('x'));
           }
         }

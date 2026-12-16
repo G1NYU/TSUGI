@@ -4878,10 +4878,12 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
             const canvas=img.parentElement.querySelector('canvas[data-catalogue-preview]');
             return {source:[img.naturalWidth,img.naturalHeight],box:[img.clientWidth,img.clientHeight],
               preview:canvas&&!canvas.hidden?[canvas.width,canvas.height]:null,
-              opacity:getComputedStyle(img).opacity,dpr:devicePixelRatio};
+              visibility:getComputedStyle(img).visibility,dpr:devicePixelRatio,
+              labelMatches:!img.alt||canvas?.getAttribute('aria-label')===img.alt};
           });
           console.log('HOME_PREVIEW '+JSON.stringify({arm,width:viewport.width,geometry}));
-          assert.equal(geometry.opacity,fallback?'1':'0');
+          assert.equal(geometry.visibility,fallback?'visible':'hidden');
+          if(!fallback)assert.ok(geometry.labelMatches);
           assert.deepEqual(geometry.preview,fallback?null:geometry.box.map(n=>Math.ceil(n*geometry.dpr*1.25)));
           assert.equal(await hero.locator('canvas[data-catalogue-preview]:not([hidden])').count(),0);
           await profileScroll(page,cdp,shelf(1),arm,'warmed');

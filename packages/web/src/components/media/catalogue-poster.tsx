@@ -1,39 +1,46 @@
 import React from 'react';
 
 // Share one resize listener and spread bursts of decoded posters across frames.
-type Draw = (width: number, height: number) => void;
-const active = new Map<Draw, HTMLImageElement>();
-const pending = new Set<Draw>();
+const active = new Set<() => void>();
+const pending = new Set<() => void>();
 let frame: number | undefined;
 let timer: number | undefined;
+let resume: number | undefined;
+let quietAt = 0;
+
+// During a first traversal let the normal image paint. Resampling and scrolling
+// compete for the main thread, even when the resampling is split across frames.
+function scrolling() {
+  quietAt = performance.now() + 160;
+}
 
 function flush() {
-  // Prepare new arrivals before the next paint instead of waiting until the
-  // end of a scroll. Limit each batch so input can run between busy shelves.
-  const end = performance.now() + 3;
-  // Read the batch together. Each canvas write can invalidate layout.
-  const batch: [Draw, number, number][] = [];
-  for (const draw of pending) {
-    const img = active.get(draw);
-    if (img) batch.push([draw, img.clientWidth, img.clientHeight]);
-    if (batch.length === 12) break;
+  frame = undefined;
+  const wait = quietAt - performance.now();
+  if (wait > 0) {
+    resume = window.setTimeout(() => {
+      resume = undefined;
+      if (pending.size) frame = requestAnimationFrame(flush);
+    }, Math.ceil(wait));
+    return;
   }
-  for (const [draw, width, height] of batch) {
+  const end = performance.now() + 3;
+  for (const draw of pending) {
     pending.delete(draw);
-    draw(width, height);
+    draw();
     if (performance.now() >= end) break;
   }
   frame = pending.size ? requestAnimationFrame(flush) : undefined;
 }
 
-function enqueue(draw: Draw) {
+function enqueue(draw: () => void) {
   pending.add(draw);
-  frame ??= requestAnimationFrame(flush);
+  if (resume === undefined) frame ??= requestAnimationFrame(flush);
 }
 
 function resize() {
   window.clearTimeout(timer);
-  timer = window.setTimeout(() => active.forEach((_, draw) => enqueue(draw)), 180);
+  timer = window.setTimeout(() => active.forEach(enqueue), 180);
 }
 
 /** Paint only the centered object-cover crop. Never fetch or export protected pixels. */
@@ -50,15 +57,17 @@ export function CataloguePoster({
     const canvas = surface.current;
     if (!img || !canvas || !img.closest('[data-watch-home] [data-ui="watch-catalogue-shelf"] [data-ui="poster-card-image"]')) return;
 
-    const original = img.style.opacity;
+    const original = img.style.visibility;
     const restore = () => {
       if (canvas.hidden) return;
-      img.style.opacity = original;
+      img.style.visibility = original;
       canvas.hidden = true;
       canvas.width = 0;
       canvas.height = 0;
     };
-    const draw: Draw = (w, h) => {
+    const draw = () => {
+      const w = img.clientWidth;
+      const h = img.clientHeight;
       const sw = img.naturalWidth;
       const sh = img.naturalHeight;
       if (!w || !h || !sw || !sh) return restore();
@@ -76,18 +85,25 @@ export function CataloguePoster({
         const ch = h * ratio;
         canvas.width = width;
         canvas.height = height;
-        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'medium';
         ctx.drawImage(img, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, width, height);
+        // Keep the source measurable for resize without compositing an opacity fade.
+        if (img.alt) {
+          canvas.setAttribute('role', 'img');
+          canvas.setAttribute('aria-label', img.alt);
+          canvas.removeAttribute('aria-hidden');
+        }
         canvas.hidden = false;
-        img.style.opacity = '0';
+        img.style.visibility = 'hidden';
       } catch {
         restore();
       }
     };
     const loaded = () => enqueue(draw);
-    active.set(draw, img);
+    active.add(draw);
     if (active.size === 1) {
       window.addEventListener('resize', resize);
+      document.addEventListener('scroll', scrolling, { capture: true, passive: true });
     }
     img.addEventListener('load', loaded);
     img.addEventListener('error', restore);
@@ -98,9 +114,12 @@ export function CataloguePoster({
       pending.delete(draw);
       if (!active.size) {
         window.removeEventListener('resize', resize);
+        document.removeEventListener('scroll', scrolling, true);
         window.clearTimeout(timer);
+        window.clearTimeout(resume);
         if (frame !== undefined) cancelAnimationFrame(frame);
-        frame = undefined;
+        frame = resume = undefined;
+        quietAt = 0;
       }
       img.removeEventListener('load', loaded);
       img.removeEventListener('error', restore);
