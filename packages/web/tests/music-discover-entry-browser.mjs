@@ -32,7 +32,15 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     await verifyCinematicThemeMaterials({page,music,nav,screenshotDir});
     const header=music.locator('.oto-topbar[data-discover-available]');
     assert.equal(await header.getByRole('button',{name:/Search|Discover|Library/}).count(),0,'the sidebar owns Search, Discover and Library');
-    assert.equal(await header.getByRole('button',{name:'Open saved tracks',exact:true}).count(),1);
+    assert.equal(await header.getByRole('button',{name:'Open saved tracks',exact:true}).count(),0,'Discover does not duplicate the Saved tracks route');
+    const savedTracks=nav.getByRole('button',{name:'Saved tracks',exact:true});
+    await savedTracks.press('Enter');
+    assert.equal(await music.getAttribute('data-music-view'),'library');
+    assert.equal(await header.getByRole('button',{name:'Open saved tracks',exact:true}).count(),0,'Library also leaves Saved tracks in its sidebar');
+    await music.getByRole('heading',{name:'Saved tracks',exact:true}).waitFor();
+    if(screenshotDir) await page.screenshot({path:join(screenshotDir,'music-library-saved-no-shortcut.png'),animations:'disabled'});
+    await nav.getByRole('button',{name:'Discover',exact:true}).press('Enter');
+    await feature.getByRole('heading',{name:trackTitle,exact:true}).waitFor();
     assert.equal(await entry.locator('.discover-tile').count(),0,'Discover does not duplicate sidebar routes');
     await entry.getByRole('button',{name:'More actions for Fixture playlist'}).press('Enter');
     await page.getByRole('menu',{name:'Actions for Fixture playlist'}).waitFor();
@@ -75,7 +83,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
         return {area:[area.left,area.right],railRight:rail.right,hero:[hero.left,hero.right],
           left:['.oto-breadcrumb','.oto-discover-hero-copy','.oto-discover-row-head h3',
             '.oto-discover-pick-grid','.oto-source-status > span'].map(left),
-          right:['.oto-discover-top-actions','.oto-discover-pick-grid','.oto-source-status'].map(right),
+          right:['.oto-topbar[data-discover-available]','.oto-discover-pick-grid','.oto-source-status'].map(right),
           divider:getComputedStyle(source).borderBlockEndWidth};
       });
       assert.ok(edges.left.every(x=>Math.abs(x-edges.area[0])<1)&&edges.right.every(x=>Math.abs(x-edges.area[1])<1),
@@ -259,8 +267,7 @@ async function verifyFullDiscoverCarousel({browser,origin,installDesktopFixture,
           const within=areas.every(box=>box.left>=frame.left-.5&&box.right<=frame.right+.5&&box.top>=frame.top-.5&&box.bottom<=frame.bottom+.5);
           const collision=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5;
           const workspace=node.closest('[data-page="music"]');
-          const headerBottom=Math.max(...[...workspace.querySelectorAll('.oto-discover-top-actions')]
-            .map(control=>control.getBoundingClientRect().bottom));
+          const headerBottom=workspace.querySelector('.oto-topbar[data-discover-available]').getBoundingClientRect().bottom;
           return {buttons:controls.length,viewport:frame.left>=-.5&&frame.right<=document.documentElement.clientWidth+.5,
             within,separate:areas.every((box,i)=>areas.slice(i+1).every(other=>!collision(box,other))),
             headerClear:!wide||!cover||cover.top>=headerBottom+18,
@@ -370,8 +377,8 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
       assert.ok(state.tiles.every(tile=>tile.label==='rgb(255, 251, 246)'&&tile.frost==='none'));
     }
     if(!anime){
-      assert.equal(state.shortcuts.length,2);
-      for(const finish of state.shortcuts)assert.deepEqual(finish,reference,'Saved and the secondary hero action match the Home pill');
+      assert.equal(state.shortcuts.length,1);
+      for(const finish of state.shortcuts)assert.deepEqual(finish,reference,'the secondary hero action matches the Home pill');
     }
     if(anime)assert.equal(state.actualGlass,state.glass,`${mode}: sliding pill uses palette glass`);
     assert.equal(state.primary,state.ink,`${mode}: hero action keeps the high-contrast palette ink fill`);

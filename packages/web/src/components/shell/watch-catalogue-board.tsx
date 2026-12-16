@@ -2,6 +2,7 @@ import { WatchPosterCard } from './watch-rating-badges';
 import { SelectionGlide } from '@/components/shell/selection-glide';
 import { ProviderRating } from '@/components/provider-mark';
 import { useDesktopArea } from '@/lib/desktop-area';
+import { useNear } from '@/hooks/use-in-view';
 import React from 'react';
 import { useReducedMotion } from 'motion/react';
 import { FiArrowUpRight, FiBookmark, FiFilm, FiPause, FiPlay } from 'react-icons/fi';
@@ -43,6 +44,7 @@ type Props={
   openTitle(item:Item,sourceId?:number):void;openHistory?(progress:WatchProgress,metadata?:AddonMetadata,mode?:WatchHistoryOpenMode,opener?:HTMLElement):void;historyMenuDestination?:WatchHistoryMenuDestination;openAddons():void;
 };
 const BATCH=6;
+const HOME_ARTWORK_MARGIN='180px 0px';
 const SEARCH_BATCH=24;
 const PARALLEL=4;
 const RESULT_BATCH=48;
@@ -128,6 +130,79 @@ function HomeSpotlight({profileId,mediaType,feed,busy,posterPattern,openTitle,ca
   </section>;
 }
 
+/** Hover, focus, rotation and metadata are local to the hero, not every shelf. */
+function MoviesHomeHero({profileId,featuredItems,active,paused,busy,customizing,continuing,openTitle,openHistory,cardActions}:
+  Pick<Props,'profileId'|'active'|'paused'|'busy'|'openTitle'|'openHistory'|'cardActions'> & {
+    featuredItems:ReturnType<typeof chooseWatchFeatured<{sourceId?:number}>>;customizing:boolean;continuing:WatchHistoryEntry[];
+  }){
+  const [featuredResolved,setFeaturedResolved]=React.useState<{key:string;title:TmdbTitle}|null>(null);
+  const [heroKey,setHeroKey]=React.useState<string>();
+  const [heroAutoPaused,setHeroAutoPaused]=React.useState(false);
+  const [heroHovered,setHeroHovered]=React.useState(false);
+  const [heroFocused,setHeroFocused]=React.useState(false);
+  const [heroVisible,setHeroVisible]=React.useState(true);
+  const [documentVisible,setDocumentVisible]=React.useState(()=>!document.hidden);
+  const heroRef=React.useRef<HTMLElement|null>(null);
+  const reducedMotion=useReducedMotion();
+  const heroIndex=Math.max(0,featuredItems.findIndex(row=>row.key===heroKey));
+  const featured=featuredItems[heroIndex],displayedKey=featured?.key;
+  React.useEffect(()=>{if(displayedKey&&displayedKey!==heroKey)setHeroKey(displayedKey);},[displayedKey,heroKey]);
+  React.useEffect(()=>{
+    const update=()=>setDocumentVisible(!document.hidden);
+    document.addEventListener('visibilitychange',update);
+    return ()=>document.removeEventListener('visibilitychange',update);
+  },[]);
+  const hasHero=!!featured;
+  React.useEffect(()=>{
+    const element=heroRef.current;
+    if(!element||typeof IntersectionObserver==='undefined')return;
+    const observer=new IntersectionObserver(entries=>setHeroVisible(entries.some(entry=>entry.isIntersecting&&entry.intersectionRatio>=.2)),{threshold:[0,.2]});
+    observer.observe(element);
+    return ()=>observer.disconnect();
+  },[hasHero]);
+  const nextHeroKey=featuredItems.length>1?featuredItems[(heroIndex+1)%featuredItems.length].key:undefined;
+  React.useEffect(()=>{
+    if(!active||paused||busy||customizing||reducedMotion||heroAutoPaused||heroHovered||heroFocused||!heroVisible||!documentVisible||!nextHeroKey||nextHeroKey===displayedKey)return;
+    const timer=window.setTimeout(()=>setHeroKey(nextHeroKey),6000);
+    return ()=>window.clearTimeout(timer);
+  },[active,paused,busy,customizing,reducedMotion,heroAutoPaused,heroHovered,heroFocused,heroVisible,documentVisible,displayedKey,nextHeroKey]);
+  const featuredId=featured?.item.id,featuredType=featured?.item.mediaType;
+  const featureKey=JSON.stringify([profileId,featuredId,featuredType]);
+  const featuredMetadata=featuredResolved?.key===featureKey?featuredResolved.title:null;
+  React.useEffect(()=>{if(!active||paused||!featuredId||!featuredType)return;let current=true;void loadTmdbTitle(profileId,featuredType,featuredId).then(item=>{if(current)setFeaturedResolved({key:featureKey,title:item});}).catch(()=>{});return ()=>{current=false;};},[profileId,active,paused,featuredId,featuredType,featureKey]);
+  const featuredYear=(featuredMetadata?.releaseInfo??featured?.item.releaseInfo)?.slice(0,4);
+  const featuredRating=featuredMetadata?.tmdbRating??featured?.item.tmdbRating;
+  const featuredResume=featured&&continuing.find(({progress:p})=>(p.itemId===featured.item.id||p.itemId===featuredMetadata?.imdbId)&&p.mediaType===featured.item.mediaType&&p.positionMs<p.durationMs)?.progress;
+  const featuredQueue=featured&&cardActions?.(featured.item).find(action=>action.id==='queue');
+  return featured ? <section ref={heroRef} data-ui="hero" className="tsugi-watch-featured tsugi-home-featured" aria-label={t`Featured movies and series`}
+      onPointerEnter={()=>setHeroHovered(true)} onPointerLeave={()=>setHeroHovered(false)}
+      onFocusCapture={()=>setHeroFocused(true)} onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))setHeroFocused(false);}}>
+      <BackdropFrame className="pointer-events-none tsugi-watch-featured-art">
+        <Artwork key={featured.key} eager src={[featuredMetadata?.background,featured.item.background,featuredMetadata?.poster,featured.item.poster,...(featured.item.posterAlternatives??[])].filter((value):value is string=>!!value)} alt="" className={featuredMetadata?.background||featured.item.background?'tsugi-watch-featured-backdrop':'tsugi-watch-featured-poster'}/>
+      </BackdropFrame>
+      <div className="tsugi-watch-featured-copy">
+        <h2>{featuredMetadata?.logo?<span className="tsugi-watch-featured-logo"><Artwork key={featuredMetadata.logo} eager src={featuredMetadata.logo} alt={featuredMetadata.name} standIn={<span className="tsugi-watch-featured-logo-fallback">{featuredMetadata.name}</span>}/></span>:featuredMetadata?.name??featured.item.name}</h2>
+        <div className="tsugi-watch-featured-meta"><span>{featured.kind==='series'?t`Series`:featured.kind==='movie'?t`Movie`:t`Anime`}</span>{featuredYear&&<span>{featuredYear}</span>}{featuredRating!==undefined&&featuredRating>0&&<span className="tsugi-watch-rating"><ProviderRating provider="tmdb" label={t`TMDB`} value={featuredRating.toFixed(1)+'/10'}/></span>}{!!featuredMetadata?.genres?.length&&<span>{featuredMetadata.genres.slice(0,2).join(' · ')}</span>}</div>
+        {(featuredMetadata?.description||featured.item.description)&&<p className="line-clamp-2">{featuredMetadata?.description??featured.item.description}</p>}
+        <div className="tsugi-watch-featured-actions">
+          {featuredResume&&openHistory?<><button type="button" className="tsugi-discover-button tsugi-home-hero-primary" disabled={busy} onClick={()=>openHistory(featuredResume)}><MovieGlyph name="tv"/><Trans>Resume</Trans></button><button type="button" className="tsugi-discover-button tsugi-home-hero-secondary" data-surface-finish="glass-pill" disabled={busy} onClick={()=>openTitle(featured.item,featured.target.sourceId)}><Trans>View title</Trans></button></>:<><button type="button" className="tsugi-discover-button tsugi-home-hero-primary" disabled={busy} onClick={()=>openTitle(featured.item,featured.target.sourceId)}><Trans>View title</Trans></button>{featuredQueue&&<button type="button" className="tsugi-discover-button tsugi-home-hero-secondary" data-surface-finish="glass-pill" aria-pressed={featuredQueue.selected} disabled={featuredQueue.disabled} onClick={featuredQueue.run}><MovieGlyph name={featuredQueue.selected?'list':'add'}/>{featuredQueue.label}</button>}</>}
+        </div>
+      </div>
+        {featuredItems.length>1&&<div data-ui="watch-featured-nav" className="tsugi-watch-featured-nav" role="group" aria-label={t`Featured titles`}>
+          <button type="button" className="tsugi-read-action" aria-label={t`Previous featured title`} disabled={busy} onClick={()=>setHeroKey(featuredItems[(heroIndex+featuredItems.length-1)%featuredItems.length].key)}>‹</button>
+          <div className="tsugi-watch-featured-pips">{featuredItems.map((entry,index)=>{const name=entry.item.name;return <button type="button" key={entry.key} title={name} aria-label={t`Show ${name}`} aria-current={index===heroIndex?'true':undefined} disabled={busy} onClick={()=>setHeroKey(entry.key)}><span aria-hidden="true"/></button>;})}</div>
+          <button type="button" className="tsugi-read-action" aria-label={t`Next featured title`} disabled={busy} onClick={()=>setHeroKey(featuredItems[(heroIndex+1)%featuredItems.length].key)}>›</button>
+          {!reducedMotion&&<button type="button" className="tsugi-featured-autoplay" aria-label={t`Pause featured rotation`} aria-pressed={heroAutoPaused} title={heroAutoPaused?t`Resume featured rotation`:t`Pause featured rotation`} onClick={()=>setHeroAutoPaused(value=>!value)}>{heroAutoPaused?<FiPlay aria-hidden/>:<FiPause aria-hidden/>}</button>}
+        </div>}
+    </section> : null;
+}
+
+function WatchCatalogueShelf({home,children}:{home:boolean;children(artworkReady:boolean):React.ReactNode}){
+  const [ref,near]=useNear<HTMLElement>(HOME_ARTWORK_MARGIN,!home);
+  return <section ref={ref} className="tsugi-watch-shelf" data-ui="watch-catalogue-shelf"
+    data-home-catalogue={home||undefined} data-home-artwork-ready={home?near:undefined}>{children(!home||near)}</section>;
+}
+
 function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paused,run,openTitle,openAddons,includeHistory,openHistory,historyMenuDestination,cardActions,browseNavigation,viewContinue,viewQueue,catalogueAction,homeControlsEnabled,resumeOnly=false,search,scope='all',kind='all',seriesDiscovery=false}:Props & {targets:Target[];search:string;kind?:Kind;catalogueAction?:React.ReactNode}){
   const home=!!includeHistory&&!resumeOnly&&!search;
   const [homeFilter,setHomeFilter]=React.useState<'all'|'movie'|'series'>('all');
@@ -148,7 +223,6 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
   const [tvmazeFailed,setTvmazeFailed]=React.useState(false);
   const [searchAttempt,setSearchAttempt]=React.useState(0);
   const checkedAliases=React.useRef(new Set<string>());
-  const [featuredResolved,setFeaturedResolved]=React.useState<{key:string;title:TmdbTitle}|null>(null);
   const inFlight=React.useRef(new Set<string>());
   const [rows,setRows]=React.useState<Record<string,Row>>({});
   const [stopped,setStopped]=React.useState(false);
@@ -207,44 +281,10 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
     return ()=>window.clearTimeout(timer);
   },[active,paused,busy,stopped,rows,limit,targets,includeHistory,history,historyFailed,profileId,run,search]);
 
-  const [heroKey,setHeroKey]=React.useState<string>();
-  const [heroAutoPaused,setHeroAutoPaused]=React.useState(false);
-  const [heroHovered,setHeroHovered]=React.useState(false);
-  const [heroFocused,setHeroFocused]=React.useState(false);
-  const [heroVisible,setHeroVisible]=React.useState(true);
-  const [documentVisible,setDocumentVisible]=React.useState(()=>!document.hidden);
-  const heroRef=React.useRef<HTMLElement|null>(null);
-  const reducedMotion=useReducedMotion();
   const popularItems=[...(movieFeed.result?.items??[]),...(seriesFeed.result?.items??[])];
   const featuredItems=home&&homeLayout.hero?chooseWatchFeatured<{sourceId?:number}>(popularItems.length
     ?popularItems.map(item=>({target:{},item,sourceId:0}))
     :visible.flatMap(target=>rows[target.key]?.page?.items.slice(0,2).map(item=>({target:{sourceId:target.source.sourceId},item,sourceId:target.source.sourceId}))??[])):[];
-  const heroIndex=Math.max(0,featuredItems.findIndex(row=>row.key===heroKey));
-  const featured=featuredItems[heroIndex],displayedKey=featured?.key;
-  React.useEffect(()=>{if(displayedKey&&displayedKey!==heroKey)setHeroKey(displayedKey);},[displayedKey,heroKey]);
-  React.useEffect(()=>{
-    const update=()=>setDocumentVisible(!document.hidden);
-    document.addEventListener('visibilitychange',update);
-    return ()=>document.removeEventListener('visibilitychange',update);
-  },[]);
-  const hasHero=!!featured;
-  React.useEffect(()=>{
-    const element=heroRef.current;
-    if(!element||typeof IntersectionObserver==='undefined')return;
-    const observer=new IntersectionObserver(entries=>setHeroVisible(entries.some(entry=>entry.isIntersecting&&entry.intersectionRatio>=.2)),{threshold:[0,.2]});
-    observer.observe(element);
-    return ()=>observer.disconnect();
-  },[hasHero]);
-  const nextHeroKey=featuredItems.length>1?featuredItems[(heroIndex+1)%featuredItems.length].key:undefined;
-  React.useEffect(()=>{
-    if(!home||!active||paused||busy||customizing||reducedMotion||heroAutoPaused||heroHovered||heroFocused||!heroVisible||!documentVisible||!nextHeroKey||nextHeroKey===displayedKey)return;
-    const timer=window.setTimeout(()=>setHeroKey(nextHeroKey),6000);
-    return ()=>window.clearTimeout(timer);
-  },[home,active,paused,busy,customizing,reducedMotion,heroAutoPaused,heroHovered,heroFocused,heroVisible,documentVisible,displayedKey,nextHeroKey]);
-  const featuredId=featured?.item.id,featuredType=featured?.item.mediaType;
-  const featureKey=JSON.stringify([profileId,featuredId,featuredType]);
-  const featuredMetadata=featuredResolved?.key===featureKey?featuredResolved.title:null;
-  React.useEffect(()=>{if(!active||paused||!includeHistory||!featuredId||!featuredType)return;let current=true;void loadTmdbTitle(profileId,featuredType,featuredId).then(item=>{if(current)setFeaturedResolved({key:featureKey,title:item});}).catch(()=>{});return ()=>{current=false;};},[profileId,active,paused,includeHistory,featuredId,featuredType,featureKey]);
   React.useEffect(()=>{
     if(seriesDiscovery||!search||!active||paused||scope!=='all'||kind==='anime')return;
     const addonItems=Object.values(rows).flatMap(row=>row.page?.items??[]);
@@ -272,10 +312,6 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
   const continuing=history?.filter(row=>!row.progress.completed&&row.progress.positionMs>0).slice(0,resumeOnly?undefined:12)??[];
   const prioritizeResume=home&&homeFilter==='all'&&!homeLayout.hidden.includes('resume');
   const {image:resumeArt,borrowMetadata}=useWatchResumeArtwork(profileId,includeHistory?continuing.map(row=>row.progress):[],prioritizeResume);
-  const featuredYear=(featuredMetadata?.releaseInfo??featured?.item.releaseInfo)?.slice(0,4);
-  const featuredRating=featuredMetadata?.tmdbRating??featured?.item.tmdbRating;
-  const featuredResume=featured&&continuing.find(({progress:p})=>(p.itemId===featured.item.id||p.itemId===featuredMetadata?.imdbId)&&p.mediaType===featured.item.mediaType&&p.positionMs<p.durationMs)?.progress;
-  const featuredQueue=featured&&cardActions?.(featured.item).find(action=>action.id==='queue');
   const resumeCards=(includeHistory?continuing:[]).map((row,index)=>{
     const p=row.progress;
     const {numbers,percent,remainingMinutes}=watchResumePresentation(p);
@@ -299,30 +335,11 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
       <TsugiIcon name={controlsVisible?'up':'down'}/><span>{toggleLabel}</span>
     </button>:null;
   return <>
-    {home&&featured&&<section ref={heroRef} data-ui="hero" className="tsugi-watch-featured tsugi-home-featured" aria-label={t`Featured movies and series`}
-      onPointerEnter={()=>setHeroHovered(true)} onPointerLeave={()=>setHeroHovered(false)}
-      onFocusCapture={()=>setHeroFocused(true)} onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))setHeroFocused(false);}}>
-      <BackdropFrame className="pointer-events-none tsugi-watch-featured-art">
-        <Artwork key={featured.key} eager src={[featuredMetadata?.background,featured.item.background,featuredMetadata?.poster,featured.item.poster,...(featured.item.posterAlternatives??[])].filter((value):value is string=>!!value)} alt="" className={featuredMetadata?.background||featured.item.background?'tsugi-watch-featured-backdrop':'tsugi-watch-featured-poster'}/>
-      </BackdropFrame>
-      <div className="tsugi-watch-featured-copy">
-        <h2>{featuredMetadata?.logo?<span className="tsugi-watch-featured-logo"><Artwork key={featuredMetadata.logo} eager src={featuredMetadata.logo} alt={featuredMetadata.name} standIn={<span className="tsugi-watch-featured-logo-fallback">{featuredMetadata.name}</span>}/></span>:featuredMetadata?.name??featured.item.name}</h2>
-        <div className="tsugi-watch-featured-meta"><span>{featured.kind==='series'?t`Series`:featured.kind==='movie'?t`Movie`:t`Anime`}</span>{featuredYear&&<span>{featuredYear}</span>}{featuredRating!==undefined&&featuredRating>0&&<span className="tsugi-watch-rating"><ProviderRating provider="tmdb" label={t`TMDB`} value={featuredRating.toFixed(1)+'/10'}/></span>}{!!featuredMetadata?.genres?.length&&<span>{featuredMetadata.genres.slice(0,2).join(' · ')}</span>}</div>
-        {(featuredMetadata?.description||featured.item.description)&&<p className="line-clamp-2">{featuredMetadata?.description??featured.item.description}</p>}
-        <div className="tsugi-watch-featured-actions">
-          {featuredResume&&openHistory?<><button type="button" className="tsugi-discover-button tsugi-home-hero-primary" disabled={busy} onClick={()=>openHistory(featuredResume)}><MovieGlyph name="tv"/><Trans>Resume</Trans></button><button type="button" className="tsugi-discover-button tsugi-home-hero-secondary" data-surface-finish="glass-pill" disabled={busy} onClick={()=>openTitle(featured.item,featured.target.sourceId)}><Trans>View title</Trans></button></>:<><button type="button" className="tsugi-discover-button tsugi-home-hero-primary" disabled={busy} onClick={()=>openTitle(featured.item,featured.target.sourceId)}><Trans>View title</Trans></button>{featuredQueue&&<button type="button" className="tsugi-discover-button tsugi-home-hero-secondary" data-surface-finish="glass-pill" aria-pressed={featuredQueue.selected} disabled={featuredQueue.disabled} onClick={featuredQueue.run}><MovieGlyph name={featuredQueue.selected?'list':'add'}/>{featuredQueue.label}</button>}</>}
-        </div>
-      </div>
-        {featuredItems.length>1&&<div data-ui="watch-featured-nav" className="tsugi-watch-featured-nav" role="group" aria-label={t`Featured titles`}>
-          <button type="button" className="tsugi-read-action" aria-label={t`Previous featured title`} disabled={busy} onClick={()=>setHeroKey(featuredItems[(heroIndex+featuredItems.length-1)%featuredItems.length].key)}>‹</button>
-          <div className="tsugi-watch-featured-pips">{featuredItems.map((entry,index)=>{const name=entry.item.name;return <button type="button" key={entry.key} title={name} aria-label={t`Show ${name}`} aria-current={index===heroIndex?'true':undefined} disabled={busy} onClick={()=>setHeroKey(entry.key)}><span aria-hidden="true"/></button>;})}</div>
-          <button type="button" className="tsugi-read-action" aria-label={t`Next featured title`} disabled={busy} onClick={()=>setHeroKey(featuredItems[(heroIndex+1)%featuredItems.length].key)}>›</button>
-          {!reducedMotion&&<button type="button" className="tsugi-featured-autoplay" aria-label={t`Pause featured rotation`} aria-pressed={heroAutoPaused} title={heroAutoPaused?t`Resume featured rotation`:t`Pause featured rotation`} onClick={()=>setHeroAutoPaused(value=>!value)}>{heroAutoPaused?<FiPlay aria-hidden/>:<FiPause aria-hidden/>}</button>}
-        </div>}
-    </section>}
+    {home&&<MoviesHomeHero profileId={profileId} featuredItems={featuredItems} active={active} paused={paused}
+      busy={busy} customizing={customizing} continuing={continuing} openTitle={openTitle} openHistory={openHistory} cardActions={cardActions}/>}
     {home?<div className="tsugi-home-controls" data-ui="watch-home-controls">{controlsToggle}<nav id={homeControlsId} className="tsugi-watch-text-tabs tsugi-home-tabs" data-ui="watch-hub-tabs" data-selection-glide="underline" aria-label={t`Browse Watch`} hidden={!!homeControlsEnabled&&!controlsVisible}>
       {([['all',t`For you`],['movie',t`Movies`],['series',t`Series`]] as const).map(([value,label])=><button type="button" key={value} aria-current={homeFilter===value?'page':undefined} aria-pressed={homeFilter===value} disabled={busy} onClick={()=>setHomeFilter(value)}>{label}</button>)}
-      {viewQueue&&<button type="button" data-surface-finish="glass-pill" disabled={busy} onClick={viewQueue}><Trans>My queue</Trans></button>}
+      {viewQueue&&<button type="button" disabled={busy} onClick={viewQueue}><Trans>My queue</Trans></button>}
       <button type="button" className="tsugi-home-customize" aria-expanded={customizing} disabled={busy} onClick={()=>setCustomizing(value=>!value)}><Trans>Customize</Trans></button>
       {catalogueAction}
       <SelectionGlide kind="underline" selection={homeFilter} keyboard/>
@@ -367,15 +384,15 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
       {populated.map(target=>{
         const row=rows[target.key];
         const rowTitle=target.source.sourceId===0?(target.catalog.id==='top'?(target.catalog.mediaType==='movie'?t`Popular movies`:t`Popular series`):(target.catalog.mediaType==='movie'?t`Featured movies`:t`Featured series`)):target.catalog.name;
-        return <section className="tsugi-watch-shelf" key={target.key} data-ui="watch-catalogue-shelf" data-home-catalogue={home||undefined}>
+        return <WatchCatalogueShelf key={target.key} home={home}>{artworkReady=>
           <MediaRow contained id={profileId+':'+target.key+':'+homeFilter} shape="poster" title={<>{rowTitle}{home&&target.source.manifest.name!==rowTitle&&<span className="tsugi-home-source">{target.source.manifest.name}</span>}{!home&&target.source.sourceId!==0&&<span className="tsugi-watch-muted"> · {target.catalog.mediaType.toLowerCase().startsWith('anime')?t`Anime`:target.catalog.mediaType.toLowerCase()==='series'?t`Series`:target.catalog.mediaType.toLowerCase()==='movie'?t`Movies`:t`Mixed titles`}</span>}</>} loading={!!row?.loading&&!row.page||!row&&!stopped} action={row?.page&&<div className="flex flex-wrap gap-2">
               {row.skip>0&&<button type="button" className="tsugi-watch-text-action tsugi-watch-page-action" disabled={busy||!canRequest||row.loading} onClick={()=>void load(target,0)}><Trans>First page</Trans></button>}
               {row.page.nextSkip!==null&&<button type="button" className="tsugi-watch-text-action tsugi-watch-page-action" disabled={busy||!canRequest||row.loading} onClick={()=>void load(target,row.page!.nextSkip!)}><Trans>Next page</Trans></button>}
               {row.error&&<button type="button" className="tsugi-read-action" disabled={busy||!canRequest||row.loading} onClick={()=>void load(target,row.skip)}><Trans>Retry</Trans></button>}
           </div>}>
-            {catalogueItems(target).map(item=><WatchPosterCard ratingItem={item} key={JSON.stringify([item.mediaType,item.id])} title={item.name} image={watchPosterSources(item,posterPattern)} subtitle={home?item.releaseInfo:undefined} itemType={item.mediaType.includes('movie')?t`Movie`:item.mediaType.startsWith('anime')?t`Anime`:t`Series`} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item,target.source.sourceId)}/>)}
+            {catalogueItems(target).map(item=><WatchPosterCard ratingItem={item} hideArtwork={!artworkReady} key={JSON.stringify([item.mediaType,item.id])} title={item.name} image={artworkReady?watchPosterSources(item,posterPattern):null} subtitle={home?item.releaseInfo:undefined} itemType={item.mediaType.includes('movie')?t`Movie`:item.mediaType.startsWith('anime')?t`Anime`:t`Series`} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item,target.source.sourceId)}/>)}
           </MediaRow>
-        </section>;
+        }</WatchCatalogueShelf>;
       })}
       {failed.length>0&&<div className="tsugi-watch-muted" data-ui="watch-catalogue-failures">
         <p role="status"><Trans>Some addon catalogues could not load compatible titles.</Trans></p>

@@ -1,7 +1,11 @@
 import React from 'react';
+import type { AudioBadgePack } from '@/lib/music/audio-badge-pack';
+import type { AudioBadge } from '@/lib/music/audio-format';
+import { AudioBadgeRow } from './audio-badge-row';
+import { AutoMixControl, type AutoMixState } from './automix-control';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
-import { FiArrowRight, FiBookmark, FiFolder, FiHeadphones, FiMusic, FiPlay, FiPlus, FiSearch } from 'react-icons/fi';
+import { FiArrowRight, FiFolder, FiHeadphones, FiMusic, FiPlay, FiPlus, FiSearch } from 'react-icons/fi';
 import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import { AnimeCollectionMenu } from '@/components/media/anime-collection-menu';
 import { largerDiscoverCover } from '@/lib/music/discover-artwork';
@@ -10,17 +14,13 @@ import { moveCinematicCarousel, useCinematicDirections } from './cinematic-inter
 import { MusicArtwork } from './music-artwork';
 import './discover-entry.css';
 
-export function DiscoverSavedAction({onSaved}:{onSaved:()=>void}) {
-  return <div className="oto-discover-top-actions">
-    <button type="button" data-surface-finish="glass-pill" aria-label={t`Open saved tracks`} onClick={onSaved}><FiBookmark aria-hidden/><span><Trans>Saved</Trans></span></button>
-  </div>;
-}
-
 export type LiveDiscoverPick={key:string;item:EclipseCatalogItem;open:()=>void;actions?:CardContextAction[]};
-type DiscoverPlaybackFeature={title:string;byline?:string;providerLabel?:string;artwork?:string;paused:boolean;
+type DiscoverPlaybackFeature={title:string;byline?:string;providerLabel?:string;artwork?:string;paused:boolean;badges:readonly AudioBadge[];quality:string;
   action:'album'|'artist'|'player';actionLabel?:string;open:()=>void};
 
-export function DiscoverEditorialHero({featured,byline,providerLabel,slides,current,onSelect,hasPlayback,playback,onPlaying,hasSource,loading,findAndPlay,onOpen,onLibrary,more}:{
+export function DiscoverEditorialHero({featured,byline,providerLabel,slides,current,onSelect,hasPlayback,playback,onPlaying,hasSource,loading,findAndPlay,onOpen,onLibrary,more,badgePack,automix}:{
+  badgePack:AudioBadgePack;
+  automix?:AutoMixState;
   featured?:EclipseCatalogItem;byline?:string;providerLabel?:React.ReactNode;slides:readonly {key:string;title:string}[];
   current:number;onSelect:(index:number)=>void;hasPlayback:boolean;playback?:DiscoverPlaybackFeature;onPlaying:()=>void;
   hasSource:boolean;loading:boolean;findAndPlay:boolean;onOpen:()=>void;onLibrary:()=>void;more?:React.ReactNode;
@@ -68,11 +68,16 @@ export function DiscoverEditorialHero({featured,byline,providerLabel,slides,curr
         </button>:<button type="button" className="oto-discover-primary" onClick={onOpen}>{action}</button>}
         {!playback&&more}
         <button type="button" className="oto-discover-secondary" data-surface-finish="glass-pill" onClick={onLibrary}><FiFolder aria-hidden/><Trans>Open library</Trans></button>
+        {playback&&automix&&<AutoMixControl state={automix} variant="hero"/>}
       </div>
     </div>
     {playbackArt&&<div className="oto-discover-playing-cover" aria-hidden="true">
       <MusicArtwork source={playbackArt} target={768} className="size-full object-cover"/>
     </div>}
+    {playbackArt&&playback&&(playback.badges.length>0||playback.quality&&playback.quality!==playback.providerLabel)&&
+      <div className="oto-discover-playing-badges">
+        <AudioBadgeRow pack={badgePack} badges={playback.badges} quality={playback.quality} originLabel="screen-reader" ui="discover-audio-badges"/>
+      </div>}
     {(slides.length>1||(hasPlayback&&slides.length>0))&&<div ref={dots} className="oto-discover-feature-dots" role="group" aria-label={t`Featured music slides`} onKeyDown={moveCinematicCarousel}>
       {hasPlayback&&<button type="button" aria-label={t`Now playing slide`} aria-pressed={!!playback} onClick={onPlaying}><i aria-hidden/></button>}
       {slides.map(({key,title},index)=><button type="button" key={key} aria-label={t`Feature ${title}`}

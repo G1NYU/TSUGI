@@ -5,7 +5,7 @@ import { type AudioBadgePack, type AudioBadgeTone } from '@/lib/music/audio-badg
 import { AudioBadgeMark, audioBadgeTone } from './audio-badge-mark';
 import './audio-badge-packs.css';
 
-export function AudioBadgeRow({pack,badges,sourceName,quality,ui,lightSurface=false,preview=false}:{
+export function AudioBadgeRow({pack,badges,sourceName,quality,ui,lightSurface=false,preview=false,originLabel='inline'}:{
   pack:AudioBadgePack;
   badges?:readonly AudioBadge[];
   sourceName?:string;
@@ -13,6 +13,7 @@ export function AudioBadgeRow({pack,badges,sourceName,quality,ui,lightSurface=fa
   ui?:string;
   lightSurface?:boolean;
   preview?:boolean;
+  originLabel?:'inline'|'screen-reader';
 }){
   const original=pack.style==='original';
   return <div className="oto-audio-badges" data-ui={ui} data-audio-badges={preview?undefined:'true'}
@@ -27,7 +28,7 @@ export function AudioBadgeRow({pack,badges,sourceName,quality,ui,lightSurface=fa
           {badge.kind!=='detail'&&(original?<AudioBadgeMark label={badge.label}/>:<span className="audio-pack-mark"><AudioBadgeMark label={badge.label}/></span>)}{badge.label}
         </span>;
       })}
-      {badges.some(badge=>badge.origin==='provider')&&<span className="oto-audio-origin"><Trans>Provider-reported</Trans></span>}
+      {badges.some(badge=>badge.origin==='provider')&&<span className={originLabel==='screen-reader'?'sr-only':'oto-audio-origin'}><Trans>Provider-reported</Trans></span>}
     </>:quality&&quality!==sourceName&&<span>{quality}</span>}
   </div>;
 }

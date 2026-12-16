@@ -72,7 +72,7 @@ export async function verifyInkRadioBrowser(options) {
   return verifyMusicAudioBrowser({ ...options, inkRadioOnly: true });
 }
 
-export async function verifyMusicAudioBrowser({ transportChecksOnly = false, transportClearanceOnly = false, inkRadioOnly = false, browser, origin, installDesktopFixture, screenshotDir }) {
+export async function verifyMusicAudioBrowser({ transportChecksOnly = false, transportClearanceOnly = false, inkRadioOnly = false, listenOnly = false, browser, origin, installDesktopFixture, screenshotDir }) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', ...(transportClearanceOnly ? {deviceScaleFactor:1.25} : {}) });
   page.setDefaultTimeout(20_000);
   const errors = [], mediaRequests = [];
@@ -83,6 +83,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
   const replacementStations = [
     {name:'Dinamo FM Deep',url:'https://channels.dinamo.fm/deep-mp3'},
     {name:'Ibiza Global Radio',url:'https://cdn-peer012.streaming-pro.com:8025/ibizaglobalradio.mp3'},
+    {name:'Phonkio Radio',url:'https://stream.phonkioradio.com/listen/phonkio_radio/radio.mp3'},
   ];
   const stationRequests=[];
   // DevTools-fulfilled media responses can bypass the browser's CORS response
@@ -105,7 +106,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     response.end(wav);
   });
   const tracks = [
-    { id: 'cors', title: 'CORS audio fixture', artist: 'Tsugi', duration: 120 },
+    { id: 'cors', title: 'CORS audio fixture', artist: 'Tsugi', duration: 120, ...(listenOnly ? { artworkURL: addonOrigin+'/listen-cover.webp', album:'After Hours' } : {}) },
     { id: 'opaque', title: 'Direct audio fixture', artist: 'Tsugi', duration: 120 },
   ];
   const relatedCover = addonOrigin + '/related-cover.png';
@@ -121,6 +122,10 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
       if (url.origin === origin || url.origin === mediaLoopback) return route.continue();
       if (url.origin === addonOrigin) {
         const headers = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' };
+        if (url.pathname === '/listen-cover.webp') {
+          const image=await route.fetch({url:origin+'/design/launch/music-resume.webp'});
+          return route.fulfill({headers,contentType:'image/webp',body:await image.body()});
+        }
         if (url.href === relatedCover) return route.fulfill({ headers, contentType: 'image/png',
           body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=', 'base64') });
         if (url.pathname === '/manifest.json') return route.fulfill({ headers, json: { id: 'tsugi.audio-fixture', name: 'Tsugi audio fixture', version: '1', resources: ['search', 'stream'] } });
@@ -153,12 +158,27 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     const music = page.locator('[data-page="music"]');
     await music.waitFor({ state: 'visible' });
-    const inkNav=music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'INK',exact:true});
+    if (listenOnly) {
+      const rail=music.locator('[data-ui="tsugi-desktop-rail"]');
+      const artistButton=rail.getByRole('button',{name:'Artists',exact:true});
+      const libraryButton=rail.getByRole('button',{name:'Library',exact:true});
+      const shape=button=>button.locator('svg').evaluate(node=>node.innerHTML);
+      assert.notEqual(await shape(artistButton),await shape(libraryButton),'Artists and Library use distinct navigation icons');
+      await artistButton.click();
+      assert.equal(await artistButton.getAttribute('aria-current'),'page','the new glyph retains Artists navigation');
+      await rail.getByRole('button',{name:'Listen',exact:true}).click();
+      const emptyDesk=music.locator('[data-ui="music-listen"]');
+      await emptyDesk.locator('[data-signal="idle"]').waitFor();
+      await emptyDesk.getByRole('button',{name:'Discover music',exact:true}).waitFor();
+      assert.equal(await emptyDesk.locator('[data-count-badge]').count(),0,'an empty queue does not show a redundant count');
+      if (screenshotDir) await page.screenshot({path:join(screenshotDir,'music-listen-empty.png'),animations:'disabled'});
+    }
+    const inkNav=music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Radio & Sets',exact:true});
     const ink=music.locator('[data-ui="music-ink"]');
     await inkNav.click();
     await ink.getByRole('button',{name:'Connect a music source',exact:true}).waitFor();
     assert.ok(await ink.getByRole('button',{name:'Listen to KEXP',exact:true}).isEnabled(),'broadcast does not require an addon');
-    assert.deepEqual(await ink.locator('.oto-ink-station-name').allTextContents(),['Dinamo FM Deep','Ibiza Global Radio','KEXP']);
+    assert.deepEqual(await ink.locator('.oto-ink-station-name').allTextContents(),['Dinamo FM Deep','Ibiza Global Radio','KEXP','Phonkio Radio']);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-ink-disconnected.png'),animations:'disabled'});
     if(inkRadioOnly){
       for (const {name} of replacementStations) {
@@ -170,14 +190,14 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
         },name);
         assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').count(),1);
       }
-      assert.deepEqual([...new Set(stationRequests)],replacementStations.map(station=>station.url),'the two buttons reach their exact public feed URLs');
-      await ink.getByRole('button',{name:'Stop Ibiza Global Radio',exact:true}).click();
+      assert.deepEqual([...new Set(stationRequests)],replacementStations.map(station=>station.url),'the station buttons reach their exact public feed URLs');
+      await ink.getByRole('button',{name:'Stop Phonkio Radio',exact:true}).click();
       await page.locator('[data-ui="tsugi-audio-engine"]').waitFor({state:'detached'});
-      await ink.getByRole('button',{name:'Listen to Ibiza Global Radio',exact:true}).waitFor();
-      assert.equal(await music.locator('.tsugi-mini-title').textContent(),'Ibiza Global Radio',
+      await ink.getByRole('button',{name:'Listen to Phonkio Radio',exact:true}).waitFor();
+      assert.equal(await music.locator('.tsugi-mini-title').textContent(),'Phonkio Radio',
         'Stop ends audible playback and leaves the exact station available to retune');
       assert.deepEqual(errors,[]);
-      console.log('PASS: INK deep house and electronic fixtures tune without addons, switch on one engine, and stop.');
+      console.log('PASS: INK deep house, electronic and phonk fixtures tune without addons, switch on one engine, and stop.');
       return;
     }
     await music.getByRole('button',{name:'Discover',exact:true}).click();
@@ -246,7 +266,7 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     const activeFeature=music.getByRole('region',{name:'Featured music',exact:true});
     await activeFeature.getByRole('heading',{name:'CORS audio fixture',exact:true}).waitFor();
     assert.equal(await activeFeature.getAttribute('data-spotlight'),'playing');
-    assert.equal(await activeFeature.getAttribute('data-artwork'),'false','never borrow unrelated editorial artwork');
+    assert.equal(await activeFeature.getAttribute('data-artwork'),listenOnly?'true':'false','show the active fixture’s actual artwork or no artwork, never borrowed art');
     await activeFeature.getByText('Tsugi audio fixture',{exact:true}).waitFor();
     await activeFeature.getByRole('button',{name:'Open player',exact:true}).waitFor();
     const artistHeading=suggestions.getByRole('heading',{name:'More from this artist',exact:true});
@@ -259,68 +279,71 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
       'Now Playing and Browsing share the actual More from this artist edge');
     await suggestions.getByText('Direct audio fixture',{exact:true}).waitFor();
     assert.equal(await suggestions.getByText('CORS audio fixture',{exact:true}).count(),0,'artist suggestions exclude the current track');
-    assert.equal(await suggestions.getByRole('button',{name:/Automix/}).getAttribute('aria-pressed'),'false','cross-provider metadata and automatic continuation are explicit opt-in');
+    assert.equal(await activeFeature.getByRole('button',{name:'Automix',exact:true}).getAttribute('aria-pressed'),'false','cross-provider metadata and automatic continuation are explicit opt-in');
     assert.equal(await audio.getAttribute('data-audio-request'),firstRequest,'suggestions never interrupt active audio');
-    // The floating player has its own bounds and does not seal the viewport.
-    // Check clearances and an independently anchored rail at each width.
-    const bottomPlayer=music.getByRole('region',{name:'Music player',exact:true});
-    await bottomPlayer.locator('.oto-transport[data-transport-theme="inkline"]').waitFor();
-    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).transportTheme),undefined,'Inkline is the unconfigured default');
-    const transportViewports=[[1638,899],[1024,640],[390,590],[320,520]];
-    const clearanceResults=[];
-    for(const theme of ['classic','trace','mercury','keys','halo','split','rocker','clutch','float','prism','inkline']){
+    if (!listenOnly) {
+      // The floating player has its own bounds and does not seal the viewport.
+      // Check clearances and an independently anchored rail at each width.
+      const bottomPlayer=music.getByRole('region',{name:'Music player',exact:true});
+      await bottomPlayer.locator('.oto-transport[data-transport-theme="inkline"]').waitFor();
+      assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-player-visuals-v1')).transportTheme),undefined,'Inkline is the unconfigured default');
+      const transportViewports=[[1638,899],[1024,640],[390,590],[320,520]];
+      const clearanceResults=[];
+      for(const theme of ['classic','trace','mercury','keys','halo','split','rocker','clutch','float','prism','inkline']){
+        await page.setViewportSize({width:1440,height:900});
+        await expand();
+        await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
+        const options=expanded.getByRole('dialog',{name:'Player settings',exact:true});
+        await choosePlayerSetting(options.getByRole('combobox',{name:'Transport theme',exact:true}), theme);
+        await options.getByRole('button',{name:'Close',exact:true}).click();
+        await options.waitFor({state:'hidden'});
+        await minimise();
+        await bottomPlayer.locator('.oto-transport[data-transport-theme="'+theme+'"]').waitFor();
+        for(const [width,height] of transportViewports){
+          await page.setViewportSize({width,height});
+          await assertMusicRailPlayerSeam(page,theme+' at '+width+'px');
+          const q=await bottomPlayer.evaluate(node=>{
+            const rect=selector=>node.querySelector(selector).getBoundingClientRect();
+            const buttons=Array.from(node.querySelectorAll('.oto-transport button[data-transport-action]'),b=>b.getBoundingClientRect());
+            const bar=node.getBoundingClientRect(),timeline=rect('.oto-timeline'),toggle=rect('[data-transport-action="toggle"]');
+            const metadata=rect('.tsugi-mini-track'),controlsTop=Math.min(...buttons.map(b=>b.top));
+            const controlsBottom=Math.max(...buttons.map(b=>b.bottom)), bank=node.querySelector('.tsugi-themed-transport-bank')?.getBoundingClientRect();
+            return {viewport:innerWidth, height:bar.height, top:controlsTop-bar.top, bottom:bar.bottom-timeline.bottom,
+              bankTop:bank?bank.top-bar.top:undefined, sideInset:Math.min(...buttons.map(b=>Math.min(b.left-bar.left,bar.right-b.right))), timelineGap:timeline.top-controlsBottom, dpr:devicePixelRatio,
+              fits:buttons.length===5&&buttons.every(b=>b.width>0&&b.height>0&&b.left>=bar.left&&b.right<=bar.right)
+                &&timeline.left>=bar.left&&timeline.right<=bar.right,
+              lift:innerHeight-bar.bottom,
+              stacked:innerWidth<=1200, rowGap:controlsTop-metadata.bottom, toggleHeight:toggle.height};
+          });
+          clearanceResults.push({theme,width,...q});
+          if(screenshotDir&&transportClearanceOnly){
+            await mkdir(screenshotDir,{recursive:true});
+            const bar=await bottomPlayer.boundingBox();
+            await page.screenshot({path:join(screenshotDir,`transport-clearance-${theme}-${width}.png`),
+              clip:{x:bar.x,y:Math.max(0,bar.y-18),width:bar.width,height:Math.min(height,bar.y+bar.height)-Math.max(0,bar.y-18)},animations:'disabled'});
+          }
+        }
+        assert.equal(await audio.getAttribute('data-audio-request'),firstRequest,'transport clearance checks preserve the actual playback session');
+      }
       await page.setViewportSize({width:1440,height:900});
       await expand();
       await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
-      const options=expanded.getByRole('dialog',{name:'Player settings',exact:true});
-      await choosePlayerSetting(options.getByRole('combobox',{name:'Transport theme',exact:true}), theme);
-      await options.getByRole('button',{name:'Close',exact:true}).click();
-      await options.waitFor({state:'hidden'});
+      const clearanceSettings=expanded.getByRole('dialog',{name:'Player settings',exact:true});
+      await choosePlayerSetting(clearanceSettings.getByRole('combobox',{name:'Transport theme',exact:true}), 'inkline');
+      await clearanceSettings.getByRole('button',{name:'Close',exact:true}).click();
+      await clearanceSettings.waitFor({state:'hidden'});
       await minimise();
-      await bottomPlayer.locator('.oto-transport[data-transport-theme="'+theme+'"]').waitFor();
-      for(const [width,height] of transportViewports){
-        await page.setViewportSize({width,height});
-        await assertMusicRailPlayerSeam(page,theme+' at '+width+'px');
-        const q=await bottomPlayer.evaluate(node=>{
-          const rect=selector=>node.querySelector(selector).getBoundingClientRect();
-          const buttons=Array.from(node.querySelectorAll('.oto-transport button[data-transport-action]'),b=>b.getBoundingClientRect());
-          const bar=node.getBoundingClientRect(),timeline=rect('.oto-timeline'),toggle=rect('[data-transport-action="toggle"]');
-          const metadata=rect('.tsugi-mini-track'),controlsTop=Math.min(...buttons.map(b=>b.top));
-          const controlsBottom=Math.max(...buttons.map(b=>b.bottom)), bank=node.querySelector('.tsugi-themed-transport-bank')?.getBoundingClientRect();
-          return {viewport:innerWidth, height:bar.height, top:controlsTop-bar.top, bottom:bar.bottom-timeline.bottom,
-            bankTop:bank?bank.top-bar.top:undefined, sideInset:Math.min(...buttons.map(b=>Math.min(b.left-bar.left,bar.right-b.right))), timelineGap:timeline.top-controlsBottom, dpr:devicePixelRatio,
-            fits:buttons.length===5&&buttons.every(b=>b.width>0&&b.height>0&&b.left>=bar.left&&b.right<=bar.right)
-              &&timeline.left>=bar.left&&timeline.right<=bar.right,
-            lift:innerHeight-bar.bottom,
-            stacked:innerWidth<=1200, rowGap:controlsTop-metadata.bottom, toggleHeight:toggle.height};
-        });
-        clearanceResults.push({theme,width,...q});
-        if(screenshotDir&&transportClearanceOnly){
-          await mkdir(screenshotDir,{recursive:true});
-          const bar=await bottomPlayer.boundingBox();
-          await page.screenshot({path:join(screenshotDir,`transport-clearance-${theme}-${width}.png`),
-            clip:{x:bar.x,y:Math.max(0,bar.y-18),width:bar.width,height:Math.min(height,bar.y+bar.height)-Math.max(0,bar.y-18)},animations:'disabled'});
-        }
+      if(transportClearanceOnly)console.log('TRANSPORT GEOMETRY '+JSON.stringify(clearanceResults));
+      for(const result of clearanceResults){
+        assert.ok(result.fits&&result.lift>7&&result.top>=11&&result.bottom>=(result.width<=600?8:11)&&result.sideInset>=8&&result.timelineGap>=5
+          &&(!result.stacked||result.rowGap>=5),'Music transport stays clear of the true bar, seek row and track edges: '+JSON.stringify(result));
       }
-      assert.equal(await audio.getAttribute('data-audio-request'),firstRequest,'transport clearance checks preserve the actual playback session');
+      console.log('PASS: all eleven Music transport themes keep safe playback-bar edges at wide, medium and short compact sizes.');
+      if (transportClearanceOnly) return;
     }
-    await page.setViewportSize({width:1440,height:900});
-    await expand();
-    await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
-    const clearanceSettings=expanded.getByRole('dialog',{name:'Player settings',exact:true});
-    await choosePlayerSetting(clearanceSettings.getByRole('combobox',{name:'Transport theme',exact:true}), 'inkline');
-    await clearanceSettings.getByRole('button',{name:'Close',exact:true}).click();
-    await clearanceSettings.waitFor({state:'hidden'});
-    await minimise();
-    if(transportClearanceOnly)console.log('TRANSPORT GEOMETRY '+JSON.stringify(clearanceResults));
-    for(const result of clearanceResults){
-      assert.ok(result.fits&&result.lift>7&&result.top>=11&&result.bottom>=(result.width<=600?8:11)&&result.sideInset>=8&&result.timelineGap>=5
-        &&(!result.stacked||result.rowGap>=5),'Music transport stays clear of the true bar, seek row and track edges: '+JSON.stringify(result));
-    }
-    console.log('PASS: all eleven Music transport themes keep safe playback-bar edges at wide, medium and short compact sizes.');
-    if (transportClearanceOnly) return;
     const listenNav=music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Listen',exact:true});
     const listenDesk=music.locator('[data-ui="music-listen"]');
+    if(listenOnly) await page.setViewportSize({width:2048,height:1124});
     await listenNav.click();
     await listenDesk.locator('[data-signal="spectrum"]').waitFor();
     await page.waitForFunction(()=>Number(document.querySelector('[data-ui="listen-signal-value"]')?.textContent)>0);
@@ -333,21 +356,48 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
       const boxes=await listenDesk.evaluate(node=>{
         const b=s=>{const r=node.querySelector(s).getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom};};
         const style=getComputedStyle(node.querySelector('.oto-listen-signal'));
-        const actions=[...node.querySelectorAll('.oto-listen-record-actions > button')].map(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:r.x,y:r.y,height:r.height,right:r.right,flat:s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.borderTopWidth==='0px'&&s.borderRadius==='0px'};});
+        const actions=[...node.querySelectorAll('.oto-listen-record-actions > button')].map(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:r.x,y:r.y,height:r.height,right:r.right,pill:parseFloat(s.borderRadius)>=20};});
         const axes=[...node.querySelectorAll('.oto-listen-axis > span')].map(e=>({width:e.getBoundingClientRect().width,align:getComputedStyle(e).textAlign}));
-        return {width:node.clientWidth,signal:b('.oto-listen-signal'),record:b('.oto-listen-record'),cover:b('.oto-listen-cover'),copy:b('.oto-listen-record-copy'),actions:b('.oto-listen-record-actions'),buttonBoxes:actions,axes,flat:style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none'};
+        const canvas=node.querySelector('canvas');
+        const recordStyle=getComputedStyle(node.querySelector('.oto-listen-record'));
+        return {width:node.clientWidth,signal:b('.oto-listen-signal'),head:b('.oto-listen-signal-head'),matrix:b('.oto-listen-matrix'),matrixSize:[canvas.width,canvas.height],
+          record:b('.oto-listen-record'),cover:b('.oto-listen-cover'),copy:b('.oto-listen-record-copy'),actions:b('.oto-listen-record-actions'),buttonBoxes:actions,axes,
+          flat:[style,recordStyle].every(css=>css.backgroundColor==='rgba(0, 0, 0, 0)'&&css.borderTopWidth==='0px'&&css.boxShadow==='none'&&css.backdropFilter==='none'),
+          queue:b('.oto-listen-upnext'),heading:b('.oto-listen-queue-title')};
       });
       const equal=(a,b)=>Math.abs(a-b)<=1;
-      assert.ok(boxes.flat,'LISTEN meter is unframed');
+      assert.ok(boxes.flat,'LISTEN meter and recording are both unframed');
       assert.ok(equal(boxes.cover.width,boxes.cover.height),'LISTEN artwork stays square');
-      assert.ok(boxes.buttonBoxes.every(b=>b.height>=44&&b.flat),'LISTEN actions are unboxed and at least 44px high: '+JSON.stringify(boxes.buttonBoxes));
-      assert.ok(boxes.buttonBoxes.every(b=>equal(b.y,boxes.buttonBoxes[0].y))||boxes.width<=340,'LISTEN action row shares a control baseline: '+JSON.stringify(boxes.buttonBoxes));
-      if(boxes.width>760)assert.ok(equal(boxes.signal.y,boxes.record.y)&&equal(boxes.signal.bottom,boxes.record.bottom)&&equal(boxes.cover.y,boxes.record.y)&&equal(boxes.cover.right,boxes.record.right)&&equal(boxes.actions.bottom,boxes.record.bottom),'LISTEN desktop columns share top, right and bottom alignment: '+JSON.stringify(boxes));
-      else if(boxes.width>340)assert.ok(equal(boxes.cover.y,boxes.copy.y)&&equal(boxes.copy.x-boxes.cover.right,16),'LISTEN compact cover and metadata align: '+JSON.stringify(boxes));
+      assert.ok(boxes.buttonBoxes.every(b=>b.height>=44&&b.pill&&b.x>=boxes.record.x&&b.right<=boxes.record.right),
+        'LISTEN controls are at least 44px and stay within the recording strip: '+JSON.stringify(boxes.buttonBoxes));
+      assert.deepEqual(boxes.matrixSize,[960,264],'LISTEN keeps the same pixel matrix resolution');
+      assert.ok(equal(boxes.matrix.x,boxes.signal.x)&&equal(boxes.matrix.right,boxes.signal.right)&&equal(boxes.matrix.x,boxes.heading.x),
+        'matrix and queue use the same canvas guides');
+      if(boxes.width>760) {
+        assert.ok(equal(boxes.matrix.right,boxes.record.right)&&equal(boxes.record.right,boxes.actions.right)&&
+          equal(boxes.head.y+boxes.head.height/2,boxes.record.y+boxes.record.height/2)&&
+          boxes.matrix.y-Math.max(boxes.head.bottom,boxes.record.bottom)<=17,
+          'the recording folds into the readout row, sharing the matrix right edge: '+JSON.stringify(boxes));
+      } else {
+        assert.ok(equal(boxes.cover.x,boxes.matrix.x)&&equal(boxes.copy.x-boxes.cover.right,12)&&
+          boxes.record.y>boxes.matrix.bottom&&boxes.queue.y>boxes.record.bottom,
+          'compact recording sits directly below the matrix on the same left edge: '+JSON.stringify(boxes));
+      }
       if(boxes.axes.length===3)assert.ok(boxes.axes[1].align==='center'&&equal(boxes.axes[0].width,boxes.axes[1].width)&&equal(boxes.axes[1].width,boxes.axes[2].width),'frequency labels use equal columns');
+    };
+    const assertQueueTools=async()=>{
+      const tools=await listenDesk.locator('.oto-listen-queue-tools').evaluate(node=>{
+        const open=node.querySelector('.oto-listen-queue-open'), mix=node.querySelector('.oto-listen-automix button'), icon=open.querySelector('svg');
+        const a=open.getBoundingClientRect(),b=mix.getBoundingClientRect();
+        return {gap:b.left-a.right, centerDelta:Math.abs(a.y+a.height/2-b.y-b.height/2), size:parseFloat(getComputedStyle(open).fontSize),
+          mixSize:parseFloat(getComputedStyle(mix).fontSize), icon:icon.getBoundingClientRect().width, height:a.height};
+      });
+      assert.ok(tools.gap>=15.5&&tools.centerDelta<=1&&tools.size<tools.mixSize&&tools.icon<=13.5&&tools.height>=44,
+        'the smaller Open player and AutoMix share a row with accessible targets and clear space: '+JSON.stringify(tools));
     };
     await assertListenAxis(['Bass','Midrange','Treble']);
     await assertListenAlignment();
+    await assertQueueTools();
     const listenType=await listenDesk.locator('[data-ui="listen-signal-value"]').evaluate(async node=>{
       const loaded=await document.fonts.load('850 48px "Inter Display"',node.textContent);
       const style=getComputedStyle(node);
@@ -357,13 +407,14 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     assert.equal(await audio.getAttribute('data-audio-request'),firstRequest,'LISTEN keeps the same playback request');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-listen-spectrum.png'),animations:'disabled'});
     const listenViewport=page.viewportSize();
-    for(const width of [760,440]){
+    for(const width of [1440,760,440]){
       await page.setViewportSize({width,height:900});
       assert.ok(await listenDesk.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'LISTEN stacks without horizontal overflow');
       await assertListenAxis(['Bass','Midrange','Treble']);
       await assertListenAlignment();
+      await assertQueueTools();
       const automixGeometry=await listenDesk.evaluate(node=>{
-        const toggle=node.querySelector('.oto-listen-automix button'),copy=node.querySelector('.oto-listen-automix small');
+        const toggle=node.querySelector('.oto-listen-automix button'),copy=node.querySelector('.oto-listen-queue-help small');
         return {width:node.clientWidth,toggle:toggle?.getBoundingClientRect().toJSON(),copy:copy?.getBoundingClientRect().toJSON()};
       });
       if(automixGeometry.width<=540&&automixGeometry.toggle&&automixGeometry.copy)assert.ok(automixGeometry.copy.top>=automixGeometry.toggle.bottom-1,'compact LISTEN keeps Automix explanation below its toggle');
@@ -382,6 +433,44 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     await listenDesk.getByRole('button',{name:'Resume listening',exact:true}).click();
     await listenDesk.locator('[data-signal="spectrum"]').waitFor();
     assert.equal(await audio.getAttribute('data-audio-request'),firstRequest);
+    if(listenOnly){
+      const record=listenDesk.getByRole('region',{name:'Current recording'});
+      const expandFromDesk=listenDesk.getByRole('region',{name:'Listening queue'}).getByRole('button',{name:'Open player',exact:true});
+      assert.equal(await record.getByRole('button',{name:'Open player',exact:true}).count(),0,'Open player is not duplicated beside Pause');
+      await page.keyboard.press('Tab');
+      await expandFromDesk.focus();
+      assert.equal(await expandFromDesk.evaluate(node=>getComputedStyle(node).outlineStyle),'solid');
+      await page.keyboard.press('Enter');
+      await expanded.waitFor();
+      await minimise();
+      const automix=listenDesk.getByRole('button',{name:'Automix',exact:true});
+      await automix.click();
+      assert.equal(await automix.getAttribute('aria-pressed'),'true');
+      assert.equal(await automix.getAttribute('data-automix-state'),'on');
+      await automix.click();
+      assert.equal(await automix.getAttribute('aria-pressed'),'false');
+      await music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Search',exact:true}).click();
+      const searchBox=music.getByRole('textbox',{name:'Search music',exact:true});
+      await searchBox.fill('fixture');
+      await searchBox.press('Enter');
+      await music.locator('[data-ui="music-track-row"]').filter({hasText:'Direct audio fixture'}).click({button:'right'});
+      await page.getByRole('menuitem',{name:'Add to queue',exact:true}).click();
+      await listenNav.click();
+      const queue=listenDesk.getByRole('region',{name:'Listening queue'});
+      const queued=queue.getByRole('button',{name:/Direct audio fixture/});
+      await queued.waitFor();
+      assert.equal(await audio.getAttribute('data-audio-request'),firstRequest);
+      assert.equal(await queue.locator('[data-count-badge]').textContent(),'1');
+      await queued.hover();
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-listen-queue.png'),animations:'disabled'});
+      const playControl=await record.getByRole('button',{name:'Pause listening',exact:true}).elementHandle();
+      await queued.click();
+      await page.waitForFunction(request=>{const el=document.querySelector('[data-ui="tsugi-audio-engine"]');return el&&el.dataset.audioRequest!==request&&el.currentTime>.1},firstRequest);
+      assert.ok(await playControl.evaluate(button=>button.isConnected),'track changes keep the existing Listen controls mounted');
+      assert.deepEqual(errors,[]);
+      console.log('PASS: Listen matrix, material, wide and compact geometry, focus, pause/resume, AutoMix, and queued-track playback.');
+      return;
+    }
     await music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Search',exact:true}).click();
     await expand();
     await expanded.getByText('Audio-reactive dot wave', { exact: true }).waitFor();
@@ -1225,8 +1314,9 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     const inkViewport=page.viewportSize();
     await page.setViewportSize({width:440,height:900});
     assert.ok(await ink.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'INK shelves are internally scrollable');
-    const stationLinks=await ink.locator('.oto-ink-station-meta a').evaluateAll(nodes=>nodes.map(node=>({label:node.getAttribute('aria-label'),height:node.getBoundingClientRect().height})));
-    assert.ok(stationLinks.length>=3&&new Set(stationLinks.map(link=>link.label)).size===stationLinks.length&&stationLinks.every(link=>link.label&&link.height>=32),'station links have distinct accessible labels and usable hit areas');
+    assert.equal(await ink.locator('.oto-ink-station-meta a').count(),0,'station websites are not duplicated on the radio cards');
+    const stationButtons=await ink.locator('.oto-ink-station-button').evaluateAll(nodes=>nodes.map(node=>({label:node.getAttribute('aria-label'),height:node.getBoundingClientRect().height})));
+    assert.ok(stationButtons.length===4&&new Set(stationButtons.map(button=>button.label)).size===4&&stationButtons.every(button=>button.label&&button.height>=44),'station playback has distinct accessible labels and usable hit areas');
     assert.ok(await ink.locator('.oto-ink-programmes button').evaluateAll(nodes=>nodes.length>0&&nodes.every(node=>node.getBoundingClientRect().height>=44)),'programme navigation has consistent 44px targets');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-ink-narrow.png'),animations:'disabled'});
     if(inkViewport)await page.setViewportSize(inkViewport);

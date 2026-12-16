@@ -5,12 +5,14 @@ import type { EclipseTrack } from './eclipse';
  * saved as an addon, track download, library recording or resume target. */
 export const INK_RADIO_SOURCE = 'tsugi-ink-radio';
 export const INK_STATIONS = [
-  { id: 'dinamo-deep', name: 'Dinamo FM Deep', network: 'Deep house · Istanbul', mark: 'DF',
+  { id: 'dinamo-deep', name: 'Dinamo FM Deep', network: 'Deep house · Istanbul', mark: 'DIN',
     url: 'https://channels.dinamo.fm/deep-mp3', website: 'https://dinamo.fm/channels' },
-  { id: 'ibiza-global', name: 'Ibiza Global Radio', network: 'Electronic · Ibiza', mark: 'IG',
+  { id: 'ibiza-global', name: 'Ibiza Global Radio', network: 'Electronic · Ibiza', mark: 'IBZ',
     url: 'https://cdn-peer012.streaming-pro.com:8025/ibizaglobalradio.mp3', website: 'https://www.ibizaglobalradio.com/' },
   { id: 'kexp', name: 'KEXP', network: 'Seattle · 90.3 FM', mark: 'KEXP',
     url: 'https://kexp.streamguys1.com/kexp160.aac', website: 'https://www.kexp.org/streaming-urls/' },
+  { id: 'phonkio', name: 'Phonkio Radio', network: 'OG phonk · Memphis rap', mark: 'PHK',
+    url: 'https://stream.phonkioradio.com/listen/phonkio_radio/radio.mp3', website: 'https://phonkioradio.com/' },
 ] as const;
 export type InkStation = typeof INK_STATIONS[number];
 export function inkStation(id?: string): InkStation | undefined {
@@ -21,8 +23,8 @@ export function inkStationTrack(station: InkStation): EclipseTrack {
 }
 export const INK_PROGRAMMES = {
   sessions: [
-    { name: 'KEXP', query: 'KEXP live performance' },
     { name: 'Tiny Desk', query: 'Tiny Desk concert' },
+    { name: 'KEXP', query: 'KEXP live performance' },
     { name: 'COLORS', query: 'COLORS live session' },
   ],
   sets: [

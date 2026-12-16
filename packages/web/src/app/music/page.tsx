@@ -1,3 +1,4 @@
+import { FiMic, FiRadio } from 'react-icons/fi';
 import { SearchAction } from '@/components/shell/search-controls';
 import { Select } from '@aiostreams/ui/select';
 import { FiMoreHorizontal } from 'react-icons/fi';
@@ -42,6 +43,7 @@ import { supportsSoundCloudMusic } from '@/lib/hosts/shell/soundcloud-music';
 import { publicSoundCloudId } from '@/lib/music/soundcloud';
 import { appBridge, type ShellMessage } from '@/lib/hosts/shell/bridge';
 import { decoderAudioBadges, providerAudioBadges, type AudioBadge } from '@/lib/music/audio-format';
+import { activeAudioBadgePack, readAudioBadgePreferences, saveAudioBadgePreferences, type AudioBadgePreferences } from '@/lib/music/audio-badge-pack';
 import { MusicPlayer, type RepeatMode } from './player';
 import { TrackInformation, type TrackInformationState } from './track-information';
 import type { CardContextAction } from '@/components/media/card-context-menu';
@@ -74,11 +76,10 @@ import {
   savedTrack, type MusicPlaylist, type SavedMusicTrack,
 } from '@/lib/music/library';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
-import { BrushCompass, BrushSearch, BrushMusicLibrary, BrushDownload, BrushHistory, BrushFolder, BrushHeart, BrushLeft, BrushRight, BrushDown, BrushRefresh, BrushGrid, BrushMinus, BrushExpand, TsugiIcon } from '@/components/tsugi-icons';
+import { BrushCompass, BrushSearch, BrushMusicLibrary, BrushDownload, BrushHistory, BrushFolder, BrushHeart, BrushLeft, BrushRight, BrushDown, BrushRefresh, BrushMinus, BrushExpand, TsugiIcon } from '@/components/tsugi-icons';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { MusicCollection, MusicDiscover, MusicRecommendations, type PlayCollection } from './browse';
 import { AnimeMusic } from './anime-music';
-import { DiscoverSavedAction } from './discover-entry';
 import type { AnimeSeriesIntent } from '@/lib/anime-series-links';
 import { useMusicSuggestions } from './use-music-suggestions';
 import { eclipseAutoMixTracks, radioContinuation } from '@/lib/music/suggestions';
@@ -453,6 +454,12 @@ export function MusicPage({
   const queueCheckpoint = Math.floor(position / 5);
   const [mediaDuration, setMediaDuration] = React.useState(0);
   const [quality, setQuality] = React.useState('');
+  const [badgePreferences, setBadgePreferences] = React.useState(readAudioBadgePreferences);
+  const badgePack = activeAudioBadgePack(badgePreferences);
+  function changeBadgePreferences(next: AudioBadgePreferences) {
+    setBadgePreferences(next);
+    saveAudioBadgePreferences(next);
+  }
   const [audioBadges, setAudioBadges] = React.useState<AudioBadge[]>([]);
   const playingSource = connections.find(source => source.id === playingSourceId);
   useMediaPresence(playing && playbackAllowed && !resolving && !playError && (!paused || visible) ? {
@@ -2269,14 +2276,14 @@ export function MusicPage({
           <button type="button" aria-current={tab === 'anime-music' ? 'page' : undefined}
             title={t`Anime Music`} onClick={() => setTab('anime-music')}><TsugiIcon name="video" aria-hidden/><Trans>Anime Music</Trans></button>
           <button type="button" aria-current={tab === 'listen' ? 'page' : undefined} title={t`Listen`} onClick={() => setTab('listen')}><BiDisc /><Trans>Listen</Trans></button>
-          <button type="button" aria-current={tab === 'ink' ? 'page' : undefined} title={t`INK`} onClick={() => setTab('ink')}><BrushGrid aria-hidden /><Trans>INK</Trans></button>
+          <button type="button" aria-current={tab === 'ink' ? 'page' : undefined} title={t`Radio & Sets`} onClick={() => setTab('ink')}><FiRadio aria-hidden /><Trans>Radio &amp; Sets</Trans></button>
           <button type="button" aria-current={tab === 'library' && libraryView === 'overview' ? 'page' : undefined}
             title={t`Library`} onClick={() => { setTab('library','overview'); }}><BrushMusicLibrary /><Trans>Library</Trans></button>
           <div className="oto-rail-collection-links" hidden={!!selectedCollection}>
             <button type="button" aria-current={tab === 'library' && libraryView === 'songs' ? 'page' : undefined} onClick={() => { setTab('library','songs'); }}><Trans>Songs</Trans></button>
             <button type="button" aria-current={tab === 'library' && libraryView === 'albums' ? 'page' : undefined} onClick={() => { setTab('library','albums'); }}><Trans>Albums</Trans></button>
           </div>
-          <button type="button" title={t`Artists`} aria-current={selectedCollection?.type === 'artist' || (tab === 'library' && libraryView === 'artists') ? 'page' : undefined} onClick={() => { setTab('library','artists'); }}><BrushMusicLibrary /><Trans>Artists</Trans></button>
+          <button type="button" title={t`Artists`} aria-current={selectedCollection?.type === 'artist' || (tab === 'library' && libraryView === 'artists') ? 'page' : undefined} onClick={() => { setTab('library','artists'); }}><FiMic aria-hidden/><Trans>Artists</Trans></button>
            <button type="button" aria-current={tab === 'library' && libraryView === 'recent' ? 'page' : undefined}
             title={t`Recently played`} onClick={() => { setTab('library','recent'); }}><BrushHistory /><Trans>Recently played</Trans></button>
           <button type="button" aria-current={tab === 'library' && libraryView === 'local' ? 'page' : undefined}
@@ -2339,25 +2346,25 @@ export function MusicPage({
             <button type="button" className="tsugi-icon-action" aria-label={t`Next music view`} title={t`Next music view`} disabled={!rootCanForward} onClick={musicForward}><BrushRight aria-hidden/></button>
             <span><Trans>Music</Trans></span>
             {tab==='discover'||tab==='library'?<i className="oto-discover-crumb-dot" aria-hidden/>:<BrushRight aria-hidden />}
-            <span className="oto-discover-crumb">{tab === 'discover' ? t`Discover` : tab === 'anime-music' ? t`Anime Music` : tab === 'listen' ? t`Listen` : tab === 'ink' ? t`INK` : tab === 'search' ? t`Search` : t`Library`}</span>
+            <span className="oto-discover-crumb">{tab === 'discover' ? t`Discover` : tab === 'anime-music' ? t`Anime Music` : tab === 'listen' ? t`Listen` : tab === 'ink' ? t`Radio & Sets` : tab === 'search' ? t`Search` : t`Library`}</span>
           </nav>
-          {(tab==='discover'||tab==='library')&&<DiscoverSavedAction onSaved={()=>setTab('library',SAVED_PLAYLIST_ID)}/>}
         </header>
         {tab === 'ink' && visible && playbackAllowed ?
           <InkVideoSearch onPlay={pauseMusicForTvVersion} onVideoSessionChange={changeThemeVideoSession}/> :
           tab !== 'library' && tab !== 'anime-music' && <div className="tsugi-music-section-header">
-          <h1 id="music-workspace-heading">{tab === 'search' ? <Trans>Search music</Trans> : tab === 'listen' ? <Trans>Listen</Trans> : tab === 'ink' ? <Trans>INK</Trans> : <Trans>Discover</Trans>}</h1>
+          <h1 id="music-workspace-heading">{tab === 'search' ? <Trans>Search music</Trans> : tab === 'listen' ? <Trans>Listen</Trans> : tab === 'ink' ? <Trans>Radio & Sets</Trans> : <Trans>Discover</Trans>}</h1>
           {tab === 'search' && desktopArea?.openLibrarySearch && <button className="tsugi-read-action" type="button" onClick={()=>desktopArea.openLibrarySearch?.(query)}><Trans>My Library</Trans></button>}
         </div>}
 
         {tab === 'discover' && <MusicDiscover source={activeSource} onPlay={playCollection} saving={collectionSaving} onOpenCollection={openCollection} catalogueActionsFor={catalogueActionsFor}
+          badgePack={badgePack} automix={automixControl}
           collectionPlayAvailable={visible && playbackAllowed && !selectedCollection && !expanded && !settingsOpen}
           captureCollectionPlay={() => {
             const playback = playbackRequest.current, request = generation.current;
             return () => playbackAllowedRef.current && playback === playbackRequest.current && request === generation.current;
           }}
           nowPlaying={playing && playbackAllowed && !resolving && !playError && !broadcast && confirmedPlayback === playbackRequest.current
-            ? { track: playing, sourceId: playingSourceId, paused, sourceName: playingSourceId === LOCAL_SOURCE ? t`Local audio` : playingSource?.manifest.name }
+            ? { track: playing, sourceId: playingSourceId, paused, badges: audioBadges, quality, sourceName: playingSourceId === LOCAL_SOURCE ? t`Local audio` : playingSource?.manifest.name }
             : undefined}
           onOpenPlayer={() => setExpanded(true)}
           metadataAvailable={supportsYouTubeMusic()}
@@ -2371,7 +2378,7 @@ export function MusicPage({
           }}
           onConfigure={openSourceSettings} onLibrary={() => setTab('library','overview')} onSearch={openMusicSearch}
           recommendationsFirst={suggestions?.kind==='radio'}
-          recommendations={suggestionSource&&suggestionSeed&&suggestions&&<MusicRecommendations key={JSON.stringify([suggestionSource.id,suggestionSeed.id])} collapsibleRadio source={suggestionSource} seed={suggestionSeed} state={suggestions} automix={automixControl} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={recommendationCatalogueActionsFor}/>}/>}
+          recommendations={suggestionSource&&suggestionSeed&&suggestions&&<MusicRecommendations key={JSON.stringify([suggestionSource.id,suggestionSeed.id])} collapsibleRadio source={suggestionSource} seed={suggestionSeed} state={suggestions} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={recommendationCatalogueActionsFor}/>}/>}
 
         <div hidden={tab !== 'anime-music'}>
           <AnimeMusic active={visible && tab === 'anime-music'} canSearchSource={!!activeSource} savedMusicTracks={favorites?.tracks}
@@ -2702,7 +2709,7 @@ export function MusicPage({
           setTrackInformation(null);
           if (playlists.some(list => list.id === id)) setTab('library', id);
         }} />}
-      <MusicPlayer suppressTransport={visible && (tab==='anime-music'||tab==='ink') && themeVideoActive} browseRoute={navigation.visits[navigation.cursor].route} onBack={selectedCollection || rootCanBack ? musicBack : tab !== 'discover' ? () => setTab('discover') : undefined} dockAvailable={!settingsOpen} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} visualizerPrefs={artworkAppearance.visualizerPrefs} visualizerColors={artworkAppearance.visualizerColors} onVisualizerPrefs={artworkAppearance.changeVisualizerPrefs} p={{
+      <MusicPlayer badgePreferences={badgePreferences} onBadgePreferences={changeBadgePreferences} suppressTransport={visible && (tab==='anime-music'||tab==='ink') && themeVideoActive} browseRoute={navigation.visits[navigation.cursor].route} onBack={selectedCollection || rootCanBack ? musicBack : tab !== 'discover' ? () => setTab('discover') : undefined} dockAvailable={!settingsOpen} artworkAccent={artworkAppearance.accent} artworkAccentEnabled={artworkAppearance.enabled} onArtworkAccentEnabled={artworkAppearance.changeEnabled} visualizerPrefs={artworkAppearance.visualizerPrefs} visualizerColors={artworkAppearance.visualizerColors} onVisualizerPrefs={artworkAppearance.changeVisualizerPrefs} p={{
         visible: visible && playbackAllowed,
         playbackAllowed, playbackEpoch: playbackRequest.current,
         track: playing,

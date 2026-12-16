@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupInstalledSources, normalizedContentWarning, sourceLanguageEnabled, sourceLanguageKey, sourceLanguages, sourceMatchesFilters, type ContentFilter, type SourceMetadata } from '../src/app/read/source-metadata';
+import { groupInstalledSources, normalizedContentWarning, sourceLanguageEnabled, sourceLanguageKey, sourceLanguages, sourceMatchesFilters, uniqueSourceLanguages, type ContentFilter, type SourceMetadata } from '../src/app/read/source-metadata';
 
 const source: SourceMetadata = {
   id: '9007199254740993', name: 'Original catalogue', displayName: '星 Original catalogue',
@@ -72,6 +72,11 @@ describe('multilingual extension groups', () => {
   const french = { ...source, id: '-9223372036854775808', lang: 'fr' };
   const duplicate = { ...french, id: '7', extension: { ...french.extension!, storeIndexUrl: 'https://other.invalid/repository' } };
   const sameName = { ...french, id: '8', extension: { ...french.extension!, pkgName: 'org.tsugi.other' } };
+
+  it('shows each nonempty language once, preferring the active source within that language', () => {
+    const alternate = { ...source, id: 'alternate' };
+    expect(uniqueSourceLanguages([source, french, { ...source, lang: '' }, alternate], alternate)).toEqual([alternate, french]);
+  });
 
   it('only groups different languages within the same extension and repository', () => {
     const groups = groupInstalledSources([source, french, duplicate, sameName]);

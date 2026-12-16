@@ -457,3 +457,19 @@
 .tsugi-featured-autoplay:is(:hover,[aria-pressed='true']){color:var(--tsugi-accent)}
 .tsugi-featured-autoplay:focus-visible{outline:2px solid var(--tsugi-focus);outline-offset:2px}
 
+
+/* Only the standalone Movies Home uses painted frost over its moving hero.
+ * Keep the same rim/reflection; avoid live readback of the scrolling backdrop. */
+@media (forced-colors:none) {
+  [data-page='direct-watch'] .tsugi-watch-board[data-watch-home] button[data-surface-finish='glass-pill'] {
+    border-radius:999px;
+    backdrop-filter:none;
+    background:linear-gradient(175deg,color-mix(in srgb,var(--pill-ink) var(--pill-reflection),transparent),transparent 60%),
+      color-mix(in srgb,var(--pill-tint) 88%,var(--tsugi-canvas)) !important;
+  }
+  @media (prefers-reduced-transparency:reduce) {
+    [data-page='direct-watch'] .tsugi-watch-board[data-watch-home] button[data-surface-finish='glass-pill'] {
+      background:var(--pill-tint) !important;
+    }
+  }
+}

@@ -318,7 +318,7 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     console.log('PASS: Track radio is an aligned single column with duration, keyboard menus, and cover play overlay. Recent rows keep their existing grid.');
     assert.equal(await suggestions.getByText('Radio fixture first',{exact:true}).count(),1);
     assert.equal(await suggestions.getByText('Current seed',{exact:true}).count(),0);
-    const automix=suggestions.getByRole('button',{name:/Automix/});
+    const automix=music.getByRole('region',{name:'Featured music',exact:true}).getByRole('button',{name:'Automix',exact:true});
     assert.equal(await automix.getAttribute('aria-pressed'),'false');
     const before=await loads();
     await page.evaluate(()=>window.__youtubeSessionFixture.finishTrack());

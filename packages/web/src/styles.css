@@ -3151,6 +3151,14 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 .tsugi-app-general h3 { font-weight:650; }
 .tsugi-app-general p,.tsugi-app-about { color:var(--tsugi-muted); font-size:.84rem; line-height:1.55; }
 .tsugi-app-general label { display:grid; gap:8px; font-size:14px; }
+/* Align the export action to the file field, not the label-plus-field stack. */
+.tsugi-preferences-backup-actions {
+  display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px; min-inline-size:0;
+}
+.tsugi-preferences-backup-actions > .tsugi-read-action {
+  flex:0 0 auto; min-block-size:44px; max-inline-size:100%; overflow-wrap:anywhere; text-align:start;
+}
+.tsugi-preferences-backup-actions > label { flex:1 1 16rem; min-inline-size:0; }
 /* Text fields keep the caption above; boolean choices read beside their control. */
 .tsugi-app-general label:has(> input:is([type='checkbox'],[type='radio'])) {
   display:flex; align-items:flex-start; gap:9px; min-inline-size:0;

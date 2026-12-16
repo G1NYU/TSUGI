@@ -31,7 +31,9 @@
       const target = animation.effect?.target;
       return animation.playState === 'running' && !target?.closest?.(caption);
     }) || !!document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')
-      || Array.from(document.querySelectorAll('video, canvas')).some(element =>
+      || // Static poster canvases paint once. Their width/height writes already
+      // invalidate the snapshot through the observer; they are not playback.
+      Array.from(document.querySelectorAll('video, canvas:not([data-ui="artwork"])')).some(element =>
         element.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) !== false
           && element.getBoundingClientRect().width > 0);
     const invalidate = reason => {

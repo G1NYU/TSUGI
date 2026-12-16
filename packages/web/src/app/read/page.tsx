@@ -36,8 +36,9 @@ import { LocalComicImport, useLocalComicImport } from './local-comic-import';
 import type { LocalComicResult } from './local-comic-import-state';
 import { SourceFeed, useSourceFeed } from './source-feed';
 import type { FeedManga } from './source-feed-state';
-import { extensionSourceKey, groupInstalledSources, normalizedContentWarning, readHiddenSourceLanguages, saveSourceLanguageEnabled, sourceLanguageEnabled, sourceLanguages, sourceMatchesFilters, type ContentFilter, type SourceMetadata as Source } from './source-metadata';
+import { extensionSourceKey, groupInstalledSources, normalizedContentWarning, readHiddenSourceLanguages, saveSourceLanguageEnabled, sourceLanguageEnabled, sourceLanguages, sourceMatchesFilters, uniqueSourceLanguages, type ContentFilter, type SourceMetadata as Source } from './source-metadata';
 import { SourceSettings } from './source-settings';
+import { SourceLanguageMenu, SourceLanguageSettings } from './source-language-controls';
 import { SourceIcon } from './source-icon';
 import { SourceHealthBadge, SourceHealthCheck } from '@/components/shell/source-health';
 import { healthSource, readHealthFailure, sourceHealth } from '@/lib/source-health';
@@ -154,9 +155,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [sourceFilter, setSourceFilter] = React.useState('');
   const [sourceLanguage, setSourceLanguage] = React.useState('');
   const [hiddenSourceLanguages, setHiddenSourceLanguages] = React.useState(readHiddenSourceLanguages);
-  const [openLanguageGroup, setOpenLanguageGroup] = React.useState<string | null>(null);
+  const [languageSettings, setLanguageSettings] = React.useState<{ key: string; name: string } | null>(null);
   const [languageSaveError, setLanguageSaveError] = React.useState(false);
-  const [languageQuery, setLanguageQuery] = React.useState('');
   const [sourceContent, setSourceContent] = React.useState<ContentFilter>('');
   const [sourcesLoaded, setSourcesLoaded] = React.useState(false);
   const [sourceSettings, setSourceSettings] = React.useState<Source | null>(null);
@@ -886,13 +886,18 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const selectedCategory = categories.find(item => item.id === categoryId);
   const deferredCategoryRows=libraryWindow(collectionItems.filter(item=>item.kind==='imported'&&item.title.toLowerCase().includes(categorySearch.trim().toLowerCase())),deferredCategoryPage,true);
   const rows = browse?.result.mangas || [];
-  const matchingSources = sources.filter(item => sourceMatchesFilters(item, sourceFilter, sourceLanguage, sourceContent));
+  const availableSources = sources.filter(item => sourceLanguageEnabled(item, hiddenSourceLanguages));
+  const matchingSources = availableSources.filter(item => sourceMatchesFilters(item, sourceFilter, sourceLanguage, sourceContent));
   const matchingSourceIds = new Set(matchingSources.map(item => item.id));
-  const sourceGroups = groupInstalledSources(sources).filter(group => group.members.some(item => matchingSourceIds.has(item.id)));
+  const installedSourceGroups = groupInstalledSources(sources);
+  const visibleSourceGroups = installedSourceGroups.flatMap(group => {
+    const members = group.members.filter(item => matchingSourceIds.has(item.id));
+    return members.length ? [{ ...group, members }] : [];
+  });
   function revealExtensionLanguages(extension: Extension) {
-    setOpenLanguageGroup(extensionSourceKey(extension)); setLanguageQuery('');
-    setSourceFilter(extension.pkgName); setSourceLanguage(''); setSourceContent('');
-    switchBrowse('sources');
+    setLanguageSaveError(false);
+    setLanguageSettings({ key: extensionSourceKey(extension), name: extension.name });
+    if (!sourcesLoaded) void run(loadSources);
   }
   function toggleSourceLanguage(item: Source, enabled: boolean) {
     const next = saveSourceLanguageEnabled(hiddenSourceLanguages, item, enabled);
@@ -903,13 +908,24 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     setSource(item.id); setQuery(''); setBrowse(null);
     void run(() => catalogue('popular', 1, item.id, ''));
   }
-  function renderSourceRow(item: Source) {
-    return <div key={item.id} className="tsugi-read-row flex-wrap gap-3"><button data-source-id={item.id} className="flex min-w-0 basis-52 flex-1 items-center gap-3 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[--tsugi-accent]" disabled={busy} onClick={() => browseInstalledSource(item)}>
-            <SourceIcon extension={item.extension} /><span className="min-w-0 flex-1 text-left"><span className="block break-words font-medium">{item.displayName || item.name}</span><span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[--tsugi-muted]"><span>{languageLabel(item.lang)}</span><span>{contentWarningLabel(item.contentWarning)}</span>{item.supportsLatest && <span><Trans id="Latest supported">Latest supported</Trans></span>}{item.isConfigurable && <span><Trans id="Configurable source">Configurable source</Trans></span>}</span>{item.extension && <><span className="block break-words text-xs text-[--tsugi-muted]">{item.extension.name} · {versionLabel(item.extension.versionName, item.extension.isInstalled)}</span><span className="block break-all text-xs text-[--tsugi-muted]">{item.extension.pkgName}</span><ReaderRepositoryOrigin index={item.extension.storeIndexUrl} name={stores.find(store => store.indexUrl === item.extension?.storeIndexUrl)?.name}/>{item.extension.isObsolete ? <span className="text-xs text-[--tsugi-muted]"><Trans id="Obsolete extension">Obsolete extension</Trans></span> : item.extension.hasUpdate && <span className="text-xs text-[--tsugi-accent]"><Trans id="Extension update available">Extension update available</Trans></span>}</>}</span><FiChevronRight className="shrink-0" aria-hidden />
+  function renderSourceRow(item: Source, groupKey: string, languageCount: number, extensionName?: string) {
+    const multiple = languageCount > 1;
+
+    return <div key={groupKey} data-ui="installed-source-row" className="tsugi-read-row flex-wrap gap-3"><button data-source-id={item.id} className="flex min-w-0 basis-52 flex-1 items-center gap-3 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[--tsugi-accent]" disabled={busy} onClick={() => browseInstalledSource(item)}>
+            <SourceIcon extension={item.extension} /><span className="min-w-0 flex-1 text-left"><span className="block break-words font-medium">{multiple ? extensionName || item.name : item.displayName || item.name}</span><span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[--tsugi-muted]"><span>{multiple ? <Trans id="{languageCount} languages">{languageCount} languages</Trans> : languageLabel(item.lang)}</span><span>{contentWarningLabel(item.contentWarning)}</span>{!multiple && item.supportsLatest && <span><Trans id="Latest supported">Latest supported</Trans></span>}{!multiple && item.isConfigurable && <span><Trans id="Configurable source">Configurable source</Trans></span>}</span>{item.extension && <><span className="block break-words text-xs text-[--tsugi-muted]">{item.extension.name} · {versionLabel(item.extension.versionName, item.extension.isInstalled)}</span><span className="block break-all text-xs text-[--tsugi-muted]">{item.extension.pkgName}</span><ReaderRepositoryOrigin index={item.extension.storeIndexUrl} name={stores.find(store => store.indexUrl === item.extension?.storeIndexUrl)?.name}/>{item.extension.isObsolete ? <span className="text-xs text-[--tsugi-muted]"><Trans id="Obsolete extension">Obsolete extension</Trans></span> : item.extension.hasUpdate && <span className="text-xs text-[--tsugi-accent]"><Trans id="Extension update available">Extension update available</Trans></span>}</>}</span><FiChevronRight className="shrink-0" aria-hidden />
           </button><SourceHealthBadge source={mangaHealth(item)} announce /><SourceHealthCheck source={mangaHealth(item)} disabled={busy || globalSearching} onCheck={() => void run(() => checkMangaSource(item))} />{item.isConfigurable && <button className="tsugi-read-action" aria-label={sourceSettingsLabel(item.displayName || item.name)} disabled={busy} onClick={() => setSourceSettings(item)}><TsugiWorkspaceSettingsIcon /><Trans id="Settings">Settings</Trans></button>}</div>;
   }
 
   const selectedSource = sources.find(item => item.id === source) ?? globalResults.find(group => group.source.id === source)?.source;
+  const selectedSourceMembers = visibleSourceGroups.find(group => group.extension && group.members.some(item => item.id === source))?.members ?? [];
+  const languageSettingsMembers = languageSettings ? sources.filter(item => item.extension && extensionSourceKey(item.extension) === languageSettings.key) : [];
+  function switchSourceLanguage(item: Source) {
+    if (busy || item.id === source || !selectedSourceMembers.some(member => member.id === item.id)) return;
+    const term = query.trim();
+    const mode = browse?.mode === 'search' && term ? 'search' : browse?.mode === 'latest' && item.supportsLatest ? 'latest' : 'popular';
+    setSource(item.id); setBrowse(null);
+    void run(() => catalogue(mode, 1, item.id, term));
+  }
   const extensionLanguages = sourceLanguages([
     ...['en', 'fr', 'es', 'es-419', 'de', 'it', 'pt', 'pt-BR', 'id', 'ja', 'ko', 'zh', 'zh-Hans', 'zh-Hant', 'ar', 'ru', 'nl', 'pl', 'tr', 'uk', 'vi', 'th', 'all', extensionLanguage].map(lang => ({ lang })),
     ...sources, ...(extensions?.nodes || []),
@@ -1376,59 +1392,25 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           <div className="tsugi-reading-list-header flex-wrap gap-3"><h2 className="mr-auto text-xl font-semibold"><Trans id="Installed sources">Installed sources</Trans></h2><button className="tsugi-read-action" disabled={busy} onClick={() => void run(loadSources)}><Trans id="Reload installed sources">Reload installed sources</Trans></button></div>
           <div className="tsugi-reading-filters mb-3">
             <CompactSearch fieldClass="grow" maxLength={200} placeholder={t({ id: "Filter installed sources", message: "Filter installed sources" })} aria-label={t({ id: "Filter installed sources", message: "Filter installed sources" })} value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)} />
-            <select className="tsugi-read-input" aria-label={t({ id: 'Source language', message: 'Source language' })} value={sourceLanguage} onChange={event => setSourceLanguage(event.target.value)}><option value=""><Trans id="All languages">All languages</Trans></option>{sourceLanguages([...sources, { lang: sourceLanguage }]).map(lang => <option key={lang} value={lang}>{languageLabel(lang)}</option>)}</select>
+            <select className="tsugi-read-input" aria-label={t({ id: 'Source language', message: 'Source language' })} value={sourceLanguage} onChange={event => setSourceLanguage(event.target.value)}><option value=""><Trans id="All languages">All languages</Trans></option>{sourceLanguages([...availableSources, { lang: sourceLanguage }]).map(lang => <option key={lang} value={lang}>{languageLabel(lang)}</option>)}</select>
             <select className="tsugi-read-input" aria-label={t({ id: 'Source content', message: 'Source content' })} value={sourceContent} onChange={event => setSourceContent(event.target.value as ContentFilter)}><ContentFilterOptions /></select>
           </div>
           <p className="mb-3 text-xs text-[--tsugi-muted]"><Trans id="Content labels come from extensions. Not flagged does not guarantee suitability.">Content labels come from extensions. Not flagged does not guarantee suitability.</Trans></p>
-          {sourcesLoaded && <p className="mb-3 text-sm text-[--tsugi-muted]" role="status">{matchingSources.length} / {sources.length} <Trans id="sources shown">sources shown</Trans></p>}
+          {sourcesLoaded && <p className="mb-3 text-sm text-[--tsugi-muted]" role="status">{visibleSourceGroups.length} / {installedSourceGroups.length} <Trans id="sources shown">sources shown</Trans></p>}
           {sourcesLoaded && !sources.length && !busy && <div className="py-6"><p className="mb-3 text-[--tsugi-muted]"><Trans id="No installed sources. Install an extension to start browsing.">No installed sources. Install an extension to start browsing.</Trans></p><button className="tsugi-read-action" onClick={() => switchBrowse('extensions')}><Trans id="Browse extensions">Browse extensions</Trans></button></div>}
           {sourcesLoaded && sources.length > 0 && !matchingSources.length && <p className="py-6 text-[--tsugi-muted]"><Trans id="No sources match these filters.">No sources match these filters.</Trans></p>}
-          {languageSaveError && <p className="tsugi-read-error" role="alert"><Trans id="Could not save your source languages.">Could not save your source languages.</Trans></p>}
-          {sourceGroups.map(group => {
-            if (!group.extension) return renderSourceRow(group.members[0]);
-            const extension = group.extension;
-            const expanded = openLanguageGroup === group.key;
-            const total = sourceLanguages(group.members).length;
-            const enabled = sourceLanguages(group.members.filter(item => sourceLanguageEnabled(item, hiddenSourceLanguages))).length;
-            return <div key={group.key} data-ui="source-language-group" className="tsugi-read-row flex-wrap gap-3">
-              <SourceIcon extension={extension} />
-              <span className="min-w-0 flex-1">
-                <strong className="block break-words font-medium">{extension.name}</strong>
-                <span className="block text-xs text-[--tsugi-muted]">{enabled} / {total} <Trans id="languages enabled">languages enabled</Trans></span>
-                <ReaderRepositoryOrigin index={extension.storeIndexUrl} name={stores.find(store => store.indexUrl === extension.storeIndexUrl)?.name}/>
-              </span>
-              <button type="button" className="tsugi-read-action" aria-expanded={expanded} disabled={busy} onClick={() => { setOpenLanguageGroup(expanded ? null : group.key); setLanguageQuery(''); }}><Trans id="Languages">Languages</Trans></button>
-              {expanded && <div className="yomi-source-language-panel w-full min-w-0">
-                <p className="mb-2 text-xs text-[--tsugi-muted]"><Trans id="Enable languages for Browse and global search. Saved manga and progress stay unchanged.">Enable languages for Browse and global search. Saved manga and progress stay unchanged.</Trans></p>
-                {total > 12 && <CompactSearch fieldClass="mb-2" value={languageQuery} maxLength={80}
-                  onChange={event => setLanguageQuery(event.target.value)} aria-label={t({ id: 'Filter languages', message: 'Filter languages' })}
-                  placeholder={t({ id: 'Filter languages', message: 'Filter languages' })}/>}
-                <div className="yomi-source-language-options">
-                  {group.members.filter(item => `${languageLabel(item.lang)} ${item.lang}`.toLocaleLowerCase().includes(languageQuery.trim().toLocaleLowerCase())).map((item, index, matches) => {
-                    const active = sourceLanguageEnabled(item, hiddenSourceLanguages);
-                    const first = matches.findIndex(member => member.lang === item.lang) === index;
-                    return <div key={item.id} className="yomi-source-language-option">
-                      <label className="flex min-w-0 flex-1 items-center gap-2 text-sm">
-                        {first && item.lang && <input type="checkbox" className="shrink-0" checked={active} disabled={busy} onChange={event => toggleSourceLanguage(item, event.target.checked)} />}
-                        <span className="min-w-0 break-words">{languageLabel(item.lang)}</span>
-                      </label>
-                      <div className="yomi-source-language-actions">
-                      {active && <><SourceHealthBadge source={mangaHealth(item)} announce /><SourceHealthCheck source={mangaHealth(item)} disabled={busy || globalSearching} onCheck={() => void run(() => checkMangaSource(item))} /></>}
-                      <button type="button" className="tsugi-read-action" data-source-id={item.id} disabled={busy || !active} onClick={() => browseInstalledSource(item)}><Trans id="Browse">Browse</Trans></button>
-                      {item.isConfigurable && <button className="tsugi-read-action" aria-label={sourceSettingsLabel(item.displayName || item.name)} disabled={busy} onClick={() => setSourceSettings(item)}><TsugiWorkspaceSettingsIcon /><Trans id="Settings">Settings</Trans></button>}
-                      </div>
-                    </div>;
-                  })}
-                </div>
-              </div>}
-            </div>;
-          })}
+          {visibleSourceGroups.map(group => renderSourceRow(group.members[0], group.key, uniqueSourceLanguages(group.members).length, group.extension?.name))}
         </section> : <section>
           <div className="mb-5 flex flex-wrap items-center gap-3">
             <button className="tsugi-read-action" disabled={busy} onClick={() => { setSource(''); setBrowse(null); void run(loadSources); }}><FiArrowLeft aria-hidden /><Trans id="Sources">Sources</Trans></button>
-            <h2 className="mr-auto text-xl font-semibold">{selectedSource?.displayName || selectedSource?.name}</h2>
+            <div className="mr-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+              <h2 className="min-w-0 break-words text-xl font-semibold">{selectedSource?.displayName || selectedSource?.name}</h2>
+              {selectedSource && <SourceLanguageMenu members={selectedSourceMembers} selected={selectedSource} label={languageLabel} busy={busy} onSelect={switchSourceLanguage} />}
+            </div>
             {selectedSource?.extension && <ReaderRepositoryOrigin index={selectedSource.extension.storeIndexUrl} name={stores.find(store => store.indexUrl === selectedSource.extension?.storeIndexUrl)?.name}/>}
             {selectedSource && <SourceHealthBadge source={mangaHealth(selectedSource)} announce />}
+            {selectedSource && selectedSourceMembers.length > 1 && <SourceHealthCheck source={mangaHealth(selectedSource)} disabled={busy || globalSearching} onCheck={() => void run(() => checkMangaSource(selectedSource))} />}
+            {selectedSource?.isConfigurable && selectedSourceMembers.length > 1 && <button className="tsugi-read-action" aria-label={sourceSettingsLabel(selectedSource.displayName || selectedSource.name)} disabled={busy} onClick={() => setSourceSettings(selectedSource)}><TsugiWorkspaceSettingsIcon /><Trans id="Settings">Settings</Trans></button>}
             {selectedSource && supportsSourceWebview() && <button type="button" className="tsugi-read-action tsugi-series-primary" aria-description={t({ id: "Opens the source in a separate window", message: "Opens the source in a separate window" })} aria-busy={openingSourceWebview || undefined} disabled={busy} onClick={() => void run(async () => {
               setOpeningSourceWebview(true);
               try {
@@ -1483,6 +1465,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       </div>
     </section>}
     </div>
+    {languageSettings && <SourceLanguageSettings key={languageSettings.key} name={languageSettings.name} members={languageSettingsMembers} hidden={hiddenSourceLanguages}
+      label={languageLabel} busy={busy} saveError={languageSaveError} onToggle={toggleSourceLanguage} onClose={() => setLanguageSettings(null)} />}
     {sourceSettings && <SourceSettings key={sourceSettings.id} source={sourceSettings} busy={busy} request={serializedRequest} onClose={() => setSourceSettings(null)} />}
     {localImportOpen && <LocalComicImport localImport={localImport} busy={busy} vaultJobId={vaultImportId} onClose={() => { setLocalImportOpen(false); setVaultImportId(undefined); }} onImported={() => run(loadLibrary)} onOpen={openImportedComic} />}
   </main>;

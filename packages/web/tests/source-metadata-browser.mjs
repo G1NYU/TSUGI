@@ -81,7 +81,8 @@ function installSourceMetadataFixture(grouped = false) {
     }
     if (action.kind === 'catalogue') {
       base.requests.push(action);
-      return emit(message.request, { mangas: [], hasNextPage: false });
+      const title = grouped && action.mode !== 'search' ? { 78: 'English fixture title', 79: 'French fixture title', 77: 'Portuguese fixture title' }[action.source] : undefined;
+      return emit(message.request, { mangas: title ? [{ id: Number(action.source), sourceId: action.source, title, thumbnailUrl: '' }] : [], hasNextPage: false });
     }
     if (action.kind === 'install-extension' || action.kind === 'uninstall-extension') {
       base.requests.push(action);
@@ -279,56 +280,119 @@ export async function verifySourceLanguageGroupsBrowser({ browser, origin, insta
     const page = await browser.newPage({ viewport: { width, height: width === 2048 ? 1124 : 800 }, locale: 'en-GB' });
     const read = page.locator('[data-page="read"]');
     const rail = read.locator('.tsugi-reading-rail');
-    const group = read.locator('[data-ui="source-language-group"]');
-    const languages = group.getByRole('button', { name: 'Languages', exact: true });
-    const french = group.getByRole('checkbox', { name: 'French', exact: true });
+    const source = id => read.locator(`[data-source-id="${id}"]`);
+    const row = id => read.locator('[data-ui="installed-source-row"]').filter({ has: page.locator(`[data-source-id="${id}"]`) });
+    const language = read.getByRole('combobox', { name: 'Source language', exact: true });
+    const menuButton = read.getByRole('button', { name: /Change source language/ });
+    const menu = page.locator('.yomi-source-language-menu[role="menu"]');
+    const dialog = read.getByRole('dialog', { name: 'Source languages', exact: true });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    const lastCatalogue = () => page.evaluate(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'catalogue').at(-1)?.source);
+    const sourceList = () => read.getByRole('heading', { name: 'Fixture Press', exact: true }).locator('../..').getByRole('button', { name: 'Sources', exact: true }).click();
+    const editLanguages = async () => {
+      await rail.getByRole('button', { name: 'Extensions', exact: true }).click();
+      const extension = read.locator('[data-extension-package="org.tsugi.metadata.multi"]');
+      await extension.getByRole('button', { name: 'Languages', exact: true }).click();
+      await dialog.getByRole('checkbox', { name: 'French', exact: true }).waitFor();
+    };
     try {
       await page.addInitScript({ content: `(${installDesktopFixture.toString()})();(${installSourceMetadataFixture.toString()})(true);` });
       await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await rail.getByRole('button', { name: 'Browse', exact: true }).click();
-      await group.getByText('3 / 3 languages enabled').waitFor();
-      assert.equal(await group.count(), 1);
-      assert.equal(await read.locator('[data-source-id="78"]').count(), 0, 'translations collapse without hiding another repository');
-      assert.equal(await read.locator('[data-source-id="80"]').isEnabled(), true);
-      assert.equal(await languages.getAttribute('aria-expanded'), 'false');
-      await languages.focus();
-      await page.keyboard.press('Enter');
-      await french.waitFor();
-      await french.focus();
-      await page.keyboard.press('Space');
-      await group.getByText('2 / 3 languages enabled').waitFor();
-      assert.equal(await read.locator('[data-source-id="79"]').isDisabled(), true);
-      assert.equal(await read.locator('[data-source-id="80"]').isEnabled(), true, 'same package/lang from another repo stays enabled');
-      let geometry = await group.evaluate(node => ({ overflow: node.scrollWidth - node.clientWidth, right: node.getBoundingClientRect().right }));
+      await row('78').getByText('3 languages', { exact: true }).waitFor();
+      assert.equal(await read.locator('[data-ui="installed-source-row"]').count(), 2, 'one row per package and repository');
+      await source('80').waitFor();
+      assert.equal(await source('79').count(), 0, 'translations are not separate rows');
+      await language.selectOption('en');
+      await row('78').getByText('English', { exact: true }).waitFor();
+      assert.equal(await row('78').getByText('3 languages').count(), 0);
+      assert.equal(await row('78').getByRole('checkbox').count(), 0);
+      if (screenshotDir) { await row('78').scrollIntoViewIfNeeded(); await page.screenshot({ path: join(screenshotDir, `reader-one-language-${width}.png`), animations: 'disabled' }); }
+      await source('78').click();
+      await read.getByRole('heading', { name: 'Fixture Press', exact: true }).waitFor();
+      assert.equal(await menuButton.count(), 0, 'one filtered language does not get a menu');
+      const permanentChip = read.locator('[data-ui="source-language-indicator"]');
+      assert.equal(await permanentChip.getByText('English', { exact: true }).count(), 1);
+      assert.equal(await permanentChip.locator('img').getAttribute('src'), '/reader-marks/languages/EN.svg');
+      await page.waitForFunction(() => document.querySelector('[data-ui="source-language-indicator"] img')?.naturalWidth > 0);
+      assert.equal(await lastCatalogue(), '78');
+      await read.locator('.tsugi-manga-title').filter({ hasText: /^English fixture title$/ }).waitFor();
+      assert.equal(await read.locator('.tsugi-manga-title').filter({ hasText: /^French fixture title$/ }).count(), 0);
+      await sourceList();
+      await language.selectOption('');
+      await editLanguages();
+      const french = dialog.getByRole('checkbox', { name: 'French', exact: true });
+      await french.focus(); await page.keyboard.press('Space');
+      assert.equal(await french.isChecked(), false);
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'hidden' });
+      await rail.getByRole('button', { name: 'Browse', exact: true }).click();
+      await row('78').getByText('2 languages', { exact: true }).waitFor();
+      assert.equal(await source('80').isEnabled(), true, 'same package/lang from another repo stays available');
+      const geometry = await row('78').evaluate(node => ({ overflow: node.scrollWidth - node.clientWidth, right: node.getBoundingClientRect().right, height: node.getBoundingClientRect().height }));
       assert.ok(geometry.overflow <= 1 && geometry.right <= width, JSON.stringify(geometry));
+      const comparisonHeight = (await row('80').boundingBox()).height;
+      assert.ok(geometry.height <= comparisonHeight + 2, `a grouped row (${geometry.height}px) should be no taller than its single-language counterpart (${comparisonHeight}px)`);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
-      const labelWidths = await group.locator('.yomi-source-language-option label').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().width));
-      assert.ok(labelWidths.every(value => value >= 130), `language labels must not collapse: ${labelWidths}`);
       if (width === 480) {
         const input = read.getByRole('textbox', { name: 'Filter installed sources' });
         assert.ok((await input.boundingBox()).width >= 230, 'the compact search must not collapse beside the filters');
       }
-      if (screenshotDir) await page.screenshot({ path: join(screenshotDir, `reader-extension-languages-${width}.png`), animations: 'disabled' });
+      if (screenshotDir) { await row('78').scrollIntoViewIfNeeded(); await page.screenshot({ path: join(screenshotDir, `reader-slim-source-rows-${width}.png`), animations: 'disabled' }); }
+      await source('78').click();
+      await menuButton.focus(); await page.keyboard.press('Enter');
+      await menu.waitFor();
+      const options = menu.getByRole('menuitemradio');
+      assert.equal(await options.count(), 2);
+      assert.equal(await menu.getByRole('menuitemradio', { name: 'French' }).count(), 0, 'unselected French is not offered');
+      assert.equal(await menu.getByRole('menuitemradio', { name: 'English' }).getAttribute('aria-checked'), 'true');
+      assert.equal(await menu.getByRole('menuitemradio', { name: /Portuguese/ }).locator('img').getAttribute('src'), '/reader-marks/languages/BR.svg');
+      const portuguese = menu.getByRole('menuitemradio', { name: /Portuguese/ });
+      const menuBox = await menu.boundingBox();
+      assert.ok(menuBox.x >= 0 && menuBox.x + menuBox.width <= width + 1, JSON.stringify(menuBox));
+      const focus = await menu.locator('[role="menuitemradio"]:focus').evaluate(node => getComputedStyle(node).outlineWidth);
+      assert.equal(focus, '1px', 'keyboard focus retains the Reader’s slim inset outline');
+      if (screenshotDir) await page.screenshot({ path: join(screenshotDir, `reader-source-language-menu-${width}.png`), animations: 'disabled' });
+      await page.keyboard.press('Escape');
+      await menu.waitFor({ state: 'hidden' });
+      assert.equal(await menuButton.evaluate(node => document.activeElement === node), true);
+      await menuButton.click(); await portuguese.click();
+      await page.waitForFunction(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'catalogue').at(-1)?.source === '77');
+      await menuButton.filter({ hasText: /Portuguese/ }).waitFor();
+      await read.locator('.tsugi-manga-title').filter({ hasText: /^Portuguese fixture title$/ }).waitFor();
+      assert.equal(await read.locator('.tsugi-manga-title').filter({ hasText: /^English fixture title$/ }).count(), 0);
       await page.reload({ waitUntil: 'domcontentloaded' });
       await rail.getByRole('button', { name: 'Browse', exact: true }).click();
-      await group.getByText('2 / 3 languages enabled').waitFor();
-      await languages.click();
-      assert.equal(await french.isChecked(), false, 'preference persists across reload');
+      await row('78').getByText('2 languages', { exact: true }).waitFor();
       await rail.getByRole('button', { name: 'Global search', exact: true }).click();
       const search = read.getByRole('textbox', { name: 'Global manga search' });
-      await search.fill('fictional');
-      await search.press('Enter');
+      await search.fill('fictional'); await search.press('Enter');
       await page.waitForFunction(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'catalogue' && action.mode === 'search').length === 3);
       assert.deepEqual(await page.evaluate(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'catalogue' && action.mode === 'search').map(action => action.source)), ['78', '77', '80']);
+      await editLanguages();
+      assert.equal(await french.isChecked(), false, 'preference persists across reload');
+      await dialog.getByRole('checkbox', { name: /Portuguese/ }).uncheck();
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
       await rail.getByRole('button', { name: 'Browse', exact: true }).click();
-      await group.getByText('2 / 3 languages enabled').waitFor();
-      if (!(await french.count())) await languages.click();
-      await french.check();
-      await group.getByText('3 / 3 languages enabled').waitFor();
-      assert.equal(await read.locator('[data-source-id="79"]').isEnabled(), true);
+      await row('78').getByText('English', { exact: true }).waitFor();
+      await source('78').click();
+      assert.equal(await menuButton.count(), 0, 'one enabled language does not get a menu');
+      await editLanguages();
+      await dialog.getByRole('checkbox', { name: 'English', exact: true }).uncheck();
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+      await rail.getByRole('button', { name: 'Browse', exact: true }).click();
+      await source('80').waitFor();
+      assert.equal(await source('78').count(), 0, 'no enabled languages hides only that repository copy');
+      await editLanguages(); await french.check();
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+      await rail.getByRole('button', { name: 'Browse', exact: true }).click();
+      await row('79').getByText('French', { exact: true }).waitFor();
+      await source('79').click();
+      assert.equal(await permanentChip.locator('img').getAttribute('src'), '/reader-marks/languages/FR.svg');
+      await page.waitForFunction(() => Array.from(document.querySelectorAll('[data-ui="source-language-indicator"] img')).some(img => img.naturalWidth > 0 && img.src.endsWith('/FR.svg')));
+      if (screenshotDir) { await permanentChip.scrollIntoViewIfNeeded(); await page.screenshot({ path: join(screenshotDir, `reader-flat-french-flag-${width}.png`), animations: 'disabled' }); }
       assert.deepEqual(await page.evaluate(() => window.__sourceMetadataFixture.acceptedMutations), [], 'toggling never touches the package or library');
       assert.deepEqual(errors, []);
     } catch (error) {
@@ -338,5 +402,5 @@ export async function verifySourceLanguageGroupsBrowser({ browser, origin, insta
       throw error;
     } finally { await page.close(); }
   }
-  console.log('PASS: one extension group, separate repo origins, keyboard language toggles, persistence, search exclusion, recovery, compact layout.');
+  console.log('PASS: slim source rows, exact filtered language menu and switching, separate repositories, keyboard, persistence, search exclusion, recovery and compact geometry.');
 }

@@ -416,7 +416,7 @@ export function installStremioFixture(initializeStartup=true){
         const movie=a.mediaType==='movie';
         const ids=movie?[90008,90022,90060,90061]:[90025,90021,90062,90063];
         const names=movie?['Fixture franchise sequel','Spotlight movie fixture','Spotlight movie three','Spotlight movie four']:['Related fixture series','Spotlight series fixture','Spotlight series three','Spotlight series four'];
-        return reply({mediaType:a.mediaType,items:f.boardFixture?ids.map((id,index)=>({id:'tmdb:'+(movie?'movie':'tv')+':'+id,mediaType:a.mediaType,name:names[index],background:'https://image.tmdb.org/t/p/w1280/spotlight-'+id+'.jpg',releaseInfo:'2025'})):[]});
+        return reply({mediaType:a.mediaType,items:f.boardFixture?ids.map((id,index)=>({id:'tmdb:'+(movie?'movie':'tv')+':'+id,mediaType:a.mediaType,name:names[index],background:'https://image.tmdb.org/t/p/w1280/spotlight-'+id+'.jpg',releaseInfo:'2025',...(f.homePerfFixture?{tmdbRating:7.8}:{})})):[]});
       }
       case 'tmdb-search':return reply({items:f.boardFixture&&f.paletteOverflowFixture&&a.query.toLowerCase()==='collection fixture'?Array.from({length:42},(_,i)=>({
         id:'tmdb:'+(i<21?'tv':'movie')+':'+(91000+i),mediaType:i<21?'series':'movie',name:'Collection fixture '+String(i+1).padStart(2,'0'),
@@ -527,6 +527,11 @@ export function installStremioFixture(initializeStartup=true){
           const source=profile.sources.find(s=>s.sourceId===a.sourceId&&s.enabled);
           const catalogue=source?.manifest.catalogs.find(c=>c.id===a.catalogId&&c.mediaType===a.mediaType);
           if(!catalogue)return emit(null,'unsupported-resource');
+          if(f.homePerfFixture&&a.catalogId.startsWith('perf-')){
+            const shelf=Number(a.catalogId.slice(5));
+            const items=Array.from({length:18},(_,index)=>({id:'tt'+(981000+shelf*100+index),mediaType:a.mediaType,name:'Movie '+shelf+' / '+(index+1),poster:'https://image.tmdb.org/t/p/w342/perf-'+shelf+'-'+index+'.jpg'}));
+            return reply({sourceId:a.sourceId,mediaType:a.mediaType,catalogId:a.catalogId,items,sourceCount:items.length,nextSkip:null});
+          }
           if(a.catalogId==='broken')return emit(null,'request');
           if(a.catalogId==='empty')return reply({sourceId:a.sourceId,mediaType:a.mediaType,catalogId:a.catalogId,items:[],sourceCount:0,nextSkip:null});
           if(a.catalogId==='mal.airing')return reply({sourceId:a.sourceId,mediaType:a.mediaType,catalogId:a.catalogId,items:[
@@ -4690,4 +4695,104 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     console.log('PASS: Default renamed in place; exact profile ID, sources, history and navigation persist without setup restart.');
     console.log('First launch profile and account import entry and optional skip passed');
   }finally{await firstLaunch.close();}
+}
+
+/** Standalone Home with real poster URLs routed to deterministic fixture art. */
+export async function verifyMoviesHomePerformanceBrowser({browser,origin,installDesktopFixture,screenshotDir,baseline=false}){
+  const art=await readFile(new URL('../public/design/shared/hero-neon.webp',import.meta.url));
+  for(const viewport of [{width:2048,height:1124},{width:900,height:700}]){
+    const page=await browser.newPage({viewport,locale:'en-GB',reducedMotion:'reduce'});
+    try{
+      const custom=new Set();
+      await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+      await page.route(/https?:\/\/(?:image\.tmdb\.org|tsugi-addon-art\.localhost)\//,route=>{
+        const url=route.request().url();
+        if(url.includes('981'))custom.add(url);
+        return route.fulfill({contentType:'image/webp',body:art,headers:{'access-control-allow-origin':'*'}});
+      });
+      await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){
+        const f=window.__stremioFixture;f.boardFixture=true;f.homePerfFixture=true;
+        const profile=f.profiles[0];
+        profile.posterPattern='https://posters.invalid/poster/{imdb_id}.jpg';
+        profile.sources=[{sourceId:103,enabled:true,manifest:{id:'fixture.103',name:'Performance fixture source',version:'1.0.0',resources:['meta','catalog'],configurable:false,configurationRequired:false,p2p:false,adult:false,
+          catalogs:Array.from({length:4},(_,i)=>({id:'perf-'+(i+1),name:'Fixture shelf '+(i+1),mediaType:'movie',extras:[]}))}}];
+      }.toString()+')();'});
+      await page.goto(origin);
+      await page.getByRole('button',{name:'Movies & TV',exact:true}).first().click();
+      const watch=page.locator('[data-page="direct-watch"]');
+      await watch.locator('[data-ui="watch-profile-picker"]').getByRole('button',{name:'Default 1 addons',exact:true}).click();
+      const picker=watch.locator('[data-ui="watch-hub-picker"]');
+      await picker.locator('[data-watch-destination="standalone"]').click();
+      await picker.getByRole('button',{name:'Continue',exact:true}).click();
+      const deep=watch.locator('[data-ui=watch-catalogue-shelf]').filter({hasText:'Fixture shelf 4'}).last();
+      const cards=deep.locator('[data-ui="poster-card"]');
+      await cards.first().waitFor({state:'attached',timeout:12000});
+      assert.equal(await cards.count(),18);
+      await watch.locator('[data-home-spotlight] [data-ui="watch-rating-badges"]').first().waitFor({state:'attached'});
+      const hero=watch.locator('[data-ui="hero"]').filter({has:page.getByRole('button',{name:'Next featured title'})});
+      const heading=hero.getByRole('heading',{level:2});
+      const before=await heading.innerText();
+      const next=hero.getByRole('button',{name:'Next featured title'});
+      await next.focus();
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(before=>document.querySelector('.tsugi-home-featured h2')?.textContent?.trim()!==before,before);
+      await page.keyboard.press('Tab');
+      await hero.locator('img').first().evaluate(async img=>{await img.decode();});
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      const artworkMounts=await deep.locator('[data-ui="poster-card-image"] img,[data-ui="poster-card-image"] canvas').count();
+      if(!baseline){
+        assert.equal(await deep.getAttribute('data-home-artwork-ready'),'false');
+        assert.equal(await deep.locator('[data-ui="artwork"]').count(),0);
+        const controls=watch.locator('[data-watch-home] button[data-surface-finish="glass-pill"]');
+        assert.ok(await controls.count()>0);
+        const finish=await controls.evaluateAll(nodes=>nodes.map(el=>{const style=getComputedStyle(el);return [style.backdropFilter,style.borderTopLeftRadius];}));
+        assert.ok(finish.every(([blur,radius])=>blur==='none'&&radius==='999px'),'Home keeps the pill shape without live backdrop blur: '+JSON.stringify(finish));
+      }
+      const beforeScroll=custom.size;
+      const beforeDeep=[...custom].filter(url=>url.includes('9814')).length;
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'movies-home-'+(baseline?'before':'after')+'-'+viewport.width+'.png'),animations:'disabled'});
+      const layout=await cards.first().boundingBox();
+      await cards.first().scrollIntoViewIfNeeded();
+      if(!baseline)await deep.locator('[data-ui="artwork"]').first().waitFor({state:'attached'});
+      await page.waitForFunction(()=>[...performance.getEntriesByType('resource')].some(e=>e.name.includes('tsugi-addon-art.localhost')&&e.name.includes('9814')),null,{timeout:8000});
+      const now=await cards.first().boundingBox();
+      assert.equal(now.width,layout.width);
+      assert.equal(now.height,layout.height);
+      assert.ok([...custom].some(url=>url.includes('9814')),'custom poster attempts when the shelf is in view');
+      console.log(`${baseline?'BASELINE':'PASS'} Movies Home ${viewport.width}px: ${beforeScroll} catalogue custom artwork requests before scroll; ${beforeDeep} from shelf 4; ${artworkMounts} artwork elements mounted in shelf 4 before scroll; shelf loads on demand with unchanged card geometry.`);
+    }finally{await page.close();}
+  }
+}
+
+/** Exercises the exact desktop bridge, using the DOM and bridge messages on Chromium. */
+export async function verifyMoviesRestoreBridgeBrowser({browser}){
+  const source=await readFile(new URL('../../desktop/app/src/bridge.js',import.meta.url),'utf8');
+  const bridge=source.replace(/__([A-Z0-9_]+)__/g,(_,name)=>({PLATFORM:'"windows"',PROTOCOL:'1',VERSION:'"fixture"',DEVICE:'"fixture"'})[name]??'false');
+  const page=await browser.newPage();
+  try{
+    page.on('pageerror',error=>console.error('Restore bridge fixture:',error.message));
+    await page.setContent('<main data-window-restore-intent="true"><canvas data-ui="artwork" width="100" height="100"></canvas></main>');
+    await page.evaluate(()=>{
+      document.hasFocus=()=>true;
+      window.__restoreIpc=[];
+      window.ipc={postMessage:message=>window.__restoreIpc.push(JSON.parse(message))};
+    });
+    await page.addScriptTag({content:bridge});
+    await page.evaluate(()=>{
+      window.aiostreamsApp.send({type:'watch-home-window-frames',active:true,overlapReplacement:true});
+      window.__aiostreamsAppReceive({type:'window-state',maximized:true});
+    });
+    await page.waitForFunction(()=>window.__restoreIpc.some(m=>m.opportunistic),null,{timeout:3500});
+    await page.evaluate(()=>{document.querySelector('canvas').width=110;});
+    await page.waitForFunction(()=>window.__restoreIpc.some(m=>m.invalidate&&m.reason==='content'));
+    await page.evaluate(()=>{
+      window.__restoreIpc.length=0;
+      document.querySelector('main').append(document.createElement('canvas'));
+    });
+    await page.waitForTimeout(700);
+    assert.deepEqual(await page.evaluate(()=>window.__restoreIpc.filter(m=>m.opportunistic)),[],'a visible non-art canvas still prevents stale frame preparation');
+    await page.evaluate(()=>document.querySelector('canvas:not([data-ui])').remove());
+    await page.waitForFunction(()=>window.__restoreIpc.some(m=>m.opportunistic),null,{timeout:3500});
+    console.log('PASS Movies Restore: idle cover artwork permits a cached frame, resize invalidates it, and real canvas motion still blocks it.');
+  }finally{await page.close();}
 }

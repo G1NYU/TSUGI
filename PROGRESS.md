@@ -1,3 +1,11 @@
+## December 16 — Reader source language flow
+
+The active source language now has a permanent chip: a flat, locally bundled flag beside the written language, or an original colored EN mark for generic English. The same marks appear in the switcher. Music AutoMix uses the selected accent while active; Off and Standby remain quiet.
+
+The installed Sources list uses the ordinary compact row for each language-filtered extension. A single eligible language opens directly. When several are eligible, open the row and switch between them from the source header; the catalogue refreshes for that exact language and repository. Use **Extensions → Languages** to change which languages participate in Browse and global search. Saved titles, progress, and installation state are unchanged.
+
+The extension catalogue does not contain evidence that an uninstalled parser can open chapters. Do not equate catalogue metadata or package availability with source health. Actual pre-install health remains separate from this UI change and requires trusted, version-specific results or an isolated, user-initiated probe.
+
 ## December 14 — Eve handoff: generic Kotatsu runtime, not per-source certification
 
 December 15 installed feedback: Kotatsu directory Add, Refresh and Remove belong in shared Reader repository settings; Browse exposes only user-added directories under Sources. Saved library/progress stays independent. BatCave chapter images remain a source-specific investigation rather than an ecosystem-wide defect. See [the combined test follow-up](docs/tsugi-kotatsu-combined-test.md#installed-feedback-follow-up-dec-15).

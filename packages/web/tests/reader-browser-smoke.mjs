@@ -58,7 +58,7 @@ import { verifyReaderRepositoriesBrowser } from './reader-repositories-browser.m
 import { verifySupportSummaryBrowser } from './support-summary-browser.mjs';
 import { verifyMangaChapterBandsBrowser, verifyReaderDownloadsBrowser } from './reader-downloads-browser.mjs';
 import { verifyLocalComicImportBrowser } from './local-comic-import-browser.mjs';
-import { verifyStremioAddonsBrowser } from './stremio-addons-browser.mjs';
+import { verifyMoviesHomePerformanceBrowser, verifyMoviesRestoreBridgeBrowser, verifyStremioAddonsBrowser } from './stremio-addons-browser.mjs';
 import { verifySourceHealthBrowser } from './source-health-browser.mjs';
 import { verifyAnimeSeriesLinksBrowser } from './anime-series-links-browser.mjs';
 import { verifyLocalLibrarySearchBrowser } from './local-library-search-browser.mjs';
@@ -816,10 +816,81 @@ readerSmoke: try {
   };
   // Targeted QA must execute the real Source Health verifier and propagate
   // any failure; ordinary release smoke still executes the complete suite.
+  if (process.env.TSUGI_MOVIES_HOME_ONLY === '1') {
+    const baseline = process.env.TSUGI_MOVIES_HOME_BASELINE === '1';
+    if (!baseline) await verifyMoviesRestoreBridgeBrowser({ browser });
+    await verifyMoviesHomePerformanceBrowser({ browser, origin, installDesktopFixture, screenshotDir, baseline });
+    break readerSmoke;
+  }
   if (process.env.TSUGI_READER_SOURCE_LANGUAGES_ONLY === '1') {
     await verifySourceLanguageGroupsBrowser({ browser, origin, installDesktopFixture, screenshotDir });
     await verifySourceMetadataBrowser({ browser, origin, installDesktopFixture, screenshotDir });
     await verifySourceSettingsBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+    break readerSmoke;
+  }
+  if (process.env.TSUGI_AUTOMIX_REGRESSION === '1') {
+    await verifyYouTubeSessionBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+    await verifyMusicAudioBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+    break readerSmoke;
+  }
+  if (process.env.TSUGI_PREFERENCES_BACKUP_ACTIONS_ONLY === '1') {
+    await page.addInitScript({content: `(${installDesktopFixture.toString()})();localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('music'));localStorage.setItem('tsugi-onboarding-complete-v1','true');`});
+    await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    await page.getByRole('button',{name:'App settings',exact:true}).click();
+    const settings=page.getByRole('dialog',{name:'App settings',exact:true});
+    const prefs=settings.getByRole('region',{name:'Preferences backup',exact:true});
+    const action=prefs.getByRole('button',{name:'Export preferences',exact:true});
+    const input=prefs.getByLabel('Preview preferences restore',{exact:true});
+    for(const [width,height] of [[2048,1124],[440,850],[340,760]]){
+      await page.setViewportSize({width,height});
+      await prefs.evaluate(node=>node.scrollIntoView({block:'center',behavior:'instant'}));
+      const b=await prefs.evaluate(node=>{
+        const row=node.querySelector('.tsugi-preferences-backup-actions');
+        const {left,right}=row.getBoundingClientRect();
+        const button=row.querySelector('button').getBoundingClientRect();
+        const field=row.querySelector('input').getBoundingClientRect();
+        const label=row.querySelector('label').getBoundingClientRect();
+        return {height:button.height,fieldHeight:field.height,delta:Math.abs(button.bottom-field.bottom),
+          gap:field.left-button.right,stackGap:label.top-button.bottom,buttonWidth:button.width,rowWidth:right-left,
+          fits:button.left>=left-1&&field.right<=right+1&&right<=innerWidth+1};
+      });
+      assert.ok(b.height>=44&&b.height<=48&&b.buttonWidth<b.rowWidth&&b.fits,JSON.stringify({width,b}));
+      if(width===2048)assert.ok(b.delta<=1&&b.gap>=11,JSON.stringify(b));
+      else assert.ok(b.stackGap>=11,JSON.stringify(b));
+      if(width!==340)await capture('app-settings-export-preferences-'+width);
+    }
+    await page.keyboard.press('Tab');
+    await action.focus();
+    assert.equal(await action.evaluate(node=>node.matches(':focus-visible')),true);
+    const download=page.waitForEvent('download');
+    await page.keyboard.press('Enter');
+    const file=await download;
+    assert.equal(file.suggestedFilename(),'tsugi-preferences.json');
+    const exported=await readFile(await file.path());
+    assert.equal(JSON.parse(exported).format,'tsugi-preferences');
+    await input.setInputFiles({name:'preferences.json',mimeType:'application/json',buffer:exported});
+    await prefs.getByRole('heading',{name:'Restore preview',exact:true}).waitFor();
+    await prefs.getByRole('button',{name:'Cancel restore',exact:true}).click();
+    await prefs.getByRole('heading',{name:'Restore preview',exact:true}).waitFor({state:'hidden'});
+    assert.deepEqual(errors,[]);
+    console.log('PASS: App Settings preferences export stays compact and aligned; keyboard export and restore preview still work.');
+    break readerSmoke;
+  }
+  if (process.env.TSUGI_LISTEN_ONLY === '1') {
+    await verifyMusicAudioBrowser({ browser, origin, installDesktopFixture, screenshotDir, listenOnly: true });
+    break readerSmoke;
+  }
+  if (process.env.TSUGI_RADIO_AND_SETS_ONLY === '1') {
+    await verifyInkVideoSearchBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+    await verifyInkRadioBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+    break readerSmoke;
+  }
+  if (process.env.TSUGI_DISCOVER_INK_ONLY === '1') {
+    await verifyMusicDiscoverEntryBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+    await verifyEclipseContinuousBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+    await verifyInkVideoSearchBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+    await verifyInkRadioBrowser({ browser, origin, installDesktopFixture, screenshotDir });
     break readerSmoke;
   }
   if (process.env.TSUGI_ECLIPSE_CONTINUOUS_ONLY === '1') {
@@ -849,6 +920,8 @@ readerSmoke: try {
   await verifyStremioAddonsBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyMusicPlaybackFallbackBrowser({ browser, origin, installDesktopFixture });
   await verifyWatchWindowChromeBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+  await verifyMoviesRestoreBridgeBrowser({ browser });
+  await verifyMoviesHomePerformanceBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyWatchCustomPosterBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyAnimeTvVersionBrowser({ browser, origin, installDesktopFixture });
   await verifyAnimeThemeDiscoveryBrowser({ browser, origin, installDesktopFixture });

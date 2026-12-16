@@ -2,6 +2,8 @@ import { CompactSearch } from '@/components/shell/search-controls';
 import { discordShareActions } from '@/components/media/discord-share';
 import { musicShare } from '@/lib/discord-share-model';
 import React from 'react';
+import type { AudioBadgePack } from '@/lib/music/audio-badge-pack';
+import type { AudioBadge } from '@/lib/music/audio-format';
 import './discover.css';
 import './radio-rows.css';
 import { DiscoverEditorialHero, DiscoverEditorialEntry, type LiveDiscoverPick } from './discover-entry';
@@ -850,12 +852,14 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,c
 export function MusicDiscover({
   source, onPlay, recent, onPlayRecent, onConfigure, onLibrary, onSearch, saving, recommendations, onOpenCollection, catalogueActionsFor,
   metadataAvailable, onFindMetadataTrack, nowPlaying, onOpenPlayer, recommendationsFirst,
-  collectionPlayAvailable, captureCollectionPlay,
+  collectionPlayAvailable, captureCollectionPlay, badgePack, automix,
 }: {
   source: MusicConnection | undefined;
   collectionPlayAvailable: boolean;
   captureCollectionPlay(): () => boolean;
-  nowPlaying?: { track: EclipseTrack; sourceId: string; sourceName?: string; paused: boolean };
+  badgePack: AudioBadgePack;
+  automix?:AutoMixState;
+  nowPlaying?: { track: EclipseTrack; sourceId: string; sourceName?: string; paused: boolean; badges: AudioBadge[]; quality: string };
   onOpenPlayer(): void;
   onOpenCollection(item: EclipseCatalogItem, metadata?: boolean): void;
   catalogueActionsFor?:(track:EclipseTrack,sourceId?:string)=>CardContextAction[];
@@ -1061,9 +1065,10 @@ export function MusicDiscover({
   const editorialHero=<DiscoverEditorialHero featured={featured} byline={featured?.artist||featured?.album}
     providerLabel={source&&(featuredRow?.metadata?<Trans>YouTube Music metadata · Playback: {sourceName}</Trans>:sourceName)}
     slides={slides} current={editorialIndex} onSelect={setSpotlight} hasPlayback={!!nowPlaying} onPlaying={()=>setSpotlight(-1)}
+    badgePack={badgePack} automix={automix}
     playback={contextualTrack&&nowPlaying?{
       title:contextualTrack.title,byline:[contextualTrack.artist,contextualTrack.album].filter(Boolean).join(' · '),
-      providerLabel:nowPlaying.sourceName,artwork:contextualTrack.artworkURL,paused:nowPlaying.paused,
+      providerLabel:nowPlaying.sourceName,badges:nowPlaying.badges,quality:nowPlaying.quality,artwork:contextualTrack.artworkURL,paused:nowPlaying.paused,
       action:playingAction?.id.startsWith('open-album:')?'album':playingAction?'artist':'player',
       actionLabel:playingAction?.label,open:playingAction?()=>playingAction.run():onOpenPlayer,
     }:undefined}

@@ -1,9 +1,9 @@
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
-import { BrushDisc, BrushRefresh, BrushSearch } from '@/components/tsugi-icons';
+import { BrushDisc, BrushRefresh } from '@/components/tsugi-icons';
 import { SelectionGlide } from '@/components/shell/selection-glide';
-import { FiArrowUpRight, FiPlay } from 'react-icons/fi';
+import { FiArrowUpRight, FiPlay, FiChevronLeft, FiChevronRight, FiX } from 'react-icons/fi';
 import { youtubeMusicConnection, type MusicConnection } from '@/lib/music/connections';
 import type { EclipseTrack } from '@/lib/music/eclipse';
 import { providerFor } from '@/lib/music/providers';
@@ -15,63 +15,147 @@ import { TransportGlyph } from './transport-glyph';
 import { ScreeningSearchBar } from './screening-search-bar';
 import './ink.css';
 
-type ShelfResult = { key: string; status: 'loading' | 'ready' | 'error'; tracks: EclipseTrack[] };
+type Recording = { track: EclipseTrack; programme: string };
+type ShelfResult = { key: string; status: 'loading' | 'ready' | 'error'; tracks: Recording[] };
+
+function mergeRecordings(batches: readonly (readonly Recording[])[]): Recording[] {
+  const seen = new Set<string>(), tracks: Recording[] = [];
+  for (let index = 0; index < 16 && tracks.length < 24; index++) {
+    for (const batch of batches) {
+      const row = batch[index];
+      if (!row || seen.has(row.track.id)) continue;
+      seen.add(row.track.id);
+      tracks.push(row);
+      if (tracks.length === 24) break;
+    }
+  }
+  return tracks;
+}
+
 function RecordedShelf({ kind, source, active, onPlay }: {
   kind: InkProgrammeKind; source: MusicConnection; active: boolean;
   onPlay(source: MusicConnection, track: EclipseTrack): void;
 }) {
   const programmes = INK_PROGRAMMES[kind];
-  const [programme, setProgramme] = React.useState(0);
+  const [programme, setProgramme] = React.useState<string>();
   const [revision, refresh] = React.useReducer(n => n + 1, 0);
-  const selected = programmes[programme] ?? programmes[0];
-  const key = JSON.stringify([source.id, selected.query, revision]);
+  const key = JSON.stringify([source.id, programme, revision]);
   const [result, setResult] = React.useState<ShelfResult>({ key: '', status: 'loading', tracks: [] });
+  const [edges, setEdges] = React.useState({ before: false, after: false });
+  const shelfId = React.useId();
+  const viewport = React.useRef<HTMLDivElement>(null);
+  const controls = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     if (!active) return;
     const controller = new AbortController();
-    setResult({ key, status: 'loading', tracks: [] });
-    const timer = setTimeout(() => {
-      controller.abort();
-      setResult({ key, status: 'error', tracks: [] });
-    }, 15_000);
-    Promise.resolve().then(() => providerFor(source).search(selected.query, controller.signal, undefined, revision > 0,
-      source.kind === 'youtube-music' ? 'videos' : 'all')).then(data => {
-      if (!controller.signal.aborted) setResult({ key, status: 'ready', tracks: inkRecordedTracks(kind, data.tracks) });
-    }).catch(() => {
-      if (!controller.signal.aborted) setResult({ key, status: 'error', tracks: [] });
-    }).finally(() => clearTimeout(timer));
+    const requested = programmes.filter(item => !programme || item.query === programme);
+    const batches: Recording[][] = requested.map(() => []);
+    let successes = 0, pending = requested.length;
+    const finish = () => setResult({ key, status: successes ? 'ready' : 'error', tracks: mergeRecordings(batches) });
+    // Retain results on view return, but never mix programmes or providers.
+    setResult(current => current.key === key && current.status === 'ready' ? current : { key, status: 'loading', tracks: [] });
+    const timer = setTimeout(() => { controller.abort(); finish(); }, 15_000);
+    requested.forEach((item, index) => {
+      Promise.resolve().then(() => providerFor(source).search(item.query, controller.signal, undefined, revision > 0,
+        source.kind === 'youtube-music' ? 'videos' : 'all')).then(data => {
+        if (controller.signal.aborted) return;
+        successes++;
+        batches[index] = inkRecordedTracks(kind, data.tracks).map(track => ({ track, programme: item.name }));
+      }).catch(() => { /* An unavailable programme must not blank the whole shelf. */ }).finally(() => {
+        if (controller.signal.aborted) return;
+        --pending;
+        // Hold mixed results until the leading programme is done so a slower
+        // Tiny Desk request cannot unexpectedly reorder an already-read first card.
+        if (pending === 0) { clearTimeout(timer); finish(); }
+      });
+    });
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [source, selected.query, key, kind, active, revision]);
+  }, [source, programme, programmes, key, kind, active, revision]);
   const current: ShelfResult = result.key === key ? result : { key, status: 'loading', tracks: [] };
-  const title = kind === 'sessions' ? t`Live sessions` : t`Live DJ sets`;
-  const sourceName = source.manifest.name;
+  const tracks = current.tracks.length;
+  React.useLayoutEffect(() => {
+    const node = viewport.current;
+    if (!node) { setEdges({ before: false, after: false }); return; }
+    const measure = () => {
+      const extent = Math.max(0, node.scrollWidth - node.clientWidth);
+      const offset = Math.min(extent, Math.abs(node.scrollLeft));
+      const next = { before: offset > 2, after: extent - offset > 2 };
+      if (!next.before && !next.after && controls.current?.contains(document.activeElement)) node.focus({ preventScroll: true });
+      setEdges(previous => previous.before === next.before && previous.after === next.after ? previous : next);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    node.addEventListener('scroll', measure, { passive: true });
+    measure();
+    return () => { observer.disconnect(); node.removeEventListener('scroll', measure); };
+  }, [key, tracks]);
+  function scroll(direction: -1 | 1) {
+    const node = viewport.current;
+    if (!node || !(direction > 0 ? edges.after : edges.before)) return;
+    const rtl = getComputedStyle(node).direction === 'rtl';
+    node.scrollBy({ left: Math.max(1, node.clientWidth * .84) * direction * (rtl ? -1 : 1),
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  }
+  const title = kind === 'sessions' ? t`Live sessions` : t`DJ sets`;
   return <section className="oto-ink-section" aria-label={title} data-ink-shelf={kind}>
     <header className="oto-ink-heading">
-      <div><h2>{title}</h2><p><Trans>Recorded performances · {sourceName}</Trans></p></div>
-      <button type="button" className="oto-ink-refresh" disabled={current.status === 'loading'} onClick={refresh}
-        aria-label={kind === 'sessions' ? t`Refresh live sessions` : t`Refresh DJ sets`} title={kind === 'sessions' ? t`Refresh live sessions` : t`Refresh DJ sets`}><BrushRefresh aria-hidden /></button>
+      <div><h2>{title}</h2><p>{kind === 'sessions' ? <Trans>Studio sessions and recorded performances</Trans> : <Trans>Recorded club nights and guest mixes</Trans>}</p></div>
+      {(edges.before || edges.after) && <div ref={controls} className="oto-ink-shelf-controls">
+        <button type="button" aria-controls={shelfId} aria-disabled={!edges.before} tabIndex={edges.before ? undefined : -1}
+          aria-label={t`Scroll back`} onClick={() => scroll(-1)}><FiChevronLeft aria-hidden/></button>
+        <button type="button" aria-controls={shelfId} aria-disabled={!edges.after} tabIndex={edges.after ? undefined : -1}
+          aria-label={t`Scroll forward`} onClick={() => scroll(1)}><FiChevronRight aria-hidden/></button>
+      </div>}
     </header>
-    <div className="oto-ink-programmes" role="group" data-selection-glide="underline" aria-label={kind === 'sessions' ? t`Session programmes` : t`DJ programmes`}>
-      {programmes.map((item, index) => <button key={item.query} type="button" aria-pressed={programme === index}
-        onClick={() => setProgramme(index)}>{item.name}</button>)}
-      <SelectionGlide kind="underline" selection={selected.query} keyboard/>
+    <div className="oto-ink-programme-row">
+      <div className="oto-ink-programmes" role="group" data-selection-glide="underline" aria-label={kind === 'sessions' ? t`Session programmes` : t`DJ programmes`}>
+        <button type="button" aria-pressed={!programme} onClick={() => setProgramme(undefined)}><Trans>All</Trans></button>
+        {programmes.map(item => <button key={item.query} type="button" aria-pressed={programme === item.query}
+          onClick={() => setProgramme(item.query)}>{item.name}</button>)}
+        <SelectionGlide kind="underline" selection={programme ?? 'all'} keyboard/>
+      </div>
+      <button type="button" className="oto-ink-refresh" disabled={current.status === 'loading'} onClick={refresh}
+        aria-label={kind === 'sessions' ? t`Refresh live sessions` : t`Refresh DJ sets`} title={t`Refresh`}><BrushRefresh aria-hidden /></button>
     </div>
     {current.status === 'loading' ? <p role="status" className="oto-ink-notice"><Trans>Finding recordings…</Trans></p>
       : current.status === 'error' ? <p role="status" className="oto-ink-notice"><Trans>This source could not load recordings. Try refreshing or select another music source.</Trans></p>
-      : current.tracks.length === 0 ? <p role="status" className="oto-ink-notice"><Trans>No matching recordings from this source. Try another programme.</Trans></p>
-      : <div className="oto-ink-shelf">
-        {current.tracks.map(track => <button key={track.id} className="oto-ink-recording" type="button"
+      : !tracks ? <p role="status" className="oto-ink-notice"><Trans>No matching recordings from this source. Try another programme.</Trans></p>
+      : <div key={key} id={shelfId} ref={viewport} className="oto-ink-shelf" data-more={edges.after}
+        tabIndex={edges.before || edges.after ? 0 : -1} role="group" aria-label={title}
+        onFocus={event => {
+          if (!(event.target instanceof HTMLButtonElement) || !event.target.matches(':focus-visible')) return;
+          const rail = event.currentTarget;
+          const item = event.target.getBoundingClientRect();
+          const frame = rail.getBoundingClientRect();
+          const delta = item.left < frame.left ? item.left - frame.left - 2
+            : item.right > frame.right ? item.right - frame.right + 2 : 0;
+          if (delta) rail.scrollBy({ left: delta, behavior: 'instant' });
+        }}
+        onKeyDown={event => {
+          if (event.target !== event.currentTarget || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
+          const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+          const direction = (event.key === 'ArrowRight') !== rtl ? 1 : -1;
+          if (!(direction > 0 ? edges.after : edges.before)) return;
+          event.preventDefault(); scroll(direction);
+        }}>
+        {current.tracks.map(({track, programme: programmeName}) => <button key={track.id} className="oto-ink-recording" type="button"
           title={track.title} onClick={() => onPlay(source, track)}>
           <div className="oto-ink-recording-art">
-            {track.artworkURL ? <MusicArtwork source={track.artworkURL} target={480} loading="lazy" className="oto-ink-image" />
+            {track.artworkURL ? <MusicArtwork source={track.artworkURL} target={640} loading="lazy" className="oto-ink-image" />
               : <span className="oto-ink-no-art"><BrushDisc aria-hidden /></span>}
+            <span className="oto-ink-cover-play" aria-hidden="true"><FiPlay/></span>
             {typeof track.duration === 'number' && Number.isFinite(track.duration) && track.duration > 0 &&
-              <span className="oto-ink-duration">{Math.floor(track.duration / 60)}:{String(Math.floor(track.duration % 60)).padStart(2, '0')}</span>}
+              <span className="oto-ink-duration">{recordingDuration(track.duration)}</span>}
           </div>
-          <div className="oto-ink-recording-copy"><strong>{track.title}</strong><small>{track.artist || source.manifest.name}</small></div>
+          <div className="oto-ink-recording-copy"><strong>{track.title}</strong><small>{programmeName}</small></div>
         </button>)}
       </div>}
   </section>;
+}
+function recordingDuration(duration: number) {
+  const seconds = Math.floor(duration), minutes = Math.floor(seconds / 60);
+  const tail = String(seconds % 60).padStart(2, '0');
+  return minutes < 60 ? minutes + ':' + tail : Math.floor(minutes / 60) + ':' + String(minutes % 60).padStart(2, '0') + ':' + tail;
 }
 
 export function InkWorkspace({ source, active, stationId, paused, loading, error, onRadio, onPlay, onConfigure }: {
@@ -80,26 +164,26 @@ export function InkWorkspace({ source, active, stationId, paused, loading, error
 }) {
   return <div className="oto-ink-workspace" data-ui="music-ink">
     <section className="oto-ink-section" aria-label={t`On the air`}>
-      <header className="oto-ink-heading"><div><h2><Trans>On the air</Trans></h2>
-        <p><Trans>Independent radio · Listen to the live broadcast</Trans></p></div></header>
+      <header className="oto-ink-heading"><h2 className="oto-ink-on-air"><Trans>On the air</Trans></h2></header>
       <div className="oto-ink-stations">
         {INK_STATIONS.map(station => {
           const selected = station.id === stationId;
           const running = selected && (loading || !paused) && !error;
           const name = station.name;
-          return <article className="oto-ink-station" key={station.id} data-selected={selected}>
+          return <article className="oto-ink-station" key={station.id} data-selected={running}>
             <button type="button" className="oto-ink-station-button" onClick={() => onRadio(station.id)}
               aria-label={running ? t`Stop ${name}` : t`Listen to ${name}`}>
-              <span className="oto-ink-station-name">{name}<TransportGlyph action="toggle" paused={!running} /></span>
-              <span className="oto-ink-station-network">{station.network}</span>
-            </button>
-            <div className="oto-ink-station-meta">
-              <span className="oto-ink-radio-status" role={selected ? 'status' : undefined}>
-                {selected && error ? <Trans>Unavailable</Trans> : selected && loading ? <Trans>Tuning in…</Trans>
-                  : running ? <><i aria-hidden="true" /><Trans>Playing broadcast</Trans></> : <Trans>Live radio</Trans>}
+              <span className="oto-ink-station-mark" data-station={station.id} aria-hidden="true">{station.mark}</span>
+              <span className="oto-ink-station-copy">
+                <strong className="oto-ink-station-name">{name}</strong>
+                <span className="oto-ink-station-network">{station.network}</span>
+                {selected && (error || running) && <span className="oto-ink-radio-status" role="status">
+                  {error ? <Trans>Unavailable</Trans> : loading ? <Trans>Tuning in…</Trans>
+                    : <><i aria-hidden="true" /><Trans>Playing broadcast</Trans></>}
+                </span>}
               </span>
-              <a href={station.website} target="_blank" rel="noopener noreferrer" aria-label={t`${name} station website`}><Trans>Station website</Trans></a>
-            </div>
+              <span className="oto-ink-station-control" aria-hidden="true"><TransportGlyph action="toggle" paused={!running} /></span>
+            </button>
           </article>;
         })}
       </div>
@@ -129,14 +213,13 @@ export function InkVideoSearch({ onPlay, onVideoSessionChange }: {
   onVideoSessionChange(claimed: boolean): void;
 }) {
   const panelId = React.useId();
-  const trigger = React.useRef<HTMLButtonElement>(null);
+  const searchRoot = React.useRef<HTMLElement>(null);
   const input = React.useRef<HTMLInputElement>(null);
   const playbackHeading = React.useRef<HTMLHeadingElement>(null);
   const selectedControl = React.useRef<HTMLButtonElement>(null);
   const controller = React.useRef<AbortController | null>(null);
   const claimed = React.useRef(false);
   const restoreInput = React.useRef(false);
-  const restoreTrigger = React.useRef(false);
   const [open, setOpen] = React.useState(false);
   const [term, setTerm] = React.useState('');
   const [result, setResult] = React.useState<InkVideoSearchResult>();
@@ -149,13 +232,6 @@ export function InkVideoSearch({ onPlay, onVideoSessionChange }: {
   }, [onVideoSessionChange]);
 
   React.useEffect(() => () => { controller.current?.abort(); stopVideo(); }, [stopVideo]);
-  React.useLayoutEffect(() => {
-    if (open) input.current?.focus({ preventScroll: true });
-    else if (restoreTrigger.current) {
-      restoreTrigger.current = false;
-      trigger.current?.focus({ preventScroll: true });
-    }
-  }, [open]);
   React.useEffect(() => {
     if (video) playbackHeading.current?.focus({ preventScroll: true });
     else if (restoreInput.current) {
@@ -165,20 +241,30 @@ export function InkVideoSearch({ onPlay, onVideoSessionChange }: {
     }
   }, [video]);
 
-  function close() {
+  const close = React.useCallback((restoreFocus: boolean) => {
     controller.current?.abort();
     controller.current = null;
     stopVideo();
     setVideo(undefined);
     setResult(current => current?.status === 'loading' ? undefined : current);
-    restoreTrigger.current = true;
     setOpen(false);
-  }
+    if (restoreFocus) input.current?.focus({ preventScroll: true });
+  }, [stopVideo]);
+
+  React.useEffect(() => {
+    if (!open || video) return;
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !searchRoot.current?.contains(event.target)) close(false);
+    };
+    document.addEventListener('pointerdown', dismiss);
+    return () => document.removeEventListener('pointerdown', dismiss);
+  }, [open, video, close]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     const query = term.trim();
     if (!query) return;
+    setOpen(true);
     controller.current?.abort();
     controller.current = null;
     if (!supportsYouTubeMusic()) { setResult({ status: 'external', query }); return; }
@@ -214,25 +300,22 @@ export function InkVideoSearch({ onPlay, onVideoSessionChange }: {
   const query = result?.query ?? '';
   const fallback = query && 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query);
   const videoTitle = video?.title ?? '';
-  return <section className="oto-ink-video-search" aria-labelledby="music-workspace-heading" onKeyDown={event => {
+  return <section ref={searchRoot} className="oto-ink-video-search" aria-labelledby="music-workspace-heading" onKeyDown={event => {
     if (!open || event.key !== 'Escape' || event.nativeEvent.isComposing || event.defaultPrevented) return;
-    event.preventDefault(); event.stopPropagation(); close();
+    event.preventDefault(); event.stopPropagation(); close(true);
   }}>
     <div className="tsugi-music-section-header oto-ink-search-heading">
-      <h1 id="music-workspace-heading"><Trans>INK</Trans></h1>
-      {open?<ScreeningSearchBar id={panelId} role="search" aria-label={t`Search videos`}
-        inputRef={input} inputLabel={t`Video title or artist`} placeholder={t`Video title or artist`} limit={150}
-        query={term} onQueryChange={setTerm} onSubmit={submit} submitDisabled={!term.trim()}
-        closeLabel={t`Close video search`} onClose={close}/>:
-        <div className="oto-discover-top-actions">
-          <button ref={trigger} type="button" className="oto-ink-video-trigger" data-ui="ink-video-search"
-            data-surface-finish="glass-pill" aria-label={t`Search videos`} title={t`Search videos`} aria-expanded={false}
-            onClick={() => setOpen(true)}>
-            <BrushSearch aria-hidden/><span><Trans>Search videos</Trans></span>
-          </button>
-        </div>}
+      <div className="oto-ink-mast-title"><h1 id="music-workspace-heading"><Trans>Radio &amp; Sets</Trans></h1>
+        <p><Trans>Independent radio, live sessions, and DJ sets.</Trans></p></div>
+      <ScreeningSearchBar role="search" aria-label={t`Search videos`} aria-controls={open ? panelId : undefined}
+        inputRef={input} inputLabel={t`Video title or artist`} placeholder={t`Search videos by title or artist`} limit={150}
+        inputClassName="oto-ink-search-input" query={term} onQueryChange={setTerm} onSubmit={submit} submitDisabled={!term.trim()}>
+        {term&&<button type="button" className="oto-ink-clear-search" aria-label={t`Clear search`} onClick={() => {
+          setTerm(''); close(true);
+        }}><FiX aria-hidden/></button>}
+      </ScreeningSearchBar>
     </div>
-    {open && (video || result) && <div className="oto-ink-video-content" data-ui="ink-video-content" data-playing={!!video}>
+    {open && (video || result) && <div id={panelId} className="oto-ink-video-content" data-ui="ink-video-content" data-playing={!!video}>
       {video && <section className="oto-ink-video-player" aria-label={t`Video player`}>
         <div className="oto-ink-video-heading"><h3 ref={playbackHeading} tabIndex={-1}>{video.title}</h3>
           <button type="button" className="tsugi-read-action" onClick={() => {
@@ -244,6 +327,8 @@ export function InkVideoSearch({ onPlay, onVideoSessionChange }: {
           referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation"/>
         <a href={nativeYouTubeTarget(video.id)} target="_blank" rel="noopener noreferrer"><Trans>Watch on YouTube</Trans><FiArrowUpRight aria-hidden/></a>
       </section>}
+      {!video&&<div className="oto-ink-result-heading"><span><Trans>Video results</Trans></span>
+        <button type="button" onClick={() => close(true)}><Trans>Done</Trans></button></div>}
       {result?.status === 'loading' && <p className="oto-ink-notice" role="status"><Trans>Searching for videos…</Trans></p>}
       {result?.status === 'error' && <p className="oto-ink-notice" role="alert"><Trans>Couldn’t load videos. Try again or search on YouTube.</Trans></p>}
       {result?.status === 'external' && <p className="oto-ink-notice" role="status"><Trans>In-app video search is unavailable on this build. You can continue on YouTube.</Trans></p>}

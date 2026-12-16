@@ -6,6 +6,7 @@ import type { QueueEntry } from '@/lib/music/queue';
 import { nativeMotionLevel, pcmMotionLevel, type NativeMotionSample } from '@/lib/music/player-visuals';
 import { visualInk } from '@/lib/music/visual-ink';
 import { LISTEN_COLUMNS, listenSpectrum } from '@/lib/music/listen-signal';
+import { FiMaximize2 } from 'react-icons/fi';
 import { BrushDisc } from '@/components/tsugi-icons';
 import { TransportGlyph } from './transport-glyph';
 import { MusicArtwork } from './music-artwork';
@@ -24,7 +25,7 @@ type DeskProps = {
   onToggle():void; onExpand():void; onBrowse():void; onLibrary():void; onQueue(index:number):void;
 };
 
-function ListeningSignal({track,active,motion,paused,loading,error,analyser,meter,unavailable,identity,visualColors}:DeskProps){
+function ListeningSignal({track,active,motion,paused,loading,error,analyser,meter,unavailable,identity,visualColors,recording}:DeskProps & {recording:React.ReactNode}){
   const canvas=React.useRef<HTMLCanvasElement>(null);
   const hasTrack=!!track;
   const idle:Signal=!hasTrack?'idle':error?'unavailable':loading?'waiting':paused?'paused':!motion?'reduced':unavailable?'unavailable':'waiting';
@@ -93,11 +94,18 @@ function ListeningSignal({track,active,motion,paused,loading,error,analyser,mete
     reading.signal==='paused'?t`Playback paused`:reading.signal==='reduced'?t`Reduced motion enabled`:reading.signal==='unavailable'?(error?t`Playback error`:t`Audio analysis unavailable · playback continues`):
       reading.signal==='idle'?t`Choose a track to begin`:t`Waiting for audio data`;
   return <section className="oto-listen-signal" aria-label={t`Listening signal`} data-signal={reading.signal}>
-    <div className="oto-listen-signal-head"><div><p>{label}</p><div className="oto-listen-reading">
-      <strong data-ui="listen-signal-value">{reading.value===null?'—':reading.value}</strong>
-      {reading.signal==='spectrum'?<span><Trans>Hz</Trans></span>:reading.signal==='level'?<span>%</span>:null}
-    </div></div><p className="oto-listen-status" role="status">{status}</p></div>
-    <canvas ref={canvas} width={960} height={264} className="oto-listen-matrix" data-ui="listen-signal-matrix" aria-hidden="true"/>
+    <div className="oto-listen-instrument-head">
+      <div className="oto-listen-signal-head">
+        <p>{label}</p>
+        <div className="oto-listen-reading">
+          <strong data-ui="listen-signal-value">{reading.value===null?'—':reading.value}</strong>
+          {reading.signal==='spectrum'?<span><Trans>Hz</Trans></span>:reading.signal==='level'?<span>%</span>:null}
+        </div>
+        <p className="oto-listen-status" role="status">{status}</p>
+      </div>
+      {recording}
+    </div>
+    <canvas key={identity} ref={canvas} width={960} height={264} className="oto-listen-matrix" data-ui="listen-signal-matrix" aria-hidden="true"/>
     {(reading.signal==='spectrum'||reading.signal==='level')&&<div className="oto-listen-axis" aria-hidden="true">{reading.signal==='spectrum'?<><span><Trans>Bass</Trans></span><span><Trans>Midrange</Trans></span><span><Trans>Treble</Trans></span></>:
       <><span><Trans>Earlier</Trans></span><span><Trans>Now</Trans></span></>}</div>}
   </section>;
@@ -106,33 +114,45 @@ function ListeningSignal({track,active,motion,paused,loading,error,analyser,mete
 /** Same playback session and queue as the compact player; no new graph. */
 export function ListeningDesk(p:DeskProps){
   const upcoming=p.queue.slice(Math.max(0,p.index+1));
+  const recording=<section className="oto-listen-record" aria-label={t`Current recording`} data-has-track={!!p.track}>
+    {p.track?<>
+      <div className="oto-listen-cover">{p.track.artworkURL?<MusicArtwork source={p.track.artworkURL} target={192} responsive className="oto-listen-art"/>:<BrushDisc aria-hidden/>}</div>
+      <div className="oto-listen-record-copy">
+        <p className="oto-listen-caption"><Trans>Now playing</Trans></p>
+        <h2>{p.track.title}</h2>
+        {(p.track.artist||p.track.album)&&<p><CatalogueByline track={p.track} kind="artist" open={p.catalogueOpener?.(p.sourceId)}/>{p.track.artist&&p.track.album?' · ':''}<CatalogueByline track={p.track} kind="album" open={p.catalogueOpener?.(p.sourceId)}/></p>}
+        {p.sourceName&&<p className="oto-listen-source">{p.sourceName}</p>}
+      </div>
+      <div className="oto-listen-record-actions">
+        <button type="button" className="oto-listen-play" disabled={p.loading} onClick={p.onToggle}
+          aria-label={p.paused?t`Resume listening`:t`Pause listening`} title={p.paused?t`Play`:t`Pause`}><TransportGlyph action="toggle" paused={p.paused}/></button>
+      </div>
+      {p.error&&<p role="alert">{p.error}</p>}
+    </>:<>
+      <div className="oto-listen-record-copy"><h2><Trans>Start a listening session</Trans></h2><p><Trans>Choose a recording from Discover or your library.</Trans></p></div>
+      <div className="oto-listen-record-actions"><button type="button" className="oto-listen-primary" onClick={p.onBrowse}><Trans>Discover music</Trans></button>
+        <button type="button" className="oto-listen-expand" onClick={p.onLibrary}><Trans>Open library</Trans></button></div>
+    </>}
+  </section>;
   return <section className="oto-listen-workspace" data-ui="music-listen" aria-label={t`Listen`}>
-    <div className="oto-listen-main">
-      <ListeningSignal key={p.identity} {...p}/>
-      <section className="oto-listen-record" aria-label={t`Current recording`}>
-        {p.track?<>
-          <div className="oto-listen-cover">{p.track.artworkURL?<MusicArtwork source={p.track.artworkURL} target={320} responsive className="oto-listen-art"/>:<BrushDisc aria-hidden/>}</div>
-          <div className="oto-listen-record-copy"><p className="oto-listen-caption"><Trans>Now listening</Trans></p>
-            <h2>{p.track.title}</h2><p><CatalogueByline track={p.track} kind="artist" open={p.catalogueOpener?.(p.sourceId)}/>{p.track.artist&&p.track.album?' · ':''}<CatalogueByline track={p.track} kind="album" open={p.catalogueOpener?.(p.sourceId)}/></p>{p.sourceName&&<p className="oto-listen-source">{p.sourceName}</p>}</div>
-          {p.error&&<p role="alert">{p.error}</p>}
-          <div className="oto-listen-record-actions">
-            <button type="button" className="oto-listen-play" disabled={p.loading} onClick={p.onToggle}
-              aria-label={p.paused?t`Resume listening`:t`Pause listening`}><TransportGlyph action="toggle" paused={p.paused}/>{p.paused?<Trans>Play</Trans>:<Trans>Pause</Trans>}</button>
-            <button type="button" onClick={p.onExpand}><Trans>Open player</Trans></button>
-          </div>
-        </>:<><h2><Trans>Start a listening session</Trans></h2><p><Trans>Choose a recording from Discover or your library.</Trans></p>
-          <div className="oto-listen-record-actions"><button type="button" onClick={p.onBrowse}><Trans>Discover music</Trans></button>
-          <button type="button" onClick={p.onLibrary}><Trans>Open library</Trans></button></div></>}
-      </section>
-    </div>
+    <ListeningSignal {...p} recording={recording}/>
     <section className="oto-listen-upnext" aria-label={t`Listening queue`}>
-      <header><h2><Trans>Up next</Trans></h2><span data-count-badge="heading">{upcoming.length}</span></header>
-      {p.automix&&<div className="oto-listen-automix"><AutoMixControl state={p.automix}/></div>}
+      <header className="oto-listen-queue-head">
+        <div className="oto-listen-queue-title"><h2><Trans>Up next</Trans></h2>{upcoming.length>0&&<span data-count-badge="heading">{upcoming.length}</span>}</div>
+        {(p.track||p.automix)&&<div className="oto-listen-queue-tools">
+          {p.track&&<button type="button" className="oto-listen-queue-open" aria-haspopup="dialog" onClick={p.onExpand}>
+            <FiMaximize2 aria-hidden/><Trans>Open player</Trans>
+          </button>}
+          {p.automix&&<div className="oto-listen-automix"><AutoMixControl state={p.automix} variant="hero"/></div>}
+        </div>}
+      </header>
+      {p.automix&&<div className="oto-listen-queue-help"><AutoMixControl state={p.automix} variant="description"/></div>}
       {upcoming.length?<div className="oto-listen-queue">{upcoming.slice(0,5).map((track,i)=>
         <QueueTrackContext key={i} title={track.title} navigation={(()=>{const open=p.catalogueOpener?.(track.queueSourceId);return open?catalogueNavigationActions(track,open):[];})()}><button type="button" disabled={p.loading} className="oto-listen-queue-row" onClick={()=>p.onQueue(Math.max(0,p.index+1)+i)}>
+          <span className="oto-listen-position" aria-hidden="true">{i+1}</span>
           <div className="oto-listen-thumb">{track.artworkURL?<MusicArtwork source={track.artworkURL} target={128} className="oto-listen-art"/>:<BrushDisc aria-hidden/>}</div>
-          <span><strong>{track.title}</strong><small>{track.artist}</small></span><TransportGlyph action="toggle" paused/>
-        </button></QueueTrackContext>)}</div>:<p className="oto-listen-empty">{p.automix?<Trans>Your queue is empty. Add tracks or enable Automix to keep listening.</Trans>:<Trans>Your queue is empty. Add tracks to keep listening.</Trans>}</p>}
+          <span className="oto-listen-queue-copy"><strong>{track.title}</strong><small>{track.artist}</small></span><TransportGlyph action="toggle" paused/>
+        </button></QueueTrackContext>)}</div>:<p className="oto-listen-empty">{p.automix?.enabled?<Trans>No tracks queued yet. Suggestions will appear when available.</Trans>:<Trans>No tracks queued yet. Add something to keep listening.</Trans>}</p>}
     </section>
     {p.recommendations}
   </section>;

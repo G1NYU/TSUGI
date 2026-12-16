@@ -89,3 +89,13 @@ export function saveSourceLanguageEnabled(current: ReadonlySet<string>, source: 
     return null;
   }
 }
+
+/** A language option is scoped to one package and repository. Keep the
+ * active source ID when engine variants share a language in that group. */
+export function uniqueSourceLanguages(sources: readonly SourceMetadata[], selected?: SourceMetadata): SourceMetadata[] {
+  const options = new Map<string, SourceMetadata>();
+  for (const source of sources) {
+    if (source.lang && (!options.has(source.lang) || source.id === selected?.id)) options.set(source.lang, source);
+  }
+  return [...options.values()];
+}

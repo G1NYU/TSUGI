@@ -59,7 +59,7 @@ export function PreferencesBackupSettings({onApplied,archiveEntry}:{onApplied():
   return <section className="tsugi-app-general" aria-label={t`Preferences backup`}>
     <h3><Trans>Preferences backup</Trans></h3>
     <p><Trans id="Back up built-in appearance, startup, visualizer, sound profile, reader preferences and Feed source choices. Libraries, downloads, credentials, source URLs and custom Studio layouts are not included.">Back up built-in appearance, startup, visualizer, sound profile, reader preferences and Feed source choices. Libraries, downloads, credentials, source URLs and custom Studio layouts are not included.</Trans></p>
-    <div className="flex flex-wrap gap-2">
+    <div className="tsugi-preferences-backup-actions">
       <button type="button" className="tsugi-read-action" disabled={busy} onClick={download}><Trans>Export preferences</Trans></button>
       <label className="min-w-0"><span><Trans>Preview preferences restore</Trans></span>
         <input type="file" accept=".json,application/json" className="tsugi-read-input w-full min-w-0 max-w-full" disabled={busy} onChange={event=>{

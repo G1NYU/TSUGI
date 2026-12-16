@@ -1262,36 +1262,26 @@
 .yomi-workspace[data-read-view='downloads'] .yomi-banner .yomi-eyebrow { margin-block-end:8px; }
 .yomi-workspace[data-read-view='downloads'] .yomi-banner-copy > p:last-child { margin-block-start:7px; }
 
-/* Extend the existing Sources rows, without a second panel material. */
-.yomi-workspace .yomi-source-language-panel {
-  border-top: 1px solid var(--tsugi-line);
-  padding-block-start: 10px;
-}
-.yomi-workspace .yomi-source-language-options {
+/* Keep language editing out of the Sources list; reuse the Reader menu material. */
+.yomi-source-language-options {
   max-block-size: min(52vh, 30rem);
   overflow: auto;
   overscroll-behavior: contain;
-  padding-inline: 3px;
 }
-.yomi-workspace .yomi-source-language-option {
-  min-block-size: 46px;
-  padding-block: 4px;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
+.yomi-source-language-settings .yomi-source-language-options > label { min-block-size: 44px; cursor: pointer; }
+.yomi-source-language-menu.UI-DropdownMenu__root {
+  inline-size: max-content;
+  min-inline-size: min(10rem, var(--radix-dropdown-menu-content-available-width, 90vw));
+  max-inline-size: min(18rem, var(--radix-dropdown-menu-content-available-width, 90vw));
+  max-block-size: var(--radix-dropdown-menu-content-available-height, 50vh);
+  overflow: auto;
 }
-.yomi-workspace .yomi-source-language-option + .yomi-source-language-option {
-  border-top: 1px solid var(--tsugi-line);
+.yomi-source-language-menu .UI-DropdownMenu__item { min-block-size: 44px; }
+.yomi-source-language-menu .UI-DropdownMenu__item:focus-visible {
+  outline: 1px solid var(--tsugi-accent);
+  outline-offset: -2px;
 }
 
-.yomi-workspace .yomi-source-language-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-inline-size: 0;
-}
 @media (max-width: 650px) {
   .yomi-workspace [data-ui='source-browser'] .tsugi-reading-filters > [data-tsugi-search] {
     flex-basis: 100%;
@@ -1300,12 +1290,19 @@
     flex: 1 1 120px;
     min-inline-size: 0;
   }
-  .yomi-workspace .yomi-source-language-option {
-    display: grid;
-    gap: 5px;
-    padding-block: 8px;
-  }
-  .yomi-workspace .yomi-source-language-actions {
-    padding-inline-start: 28px;
-  }
+
 }
+
+.yomi-source-language-chip {
+  display:inline-flex; align-items:center; gap:7px; min-inline-size:0;
+  max-inline-size:100%; min-block-size:40px;
+}
+.yomi-source-language-chip > span { min-inline-size:0; overflow-wrap:anywhere; }
+.yomi-source-language-chip > svg { flex:none; }
+.yomi-source-language-static {
+  padding:0 12px; border:1px solid var(--tsugi-line); border-radius:999px;
+  background:var(--tsugi-panel); color:var(--tsugi-muted); font:inherit; font-size:12px;
+}
+.yomi-language-mark { inline-size:21px; block-size:15px; flex:none; display:block; object-fit:contain; }
+.yomi-source-language-menu .UI-DropdownMenu__item > .yomi-language-mark { margin-inline-end:0; }
+.yomi-language-mark-globe { color:var(--tsugi-accent); padding-inline:3px; }

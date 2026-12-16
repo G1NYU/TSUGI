@@ -374,6 +374,8 @@ const SHAPE_CLASS: Record<CardShape, string> = {
 };
 
 export interface PosterCardProps {
+  /** Keep deferred art empty so a far shelf doesn't construct image work. */
+  hideArtwork?: boolean;
   contextActions?: CardContextAction[];
   href?: string;
   onClick?: () => void;
@@ -471,7 +473,7 @@ export function PosterCard(props: PosterCardProps) {
           SHAPE_CLASS[shape]
         )}
       >
-        {props.cachedArtwork ? <CachedPosterArtwork urls={props.cachedArtwork} fallbackTitle={showTitle ? undefined : title}/> : <Artwork
+        {props.hideArtwork ? null : props.cachedArtwork ? <CachedPosterArtwork urls={props.cachedArtwork} fallbackTitle={showTitle ? undefined : title}/> : <Artwork
           src={image}
           alt={title}
           eager={props.priorityArtwork}

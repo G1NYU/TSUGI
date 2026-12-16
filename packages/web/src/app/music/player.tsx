@@ -1,3 +1,4 @@
+import { inkStation } from '@/lib/music/ink';
 import { SelectionGlide } from '@/components/shell/selection-glide';
 import { BrushDisc as BiDisc, BrushPlay as BiPlay, BrushDown as FiChevronDown, BrushHeart as FiHeart, BrushList as FiList, BrushExpand as FiMaximize2 } from '@/components/tsugi-icons';
 import { Transport } from './transport';
@@ -37,7 +38,7 @@ import { useFloatingMusic } from './use-floating-music';
 import { storage } from '@/lib/storage';
 import type { AudioProfile } from '@/lib/music/audio-profiles';
 import type { AudioBadge } from '@/lib/music/audio-format';
-import { activeAudioBadgePack, isLightAudioBadgeSurface, readAudioBadgePreferences, saveAudioBadgePreferences, type AudioBadgePreferences } from '@/lib/music/audio-badge-pack';
+import { activeAudioBadgePack, isLightAudioBadgeSurface, type AudioBadgePreferences } from '@/lib/music/audio-badge-pack';
 import { notifyEclipseAppearance } from '@/lib/music/eclipse-appearance';
 import type { PlayerPalette } from '@/lib/music/player-theme';
 import { artworkAccentVariables, type ArtworkAccent } from '@/lib/music/artwork-accent';
@@ -145,11 +146,13 @@ export function Timeline({ p, palette, showDuration = false, ruler = false }: { 
 
 type ListeningDockMode = 'closed' | 'now' | 'lyrics' | 'queue';
 
-export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false, browseRoute, artworkAccent, artworkAccentEnabled, onArtworkAccentEnabled, visualizerPrefs,visualizerColors,onVisualizerPrefs,onBack }: {
+export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false, browseRoute, artworkAccent, artworkAccentEnabled, onArtworkAccentEnabled, visualizerPrefs,visualizerColors,onVisualizerPrefs,onBack,badgePreferences,onBadgePreferences }: {
   p: MusicPlayerProps; dockAvailable?: boolean; suppressTransport?: boolean; browseRoute?: object; artworkAccent: ArtworkAccent | null;
   artworkAccentEnabled: boolean; onArtworkAccentEnabled(value: boolean): void;
   visualizerPrefs:ArtVisualPalette; visualizerColors:readonly string[]; onVisualizerPrefs(value:ArtVisualPalette):void;
   onBack?: () => void;
+  badgePreferences: AudioBadgePreferences;
+  onBadgePreferences(next: AudioBadgePreferences): void;
 }) {
   const [dockMode, setDockMode] = React.useState<ListeningDockMode>('closed');
   const dockTrigger = React.useRef<HTMLButtonElement>(null);
@@ -188,9 +191,7 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
   const [importError, setImportError] = React.useState('');
   const [basePalette, setPalette] = React.useState(resolveGlobalPalette);
   const [settingsOpen, setSettingsOpen] = React.useState(false);
-  const [badgePreferences,setBadgePreferences] = React.useState(readAudioBadgePreferences);
   const badgePack = activeAudioBadgePack(badgePreferences);
-  const changeBadgePreferences = (next:AudioBadgePreferences) => { setBadgePreferences(next); saveAudioBadgePreferences(next); };
   const [downloadTrack,setDownloadTrack] = React.useState<{id:string;title:string}|null>(null);
   const [studioContained, setStudioContained] = React.useState(() =>
     storage.get<boolean>('tsugi-studio-contained-v1') === true
@@ -403,7 +404,7 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
   );
   const playerSettings = (
     <PlayerSettings onClose={closeSettings} importError={importError}
-              badgePreferences={badgePreferences} onBadgePreferences={changeBadgePreferences}
+              badgePreferences={badgePreferences} onBadgePreferences={onBadgePreferences}
               badgeLightSurface={isLightAudioBadgeSurface(palette.canvas)}
               stage={stageId} onStage={changeStage}
               importedName={importedTemplate?.name || (importedTemplate ? t`Imported Studio layout` : undefined)}
@@ -433,6 +434,7 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
   };
   const cataloguePlayer={...p,catalogueOpener:openCatalogue};
   const openCurrent=p.live?undefined:openCatalogue(p.sourceId);
+  const liveStation=p.live?inkStation(track?.id):undefined;
   if (!track) return <>{workspaceToolbar}{p.visible !== false && !suppressTransport && p.queue.length > 0 && <section aria-label={t`Music player`} data-player-material="glass" className="tsugi-mini-player oto-mini-player fixed inset-x-0 bottom-0 z-30">
     <div className="tsugi-idle-queue">
       <button type="button" className="tsugi-read-action" onClick={()=>p.onQueue(0)}><BiPlay aria-hidden/><Trans>Play queue</Trans></button>
@@ -450,7 +452,7 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
         className="tsugi-mini-player oto-mini-player fixed inset-x-0 bottom-0 z-30">
         <div className="tsugi-mini-player-grid">
           <div className="tsugi-mini-track flex min-w-0 items-center gap-3 text-left">
-            <span className="relative shrink-0"><button type="button" className="tsugi-mini-art-trigger" data-player-expand-origin="mini-art" aria-label={t`Open current track player`} title={t`Expand player`} aria-haspopup="dialog" onClick={()=>changeExpanded(true,'mini-art')}><Artwork track={track} fade /><ListeningSpirit /></button></span>
+            <span className="relative shrink-0"><button type="button" className="tsugi-mini-art-trigger" data-player-expand-origin="mini-art" aria-label={t`Open current track player`} title={t`Expand player`} aria-haspopup="dialog" onClick={()=>changeExpanded(true,'mini-art')}>{liveStation?<span className="oto-ink-station-mark size-12" data-station={liveStation.id} aria-hidden="true">{liveStation.mark}</span>:<><Artwork track={track} fade /><ListeningSpirit /></>}</button></span>
             <span className="min-w-0 flex-1">
               <button type="button" data-player-expand-origin="mini-track" onClick={()=>changeExpanded(true,'mini-track')} className="tsugi-mini-title tsugi-catalogue-link block truncate font-semibold">{track.title}</button>
               {(track.artist||track.album)&&<span className="tsugi-mini-artist" data-paired={!!(track.artist&&track.album)||undefined}>
