@@ -109,6 +109,7 @@ function SharedCardMenuHost({children}:{children:React.ReactNode}){
       bubbles:true,cancelable:true,clientX:at.clientX,clientY:at.clientY,
     }));
   },[]);
+  const title=target?.menu.title??'';
   return <OpenCardMenu.Provider value={open}>
     {children}
     <ContextMenu modal={!portalContainer} onOpenChange={confirmation.reset}>
@@ -125,7 +126,7 @@ function SharedCardMenuHost({children}:{children:React.ReactNode}){
             event.currentTarget.querySelector<HTMLElement>('[role="menuitem"]:not([data-disabled])')?.focus({preventScroll:true});
         }}
         className="tsugi-card-menu" data-ui="watch-card-menu" data-card-menu="context"
-        data-focus-handoff={confirmation.handoff||undefined} data-cinematic-motion={target.menu.cinematic||undefined} aria-label={t`Actions for ${target.menu.title}`}>
+        data-focus-handoff={confirmation.handoff||undefined} data-cinematic-motion={target.menu.cinematic||undefined} aria-label={t`Actions for ${title}`}>
         <CardMenuEntries {...target.menu} confirmation={confirmation} select={(action,event)=>{
           // A profile/collection can change while a menu is open. Never run
           // an obsolete or newly disabled action from the captured menu.
