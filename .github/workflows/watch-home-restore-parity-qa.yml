@@ -1,7 +1,7 @@
-name: TSUGI matched Home Restore parity (no installer)
+name: TSUGI poster workload and Restore ablation (no installer)
 on:
   push:
-    branches: [research/watch-home-restore-parity-qa]
+    branches: [research/watch-home-poster-restore-ablation]
     paths:
       - '.github/workflows/watch-home-restore-parity-qa.yml'
       - 'packages/web/tests/watch-home-restore-parity.mjs'
@@ -39,7 +39,7 @@ jobs:
           github-token: ${{ github.token }}
           run-id: 49710786786
           path: ${{ runner.temp }}/window-replay-artifact
-      - name: Compare Direct Home guarded, unguarded, and AIO Home
+      - name: Compare large raster posters and thumbnail rasters on exact Windows build
         id: capture
         shell: pwsh
         env:
@@ -131,7 +131,7 @@ jobs:
           $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
           $exercise = (Resolve-Path 'packages/web/tests/watch-home-restore-parity.mjs').Path
           $recorder = (Resolve-Path 'packages/desktop/app/examples/check-watch-home-restore-parity.ps1').Path
-          $arms = if ($env:REPLAY_DISPLAY -eq 'wide') { @('movies-guarded','movies-unguarded','aio-home') } else { @('aio-home','movies-unguarded','movies-guarded') }
+          $arms = if ($env:REPLAY_DISPLAY -eq 'wide') { @('movies-guarded-full','movies-guarded-thumb') } else { @('movies-guarded-thumb','movies-guarded-full') }
           $armFailures = [System.Collections.Generic.List[string]]::new()
           $expectedExe = $null
           $expectedIndex = $null
@@ -188,7 +188,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: tsugi-home-restore-parity-${{ matrix.display }}-${{ steps.capture.outputs.viewport || 'display-unavailable' }}
+          name: tsugi-home-poster-restore-ablation-${{ matrix.display }}-${{ steps.capture.outputs.viewport || 'display-unavailable' }}
           path: ${{ runner.temp }}/window-replay-frames/
           if-no-files-found: warn
           retention-days: 7
