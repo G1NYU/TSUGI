@@ -26,8 +26,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm -F @aiostreams/core build
-      - run: pnpm -F @aiostreams/web prepare:ebooks
-      - run: pnpm -F @aiostreams/web i18n:extract
+      - run: pnpm -F @aiostreams/web build:standalone
       - name: Compare both viewport orders in fresh Chromium processes
         env:
           TSUGI_MOVIES_HOME_ONLY: '1'
@@ -37,9 +36,10 @@ jobs:
           npm install --prefix "$runner" --no-audit --no-fund --no-save playwright@1.58.2
           "$runner/node_modules/.bin/playwright" install chromium
           export TSUGI_READER_PLAYWRIGHT="$(cygpath -m "$runner/node_modules/playwright/index.mjs")"
-          pnpm -F @aiostreams/web dev:standalone --host 127.0.0.1 --port 4179 > "$runner/server.log" 2>&1 &
+          pnpm -F @aiostreams/web preview --env-mode standalone --host 127.0.0.1 --port 4179 > "$runner/server.log" 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
+          test -s packages/web/dist-standalone/index.html
           for order in narrow-first wide-first; do
             TSUGI_SCROLL_PROFILE="$order" node packages/web/tests/reader-browser-smoke.mjs
           done

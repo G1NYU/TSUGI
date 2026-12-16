@@ -26,7 +26,19 @@ function hotStacks({ nodes, samples }) {
 export async function profileScroll(page, cdp, shelf, order, phase) {
   const distance = 6000;
   const duration = 2500;
-  const wheel = phase === 'wheel';
+  const wheel = phase.startsWith('wheel');
+  const paced = phase.endsWith('-paced');
+  const dispatch = [], sent = [], trace = {};
+  const collect = ({ value }) => {
+    for (const { name, ph, dur } of value) {
+      if (ph !== 'X' || !['Paint', 'RasterTask', 'Layout', 'UpdateLayoutTree',
+        'CompositeLayers', 'DrawFrame', 'Commit', 'EventDispatch'].includes(name)) continue;
+      const bucket = trace[name] ??= { count: 0, totalUs: 0, maxUs: 0 };
+      bucket.count++;
+      bucket.totalUs += dur;
+      bucket.maxUs = Math.max(bucket.maxUs, dur);
+    }
+  };
   const root = await shelf.evaluateHandle(node => {
     node.scrollIntoView({ block: 'start', behavior: 'instant' });
     let parent = node.parentElement;
@@ -40,16 +52,31 @@ export async function profileScroll(page, cdp, shelf, order, phase) {
   await page.waitForTimeout(600);
   await cdp.send('Profiler.enable');
   try {
+    if (wheel) {
+      cdp.on('Tracing.dataCollected', collect);
+      await cdp.send('Tracing.start', { categories: 'devtools.timeline,disabled-by-default-devtools.timeline.frame',
+        transferMode: 'ReportEvents' });
+    }
     await cdp.send('Profiler.start');
     await root.evaluate((el, { distance, duration, wheel }) => {
       const start = el.scrollTop;
       if (el.scrollHeight - el.clientHeight - start < distance) throw Error('Short Home range');
-      const gaps = [];
+      const gaps = [], events = [], movement = [];
+      let position = start, delta = 0;
+      const record = event => {
+        events.push(performance.now());
+        delta += event.deltaY;
+      };
+      if (wheel) window.addEventListener('wheel', record, { capture: true, passive: true });
       let last, frame;
       const began = performance.now();
       function tick(now) {
         if (last !== undefined) gaps.push(now - last);
         last = now;
+        if (wheel && el.scrollTop !== position) {
+          position = el.scrollTop;
+          movement.push(now);
+        }
         const progress = Math.max(0, Math.min(1, (now - began) / duration));
         if (!wheel) el.scrollTop = start + distance * progress;
         if (wheel || progress < 1) frame = requestAnimationFrame(tick);
@@ -58,29 +85,67 @@ export async function profileScroll(page, cdp, shelf, order, phase) {
       window.__homePassDone = false;
       window.__finishHomePass = () => {
         cancelAnimationFrame(frame);
-        return { moved: el.scrollTop - start, elapsed: last - began, frames: gaps.length,
+        window.removeEventListener('wheel', record, true);
+        return { events, movement, delta, moved: el.scrollTop - start, elapsed: last - began, frames: gaps.length,
           over32ms: gaps.filter(ms => ms > 32).length, maxGap: Math.max(0, ...gaps) };
       };
       frame = requestAnimationFrame(tick);
     }, { distance, duration, wheel });
     if (wheel) {
       const began = performance.now();
+      const pending = [];
       for (let i = 0; i < 75; i++) {
         const delay = began + i * duration / 75 - performance.now();
         if (delay > 0) await page.waitForTimeout(delay);
-        await page.mouse.wheel(0, distance / 75);
+        const at = performance.now();
+        sent.push(at);
+        const command = page.mouse.wheel(0, distance / 75).then(() => dispatch.push(performance.now() - at));
+        if (paced) pending.push(command);
+        else await command;
       }
+      await Promise.all(pending);
       await page.waitForTimeout(250);
     } else {
       await page.waitForFunction(() => window.__homePassDone);
     }
-    const result = await page.evaluate(() => window.__finishHomePass());
+    const { events, movement, delta, ...result } = await page.evaluate(() => window.__finishHomePass());
     const { profile } = await cdp.send('Profiler.stop');
+    if (wheel) {
+      const completed = new Promise(resolve => cdp.once('Tracing.tracingComplete', resolve));
+      await cdp.send('Tracing.end');
+      await completed;
+      const stats = values => {
+        const sorted = [...values].sort((a, b) => a - b);
+        return { p50: sorted[Math.floor(sorted.length / 2)], p95: sorted[Math.floor(sorted.length * .95)],
+          max: sorted.at(-1) };
+      };
+      const spacing = times => ({ count: times.length, span: times.at(-1) - times[0],
+        ...stats(times.slice(1).map((time, i) => time - times[i])) });
+      console.log('HOME_WHEEL', JSON.stringify({ order, phase, width: page.viewportSize().width,
+        sent: spacing(sent), dispatchMs: stats(dispatch), received: spacing(events), delta,
+        movement: spacing(movement), trace }));
+      assert.ok(events.length && movement.length, 'No browser wheel or movement samples');
+    }
     console.log('HOME_PROFILE', JSON.stringify({ order, phase, width: page.viewportSize().width,
       ...result, samples: profile.samples.length, hot: hotStacks(profile) }));
     assert.ok(result.frames > 0 && Math.abs(result.moved - distance) <= 4, 'Incomplete Home pass');
   } finally {
+    if (wheel) cdp.off('Tracing.dataCollected', collect);
     await cdp.send('Profiler.disable');
     await root.dispose();
+  }
+  if (phase === 'wheel') {
+    await profileScroll(page, cdp, shelf, order, 'wheel-paced');
+    const control = await page.context().browser().newPage({ viewport: page.viewportSize(), reducedMotion: "reduce" });
+    try {
+      await control.setContent('<style>body{margin:0}main{overflow:auto;height:100vh}section{height:10000px;background:repeating-linear-gradient(#eee,#fff 80px)}</style><main><section></section></main>');
+      const session = await control.context().newCDPSession(control);
+      for (const mode of ['wheel-control', 'wheel-control-paced']) {
+        await profileScroll(control, session, control.locator('section'), order, mode);
+      }
+    } finally {
+      await control.close();
+      await page.bringToFront();
+    }
   }
 }
