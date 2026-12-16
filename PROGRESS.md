@@ -1,3 +1,18 @@
+## December 16 — Adaptive Movies Home poster previews
+
+On `research/watch-home-scroll-profile`, [0f86604](https://github.com/G1NYU/TSUGI/actions/runs/49905990124) added centered, device-scaled canvas previews for oversized lazy protected Home shelf posters. The original image remains available. No additional fetch or persistent cache, hero change, or native timing change. First traversal stalled for 517/567 ms. [a2e3abf](https://github.com/G1NYU/TSUGI/actions/runs/49909661869/job/153819098158) delays processing until 160 ms after scrolling, reduces the batch budget to 3 ms and uses medium smoothing.
+
+Windows typecheck, lint and standalone production build passed. All 76 Chromium passes and 56 wheel measurements reached 6000 px, with 10 menu checks. Wide Home with original 1672 × 941 fixture, narrow-first / wide-first results below.
+
+| Metric | Preview | Forced original fallback |
+| --- | --- | --- |
+| Sampled movement changes for 75 paced commands | 74 / 75 | 34 / 46 |
+| Longest wheel movement gap (ms) | 50 / 50 | 183 / 150 |
+| Warm scripted gaps above 32 ms | 0 / 0 | 10 / 10 |
+| First traversal max frame gap (ms) | 250 / 133 | 117 / 117 |
+
+Still experimental. First traversal remains slower than fallback. Inspect pending preview work at scroll onset and the cost of mounting shelf artwork before packaging. Check actual portrait quality, memory, high DPI and Restore in installed WebView2. The Chromium run used DPR 1 and synthetic artwork. Keep AIO Live TV deferred. Files include packages/web/src/components/cached-image.tsx, packages/web/src/components/media/catalogue-poster.tsx, packages/web/tests/stremio-addons-browser.mjs and .github/workflows/home-scroll-profile.yml.
+
 ## December 16 — Wide Home poster resolution comparison
 
 On `research/watch-home-scroll-profile`, [d7d787c](https://github.com/G1NYU/TSUGI/actions/runs/49899134076) correctly rejected mixed source dimensions after the test selected too few fixture IDs. [7ce1e67](https://github.com/G1NYU/TSUGI/actions/runs/49900306907/job/153785109353) matched the protected poster route across 24 shelves. Windows standalone production Chromium completed 56 passes of 6000 px, including 40 wheel passes. Each wide case retained 432 artwork nodes, 178 × 295 px reference cards and 178 × 267 px image boxes.
