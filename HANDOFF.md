@@ -1,3 +1,15 @@
+# December 16 — Watch Home poster pipeline investigation
+
+Isolated branch: `research/watch-home-poster-pipeline-qa`; base `04e884e2b509d2c8d9a9d104b4d618014e300be7` (combined Windows candidate). No release, installer, or active Reader branch modified.
+
+- Report: Movies Home still feels laggy after v0.1.20, suspect Stremio posters.
+- Evidence: Watch catalogue board unchanged between v0.1.20 and v0.1.21; shared resize/shrink implementation predates regression. Existing native restore/hero tests do not isolate populated Stremio catalogue artwork. Fixed URL CachedImage unnecessarily attaches a size observer, unlike a width-dependent source that needs it.
+- Candidate `3ad9f62056e5c8821ea90b885375f97275d9eee4`: skip that observer for fixed URL direct images; retain dynamic width and worker-shrink paths. Browser instrumentation `7fcab71fd172496a861e695eec48f3d1cc655e6f` checks observer presence, deep-shelf loading, geometry, and reports scroll/resize frame gaps. CI `4b4f36bea4d0316c00e4d93a052b7418bc51b36f` runs exact pre-fix artwork implementation versus candidate on identical fixtures.
+- Status: source changes pushed; CI and native Windows timing not yet verified. Local clone unavailable due to GitHub DNS, so no local full build. Do not equate eliminating unnecessary observations with proving the regression fixed.
+- Next: inspect both CI arms; then profile real Windows WebView2 with the same Stremio catalogue, cold and warm caches, poster requests/decodes, long tasks and frame intervals. Compare v0.1.20 and current under matched settings; integrate only after evidence.
+
+---
+
 ## December 14 — Eve handoff: generic Kotatsu runtime, not per-source certification
 
 December 15 installed feedback: Kotatsu directory Add, Refresh and Remove belong in shared Reader repository settings; Browse exposes only user-added directories under Sources. Saved library/progress stays independent. BatCave chapter images remain a source-specific investigation rather than an ecosystem-wide defect. See [the combined test follow-up](docs/tsugi-kotatsu-combined-test.md#installed-feedback-follow-up-dec-15).
