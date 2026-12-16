@@ -1,6 +1,7 @@
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
+import { ProviderMark } from '@/components/provider-mark';
 import { AddonError } from '@/lib/hosts/shell/stremio';
 import { type WatchRatingFlags, type WatchBadgeProvider } from './watch-rating-badges';
 
@@ -34,12 +35,12 @@ export function WatchPosterSettings({configured,unavailable=false,onSave,showMal
     <fieldset className="tsugi-rating-preferences">
       <legend><Trans>Rating badges</Trans></legend>
       <div className="tsugi-rating-preferences-grid">
-        <label><input type="checkbox" checked={showMalBadges} onChange={event=>onMalBadgesChange(event.target.checked)}/><Trans>Show MAL rating badges on posters</Trans></label>
-        <label><input type="checkbox" checked={ratings.imdb} onChange={event=>onRatingChange('imdb',event.target.checked)}/><Trans>Show IMDb score badges</Trans></label>
-        <label><input type="checkbox" checked={ratings.tmdb} onChange={event=>onRatingChange('tmdb',event.target.checked)}/><Trans>Show TMDB score badges</Trans></label>
-        <label><input type="checkbox" checked={ratings.tvmaze} onChange={event=>onRatingChange('tvmaze',event.target.checked)}/><Trans>Show TVmaze score badges</Trans></label>
-        <label><input type="checkbox" checked={ratings.mdblist} onChange={event=>onRatingChange('mdblist',event.target.checked)}/><Trans>Show MDBList score badges</Trans></label>
-        <label><input type="checkbox" checked={ratings.simkl} onChange={event=>onRatingChange('simkl',event.target.checked)}/><Trans>Show SIMKL score badges</Trans></label>
+        <label><input type="checkbox" checked={showMalBadges} onChange={event=>onMalBadgesChange(event.target.checked)}/><ProviderMark provider="mal"/><span><Trans>Show MAL rating badges on posters</Trans></span></label>
+        <label><input type="checkbox" checked={ratings.imdb} onChange={event=>onRatingChange('imdb',event.target.checked)}/><ProviderMark provider="imdb"/><span><Trans>Show IMDb score badges</Trans></span></label>
+        <label><input type="checkbox" checked={ratings.tmdb} onChange={event=>onRatingChange('tmdb',event.target.checked)}/><ProviderMark provider="tmdb"/><span><Trans>Show TMDB score badges</Trans></span></label>
+        <label><input type="checkbox" checked={ratings.tvmaze} onChange={event=>onRatingChange('tvmaze',event.target.checked)}/><ProviderMark provider="tvmaze"/><span><Trans>Show TVmaze score badges</Trans></span></label>
+        <label><input type="checkbox" checked={ratings.mdblist} onChange={event=>onRatingChange('mdblist',event.target.checked)}/><ProviderMark provider="mdblist"/><span><Trans>Show MDBList score badges</Trans></span></label>
+        <label><input type="checkbox" checked={ratings.simkl} onChange={event=>onRatingChange('simkl',event.target.checked)}/><ProviderMark provider="simkl"/><span><Trans>Show SIMKL score badges</Trans></span></label>
       </div>
       <p className="tsugi-watch-muted"><Trans>MDBList and SIMKL need their own connection. Scores load when you open a title and can then appear on its posters.</Trans></p>
       <p className="tsugi-watch-muted"><Trans>This only affects badges TSUGI adds. Ratings printed into provider artwork are controlled by that provider.</Trans></p>

@@ -98,6 +98,8 @@ function feedback(reason: unknown) {
 }
 type WatchPane = WatchPlaybackSection|'hubs'|'home'|'discover'|'calendar'|'continue'|'addons'|'stremio'|'nuvio'|'manual'|'plugins'|'profile'|'artwork'|'mdblist'|'tmdb'|'history'|'favorites'|'queue'|'following'|'refract'|'simkl'|'anime'|'anime-import'|'asian-drama'|'amvs';
 
+const WATCH_HUB_PANES:readonly WatchPane[]=['hubs','home','discover','calendar','continue','anime','asian-drama','amvs','history','favorites','queue','following'];
+
 function watchSourceHealth(profileId: number, source: AddonSource) {
   return healthSource('watch', [profileId, source.sourceId, source.manifest.version], source.manifest.name, source.enabled);
 }
@@ -120,6 +122,14 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
   const amvsEnabled=useAmvsEnabled();
   const [requestedPane,setPane]=React.useState<WatchPane>(initialPane);
   const pane=requestedPane==='amvs'&&!amvsEnabled?'home':requestedPane;
+  const inSettings=!WATCH_HUB_PANES.includes(pane);
+  const workspaceContent=React.useRef<HTMLDivElement>(null);
+  const scrollSettings=workspace&&!!onPlay&&inSettings;
+  React.useLayoutEffect(()=>{
+    // Watch browsing and settings share a scroller, not a reading position.
+    // Reset after the new pane commits, before Chrome paints a clamped offset.
+    if(scrollSettings)workspaceContent.current?.closest('.tsugi-direct-watch')?.scrollTo({top:0,behavior:'instant'});
+  },[pane,scrollSettings]);
   // A deep link applies to the initial entry. Explicit profile selection
   // from the playable workspace must return to the destination chooser.
   const profileEntryPane=React.useRef<WatchPane>(initialPane);
@@ -1024,8 +1034,6 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     }}/>;
   }
   const show=(...panes:WatchPane[])=>!workspace||panes.includes(pane);
-  const hubPanes:WatchPane[]=['hubs','home','discover','calendar','continue','anime','asian-drama','amvs','history','favorites','queue','following'];
-  const inSettings=!hubPanes.includes(pane);
   const hubChooser=workspace&&!!onPlay&&pane==='hubs';
   const homeChrome=workspace&&!!onPlay&&pane==='home'&&!title;
   const discoverChrome=workspace&&!!onPlay&&pane==='discover'&&!title;
@@ -1103,7 +1111,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       ] as const).map(([heading,items])=><React.Fragment key={heading}><span className="tsugi-rail-label">{heading}</span>{items.filter(([id])=>id!=='amvs'||amvsEnabled).map(([id,label,icon])=><button key={id} type="button" className="tsugi-watch-nav-item" title={label} aria-label={label} aria-current={pane===id?'page':undefined} aria-pressed={pane===id} disabled={busy} onClick={()=>void selectPane(id)}><RailGlyph name={icon}/><span>{label}</span></button>)}</React.Fragment>)}
       </nav>
     </TsugiRail>}
-    <div className={workspace?'tsugi-watch-content':'contents'} data-watch-settings={workspace&&inSettings||undefined} hidden={hubChooser}>
+    <div ref={workspaceContent} className={workspace?'tsugi-watch-content':'contents'} data-watch-settings={workspace&&inSettings||undefined} hidden={hubChooser}>
     {workspace&&(!onPlay||inSettings)&&<nav className="tsugi-watch-settings-nav" aria-label={t`Watch settings`} data-ui="watch-settings-navigation">
       <label className="tsugi-watch-settings-compact">
         <span><Trans>Settings section</Trans></span>

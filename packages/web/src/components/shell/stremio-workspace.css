@@ -152,9 +152,12 @@
 .tsugi-rating-chip{display:inline-flex;align-items:center;flex:none;padding:2px 6px;min-block-size:20px;border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:5px;background:var(--tsugi-bg,#111216);color:var(--tsugi-fg,#eee);font-size:11px;line-height:1.2;font-weight:650;font-variant-numeric:tabular-nums}
 .tsugi-rating-preferences{min-inline-size:0;margin-block-start:12px;padding-block-start:8px;border-block-start:1px solid color-mix(in srgb,var(--tsugi-muted) 24%,transparent)}
 .tsugi-rating-preferences legend{padding-inline-end:10px;font-size:14px;font-weight:650}
-.tsugi-rating-preferences-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:2px 16px;max-inline-size:560px}
+.tsugi-rating-preferences-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:2px 16px;max-inline-size:640px}
 .tsugi-rating-preferences-grid label{display:flex;align-items:center;gap:12px;min-block-size:44px;font-size:14px}
 .tsugi-rating-preferences input{flex:none}
+.tsugi-watch-content .tsugi-rating-preferences-grid label>input[type='checkbox']{margin-block:0}
+.tsugi-rating-preferences-grid [data-provider-mark]{inline-size:26px}
+.tsugi-rating-preferences-grid label>span:last-child{min-inline-size:0;overflow-wrap:anywhere}
 .tsugi-rating-preferences p{margin-block-start:7px}
 .tsugi-watch-credits{display:grid;gap:10px;padding-block:12px;border-block:1px solid var(--tsugi-line);}
 .tsugi-watch-credits h5{font-weight:650;}
