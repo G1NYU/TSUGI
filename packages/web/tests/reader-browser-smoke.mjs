@@ -58,7 +58,7 @@ import { verifyReaderRepositoriesBrowser } from './reader-repositories-browser.m
 import { verifySupportSummaryBrowser } from './support-summary-browser.mjs';
 import { verifyMangaChapterBandsBrowser, verifyReaderDownloadsBrowser } from './reader-downloads-browser.mjs';
 import { verifyLocalComicImportBrowser } from './local-comic-import-browser.mjs';
-import { verifyMoviesHomePerformanceBrowser, verifyMoviesRestoreBridgeBrowser, verifyStremioAddonsBrowser } from './stremio-addons-browser.mjs';
+import { verifyMoviesHomePerformanceBrowser, verifyMoviesRestoreBridgeBrowser, verifyStremioAddonsBrowser, verifyWatchSettingsEntryBrowser } from './stremio-addons-browser.mjs';
 import { verifySourceHealthBrowser } from './source-health-browser.mjs';
 import { verifyAnimeSeriesLinksBrowser } from './anime-series-links-browser.mjs';
 import { verifyLocalLibrarySearchBrowser } from './local-library-search-browser.mjs';
@@ -917,6 +917,7 @@ readerSmoke: try {
   await verifyRedoReaderBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyAsianDramaBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyWatchAmvArchiveBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+  await verifyWatchSettingsEntryBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyStremioAddonsBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyMusicPlaybackFallbackBrowser({ browser, origin, installDesktopFixture });
   await verifyWatchWindowChromeBrowser({ browser, origin, installDesktopFixture, screenshotDir });

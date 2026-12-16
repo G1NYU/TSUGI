@@ -4988,3 +4988,75 @@ export async function verifyMoviesRestoreBridgeBrowser({browser}){
     console.log('PASS Movies Restore: no windowed catalogue observation; maximized mutations, click invalidation, canvas safety and scope cleanup retained.');
   }finally{await page.close();}
 }
+/** Watch settings keeps its top on entry and reuses local provider identities. */
+export async function verifyWatchSettingsEntryBrowser({browser,origin,installDesktopFixture,screenshotDir,baseline=false}){
+  for(const viewport of [{width:2048,height:1124},{width:440,height:800}]){
+    const page=await browser.newPage({viewport,locale:'en-GB',reducedMotion:'reduce'});
+    try{
+      await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+      await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){
+        const f=window.__stremioFixture;f.boardFixture=true;f.homePerfFixture=true;
+        f.profiles[0].sources=Array.from({length:18},(_,i)=>({sourceId:103+i,enabled:true,manifest:{
+          id:'fixture.'+i,name:'Fixture source '+(i+1),version:'1.0.0',resources:i?['stream']:['meta','catalog'],
+          configurable:false,configurationRequired:false,p2p:false,adult:false,
+          catalogs:i?[]:Array.from({length:4},(_,j)=>({id:'perf-'+(j+1),name:'Fixture shelf '+(j+1),mediaType:'movie',extras:[]}))
+        }}));
+      }.toString()+')();'});
+      await page.goto(origin);
+      await page.getByRole('button',{name:'Movies & TV',exact:true}).first().click({timeout:90_000});
+      const watch=page.locator('[data-page="direct-watch"]');
+      await watch.locator('[data-ui="watch-profile-picker"] [data-profile-id="1"]').click();
+      const picker=watch.locator('[data-ui="watch-hub-picker"]');
+      await picker.locator('[data-watch-destination="standalone"]').click();
+      await picker.getByRole('button',{name:'Continue',exact:true}).click();
+      await watch.locator('[data-ui="watch-catalogue-shelf"]').filter({hasText:'Fixture shelf 4'}).last().waitFor({state:'attached'});
+      await watch.evaluate(node=>node.scrollTo({top:1000,behavior:'instant'}));
+      const homeTop=await watch.evaluate(node=>node.scrollTop);
+      assert.ok(homeTop>200,'test enters settings from a genuinely scrolled Home');
+      const settings=watch.locator('[data-ui="watch-rail-actions"]').getByRole('button',{name:'Settings',exact:true});
+      // Focus the fixed rail without letting Playwright scroll the content on our behalf.
+      await settings.evaluate(node=>node.focus({preventScroll:true}));
+      await page.keyboard.press('Enter');
+      const installed=watch.getByRole('heading',{name:'Installed addons',exact:true});
+      await installed.waitFor({state:'attached'});
+      await watch.locator('[data-ui="watch-installed-addons"] .tsugi-watch-addon-row').last().waitFor({state:'attached'});
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      const position=await installed.evaluate(node=>{const scroller=node.closest('main');const box=node.getBoundingClientRect();return {scroll:scroller.scrollTop,top:box.top,bottom:box.bottom};});
+      if(!baseline)assert.ok(position.scroll<=1&&position.top>=0&&position.bottom<=viewport.height,'Your addons must open with its heading in view: '+JSON.stringify(position));
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-settings-addons-'+(baseline?'before':'after')+'-'+viewport.width+'.png'),animations:'disabled'});
+      await watch.evaluate(node=>node.scrollTo({top:0,behavior:'instant'}));
+      const nav=watch.locator('[data-ui="watch-settings-navigation"]');
+      if(viewport.width===440)await nav.getByRole('combobox',{name:'Settings section',exact:true}).selectOption('artwork');
+      else await nav.getByRole('button',{name:'Artwork',exact:true}).click();
+      const group=watch.getByRole('group',{name:'Rating badges',exact:true});
+      await group.waitFor();
+      await page.evaluate(()=>document.fonts.ready.then(()=>undefined));
+      const rows=group.getByRole('checkbox');
+      assert.equal(await rows.count(),6);
+      if(!baseline){
+        const marks=await group.locator('[data-provider-mark]').evaluateAll(async nodes=>Promise.all(nodes.map(async mark=>{
+          const img=mark.querySelector('img');if(img)await img.decode();
+          const icon=mark.querySelector('svg,img')?.getBoundingClientRect();
+          const row=mark.closest('label').getBoundingClientRect();
+          const input=mark.closest('label').querySelector('input').getBoundingClientRect();
+          const copy=mark.nextElementSibling;
+          const label=copy.getBoundingClientRect();
+          const range=document.createRange();range.selectNodeContents(copy);
+          const centerDelta=icon?Math.abs(icon.top+icon.height/2-(input.top+input.height/2)):Infinity;
+          return {id:mark.dataset.providerMark,visible:!!icon?.width&&!!icon?.height,centerDelta,lines:range.getClientRects().length,fits:!!icon&&label.right<=row.right+1&&label.left>=icon.right};
+        })));
+        assert.deepEqual(marks.map(mark=>mark.id),['mal','imdb','tmdb','tvmaze','mdblist','simkl']);
+        assert.ok(marks.every(mark=>mark.visible&&mark.centerDelta<=1&&mark.fits&&(viewport.width<1000||mark.lines===1)),JSON.stringify(marks));
+        const imdb=group.getByRole('checkbox',{name:'Show IMDb score badges',exact:true});
+        const checked=await imdb.isChecked();
+        await imdb.focus();await page.keyboard.press('Space');assert.equal(await imdb.isChecked(),!checked);
+        await page.keyboard.press('Space');assert.equal(await imdb.isChecked(),checked);
+      }
+      if(screenshotDir){await group.scrollIntoViewIfNeeded();await page.screenshot({path:join(screenshotDir,'watch-settings-artwork-'+(baseline?'before':'after')+'-'+viewport.width+'.png'),animations:'disabled'});}
+      console.log((baseline?'BASELINE':'PASS')+' Watch Settings '+viewport.width+'px: Home scroll '+homeTop+', installed position '+JSON.stringify(position)+', '+await group.locator('[data-provider-mark]').count()+' rating logos.');
+    }catch(error){
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-settings-error-'+viewport.width+'.png'),timeout:6000}).catch(()=>{});
+      throw error;
+    }finally{await page.close();}
+  }
+}
