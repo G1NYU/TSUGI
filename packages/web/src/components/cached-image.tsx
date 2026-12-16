@@ -1,4 +1,5 @@
 import React from 'react';
+import { CataloguePoster } from './media/catalogue-poster';
 import { useSavedSrc } from '@/lib/cache/images';
 import { useNear } from '@/hooks/use-in-view';
 
@@ -22,7 +23,7 @@ export function CachedImage({
     },
     [view, ref]
   );
-  return (
+  const image = (
     <img
       {...props}
       ref={refs}
@@ -30,5 +31,12 @@ export function CachedImage({
       // Without a source an image would show its alt text while looking.
       style={shown === undefined ? { ...style, visibility: 'hidden' } : style}
     />
+  );
+  if (loading !== 'lazy' || !shown?.startsWith('http://tsugi-addon-art.localhost/poster/')) return image;
+  return (
+    <>
+      {image}
+      <CataloguePoster key={shown} source={view} className={props.className} />
+    </>
   );
 }

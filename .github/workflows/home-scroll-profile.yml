@@ -4,6 +4,8 @@ on:
     branches: [research/watch-home-scroll-profile]
     paths:
       - .github/workflows/home-scroll-profile.yml
+      - packages/web/src/components/cached-image.tsx
+      - packages/web/src/components/media/catalogue-poster.tsx
       - packages/web/tests/home-scroll-profile.mjs
       - packages/web/tests/stremio-addons-browser.mjs
 permissions:
@@ -26,6 +28,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web typecheck
+      - run: pnpm -F @aiostreams/web lint
       - run: pnpm -F @aiostreams/web build:standalone
       - name: Compare both viewport orders in fresh Chromium processes
         env:

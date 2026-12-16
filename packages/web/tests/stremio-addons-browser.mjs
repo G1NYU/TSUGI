@@ -4704,13 +4704,21 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
   const order=stress && process.env.TSUGI_SCROLL_PROFILE;
   const viewports=[{width:2048,height:1124},{width:900,height:700}];
   if(order){
+    viewports.splice(1,0,{width:2048,height:1124,noCanvas:true});
     for(const posterHeight of [270,540])viewports.splice(viewports.length-1,0,{width:2048,height:1124,posterHeight});
     if(order==='narrow-first')viewports.reverse();
   }
-  for(const {posterHeight,...viewport} of viewports){
+  for(const {posterHeight,noCanvas,...viewport} of viewports){
     const page=await browser.newPage({viewport,locale:'en-GB',reducedMotion:'reduce'});
     try{
-      const arm=posterHeight ? order+'-'+posterHeight+'h' : order;
+      const arm=noCanvas ? order+'-fallback' : posterHeight ? order+'-'+posterHeight+'h' : order;
+      if(noCanvas)await page.addInitScript(()=>{
+        const getContext=HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext=function(...args){
+          if(this.hasAttribute('data-catalogue-preview'))return null;
+          return getContext.apply(this,args);
+        };
+      });
       let posterArt=art;
       if(posterHeight){
         const { resizeFixture }=await import('./home-scroll-profile.mjs');
@@ -4862,6 +4870,20 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
         await page.waitForTimeout(600);
         if(order){
           const { profileScroll }=await import('./home-scroll-profile.mjs');
+          const poster=firstCard(1).locator('img[data-ui="artwork"]').first();
+          const preview=firstCard(1).locator('canvas[data-catalogue-preview]');
+          const fallback=noCanvas||posterHeight===270;
+          if(!fallback)await preview.waitFor({state:'visible',timeout:8000});
+          const geometry=await poster.evaluate(img=>{
+            const canvas=img.parentElement.querySelector('canvas[data-catalogue-preview]');
+            return {source:[img.naturalWidth,img.naturalHeight],box:[img.clientWidth,img.clientHeight],
+              preview:canvas&&!canvas.hidden?[canvas.width,canvas.height]:null,
+              opacity:getComputedStyle(img).opacity,dpr:devicePixelRatio};
+          });
+          console.log('HOME_PREVIEW '+JSON.stringify({arm,width:viewport.width,geometry}));
+          assert.equal(geometry.opacity,fallback?'1':'0');
+          assert.deepEqual(geometry.preview,fallback?null:geometry.box.map(n=>Math.ceil(n*geometry.dpr*1.25)));
+          assert.equal(await hero.locator('canvas[data-catalogue-preview]:not([hidden])').count(),0);
           await profileScroll(page,cdp,shelf(1),arm,'warmed');
           await profileScroll(page,cdp,shelf(1),arm,'wheel');
           await firstCard(1).scrollIntoViewIfNeeded();
