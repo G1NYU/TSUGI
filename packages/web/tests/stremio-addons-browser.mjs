@@ -4703,6 +4703,7 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
   for(const viewport of [{width:2048,height:1124},{width:900,height:700}]){
     const page=await browser.newPage({viewport,locale:'en-GB',reducedMotion:'reduce'});
     try{
+      const rowPrefetchAudit=process.env.TSUGI_HOME_ROW_PREFETCH_AB==='1';
       const custom=new Set();
       await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
       await page.route(/https?:\/\/(?:image\.tmdb\.org|tsugi-addon-art\.localhost)\//,route=>{
@@ -4710,7 +4711,7 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
         if(url.includes('981'))custom.add(url);
         return route.fulfill({contentType:'image/webp',body:art,headers:{'access-control-allow-origin':'*'}});
       });
-      await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){
+      await page.addInitScript({content:'window.__homeRowPrefetchAudit='+JSON.stringify(rowPrefetchAudit)+';('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){
         // Record observed elements without retaining detached artwork.
         const observedArtwork=new WeakSet();
         const observe=ResizeObserver.prototype.observe;
@@ -4723,7 +4724,7 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
         const profile=f.profiles[0];
         profile.posterPattern='https://posters.invalid/poster/{imdb_id}.jpg';
         profile.sources=[{sourceId:103,enabled:true,manifest:{id:'fixture.103',name:'Performance fixture source',version:'1.0.0',resources:['meta','catalog'],configurable:false,configurationRequired:false,p2p:false,adult:false,
-          catalogs:Array.from({length:4},(_,i)=>({id:'perf-'+(i+1),name:'Fixture shelf '+(i+1),mediaType:'movie',extras:[]}))}}];
+          catalogs:Array.from({length:window.__homeRowPrefetchAudit?12:4},(_,i)=>({id:'perf-'+(i+1),name:'Fixture shelf '+(i+1),mediaType:'movie',extras:[]}))}}];
       }.toString()+')();'});
       await page.goto(origin);
       await page.getByRole('button',{name:'Movies & TV',exact:true}).first().click();
@@ -4790,6 +4791,25 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
       const now=await cards.first().boundingBox();
       assert.equal(now.width,layout.width);
       assert.equal(now.height,layout.height);
+      if(rowPrefetchAudit){
+        const shelves=watch.locator('[data-ui="watch-catalogue-shelf"]');
+        const sixth=shelves.filter({hasText:'Fixture shelf 6'}).first();
+        const seventh=shelves.filter({hasText:'Fixture shelf 7'}).first();
+        await sixth.waitFor({state:'attached'});
+        await sixth.scrollIntoViewIfNeeded();
+        if(baseline){
+          await page.waitForTimeout(500);
+          assert.equal(await seventh.count(),0,'Pre-fix Home needs manual catalogue pagination');
+          await watch.getByRole('button',{name:'Show more titles',exact:true}).click();
+        }
+        await seventh.waitFor({state:'attached',timeout:15000});
+        await seventh.scrollIntoViewIfNeeded();
+        const poster=seventh.locator('[data-ui="poster-card"] img[data-ui="artwork"]').first();
+        await poster.waitFor({state:'attached'});
+        await page.waitForFunction(()=>Array.from(document.querySelectorAll('[data-ui="watch-catalogue-shelf"]')).some(s=>s.textContent.includes('Fixture shelf 7')&&s.querySelector('img[data-ui="artwork"]')?.naturalWidth>0));
+        await poster.evaluate(img=>img.decode());
+        console.log('Home catalogue prefetch: '+(baseline?'manual baseline':'automatic candidate')+'; seventh shelf decoded with original title and card geometry retained');
+      }
       assert.ok([...custom].some(url=>url.includes('9814')),'custom poster attempts when the shelf is in view');
       console.log(`${baseline?'BASELINE':'PASS'} Movies Home ${viewport.width}px: ${beforeScroll} catalogue custom artwork requests before scroll; ${beforeDeep} from shelf 4; ${artworkMounts} artwork elements mounted in shelf 4 before scroll; shelf loads on demand with unchanged card geometry.`);
     }finally{await page.close();}
