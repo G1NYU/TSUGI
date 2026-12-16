@@ -4711,6 +4711,14 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
         return route.fulfill({contentType:'image/webp',body:art,headers:{'access-control-allow-origin':'*'}});
       });
       await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){
+        // Record observed elements without retaining detached artwork.
+        const observedArtwork=new WeakSet();
+        const observe=ResizeObserver.prototype.observe;
+        ResizeObserver.prototype.observe=function(target,options){
+          observedArtwork.add(target);
+          return observe.call(this,target,options);
+        };
+        window.__homeObservedArtwork=observedArtwork;
         const f=window.__stremioFixture;f.boardFixture=true;f.homePerfFixture=true;
         const profile=f.profiles[0];
         profile.posterPattern='https://posters.invalid/poster/{imdb_id}.jpg';
@@ -4755,6 +4763,12 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
       await cards.first().scrollIntoViewIfNeeded();
       if(!baseline)await deep.locator('[data-ui="artwork"]').first().waitFor({state:'attached'});
       await page.waitForFunction(()=>[...performance.getEntriesByType('resource')].some(e=>e.name.includes('tsugi-addon-art.localhost')&&e.name.includes('9814')),null,{timeout:8000});
+      const directPoster=cards.first().locator('img[data-ui="artwork"]');
+      await directPoster.waitFor({state:'attached'});
+      await directPoster.evaluate(img=>img.decode());
+      const observed=await directPoster.evaluate(img=>window.__homeObservedArtwork.has(img));
+      if(!baseline)assert.equal(observed,false,'Fixed URL catalogue artwork must not attach a resize observer');
+      console.log('Home fixed URL artwork observed: '+observed);
       const now=await cards.first().boundingBox();
       assert.equal(now.width,layout.width);
       assert.equal(now.height,layout.height);
