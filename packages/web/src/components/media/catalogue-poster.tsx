@@ -1,66 +1,34 @@
 import React from 'react';
 
 // Share one resize listener and spread bursts of decoded posters across frames.
-type Draw = () => void;
+type Draw = (width: number, height: number) => void;
 const active = new Map<Draw, HTMLImageElement>();
-const decoding = new Set<Draw>();
-const ready = new Set<Draw>();
 const pending = new Set<Draw>();
 let frame: number | undefined;
 let timer: number | undefined;
-let resume: number | undefined;
-let quietAt = 0;
-
-// During a first traversal let the normal image paint. Resampling and scrolling
-// compete for the main thread, even when the resampling is split across frames.
-function scrolling() {
-  quietAt = performance.now() + 160;
-}
 
 function flush() {
-  frame = undefined;
-  const wait = quietAt - performance.now();
-  if (wait > 0) {
-    resume = window.setTimeout(() => {
-      resume = undefined;
-      schedule();
-    }, Math.ceil(wait));
-    return;
-  }
-  // A loaded offscreen image may have lost its decoded pixels. A synchronous
-  // drawImage can otherwise spend an entire frame decoding just one poster.
-  for (const draw of pending) {
-    if (decoding.size + ready.size >= 6) break;
-    pending.delete(draw);
-    const img = active.get(draw);
-    if (!img?.naturalWidth) continue;
-    decoding.add(draw);
-    void img.decode().then(() => {
-      if (active.get(draw) === img) ready.add(draw);
-    }, () => {
-      // Keep the original visible on decode failure.
-    }).finally(() => {
-      decoding.delete(draw);
-      schedule();
-    });
-  }
+  // Prepare new arrivals before the next paint instead of waiting until the
+  // end of a scroll. Limit each batch so input can run between busy shelves.
   const end = performance.now() + 3;
-  for (const draw of ready) {
-    ready.delete(draw);
-    draw();
+  // Read the batch together. Each canvas write can invalidate layout.
+  const batch: [Draw, number, number][] = [];
+  for (const draw of pending) {
+    const img = active.get(draw);
+    if (img) batch.push([draw, img.clientWidth, img.clientHeight]);
+    if (batch.length === 12) break;
+  }
+  for (const [draw, width, height] of batch) {
+    pending.delete(draw);
+    draw(width, height);
     if (performance.now() >= end) break;
   }
-  schedule();
-}
-
-function schedule() {
-  if (resume !== undefined || frame !== undefined) return;
-  if (ready.size || (pending.size && decoding.size < 6)) frame = requestAnimationFrame(flush);
+  frame = pending.size ? requestAnimationFrame(flush) : undefined;
 }
 
 function enqueue(draw: Draw) {
-  if (!decoding.has(draw) && !ready.has(draw)) pending.add(draw);
-  schedule();
+  pending.add(draw);
+  frame ??= requestAnimationFrame(flush);
 }
 
 function resize() {
@@ -90,9 +58,7 @@ export function CataloguePoster({
       canvas.width = 0;
       canvas.height = 0;
     };
-    const draw = () => {
-      const w = img.clientWidth;
-      const h = img.clientHeight;
+    const draw: Draw = (w, h) => {
       const sw = img.naturalWidth;
       const sh = img.naturalHeight;
       if (!w || !h || !sw || !sh) return restore();
@@ -110,7 +76,7 @@ export function CataloguePoster({
         const ch = h * ratio;
         canvas.width = width;
         canvas.height = height;
-        ctx.imageSmoothingQuality = 'medium';
+        ctx.imageSmoothingEnabled = true;
         ctx.drawImage(img, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, width, height);
         canvas.hidden = false;
         img.style.opacity = '0';
@@ -122,7 +88,6 @@ export function CataloguePoster({
     active.set(draw, img);
     if (active.size === 1) {
       window.addEventListener('resize', resize);
-      document.addEventListener('scroll', scrolling, { capture: true, passive: true });
     }
     img.addEventListener('load', loaded);
     img.addEventListener('error', restore);
@@ -130,16 +95,12 @@ export function CataloguePoster({
     if (img.complete && img.naturalWidth) loaded();
     return () => {
       active.delete(draw);
-      ready.delete(draw);
       pending.delete(draw);
       if (!active.size) {
         window.removeEventListener('resize', resize);
-        document.removeEventListener('scroll', scrolling, true);
         window.clearTimeout(timer);
-        window.clearTimeout(resume);
         if (frame !== undefined) cancelAnimationFrame(frame);
-        frame = resume = undefined;
-        quietAt = 0;
+        frame = undefined;
       }
       img.removeEventListener('load', loaded);
       img.removeEventListener('error', restore);
