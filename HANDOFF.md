@@ -1,6 +1,10 @@
 ## December 16 — Movies Home priority and deferred AIO Live TV issue
 
-The bridge now tracks explicit pointer-hover preview requests, too. Before the fix a subsequent scroll could leave an old hover snapshot cached until Restore. The new Chromium regression failed before the change and passed after. The 432-card fixture passed at 2048 and 900 px with preserved card geometry, prefetch, favorites and keyboard focus. Frame gaps persisted in the simulated app. See [Windows acceptance](docs/watch-live-acceptance.md) for reproduction and the deferred Live TV issue. No installed fix confirmed.
+**Latest installed feedback.** On the new build, the owner reports slightly smoother scrolling and no disappearing controls. Both maximize and Restore still feel slightly delayed. Black-edge resolution was not confirmed. The last successful comparison build is [14323ca](https://github.com/G1NYU/TSUGI/actions/runs/49779300319), which contains `48e0f12`. Keep that installer for comparison.
+
+In `packages/desktop/app/src/shell/tao_shell/window_frame_guard/handoff_timing.rs`, an accepted replacement can hand off after matching checks at least 25 ms apart, from 100 ms for scoped Restore or 250 ms for maximize. The original 160/360 ms schedules remain available if early confirmation is missing. The normal Restore and 875 ms timeout paths remain intact. These are thresholds, not measured click latency. All 11 isolated Rust timing tests and the Chromium bridge regressions passed locally. Next compare the Windows candidate against the prior build, especially fast reversals and black edges. Use a separate same-tree packaging marker per workflow. Defer AIO Live TV until the window work is accepted.
+
+The bridge now tracks explicit pointer-hover preview requests, too. Before the fix a subsequent scroll could leave an old hover snapshot cached until Restore. The new Chromium regression failed before the change and passed after. The 432-card fixture passed at 2048 and 900 px with preserved card geometry, prefetch, favorites and keyboard focus. Frame gaps persisted in the simulated app. See [Windows acceptance](docs/watch-live-acceptance.md) for reproduction and the deferred Live TV issue. See the newer owner feedback above for installed results.
 
 ## December 16 — Movies Home interaction investigation, local candidate
 

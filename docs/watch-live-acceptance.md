@@ -2,13 +2,14 @@
 
 ## December 16 — Movies Home interaction checks
 
+- Latest owner retest: controls stayed visible, scrolling improved slightly and Restore/maximize still felt delayed. Verify whether the black edge persists. Compare with [build 14323ca](https://github.com/G1NYU/TSUGI/actions/runs/49779300319) using the same profile and display.
 - Launch normally with the same profile. Allow network-dependent artwork to settle. Compare continuous wheel scrolling and fast reversals in Movies and AIO Home, with Music as a window-control comparison.
 - Repeat immediate clicks and hovered Maximize/Restore cycles at 2560×1405 and 1280×760. Include hover, then scroll, then Restore. Record input-to-live-frame delay, black edges, missing controls and pointer alignment. Check outward and inward edge dragging separately. Confirm captions remain usable and no stale preview survives. Log actual clicks independently of sampled state changes.
 - The owner reported severe lag, black borders and missing controls in Movies, a slight black border alone in AIO and smooth behavior in Music. The process audit cannot measure presentation latency. Keep the native frame guard until a Windows comparison verifies the handoff.
 
 ### Deferred — AIO Live TV row after channel removal
 
-Owner screenshot, December 16: Continue Watching retains a normal episode and the following catalogue has loaded posters, but the Live TV shelf between them remains a row of placeholders. Reported after watching a Live TV channel in AIO and removing that channel via the Continue Watching context menu. Causality remains unverified.
+Owner screenshot, December 16: Continue Watching retains a normal episode and the following catalogue has loaded posters, but the Live TV shelf between them remains a row of placeholders. Reported after watching a Live TV channel in AIO and removing that channel via the Continue Watching context menu. The owner reconfirmed this sequence after the new Movies build. The screenshot shows loaded TMDB Popular posters below the empty Live TV cards. The context menu is a reported trigger, not a proven cause. Keep this deferred.
 
 When resumed, reproduce with a test profile and compare removing a channel, removing an episode and leaving history intact. Reopen Home and restart. Inspect history invalidation, requests and empty/error/loading states. Confirm the removed entry stays gone, other history survives, available channels still play and an empty or failed shelf stops loading. Do not clear the owner's history or disable Live TV.
 

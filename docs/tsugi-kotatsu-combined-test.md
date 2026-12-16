@@ -1,6 +1,6 @@
 # Kotatsu Redo / Beta 2 combined Windows test candidate
 
-**December 16 — Combined installer checks.** Movies Home scrolling and window transitions still need installed Windows verification. The AIO Live TV shelf after channel removal is a separate deferred report. See [Watch acceptance](watch-live-acceptance.md).
+**December 16 — Combined installer checks.** The latest owner test found a small scrolling improvement and stable controls. Verify the remaining Movies Home maximize/Restore delay and check for black edges on the next Windows build. The AIO Live TV shelf after channel removal is a separate deferred report. See [Watch acceptance](watch-live-acceptance.md).
 
 This is a test-only integration branch. It combines the `d6666333` Movies Restore and Beta 2 visual baseline with the Kotatsu handoff `35ac3af0`, including Suwayomi/Mihon refresh, upgrade, source WebView and cache recovery. Neither the public Beta 1 nor stable releases are changed. Harbor and Kaisoku remain out of scope.
 

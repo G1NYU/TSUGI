@@ -1,5 +1,7 @@
 ## December 16 — Movies Home scrolling and Restore
 
+All five jobs passed on [14323ca](https://github.com/G1NYU/TSUGI/actions/runs/49779300319) after the separate marker corrected the failed packaging check on `48e0f12`. The owner reports a modest scrolling improvement, controls staying visible and a slight Restore/maximize delay. Black-edge status remains open. The next candidate changes only the native timing path. The earlier handoff test failed on the baseline and passed after the change, with all 11 timing tests green. Chromium bridge tests passed separately. The AIO Live TV row remains deferred.
+
 On the combined Watch comparison base `99f563e2`, a synthetic 120-event scroll burst plus 120 DOM updates produced 240 eligibility queries before the bridge change and zero during the burst after. The new hover-then-scroll regression also passes. Chromium covered 432 cards at 2048 and 900 px, with visible timing gaps still to investigate. Windows verification is outstanding. [AIO Live TV after channel removal](docs/watch-live-acceptance.md) is deferred at the owner's request.
 
 ## December 16 — Reader source language flow

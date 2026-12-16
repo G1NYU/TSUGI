@@ -1,12 +1,12 @@
 //! Pure timing predicates for the isolated Windows Movies Home capture-overlap lab.
 use std::time::Duration;
 
-// Probe can run early; the compositor settle interval still governs release.
+// Preserve the original retry and fallback deadlines for unconfirmed frames.
 const EARLY_PROBE: Duration = Duration::from_millis(200);
 pub(super) const COMPOSITOR_SETTLE: Duration = Duration::from_millis(360);
 const RESTORE_SETTLE: Duration = Duration::from_millis(280);
 // Scoped Restore still requires an opaque replacement of the exact size and
-// released input. This earlier probe does not shorten the handoff floor.
+// released input. The first successful sample alone cannot shorten the dwell.
 const SCOPED_RESTORE_PROBE: Duration = Duration::from_millis(45);
 const SCOPED_RESTORE_SETTLE: Duration = Duration::from_millis(160);
 // Probe sooner when HWND and WebView2 already have the shrink target. Never
@@ -14,6 +14,11 @@ const SCOPED_RESTORE_SETTLE: Duration = Duration::from_millis(160);
 const FIRST_RESTORE_PROBE: Duration = Duration::from_millis(90);
 // Only a successful current early probe can take this faster lane.
 const EARLY_RESTORE_SETTLE: Duration = Duration::from_millis(200);
+// A current replacement must survive another native timer interval. These
+// thresholds only apply to guarded Movies Home, never to the ordinary cover.
+const READY_INTERVAL: Duration = Duration::from_millis(25);
+const READY_MAXIMIZE: Duration = Duration::from_millis(250);
+const READY_SCOPED_RESTORE: Duration = Duration::from_millis(100);
 pub(super) const HANDOFF_LIMIT: Duration = Duration::from_millis(875);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -40,6 +45,7 @@ pub(super) struct ReplacementTiming {
     early_restore_completed: bool,
     geometry: u64,
     pending: Option<ProbeIdentity>,
+    ready_since: Option<Duration>,
 }
 
 impl ReplacementTiming {
@@ -52,7 +58,7 @@ impl ReplacementTiming {
     }
 
     pub(super) fn action(
-        &self,
+        &mut self,
         elapsed: Duration,
         geometry_matches: bool,
         frame_ready: bool,
@@ -61,6 +67,17 @@ impl ReplacementTiming {
     ) -> HandoffAction {
         if elapsed >= HANDOFF_LIMIT {
             return HandoffAction::Timeout;
+        }
+        if !geometry_matches || !frame_ready || pointer_held || capture_busy || self.probing() {
+            self.ready_since = None;
+        } else if self.geometry == 0 && (self.scoped || !self.restoring) {
+            // The caller rechecks HWND, WebView2 bounds and epoch every tick.
+            // A geometry change disqualifies this transition from early handoff.
+            let first = *self.ready_since.get_or_insert(elapsed);
+            let floor = if self.scoped { READY_SCOPED_RESTORE } else { READY_MAXIMIZE };
+            if elapsed >= floor && elapsed.saturating_sub(first) >= READY_INTERVAL {
+                return HandoffAction::Handoff;
+            }
         }
         if !geometry_matches {
             return HandoffAction::Wait;
@@ -101,6 +118,7 @@ impl ReplacementTiming {
         let early_restore = self.restoring && !self.attempted_restore_probe && elapsed < EARLY_PROBE;
         self.attempted_restore_probe |= early_restore;
         self.attempted_early |= !early_restore && elapsed < COMPOSITOR_SETTLE;
+        self.ready_since = None;
         self.early_restore_completed = false;
         let token = ProbeIdentity { epoch, geometry: self.geometry, early_restore };
         self.pending = Some(token);
@@ -124,6 +142,7 @@ impl ReplacementTiming {
     pub(super) fn geometry_changed(&mut self) {
         self.geometry = self.geometry.wrapping_add(1);
         self.pending = None;
+        self.ready_since = None;
         self.early_restore_completed = false;
     }
 }
@@ -134,7 +153,7 @@ mod tests {
     fn at(ms: u64) -> Duration { Duration::from_millis(ms) }
 
     #[test]
-    fn early_probe_never_shortens_dwm_dwell_or_held_caption_press() {
+    fn single_sample_keeps_dwm_dwell_and_held_caption_guard() {
         let mut timing = ReplacementTiming::default();
         assert_eq!(timing.action(at(199), true, false, false, false), HandoffAction::Wait);
         assert_eq!(timing.action(at(200), true, false, false, false), HandoffAction::Probe);
@@ -256,8 +275,39 @@ mod tests {
     }
 
     #[test]
+    fn matching_ready_samples_can_release_the_cover_earlier() {
+        for (mut timing, probe, first, release) in [
+            (ReplacementTiming::scoped_restore(), 50, 75, 100),
+            (ReplacementTiming::default(), 200, 225, 250),
+        ] {
+            let token = timing.begin(7, at(probe));
+            assert!(timing.complete(token, 7, true));
+            assert_eq!(timing.action(at(first), true, true, false, false), HandoffAction::Wait);
+            assert_eq!(timing.action(at(release - 1), true, true, false, false), HandoffAction::Wait);
+            assert_eq!(timing.action(at(release), true, true, false, false), HandoffAction::Handoff);
+        }
+    }
+
+    #[test]
+    fn interrupted_ready_samples_cannot_shortcut_the_cover() {
+        for (matches, ready, held, busy) in [
+            (false, true, false, false), (true, false, false, false),
+            (true, true, true, false), (true, true, false, true),
+        ] {
+            let mut timing = ReplacementTiming::default();
+            let token = timing.begin(7, at(200));
+            assert!(timing.complete(token, 7, true));
+            assert_eq!(timing.action(at(225), true, true, false, false), HandoffAction::Wait);
+            assert_eq!(timing.action(at(250), matches, ready, held, busy), HandoffAction::Wait);
+            assert_eq!(timing.action(at(275), true, true, false, false), HandoffAction::Wait);
+            timing.geometry_changed();
+            assert_eq!(timing.action(at(300), true, true, false, false), HandoffAction::Wait);
+        }
+    }
+
+    #[test]
     fn recovery_never_holds_the_cover_past_the_existing_hard_timeout() {
-        let timing = ReplacementTiming::default();
+        let mut timing = ReplacementTiming::default();
         assert_eq!(timing.action(at(874), false, false, true, true), HandoffAction::Wait);
         assert_eq!(timing.action(at(875), false, false, true, true), HandoffAction::Timeout);
     }

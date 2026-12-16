@@ -2,6 +2,7 @@
 
 ## TSUGI 0.9 Beta 2 — Unreleased
 
+- On Windows, Movies Home can reveal a ready window earlier after two matching checks during maximize or protected Restore. Physical verification is pending.
 - Movies Home defers Restore preview checks during scrolling and discards a hover preview when the page changes. Windows responsiveness remains under evaluation.
 
 - Manga Series uses a tighter right inset at desktop widths. The global search, hero and chapter body stay aligned; the sidebar clearance and compact layout do not change. The global search header uses the shared Music pill and round arrow.

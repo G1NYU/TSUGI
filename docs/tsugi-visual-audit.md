@@ -1,5 +1,7 @@
 ## December 16 — Watch window behavior pending
 
+Owner retest: controls stayed visible and scrolling improved slightly. Restore and maximize still felt delayed. Keep the black-edge check open until explicitly verified on both transitions.
+
 On Movies Home, inspect the right and bottom edges and all three caption controls during scroll, drag, maximize and restore. AIO has a smaller reported edge artifact. Music is the smooth control. The separate AIO Live TV placeholder screenshot is recorded in [Watch acceptance](watch-live-acceptance.md).
 
 ## 2026-12-12 — Unslop: Movies, Music and Manga

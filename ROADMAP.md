@@ -1,6 +1,6 @@
 ## December 16 — Watch priorities
 
-1. **Active — Movies Home.** Match AIO scrolling and Music window responsiveness. Measure real click-to-live-frame time and inspect both window edges and caption controls. Keep the existing artwork resolution, catalogue rows and account state.
+1. **Active — Movies Home.** Controls now remain visible in owner testing. Scrolling improved slightly. Test the earlier guarded handoff for the remaining Restore and maximize delay, then profile scroll frame gaps. Measure real click-to-live-frame time and inspect both window edges and caption controls. Keep the existing artwork resolution, catalogue rows and account state.
 2. **Deferred — AIO Live TV.** Reproduce the persistent loading row after removing a watched channel via Continue Watching. Follow the [reproduction and acceptance checklist](docs/watch-live-acceptance.md).
 
 ## December 14 — Eve handoff: generic Kotatsu runtime, not per-source certification
