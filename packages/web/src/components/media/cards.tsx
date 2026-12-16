@@ -182,9 +182,10 @@ export function Artwork({
         />
       ) : (
         <CachedImage
-          // A direct, fixed URL has no use for measured dimensions. Keep the
-          // observer only for sources that resolve their URL from the width.
-          ref={typeof src === 'function' ? measure : undefined}
+          // Protected fixed-URL catalogue posters never use the shrink worker.
+          // Preserve the established measurement lifecycle for all other artwork,
+          // including the eager spotlight leads and width-dependent sources.
+          ref={!eager && typeof src !== 'function' && current?.startsWith('http://tsugi-addon-art.localhost/poster/') ? undefined : measure}
           data-ui="artwork"
           src={current}
           alt={alt}

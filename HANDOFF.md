@@ -1,3 +1,7 @@
+## December 16 — WH7 combined web regression repair
+
+[Combined candidate run 49749900474](https://github.com/G1NYU/TSUGI/actions/runs/49749900474): web reached browser interaction smoke (compilation and earlier web checks passed). Failure at `verifyWatchSpotlightArtworkBrowser`, stremio-addons-browser.mjs:3212: the regression waits for two held lead-image ResizeObserver deliveries. The combined fixed-URL optimization removed observation from all direct artwork, including those eager spotlight leads. Restrict observer suppression to non-eager, fixed-URL protected catalogue poster requests; retain the established measurement lifecycle elsewhere. Keep both the original spotlight independence assertion and protected-poster observer assertion unchanged. No Reader, menu, native window protection, dependencies or publishing changes. Full combined web and Windows package gates must pass; hands-on performance remains unverified.
+
 ## December 16 — WH7 combined comparison candidate (not a release)
 
 Owner wants all newest Eve work preserved alongside Watch improvements. This isolated branch `research/tsugi-beta2-kotatsu-watch-comparison` is based on the verified latest Eve HEAD `04e884e2b509d2c8d9a9d104b4d618014e300be7` (build 49710786786, setup 16962161209). The previous installer remains available and Eve's branch is untouched.
