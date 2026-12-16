@@ -2,7 +2,7 @@ import { WatchPosterCard } from './watch-rating-badges';
 import { SelectionGlide } from '@/components/shell/selection-glide';
 import { ProviderRating } from '@/components/provider-mark';
 import { useDesktopArea } from '@/lib/desktop-area';
-import { useNear } from '@/hooks/use-in-view';
+import { useInView, useNear } from '@/hooks/use-in-view';
 import React from 'react';
 import { useReducedMotion } from 'motion/react';
 import { FiArrowUpRight, FiBookmark, FiFilm, FiPause, FiPlay } from 'react-icons/fi';
@@ -45,6 +45,7 @@ type Props={
 };
 const BATCH=6;
 const HOME_ARTWORK_MARGIN='180px 0px';
+const HOME_PREFETCH_MARGIN='1200px 0px';
 const SEARCH_BATCH=24;
 const PARALLEL=4;
 const RESULT_BATCH=48;
@@ -197,11 +198,29 @@ function MoviesHomeHero({profileId,featuredItems,active,paused,busy,customizing,
     </section> : null;
 }
 
-function WatchCatalogueShelf({home,children}:{home:boolean;children(artworkReady:boolean):React.ReactNode}){
+// Keep independent catalogue rows and their poster elements stable while another
+// row completes a request, or the board updates history and featured content.
+const WatchCatalogueShelf=React.memo(function WatchCatalogueShelf({home,homeFilter,profileId,posterPattern,target,row,busy,canRequest,cardActions,openTitle,load}:{
+  home:boolean;homeFilter:'all'|'movie'|'series';profileId:number;posterPattern?:string;
+  target:Target;row:Row|undefined;busy:boolean;canRequest:boolean;
+  cardActions:Props['cardActions'];openTitle:Props['openTitle'];load:(target:Target,skip:number)=>Promise<void>;
+}){
   const [ref,near]=useNear<HTMLElement>(HOME_ARTWORK_MARGIN,!home);
+  const artworkReady=!home||near;
+  const items=React.useMemo(()=>(row?.page?.items??[]).filter(item=>!home||homeFilter==='all'||item.mediaType===homeFilter||item.mediaType==='anime.'+homeFilter),[row?.page?.items,home,homeFilter]);
+  const cards=React.useMemo(()=>items.map(item=><WatchPosterCard ratingItem={item} hideArtwork={!artworkReady} key={JSON.stringify([item.mediaType,item.id])} title={item.name} image={artworkReady?watchPosterSources(item,posterPattern):null} subtitle={home?item.releaseInfo:undefined} itemType={item.mediaType.includes('movie')?t`Movie`:item.mediaType.startsWith('anime')?t`Anime`:t`Series`} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item,target.source.sourceId)}/>),[items,artworkReady,posterPattern,home,busy,cardActions,openTitle,target.source.sourceId]);
+  const rowTitle=target.source.sourceId===0?(target.catalog.id==='top'?(target.catalog.mediaType==='movie'?t`Popular movies`:t`Popular series`):(target.catalog.mediaType==='movie'?t`Featured movies`:t`Featured series`)):target.catalog.name;
   return <section ref={ref} className="tsugi-watch-shelf" data-ui="watch-catalogue-shelf"
-    data-home-catalogue={home||undefined} data-home-artwork-ready={home?near:undefined}>{children(!home||near)}</section>;
-}
+    data-home-catalogue={home||undefined} data-home-artwork-ready={home?near:undefined}>
+    <MediaRow contained id={profileId+':'+target.key+':'+homeFilter} shape="poster" title={<>{rowTitle}{home&&target.source.manifest.name!==rowTitle&&<span className="tsugi-home-source">{target.source.manifest.name}</span>}{!home&&target.source.sourceId!==0&&<span className="tsugi-watch-muted"> · {target.catalog.mediaType.toLowerCase().startsWith('anime')?t`Anime`:target.catalog.mediaType.toLowerCase()==='series'?t`Series`:target.catalog.mediaType.toLowerCase()==='movie'?t`Movies`:t`Mixed titles`}</span>}</>} loading={!!row?.loading&&!row.page} action={row?.page&&<div className="flex flex-wrap gap-2">
+              {row.skip>0&&<button type="button" className="tsugi-watch-text-action tsugi-watch-page-action" disabled={busy||!canRequest||row.loading} onClick={()=>void load(target,0)}><Trans>First page</Trans></button>}
+              {row.page.nextSkip!==null&&<button type="button" className="tsugi-watch-text-action tsugi-watch-page-action" disabled={busy||!canRequest||row.loading} onClick={()=>void load(target,row.page!.nextSkip!)}><Trans>Next page</Trans></button>}
+              {row.error&&<button type="button" className="tsugi-read-action" disabled={busy||!canRequest||row.loading} onClick={()=>void load(target,row.skip)}><Trans>Retry</Trans></button>}
+          </div>}>
+            {cards}
+          </MediaRow>
+  </section>;
+});
 
 function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paused,run,openTitle,openAddons,includeHistory,openHistory,historyMenuDestination,cardActions,browseNavigation,viewContinue,viewQueue,catalogueAction,homeControlsEnabled,resumeOnly=false,search,scope='all',kind='all',seriesDiscovery=false}:Props & {targets:Target[];search:string;kind?:Kind;catalogueAction?:React.ReactNode}){
   const home=!!includeHistory&&!resumeOnly&&!search;
@@ -241,7 +260,7 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
   React.useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
   React.useEffect(()=>{if(!active){setHistory(null);setHistoryFailed(false);}},[active]);
 
-  async function load(target:Target,skip:number){
+  const load=React.useCallback(async(target:Target,skip:number)=>{
     if(!mounted.current||inFlight.current.has(target.key)||inFlight.current.size>=PARALLEL)return;
     inFlight.current.add(target.key);
     setRows(old=>({...old,[target.key]:{...old[target.key],skip,loading:true,error:false}}));
@@ -265,7 +284,7 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
       });
     }catch{if(mounted.current)setRows(old=>({...old,[target.key]:{...old[target.key],skip,loading:false,error:true}}));}
     finally{inFlight.current.delete(target.key);}
-  }
+  },[profileId,search]);
   React.useEffect(()=>{
     if(!active||paused||busy||stopped)return;
     const next=visible.filter(target=>!rows[target.key]&&!inFlight.current.has(target.key)).slice(0,Math.max(0,PARALLEL-inFlight.current.size));
@@ -298,6 +317,12 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
     }
   },[profileId,search,active,paused,scope,kind,tmdb,rows,seriesDiscovery]);
   const pending=visible.some(target=>!rows[target.key]||rows[target.key].loading);
+  // Keep the manual control as a fallback; prefetch only near the end and
+  // only once the current batch finishes, respecting the existing request cap.
+  const canPrefetch=homeActive&&!busy&&!stopped&&!pending&&limit<targets.length;
+  const prefetchRef=useInView<HTMLDivElement>(()=>{
+    if(canPrefetch)setLimit(current=>Math.min(targets.length,current+BATCH));
+  },HOME_PREFETCH_MARGIN,[canPrefetch,limit]);
   const hits=search?rankCatalogueSearch<{sourceId?:number}>([
     ...visible.flatMap(target=>(rows[target.key]?.page?.items??[]).filter(item=>matchesSearchKind(item.mediaType,kind)).map(item=>({item,target:{sourceId:target.source.sourceId},sourceId:target.source.sourceId}))),
     ...tmdb.map(item=>({item,target:{},sourceId:0,providerMatch:seriesDiscovery||scope!=='all'||kind==='anime'}))
@@ -381,23 +406,14 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
       <button className="tsugi-read-action" type="button" disabled={busy} onClick={openAddons}><Trans id="Manage addons">Manage addons</Trans></button>
     </section>:<>
       {!populated.length&&<p className="tsugi-watch-muted" role="status">{stopped?<Trans>Loading paused.</Trans>:pending?<Trans>Loading titles…</Trans>:home&&homeFilter!=='all'?<Trans>No matching titles in loaded catalogues.</Trans>:<Trans>No titles available yet.</Trans>}</p>}
-      {populated.map(target=>{
-        const row=rows[target.key];
-        const rowTitle=target.source.sourceId===0?(target.catalog.id==='top'?(target.catalog.mediaType==='movie'?t`Popular movies`:t`Popular series`):(target.catalog.mediaType==='movie'?t`Featured movies`:t`Featured series`)):target.catalog.name;
-        return <WatchCatalogueShelf key={target.key} home={home}>{artworkReady=>
-          <MediaRow contained id={profileId+':'+target.key+':'+homeFilter} shape="poster" title={<>{rowTitle}{home&&target.source.manifest.name!==rowTitle&&<span className="tsugi-home-source">{target.source.manifest.name}</span>}{!home&&target.source.sourceId!==0&&<span className="tsugi-watch-muted"> · {target.catalog.mediaType.toLowerCase().startsWith('anime')?t`Anime`:target.catalog.mediaType.toLowerCase()==='series'?t`Series`:target.catalog.mediaType.toLowerCase()==='movie'?t`Movies`:t`Mixed titles`}</span>}</>} loading={!!row?.loading&&!row.page||!row&&!stopped} action={row?.page&&<div className="flex flex-wrap gap-2">
-              {row.skip>0&&<button type="button" className="tsugi-watch-text-action tsugi-watch-page-action" disabled={busy||!canRequest||row.loading} onClick={()=>void load(target,0)}><Trans>First page</Trans></button>}
-              {row.page.nextSkip!==null&&<button type="button" className="tsugi-watch-text-action tsugi-watch-page-action" disabled={busy||!canRequest||row.loading} onClick={()=>void load(target,row.page!.nextSkip!)}><Trans>Next page</Trans></button>}
-              {row.error&&<button type="button" className="tsugi-read-action" disabled={busy||!canRequest||row.loading} onClick={()=>void load(target,row.skip)}><Trans>Retry</Trans></button>}
-          </div>}>
-            {catalogueItems(target).map(item=><WatchPosterCard ratingItem={item} hideArtwork={!artworkReady} key={JSON.stringify([item.mediaType,item.id])} title={item.name} image={artworkReady?watchPosterSources(item,posterPattern):null} subtitle={home?item.releaseInfo:undefined} itemType={item.mediaType.includes('movie')?t`Movie`:item.mediaType.startsWith('anime')?t`Anime`:t`Series`} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item,target.source.sourceId)}/>)}
-          </MediaRow>
-        }</WatchCatalogueShelf>;
-      })}
+      {populated.map(target=><WatchCatalogueShelf key={target.key} home={home} homeFilter={homeFilter}
+        profileId={profileId} posterPattern={posterPattern} target={target} row={rows[target.key]} busy={busy}
+        canRequest={canRequest} cardActions={cardActions} openTitle={openTitle} load={load}/>)}
       {failed.length>0&&<div className="tsugi-watch-muted" data-ui="watch-catalogue-failures">
         <p role="status"><Trans>Some addon catalogues could not load compatible titles.</Trans></p>
         <div className="flex flex-wrap gap-2">{failed.map(target=>{const name=target.catalog.name;return <button key={target.key} type="button" className="tsugi-read-action" disabled={busy||!canRequest} onClick={()=>void load(target,rows[target.key]?.skip??0)}><Trans>Retry {name}</Trans></button>;})}</div>
       </div>}
+      {home&&limit<targets.length&&<div ref={prefetchRef} data-ui="watch-catalogue-prefetch" aria-hidden="true" className="h-px"/>}
       {(pending||stopped||limit<targets.length)&&<div className="flex flex-wrap gap-3">
         {limit<targets.length&&<button className="tsugi-read-action" type="button" disabled={busy} onClick={()=>{setLimit(n=>n+BATCH);setStopped(false);}}><Trans>Show more titles</Trans></button>}
         {(pending||stopped)&&<button type="button" className="tsugi-read-action" onClick={()=>setStopped(v=>!v)}>{stopped?<Trans>Continue loading</Trans>:<Trans>Pause catalogue loading</Trans>}</button>}
