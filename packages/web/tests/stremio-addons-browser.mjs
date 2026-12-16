@@ -4969,9 +4969,19 @@ export async function verifyMoviesRestoreBridgeBrowser({browser}){
     assert.equal(maximized.active,1,'observe before priming the maximized frame');
     assert.equal(maximized.records,432);
     assert.ok(maximized.callbacks>0);
-    await page.waitForFunction(()=>window.__restoreIpc.some(m=>m.opportunistic),null,{timeout:3500});
-    await page.evaluate(()=>{document.querySelector('canvas').width=110;});
-    await page.waitForFunction(()=>window.__restoreIpc.some(m=>m.invalidate&&m.reason==='content'));
+    // A prior preparation can already be invalidated by focus or resize.
+    // Mutate in the same browser task that observes a currently primed frame.
+    await page.waitForFunction(()=>{
+      const latest=window.__restoreIpc.findLast(m=>m.type==='prepare-window-restore');
+      if(!latest?.opportunistic)return false;
+      window.__canvasStart=window.__restoreIpc.length;
+      document.querySelector('canvas').width=110;
+      return true;
+    },null,{timeout:3500});
+    const invalidation=await page.evaluate(()=>window.__restoreIpc.slice(window.__canvasStart)
+      .find(m=>m.type==='prepare-window-restore'));
+    assert.equal(invalidation?.invalidate,true,JSON.stringify(invalidation));
+    assert.equal(invalidation.reason,'content');
     await page.evaluate(()=>{
       window.__restoreIpc.length=0;
       document.querySelector('main').append(document.createElement('canvas'));
