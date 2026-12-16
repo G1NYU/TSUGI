@@ -4771,7 +4771,7 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
       const observed=await directPoster.evaluate(img=>window.__homeObservedArtwork.has(img));
       if(!baseline||process.env.TSUGI_HOME_POSTER_OBSERVER_AB==='1')assert.equal(observed,baseline,'Fixed URL catalogue artwork resize observer matches A/B arm');
       console.log('Home fixed URL artwork observed: '+observed);
-      if(process.env.TSUGI_HOME_POSTER_OBSERVER_AB==='1'){
+      if(process.env.TSUGI_HOME_POSTER_OBSERVER_AB==='1'||rowPrefetchAudit){
         await page.evaluate(()=>{
           const gaps=[];let last=performance.now(),frame;
           const tick=now=>{gaps.push(now-last);last=now;frame=requestAnimationFrame(tick);};
@@ -4779,7 +4779,7 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
           window.__stopHomeFrameAudit=()=>{cancelAnimationFrame(frame);return {samples:gaps.length,over32ms:gaps.filter(gap=>gap>32).length,maxGapMs:Math.round(Math.max(0,...gaps))};};
         });
         const shelves=watch.locator('[data-ui="watch-catalogue-shelf"]');
-        for(let i=0;i<4;i++){
+        for(let i=0;i<(rowPrefetchAudit?6:4);i++){
           await shelves.filter({hasText:'Fixture shelf '+(i+1)}).first().scrollIntoViewIfNeeded();
           await page.setViewportSize({width:viewport.width-(i%2?0:80),height:viewport.height});
           await page.waitForTimeout(150);
