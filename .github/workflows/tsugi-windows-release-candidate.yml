@@ -3,7 +3,7 @@
 name: TSUGI Full Windows Candidate
 on:
   push:
-    branches: [research/app-wide-polish, research/roadmap-windows-candidate, research/tsugi-beta-2-windows-candidate, research/tsugi-beta2-kotatsu-combined]
+    branches: [research/app-wide-polish, research/roadmap-windows-candidate, research/tsugi-beta-2-windows-candidate, research/tsugi-beta2-kotatsu-combined, research/tsugi-beta2-kotatsu-watch-comparison]
     # An explicit marker commit can reuse the exact previously tested tree.
 
 permissions:
@@ -11,9 +11,9 @@ permissions:
 
 env:
   TSUGI_KOTATSU_WEBVIEW_REPLACEMENT: ${{ github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' && contains(github.event.head_commit.message, '[reuse verified kotatsu web]') && '1' || '' }}
-  TSUGI_KOTATSU_CANDIDATE: ${{ github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' && '1' || '' }}
-  TSUGI_PREVIEW_DISPLAY_VERSION: ${{ (github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' || github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined') && '0.9.0-beta.2' || '' }}
-  TSUGI_CANDIDATE_VERSION: ${{ (github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' || github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined') && '0.9.0' || github.ref == 'refs/heads/research/roadmap-windows-candidate' && (contains(github.event.head_commit.message, '[test v0.1.27]') && '0.1.27' || contains(github.event.head_commit.message, '[test v0.1.26]') && '0.1.26' || contains(github.event.head_commit.message, '[test v0.1.25]') && '0.1.25' || contains(github.event.head_commit.message, '[test v0.1.24]') && '0.1.24' || contains(github.event.head_commit.message, '[test v0.1.23]') && '0.1.23' || '0.1.22') || (contains(github.event.head_commit.message, '[package collections candidate]') && '0.1.21' || '0.1.20') }}
+  TSUGI_KOTATSU_CANDIDATE: ${{ (github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' || github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-watch-comparison') && '1' || '' }}
+  TSUGI_PREVIEW_DISPLAY_VERSION: ${{ (github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' || (github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' || github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-watch-comparison')) && '0.9.0-beta.2' || '' }}
+  TSUGI_CANDIDATE_VERSION: ${{ (github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' || (github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' || github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-watch-comparison')) && '0.9.0' || github.ref == 'refs/heads/research/roadmap-windows-candidate' && (contains(github.event.head_commit.message, '[test v0.1.27]') && '0.1.27' || contains(github.event.head_commit.message, '[test v0.1.26]') && '0.1.26' || contains(github.event.head_commit.message, '[test v0.1.25]') && '0.1.25' || contains(github.event.head_commit.message, '[test v0.1.24]') && '0.1.24' || contains(github.event.head_commit.message, '[test v0.1.23]') && '0.1.23' || '0.1.22') || (contains(github.event.head_commit.message, '[package collections candidate]') && '0.1.21' || '0.1.20') }}
 
 concurrency:
   group: tsugi-full-windows-candidate-${{ github.ref }}${{ contains(github.event.head_commit.message, '[reuse verified kotatsu web]') && '-webview-replacement' || '' }}
@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   web:
-    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && contains(github.event.head_commit.message, '[package beta 2 test candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' && contains(github.event.head_commit.message, '[package kotatsu test candidate]'))
+    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && contains(github.event.head_commit.message, '[package beta 2 test candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' && contains(github.event.head_commit.message, '[package kotatsu test candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-watch-comparison' && contains(github.event.head_commit.message, '[package watch comparison candidate]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     permissions:
@@ -141,6 +141,9 @@ jobs:
           if [[ "$TSUGI_KOTATSU_CANDIDATE" == 1 ]]; then
             TSUGI_REDO_READER_ONLY=1 node packages/web/tests/reader-browser-smoke.mjs
           fi
+          if [[ "$GITHUB_REF" == 'refs/heads/research/tsugi-beta2-kotatsu-watch-comparison' ]]; then
+            TSUGI_MOVIES_HOME_ONLY=1 TSUGI_HOME_SHARED_MENU_AB=1 node packages/web/tests/reader-browser-smoke.mjs
+          fi
       - name: Upload synthetic UI previews
         uses: actions/upload-artifact@v7
         if: always() && env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT != '1'
@@ -207,7 +210,7 @@ jobs:
           if-no-files-found: error
 
   media-tools:
-    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && contains(github.event.head_commit.message, '[package beta 2 test candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' && contains(github.event.head_commit.message, '[package kotatsu test candidate]'))
+    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && contains(github.event.head_commit.message, '[package beta 2 test candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' && contains(github.event.head_commit.message, '[package kotatsu test candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-watch-comparison' && contains(github.event.head_commit.message, '[package watch comparison candidate]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -235,9 +238,9 @@ jobs:
 
   windows-x64:
     needs: media-tools
-    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && contains(github.event.head_commit.message, '[package beta 2 test candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' && contains(github.event.head_commit.message, '[package kotatsu test candidate]'))
+    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && contains(github.event.head_commit.message, '[package beta 2 test candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' && contains(github.event.head_commit.message, '[package kotatsu test candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-watch-comparison' && contains(github.event.head_commit.message, '[package watch comparison candidate]'))
     runs-on: windows-latest
-    timeout-minutes: ${{ github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' && 100 || 75 }}
+    timeout-minutes: ${{ (github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' || github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-watch-comparison') && 100 || 75 }}
     defaults:
       run:
         shell: pwsh
@@ -368,7 +371,7 @@ jobs:
       contents: read
       actions: read
     needs: [web, windows-x64]
-    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && contains(github.event.head_commit.message, '[package beta 2 test candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' && contains(github.event.head_commit.message, '[package kotatsu test candidate]'))
+    if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && contains(github.event.head_commit.message, '[package beta 2 test candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' && contains(github.event.head_commit.message, '[package kotatsu test candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-watch-comparison' && contains(github.event.head_commit.message, '[package watch comparison candidate]'))
     runs-on: windows-latest
     timeout-minutes: 25
     defaults:
@@ -737,6 +740,22 @@ jobs:
           $previous = Join-Path $env:RUNNER_TEMP 'tsugi-previous-beta2/Tsugi-windows-x64-setup.exe'
           if ((Get-FileHash -LiteralPath $previous -Algorithm SHA256).Hash.ToLowerInvariant() -cne '1a6baa207c9ad686987cab4e0236ff912785a9fe843afe0c53fad0a509190807') {
             throw 'Previous Beta 2 setup checksum mismatch'
+          }
+          ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer installer-output/Tsugi-windows-x64-setup.exe -PortableZip payload/Tsugi-windows-x64-test.zip -Version $env:TSUGI_PREVIEW_DISPLAY_VERSION -PreviousInstaller $previous -PreviousVersion '0.9.0-beta.2'
+      - name: Download the exact owner-selected previous combined Beta 2 setup
+        if: github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-watch-comparison'
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 16962161209
+          github-token: ${{ github.token }}
+          run-id: 49710786786
+          path: ${{ runner.temp }}/tsugi-previous-combined
+      - name: Verify upgrade from the installed same-version combined candidate
+        if: github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-watch-comparison'
+        run: |
+          $previous = Join-Path $env:RUNNER_TEMP 'tsugi-previous-combined/Tsugi-windows-x64-setup.exe'
+          if ((Get-FileHash -LiteralPath $previous -Algorithm SHA256).Hash.ToLowerInvariant() -cne '1916e880427d3d1c38f0cd941f88d95c9d0b3b781b8bfa157f64fae4a967f62a') {
+            throw 'Owner-selected previous combined installer checksum mismatch'
           }
           ./packages/desktop/scripts/test-tsugi-installer.ps1 -Installer installer-output/Tsugi-windows-x64-setup.exe -PortableZip payload/Tsugi-windows-x64-test.zip -Version $env:TSUGI_PREVIEW_DISPLAY_VERSION -PreviousInstaller $previous -PreviousVersion '0.9.0-beta.2'
       - uses: actions/upload-artifact@v7

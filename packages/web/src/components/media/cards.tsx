@@ -15,7 +15,7 @@ import { drawnRatio } from '@/lib/artwork/urls';
 import { settings, useSetting } from '@/lib/settings';
 import { CachedImage } from '@/components/cached-image';
 import { Anchor } from '@/components/anchor';
-import { CardContextMenu,type CardContextAction } from './card-context-menu';
+import { CardContextMenu,type CardContextAction,type CardContextActions } from './card-context-menu';
 import { CachedPosterArtwork } from './cached-poster-artwork';
 
 type Sources = string | string[] | null;
@@ -182,7 +182,9 @@ export function Artwork({
         />
       ) : (
         <CachedImage
-          ref={measure}
+          // A direct, fixed URL has no use for measured dimensions. Keep the
+          // observer only for sources that resolve their URL from the width.
+          ref={typeof src === 'function' ? measure : undefined}
           data-ui="artwork"
           src={current}
           alt={alt}
@@ -376,7 +378,7 @@ const SHAPE_CLASS: Record<CardShape, string> = {
 export interface PosterCardProps {
   /** Keep deferred art empty so a far shelf doesn't construct image work. */
   hideArtwork?: boolean;
-  contextActions?: CardContextAction[];
+  contextActions?: CardContextActions;
   href?: string;
   onClick?: () => void;
   disabled?: boolean;

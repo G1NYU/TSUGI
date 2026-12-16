@@ -48,6 +48,8 @@
       invalidate(reason);
       schedule();
     };
+    // There is no prepared maximized frame to invalidate in a restored window.
+    const visibleChange = reason => { if (maximized) dirty(reason); };
     function prepare() {
       if (!eligible()) return dirty('ineligible');
       if (moving()) return schedule(260);
@@ -62,13 +64,18 @@
       if (atClick) return captionOnly ? 'caption-at-click' : 'content-at-click';
       return captionOnly ? 'caption' : 'content';
     };
-    const observer = new MutationObserver(records => dirty(mutationReason(records)));
-    observer.observe(document.documentElement, {
-      attributes: true, childList: true, characterData: true, subtree: true,
+    const observer = new MutationObserver(records => {
+      if (maximized) dirty(primed ? mutationReason(records) : 'content');
     });
     const onMessage = message => {
       if (message.type !== 'window-state' || maximized === message.maximized) return;
       maximized = message.maximized === true;
+      // A fresh observation starts before preparing any maximized snapshot.
+      // Disconnecting while restored also drops queued windowed mutations.
+      if (maximized) observer.observe(document.documentElement, {
+        attributes: true, childList: true, characterData: true, subtree: true,
+      });
+      else observer.disconnect();
       dirty('native-state');
     };
     listeners.add(onMessage);
@@ -78,11 +85,12 @@
       visibilitychange: 'visibility', load: 'load', input: 'input',
     };
     for (const [event, reason] of Object.entries(events)) {
-      window.addEventListener(event, () => dirty(reason), settings);
+      window.addEventListener(event, () => visibleChange(reason), settings);
     }
-    document.fonts?.addEventListener('loadingdone', () => dirty('fonts'), settings);
+    document.fonts?.addEventListener('loadingdone', () => visibleChange('fonts'), settings);
     return {
       beforeClick() {
+        if (!maximized) return;
         const records = observer.takeRecords();
         if (records.length) dirty(mutationReason(records, true));
         else if (!eligible()) dirty('ineligible');

@@ -1,5 +1,6 @@
 import { FaDiscord } from 'react-icons/fa';
 import React from 'react';
+import { flushSync } from 'react-dom';
 import { ContextMenu,ContextMenuTrigger,ContextMenuContent,ContextMenuItem,ContextMenuLabel,ContextMenuSeparator } from '@aiostreams/ui/context-menu';
 import { DropdownMenu,DropdownMenuItem,DropdownMenuLabel,DropdownMenuSeparator } from '@aiostreams/ui/dropdown-menu';
 import { FiMoreHorizontal } from 'react-icons/fi';
@@ -74,10 +75,131 @@ function contextOpener(event:React.MouseEvent|React.KeyboardEvent):HTMLElement|u
 }
 
 
-/** Radix owns placement, focus and dismissal. The trigger is the existing
- * native card button, so no new DOM wrapper changes carousel sizing. */
-export function CardContextMenu({title,actions,disabled,children,cinematic}:{title:string;actions?:CardContextAction[];disabled?:boolean;children:React.ReactElement;cinematic?:boolean}){
-  const {confirm,select,restoreFocus,handoff,reset}=useActionConfirmation();
+type CardMenuProps={title:string;actions?:CardContextAction[];disabled?:boolean;cinematic?:boolean};
+export type CardContextActions=CardContextAction[]|(()=>CardContextAction[]);
+type CardTriggerProps=Omit<CardMenuProps,'actions'>&{actions?:CardContextActions;children:React.ReactElement};
+type SharedTarget={read:()=>CardMenuProps;opener:HTMLElement;keyboard:boolean};
+const OpenCardMenu=React.createContext<((target:SharedTarget,at:{clientX:number;clientY:number})=>void)|null>(null);
+
+function CardMenuEntries({title,actions=[],disabled,confirmation,select}:{title:string;actions?:CardContextAction[];disabled?:boolean;confirmation:ReturnType<typeof useActionConfirmation>;select:(action:CardContextAction,event:Event)=>void}){
+  const {confirm,reset}=confirmation;
+  return <>
+    <ContextMenuLabel className="tsugi-card-menu-title">{title}</ContextMenuLabel>
+    {actions.map((action,index)=><React.Fragment key={action.id}>
+      {action.group&&action.group!==actions[index-1]?.group&&<>{index>0&&<ContextMenuSeparator/>}<ContextMenuLabel className="tsugi-card-menu-group">{action.group}</ContextMenuLabel></>}
+      <ContextMenuItem disabled={disabled||action.disabled} data-action-id={action.id} data-tone={actionTone(action)} data-selected={action.selected||undefined} onSelect={event=>select(action,event)}><ActionBody action={action} confirm={confirm}/></ContextMenuItem>
+    </React.Fragment>)}
+    {confirm&&<ContextMenuItem onSelect={event=>{event.preventDefault();reset();}}><TsugiIcon name="close" className="tsugi-card-menu-icon" aria-hidden="true"/><Trans>Cancel</Trans></ContextMenuItem>}
+  </>;
+}
+
+/** Like AIO Home's ItemMenuHost, mount one positioned Radix menu for a
+ * whole catalogue board. Build the actual actions only when opened. */
+function SharedCardMenuHost({children}:{children:React.ReactNode}){
+  const [target,setTarget]=React.useState<{source:SharedTarget;menu:CardMenuProps}|null>(null);
+  const trigger=React.useRef<HTMLSpanElement>(null);
+  const portalContainer=React.useContext(CardContextMenuPortal);
+  const confirmation=useActionConfirmation();
+  const open=React.useCallback((source:SharedTarget,at:{clientX:number;clientY:number})=>{
+    const menu=source.read();
+    if(menu.disabled||!menu.actions?.length||!source.opener.isConnected)return;
+    // The trigger must have its menu content before Radix opens it.
+    flushSync(()=>setTarget({source,menu}));
+    trigger.current?.dispatchEvent(new MouseEvent('contextmenu',{
+      bubbles:true,cancelable:true,clientX:at.clientX,clientY:at.clientY,
+    }));
+  },[]);
+  const title=target?.menu.title??'';
+  return <OpenCardMenu.Provider value={open}>
+    {children}
+    <ContextMenu modal={!portalContainer} onOpenChange={confirmation.reset}>
+      <ContextMenuTrigger ref={trigger} className="hidden" data-ui="watch-catalogue-menu-host"/>
+      {target&&<ContextMenuContent portalContainer={portalContainer}
+        onCloseAutoFocus={event=>{
+          confirmation.restoreFocus(event);
+          if(!event.defaultPrevented&&target.source.keyboard&&target.source.opener.isConnected){
+            event.preventDefault();target.source.opener.focus({preventScroll:true});
+          }
+        }}
+        onFocus={event=>{
+          if(target.source.keyboard&&event.target===event.currentTarget)
+            event.currentTarget.querySelector<HTMLElement>('[role="menuitem"]:not([data-disabled])')?.focus({preventScroll:true});
+        }}
+        className="tsugi-card-menu" data-ui="watch-card-menu" data-card-menu="context"
+        data-focus-handoff={confirmation.handoff||undefined} data-cinematic-motion={target.menu.cinematic||undefined} aria-label={t`Actions for ${title}`}>
+        <CardMenuEntries {...target.menu} confirmation={confirmation} select={(action,event)=>{
+          // A profile/collection can change while a menu is open. Never run
+          // an obsolete or newly disabled action from the captured menu.
+          const current=target.source.read();
+          const latest=current.actions?.find(candidate=>candidate.id===action.id);
+          if(!target.source.opener.isConnected||current.disabled||!latest||latest.disabled||latest.label!==action.label||latest.confirmLabel!==action.confirmLabel){event.preventDefault();return;}
+          confirmation.select(latest,event,target.source.opener);
+        }}/>
+      </ContextMenuContent>}
+    </ContextMenu>
+  </OpenCardMenu.Provider>;
+}
+
+export function CardContextMenuHost({children,enabled=true}:{children:React.ReactNode;enabled?:boolean}){
+  return enabled?<SharedCardMenuHost>{children}</SharedCardMenuHost>:<>{children}</>;
+}
+
+function resolveMenu({title,actions,disabled,cinematic}:CardTriggerProps):CardMenuProps{
+  return {title,actions:typeof actions==='function'?actions():actions,disabled,cinematic};
+}
+
+function SharedCardMenuTrigger({props,open}:{props:CardTriggerProps;open:NonNullable<React.ContextType<typeof OpenCardMenu>>}){
+  const latest=React.useRef(props);latest.current=props;
+  const timer=React.useRef<number|undefined>(undefined);
+  const cancel=React.useCallback(()=>{window.clearTimeout(timer.current);timer.current=undefined;},[]);
+  React.useEffect(()=>cancel,[cancel]);
+  const child=props.children as React.ReactElement<React.HTMLAttributes<HTMLElement>&{'data-watch-shared-menu-trigger'?:boolean}>;
+  function show(opener:HTMLElement,at:{clientX:number;clientY:number},keyboard=false){
+    open({read:()=>resolveMenu(latest.current),opener,keyboard},at);
+  }
+  return React.cloneElement(child,{
+    'data-watch-shared-menu-trigger':true,
+    'aria-haspopup':'menu',
+    style:{...child.props.style,WebkitTouchCallout:'none'},
+    onContextMenu:event=>{
+      child.props.onContextMenu?.(event);
+      cancel();
+      if(event.defaultPrevented||props.disabled)return;
+      event.preventDefault();show(contextOpener(event)??event.currentTarget,event);
+    },
+    onKeyDown:event=>{
+      child.props.onKeyDown?.(event);
+      if(event.defaultPrevented||props.disabled||!(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'))return;
+      event.preventDefault();event.stopPropagation();
+      const opener=contextOpener(event)??event.currentTarget;
+      const rect=opener.getBoundingClientRect();
+      show(opener,{clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2},true);
+    },
+    onPointerDown:event=>{
+      child.props.onPointerDown?.(event);
+      cancel();
+      if(event.defaultPrevented||props.disabled||event.pointerType==='mouse')return;
+      const opener=contextOpener(event)??event.currentTarget;
+      const at={clientX:event.clientX,clientY:event.clientY};
+      timer.current=window.setTimeout(()=>show(opener,at),700);
+    },
+    onPointerMove:event=>{child.props.onPointerMove?.(event);if(event.pointerType!=='mouse')cancel();},
+    onPointerUp:event=>{child.props.onPointerUp?.(event);cancel();},
+    onPointerCancel:event=>{child.props.onPointerCancel?.(event);cancel();},
+  });
+}
+
+/** Outside a catalogue host retain the original card-local menu, including
+ * search-dialog portal ownership and focus handoffs. */
+export function CardContextMenu(props:CardTriggerProps){
+  const open=React.useContext(OpenCardMenu);
+  if(!props.actions||(Array.isArray(props.actions)&&!props.actions.length))return props.children;
+  return open?<SharedCardMenuTrigger props={props} open={open}/>:<LocalCardContextMenu {...resolveMenu(props)}>{props.children}</LocalCardContextMenu>;
+}
+
+function LocalCardContextMenu({title,actions,disabled,children,cinematic}:CardMenuProps&{children:React.ReactElement}){
+  const confirmation=useActionConfirmation();
+  const {restoreFocus,handoff,reset}=confirmation;
   const portalContainer=React.useContext(CardContextMenuPortal);
   const opener=React.useRef<HTMLElement|undefined>(undefined);
   if(!actions?.length)return children;
@@ -85,12 +207,7 @@ export function CardContextMenu({title,actions,disabled,children,cinematic}:{tit
     <ContextMenuTrigger asChild disabled={disabled} onContextMenu={event=>{opener.current=contextOpener(event);}}
       onKeyDown={event=>{if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10'))opener.current=contextOpener(event);}}>{children}</ContextMenuTrigger>
     <ContextMenuContent onCloseAutoFocus={restoreFocus} portalContainer={portalContainer} className="tsugi-card-menu" data-ui="watch-card-menu" data-card-menu="context" data-focus-handoff={handoff||undefined} data-cinematic-motion={cinematic||undefined} aria-label={t`Actions for ${title}`}>
-      <ContextMenuLabel className="tsugi-card-menu-title">{title}</ContextMenuLabel>
-      {actions.map((action,index)=><React.Fragment key={action.id}>
-        {action.group&&action.group!==actions[index-1]?.group&&<>{index>0&&<ContextMenuSeparator/>}<ContextMenuLabel className="tsugi-card-menu-group">{action.group}</ContextMenuLabel></>}
-        <ContextMenuItem disabled={disabled||action.disabled} data-action-id={action.id} data-tone={actionTone(action)} data-selected={action.selected||undefined} onSelect={event=>select(action,event,opener.current)}><ActionBody action={action} confirm={confirm}/></ContextMenuItem>
-      </React.Fragment>)}
-      {confirm&&<ContextMenuItem onSelect={event=>{event.preventDefault();reset();}}><TsugiIcon name="close" className="tsugi-card-menu-icon" aria-hidden="true"/><Trans>Cancel</Trans></ContextMenuItem>}
+      <CardMenuEntries title={title} actions={actions} disabled={disabled} confirmation={confirmation} select={(action,event)=>confirmation.select(action,event,opener.current)}/>
     </ContextMenuContent>
   </ContextMenu>;
 }
