@@ -1,3 +1,7 @@
+## December 16 — Keep 98bee2b as the Movies Home comparison baseline
+
+[Windows candidate 49853947332](https://github.com/G1NYU/TSUGI/actions/runs/49853947332) passed all five jobs with the Reader relay fix. Owner feedback: best experience so far, still laggy scrolling and delayed resize. Keep the native timing path stable while profiling the repeatable wide-first scrolling discrepancy. [Evidence, confounds and next checks](docs/watch-live-acceptance.md). AIO Live TV remains deferred.
+
 ## December 16 — Reader relay fix for the Movies Home candidate
 
 Windows [run 49791396356](https://github.com/G1NYU/TSUGI/actions/runs/49791396356) on `e2f747a` passed web but stopped at the Reader socket upgrade assertion (506 passed, one failed, 36 ignored). The listener polls for shutdown. Accepted loopback streams in `packages/desktop/core/src/read_source_viewer.rs` now explicitly use blocking I/O with the existing two-second timeouts. Configuration failure drops the connection. The regression splits the request across two writes and retains all validation, privacy and bidirectional relay checks.
