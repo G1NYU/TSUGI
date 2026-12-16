@@ -1,3 +1,7 @@
+## December 16 — Movies Home scrolling and Restore
+
+On the combined Watch comparison base `99f563e2`, a synthetic 120-event scroll burst plus 120 DOM updates produced 240 eligibility queries before the bridge change and zero during the burst after. The new hover-then-scroll regression also passes. Chromium covered 432 cards at 2048 and 900 px, with visible timing gaps still to investigate. Windows verification is outstanding. [AIO Live TV after channel removal](docs/watch-live-acceptance.md) is deferred at the owner's request.
+
 ## December 16 — Reader source language flow
 
 The active source language now has a permanent chip: a flat, locally bundled flag beside the written language, or an original colored EN mark for generic English. The same marks appear in the switcher. Music AutoMix uses the selected accent while active; Off and Standby remain quiet.

@@ -6,6 +6,11 @@
   let restoreObserver;
   const send = (message) => {
     if (restoreObserver && message.type === 'window-maximize') restoreObserver.beforeClick();
+    // Pointer-enter can request a preview before the idle timer fires.
+    // Track it too so a subsequent scroll cannot leave stale pixels cached.
+    if (restoreObserver && message.type === 'prepare-window-restore' && !message.invalidate) {
+      restoreObserver.onPreviewRequest();
+    }
     sendRaw(message);
     if (__PLATFORM__ === 'windows' && message.type === 'watch-home-window-frames') {
       if (message.active && message.overlapReplacement) {
@@ -19,6 +24,7 @@
 
   function observeMoviesRestore() {
     let timer;
+    let due = 0;
     let primed = false;
     let maximized = false;
     let stopped = false;
@@ -41,8 +47,19 @@
       primed = false;
     };
     const schedule = (wait = 180) => {
-      clearTimeout(timer);
-      if (!stopped && eligible()) timer = setTimeout(prepare, wait);
+      if (stopped || !maximized) {
+        clearTimeout(timer);
+        timer = undefined;
+        return;
+      }
+      // Invalidate immediately, but do not query the catalogue on every scroll
+      // or mutation. Extend a pending quiet period without replacing its timer.
+      const next = performance.now() + wait;
+      if (timer === undefined || next < due) {
+        clearTimeout(timer);
+        timer = setTimeout(prepare, wait);
+      }
+      due = next;
     };
     const dirty = reason => {
       invalidate(reason);
@@ -51,7 +68,14 @@
     // There is no prepared maximized frame to invalidate in a restored window.
     const visibleChange = reason => { if (maximized) dirty(reason); };
     function prepare() {
-      if (!eligible()) return dirty('ineligible');
+      timer = undefined;
+      if (stopped || !maximized) return;
+      const remaining = due - performance.now();
+      if (remaining > 0) {
+        timer = setTimeout(prepare, Math.ceil(remaining));
+        return;
+      }
+      if (!eligible()) return invalidate('ineligible');
       if (moving()) return schedule(260);
       primed = true;
       sendRaw({ type: 'prepare-window-restore', opportunistic: true });
@@ -89,6 +113,9 @@
     }
     document.fonts?.addEventListener('loadingdone', () => visibleChange('fonts'), settings);
     return {
+      onPreviewRequest() {
+        if (maximized) primed = true;
+      },
       beforeClick() {
         if (!maximized) return;
         const records = observer.takeRecords();

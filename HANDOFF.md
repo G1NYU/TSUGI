@@ -1,3 +1,15 @@
+## December 16 — Movies Home priority and deferred AIO Live TV issue
+
+The bridge now tracks explicit pointer-hover preview requests, too. Before the fix a subsequent scroll could leave an old hover snapshot cached until Restore. The new Chromium regression failed before the change and passed after. The 432-card fixture passed at 2048 and 900 px with preserved card geometry, prefetch, favorites and keyboard focus. Frame gaps persisted in the simulated app. See [Windows acceptance](docs/watch-live-acceptance.md) for reproduction and the deferred Live TV issue. No installed fix confirmed.
+
+## December 16 — Movies Home interaction investigation, local candidate
+
+Base `99f563e2` on `research/tsugi-beta2-kotatsu-watch-comparison`, including Eve's Settings fixes. The installed audit counts 601 samples across nine phases. Movies resize had one observed maximize transition and no observed restore. AIO had seven transitions and Music thirteen. Do not infer input latency, lost clicks, a memory leak or a poster cause from this report. Prioritize smooth scrolling, intact caption controls, black edges and click-to-live-frame time. Preserve normal artwork loading.
+
+The desktop bridge now invalidates stale previews immediately but defers Home eligibility queries to the trailing quiet period. The targeted Chromium bridge test measured 240 queries before and zero during the same 120 scroll/mutation pairs after. A separate local virtual-clock check verified delayed preparation, immediate invalidation, re-priming, refresh and cancellation. The app stress fixture uses a simulated native host, so those timings do not establish Windows performance.
+
+Next: validate on Windows at 2560x1405 and 1280x760 with immediate and hovered clicks, and inspect live frame timing against the native guard in `shell/tao_shell/window_frame_guard/handoff_timing.rs`. Its scoped Restore and maximize settle thresholds remain unchanged. Preserve geometry, ready-frame and released-input checks. No workflow, packaging or public release changes.
+
 ## December 16 — Include Eve's Watch Settings entry fixes in WH7 comparison
 
 The owner asked whether Eve's newer [4eab253](https://github.com/G1NYU/TSUGI/commit/4eab253c97ea33ad2594f07d5388c4960ddd4f2a) was in queued build 49752159530. It was not: that build is pinned to 862e435. Merge the exact Eve commit into the isolated combined comparison, preserving all prior Kotatsu/Reader and Watch changes. The only overlap is the browser test module; Eve adds a new test at EOF and our existing stress/Restore tests remain intact. All other seven changed files retain Eve's exact blobs, including her protocol-value lint annotation. Keep the existing non-publishing candidate workflow and same-version upgrade checks. Regression coverage verifies Settings opens at the top after a scrolled Home, all six local provider marks and keyboard toggling at wide/compact widths. No performance or integration runtime acceptance claim until the new full CI passes. The old queued run cannot be updated in place; do not use its installer as the latest combined candidate.

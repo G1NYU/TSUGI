@@ -1,5 +1,17 @@
 # Watch recovery — live Windows acceptance
 
+## December 16 — Movies Home interaction checks
+
+- Launch normally with the same profile. Allow network-dependent artwork to settle. Compare continuous wheel scrolling and fast reversals in Movies and AIO Home, with Music as a window-control comparison.
+- Repeat immediate clicks and hovered Maximize/Restore cycles at 2560×1405 and 1280×760. Include hover, then scroll, then Restore. Record input-to-live-frame delay, black edges, missing controls and pointer alignment. Check outward and inward edge dragging separately. Confirm captions remain usable and no stale preview survives. Log actual clicks independently of sampled state changes.
+- The owner reported severe lag, black borders and missing controls in Movies, a slight black border alone in AIO and smooth behavior in Music. The process audit cannot measure presentation latency. Keep the native frame guard until a Windows comparison verifies the handoff.
+
+### Deferred — AIO Live TV row after channel removal
+
+Owner screenshot, December 16: Continue Watching retains a normal episode and the following catalogue has loaded posters, but the Live TV shelf between them remains a row of placeholders. Reported after watching a Live TV channel in AIO and removing that channel via the Continue Watching context menu. Causality remains unverified.
+
+When resumed, reproduce with a test profile and compare removing a channel, removing an episode and leaving history intact. Reopen Home and restart. Inspect history invalidation, requests and empty/error/loading states. Confirm the removed entry stays gone, other history survives, available channels still play and an empty or failed shelf stops loading. Do not clear the owner's history or disable Live TV.
+
 **Mandatory visual standard (2026-11-28):** [TSUGI's non-negotiable visual standard](tsugi-visual-standard.md) governs every user-facing surface and equivalent control, including Harbor-style Watch presentation and cohesive cross-section settings, fonts, colors, sidebars and UI. Read it before implementation, review or packaging. Latest explicit maintainer direction supersedes conflicting historical design notes; passing CI is not visual acceptance.
 
 This checklist supplements [mandatory P0–P5](tsugi-recovery-roadmap.md), not the historical backup recovery checklist. Use a runnable **matching source revision** on Windows x64; never substitute an older stable release for the revision being accepted. Follow [local Watch acceptance before packaging](windows-development.md#local-watch-acceptance-before-packaging) and the roadmap's packaging gate. A debug or remote-web session cannot exercise the trusted native addon bridge. This is a procedure, not a report of completed live tests.

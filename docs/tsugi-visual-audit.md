@@ -1,3 +1,7 @@
+## December 16 — Watch window behavior pending
+
+On Movies Home, inspect the right and bottom edges and all three caption controls during scroll, drag, maximize and restore. AIO has a smaller reported edge artifact. Music is the smooth control. The separate AIO Live TV placeholder screenshot is recorded in [Watch acceptance](watch-live-acceptance.md).
+
 ## 2026-12-12 — Unslop: Movies, Music and Manga
 
 - **Direction:** an editorial, late-night media room. Film backdrops, album sleeves and manga covers carry the color; the existing typography, selected-tab glide and glass controls stay in place.

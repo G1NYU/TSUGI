@@ -1,5 +1,7 @@
 # TSUGI 0.9 Beta 2 — scope and verification
 
+**December 16 — Beta 2 verification.** Movies Home scrolling and window transitions still need installed Windows verification. The AIO Live TV shelf after channel removal is a separate deferred report. See [Watch acceptance](watch-live-acceptance.md).
+
 Beta 2 is in development. [Beta 1](https://github.com/G1NYU/TSUGI/releases/tag/v0.9.0-beta.1) remains the current public prerelease; [v0.1.22](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.22) remains stable. No Beta 2 installer or publication is implied by commits on the development branch.
 
 | Scope | Implementation and evidence | Still needed |

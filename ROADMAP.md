@@ -1,3 +1,8 @@
+## December 16 — Watch priorities
+
+1. **Active — Movies Home.** Match AIO scrolling and Music window responsiveness. Measure real click-to-live-frame time and inspect both window edges and caption controls. Keep the existing artwork resolution, catalogue rows and account state.
+2. **Deferred — AIO Live TV.** Reproduce the persistent loading row after removing a watched channel via Continue Watching. Follow the [reproduction and acceptance checklist](docs/watch-live-acceptance.md).
+
 ## December 14 — Eve handoff: generic Kotatsu runtime, not per-source certification
 
 December 15 installed feedback: Kotatsu directory Add, Refresh and Remove belong in shared Reader repository settings; Browse exposes only user-added directories under Sources. Saved library/progress stays independent. BatCave chapter images remain a source-specific investigation rather than an ecosystem-wide defect. See [the combined test follow-up](docs/tsugi-kotatsu-combined-test.md#installed-feedback-follow-up-dec-15).

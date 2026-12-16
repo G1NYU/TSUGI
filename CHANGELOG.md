@@ -2,6 +2,8 @@
 
 ## TSUGI 0.9 Beta 2 — Unreleased
 
+- Movies Home defers Restore preview checks during scrolling and discards a hover preview when the page changes. Windows responsiveness remains under evaluation.
+
 - Manga Series uses a tighter right inset at desktop widths. The global search, hero and chapter body stay aligned; the sidebar clearance and compact layout do not change. The global search header uses the shared Music pill and round arrow.
 - The Music Library's New playlist field keeps its full focus outline inside the row. The inline album and playlist filter has the shared search padding and aligns with the source chooser.
 - Music Search uses Reader's circular count and full-width alternating result bands. INK centers opened videos and hides the native horizontal bars without disabling shelf scrolling.
