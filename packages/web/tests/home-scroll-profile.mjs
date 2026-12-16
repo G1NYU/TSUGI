@@ -86,6 +86,8 @@ export async function profileScroll(page, cdp, shelf, order, phase) {
         else window.__homePassDone = true;
       }
       window.__homePassDone = false;
+      window.__homeWheelDone = () => Math.abs(delta - distance) <= 4 &&
+        Math.abs(position - start - distance) <= 4;
       window.__finishHomePass = () => {
         cancelAnimationFrame(frame);
         window.removeEventListener('wheel', record, true);
@@ -107,7 +109,10 @@ export async function profileScroll(page, cdp, shelf, order, phase) {
         else await command;
       }
       await Promise.all(pending);
+      // Driver acknowledgments can precede both wheel delivery and presentation.
+      // Keep late movement in the measured interval and reject incomplete passes.
       await page.waitForTimeout(250);
+      await page.waitForFunction(() => window.__homeWheelDone(), null, { timeout: 6000 });
     } else {
       await page.waitForFunction(() => window.__homePassDone);
     }
