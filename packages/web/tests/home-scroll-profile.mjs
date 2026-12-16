@@ -84,6 +84,19 @@ export async function profileScroll(page, cdp, shelf, order, phase) {
       if (el.scrollHeight - el.clientHeight - start < distance) throw Error('Short Home range');
       const gaps = [], events = [], movement = [];
       let position = start, delta = 0;
+      const draws = { count: 0, totalMs: 0, maxMs: 0, duringScroll: 0 };
+      const originalDraw = CanvasRenderingContext2D.prototype.drawImage;
+      if (!wheel) CanvasRenderingContext2D.prototype.drawImage = function (...args) {
+        if (!this.canvas.hasAttribute('data-catalogue-preview')) return originalDraw.apply(this, args);
+        const at = performance.now();
+        const result = originalDraw.apply(this, args);
+        const cost = performance.now() - at;
+        draws.count++;
+        draws.totalMs += cost;
+        draws.maxMs = Math.max(draws.maxMs, cost);
+        if (last !== undefined && !window.__homePassDone) draws.duringScroll++;
+        return result;
+      };
       const record = event => {
         events.push(performance.now());
         delta += event.deltaY;
@@ -109,7 +122,8 @@ export async function profileScroll(page, cdp, shelf, order, phase) {
       window.__finishHomePass = () => {
         cancelAnimationFrame(frame);
         window.removeEventListener('wheel', record, true);
-        return { events, movement, delta, moved: el.scrollTop - start, elapsed: last - began, frames: gaps.length,
+        if (!wheel) CanvasRenderingContext2D.prototype.drawImage = originalDraw;
+        return { draws, events, movement, delta, moved: el.scrollTop - start, elapsed: last - began, frames: gaps.length,
           over32ms: gaps.filter(ms => ms > 32).length, maxGap: Math.max(0, ...gaps) };
       };
       frame = requestAnimationFrame(tick);

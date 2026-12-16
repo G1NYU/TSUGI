@@ -1,8 +1,11 @@
 import React from 'react';
 
 // Share one resize listener and spread bursts of decoded posters across frames.
-const active = new Set<() => void>();
-const pending = new Set<() => void>();
+type Draw = () => void;
+const active = new Map<Draw, HTMLImageElement>();
+const decoding = new Set<Draw>();
+const ready = new Set<Draw>();
+const pending = new Set<Draw>();
 let frame: number | undefined;
 let timer: number | undefined;
 let resume: number | undefined;
@@ -20,27 +23,49 @@ function flush() {
   if (wait > 0) {
     resume = window.setTimeout(() => {
       resume = undefined;
-      if (pending.size) frame = requestAnimationFrame(flush);
+      schedule();
     }, Math.ceil(wait));
     return;
   }
-  const end = performance.now() + 3;
+  // A loaded offscreen image may have lost its decoded pixels. A synchronous
+  // drawImage can otherwise spend an entire frame decoding just one poster.
   for (const draw of pending) {
+    if (decoding.size + ready.size >= 6) break;
     pending.delete(draw);
+    const img = active.get(draw);
+    if (!img?.naturalWidth) continue;
+    decoding.add(draw);
+    void img.decode().then(() => {
+      if (active.get(draw) === img) ready.add(draw);
+    }, () => {
+      // Keep the original visible on decode failure.
+    }).finally(() => {
+      decoding.delete(draw);
+      schedule();
+    });
+  }
+  const end = performance.now() + 3;
+  for (const draw of ready) {
+    ready.delete(draw);
     draw();
     if (performance.now() >= end) break;
   }
-  frame = pending.size ? requestAnimationFrame(flush) : undefined;
+  schedule();
 }
 
-function enqueue(draw: () => void) {
-  pending.add(draw);
-  if (resume === undefined) frame ??= requestAnimationFrame(flush);
+function schedule() {
+  if (resume !== undefined || frame !== undefined) return;
+  if (ready.size || (pending.size && decoding.size < 6)) frame = requestAnimationFrame(flush);
+}
+
+function enqueue(draw: Draw) {
+  if (!decoding.has(draw) && !ready.has(draw)) pending.add(draw);
+  schedule();
 }
 
 function resize() {
   window.clearTimeout(timer);
-  timer = window.setTimeout(() => active.forEach(enqueue), 180);
+  timer = window.setTimeout(() => active.forEach((_, draw) => enqueue(draw)), 180);
 }
 
 /** Paint only the centered object-cover crop. Never fetch or export protected pixels. */
@@ -94,7 +119,7 @@ export function CataloguePoster({
       }
     };
     const loaded = () => enqueue(draw);
-    active.add(draw);
+    active.set(draw, img);
     if (active.size === 1) {
       window.addEventListener('resize', resize);
       document.addEventListener('scroll', scrolling, { capture: true, passive: true });
@@ -105,6 +130,7 @@ export function CataloguePoster({
     if (img.complete && img.naturalWidth) loaded();
     return () => {
       active.delete(draw);
+      ready.delete(draw);
       pending.delete(draw);
       if (!active.size) {
         window.removeEventListener('resize', resize);
