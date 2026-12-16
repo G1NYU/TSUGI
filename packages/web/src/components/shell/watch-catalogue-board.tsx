@@ -2,7 +2,7 @@ import { WatchPosterCard } from './watch-rating-badges';
 import { SelectionGlide } from '@/components/shell/selection-glide';
 import { ProviderRating } from '@/components/provider-mark';
 import { useDesktopArea } from '@/lib/desktop-area';
-import { useInView, useNear } from '@/hooks/use-in-view';
+import { useNear } from '@/hooks/use-in-view';
 import React from 'react';
 import { useReducedMotion } from 'motion/react';
 import { FiArrowUpRight, FiBookmark, FiFilm, FiPause, FiPlay } from 'react-icons/fi';
@@ -45,7 +45,6 @@ type Props={
 };
 const BATCH=6;
 const HOME_ARTWORK_MARGIN='180px 0px';
-const HOME_PREFETCH_MARGIN='1200px 0px';
 const SEARCH_BATCH=24;
 const PARALLEL=4;
 const RESULT_BATCH=48;
@@ -200,12 +199,15 @@ function MoviesHomeHero({profileId,featuredItems,active,paused,busy,customizing,
 
 // Keep independent catalogue rows and their poster elements stable while another
 // row completes a request, or the board updates history and featured content.
-const WatchCatalogueShelf=React.memo(function WatchCatalogueShelf({home,homeFilter,profileId,posterPattern,target,row,busy,canRequest,cardActions,openTitle,load}:{
+const WatchCatalogueShelf=React.memo(function WatchCatalogueShelf({home,homeFilter,profileId,posterPattern,target,row,busy,canRequest,cardActions,openTitle,load,prefetch}:{
   home:boolean;homeFilter:'all'|'movie'|'series';profileId:number;posterPattern?:string;
   target:Target;row:Row|undefined;busy:boolean;canRequest:boolean;
-  cardActions:Props['cardActions'];openTitle:Props['openTitle'];load:(target:Target,skip:number)=>Promise<void>;
+  cardActions:Props['cardActions'];openTitle:Props['openTitle'];load:(target:Target,skip:number)=>Promise<void>;prefetch?:()=>void;
 }){
   const [ref,near]=useNear<HTMLElement>(HOME_ARTWORK_MARGIN,!home);
+  // The actual shelf shares the same clipped scroll root as its artwork.
+  // A separate end marker can remain clipped when the last shelf is visible.
+  React.useEffect(()=>{if(near)prefetch?.();},[near,prefetch]);
   const artworkReady=!home||near;
   const items=React.useMemo(()=>(row?.page?.items??[]).filter(item=>!home||homeFilter==='all'||item.mediaType===homeFilter||item.mediaType==='anime.'+homeFilter),[row?.page?.items,home,homeFilter]);
   const cards=React.useMemo(()=>items.map(item=><WatchPosterCard ratingItem={item} hideArtwork={!artworkReady} key={JSON.stringify([item.mediaType,item.id])} title={item.name} image={artworkReady?watchPosterSources(item,posterPattern):null} subtitle={home?item.releaseInfo:undefined} itemType={item.mediaType.includes('movie')?t`Movie`:item.mediaType.startsWith('anime')?t`Anime`:t`Series`} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item,target.source.sourceId)}/>),[items,artworkReady,posterPattern,home,busy,cardActions,openTitle,target.source.sourceId]);
@@ -320,9 +322,9 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
   // Keep the manual control as a fallback; prefetch only near the end and
   // only once the current batch finishes, respecting the existing request cap.
   const canPrefetch=homeActive&&!busy&&!stopped&&!pending&&limit<targets.length;
-  const prefetchRef=useInView<HTMLDivElement>(()=>{
-    if(canPrefetch)setLimit(current=>Math.min(targets.length,current+BATCH));
-  },HOME_PREFETCH_MARGIN,[canPrefetch,limit]);
+  const prefetch=React.useCallback(()=>{
+    if(canPrefetch)setLimit(current=>current===limit?Math.min(targets.length,current+BATCH):current);
+  },[canPrefetch,limit,targets.length]);
   const hits=search?rankCatalogueSearch<{sourceId?:number}>([
     ...visible.flatMap(target=>(rows[target.key]?.page?.items??[]).filter(item=>matchesSearchKind(item.mediaType,kind)).map(item=>({item,target:{sourceId:target.source.sourceId},sourceId:target.source.sourceId}))),
     ...tmdb.map(item=>({item,target:{},sourceId:0,providerMatch:seriesDiscovery||scope!=='all'||kind==='anime'}))
@@ -333,6 +335,7 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
   // catalogues may return both movies and series. Requests and ordering stay intact.
   const catalogueItems=(target:Target)=>(rows[target.key]?.page?.items??[]).filter(item=>!home||homeFilter==='all'||item.mediaType===homeFilter||item.mediaType==='anime.'+homeFilter);
   const populated=visible.filter(target=>catalogueItems(target).length>0);
+  const lastPopulatedKey=populated[populated.length-1]?.key;
   const failed=visible.filter(target=>{const row=rows[target.key];return !!row&&!row.loading&&(row.error||!!row.page&&row.page.sourceCount>0&&!row.page.items.length);});
   const continuing=history?.filter(row=>!row.progress.completed&&row.progress.positionMs>0).slice(0,resumeOnly?undefined:12)??[];
   const prioritizeResume=home&&homeFilter==='all'&&!homeLayout.hidden.includes('resume');
@@ -408,12 +411,12 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
       {!populated.length&&<p className="tsugi-watch-muted" role="status">{stopped?<Trans>Loading paused.</Trans>:pending?<Trans>Loading titles…</Trans>:home&&homeFilter!=='all'?<Trans>No matching titles in loaded catalogues.</Trans>:<Trans>No titles available yet.</Trans>}</p>}
       {populated.map(target=><WatchCatalogueShelf key={target.key} home={home} homeFilter={homeFilter}
         profileId={profileId} posterPattern={posterPattern} target={target} row={rows[target.key]} busy={busy}
-        canRequest={canRequest} cardActions={cardActions} openTitle={openTitle} load={load}/>)}
+        canRequest={canRequest} cardActions={cardActions} openTitle={openTitle} load={load}
+        prefetch={canPrefetch&&target.key===lastPopulatedKey?prefetch:undefined}/>)}
       {failed.length>0&&<div className="tsugi-watch-muted" data-ui="watch-catalogue-failures">
         <p role="status"><Trans>Some addon catalogues could not load compatible titles.</Trans></p>
         <div className="flex flex-wrap gap-2">{failed.map(target=>{const name=target.catalog.name;return <button key={target.key} type="button" className="tsugi-read-action" disabled={busy||!canRequest} onClick={()=>void load(target,rows[target.key]?.skip??0)}><Trans>Retry {name}</Trans></button>;})}</div>
       </div>}
-      {home&&limit<targets.length&&<div ref={prefetchRef} data-ui="watch-catalogue-prefetch" aria-hidden="true" className="h-px"/>}
       {(pending||stopped||limit<targets.length)&&<div className="flex flex-wrap gap-3">
         {limit<targets.length&&<button className="tsugi-read-action" type="button" disabled={busy} onClick={()=>{setLimit(n=>n+BATCH);setStopped(false);}}><Trans>Show more titles</Trans></button>}
         {(pending||stopped)&&<button type="button" className="tsugi-read-action" onClick={()=>setStopped(v=>!v)}>{stopped?<Trans>Continue loading</Trans>:<Trans>Pause catalogue loading</Trans>}</button>}
