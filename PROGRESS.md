@@ -1,3 +1,9 @@
+## December 16 — Reader relay fix for the Movies Home candidate
+
+Windows [run 49791396356](https://github.com/G1NYU/TSUGI/actions/runs/49791396356) on `e2f747a` passed web but stopped at the Reader socket upgrade assertion (506 passed, one failed, 36 ignored). The listener polls for shutdown. Accepted loopback streams in `packages/desktop/core/src/read_source_viewer.rs` now explicitly use blocking I/O with the existing two-second timeouts. Configuration failure drops the connection. The regression splits the request across two writes and retains all validation, privacy and bidirectional relay checks.
+
+An isolated Linux Rust harness reproduced the failed HTTP 101 assertion by forcing nonblocking mode after accept. All three viewer tests passed after the repair in both simulated and normal modes, plus 50 relay repetitions per mode. Full Windows verification pending. Preserve Movies Home timing change `80b7af7` and use the same-tree comparison marker. AIO Live TV remains deferred.
+
 ## December 16 — Movies Home scrolling and Restore
 
 All five jobs passed on [14323ca](https://github.com/G1NYU/TSUGI/actions/runs/49779300319) after the separate marker corrected the failed packaging check on `48e0f12`. The owner reports a modest scrolling improvement, controls staying visible and a slight Restore/maximize delay. Black-edge status remains open. The next candidate changes only the native timing path. The earlier handoff test failed on the baseline and passed after the change, with all 11 timing tests green. Chromium bridge tests passed separately. The AIO Live TV row remains deferred.

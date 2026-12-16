@@ -166,8 +166,14 @@ fn serve(name: String, fragment: String, html: Vec<u8>, upstream: SocketAddr, au
         while !stop.load(Ordering::Acquire) {
             match listener.accept() {
                 Ok((mut stream, peer)) if peer.ip().is_loopback() => {
-                    let _ = stream.set_read_timeout(Some(IO_BOUND));
-                    let _ = stream.set_write_timeout(Some(IO_BOUND));
+                    // Winsock can inherit the listener's nonblocking mode. Only
+                    // accept polls. Header parsing must wait for fragmented reads.
+                    if stream.set_nonblocking(false).is_err()
+                        || stream.set_read_timeout(Some(IO_BOUND)).is_err()
+                        || stream.set_write_timeout(Some(IO_BOUND)).is_err()
+                    {
+                        continue;
+                    }
                     let mut reader = BufReader::new(&mut stream);
                     match request(&mut reader, &host, &origin, &path) {
                         Some(Visitor::Document) => {
@@ -339,7 +345,11 @@ mod source_webview_tests {
         assert!(response.starts_with("HTTP/1.1 200") && response.ends_with("local fixture"));
         assert!(!response.contains("only-native"));
         let mut browser = make();
-        write!(browser, "GET {path} HTTP/1.1\r\nHost: {host}\r\nOrigin: {origin}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n").unwrap();
+        // A browser may deliver the upgrade headers in separate TCP reads.
+        // Leave the request incomplete across multiple listener polls.
+        write!(browser, "GET {path} HTTP/1.1\r\n").unwrap();
+        std::thread::sleep(Duration::from_millis(60));
+        browser.write_all(format!("Host: {host}\r\nOrigin: {origin}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n").as_bytes()).unwrap();
         let mut reader = BufReader::new(browser);
         let response = headers(&mut reader).unwrap();
         assert!(response.starts_with("HTTP/1.1 101"));
