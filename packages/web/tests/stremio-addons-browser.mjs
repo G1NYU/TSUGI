@@ -4722,7 +4722,8 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
       await page.route(/https?:\/\/(?:image\.tmdb\.org|tsugi-addon-art\.localhost)\//,route=>{
         const url=route.request().url();
         if(url.includes('981'))custom.add(url);
-        const poster=url.includes('981')||url.includes('/perf-');
+        // Fixture IDs range from tt981100 to tt983417 across the 24 shelves.
+        const poster=url.startsWith('http://tsugi-addon-art.localhost/poster/')||url.includes('/perf-');
         return route.fulfill({contentType:'image/webp',body:poster?posterArt:art,headers:{'access-control-allow-origin':'*'}});
       });
       await page.addInitScript({content:'window.__homeRowPrefetchAudit='+JSON.stringify(rowPrefetchAudit)+';window.__homeSharedMenuStress='+JSON.stringify(stress)+';('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){
