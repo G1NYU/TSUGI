@@ -4775,13 +4775,34 @@ export async function verifyMoviesRestoreBridgeBrowser({browser}){
     await page.evaluate(()=>{
       document.hasFocus=()=>true;
       window.__restoreIpc=[];
+      window.__restoreObservation={active:0,records:0,callbacks:0};
+      const Observer=window.MutationObserver;
+      window.MutationObserver=class extends Observer{
+        constructor(callback){super((records,observer)=>{window.__restoreObservation.records+=records.length;window.__restoreObservation.callbacks++;callback(records,observer);});}
+        observe(...args){if(!this.active){this.active=true;window.__restoreObservation.active++;}return super.observe(...args);}
+        disconnect(){if(this.active){this.active=false;window.__restoreObservation.active--;}return super.disconnect();}
+      };
       window.ipc={postMessage:message=>window.__restoreIpc.push(JSON.parse(message))};
     });
     await page.addScriptTag({content:bridge});
     await page.evaluate(()=>{
       window.aiostreamsApp.send({type:'watch-home-window-frames',active:true,overlapReplacement:true});
-      window.__aiostreamsAppReceive({type:'window-state',maximized:true});
+      window.__aiostreamsAppReceive({type:'window-state',maximized:false});
     });
+    // Real bridge should not collect a whole windowed catalogue's mutations.
+    const mutate=()=>page.evaluate(async()=>{
+      const node=document.querySelector('main');
+      for(let i=0;i<432;i++)node.setAttribute('data-fixture-catalogue',String(i));
+      await new Promise(resolve=>setTimeout(resolve,30));
+      return {...window.__restoreObservation};
+    });
+    const windowed=await mutate();
+    assert.deepEqual(windowed,{active:0,records:0,callbacks:0},'Restore observer must not run while windowed');
+    await page.evaluate(()=>window.__aiostreamsAppReceive({type:'window-state',maximized:true}));
+    const maximized=await mutate();
+    assert.equal(maximized.active,1,'observe before priming the maximized frame');
+    assert.equal(maximized.records,432);
+    assert.ok(maximized.callbacks>0);
     await page.waitForFunction(()=>window.__restoreIpc.some(m=>m.opportunistic),null,{timeout:3500});
     await page.evaluate(()=>{document.querySelector('canvas').width=110;});
     await page.waitForFunction(()=>window.__restoreIpc.some(m=>m.invalidate&&m.reason==='content'));
@@ -4793,6 +4814,25 @@ export async function verifyMoviesRestoreBridgeBrowser({browser}){
     assert.deepEqual(await page.evaluate(()=>window.__restoreIpc.filter(m=>m.opportunistic)),[],'a visible non-art canvas still prevents stale frame preparation');
     await page.evaluate(()=>document.querySelector('canvas:not([data-ui])').remove());
     await page.waitForFunction(()=>window.__restoreIpc.some(m=>m.opportunistic),null,{timeout:3500});
-    console.log('PASS Movies Restore: idle cover artwork permits a cached frame, resize invalidates it, and real canvas motion still blocks it.');
+    // Synchronous content changes at click must still invalidate a primed frame before native IPC.
+    const synchronous=await page.evaluate(()=>{
+      window.__restoreIpc.length=0;
+      document.querySelector('main').setAttribute('data-fixture-click','changed');
+      window.aiostreamsApp.send({type:'window-maximize'});
+      return window.__restoreIpc.slice();
+    });
+    assert.equal(synchronous[0]?.type,'prepare-window-restore');
+    assert.equal(synchronous[0]?.invalidate,true);
+    assert.equal(synchronous[0]?.reason,'content-at-click');
+    assert.equal(synchronous[1]?.type,'window-maximize');
+    await page.evaluate(()=>window.__aiostreamsAppReceive({type:'window-state',maximized:false}));
+    const restored=await page.evaluate(()=>({...window.__restoreObservation}));
+    assert.equal(restored.active,0,'disconnect immediately after Restore');
+    assert.deepEqual(await mutate(),restored,'no windowed mutations delivered after Restore');
+    await page.evaluate(()=>window.__aiostreamsAppReceive({type:'window-state',maximized:true}));
+    await page.waitForFunction(()=>window.__restoreObservation.active===1);
+    await page.evaluate(()=>window.aiostreamsApp.send({type:'watch-home-window-frames',active:false}));
+    assert.equal(await page.evaluate(()=>window.__restoreObservation.active),0,'leaving Movies Home releases observer');
+    console.log('PASS Movies Restore: no windowed catalogue observation; maximized mutations, click invalidation, canvas safety and scope cleanup retained.');
   }finally{await page.close();}
 }
