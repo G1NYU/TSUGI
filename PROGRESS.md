@@ -1,3 +1,18 @@
+## December 16 — Wide Home poster resolution comparison
+
+On `research/watch-home-scroll-profile`, [d7d787c](https://github.com/G1NYU/TSUGI/actions/runs/49899134076) correctly rejected mixed source dimensions after the test selected too few fixture IDs. [7ce1e67](https://github.com/G1NYU/TSUGI/actions/runs/49900306907/job/153785109353) matched the protected poster route across 24 shelves. Windows standalone production Chromium completed 56 passes of 6000 px, including 40 wheel passes. Each wide case retained 432 artwork nodes, 178 × 295 px reference cards and 178 × 267 px image boxes.
+
+| Wide Home with 75 paced commands | Sampled position changes, narrow-first / wide-first | Longest movement gap, ms |
+| --- | --- | --- |
+| 1672 × 941 original | 26 / 27 | 450 / 233 |
+| Original with tested card effects disabled | 33 / 32 | 400 / 450 |
+| 959 × 540 with effects | 74 / 73 | 50 / 50 |
+| 480 × 270 with effects | 75 / 75 | 50 / 67 |
+
+Both resized variants delivered all 75 wheel events and eliminated warmed scripted gaps over 32 ms. Before shelf warmup, maximum scripted gaps still reached 167–183 ms with resized art. The test re-encoded one landscape fixture as WebP and retained aspect ratio. It does not establish a universal pixel cap, real portrait artwork quality, installed WebView2 performance or Restore timing. See `packages/web/tests/home-scroll-profile.mjs` and `packages/web/tests/stremio-addons-browser.mjs`.
+
+Next test a device-pixel-aware, aspect-preserving thumbnail path for oversized protected catalogue posters. Keep original sources for hero and details, preserve protected URL and cache boundaries, and verify fallback, high DPI and real portrait quality. Retain the visual design. Measure first-scroll stalls separately and retest installed resizing. No application code or packaging changes. AIO Live TV remains deferred.
+
 ## December 16 — Production Movies Home wheel delivery and poster visibility
 
 Branch `research/watch-home-scroll-profile`. [b4be3d4](https://github.com/G1NYU/TSUGI/actions/runs/49889640193) built the standalone production bundle and completed 24 Windows Chromium passes. With 75 paced 80 px wheel commands, 2048px Home advanced on 32 sampled frames in each order, versus 75 for 900px Home and the plain page. Serial driver backpressure alone does not explain the difference.
