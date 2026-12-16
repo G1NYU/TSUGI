@@ -17,7 +17,7 @@ import { t } from '@lingui/core/macro';
 import { MovieGlyph , RailGlyph} from '@/components/movie-icons';
 import { TsugiIcon } from '@/components/tsugi-icons';
 import { Artwork, WideCard } from '@/components/media/cards';
-import { CardContextMenu,CardContextMenuPortal,type CardContextAction } from '@/components/media/card-context-menu';
+import { CardContextMenu,CardContextMenuHost,CardContextMenuPortal,type CardContextAction } from '@/components/media/card-context-menu';
 import { historyCardActions } from './watch-history-actions';
 import { WatchNextEpisodeShelf,type WatchHistoryMenuDestination,type WatchHistoryOpenMode } from './watch-next-episode-shelf';
 import { BackdropFrame } from '@/components/media/hero';
@@ -381,6 +381,7 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
       <button className="tsugi-read-action" type="button" disabled={busy} onClick={openAddons}><Trans id="Manage addons">Manage addons</Trans></button>
     </section>:<>
       {!populated.length&&<p className="tsugi-watch-muted" role="status">{stopped?<Trans>Loading paused.</Trans>:pending?<Trans>Loading titles…</Trans>:home&&homeFilter!=='all'?<Trans>No matching titles in loaded catalogues.</Trans>:<Trans>No titles available yet.</Trans>}</p>}
+      <CardContextMenuHost enabled={home}>
       {populated.map(target=>{
         const row=rows[target.key];
         const rowTitle=target.source.sourceId===0?(target.catalog.id==='top'?(target.catalog.mediaType==='movie'?t`Popular movies`:t`Popular series`):(target.catalog.mediaType==='movie'?t`Featured movies`:t`Featured series`)):target.catalog.name;
@@ -390,10 +391,11 @@ function CatalogueRows({profileId,posterPattern,sources,targets,busy,active,paus
               {row.page.nextSkip!==null&&<button type="button" className="tsugi-watch-text-action tsugi-watch-page-action" disabled={busy||!canRequest||row.loading} onClick={()=>void load(target,row.page!.nextSkip!)}><Trans>Next page</Trans></button>}
               {row.error&&<button type="button" className="tsugi-read-action" disabled={busy||!canRequest||row.loading} onClick={()=>void load(target,row.skip)}><Trans>Retry</Trans></button>}
           </div>}>
-            {catalogueItems(target).map(item=><WatchPosterCard ratingItem={item} hideArtwork={!artworkReady} key={JSON.stringify([item.mediaType,item.id])} title={item.name} image={artworkReady?watchPosterSources(item,posterPattern):null} subtitle={home?item.releaseInfo:undefined} itemType={item.mediaType.includes('movie')?t`Movie`:item.mediaType.startsWith('anime')?t`Anime`:t`Series`} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item,target.source.sourceId)}/>)}
+            {catalogueItems(target).map(item=><WatchPosterCard ratingItem={item} hideArtwork={!artworkReady} key={JSON.stringify([item.mediaType,item.id])} title={item.name} image={artworkReady?watchPosterSources(item,posterPattern):null} subtitle={home?item.releaseInfo:undefined} itemType={item.mediaType.includes('movie')?t`Movie`:item.mediaType.startsWith('anime')?t`Anime`:t`Series`} disabled={busy} contextActions={home&&cardActions?()=>cardActions(item):cardActions?.(item)} onClick={()=>openTitle(item,target.source.sourceId)}/>)}
           </MediaRow>
         }</WatchCatalogueShelf>;
       })}
+      </CardContextMenuHost>
       {failed.length>0&&<div className="tsugi-watch-muted" data-ui="watch-catalogue-failures">
         <p role="status"><Trans>Some addon catalogues could not load compatible titles.</Trans></p>
         <div className="flex flex-wrap gap-2">{failed.map(target=>{const name=target.catalog.name;return <button key={target.key} type="button" className="tsugi-read-action" disabled={busy||!canRequest} onClick={()=>void load(target,rows[target.key]?.skip??0)}><Trans>Retry {name}</Trans></button>;})}</div>
