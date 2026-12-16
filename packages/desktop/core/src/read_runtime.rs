@@ -15,6 +15,9 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use crate::bridge::{MangaProgressPatch, ReadContentWarning};
 
+#[path = "read_extension_languages.rs"]
+mod extension_languages;
+
 #[path = "read_extension_update.rs"]
 mod extension_update;
 pub use extension_update::ExtensionUpdateReview;
@@ -1621,6 +1624,7 @@ pub struct ReadRuntime {
     runtime_path: std::path::PathBuf,
     data_path: std::path::PathBuf,
     source_viewer_enabled: bool,
+    extension_languages: std::cell::RefCell<extension_languages::LanguageIndex>,
 }
 
 impl ReadRuntime {
@@ -1647,6 +1651,7 @@ impl ReadRuntime {
             runtime_path: runtime,
             data_path: data,
             source_viewer_enabled: false,
+            extension_languages: Default::default(),
         };
         managed.await_ready()?;
         Ok(managed)
@@ -1948,6 +1953,7 @@ impl ReadRuntime {
             "fetchExtensions",
             json!({}),
         )?;
+        self.extension_languages.borrow_mut().clear();
         Ok(())
     }
 
@@ -1980,6 +1986,76 @@ impl ReadRuntime {
         }
         let result = self.client.document(document, "extensions", variables)?;
         extension_catalogue_page(&result, offset)
+    }
+
+    pub fn extensions_for_source_languages(&self, offset: u32, term: &str, store: Option<&str>, languages: &[String], installed: Option<bool>,
+        updates: bool, obsolete: bool, content: Option<ReadContentWarning>) -> Result<Value, &'static str> {
+        use extension_languages::{valid_language, verified_match};
+        if languages.is_empty() || languages.len() > 256 || !languages.iter().all(|lang| valid_language(lang)) || offset > 100_000 {
+            return Err("Invalid extension language selection.");
+        }
+        // Filter before slicing the visible page. The engine's legacy language
+        // predicate cannot see variants behind the package-level "all" value.
+        let stores = self.query(ReadOperation::Stores)?;
+        let registered = stores["nodes"].as_array().ok_or(EXTENSION_CATALOGUE_INVALID)?
+            .iter().filter_map(|row| row["indexUrl"].as_str()).collect::<std::collections::BTreeSet<_>>();
+        if store.is_some_and(|url| !registered.contains(url)) { return Err("Extension repository is not registered."); }
+        let mut matched = Vec::new();
+        let mut incomplete = false;
+        let mut installed_sources = None;
+        let mut expected = None;
+        let mut previous_package: Option<String> = None;
+        // Keep the search budget deterministic across page changes. Choosing
+        // a particular repository always gives it its own lookup budget.
+        let allowed_indexes: std::collections::BTreeSet<&str> = match store {
+            Some(url) => std::iter::once(url).collect(),
+            None => registered.iter().copied().take(4).collect(),
+        };
+        let mut cache = self.extension_languages.borrow_mut();
+        cache.retain(|url, _| registered.contains(url.as_str()));
+        for cursor in (0..10_000).step_by(100) {
+            let (document, variables) = extension_catalogue_request(cursor, term, store, None, installed, updates, obsolete, content)?;
+            let raw = self.client.document(document, "extensions", variables)?;
+            let page = extension_catalogue_page(&raw, cursor)?;
+            let total = page["totalCount"].as_u64().ok_or(EXTENSION_CATALOGUE_INVALID)?;
+            if total > 10_000 || expected.replace(total).is_some_and(|prior| total != prior) { return Err(EXTENSION_CATALOGUE_INVALID); }
+            let rows = page["nodes"].as_array().ok_or(EXTENSION_CATALOGUE_INVALID)?;
+            if rows.len() as u64 != total.saturating_sub(u64::from(cursor)).min(100) {
+                return Err(EXTENSION_CATALOGUE_INVALID);
+            }
+            for row in rows {
+                let package = row["pkgName"].as_str().ok_or(EXTENSION_CATALOGUE_INVALID)?;
+                if previous_package.as_deref().is_some_and(|prior| package <= prior) {
+                    return Err(EXTENSION_CATALOGUE_INVALID);
+                }
+                previous_package = Some(package.to_owned());
+                let lang = row["lang"].as_str().ok_or(EXTENSION_CATALOGUE_INVALID)?;
+                let verified = if lang != "all" || languages.iter().any(|lang| lang == "all") {
+                    Some(languages.iter().any(|enabled| enabled == lang))
+                } else if row["isInstalled"] == true {
+                    let inventory = installed_sources.get_or_insert_with(|| self.source_inventory().ok());
+                    inventory.as_ref().and_then(|inventory| inventory["nodes"].as_array()).and_then(|nodes| {
+                        let mut owned = nodes.iter().filter(|source| source["extension"]["pkgName"] == row["pkgName"]
+                            && source["extension"]["storeIndexUrl"] == row["storeIndexUrl"]).peekable();
+                        owned.peek()?;
+                        Some(owned.any(|source| source["lang"].as_str().is_some_and(|lang| languages.iter().any(|enabled| enabled == lang))))
+                    })
+                } else {
+                    row["storeIndexUrl"].as_str().filter(|url| allowed_indexes.contains(url)).and_then(|url| {
+                        if cache.get(url).is_none_or(|(time, data)| time.elapsed() > Duration::from_secs(if data.is_some() { 300 } else { 30 })) {
+                            cache.insert(url.to_owned(), (Instant::now(), extension_languages::fetch(url)));
+                        }
+                        let (_, metadata) = cache.get(url)?;
+                        verified_match(metadata.as_ref()?, package, row["versionCodeLong"].as_str()?.parse().ok()?, languages)
+                    })
+                };
+                if verified == Some(true) { matched.push(row.clone()); }
+                incomplete |= verified.is_none();
+            }
+            if u64::from(cursor) + 100 >= total { break; }
+        }
+        Ok(json!({"totalCount": matched.len(), "languageMetadataIncomplete": incomplete,
+            "nodes": matched.into_iter().skip(offset as usize).take(100).collect::<Vec<_>>()}))
     }
 
     fn extension_record(&self, package: &str) -> Result<Value, &'static str> {

@@ -73,7 +73,7 @@ function installSourceMetadataFixture(grouped = false) {
       const rows = extensions.filter(row =>
         (action.installed === undefined || action.installed === row.isInstalled) &&
         (!action.updatesOnly || row.hasUpdate) && (!action.obsoleteOnly || (row.isInstalled && row.isObsolete)) &&
-        (!action.language || row.lang === action.language) &&
+        (action.languages?.length ? action.languages.some(lang => row.lang === lang || (row.lang === 'all' && grouped && ['en', 'fr', 'pt-BR'].includes(lang))) : !action.language || row.lang === action.language) &&
         (!action.contentWarning || row.contentWarning === action.contentWarning) &&
         (!action.store || row.storeIndexUrl === action.store) &&
         (!action.query || row.name.toLowerCase().includes(action.query.toLowerCase())));
@@ -302,6 +302,45 @@ export async function verifySourceLanguageGroupsBrowser({ browser, origin, insta
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await rail.getByRole('button', { name: 'Browse', exact: true }).click();
       await row('78').getByText('3 languages', { exact: true }).waitFor();
+      const preference = read.getByRole('button', { name: 'Reader languages', exact: true });
+      const languageDialog = read.getByRole('dialog', { name: 'Reader languages', exact: true });
+      const applyLanguages = async (label) => {
+        await preference.focus(); await page.keyboard.press('Enter');
+        await languageDialog.getByRole('checkbox', { name: 'Filipino (FIL)', exact: true }).waitFor();
+        await languageDialog.getByRole('checkbox', { name: 'Filipino (TL)', exact: true }).waitFor();
+        await languageDialog.getByRole('checkbox', { name: label, exact: true }).check();
+        if (screenshotDir) await page.screenshot({path:join(screenshotDir, `reader-persistent-languages-${width}.png`), animations:'disabled'});
+        const option = languageDialog.getByRole('checkbox', { name: label, exact: true }).locator('..');
+        const parts = await option.evaluate(node => [...node.children].map(child => child.getBoundingClientRect()));
+        assert.ok(parts[1].left - parts[0].right <= 18 && parts[2].left - parts[1].right <= 18, 'flag and language belong to the same aligned row');
+        const bounds = await languageDialog.boundingBox();
+        assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width + 1, JSON.stringify(bounds));
+        await languageDialog.getByRole('button', { name: 'Apply languages', exact: true }).click();
+      };
+      await applyLanguages('French');
+      await source('79').waitFor();
+      assert.equal(await source('78').count(), 0, 'disabled languages are not shown in Sources');
+      await rail.getByRole('button', { name: 'Extensions', exact: true }).click();
+      await read.locator('[data-extension-package="org.tsugi.metadata.multi"]').waitFor();
+      assert.equal(await read.locator('[data-extension-package="org.tsugi.metadata.alpha"]').count(), 0);
+      assert.deepEqual(await page.evaluate(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'extensions').at(-1).languages), ['fr']);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await rail.getByRole('button', { name: 'Browse', exact: true }).click();
+      await source('79').waitFor();
+      assert.equal(await source('78').count(), 0, 'the chosen language is retained across reloads');
+      await rail.getByRole('button', { name: 'Global search', exact: true }).click();
+      const scopedSearch = read.getByRole('textbox', { name: 'Global manga search' });
+      await scopedSearch.fill('reader language fixture'); await scopedSearch.press('Enter');
+      await page.waitForFunction(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'catalogue' && action.mode === 'search').length === 2);
+      assert.deepEqual(await page.evaluate(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'catalogue' && action.mode === 'search').map(action => action.source)), ['79', '80']);
+      await page.evaluate(() => { window.__sourceMetadataFixture.calls.length = 0; });
+      await rail.getByRole('button', { name: 'Browse', exact: true }).click();
+      await source('79').waitFor();
+      await preference.click();
+      await languageDialog.getByRole('button', { name: 'Show all languages', exact: true }).click();
+      await languageDialog.getByRole('button', { name: 'Apply languages', exact: true }).click();
+      await row('78').getByText('3 languages', { exact: true }).waitFor();
+
       assert.equal(await read.locator('[data-ui="installed-source-row"]').count(), 2, 'one row per package and repository');
       await source('80').waitFor();
       assert.equal(await source('79').count(), 0, 'translations are not separate rows');

@@ -388,3 +388,21 @@ Run 45438038265 passed frontend/browser and native compile checks. Runtime run 4
 ### Extension update discovery and native Mihon backup boundaries
 
 The pinned [extension query](https://github.com/Suwayomi/Suwayomi-Server/blob/v2.4.2373/server/src/main/kotlin/suwayomi/tachidesk/graphql/queries/ExtensionQuery.kt) exposes installed/update flags. Tsugi B1.1 lists installed extensions with available updates using native server-side filtering and explicit refresh. It does not apply updates or claim the displayed installed version is the candidate version. Actual updates require reviewed candidate metadata and a native mutation fixture. B2 native Mihon backup compatibility is not implemented: upstream validation reports missing sources and trackers, not a complete restore preview. Tsugi JSON backup/restore is separate.
+
+### Saved manga discovery languages
+
+The **Reader languages** pill keeps one explicit selection across Sources,
+Extensions, Kotatsu directories and manga global search. All languages is
+the default. Existing package-specific disables still apply; saved titles,
+chapter progress, package and source IDs, and repository registrations do not
+change. The flags identify languages; they do not filter arbitrary chapter
+metadata or promise that a provider localizes its Popular or Latest shelf.
+
+The Windows bridge filters before paginating. A single-language extension
+matches its declared language; an installed multilingual extension uses
+the actual source inventory. Available multilingual packages match registered
+index language metadata only when the package and version match. The
+read-only index check has bounded size and timeout, no redirects and no
+executable downloads. When languages cannot be verified, the filtered list
+explains that All languages still shows those entries. This is coverage
+metadata, not a live availability rating.
