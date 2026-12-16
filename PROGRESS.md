@@ -1,3 +1,17 @@
+## December 16 — Windows Movies Home scroll measurements
+
+On `research/watch-home-scroll-profile`, [19468d3](https://github.com/G1NYU/TSUGI/actions/runs/49885541616) timed out before profiling while waiting for canvas invalidation. The fixture now mutates the canvas in the same task as the latest primed-frame check and checks the next Restore message. [ffdcebb](https://github.com/G1NYU/TSUGI/actions/runs/49886828534/job/153736929214) passed both orders, all 12 passes of 6000 px, Restore assertions and shared-menu checks. No application or installer change.
+
+| Chromium on Windows, 432 cards | 900 × 700 | 2048 × 1124 |
+| --- | --- | --- |
+| Frame gaps above 32 ms before full shelf warmup | 7 / 7 | 10 / 10 |
+| Warmed scripted gaps above 32 ms | 0 / 0 | 10 / 9 |
+| Warmed profiler samples in test tick | 5 of 1630 / 5 of 1633 | 1333 of 1808 / 1064 of 1771 |
+| Wheel gaps above 32 ms | 0 / 0 | 1 / 0 |
+| Wheel elapsed including settle (ms) | 2750 / 2747 | 4235 / 4140 |
+
+Pairs show narrow-first then wide-first. Order alone cannot explain the difference. The warm scripted test spends most wide samples in the harness callback that writes scrollTop. This includes possible synchronous browser work. It does not identify a TSUGI handler. Playwright awaits each wheel call and includes 250 ms settling, so elapsed time is not input latency. Next measure wheel dispatch duration, delivered event spacing, scroll position per frame and compositor work on the production bundle. Compare with installed WebView2 before changing rendering or native timing. Keep AIO Live TV deferred.
+
 ## December 16 — Movies Home controlled scroll profiling
 
 QA branch `research/watch-home-scroll-profile` from combined comparison `8f98977`. The Windows profile workflow runs the 432-card fixture in both viewport orders. Compare HOME_PROFILE entries for 6000 px before and after the full shelf warmup, then Playwright wheel input. The first pass follows catalogue expansion and is not a cold launch. Inspect actual elapsed time and sampled stacks before attributing delays to application code. Local syntax, workflow parsing and simulated input checks passed. Windows results pending. Keep 98bee2b as the installed baseline and leave native timing and AIO Live TV unchanged.
