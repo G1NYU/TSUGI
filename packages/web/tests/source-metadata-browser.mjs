@@ -465,16 +465,22 @@ export async function verifyPreinstallHealthBrowser({browser, origin, installDes
       await rail.getByRole('button',{name:'Browse',exact:true}).click();
       const installedSource = read.locator('[data-source-id="12345"]');
       await installedSource.waitFor();
+      const installedRow = read.locator('[data-ui="installed-source-row"]').filter({has:page.locator('[data-source-id="12345"]')});
+      const installedBadge = (state, label) => read.locator(`[data-ui="source-health-label"][data-health="${state}"]`).getByText(label,{exact:true});
+      await installedRow.getByText('Not checked',{exact:true}).waitFor();
       await page.evaluate(() => { window.__sourceMetadataFixture.catalogueFailure = 'Source extension reported access denied.'; });
       await installedSource.click();
       const error = read.getByRole('alert').filter({ hasText: 'Could not load this source' });
       await error.waitFor();
+      await installedBadge('failed','Check failed').waitFor();
       assert.equal(await read.getByText('No manga found.',{exact:true}).count(),0,'request error is not an empty catalogue');
       // Retry the exact failed request without manual re-entry.
       await page.evaluate(() => { window.__sourceMetadataFixture.catalogueFailure = null; });
       await read.getByRole('button',{name:'Retry',exact:true}).click();
       await read.getByText('No manga found.',{exact:true}).waitFor();
+      await installedBadge('online','Online').waitFor();
       assert.equal(await error.count(),0);
+      assert.equal(await installedBadge('failed','Check failed').count(),0,'successful retry clears failed installed-source health');
       // A newer failure should be visible before subsequent reinstall.
       await page.evaluate(() => { window.__sourceMetadataFixture.catalogueFailure = 'Source catalogue request was rejected.'; });
       await read.getByRole('button',{name:'Popular',exact:true}).click();

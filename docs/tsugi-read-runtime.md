@@ -421,7 +421,8 @@ A visitor can enable **Check websites while browsing** once; the setting is reme
 It contacts only visible, uninstalled sources from the exact registered
 package/version, serially and with a 24-request budget per 15 minutes. It
 does not run, install, or download source code. The native broker only
-contacts the declared public HTTPS origin, without credentials, redirects,
-or response bodies. A server error or refusal can be skipped; verification,
+contacts the declared public HTTPS homepage root, without credentials,
+redirects, or response bodies. Packages with nested, missing, or conflicting
+source URLs stay unverified rather than scoring the wrong page. A server error or refusal can be skipped; verification,
 unknown and a website that merely answered are not a green source-health
 claim. Turning the option off or leaving the list stops issuing new checks.
