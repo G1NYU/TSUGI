@@ -1,5 +1,23 @@
 import assert from 'node:assert/strict';
 
+// Keep the fixture aspect ratio and one URL per poster. Never resize the hero.
+export async function resizeFixture(page, art, height) {
+  const data = await page.evaluate(async ({ src, height }) => {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.height = height;
+    canvas.width = Math.round(img.naturalWidth * height / img.naturalHeight);
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, canvas.width, height);
+    return canvas.toDataURL('image/webp', .94);
+  }, { src: 'data:image/webp;base64,' + art.toString('base64'), height });
+  assert.ok(data.startsWith('data:image/webp;base64,'));
+  return Buffer.from(data.split(',')[1], 'base64');
+}
+
 function hotStacks({ nodes, samples }) {
   const parents = new Map();
   const frames = new Map();
@@ -155,6 +173,32 @@ export async function profileScroll(page, cdp, shelf, order, phase) {
       }, selector);
       const before = await measurement();
       assert.ok(before.visible > 0);
+      const dimensions = await page.evaluate(selector => {
+        const sizes = new Set();
+        for (const img of document.querySelectorAll(selector)) {
+          if (img.naturalWidth && getComputedStyle(img).visibility !== 'hidden') {
+            sizes.add([img.naturalWidth, img.naturalHeight, img.offsetWidth, img.offsetHeight].join('x'));
+          }
+        }
+        return [...sizes];
+      }, selector);
+      console.log('HOME_DIMENSIONS', JSON.stringify({ order, before, dimensions }));
+      assert.ok(dimensions.length);
+      const target = order.match(/-(270|540)h$/);
+      if (target) assert.ok(dimensions.every(size => size.split('x')[1] === target[1]));
+      const card = '[data-ui="watch-catalogue-shelf"] [data-ui="poster-card"]';
+      const plain = await page.addStyleTag({ content: [card, card+' *', card+' *::before', card+' *::after'].join(',') +
+        ' { filter:none!important; backdrop-filter:none!important; box-shadow:none!important; text-shadow:none!important; mask-image:none!important; mix-blend-mode:normal!important; transition:none!important; animation:none!important; }' });
+      try {
+        const simplified = await measurement();
+        assert.deepEqual(simplified.size, before.size);
+        assert.equal(simplified.visible, before.visible);
+        await profileScroll(page, cdp, shelf, order, 'wheel-no-effects-paced');
+      } finally {
+        await plain.evaluate(node => node.remove());
+      }
+      await profileScroll(page, cdp, shelf, order, 'wheel-effects-restored-paced');
+      if (target) return;
       const style = await page.addStyleTag({ content: selector + ' { visibility: hidden !important; }' });
       try {
         const hidden = await measurement();

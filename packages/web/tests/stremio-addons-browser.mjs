@@ -4703,17 +4703,27 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
   const stress=process.env.TSUGI_HOME_SHARED_MENU_AB==='1';
   const order=stress && process.env.TSUGI_SCROLL_PROFILE;
   const viewports=[{width:2048,height:1124},{width:900,height:700}];
-  if(order==='narrow-first')viewports.reverse();
-  for(const viewport of viewports){
+  if(order){
+    for(const posterHeight of [270,540])viewports.splice(viewports.length-1,0,{width:2048,height:1124,posterHeight});
+    if(order==='narrow-first')viewports.reverse();
+  }
+  for(const {posterHeight,...viewport} of viewports){
     const page=await browser.newPage({viewport,locale:'en-GB',reducedMotion:'reduce'});
     try{
+      const arm=posterHeight ? order+'-'+posterHeight+'h' : order;
+      let posterArt=art;
+      if(posterHeight){
+        const { resizeFixture }=await import('./home-scroll-profile.mjs');
+        posterArt=await resizeFixture(page,art,posterHeight);
+      }
       const rowPrefetchAudit=stress||process.env.TSUGI_HOME_ROW_PREFETCH_AB==='1';
       const custom=new Set();
       await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
       await page.route(/https?:\/\/(?:image\.tmdb\.org|tsugi-addon-art\.localhost)\//,route=>{
         const url=route.request().url();
         if(url.includes('981'))custom.add(url);
-        return route.fulfill({contentType:'image/webp',body:art,headers:{'access-control-allow-origin':'*'}});
+        const poster=url.includes('981')||url.includes('/perf-');
+        return route.fulfill({contentType:'image/webp',body:poster?posterArt:art,headers:{'access-control-allow-origin':'*'}});
       });
       await page.addInitScript({content:'window.__homeRowPrefetchAudit='+JSON.stringify(rowPrefetchAudit)+';window.__homeSharedMenuStress='+JSON.stringify(stress)+';('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){
         // Record observed elements without retaining detached artwork.
@@ -4832,7 +4842,7 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
         const populated=await metrics();
         if(order){
           const { profileScroll }=await import('./home-scroll-profile.mjs');
-          await profileScroll(page,cdp,shelf(1),order,'before-shelf-warmup');
+          await profileScroll(page,cdp,shelf(1),arm,'before-shelf-warmup');
         }
         const host=watch.locator('[data-ui="watch-catalogue-menu-host"]');
         assert.equal(await host.count(),baseline?0:1,'One shared menu host, not one menu per card');
@@ -4851,8 +4861,8 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
         await page.waitForTimeout(600);
         if(order){
           const { profileScroll }=await import('./home-scroll-profile.mjs');
-          await profileScroll(page,cdp,shelf(1),order,'warmed');
-          await profileScroll(page,cdp,shelf(1),order,'wheel');
+          await profileScroll(page,cdp,shelf(1),arm,'warmed');
+          await profileScroll(page,cdp,shelf(1),arm,'wheel');
           await firstCard(1).scrollIntoViewIfNeeded();
           await page.waitForTimeout(600);
         }
