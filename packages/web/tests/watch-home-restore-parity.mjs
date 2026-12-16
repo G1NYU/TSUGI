@@ -1,14 +1,16 @@
-// Diagnostic fixture only. Compare the same portable Windows executable and
-// six catalogue shelves with the production guard, without it, and on AIO Home.
+// Diagnostic-only paired raster workload comparison. The executable, guard,
+// catalogue metadata, image URLs and card layout are identical across arms.
 import assert from 'node:assert/strict';
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { deflateSync, crc32 } from 'node:zlib';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 
 const arm=process.env.TSUGI_RESTORE_PARITY_ARM;
-assert.ok(['movies-guarded','movies-unguarded','aio-home'].includes(arm));
-const aio=arm==='aio-home';
+assert.ok(['movies-guarded-full','movies-guarded-thumb'].includes(arm));
+const large=arm==='movies-guarded-full';
+const aio=false;
 const origin='http://aiostreams.localhost';
 const base=origin+'/__home_parity_fixture';
 const user='1'.repeat(32);
@@ -48,7 +50,7 @@ function boot(arm,settings,installFixture){
   const mark=event=>motion.timeline.push({event,at:Date.now(),width:innerWidth,height:innerHeight,scale:devicePixelRatio});
   host.send=message=>{
     if(message.type==='watch-home-window-frames'){
-      const forwarded=arm==='movies-guarded';
+      const forwarded=arm.startsWith('movies-guarded-');
       motion.guard.push({active:message.active,overlap:message.overlapReplacement===true,forwarded});
       if(forwarded)return native.send(message);
       return;
@@ -77,7 +79,7 @@ function boot(arm,settings,installFixture){
   fixture.profiles[0].sources=[{sourceId:103,enabled:true,manifest:{
     id:'fixture.103',name:'Performance fixture source',version:'1.0.0',resources:['meta','catalog'],
     configurable:false,configurationRequired:false,p2p:false,adult:false,
-    catalogs:Array.from({length:6},(_,i)=>({id:'perf-'+(i+1),name:'Fixture shelf '+(i+1),mediaType:'movie',extras:[]})),
+    catalogs:Array.from({length:12},(_,i)=>({id:'perf-'+(i+1),name:'Fixture shelf '+(i+1),mediaType:'movie',extras:[]})),
   }}];
   document.documentElement.dataset.restoreParity='ready';
 }
@@ -102,7 +104,34 @@ const browser=await chromium.connectOverCDP(port);
 const [context]=browser.contexts();
 const aioRequests=new Map();
 const hero='<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="#426069"/><circle cx="1050" cy="240" r="160" fill="#aa8a6c"/></svg>';
-const poster='<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="600" height="900" fill="#426069"/><circle cx="350" cy="240" r="160" fill="#aa8a6c"/></svg>';
+// The same deterministic artwork at two different source resolutions.
+const posterWidth=large?900:240,posterHeight=large?1350:360;
+function chunk(type,data){
+  const name=Buffer.from(type),size=Buffer.alloc(4),checksum=Buffer.alloc(4);
+  size.writeUInt32BE(data.length);checksum.writeUInt32BE(crc32(Buffer.concat([name,data])));
+  return Buffer.concat([size,name,data,checksum]);
+}
+function raster(width,height,seed){
+  const stride=1+3*width,raw=Buffer.alloc(stride*height);
+  const header=Buffer.alloc(13);header.writeUInt32BE(width);header.writeUInt32BE(height,4);
+  header[8]=8;header[9]=2;
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const u=x/width,v=y/height,offset=y*stride+1+3*x;
+    const ring=Math.hypot(u-.62,v-.30)<.23;
+    raw[offset]=Math.round(45+seed*3+80*v+(ring?70:0));
+    raw[offset+1]=Math.round(55+40*u+30*v+(ring?55:0));
+    raw[offset+2]=Math.round(70+45*u+seed*2);
+  }
+  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',header),chunk('IDAT',deflateSync(raw,{level:3})),chunk('IEND',Buffer.alloc(0))]);
+}
+const posters=Array.from({length:12},(_,i)=>raster(posterWidth,posterHeight,i));
+const rasterRequests=new Map();
+function posterFor(route){
+  const key=route.request().url();
+  let hash=0;for(const letter of key)hash=(Math.imul(hash,31)+letter.charCodeAt(0))>>>0;
+  rasterRequests.set(key,(rasterRequests.get(key)??0)+1);
+  return route.fulfill({contentType:'image/png',body:posters[hash%posters.length],headers:{'access-control-allow-origin':'*'}});
+}
 const image=(route,body)=>route.fulfill({contentType:'image/svg+xml',body,headers:{'access-control-allow-origin':'*'}});
 await context.route('**/*',route=>{
   const url=new URL(route.request().url());
@@ -110,7 +139,7 @@ await context.route('**/*',route=>{
     const path=url.pathname.slice(new URL(base).pathname.length);
     const kind=path.includes('/Images/')?'artwork':path;
     aioRequests.set(kind,(aioRequests.get(kind)??0)+1);
-    if(path.includes('/Images/'))return image(route,path.includes('/Backdrop')?hero:poster);
+    if(path.includes('/Images/'))return path.includes('/Backdrop')?image(route,hero):posterFor(route);
     if(path==='/Users/Me')return route.fulfill({json:{Id:user,Name:'Synthetic Viewer',Policy:{},Configuration:{}}});
     if(path==='/System/Info/Public')return route.fulfill({json:{ServerName:'Synthetic AIOStreams',Id:'synthetic-parity-server',aiostreams:{features:{liveTv:false,calendar:false}}}});
     if(path.startsWith('/DisplayPreferences/'))return route.fulfill({json:{CustomPrefs:{}}});
@@ -124,7 +153,7 @@ await context.route('**/*',route=>{
   }
   if(url.origin===origin)return route.continue();
   if(url.hostname==='image.tmdb.org'||url.hostname==='tsugi-addon-art.localhost')
-    return image(route,url.pathname.includes('spotlight-')?hero:poster);
+    return url.pathname.includes('spotlight-')?image(route,hero):posterFor(route);
   return route.abort();
 });
 let page;
@@ -158,9 +187,12 @@ if(!ready){
 assert.ok(ready,'Expected actual Home route did not mount');
 assert.equal(await page.locator('html').getAttribute('data-restore-parity'),'ready');
 const rows=[];
-for(let i=0;i<6;i++){
+for(let i=0;i<12;i++){
+  if(i===6){
+    await page.locator('[data-page="direct-watch"]').getByRole('button',{name:'Show more titles',exact:true}).click();
+  }
   const row=aio?page.locator('[data-page="home"]:not([inert]) [data-row="view:'+views[i].Id+'"]'):
-    page.locator('[data-page="direct-watch"] [data-ui="watch-catalogue-shelf"]').filter({hasText:'Fixture shelf '+(i+1)}).first();
+    page.locator('[data-page="direct-watch"] [data-ui="watch-catalogue-shelf"]').filter({hasText:new RegExp('Fixture shelf '+(i+1)+'(?:\\D|$)')}).first();
   await row.scrollIntoViewIfNeeded({timeout:15000});
   const first=row.locator('[data-ui="poster-card"]').first();
   await first.waitFor({state:'visible',timeout:12000});
@@ -174,7 +206,14 @@ for(let i=0;i<6;i++){
     if(!loaded)await pause(100);
   }
   assert.ok(loaded,'Shelf '+(i+1)+' must have actual decoded artwork');
-  rows.push({shelf:i+1,mountedCards:await row.locator('[data-ui="poster-card"]').count()});
+  const decoded=await first.evaluate(node=>{
+    const img=node.querySelector('img[data-ui="artwork"]');
+    return img?{width:img.naturalWidth,height:img.naturalHeight}:null;
+  });
+  assert.deepEqual(decoded,{width:posterWidth,height:posterHeight},'Measure actual protected native poster dimensions, not SVG/canvas or a fallback');
+  const mountedCards=await row.locator('[data-ui="poster-card"]').count();
+  assert.equal(mountedCards,18);
+  rows.push({shelf:i+1,mountedCards,decoded});
 }
 await page.locator(aio?'[data-page="home"]:not([inert]) [data-ui="home-rows"]':'[data-page="direct-watch"] .tsugi-home-featured')
   .evaluate(node=>{for(let p=node;p;p=p.parentElement)p.scrollTop=0;if(document.scrollingElement)document.scrollingElement.scrollTop=0;});
@@ -182,8 +221,61 @@ await pause(800);
 const guard=await page.evaluate(()=>window.__nativeMotion.guard);
 if(!aio)assert.ok(guard.some(message=>message.active&&message.overlap),'Direct Home must request production overlap guard');
 else assert.ok(!guard.some(message=>message.active),'AIO control must not request the Direct Home guard');
-assert.equal(guard.some(message=>message.active&&message.forwarded),arm==='movies-guarded');
-await writeFile(at('fixture-evidence.json'),JSON.stringify({arm,declaredShelves:6,declaredTitles:108,warmedRows:rows,guard},null,2));
+assert.ok(guard.some(message=>message.active&&message.forwarded),'Keep native production guard identical in both arms');
+const cdp=await context.newCDPSession(page);
+await cdp.send('Performance.enable');
+const metrics=async()=>Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(({name,value})=>[name,value]));
+const before=await metrics();
+const scroll=await page.evaluate(async()=>{
+  const shelves=[...document.querySelectorAll('[data-ui="watch-catalogue-shelf"]')];
+  const first=shelves.find(node=>/^Fixture shelf 1(?:\D|$)/.test(node.textContent.trim()));
+  const last=shelves.find(node=>/^Fixture shelf 12(?:\D|$)/.test(node.textContent.trim()));
+  if(!first||!last)throw Error('Missing stress catalogue range');
+  let root=first.parentElement;
+  while(root&&!(root.scrollHeight>root.clientHeight+1&&/^(auto|scroll)$/.test(getComputedStyle(root).overflowY)))root=root.parentElement;
+  root??=document.scrollingElement;
+  if(!root)throw Error('Missing actual Home scroll root');
+  first.scrollIntoView({block:'start'});
+  const start=root.scrollTop;
+  const end=Math.min(root.scrollHeight-root.clientHeight,start+last.getBoundingClientRect().top-first.getBoundingClientRect().top);
+  if(end-start<500)throw Error('Stress scroll did not cover catalogue distance');
+  const loops=[];
+  for(let lap=0;lap<3;lap++){
+    const from=lap%2?end:start,to=lap%2?start:end;
+    root.scrollTop=from;
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const gaps=[];
+    await new Promise(resolve=>{
+      let began,previous;
+      function frame(now){
+        began??=now;
+        if(previous!==undefined)gaps.push(now-previous);
+        previous=now;
+        const progress=Math.min(1,(now-began)/2500);
+        root.scrollTop=from+(to-from)*progress;
+        if(progress<1)requestAnimationFrame(frame);else resolve();
+      }
+      requestAnimationFrame(frame);
+    });
+    if(Math.abs(root.scrollTop-to)>4)throw Error('Scroll failed to reach target');
+    const sorted=[...gaps].sort((a,b)=>a-b);
+    loops.push({samples:gaps.length,p95:sorted[Math.floor((sorted.length-1)*.95)],max:Math.max(...gaps),over32ms:gaps.filter(g=>g>32).length});
+    await new Promise(resolve=>setTimeout(resolve,200));
+  }
+  root.scrollTop=0;
+  return {distance:Math.round(end-start),loops};
+});
+await pause(800);
+const after=await metrics();
+await cdp.detach();
+const selected=['Nodes','JSHeapUsedSize','LayoutCount','LayoutDuration','RecalcStyleCount','RecalcStyleDuration','ScriptDuration','TaskDuration'];
+const stats=Object.fromEntries(selected.filter(key=>Number.isFinite(before[key])&&Number.isFinite(after[key])).map(key=>[key,{start:before[key],end:after[key],delta:after[key]-before[key]}]));
+const artwork=await page.evaluate(()=>Array.from(document.querySelectorAll('[data-ui="watch-catalogue-shelf"] img[data-ui="artwork"]')).filter(img=>img.complete&&img.naturalWidth>0).reduce((result,img)=>{
+  result.decoded++;result.sourcePixels+=img.naturalWidth*img.naturalHeight;return result;
+},{decoded:0,sourcePixels:0}));
+const fixtureEvidence={arm,declaredShelves:12,declaredTitles:216,warmedRows:rows,guard,posterWidth,posterHeight,artwork,distinctPosterRequests:rasterRequests.size,scroll,stats};
+await writeFile(at('fixture-evidence.json'),JSON.stringify(fixtureEvidence,null,2));
+console.log('POSTER_WORKLOAD_ABLATION '+JSON.stringify(fixtureEvidence));
 await page.evaluate(()=>{
   // Identical inert paint witnesses on each arm; never count a retained cover.
   for(const [top,bottom,color] of [['8px','auto','#00e8ff'],['auto','8px','#f955d3']]){
