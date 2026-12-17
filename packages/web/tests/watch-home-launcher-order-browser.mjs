@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 
-export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,installDesktopFixture}) {
+export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
   const page=await browser.newPage({viewport:{width:1440,height:950},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(12000);
   const art=await readFile(new URL('../public/design/shared/hero-neon.webp',import.meta.url));
@@ -46,8 +47,51 @@ export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,instal
     await board.locator('[data-home-resume] [data-ui="wide-card"]').first().waitFor();
     await board.locator('[data-home-spotlight="series"] [data-ui="poster-card"]').first().waitFor();
     assert.deepEqual(await rowSequence(),visibleOrder(defaults));
+    const directPin=group('streaming-services').getByRole('button',{name:'Pin Streaming Services',exact:true});
+    assert.equal(await directPin.getAttribute('aria-pressed'),'true');
+    await directPin.click();
+    assert.equal(await directPin.getAttribute('aria-pressed'),'false');
+    assert.equal(await directPin.textContent(),'Pin');
+    assert.deepEqual(await rowSequence(),visibleOrder(defaults),'a shelf stays visible and in place after direct Unpin');
+    await directPin.press('Space');
+    assert.equal(await directPin.getAttribute('aria-pressed'),'true');
+    assert.ok(await directPin.evaluate(node=>document.activeElement===node),'active pin toggle retains keyboard focus');
     await openCustomize();
     assert.deepEqual(await controlSequence(),defaults);
+
+    // The full pointer gesture previews order without altering Home until drop.
+    // Escape leaves both the layout and the pin state intact.
+    const grip=control(launchers[0]).locator('[data-ui="watch-home-reorder-grip"]');
+    const target=control(launchers[2]);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await target.scrollIntoViewIfNeeded();
+    await grip.scrollIntoViewIfNeeded();
+    const from=await grip.boundingBox(),to=await target.boundingBox();
+    assert.ok(from&&to);
+    await page.mouse.move(from.x+from.width/2,from.y+from.height/2);
+    await page.mouse.down();
+    await page.mouse.move(to.x+26,to.y+to.height-4,{steps:10});
+    await page.mouse.move(to.x+28,to.y+to.height-3);
+    await target.locator('xpath=self::*[@data-drop-edge="after"]').waitFor();
+    assert.equal(await control(launchers[0]).getAttribute('data-dragging'),'true');
+    assert.deepEqual(await controlSequence(),defaults,'hover only previews the insertion');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-home-row-drag-1440.png')});
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await custom.locator('[data-dragging]').waitFor({state:'hidden'});
+    assert.deepEqual(await controlSequence(),defaults,'cancel retains the saved order');
+
+    // Confirm a cross-row drop; then use the existing keyboard control to
+    // restore defaults without resetting any preferences.
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await grip.dragTo(target,{targetPosition:{x:28,y:to.height-3}});
+    assert.deepEqual(await controlSequence(),[launchers[1],launchers[2],launchers[0],...defaults.slice(3)]);
+    assert.deepEqual(await rowSequence(),visibleOrder(await controlSequence()));
+    const putBack=control(launchers[0]).getByRole('button',{name:/Move .+ up/});
+    await putBack.press('Enter');
+    await putBack.press('Enter');
+    assert.deepEqual(await controlSequence(),defaults);
+
 
     // Every shortcut can cross the personal sections and both popular shelves
     // without first unpinning; keyboard focus follows it through all moves.
@@ -84,19 +128,26 @@ export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,instal
     const persisted=['resume','next',launchers[0],'movie','series',...launchers.slice(1)];
     assert.deepEqual(await controlSequence(),persisted);
     assert.deepEqual(await rowSequence(),visibleOrder(persisted));
+    await directPin.press('Enter');
+    assert.equal(await directPin.getAttribute('aria-pressed'),'false');
+    await control('streaming-services').getByRole('button',{name:'Pin Streaming Services',exact:true}).waitFor();
+    assert.deepEqual(await rowSequence(),visibleOrder(persisted),'pin state never overrides custom row order');
     await page.reload();
     await enterWatch.or(board).first().waitFor();
     if(await enterWatch.isVisible())await enterWatch.click();
     await board.locator('[data-home-resume] [data-ui="wide-card"]').first().waitFor();
     await board.locator('[data-home-spotlight="series"] [data-ui="poster-card"]').first().waitFor();
     assert.deepEqual(await rowSequence(),visibleOrder(persisted));
+    assert.equal(await directPin.getAttribute('aria-pressed'),'false','inline pin state survives app reload');
     await openCustomize();
     assert.deepEqual(await controlSequence(),persisted);
+    await control('streaming-services').getByRole('button',{name:'Pin Streaming Services',exact:true}).click();
+    assert.equal(await directPin.getAttribute('aria-pressed'),'true','Customize shares the same pin state');
     await page.setViewportSize({width:390,height:900});
     await custom.getByRole('button',{name:'Restore default layout'}).click();
     assert.deepEqual(await controlSequence(),defaults);
     assert.deepEqual(await rowSequence(),visibleOrder(defaults));
     assert.ok(await custom.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'compact Customization controls fit');
-    console.log('PASS: all pinned Movies Home launcher rows cross personal and popular rows, keep keyboard focus, retain chosen order after restart, and reset at 390px.');
+    console.log('PASS: inline and Customize pin actions stay synchronized, preserve visibility and row order, keep keyboard focus, survive restart, and reset at 390px.');
   }finally{await page.close();}
 }

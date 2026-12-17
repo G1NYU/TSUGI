@@ -269,3 +269,13 @@
 :root[data-host='desktop'] .tsugi-direct-watch[data-trailer-cover]{background:transparent!important;border-block-start-color:transparent;}
 .tsugi-direct-watch[data-trailer-cover]>[data-ui='watch-browse-layer']{opacity:0;pointer-events:none;}
 .tsugi-direct-watch[data-trailer-cover]::after{display:none!important;}
+
+/* The desktop rail owns the product and hub labels. Keep the Home heading
+ * available to assistive technology without repeating it over the hero. */
+:root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-home-topbar:has(.tsugi-watch-home-heading-a11y) {
+  justify-content:flex-end;
+}
+:root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-home-topbar .tsugi-watch-home-heading-a11y {
+  position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;
+  clip-path:inset(50%);white-space:nowrap;
+}

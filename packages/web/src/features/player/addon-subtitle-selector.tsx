@@ -154,10 +154,17 @@ export function SubtitleSelectorDialog({player,addon,onClose,onAddFile,onSyncByE
   const confirm=()=>{if(off){player.setSubtitle(null);onClose();}else if(picked)void apply(picked);};
   const canSync=!!player.state.subtitle&&!!player.setSubtitleDelay;
   const checkLabels=[{key:'hi' as const,label:t`Hearing-impaired (HI)`},{key:'translated' as const,label:t`Translated`},{key:'forced' as const,label:t`Forced only`},{key:'optimized' as const,label:t`4K / HDR optimized`},{key:'verified' as const,label:t`Verified`}];
-  return <Modal open onOpenChange={open=>{if(!open&&!busy)onClose();}} data-ui="subtitle-selector-modal" overlayClass="tsugi-subtitle-overlay" contentClass="tsugi-subtitle-modal"
-    title={<span className="tsugi-subtitle-brand-header"><span className="tsugi-subtitle-wordmark">{t`TSUGI`}</span><span className="tsugi-subtitle-brand-copy"><span><Trans>Subtitle Selector</Trans></span><small><Trans>Find, compare, and choose the best subtitles for this title.</Trans></small></span></span>}
+  return <Modal open onOpenChange={open=>{if(!open&&!busy)onClose();}} data-ui="subtitle-selector-modal" data-settings-view={panel}
+    overlayClass="tsugi-subtitle-overlay" contentClass="tsugi-subtitle-modal tsugi-settings-surface"
+    title={panel==='results'?t`Subtitle Selector`:t`Subtitle settings`}
+    description={panel==='results'?t`Find, compare, and choose the best subtitles for this title.`:panel==='appearance'?t`Preview changes as you make them.`:t`Adjust when subtitles appear.`}
     onEscapeKeyDown={event=>{if(busy)event.preventDefault();}} onInteractOutside={event=>{if(busy)event.preventDefault();}}
-    onCloseAutoFocus={event=>{event.preventDefault();document.querySelector<HTMLButtonElement>('[data-ui="player-button"][data-name="subtitles"]')?.focus();}}>
+    onCloseAutoFocus={event=>{
+      event.preventDefault();
+      const trigger=[...document.querySelectorAll<HTMLButtonElement>('[data-ui="player-button"][data-name="subtitles"]')]
+        .find(node=>node.getClientRects().length&&!node.closest('[inert],[hidden]'));
+      if(trigger?.isConnected)trigger.focus({preventScroll:true});
+    }}>
     <div className="tsugi-subtitle-header-tools">
       {!player.external&&<button type="button" className="tsugi-subtitle-icon" aria-label={t`Appearance`} title={t`Appearance`} aria-pressed={panel==='appearance'} onClick={()=>setPanel(v=>v==='appearance'?'results':'appearance')}><LuSlidersHorizontal aria-hidden/></button>}
       {canSync&&<button type="button" className="tsugi-subtitle-icon" aria-label={t`Timing`} title={t`Timing`} aria-pressed={panel==='timing'} onClick={()=>setPanel(v=>v==='timing'?'results':'timing')}><LuTimer aria-hidden/></button>}
@@ -170,24 +177,29 @@ export function SubtitleSelectorDialog({player,addon,onClose,onAddFile,onSyncByE
         <SelectionGlide kind="pill" selection={panel==='results'?tab:panel} keyboard/>
       </div>
       {panel==='appearance'?<div className="tsugi-subtitle-extra"><SubtitleAppearance/></div>:panel==='timing'?<div className="tsugi-subtitle-extra">
-        <h3 className="tsugi-subtitle-panel-heading"><Trans>Subtitle timing</Trans></h3>
+        <section className="tsugi-settings-section tsugi-subtitle-timing-group" aria-label={t`Subtitle timing`}>
+          <h3 className="tsugi-settings-section-header tsugi-subtitle-panel-heading"><LuTimer aria-hidden/><Trans>Subtitle timing</Trans></h3>
         <div className="tsugi-subtitle-timing-controls"><span><Trans>Timing adjustment</Trans><strong>{player.state.subtitleDelayMs>0?'+':''}{player.state.subtitleDelayMs} {t`ms`}</strong></span><button type="button" onClick={()=>player.setSubtitleDelay?.(player.state.subtitleDelayMs-100)}>{t`−100 ms`}</button><button type="button" onClick={()=>player.setSubtitleDelay?.(0)}><Trans>Reset</Trans></button><button type="button" onClick={()=>player.setSubtitleDelay?.(player.state.subtitleDelayMs+100)}>{t`+100 ms`}</button></div>
         {player.autoSync&&<button type="button" className="tsugi-subtitle-text-button" disabled={player.autoSync.waiting||!player.state.subtitle} onClick={()=>player.autoSync?.run()}>{player.autoSync.waiting?t`Synchronizing…`:t`Sync automatically`}</button>}
+        </section>
+        <section className="tsugi-settings-section tsugi-subtitle-timing-group" aria-label={t`Timing tools`}>
+        <h3 className="tsugi-settings-section-header tsugi-subtitle-panel-heading"><LuCaptions aria-hidden/><Trans>Timing tools</Trans></h3>
         <div className="tsugi-subtitle-timing-controls"><button type="button" onClick={onSyncByEar}><Trans>Sync by ear…</Trans></button>{player.state.subtitle&&player.subtitleLines&&(player.canReadSubtitle?.(player.state.subtitle)??true)&&<button type="button" onClick={onSyncToLine}><Trans>Sync to a line…</Trans></button>}</div>
+        </section>
       </div>:<>
-        <div className="tsugi-subtitle-filter-panel">
-          <div className="tsugi-subtitle-panel-heading"><span><LuFilter aria-hidden/><Trans>Filters</Trans></span><button type="button" className="tsugi-subtitle-link" onClick={reset}><Trans>Reset all</Trans></button></div>
+        <div className="tsugi-subtitle-filter-panel tsugi-settings-section">
+          <div className="tsugi-subtitle-panel-heading"><span className="tsugi-settings-section-header"><LuFilter aria-hidden/><Trans>Filters</Trans></span><button type="button" className="tsugi-subtitle-link" onClick={reset}><Trans>Reset all</Trans></button></div>
           {tab==='search'&&<div className="tsugi-subtitle-search-wrap" data-tsugi-search="compact"><LuSearch aria-hidden/><input className="tsugi-subtitle-search" aria-label={t`Search subtitles`} placeholder={t`Search subtitles, releases or providers`} value={query} onChange={event=>setQuery(event.target.value)}/></div>}
           <div className="tsugi-subtitle-filters">
-            <label><Trans>Language</Trans><select aria-label={t`Language`} className="tsugi-subtitle-filter" value={lang} onChange={e=>setLang(e.target.value)}><option value=""><Trans>All languages</Trans></option>{languages.map(code=><option key={code} value={code}>{langLabel(code)}</option>)}</select></label>
-            <label><Trans>Source (Provider)</Trans><select aria-label={t`Provider`} className="tsugi-subtitle-filter" value={provider} onChange={e=>setProvider(e.target.value)}><option value=""><Trans>All providers</Trans></option>{providers.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
-            <label><Trans>Type</Trans><select aria-label={t`Subtitle type`} className="tsugi-subtitle-filter" value={type} onChange={e=>setType(e.target.value)}><option value=""><Trans>All types</Trans></option>{types.map(value=><option key={value} value={value}>{kindLabel(value)}</option>)}</select></label>
-            <label><Trans>Sort by</Trans><select aria-label={t`Sort by`} className="tsugi-subtitle-filter" value={sort} onChange={e=>{const value=e.target.value as typeof sort;setSort(value);setPrefer(value==='best');}}><option value="best"><Trans>Best match</Trans></option><option value="provider"><Trans>Provider priority</Trans></option><option value="name"><Trans>Name</Trans></option></select></label>
+            <label><Trans>Language</Trans><select aria-label={t`Language`} className="tsugi-subtitle-filter tsugi-menu-select" value={lang} onChange={e=>setLang(e.target.value)}><option value=""><Trans>All languages</Trans></option>{languages.map(code=><option key={code} value={code}>{langLabel(code)}</option>)}</select></label>
+            <label><Trans>Source (Provider)</Trans><select aria-label={t`Provider`} className="tsugi-subtitle-filter tsugi-menu-select" value={provider} onChange={e=>setProvider(e.target.value)}><option value=""><Trans>All providers</Trans></option>{providers.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+            <label><Trans>Type</Trans><select aria-label={t`Subtitle type`} className="tsugi-subtitle-filter tsugi-menu-select" value={type} onChange={e=>setType(e.target.value)}><option value=""><Trans>All types</Trans></option>{types.map(value=><option key={value} value={value}>{kindLabel(value)}</option>)}</select></label>
+            <label><Trans>Sort by</Trans><select aria-label={t`Sort by`} className="tsugi-subtitle-filter tsugi-menu-select" value={sort} onChange={e=>{const value=e.target.value as typeof sort;setSort(value);setPrefer(value==='best');}}><option value="best"><Trans>Best match</Trans></option><option value="provider"><Trans>Provider priority</Trans></option><option value="name"><Trans>Name</Trans></option></select></label>
           </div>
           <div className="tsugi-subtitle-checks">{checkLabels.map(({key,label})=><label key={key}><input type="checkbox" checked={filters[key]} onChange={e=>setFilters(v=>({...v,[key]:e.target.checked}))}/>{label}{key==='verified'&&<LuShieldCheck aria-hidden/>}</label>)}</div>
         </div>
-        <div className="tsugi-subtitle-result-panel" data-ui="subtitle-result-table">
-          <div className="tsugi-subtitle-panel-heading"><span><LuLayers aria-hidden/><Trans>Subtitle Results</Trans><small><Trans>{count} matches</Trans></small></span>
+        <div className="tsugi-subtitle-result-panel tsugi-settings-section" data-ui="subtitle-result-table">
+          <div className="tsugi-subtitle-panel-heading"><span className="tsugi-settings-section-header"><LuLayers aria-hidden/><Trans>Subtitle Results</Trans><small><Trans>{count} matches</Trans></small></span>
             <div className="tsugi-subtitle-result-heading-actions">{tab==='downloaded'&&player.subtitleFiles&&<button type="button" className="tsugi-subtitle-compare" disabled={busy} onClick={onAddFile}><Trans>Add a file…</Trans></button>}{addon&&<button type="button" className="tsugi-subtitle-icon" disabled={busy} aria-label={t`Refresh subtitles`} onClick={addon.onRefresh}><LuRefreshCw aria-hidden/></button>}<button type="button" className="tsugi-subtitle-compare" disabled={busy||!comparable.length} onClick={()=>void compare(comparable,true)}><Trans>Compare timing</Trans></button></div>
           </div>
           {tab==='downloaded'&&<p className="tsugi-subtitle-status"><Trans>External subtitle files already loaded for this playback session.</Trans></p>}
@@ -212,7 +224,7 @@ export function SubtitleSelectorDialog({player,addon,onClose,onAddFile,onSyncByE
         </div>
         <CuePreview key={picked?.key??'none'} cues={picked?checked[picked.key]?.cues??EMPTY_CUES:EMPTY_CUES} position={previewPosition} feed={player.thumbnails} style={style}/>
       </>}
-      <div className="tsugi-subtitle-modal-footer"><label className="tsugi-subtitle-off"><input type="checkbox" checked={off} disabled={busy} onChange={e=>setOff(e.target.checked)}/><Trans>Disable subtitles</Trans></label><div className="tsugi-subtitle-footer-actions">{tab!=='downloaded'&&player.subtitleFiles&&<button type="button" className="tsugi-subtitle-text-button" disabled={busy} onClick={onAddFile}><Trans>Add a file…</Trans></button>}<button type="button" className="tsugi-subtitle-cancel" disabled={busy} onClick={onClose}><Trans>Cancel</Trans></button><button type="button" className="tsugi-subtitle-apply" disabled={busy||(!off&&!picked?.supported)} onClick={confirm}><LuCheck aria-hidden/><Trans>Use Selected Subtitle</Trans></button></div></div>
+      {panel==='results'?<div className="tsugi-subtitle-modal-footer"><label className="tsugi-subtitle-off"><input type="checkbox" checked={off} disabled={busy} onChange={e=>setOff(e.target.checked)}/><Trans>Disable subtitles</Trans></label><div className="tsugi-subtitle-footer-actions">{tab!=='downloaded'&&player.subtitleFiles&&<button type="button" className="tsugi-subtitle-text-button" disabled={busy} onClick={onAddFile}><Trans>Add a file…</Trans></button>}<button type="button" className="tsugi-subtitle-cancel" disabled={busy} onClick={onClose}><Trans>Cancel</Trans></button><button type="button" className="tsugi-subtitle-apply" disabled={busy||(!off&&!picked?.supported)} onClick={confirm}><LuCheck aria-hidden/><Trans>Use Selected Subtitle</Trans></button></div></div>:<div className="tsugi-subtitle-settings-footer"><button type="button" className="tsugi-subtitle-cancel" disabled={busy} onClick={onClose}><Trans>Done</Trans></button></div>}
     </div>
   </Modal>;
 }

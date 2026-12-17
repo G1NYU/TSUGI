@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { assertContextMenuDesign } from './context-menu-design-browser.mjs';
 
 function installVaultControlsFixture(){
   if(window.top!==window)return;
@@ -30,6 +31,11 @@ function installVaultControlsFixture(){
     const state={type:'download-state',folder:'Test downloads',jobs:native.vaultJobs.map(row=>({...row})),vault_rate_mib:0,aria2_available:true};
     for(const listener of listeners)listener(state);
   });
+  fixture.complete=id=>{
+    const row=native.vaultJobs.find(job=>job.id===id);
+    if(row){row.state='done';row.bytes=row.total??4096;row.total=row.bytes;emit();}
+  };
+  fixture.emit=emit;
   native.emptyVaultFixture=()=>{native.vaultJobs=[];emit();};
   native.setVaultArchiveCount=count=>{
     native.vaultJobs=native.vaultJobs.filter(row=>!row.id.startsWith('vault-archive-'));
@@ -68,8 +74,11 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     const intake=vault.locator('#kura-link-capture'), search=vault.getByRole('searchbox',{name:'Search downloads'});
     const counts=()=>page.evaluate(()=>window.__vaultControlsFixture);
     const row=id=>vault.locator('[data-vault-job-id="'+id+'"]');
+    const shell=vault.locator('[data-ui="tsugi-desktop-rail"]');
     const rail=vault.locator('[data-ui="kura-download-navigation"]');
     const railCounts=rail.locator('[data-count-badge="compact"]');
+    await shell.getByRole('button',{name:'Expand sidebar',exact:true}).click();
+    await railCounts.first().waitFor({state:'visible'});
     await page.waitForFunction(()=>document.querySelector('[data-ui="kura-download-navigation"] [data-count-badge]')?.textContent==='4');
     assert.deepEqual(await railCounts.allTextContents(),['4','1','2','1']);
     const compactCounts=await railCounts.evaluateAll(nodes=>nodes.map(el=>{
@@ -77,6 +86,8 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
       return [height,width,getComputedStyle(el).borderRadius];
     }));
     assert.deepEqual(compactCounts,Array.from({length:4},()=>[22,22,'11px']));
+    await shell.getByRole('button',{name:'Collapse sidebar',exact:true}).click();
+    await railCounts.first().waitFor({state:'hidden'});
     const railAdd=vault.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Add links',exact:true});
     const heroAdd=vault.locator('[data-ui="kura-hero"]').getByRole('button',{name:'Add links',exact:true});
     assert.equal(await railAdd.getAttribute('data-surface-finish'),'glass-pill','persistent shortcut uses the quiet surface');
@@ -87,6 +98,7 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     await live.waitFor();
     for(const width of [2048,1440,390]){
       await page.setViewportSize({width,height:1000});
+      await page.mouse.move(width-2,2);
       await page.evaluate(async()=>{ await document.fonts.ready; window.scrollTo(0,0); });
       const measured=await vault.evaluate(el=>{
         const measure=(selector)=>el.querySelector(selector).getBoundingClientRect();
@@ -215,6 +227,18 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     await vault.getByRole('button',{name:'Show all downloads',exact:true}).click();
     assert.equal(await search.inputValue(),'');
     await row('vault-book-done').waitFor();
+    // Enable only the existing share action after entering Vault. Do not start
+    // Watch profile onboarding or send to an actual Discord destination.
+    await page.evaluate(()=>{window.aiostreamsApp.stremioAddons=true;});
+    await search.fill('Quiet Archive');
+    await row('vault-book-done').click({button:'right'});
+    const transferMenu=page.getByRole('menu',{name:'Actions for Completed media',exact:true});
+    await assertContextMenuDesign(transferMenu);
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'vault-transfer-context-menu.png'),animations:'disabled'});
+    await page.keyboard.press('Escape');
+    await transferMenu.waitFor({state:'hidden'});
+    await page.evaluate(()=>{window.aiostreamsApp.stremioAddons=false;});
+    await search.fill('');
 
     const archive=page.locator('#kura-completed-downloads');
     const toggle=page.locator('[aria-controls="kura-completed-downloads"]');
@@ -281,8 +305,25 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     await page.setViewportSize({width:1440,height:950});
 
     const settings=controls.getByRole('button',{name:'Open transfer settings',exact:true});
-    await settings.click();
-    assert.equal(await vault.locator('.tsugi-vault-transfer-settings').evaluate(el=>el.open&&el.querySelector('summary')===document.activeElement),true);
+    const settingsPanel=vault.locator('.tsugi-vault-transfer-settings');
+    for(const width of [2048,390]){
+      await page.setViewportSize({width,height:width===2048?1124:850});
+      await settings.press('Enter');
+      await settingsPanel.locator('summary').waitFor();
+      assert.equal(await settingsPanel.evaluate(el=>el.open&&el.querySelector('summary')===document.activeElement),true);
+      const measured=await settingsPanel.evaluate(node=>{
+        const boxes=[...node.querySelectorAll('select')].map(select=>select.getBoundingClientRect().toJSON());
+        return {boxes,unclipped:node.scrollWidth<=node.clientWidth+1};
+      });
+      assert.equal(measured.boxes.length,2,'both transfer settings are available');
+      assert.ok(measured.unclipped&&Math.abs(measured.boxes[0].left-measured.boxes[1].left)<=1
+        &&Math.abs(measured.boxes[0].right-measured.boxes[1].right)<=1,
+        'the two controls share both edges without horizontal overflow: '+JSON.stringify(measured));
+      if(screenshotDir)await settingsPanel.screenshot({path:join(screenshotDir,'vault-transfer-settings-'+width+'.png'),animations:'disabled'});
+      await settingsPanel.locator('summary').press('Enter');
+      assert.equal(await settingsPanel.evaluate(el=>el.open),false,'keyboard collapses transfer settings');
+    }
+    await page.setViewportSize({width:1440,height:950});
 
     await controls.getByRole('button',{name:'Pause all',exact:true}).click();
     await page.waitForFunction(()=>window.__vaultControlsFixture.commands.length===2);
@@ -296,12 +337,40 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     ]);
 
     const clear=controls.getByRole('button',{name:'Clear completed',exact:true});
-    await clear.click();
     const dialog=vault.getByRole('dialog',{name:'Clear completed downloads?'});
-    await dialog.getByText('Your downloaded files will stay on this PC.').waitFor();
-    await page.keyboard.press('Escape');
-    await dialog.waitFor({state:'detached'});
-    assert.equal((await counts()).commands.length,5,'closing confirmation does not alter the queue');
+    for(const width of [2048,390]){
+      await page.setViewportSize({width,height:width===2048?1124:850});
+      await clear.press('Enter');
+      await dialog.getByText('Your downloaded files will stay on this PC.').waitFor();
+      const geometry=await dialog.evaluate(node=>{
+        const bounds=node.getBoundingClientRect();
+        const title=node.querySelector('header').getBoundingClientRect();
+        const description=node.querySelector('.kura-import-description').getBoundingClientRect();
+        return {width:bounds.width,windowWidth:innerWidth,gutter:title.left-bounds.left,
+          gap:description.top-title.bottom,x:Math.abs(description.left-title.left),unclipped:node.scrollWidth<=node.clientWidth+1};
+      });
+      assert.ok(geometry.unclipped&&geometry.width<=geometry.windowWidth-24&&geometry.gutter>=20
+        &&geometry.gap>=12&&geometry.gap<=16&&geometry.x<=1,
+        'confirmation header and description share the gutter and a single readable gap: '+JSON.stringify(geometry));
+      const keep=await dialog.getByRole('button',{name:'Keep entries',exact:true}).evaluate(el=>{
+        const style=getComputedStyle(el);
+        const swatch=document.createElement('span');
+        swatch.style.color='var(--tsugi-accent)';
+        el.parentElement.append(swatch);
+        const accent=getComputedStyle(swatch).color;
+        swatch.remove();
+        return {focused:document.activeElement===el,offset:style.outlineOffset,tinted:style.outlineColor===accent};
+      });
+      assert.deepEqual(keep,{focused:true,offset:'-2px',tinted:true},'keyboard focus is an inset theme cue, not the global white ring');
+      if(screenshotDir)await dialog.screenshot({path:join(screenshotDir,'vault-clear-confirmation-'+width+'.png'),animations:'disabled'});
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({state:'detached'});
+      const trigger=await clear.elementHandle();
+      await page.waitForFunction(button=>document.activeElement===button,trigger);
+      await trigger?.dispose();
+      assert.equal((await counts()).commands.length,5,'closing confirmation does not alter the queue');
+    }
+    await page.setViewportSize({width:1440,height:950});
     await clear.click();
     await dialog.getByRole('button',{name:'Remove entries'}).click();
     await row('vault-book-done').waitFor({state:'detached'});
@@ -353,4 +422,61 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     await page.waitForFunction(()=>document.activeElement?.type==='url');
     assert.deepEqual(errors,[]);
   }finally{await page.close();}
+  await verifyVaultCompletionDrawBrowser({browser,origin,installDesktopFixture,screenshotDir});
+}
+
+export async function verifyVaultCompletionDrawBrowser({browser,origin,installDesktopFixture,screenshotDir}){
+  for(const [width,height,reducedMotion] of [[2048,1124,'no-preference'],[390,850,'reduce']]){
+    const page=await browser.newPage({viewport:{width,height},locale:'en-GB',reducedMotion});
+    const errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    try{
+      await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installVaultControlsFixture.toString()+')();'});
+      await page.addInitScript(()=>{
+        window.__vaultCheckDraws=[];
+        const animate=Element.prototype.animate;
+        Element.prototype.animate=function(keyframes,options){
+          const animation=animate.call(this,keyframes,options);
+          if(this.parentElement?.classList.contains('kura-completion-check'))
+            window.__vaultCheckDraws.push({animation,options,keyframes,id:this.closest('[data-vault-job-id]')?.dataset.vaultJobId});
+          return animation;
+        };
+      });
+      await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+      await page.goto(origin,{waitUntil:'domcontentloaded'});
+      const restored=page.locator('[data-vault-job-id="vault-book-done"] .kura-completion-check');
+      await restored.waitFor();
+      assert.equal(await restored.getAttribute('aria-hidden'),'true','the mark is decorative; the text remains the accessible status');
+      assert.equal(await page.evaluate(()=>window.__vaultCheckDraws.length),0,'opening Vault never animates restored completions');
+      const row=page.locator('[data-vault-job-id="vault-audio-running"]');
+      await row.getByText('Downloading',{exact:true}).waitFor();
+      await page.evaluate(()=>window.__vaultControlsFixture.complete('vault-audio-running'));
+      await row.getByText('Complete',{exact:true}).waitFor();
+      const check=row.locator('.kura-completion-check');
+      await check.waitFor();
+      const draws=await page.evaluate(()=>window.__vaultCheckDraws.map(({id,options,keyframes})=>({id,options,keyframes})));
+      assert.deepEqual(draws,reducedMotion==='reduce'?[]:[{
+        id:'vault-audio-running',options:{duration:240,easing:'ease-out'},keyframes:[{strokeDashoffset:'1'},{strokeDashoffset:'0'}],
+      }]);
+      await page.evaluate(async()=>{for(const draw of window.__vaultCheckDraws)await draw.animation.finished;});
+      assert.equal(await check.locator('path').evaluate(path=>getComputedStyle(path).strokeDashoffset),'0px','the complete icon is fully drawn');
+      await page.evaluate(()=>window.__vaultControlsFixture.emit());
+      const archive=page.locator('[aria-controls="kura-completed-downloads"]');
+      await archive.press('Enter');
+      await row.waitFor({state:'detached'});
+      await archive.press('Enter');
+      await check.waitFor();
+      assert.equal(await page.evaluate(()=>window.__vaultCheckDraws.length),draws.length,'snapshots and reopening the archive do not replay completion');
+      if(screenshotDir){
+        await mkdir(screenshotDir,{recursive:true});
+        // Capture the same row through the real search affordance at both sizes.
+        const search=page.getByRole('searchbox',{name:'Search downloads'});
+        await search.fill('Night Signal');
+        await page.getByRole('button',{name:'View transfers',exact:true}).click();
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        await page.screenshot({path:join(screenshotDir,'vault-transfer-complete-'+width+'.png'),animations:'disabled'});
+      }
+      assert.deepEqual(errors,[]);
+    }finally{await page.close();}
+  }
 }

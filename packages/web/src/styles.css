@@ -340,7 +340,7 @@ html[data-host='desktop'] body::-webkit-scrollbar {
 html.dark {
   --ring: rgb(var(--color-brand-400));
 }
-:focus-visible:not([data-focus='own']):not(input):not(textarea) {
+:focus-visible:not([data-focus='own']):not(input):not(textarea):not(:where(.tsugi-card-menu [role='menuitem'])) {
   --tw-ring-color: transparent;
   --tw-ring-offset-width: 0px;
   outline: 2px solid var(--ring) !important;
@@ -1592,8 +1592,8 @@ body:has(.tsugi-chapter-reader) .tsugi-reading-music-open { display:none; }
 
 /* Shared destinations and control surfaces across the desktop workspace. */
 .tsugi-media-navigation { display:flex; flex-wrap:wrap; align-items:center; gap:4px; min-width:0; }
-.tsugi-media-navigation .tsugi-category-link { border-radius:0; min-height:38px; color:var(--tsugi-muted); border-bottom:2px solid transparent; }
-.tsugi-media-navigation .tsugi-category-link[aria-current='page'] { color:var(--tsugi-ink); border-bottom-color:var(--tsugi-focus); font-weight:650; }
+.tsugi-media-navigation .tsugi-category-link { border-radius:8px; min-height:38px; color:var(--tsugi-muted); border:1px solid transparent; }
+.tsugi-media-navigation .tsugi-category-link[aria-current='page'] { color:var(--tsugi-ink); border-color:var(--tsugi-accent); font-weight:650; }
 .tsugi-media-navigation-rail { flex-direction:column; align-items:stretch; }
 .tsugi-reading-rail .tsugi-media-navigation-rail .tsugi-category-link { justify-content:flex-start; border-bottom:0; border-inline-start:2px solid transparent; }
 .tsugi-reading-rail .tsugi-media-navigation-rail .tsugi-category-link[aria-current='page'] { border-inline-start-color:var(--tsugi-focus); background:var(--tsugi-wash); }
@@ -1730,7 +1730,6 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 .tsugi-accent-options button i { width:15px; height:15px; border-radius:50%; flex:none; }
 .tsugi-accent-options button[aria-pressed='true'] { border-color:var(--tsugi-accent); background:var(--tsugi-wash); }
 .tsugi-accent-options button:focus-visible { outline:2px solid var(--tsugi-focus); outline-offset:2px; }
-.tsugi-media-navigation .tsugi-category-link[aria-current='page'] { border-bottom-color:var(--tsugi-accent); }
 :root[data-host='desktop'] .tsugi-music-navigation button[aria-current='page'],:root[data-host='desktop'] .tsugi-read-subnav button[aria-current='page'] { border-color:var(--tsugi-accent); }
 .tsugi-index-link:hover .tsugi-media-icon { color:var(--tsugi-accent); }
 @media(max-width:900px) { :root[data-host='desktop'] .tsugi-read-workspace { grid-template-columns:170px minmax(0,1fr); } }
@@ -2500,7 +2499,7 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 /* The Manga chapter control is the shared square checkbox. Keep native
    form semantics, Radix's ARIA states and the intentionally different player switches. */
 :root[data-host='desktop'] { --tsugi-checkbox-size:20px; --tsugi-checkbox-radius:5px; }
-:root[data-host='desktop'] :is(input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input)),button.UI-Checkbox__root) {
+:root[data-host='desktop'] :is(input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input,.tsugi-settings-switch)),button.UI-Checkbox__root) {
   appearance:none; -webkit-appearance:none; box-sizing:border-box;
   display:inline-grid; place-content:center; vertical-align:middle;
   inline-size:var(--tsugi-checkbox-size); block-size:var(--tsugi-checkbox-size);
@@ -2509,32 +2508,32 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
   border-radius:var(--tsugi-checkbox-radius);
   background:transparent; color:var(--tsugi-on-accent); cursor:pointer; transition:none;
 }
-:root[data-host='desktop'] :is(input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input)),button.UI-Checkbox__root)::before {
+:root[data-host='desktop'] :is(input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input,.tsugi-settings-switch)),button.UI-Checkbox__root)::before {
   content:''; width:6px; height:10px; box-sizing:border-box;
   border:solid currentColor; border-width:0 2px 2px 0;
   visibility:hidden; transform:translateY(-1px) rotate(45deg);
 }
 :root[data-host='desktop'] button.UI-Checkbox__root .UI-Checkbox__indicator { display:none; }
-:root[data-host='desktop'] :is(input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input)),button.UI-Checkbox__root):is(:checked,:indeterminate,[data-state='checked'],[data-state='indeterminate']) {
+:root[data-host='desktop'] :is(input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input,.tsugi-settings-switch)),button.UI-Checkbox__root):is(:checked,:indeterminate,[data-state='checked'],[data-state='indeterminate']) {
   background:var(--tsugi-accent); border-color:var(--tsugi-accent);
 }
-:root[data-host='desktop'] :is(input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input)),button.UI-Checkbox__root):is(:checked,:indeterminate,[data-state='checked'],[data-state='indeterminate'])::before { visibility:visible; }
-:root[data-host='desktop'] :is(input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input)),button.UI-Checkbox__root):is(:indeterminate,[data-state='indeterminate'])::before {
+:root[data-host='desktop'] :is(input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input,.tsugi-settings-switch)),button.UI-Checkbox__root):is(:checked,:indeterminate,[data-state='checked'],[data-state='indeterminate'])::before { visibility:visible; }
+:root[data-host='desktop'] :is(input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input,.tsugi-settings-switch)),button.UI-Checkbox__root):is(:indeterminate,[data-state='indeterminate'])::before {
   width:9px; height:0; border-width:0 0 2px; transform:none;
 }
 @media (hover:hover) and (forced-colors:none) {
-  :root[data-host='desktop'] :is(input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input)),button.UI-Checkbox__root):is(:hover,label:hover > :is(input,button),.reader-chapter-check-hit:hover > input):not(:disabled,[aria-disabled='true'],:is(:checked,:indeterminate,[data-state='checked'],[data-state='indeterminate'])) {
+  :root[data-host='desktop'] :is(input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input,.tsugi-settings-switch)),button.UI-Checkbox__root):is(:hover,label:hover > :is(input,button),.reader-chapter-check-hit:hover > input):not(:disabled,[aria-disabled='true'],:is(:checked,:indeterminate,[data-state='checked'],[data-state='indeterminate'])) {
     border-color:var(--tsugi-accent);
     background:color-mix(in srgb,var(--tsugi-accent) 8%,transparent);
   }
 }
 @media (prefers-reduced-motion:no-preference) {
-  :root[data-host='desktop'] :is(input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input)),button.UI-Checkbox__root) { transition:border-color 150ms ease,background-color 150ms ease; }
+  :root[data-host='desktop'] :is(input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input,.tsugi-settings-switch)),button.UI-Checkbox__root) { transition:border-color 150ms ease,background-color 150ms ease; }
 }
 :root[data-host='desktop'] :is(input[type='checkbox'],button.UI-Checkbox__root):focus-visible {
   outline:2px solid var(--tsugi-focus); outline-offset:3px; box-shadow:none;
 }
-:root[data-host='desktop'] :is(input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input)),button.UI-Checkbox__root):is(:disabled,[aria-disabled='true']) { opacity:.45; cursor:not-allowed; }
+:root[data-host='desktop'] :is(input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input,.tsugi-settings-switch)),button.UI-Checkbox__root):is(:disabled,[aria-disabled='true']) { opacity:.45; cursor:not-allowed; }
 :root[data-host='desktop'] button.UI-Checkbox__root[data-error='true'] { border-color:var(--destructive,#e66c70); }
 :root[data-host='desktop'] :is(.tsugi-global-swatch,.tsugi-global-swatch i) {
   border-radius:var(--tsugi-radius-small);
@@ -2550,10 +2549,10 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
   border-end-start-radius:var(--tsugi-radius-panel);
 }
 @media (forced-colors:active) {
-  :root[data-host='desktop'] input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input)) {
+  :root[data-host='desktop'] input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input,.tsugi-settings-switch)) {
     appearance:auto; -webkit-appearance:auto; display:inline-block; accent-color:auto;
   }
-  :root[data-host='desktop'] input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input))::before { display:none; }
+  :root[data-host='desktop'] input[type='checkbox']:not(:where([aria-hidden='true'],.sr-only,[role='switch'],.tsugi-player-preferences input,.tsugi-settings-switch))::before { display:none; }
   /* Radix exposes its checked state on a button, so there is no native glyph
      to fall back to. Use the same high-contrast system colors instead. */
   :root[data-host='desktop'] button.UI-Checkbox__root {
@@ -3276,7 +3275,7 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
   [data-ui='trailers-list'],[data-ui='history-tile'][data-open] > .border-t,
   [data-ui='dialog'][data-name='item-more'] .border-t,
   .UI-VerticalMenu__subContent,[data-ui='top-tabs'][data-style='bar'] > .glass-surface
-) { border-width:0!important; }
+):not(:where(.tsugi-settings-surface,.tsugi-settings-section,.tsugi-settings-surface > [data-ui='app-settings-content'] > section)) { border-width:0!important; }
 :root[data-host='desktop'] .tsugi-mini-player { border-top-width:0!important; }
 :root[data-host='desktop'] .tsugi-hub-feature::after { content:none; }
 :root[data-host='desktop'] :is(.tsugi-hub-columns,.tsugi-hub-remote-columns) { border-bottom-width:0!important; }
@@ -3302,7 +3301,7 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
   [data-ui='calendar-entry'],[data-ui='trailer'],
   .UI-Select__item,.UI-DropdownMenu__item,.UI-DropdownMenu__subTrigger,
   .UI-ContextMenu__item,.UI-Command__item,.UI-VerticalMenu__item
-):not(.tsugi-player-choice-item) {
+):not(.tsugi-player-choice-item):not(:where(.tsugi-card-menu [role='menuitem'])) {
   border-width:0!important;
   background:var(--tsugi-row);
   &:nth-child(even) { background:var(--tsugi-row-alt); }
@@ -3763,7 +3762,9 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 @container tsugi-appearance (max-width:475px) {
   :root[data-host='desktop'] .tsugi-global-appearance > .tsugi-accent-options {grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;}
 }
-@container tsugi-appearance (max-width:270px) {
+/* The four-column grid otherwise splits a short label such as Lavender
+   at a 390px window once the settings card and dialog gutters are removed. */
+@container tsugi-appearance (max-width:340px) {
   :root[data-host='desktop'] .tsugi-global-appearance > .tsugi-accent-options {grid-template-columns:repeat(3,minmax(0,1fr));}
 }
 

@@ -1,5 +1,5 @@
 /* eslint-disable lingui/no-unlocalized-strings -- SVG path data and glyph identifiers are not UI copy. */
-import type { SVGProps } from 'react';
+import { useLayoutEffect, useRef, type SVGProps } from 'react';
 
 /** Tsugi's compact, gently tapered outline family. The filled wedges give
  * direction and transport icons a brush-like terminal without compromising legibility. */
@@ -49,13 +49,25 @@ const paths = {
   file: 'M5 3.5h9l5 5V21H5ZM14 3.5V9h5M9 15h6m-3-3v6',
   cicada: 'M8 8C7 5 9 3.5 12 3.5S17 5 16 8M9 4.5 7.5 3m7.5 1.5L16.5 3M8 7h8M8 8C4 8 3.5 12 5 16c1 3 3.5 5 6 5L12 9m4-1c4 0 4.5 4 3 8-1 3-3.5 5-6 5L12 9M6.5 10.5 10 17m7.5-6.5L14 17M4.5 10 2.5 8m2 6L2 14m4 3-2 3m15.5-10L21.5 8m-2 6H22m-4 3 2 3',
 } as const;
+function HeartFill({ fill }: { fill: string }) {
+  const shape = useRef<SVGPathElement>(null);
+  const wasFilled = useRef(fill !== 'none');
+  useLayoutEffect(() => {
+    const filled = fill !== 'none';
+    shape.current?.toggleAttribute('data-just-saved', filled && !wasFilled.current);
+    wasFilled.current = filled;
+  }, [fill]);
+  return <path ref={shape} className="tsugi-heart-fill" d={paths.heart} fill={fill} stroke="none"
+    onAnimationEnd={event => event.currentTarget.removeAttribute('data-just-saved')} />;
+}
+
 export type TsugiIconName = keyof typeof paths;
 export function TsugiIcon({ name, ...props }: Omit<SVGProps<SVGSVGElement>, 'name'> & { name: TsugiIconName }) {
   const wedge = name === 'video' ? 'M10 9l5.5 3-5.5 3Z' : name === 'compass' ? 'm15.8 8.2-2.4 5.2-5.2 2.4 2.4-5.2Z' : name === 'play' ? 'M7 4.5 20 12 7 19.5Z' : name === 'previous' ? 'M18 5.5 7 12l11 6.5Z' : name === 'next' ? 'M6 5.5 17 12 6 18.5Z' : name === 'pause' ? 'M7 5h3v14H7Zm7 0h3v14h-3Z' : '';
   return <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
     {name === 'heart' && props.fill ? <>
       <path d={paths.heart} fill="none" />
-      <path className="tsugi-heart-fill" d={paths.heart} fill={props.fill} stroke="none" />
+      <HeartFill fill={props.fill} />
     </> : paths[name] && <path d={paths[name]} />}
     {wedge && <path d={wedge} fill="currentColor" stroke="none" />}
   </svg>;

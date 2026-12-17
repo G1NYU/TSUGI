@@ -1615,10 +1615,10 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
             enabled={active&&!busy&&!(compactDesk&&(settingsOpen||deskNav))} perform={performPassageAction}/>}
         </div>}
         settings={<>
-          <div className="rd-settings-title"><h2 id="novel-chapter-settings-title"><Trans>Light Novel settings</Trans></h2>
+          <div className="rd-settings-title tsugi-reader-desk-settings-header"><h2 id="novel-chapter-settings-title"><Trans>Light Novel settings</Trans></h2>
             <button type="button" className="rd-icon-button" aria-label={t`Reset reader settings`} title={t`Reset reader settings`}
               onClick={()=>settingsScope==='novel'?changeEditionAppearance():changeReadingAppearance({...NOVEL_READER_DEFAULTS})}><FiRotateCcw aria-hidden/></button>
-            <button type="button" className="rd-icon-button" aria-label={t`Close settings`} title={t`Close settings`} onClick={closeSettings}><FiX aria-hidden/></button>
+            <button type="button" className="rd-icon-button tsugi-reader-preferences-close" data-focus="own" aria-label={t`Close settings`} title={t`Close settings`} onClick={closeSettings}><FiX aria-hidden/></button>
           </div>
           <nav className="rd-settings-tabs" aria-label={t`Settings categories`}>
             <button type="button" aria-pressed={deskSettingsTab==='type'} onClick={()=>setDeskSettingsTab('type')}><Trans>Type</Trans></button>

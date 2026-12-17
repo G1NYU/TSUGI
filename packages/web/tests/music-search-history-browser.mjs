@@ -51,18 +51,25 @@ export async function verifyMusicSearchHistoryBrowser({ browser, origin, install
     const selection = () => filters.evaluate(group => {
       const current = group.querySelector('button[aria-pressed="true"]');
       const marker = group.querySelector('.tsugi-selection-glide');
-      const button = current?.getBoundingClientRect(), underline = marker?.getBoundingClientRect();
-      return { label: current?.textContent, background: getComputedStyle(current).backgroundColor,
-        border: getComputedStyle(current).borderBottomColor, markerColour: getComputedStyle(marker).backgroundColor,
-        textColour: getComputedStyle(current).color, height: underline.height,
-        aligned: Math.abs(button.left - underline.left) <= 1 && Math.abs(button.bottom - underline.bottom) <= 1 && Math.abs(button.width - underline.width) <= 1,
-        animated: marker.getAnimations().length > 0 };
+      const button = current.getBoundingClientRect(), rim = marker.getBoundingClientRect();
+      const style=getComputedStyle(marker),active=getComputedStyle(current);
+      const probe=document.createElement('span');
+      probe.style.color='var(--tsugi-accent)';
+      group.append(probe);
+      const accent=getComputedStyle(probe).color;
+      probe.remove();
+      return { label:current.textContent, background:active.backgroundColor,
+        buttonBorder:active.borderBottomColor, markerColour:style.borderColor, accent,
+        rim:style.borderWidth, aligned:Math.abs(rim.left-button.left-1)<=1 &&
+          Math.abs(button.bottom-rim.bottom-1)<=1 && Math.abs(button.width-rim.width-2)<=1 &&
+          Math.abs(rim.top-button.top-1)<=1,
+        animated:marker.getAnimations().length>0 };
     });
     const assertSelection = async label => {
-      const state = await selection();
-      assert.deepEqual([state.label, state.background, state.border, state.height, state.aligned],
-        [label, 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', 2, true], 'single shared underline, without a solid selection block');
-      assert.equal(state.markerColour, state.textColour, 'selection uses the active accent');
+      const state=await selection();
+      assert.deepEqual([state.label,state.background,state.buttonBorder,state.rim,state.aligned],
+        [label,'rgba(0, 0, 0, 0)','rgba(0, 0, 0, 0)','1px',true],'one shared full rim without a second selection tile');
+      assert.equal(state.markerColour,state.accent,'selection uses the active accent outline');
     };
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await assertSelection('All');
@@ -74,7 +81,7 @@ export async function verifyMusicSearchHistoryBrowser({ browser, origin, install
     await filters.locator('.tsugi-selection-glide').evaluate(node => Promise.all(node.getAnimations().map(anim => anim.finished.catch(() => {}))));
     await assertSelection('All');
     await input.focus();
-    if (screenshotDir) await page.screenshot({path:join(screenshotDir,'music-search-filter-underline.png'),animations:'disabled'});
+    if (screenshotDir) await page.screenshot({path:join(screenshotDir,'music-search-filter-border.png'),animations:'disabled'});
     const result = title => music.locator('.tsugi-search-track-line').filter({ hasText: title + ' fixture song' });
     const search = async term => { await input.fill(term); await input.press('Enter'); await result(term).first().waitFor(); };
     await page.keyboard.type('Alpha');

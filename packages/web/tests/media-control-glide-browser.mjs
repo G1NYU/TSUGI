@@ -24,6 +24,7 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
         localStorage.setItem('tsugi-remembered-watch-profile-v1','1');
         localStorage.setItem('tsugi-streaming-destination-v1','"home"');
         const fixture=window.__stremioFixture;
+        fixture.profiles[0].watchSetup={tmdbConnected:true,accountProvider:'nuvio'};
         fixture.profiles[0].sources=[{sourceId:102,enabled:true,manifest:{id:'fixture.102',name:'Fixture stream',version:'1.0.0',resources:['stream'],configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[]}}];
         fixture.profiles[0].history=[{updatedAt:Date.now()-1,progress:{mediaType:'series',itemId:'tt10001',videoId:'tt10001:2:7',title:'Glide fixture series',episodeTitle:'Seventh episode',positionMs:2340000,durationMs:6720000,completed:false}}];
       }).toString()+')('+JSON.stringify(area)+');'});
@@ -34,6 +35,18 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
   async function checkGroup(label,group) {
     const page=group.page();
     const marker=group.locator('.tsugi-selection-glide[data-ready]:not([hidden])');
+    if(await group.getAttribute('data-selection-glide')==='border'){
+      const paint=await marker.evaluate(point=>{
+        const current=point.parentElement.querySelector(':scope > button:is([aria-pressed=true],[aria-current=page],[aria-current=location],[aria-selected=true])');
+        const a=point.getBoundingClientRect(),b=current.getBoundingClientRect(),s=getComputedStyle(point);
+        return {insets:[a.left-b.left,a.top-b.top,b.right-a.right,b.bottom-a.bottom],
+          edges:[s.borderLeftWidth,s.borderTopWidth,s.borderRightWidth,s.borderBottomWidth],
+          focus:getComputedStyle(current).outlineStyle,activeShadow:getComputedStyle(current).boxShadow};
+      });
+      assert.ok(paint.insets.every(inset=>Math.abs(inset-1)<=1),label+' rim surrounds the full current button: '+JSON.stringify(paint));
+      assert.ok(paint.edges.every(edge=>edge==='1px'),label+' has all four accent edges');
+      assert.equal(paint.activeShadow,'none',label+' does not paint a second underline');
+    }
     const cdp=await page.context().newCDPSession(page);
     await cdp.send('Animation.enable');
     try {
@@ -168,14 +181,14 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
       const rail=page.locator('[data-ui="tsugi-desktop-rail"]:visible').first();
       const brand=rail.getByRole('button',{name:'All media',exact:true});
       const mark=rail.locator('[data-ui="tsugi-pictorial-mark"]');
-      const compact=width===390||area==='watch';
+      const compact=await rail.getAttribute('data-expanded')==='false';
       assert.equal(await mark.count(),0,area+' keeps the pictorial mark out of the entire sidebar');
       const wordmark=brand.locator('.tsugi-brand-wordmark');
       await wordmark.waitFor();
       const [brandBounds,wordBounds]=await Promise.all([brand.boundingBox(),wordmark.boundingBox()]);
       assert.ok(brandBounds&&wordBounds&&Math.abs(wordBounds.width-(compact?40:66))<=1&&
-        (!compact||Math.abs((brandBounds.x+brandBounds.width/2)-(wordBounds.x+wordBounds.width/2))<=1),
-        area+' contains the wordmark in its existing hit target');
+        Math.abs((brandBounds.x+brandBounds.width/2)-(wordBounds.x+wordBounds.width/2))<=1,
+        area+' centers the wordmark in its existing hit target: '+JSON.stringify({compact,brandBounds,wordBounds}));
       const dockEnds=await rail.locator('.tsugi-rail-media').evaluate(node=>{
         const nav=node.getBoundingClientRect();
         const buttons=[...node.querySelectorAll(':scope > button')].map(button=>button.getBoundingClientRect());
@@ -291,7 +304,7 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
       }
       const mediaIcons=await rail.locator('.tsugi-rail-media button svg').evaluateAll(nodes=>
         nodes.map(svg=>[svg.closest('button').dataset.name,svg.dataset.tsugiIcon,svg.getAttribute('stroke-width')]));
-      assert.deepEqual(mediaIcons,[['video','Clapperboard','1.75'],['music','AudioLines','1.75'],
+      assert.deepEqual(mediaIcons,[['video','Clapperboard','1.75'],['music','MusicNotes','1.75'],
         ['read','BookOpen','1.75'],['vault','Vault','1.75']],area+' uses the shared media icons');
       const value=await rail.evaluate(async node=>{
         const body=node.querySelector('.tsugi-rail-body');
@@ -321,6 +334,8 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     await home.close();
     const watch=await open('video');
     const watchHub=watch.locator('[data-ui="watch-hub-tabs"]');
+    const watchHomeControls=watch.getByRole('button',{name:'Show Home controls',exact:true});
+    if(await watchHomeControls.isVisible())await watchHomeControls.click();
     await watchHub.waitFor();
     await checkGroup('Watch browse',watchHub);
     await checkKeyboardGlide(watch,'Watch browse',watchHub);
@@ -343,19 +358,34 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     const musicPage=music.locator('[data-page="music"]');
     await musicPage.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Library',exact:true}).click();
     await checkGroup('Music collection',musicPage.getByRole('navigation',{name:'Music collection'}));
+    await musicPage.getByRole('button',{name:'Expand sidebar',exact:true}).click();
     await musicPage.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Songs',exact:true}).click();
     const sourceFilter=musicPage.getByRole('combobox',{name:'Filter music source',exact:true});
     await sourceFilter.focus();
     await music.keyboard.press('Enter');
     const sourcePopup=music.locator('.tsugi-library-source-popup[role="listbox"]');
     await sourcePopup.waitFor();
-    assert.equal(await sourcePopup.evaluate(node=>getComputedStyle(node).animationName),'tsugi-player-choice-in',
-      'the source combobox uses the shared short frosted-menu entrance instead of a tab underline');
+    assert.ok(await sourcePopup.evaluate(node=>getComputedStyle(node).animationName==='tsugi-settings-menu-arrive'&&
+      !!getComputedStyle(node).getPropertyValue('--radix-select-content-transform-origin').trim()),
+      'the source combobox uses the shared origin-aware menu entrance');
+    const focusedChoice=sourcePopup.getByRole('option').filter({hasText:'All sources'});
+    await focusedChoice.waitFor();
+    await music.waitForFunction(()=>document.activeElement?.matches('.tsugi-library-source-popup [role="option"]'));
+    const outline=await sourcePopup.evaluate(node=>{
+      const active=document.activeElement,style=getComputedStyle(active),probe=document.createElement('span');
+      probe.style.color='var(--tsugi-accent)';
+      node.append(probe);
+      const accent=getComputedStyle(probe).color;
+      probe.remove();
+      return {color:style.outlineColor,accent,offset:style.outlineOffset,width:style.outlineWidth};
+    });
+    assert.deepEqual(outline,{color:outline.accent,accent:outline.accent,offset:'-2px',width:'1px'},'keyboard focus keeps an inset theme accent in the shared choice menu');
     await music.keyboard.press('Escape');
     await sourcePopup.waitFor({state:'hidden'});
     assert.equal(await sourceFilter.textContent(),'All sources','escape does not select a source');
     await music.waitForFunction(()=>document.activeElement?.dataset.musicNavKey==='library-source-filter');
     const libraryRail=musicPage.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Library',exact:true});
+    await musicPage.getByRole('button',{name:'Collapse sidebar',exact:true}).click();
     await music.setViewportSize({width:390,height:950});
     await music.waitForFunction(()=>[...document.querySelectorAll('.tsugi-music-navigation > button[aria-current="location"]')].some(node=>{
       const s=getComputedStyle(node),b=node.getBoundingClientRect();
@@ -389,62 +419,73 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     const dock=page=>page.locator('.tsugi-rail-media:visible').last();
     const current=(page,name)=>dock(page).locator('[aria-current="page"]').filter({has:page.locator('svg')}).and(dock(page).getByRole('button',{name,exact:true}));
     const marker=page=>dock(page).locator('.tsugi-selection-glide');
-    // The width sweep above includes the vertical dock. First let the effect
-    // finish aligning to the restored desktop layout.
-    await vault.waitForFunction(()=>{
-      const current=document.querySelector('[data-page="vault"] .tsugi-rail-media > [data-name="vault"][aria-current="page"]');
-      const marker=current?.parentElement.querySelector('.tsugi-selection-glide[data-ready]:not([hidden])');
-      if(!marker||marker.getAnimations().length) return false;
-      const button=current.getBoundingClientRect(),pill=marker.getBoundingClientRect();
-      return Math.abs(pill.x-button.x-1)<1&&Math.abs(pill.y-button.y-1)<1;
-    });
-    const beforeX=await marker(vault).evaluate(node=>node.getBoundingClientRect().x);
-    const musicTargetX=await dock(vault).getByRole('button',{name:'Music',exact:true}).evaluate(node=>node.getBoundingClientRect().x+1);
-    const cdp=await vault.context().newCDPSession(vault);
-    await cdp.send('Animation.enable');
-    // Freeze the document clock before dispatching real input. A busy runner
-    // can miss every frame of a 220ms animation even at 10% speed. Sample the
-    // actual rendered effect at known times instead of racing its completion.
-    await cdp.send('Animation.setPlaybackRate',{playbackRate:0});
-    async function workspacePill(){
-      const effect=await marker(vault).evaluateHandle(node=>node.getAnimations().find(animation=>
-        animation.effect?.getKeyframes().some(frame=>frame.translate&&frame.translate!=='0px 0px')));
-      assert.equal(await effect.evaluate(animation=>animation instanceof Animation),true,'workspace navigation created a real pill animation');
-      return effect;
+    async function verifyDockHandoff(axis,key){
+      // Use real keyboard and pointer input in both orientations. Let the
+      // selected tile finish aligning after navigation, resize or expansion.
+      await vault.waitForFunction(()=>{
+        const current=document.querySelector('[data-page="vault"] .tsugi-rail-media > [data-name="vault"][aria-current="page"]');
+        const marker=current?.parentElement.querySelector('.tsugi-selection-glide[data-ready]:not([hidden])');
+        if(!marker||marker.getAnimations().length) return false;
+        const button=current.getBoundingClientRect(),pill=marker.getBoundingClientRect();
+        return Math.abs(pill.x-button.x-1)<1&&Math.abs(pill.y-button.y-1)<1;
+      });
+      const beforeAxis=await marker(vault).evaluate((node,axis)=>node.getBoundingClientRect()[axis],axis);
+      const musicTarget=await dock(vault).getByRole('button',{name:'Music',exact:true}).evaluate((node,axis)=>node.getBoundingClientRect()[axis]+1,axis);
+      const cdp=await vault.context().newCDPSession(vault);
+      await cdp.send('Animation.enable');
+      // Freeze the document clock before dispatching real input. A busy runner
+      // can miss every frame of a 220ms animation even at 10% speed. Sample the
+      // actual rendered effect at known times instead of racing its completion.
+      await cdp.send('Animation.setPlaybackRate',{playbackRate:0});
+      async function workspacePill(){
+        const effect=await marker(vault).evaluateHandle(node=>node.getAnimations().find(animation=>
+          animation.effect?.getKeyframes().some(frame=>frame.translate&&frame.translate!=='0px 0px')));
+        assert.equal(await effect.evaluate(animation=>animation instanceof Animation),true,'workspace navigation created a real pill animation');
+        return effect;
+      }
+      const paintAt=(effect,fraction)=>effect.evaluate((animation,{point,axis})=>{
+        const element=animation.effect.target;
+        animation.currentTime=animation.effect.getComputedTiming().activeDuration*point;
+        return element.getBoundingClientRect()[axis];
+      },{point:fraction,axis});
+      try{
+        const currentVault=await current(vault,'Vault').elementHandle();
+        await dock(vault).getByRole('button',{name:'Movies & TV',exact:true}).press(key);
+        await vault.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Music');
+        assert.equal(await currentVault.getAttribute('aria-current'),'page','arrow keys move focus without leaving the current workspace');
+        await vault.keyboard.press('Enter');
+        await current(vault,'Music').waitFor();
+        await vault.waitForFunction(()=>document.activeElement?.matches('.tsugi-rail-media > [data-name="music"][aria-current="page"]'));
+        const outbound=await workspacePill();
+        const departed=await paintAt(outbound,0);
+        assert.ok(Math.abs(departed-beforeAxis)<2,'the pill departs exactly from the previous workspace: '+JSON.stringify({departed,beforeAxis,musicTarget}));
+        const middle=await paintAt(outbound,.24);
+        assert.ok(middle<beforeAxis-3&&middle>musicTarget+3,'the rendered pill crosses intermediate pixels');
+        // Reverse while the first animation is still crossing the rail.
+        await dock(vault).getByRole('button',{name:'Vault',exact:true}).click();
+        await current(vault,'Vault').waitFor();
+        const inbound=await workspacePill();
+        const reversed=await paintAt(inbound,0);
+        const returning=await paintAt(inbound,.24);
+        assert.ok(Math.abs(reversed-middle)<2,'on rapid reversal the new pill starts at the old pill’s painted location: '+JSON.stringify({middle,reversed}));
+        assert.ok(returning>reversed+3&&returning<beforeAxis,'the pill glides back instead of snapping to Vault');
+        assert.ok(Math.abs((await paintAt(inbound,1))-beforeAxis)<2,'the pill settles on the selected Vault button');
+        await Promise.all([outbound.dispose(),inbound.dispose()]);
+      }finally{
+        await cdp.send('Animation.setPlaybackRate',{playbackRate:1});
+        await cdp.detach();
+      }
     }
-    const paintAt=(effect,fraction)=>effect.evaluate((animation,point)=>{
-      const element=animation.effect.target;
-      animation.currentTime=animation.effect.getComputedTiming().activeDuration*point;
-      return element.getBoundingClientRect().x;
-    },fraction);
-    try{
-      const currentVault=await current(vault,'Vault').elementHandle();
-      await dock(vault).getByRole('button',{name:'Movies & TV',exact:true}).press('ArrowRight');
-      await vault.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Music');
-      assert.equal(await currentVault.getAttribute('aria-current'),'page','arrow keys move focus without leaving the current workspace');
-      await vault.keyboard.press('Enter');
-      await current(vault,'Music').waitFor();
-      await vault.waitForFunction(()=>document.activeElement?.matches('.tsugi-rail-media > [data-name="music"][aria-current="page"]'));
-      const outbound=await workspacePill();
-      const departed=await paintAt(outbound,0);
-      assert.ok(Math.abs(departed-beforeX)<2,'the pill departs exactly from the previous workspace: '+JSON.stringify({departed,beforeX,musicTargetX}));
-      const middle=await paintAt(outbound,.24);
-      assert.ok(middle<beforeX-3&&middle>musicTargetX+3,'the rendered pill crosses intermediate pixels');
-      // Reverse while the first animation is still crossing the rail.
-      await dock(vault).getByRole('button',{name:'Vault',exact:true}).click();
-      await current(vault,'Vault').waitFor();
-      const inbound=await workspacePill();
-      const reversed=await paintAt(inbound,0);
-      const returning=await paintAt(inbound,.24);
-      assert.ok(Math.abs(reversed-middle)<2,'on rapid reversal the new pill starts at the old pill’s painted location: '+JSON.stringify({middle,reversed}));
-      assert.ok(returning>reversed+3&&returning<beforeX,'the pill glides back instead of snapping to Vault');
-      assert.ok(Math.abs((await paintAt(inbound,1))-beforeX)<2,'the pill settles on the selected Vault button');
-      await Promise.all([outbound.dispose(),inbound.dispose()]);
-    }finally{
-      await cdp.send('Animation.setPlaybackRate',{playbackRate:1});
-      await cdp.detach();
-    }
+    await verifyDockHandoff('y','ArrowDown');
+    const activeMusicRail=()=>vault.locator('[data-page="music"]:visible [data-ui=tsugi-desktop-rail]');
     await dock(vault).getByRole('button',{name:'Music',exact:true}).click();
+    await activeMusicRail().getByRole('button',{name:'Expand sidebar',exact:true}).click();
+    await dock(vault).getByRole('button',{name:'Vault',exact:true}).click();
+    await vaultRoot.getByRole('button',{name:'Collapse sidebar',exact:true}).waitFor();
+    await verifyDockHandoff('x','ArrowRight');
+    await vaultRoot.getByRole('button',{name:'Collapse sidebar',exact:true}).click();
+    await dock(vault).getByRole('button',{name:'Music',exact:true}).click();
+    await activeMusicRail().getByRole('button',{name:'Expand sidebar',exact:true}).waitFor();
     await current(vault,'Music').waitFor();
     await vault.setViewportSize({width:480,height:480});
     await vault.emulateMedia({reducedMotion:'reduce'});

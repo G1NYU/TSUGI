@@ -465,13 +465,13 @@ export function installStremioFixture(initializeStartup=true){
         return reply({itemId:a.itemId,mediaType:a.mediaType,imdbId:'tt'+match[2]});
       }
       case 'tmdb-title':
-        if(f.boardFixture&&a.itemId==='tmdb:movie:90060')return reply({item:{id:a.itemId,tmdbId:90060,mediaType:'movie',name:'Spotlight movie three',imdbId:'tt90060',castMembers:[{id:99,name:'Slow optional cast'}]}});
+        if(f.boardFixture&&a.itemId==='tmdb:movie:90060')return reply({item:{id:a.itemId,tmdbId:90060,mediaType:'movie',name:'Spotlight movie three',imdbId:'tt90060',logo:f.heroTitleLogos?.[a.itemId],description:f.heroTitleLogos?.[a.itemId]?'Late details received.':undefined,castMembers:[{id:99,name:'Slow optional cast'}]}});
         if(f.boardFixture&&a.itemId==='tmdb:tv:90062')return reply({item:{id:a.itemId,tmdbId:90062,mediaType:'series',name:'Spotlight series three',imdbId:'tt90062'}});
         if(f.boardFixture&&['tmdb:tv:90021','tt90021'].includes(a.itemId))return reply({item:{id:'tmdb:tv:90021',tmdbId:90021,mediaType:'series',name:'Family Guy',imdbId:'tt90021',poster:'https://image.tmdb.org/t/p/w500/series-fixture.jpg',background:'https://image.tmdb.org/t/p/w1280/series-fixture.jpg',releaseInfo:'1999'}});
         if(f.boardFixture&&['tt90001','tmdb:movie:90001','tmdb:90001'].includes(a.itemId))return reply({item:{id:'tmdb:movie:90001',tmdbId:90001,mediaType:'movie',name:'Fixture cinema film',imdbId:'tt90001',collectionId:99001,trailers:[{id:'fixture0001',name:'Fixture trailer'},{id:'invalid/id1',name:'Rejected trailer'},{id:'fixture0001',name:'Duplicate trailer'}],castMembers:Array.from({length:24},(_,i)=>({id:i+1,name:i===0?'Fixture Actor':'Movie cast '+i,character:'Role '+i,portrait:'https://image.tmdb.org/t/p/w185/person.jpg'})),poster:'https://image.tmdb.org/t/p/w500/cinema.jpg',background:'https://image.tmdb.org/t/p/w1280/cinema.jpg',tmdbRating:8.1,releaseInfo:'2024'}});
         if(f.boardFixture&&['tt90008','tmdb:movie:90008'].includes(a.itemId))return reply({item:{id:'tmdb:movie:90008',tmdbId:90008,mediaType:'movie',name:'Fixture franchise sequel',imdbId:'tt90008',poster:'https://image.tmdb.org/t/p/w500/sequel.jpg',releaseInfo:'2025'}});
         if(f.boardFixture&&a.itemId==='tt90002')return reply({item:{id:'tmdb:tv:90002',tmdbId:90002,mediaType:'series',name:'Fixture anime series',imdbId:'tt90002',genres:['Drama','Animation'],tagline:'A fixture tagline',castMembers:[{id:1,name:'Fixture Actor',character:'Lead role',portrait:'https://image.tmdb.org/t/p/w185/person.jpg'},{id:2,name:'Another actor'}],crewCredits:[{role:'director',names:['Fixture Director']},{role:'writer',names:['Fixture Writer']}],related:[{id:'tmdb:tv:90002',mediaType:'series',name:'Current title',poster:'https://image.tmdb.org/t/p/w500/anime.jpg'},{id:'tmdb:tv:90025',mediaType:'series',name:'Related fixture series',poster:'https://image.tmdb.org/t/p/w500/related.jpg',tmdbRating:7.7,releaseInfo:'2023'},{id:'tmdb:tv:90025',mediaType:'series',name:'Duplicate fixture',poster:'https://image.tmdb.org/t/p/w500/related.jpg'},{id:'invalid',mediaType:'series',name:'Malformed fixture'},{id:'tmdb:movie:90026',mediaType:'movie',name:'Wrong-kind fixture',poster:'https://image.tmdb.org/t/p/w500/wrong.jpg'}],poster:'https://image.tmdb.org/t/p/w500/anime.jpg',background:'https://image.tmdb.org/t/p/w1280/anime.jpg',description:'A synthetic series used for layout verification.',releaseInfo:'2024',tmdbRating:8.4}});
-        if(f.boardFixture&&['tmdb:tv:90025','tt90025'].includes(a.itemId))return reply({item:{id:'tmdb:tv:90025',tmdbId:90025,mediaType:'series',name:'Related fixture series',imdbId:'tt90025',identities:['tmdb:tv:90025','tt90025'],poster:'https://image.tmdb.org/t/p/w500/related.jpg',description:'A separate related title.',tmdbRating:7.7}});
+        if(f.boardFixture&&['tmdb:tv:90025','tt90025'].includes(a.itemId))return reply({item:{id:'tmdb:tv:90025',tmdbId:90025,mediaType:'series',name:'Related fixture series',imdbId:'tt90025',identities:['tmdb:tv:90025','tt90025'],poster:'https://image.tmdb.org/t/p/w500/related.jpg',description:'A separate related title.',tmdbRating:7.7,logo:f.heroTitleLogos?.[a.itemId]}});
         return emit(null,'tmdb-not-found');
       case 'tmdb-watch-providers':return reply({mediaType:a.mediaType,tmdbId:a.tmdbId,regions:f.boardFixture&&a.tmdbId===90001?[{country:'BE',providers:{flatrate:[{id:11,name:'Fixture Plus',logo:'https://image.tmdb.org/t/p/w92/provider.png'}],rent:[{id:12,name:'Fixture Rental'}]}},{country:'US',providers:{buy:[{id:13,name:'Fixture Store'}]}}]:[]});
       case 'tmdb-collection':return reply({collectionId:a.collectionId,tmdbId:a.tmdbId,name:'Fixture franchise',items:f.boardFixture&&a.collectionId===99001&&a.tmdbId===90001?[{id:'tmdb:movie:90008',mediaType:'movie',name:'Fixture franchise sequel',poster:'https://image.tmdb.org/t/p/w500/sequel.jpg',releaseInfo:'2025'},{id:'tmdb:movie:90008',mediaType:'movie',name:'Duplicate'},{id:'tmdb:movie:90001',mediaType:'movie',name:'Current'},{id:'tmdb:tv:90009',mediaType:'series',name:'Wrong type'}]:[]});
@@ -1118,6 +1118,9 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
       assert.ok(await utility.locator('button').evaluateAll(nodes=>nodes.every((node,index)=>index===0||node.getBoundingClientRect().top-nodes[index-1].getBoundingClientRect().bottom<=12)),'utility rows have ordinary rail spacing');
       assert.equal(await utility.getByRole('button',{name:'Streaming hubs',exact:true}).count(),1);
       assert.equal(await utility.locator('[data-rail-glyph=settings]').getAttribute('stroke-width'),'1.75');
+      assert.equal(await utility.locator('[data-settings-scope=workspace]').getAttribute('data-tsugi-icon'),'SlidersHorizontal','workspace settings are not another app gear');
+      assert.equal(await rail.locator('[data-rail-glyph=home]').getAttribute('data-tsugi-icon'),'WelcomeMat');
+      assert.equal(await rail.locator('.tsugi-rail-media [data-name=music] svg').getAttribute('data-tsugi-icon'),'MusicNotes');
       await assertSettingsGlyph(rail.getByRole('button',{name:'App settings',exact:true}), 'app', 'Watch rail');
       assert.equal(await rail.locator('.tsugi-rail-profile').getByRole('button',{name:'Switch profile',exact:true}).count(),1);
       for(const label of ['Streaming hubs','Switch profile'])assert.equal(await watch.getByRole('button',{name:label,exact:true}).count(),1,'single desktop action: '+label);
@@ -1241,6 +1244,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await seriesSpotlight.getByRole('button',{name:'Related fixture series',exact:true}).waitFor();
     await hero.waitFor();
     const tools=watch.locator('.watch-tools');
+    assert.equal(await tools.getByRole('button',{name:'Motion',exact:true}).count(),0,'no production Motion entry');
     await tools.getByRole('button',{name:'Appearance',exact:true}).click();
     const appearance=tools.getByRole('dialog');
     await appearance.getByRole('button',{name:'TV',exact:true}).click();
@@ -1310,6 +1314,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
       console.log('PASS: TMDB spotlight navigation at '+width+'px');
     }
     await page.setViewportSize({width:1600,height:900});
+    assert.equal(await tools.getByRole('button',{name:'Motion',exact:true}).count(),0,'no production Motion entry');
     await tools.getByRole('button',{name:'Appearance',exact:true}).click();
     await appearance.getByRole('button',{name:'Reset appearance',exact:true}).click();
     await appearance.getByRole('button',{name:'Close settings'}).click();
@@ -2753,7 +2758,8 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     assert.equal(await board.locator('[data-home-catalogue]').count(),0);
     assert.equal(await page.evaluate(()=>window.__stremioFixture.calls.some(c=>c.kind==='profile-request'&&c.profileId===2&&c.action.kind==='browse-catalog')),false);
     async function enableCatalogues(){
-      await tools.getByRole('button',{name:'Appearance',exact:true}).click();
+      assert.equal(await tools.getByRole('button',{name:'Motion',exact:true}).count(),0,'no production Motion entry');
+    await tools.getByRole('button',{name:'Appearance',exact:true}).click();
       const toggle=appearance.getByRole('switch',{name:'Show Stremio catalogues'});
       assert.equal(await toggle.getAttribute('aria-checked'),'false');
       await toggle.click();
@@ -2857,7 +2863,8 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     const playbackSettings=watch.locator('[data-ui="watch-playback-settings"]');
     await playbackSettings.locator('[data-ui="settings-panel"][data-name="playback"]').waitFor({state:'visible'});
     assert.equal(await playbackSettings.locator('[data-ui="settings-tab"],[data-ui="settings-index"]').count(),0,'Watch settings have one navigator rather than nested settings tabs');
-    assert.ok(await playbackSettings.locator('[data-ui="settings-card-body"],[data-ui="settings-card-item"],[data-ui="settings-header-icon"]').evaluateAll(nodes=>nodes.length>=3&&nodes.every(node=>{const s=getComputedStyle(node);return ['transparent','rgba(0, 0, 0, 0)'].includes(s.backgroundColor)&&s.backgroundImage==='none'&&s.boxShadow==='none'&&parseFloat(s.borderTopWidth)===0&&parseFloat(s.borderBottomWidth)===0;})),'Watch playback settings retain the shared unboxed style');
+    assert.ok(await playbackSettings.locator('[data-ui="settings-card"]:visible').evaluateAll(nodes=>nodes.length>0&&nodes.every(node=>{const s=getComputedStyle(node);return s.backgroundImage.includes('gradient')&&s.borderTopWidth==='1px'&&parseFloat(s.borderTopLeftRadius)>=12;})),'Watch groups use the rimmed Player Settings material');
+    assert.ok(await playbackSettings.locator('[data-ui="settings-card-body"],[data-ui="settings-card-item"],[data-ui="settings-header-icon"]').evaluateAll(nodes=>nodes.length>=3&&nodes.every(node=>{const s=getComputedStyle(node);return ['transparent','rgba(0, 0, 0, 0)'].includes(s.backgroundColor)&&s.backgroundImage==='none'&&s.boxShadow==='none'&&parseFloat(s.borderTopWidth)===0&&parseFloat(s.borderBottomWidth)===0;})),'Watch rows and icons stay flat inside their group');
     assert.ok(await playbackSettings.locator('[data-ui="settings-content"]').evaluate(node=>{
       const search=node.querySelector('[data-ui="settings-search"]'),header=node.querySelector('[data-ui="settings-header"]');
       const frame=search?.closest('[data-tsugi-search="compact"]'),icon=frame?.querySelector('svg');
@@ -4225,10 +4232,12 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await watch.locator('[data-ui="watch-hub-picker"]').getByRole('button',{name:'Continue',exact:true}).click();
     const firstLaunchHomeHeading=watch.locator('.tsugi-watch-home-topbar .tsugi-watch-heading-copy h3');
     await firstLaunchHomeHeading.waitFor();
-    assert.equal(await firstLaunchHomeHeading.innerText(),'Movies & TV / Home','first-launch Watch opens the Home breadcrumb');
+    assert.equal(await firstLaunchHomeHeading.innerText(),'Movies & TV / Home','the Home heading remains accessible');
+    assert.equal(await watch.locator('.tsugi-watch-home-topbar .tsugi-watch-header-brand').count(),0,'the shared rail owns the only visible product wordmark');
+    assert.equal(await firstLaunchHomeHeading.evaluate(node=>getComputedStyle(node.parentElement).clipPath),'inset(50%)','the Home heading does not paint over the cinematic backdrop');
     // Search and refresh mount through portals after the hub opens.
     const rail=watch.locator('.tsugi-watch-shared-rail');
-    const toggle=rail.locator('.watch-collapse');
+    const toggle=rail.locator('[data-ui="tsugi-rail-toggle"]');
     const checkToggle=async()=>assert.ok(await toggle.evaluate(node=>{
       const style=getComputedStyle(node);
       return style.borderStyle==='none'&&style.boxShadow==='none'&&
@@ -4237,6 +4246,10 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     }),'smaller sidebar icon stays frameless, with a 32px target at the bottom');
     await checkToggle();
     assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+    assert.ok(await rail.evaluate(node=>{
+      const center=el=>{const box=el.getBoundingClientRect();return box.left+box.width/2;};
+      return Math.abs(center(node.querySelector('[data-ui="tsugi-rail-toggle"] svg'))-center(node.querySelector('[data-settings-scope=app]')))<=1;
+    }),'collapsed footer icons share the same centerline');
     await toggle.click();
     await firstLaunch.waitForFunction(()=>Math.abs(document.querySelector('.tsugi-watch-shared-rail').getBoundingClientRect().width-221)<1);
     assert.equal(await toggle.getAttribute('aria-expanded'),'true');
@@ -4245,14 +4258,20 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await toggle.click();
     await firstLaunch.waitForFunction(()=>Math.abs(document.querySelector('.tsugi-watch-shared-rail').getBoundingClientRect().width-72)<1);
     const tools=watch.locator('.watch-tools');
+    assert.equal(await tools.getByRole('button',{name:'Motion',exact:true}).count(),0,'no production Motion entry');
     await tools.getByRole('button',{name:'Appearance',exact:true}).click();
     const panel=tools.getByRole('dialog');
     assert.equal(await panel.getByRole('switch',{name:'Show Stremio catalogues'}).getAttribute('aria-checked'),'false');
     assert.equal(await watch.locator('[data-home-catalogue]').count(),0);
-    await panel.getByRole('button',{name:'Motion',exact:true}).click();
-    assert.equal(await panel.locator('.demo').count(),10);
-    await panel.getByRole('button',{name:'Play showcase'}).click();
-    await panel.getByRole('button',{name:/Stop ·/}).click();
+    assert.equal(await panel.getByRole('button',{name:'Motion',exact:true}).count(),0,'no demonstration tab');
+    assert.equal(await panel.locator('.demo').count(),0);
+    const cardStyle=panel.getByRole('group',{name:'Row card style'});
+    await cardStyle.getByRole('button',{name:'TV',exact:true}).click();
+    assert.equal(await cardStyle.getByRole('button',{name:'TV',exact:true}).getAttribute('aria-pressed'),'true');
+    const glide=cardStyle.locator('.glide');
+    await firstLaunch.waitForFunction(()=>parseFloat(document.querySelector('.watch-panel .seg').style.getPropertyValue('--start'))>0);
+    assert.ok(await glide.evaluate(el=>getComputedStyle(el).transitionProperty.includes('left')));
+    await cardStyle.getByRole('button',{name:'Poster',exact:true}).click();
     await panel.getByRole('button',{name:'Close settings'}).click();
     await rail.locator('[data-ui="watch-rail-search"]').getByRole('button',{name:'Search movies & series',exact:true}).waitFor();
     await watch.locator('[data-ui="watch-catalogue-board"]').getByRole('button',{name:'Refresh catalogues',exact:true}).waitFor();

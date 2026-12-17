@@ -108,8 +108,9 @@
   .tsugi-watch-picker-content { padding:32px 12px; }
   .tsugi-watch-workspace { grid-template-columns:minmax(0,1fr); gap:16px; }
   .tsugi-watch-nav { flex-direction:row; flex-wrap:wrap; }
-  .tsugi-watch-nav-item { border-inline-start:0; border-bottom:2px solid transparent; }
-  .tsugi-watch-nav-item[aria-pressed='true'] { border-bottom-color:var(--tsugi-accent); }
+  .tsugi-watch-nav-item { border-inline-start:0; }
+  .tsugi-watch-nav:not(.tsugi-rail-local) .tsugi-watch-nav-item { border-radius:8px; }
+  .tsugi-watch-nav:not(.tsugi-rail-local) .tsugi-watch-nav-item[aria-pressed='true'] { box-shadow:inset 0 0 0 1px var(--tsugi-accent); }
   .tsugi-watch-content { padding:0; }
   .tsugi-watch-workspace-banner { align-items:flex-start; flex-wrap:wrap; gap:12px; }
 }
@@ -122,8 +123,11 @@
  * contained in a settings page, not in the media rail. */
 .tsugi-watch-configuration{grid-template-columns:minmax(0,1fr);}
 .tsugi-watch-settings-nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding-bottom:16px;border-bottom:1px solid var(--tsugi-line);}
-.tsugi-watch-settings-nav .tsugi-watch-nav-item{border-inline-start:0;border-bottom:2px solid transparent;}
-.tsugi-watch-settings-nav .tsugi-watch-nav-item[aria-pressed='true']{border-bottom-color:var(--tsugi-accent);}
+.tsugi-watch-settings-nav .tsugi-watch-nav-item{border-inline-start:0;border-radius:8px;}
+.tsugi-watch-settings-nav .tsugi-watch-nav-item[aria-pressed='true']{box-shadow:inset 0 0 0 1px var(--tsugi-accent);}
+@media(forced-colors:active){
+  :is(.tsugi-watch-nav:not(.tsugi-rail-local),.tsugi-watch-settings-nav) .tsugi-watch-nav-item[aria-pressed=true]:not(:focus-visible){outline:1px solid Highlight;outline-offset:-1px}
+}
 .tsugi-watch-settings-compact{display:none}
 .tsugi-watch-hub .tsugi-watch-content{padding-inline:0 2.5rem;}
 .tsugi-watch-hub .tsugi-watch-nav{position:sticky;top:calc(var(--tsugi-window-strip,40px) + 16px);}
@@ -629,8 +633,9 @@
 .tsugi-stream-heading p{font-size:13px;margin:4px 0 0}
 .tsugi-stream-layout-switch{display:flex;flex-wrap:wrap;gap:4px;padding:4px;border-radius:8px;background:var(--cue-tone)}
 .tsugi-stream-layout-switch button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;min-width:0;padding:4px 12px;border:0;border-radius:6px;background:transparent;color:var(--tsugi-muted);font-size:13px;font-weight:500}
-.tsugi-stream-layout-switch button[aria-pressed="true"]{color:var(--tsugi-ink);background:var(--cue-band);box-shadow:inset 0 -1px var(--cue-selection-edge)}
+.tsugi-stream-layout-switch button[aria-pressed="true"]{color:var(--tsugi-ink);background:var(--cue-band);box-shadow:inset 0 0 0 1px var(--tsugi-accent)}
 .tsugi-stream-layout-switch button:hover{color:var(--tsugi-ink)}
+@media(forced-colors:active){.tsugi-stream-layout-switch button[aria-pressed=true]:not(:focus-visible){outline:1px solid Highlight;outline-offset:-1px}}
 .tsugi-stream-layout-switch svg,.tsugi-stream-search svg,.tsugi-stream-continuity>svg{width:16px;height:16px;flex:none}
 .tsugi-stream-continuity{display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 12px;border-radius:8px;margin-bottom:16px;background:var(--cue-band)}
 .tsugi-stream-continuity>svg{color:var(--tsugi-accent)}

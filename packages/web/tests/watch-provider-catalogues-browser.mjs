@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 
 export async function verifyWatchProviderCataloguesBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
-  const page=await browser.newPage({viewport:{width:1600,height:1000},locale:'en-BE'});
+  const page=await browser.newPage({viewport:{width:2048,height:1124},deviceScaleFactor:2,locale:'en-BE'});
   page.setDefaultTimeout(12000);
   try{
     const pictures=await Promise.all(['watch/desk-movies','watch/desk-aio','watch/desk-anime','shared/hero-train','shared/hero-neon','launch/world-video','stories/night-train']
@@ -57,7 +57,8 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
     const discover=group('discover-collections'), services=group('streaming-services'), genres=group('genre-collections');
     await discover.waitFor();
     assert.equal(await discover.locator('.tsugi-collection-cover-label strong').first().textContent(),'New Movies');
-    assert.equal(await services.locator('.tsugi-collection-cover-label').count(),0,'branded originals are not double-labelled');
+    assert.equal(await discover.locator('img').count(),0,'Discover uses live labels over CSS gradients, not flattened covers');
+    assert.equal(await services.locator('.tsugi-collection-cover-label').count(),0,'service originals are not double-labelled');
     const retitledGenres=['comedy','crime','documentary','drama'];
     assert.deepEqual(await genres.locator('.tsugi-collection-cover-label').evaluateAll(nodes=>nodes.map(node=>node.closest('button').dataset.collectionTile)),
       retitledGenres,'only text-free replacements receive a live genre title');
@@ -65,10 +66,12 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
       const raw=new Image();
       raw.src=img.src;
       await raw.decode();
-      return {id:img.closest('button').dataset.collectionTile,kind:img.closest('button').dataset.collectionArt,width:raw.naturalWidth};
+      return {id:img.closest('button').dataset.collectionTile,kind:img.closest('button').dataset.collectionArt,width:raw.naturalWidth,url:raw.src};
     })));
-    assert.equal(originals.length,28,'every cover decodes from its packaged source');
-    assert.ok(originals.every(asset=>asset.width>=(asset.kind==='service'?500:asset.kind==='genre'&&!retitledGenres.includes(asset.id)?1280:768)));
+    assert.equal(originals.length,22,'all twelve provider marks and ten genre covers decode from their packaged source');
+    assert.ok(originals.every(asset=>asset.kind==='service'
+      ? asset.id==='mgm-plus'?asset.url.endsWith('/mgm-plus.png')&&asset.width>=512:asset.url.endsWith('/'+asset.id+'.svg')
+      :asset.width>=(retitledGenres.includes(asset.id)?768:1280)));
 
     assert.deepEqual(await board.locator('[data-collection-group]').evaluateAll(nodes=>nodes.map(node=>node.dataset.collectionGroup)),
       ['discover-collections','streaming-services','genre-collections']);
@@ -81,10 +84,17 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
       await board.locator('[data-collection-tile] img').evaluateAll(imgs=>Promise.allSettled(imgs.flatMap(img=>img.getAnimations().map(anim=>anim.finished))));
       const rows=await board.locator('[data-collection-group]').evaluateAll(nodes=>nodes.map(row=>{
         const boxes=[...row.querySelectorAll('[data-collection-tile]')].map(button=>{
-          const rect=button.getBoundingClientRect(),img=button.querySelector('img'),art=img.getBoundingClientRect();
-          return {top:rect.top,bottom:rect.bottom,height:rect.height,width:rect.width,left:rect.left,right:rect.right,
-            artError:Math.max(Math.abs(art.top-rect.top),Math.abs(art.bottom-rect.bottom)),
-            sharp:getComputedStyle(img).filter==='none'};
+          const rect=button.getBoundingClientRect(),img=button.querySelector('img'),art=img?.getBoundingClientRect();
+          const label=button.querySelector('.tsugi-collection-cover-label strong');
+          const centered=art&&Math.abs((art.left+art.right-rect.left-rect.right)/2)<=.25
+            &&Math.abs((art.top+art.bottom-rect.top-rect.bottom)/2)<=.25;
+          const mode=button.dataset.collectionArt;
+          return {tile:button.dataset.collectionTile,top:rect.top,bottom:rect.bottom,height:rect.height,width:rect.width,left:rect.left,right:rect.right,
+            artwork:mode==='discover'?!!label&&getComputedStyle(button).backgroundImage.startsWith('radial-gradient')
+              &&label.scrollWidth<=label.clientWidth+1&&label.scrollHeight<=rect.height
+              :mode==='service'?!!img&&centered&&art.width<=240.25&&getComputedStyle(img).objectFit==='contain'
+              :!!img&&Math.max(Math.abs(art.top-rect.top),Math.abs(art.bottom-rect.bottom))<=.25,
+            sharp:!img||getComputedStyle(img).filter==='none',art:art?{width:art.width,height:art.height,left:art.left,top:art.top,centered}:null};
         });
         const spread=key=>Math.max(...boxes.map(box=>box[key]))-Math.min(...boxes.map(box=>box[key]));
         return {id:row.dataset.collectionGroup,boxes,topSpread:spread('top'),bottomSpread:spread('bottom'),heightSpread:spread('height')};
@@ -93,8 +103,8 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
       for(const row of rows){
         assert.ok(row.topSpread<=.25&&row.bottomSpread<=.25&&row.heightSpread<=.25,
           width+'px '+row.id+': matching card edges to a quarter of a pixel');
-        assert.ok(row.boxes.every(box=>Math.abs(box.width/box.height-290/164)<.025&&box.sharp&&box.artError<=.25),
-          width+'px '+row.id+': sharp 16:9 art fills the measured card edges');
+        const failures=row.boxes.filter(box=>Math.abs(box.width/box.height-290/164)>=.025||!box.sharp||!box.artwork);
+        assert.deepEqual(failures,[],width+'px '+row.id+': sharp, balanced artwork and fit text within the shared card geometry');
       }
       const heights=rows.flatMap(row=>row.boxes.map(box=>box.height));
       assert.ok(Math.max(...heights)-Math.min(...heights)<=.25,'all three rows use the same card height');
@@ -102,7 +112,7 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
       if(screenshotDir)await writeFile(join(screenshotDir,'collection-edges-'+width+'.json'),JSON.stringify(rows));
     };
     await discover.evaluate(node=>node.scrollIntoView({block:'start'}));
-    await measure(1600);
+    await measure(2048);
     await capture('collection-launchers-desktop',discover);
     await capture('genre-covers-strip-free',genres);
     // Open the end of the carousel, where Documentary and Drama live.
@@ -112,8 +122,10 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
     await capture('genre-covers-strip-free-end',genres);
 
     const hero=board.locator('[data-ui="hero"]'),heroTitle=hero.getByRole('heading',{level:2});
+    await hero.locator('[data-hero-title-state=text]').waitFor();
     const beforeTitle=await heroTitle.innerText();
     await hero.getByRole('button',{name:'Next featured title'}).press('Enter');
+    await hero.locator('[data-hero-title-state=text]').waitFor();
     assert.notEqual(await heroTitle.innerText(),beforeTitle);
     assert.equal(await heroTitle.evaluate(node=>getComputedStyle(node).animationName),'tsugi-home-hero-title-in');
     await card('New Movies').press('Enter');
@@ -122,8 +134,18 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
     await opened.getByRole('heading',{name:'New Movies',exact:true}).press('Escape');
     await opened.waitFor({state:'detached'});
     await page.waitForFunction(()=>document.activeElement?.dataset.collectionTile==='new-movies');
+    const closedNetflix=await card('Netflix').boundingBox();
     await card('Netflix').click();
-    await opened.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
+    const netflixMovie=opened.getByRole('button',{name:'Fixture franchise sequel',exact:true});
+    await netflixMovie.waitFor();
+    assert.equal(await card('Netflix').getAttribute('aria-expanded'),'true');
+    assert.ok(await card('Netflix').locator('img').evaluate(img=>img.complete&&img.naturalWidth>0
+      &&img.currentSrc.endsWith('/netflix.svg')&&getComputedStyle(img).scale==='none'),'selected service keeps its sharp, unscaled vector mark');
+    const openNetflix=await card('Netflix').boundingBox();
+    assert.ok(Math.abs(closedNetflix.width-openNetflix.width)<=.25&&Math.abs(closedNetflix.height-openNetflix.height)<=.25,
+      'opening results cannot enlarge the service cards');
+    await netflixMovie.locator('img').first().waitFor({state:'attached'});
+    await capture('streaming-service-selected-desktop',services);
     await opened.getByRole('button',{name:'Spotlight series fixture',exact:true}).waitFor();
     assert.equal(await opened.locator('header small, .tsugi-home-collection-panel-header small').innerText(),'Availability by JustWatch via TMDB');
     assert.deepEqual(new Set((await calls(['tmdb-provider-catalog'])).map(row=>[row.provider,row.mediaType,row.region].join(':'))),new Set(['netflix:movie:BE','netflix:series:BE']));

@@ -441,6 +441,13 @@ export function MusicPage({
     setQueueState(updated);
   }, []);
   const [queueIndex, setQueueIndex] = React.useState(restoredQueue.index);
+  const [queueRemoval, setQueueRemoval] = React.useState<{
+    before: QueueEntry<EclipseTrack>[];
+    after: QueueEntry<EclipseTrack>[];
+    entry: QueueEntry<EclipseTrack>;
+    request: number;
+    wasDismissed: boolean;
+  } | null>(null);
   const [paused, setPaused] = React.useState(true);
   const [themeVideoActive,setThemeVideoActive]=React.useState(false);
   const themeVideoActiveRef=React.useRef(false);
@@ -2511,11 +2518,11 @@ export function MusicPage({
                 ++generation.current; cancelSearch(); setSearching(false);
               }}><Trans>Cancel search</Trans></button>}
             </form>
-            {searchSource?.kind === 'youtube-music' && <div role="group" aria-label={t`YouTube Music search filters`} className="oto-catalog-filters flex flex-wrap gap-2" data-selection-glide="underline">
+            {searchSource?.kind === 'youtube-music' && <div role="group" aria-label={t`YouTube Music search filters`} className="oto-catalog-filters flex flex-wrap gap-2" data-selection-glide="border">
               {YOUTUBE_SEARCH_FILTERS.map(filter => <button key={filter} type="button" aria-pressed={searchFilter === filter}
                 className="tsugi-read-action"
                 onClick={event => chooseSearchFilter(event, filter)}>{filterLabels[filter]}</button>)}
-              <SelectionGlide kind="underline" selection={searchFilter} keyboard />
+              <SelectionGlide kind="border" selection={searchFilter} keyboard />
             </div>}
             {!searching && searchSource && searchSuggestions.length > 0 && <section
               aria-label={query.trim() ? t`Matching recent searches` : t`Recent searches`}
@@ -2584,21 +2591,22 @@ export function MusicPage({
             if (event.target === event.currentTarget) setSettingsOpen(false);
           }}>
           <aside role="dialog" aria-modal="true" aria-label={t`Music sources`}
-            className="tsugi-settings-sheet tsugi-source-sheet h-full w-full overflow-y-auto px-6 pb-14 pt-10 sm:px-9">
+            className="tsugi-settings-sheet tsugi-source-sheet tsugi-settings-surface h-full w-full overflow-y-auto px-6 pb-14 pt-10 sm:px-9">
             <div className="tsugi-source-title flex items-center justify-between gap-4">
               <h2><Trans>Music sources</Trans></h2>
-              <button ref={settingsCloseRef} type="button" className="tsugi-icon-action"
+              <button ref={settingsCloseRef} type="button" className="tsugi-icon-action" data-focus="own"
                 onClick={() => setSettingsOpen(false)} aria-label={t`Close`}>
                 <FiX aria-hidden className="text-xl" />
               </button>
             </div>
-            <div role="group" aria-label={t`Music source views`} className="tsugi-source-tabs">
+            <div role="group" aria-label={t`Music source views`} className="tsugi-source-tabs" data-selection-glide="pill">
               <button type="button" aria-pressed={sourcePane === 'connected'} onClick={() => setSourcePane('connected')}><Trans>Installed sources</Trans> <span data-count-badge="compact">{connections.length}</span></button>
               <button type="button" aria-pressed={sourcePane === 'store'} onClick={() => setSourcePane('store')}><Trans>Addon store</Trans></button>
+              <SelectionGlide kind="pill" selection={sourcePane} keyboard/>
             </div>
             {sourcePane === 'connected' ? <>
               <section aria-label={t`Connected music sources`} className="tsugi-source-section tsugi-source-section-installed">
-                <h3><Trans>Your sources</Trans></h3>
+                <h3 className="tsugi-settings-section-header"><WatchIcon name="Layers" aria-hidden/><Trans>Your sources</Trans></h3>
                 {connections.length === 0 && <p className="text-sm text-[--tsugi-muted]"><Trans>No sources connected yet.</Trans></p>}
                 <div className="tsugi-source-connected">
                   {connections.map(source => <div key={source.id} className="tsugi-source-row" data-active={selectedId === source.id}>
@@ -2616,7 +2624,7 @@ export function MusicPage({
                 {activeAddon && <p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Connected to {connectedName}</Trans></p>}
               </section>
               <section aria-labelledby="music-source-heading" className="tsugi-source-section">
-                <h3 id="music-source-heading"><Trans>Connect a music source</Trans></h3>
+                <h3 className="tsugi-settings-section-header" id="music-source-heading"><WatchIcon name="Plug" aria-hidden/><Trans>Connect a music source</Trans></h3>
                 <div className="tsugi-source-provider-actions">
                   {supportsYouTubeMusic() && !connections.some(source => source.id === YOUTUBE_MUSIC_ID) && <button type="button" className="tsugi-library-action" onClick={connectYouTubeMusic}><ProviderMark provider="youtube-music"/> <Trans>Connect YouTube Music</Trans></button>}
                   {supportsSoundCloudMusic() && !connections.some(source => source.id === SOUNDCLOUD_MUSIC_ID) && <button type="button" className="tsugi-library-action" onClick={connectSoundCloudMusic}><ProviderMark provider="soundcloud"/> <Trans>Connect SoundCloud</Trans></button>}
@@ -2636,12 +2644,12 @@ export function MusicPage({
                 </div>
                 {connectError && <p role="alert" className="text-sm text-red-300">{connectError}</p>}
                 <label className="flex items-start gap-3 text-xs text-[--tsugi-muted]">
-                  <input type="checkbox" checked={rememberSources} onChange={event => setRememberSources(event.target.checked)} className="mt-0.5" />
+                  <input type="checkbox" checked={rememberSources} onChange={event => setRememberSources(event.target.checked)} className="tsugi-settings-switch" />
                   <span><Trans>Remember my music sources on this device (stored locally without encryption).</Trans></span>
                 </label>
                 <p className="text-xs text-[--tsugi-muted]"><Trans>Also remembers the playback queue and position on this device. Playback resumes only when you choose Play.</Trans></p>
                 <label className="flex items-start gap-3 text-xs text-[--tsugi-muted]">
-                  <input type="checkbox" checked={fallbackEnabled} className="mt-0.5"
+                  <input type="checkbox" checked={fallbackEnabled} className="tsugi-settings-switch"
                     onChange={event => {
                       const next = event.target.checked;
                       setFallbackEnabled(next);
@@ -2663,21 +2671,24 @@ export function MusicPage({
               {supportsYouTubeMusic() && appBridge()?.platform === 'windows' && connections.some(source => source.id === YOUTUBE_MUSIC_ID) && <RecentAudioSettings />}
             </> : <section aria-labelledby="music-store-heading" className="tsugi-source-section">
               <div className="flex items-center justify-between gap-4">
-                <h3 id="music-store-heading"><Trans>Eclipse community addon store</Trans></h3>
+                <h3 className="tsugi-settings-section-header" id="music-store-heading"><WatchIcon name="Grid" aria-hidden/><Trans>Eclipse community addon store</Trans></h3>
                 <a href="https://eclipsemusic.app/web/addon-store" target="_blank" rel="noopener noreferrer" className="text-sm text-[--tsugi-accent] underline"><Trans>Open official store</Trans></a>
               </div>
               {storeError && <div role="alert" className="tsugi-source-store-error">
                 <p className="text-sm"><Trans>Could not load the addon registry: {storeError}</Trans></p>
                 <button type="button" className="tsugi-library-action" onClick={() => setStoreRevision(value => value + 1)}><Trans>Retry</Trans></button>
               </div>}
-              {storeLoading && <p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Loading community addons…</Trans></p>}
               {!storeLoading && !storeError && store.length === 0 && <p className="text-sm text-[--tsugi-muted]"><Trans>No community addons found.</Trans></p>}
               <div className="tsugi-source-addon">
                 <h4 className="font-semibold"><Trans>DebridVault library</Trans></h4>
                 <p className="text-sm text-[--tsugi-muted]"><Trans>Manage your personal Real-Debrid or TorBox music library in DebridVault. This website is not itself an Eclipse addon manifest.</Trans></p>
                 <a href="https://debridvault.elfhosted.com/settings" target="_blank" rel="noopener noreferrer" className="text-sm text-[--tsugi-accent] underline"><Trans>Configure DebridVault</Trans></a>
               </div>
-              <div className="tsugi-source-store-grid grid gap-3">
+              <div className="tsugi-source-store-grid grid gap-3" data-settings-handoff={!storeLoading && store.length ? 'ready' : undefined}>
+              {storeLoading && !store.length && <div aria-busy="true">
+                <p role="status" className="sr-only"><Trans>Loading community addons…</Trans></p>
+                <div className="tsugi-settings-skeleton" aria-hidden="true"><i/><i/><i/></div>
+              </div>}
                 {store.map(addon => <article key={addon.id} className="tsugi-source-addon">
                   <div className="flex items-center gap-3">
                     <ProviderArtwork src={addon.icon} className="size-10 rounded-lg" fallback="disc"/>
@@ -2746,16 +2757,35 @@ export function MusicPage({
         onShuffle: value => { if (!broadcast) { revokeCrossfade(); setShuffle(value); } }, onRepeat: value => { if (!broadcast) { revokeCrossfade(); setRepeat(value); if(value!=='off'){setRadioEnd(null);setQueue(items=>withoutUpcomingAutoMix(items,queueIndex));} } }, automix:automixControl,
         recommendations: suggestionSource&&suggestionSeed&&queueSuggestions&&(queueSuggestions.tracks.length>0||queueSuggestions.loading||queueSuggestions.error) ? <MusicRecommendations compact source={suggestionSource} seed={suggestionSeed} state={queueSuggestions} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={recommendationCatalogueActionsFor}/> : undefined,
         onMoveQueue: (at,direction) => { if (!resolving) { revokeCrossfade(); setQueue(items => moveUpcoming(items,queueIndex,at,direction)); } },
-        onRemoveQueue: at => {
-          if (resolving) return;
-          const item=queueRef.current[at];
-          if (at>queueIndex&&item?.autoMix) {
-            if(dismissedRadio.current.request!==playbackRequest.current)
-              dismissedRadio.current={request:playbackRequest.current,tracks:new Set()};
-            dismissedRadio.current.tracks.add(item.id);
+        onRemoveQueue: (at, entry) => {
+          const before=queueRef.current;
+          if (resolving || before[at]!==entry) return false;
+          const after=removeUpcoming(before,queueIndex,at);
+          if (after===before) return false;
+          const request=playbackRequest.current;
+          let wasDismissed=false;
+          if (entry.autoMix) {
+            if (dismissedRadio.current.request!==request) dismissedRadio.current={request,tracks:new Set()};
+            wasDismissed=dismissedRadio.current.tracks.has(entry.id);
+            dismissedRadio.current.tracks.add(entry.id);
           }
-          revokeCrossfade(); setQueue(items => removeUpcoming(items,queueIndex,at));
+          revokeCrossfade();
+          setQueueRemoval({before,after,entry,request,wasDismissed});
+          setQueue(after);
+          return true;
         },
+        queueRemoval: queueRemoval&&queueRemoval.after===queue&&queueRemoval.request===playbackRequest.current ? {
+          title:queueRemoval.entry.title,
+          undo() {
+            if (resolving || queueRef.current!==queueRemoval.after || playbackRequest.current!==queueRemoval.request) return false;
+            if (queueRemoval.entry.autoMix&&!queueRemoval.wasDismissed&&dismissedRadio.current.request===queueRemoval.request)
+              dismissedRadio.current.tracks.delete(queueRemoval.entry.id);
+            revokeCrossfade();
+            setQueueRemoval(null);
+            setQueue(queueRemoval.before);
+            return true;
+          },
+        } : undefined,
         onClearUpcoming: () => { if (!resolving) { revokeCrossfade(); setQueue(items => clearUpcoming(items,queueIndex)); setAutoMixSource(null); } },
         onSaveQueue: name => {
           const playlist = playlistFromMusicQueue(name, queueRef.current, new Set(connections.map(source => source.id)));

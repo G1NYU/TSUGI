@@ -232,6 +232,7 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
       }
     }
     await page.setViewportSize(viewport);
+    await music.getByRole('button',{name:'Expand sidebar',exact:true}).click();
     await dockToggle.click();
     await dock.waitFor();
     assert.equal(await dock.getAttribute('data-mode'),'now');

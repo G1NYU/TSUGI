@@ -8,6 +8,7 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuLabel,
   ContextMenuTrigger,
 } from '@aiostreams/ui/context-menu';
 import { CompactSearch } from '@/components/shell/search-controls';
@@ -227,9 +228,10 @@ export function SearchPage({ initialTerm }: { initialTerm: string }) {
                       onClick={() => choose(term)}
                     />
                   </ContextMenuTrigger>
-                  <ContextMenuContent data-ui="search-history-menu">
-                    <ContextMenuItem onClick={() => history.remove(term)}>
-                      <BiX />
+                  <ContextMenuContent data-ui="search-history-menu" aria-label={t`Search history actions`}>
+                    <ContextMenuLabel className="tsugi-card-menu-title"><span className="tsugi-card-menu-title-text">{term}</span></ContextMenuLabel>
+                    <ContextMenuItem onSelect={() => history.remove(term)}>
+                      <BiX className="tsugi-card-menu-icon" aria-hidden />
                       <Trans>Remove</Trans>
                     </ContextMenuItem>
                   </ContextMenuContent>

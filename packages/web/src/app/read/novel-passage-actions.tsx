@@ -4,7 +4,6 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { MAX_READING_PASSAGE, type ReadingQuote } from './reading-note-anchor';
 import { captureNoteSelection } from './reading-note-dom';
-import '@/components/media/card-context-menu.css';
 import './novel-passage-actions.css';
 
 type Target = { quote?: ReadingQuote; text: string; top: number; bottom: number; left: number; keyboard: boolean };

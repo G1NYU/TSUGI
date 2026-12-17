@@ -22,6 +22,54 @@ export function PlaybackQueue({ p, onSelect, onClose, grouped = false, compact =
   const saveButton = React.useRef<HTMLButtonElement>(null);
   const playlistInput = React.useRef<HTMLInputElement>(null);
   const saveFormId = React.useId();
+  const heading = React.useRef<HTMLDivElement>(null);
+  const rowNodes = React.useRef(new Map<MusicPlayerProps['queue'][number], HTMLLIElement>());
+  const pendingEdit = React.useRef<{
+    focus: boolean; at: number;
+    oldOffsets?: Map<MusicPlayerProps['queue'][number], number>;
+  } | null>(null);
+  const restoreFocus = React.useCallback((at: number) => {
+    const row = rowNodes.current.get(p.queue[at]) ?? rowNodes.current.get(p.queue[at - 1]);
+    const target = row?.querySelector<HTMLButtonElement>('.tsugi-queue-track:not(:disabled)');
+    (target ?? heading.current)?.focus({ preventScroll: true });
+  }, [p.queue]);
+  React.useLayoutEffect(() => {
+    const edit = pendingEdit.current;
+    if (!edit) return;
+    pendingEdit.current = null;
+    if (edit.oldOffsets&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      // The queue was already changed; only visible surviving rows translate
+      // into the vacated slot. Timing never holds up persistence or keyboard use.
+      for (const [entry, from] of edit.oldOffsets) {
+        const row = rowNodes.current.get(entry);
+        if (!row) continue;
+        const to = row.getBoundingClientRect().top;
+        if (Math.abs(from-to) < 1) continue;
+        // eslint-disable-next-line lingui/no-unlocalized-strings -- CSS animation coordinates, not user-facing text.
+        row.animate([{ translate: `0 ${from-to}px` }, { translate: 'none' }], {
+          duration: 140, easing: 'ease-out', id: 'music-queue-collapse',
+        });
+      }
+    }
+    if (edit.focus) restoreFocus(edit.at);
+  }, [p.queue, restoreFocus]);
+  const remove = (event: React.MouseEvent<HTMLButtonElement>, at: number, entry: MusicPlayerProps['queue'][number]) => {
+    const keyboard = event.detail === 0;
+    const oldOffsets = !keyboard&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      // The mini queue grows upward from the player, so earlier rows can
+      // move while later rows stay anchored. Measure both sides of the gap.
+      ? new Map(p.queue.slice(Math.max(0,at-24),at+25).flatMap(item=>{
+        if (item===entry) return [];
+        const row=rowNodes.current.get(item);
+        if (!row) return [];
+        row.getAnimations().filter(animation=>animation.id==='music-queue-collapse').forEach(animation=>animation.cancel());
+        const rect = row.getBoundingClientRect();
+        return rect.bottom>0&&rect.top<innerHeight ? [[item,rect.top] as const] : [];
+      }))
+      : undefined;
+    pendingEdit.current = { focus: event.currentTarget===document.activeElement, at, oldOffsets };
+    if (!p.onRemoveQueue(at,entry)) pendingEdit.current = null;
+  };
   React.useLayoutEffect(() => {
     if (saveOpen) playlistInput.current?.focus();
   }, [saveOpen]);
@@ -34,8 +82,10 @@ export function PlaybackQueue({ p, onSelect, onClose, grouped = false, compact =
     const sameSource = compact && !!item.artist && item.queueSourceId === p.sourceId;
     const open=p.catalogueOpener?.(item.queueSourceId);
     const navigation=open?catalogueNavigationActions(item,open):[];
-    return <li key={item.queueSourceId + ':' + item.id + ':' + at} data-current={current} data-auto-mix={item.autoMix || undefined}>
-      <QueueTrackContext title={item.title} navigation={navigation}><button type="button" className="tsugi-queue-track" aria-current={current ? 'true' : undefined} disabled={p.loading}
+    return <li key={item.queueSourceId + ':' + item.id + ':' + at}
+      ref={node=>{ if (node) rowNodes.current.set(item,node); else rowNodes.current.delete(item); }}
+      data-current={current} data-auto-mix={item.autoMix || undefined}>
+      <QueueTrackContext title={item.title} navigation={navigation}><button type="button" className="tsugi-queue-track" data-focus="own" aria-current={current ? 'true' : undefined} disabled={p.loading}
         onClick={event => { p.onQueue(at); onSelect?.(event); }}>
         <span className={compact ? "tsugi-mini-queue-number sr-only" : "tsugi-mini-queue-number"}>{at + 1}</span>
         {item.artworkURL ? <MusicArtwork source={item.artworkURL} target={160} loading="lazy" className="tsugi-queue-art" /> : <span className="tsugi-queue-art"><BrushDisc aria-hidden /></span>}
@@ -47,7 +97,7 @@ export function PlaybackQueue({ p, onSelect, onClose, grouped = false, compact =
         {typeof duration === 'number' && Number.isFinite(duration) && duration > 0 && <span className={compact ? "tsugi-queue-duration tabular-nums sr-only" : "tsugi-queue-duration tabular-nums"}>{Math.floor(duration / 60)}:{String(Math.floor(duration % 60)).padStart(2, '0')}</span>}
       </button></QueueTrackContext>
       <CatalogueActionMenu track={item} open={open}/>
-      <QueueControls p={p} at={at} />
+      <QueueControls p={p} at={at} onRemove={event=>remove(event,at,item)} />
     </li>;
   };
   const groups = grouped ? [
@@ -55,10 +105,18 @@ export function PlaybackQueue({ p, onSelect, onClose, grouped = false, compact =
     { label: t`Now playing`, start: Math.max(0, p.index), end: p.index + 1 },
     { label: t`Up next`, start: Math.max(0, p.index + 1), end: p.queue.length },
   ] : [];
+  const removedTitle=p.queueRemoval?.title;
   return <>
-    <div className="tsugi-queue-heading">
+    <div className="tsugi-queue-heading" ref={heading} tabIndex={-1}>
       <div><h2 className={compact ? "sr-only" : undefined}><Trans>Playback queue</Trans></h2><small className="text-[--tsugi-muted]">{p.queue.length} <Trans>tracks</Trans></small></div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {p.queueRemoval && <>
+          <span className="sr-only" role="status"><Trans>{removedTitle} removed from queue.</Trans></span>
+          <button type="button" className="tsugi-queue-clear" data-queue-undo="" disabled={p.loading}
+            onClick={()=>{ if(p.queueRemoval?.undo()) pendingEdit.current={focus:true,at:p.index+1}; }}>
+            <Trans>Undo</Trans>
+          </button>
+        </>}
         <ClearUpcoming p={p} />
         {!!p.queue.length && p.onSaveQueue && !p.live && <button type="button" ref={saveButton}
           className="tsugi-icon-action size-8" aria-expanded={saveOpen} aria-controls={saveOpen ? saveFormId : undefined}

@@ -286,7 +286,6 @@ function ItemMenuContent({ item, onPage, onDetails, onHideHome }: MenuTarget) {
   return (
     <ContextMenuContent
       data-ui="item-menu"
-      className="tsugi-card-menu" data-card-menu="context"
       // Radix starts on the first entry only for keys it sees, and the input
       // layer takes a remote's held Enter and a gamepad's buttons first.
       onFocus={(e) => {

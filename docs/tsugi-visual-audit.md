@@ -1,3 +1,7 @@
+## December 17 — Whole-app spacing and interaction audit
+
+See the [screen-by-screen coverage and repair ledger](design/2026-12-17-screen-by-screen-audit.md) for precise fixture evidence and the open native Windows gate.
+
 ## December 16 — Watch window behavior pending
 
 Owner retest: controls stayed visible and scrolling improved slightly. Restore and maximize still felt delayed. Keep the black-edge check open until explicitly verified on both transitions.

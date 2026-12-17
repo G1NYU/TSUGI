@@ -1,6 +1,8 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
+import { BrushClose, BrushSliders } from '@/components/tsugi-icons';
+import './reader-settings-overlays.css';
 import type { readRequest } from '@/lib/hosts/shell/reading';
 import type { SourceMetadata } from './source-metadata';
 
@@ -97,11 +99,14 @@ export function SourceSettings({ source, busy, request, onClose }: {
     finally { setLoading(false); }
   }
 
-  return <dialog ref={dialog} className="tsugi-global-settings" data-ui="source-settings" role="dialog" aria-modal="true" aria-label={t({ id: 'Source settings', message: 'Source settings' })} onCancel={event => { event.preventDefault(); void close(); }}>
-    <header><h2><Trans id="Source settings">Source settings</Trans></h2><button className="tsugi-read-action" disabled={working} onClick={() => void close()}><Trans id="Close">Close</Trans></button></header>
-    <p className="mt-4 break-words font-semibold">{source.displayName || source.name}</p>
-    {preview && <p className="mt-1 break-words text-xs text-[--tsugi-muted]">{preview.extensionName} · {preview.versionName}</p>}
-    <p className="my-4 text-sm text-[--tsugi-muted]"><Trans id="Edit one switch, checkbox or single-choice setting at a time. Other setting types are not supported yet.">Edit one switch, checkbox or single-choice setting at a time. Other setting types are not supported yet.</Trans></p>
+  return <dialog ref={dialog} className="tsugi-global-settings tsugi-settings-surface tsugi-reader-preferences-modal" data-ui="source-settings" role="dialog" aria-modal="true" aria-label={t({ id: 'Source settings', message: 'Source settings' })} onCancel={event => { event.preventDefault(); void close(); }}>
+    <header className="tsugi-reader-preferences-header"><h2><Trans id="Source settings">Source settings</Trans></h2><button type="button" className="tsugi-read-action tsugi-reader-preferences-close" data-focus="own" aria-label={t`Close`} disabled={working} onClick={() => void close()}><BrushClose aria-hidden/></button></header>
+    <section className="tsugi-settings-section tsugi-reader-source-panel">
+      <div className="tsugi-settings-section-header tsugi-reader-preferences-heading">
+        <BrushSliders aria-hidden/><div><h3>{source.displayName || source.name}</h3>
+        {preview && <p>{preview.extensionName} · {preview.versionName}</p>}
+        <p><Trans id="Edit one switch, checkbox or single-choice setting at a time. Other setting types are not supported yet.">Edit one switch, checkbox or single-choice setting at a time. Other setting types are not supported yet.</Trans></p></div>
+      </div>
     {working && <p className="py-3" role="status"><Trans id="Checking source settings…">Checking source settings…</Trans></p>}
     {error && <p className="my-3 break-words text-sm" role="alert">{error}</p>}
     {result && <div className="tsugi-read-row my-4 block" role="status" data-source-settings-status={result.status}>
@@ -112,17 +117,18 @@ export function SourceSettings({ source, busy, request, onClose }: {
     {preview?.controls.map(control => {
       const value = draft?.controlId === control.id ? draft.value : control.value;
       const disabled = working || reviewing || !control.enabled || (!!draft && draft.controlId !== control.id);
-      return <div key={control.id} data-control-id={control.id} className="tsugi-read-row flex-wrap gap-3">
-        {(control.kind === 'switch' || control.kind === 'checkbox') && typeof value === 'boolean' ? <label className="flex min-w-0 flex-1 items-center gap-3"><input type="checkbox" aria-label={control.title} checked={value} disabled={disabled} onChange={event => change(control, event.target.checked)} /><span className="break-words">{control.title}</span></label>
-          : control.kind === 'select' && typeof value === 'number' && control.options ? <label className="flex min-w-0 flex-1 flex-wrap items-center gap-3"><span className="min-w-0 flex-1 break-words">{control.title}</span><select className="tsugi-read-input w-full min-w-0 sm:w-auto sm:max-w-[60%]" aria-label={control.title} value={value} disabled={disabled} onChange={event => change(control, Number(event.target.value))}>{control.options.map((label, index) => <option key={index} value={index}>{label}</option>)}</select></label>
+      return <div key={control.id} data-control-id={control.id} className="tsugi-settings-row tsugi-reader-source-option">
+        {(control.kind === 'switch' || control.kind === 'checkbox') && typeof value === 'boolean' ? <label className="tsugi-reader-source-choice"><span>{control.title}</span><input type="checkbox" className={control.kind === 'switch' ? 'tsugi-settings-switch' : undefined} aria-label={control.title} checked={value} disabled={disabled} onChange={event => change(control, event.target.checked)} /></label>
+          : control.kind === 'select' && typeof value === 'number' && control.options ? <label className="tsugi-reader-source-choice"><span>{control.title}</span><select className="tsugi-read-input tsugi-menu-select" aria-label={control.title} value={value} disabled={disabled} onChange={event => change(control, Number(event.target.value))}>{control.options.map((label, index) => <option key={index} value={index}>{label}</option>)}</select></label>
             : <span className="min-w-0 break-words">{control.title}</span>}
         {!control.enabled && <p className="basis-full text-xs text-[--tsugi-muted]">{control.reason === 'disabled' ? <Trans id="Disabled by this source.">Disabled by this source.</Trans> : control.reason === 'unsupported-type' ? <Trans id="This setting type is not supported yet.">This setting type is not supported yet.</Trans> : <Trans id="This setting cannot be edited with its current definition.">This setting cannot be edited with its current definition.</Trans>}</p>}
       </div>;
     })}
-    {draft && activeControl && <section className="my-4 rounded bg-[--tsugi-panel] p-4" aria-label={t({ id: 'Review setting change', message: 'Review setting change' })}>
+    </section>
+    {draft && activeControl && <section className="tsugi-settings-section tsugi-reader-source-review" aria-label={t({ id: 'Review setting change', message: 'Review setting change' })}>
       {reviewing ? <><h3 className="break-words font-semibold">{activeControl.title}</h3><p className="my-2 break-words">{displayedValue(activeControl, activeControl.value!)} → {displayedValue(activeControl, draft.value)}</p><p className="mb-3 text-sm text-[--tsugi-muted]"><Trans id="Reader will restart to verify this change. Confirm it in the native window when prompted.">Reader will restart to verify this change. Confirm it in the native window when prompted.</Trans></p></> : <p className="mb-3 text-sm"><Trans id="Review or cancel this change before editing another setting.">Review or cancel this change before editing another setting.</Trans></p>}
       <div className="flex flex-wrap gap-2"><button className="tsugi-read-action" disabled={working} onClick={() => reviewing ? void apply() : setReviewing(true)}>{reviewing ? <Trans id="Apply change">Apply change</Trans> : <Trans id="Review change">Review change</Trans>}</button><button className="tsugi-read-action" disabled={working} onClick={() => { setDraft(null); setReviewing(false); }}><Trans id="Cancel change">Cancel change</Trans></button></div>
     </section>}
-    <div className="mt-4 flex flex-wrap gap-3"><button className="tsugi-read-action" disabled={working || !!draft} onClick={() => void reload()}><Trans id="Reload settings">Reload settings</Trans></button></div>
+    <footer className="tsugi-reader-preferences-actions"><button type="button" className="tsugi-read-action" disabled={working || !!draft} onClick={() => void reload()}><Trans id="Reload settings">Reload settings</Trans></button></footer>
   </dialog>;
 }

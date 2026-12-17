@@ -93,3 +93,67 @@
 }
 .tsugi-search-source-popup .tsugi-player-choice-item { height:auto; padding-block:8px; }
 .tsugi-search-source-popup .tsugi-player-choice-item > span { white-space:normal; overflow-wrap:anywhere; }
+
+:root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet.tsugi-settings-surface {
+  background:var(--tsugi-settings-canvas);
+  border:1px solid var(--tsugi-settings-rim);
+  border-radius:22px;
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--tsugi-ink) 6%,transparent),0 12px 38px #0005;
+  padding-inline:clamp(14px,3vw,25px);
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet.tsugi-settings-surface > .tsugi-source-title {
+  min-block-size:62px;
+  padding-block:8px;
+  border-color:var(--tsugi-settings-rim);
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet.tsugi-settings-surface > .tsugi-source-title h2 {
+  font-size:22px;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet.tsugi-settings-surface > .tsugi-source-title > button {
+  border-radius:50%;
+  border:1px solid var(--tsugi-settings-rim);
+  background:color-mix(in srgb,var(--tsugi-ink) 6%,transparent);
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet.tsugi-settings-surface .tsugi-source-tabs {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  padding:3px;
+  gap:3px;
+  margin-block:10px 12px;
+  border:1px solid var(--tsugi-settings-rim);
+  border-radius:14px;
+  background:color-mix(in srgb,var(--tsugi-ink) 5%,transparent);
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet.tsugi-settings-surface .tsugi-source-tabs > button {
+  min-block-size:42px;
+  padding:6px 8px;
+  white-space:normal;
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet.tsugi-settings-surface .tsugi-source-tabs > button[aria-pressed='true'] {
+  color:var(--tsugi-ink);
+  font-weight:650;
+}
+.tsugi-source-tabs > .tsugi-selection-glide {background:var(--tsugi-settings-control);box-shadow:var(--tsugi-settings-lip);}
+:root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet.tsugi-settings-surface .tsugi-source-section {
+  gap:11px;
+  margin-block:0 var(--tsugi-settings-gap);
+  background:var(--tsugi-settings-panel);
+  border:1px solid var(--tsugi-settings-rim);
+  border-radius:var(--tsugi-settings-radius);
+  box-shadow:var(--tsugi-settings-lip);
+  padding:var(--tsugi-settings-inset);
+}
+:root[data-host='desktop'] .tsugi-oto .tsugi-source-sheet.tsugi-settings-surface #music-source-heading {
+  color:var(--tsugi-accent);
+}
+.tsugi-source-sheet.tsugi-settings-surface .tsugi-source-store-grid .tsugi-settings-skeleton {
+  grid-column:1/-1;
+}
+.tsugi-source-sheet.tsugi-settings-surface .tsugi-source-section [type='url'] {
+  background:var(--tsugi-settings-control);
+  border:1px solid var(--tsugi-settings-rim);
+  border-radius:var(--tsugi-settings-control-radius);
+}
+@media (forced-colors:active) {
+  .tsugi-source-sheet.tsugi-settings-surface .tsugi-source-tabs > button[aria-pressed='true'] {outline:1px solid Highlight;outline-offset:-2px;}
+}

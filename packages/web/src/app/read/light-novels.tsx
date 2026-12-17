@@ -302,14 +302,14 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
   const featuredSource=installedSources.find(source=>source.sourceKey===featuredLink?.sourceKey);
   const featuredBook=featured?.bookId?bookIndex.get(featured.bookId):undefined;
   return <section data-ui="tsugi-light-novels" aria-label={t`Light novel shelf`} className="tsugi-novel-view space-y-5">
-      <nav className="tsugi-library-shelves tsugi-novel-destinations" aria-label={t`Light Novels views`} data-selection-glide="underline">
+      <nav className="tsugi-library-shelves tsugi-novel-destinations" aria-label={t`Light Novels views`} data-selection-glide="border">
         <button type="button" aria-current={view==='shelf'?'page':undefined} onClick={() => show('shelf')}><BrushBookmark aria-hidden/><Trans>Your shelf</Trans></button>
         <button type="button" aria-current={view==='sources'?'page':undefined} disabled={!!draft} onClick={() => show('sources')}><BrushCompass aria-hidden/><Trans>Sources</Trans></button>
         {extensionSources&&<button type="button" aria-current={view==='extensions'?'page':undefined} disabled={!!draft} onClick={() => show('extensions')}><FiGrid aria-hidden/><Trans>Extensions</Trans></button>}
         <button type="button" aria-current={view==='catalogue'?'page':undefined} disabled={!!draft} onClick={() => show('catalogue')}><BrushSearch aria-hidden/><Trans>Find titles</Trans></button>
         {extensionSources&&<button type="button" aria-current={view==='downloads'?'page':undefined} disabled={!!draft} onClick={() => show('downloads')}><BrushDownload aria-hidden/><Trans>Downloads</Trans></button>}
         {extensionSources&&<button type="button" aria-current={view==='settings'?'page':undefined} disabled={!!draft} onClick={() => show('settings')}><BrushSliders aria-hidden/><Trans>Reading settings</Trans></button>}
-        <SelectionGlide kind="underline" selection={view} keyboard/>
+        <SelectionGlide kind="border" selection={view} keyboard/>
       </nav>
     {notice && <p role="status" className="text-sm text-[--tsugi-muted]">{notice}</p>}
     {error && <div className="flex flex-wrap items-center gap-3"><p role="alert" className="tsugi-read-error">{error}</p><button className="tsugi-read-action" type="button" onClick={() => reload()}><Trans>Reload shelf</Trans></button></div>}
@@ -319,7 +319,7 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
       onTabChange={next=>setView(next==='browse'?'sources':next)} target={sourceTarget} clearTarget={()=>show('shelf')}
       findLinkedEdition={findLinkedEdition} onLink={linkSource} onProgress={saveSourceProgress} onInstalled={setInstalledSources}
       readerPreferences={readerPreferences} onReaderPreferencesChange={changeReaderPreferences}/>:<LightNovelSources active={view === 'sources'}/>}
-    {view==='settings'&&<section aria-labelledby="novel-reading-settings-title" className="tsugi-novel-discovery tsugi-novel-settings-view">
+    {view==='settings'&&<section aria-labelledby="novel-reading-settings-title" className="tsugi-novel-discovery tsugi-novel-settings-view tsugi-settings-surface tsugi-hub-settings">
       <div className="tsugi-novel-discovery-heading"><h2 id="novel-reading-settings-title"><Trans>Light Novel settings</Trans></h2></div>
       <NovelReaderSettings value={readerPreferences} onChange={changeReaderPreferences} preview/>
     </section>}

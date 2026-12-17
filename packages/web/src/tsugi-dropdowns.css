@@ -4,11 +4,11 @@
    Reassert the longhands against lazy route background/padding shorthands. */
 :root[data-host='desktop'] select:not([aria-hidden='true'],[multiple],[size]:not([size='1'])) {
   appearance:none !important;
-  background-image:radial-gradient(circle closest-side, currentColor 82%, transparent 100%) !important;
+  background-image:var(--tsugi-select-indicator,radial-gradient(circle closest-side, currentColor 82%, transparent 100%)) !important;
   background-position:var(--tsugi-select-dot-position,right 13px center) !important;
   background-repeat:no-repeat !important;
-  background-size:6px 6px !important;
-  padding-inline-end:30px !important;
+  background-size:var(--tsugi-select-indicator-size,6px 6px) !important;
+  padding-inline-end:var(--tsugi-select-inline-end,30px) !important;
 }
 /* Inherit the nearest direction, also honoring explicitly LTR content inside an RTL shell. */
 :root[data-host='desktop'][dir='rtl'], :root[data-host='desktop'] [dir='rtl'] {

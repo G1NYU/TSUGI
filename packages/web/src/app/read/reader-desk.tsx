@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { TsugiBrand } from '@/components/tsugi-brand';
 import './reader-desk.css';
+import './reader-settings-overlays.css';
 
 type ReaderDeskProps = {
   title: string;
@@ -65,7 +66,7 @@ export function ReaderDeskFrame(props: ReaderDeskProps) {
     <div className="rd-workbench">
       <aside ref={nav} className="rd-sidebar" aria-label={t`Book navigation`} tabIndex={-1} inert={!navActive}>{props.navigation}</aside>
       <section className="rd-reading-area" aria-label={t`Reading canvas`} inert={!!drawer}>{props.reading}</section>
-      <aside ref={settings} className="rd-inspector" aria-label={t`Reader settings`} tabIndex={-1} inert={!settingsActive}>{props.settings}</aside>
+      <aside ref={settings} className="rd-inspector tsugi-settings-surface" aria-label={t`Reader settings`} tabIndex={-1} inert={!settingsActive}>{props.settings}</aside>
       <button className={`rd-shade${!props.focusMode&&(props.navOpen||props.settingsOpen)?' rd-visible':''}`} type="button"
         aria-label={t`Close reader panels`} tabIndex={-1} onClick={props.onDismissPanels}/>
     </div>

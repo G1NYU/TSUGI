@@ -758,14 +758,10 @@
   background: var(--tsugi-accent, #ef7e67);
   pointer-events: none;
 }
-@media (min-width: 761px) {
-  :root[data-host='desktop'] .yomi-workspace .tsugi-reading-rail .tsugi-rail-local > button.tsugi-reading-rail-updates { padding-inline-end: 24px; }
-}
-@media (max-width: 760px) {
-  .yomi-workspace .tsugi-reading-unread-dot {
-    inset-inline: calc(50% + 8px) auto;
-    inset-block-start: calc(50% - 13px);
-  }
+:root[data-host='desktop'] .yomi-workspace .tsugi-reading-rail[data-expanded='true'] .tsugi-rail-local > button.tsugi-reading-rail-updates { padding-inline-end: 24px; }
+.yomi-workspace .tsugi-reading-rail[data-expanded='false'] .tsugi-reading-unread-dot {
+  inset-inline: calc(50% + 8px) auto;
+  inset-block-start: calc(50% - 13px);
 }
 
 /* P4: use the same readable settings controls in the workspace and live chapter.

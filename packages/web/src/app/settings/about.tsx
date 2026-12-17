@@ -9,7 +9,7 @@ import { chooseUsageStats, usageStatsOffered } from '@/lib/usage-stats';
 import { usageStatsText } from '@/components/shell/usage-stats';
 import { currentHost } from '@/lib/hosts';
 import { useShellInfo, type ShellInfo } from '@/lib/hosts/shell';
-import { serverAddress } from '@/lib/jellyfin/servers';
+import { serverDisplayHost } from '@/lib/jellyfin/servers';
 import { useServerInfo } from '@/lib/jellyfin/server-info';
 import { LicensesSetting } from './_components/licenses';
 import { SettingsCard, SettingsRow } from './_components/settings-card';
@@ -54,7 +54,7 @@ export function AboutSection() {
           ? `${info.data.ServerName} (${version})`
           : info.data.ServerName),
     ],
-    [t`Address`, serverAddress(client.base)],
+    [t`Address`, serverDisplayHost(client.base)],
     [t`Jellyfin API`, info.data?.Version],
     [t`Web app`, __APP_COMMIT__],
     ...(shell
@@ -77,7 +77,7 @@ export function AboutSection() {
       <SettingsCard>
         {rows.map(([label, value]) => (
           <SettingsRow key={label} label={label}>
-            <span className="break-all text-sm text-[--muted]">
+            <span className="block max-w-[32ch] break-all text-sm text-[--muted]">
               {value || '…'}
             </span>
           </SettingsRow>

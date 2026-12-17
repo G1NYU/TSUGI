@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { assertContextMenuDesign } from './context-menu-design-browser.mjs';
 import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 
@@ -157,6 +158,10 @@ export async function verifyReadingNotebookBrowser({browser,origin,installDeskto
       return text;
     };
     const highlight=await openPassage(55,80);
+    await assertContextMenuDesign(passageMenu,{compact:true});
+    assert.deepEqual(await passageMenu.getByRole('menuitem',{name:'Highlight passage'}).evaluate(el=>{
+      const css=getComputedStyle(el);return [css.outlineWidth,css.outlineOffset];
+    }),['1px','-1px'],'keyboard focus stays inside the passage menu item and clear of the menu frame');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-passage-menu-390.png'),animations:'disabled'});
     assert.equal(await passageMenu.getByRole('menuitem',{name:'Highlight passage'}).evaluate(el=>el===document.activeElement),true);
     await page.keyboard.press('Enter');

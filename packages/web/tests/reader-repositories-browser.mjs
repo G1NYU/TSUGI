@@ -54,12 +54,14 @@ async function repositoryGeometry(page, settings, narrow) {
     return { form: rect(form), input: rect(form.querySelector('input')), add: rect(form.querySelector('button')), rows,
       list: rect(element.querySelector('ul')), width: innerWidth,
       overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
-      inputBackground: getComputedStyle(form.querySelector('input')).backgroundColor };
+      inputBackground: getComputedStyle(form.querySelector('input')).backgroundColor,
+      inputImage: getComputedStyle(form.querySelector('input')).backgroundImage,
+      inputBorder: getComputedStyle(form.querySelector('input')).borderTopWidth };
   });
   assert.equal(geometry.overflow, false, 'repository settings fit the window');
   assert.ok(geometry.list.top - geometry.form.bottom >= 20, 'saved repositories are separated from the add form');
-  assert.notEqual(geometry.inputBackground, 'rgba(0, 0, 0, 0)', 'the editable input retains its control surface');
-  assert.ok(Math.abs(geometry.input.height - geometry.add.height) <= 1, 'input and add action align in height');
+  assert.ok(geometry.inputBorder==='1px'&&(geometry.inputImage.startsWith('linear-gradient')||geometry.inputBackground!=='rgba(0, 0, 0, 0)'), 'the editable input retains a painted control surface and rim');
+  assert.ok(Math.abs(geometry.input.height - geometry.add.height) <= 1&&geometry.add.height>=44, 'input and add action align at 44px or larger: '+JSON.stringify(geometry));
   for (const row of geometry.rows) {
     assert.equal(row.background, 'rgba(0, 0, 0, 0)', 'repository identity has no broad data-row background');
     assert.equal(row.image, 'none');
@@ -70,6 +72,7 @@ async function repositoryGeometry(page, settings, narrow) {
     else assert.ok(row.action.left >= row.identity.right + 20, 'desktop identity and Remove have independent space');
   }
   if (narrow) assert.ok(geometry.add.top >= geometry.input.bottom + 10, 'narrow add form stacks without squeezing the URL');
+  else assert.ok(Math.abs(geometry.input.bottom - geometry.add.bottom) <= 1, 'wide input and add action share a baseline');
 }
 
 export async function verifyReaderRepositoriesBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
@@ -113,6 +116,10 @@ export async function verifyReaderRepositoriesBrowser({ browser, origin, install
     await read.getByRole('button', { name: /Extension repositories Add or remove trusted extension stores/ }).click();
     await settings.waitFor();
     const sectionNav=read.getByRole('navigation',{name:'Reader settings sections',exact:true});
+    assert.ok(await sectionNav.evaluate(node=>{
+      const style=getComputedStyle(node),rim=node.querySelector('.tsugi-selection-glide');
+      return style.backgroundImage==='none'&&style.borderWidth==='0px'&&getComputedStyle(rim).borderWidth==='1px';
+    }),'only the selected settings section has a border; the row itself is unframed');
     assert.equal(await sectionNav.getByRole('button',{name:'Extension repositories',exact:true}).getAttribute('aria-current'),'page');
     await sectionNav.getByRole('button',{name:'Reader',exact:true}).click();
     await sectionNav.getByRole('button',{name:'Extension repositories',exact:true}).click();

@@ -195,7 +195,7 @@ export async function verifyWatchCustomPosterBrowser({browser,origin,installDesk
     await assertCustom(discover,'tt0167260',true);
     await assertArtworkBadges(discover,'.tsugi-discover-tile-art',['tvmaze']);
     await select('Anime Hub');
-    const rank=watch.locator('[data-ui="anime-ranked"] .tsugi-anime-rank-card').filter({hasText:anime.title});
+    const rank=watch.locator('[data-ui="anime-ranked"]').getByRole('button',{name:anime.title,exact:true});
     await rank.locator('.tsugi-anime-rank-score').waitFor();
     await assertCustom(rank,'mal:56000');
     await (await settings()).getByRole('checkbox',{name:'Show MAL rating badges on posters'}).uncheck();

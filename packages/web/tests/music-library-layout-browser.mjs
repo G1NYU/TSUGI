@@ -216,7 +216,9 @@ export async function verifyMusicLibraryLayoutBrowser({ browser, origin, install
     await actions.waitFor({state:'detached'});
     await named.click();
     await library.getByRole('heading', { name:'North Star', exact:true }).waitFor();
-    await sections.getByRole('button',{ name:'Albums', exact:true }).click();
+    // Artist detail suppresses the sidebar shortcuts, and they stay hidden on a collapsed rail.
+    await sections.getByRole('button',{name:'Library',exact:true}).click();
+    await library.getByRole('navigation',{name:'Music collection'}).getByRole('button',{name:'Albums',exact:true}).click();
     const album = library.locator('[data-music-nav-key="library-group:Night Signal"] .tsugi-library-cover');
     await album.waitFor();
     assert.notEqual(await album.evaluate(node=>getComputedStyle(node).borderRadius),'50%','Album art must not adopt artist format');

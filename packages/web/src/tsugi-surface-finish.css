@@ -138,9 +138,6 @@
   position: relative;
   z-index: 1;
 }
-:root[data-host='desktop'] .yomi-workspace .tsugi-novel-destinations[data-selection-glide="underline"] > button[aria-current="page"] {
-  box-shadow: none;
-}
 :root:not([data-host='desktop']) .tsugi-selection-glide { display: none; }
 .tsugi-selection-glide {
   pointer-events: none;
@@ -154,12 +151,30 @@
     transition: transform 220ms var(--tsugi-feedback-ease), inline-size 220ms var(--tsugi-feedback-ease), block-size 220ms var(--tsugi-feedback-ease);
   }
 }
-[data-selection-glide="underline"] .tsugi-selection-glide {
-  border-radius: 2px;
-  background: var(--tsugi-accent);
+:root[data-host='desktop'] [data-selection-glide="border"] > button:not([data-glide-action]) {
+  min-inline-size:44px;
+  justify-content:center;
 }
-:root[data-host='desktop'] .tsugi-dock-header [data-selection-glide] > button[aria-pressed='true'] {
-  text-decoration: none;
+/* One travelling selection rim, not a row frame or a new outline on every
+   button. Reset only the legacy paint of opted-in selected controls, keeping
+   their existing hit areas, state semantics and separate focus outlines. */
+:root[data-host='desktop'] [data-selection-glide="border"] > button:is([aria-pressed=true],[aria-current=page],[aria-current=location],[aria-selected=true]) {
+  background:transparent!important;
+  border-color:transparent!important;
+  box-shadow:none!important;
+  text-decoration:none!important;
+}
+:root:not([data-host='desktop']) [data-selection-glide="border"] > button:is([aria-pressed=true],[aria-current=page],[aria-current=location],[aria-selected=true]) {
+  border-color:transparent;
+  border-radius:var(--tsugi-selection-radius,9px);
+  box-shadow:inset 0 0 0 1px var(--tsugi-accent);
+  text-decoration:none;
+}
+[data-selection-glide="border"] > .tsugi-selection-glide {
+  box-sizing:border-box;
+  border:1px solid var(--tsugi-accent);
+  border-radius:var(--tsugi-selection-radius,9px);
+  background:color-mix(in srgb,var(--tsugi-accent) 7%,transparent);
 }
 .kura-page .tsugi-dashboard-filters[data-selection-glide="pill"] > button {
   border-radius: 999px;
@@ -179,9 +194,14 @@
   .kura-page .tsugi-dashboard-filters[data-selection-glide="pill"] > button { min-block-size: 44px; }
 }
 @media (forced-colors: active) {
-  [data-selection-glide="underline"] .tsugi-selection-glide {
-    background: Highlight;
-    forced-color-adjust: none;
+  :root:not([data-host='desktop']) [data-selection-glide="border"] > button:is([aria-pressed=true],[aria-current=page],[aria-current=location],[aria-selected=true]):not(:focus-visible) {
+    outline:1px solid Highlight;
+    outline-offset:-1px;
+  }
+  [data-selection-glide="border"] > .tsugi-selection-glide {
+    background:transparent;
+    border-color:Highlight;
+    forced-color-adjust:none;
   }
   .kura-page .tsugi-dashboard-filters[data-selection-glide="pill"] > button[aria-pressed="true"] {
     border-color: Highlight;
@@ -202,7 +222,7 @@
   box-shadow:inset 0 0 0 1px var(--tsugi-accent);
 }
 
-/* These groups own one selected plate/underline, rather than swapping a
+/* These groups own one selected plate or rim, rather than swapping a
    second background on each target while the plate is still travelling. */
 @media (forced-colors:none) {
   :root[data-host='desktop'] [data-glide-finish='cinematic'] > button:is([aria-pressed=true],[aria-selected=true]) {

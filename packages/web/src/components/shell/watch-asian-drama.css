@@ -44,10 +44,12 @@
 /* The Watch scroller has content padding below its native strip. Keep the
  * pinned shortcuts flush to the strip instead of exposing cards above them. */
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-drama-jump{inset-block-start:calc(-1 * var(--tsugi-watch-top-inset,0px))}
-.tsugi-drama-jump button{border:0;border-bottom:2px solid transparent;background:transparent;padding-inline:8px;color:var(--tsugi-muted);font-size:13px;font-weight:500;flex-shrink:0}
-.tsugi-drama-jump button:first-child{padding-inline-start:2px}
+.tsugi-drama-jump button{border:0;border-radius:8px;background:transparent;padding-inline:8px;color:var(--tsugi-muted);font-size:13px;font-weight:500;flex-shrink:0}
+.tsugi-drama-jump button:first-child{padding-inline-start:6px}
 .tsugi-drama-jump button:last-child{margin-inline-start:auto}
-.tsugi-drama-jump button:is(:hover,:focus-visible,[aria-current]){color:var(--tsugi-ink);border-block-end-color:var(--tsugi-accent)}
+.tsugi-drama-jump button:is(:hover,:focus-visible,[aria-current]){color:var(--tsugi-ink)}
+.tsugi-drama-jump button[aria-current]{box-shadow:inset 0 0 0 1px var(--tsugi-accent)}
+@media(forced-colors:active){.tsugi-drama-jump button[aria-current]:not(:focus-visible){outline:1px solid Highlight;outline-offset:-1px}}
 .tsugi-drama-jump button:focus-visible{outline-offset:-3px}
 .tsugi-drama-premiere{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(0,1fr);gap:var(--drama-gap);align-items:stretch}
 .tsugi-drama-hero{position:relative;display:grid;align-items:center;isolation:isolate;overflow:hidden;min-height:344px;border:1px solid var(--tsugi-line);border-radius:10px;background:var(--drama-film);color:var(--drama-film-ink)}
@@ -164,7 +166,7 @@
   .tsugi-drama-program [role=group]{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
   .tsugi-drama-program-row{display:flex;flex-direction:column;justify-content:start;align-items:stretch;gap:4px;padding:4px;min-height:44px;border-block-end:0}
   .tsugi-drama-program-row>.tsugi-drama-number,.tsugi-drama-program-row>span:last-child{display:none}
-  .tsugi-drama-program-row[aria-pressed=true]{box-shadow:inset 0 -2px var(--tsugi-accent)}
+  .tsugi-drama-program-row[aria-pressed=true]{border-radius:6px;box-shadow:inset 0 0 0 1px var(--tsugi-accent)}
   .tsugi-drama-program-art{width:100%;aspect-ratio:16/9}
   .tsugi-drama-program-label{text-align:center}
   .tsugi-drama-program-label small{display:none}

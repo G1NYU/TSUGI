@@ -140,9 +140,10 @@
 .tsugi-reader-desk .rd-inspector-header{display:flex;align-items:center;padding:14px 14px 10px 16px;gap:8px;min-height:54px}
 .tsugi-reader-desk .rd-inspector-header h2{font-size:15px;flex:1}
 .tsugi-reader-desk .rd-inspector-header .rd-icon-button{width:36px;min-height:36px}
-.tsugi-reader-desk .rd-settings-tabs{display:flex;padding:0 12px;gap:2px;overflow:auto;scrollbar-width:none;border-bottom:1px solid var(--line);flex:none}
-.tsugi-reader-desk .rd-settings-tabs button{font-size:11px;min-height:38px;white-space:nowrap;border-radius:0;padding:8px 10px;color:var(--muted);border-bottom:2px solid transparent}
-.tsugi-reader-desk .rd-settings-tabs button.rd-active{color:var(--text);border-bottom-color:var(--accent)}
+/* Keep the selected rim and focus cue clear of the header and scroll divider. */
+.tsugi-reader-desk .rd-settings-tabs{display:flex;padding-block:6px 8px;padding-inline:12px;gap:2px;overflow:auto;scrollbar-width:none;border-bottom:1px solid var(--line);flex:none}
+.tsugi-reader-desk .rd-settings-tabs button{font-size:11px;min-height:38px;white-space:nowrap;border-radius:7px;padding:8px 10px;color:var(--muted);box-shadow:inset 0 0 0 1px transparent}
+
 .tsugi-reader-desk .rd-settings-content{padding:16px 16px 24px;overflow:auto;min-height:0;flex:1;scrollbar-width:thin;scrollbar-color:var(--rd-track) transparent}
 .tsugi-reader-desk .rd-setting-group{padding-bottom:18px;margin-bottom:18px;border-bottom:1px solid var(--line)}
 .tsugi-reader-desk .rd-setting-group:last-child{padding-bottom:0;margin-bottom:0;border-bottom:0}
@@ -360,7 +361,7 @@
 .tsugi-reader-desk .rd-chapter-row[aria-current] .rd-chapter-no{color:var(--accent)}
 .tsugi-reader-desk .rd-settings-title{display:flex;align-items:center;padding:14px 14px 10px 16px;gap:8px;min-height:54px}
 .tsugi-reader-desk .rd-settings-title h2{font-size:15px;flex:1}
-.tsugi-reader-desk .rd-settings-tabs button[aria-pressed=true]{color:var(--text);border-bottom-color:var(--accent)}
+.tsugi-reader-desk .rd-settings-tabs button:is(.rd-active,[aria-pressed=true]){color:var(--text);box-shadow:inset 0 0 0 1px var(--accent)}
 .tsugi-reader-desk :is(.rd-side-content,.rd-settings-content){overscroll-behavior:contain}
 .tsugi-reader-desk .rd-footer-position{display:flex;align-items:center;gap:12px;flex:1;min-width:0;color:var(--muted);font-size:11px}
 .tsugi-reader-desk .rd-footer-position > :is(span,output){flex:none;white-space:nowrap}

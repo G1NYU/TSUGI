@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { assertContextMenuDesign } from './context-menu-design-browser.mjs';
 
-export async function verifyQueuePlaylistBrowser({ browser, origin, installDesktopFixture }) {
+export async function verifyQueuePlaylistBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
   const page = await browser.newPage({ viewport: { width: 900, height: 900 }, locale: 'en-GB' });
   page.setDefaultTimeout(20_000);
   const title = 'Native fixture track';
@@ -67,6 +69,55 @@ export async function verifyQueuePlaylistBrowser({ browser, origin, installDeskt
     assert.deepEqual(state.playlist.tracks.map(track => [track.id, track.sourceId]), before.map(track => [track.id, track.queueSourceId]));
     assert.equal(before.filter(track => track.title === title).length, 3, 'all duplicate occurrences are retained');
     assert.ok(state.playlist.tracks.every(track => !('playNext' in track) && !('queueSourceId' in track)));
+    // Edit the live queue, not the saved copy: two equivalent duplicate tracks
+    // are distinguishable by the next-priority field on the removed occurrence.
+    await page.setViewportSize({width:2048,height:1124});
+    await page.evaluate(()=>{
+      const animate=Element.prototype.animate;
+      window.__musicQueueCollapses=0;
+      Element.prototype.animate=function(frames, options){
+        if (typeof options==='object'&&options?.id==='music-queue-collapse') window.__musicQueueCollapses++;
+        return animate.call(this,frames,options);
+      };
+    });
+    const readQueue=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue);
+    const removeQueueEntry=queue.getByRole('button',{name:'Remove from queue',exact:true});
+    const undo=queue.getByRole('button',{name:'Undo',exact:true});
+    const initialRequest=await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(message=>message.type==='music-audio-load').length);
+    assert.ok(before[1].playNext&&before[1].id===before[2].id,'fixture has exact duplicate occurrences with different queue priority');
+    await removeQueueEntry.first().click();
+    await undo.waitFor();
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue.length===2);
+    assert.deepEqual(await readQueue(),[before[0],before[2]],'remove commits exactly the chosen upcoming occurrence');
+    assert.ok(await page.evaluate(()=>window.__musicQueueCollapses>0),'pointer removal animates the remaining row into the vacated slot');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-queue-undo-2048.png'),animations:'disabled'});
+    await undo.click();
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue.length===3);
+    assert.deepEqual(await readQueue(),before,'Undo restores ordering and next priority without altering the playing row');
+    await page.setViewportSize({width:440,height:900});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const priorMotion=await page.evaluate(()=>window.__musicQueueCollapses);
+    await removeQueueEntry.first().focus();
+    await page.keyboard.press('Enter');
+    await undo.waitFor();
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue.length===2);
+    assert.ok(await queue.locator('.tsugi-queue-track').last().evaluate(button=>button===document.activeElement),
+      'keyboard removal moves focus to the next surviving row');
+    assert.deepEqual(await queue.locator('.tsugi-queue-track').last().evaluate(button=>{
+      const css=getComputedStyle(button);
+      const sample=document.createElement('span');sample.style.color='var(--tsugi-accent)';button.append(sample);
+      const expected=getComputedStyle(sample).color;sample.remove();
+      return [css.outlineWidth,css.outlineOffset,css.outlineColor===expected];
+    }),['1px','-1px',true],'queue focus uses one accent inset rather than a white frame');
+    assert.equal(await page.evaluate(()=>window.__musicQueueCollapses),priorMotion,'reduced-motion removal does not animate');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-queue-undo-440.png'),animations:'disabled'});
+    await undo.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue.length===3);
+    assert.deepEqual(await readQueue(),before);
+    assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(message=>message.type==='music-audio-load').length),initialRequest,
+      'remove and Undo never restart playback');
+    await page.emulateMedia({reducedMotion:'no-preference'});
     await queue.locator('summary').click();
     await page.setViewportSize({ width: 900, height: 900 });
     await sections.getByRole('button', { name: 'Library', exact: true }).click();
@@ -92,7 +143,10 @@ export async function verifyQueuePlaylistBrowser({ browser, origin, installDeskt
     await library.getByRole('combobox', { name: 'Sort tracks', exact: true }).selectOption('original');
     const beforeMove = await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue);
     await library.getByRole('button', { name: title, exact: true }).click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Move later in playlist', exact: true }).click();
+    const trackMenu=page.getByRole('menu',{name:'Actions for '+title,exact:true});
+    await assertContextMenuDesign(trackMenu,{motion:true});
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-context-menu-900.png'),animations:'disabled'});
+    await trackMenu.getByRole('menuitem', { name: 'Move later in playlist', exact: true }).click();
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('tsugi-independent-playlists-v1'))
       .find(list => list.name === 'Two providers').tracks[0].title === 'SoundCloud next track');
     assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue), beforeMove,

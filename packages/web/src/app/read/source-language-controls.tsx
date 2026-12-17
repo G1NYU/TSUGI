@@ -1,11 +1,13 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { FiCheck, FiMoreHorizontal } from 'react-icons/fi';
+import { FiCheck, FiGlobe, FiMoreHorizontal } from 'react-icons/fi';
+import { BrushClose } from '@/components/tsugi-icons';
+import './reader-settings-overlays.css';
 import { DropdownMenu, DropdownMenuItem, DropdownMenuLabel } from '@aiostreams/ui/dropdown-menu';
 import { SourceLanguageMark } from './source-language-mark';
 import { CompactSearch } from '@/components/shell/search-controls';
-import { sourceLanguageEnabled, uniqueSourceLanguages, type SourceMetadata } from './source-metadata';
+import { isEnglishSourceLanguage, sourceLanguageEnabled, uniqueSourceLanguages, type SourceLanguagePreset, type SourceMetadata } from './source-metadata';
 
 type LanguageLabel = (language: string) => string;
 
@@ -32,36 +34,50 @@ export function SourceLanguageMenu({ members, selected, label, busy, onSelect }:
   </DropdownMenu>;
 }
 
-export function SourceLanguageSettings({ name, members, hidden, label, busy, saveError, onToggle, onClose }: {
+export function SourceLanguageSettings({ name, members, hidden, label, busy, saveError, onToggle, onPreset, onClose }: {
   name: string; members: readonly SourceMetadata[]; hidden: ReadonlySet<string>; label: LanguageLabel;
-  busy: boolean; saveError: boolean; onToggle: (source: SourceMetadata, enabled: boolean) => void; onClose: () => void;
+  busy: boolean; saveError: boolean; onToggle: (source: SourceMetadata, enabled: boolean) => void; onPreset: (preset: SourceLanguagePreset) => void; onClose: () => void;
 }) {
   const dialog = React.useRef<HTMLDialogElement>(null);
   const [query, setQuery] = React.useState('');
   const options = uniqueSourceLanguages(members).sort((a, b) => label(a.lang).localeCompare(label(b.lang)));
   const term = query.trim().toLocaleLowerCase();
+  const totalCount = options.length;
+  const enabledCount = options.filter(item => sourceLanguageEnabled(item, hidden)).length;
   const visible = options.filter(item => `${label(item.lang)} ${item.lang}`.toLocaleLowerCase().includes(term));
+  const close = () => { dialog.current?.close(); onClose(); };
   React.useEffect(() => {
     const node = dialog.current;
     if (node && !node.open) node.showModal();
     return () => { if (node?.open) node.close(); };
   }, []);
-  return <dialog ref={dialog} className="tsugi-global-settings yomi-source-language-settings" data-ui="source-language-settings"
-    aria-label={t`Source languages`} onCancel={event => { event.preventDefault(); onClose(); }}>
-    <header><h2><Trans id="Source languages">Source languages</Trans></h2><button type="button" className="tsugi-read-action" onClick={onClose}><Trans id="Close">Close</Trans></button></header>
-    <p className="mt-4 break-words font-semibold">{name}</p>
-    <p className="my-3 text-sm text-[--tsugi-muted]"><Trans id="Enable languages for Browse and global search. Saved manga and progress stay unchanged.">Enable languages for Browse and global search. Saved manga and progress stay unchanged.</Trans></p>
-    {saveError && <p className="tsugi-read-error" role="alert"><Trans id="Could not save your source languages.">Could not save your source languages.</Trans></p>}
-    {options.length > 12 && <CompactSearch fieldClass="mb-2" value={query} maxLength={80} onChange={event => setQuery(event.target.value)}
+  return <dialog ref={dialog} className="tsugi-global-settings yomi-source-language-settings tsugi-settings-surface tsugi-reader-preferences-modal" data-ui="source-language-settings"
+    aria-label={t`Source languages`} onCancel={event => { event.preventDefault(); close(); }}
+    onKeyDown={event => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); close(); } }}>
+    <header className="tsugi-reader-preferences-header"><h2><Trans id="Source languages">Source languages</Trans></h2><button type="button" className="tsugi-read-action tsugi-reader-preferences-close" data-focus="own" aria-label={t`Close`} onClick={close}><BrushClose aria-hidden/></button></header>
+    {options.length > 12 && <CompactSearch value={query} maxLength={80} onChange={event => setQuery(event.target.value)}
       aria-label={t`Filter languages`} placeholder={t`Filter languages`} />}
-    <div className="yomi-source-language-options">
-      {visible.map(item => <label key={item.lang} className="tsugi-read-row gap-3">
+    <section className="tsugi-settings-section tsugi-reader-language-panel">
+      <div className="tsugi-settings-section-header tsugi-reader-preferences-heading">
+        <FiGlobe aria-hidden/><div><h3>{name}</h3>
+          <p><Trans id="Enable languages for Browse and global search. Saved manga and progress stay unchanged.">Enable languages for Browse and global search. Saved manga and progress stay unchanged.</Trans></p></div>
+      </div>
+    {saveError && <p className="tsugi-read-error" role="alert"><Trans id="Could not save your source languages.">Could not save your source languages.</Trans></p>}
+    {options.length > 1 && <div className="tsugi-reader-language-commands">
+      {options.some(item => isEnglishSourceLanguage(item.lang)) && <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => onPreset('english')}><Trans id="English only">English only</Trans></button>}
+      <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => onPreset('all')}><Trans id="Enable all languages">Enable all languages</Trans></button>
+      <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => onPreset('none')}><Trans id="Disable all">Disable all</Trans></button>
+      <span className="tsugi-reader-language-count" role="status"><Trans id="{enabledCount} of {totalCount} languages enabled">{enabledCount} of {totalCount} languages enabled</Trans></span>
+    </div>}
+    <div className="yomi-source-language-options" hidden={!visible.length}>
+      {visible.map(item => <label key={item.lang} className="tsugi-settings-row tsugi-reader-language-option">
         <input type="checkbox" className="shrink-0" checked={sourceLanguageEnabled(item, hidden)} disabled={busy} onChange={event => onToggle(item, event.target.checked)} />
         <SourceLanguageMark language={item.lang} /><span className="min-w-0 break-words">{label(item.lang)}</span>
       </label>)}
     </div>
     {!options.length && !busy && <p className="py-3 text-sm text-[--tsugi-muted]"><Trans id="No languages are available for this extension.">No languages are available for this extension.</Trans></p>}
-    {!!options.length && !visible.length && <p className="py-3 text-sm text-[--tsugi-muted]"><Trans id="No languages match this search.">No languages match this search.</Trans></p>}
+    {!!options.length && !visible.length && <p className="py-3 text-sm text-[--tsugi-muted]" role="status"><Trans id="No languages match this search.">No languages match this search.</Trans></p>}
+    </section>
   </dialog>;
 }
 
@@ -94,20 +110,26 @@ export function ReaderLanguageToggle({ languages, enabled, label, busy, onApply 
       {enabled.length === 1 && <SourceLanguageMark language={enabled[0]} />}
       <span>{enabled.length === 1 ? label(enabled[0]) : enabled.length ? t`${enabledCount} languages` : t`All languages`}</span><FiMoreHorizontal aria-hidden />
     </button>
-    <dialog ref={dialog} className="tsugi-global-settings yomi-source-language-settings" aria-label={t`Reader languages`} data-ui="reader-language-preferences">
-      <header><h2><Trans id="Reader languages">Reader languages</Trans></h2>
-        <button type="button" className="tsugi-read-action" onClick={() => dialog.current?.close()}><Trans id="Cancel">Cancel</Trans></button></header>
-      <p className="my-3 text-sm text-[--tsugi-muted]"><Trans id="Show only these languages in Browse, Extensions and global search. Saved manga and progress stay unchanged.">Show only these languages in Browse, Extensions and global search. Saved manga and progress stay unchanged.</Trans></p>
+    <dialog ref={dialog} className="tsugi-global-settings yomi-source-language-settings tsugi-settings-surface tsugi-reader-preferences-modal" aria-label={t`Reader languages`} data-ui="reader-language-preferences"
+      onKeyDown={event => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); dialog.current?.close(); } }}>
+      <header className="tsugi-reader-preferences-header"><h2><Trans id="Reader languages">Reader languages</Trans></h2>
+        <button type="button" className="tsugi-read-action tsugi-reader-preferences-close" data-focus="own" aria-label={t`Cancel`} onClick={() => dialog.current?.close()}><BrushClose aria-hidden/></button></header>
+      <CompactSearch value={query} maxLength={80} onChange={event => setQuery(event.target.value)} aria-label={t`Filter languages`} placeholder={t`Filter languages`} />
+      <section className="tsugi-settings-section tsugi-reader-language-panel">
+        <div className="tsugi-settings-section-header tsugi-reader-preferences-heading">
+          <FiGlobe aria-hidden/><div><h3><Trans id="Source languages">Source languages</Trans></h3>
+          <p><Trans id="Show only these languages in Browse, Extensions and global search. Saved manga and progress stay unchanged.">Show only these languages in Browse, Extensions and global search. Saved manga and progress stay unchanged.</Trans></p></div>
+        </div>
       {saveError && <p className="tsugi-read-error" role="alert"><Trans id="Could not save your source languages.">Could not save your source languages.</Trans></p>}
-      <CompactSearch fieldClass="mb-2" value={query} maxLength={80} onChange={event => setQuery(event.target.value)} aria-label={t`Filter languages`} placeholder={t`Filter languages`} />
-      <div className="yomi-source-language-options">
-        {shown.map(code => <label key={code} className="tsugi-read-row gap-3">
+      <div className="yomi-source-language-options" hidden={!shown.length}>
+        {shown.map(code => <label key={code} className="tsugi-settings-row tsugi-reader-language-option">
           <input type="checkbox" className="shrink-0" checked={draft.includes(code)} onChange={event => { const checked = event.currentTarget.checked; setDraft(previous => checked ? [...previous, code] : previous.filter(item => item !== code)); }} />
           <SourceLanguageMark language={code} /><span className="min-w-0 break-words">{optionLabel(code)}</span>
         </label>)}
       </div>
-      {!shown.length && <p className="py-3 text-sm text-[--tsugi-muted]"><Trans id="No languages match this search.">No languages match this search.</Trans></p>}
-      <footer className="mt-4 flex flex-wrap justify-end gap-3">
+      {!shown.length && <p className="py-3 text-sm text-[--tsugi-muted]" role="status"><Trans id="No languages match this search.">No languages match this search.</Trans></p>}
+      </section>
+      <footer className="tsugi-reader-preferences-actions">
         <button type="button" className="tsugi-read-action" onClick={() => setDraft([])}><Trans id="Show all languages">Show all languages</Trans></button>
         <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={() => {
           if (onApply(draft)) dialog.current?.close(); else setSaveError(true);

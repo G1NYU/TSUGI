@@ -356,9 +356,9 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
           .map(selector=>box(`${scope} ${selector}`).left-hub.left):null,
         rightGutter:anime?hub.right-box(`${scope} .discovery .discovery-grid`).right:null,
         divider:anime?getComputedStyle(root.querySelector(`${scope} .searchbar`),'::after').backgroundImage:null,
-        underline:anime?(()=>{
+        selectionRim:anime?(()=>{
           const line=get('.ledger .tsugi-selection-glide');
-          return [line.height,line.backgroundImage,line.backgroundColor];
+          return [line.borderWidth,line.borderStyle,line.borderColor];
         })():null,
         accent:resolve('color','var(--tsugi-accent)'),
       };
@@ -387,7 +387,7 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
       assert.ok(state.gutters.every(gutter=>gutter>=14&&gutter<=61),'Anime Music spans the workspace with only the normal inset, including at 2560px');
       assert.ok(Math.abs(state.gutters[0]-state.rightGutter)<1,'anime hero and discovery share aligned left and right insets');
       assert.match(state.divider,/^linear-gradient\(90deg, rgba\(0, 0, 0, 0\).*rgba\(0, 0, 0, 0\)\)$/,'catalogue divider fades to transparent at both ends');
-      assert.deepEqual(state.underline,['2px','none',state.accent],'filter selection uses the same solid theme accent rail as Light Novels');
+      assert.deepEqual(state.selectionRim,['1px','solid',state.accent],'filter selection uses a single accent rim');
     }
     if(anime)await animeSearch.getByRole('searchbox').press('Escape');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,`music-${mode}-${palette}-${(page.viewportSize()).width}.png`),animations:'disabled'});

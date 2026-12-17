@@ -158,14 +158,14 @@ export function PlayerSettings({
       }}>
       <aside ref={sheetRef} role="dialog" aria-modal="true" aria-label={t`Player settings`}
         onScroll={event=>event.currentTarget.toggleAttribute('data-settings-scrolled', event.currentTarget.scrollTop > 1)}
-        className="tsugi-settings-sheet h-full w-full max-w-[440px] tsugi-player-preferences overflow-y-auto">
+        className="tsugi-settings-sheet h-full w-full max-w-[440px] tsugi-player-preferences tsugi-settings-surface overflow-y-auto">
         <div className="tsugi-player-settings-head">
           <h2><Trans>Player settings</Trans></h2>
-          <button ref={closeRef} type="button" className="tsugi-icon-action"
+          <button ref={closeRef} type="button" className="tsugi-icon-action" data-focus="own"
             onClick={onClose} aria-label={t`Close`}>
             <FiX aria-hidden className="text-xl" />
           </button>
-          <div className="tsugi-player-settings-search">
+          <div className="tsugi-player-settings-search tsugi-settings-search-expand">
             <CompactSearch type="search" autoComplete="off" enterKeyHint="search" value={query} onChange={event=>updateQuery(event.currentTarget.value)}
               aria-label={t`Search settings`} placeholder={t`Search settings`}
               onKeyDown={event=>{if(event.key==='Escape'&&query&&!event.nativeEvent.isComposing){event.preventDefault();updateQuery('');}}} />

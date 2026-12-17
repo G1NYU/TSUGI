@@ -31,7 +31,7 @@
 .oto-ink-refresh { display:grid;place-items:center;min-width:44px;min-height:44px;border-radius:50%;border:0;background:transparent;color:var(--tsugi-muted); }
 .oto-ink-refresh svg { width:16px;height:16px; }
 .oto-ink-programmes { display:flex;min-width:0;flex-wrap:wrap;gap:0 18px; }
-.oto-ink-programmes button { min-height:44px;padding:7px 0;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--tsugi-muted);font-size:13px;text-align:start; }
+.oto-ink-programmes button { min-height:44px;padding:7px 9px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--tsugi-muted);font-size:13px;text-align:center; }
 .oto-ink-programmes button[aria-pressed=true] { color:var(--tsugi-ink);border-bottom-color:var(--tsugi-accent); }
 :root[data-host='desktop'] .oto-ink-programmes:has(> .tsugi-selection-glide[data-ready]:not([hidden])) > button[aria-pressed=true] { border-block-end-color:transparent; }
 .oto-ink-shelf-controls { display:flex;gap:6px;flex:none; }

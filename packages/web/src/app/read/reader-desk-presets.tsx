@@ -35,7 +35,7 @@ export function ReaderDeskPresets<Value>({scope,value,normalize,onApply,builtins
     try{localStorage.setItem(key,JSON.stringify(next));setPresets(next);setProblem(false);return true;}
     catch{setProblem(true);return false;}
   }
-  return <section className="rd-setting-group">
+  return <section className="rd-setting-group tsugi-settings-section">
     <h3><Trans>Reading profiles</Trans></h3>
     <div className="rd-preset-list">
       {builtins.map(({name,value},i)=><div className="rd-preset-row" key={i}><strong>{name}</strong>

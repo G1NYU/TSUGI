@@ -10,14 +10,12 @@ import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuLabel,
-  ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@aiostreams/ui/context-menu';
 import {
   DropdownMenu,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuSeparator,
 } from '@aiostreams/ui/dropdown-menu';
 import { TextInput } from '@aiostreams/ui/text-input';
 import { cn } from '@aiostreams/ui/core/styling';
@@ -250,12 +248,12 @@ function ServerCard({
         setOnPicker(server.base, !onPicker);
         setPicker(!onPicker);
       },
-      className: undefined,
+      danger: false,
     },
     ...(status?.kind === 'signed-in'
-      ? [{ label: t`Sign out`, run: onSignOut, className: undefined }]
+      ? [{ label: t`Sign out`, run: onSignOut, danger: false }]
       : []),
-    { label: t`Remove`, run: onForget, className: 'text-red-300' },
+    { label: t`Remove`, run: onForget, danger: true },
   ];
   // The whole address, which the card cuts short when it is long.
   const address = serverAddress(server.base);
@@ -291,16 +289,15 @@ function ServerCard({
         // A remote can't reach a button inside the card; a held Select opens this.
         <ContextMenu modal={false}>
           <ContextMenuTrigger asChild>{card}</ContextMenuTrigger>
-          <ContextMenuContent>
-            <ContextMenuLabel className="max-w-72 break-all text-xs font-normal">
-              {address}
+          <ContextMenuContent data-ui="server-actions-menu">
+            <ContextMenuLabel className="tsugi-card-menu-title">
+              <span className="tsugi-card-menu-title-text" data-multiline>{address}</span>
             </ContextMenuLabel>
-            <ContextMenuSeparator />
             {actions.map((a) => (
               <ContextMenuItem
                 key={a.label}
-                onClick={a.run}
-                className={a.className}
+                onSelect={a.run}
+                data-tone={a.danger ? 'danger' : undefined}
               >
                 {a.label}
               </ContextMenuItem>
@@ -312,6 +309,8 @@ function ServerCard({
           {card}
           <DropdownMenu
             align="end"
+            className="tsugi-card-menu"
+            data-ui="server-actions-menu"
             trigger={
               <IconButton
                 size="sm"
@@ -322,15 +321,14 @@ function ServerCard({
               />
             }
           >
-            <DropdownMenuLabel className="max-w-72 select-text break-all text-xs font-normal">
-              {address}
+            <DropdownMenuLabel className="tsugi-card-menu-title">
+              <span className="tsugi-card-menu-title-text" data-multiline>{address}</span>
             </DropdownMenuLabel>
-            <DropdownMenuSeparator />
             {actions.map((a) => (
               <DropdownMenuItem
                 key={a.label}
-                onClick={a.run}
-                className={a.className}
+                onSelect={a.run}
+                data-tone={a.danger ? 'danger' : undefined}
               >
                 {a.label}
               </DropdownMenuItem>

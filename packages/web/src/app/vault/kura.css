@@ -59,6 +59,9 @@
 .kura-page .kura-rail .kura-rail-add { width:100%; min-height:39px; margin-bottom:16px; font-size:12px; }
 :root[data-host='desktop'] .kura-page .kura-rail .kura-vault-navigation { align-items:stretch; gap:5px; }
 .kura-page .kura-rail .tsugi-dashboard-nav > span { flex:1; min-width:0; }
+:root[data-host='desktop'] .kura-page .kura-rail[data-expanded='true'] .tsugi-dashboard-nav > span:first-of-type {
+  white-space:normal;overflow-wrap:normal;line-height:1.2;text-overflow:clip;
+}
 .kura-page .kura-rail .tsugi-dashboard-nav > [data-count-badge] { margin-inline-start:auto; }
 .kura-page .tsugi-dashboard-center { display:flex; flex-direction:column; gap:20px; min-width:0; padding:0; }
 .kura-page .tsugi-dashboard-center > * { flex:none; }
@@ -135,8 +138,9 @@
 .kura-page .tsugi-vault-task-text strong { font-size:14px; line-height:1.5; font-weight:500; }
 .kura-page .tsugi-dashboard-transfer .tsugi-vault-task-text p { margin:5px 0 0; font-size:var(--tsugi-meta-size,12px); line-height:1.65; }
 .kura-page .tsugi-vault-task-text .kura-task-meta { display:flex; font-variant-numeric:tabular-nums; align-items:center; gap:9px; flex-wrap:wrap; }
-.kura-page .tsugi-vault-task-state { display:inline-flex; align-items:center; color:var(--tsugi-muted); }
-.kura-page .tsugi-vault-task-state::before { content:''; width:5px; height:5px; border-radius:50%; background:currentColor; margin-inline-end:5px; }
+.kura-page .tsugi-vault-task-state { display:inline-flex; align-items:center; gap:4px; color:var(--tsugi-muted); }
+.kura-page .tsugi-vault-task-state:not([data-state='done'])::before { content:''; width:5px; height:5px; border-radius:50%; background:currentColor; margin-inline:3.5px; }
+.kura-page .kura-completion-check { width:12px; height:12px; flex:none; }
 .kura-page .tsugi-vault-task-state[data-state='downloading'],.kura-page .tsugi-vault-task-state[data-state='done'],.kura-page [data-vault-import-state='imported'],.kura-page [data-vault-import-state='existing'] { color:var(--kura-sage); }
 .kura-page .tsugi-vault-task-state[data-state='failed'],.kura-page .tsugi-vault-task-state[data-state='paused'] { color:var(--tsugi-accent); }
 .kura-page .tsugi-dashboard-transfer .tsugi-dashboard-progress { grid-column:1; grid-row:2; min-width:0; margin-inline-start:50px; }
@@ -183,7 +187,7 @@
 .kura-page .tsugi-vault-transfer-settings[open] summary::after { content:'−'; }
 .kura-page .tsugi-vault-transfer-settings summary svg { width:14px; height:14px; margin:0; }
 .kura-page .tsugi-dashboard-panel .tsugi-vault-queue-tools { gap:14px; margin-top:15px; }
-.kura-page .tsugi-vault-queue-tools label { display:grid; grid-template-columns:minmax(0,1fr) minmax(84px,auto); align-items:center; column-gap:12px; row-gap:4px; width:100%; min-width:0; font-size:var(--tsugi-meta-size,12px); line-height:1.5; }
+.kura-page .tsugi-vault-queue-tools label { display:grid; grid-template-columns:minmax(0,1fr) clamp(96px,45%,112px); align-items:center; column-gap:12px; row-gap:4px; width:100%; min-width:0; font-size:var(--tsugi-meta-size,12px); line-height:1.5; }
 .kura-page .tsugi-vault-queue-tools select { width:100%; max-width:100%; min-width:0; min-height:40px; padding:8px 10px; background:var(--tsugi-canvas); color:var(--tsugi-ink); border:0; border-radius:7px; font-size:12px; }
 .kura-page .tsugi-vault-queue-tools label > small { grid-column:1 / -1; color:var(--tsugi-muted); font:inherit; }
 .kura-page .tsugi-dashboard-panel .tsugi-vault-queue-tools > button { justify-self:start; white-space:normal; font-size:var(--tsugi-meta-size,12px); }
@@ -240,9 +244,25 @@
 
 .kura-page .kura-import-review { width:min(560px,calc(100vw - 32px)); max-width:calc(100vw - 32px); max-height:calc(100dvh - 60px); padding:26px; border:0; border-radius:var(--kura-radius); background:var(--tsugi-surface); color:var(--tsugi-ink); }
 .kura-page .kura-import-review::backdrop { background:rgba(7,9,12,.78); backdrop-filter:none; }
-.kura-page .kura-import-review > header { padding:0; margin-bottom:22px; border:0; display:flex; align-items:flex-start; justify-content:space-between; gap:18px; }
-.kura-page .kura-import-review h2 { font-family:var(--tsugi-font); font-size:22px; font-weight:500; line-height:1.3; margin-top:6px; }
-.kura-import-review > header > button { flex:none; font-size:11px; }
+/* These sibling dialogs use the same inset and vertical rhythm. Do not
+   stack a separate header margin and a body margin on the same gap. */
+.kura-page .kura-import-review[open] { display:grid; grid-template-columns:minmax(0,1fr); align-content:start; gap:14px; }
+.kura-page .kura-import-review > header { padding:0; margin:0; border:0; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.kura-page .kura-import-review > header > div { min-inline-size:0; }
+.kura-page .kura-import-review h2 { font-family:var(--tsugi-font); font-size:22px; font-weight:500; line-height:1.3; margin:0; overflow-wrap:anywhere; }
+.kura-page .kura-import-review > header h2 + p { margin-block-start:5px; }
+.kura-page .kura-import-review > header > button { flex:none; font-size:11px; min-block-size:44px; }
+.kura-page .kura-import-review > :is(p,.kura-import-duplicates) { margin-block:0; }
+.kura-page .kura-import-review > .tsugi-read-action { justify-self:start; }
+.kura-page .kura-import-review .tsugi-read-action { min-block-size:44px; }
+:root[data-host='desktop']:not([data-pointer-focus]) .kura-page .kura-import-review :is(button,summary,input,select,textarea):focus-visible {
+  outline:2px solid var(--tsugi-accent) !important;
+  outline-offset:-2px;
+}
+@media(forced-colors:active) {
+  :root[data-host='desktop']:not([data-pointer-focus]) .kura-page .kura-import-review :is(button,summary,input,select,textarea):focus-visible { outline-color:Highlight !important; }
+}
+
 .kura-import-facts { display:grid; grid-template-columns:auto minmax(0,1fr); gap:11px 22px; margin:0; padding:18px; border-radius:10px; background:var(--tsugi-canvas); font-size:12px; line-height:1.6; }
 .kura-import-facts dt { color:var(--tsugi-muted); }
 .kura-import-facts dd { min-width:0; overflow-wrap:anywhere; }
@@ -295,13 +315,13 @@
   .kura-page .tsugi-dashboard-center .tsugi-vault-onboarding { padding:19px; }
   /* Keep the action on the same axis as the icon tiles below it. The
      existing inline-flex button does not center itself with auto margins. */
-  :root[data-host='desktop'] .tsugi-desktop-rail.kura-rail:not([data-expanded]) { padding-inline:5px 4px; }
-  .kura-page .kura-rail .kura-rail-add {
+  :root[data-host='desktop'] .tsugi-desktop-rail.kura-rail[data-expanded='false'] { padding-inline:5px 4px; }
+  .kura-page .kura-rail:not([data-expanded='true']) .kura-rail-add {
     display:flex; justify-content:center; width:var(--tsugi-rail-tile-height,44px);
     min-height:var(--tsugi-rail-tile-height,44px); padding:0; margin:0 auto 8px;
   }
-  .kura-page .kura-rail .kura-rail-add > span { display:none; }
-  .kura-page .kura-rail .tsugi-dashboard-nav > :is(span,small) { display:none; }
+  .kura-page .kura-rail:not([data-expanded='true']) .kura-rail-add > span { display:none; }
+  .kura-page .kura-rail:not([data-expanded='true']) .tsugi-dashboard-nav > :is(span,small) { display:none; }
   .kura-page .tsugi-dashboard-transfer .tsugi-dashboard-progress { margin-inline-start:50px; }
   .kura-page .tsugi-dashboard-list .tsugi-dashboard-transfer { gap:10px; padding:15px; }
   .kura-manual-grid { grid-template-columns:minmax(0,1fr); gap:23px; }

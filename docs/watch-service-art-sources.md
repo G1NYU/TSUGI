@@ -1,22 +1,22 @@
-# Watch streaming-service cover art
+# Watch streaming-service marks
 
-The Streaming Services tiles use original, unmodified WebP covers from [ImKaptain’s Nuvio assets](https://github.com/ImKaptain/nuvio-assets). Will confirmed permission to use this pack and supplied [the TSUGI owner’s fork](https://github.com/G1NYU/nuvio-assets). The specific image paths are the `coverImageUrl` entries from the [pinned Streaming Services collection](https://github.com/G1NYU/nuvio-assets/blob/89d3f40e06ed17f406f0b710cb18586f5423a462/nuvio-share-hub/collections/streaming_services.json), also available in the [author’s collection export](https://gist.github.com/ImKaptain/c3dd37db5ee2721149687b9fd71c93eb). Each file’s bytes were read from the pinned fork revision and verified against the corresponding Git blob digest before copying. The listed dimensions are the full originals tracked by that pack, not a crop or an upscaled file.
+Streaming Services cards use standalone brand marks over TSUGI-rendered backgrounds. This avoids enlarging the logos baked into the 500px cards from the original, approved [ImKaptain / Nuvio assets pack](https://github.com/G1NYU/nuvio-assets/blob/89d3f40e06ed17f406f0b710cb18586f5423a462/nuvio-share-hub/collections/streaming_services.json). None of the originals below is traced or upscaled. The service names and marks identify catalogues; they do not imply affiliation or endorsement and remain the property of their respective owners. The pack's permission is not relied on for the separate sources below.
 
-Source artwork: ImKaptain / Nuvio assets. Service names, logos and other marks belong to their respective owners; use here identifies their catalogue shelves and does not imply affiliation or endorsement.
+All assets are local in `packages/web/public/design/watch/collections/services/`. Black wordmarks use light-on-dark presentation variants where needed; changes listed below are limited to paint or fitting the original view box, not logo geometry. Each linked file retains its own attribution, license or public-domain designation, and applicable trademark restrictions.
 
-Assets are under `packages/web/public/design/watch/collections/services/`. These images contain the original service marks and tile composition; they do not depend on upstream URLs at runtime.
+| TSUGI asset | Source | Treatment |
+| --- | --- | --- |
+| `netflix.svg` | [Netflix N symbol](https://commons.wikimedia.org/wiki/File:Netflix_2016_N_logo.svg) | Original red vector |
+| `apple-tv.svg` | [Apple TV mark, Simple Icons 14.13.0](https://github.com/simple-icons/simple-icons/blob/14.13.0/icons/appletv.svg) | White monochrome; view box fitted to mark |
+| `hulu.svg` | [Hulu wordmark, Svgl](https://github.com/pheralb/svgl/blob/69f2cee92685f6e933ac7b1d9c9ba81c56568ca2/static/library/hulu-dark.svg) | Hulu green on dark |
+| `hbo-max.svg` | [HBO Max logo](https://commons.wikimedia.org/wiki/File:HBO_Max_(2025).svg) | White monochrome |
+| `prime-video.svg` | [Prime Video wordmark, Svgl](https://github.com/pheralb/svgl/blob/69f2cee92685f6e933ac7b1d9c9ba81c56568ca2/static/library/prime-video.svg) | Blue smile and lead text; secondary wordmark made white |
+| `disney-plus.svg` | [Disney+ wordmark, Svgl](https://github.com/pheralb/svgl/blob/69f2cee92685f6e933ac7b1d9c9ba81c56568ca2/static/library/disneyplus.svg) | Light lettering and blue arc for the dark surface |
+| `crunchyroll.svg` | [Crunchyroll mark, Simple Icons 14.13.0](https://github.com/simple-icons/simple-icons/blob/14.13.0/icons/crunchyroll.svg) | Standalone orange icon |
+| `mgm-plus.png` | [MGM+ transparent mark, TV Logos](https://github.com/tv-logo/tv-logos/blob/main/countries/united-states/mgm-plus-us.png), blob `7d4df71a92dbf02697ec7df1613200add7bbfbd0` | Original standalone 512px PNG, capped at 240 CSS px |
+| `paramount-plus.svg` | [Paramount+ wordmark](https://commons.wikimedia.org/wiki/File:Paramount%2B_logo.svg) | White monochrome |
+| `peacock.svg` | [NBCUniversal Peacock logo](https://commons.wikimedia.org/wiki/File:NBCUniversal_Peacock_Logo_(2026).svg) | White wordmark; original colored dots |
+| `starz.svg` | [STARZ logo](https://commons.wikimedia.org/wiki/File:Starz_2022.svg) | White monochrome |
+| `shudder.svg` | [Shudder wordmark](https://commons.wikimedia.org/wiki/File:Shudder_2017.svg), from [Shudder-logo-flat](https://commons.wikimedia.org/wiki/File:Shudder-logo-flat.png) | Original red vector; source page includes attribution and terms |
 
-| TSUGI asset | Original file | Dimensions | Git blob SHA |
-| --- | --- | --- | --- |
-| `netflix.webp` | [`assets/images/49571953.webp`](https://github.com/G1NYU/nuvio-assets/blob/89d3f40e06ed17f406f0b710cb18586f5423a462/assets/images/49571953.webp) | 500×288 | `cf150961288370206ac6958743935a319378b271` |
-| `prime-video.webp` | [`assets/images/5c86c888.webp`](https://github.com/G1NYU/nuvio-assets/blob/89d3f40e06ed17f406f0b710cb18586f5423a462/assets/images/5c86c888.webp) | 500×288 | `9ec03d69025e01b7dd73d850b81c7a5794c8f2fa` |
-| `hbo-max.webp` | [`assets/images/b59babf1.webp`](https://github.com/G1NYU/nuvio-assets/blob/89d3f40e06ed17f406f0b710cb18586f5423a462/assets/images/b59babf1.webp) | 500×288 | `095412298453346a590edb6e578b3008918cbc5a` |
-| `disney-plus.webp` | [`assets/images/b8c0d25b.webp`](https://github.com/G1NYU/nuvio-assets/blob/89d3f40e06ed17f406f0b710cb18586f5423a462/assets/images/b8c0d25b.webp) | 500×288 | `dac34d97e5752916f03e228520be7a3ef261dd7c` |
-| `apple-tv.webp` | [`assets/images/4d8f0a8f.webp`](https://github.com/G1NYU/nuvio-assets/blob/89d3f40e06ed17f406f0b710cb18586f5423a462/assets/images/4d8f0a8f.webp) | 500×282 | `2509caeb0f42c5b13bf3d0be071cc8d2193ffeb1` |
-| `hulu.webp` | [`assets/images/3a4d1b46.webp`](https://github.com/G1NYU/nuvio-assets/blob/89d3f40e06ed17f406f0b710cb18586f5423a462/assets/images/3a4d1b46.webp) | 500×288 | `91d1a3c8c7436daea378a2116130adf189ddd676` |
-| `paramount-plus.webp` | [`assets/images/3b626b1a.webp`](https://github.com/G1NYU/nuvio-assets/blob/89d3f40e06ed17f406f0b710cb18586f5423a462/assets/images/3b626b1a.webp) | 500×288 | `e31547a65de53e31b7bd1a354301caf830a5123b` |
-| `peacock.webp` | [`assets/images/970b675f.webp`](https://github.com/G1NYU/nuvio-assets/blob/89d3f40e06ed17f406f0b710cb18586f5423a462/assets/images/970b675f.webp) | 500×285 | `ddcc713e888f0f7aad47ad3e5699d06e66e723f2` |
-| `shudder.webp` | [`assets/images/99e24ce1.webp`](https://github.com/G1NYU/nuvio-assets/blob/89d3f40e06ed17f406f0b710cb18586f5423a462/assets/images/99e24ce1.webp) | 500×281 | `abec298ceaf805a4739480504194f08294a0db92` |
-| `mgm-plus.webp` | [`assets/images/d490e713.webp`](https://github.com/G1NYU/nuvio-assets/blob/89d3f40e06ed17f406f0b710cb18586f5423a462/assets/images/d490e713.webp) | 500×500 | `8433cf882c0de6fc025f4e894fe95973ceeb444b` |
-| `starz.webp` | [`assets/images/9e92f9b6.webp`](https://github.com/G1NYU/nuvio-assets/blob/89d3f40e06ed17f406f0b710cb18586f5423a462/assets/images/9e92f9b6.webp) | 500×282 | `9edb864ed6c5d5670b06ab75aa95ce797a470666` |
-| `crunchyroll.webp` | [`assets/images/129a4038.webp`](https://github.com/G1NYU/nuvio-assets/blob/89d3f40e06ed17f406f0b710cb18586f5423a462/assets/images/129a4038.webp) | 500×262 | `fb8a6fcc17bbd197bf3f76c500a63563ccf1b5f9` |
+The card dimensions, stable focus/selection outlines and catalogue routing are independent of these paints.

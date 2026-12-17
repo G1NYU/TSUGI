@@ -10,14 +10,41 @@ button.tsugi-hold::before {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: #ad344e;
+  background: color-mix(in srgb, var(--tsugi-danger, #d75a76) 24%, transparent);
   transform-origin: left;
   transform: scaleX(0);
-  transition: transform 280ms ease-out;
 }
-button.tsugi-hold[data-holding=true]::before {
-  transform: scaleX(1);
-  transition: transform 1250ms linear;
+button.tsugi-hold:dir(rtl)::before { transform-origin: right; }
+button.tsugi-hold[data-holding=true] {
+  border-color: color-mix(in srgb, var(--tsugi-danger, #d75a76) 58%, transparent);
+  color: var(--tsugi-ink, CanvasText);
+}
+@media (prefers-reduced-motion: no-preference) {
+  button.tsugi-hold::before { transition: transform 180ms ease-out; }
+  button.tsugi-hold[data-holding=true]::before {
+    transform: scaleX(1);
+    /* Linear here indicates elapsed hold time; it does not animate the button. */
+    transition: transform 1250ms linear;
+  }
+}
+
+button.tsugi-backup-progress-action {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+button.tsugi-backup-progress-action[aria-disabled=true] { cursor: default; }
+.tsugi-backup-progress-fill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--tsugi-accent, currentColor) 21%, transparent);
+  transform-origin: left center;
+  pointer-events: none;
+}
+.tsugi-backup-progress-fill:dir(rtl) { transform-origin: right center; }
+@media (prefers-reduced-motion: no-preference) {
+  .tsugi-backup-progress-fill { transition: transform 180ms ease-out; }
 }
 button[data-ui=download-button][data-measured] {
   position: relative;
@@ -37,10 +64,16 @@ button[data-ui=download-button][data-measured] {
   opacity: .24;
 }
 @media (prefers-reduced-motion: no-preference) {
-  button[data-magnetic], button[data-magnetic] > span {
-    transition: translate 220ms cubic-bezier(.2,.8,.2,1);
+  @media (hover: hover) and (pointer: fine) {
+    button[data-magnetic] > :is(svg,span) {
+      pointer-events: none;
+      transition: translate 160ms cubic-bezier(.2,.8,.2,1);
+    }
+    button[data-magnetic]:hover:not(:disabled,:focus-visible) > :is(svg,span) {
+      translate: var(--magnet-x, 0px) var(--magnet-y, 0px);
+    }
+    button[data-magnetic] > span { display: inline-flex; }
   }
-  button[data-magnetic] > span { display: inline-flex; }
   [data-ui=seek-time] { transform-origin: center 140%; transition: rotate 100ms ease-out; }
   button[data-ui=download-button] { transition: width 300ms, border-radius 300ms; }
   .tsugi-transfer-percent > span { transition: transform 220ms linear; }
@@ -54,7 +87,7 @@ button[data-ui=download-button][data-measured] {
   @keyframes tsugi-switch-on { 45% { scale: 1.36 .9; } }
   @keyframes tsugi-switch-off { 45% { scale: 1.36 .9; } }
 
-  :is(.UI-DropdownMenu__root,.UI-DropdownMenu__subContent,.UI-ContextMenu__root)[data-state=open] {
+  :is(.UI-DropdownMenu__root:not(.tsugi-card-menu),.UI-DropdownMenu__subContent)[data-state=open] {
     transform-origin: var(--radix-dropdown-menu-content-transform-origin,var(--radix-context-menu-content-transform-origin,center));
     animation: tsugi-menu-arrive 185ms cubic-bezier(.2,.85,.25,1);
   }
@@ -88,7 +121,9 @@ button[data-ui=download-button][data-measured] {
   }
   @keyframes tsugi-sweep { to { background-position: -220% 0; } }
 
-  button[aria-pressed=true] .tsugi-heart-fill { animation: tsugi-slosh 560ms ease-out; }
+  button[aria-pressed=true] .tsugi-heart-fill[data-just-saved] {
+    animation: tsugi-slosh 360ms cubic-bezier(.2,.8,.2,1);
+  }
   @keyframes tsugi-slosh {
     from { clip-path: polygon(0 100%,50% 100%,100% 100%,100% 100%,0 100%); }
     38% { clip-path: polygon(0 37%,50% 60%,100% 51%,100% 100%,0 100%); }

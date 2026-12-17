@@ -6,13 +6,14 @@ export const PAGE_TOP =
   'pt-[calc(1.5rem+env(safe-area-inset-top))] lg:pt-[calc(2.5rem+env(safe-area-inset-top))]';
 
 /** The padded column a page renders into; what follows its title sits as close on every page. */
-export function PageBody({ children }: { children: React.ReactNode }) {
+export function PageBody({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
     <div
       data-ui="page-body"
       className={cn(
         'relative z-[1] space-y-8 px-4 pb-16 lg:ps-0 lg:pe-10 [&>[data-ui=page-header]+*]:!mt-6 [&>[data-ui=page-title]+*]:!mt-6',
-        PAGE_TOP
+        PAGE_TOP,
+        className
       )}
     >
       {children}

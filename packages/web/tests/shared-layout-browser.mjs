@@ -33,13 +33,14 @@ export async function assertPrimarySearchLine(search, area) {
   const geometry=await search.evaluate(node=>{
     const rect=node.getBoundingClientRect(),style=getComputedStyle(node),icon=node.querySelector(':scope > svg')?.getBoundingClientRect();
     const rail=node.closest('.tsugi-desktop-rail'),workspace=rail.querySelector('.tsugi-rail-workspace').getBoundingClientRect();
-    return {viewport:innerWidth,rail:rail.getBoundingClientRect().width,width:rect.width,height:rect.height,
+    return {viewport:innerWidth,expanded:rail.dataset.expanded,rail:rail.getBoundingClientRect().width,width:rect.width,height:rect.height,
       workspace:workspace.width,radius:style.borderRadius,padding:parseFloat(style.paddingInlineStart),gap:parseFloat(style.gap),
       iconWidth:icon?.width,iconHeight:icon?.height};
   });
   const compact=geometry.viewport<=760;
-  assert.ok(Math.abs(geometry.height-(compact?40:48))<=1&&Math.abs(geometry.width-geometry.workspace)<=1&&
-    geometry.radius==='9px'&&geometry.padding===(compact?0:12)&&geometry.gap===(compact?0:12)&&
+  const collapsed=geometry.expanded==='false';
+  assert.ok(Math.abs(geometry.height-(collapsed?44:compact?40:48))<=1&&Math.abs(geometry.width-geometry.workspace)<=1&&
+    geometry.radius==='9px'&&geometry.padding===(collapsed||compact?0:12)&&geometry.gap===(collapsed||compact?0:12)&&
     geometry.iconWidth===20&&geometry.iconHeight===20,
     `${area}: shared Search geometry must be exact: ${JSON.stringify(geometry)}`);
   const key=geometry.viewport+':'+geometry.rail;
@@ -50,7 +51,9 @@ export async function assertPrimarySearchLine(search, area) {
     const label = node.querySelector(':scope > span');
     const hint = node.querySelector(':scope > kbd');
     if (!label || !hint || label.textContent.trim() !== 'Search' || hint.textContent.trim() !== 'Ctrl K') return false;
-    if (innerWidth <= 760) return getComputedStyle(label).display === 'none' && getComputedStyle(hint).display === 'none';
+    const collapsed=node.closest('.tsugi-desktop-rail')?.dataset.expanded==='false';
+    if (collapsed) return getComputedStyle(label).display === 'none' && getComputedStyle(hint).display === 'none';
+    if(innerWidth<=760)return getComputedStyle(hint).display==='none'&&label.getBoundingClientRect().width>0;
     const range = document.createRange();
     range.selectNodeContents(hint);
     const labelRange = document.createRange();
@@ -69,6 +72,15 @@ export async function assertUnframedGroups(groups, label, minimum = 1) {
   }));
   assert.ok(sample.length >= minimum && sample.every(row => row.height > 0), `${label}: real content groups are rendered`);
   assert.ok(sample.every(row => ['transparent', 'rgba(0, 0, 0, 0)'].includes(row.background) && row.image === 'none'), `${label}: no broad background panel surrounds the content: ${JSON.stringify(sample)}`);
+}
+
+async function assertSettingsPanels(sections, name, minimum=1) {
+  const layouts=await sections.evaluateAll(nodes=>nodes.map(node=>{
+    const style=getComputedStyle(node);
+    return {image:style.backgroundImage,rim:style.borderTopWidth,overflow:node.scrollWidth-node.clientWidth};
+  }));
+  assert.ok(layouts.length>=minimum&&layouts.every(item=>item.image.startsWith('linear-gradient')&&item.rim==='1px'&&item.overflow<=1),
+    name+': one bounded surface per task without clipped controls: '+JSON.stringify(layouts));
 }
 
 async function assertOffcutRenderedFace(page, selector, weight, postScriptName) {
@@ -160,22 +172,24 @@ async function assertRailGeometry(page, scope, area) {
     const brand = node.querySelector('.tsugi-rail-brand').getBoundingClientRect();
     const mark = node.querySelector('.tsugi-rail-signature .tsugi-brand-wordmark').getBoundingClientRect();
     const stripHeight = parseFloat(getComputedStyle(node).getPropertyValue('--tsugi-window-strip'));
-    const atTop = document.elementFromPoint(box.left + box.width / 2, 8);
+    // The global Back action can legitimately sit over the rail's center.
+    // Probe the painted edge on either side as well as the center.
+    const topHits=[.2,.5,.8].map(part=>document.elementFromPoint(box.left+box.width*part,8));
     return {
       top: box.top, left: box.left, right: box.right, bottom: box.bottom,
       brandTop: brand.top, brandBottom: brand.bottom,
       brandClearance: mark.top - box.top - stripHeight,
-      minimumBrandClearance: innerWidth <= 760 ? 16 : 22,
+      minimumBrandClearance: node.dataset.expanded==='false' ? 16 : 22,
       background: getComputedStyle(node).backgroundColor,
       canvas: getComputedStyle(document.documentElement).backgroundColor,
-      coversTop: !!atTop && node.contains(atTop), height: innerHeight,
+      coversTop: topHits.some(hit=>hit&&node.contains(hit)), height: innerHeight,
     };
   });
   assert.ok(Math.abs(geometry.top) <= 1 && Math.abs(geometry.left) <= 1 && geometry.coversTop, `${area}: the painted rail reaches the window's top edge: ${JSON.stringify(geometry)}`);
   assert.ok(!['transparent', 'rgba(0, 0, 0, 0)', geometry.canvas].includes(geometry.background), `${area}: rail retains its own tonal surface`);
   assert.ok(geometry.brandTop >= 40 && geometry.brandBottom <= geometry.bottom, `${area}: the interactive brand stays below the window drag strip: ${JSON.stringify(geometry)}`);
   assert.ok(geometry.brandClearance >= geometry.minimumBrandClearance - 1, `${area}: the visible branding has breathing room below the title strip: ${JSON.stringify(geometry)}`);
-  assert.ok(await rail.evaluate(node=>{const s=getComputedStyle(node),p=getComputedStyle(node,'::before'),b=node.getBoundingClientRect();return s.borderRadius==='0px'&&p.content==='none'&&(innerWidth<=760?b.width<=60:b.width>220);}),`${area}: a single square edge-to-edge sidebar and responsive rail width`);
+  assert.ok(await rail.evaluate(node=>{const s=getComputedStyle(node),p=getComputedStyle(node,'::before'),b=node.getBoundingClientRect();return s.borderRadius==='0px'&&p.content==='none'&&(node.dataset.expanded==='false'?Math.abs(b.width-(innerWidth<=760?58:72))<=1:Math.abs(b.width-(innerWidth<=760?Math.min(221,innerWidth*.52):innerWidth<=1300?232:270))<=1);}),`${area}: a single square edge-to-edge sidebar and responsive rail width`);
   assert.ok(geometry.bottom <= geometry.height + 1, `${area}: rail remains within the viewport`);
 
   assert.equal(await rail.evaluate(node=>getComputedStyle(node).borderInlineEndWidth),'1px',area+': shared vertical break line');
@@ -234,16 +248,16 @@ async function assertRailGeometry(page, scope, area) {
     const box=node.getBoundingClientRect();
     const word=node.querySelector('.tsugi-rail-signature .tsugi-brand-wordmark').getBoundingClientRect();
     const brand=node.querySelector('.tsugi-rail-brand').getBoundingClientRect();
-    const compact=innerWidth<=760;
+    const compact=node.dataset.expanded==='false';
     const clearMark=!node.querySelector('[data-ui="tsugi-pictorial-mark"]')&&word.top>=40&&
       Math.abs(word.width-(compact?40:66))<=1&&word.left>=brand.left&&word.right<=box.right&&
       (!compact||Math.abs(word.left+word.width/2-brand.left-brand.width/2)<=2);
     const nav=node.querySelector('.tsugi-rail-media'),style=getComputedStyle(nav);
     const buttons=[...nav.querySelectorAll('button')],sizes=buttons.map(button=>button.getBoundingClientRect());
     return clearMark&&
-      style.display==='grid'&&style.gridTemplateColumns.split(' ').length===(innerWidth<=760?1:4)&&
+      style.display==='grid'&&style.gridTemplateColumns.split(' ').length===(compact?1:4)&&
       buttons.every((button,i)=>!button.querySelector('span')&&!!button.getAttribute('aria-label')&&
-        Math.abs(sizes[i].height-34)<=1&&Math.abs(sizes[i].width-sizes[0].width)<=1);
+        Math.abs(sizes[i].height-(compact?40:34))<=1&&Math.abs(sizes[i].width-sizes[0].width)<=1);
   }),area+': shared wordmark without the pictorial mark and identical icon-only media controls');
   const buttons = media.getByRole('button');
   assert.equal(await media.locator('[aria-current="page"]').getAttribute('aria-label'), area, `${area}: current media remains clear`);
@@ -385,7 +399,7 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
     assert.ok(period.includes(rgbPaletteColor(actual.accent)),theme+': shared wordmark period uses the active accent');
     assert.equal(actual.background, rgbPaletteColor(canvas), theme + ': actual settings material');
     assert.match(actual.family, /^Interface(?:,|$)/, theme + ': consistent settings typography');
-    await assertUnframedGroups(settings.locator(':scope > .tsugi-intro-content > :is(.tsugi-app-general,.tsugi-global-appearance,.tsugi-app-about)'), theme + ': unframed settings', 3);
+    await assertSettingsPanels(settings.locator(':scope > .tsugi-intro-content > :is(.tsugi-app-general,.tsugi-global-appearance,.tsugi-app-about)'), theme+': settings panels',3);
     await assertFitsViewport(page, theme + ': settings');
   };
   const signature = () => settings.evaluate(node => {
@@ -490,9 +504,9 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     await read.waitFor({ state: 'visible' });
     await rail.getByRole('button', { name: 'App settings', exact: true }).click();
     const settings = page.getByRole('dialog', { name: 'App settings', exact: true });
-    await assertUnframedGroups(settings.locator(':scope > .tsugi-intro-content > :is(.tsugi-app-general,.tsugi-global-appearance,.tsugi-app-about)'), 'App settings section wrappers', 3);
+    await assertSettingsPanels(settings.locator(':scope > .tsugi-intro-content > :is(.tsugi-app-general,.tsugi-global-appearance,.tsugi-app-about)'), 'App Settings sections',3);
     const selectStyles=await settings.locator('.tsugi-app-general select:not([multiple],[size])').evaluateAll(nodes=>nodes.map(node=>{const s=getComputedStyle(node);return {appearance:s.appearance,image:s.backgroundImage,size:s.backgroundSize,position:s.backgroundPositionX,padding:s.paddingInlineEnd,border:parseFloat(s.borderTopWidth),height:node.getBoundingClientRect().height,font:s.fontFamily};}));
-    assert.ok(selectStyles.length>=3&&selectStyles.every(s=>s.appearance==='none'&&s.image.startsWith('radial-gradient')&&s.size==='6px 6px'&&s.position==='calc(100% - 13px)'&&s.padding==='30px'&&s.border>=1&&s.height>=42&&/^Interface(?:,|$)/.test(s.font)),'global settings selects have the shared inset dot without losing their field treatment: '+JSON.stringify(selectStyles));
+    assert.ok(selectStyles.length>=3&&selectStyles.every(s=>s.appearance==='none'&&(s.image.match(/radial-gradient/g)??[]).length===3&&s.size==='3px 4px, 3px 4px, 3px 4px, 100% 100%'&&s.position==='calc(100% - 12px), calc(100% - 17px), calc(100% - 22px), 50%'&&s.padding==='35px'&&s.border===1&&s.height>=44&&/^Interface(?:,|$)/.test(s.font)),'global settings selects have the shared three-dot cue without losing their field treatment: '+JSON.stringify(selectStyles));
     const startupSelect = settings.locator('.tsugi-app-general select').first();
     const startupValue = await startupSelect.inputValue();
     const nextKey = await startupSelect.evaluate(node => node.selectedIndex === node.options.length - 1 ? 'ArrowUp' : 'ArrowDown');
@@ -500,12 +514,12 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     assert.notEqual(await startupSelect.inputValue(), startupValue, 'keyboard arrow keys still select the native option');
     await startupSelect.selectOption(startupValue);
     await startupSelect.evaluate(node => node.setAttribute('dir','rtl'));
-    assert.equal(await startupSelect.evaluate(node=>getComputedStyle(node).backgroundPositionX),'13px','the dot is inset from inline end in RTL');
+    assert.equal(await startupSelect.evaluate(node=>getComputedStyle(node).backgroundPositionX),'12px, 17px, 22px, 50%','the three dots remain inset from inline end in RTL');
     await startupSelect.evaluate(node => node.removeAttribute('dir'));
     await page.emulateMedia({forcedColors:'active'});
     assert.deepEqual(await startupSelect.evaluate(node=>{ const style=getComputedStyle(node); return [style.appearance, style.backgroundImage]; }), ['auto','none'], 'forced colors restore the native selector affordance');
     await page.emulateMedia({forcedColors:'none'});
-    if (screenshotDir) await page.screenshot({ path: join(screenshotDir, '44-app-settings-unframed.png'), animations: 'disabled' });
+    if (screenshotDir) await page.screenshot({ path: join(screenshotDir, '44-app-settings-section-geometry.png'), animations: 'disabled' });
     await settings.getByRole('button', { name: 'Close', exact: true }).click();
     await rail.getByRole('button', { name: 'Music', exact: true }).click();
     const music = page.locator('[data-page="music"]');
@@ -534,7 +548,7 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     await sourceDialog.waitFor({state:'hidden'});
     assert.ok(await musicSourceTrigger.evaluate(node=>node===document.activeElement),'Escape restores drawer trigger focus');
     await musicSourceTrigger.click();
-    await assertUnframedGroups(sourceDialog.locator('.tsugi-source-section'), 'Music source section wrappers');
+    await assertSettingsPanels(sourceDialog.locator('.tsugi-source-section'), 'Music source section wrappers');
     const connectYouTube=sourceDialog.getByRole('button', { name: 'Connect YouTube Music', exact: true });
     await connectYouTube.locator('[data-provider-mark="youtube-music"] svg path').waitFor({state:'attached'});
     await connectYouTube.click();
@@ -648,10 +662,12 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
         name+': shared accent tile '+JSON.stringify(styles));
     };
     await assertMusicSelection('Library');
+    await rail.getByRole('button',{name:'Expand sidebar',exact:true}).click();
     await rail.getByRole('button',{name:'Songs',exact:true}).click();
     await assertMusicSelection('Songs');
     await rail.getByRole('button',{name:'Library',exact:true}).click();
     await assertMusicSelection('Library');
+    await rail.getByRole('button',{name:'Collapse sidebar',exact:true}).click();
 
     await rail.getByRole('button', { name: 'Vault', exact: true }).click();
     const vault = page.locator('[data-page="vault"]');

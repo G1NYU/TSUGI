@@ -16,7 +16,7 @@ import { writeWatchHomeLayout } from '@/lib/hosts/shell/watch-home-layout';
 import { readMalPosterBadges, readPosterPattern, writeMalPosterBadges, writePosterPattern, watchPosterSources } from '@/lib/watch-poster-pattern';
 import { StremioAccountImport, AddonLogo, importFailureText, manifestFailureText } from './stremio-account-import';
 import { MdblistSettings } from './mdblist-settings';
-import { WatchSetupGate,TmdbSettings } from './watch-setup-gate';
+import { inspectWatchSetup,watchConnectionsReady,WatchSetupGate,TmdbSettings,type WatchSetupCheck } from './watch-setup-gate';
 import { MalAnimeLibrary } from './mal-anime-library';
 import { WatchFollowingShelf } from './watch-following-shelf';
 import { readWatchFollowing, toggleWatchFollowing, watchFollowKey, watchFollowScope, type WatchFollow } from '@/lib/hosts/shell/watch-following';
@@ -124,7 +124,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
   const [boardSearch,setBoardSearch]=React.useState('');
   const [animeSearch,setAnimeSearch]=React.useState(initialAnimeSearch);
   const [searchMount,setSearchMount]=React.useState<HTMLDivElement|null>(null);
-  const [entered,setEntered]=React.useState(false);
+  const [entered,setEntered]=React.useState(workspace&&initialProfileId!==undefined);
   const amvsEnabled=useAmvsEnabled();
   const [requestedPane,setPane]=React.useState<WatchPane>(initialPane);
   const pane=requestedPane==='amvs'&&!amvsEnabled?'home':requestedPane;
@@ -151,6 +151,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
   const [profileState,setProfileState]=React.useState<ProfileState|null>(null);
   const [profileReady,setProfileReady]=React.useState(false);
   const [setupVerified,setSetupVerified]=React.useState<number>();
+  const [setupCheck,setSetupCheck]=React.useState<WatchSetupCheck>();
   const [profileName,setProfileName]=React.useState('');
   const [renameName,setRenameName]=React.useState('');
   const [,setAvatarRevision]=React.useState(0);
@@ -280,9 +281,12 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
     void run(async()=>{
       const state=await listAddonProfiles();
       if(!mounted.current)return;
-      await reloadProfiles(state);
-      if(mounted.current&&initialProfileId===state.activeProfileId){setEntered(true);onProfileSelected?.(state.activeProfileId);}
-      else if(mounted.current&&initialProfileId!==undefined)onProfileSelected?.(undefined);
+      // A remembered profile indicates an entry preference, not verified
+      // credentials. Do not mount either chooser until native state agrees.
+      const reentry=initialProfileId===state.activeProfileId;
+      if(initialProfileId!==undefined&&!reentry){setEntered(false);onProfileSelected?.(undefined);}
+      await reloadProfiles(state,reentry);
+      if(mounted.current&&reentry){setEntered(true);onProfileSelected?.(state.activeProfileId);}
     });
     return ()=>{mounted.current=false;stopStreams(true,false);const current=pending.current;pending.current=null;if(current)void cancelAddonReview(current.profileId,current.reviewId).catch(()=>{});};
   },[]);
@@ -364,13 +368,22 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
   function clearPage(){setPage(null);seen.current.clear();clearTitle();}
   function choose(next:typeof selection){setSelection(next);setFilters(new Map());clearPage();}
   function clearReview(){const previous=pending.current;pending.current=null;setReview(null);setUrl('');setConsent(false);return previous;}
-  async function reloadProfiles(next?:ProfileState){
-    setSetupVerified(undefined);setProfileReady(false);setProtectedPoster(null);setSources([]);choose(null);
+  async function reloadProfiles(next?:ProfileState,verifyEntry=entered){
+    setSetupVerified(undefined);setSetupCheck(undefined);setProfileReady(false);setProtectedPoster(null);setSources([]);choose(null);
     const result=next??await listAddonProfiles();
     if(!mounted.current)return;
     setProfileState(result);
-    const rows=await listAddons(result.activeProfileId);
-    if(mounted.current){setSources(rows);setProfileReady(true);}
+    const id=result.activeProfileId;
+    const sourceRequest=listAddons(id);
+    const [rows,check]=await Promise.all([sourceRequest,
+      workspace&&(directWatch||setupConnections)&&verifyEntry?inspectWatchSetup(id,sourceRequest):undefined]);
+    if(mounted.current){
+      if(check){
+        setSetupCheck(check);
+        if(watchConnectionsReady(check))setSetupVerified(id);
+      }
+      setSources(rows);setProfileReady(true);
+    }
   }
   async function refreshProfiles(){
     await run(async()=>{
@@ -406,7 +419,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
         if(!mounted.current)return;
       }
       setProfileName('');setDeleteId(0);setDeleteName('');
-      await reloadProfiles(result);
+      await reloadProfiles(result,entered||enter);
       if(mounted.current&&(enter||onPlay&&action.kind==='profile-switch'))onProfileSelected?.(result.activeProfileId);
       if(mounted.current&&enter){setCreating(false);setPane(profileEntryPane.current);setEntered(true);}
 
@@ -1038,10 +1051,11 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
   </section>;
   if(needsSetup){
     if(!profileReady||profileId===undefined)return <section className="tsugi-watch-picker">
-      {error?<p role="alert">{error}</p>:<p role="status"><Trans>Loading profile…</Trans></p>}
-      {!busy&&<button type="button" className="tsugi-read-action" onClick={()=>void refreshProfiles()}><Trans>Refresh profiles</Trans></button>}
+      {error?<p role="alert">{error}</p>:<p role="status"><Trans>Checking your connections…</Trans></p>}
+      {!busy&&<button type="button" className="tsugi-read-action" onClick={()=>void refreshProfiles()}>{error?t`Check saved connections again`:t`Refresh profiles`}</button>}
+      {error&&!busy&&<button type="button" className="tsugi-read-action" onClick={()=>void backToProfiles()}><Trans>Back</Trans></button>}
     </section>;
-    return <WatchSetupGate key={profileId} profileId={profileId} onBack={()=>void backToProfiles()} onReady={async id=>{
+    return <WatchSetupGate key={profileId} profileId={profileId} initialCheck={setupCheck?.profileId===profileId?setupCheck:undefined} onBack={()=>void backToProfiles()} onReady={async id=>{
       const next=await listAddons(id);
       if(mounted.current){updateSources(next,id);setSetupVerified(id);}
     }}/>;
@@ -1099,7 +1113,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
     {workspace&&!hubChooser&&<header className={browseChrome?'tsugi-watch-hub-header tsugi-discover-topbar':homeChrome?'tsugi-watch-hub-header tsugi-watch-home-topbar':onPlay&&!inSettings?'tsugi-watch-hub-header':'tsugi-watch-workspace-banner'} style={{'--tsugi-watch-art':"url('/design/watch/watch-hero.webp')"} as React.CSSProperties}>
       {browseChrome?<><div className="tsugi-discover-crumb"><button type="button" className="tsugi-discover-icon" aria-label={t`Back to Movies & TV`} disabled={busy} onClick={()=>void selectPane('home')}><MovieGlyph name="back"/></button><span><Trans>Movies &amp; TV</Trans></span><span aria-hidden="true">/</span><h3 id={titleId}>{animeChrome?<Trans>Anime</Trans>:dramaChrome?<Trans>Asian Drama</Trans>:amvChrome?<Trans>AMVs</Trans>:<Trans>Discover</Trans>}</h3></div>
         <div className="tsugi-discover-top-tools">{!desktopArea&&<div ref={setSearchMount} data-ui="watch-discover-search"/>}{discoverChrome&&<button type="button" className="tsugi-discover-icon" aria-label={t`Open release calendar`} disabled={busy} onClick={()=>void selectPane('calendar')}><MovieGlyph name="calendar"/></button>}<button type="button" className="tsugi-discover-icon" aria-label={t`Open Watch settings`} disabled={busy} onClick={()=>void selectPane('addons')}><TsugiWorkspaceSettingsIcon /></button></div></>:<>
-      <div className="tsugi-watch-heading-copy"><TsugiBrand className="tsugi-watch-header-brand"/><p><Trans>Watch profile</Trans> / {activeProfile?.name}</p><h3 id={titleId} className={libraryChrome?'tsugi-watch-collection-heading':undefined} tabIndex={libraryChrome?-1:undefined}>{pane==='anime'?<Trans>Anime</Trans>:pane==='discover'?<Trans>Series hub</Trans>:pane==='calendar'?<Trans>Release calendar</Trans>:pane==='continue'?<Trans>Continue watching</Trans>:pane==='asian-drama'?<Trans>Asian Drama</Trans>:pane==='amvs'?<Trans>AMVs</Trans>:pane==='following'?<Trans>Followed movies &amp; TV</Trans>:pane==='favorites'?<Trans>Favorites</Trans>:pane==='queue'?<Trans>Your queue</Trans>:pane==='history'?<Trans>Watch history</Trans>:homeChrome?<><Trans>Movies &amp; TV</Trans> <span aria-hidden="true">/</span> <Trans>Home</Trans></>:pane==='home'?<Trans>Movies &amp; TV</Trans>:<Trans>Watch settings</Trans>}</h3></div>
+      <div className={homeChrome&&desktopArea&&layout==='rail'?'tsugi-watch-heading-copy tsugi-watch-home-heading-a11y':'tsugi-watch-heading-copy'}>{!(homeChrome&&desktopArea&&layout==='rail')&&<TsugiBrand className="tsugi-watch-header-brand"/>}<p><Trans>Watch profile</Trans> / {activeProfile?.name}</p><h3 id={titleId} className={libraryChrome?'tsugi-watch-collection-heading':undefined} tabIndex={libraryChrome?-1:undefined}>{pane==='anime'?<Trans>Anime</Trans>:pane==='discover'?<Trans>Series hub</Trans>:pane==='calendar'?<Trans>Release calendar</Trans>:pane==='continue'?<Trans>Continue watching</Trans>:pane==='asian-drama'?<Trans>Asian Drama</Trans>:pane==='amvs'?<Trans>AMVs</Trans>:pane==='following'?<Trans>Followed movies &amp; TV</Trans>:pane==='favorites'?<Trans>Favorites</Trans>:pane==='queue'?<Trans>Your queue</Trans>:pane==='history'?<Trans>Watch history</Trans>:homeChrome?<><Trans>Movies &amp; TV</Trans> <span aria-hidden="true">/</span> <Trans>Home</Trans></>:pane==='home'?<Trans>Movies &amp; TV</Trans>:<Trans>Watch settings</Trans>}</h3></div>
       {homeChrome&&profileReady&&profileId!==undefined&&<AppearanceTools key={profileId} profile={profileId}/>}
       {!desktopArea&&onPlay&&profileReady&&!title&&['home','discover','calendar','continue','anime'].includes(pane)&&<div ref={setSearchMount} className="tsugi-watch-header-search"/>}
       {(!onPlay||!desktopArea)&&<div className="tsugi-watch-header-actions">
@@ -1113,7 +1127,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
     {workspace&&onPlay&&layout==='rail'&&<TsugiRail area="video" disabled={busy} workspaceTitle={pane === 'anime' ? t`Anime Hub` : undefined} workspaceSettings={{ label: t`Open workspace settings`, open: () => void selectPane('addons') }} className="tsugi-watch-shared-rail"
       utilities={<nav className="tsugi-watch-nav tsugi-rail-local tsugi-watch-rail-actions" data-ui="watch-rail-actions">
         <button type="button" className="tsugi-watch-nav-item" title={t`Streaming hubs`} aria-label={t`Streaming hubs`} disabled={busy} onClick={()=>void selectPane('hubs')}><WatchIcon name="Layers" rail="grid"/><span><Trans>Streaming hubs</Trans></span></button>
-        <button type="button" className="tsugi-watch-nav-item" title={t`Settings`} aria-label={t`Settings`} aria-current={inSettings?'page':undefined} aria-pressed={inSettings} disabled={busy} onClick={()=>void selectPane('addons')}><WatchIcon name="Settings" rail="settings"/><span><Trans>Settings</Trans></span></button>
+        <button type="button" className="tsugi-watch-nav-item" title={t`Settings`} aria-label={t`Settings`} aria-current={inSettings?'page':undefined} aria-pressed={inSettings} disabled={busy} onClick={()=>void selectPane('addons')}><WatchIcon name="SlidersHorizontal" rail="settings" data-settings-scope="workspace"/><span><Trans>Settings</Trans></span></button>
       </nav>}
       footer={<div className="tsugi-rail-profile">{activeProfile&&<button type="button" className="tsugi-watch-profile-badge" data-ui="watch-profile-badge" aria-label={t`Manage Watch profile`} title={activeProfile.name} disabled={busy} onClick={()=>void selectPane('profile')}><WatchProfileAvatar profileId={activeProfile.profileId} name={activeProfile.name} rail/><span className="tsugi-rail-profile-copy"><strong>{activeProfile.name}</strong></span></button>}<button type="button" className="tsugi-rail-profile-switch" title={t`Switch profile`} aria-label={t`Switch profile`} disabled={busy} onClick={()=>void backToProfiles()}><span><Trans>Switch profile</Trans></span><WatchIcon name="Chevrons" rail="switch"/></button></div>}>
       <div ref={desktopArea?setSearchMount:undefined} className="tsugi-watch-nav tsugi-rail-local tsugi-watch-rail-search" data-ui="watch-rail-search"/>
@@ -1124,8 +1138,8 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
       ] as const).map(([heading,items])=><React.Fragment key={heading}><span className="tsugi-rail-label">{heading}</span>{items.filter(([id])=>id!=='amvs'||amvsEnabled).map(([id,label,icon])=><button key={id} type="button" className="tsugi-watch-nav-item" title={label} aria-label={label} aria-current={pane===id?'page':undefined} aria-pressed={pane===id} disabled={busy} onClick={()=>void selectPane(id)}>{<WatchIcon rail={icon} name={navigationIcon(icon,id==='continue')}/>}<span>{label}</span></button>)}</React.Fragment>)}
       </nav>
     </TsugiRail>}
-    <div ref={workspaceContent} className={workspace?'tsugi-watch-content':'contents'} data-watch-settings={workspace&&inSettings||undefined} hidden={hubChooser}>
-    {workspace&&(!onPlay||inSettings)&&<nav className="tsugi-watch-settings-nav" aria-label={t`Watch settings`} data-ui="watch-settings-navigation">
+    <div ref={workspaceContent} className={workspace?inSettings?'tsugi-watch-content tsugi-settings-surface tsugi-hub-settings':'tsugi-watch-content':'contents'} data-watch-settings={workspace&&inSettings||undefined} hidden={hubChooser}>
+    {workspace&&(!onPlay||inSettings)&&<nav className="tsugi-watch-settings-nav tsugi-settings-section" aria-label={t`Watch settings`} data-ui="watch-settings-navigation">
       <label className="tsugi-watch-settings-compact">
         <span><Trans>Settings section</Trans></span>
         <select className="tsugi-menu-select" value={settingChoices.some(([id])=>id===pane)?pane:'addons'} disabled={busy}
@@ -1176,8 +1190,9 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
     </div>
     </>}
     {show('stremio','nuvio')&&profileReady&&profileId!==undefined&&<StremioAccountImport key={workspace?profileId+':'+pane:profileId} fixedProvider={workspace?(pane==='nuvio'?'nuvio':'stremio'):undefined} profileId={profileId} busy={busy} run={run} onActive={setImportActive} onConnect={()=>{clearReview();setImportReport(null);}} onSources={result=>{updateSources(result.sources,profileId);setImportReport({profileId,result});if(workspace&&onPlay)setPane('home');}}/>}
-    {show('manual')&&<><h4><Trans>Add a manifest</Trans></h4>
+    {show('manual')&&<>
     <form className="tsugi-watch-form-stack" onSubmit={e=>{e.preventDefault();void inspect();}}>
+      <h4 className="tsugi-settings-section-header"><WatchIcon name="Plus" aria-hidden/><Trans>Add a manifest</Trans></h4>
       <label><Trans>Configured manifest URL</Trans><input className="tsugi-read-input w-full min-w-0" type="password" autoComplete="off" spellCheck={false} maxLength={16384} value={url} required disabled={manualBlocked} onChange={e=>{setUrl(e.target.value);setConsent(false);}}/></label>
       <label className="flex items-start gap-2"><input type="checkbox" checked={consent} disabled={manualBlocked} onChange={e=>setConsent(e.target.checked)}/><Trans>I trust this addon host and want Tsugi to contact it.</Trans></label>
       <button type="submit" className="tsugi-read-action" disabled={manualBlocked||!url.trim()||!consent}><Trans>Review addon</Trans></button>
@@ -1204,9 +1219,14 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
       <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void selectPane('nuvio')}><Trans>Open Nuvio import</Trans></button>
     </section>}
     {show('addons')&&<>
-    <h4><Trans>Installed addons</Trans></h4>
-    {workspace&&<p><Trans>Sources are tried in this order. Use the arrows to change their priority.</Trans></p>}
-    <button type="button" className="tsugi-read-action tsugi-watch-refresh" disabled={busy} onClick={()=>void refreshProfiles()}><Trans>Refresh installed addons</Trans></button>
+    <section className="tsugi-watch-addon-section tsugi-settings-section">
+      <header className="tsugi-watch-addon-section-head">
+        <div>
+          <h4 className="tsugi-settings-section-header"><WatchIcon name="Layers" aria-hidden/><Trans>Installed addons</Trans></h4>
+          {workspace&&<p><Trans>Sources are tried in this order. Use the arrows to change their priority.</Trans></p>}
+        </div>
+        <button type="button" className="tsugi-read-action tsugi-watch-refresh" disabled={busy} onClick={()=>void refreshProfiles()}><Trans>Refresh installed addons</Trans></button>
+      </header>
     {profileReady&&!sources.length&&<p><Trans>No addons installed for this profile.</Trans></p>}
     <div className="tsugi-watch-addon-list" data-ui="watch-installed-addons">{sources.map((s,index)=><div key={s.sourceId} data-stremio-source-id={s.sourceId} className="tsugi-watch-addon-row">
       <div className="tsugi-watch-addon-identity">
@@ -1224,6 +1244,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
         <button type="button" className="tsugi-watch-addon-icon" aria-label={t`Remove`} title={t`Remove`} disabled={busy} onClick={()=>void change({kind:'remove',sourceId:s.sourceId})}><FiTrash2 aria-hidden/></button>
       </div>
     </div>)}</div>
+    </section>
     {source&&catalog&&selection&&<form className="space-y-3" data-ui="stremio-catalog" onSubmit={e=>{e.preventDefault();void load(0);}}>
       <h4 className="break-words">{source.manifest.name}</h4>
       <label><Trans>Catalogue</Trans><select className="tsugi-menu-select w-full" disabled={busy} value={selection.catalogIndex} onChange={e=>choose({sourceId:source.sourceId,catalogIndex:Number(e.target.value)})}>
@@ -1302,9 +1323,9 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
       {!automatic&&<div className="flex flex-wrap items-center justify-start gap-2">{onPlay&&<TitleActionMenu key={JSON.stringify([profileId,title.mediaType,title.id])} title={details?.name??title.name} actions={detailActions(title)} disabled={busy||titleLoading}/>}<button type="button" className="tsugi-read-action tsugi-watch-title-secondary tsugi-watch-close-title" disabled={busy} onClick={closeTitle}><MovieGlyph name="back"/><Trans>Close title</Trans></button></div>}
       {resumeMatch?.episodeTitle&&<p>{resumeMatch.episodeTitle}</p>}
       {resumeMs>0&&<p><Trans>Saved playback position:</Trans> {watchTime(resumeMs)}</p>}
-      {automatic&&<nav className="tsugi-watch-text-tabs tsugi-watch-detail-tabs" data-ui="watch-detail-tabs" data-selection-glide="underline" aria-label={t`Title sections`}>
+      {automatic&&<nav className="tsugi-watch-text-tabs tsugi-watch-detail-tabs" data-ui="watch-detail-tabs" data-selection-glide="border" aria-label={t`Title sections`}>
         {([...(hasEpisodeTab?[['episodes',t`Episodes`] as const]:[]),['cast',t`Cast & crew`] as const,['details',t`Details`] as const,['related',t`More like this`] as const]).map(([id,label])=><button key={id} type="button" aria-pressed={activeDetailTab===id} onClick={()=>setDetailTab(id)}>{label}</button>)}
-        <SelectionGlide kind="underline" selection={activeDetailTab} keyboard/>
+        <SelectionGlide kind="border" selection={activeDetailTab} keyboard/>
       </nav>}
       <div className={automatic?'tsugi-watch-detail-grid':'contents'}>
       <div className="tsugi-watch-detail-main">

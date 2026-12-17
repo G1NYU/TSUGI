@@ -19,9 +19,18 @@ function errorText(reason:unknown){
   if(code==='account-auth')return t`The account could not be authenticated. Check your credentials.`;
   return t`Setup could not be verified. Please retry.`;
 }
-type State={profileId:number;status:WatchSetupStatus;directReady:boolean};
+export type WatchSetupCheck={profileId:number;status:WatchSetupStatus;directReady:boolean};
 function hasConfiguredAddon(sources:AddonSource[]){
   return sources.some(source=>source.sourceId>0&&source.enabled&&!source.manifest.configurationRequired);
+}
+
+export async function inspectWatchSetup(profileId:number,sources?:Promise<AddonSource[]>):Promise<WatchSetupCheck>{
+  const status=await loadWatchSetup(profileId);
+  const directReady=status.accountProvider===null&&hasConfiguredAddon(await (sources??listAddons(profileId)));
+  return {profileId,status,directReady};
+}
+export function watchConnectionsReady(check:WatchSetupCheck){
+  return check.status.tmdbConnected&&(check.status.accountProvider!==null||check.directReady);
 }
 
 /** Use the same protected native review/install flow as manual addon settings.
@@ -101,11 +110,11 @@ export function TmdbSettings({profileId}:{profileId:number}){
 
 /** Native, per-profile status is authoritative. Never use a localStorage flag
  * to decide whether the required account import and TMDB validation passed. */
-export function WatchSetupGate({profileId,onReady,onBack,onReaderEntry}:{
-  profileId?:number;onReady(profileId:number):void|Promise<void>;onBack?:()=>void;onReaderEntry?:()=>void;
+export function WatchSetupGate({profileId,initialCheck,onReady,onBack,onReaderEntry}:{
+  profileId?:number;initialCheck?:WatchSetupCheck;onReady(profileId:number):void|Promise<void>;onBack?:()=>void;onReaderEntry?:()=>void;
 }){
   const [readerEntry,setReaderEntry]=React.useState(false);
-  const [state,setState]=React.useState<State|null>(null),[loading,setLoading]=React.useState(true);
+  const [state,setState]=React.useState<WatchSetupCheck|null>(initialCheck??null),[loading,setLoading]=React.useState(!initialCheck);
   const [busy,setBusy]=React.useState(false),[error,setError]=React.useState(''),[revision,setRevision]=React.useState(0);
   const [report,setReport]=React.useState<ImportResult|null>(null),[accepted,setAccepted]=React.useState(false);
   const [provider,setProvider]=React.useState<ImportProvider|'aiostreams'>('stremio'),[importActive,setImportActive]=React.useState(false);
@@ -113,15 +122,15 @@ export function WatchSetupGate({profileId,onReady,onBack,onReaderEntry}:{
   const heading=React.useId();
   React.useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   React.useEffect(()=>{
+    if(revision===0&&initialCheck&&initialCheck.profileId===profileId)return;
     let active=true;delivered.current=false;setState(null);setLoading(true);setError('');setReport(null);setAccepted(false);
     void(async()=>{try{
       const id=profileId??(await listAddonProfiles()).activeProfileId;
-      const status=await loadWatchSetup(id);
-      const directReady=status.accountProvider===null&&hasConfiguredAddon(await listAddons(id));
-      if(active)setState({profileId:id,status,directReady});
+      const check=await inspectWatchSetup(id);
+      if(active)setState(check);
     }catch(reason){if(active)setError(errorText(reason));}finally{if(active)setLoading(false);}})();
     return()=>{active=false;};
-  },[profileId,revision]);
+  },[profileId,initialCheck,revision]);
   const run=React.useCallback(async(work:()=>Promise<void>)=>{
     if(flight.current)return;flight.current=true;setBusy(true);setError('');
     try{await work();}catch(reason){if(mounted.current)setError(errorText(reason));}
@@ -133,7 +142,7 @@ export function WatchSetupGate({profileId,onReady,onBack,onReaderEntry}:{
     if(mounted.current){setState({profileId:id,status,directReady:status.accountProvider===null&&hasConfiguredAddon(result.sources)});setReport(old=>({...result,historyImport:result.historyImport??old?.historyImport}));setAccepted(false);}
   }
   const importedCount=report?.historyImport?.imported??0;
-  const ready=!readerEntry&&!loading&&!!state&&(profileId===undefined||state.profileId===profileId)&&state.status.tmdbConnected&&(state.status.accountProvider!==null||state.directReady)&&((!report?.rejected.length&&!report?.historyImport?.unavailable)||accepted);
+  const ready=!readerEntry&&!loading&&!!state&&(profileId===undefined||state.profileId===profileId)&&watchConnectionsReady(state)&&((!report?.rejected.length&&!report?.historyImport?.unavailable)||accepted);
   React.useEffect(()=>{
     if(!ready||busy||!state||delivered.current)return;
     delivered.current=true;

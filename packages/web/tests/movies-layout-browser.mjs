@@ -5,8 +5,10 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 import { assertPrimarySearchLine } from './shared-layout-browser.mjs';
+import { captureConnectedSettings } from './hub-settings-blueprint-browser.mjs';
+import { assertContextMenuDesign } from './context-menu-design-browser.mjs';
 
-export async function verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
+export async function verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir, sidebarOnly = false, settingsGallery = false, baseline = false }) {
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 }, locale: 'en-GB', reducedMotion: 'reduce' });
   page.setDefaultTimeout(20_000);
   const failures = [];
@@ -58,7 +60,7 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
   };
   try {
     await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${installStremioFixture.toString()})(false);if(window.top===window)window.aiostreamsApp.miniPlayer=true;`});
-    await page.addInitScript(({ base, userId }) => {
+    await page.addInitScript(({ base, userId, sidebarOnly }) => {
       const put = (key, value) => localStorage.setItem(key, JSON.stringify(value));
       put('aiostreams-web-servers', [{ base, name: 'Original movie server', logo: null, lastUsed: 1 }]);
       put('aiostreams-web-server', base);
@@ -69,7 +71,11 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
       put('tsugi-onboarding-complete-v1', true);
       put('tsugi-startup-area-v1', 'video');
       put('aiostreams-web-interface-desktop-navigation', 'sidebar');
-    }, { base, userId });
+      if (sidebarOnly) {
+        localStorage.setItem('tsugi-watch-sidebar', 'expanded');
+        localStorage.setItem('tsugi-music-sidebar', 'collapsed');
+      }
+    }, { base, userId, sidebarOnly });
     await page.routeWebSocket(url => url.pathname.startsWith(basePath + '/'), () => {});
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
@@ -130,6 +136,79 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     const sharedRail=sidebar().locator('[data-ui="tsugi-desktop-rail"][data-area="video"]');
     await sharedRail.waitFor({state:'visible'});
     assert.equal(await sharedRail.count(),1,'connected Movies uses the same desktop rail as other worlds');
+    if (settingsGallery) {
+      await sidebar().locator('[data-name="settings"]').click();
+      await captureConnectedSettings({page,screenshotDir,baseline});
+      return;
+    }
+    if (sidebarOnly) {
+      // A real signed-in AIO route: the rail must carry the other hubs'
+      // setting even when the previous per-World values conflict.
+      const railFor = area => page.locator(`[data-ui="tsugi-desktop-rail"][data-area="${area}"]:visible`).last();
+      const toggleFor = area => railFor(area).locator('[data-ui="tsugi-rail-toggle"]');
+      const switchTo = (from, to) => railFor(from).locator(`.tsugi-rail-media > button[data-name="${to}"]`).click();
+      const check = async (area, expanded) => {
+        const toggle = toggleFor(area);
+        await toggle.waitFor();
+        await toggle.scrollIntoViewIfNeeded();
+        assert.equal(await toggle.getAttribute('aria-expanded'), String(expanded), `${area} inherits the shared width`);
+        assert.equal(await toggle.getAttribute('aria-label'), expanded ? 'Collapse sidebar' : 'Expand sidebar');
+        const metrics = await toggle.evaluate(node => {
+          const rail = node.closest('[data-ui="tsugi-desktop-rail"]');
+          const parent = node.parentElement;
+          const railBox = rail.getBoundingClientRect();
+          const control = node.getBoundingClientRect();
+          const app = parent.querySelector('[data-settings-scope=app]').getBoundingClientRect();
+          return { width: rail.offsetWidth, reserved: rail.closest('[data-ui="sidebar"]')?.offsetWidth,
+            size: [node.offsetWidth,node.offsetHeight], last: parent.lastElementChild === node,
+            aligned: Math.abs(app.left+app.width/2-control.left-control.width/2)<=1,
+            visible: control.top >= railBox.top && control.bottom <= innerHeight,
+            hit: node.contains(document.elementFromPoint(control.left+control.width/2,control.top+control.height/2)) };
+        });
+        assert.ok(metrics.last && metrics.visible && metrics.hit, `${area}: bottom toggle is reachable: ${JSON.stringify(metrics)}`);
+        assert.deepEqual(metrics.size,[32,32]);
+        assert.equal(metrics.width, expanded ? ((await page.viewportSize()).width > 1300 ? 270 : 232) : 72);
+        if(area==='video') assert.equal(metrics.reserved,metrics.width,'AIO reserves no phantom gutter');
+        if(!expanded) assert.ok(metrics.aligned,`${area}: bottom toggle aligns with App settings`);
+        return toggle;
+      };
+      for (const [width,height] of [[2048,1124],[1100,620]]) {
+        await page.setViewportSize({width,height});
+        let toggle = await check('video',false);
+        if(screenshotDir) await capture(`aio-sidebar-collapsed-${width}`);
+        await toggle.hover();
+        await toggle.press('Enter');
+        await check('video',true);
+        if(screenshotDir) await capture(`aio-sidebar-expanded-${width}`);
+        await switchTo('video','music');
+        toggle=await check('music',true);
+        await toggle.press('Space');
+        await check('music',false);
+        await switchTo('music','video');
+        await check('video',false);
+        await switchTo('video','read');
+        toggle=await check('read',false);
+        await toggle.click();
+        await switchTo('read','video');
+        toggle=await check('video',true);
+        await toggle.click();
+        await switchTo('video','vault');
+        await check('vault',false);
+        await switchTo('vault','video');
+        await check('video',false);
+        await page.reload();
+        await home().locator('[data-slide="0"][data-details] [data-ui="hero-title"]').waitFor();
+        await check('video',false);
+        await noHorizontalOverflow('AIO shared sidebar');
+      }
+      console.log('PASS: signed-in AIO sidebar shares both states bidirectionally with Music, Reader and Vault, with a reachable bottom toggle at 2048px and 1100px.');
+      return;
+    }
+
+    // The following layout fixture measures the labelled desktop rail.
+    // The independent shared-sidebar case covers its collapsed default.
+    const expandRail=sharedRail.getByRole('button',{name:'Expand sidebar',exact:true});
+    if(await expandRail.count())await expandRail.click();
     await assertPrimarySearchLine(sharedRail.locator('[data-rail-primary="search"]'), 'Connected Movies');
     const menuNames = await sharedRail.locator('.tsugi-rail-local > button').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-name')));
     assert.deepEqual(menuNames.slice(0, 2), ['search', 'home'], 'Search precedes the local movie destinations');
@@ -152,7 +231,7 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
         sidebar: { x: sideRect.x, y: sideRect.y, width: sideRect.width, height: sideRect.height },
         sidebarBackground: getComputedStyle(side).backgroundColor,
         logoTop: side.querySelector('.tsugi-rail-brand').getBoundingClientRect().top,
-        sharedWidth:parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tsugi-rail-width')),
+        sharedWidth:parseFloat(getComputedStyle(side).getPropertyValue('--tsugi-rail-width')),
         heroStart: heroRect.x + parseFloat(getComputedStyle(hero).paddingLeft),
         rowsStart: rowRect.x + parseFloat(getComputedStyle(rows).paddingLeft),
       };
@@ -218,7 +297,13 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     const liveCard = liveShelf.getByText(channelTitle,{exact:true});
     await liveCard.click({button:'right'});
     const menu = page.locator('[data-ui="item-menu"]:visible');
-    await menu.waitFor();
+    await assertContextMenuDesign(menu);
+    await page.keyboard.press('Escape');
+    await menu.waitFor({state:'hidden'});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await liveCard.click({button:'right'});
+    await assertContextMenuDesign(menu,{motion:true});
+    await page.emulateMedia({reducedMotion:'reduce'});
     const labelFit = await menu.evaluate(root=>{
       const title=root.querySelector('.tsugi-card-menu-title-text');
       const body=root.querySelector('[role=menuitem]');
@@ -395,23 +480,27 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     assert.ok(Math.abs(settings.title.x-settings.index.x)<.5&&Math.abs(settings.search.x-settings.content.x)<.5,
       'Settings title and search align to the navigation and content columns respectively');
     const settingsSurfaces = await settingsPage().evaluate(root => {
-      const selectors = [
-        '[data-ui="settings-tab-group"]',
-        '[data-ui="settings-tab"]',
-        '[data-ui="settings-card-body"]',
-        '[data-ui="settings-card-item"]',
-      ];
-      return selectors.map(selector => {
+      const styles = selector => {
         const element = root.querySelector(selector);
-        if (!element) return { selector, missing: true };
+        if (!element) return null;
         const s = getComputedStyle(element);
-        return { selector, background: s.backgroundColor, image: s.backgroundImage, shadow: s.boxShadow, border: s.borderTopWidth };
-      });
+        return { image: s.backgroundImage, shadow: s.boxShadow, border: s.borderTopWidth, radius: s.borderTopLeftRadius };
+      };
+      return {groups: ['[data-ui="settings-tab-group"]','[data-ui="settings-card"]'].map(styles),
+        rows: ['[data-ui="settings-card-body"]','[data-ui="settings-card-item"]'].map(styles)};
     });
-    assert.ok(settingsSurfaces.every(item => !item.missing && ['transparent', 'rgba(0, 0, 0, 0)'].includes(item.background) && item.image === 'none' && item.shadow === 'none' && item.border === '0px'), 'Movies Settings categories, icons and descriptions sit on the page background: '+JSON.stringify(settingsSurfaces));
+    assert.ok(settingsSurfaces.groups.every(item=>item&&item.image.includes('gradient')&&item.border==='1px'&&parseFloat(item.radius)>=12),'AIO settings categories and controls use one rimmed surface per group: '+JSON.stringify(settingsSurfaces));
+    assert.ok(settingsSurfaces.rows.every(item=>item&&item.image==='none'&&item.shadow==='none'&&item.border==='0px'),'individual rows remain flat inside the shared surface');
     const selectedSettings = settingsPage().locator('[data-ui="settings-tab"][data-name="interface"]');
+    const settledSelectionColor = () => selectedSettings.evaluate(async el => {
+      void getComputedStyle(el).backgroundColor;
+      await Promise.allSettled(el.getAnimations().map(animation=>animation.finished));
+      return getComputedStyle(el).backgroundColor;
+    });
+    const selectionColor = await settledSelectionColor();
+    assert.ok(!['transparent', 'rgba(0, 0, 0, 0)'].includes(selectionColor), 'selected settings category has a subtle stable marker');
     await selectedSettings.hover();
-    assert.ok(['transparent', 'rgba(0, 0, 0, 0)'].includes(await selectedSettings.evaluate(el => getComputedStyle(el).backgroundColor)), 'Settings hover does not repaint a grey tile');
+    assert.equal(await settledSelectionColor(),selectionColor,'hover does not replace the selected category treatment');
     await capture('41-movies-settings-bounded');
     console.log('PASS: real Movies settings retain a240px index, bounded detail column and native titlebar clearance.');
     const aboutTab = settingsPage().locator('[data-ui="settings-tab"][data-name="about"]');
@@ -583,7 +672,9 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
       const corners = await compactShortcuts.evaluate(row => {
         const ring = getComputedStyle(row, '::after');
         const group = row.closest('[data-ui="settings-tab-group"]');
-        const groupRadius = parseFloat(getComputedStyle(group).borderEndEndRadius);
+        const groupStyle = getComputedStyle(group);
+        const groupRadius = parseFloat(groupStyle.borderEndEndRadius);
+        const groupInset = parseFloat(groupStyle.paddingBlockEnd) + parseFloat(groupStyle.borderBlockEndWidth);
         const rowBox = row.getBoundingClientRect();
         const nav = row.closest('.tsugi-video-shell').querySelector('[data-ui="mobile-nav"] > .glass-surface');
         const tab = nav.querySelector('[data-name="account"]');
@@ -596,7 +687,7 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
           ringInside: ring.content !== 'none' && ring.borderBottomStyle === 'solid' &&
             parseFloat(ring.borderBottomWidth) >= 2 &&
             [ring.top,ring.right,ring.bottom,ring.left].every(edge => parseFloat(edge) >= 3) &&
-            Math.abs(parseFloat(ring.borderEndEndRadius)+parseFloat(ring.bottom)-groupRadius) <= 1,
+            Math.abs(parseFloat(ring.borderEndEndRadius)+parseFloat(ring.bottom)+groupInset-groupRadius) <= 1,
           nextGroupGap:group.parentElement.nextElementSibling.getBoundingClientRect().top-rowBox.bottom,
           dockCentered:Math.abs(dock.left-(innerWidth-dock.right)) <= 1 && dock.left >= 12,
           safeBottom:innerHeight-dock.bottom,

@@ -59,6 +59,43 @@ export function groupInstalledSources(sources: ReadonlyArray<SourceMetadata>): S
   );
 }
 
+const PREFERRED_SOURCE_LANGUAGES_KEY = 'tsugi-source-preferred-language-v1';
+const MAX_PREFERRED_SOURCE_LANGUAGES = 4_096;
+const validPreferenceCode = (code: unknown): code is string => typeof code === 'string' && /^[a-z0-9_-]{1,24}$/i.test(code);
+
+export function readPreferredSourceLanguages(): Map<string, string> {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(PREFERRED_SOURCE_LANGUAGES_KEY) ?? '[]');
+    return new Map(Array.isArray(value) ? value.slice(0, MAX_PREFERRED_SOURCE_LANGUAGES)
+      .filter((entry): entry is [string, string] => Array.isArray(entry) && entry.length === 2 &&
+        typeof entry[0] === 'string' && entry[0].length <= 8_192 && validPreferenceCode(entry[1])) : []);
+  } catch {
+    return new Map();
+  }
+}
+
+export function savePreferredSourceLanguage(current: ReadonlyMap<string, string>, item: SourceMetadata): Map<string, string> | null {
+  if (!item.extension?.pkgName || !validPreferenceCode(item.lang)) return null;
+  const key = extensionSourceKey(item.extension);
+  if (key.length > 8_192) return null;
+  const next = new Map(current);
+  next.set(key, item.lang);
+  if (next.size > MAX_PREFERRED_SOURCE_LANGUAGES) return null;
+  try {
+    const value = JSON.stringify([...next]);
+    localStorage.setItem(PREFERRED_SOURCE_LANGUAGES_KEY, value);
+    return localStorage.getItem(PREFERRED_SOURCE_LANGUAGES_KEY) === value ? next : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Defaults are applied only after source, repository and language filters. */
+export function preferredSourceMember(group: SourceGroup, preferences: ReadonlyMap<string, string>): SourceMetadata {
+  const language = preferences.get(group.key);
+  return group.members.find(item => language === item.lang) ?? group.members[0];
+}
+
 export function readHiddenSourceLanguages(): Set<string> {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(HIDDEN_SOURCE_LANGUAGES_KEY) ?? '[]');
@@ -74,12 +111,7 @@ export function sourceLanguageEnabled(source: SourceMetadata, hidden: ReadonlySe
   return key === null || !hidden.has(key);
 }
 
-export function saveSourceLanguageEnabled(current: ReadonlySet<string>, source: SourceMetadata, enabled: boolean): Set<string> | null {
-  const key = sourceLanguageKey(source);
-  if (!key || key.length > 8_192) return null;
-  const next = new Set(current);
-  if (enabled) next.delete(key);
-  else next.add(key);
+function persistHiddenSourceLanguages(next: Set<string>): Set<string> | null {
   if (next.size > MAX_HIDDEN_SOURCE_LANGUAGES) return null;
   try {
     const value = JSON.stringify([...next]);
@@ -88,6 +120,35 @@ export function saveSourceLanguageEnabled(current: ReadonlySet<string>, source: 
   } catch {
     return null;
   }
+}
+
+export function saveSourceLanguageEnabled(current: ReadonlySet<string>, source: SourceMetadata, enabled: boolean): Set<string> | null {
+  const key = sourceLanguageKey(source);
+  if (!key || key.length > 8_192) return null;
+  const next = new Set(current);
+  if (enabled) next.delete(key);
+  else next.add(key);
+  return persistHiddenSourceLanguages(next);
+}
+
+export const isEnglishSourceLanguage = (code: string) => /^en(?:[-_][a-z0-9]+)*$/i.test(code);
+export type SourceLanguagePreset = 'english' | 'all' | 'none';
+
+/** One write for the full extension, independent of the dialog search term. */
+export function saveSourceLanguagePreset(current: ReadonlySet<string>, members: readonly SourceMetadata[], preset: SourceLanguagePreset): Set<string> | null {
+  if (!members.length || (preset === 'english' && !members.some(item => isEnglishSourceLanguage(item.lang)))) return null;
+  const group = members[0].extension;
+  if (!group?.pkgName) return null;
+  const groupKey = extensionSourceKey(group);
+  const next = new Set(current);
+  for (const item of members) {
+    if (!item.extension || extensionSourceKey(item.extension) !== groupKey) return null;
+    const key = sourceLanguageKey(item);
+    if (!key || key.length > 8_192) return null;
+    if (preset === 'all' || (preset === 'english' && isEnglishSourceLanguage(item.lang))) next.delete(key);
+    else next.add(key);
+  }
+  return persistHiddenSourceLanguages(next);
 }
 
 /** A language option is scoped to one package and repository. Keep the

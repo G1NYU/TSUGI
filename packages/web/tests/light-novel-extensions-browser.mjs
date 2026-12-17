@@ -294,12 +294,15 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await startReading.hover();
     const startBox=await startReading.boundingBox();
     await page.mouse.move(startBox.x+startBox.width*.8,startBox.y+startBox.height*.65);
-    assert.ok(await startReading.evaluate(button=>button.hasAttribute('data-magnetic')&&
-      !['','0px','0px 0px'].includes(button.style.translate)&&!!button.querySelector('span').style.translate),
-    'real Light Novel primary action responds to pointer motion without starting playback');
+    await page.waitForFunction(button=>parseFloat(getComputedStyle(button.querySelector('span')).translate)>0,await startReading.elementHandle());
+    assert.deepEqual(await startReading.boundingBox(),startBox,'magnetic content neither translates nor resizes the button hit target');
+    assert.ok(await startReading.evaluate(button=>button.hasAttribute('data-magnetic')&&parseFloat(button.style.getPropertyValue('--magnet-x'))<=3));
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-edition-magnetic.png'),animations:'disabled'});
     await page.mouse.move(2,2);
-    assert.ok(await startReading.evaluate(button=>['0px','0px 0px'].includes(button.style.translate)));
+    assert.equal(await startReading.evaluate(button=>button.style.getPropertyValue('--magnet-x')),'0px');
     await page.emulateMedia({reducedMotion:'reduce'});
+    await page.mouse.move(startBox.x+startBox.width*.8,startBox.y+startBox.height*.65);
+    assert.equal(await startReading.evaluate(button=>getComputedStyle(button.querySelector('span')).translate),'none','reduced motion keeps the label still');
     for(const width of [1440,1024,768,390]){
       await page.setViewportSize({width,height:900});
       const geometry=await back.evaluate(button=>({button:button.getBoundingClientRect().width,container:button.parentElement.clientWidth}));

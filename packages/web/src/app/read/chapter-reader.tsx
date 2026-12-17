@@ -10,6 +10,7 @@ import { TsugiMediaIcon } from '@/components/tsugi-brand';
 import { closeReadingChapter, readImage, readRequest } from '@/lib/hosts/shell/reading';
 import { readerWindow, nextPageIndex, visibleReadingPage, chapterGroups, readerKeyCommand, readerPageBoundary, initialReaderCoverage, readerDisplayedPages, readerGroupTurn, readerSpreadStart, readerClickCommand, readerViewportColumns, type ReaderColumns, type ReadingChapter } from './reader-utils';
 import { ReaderSettings } from './reader-settings';
+import './reader-settings-overlays.css';
 import { readReaderShortcuts, READER_SHORTCUTS_CHANGED, READER_SHORTCUTS_KEY } from './reader-shortcuts';
 import { ReadingCat } from '@/components/reading-cat';
 import { readReaderPreferences, saveReaderPreferences, readTitleReaderPreferences, saveTitleReaderPreferences, READER_DEFAULTS, DEFAULT_READER_GAP, normalizeReaderPreferences, readerArtworkFilter, readReaderScroll, type ReaderPreferences } from './reader-preferences';
@@ -648,7 +649,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
           </div>
         </div>
       </aside>}
-      {settings && <aside className="tsugi-chapter-settings tsugi-chapter-settings-options"><ReaderSettings value={preferences} onChange={setPreferences} onClose={dismissReaderPanel}
+      {settings && <aside className="tsugi-chapter-settings tsugi-chapter-settings-options tsugi-settings-surface"><ReaderSettings value={preferences} onChange={setPreferences} onClose={dismissReaderPanel}
         titleScope={identity ? { enabled: scope.enabled, onChange: changeScope } : undefined} /></aside>}
       {chapterMenu && <aside ref={chapterPanel} className="tsugi-chapter-settings tsugi-reader-chapter-menu" aria-label={t({ id: "Chapter list", message: "Chapter list" })}>
         <div className="flex items-center justify-between gap-2"><h3 className="font-semibold"><Trans id="Chapters">Chapters</Trans></h3><button type="button" className="tsugi-reader-icon" onClick={dismissReaderPanel} aria-label={t({ id: "Close chapter list", message: "Close chapter list" })}><FiX aria-hidden/></button></div>

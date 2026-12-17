@@ -144,6 +144,10 @@
 :root[data-host='desktop'] .tsugi-player-choice-popup .tsugi-player-choice-item:is([data-highlighted],[data-state='checked']){
   background:color-mix(in srgb,var(--player-glass-neutral-ink) 12%,transparent);color:var(--tsugi-ink);
 }
+:root[data-host='desktop']:not([data-pointer-focus]) .tsugi-player-choice-popup .tsugi-player-choice-item:focus-visible {
+  outline:1px solid var(--tsugi-accent)!important;
+  outline-offset:-2px;
+}
 @media(prefers-reduced-transparency:reduce),(forced-colors:active){
   :root .tsugi-player-choice-popup.UI-Select__content[role='listbox'][data-state='open']{
     background:var(--player-glass-neutral);backdrop-filter:none;
@@ -161,6 +165,9 @@
 }
 @media(forced-colors:active){
   :root[data-host='desktop'] .tsugi-player-choice-popup .tsugi-player-choice-item[data-highlighted]{background:Highlight;color:HighlightText}
+  :root[data-host='desktop']:not([data-pointer-focus]) .tsugi-player-choice-popup .tsugi-player-choice-item:focus-visible {
+    outline-color:HighlightText!important;
+  }
 }
 
 .tsugi-player-setting-heading{display:flex;align-items:flex-start;gap:10px;margin-block-end:9px}

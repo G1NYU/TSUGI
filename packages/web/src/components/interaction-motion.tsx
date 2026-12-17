@@ -1,10 +1,11 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 
-export function setMagneticOffset(button:HTMLButtonElement,x:number,y:number){
-  button.style.translate=x+'px '+y+'px';
-  const label=Array.from(button.children).reverse().find(child=>child instanceof HTMLSpanElement && !!child.textContent?.trim());
-  if(label instanceof HTMLElement)label.style.translate=x*.48+'px '+y*.48+'px';
+function setMagneticOffset(button: HTMLButtonElement, x: number, y: number) {
+  // Translate only the art inside the button so its focus ring and hit area
+  // stay at their real position. Capping the offset keeps big labels steady.
+  button.style.setProperty('--magnet-x', Math.max(-3, Math.min(3, x)) + 'px');
+  button.style.setProperty('--magnet-y', Math.max(-2, Math.min(2, y)) + 'px');
 }
 
 /** Apply only to primary actions, never to small transport or window controls. */
@@ -80,9 +81,14 @@ export function useSeekTilt(){
   function move(x:number,time:number){
     const sample=previous.current;
     previous.current={x,time};
-    if(!sample||!label.current||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-    const v=(x-sample.x)/Math.max(8,time-sample.time);
-    label.current.style.rotate=Math.max(-26,Math.min(26,v*10))+'deg';
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      reset();
+      return;
+    }
+    if (!sample || !label.current) return;
+    const v = (x - sample.x) / Math.max(8, time - sample.time);
+    // Keep digits legible during even very fast scrubbing.
+    label.current.style.rotate = Math.max(-10, Math.min(10, v * 6)) + 'deg';
     window.clearTimeout(timer.current);
     timer.current=window.setTimeout(reset,105);
   }

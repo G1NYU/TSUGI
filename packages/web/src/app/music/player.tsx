@@ -107,7 +107,8 @@ export type MusicPlayerProps = {
   onRepeat(mode: RepeatMode): void;
   onQueue(index: number): void;
   onMoveQueue(index: number, direction: -1 | 1): void;
-  onRemoveQueue(index: number): void;
+  onRemoveQueue(index: number, entry: QueueEntry<EclipseTrack>): boolean;
+  queueRemoval?: { title: string; undo(): boolean };
   onClearUpcoming(): void;
   onSaveQueue?(name: string): boolean;
 };
@@ -510,13 +511,13 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
           event.preventDefault(); event.stopPropagation(); changeDock('closed');
         }}>
         <header className="tsugi-dock-header">
-          <nav data-selection-glide="underline" aria-label={t`Listening views`}>
+          <nav data-selection-glide="border" aria-label={t`Listening views`}>
             <button type="button" aria-pressed={dockMode === 'now'} onClick={() => changeDock('now')}><Trans>Now playing</Trans></button>
             <button type="button" disabled={p.live} aria-pressed={dockMode === 'lyrics'} onClick={() => changeDock('lyrics')}><Trans>Lyrics</Trans></button>
             <button type="button" aria-pressed={dockMode === 'queue'} onClick={() => changeDock('queue')}><Trans>Queue</Trans></button>
-            <SelectionGlide kind="underline" selection={dockMode}/>
+            <SelectionGlide kind="border" selection={dockMode} keyboard/>
           </nav>
-          <button type="button" className={buttonClass} aria-label={t`Close listening panel`} onClick={() => changeDock('closed')}><BrushClose aria-hidden /></button>
+          <button type="button" className={buttonClass} data-focus="own" aria-label={t`Close listening panel`} onClick={() => changeDock('closed')}><BrushClose aria-hidden /></button>
         </header>
         <div className="tsugi-dock-body" {...dockViewport}>
           {dockNow && <>

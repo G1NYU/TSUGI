@@ -32,6 +32,14 @@ export async function verifyReaderDisplayBrowser({ browser, origin, installDeskt
     const pageButton = name => reader.getByRole('button', { name, exact: true });
     await open(title);
     await openSettings();
+    for (const [width,height] of [[2048,1124],[390,820]]) {
+      await page.setViewportSize({width,height});
+      const group=settings.locator('[data-reader-setting="layout"]');
+      const design=await group.evaluate(node=>({material:getComputedStyle(node).backgroundImage,overflow:node.scrollWidth-node.clientWidth}));
+      assert.ok(design.material.startsWith('linear-gradient')&&design.overflow<=1,JSON.stringify(design));
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`reader-chapter-settings-${width}.png`),animations:'disabled'});
+    }
+    await page.setViewportSize({width:1200,height:900});
     await settings.getByRole('checkbox', { name: 'Use settings for this title', exact: true }).check();
     await settings.getByRole('button', { name: 'Top to bottom', exact: true }).click();
     await settings.getByRole('button', { name: '90°', exact: true }).click();

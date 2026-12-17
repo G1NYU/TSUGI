@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { assertReaderDeskSettingsSpacing } from './reader-desk-settings-spacing-browser.mjs';
 
 /** Drive the real chapter reader with offline copies. Same-title editions use
  * different checked source paths; no third-party text or extensions load. */
@@ -145,20 +146,20 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
       window.dispatchEvent(new CustomEvent('tsugi-theme-change',{detail:theme}));
     },theme);
     await chooseTheme('mocha');
-    assert.equal(await chromeColor(),'rgb(24, 24, 37)');
+    assert.equal(await chromeColor(),'rgb(17, 17, 27)');
     assert.equal(await paperColor(),'rgb(245, 239, 220)','explicit Sepia remains independent of the app');
     await modal.getByRole('radio',{name:'Follow app',exact:true}).check();
     assert.equal(await paperColor(),'rgb(17, 17, 27)');
     assert.equal(await copy.evaluate(node=>getComputedStyle(node).color),'rgb(205, 214, 244)');
     await chooseTheme('deep-tide');
-    assert.equal(await chromeColor(),'rgb(24, 43, 44)');
+    assert.equal(await chromeColor(),'rgb(16, 32, 33)');
     assert.equal(await paperColor(),'rgb(16, 32, 33)');
     assert.equal(await modal.locator('.rd-preview-type').evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(16, 32, 33)');
     await screenshot('light-novel-desk-deep-tide-1440.png');
     await modal.getByRole('radio',{name:'Warm dark',exact:true}).check();
     assert.equal(await paperColor(),'rgb(38, 27, 23)');
     await chooseTheme('aio-dark');
-    assert.equal(await chromeColor(),'rgb(16, 20, 24)');
+    assert.equal(await chromeColor(),'rgb(9, 13, 16)');
     assert.equal(await paperColor(),'rgb(38, 27, 23)');
     await modal.getByLabel('Custom page background').fill('#233021');
     await modal.getByLabel('Custom text color').fill('#e9e9d8');
@@ -168,6 +169,8 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
     await chooseTheme('deep-tide');
     assert.equal(await paperColor(),'rgb(35, 48, 33)','custom paper remains independent of the app');
     await modal.getByRole('radio',{name:'Sepia',exact:true}).check();
+    assert.ok(await modal.locator('.rd-novel-setting-panel').first().evaluate(node=>getComputedStyle(node).backgroundImage.startsWith('linear-gradient')));
+    await assertReaderDeskSettingsSpacing(modal);
     await screenshot('light-novel-desk-1440.png');
     await page.setViewportSize({width:390,height:950});
     assert.deepEqual((await look()).slice(0,2),['paper','19px']);
@@ -175,6 +178,7 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
     assert.ok(await reading.getByRole('button',{name:'Reading settings for this chapter',exact:true}).evaluate(el=>{
       const {width,height}=el.getBoundingClientRect();return width>=44&&height>=44;
     }),'compact toolbar action has a full touch target');
+    await assertReaderDeskSettingsSpacing(modal);
     assert.equal(await reading.locator('.rd-reading-area').evaluate(el=>el.inert),true,'the compact drawer keeps reading controls out of the tab order');
     await modal.getByRole('button',{name:'This novel',exact:true}).click();
     await modal.getByRole('radio',{name:'Dark',exact:true}).check();

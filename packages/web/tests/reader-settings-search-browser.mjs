@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { assertUnframedGroups } from './shared-layout-browser.mjs';
 
 function installReaderSettingsSearchFixture() {
   if (window.top !== window) return;
@@ -40,20 +39,17 @@ export async function verifyReaderSettingsSearchBrowser({ browser, origin, insta
   const clear = async () => { await settings.getByRole('button', { name: 'Clear settings search', exact: true }).click(); await frames(); };
   const surfaces = async () => {
     assert.deepEqual(await groups(), ['size', 'wheel', 'shortcuts']);
-    // The maintainer requires unboxed settings labels. Preserve the actual
-    // checkbox, temporary hover/focus feedback, and all persistence checks.
-    await assertUnframedGroups(settings.locator('.tsugi-reader-setting-group[data-reader-setting]'), 'Reader settings content groups');
-    const borders = await settings.locator('[data-reader-setting]').evaluateAll(rows => rows.map(row => {
-      const style = getComputedStyle(row);
-      return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth];
+    const framed = await settings.locator('.tsugi-reader-setting-group[data-reader-setting]').evaluateAll(groups=>groups.length>0&&groups.every(group=>{
+      const style=getComputedStyle(group);
+      return style.backgroundImage.includes('gradient')&&style.borderTopWidth==='1px'&&parseFloat(style.borderTopLeftRadius)>=12;
     }));
-    assert.ok(borders.every(widths => widths.every(width => width === '0px')), 'settings groups and toggle rows have no separator rules');
+    assert.ok(framed,'the full Reader page and live chapter settings both use the Player Settings section treatment');
     const toggle = settings.locator('label.tsugi-reader-setting-toggle[data-reader-setting="wheel"]');
     assert.equal(await toggle.getByRole('checkbox').count(), 1, 'the retained surface belongs to a single interactive setting');
     await page.mouse.move(1, 1);
     await search().focus();
     await frames();
-    assert.ok(['transparent', 'rgba(0, 0, 0, 0)'].includes(await toggle.evaluate(node => getComputedStyle(node).backgroundColor)), 'the resting toggle label has no decorative row band');
+    assert.equal(await toggle.evaluate(node => getComputedStyle(node).backgroundImage.startsWith('repeating-linear-gradient')),false,'the resting toggle label has no zebra stripe');
     const categorySurfaces = await settings.locator('.tsugi-read-subnav > button').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundColor));
     assert.ok(categorySurfaces.length > 0 && categorySurfaces.every(color => ['transparent', 'rgba(0, 0, 0, 0)'].includes(color)), 'Reader settings categories have no boxed labels');
   };

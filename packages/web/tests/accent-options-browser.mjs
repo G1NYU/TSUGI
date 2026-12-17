@@ -63,6 +63,13 @@ export async function verifyAccentOptionsBrowser({browser,origin,installDesktopF
       });
       if(!touch)assert.equal(fit.rows,2,'two desktop rows at '+width+': '+JSON.stringify(fit));
       assert.ok(fit.sizes.every(r=>r.inside&&!r.overflow&&r.height>=(touch?44:40)&&r.width>=44),JSON.stringify(fit));
+      const splitShortLabels=await accents.locator('button > span').evaluateAll(labels=>labels.flatMap(label=>{
+        if(!/^(Lavender|Graphite|Emerald)$/.test(label.textContent.trim()))return [];
+        const range=document.createRange();
+        range.selectNodeContents(label);
+        return range.getClientRects().length>1?[label.textContent]:[];
+      }));
+      assert.deepEqual(splitShortLabels,[],'short accent names stay on one line inside the smallest cards');
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'tsugi-accent-settings-'+width+'.png'),animations:'disabled'});
       await dialog.getByRole('button',{name:'Close',exact:true}).click();
       assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-global-accent-v1'))),'soft-red');

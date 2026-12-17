@@ -9,6 +9,7 @@ import { useDesktopArea } from '@/lib/desktop-area';
 import { RailMediaSwitcher } from './rail-media-switcher';
 import { RailSelectionGlide } from './rail-selection-glide';
 import { TsugiReleaseShortcut } from './tsugi-release-settings';
+import { useTsugiRailPreference } from './tsugi-rail-preference';
 
 /** Shared desktop navigation. One scrollable body keeps the actual
  * destinations and bottom utilities reachable in short windows. */
@@ -26,23 +27,14 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
   workspaceTitle?: string;
   workspaceSettings?: { label: string; open: () => void };
 }) {
-  const watch = className.split(' ').includes('tsugi-watch-shared-rail');
-  const [expanded, setExpanded] = useState(() => {
-    try { return watch && localStorage.getItem('tsugi-watch-sidebar') === 'expanded'; }
-    catch { return false; }
-  });
+  const [expanded, toggle] = useTsugiRailPreference();
   const toggleLabel = expanded ? t`Collapse sidebar` : t`Expand sidebar`;
-  function toggle() {
-    setExpanded(!expanded);
-    try { localStorage.setItem('tsugi-watch-sidebar', expanded ? 'collapsed' : 'expanded'); }
-    catch { /* The in-memory control still works in private mode. */ }
-  }
   const [tip,setTip]=useState<{label:string;top:number;left:number}|null>(null);
   const hideTip=()=>setTip(null);
   function showTip(target:EventTarget){
-    if(!watch||expanded||!(target instanceof Element))return;
+    if(expanded||!(target instanceof Element))return;
     const button=target.closest('button');
-    const label=button?.getAttribute('aria-label')||button?.title;
+    const label=button?.getAttribute('aria-label')||button?.title||button?.textContent?.trim();
     if(!button||!label||!rail.current)return;
     const bounds=button.getBoundingClientRect();
     setTip({label,top:Math.max(4,Math.min(innerHeight-40,bounds.top+4)),left:rail.current.getBoundingClientRect().right+6});
@@ -81,24 +73,23 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
   return <><aside ref={rail}
     onPointerOver={e=>showTip(e.target)} onPointerOut={hideTip}
     onFocus={e=>showTip(e.target)} onBlur={hideTip} onScrollCapture={hideTip} onClickCapture={hideTip}
-    data-expanded={watch ? expanded : undefined} className={'tsugi-desktop-rail ' + className} data-ui="tsugi-desktop-rail" data-area={area} aria-label={sectionLabel}>
+    data-expanded={expanded} className={'tsugi-desktop-rail ' + className} data-ui="tsugi-desktop-rail" data-area={area} aria-label={sectionLabel}>
     <div className="tsugi-rail-header" data-ui="tsugi-rail-header">{brand}</div>
     <div className="tsugi-rail-body">
       <div className="tsugi-rail-workspace">{children}<RailSelectionGlide /></div>
       <div className="tsugi-rail-bottom">
-        {(utilities || footer || watch) && <div className="tsugi-rail-utilities">{utilities}{(footer || watch)&&<div className="tsugi-rail-local">{footer}{watch&&<TsugiReleaseShortcut disabled={disabled} className="tsugi-rail-global"/>}</div>}</div>}
+        <div className="tsugi-rail-utilities">{utilities}<div className="tsugi-rail-local">{footer}<TsugiReleaseShortcut disabled={disabled} className="tsugi-rail-global"/></div></div>
         <RailMediaSwitcher area={area} actions={actions} disabled={disabled} className={mediaClassName} onVideoOpen={onVideoOpen}/>
         <div className="tsugi-rail-footer" data-ui="tsugi-shared-rail-footer">
-          {!watch&&<TsugiReleaseShortcut disabled={disabled} className="tsugi-rail-global"/>}
           {globalSettings&&<button type="button" className="tsugi-rail-global" disabled={disabled} onClick={actions.openSettings} title={settings} aria-label={settings}><WatchIcon name="Settings" data-settings-scope="app"/><span>{settings}</span></button>}
-          {watch&&<button className="watch-collapse" type="button" aria-expanded={expanded} aria-label={toggleLabel} title={toggleLabel} onClick={toggle}>
+          <button className="tsugi-rail-toggle" data-ui="tsugi-rail-toggle" type="button" aria-expanded={expanded} aria-label={toggleLabel} title={toggleLabel} onClick={toggle}>
             <WatchIcon name={expanded ? 'PanelLeftClose' : 'PanelLeftOpen'}/>
-          </button>}
+          </button>
         </div>
       </div>
     </div>
   </aside>
-    {tip&&!expanded&&createPortal(<div aria-hidden="true" className="watch-rail-tip" style={{top:tip.top,left:tip.left}}>{tip.label}</div>,document.body)}
+    {tip&&!expanded&&createPortal(<div aria-hidden="true" className="tsugi-rail-tip" style={{top:tip.top,left:tip.left}}>{tip.label}</div>,document.body)}
     {titleStrip && area !== 'music' && area !== 'home' && <div data-ui="tsugi-workspace-titlebar" className="tsugi-workspace-titlebar">
       <div className="tsugi-workspace-titlebar-left">
         <span><Trans>TSUGI · {stripTitle}</Trans></span>

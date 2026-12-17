@@ -1,3 +1,4 @@
+import { CachedImage } from '@/components/cached-image';
 import { WatchIcon } from './watch-icons';
 import { LiquidHeart } from './watch-motion';
 import { magneticAction } from '@/components/interaction-motion';
@@ -9,7 +10,6 @@ import { useDesktopArea } from '@/lib/desktop-area';
 import { ScrollRoot, watch } from '@/hooks/use-in-view';
 import { watchPosterScroll, whenPosterIdle } from '@/components/media/catalogue-poster';
 import React from 'react';
-import { useReducedMotion } from 'motion/react';
 import { FiArrowUpRight, FiBookmark, FiFilm, FiPause, FiPlay } from 'react-icons/fi';
 import { ownDirectionalKeys } from '@/lib/input/dispatch';
 import { watchLandscapeSources, watchPosterSources } from '@/lib/watch-poster-pattern';
@@ -17,6 +17,7 @@ import { createPortal } from 'react-dom';
 import { searchPublicAnime } from './anime-public-discovery';
 import { SeriesDiscovery } from './series-discovery';
 import { searchTvmaze } from '@/lib/hosts/shell/tvmaze';
+import { LuGripVertical } from 'react-icons/lu';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { MovieGlyph} from '@/components/movie-icons';
@@ -35,7 +36,7 @@ import './watch-search-palette.css';
 import { useWatchResumeArtwork } from '@/lib/hosts/shell/watch-artwork';
 import { chooseWatchFeatured, watchResumePresentation, watchCountryFromLocales } from '@/lib/hosts/shell/watch-presentation';
 
-import { readWatchHomeLayout,writeWatchHomeLayout,normalizeWatchHomeLayout,moveWatchHomeSection,toggleWatchHomeSection,toggleWatchHomePin, isHomeCollectionGroup, type HomeWatchFilter, type HomeSection,type WatchHomeLayout } from '@/lib/hosts/shell/watch-home-layout';
+import { readWatchHomeLayout,writeWatchHomeLayout,normalizeWatchHomeLayout,moveWatchHomeSection,placeWatchHomeSection,toggleWatchHomeSection,toggleWatchHomePin, isHomeCollectionGroup, type HomeWatchFilter, type HomeSection,type WatchHomeLayout } from '@/lib/hosts/shell/watch-home-layout';
 
 import { HomeCollectionPanel, HomeCollectionRow, homeCollectionGroupLabel, type HomeCollectionSelection } from './watch-home-collections';
 
@@ -130,6 +131,40 @@ function HomeCustomization({layout,save,error,busy}:{layout:WatchHomeLayout;save
   const {order}=layout;
   const pinHintId=React.useId();
   const panel=React.useRef<HTMLElement>(null);
+  const dragSource=React.useRef<HomeSection|null>(null);
+  const [drag,setDrag]=React.useState<{section:HomeSection;target?:HomeSection;edge?:'before'|'after'}|null>(null);
+  const endDrag=()=>{dragSource.current=null;setDrag(null);};
+  function beginDrag(section:HomeSection,event:React.DragEvent<HTMLSpanElement>){
+    if(busy){event.preventDefault();return;}
+    dragSource.current=section;
+    event.dataTransfer.effectAllowed='move';
+    event.dataTransfer.setData('text/plain',section);
+    const row=event.currentTarget.closest<HTMLElement>('[data-home-section-control]');
+    if(row)event.dataTransfer.setDragImage(row,20,20);
+    setDrag({section});
+  }
+  function dragEdge(event:React.DragEvent<HTMLDivElement>){
+    const row=event.currentTarget.getBoundingClientRect();
+    return event.clientY<row.top+row.height/2?'before':'after';
+  }
+  function approach(section:HomeSection,event:React.DragEvent<HTMLDivElement>){
+    const source=dragSource.current;
+    if(!source||busy)return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect='move';
+    const edge=dragEdge(event);
+    const target=placeWatchHomeSection(layout,source,section,edge)===layout?undefined:section;
+    setDrag(old=>old?.section===source&&old.target===target&&old.edge===edge?old:{section:source,target,edge});
+  }
+  function drop(section:HomeSection,event:React.DragEvent<HTMLDivElement>){
+    const source=dragSource.current;
+    if(!source||busy)return;
+    event.preventDefault();
+    const next=placeWatchHomeSection(layout,source,section,dragEdge(event));
+    endDrag();
+    if(next!==layout)save(next);
+  }
+
   function move(section:HomeSection,delta:-1|1,button:HTMLButtonElement){
     const hadFocus=document.activeElement===button;
     save(moveWatchHomeSection(layout,section,delta));
@@ -146,10 +181,11 @@ function HomeCustomization({layout,save,error,busy}:{layout:WatchHomeLayout;save
     ...'AE AR AT AU BE BR CA CH CL CO CZ DE DK ES FI FR GB GR HK HU ID IE IL IN IT JP KR MX MY NL NO NZ PE PH PL PT RO SA SE SG SK TH TR TW UA US VN ZA'.split(' ')]));
   const names=new Intl.DisplayNames(navigator.languages,{type:'region'});
   const choices=regions.map(code=>({code,label:names.of(code)??code})).sort((a,b)=>a.label.localeCompare(b.label));
-  return <section ref={panel} className="tsugi-home-customization" data-ui="watch-home-customization" aria-label={t`Home layout`}>
-    <h3><Trans>Home layout</Trans></h3>
-    <div className="tsugi-home-customization-row"><label><input type="checkbox" checked={layout.hero} disabled={busy} onChange={event=>save({...layout,hero:event.target.checked})}/><span><Trans>Cinematic hero</Trans></span></label></div>
-    <div className="tsugi-home-customization-row tsugi-home-catalogue-region">
+  return <section ref={panel} className="tsugi-home-customization tsugi-settings-surface" data-ui="watch-home-customization" aria-label={t`Home layout`}>
+    <h3 className="tsugi-settings-section-header"><WatchIcon name="SlidersHorizontal"/><Trans>Home layout</Trans></h3>
+    <div className="tsugi-settings-section tsugi-home-customization-block" role="group" aria-label={t`Hero and catalogue region`}>
+    <div className="tsugi-home-customization-row tsugi-settings-row"><label><input type="checkbox" className="tsugi-settings-switch" checked={layout.hero} disabled={busy} onChange={event=>save({...layout,hero:event.target.checked})}/><span><Trans>Cinematic hero</Trans></span></label></div>
+    <div className="tsugi-home-customization-row tsugi-settings-row tsugi-home-catalogue-region">
       <label htmlFor="tsugi-home-catalogue-region"><Trans>Catalogue region</Trans></label>
       <select id="tsugi-home-catalogue-region" className="tsugi-menu-select" value={layout.region??''} disabled={busy}
         onChange={event=>save({...layout,region:event.target.value||undefined})}>
@@ -158,11 +194,17 @@ function HomeCustomization({layout,save,error,busy}:{layout:WatchHomeLayout;save
       </select>
     </div>
     <p className="tsugi-home-catalogue-note"><Trans>Streaming catalogues use your TMDB connection and availability data from JustWatch. Playback sources are managed separately.</Trans></p>
+    </div>
+    <div className="tsugi-settings-section tsugi-home-customization-block" role="group" aria-label={t`Home sections`}>
+    <h4 className="tsugi-settings-section-header"><WatchIcon name="Layers"/><Trans>Home sections</Trans></h4>
     <p id={pinHintId} className="tsugi-home-catalogue-note"><Trans>Pin marks a saved shortcut. You can move it anywhere on Home.</Trans></p>
     {order.map((section,index)=>{
       const label=isHomeCollectionGroup(section)?homeCollectionGroupLabel(section):labels[section];
-      return <div key={section} className="tsugi-home-customization-row" data-home-section-control={section}>
-        <label><input type="checkbox" checked={!layout.hidden.includes(section)} disabled={busy} onChange={()=>save(toggleWatchHomeSection(layout,section))}/><span>{label}</span></label>
+      return <div key={section} className="tsugi-home-customization-row tsugi-settings-row" data-home-section-control={section}
+        data-dragging={drag?.section===section||undefined} data-drop-edge={drag?.target===section?drag.edge:undefined}
+        onDragOver={event=>approach(section,event)} onDrop={event=>drop(section,event)}>
+        <div className="tsugi-home-reorder-title"><span className="tsugi-home-reorder-grip" draggable={!busy} data-ui="watch-home-reorder-grip" aria-hidden="true"
+          onDragStart={event=>beginDrag(section,event)} onDragEnd={endDrag}><LuGripVertical/></span><label><input type="checkbox" checked={!layout.hidden.includes(section)} disabled={busy} onChange={()=>save(toggleWatchHomeSection(layout,section))}/><span>{label}</span></label></div>
         <div className="tsugi-home-customization-actions">
           {isHomeCollectionGroup(section)&&<button type="button" className="tsugi-read-action" disabled={busy} aria-describedby={pinHintId}
             aria-label={layout.unpinned?.includes(section)?t`Pin ${label}`:t`Unpin ${label}`}
@@ -174,6 +216,7 @@ function HomeCustomization({layout,save,error,busy}:{layout:WatchHomeLayout;save
         </div>
       </div>;
     })}
+    </div>
     {error&&<p role="alert"><Trans>Home layout could not be saved.</Trans></p>}
     <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>save(normalizeWatchHomeLayout(null))}><Trans>Restore default layout</Trans></button>
   </section>;
@@ -204,12 +247,90 @@ function HomeSpotlight({profileId,mediaType,feed,busy,posterPattern,openTitle,ca
   </section>;
 }
 
+type HeroArtSource={url:string;backdrop:boolean};
+const heroMotionQuery='(prefers-reduced-motion: reduce)';
+const readHeroReducedMotion=()=>window.matchMedia(heroMotionQuery).matches;
+function subscribeHeroReducedMotion(notify:()=>void){
+  const media=window.matchMedia(heroMotionQuery);
+  media.addEventListener('change',notify);
+  return ()=>media.removeEventListener('change',notify);
+}
+const serverHeroReducedMotion=()=>false;
+
+
+/** Keep the displayed frame until the replacement has painted. */
+function MoviesHeroArtwork({sources,reducedMotion}:{sources:HeroArtSource[];reducedMotion:boolean}){
+  const signature=JSON.stringify(sources);
+  const [failed,setFailed]=React.useState<{signature:string;count:number}>();
+  const [layers,setLayers]=React.useState<{front:HeroArtSource|null;back:HeroArtSource|null}>({front:null,back:null});
+  const attempt=failed?.signature===signature?failed.count:0;
+  const incoming=sources[attempt];
+  const pending=incoming?.url!==layers.front?.url?incoming:undefined;
+  const back=layers.back?.url===pending?.url||reducedMotion?null:layers.back;
+  function failedImage(url:string){
+    setFailed({signature,count:attempt+1});
+    if(attempt+1>=sources.length)setLayers(old=>old.front?.url===url?old:{front:null,back:null});
+  }
+  return <BackdropFrame className="pointer-events-none tsugi-watch-featured-art">
+    {(sources.length?[back,layers.front,pending]:[]).filter((source):source is HeroArtSource=>!!source).map(source=>{
+      const stage=source.url===pending?.url?'pending':source.url===layers.front?.url?'front':'back';
+      return <CachedImage key={source.url} src={source.url} alt="" draggable={false} loading="eager" decoding="async"
+        data-ui="artwork" data-hero-frame={stage}
+        className={'tsugi-hero-frame '+(source.backdrop?'tsugi-watch-featured-backdrop':'tsugi-watch-featured-poster')}
+        onLoad={stage!=='pending'?undefined:event=>{
+          const image=event.currentTarget;
+          const ready=()=>{
+            if(!image.isConnected||image.dataset.heroFrame!=='pending'||!image.naturalWidth)return;
+            setLayers(old=>({front:source,back:reducedMotion?null:old.front}));
+          };
+          const reject=()=>{if(image.isConnected&&image.dataset.heroFrame==='pending')failedImage(source.url);};
+          if(typeof image.decode==='function')void image.decode().then(ready,reject);
+          else ready();
+        }}
+        onError={stage!=='pending'?undefined:()=>failedImage(source.url)}
+        onTransitionEnd={stage!=='front'?undefined:event=>{
+          if(event.propertyName==='opacity')setLayers(old=>old.front?.url===source.url&&old.back?{front:old.front,back:null}:old);
+        }}/>
+    })}
+  </BackdropFrame>;
+}
+
+const HERO_TITLE_WAIT_MS=1800;
+
+/** Choose a single title treatment for the current slide, never text followed by a late logo. */
+function MoviesHeroTitle({name,logo,metadataPending}:{name:string;logo?:string|null;metadataPending:boolean}){
+  const [logoResult,setLogoResult]=React.useState<{url:string;decoded:boolean}>();
+  const [gaveUp,setGaveUp]=React.useState(false);
+  const decoded=!!logo&&logoResult?.url===logo&&logoResult.decoded;
+  const failed=!!logo&&logoResult?.url===logo&&!logoResult.decoded;
+  const state=gaveUp||failed||(!metadataPending&&!logo)?'text':decoded?'logo':'pending';
+  React.useEffect(()=>{
+    if(state!=='pending')return;
+    const timer=window.setTimeout(()=>setGaveUp(true),HERO_TITLE_WAIT_MS);
+    return ()=>window.clearTimeout(timer);
+  },[state]);
+  const settle=(image:HTMLImageElement,url:string,ok:boolean)=>{
+    if(image.isConnected)setLogoResult({url,decoded:ok});
+  };
+  return <h2 className="tsugi-home-hero-title" aria-label={name} data-hero-title-state={state}>
+    {state==='text'?<span aria-hidden="true">{name}</span>:
+      <span className="tsugi-watch-featured-logo" aria-hidden="true">
+        {logo&&<CachedImage key={logo} src={logo} alt="" draggable={false} loading="eager" decoding="async"
+          onLoad={event=>{
+            const image=event.currentTarget;
+            void image.decode().then(()=>settle(image,logo,true),()=>settle(image,logo,false));
+          }}
+          onError={event=>settle(event.currentTarget,logo,false)}/>}
+      </span>}
+  </h2>;
+}
+
 /** Hover, focus, rotation and metadata are local to the hero, not every shelf. */
 function MoviesHomeHero({profileId,featuredItems,active,paused,busy,customizing,continuing,openTitle,openHistory,cardActions}:
   Pick<Props,'profileId'|'active'|'paused'|'busy'|'openTitle'|'openHistory'|'cardActions'> & {
     featuredItems:ReturnType<typeof chooseWatchFeatured<{sourceId?:number}>>;customizing:boolean;continuing:WatchHistoryEntry[];
   }){
-  const [featuredResolved,setFeaturedResolved]=React.useState<{key:string;title:TmdbTitle}|null>(null);
+  const [featuredResolved,setFeaturedResolved]=React.useState<{key:string;title:TmdbTitle|null}|null>(null);
   const options=React.useRef<HTMLDivElement>(null);
   const menuId=React.useId();
   const [menuOpen,setMenuOpen]=React.useState(false);
@@ -220,7 +341,7 @@ function MoviesHomeHero({profileId,featuredItems,active,paused,busy,customizing,
   const [heroVisible,setHeroVisible]=React.useState(true);
   const [documentVisible,setDocumentVisible]=React.useState(()=>!document.hidden);
   const heroRef=React.useRef<HTMLElement|null>(null);
-  const reducedMotion=useReducedMotion();
+  const reducedMotion=React.useSyncExternalStore(subscribeHeroReducedMotion,readHeroReducedMotion,serverHeroReducedMotion);
   const heroIndex=Math.max(0,featuredItems.findIndex(row=>row.key===heroKey));
   const featured=featuredItems[heroIndex],displayedKey=featured?.key;
   React.useEffect(()=>{if(displayedKey&&displayedKey!==heroKey)setHeroKey(displayedKey);},[displayedKey,heroKey]);
@@ -253,8 +374,9 @@ function MoviesHomeHero({profileId,featuredItems,active,paused,busy,customizing,
   React.useEffect(()=>{options.current?.hidePopover();},[displayedKey,paused]);
   const featuredId=featured?.item.id,featuredType=featured?.item.mediaType;
   const featureKey=JSON.stringify([profileId,featuredId,featuredType]);
-  const featuredMetadata=featuredResolved?.key===featureKey?featuredResolved.title:null;
-  React.useEffect(()=>{if(!active||paused||!featuredId||!featuredType)return;let current=true;void loadTmdbTitle(profileId,featuredType,featuredId).then(item=>{if(current)setFeaturedResolved({key:featureKey,title:item});}).catch(()=>{});return ()=>{current=false;};},[profileId,active,paused,featuredId,featuredType,featureKey]);
+  const settledMetadata=featuredResolved?.key===featureKey?featuredResolved:null;
+  const featuredMetadata=settledMetadata?.title;
+  React.useEffect(()=>{if(!active||paused||!featuredId||!featuredType)return;let current=true;void loadTmdbTitle(profileId,featuredType,featuredId).then(item=>{if(current)setFeaturedResolved({key:featureKey,title:item});}).catch(()=>{if(current)setFeaturedResolved({key:featureKey,title:null});});return ()=>{current=false;};},[profileId,active,paused,featuredId,featuredType,featureKey]);
   const featuredYear=(featuredMetadata?.releaseInfo??featured?.item.releaseInfo)?.slice(0,4);
   const featuredRating=featuredMetadata?.tmdbRating??featured?.item.tmdbRating;
   const featuredResume=featured&&continuing.find(({progress:p})=>(p.itemId===featured.item.id||p.itemId===featuredMetadata?.imdbId)&&p.mediaType===featured.item.mediaType&&p.positionMs<p.durationMs)?.progress;
@@ -264,12 +386,17 @@ function MoviesHomeHero({profileId,featuredItems,active,paused,busy,customizing,
   return featured ? <section ref={heroRef} data-ui="hero" className="tsugi-watch-featured tsugi-home-featured" aria-label={t`Featured movies and series`}
       onPointerEnter={()=>setHeroHovered(true)} onPointerLeave={()=>setHeroHovered(false)}
       onFocusCapture={()=>setHeroFocused(true)} onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))setHeroFocused(false);}}>
-      <BackdropFrame className="pointer-events-none tsugi-watch-featured-art">
-        <Artwork key={featured.key} eager src={[featuredMetadata?.background,featured.item.background,featuredMetadata?.poster,featured.item.poster,...(featured.item.posterAlternatives??[])].filter((value):value is string=>!!value)} alt="" className={featuredMetadata?.background||featured.item.background?'tsugi-watch-featured-backdrop':'tsugi-watch-featured-poster'}/>
-      </BackdropFrame>
+      <MoviesHeroArtwork reducedMotion={reducedMotion} sources={[
+        {url:featured.item.background,backdrop:true},
+        {url:featuredMetadata?.background,backdrop:true},
+        {url:featuredMetadata?.poster,backdrop:false},
+        {url:featured.item.poster,backdrop:false},
+        ...(featured.item.posterAlternatives??[]).map(url=>({url,backdrop:false})),
+      ].filter((source,index,all):source is HeroArtSource=>!!source.url&&all.findIndex(candidate=>candidate.url===source.url)===index)}/>
       <div className="tsugi-watch-featured-copy">
         <div className="watch-kicker"><WatchIcon name="Clapperboard"/>{featured.kind==='series'?t`Featured series`:featured.kind==='movie'?t`Featured movie`:t`Featured anime`}</div>
-        <h2 key={featured.key} className="tsugi-home-hero-title">{featuredMetadata?.logo?<span className="tsugi-watch-featured-logo"><Artwork key={featuredMetadata.logo} eager src={featuredMetadata.logo} alt={featuredMetadata.name} standIn={<span className="tsugi-watch-featured-logo-fallback">{featuredMetadata.name}</span>}/></span>:featuredMetadata?.name??featured.item.name}</h2>
+        <MoviesHeroTitle key={featureKey} name={featuredMetadata?.name??featured.item.name} logo={featuredMetadata?.logo}
+          metadataPending={!settledMetadata}/>
         <div className="tsugi-watch-featured-meta"><span>{featured.kind==='series'?t`Series`:featured.kind==='movie'?t`Movie`:t`Anime`}</span>{featuredYear&&<span>{featuredYear}</span>}{featuredRating!==undefined&&featuredRating>0&&<span className="tsugi-watch-rating"><ProviderRating provider="tmdb" label={t`TMDB`} value={featuredRating.toFixed(1)+'/10'}/></span>}{!!featuredMetadata?.genres?.length&&<span>{featuredMetadata.genres.slice(0,2).join(' · ')}</span>}</div>
         {(featuredMetadata?.description||featured.item.description)&&<p className="line-clamp-2">{featuredMetadata?.description??featured.item.description}</p>}
         <div className="tsugi-watch-featured-actions">
@@ -517,7 +644,7 @@ function CatalogueRows({homeKey,profileId,posterPattern,sources,targets,busy,act
     {home&&<MoviesHomeHero profileId={profileId} featuredItems={featuredItems} active={active} paused={paused}
       busy={busy} customizing={customizing} continuing={continuing} openTitle={openTitle} openHistory={openHistory} cardActions={cardActions}/>}
     {home?<div className="tsugi-home-controls" data-ui="watch-home-controls" data-controls-visible={controlsVisible||undefined}>
-      <nav id={homeControlsId} className="tsugi-watch-text-tabs tsugi-home-tabs" data-ui="watch-hub-tabs" data-selection-glide="underline" aria-label={t`Browse Watch`} hidden={!!homeControlsEnabled&&!controlsVisible}>
+      <nav id={homeControlsId} className="tsugi-watch-text-tabs tsugi-home-tabs" data-ui="watch-hub-tabs" data-selection-glide="border" aria-label={t`Browse Watch`} hidden={!!homeControlsEnabled&&!controlsVisible}>
         {([['all',t`For you`],['movie',t`Movies`],['series',t`Series`]] as const).map(([value,label])=><button type="button" key={value} aria-current={homeFilter===value?'page':undefined} aria-pressed={homeFilter===value} disabled={busy} onClick={()=>setHomeFilter(value)}>{label}</button>)}
         {viewQueue&&<button type="button" data-glide-action="" disabled={busy} onClick={viewQueue}><Trans>My queue</Trans></button>}
         <div className="tsugi-home-tools">
@@ -525,7 +652,7 @@ function CatalogueRows({homeKey,profileId,posterPattern,sources,targets,busy,act
           <button type="button" className="tsugi-home-customize" aria-expanded={customizing} disabled={busy} onClick={()=>setCustomizing(value=>!value)}><Trans>Customize</Trans></button>
           {catalogueAction}
         </div>
-        <SelectionGlide kind="underline" selection={homeFilter} keyboard/>
+        <SelectionGlide kind="border" selection={homeFilter} keyboard/>
       </nav>
       {!controlsVisible&&streamNotice}
       {controlsToggle}
@@ -534,7 +661,7 @@ function CatalogueRows({homeKey,profileId,posterPattern,sources,targets,busy,act
     {home&&!customizing&&layoutError&&<p role="alert" className="tsugi-watch-muted"><Trans>Home layout could not be saved.</Trans></p>}
     {home&&customizing&&<HomeCustomization layout={homeLayout} save={saveHomeLayout} error={layoutError} busy={busy}/>}
     {home?orderedHomeSections.map(section=><React.Fragment key={section}>
-      {section==='resume'?resumeShelf:section==='next'?homeFilter!=='movie'&&openHistory?<WatchNextEpisodeShelf profileId={profileId} history={history} sources={sources} active={homeActive} busy={busy} open={openHistory} menuDestination={historyMenuDestination} cardActions={cardActions} resumeArtwork={borrowMetadata}/>:null:isHomeCollectionGroup(section)?<HomeCollectionRow group={section} pinned={pinnedHomeSection(homeLayout,section)}
+      {section==='resume'?resumeShelf:section==='next'?homeFilter!=='movie'&&openHistory?<WatchNextEpisodeShelf profileId={profileId} history={history} sources={sources} active={homeActive} busy={busy} open={openHistory} menuDestination={historyMenuDestination} cardActions={cardActions} resumeArtwork={borrowMetadata}/>:null:isHomeCollectionGroup(section)?<HomeCollectionRow group={section} pinned={pinnedHomeSection(homeLayout,section)} busy={busy} onTogglePin={()=>saveHomeLayout(toggleWatchHomePin(homeLayout,section))}
         selection={collection?.group===section?collection:null} select={selectCollection}>
         {collection?.group===section&&<HomeCollectionPanel key={collection.tile.id} profileId={profileId} region={providerRegion} tile={collection.tile}
           initialFilter={homeFilter} active={homeActive} close={closeCollection} renderItems={items=>
@@ -733,9 +860,9 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
           <button type="button" className="tsugi-watch-search-close" data-tsugi-search-action="dismiss" title={t`Close search`} aria-label={t`Close search`} aria-keyshortcuts="Escape" onClick={dismissSearch}><TsugiIcon name="close"/></button>
         </form>
         <div className="tsugi-search-palette-tools">
-          <div className="tsugi-search-kind" role="group" data-selection-glide="underline" aria-label={t`Media type`}>
+          <div className="tsugi-search-kind" role="group" data-selection-glide="border" aria-label={t`Media type`}>
           {([{value:'all',label:t`All titles`},{value:'series',label:t`Series`},{value:'movie',label:t`Movies`},{value:'anime',label:t`Anime`}] as const).map(({value,label})=><button type="button" key={value} aria-pressed={kind===value} onClick={()=>setKind(value)}>{label}</button>)}
-          <SelectionGlide kind="underline" selection={kind} keyboard/>
+          <SelectionGlide kind="border" selection={kind} keyboard/>
           </div>
           {librarySearch&&<button type="button" className="tsugi-watch-text-action tsugi-search-palette-library" onClick={()=>{setSearchOpen(false);librarySearch(query);}}><FiBookmark aria-hidden/><Trans>My Library</Trans></button>}
         </div>

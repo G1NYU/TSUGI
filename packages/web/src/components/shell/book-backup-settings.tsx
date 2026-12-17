@@ -9,16 +9,19 @@ import { restoreSessionFeedback } from './restore-session-feedback';
 export function BookBackupSettings({archiveEntry}:{archiveEntry?:string}={}){
   const [preview,setPreview]=React.useState<BookRestorePlan|null>(null);
   const [busy,setBusy]=React.useState(false);
-  const [progress,setProgress]=React.useState('');
+  const [progress,setProgress]=React.useState<{done:number;total:number}|null>(null);
+  const [exporting,setExporting]=React.useState(false);
   const [notice,setNotice]=React.useState('');
   const [error,setError]=React.useState('');
   const [review,setReview]=React.useState<{entry?:string;session?:RestoreSectionReview}>({});
-  const onProgress=(done:number,total:number)=>setProgress(t`Checking local books: ${done} / ${total}`);
-  const begin=()=>{setPreview(null);setProgress('');setNotice('');setError('');setBusy(true);};
+  const onProgress=(done:number,total:number)=>setProgress({done,total});
+  const begin=()=>{setPreview(null);setProgress(null);setNotice('');setError('');setBusy(true);};
   function activeBook(){return !!document.querySelector('[data-ui="tsugi-book-reader"]');}
   async function download(){
+    if (busy) return;
     if(activeBook()){setError(t`Close the current book before backing up reading progress.`);return;}
     begin();
+    setExporting(true);
     try{
       const data=await captureBookBackup(onProgress);
       const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
@@ -28,7 +31,7 @@ export function BookBackupSettings({archiveEntry}:{archiveEntry?:string}={}){
       window.setTimeout(()=>URL.revokeObjectURL(url),1000);
       setNotice(t`Book progress export requested. Keep the original EPUB and PDF files separately.`);
     }catch{setError(t`Could not back up all book metadata. Check local files, storage and backup limits.`);}
-    finally{setBusy(false);setProgress('');}
+    finally{setExporting(false);setBusy(false);setProgress(null);}
   }
   async function load(file:File|undefined,entry?:string){
     if(!file)return;
@@ -40,7 +43,7 @@ export function BookBackupSettings({archiveEntry}:{archiveEntry?:string}={}){
       setPreview(await previewBookRestore(backup,onProgress));
       setReview({entry,session});
     }catch(reason){setError(restoreSessionFeedback(reason)??t`Could not review this book backup. No reading progress was changed.`);}
-    finally{setBusy(false);setProgress('');}
+    finally{setBusy(false);setProgress(null);}
   }
   async function apply(){
     if(!preview||!preview.changes.length)return;
@@ -54,16 +57,22 @@ export function BookBackupSettings({archiveEntry}:{archiveEntry?:string}={}){
     finally{setBusy(false);}
   }
   const count=(state:BookRestorePlan['rows'][number]['state'])=>preview?.rows.filter(row=>row.state===state).length??0;
+  const {done=0,total=0}=progress??{};
   return <section className="tsugi-app-general" aria-label={t`Book progress backup`}>
     <h3><Trans>Book progress backup</Trans></h3>
     <p><Trans>Save EPUB and PDF titles and reading positions, without copying book files. Reimport your original books before restoring. Tsugi verifies file contents, not filenames, and never replaces a newer reading position.</Trans></p>
-    <button className="tsugi-read-action" type="button" disabled={busy} onClick={()=>void download()}><Trans>Export book progress</Trans></button>
+    <button className="tsugi-read-action tsugi-backup-progress-action" type="button" aria-disabled={busy||undefined}
+      aria-busy={exporting||undefined} data-ui="book-progress-export" onClick={()=>void download()}>
+      <Trans>Export book progress</Trans>
+      {exporting&&total>0&&<span className="tsugi-backup-progress-fill" aria-hidden="true"
+        style={{transform:`scaleX(${done/total})`}}/>}
+    </button>
     <label className="min-w-0"><span><Trans>Preview book progress restore</Trans></span>
       <input type="file" accept=".json,application/json" className="tsugi-read-input w-full min-w-0 max-w-full" disabled={busy} onChange={event=>{
         const file=event.target.files?.[0];event.target.value='';void load(file);
       }}/>
     </label>
-    {busy&&<p role="status">{progress||t`Working with book metadata…`}</p>}
+    {busy&&<p role="status">{progress?t`Checking local books: ${done} / ${total}`:t`Working with book metadata…`}</p>}
     {archiveEntry!==undefined&&<button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>void load(new File([archiveEntry],'books.json',{type:'application/json'}),archiveEntry)}><Trans>Review archived books</Trans></button>}
     {preview&&<div className="space-y-3">
       <h4><Trans>Book restore preview</Trans></h4>

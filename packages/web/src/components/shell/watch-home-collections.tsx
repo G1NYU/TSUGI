@@ -11,6 +11,9 @@ import './watch-home-collections.css';
 type Item=CatalogPage['items'][number];
 // These genre scenes are deliberately text-free; the other genre covers already carry lettering.
 const liveGenreArt=new Set<HomeGenre>(['comedy','crime','documentary','drama']);
+// Every mark is vector except MGM+, which is supplied as a transparent 512px
+// wordmark, not a crop from its previous full-card backdrop.
+const serviceMarkFormat:Partial<Record<HomeProvider,'png'>>={'mgm-plus':'png'};
 export type HomeCollectionTile={id:string;label:string}&(
   {kind:'provider';value:HomeProvider}|
   {kind:'discovery';value:HomeDiscovery;type?:Exclude<HomeWatchFilter,'all'>}
@@ -35,16 +38,23 @@ function collectionTiles(group:HomeCollectionGroup):HomeCollectionTile[]{
 }
 function CollectionTileArt({tile}:{tile:HomeCollectionTile}){
   const [unavailable,setUnavailable]=React.useState(false);
-  const genre=tile.kind==='discovery'&&tile.type===undefined;
-  const liveTitle=tile.kind==='discovery'&&(!genre||liveGenreArt.has(tile.value as HomeGenre));
-  const highWidth=genre&&!liveTitle?1280:768;
-  const asset='/design/watch/collections/'+(tile.kind==='provider'?'services/':'art/')+tile.id;
+  if(tile.kind==='discovery'&&tile.type!==undefined){
+    return <span className="tsugi-collection-cover-label" aria-hidden="true"><strong>{tile.label}</strong></span>;
+  }
+  if(tile.kind==='provider'){
+    const asset='/design/watch/collections/services/'+tile.id+'.'+(serviceMarkFormat[tile.value]??'svg');
+    return unavailable
+      ?<span className="tsugi-collection-cover-label" aria-hidden="true"><strong>{tile.label}</strong></span>
+      :<img className="tsugi-collection-service-mark" src={asset} alt="" loading="lazy" decoding="async" draggable={false} onError={()=>setUnavailable(true)}/>;
+  }
+  const liveTitle=liveGenreArt.has(tile.value as HomeGenre);
+  const asset='/design/watch/collections/art/'+tile.id;
   return <>
     {!unavailable&&<img className="tsugi-collection-cover" src={asset+'.webp'}
-      srcSet={tile.kind==='discovery'?asset+'-384.webp 384w, '+asset+'.webp '+highWidth+'w':undefined}
-      sizes={tile.kind==='discovery'?'(max-width:560px) 57vw, (max-width:820px) 29vw, (max-width:1180px) 24vw, 16vw':undefined}
+      srcSet={asset+'-384.webp 384w, '+asset+'.webp '+(liveTitle?768:1280)+'w'}
+      sizes="(max-width:560px) 57vw, (max-width:820px) 29vw, (max-width:1180px) 24vw, 16vw"
       alt="" loading="lazy" decoding="async" draggable={false} onError={()=>setUnavailable(true)}/>}
-    {(liveTitle||unavailable)&&<span className="tsugi-collection-cover-label" data-genre-title={genre||undefined} aria-hidden="true"><strong>{tile.label}</strong></span>}
+    {(liveTitle||unavailable)&&<span className="tsugi-collection-cover-label" data-genre-title aria-hidden="true"><strong>{tile.label}</strong></span>}
   </>;
 }
 
@@ -56,12 +66,19 @@ function CollectionArrows(){
     <CarouselNext data-dir="next" aria-label={t`Next collections`}/>
   </div>;
 }
-export function HomeCollectionRow({group,pinned,selection,select,children}:{
-  group:HomeCollectionGroup;pinned:boolean;selection:HomeCollectionSelection|null;select(selection:HomeCollectionSelection):void;children?:React.ReactNode;
+export function HomeCollectionRow({group,pinned,busy,onTogglePin,selection,select,children}:{
+  group:HomeCollectionGroup;pinned:boolean;busy:boolean;onTogglePin():void;selection:HomeCollectionSelection|null;select(selection:HomeCollectionSelection):void;children?:React.ReactNode;
 }){
   const heading=React.useId(),panel=React.useId();
+  const label=homeCollectionGroupLabel(group);
   return <section className="tsugi-home-collections" aria-labelledby={heading} data-ui="watch-home-collections" data-collection-group={group}>
-    <h3 id={heading}>{homeCollectionGroupLabel(group)} {pinned&&<span className="tsugi-home-collection-pin"><Trans>Pinned</Trans></span>}</h3>
+    <header className="tsugi-home-collection-heading">
+      <h3 id={heading}>{label}</h3>
+      <button type="button" className="tsugi-home-collection-pin" aria-label={t`Pin ${label}`} aria-pressed={pinned}
+        title={pinned?t`Unpin ${label}`:t`Pin ${label}`} disabled={busy} onClick={onTogglePin}>
+        {pinned?<Trans>Pinned</Trans>:<Trans>Pin</Trans>}
+      </button>
+    </header>
     <Carousel className="tsugi-home-collection-carousel" opts={{align:'start',dragFree:false}}>
       <CarouselContent contentClass="tsugi-home-collection-viewport" className="tsugi-home-collection-track">
         {collectionTiles(group).map(tile=>{
@@ -121,10 +138,10 @@ export function HomeCollectionPanel({profileId,region,tile,initialFilter,active,
         {tile.kind==='provider'&&<small><Trans>Availability by JustWatch via TMDB</Trans></small>}
       </div>
       <div className="tsugi-home-collection-panel-tools">
-        {!fixed&&<div className="tsugi-home-collection-types" aria-label={t`Catalogue media type`} role="group" data-selection-glide="underline">
+        {!fixed&&<div className="tsugi-home-collection-types" aria-label={t`Catalogue media type`} role="group" data-selection-glide="border">
           {([['all',t`All titles`],['movie',t`Movies`],['series',t`Series`]] as const).map(([value,label])=>
             <button key={value} type="button" aria-pressed={mode===value} onClick={()=>setFilter(value)}>{label}</button>)}
-          <SelectionGlide kind="underline" selection={mode} keyboard/>
+          <SelectionGlide kind="border" selection={mode} keyboard/>
         </div>}
         <button type="button" className="tsugi-read-action tsugi-home-collection-close" aria-label={t`Close catalogue`} onClick={close}><TsugiIcon name="close"/></button>
       </div>

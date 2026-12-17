@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { assertCompactWatchSearchCommands, installStremioFixture } from './stremio-addons-browser.mjs';
+import { assertContextMenuDesign } from './context-menu-design-browser.mjs';
 
 export async function verifyWatchSearchPalette({browser,origin,installDesktopFixture,screenshotDir,verify=true}) {
   const page=await browser.newPage({viewport:{width:1440,height:940},locale:'en-GB',reducedMotion:'reduce'});
@@ -16,6 +17,7 @@ export async function verifyWatchSearchPalette({browser,origin,installDesktopFix
       localStorage.setItem('tsugi.landscape.local-only','true');
       const f=window.__stremioFixture;
       f.boardFixture=true;
+      f.profiles[0].watchSetup={tmdbConnected:true,accountProvider:'nuvio'};
       f.paletteOverflowFixture=true;
       f.profiles[0].sources=[{sourceId:102,enabled:true,manifest:{id:'fixture.102',name:'Fixture streaming source',version:'1.0.0',resources:['stream'],catalogs:[],configurable:false,configurationRequired:false,p2p:false,adult:false}}];`});
     await page.route('**/*',route=>{
@@ -100,7 +102,8 @@ export async function verifyWatchSearchPalette({browser,origin,installDesktopFix
       assert.equal(await input.inputValue(),'family guy','a closed/reopened palette keeps the current query');
       await short.waitFor();
       await family.click({button:'right'});
-      const context=dialog.locator('[data-ui="watch-card-menu"]');await context.waitFor();
+      const context=dialog.locator('[data-ui="watch-card-menu"]');await assertContextMenuDesign(context);
+      await capture('watch-context-menu-390');
       await page.keyboard.press('Escape');await context.waitFor({state:'hidden'});
       assert.equal(await dialog.evaluate(node=>node.open),true,'Escape closes a nested context menu before the palette');
       await input.focus();await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');

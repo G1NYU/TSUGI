@@ -237,11 +237,11 @@
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-header > .tsugi-rail-brand { min-height:44px; padding:0; justify-content:center; }
   :root[data-host='desktop'] .tsugi-desktop-rail:not([data-expanded='true']) .tsugi-rail-signature .tsugi-brand-wordmark { width:40px; }
   .tsugi-rail-context { display:none; }
-  :root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) > button { min-height:40px; height:40px; padding:0; gap:0; justify-content:center; font-size:0; }
+  :root[data-host='desktop'] .tsugi-desktop-rail:not([data-expanded='true']) :is(.tsugi-rail-local,.tsugi-rail-footer) > button { min-height:40px; height:40px; padding:0; gap:0; justify-content:center; font-size:0; }
   :root[data-host='desktop'] .tsugi-desktop-rail:not([data-expanded]) { padding-inline:4px 5px; }
   :root[data-host='desktop'] .tsugi-desktop-rail:not([data-expanded]) .tsugi-rail-body { padding-inline:0; }
   :root[data-host='desktop'] .tsugi-desktop-rail:not([data-expanded]) .tsugi-rail-body .tsugi-rail-local > button:not([data-rail-primary]),
-  :root[data-host='desktop'] .tsugi-oto .tsugi-desktop-rail[data-area='music'] .tsugi-rail-body .tsugi-rail-local > button:not([data-rail-primary]) {
+  :root[data-host='desktop'] .tsugi-oto .tsugi-desktop-rail[data-area='music'][data-expanded='false'] .tsugi-rail-body .tsugi-rail-local > button:not([data-rail-primary]) {
     width:var(--tsugi-rail-tile-width);height:var(--tsugi-rail-tile-height);min-height:var(--tsugi-rail-tile-height);
     justify-self:center;margin-inline:auto;padding-inline:0;
   }
@@ -252,20 +252,20 @@
   }
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-local > button[aria-current='location'] > svg { color:inherit; }
 
-  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-footer > .tsugi-rail-global { font-size:0; min-height:40px; }
-  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-footer > .tsugi-rail-global > span { display:none; }
-  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-label { height:9px; padding:0; font-size:0; overflow:hidden; }
-  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-label:first-child { height:0; padding:0; }
-  :root[data-host='desktop'] .tsugi-desktop-rail [data-rail-primary='search'] > :is(span,kbd) { display:none; }
-  :root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) > button[data-rail-primary='search'] { height:40px; min-height:40px; max-height:40px; justify-content:center; padding:0; gap:0; }
+  :root[data-host='desktop'] .tsugi-desktop-rail:not([data-expanded='true']) .tsugi-rail-footer > .tsugi-rail-global { font-size:0; min-height:40px; }
+  :root[data-host='desktop'] .tsugi-desktop-rail:not([data-expanded='true']) .tsugi-rail-footer > .tsugi-rail-global > span { display:none; }
+  :root[data-host='desktop'] .tsugi-desktop-rail:not([data-expanded='true']) .tsugi-rail-label { height:9px; padding:0; font-size:0; overflow:hidden; }
+  :root[data-host='desktop'] .tsugi-desktop-rail:not([data-expanded='true']) .tsugi-rail-label:first-child { height:0; padding:0; }
+  :root[data-host='desktop'] .tsugi-desktop-rail:not([data-expanded='true']) [data-rail-primary='search'] > :is(span,kbd) { display:none; }
+  :root[data-host='desktop'] .tsugi-desktop-rail:not([data-expanded='true']) :is(.tsugi-rail-local,.tsugi-rail-footer) > button[data-rail-primary='search'] { height:40px; min-height:40px; max-height:40px; justify-content:center; padding:0; gap:0; }
   :root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) > button[data-rail-primary='search'] > svg { width:20px; height:20px; }
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile { flex-direction:column; }
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile > .tsugi-watch-profile-badge { flex:none; justify-content:center; padding:3px 0; min-height:40px; }
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile .tsugi-watch-avatar { width:32px; height:32px; border-radius:9px; }
-  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile-copy { display:none; }
+  :root[data-host='desktop'] .tsugi-desktop-rail:not([data-expanded='true']) .tsugi-rail-profile-copy { display:none; }
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile-switch { position:static; width:40px; min-height:34px; justify-content:center; }
-  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-profile-switch > span { display:none; }
-  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media { grid-template-columns:1fr; gap:2px; padding:4px; }
+  :root[data-host='desktop'] .tsugi-desktop-rail:not([data-expanded='true']) .tsugi-rail-profile-switch > span { display:none; }
+  :root[data-host='desktop'] .tsugi-desktop-rail:not([data-expanded='true']) .tsugi-rail-media { grid-template-columns:1fr; gap:2px; padding:4px; }
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media > button { height:34px; min-height:34px; }
   :root[data-host='desktop'] .tsugi-design-spotlight,
   :root[data-host='desktop'] .tsugi-design-spotlight[data-design-area] { min-height:290px; padding:24px 20px 46px; }
@@ -416,7 +416,7 @@
 
 /* Desktop interaction: routine menus respond immediately to keys or pointers.
    Keep motion on actual sheets, not on menus opened repeatedly during browsing. */
-:root[data-host='desktop'] :is(.tsugi-card-menu,.UI-DropdownMenu__root,.UI-DropdownMenu__subContent,.UI-ContextMenu__root,.UI-Tooltip__root) {
+:root[data-host='desktop'] :is(.UI-DropdownMenu__root:not(.tsugi-card-menu),.UI-DropdownMenu__subContent,.UI-Tooltip__root) {
   animation:none;
 }
 :root[data-host='desktop'] .UI-Tooltip__root {

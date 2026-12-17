@@ -355,7 +355,7 @@ export async function verifyInkVideoSearchBrowser({ browser, origin, installDesk
     await indicator.waitFor();
     const indicatorX = () => indicator.evaluate(node => new DOMMatrix(getComputedStyle(node).transform).m41);
     const start = await indicatorX();
-    const end = await second.evaluate(node => node.offsetLeft);
+    const end = await second.evaluate(node => node.offsetLeft+1);
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Animation.enable');
     await cdp.send('Animation.setPlaybackRate',{playbackRate:.1});
@@ -374,7 +374,7 @@ export async function verifyInkVideoSearchBrowser({ browser, origin, installDesk
       assert.ok(await first.evaluate(el=>document.activeElement===el),'programme arrow navigation carries focus');
       await page.emulateMedia({reducedMotion:'reduce'});
       await second.press('Enter');
-      assert.ok(Math.abs((await indicatorX())-end)<1,'the selected underline updates without a glide in Reduced Motion');
+      assert.ok(Math.abs((await indicatorX())-end)<1,'the selected rim updates without a glide in Reduced Motion');
     } finally {
       await cdp.send('Animation.setPlaybackRate',{playbackRate:1});
       await cdp.send('Animation.disable');

@@ -44,7 +44,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
  */
 const glyphs = {
-  Anime: <path d="M3 12.5h18c-.5 3.4-2.7 5.7-6.1 6.7v1.3H9.1v-1.3C5.7 18.2 3.5 15.9 3 12.5ZM5.2 8.5 20 3.5M7 10l13.5-3.1M7 12.5a3 3 0 0 1 5.5-1.6m.9 1.6a2.1 2.1 0 0 1 4.2 0"/>,
+  ToriiGate: <path d="M2.5 4.5Q12 7 21.5 4.5M4.5 8.5h15M3.5 12.5h17M7.5 8.5l-.7 12m9.7-12 .7 12M12 8.5v4"/>,
   BookOpen: <><path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15"/></>,
   Library: <path d="M3 4v16M7 4v16M11 7v13m4-16 6 16"/>,
   Novel: <><path d="M19 17H6a3 3 0 0 0 0 5h13V2H6a3 3 0 0 0-3 3v14"/><path d="M9 2v9l3-2 3 2V2"/></>,
@@ -81,6 +81,8 @@ const glyphs = {
   PanelLeftOpen: <><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></>,
   PanelLeftClose: <><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></>,
   Search: <><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></>,
+  WelcomeMat: <path d="M5.7 6.75h12.6a1.5 1.5 0 0 1 1.45 1.13l2.05 8.2A1.35 1.35 0 0 1 20.5 17.75h-17a1.35 1.35 0 0 1-1.3-1.67l2.05-8.2A1.5 1.5 0 0 1 5.7 6.75ZM9 10.4h6m-7 3.7h8"/>,
+  MusicNotes: <><path d="M9 17V6l12-3v11.5M9 9l12-3"/><ellipse cx="5.8" cy="17.6" rx="3.2" ry="2.4"/><ellipse cx="17.8" cy="15.1" rx="3.2" ry="2.4"/></>,
   House: <><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></>,
   Compass: <><circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/></>,
   TvMinimal: <><path d="M7 21h10"/><rect width="20" height="14" x="2" y="3" rx="2"/></>,
@@ -110,7 +112,7 @@ export function WatchIcon({name, rail, ...props}: {name: SidebarIconName; rail?:
 
 export const heartPath='M20.8 4.7a5.5 5.5 0 0 0-7.8 0L12 5.8l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21.3l8.8-8.8a5.5 5.5 0 0 0 0-7.8Z';
 const navigation={
-  anime:'Anime',following:'Bookmark',home:'House',discover:'Compass',tv:'TvMinimal',amv:'Clapperboard',
+  anime:'ToriiGate',following:'Bookmark',home:'WelcomeMat',discover:'Compass',tv:'TvMinimal',amv:'Clapperboard',
   calendar:'CalendarDays',heart:'Heart',list:'Queue',history:'History',
 } as const;
 export function navigationIcon(icon:keyof typeof navigation,continuing:boolean){
@@ -119,12 +121,12 @@ export function navigationIcon(icon:keyof typeof navigation,continuing:boolean){
 
 const preferences: Partial<Record<string, SidebarIconName>> = {
   addons:'Layers', plugins:'Plug', manual:'Plus', artwork:'Image', interface:'Grid',
-  theme:'Theme', shortcuts:'Keyboard', profile:'User', anime:'Anime', 'anime-import':'Download',
+  theme:'Theme', shortcuts:'Keyboard', profile:'User', anime:'ToriiGate', 'anime-import':'Download',
 };
 export function settingsIcon(id: string) { return preferences[id]; }
-export const mediaIcons = { video: 'Clapperboard', music: 'AudioLines', read: 'BookOpen', vault: 'Vault' } as const;
+export const mediaIcons = { video: 'Clapperboard', music: 'MusicNotes', read: 'BookOpen', vault: 'Vault' } as const;
 export const referenceGlyphs: Partial<Record<string, SidebarIconName>> = {
-  home:'House', discover:'Compass', search:'Search', favourites:'Heart', 'streaming-hubs':'Layers',
+  home:'WelcomeMat', discover:'Compass', search:'Search', favourites:'Heart', 'streaming-hubs':'Layers',
   calendar:'CalendarDays', history:'History', live:'TvMinimal', queue:'Queue', activity:'History',
   downloads:'Download', party:'People', playlists:'List', 'switch-user':'Migrate',
 };

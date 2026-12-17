@@ -429,11 +429,11 @@ export function AnimeMusic({active,canSearchSource,savedMusicTracks=[],canPlayTv
       ...(official?[{id:'open-publisher-video',label:t`Official video on YouTube`,icon:'expand' as const,run:()=>openCollectionReference(officialAnimeVideoUrl(official))}]:[]),
     ];
   };
-  const filterBar=(mode:View,value:Filter)=><div className="filters" role="group" data-selection-glide="underline" aria-label={mode==='music'?t`Music filters`:t`Video filters`}>
+  const filterBar=(mode:View,value:Filter)=><div className="filters" role="group" data-selection-glide="border" aria-label={mode==='music'?t`Music filters`:t`Video filters`}>
     {([{key:'all',text:t`All`},{key:'OP',text:t`Openings`},{key:'ED',text:t`Endings`},
       ...(value==='featured'?[{key:'featured',text:t`Featured`}]:[]),{key:'saved',text:t`Saved`}] as {key:Filter;text:string}[]).map(entry=>
       <button type="button" className="filter" key={entry.key} aria-pressed={value===entry.key} onClick={()=>switchFilter(entry.key)}>{entry.text}</button>)}
-    <SelectionGlide kind="underline" selection={value} keyboard/>
+    <SelectionGlide kind="border" selection={value} keyboard/>
   </div>;
   const isVideo=view==='video',term=isVideo?videoTerm:musicTerm,selectedFilter=isVideo?videoFilter:musicFilter;
   const submitted=isVideo?video:music,mode=isVideo?videoMode:musicMode,remote=isVideo?videoResults:musicResults;

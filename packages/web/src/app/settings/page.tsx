@@ -1,3 +1,4 @@
+import './hub-settings-blueprint.css';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -408,7 +409,7 @@ function NarrowSettings({
   const [slidIn] = React.useState(pageOpening);
   if (picked)
     return (
-      <PageBody>
+      <PageBody className="tsugi-settings-surface tsugi-hub-settings">
         <div
           data-ui="settings-panel"
           data-name={picked.id}
@@ -429,7 +430,7 @@ function NarrowSettings({
       </PageBody>
     );
   return (
-    <PageBody>
+    <PageBody className="tsugi-settings-surface tsugi-hub-settings">
       <h1 data-ui="page-title" className="text-3xl font-bold">
         <Trans>Settings</Trans>
       </h1>
@@ -504,7 +505,7 @@ function WideSettings({
   };
 
   return (
-    <PageBody>
+    <PageBody className="tsugi-settings-surface tsugi-hub-settings">
       {desktop ? (
         <header className="tsugi-aio-settings-header">
           <h1 data-ui="page-title" className="text-3xl font-bold"><Trans>Settings</Trans></h1>
@@ -709,7 +710,7 @@ export function SettingsPage({ tab, who }: { tab: string; who: string }) {
   return (
     <SettingsLayer value={layer}>
       {whose.target && !layer ? (
-        <PageBody>
+        <PageBody className="tsugi-settings-surface tsugi-hub-settings">
           <LoadingSpinner />
         </PageBody>
       ) : wide ? (

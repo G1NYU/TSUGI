@@ -43,9 +43,6 @@
 .oto-anime-music .filters{display:flex;gap:4px;flex-wrap:wrap}
 .oto-anime-music .filter{position:relative;border:0;color:var(--muted);background:none;min-height:44px;min-width:44px;padding:0 9px;border-radius:6px;font-size:12px}
 .oto-anime-music .filter[aria-pressed=true]{color:var(--accent)}
-.oto-anime-music .filter[aria-pressed=true]::after{content:'';position:absolute;inset:auto 0 0;height:2px;border-radius:2px;pointer-events:none;background:var(--tsugi-accent,var(--accent))}
-:root[data-host=desktop] .oto-anime-music .filters[data-selection-glide] .filter::after{display:none}
-@media(forced-colors:active){.oto-anime-music .filter[aria-pressed=true]::after{background:Highlight;forced-color-adjust:none}}
 .oto-anime-music .ledger-columns,.oto-anime-music .ledger .row{display:grid;grid-template-columns:35px minmax(158px,1.7fr) minmax(70px,.83fr) 56px;gap:10px;align-items:center;padding:0 12px}
 .oto-anime-music .ledger-columns{min-height:33px;color:var(--quiet);font-size:11px;border-bottom:1px solid var(--line)}
 .oto-anime-music .ledger .row{min-height:62px;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;background:none}

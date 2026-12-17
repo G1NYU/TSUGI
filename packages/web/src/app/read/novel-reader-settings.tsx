@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
+import { FiBookOpen, FiCommand, FiLayers, FiType } from 'react-icons/fi';
 import { importNovelFont, listNovelFonts, novelFontId, novelFontStack, prepareNovelFont, removeNovelFont, type NovelFont } from './novel-reader-fonts';
 import { NOVEL_READER_DEFAULTS, type NovelReaderPreferences } from './novel-reader-preferences';
 
@@ -21,6 +22,10 @@ export function novelReadingStyle(value: NovelReaderPreferences): CSSProperties 
     '--novel-custom-ink': value.customFg,
     filter:value.brightness===100?undefined:`brightness(${value.brightness}%)`,
   } as CSSProperties;
+}
+
+function NovelPreferenceGroup({ inspector, children }: {inspector: boolean; children: ReactNode}) {
+  return inspector ? <div className="tsugi-settings-section rd-novel-setting-panel">{children}</div> : <>{children}</>;
 }
 
 type Slider = 'fontSize' | 'lineWidth' | 'lineHeight' | 'paragraphGap' | 'letterSpacing' | 'wordSpacing' | 'indent' | 'inset' | 'brightness';
@@ -96,7 +101,7 @@ export function NovelReaderSettings({ value, onChange, onReset, preview = false,
   }
   function range(key: Slider, label: string, min: number, max: number, step: number, unit: string) {
     const digits = step >= 1 ? 0 : step >= 0.1 ? 1 : 2;
-    return <label className="tsugi-novel-setting-row">
+    return <label className={section ? 'tsugi-novel-setting-row tsugi-settings-row' : 'tsugi-novel-setting-row'}>
       <span>{label}</span>
       <input type="range" min={min} max={max} step={step} value={value[key]} aria-label={label}
         onChange={event => onChange({ ...value, [key]: Number(event.target.value) })}/>
@@ -104,16 +109,16 @@ export function NovelReaderSettings({ value, onChange, onReset, preview = false,
     </label>;
   }
   function toggle(key: Toggle, label: string) {
-    return <label className="tsugi-novel-setting-row tsugi-novel-setting-toggle">
+    return <label className={section ? 'tsugi-novel-setting-row tsugi-novel-setting-toggle tsugi-settings-row' : 'tsugi-novel-setting-row tsugi-novel-setting-toggle'}>
       <span>{label}</span>
-      <input type="checkbox" checked={value[key]} onChange={event => onChange({ ...value, [key]: event.target.checked })}/>
+      <input type="checkbox" className="tsugi-settings-switch" checked={value[key]} onChange={event => onChange({ ...value, [key]: event.target.checked })}/>
     </label>;
   }
   return <div className="tsugi-novel-preferences" data-ui="novel-reader-settings" data-preview={preview||undefined} data-desk-section={section}>
     {preview&&<p className="tsugi-novel-feedback"><Trans>Set the defaults for chapters from Light Novel sources. For local EPUB and PDF files, use Books settings.</Trans></p>}
     <div className="tsugi-novel-setting-controls">
-      {(!section||section==='type')&&<><fieldset className="tsugi-novel-setting-rows tsugi-novel-paper-group">
-        <legend>{section?<Trans>Page theme</Trans>:<Trans>Paper</Trans>}</legend>
+      {(!section||section==='type')&&<><NovelPreferenceGroup inspector={!!section}><fieldset className="tsugi-novel-setting-rows tsugi-novel-paper-group">
+        <legend>{section&&<FiBookOpen aria-hidden/>}{section?<Trans>Page theme</Trans>:<Trans>Paper</Trans>}</legend>
         <div className="tsugi-novel-paper-choices">
           {paperChoices.map(({key,label})=><label key={key} className="tsugi-novel-paper-choice" data-paper-choice={key}>
             <input type="radio" name={paperName} value={key} checked={value.paper===key}
@@ -133,11 +138,11 @@ export function NovelReaderSettings({ value, onChange, onReset, preview = false,
           <label><Trans>Text</Trans> <input type="color" aria-label={t`Custom text color`} value={value.customFg}
             onChange={event=>onChange({...value,paper:'custom',customFg:event.target.value})}/></label>
         </div>
-      </fieldset>
-      <fieldset className="tsugi-novel-setting-rows">
-        <legend><Trans>Typography</Trans></legend>
-        <label className="tsugi-novel-setting-row"><span><Trans>Typeface</Trans></span>
-          <select className="tsugi-read-input" aria-label={t`Typeface`} ref={typeface} value={value.font} disabled={fontBusy}
+      </fieldset></NovelPreferenceGroup>
+      <NovelPreferenceGroup inspector={!!section}><fieldset className="tsugi-novel-setting-rows">
+        <legend>{section&&<FiType aria-hidden/>}<Trans>Typography</Trans></legend>
+        <label className={section ? 'tsugi-novel-setting-row tsugi-settings-row' : 'tsugi-novel-setting-row'}><span><Trans>Typeface</Trans></span>
+          <select className="tsugi-read-input tsugi-menu-select" aria-label={t`Typeface`} ref={typeface} value={value.font} disabled={fontBusy}
             onChange={event => void changeFont(event.target.value as NovelReaderPreferences['font'])}>
             <option value="app"><Trans>App font</Trans></option><option value="serif"><Trans>Serif</Trans></option>
             <option value="sans"><Trans>System sans</Trans></option>
@@ -155,8 +160,8 @@ export function NovelReaderSettings({ value, onChange, onReset, preview = false,
           <span className="rd-aa" aria-hidden="true"><Trans>Aa</Trans></span>
           <span className="rd-sample-copy"><Trans>The sky had become a page.</Trans><small><Trans>Live text preview</Trans></small></span>
         </div>}
-        <label className="tsugi-novel-setting-row"><span><Trans>Font weight</Trans></span>
-          <select value={value.weight} onChange={event=>onChange({...value,weight:Number(event.target.value) as NovelReaderPreferences['weight']})}>
+        <label className={section ? 'tsugi-novel-setting-row tsugi-settings-row' : 'tsugi-novel-setting-row'}><span><Trans>Font weight</Trans></span>
+          <select className="tsugi-menu-select" value={value.weight} onChange={event=>onChange({...value,weight:Number(event.target.value) as NovelReaderPreferences['weight']})}>
             <option value={400}><Trans>Regular</Trans></option><option value={500}><Trans>Medium</Trans></option>
             <option value={600}><Trans>Semibold</Trans></option>
           </select>
@@ -186,15 +191,15 @@ export function NovelReaderSettings({ value, onChange, onReset, preview = false,
           {fontsReady && customId && !currentFont && !fontBusy && !fontError &&
             <small><Trans>The saved font is missing on this device. Choose another or upload it again.</Trans></small>}
         </div>
-      </fieldset></>}
-      {(!section||section==='layout')&&<fieldset className="tsugi-novel-setting-rows">
-        <legend>{section?<Trans>Page geometry</Trans>:<Trans>Layout</Trans>}</legend>
+      </fieldset></NovelPreferenceGroup></>}
+      {(!section||section==='layout')&&<NovelPreferenceGroup inspector={!!section}><fieldset className="tsugi-novel-setting-rows">
+        <legend>{section&&<FiLayers aria-hidden/>}{section?<Trans>Page geometry</Trans>:<Trans>Layout</Trans>}</legend>
         {range('lineWidth', t`Line width`, 36, 90, 1, ' ch')}
         {!section&&<>{range('lineHeight', t`Line spacing`, 1.2, 2.2, 0.1, '')}
           {range('paragraphGap', t`Paragraph spacing`, 0, 1.8, 0.1, ' em')}
           {toggle('dropCap',t`Chapter drop cap`)}</>}
-        <label className="tsugi-novel-setting-row"><span><Trans>Text alignment</Trans></span>
-          <select className="tsugi-read-input" aria-label={t`Text alignment`} value={value.align} onChange={event => onChange({ ...value, align: event.target.value as NovelReaderPreferences['align'] })}>
+        <label className={section ? 'tsugi-novel-setting-row tsugi-settings-row' : 'tsugi-novel-setting-row'}><span><Trans>Text alignment</Trans></span>
+          <select className="tsugi-read-input tsugi-menu-select" aria-label={t`Text alignment`} value={value.align} onChange={event => onChange({ ...value, align: event.target.value as NovelReaderPreferences['align'] })}>
             <option value="start"><Trans>Start</Trans></option><option value="justify"><Trans>Justified</Trans></option>
             <option value="center"><Trans>Centered</Trans></option>
           </select>
@@ -207,13 +212,13 @@ export function NovelReaderSettings({ value, onChange, onReset, preview = false,
           {range('inset', t`Extra side margins`, 0, 48, 1, ' px')}
         </details>
         {range('brightness', t`Page brightness`, 50, 110, 5, '%')}
-      </fieldset>}
-      {(!section||section==='controls')&&<fieldset className="tsugi-novel-setting-rows">
-        <legend><Trans>Reading tools</Trans></legend>
+      </fieldset></NovelPreferenceGroup>}
+      {(!section||section==='controls')&&<NovelPreferenceGroup inspector={!!section}><fieldset className="tsugi-novel-setting-rows">
+        <legend>{section&&<FiCommand aria-hidden/>}<Trans>Reading tools</Trans></legend>
         {toggle('showProgress', t`Show chapter progress`)}
         {toggle('chapterKeys', t`Use left and right arrows to change chapters`)}
         <p className="tsugi-novel-tool-hint"><Trans>Open Reading tools in a chapter to start auto-scroll or turn on the reading ruler.</Trans></p>
-      </fieldset>}
+      </fieldset></NovelPreferenceGroup>}
       {(!section||onReset)&&<button className="tsugi-read-action tsugi-novel-reset" type="button" disabled={fontBusy}
         onClick={() => { setFontError(''); if(onReset)onReset();else onChange({ ...NOVEL_READER_DEFAULTS }); }}>
         {onReset?<Trans>Reset this novel to defaults</Trans>:<Trans>Reset Light Novel settings</Trans>}

@@ -580,18 +580,18 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
         {entry.format==='pdf'&&pages>0&&<div className="rd-book-page-foot">{volume}</div>}
       </div>}
       settings={<>
-        <div className="rd-inspector-header tsugi-book-panel-heading"><h2 className="rd-settings-title" ref={panelTitle} tabIndex={-1}><Trans>Reading settings</Trans></h2>
+        <div className="rd-inspector-header tsugi-book-panel-heading tsugi-reader-desk-settings-header"><h2 className="rd-settings-title" ref={panelTitle} tabIndex={-1}><Trans>Reading settings</Trans></h2>
           <button type="button" className="rd-icon-button" aria-label={t`Reset reader settings`} title={t`Reset reader settings`} disabled={!ready||entry.format==='epub'&&!reflowable} onClick={reset}><BrushRefresh aria-hidden/></button>
-          <button type="button" className="rd-icon-button" aria-label={t`Close panel`} onClick={dismissSettings}><BrushClose aria-hidden/></button></div>
+          <button type="button" className="rd-icon-button tsugi-reader-preferences-close" data-focus="own" aria-label={t`Close panel`} onClick={dismissSettings}><BrushClose aria-hidden/></button></div>
         <nav className="rd-settings-tabs" aria-label={t`Settings categories`}>{settingButtons.filter(item=>item.show).map(({key,label})=><button key={key} type="button" aria-pressed={settingsTab===key||key==='layout'&&settingsTab==='type'&&!canAnnotate} onClick={()=>setSettingsTab(key)}>{label}</button>)}</nav>
         <div className="rd-settings-content tsugi-book-preferences">
           {ready&&(reflowable||entry.format==='pdf')&&settingsTab!=='controls'&&settingsTab!=='audio'&&<BookReaderSettings format={entry.format} value={appearance} onChange={change}
             section={settingsTab} onResetToDefaults={bookOnly?()=>setBookOnly(false):undefined}/>}
           {ready&&!reflowable&&entry.format==='epub'&&(settingsTab==='layout'||settingsTab==='type')&&<p className="tsugi-book-layout-note"><Trans>This edition uses fixed pages; text and layout cannot be changed.</Trans></p>}
-          {(settingsTab==='presets'||settingsTab==='controls')&&<div className="rd-setting-group">
+          {(settingsTab==='presets'||settingsTab==='controls')&&<div className="rd-setting-group tsugi-settings-section">
             <h3><Trans>Reading defaults</Trans></h3>
             {(reflowable||entry.format==='pdf')&&<div className="tsugi-book-preference-scope">
-              <label><span><Trans>Use settings for this book</Trans></span><input type="checkbox" checked={bookOnly} onChange={event=>setBookOnly(event.target.checked)}/></label>
+              <label><span><Trans>Use settings for this book</Trans></span><input type="checkbox" className="tsugi-settings-switch" checked={bookOnly} onChange={event=>setBookOnly(event.target.checked)}/></label>
               <p>{bookOnly?<Trans>Changes apply only to this book.</Trans>:entry.format==='pdf'?<Trans>Changes apply to PDFs using your reading defaults.</Trans>:<Trans>Changes apply to EPUBs using your reading defaults.</Trans>}</p>
             </div>}
 
@@ -615,7 +615,7 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
           {settingsTab==='audio'&&canAnnotate&&<><ReaderDeskAudioControls key={noteEdition} speech={speech} onRead={requestRead} editionLabel={t`This book`}/>
             {speechEmpty&&<p role="status" className="rd-book-empty"><Trans>No readable text is visible on this page.</Trans></p>}</>}
           {settingsTab==='controls'&&<>
-            {canAnnotate&&<section className="rd-setting-group">
+            {canAnnotate&&<section className="rd-setting-group tsugi-settings-section">
               <h3><Trans>Continuous reading</Trans></h3>
               <label className="rd-setting-row"><span><Trans>Auto-scroll speed</Trans></span>
                 <input type="range" min={10} max={100} step={5} value={appearance.epub.scrollSpeed}
@@ -627,7 +627,7 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
               </button>
               <p className="rd-hint"><Trans>Auto-scroll stops when you interact with the reader or reach the end of the current text.</Trans></p>
             </section>}
-            <ReaderCatSetting compact/><button type="button" className="rd-outline" onClick={()=>setFocusMode(value=>!value)}>{focusLabel}</button><div className="rd-setting-group"><h3><Trans>Keyboard shortcuts</Trans></h3><ReaderShortcutList/></div></>}
+            <ReaderCatSetting compact/><button type="button" className="rd-outline" onClick={()=>setFocusMode(value=>!value)}>{focusLabel}</button><div className="rd-setting-group tsugi-settings-section"><h3><Trans>Keyboard shortcuts</Trans></h3><ReaderShortcutList/></div></>}
         </div>
         <div className="rd-settings-bottom"><span><BrushCheck aria-hidden/><Trans>Saved on this device</Trans></span><button type="button" className="rd-primary" onClick={dismissSettings}><Trans>Done</Trans></button></div>
       </>}

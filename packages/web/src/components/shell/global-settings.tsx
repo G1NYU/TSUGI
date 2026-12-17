@@ -1,4 +1,4 @@
-import { FiMonitor, FiDroplet, FiSettings, FiPlayCircle, FiHeadphones, FiLink2, FiMessageSquare } from 'react-icons/fi';
+import { FiMonitor, FiDroplet, FiSettings, FiPlayCircle, FiHeadphones, FiLink2, FiMessageSquare, FiX } from 'react-icons/fi';
 import { TsugiBrand } from '@/components/tsugi-brand';
 import React from 'react';
 import { t } from '@lingui/core/macro';
@@ -36,6 +36,7 @@ import { Licenses } from '@/app/settings/_components/licenses';
 import { buildSupportSummary } from '@/lib/support-summary';
 import type { ArchiveKind, PortableArchive } from '@/lib/backup/archive';
 import { CompactSearch } from './search-controls';
+import { SelectionGlide } from './selection-glide';
 import './app-settings.css';
 
 function AmvOptInSettings() {
@@ -45,7 +46,7 @@ function AmvOptInSettings() {
     <h3><RailGlyph name="amv"/><Trans>AMVs</Trans></h3>
     <label className="tsugi-reader-setting-toggle">
       <span><strong><Trans>Show AMVs</Trans></strong><small><Trans>Add anime music videos to the Movies &amp; TV sidebar.</Trans></small></span>
-      <input type="checkbox" checked={enabled} onChange={event=>{
+      <input className="tsugi-settings-switch" type="checkbox" checked={enabled} onChange={event=>{
         setError(false);
         try { setAmvsEnabled(event.currentTarget.checked); }
         catch { setError(true); }
@@ -117,7 +118,7 @@ export function GlobalAppearance() {
 
 /** The approved Introduction frame is shared by all application settings entry points. */
 export function IllustratedSettingsMasthead({onClose}:{onClose?:()=>void}={}) {
-  return <div className="tsugi-intro-masthead"><TsugiBrand/>{onClose&&<button type="button" className="tsugi-read-action" onClick={onClose}><Trans id="Close">Close</Trans></button>}</div>;
+  return <div className="tsugi-intro-masthead"><TsugiBrand/>{onClose&&<button type="button" className="tsugi-icon-action tsugi-app-settings-close" data-focus="own" aria-label={t({id:"Close",message:"Close"})} onClick={onClose}><FiX aria-hidden size={18}/></button>}</div>;
 }
 export function IllustratedSettingsArtwork({showCopy=true}:{showCopy?:boolean}={}) {
   return <div className="tsugi-intro-art" aria-hidden="true">
@@ -212,6 +213,8 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
   const bridge = appBridge();
   const dialog = React.useRef<HTMLDialogElement>(null);
   const settingsContent = React.useRef<HTMLDivElement>(null);
+  type GroupKey = typeof groups[number]['key'];
+  const [activeGroup,setActiveGroup]=React.useState<GroupKey>('preferences');
   const [settingsQuery,setSettingsQuery]=React.useState('');
   const [settingsMatches,setSettingsMatches]=React.useState<{label:string;section:HTMLElement}[]>([]);
   const matchingSectionCount=settingsMatches.length;
@@ -228,14 +231,19 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
   },[open,addonManager,settingsQuery]);
   function jumpToSetting(section:HTMLElement,anchor=section){
     if(!section.isConnected)return;
+    let marker:Element|null=anchor;
+    while(marker&&!marker.hasAttribute('data-settings-group'))marker=marker.previousElementSibling;
+    if(marker instanceof HTMLElement)setActiveGroup(marker.dataset.settingsGroup as GroupKey);
     const heading=section.querySelector<HTMLElement>('h3')??section;
     heading.tabIndex=-1;
+    heading.dataset.focus='own';
+    heading.dataset.settingsJumpTarget='';
     heading.focus({preventScroll:true});
     anchor.scrollIntoView({block:'start'});
   }
   function groupHeading(key:typeof groups[number]['key']){
     const group=groups.find(entry=>entry.key===key);
-    return <h2 className="tsugi-app-settings-group" id={sectionsId+'-'+key} tabIndex={-1}>{group?.label}</h2>;
+    return <h2 className="tsugi-app-settings-group" id={sectionsId+'-'+key} data-settings-group={key} tabIndex={-1}>{group?.label}</h2>;
   }
   const build=buildSupportSummary({webBuild:__APP_COMMIT__,webVersion:__APP_VERSION__,bridge,infoStatus:'unavailable'});
   const repo='https://github.com/G1NYU/TSUGI';
@@ -256,6 +264,7 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
   React.useEffect(()=>{
     if(!open)return;
     const content=settingsContent.current;
+    setActiveGroup(initialSection==='updates'&&!addonManager?'support':'preferences');
     if(initialSection==='updates'&&!addonManager){
       const section=content?.querySelector<HTMLElement>('[data-ui="tsugi-release-settings"]');
       if(section){
@@ -265,7 +274,7 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
     }
     content?.scrollTo({top:0});
   },[open,addonManager,initialSection,sectionsId]);
-  return <dialog ref={dialog} className="tsugi-global-settings tsugi-settings-chrome tsugi-world-setup tsugi-app-settings-dialog" data-addon-manager={addonManager||undefined} onCancel={(event) => { event.preventDefault(); onClose(); }} aria-labelledby="tsugi-app-settings-title">
+  return <dialog ref={dialog} className="tsugi-global-settings tsugi-settings-chrome tsugi-world-setup tsugi-app-settings-dialog tsugi-settings-surface" data-addon-manager={addonManager||undefined} onCancel={(event) => { event.preventDefault(); onClose(); }} aria-labelledby="tsugi-app-settings-title">
     <IllustratedSettingsMasthead onClose={onClose}/>
     <IllustratedSettingsArtwork showCopy={false}/>
     <div className="tsugi-intro-content" ref={settingsContent} data-ui="app-settings-content">
@@ -274,18 +283,19 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
       <button type="button" className="tsugi-read-action" onClick={()=>setAddonManager(false)}><Trans>Back to app settings</Trans></button>
       {open&&bridge?.stremioAddons&&<StremioAddonSettings/>}
     </>:<>
-    <div className="tsugi-app-settings-search" data-ui="app-settings-search">
+    <div className="tsugi-app-settings-search tsugi-settings-search-expand" data-ui="app-settings-search">
       <CompactSearch type="search" className="tsugi-read-input" aria-label={t`Search app settings`} placeholder={t`Search app settings`} maxLength={120} value={settingsQuery} onChange={event=>setSettingsQuery(event.target.value)}/>
       {settingsQuery.trim() && <>
         <p role="status" className="text-sm text-[--tsugi-muted]">{matchingSectionCount?<Trans>{matchingSectionCount} matching sections</Trans>:<Trans>No matching app settings</Trans>}</p>
         {matchingSectionCount>0&&<div className="tsugi-app-settings-matches">{settingsMatches.map(({label,section},index)=><button type="button" key={index} onClick={()=>jumpToSetting(section)}>{label}</button>)}</div>}
       </>}
     </div>
-    <nav className="tsugi-app-settings-index" aria-label={t`App settings sections`}>
-      {groups.map(({key,label})=><button type="button" key={key} onClick={()=>{
+    <nav className="tsugi-app-settings-index" data-selection-glide="pill" aria-label={t`App settings sections`}>
+      {groups.map(({key,label})=><button type="button" key={key} aria-current={activeGroup===key?'location':undefined} onClick={()=>{
         const target=document.getElementById(sectionsId+'-'+key);
         if(target)jumpToSetting(target);
       }}>{label}</button>)}
+      <SelectionGlide kind="pill" selection={activeGroup}/>
     </nav>
     {groupHeading('preferences')}
     <section className="tsugi-app-general" aria-label={t`General preferences`}>

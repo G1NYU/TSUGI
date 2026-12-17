@@ -1,4 +1,6 @@
 import React from 'react';
+import { WatchIcon } from '@/components/shell/watch-icons';
+import { FiGlobe } from 'react-icons/fi';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { requestYouTubeMusic } from '@/lib/hosts/shell/youtube-music';
@@ -42,7 +44,7 @@ export function YouTubeSessionSettings({ trackId, onChanged }: { trackId?: strin
 
   const trackUrl = trackId && /^[\w-]{11}$/.test(trackId) ? nativeYouTubeTarget(trackId) : 'https://www.youtube.com/';
   return <section aria-labelledby="youtube-session-heading" className="tsugi-source-section">
-    <h3 id="youtube-session-heading"><Trans>YouTube session</Trans></h3>
+    <h3 className="tsugi-settings-section-header" id="youtube-session-heading"><FiGlobe aria-hidden/><Trans>YouTube session</Trans></h3>
     <p className="text-sm text-[--tsugi-muted]"><Trans>If YouTube asks you to sign in or verify, open the track in a regular Firefox window and complete that step there. Then let Tsugi use the YouTube session from your most recently used Firefox profile. Private windows and containers are excluded.</Trans></p>
     <p className="text-xs text-[--tsugi-muted]"><Trans>This applies to YouTube playback and, unless you choose a separate setting in Vault, Vault exports until Tsugi closes. The native tool reads Firefox cookies locally; sign-in data is excluded from app settings and backups. YouTube may still refuse access.</Trans></p>
     {(mode !== null || !error) && <p role="status" className="text-sm">
@@ -93,10 +95,10 @@ export function RecentAudioSettings() {
     } finally { if (mounted.current) setBusy(false); }
   }
   return <section aria-labelledby="recent-audio-heading" className="tsugi-source-section">
-    <h3 id="recent-audio-heading"><Trans>Recent audio cache</Trans></h3>
+    <h3 className="tsugi-settings-section-header" id="recent-audio-heading"><WatchIcon name="Disc" aria-hidden/><Trans>Recent audio cache</Trans></h3>
     <p className="text-sm text-[--tsugi-muted]"><Trans>Keep up to three recently played YouTube Music tracks in memory for faster replay (up to 64 MiB and two minutes). No extra downloads, disk files or saved preference. Only use this for audio you are permitted to retain.</Trans></p>
     <label className="flex items-start gap-3 text-xs text-[--tsugi-muted]">
-      <input type="checkbox" className="mt-0.5" checked={enabled === true} disabled={busy || enabled === null} onChange={event => void change(event.target.checked)} />
+      <input type="checkbox" className="tsugi-settings-switch" checked={enabled === true} disabled={busy || enabled === null} onChange={event => void change(event.target.checked)} />
       <span><Trans>Keep recent audio in memory for this session</Trans></span>
     </label>
     {busy && <p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Changing cache setting…</Trans></p>}

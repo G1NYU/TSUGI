@@ -7,7 +7,6 @@ import { FiMoreHorizontal } from 'react-icons/fi';
 import { TsugiIcon, type TsugiIconName } from '@/components/tsugi-icons';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
-import './card-context-menu.css';
 
 // Native modal dialogs live above body portals. The owning search dialog
 // supplies a container so menu items remain inside its top layer.
@@ -125,7 +124,7 @@ function SharedCardMenuHost({children}:{children:React.ReactNode}){
           if(target.source.keyboard&&event.target===event.currentTarget)
             event.currentTarget.querySelector<HTMLElement>('[role="menuitem"]:not([data-disabled])')?.focus({preventScroll:true});
         }}
-        className="tsugi-card-menu" data-ui="watch-card-menu" data-card-menu="context"
+        data-ui="watch-card-menu"
         data-focus-handoff={confirmation.handoff||undefined} data-cinematic-motion={target.menu.cinematic||undefined} aria-label={t`Actions for ${title}`}>
         <CardMenuEntries {...target.menu} confirmation={confirmation} select={(action,event)=>{
           // A profile/collection can change while a menu is open. Never run
@@ -206,7 +205,7 @@ function LocalCardContextMenu({title,actions,disabled,children,cinematic}:CardMe
   return <ContextMenu modal={!portalContainer} onOpenChange={reset}>
     <ContextMenuTrigger asChild disabled={disabled} onContextMenu={event=>{opener.current=contextOpener(event);}}
       onKeyDown={event=>{if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10'))opener.current=contextOpener(event);}}>{children}</ContextMenuTrigger>
-    <ContextMenuContent onCloseAutoFocus={restoreFocus} portalContainer={portalContainer} className="tsugi-card-menu" data-ui="watch-card-menu" data-card-menu="context" data-focus-handoff={handoff||undefined} data-cinematic-motion={cinematic||undefined} aria-label={t`Actions for ${title}`}>
+    <ContextMenuContent onCloseAutoFocus={restoreFocus} portalContainer={portalContainer} data-ui="watch-card-menu" data-focus-handoff={handoff||undefined} data-cinematic-motion={cinematic||undefined} aria-label={t`Actions for ${title}`}>
       <CardMenuEntries title={title} actions={actions} disabled={disabled} confirmation={confirmation} select={(action,event)=>confirmation.select(action,event,opener.current)}/>
     </ContextMenuContent>
   </ContextMenu>;

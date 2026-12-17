@@ -16,7 +16,9 @@
 .tsugi-book-preference-scope { padding-block-end:8px; border-block-end:1px solid var(--tsugi-line); }
 .tsugi-book-preference-scope input { accent-color:var(--tsugi-accent); }
 .tsugi-book-preference-scope p { margin-block-start:5px; color:var(--tsugi-muted); font-size:12px; line-height:1.45; }
-.tsugi-books-settings .tsugi-read-subnav { margin-block-end:3px; }
+/* Separate the format switch from the preferences it changes. The underline
+   remains the single selection cue instead of enclosing the whole row. */
+.tsugi-books-settings .tsugi-read-subnav { margin-block-end:14px; }
 .tsugi-books-settings .tsugi-book-preferences { display:grid; gap:0; align-items:stretch; }
 .tsugi-books-settings .tsugi-book-preferences label {
   display:flex;

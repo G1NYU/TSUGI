@@ -134,11 +134,14 @@ export async function verifySourceSettingsBrowser({ browser, origin, installDesk
     assert.equal(await control('Disabled original option').isDisabled(), true);
     await page.mouse.move(1, 1);
     await settings.getByRole('button', { name: 'Close', exact: true }).focus();
+    const close = await settings.getByRole('button', { name: 'Close', exact: true }).boundingBox();
+    assert.ok(close && Math.abs(close.width-close.height)<=1, 'dialog presents a circular close control');
+
     await frames();
     const controlSurfaces = await settings.locator('[data-control-id]').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundColor));
     assert.ok(controlSurfaces.length >= 5 && controlSurfaces.every(color => ['transparent', 'rgba(0, 0, 0, 0)'].includes(color)), 'source setting controls have no permanent alternating row bands');
     const choiceStyle=await control('Image quality').evaluate(node=>{const s=getComputedStyle(node),dialog=getComputedStyle(node.closest('dialog'));return {appearance:s.appearance,image:s.backgroundImage,size:s.backgroundSize,border:parseFloat(s.borderTopWidth),background:s.backgroundColor,dialog:dialog.backgroundColor,height:node.getBoundingClientRect().height,font:s.fontFamily};});
-    assert.ok(choiceStyle.appearance==='none'&&choiceStyle.image.startsWith('radial-gradient')&&choiceStyle.size==='6px 6px'&&choiceStyle.border>=1&&choiceStyle.background!==choiceStyle.dialog&&choiceStyle.height>=42&&/^Interface(?:,|$)/.test(choiceStyle.font),'flat source settings preserve a recognizable native choice field and shared type: '+JSON.stringify(choiceStyle));
+    assert.ok(choiceStyle.appearance==='none'&&(choiceStyle.image.match(/radial-gradient/g)||[]).length===3&&choiceStyle.image.includes('linear-gradient')&&choiceStyle.border>=1&&choiceStyle.background!==choiceStyle.dialog&&choiceStyle.height>=44&&/^Interface(?:,|$)/.test(choiceStyle.font),'the native source control shares the Player Settings choice material and dots: '+JSON.stringify(choiceStyle));
     const unsupported = settings.locator('[data-control-id]').filter({ hasText: 'Text entry unavailable' });
     await unsupported.waitFor();
     assert.equal(await unsupported.locator('input,select,textarea').count(), 0, 'unsupported text settings cannot expose an editable credential field');
@@ -196,6 +199,9 @@ export async function verifySourceSettingsBrowser({ browser, origin, installDesk
     await reload();
     assert.equal(await settings.getByRole('alert').count(), 0);
     assert.deepEqual(await calls('catalogue'), []);
+    const panel = settings.locator('.tsugi-reader-source-panel');
+    assert.ok(await panel.evaluate(node=>getComputedStyle(node).backgroundImage.startsWith('linear-gradient')));
+    assert.equal(await control('Image quality').evaluate(node=>(getComputedStyle(node).backgroundImage.match(/radial-gradient/g)||[]).length),3,'native choice has the three-dot indicator');
     if (screenshotDir) { await mkdir(screenshotDir, { recursive: true }); await page.screenshot({ path: join(screenshotDir, 'source-settings-supported.png'), animations: 'disabled' }); }
     await page.setViewportSize({ width: 440, height: 1000 }); await frames();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, 'source settings fit a narrow window');

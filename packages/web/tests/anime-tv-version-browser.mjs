@@ -76,8 +76,8 @@ export async function verifySharedAnimeHeader({ browser, origin, installDesktopF
       node.parentElement.append(probe);
       const accent=getComputedStyle(probe).color;
       probe.remove();
-      return css.backgroundColor===accent&&css.backgroundImage==='none'&&css.height==='2px';
-    }),true,'Running order uses the same solid 2px SelectionGlide as Light Novels, not a gradient');
+      return css.borderColor===accent&&css.borderWidth==='1px'&&parseFloat(css.height)>30;
+    }),true,'Running order uses the shared all-edge selection rim');
     const idleFill=await filterEnding.evaluate(el=>getComputedStyle(el).backgroundColor);
     await filterEnding.hover();
     await page.waitForFunction(idle=>getComputedStyle([...document.querySelectorAll('.program .filter')].find(el=>el.textContent==='Endings')).backgroundColor!==idle,idleFill);
@@ -101,7 +101,7 @@ export async function verifySharedAnimeHeader({ browser, origin, installDesktopF
     await page.waitForFunction(()=>{
       const all=document.activeElement,marker=document.querySelector('.program .tsugi-selection-glide');
       return all?.textContent==='All'&&all.getAttribute('aria-pressed')==='true'&&!!marker&&
-        marker.getAnimations().length===0&&Math.abs(marker.getBoundingClientRect().left-all.getBoundingClientRect().left)<1;
+        marker.getAnimations().length===0&&Math.abs(marker.getBoundingClientRect().left-all.getBoundingClientRect().left-1)<=1;
     });
     await page.emulateMedia({reducedMotion:'no-preference'});
     await filterEnding.hover();

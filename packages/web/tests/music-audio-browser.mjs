@@ -72,7 +72,7 @@ export async function verifyInkRadioBrowser(options) {
   return verifyMusicAudioBrowser({ ...options, inkRadioOnly: true });
 }
 
-export async function verifyMusicAudioBrowser({ transportChecksOnly = false, transportClearanceOnly = false, inkRadioOnly = false, listenOnly = false, browser, origin, installDesktopFixture, screenshotDir }) {
+export async function verifyMusicAudioBrowser({ interactionMotionOnly = false, transportChecksOnly = false, transportClearanceOnly = false, inkRadioOnly = false, listenOnly = false, browser, origin, installDesktopFixture, screenshotDir }) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', ...(transportClearanceOnly ? {deviceScaleFactor:1.25} : {}) });
   page.setDefaultTimeout(20_000);
   const errors = [], mediaRequests = [];
@@ -280,6 +280,48 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
       assert.deepEqual(await bottomSeek.boundingBox(),seekBounds,'timestamp motion never moves the range hit target');
     } finally { await page.mouse.up(); }
     assert.equal(await timestamp.evaluate(node=>node.style.rotate),'','releasing the range resets the timestamp');
+
+    if (interactionMotionOnly) {
+      if(screenshotDir) await page.waitForFunction(()=>!document.querySelector('[data-sonner-toast]'));
+      const mini=music.getByRole('region',{name:'Music player',exact:true});
+      const favorite=mini.getByRole('button',{name:'Save playing track',exact:true});
+      const liquidHeart=favorite.locator('.tsugi-heart-fill');
+      assert.equal(await favorite.getAttribute('aria-pressed'),'false');
+      await liquidHeart.evaluate(node=>{
+        node.addEventListener('animationstart',event=>{
+          if(event.animationName==='tsugi-slosh') {
+            node.dataset.liquidObserved='true';
+            const motion=node.getAnimations().find(animation=>animation.animationName==='tsugi-slosh');
+            if(motion) {motion.pause();motion.currentTime=140;}
+          }
+        },{once:true});
+      });
+      const hitbox=await favorite.boundingBox();
+      await favorite.click();
+      await liquidHeart.locator('xpath=self::*[@data-liquid-observed="true"]').waitFor();
+      assert.equal(await favorite.getAttribute('aria-pressed'),'true');
+      assert.deepEqual(await favorite.boundingBox(),hitbox,'liquid paint never moves the favorite target');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-liquid-heart-wide.png'),animations:'allow'});
+      await liquidHeart.evaluate(node=>node.getAnimations().forEach(animation=>animation.finish()));
+      await favorite.press('Space');
+      assert.equal(await favorite.getAttribute('aria-pressed'),'false','keyboard can remove the save');
+      await page.emulateMedia({reducedMotion:'reduce'});
+      await page.setViewportSize({width:430,height:844});
+      await favorite.press('Enter');
+      assert.equal(await favorite.getAttribute('aria-pressed'),'true');
+      assert.equal(await liquidHeart.evaluate(node=>node.getAnimations().length),0,'reduced motion saves directly');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-liquid-heart-compact.png'),animations:'disabled'});
+      const bounds=await bottomSeek.boundingBox();
+      await page.mouse.move(bounds.x+bounds.width*.1,bounds.y+bounds.height/2);
+      await page.mouse.down();
+      try {
+        await page.mouse.move(bounds.x+bounds.width*.4,bounds.y+bounds.height/2,{steps:4});
+        assert.equal(await timestamp.evaluate(node=>node.style.rotate),'','reduced motion never tilts the real timestamp');
+        assert.deepEqual(await bottomSeek.boundingBox(),bounds);
+      } finally {await page.mouse.up();}
+      console.log('PASS: shared liquid heart animates a real Music save without moving the target, keyboard toggles work, and compact reduced motion suppresses fill animation and seek tilt.');
+      return;
+    }
 
     const singleQueue=music.locator('[data-ui="mini-queue"]');
     await singleQueue.locator('summary').click();

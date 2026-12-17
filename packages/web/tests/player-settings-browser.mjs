@@ -159,12 +159,38 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     assert.ok(neutral[0] === 'rgba(0, 0, 0, 0)' && neutral[1] === 'rgba(0, 0, 0, 0)' && neutral[2]==='none' &&
       neutral[3].startsWith('linear-gradient') && parseFloat(neutral[4])>=100,
       'the translucent pill, not the input or header, supplies the search material: ' + JSON.stringify(neutral));
+    const assertTitleSpacing=async()=>{
+      const titleMetrics=await settings.evaluate(node=>{
+        const title=node.querySelector('.tsugi-player-settings-head h2');
+        const search=node.querySelector('.tsugi-player-settings-search [data-tsugi-search]');
+        const card=node.querySelector('.tsugi-player-setting-group:not([hidden])');
+        const close=node.querySelector('.tsugi-player-settings-head > button');
+        const a=title.getBoundingClientRect(),b=search.getBoundingClientRect(),frame=node.getBoundingClientRect();
+        const c=card.getBoundingClientRect(),d=close.getBoundingClientRect();
+        return {
+          pixels:parseFloat(getComputedStyle(title).fontSize),
+          left:a.left-frame.left,top:a.top-frame.top,
+          searchEdge:Math.abs(a.left-b.left),cardEdge:Math.abs(a.left-c.left),
+          gap:b.top-a.bottom,closeGap:d.left-a.right,
+        };
+      });
+      assert.ok(titleMetrics.pixels<=22 && titleMetrics.left>=20 && titleMetrics.top>=19 &&
+        titleMetrics.searchEdge<=1 && titleMetrics.cardEdge<=1 && titleMetrics.gap>=12 && titleMetrics.closeGap>=10,
+        'drawer title has room from the rim, matches the content gutter, and clears both controls: '+JSON.stringify(titleMetrics));
+      console.log('Player Settings header at '+page.viewportSize().width+'px:',titleMetrics);
+    };
+    await assertTitleSpacing();
     await shot('TSUGI Player settings - desktop');
     const visuals = settings.getByRole('combobox', { name: 'Pixel matrix', exact: true });
     const checkWheel = async () => {
       await visuals.click();
       const visualMenu = page.getByRole('listbox');
       const viewport = visualMenu.locator('.UI-Select__viewport');
+      assert.ok(await visualMenu.evaluate(node=>{
+        const css=getComputedStyle(node);
+        return node.hasAttribute('data-side') && !!css.getPropertyValue('--radix-select-content-transform-origin').trim() &&
+          (matchMedia('(prefers-reduced-motion: reduce)').matches || css.animationName==='tsugi-settings-menu-arrive');
+      }), 'the select uses the actual anchor origin, not viewport center');
       await viewport.waitFor();
       await viewport.evaluate(el => { el.scrollTop = 0; });
       const before = await viewport.evaluate(el => ({
@@ -281,8 +307,13 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     });
     assert.ok(material.frost.includes('blur') && material.background.startsWith('linear-gradient') &&
       material.idle.every(color=>color==='rgba(0, 0, 0, 0)'), 'glass popup without opaque zebra rows: '+JSON.stringify(material));
+    await menu.evaluate(async node=>{
+      void getComputedStyle(node).animationName;
+      await Promise.allSettled(node.getAnimations().map(animation=>animation.finished));
+    });
     const bounds = await menu.boundingBox(), trigger = await triggerElement.boundingBox();
-    assert.ok(Math.abs(bounds.width - trigger.width) <= 2 && bounds.y >= 8 && bounds.y + bounds.height <= page.viewportSize().height - 7, 'popup anchors to the trigger and stays on screen');
+    assert.ok(Math.abs(bounds.width - trigger.width) <= 2 && bounds.y >= 8 && bounds.y + bounds.height <= page.viewportSize().height - 7,
+      'settled popup anchors to the trigger and stays on screen: '+JSON.stringify({bounds,trigger}));
     await shot('TSUGI Player settings - dropdown');
     await page.keyboard.press('Escape');
     await menu.waitFor({ state: 'hidden' });
@@ -302,6 +333,7 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     await checkDrawerSwitches();
     await find.fill('transport');
     await transport.waitFor();
+    await assertTitleSpacing();
     await shot('TSUGI Player settings - compact');
     await transport.press('Space');
     await menu.waitFor();

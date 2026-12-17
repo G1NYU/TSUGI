@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { epubFixture,pdfFixture } from './ebook-fixtures.mjs';
+import { assertReaderDeskSettingsSpacing } from './reader-desk-settings-spacing-browser.mjs';
 
 export async function verifyBooksReaderDeskBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
   const page=await browser.newPage({viewport:{width:1440,height:950},locale:'en-GB',reducedMotion:'reduce'});
@@ -48,6 +49,34 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
     await nav.getByRole('button',{name:'Chapter one',exact:true}).waitFor();
     assert.equal(await desk.getAttribute('data-nav'),'true');
     assert.equal(await desk.getAttribute('data-settings'),'true');
+    const appearancePanel=()=>prefs.locator('.rd-book-setting-panel').first();
+    const assertInspectorSelectFits=async name=>{
+      const select=prefs.getByRole('combobox',{name,exact:true});
+      const geometry=await select.evaluate(node=>{
+        const row=node.parentElement, caption=row.firstElementChild, css=getComputedStyle(node);
+        const box=node.getBoundingClientRect(), label=caption.getBoundingClientRect(), edge=row.getBoundingClientRect();
+        const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d');
+        ctx.font=`${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+        const textWidth=ctx.measureText(node.selectedOptions[0].textContent).width;
+        return {height:box.height,gap:box.top-label.bottom,inlineStart:Math.abs(box.left-label.left),inlineEnd:Math.abs(box.right-edge.right),
+          spareWidth:node.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight)-textWidth};
+      });
+      assert.ok(geometry.height>=40&&geometry.gap>=5&&geometry.inlineStart<=1&&geometry.inlineEnd<=1&&geometry.spareWidth>=4,
+        `${name}: narrow inspector keeps the label aligned and the full selected value readable: ${JSON.stringify(geometry)}`);
+      console.log(`Reader inspector at ${page.viewportSize().width}px, ${name}: ${JSON.stringify(geometry)}`);
+      await select.focus();
+      assert.ok(await select.evaluate(node=>document.activeElement===node),'native select stays keyboard reachable');
+      await select.blur();
+    };
+    await assertInspectorSelectFits('Paragraph spacing');
+    await assertInspectorSelectFits('Font weight');
+    assert.ok(await appearancePanel().evaluate(el=>getComputedStyle(el).backgroundImage.startsWith('linear-gradient')));
+    if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'reader-desk-epub-settings-1440.png'),animations:'disabled'});}
+    await page.setViewportSize({width:2048,height:1124});
+    await assertReaderDeskSettingsSpacing(prefs);
+    await assertInspectorSelectFits('Paragraph spacing');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-desk-epub-settings-2048.png'),animations:'disabled'});
+    await page.setViewportSize({width:1440,height:950});
     assert.ok(await desk.evaluate(node=>{const box=node.getBoundingClientRect();return box.left<3&&box.right>innerWidth-3&&box.bottom>innerHeight-3;}),'the desk fills the app window');
     await desk.locator('.rd-brand [data-ui="tsugi-brand"] .tsugi-brand-wordmark').waitFor();
     assert.equal(await desk.locator('.rd-mark').count(),0,'the prototype square is replaced by the shared wordmark');
@@ -66,14 +95,14 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
     },{background,foreground});
     await setAppTheme('mocha');
     await ebookColors('rgb(17, 17, 27)','rgb(205, 214, 244)');
-    assert.equal(await prefs.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(24, 24, 37)');
+    assert.equal(await prefs.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(17, 17, 27)');
     assert.equal(await prefs.getByRole('button',{name:'Follow app',exact:true}).evaluate(node=>getComputedStyle(node).borderTopColor),'rgb(124, 222, 181)');
     const beforeTheme=await engine().evaluate(()=>document.querySelector('foliate-view').lastLocation.cfi);
     await prefs.getByRole('button',{name:'Warm dark',exact:true}).click();
     await ebookColors('rgb(38, 27, 23)','rgb(242, 231, 219)');
     await setAppTheme('deep-tide');
     await ebookColors('rgb(38, 27, 23)','rgb(242, 231, 219)');
-    assert.equal(await prefs.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(24, 43, 44)');
+    assert.equal(await prefs.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(16, 32, 33)');
     await prefs.getByRole('button',{name:'Follow app',exact:true}).click();
     await ebookColors('rgb(16, 32, 33)','rgb(231, 241, 236)');
     assert.equal(await engine().evaluate(()=>document.querySelector('foliate-view').lastLocation.cfi),beforeTheme,'a palette change retains exact position');
@@ -202,6 +231,18 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
     const motion=await settingsToggle.evaluate(el=>getComputedStyle(el).transitionDuration);
     assert.ok(motion.split(',').every(value=>parseFloat(value)===0),'reduced motion disables transitions');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-desk-books-390.png'),animations:'disabled'});
+    const typeTab=prefs.getByRole('button',{name:'Type',exact:true});
+    await typeTab.press('Enter');
+    assert.equal(await typeTab.getAttribute('aria-pressed'),'true');
+    await assertReaderDeskSettingsSpacing(prefs);
+    await assertInspectorSelectFits('Paragraph spacing');
+    assert.ok(await appearancePanel().evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    if(screenshotDir){
+      // Show the opening composition rather than the body position reached by the field-focus check.
+      await prefs.locator('.rd-settings-content').evaluate(el=>{el.scrollTop=0;});
+      await page.mouse.move(8,8);
+      await page.screenshot({path:join(screenshotDir,'reader-desk-epub-settings-390.png'),animations:'disabled'});
+    }
     await reader.getByRole('button',{name:'Back to books',exact:true}).click();
     await openBook('Reader desk PDF');
     await reader.frameLocator('iframe').locator('canvas').waitFor();
@@ -222,9 +263,20 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
     assert.equal(await reader.getByRole('button',{name:'Read aloud',exact:true}).count(),0);
     await reader.getByRole('button',{name:'Reading settings',exact:true}).click();
     await prefs.getByRole('button',{name:'Layout',exact:true}).waitFor();
+    await assertReaderDeskSettingsSpacing(prefs);
     await page.waitForFunction(()=>document.querySelector('.rd-inspector')?.contains(document.activeElement));
     assert.equal(await desk.locator('.rd-reading-area').evaluate(el=>el.inert),true);
     await prefs.getByRole('combobox',{name:'Page fit',exact:true}).selectOption('page');
+    await assertInspectorSelectFits('Page fit');
+    assert.ok(await appearancePanel().evaluate(el=>getComputedStyle(el).backgroundImage.startsWith('linear-gradient')));
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-desk-pdf-settings-390.png'),animations:'disabled'});
+    await page.setViewportSize({width:1440,height:950});
+    await appearancePanel().waitFor();
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-desk-pdf-settings-1440.png'),animations:'disabled'});
+    await page.setViewportSize({width:2048,height:1124});
+    await assertInspectorSelectFits('Page fit');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-desk-pdf-settings-2048.png'),animations:'disabled'});
+    await page.setViewportSize({width:390,height:570});
     await page.keyboard.press('Escape');
     assert.ok(await settingsToggle.evaluate(el=>el===document.activeElement),'closing a compact drawer restores toolbar focus');
     await scrub.fill('1000');

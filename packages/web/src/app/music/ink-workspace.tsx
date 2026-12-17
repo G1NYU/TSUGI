@@ -108,11 +108,11 @@ function RecordedShelf({ kind, source, active, onPlay }: {
       </div>}
     </header>
     <div className="oto-ink-programme-row">
-      <div className="oto-ink-programmes" role="group" data-selection-glide="underline" aria-label={kind === 'sessions' ? t`Session programmes` : t`DJ programmes`}>
+      <div className="oto-ink-programmes" role="group" data-selection-glide="border" aria-label={kind === 'sessions' ? t`Session programmes` : t`DJ programmes`}>
         <button type="button" aria-pressed={!programme} onClick={() => setProgramme(undefined)}><Trans>All</Trans></button>
         {programmes.map(item => <button key={item.query} type="button" aria-pressed={programme === item.query}
           onClick={() => setProgramme(item.query)}>{item.name}</button>)}
-        <SelectionGlide kind="underline" selection={programme ?? 'all'} keyboard/>
+        <SelectionGlide kind="border" selection={programme ?? 'all'} keyboard/>
       </div>
       <button type="button" className="oto-ink-refresh" disabled={current.status === 'loading'} onClick={refresh}
         aria-label={kind === 'sessions' ? t`Refresh live sessions` : t`Refresh DJ sets`} title={t`Refresh`}><BrushRefresh aria-hidden /></button>

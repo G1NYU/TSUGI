@@ -255,6 +255,29 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await collectionDock.waitFor();
     const [collectionRect, dockRect] = await Promise.all([collection.boundingBox(), collectionDock.boundingBox()]);
     assert.ok(collectionRect && dockRect && collectionRect.x + collectionRect.width <= dockRect.x + 1, 'wide collection and dock must not overlap');
+    const dockClose=collectionDock.getByRole('button',{name:'Close listening panel',exact:true});
+    for(const width of [2048,390]) {
+      await page.setViewportSize({width,height:width===2048?1124:900});
+      const geometry=await dockClose.evaluate(button=>{
+        const close=button.getBoundingClientRect(), glyph=button.querySelector('svg').getBoundingClientRect();
+        const header=button.parentElement.getBoundingClientRect(), nav=button.previousElementSibling.getBoundingClientRect();
+        const centered=Math.max(Math.abs(close.left+close.right-glyph.left-glyph.right),Math.abs(close.top+close.bottom-glyph.top-glyph.bottom))/2;
+        return {width:close.width,height:close.height,right:header.right-close.right,gap:close.left-nav.right,centered,navCenter:Math.abs(close.top+close.bottom-nav.top-nav.bottom)/2};
+      });
+      assert.ok(geometry.width===44&&geometry.height===44&&geometry.right>=12&&geometry.gap>=4&&geometry.centered<1&&geometry.navCenter<1,
+        'Listening dock close keeps a centered 44px target and independent clearance at '+width+': '+JSON.stringify(geometry));
+      await collectionDock.getByRole('button',{name:'Queue',exact:true}).focus();
+      await page.keyboard.press('Tab');
+      const focus=await dockClose.evaluate(button=>{
+        const outline=getComputedStyle(button);
+        const marker=getComputedStyle(button.parentElement.querySelector('.tsugi-selection-glide'));
+        return {focused:document.activeElement===button,offset:outline.outlineOffset,color:outline.outlineColor,accent:marker.borderTopColor};
+      });
+      assert.ok(focus.focused&&focus.offset==='-2px'&&focus.color===focus.accent,
+        'Listening dock close uses the same theme accent as the selection marker, not a white inset focus ring: '+JSON.stringify(focus));
+      console.log('Listening dock close at '+width+'px:',geometry,focus);
+      await capture('music-listening-dock-close-'+width);
+    }
     await page.setViewportSize({width:1440,height:900});
     const previewGeometry = await collectionDock.evaluate(node => {
       const body = node.querySelector('.tsugi-dock-body');
@@ -482,13 +505,13 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     assert.ok(appearanceGeometry.centers.length===2&&appearanceGeometry.centers.every(y=>y<=1)&&appearanceGeometry.palettes.every(h=>h>=64)&&appearanceGeometry.scroll<=appearanceGeometry.client+1,'player appearance headings and controls remain aligned');
     assert.ok(await accentSettings.getByRole('heading',{name:'Player settings',exact:true}).evaluate(node=>{
       const style=getComputedStyle(node);
-      return style.fontFamily.includes('Inter Display')&&style.fontWeight==='600'&&style.fontSize==='26px'&&style.fontStretch==='100%';
+      return style.fontFamily.includes('Inter Display')&&style.fontWeight==='600'&&style.fontSize==='22px'&&style.fontStretch==='100%';
     }),'settings use the approved playlist family and real Semibold panel scale');
     assert.equal(await accentSettings.locator('.tsugi-player-settings-head').evaluate(node=>getComputedStyle(node).position),'sticky');
     assert.equal(await accentSettings.locator('.tsugi-player-settings-head').evaluate(node=>getComputedStyle(node).top),'0px','the sheet itself already clears the native strip');
     assert.ok(await accentSettings.evaluate(node=>{
       node.scrollTop=0;
-      const head=node.querySelector('.tsugi-player-settings-head').getBoundingClientRect(), first=node.querySelector(':scope > label').getBoundingClientRect();
+      const head=node.querySelector('.tsugi-player-settings-head').getBoundingClientRect(), first=node.querySelector(':scope > .tsugi-player-setting-group').getBoundingClientRect();
       return first.top>=head.bottom-1;
     }),'the first settings row is not hidden under the header');
     // All ten audio badge styles use the same live labels and audio request.

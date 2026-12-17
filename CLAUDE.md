@@ -16,6 +16,8 @@ Keep the official channel webhook in the GitHub Actions secret `TSUGI_DISCORD_RE
 
 **Mandatory visual standard (2026-11-28):** [TSUGI's non-negotiable visual standard](docs/tsugi-visual-standard.md) governs every user-facing surface and equivalent control, including Harbor-style Watch presentation and cohesive cross-section settings, fonts, colors, sidebars and UI. Read it before implementation, review or packaging. Latest explicit maintainer direction supersedes conflicting historical design notes; passing CI is not visual acceptance.
 
+**Mandatory professional design gate.** Follow the [professional design requirements](docs/tsugi-visual-standard.md#professional-design-is-a-release-gate-not-optional-polish) on every UI change, including approved references and one-line edits. Preserve the intended design, but proactively correct obvious spacing, alignment, hierarchy, redundant framing, legibility, interaction and accessibility defects. Verify the actual rendered result at the reported and compact widths before sign-off or packaging.
+
 See also [AGENTS.md](AGENTS.md). The upstream architecture guidance below remains applicable where relevant.
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.

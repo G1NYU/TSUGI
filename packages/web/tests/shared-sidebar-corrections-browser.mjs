@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { installStremioFixture } from './stremio-addons-browser.mjs';
+
+/** Verify the desktop controls on all four actual routes, not a component mock. */
+export async function verifySharedSidebarCorrectionsBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
+  for (const [width,height,reducedMotion] of [[2048,1124,'no-preference'],[390,844,'reduce']]) {
+    const page=await browser.newPage({viewport:{width,height},locale:'en-GB',reducedMotion});
+    page.setDefaultTimeout(15000);
+    try {
+      await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+      await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();'+`
+        localStorage.setItem('tsugi-onboarding-complete-v1','true');
+        localStorage.setItem('tsugi-startup-area-v1','"welcome"');
+        localStorage.setItem('tsugi.vault.intro','seen');
+        localStorage.setItem('tsugi.landscape.local-only','true');
+        window.__readerFixture.installed=true;
+        window.__stremioFixture.profiles[0].watchSetup={tmdbConnected:true,accountProvider:'nuvio'};
+      `});
+      await page.goto(origin,{waitUntil:'domcontentloaded'});
+      const screen=key=>page.locator(`[data-page="${key}"]:visible`);
+      const railFor=key=>screen(key).locator('[data-ui="tsugi-desktop-rail"]:visible').first();
+      const navigate=async (rail,name)=>rail.getByRole('navigation',{name:'Media sections'}).getByRole('button',{name,exact:true}).click();
+      const screenshot=async (key,state)=>{
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,`sidebar-${key}-${state}-${width}.png`),animations:'disabled'});
+      };
+      await screen('desktop-landing').getByRole('button',{name:'Music',exact:true}).first().click();
+      let dockInset;
+      for(const [key,dest] of [['music','Read'],['read','Vault'],['vault','Movies & TV'],['direct-watch',null]]) {
+        const rail=railFor(key);
+        if(key==='direct-watch') {
+          const profiles=screen(key).locator('[data-ui="watch-profile-picker"]');
+          await profiles.getByRole('button',{name:/Default/}).click();
+          const hub=screen(key).locator('[data-ui="watch-hub-picker"]');
+          await hub.locator('[data-watch-destination="standalone"]').click();
+          await hub.getByRole('button',{name:'Continue',exact:true}).click();
+        }
+        const toggle=rail.locator('[data-ui="tsugi-rail-toggle"]');
+        await toggle.waitFor();
+        await toggle.scrollIntoViewIfNeeded();
+        assert.equal(await toggle.getAttribute('aria-expanded'),'false',key+' defaults to a collapsed rail');
+        const metrics=()=>rail.evaluate(node=>{
+          const center=el=>{const r=el.getBoundingClientRect();return r.left+r.width/2;};
+          const footer=node.querySelector('[data-ui=tsugi-shared-rail-footer]');
+          const toggle=footer.querySelector('[data-ui=tsugi-rail-toggle]');
+          const dock=node.querySelector('.tsugi-rail-media');
+          const mark=node.querySelector('.tsugi-brand-wordmark');
+          const context=node.querySelector('.tsugi-rail-context');
+          return {
+            width:node.offsetWidth,dockInset:innerHeight-dock.getBoundingClientRect().bottom,
+            toggleWidth:toggle.offsetWidth,toggleHeight:toggle.offsetHeight,iconWidth:toggle.querySelector('svg').getBoundingClientRect().width,
+            footerAligned:Math.abs(center(footer.querySelector('[data-settings-scope=app]'))-center(toggle.querySelector('svg')))<=1,
+            centers:[center(node),center(footer),center(footer.querySelector('[data-settings-scope=app]')),center(toggle.querySelector('svg'))],
+            footerCss:[...footer.children].map(n=>{const s=getComputedStyle(n);return [n.className,s.display,s.justifyContent,s.position,n.offsetWidth,s.paddingInline];}),
+            last:footer.lastElementChild===toggle,markAligned:Math.abs(center(mark)-center(node))<=1,
+            labelAligned:Math.abs(center(context)-center(node))<=1,hasPictorial:!!node.querySelector('[data-ui=tsugi-pictorial-mark]'),
+          };
+        });
+        const compact=await metrics();
+        assert.ok(compact.markAligned&&compact.footerAligned&&compact.last&&!compact.hasPictorial,JSON.stringify({key,width,compact}));
+        assert.deepEqual([compact.width,compact.toggleWidth,compact.toggleHeight,compact.iconWidth],[width<=760&&key!=='direct-watch'?58:72,32,32,15]);
+        if(dockInset===undefined)dockInset=compact.dockInset;
+        else assert.ok(Math.abs(compact.dockInset-dockInset)<=1,JSON.stringify({key,width,dockInset,compact}));
+        if(key==='read') {
+          const browse=rail.getByRole('button',{name:'Browse',exact:true});
+          await browse.focus();
+          await browse.scrollIntoViewIfNeeded();
+          assert.ok(await browse.evaluate(button=>{
+            const box=button.getBoundingClientRect(),scroll=button.closest('.tsugi-rail-workspace').getBoundingClientRect();
+            return box.top>=scroll.top-1&&box.bottom<=scroll.bottom+1&&button.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2));
+          }),'the last Reader route scrolls fully into view and is not covered by the utility rows');
+        }
+        await screenshot(key,'collapsed');
+        await toggle.focus();
+        await page.keyboard.press('Enter');
+        assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+        await page.waitForFunction(key=>[...document.querySelectorAll(`[data-page="${key}"] [data-ui=tsugi-desktop-rail]`)].some(node=>node.getBoundingClientRect().width>Math.min(220,innerWidth*.52-2)),key);
+        const expanded=await metrics();
+        if(key==='vault') {
+          const pending=rail.getByRole('button',{name:'Pending & failed',exact:true});
+          assert.ok(await pending.evaluate(button=>{
+            const label=button.querySelector('span');
+            return label.scrollWidth<=label.clientWidth+1&&label.scrollHeight<=label.clientHeight+1;
+          }),'the pending/failed label fits without ellipsis while retaining its count');
+        }
+        assert.ok(expanded.markAligned&&expanded.labelAligned&&!expanded.hasPictorial&&expanded.last,JSON.stringify({key,width,expanded}));
+        await screenshot(key,'expanded');
+        await toggle.press('Enter');
+        assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+        await page.waitForFunction(key=>[...document.querySelectorAll(`[data-page="${key}"] [data-ui=tsugi-desktop-rail]`)].some(node=>Math.abs(node.getBoundingClientRect().width-(innerWidth<=760&&key!=='direct-watch'?58:72))<=1),key);
+        if(dest)await navigate(rail,dest);
+        else {
+          assert.equal(await screen(key).locator('.tsugi-watch-home-topbar .tsugi-watch-header-brand').count(),0);
+          assert.equal(await rail.locator('[data-settings-scope=workspace]').getAttribute('data-tsugi-icon'),'SlidersHorizontal');
+          assert.equal(await rail.locator('[data-settings-scope=app]').getAttribute('data-tsugi-icon'),'Settings');
+          assert.equal(await rail.locator('[data-rail-glyph=home]').getAttribute('data-tsugi-icon'),'WelcomeMat');
+          assert.equal(await rail.locator('.tsugi-rail-media [data-name=music] svg').getAttribute('data-tsugi-icon'),'MusicNotes');
+          await toggle.press('Enter');
+          assert.equal(await page.evaluate(()=>localStorage.getItem('tsugi-sidebar-v1')),'expanded','Watch updates the shared desktop preference');
+        }
+      }
+      console.log(`PASS: all four production sidebars at ${width}px, ${reducedMotion}: default, keyboard toggle, artwork/label and footer alignment, same media dock baseline, distinct settings and navigation glyphs.`);
+    } finally {await page.close();}
+  }
+}

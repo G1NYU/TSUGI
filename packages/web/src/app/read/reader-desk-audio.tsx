@@ -232,7 +232,7 @@ export function ReaderDeskAudioControls({ speech, onRead, editionLabel }: {
     speech.stopPreview();
     speech.change(patch, thisEdition);
   }
-  return <section className="rd-setting-group rd-audio" data-ui="reader-desk-audio">
+  return <section className="rd-setting-group rd-audio tsugi-settings-section" data-ui="reader-desk-audio">
     <h3><Trans>Text to speech</Trans></h3>
     {speech.pocket?.installed && <>
       <div className="rd-setting-actions rd-audio-actions">

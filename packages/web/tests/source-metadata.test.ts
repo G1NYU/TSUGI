@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { groupInstalledSources, normalizedContentWarning, sourceLanguageEnabled, sourceLanguageKey, sourceLanguages, sourceMatchesFilters, uniqueSourceLanguages, type ContentFilter, type SourceMetadata } from '../src/app/read/source-metadata';
+import { describe, expect, it, vi } from 'vitest';
+import { groupInstalledSources, preferredSourceMember, readPreferredSourceLanguages, savePreferredSourceLanguage, saveSourceLanguagePreset, readHiddenSourceLanguages, normalizedContentWarning, sourceLanguageEnabled, sourceLanguageKey, sourceLanguages, sourceMatchesFilters, uniqueSourceLanguages, type ContentFilter, type SourceMetadata } from '../src/app/read/source-metadata';
 
 const source: SourceMetadata = {
   id: '9007199254740993', name: 'Original catalogue', displayName: '星 Original catalogue',
@@ -82,6 +82,53 @@ describe('multilingual extension groups', () => {
     const groups = groupInstalledSources([source, french, duplicate, sameName]);
     expect(groups.map(group => group.members.map(member => member.id))).toEqual([[source.id, french.id], [duplicate.id], [sameName.id]]);
     expect(groupInstalledSources([source, { ...source, id: '3' }])).toHaveLength(2);
+  });
+
+  it('remembers the preferred language by package and repository without changing visible languages', () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    });
+    try {
+      const czech = { ...source, id: 'cs-engine-id', lang: 'cs' };
+      const updatedEnglish = { ...source, id: 'new-english-engine-id' };
+      const otherCzech = { ...duplicate, id: 'other-cs', lang: 'cs' };
+      const otherEnglish = { ...duplicate, id: 'other-en', lang: 'en' };
+      const saved = savePreferredSourceLanguage(readPreferredSourceLanguages(), source);
+      expect(saved).not.toBeNull();
+      const restored = readPreferredSourceLanguages();
+      const [original, otherRepo] = groupInstalledSources([czech, updatedEnglish, otherCzech, otherEnglish]);
+      expect(preferredSourceMember(original, restored).id).toBe(updatedEnglish.id);
+      expect(preferredSourceMember(otherRepo, restored).id).toBe(otherCzech.id);
+      expect(preferredSourceMember({ ...original, members: [czech] }, restored).id).toBe(czech.id);
+      expect(preferredSourceMember(original, restored).id).toBe(updatedEnglish.id);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('sets English only across a large extension in one write and can re-enable every language', () => {
+    const storage = new Map<string, string>();
+    const setItem = vi.fn((key: string, value: string) => storage.set(key, value));
+    vi.stubGlobal('localStorage', { getItem: (key: string) => storage.get(key) ?? null, setItem });
+    try {
+      const englishRegional = {...source, id:'english-us', lang:'en-US'};
+      const members = [source, englishRegional, ...Array.from({ length: 110 }, (_, i) =>
+        ({...source, id:'non-english-'+i, lang:'l'+i}))];
+      const anotherRepo = sourceLanguageKey(duplicate)!;
+      const hidden = saveSourceLanguagePreset(new Set([anotherRepo]), members, 'english');
+      expect(setItem).toHaveBeenCalledTimes(1);
+      expect(hidden?.size).toBe(111);
+      expect(members.filter(item => sourceLanguageEnabled(item, readHiddenSourceLanguages())).map(item => item.lang)).toEqual(['en', 'en-US']);
+      expect(saveSourceLanguagePreset(hidden!, members, 'all')).toEqual(new Set([anotherRepo]));
+      expect(setItem).toHaveBeenCalledTimes(2);
+      expect(saveSourceLanguagePreset(hidden!, [french], 'english')).toBeNull();
+      expect(saveSourceLanguagePreset(hidden!, [source, duplicate], 'all')).toBeNull();
+      expect(setItem).toHaveBeenCalledTimes(2);
+      const allDisabled = saveSourceLanguagePreset(new Set([anotherRepo]), members, 'none');
+      expect(allDisabled?.size).toBe(113);
+      expect(setItem).toHaveBeenCalledTimes(3);
+      expect(members.some(item => sourceLanguageEnabled(item, readHiddenSourceLanguages()))).toBe(false);
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it('disables a language only inside its owning package and repository', () => {

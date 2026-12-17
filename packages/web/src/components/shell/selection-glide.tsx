@@ -8,7 +8,7 @@ const horizontalKeys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
 
 /** A persistent marker can reverse in flight. Selection takes effect in the
  * same render; only the marker's painted position and width ease afterward. */
-export function SelectionGlide({ kind, selection, keyboard = false }: { kind: 'underline' | 'pill'; selection: string; keyboard?: boolean }) {
+export function SelectionGlide({ kind, selection, keyboard = false }: { kind: 'border' | 'pill'; selection: string; keyboard?: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
   const last = useRef<{ selection: string; left: number; top: number } | null>(null);
   const stretch = useRef<Animation | undefined>(undefined);
@@ -44,16 +44,15 @@ export function SelectionGlide({ kind, selection, keyboard = false }: { kind: 'u
     if (!marker || !host) return;
     function align() {
       if (!host || !marker) return;
-      const button = host.querySelector<HTMLButtonElement>(':scope > button:is([aria-pressed="true"],[aria-current="page"],[aria-selected="true"])');
+      const button = host.querySelector<HTMLButtonElement>(':scope > button:is([aria-pressed="true"],[aria-current="page"],[aria-current="location"],[aria-selected="true"])');
       if (!button || !button.offsetWidth) {
         marker.hidden = true;
         return;
       }
       marker.hidden = false;
-      const underline = kind === 'underline';
-      const inset = underline ? 0 : 1;
+      const inset = 1;
       const left = button.offsetLeft + inset;
-      const top = button.offsetTop + (underline ? button.offsetHeight - 2 : inset);
+      const top = button.offsetTop + inset;
       const previous = last.current;
       last.current = { selection, left, top };
       if (previous && previous.selection !== selection) {
@@ -71,7 +70,7 @@ export function SelectionGlide({ kind, selection, keyboard = false }: { kind: 'u
       }
       marker.style.transform = `translate3d(${left}px, ${top}px, 0)`;
       marker.style.inlineSize = `${button.offsetWidth - inset * 2}px`;
-      marker.style.blockSize = `${underline ? 2 : button.offsetHeight - inset * 2}px`;
+      marker.style.blockSize = `${button.offsetHeight - inset * 2}px`;
       if (!marker.dataset.ready) {
         // Commit the initial position before allowing later transitions.
         void marker.offsetWidth;
@@ -84,5 +83,5 @@ export function SelectionGlide({ kind, selection, keyboard = false }: { kind: 'u
     for (const button of host.querySelectorAll(':scope > button')) observer.observe(button);
     return () => observer.disconnect();
   }, [kind, selection]);
-  return <span ref={ref} className="tsugi-selection-glide" aria-hidden="true" />;
+  return <span ref={ref} className="tsugi-selection-glide" data-selection-kind={kind} aria-hidden="true" />;
 }

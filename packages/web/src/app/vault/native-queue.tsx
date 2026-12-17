@@ -3,14 +3,14 @@ import emptyFileRoom from '@/assets/design/resume/vault-empty-file-room.webp';
 import { CardContextMenu } from '@/components/media/card-context-menu';
 import { discordShareActions } from '@/components/media/discord-share';
 import { FaDiscord } from 'react-icons/fa';
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Plural, Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { SelectionGlide } from '@/components/shell/selection-glide';
 import { appBridge, ask } from '@/lib/hosts/shell/bridge';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
 import { shellDownloads } from '@/lib/hosts/shell/downloads';
-import type { HostEvent, HostJob } from '@/lib/downloads/types';
+import type { HostJob } from '@/lib/downloads/types';
 import { vaultJob, youtubeVaultJob, youtubeVaultTrackJob, detectVaultSource, vaultBatch } from './native-job';
 import { isVaultPlaylistOnly, vaultPlaylistLink, type VaultPlaylistTrack } from './youtube-playlist';
 import { VaultYouTubePlaylistPreview } from './youtube-playlist-preview';
@@ -19,7 +19,7 @@ import { settings, useSetting } from '@/lib/settings';
 import { BrushBook, BrushDisc, BrushFolder, BrushPause, BrushPlay, BrushDownload, BrushRefresh, BrushTrash, BrushSliders, BrushList, BrushCheck, BrushPlug, BrushPlus, BrushSearch, BrushFile, TsugiIcon } from '@/components/tsugi-icons';
 import { TorBoxPanel } from './torbox-panel';
 import { nativeTorBox, supportsNativeTorBox } from './native-torbox';
-import { vaultTransferRate, vaultEta, reconcileVaultRows } from './queue-model';
+import { vaultTransferRate, vaultEta, reconcileVaultRows, type VaultQueueRow as Row } from './queue-model';
 import { importBook, listBooks, type BookEntry } from '@/app/read/book-library';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { readCompletedVaultFile } from './completed-file';
@@ -28,7 +28,6 @@ import { listVaultAudio, prepareVaultAudio, commitVaultAudio, vaultAudioImportPl
 import { VaultBookImportReview, type BookImportReview } from './book-import-review';
 import { YouTubeDownloadSessionDialog } from './youtube-download-session';
 
-type Row = Extract<HostEvent, {type:'state'}>['jobs'][number] & {speed?:number};
 type Filter = 'all'|'active'|'queued'|'done';
 const ARCHIVE_COLLAPSE_COUNT = 50;
 const ARCHIVE_PAGE_SIZE = 30;
@@ -156,6 +155,28 @@ function status(row: Row) {
   }
 }
 
+function VaultCompletionCheck({completionAt}:{completionAt?:number}){
+  const path=useRef<SVGPathElement>(null);
+  useLayoutEffect(()=>{
+    if(completionAt===undefined||!path.current?.animate)return;
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
+    const duration=240;
+    const elapsed=performance.now()-completionAt;
+    // Don't replay finished decorations when an archive/filter remounts a row.
+    if(reduced.matches||elapsed>=duration)return;
+    const animation=path.current.animate([{strokeDashoffset:'1'},{strokeDashoffset:'0'}],{duration,easing:'ease-out'});
+    animation.currentTime=Math.max(0,elapsed);
+    const stopWhenReduced=()=>{if(reduced.matches)animation.cancel();};
+    reduced.addEventListener('change',stopWhenReduced);
+    animation.onfinish=()=>reduced.removeEventListener('change',stopWhenReduced);
+    return ()=>{reduced.removeEventListener('change',stopWhenReduced);animation.cancel();};
+  },[completionAt]);
+  return <svg className="kura-completion-check" viewBox="0 0 16 16" aria-hidden="true">
+    <path ref={path} d="M3.3 8.3 6.3 11.3 12.8 4.8" pathLength="1" fill="none" stroke="currentColor"
+      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1" strokeDashoffset="0"/>
+  </svg>;
+}
+
 export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationDisabled=false}:{track?:{id:string;title:string}|null;captureRef?:RefObject<HTMLElement|null>;transfersRef?:RefObject<HTMLElement|null>;navigationDisabled?:boolean}) {
   const localCapture=useRef<HTMLElement|null>(null);
   const capturePanel=captureRef||localCapture;
@@ -189,6 +210,15 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
   const [downloadSearch,setDownloadSearch]=useState('');
   const [archiveView,setArchiveView]=useState<{scope:string;open:boolean;page:number}|null>(null);
   const searchInput=useRef<HTMLInputElement>(null);
+  const reviewTrigger=useRef<HTMLElement|null>(null);
+  function restoreReviewFocus(){
+    const trigger=reviewTrigger.current;
+    reviewTrigger.current=null;
+    requestAnimationFrame(()=>{
+      if(trigger?.isConnected&&!trigger.matches(':disabled')&&trigger.getClientRects().length)trigger.focus({preventScroll:true});
+      else searchInput.current?.focus({preventScroll:true});
+    });
+  }
   const [clearIds,setClearIds]=useState<string[]|null>(null);
   const transferSettings=useRef<HTMLDetailsElement>(null);
   useEffect(()=>()=>{clipboardIntent.current++;},[]);
@@ -253,7 +283,10 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
     const stop = shellDownloads.subscribe(event=>{
       if(event.type==='state') {
         setPersistenceError(event.persistence_error);
-        if(event.persistence_error!=='read')setRows(old=>reconcileVaultRows(old,event.jobs.filter(job=>job.id.startsWith('vault-') && typeof job.vault_title==='string')));
+        if(event.persistence_error!=='read'){
+          const observedAt=performance.now();
+          setRows(old=>reconcileVaultRows(old,event.jobs.filter(job=>job.id.startsWith('vault-') && typeof job.vault_title==='string'),observedAt));
+        }
         setFolder(event.folder);setRate(event.vault_rate_mib);setEngineAvailable(event.aria2_available);setReady(true);
       } else if(event.id.startsWith('vault-')) setRows(old=>old.map(row=>row.id===event.id?{...row,bytes:event.bytes,total:event.total,speed:row.state==='downloading'?event.speed:0}:row));
     });
@@ -344,14 +377,14 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
     } catch {setError(t`TSUGI could not confirm the queue order. Refresh the queue before trying again.`);}
     finally {setPrioritizing('');}
   }
-  async function openCompleted(row:Row) {
+  async function openCompleted(row:Row,trigger:HTMLElement) {
     if(activeImport.current||row.state!=='done'||!row.vault_title)return;
     const controller=new AbortController();activeImport.current=controller;setImporting(row.id);setError('');
     try {
       if(bookFile(row.vault_title)){
         const books=await listBooks();controller.signal.throwIfAborted();bookLookup.current++;setBookEntries(books);
         if(books.some(book=>book.vaultJobId===row.id))setBookImports(old=>({...old,[row.id]:'existing'}));
-        else{setAnotherBookCopy(false);setBookReview({id:row.id,name:row.vault_title,bytes:row.bytes,duplicates:matchingBooks(books,row.vault_title)});}
+        else{reviewTrigger.current=trigger;setAnotherBookCopy(false);setBookReview({id:row.id,name:row.vault_title,bytes:row.bytes,duplicates:matchingBooks(books,row.vault_title)});}
         return;
       }
       const file=await readCompletedVaultFile(row.id,row.vault_title,controller.signal);
@@ -363,7 +396,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
     }}
     finally{activeImport.current=null;setImporting('');}
   }
-  async function reviewAudioImport(row:Row){
+  async function reviewAudioImport(row:Row,trigger:HTMLElement){
     if(activeImport.current||row.state!=='done'||!row.vault_title||!vaultAudioType(row.vault_title))return;
     const controller=new AbortController();activeImport.current=controller;setImporting(row.id);setError('');
     try{
@@ -374,7 +407,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
       setAudioEntries(entries);
       const plan=vaultAudioImportPlan(entries,row.id,{id:prepared.id,size:prepared.file.size});
       if(plan.kind==='existing'){setAudioImports(old=>({...old,[row.id]:'existing'}));return;}
-      setAudioReview({jobId:row.id,name:row.vault_title,bytes:row.bytes,prepared,duplicate:plan.entry});
+      reviewTrigger.current=trigger;setAudioReview({jobId:row.id,name:row.vault_title,bytes:row.bytes,prepared,duplicate:plan.entry});
     }catch{if(!controller.signal.aborted)setAudioImports(old=>({...old,[row.id]:'failed'}));}
     finally{activeImport.current=null;setImporting('');}
   }
@@ -382,7 +415,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
     if(activeImport.current||!audioReview)return;
     const review=audioReview,row=rows.find(item=>item.id===review.jobId);
     if(!row||row.state!=='done'||row.vault_title!==review.name||row.bytes!==review.bytes){
-      setAudioImports(old=>({...old,[review.jobId]:'failed'}));setAudioReview(null);return;
+      setAudioImports(old=>({...old,[review.jobId]:'failed'}));setAudioReview(null);restoreReviewFocus();return;
     }
     const controller=new AbortController();activeImport.current=controller;setImporting(row.id);audioWriting.current=true;
     try{
@@ -391,19 +424,19 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
       setAudioEntries(old=>[...old.filter(item=>item.id!==entry.id),entry]);
       setAudioImports(old=>({...old,[row.id]:kind==='new'?'imported':'existing'}));
     }catch{if(!controller.signal.aborted)setAudioImports(old=>({...old,[row.id]:'failed'}));}
-    finally{audioWriting.current=false;activeImport.current=null;setImporting('');setAudioReview(null);}
+    finally{audioWriting.current=false;activeImport.current=null;setImporting('');setAudioReview(null);restoreReviewFocus();}
   }
   async function confirmBookImport() {
     if(activeImport.current||!bookReview||bookReview.duplicates.length>0&&!anotherBookCopy)return;
     const review=bookReview,row=rows.find(row=>row.id===review.id);
     if(!row||row.state!=='done'||row.vault_title!==review.name||row.bytes!==review.bytes){
-      setBookImports(old=>({...old,[review.id]:'failed'}));setBookReview(null);return;
+      setBookImports(old=>({...old,[review.id]:'failed'}));setBookReview(null);restoreReviewFocus();return;
     }
     const controller=new AbortController();activeImport.current=controller;setImporting(row.id);
     try{
       const books=await listBooks();controller.signal.throwIfAborted();bookLookup.current++;setBookEntries(books);
       if(books.some(book=>book.vaultJobId===row.id)){
-        setBookImports(old=>({...old,[row.id]:'existing'}));setBookReview(null);return;
+        setBookImports(old=>({...old,[row.id]:'existing'}));setBookReview(null);restoreReviewFocus();return;
       }
       const duplicates=matchingBooks(books,review.name);
       if(duplicates.map(book=>book.id).sort().join(',')!==review.duplicates.map(book=>book.id).sort().join(',')){
@@ -415,13 +448,13 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
       const entry=await importBook(file,row.id);controller.signal.throwIfAborted();
       bookLookup.current++;
       setBookEntries(old=>[...old.filter(book=>book.id!==entry.id),entry]);
-      setBookImports(old=>({...old,[row.id]:'imported'}));setBookReview(null);
-    }catch{if(!controller.signal.aborted){setBookImports(old=>({...old,[row.id]:'failed'}));setBookReview(null);}}
+      setBookImports(old=>({...old,[row.id]:'imported'}));setBookReview(null);restoreReviewFocus();
+    }catch{if(!controller.signal.aborted){setBookImports(old=>({...old,[row.id]:'failed'}));setBookReview(null);restoreReviewFocus();}}
     finally{bookWriting.current=false;setSavingBook(false);activeImport.current=null;setImporting('');}
   }
   function cancelBookImport(){
     if(bookWriting.current)return;
-    activeImport.current?.abort();setBookReview(null);
+    activeImport.current?.abort();setBookReview(null);restoreReviewFocus();
   }
   const active=rows.filter(row=>row.state==='downloading');
   const queued=rows.filter(row=>row.state==='queued');
@@ -485,10 +518,10 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
       return t`${mib} MiB`;
     };
     return <CardContextMenu key={row.id} title={t`Completed media`} actions={shareActions}><div className="tsugi-vault-file-row tsugi-vault-task tsugi-dashboard-transfer" data-vault-job-id={row.id} data-state={row.state}>
-      <div className="tsugi-vault-task-main"><div className="kura-file-icon" data-kind={readingFile(row.vault_title||'')?'book':'audio'}>{readingFile(row.vault_title||'')?<BrushBook aria-hidden/>:<BrushDisc aria-hidden/>}</div><div className="tsugi-vault-task-text"><strong title={row.vault_title}>{row.vault_title}</strong><p className="kura-task-meta"><span className="tsugi-vault-task-state" data-state={row.state}>{status(row)}</span>{(row.bytes>0||showTotal)&&<span>{byteText(row.bytes)}{showTotal&&<> / {byteText(totalBytes)}</>}</span>}{localOnly&&<span className="tsugi-dashboard-destination" title={row.vault_path||folder}><BrushFolder aria-hidden/><Trans>Local</Trans></span>}</p>
+      <div className="tsugi-vault-task-main"><div className="kura-file-icon" data-kind={readingFile(row.vault_title||'')?'book':'audio'}>{readingFile(row.vault_title||'')?<BrushBook aria-hidden/>:<BrushDisc aria-hidden/>}</div><div className="tsugi-vault-task-text"><strong title={row.vault_title}>{row.vault_title}</strong><p className="kura-task-meta"><span className="tsugi-vault-task-state" data-state={row.state}>{localOnly&&<VaultCompletionCheck completionAt={row.completionAt}/>}<span>{status(row)}</span></span>{(row.bytes>0||showTotal)&&<span>{byteText(row.bytes)}{showTotal&&<> / {byteText(totalBytes)}</>}</span>}{localOnly&&<span className="tsugi-dashboard-destination" title={row.vault_path||folder}><BrushFolder aria-hidden/><Trans>Local</Trans></span>}</p>
         {row.error&&<p role="alert">{youtubeAccessIssue(row)&&/^YouTube (?:requires|still requires) verification\b/u.test(row.error)
           ?<Trans>YouTube asked for verification. No file was saved.</Trans>:row.error}</p>}
-        {youtubeAvailable&&youtubeAccessIssue(row)&&<button type="button" className="tsugi-read-action" onClick={()=>setYoutubeSessionOpen(true)}><Trans>YouTube download session</Trans></button>}
+        {youtubeAvailable&&youtubeAccessIssue(row)&&<button type="button" className="tsugi-read-action" onClick={event=>{reviewTrigger.current=event.currentTarget;setYoutubeSessionOpen(true);}}><Trans>YouTube download session</Trans></button>}
         {row.state==='done'&&bookFile(row.vault_title||'')&&(importedBookIds.has(row.id)?<p role="status" data-vault-import-state={bookImports[row.id]==='imported'?'imported':'existing'}>{bookImports[row.id]==='imported'?<Trans>Imported</Trans>:<Trans>Already in Books</Trans>}</p>:bookImports[row.id]==='failed'&&<p role="alert" data-vault-import-state="failed"><Trans>Import failed. Check that the file is a valid EPUB or PDF of at most 128 MiB and that Books storage is available. Retry import does not restart the download.</Trans></p>)}
         {row.state==='done'&&vaultAudioType(row.vault_title)&&(savedAudioJobs.has(row.id)?<p role="status" data-vault-audio-import-state={audioImports[row.id]==='imported'?'imported':'existing'}>{audioImports[row.id]==='imported'?<Trans>Audio saved</Trans>:<Trans>Already in Music</Trans>}</p>:audioImports[row.id]==='failed'&&<p role="alert" data-vault-audio-import-state="failed"><Trans>Audio import failed. Check the completed file, local audio support and available storage. Retry import does not restart the download.</Trans></p>)}
       </div></div>
@@ -503,12 +536,12 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         {row.state==='queued'&&row.vault_direct!==undefined&&rows.find(job=>job.state==='queued'&&job.vault_direct!==undefined)?.id!==row.id&&
           <button type="button" className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Move to front of queue`} title={t`Move to front of queue`} disabled={!!persistenceError||!!prioritizing} onClick={()=>void prioritize(row)}><TsugiIcon name="up" aria-hidden/></button>}
         {row.state==='failed'&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={row.vault_direct===true?t`Review retry`:t`Retry`} title={row.vault_direct===true?t`Review retry`:t`Retry`} disabled={!!persistenceError}
-          onClick={()=>{setQueueNotice('');if(row.vault_direct===true)setRetryRow(row);else shellDownloads.control(row.id,'retry');}}><BrushRefresh aria-hidden/></button>}
-        {row.state!=='done'&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Discard download`} title={t`Discard download and files`} onClick={()=>setDiscardId(row.id)}><BrushTrash aria-hidden/></button>}
+          onClick={event=>{setQueueNotice('');if(row.vault_direct===true){reviewTrigger.current=event.currentTarget;setRetryRow(row);}else shellDownloads.control(row.id,'retry');}}><BrushRefresh aria-hidden/></button>}
+        {row.state!=='done'&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Discard download`} title={t`Discard download and files`} onClick={event=>{reviewTrigger.current=event.currentTarget;setDiscardId(row.id);}}><BrushTrash aria-hidden/></button>}
         {row.state==='done'&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Remove from list`} title={t`Remove from list`} onClick={()=>shellDownloads.remove(row.id,false)}><BrushTrash aria-hidden/></button>}
         {row.state==='done'&&row.vault_title&&comicFile(row.vault_title)&&<button type="button" className="tsugi-read-action kura-handoff-action" disabled={!!importing||!actions?.openVaultComic} onClick={()=>actions?.openVaultComic?.(row.id)}><Trans>Import into Read</Trans></button>}
-        {row.state==='done'&&row.vault_title&&!comicFile(row.vault_title)&&(bookFile(row.vault_title)&&importedBookIds.has(row.id)?<button className="tsugi-read-action kura-handoff-action" disabled={!!importing||!actions?.openBooks} onClick={()=>actions?.openBooks?.()}><Trans>Open Books</Trans></button>:<button className="tsugi-read-action kura-handoff-action" disabled={!!importing||(bookFile(row.vault_title)?!actions?.openBooks:!actions?.openLocalAudio)} onClick={()=>void openCompleted(row)}>{bookFile(row.vault_title)?bookImports[row.id]==='failed'?<Trans>Retry import</Trans>:<Trans>Import into Books</Trans>:<Trans>Open in Music</Trans>}</button>)}
-        {row.state==='done'&&vaultAudioType(row.vault_title)&&<button type="button" className="tsugi-read-action kura-handoff-action" disabled={!!importing||!actions?.openLocalMusic} onClick={()=>savedAudioJobs.has(row.id)?actions?.openLocalMusic?.():void reviewAudioImport(row)}>{savedAudioJobs.has(row.id)?<Trans>Open saved Music</Trans>:audioImports[row.id]==='failed'?<Trans>Retry audio import</Trans>:<Trans>Import into Music</Trans>}</button>}
+        {row.state==='done'&&row.vault_title&&!comicFile(row.vault_title)&&(bookFile(row.vault_title)&&importedBookIds.has(row.id)?<button className="tsugi-read-action kura-handoff-action" disabled={!!importing||!actions?.openBooks} onClick={()=>actions?.openBooks?.()}><Trans>Open Books</Trans></button>:<button className="tsugi-read-action kura-handoff-action" disabled={!!importing||(bookFile(row.vault_title)?!actions?.openBooks:!actions?.openLocalAudio)} onClick={event=>void openCompleted(row,event.currentTarget)}>{bookFile(row.vault_title)?bookImports[row.id]==='failed'?<Trans>Retry import</Trans>:<Trans>Import into Books</Trans>:<Trans>Open in Music</Trans>}</button>)}
+        {row.state==='done'&&vaultAudioType(row.vault_title)&&<button type="button" className="tsugi-read-action kura-handoff-action" disabled={!!importing||!actions?.openLocalMusic} onClick={event=>savedAudioJobs.has(row.id)?actions?.openLocalMusic?.():void reviewAudioImport(row,event.currentTarget)}>{savedAudioJobs.has(row.id)?<Trans>Open saved Music</Trans>:audioImports[row.id]==='failed'?<Trans>Retry audio import</Trans>:<Trans>Import into Music</Trans>}</button>}
         {shareActions.map(action=><button type="button" className="tsugi-read-action tsugi-vault-icon-action" key={action.id} aria-label={action.label} title={action.label} onClick={action.run}><FaDiscord aria-hidden/></button>)}
         {row.state==='done'&&shellDownloads.folder?.open&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Show in folder`} title={t`Show in folder`} onClick={()=>shellDownloads.folder?.open?.(row.id)}><BrushFolder aria-hidden/></button>}
       </div>
@@ -540,7 +573,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         <div className="kura-control-group kura-queue-controls" role="group" aria-label={t`Local download queue`}>
           <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!paused.length} onClick={()=>paused.forEach(row=>shellDownloads.control(row.id,'resume'))}><BrushPlay aria-hidden/><Trans>Resume all</Trans></button>
           <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!active.length&&!queued.length} onClick={()=>[...active,...queued].forEach(row=>shellDownloads.control(row.id,'pause'))}><BrushPause aria-hidden/><Trans>Pause all</Trans></button>
-          <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!done.length} onClick={()=>setClearIds(done.map(row=>row.id))}><BrushTrash aria-hidden/><Trans>Clear completed</Trans></button>
+          <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!done.length} onClick={event=>{reviewTrigger.current=event.currentTarget;setClearIds(done.map(row=>row.id));}}><BrushTrash aria-hidden/><Trans>Clear completed</Trans></button>
           <button type="button" className="tsugi-read-action" aria-label={t`Open transfer settings`} onClick={openTransferSettings}><BrushSliders aria-hidden/><Trans>Settings</Trans></button>
         </div>
       </div>
@@ -662,9 +695,9 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
           <strong className="tsugi-dashboard-rate">{ready?vaultTransferRate(speed):'—'}</strong>
           {samples.length>1?<svg viewBox="0 0 280 76" role="img" aria-label={t`Recent local transfer speed`} className="tsugi-dashboard-sparkline"><path d={samples.map((n,i)=>(i?'L':'M')+(i/(samples.length-1)*280).toFixed(1)+' '+(72-n/maximum*68).toFixed(1)).join(' ')} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke"/></svg>:<p className="tsugi-vault-hint"><Trans>Waiting for transfer samples</Trans></p>}
           <div className="kura-bandwidth-caption"><span><Trans>Recent transfer speed</Trans></span><span><Trans>Now</Trans></span></div>
-          <details ref={transferSettings} className="tsugi-vault-transfer-settings"><summary><BrushSliders aria-hidden/><Trans>Transfer settings</Trans></summary><div className="tsugi-vault-queue-tools">
-            <label><span><Trans>Simultaneous local downloads</Trans></span><select className="tsugi-read-input" value={Math.min(4,Math.max(1,concurrent))} onChange={event=>{const value=Number(event.target.value);setConcurrent(value);shellDownloads.configure({concurrent:value,wifiOnly});}}>{[1,2,3,4].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
-            {rate!==undefined&&<label><span><Trans>Local transfer speed limit (MiB/s)</Trans></span><select aria-describedby="tsugi-vault-rate-scope" className="tsugi-read-input" value={rate} onChange={event=>appBridge()?.send({type:'vault-rate',mib:Number(event.target.value)})}><option value={0}><Trans>Unlimited</Trans></option>{[1,2,4,8,16].map(n=><option value={n} key={n}>{n}</option>)}</select><small id="tsugi-vault-rate-scope"><Trans>Applies to direct files and managed music transfers.</Trans></small></label>}
+          <details ref={transferSettings} className="tsugi-vault-transfer-settings tsugi-settings-surface tsugi-hub-settings"><summary><BrushSliders aria-hidden/><Trans>Transfer settings</Trans></summary><div className="tsugi-vault-queue-tools">
+            <label><span><Trans>Simultaneous local downloads</Trans></span><select className="tsugi-read-input tsugi-menu-select" value={Math.min(4,Math.max(1,concurrent))} onChange={event=>{const value=Number(event.target.value);setConcurrent(value);shellDownloads.configure({concurrent:value,wifiOnly});}}>{[1,2,3,4].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
+            {rate!==undefined&&<label><span><Trans>Local transfer speed limit (MiB/s)</Trans></span><select aria-describedby="tsugi-vault-rate-scope" className="tsugi-read-input tsugi-menu-select" value={rate} onChange={event=>appBridge()?.send({type:'vault-rate',mib:Number(event.target.value)})}><option value={0}><Trans>Unlimited</Trans></option>{[1,2,4,8,16].map(n=><option value={n} key={n}>{n}</option>)}</select><small id="tsugi-vault-rate-scope"><Trans>Applies to direct files and managed music transfers.</Trans></small></label>}
           </div>{engineAvailable!==undefined&&<p className="tsugi-vault-hint">{engineAvailable?<Trans>Managed engine ready</Trans>:<Trans>Built-in fallback active</Trans>}</p>}</details>
         </section>
 
@@ -675,18 +708,18 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
           {supportsNativeTorBox()&&<button type="button" className="tsugi-dashboard-service" data-ready={torboxConnected===true} onClick={()=>{cancelClipboard();setPreviewId('');setDestination('torbox');capturePanel.current?.scrollIntoView({block:'start'});capturePanel.current?.focus({preventScroll:true});}}><span>TorBox</span><small>{torboxConnected===true?<Trans>Connected</Trans>:torboxConnected===false?<Trans>Connect</Trans>:<Trans>Unknown</Trans>}</small></button>}
         </section>
       </aside>
-      {clearIds&&<ClearCompletedDialog count={clearIds.length} onClose={()=>setClearIds(null)} onConfirm={()=>{
+      {clearIds&&<ClearCompletedDialog count={clearIds.length} onClose={()=>{setClearIds(null);restoreReviewFocus();}} onConfirm={()=>{
         if(!controlsDisabled){
           const complete=new Set(done.map(row=>row.id));
           clearIds.filter(id=>complete.has(id)).forEach(id=>shellDownloads.remove(id,false));
         }
         setClearIds(null);
-        requestAnimationFrame(()=>searchInput.current?.focus({preventScroll:true}));
+        reviewTrigger.current=null;requestAnimationFrame(()=>searchInput.current?.focus({preventScroll:true}));
       }}/>}
-      {retryRow&&<RetryTransferDialog row={retryRow} onClose={()=>setRetryRow(null)} onQueued={()=>{setRetryRow(null);setQueueNotice(t`Download retry added to the local queue.`);}}/>}
-      {youtubeSessionOpen&&<YouTubeDownloadSessionDialog onClose={()=>setYoutubeSessionOpen(false)}/>}
-      {discardRow&&<DiscardTransferDialog row={discardRow} onClose={()=>setDiscardId(null)} onConfirm={()=>{if(discardRow.state!=='done')shellDownloads.remove(discardRow.id,true);setDiscardId(null);}}/>}
-      {audioReview&&<VaultAudioImportReview review={audioReview} busy={!!importing} onApply={()=>void confirmAudioImport()} onClose={()=>{if(!audioWriting.current)setAudioReview(null);}}/>}
+      {retryRow&&<RetryTransferDialog row={retryRow} onClose={()=>{setRetryRow(null);restoreReviewFocus();}} onQueued={()=>{setRetryRow(null);restoreReviewFocus();setQueueNotice(t`Download retry added to the local queue.`);}}/>}
+      {youtubeSessionOpen&&<YouTubeDownloadSessionDialog onClose={()=>{setYoutubeSessionOpen(false);restoreReviewFocus();}}/>}
+      {discardRow&&<DiscardTransferDialog row={discardRow} onClose={()=>{setDiscardId(null);restoreReviewFocus();}} onConfirm={()=>{if(discardRow.state!=='done')shellDownloads.remove(discardRow.id,true);setDiscardId(null);restoreReviewFocus();}}/>}
+      {audioReview&&<VaultAudioImportReview review={audioReview} busy={!!importing} onApply={()=>void confirmAudioImport()} onClose={()=>{if(!audioWriting.current){setAudioReview(null);restoreReviewFocus();}}}/>}
       {bookReview&&<VaultBookImportReview review={bookReview} busy={!!importing} saving={savingBook} anotherCopy={anotherBookCopy} onAnotherCopy={setAnotherBookCopy} onApply={()=>void confirmBookImport()} onClose={cancelBookImport}/>}
     </>}
   </section>;

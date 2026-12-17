@@ -56,6 +56,7 @@ export async function verifyLiveTvWorkspaceBrowser({ browser, origin, installDes
       put(`aiostreams-web-picked-user:${base}`, userId);
       put('tsugi-onboarding-complete-v1', true);
       put('tsugi-startup-area-v1', 'video');
+      put('tsugi-streaming-destination-v1', 'server');
       put('aiostreams-web-interface-desktop-navigation', 'sidebar');
       put('aiostreams-web-live-view', 'list');
       put('aiostreams-web-recent-channels', { [userId]: ['original-station-2'] });

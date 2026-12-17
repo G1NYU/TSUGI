@@ -1,8 +1,14 @@
+import { verifyWatchHeroHandoffBrowser } from './watch-hero-handoff-browser.mjs';
+import { verifyWatchPreparedReentryBrowser } from './watch-prepared-reentry-browser.mjs';
 import { verifyWatchHomeLauncherOrderBrowser } from './watch-home-launcher-order-browser.mjs';
 import { verifyCarouselMotionBrowser } from './carousel-motion-browser.mjs';
 import { verifyWatchProviderCataloguesBrowser } from './watch-provider-catalogues-browser.mjs';
 import { verifySharedSearchControlsBrowser } from './shared-search-controls-browser.mjs';
 import { verifyPlayerSettingsDrawer } from './player-settings-browser.mjs';
+import { verifySettingsBlueprintBrowser } from './settings-blueprint-browser.mjs';
+import { verifyHubSettingsBlueprintBrowser } from './hub-settings-blueprint-browser.mjs';
+import { verifyWatchSettingsOverlaysBrowser } from './watch-settings-overlays-browser.mjs';
+import { verifySettingsInteractionMotionBrowser } from './settings-interaction-motion-browser.mjs';
 import { choosePlayerSetting, playerChoiceValue } from './player-setting-choice-browser.mjs';
 // Browser-level test using the real standalone Tsugi web application and
 // an original, deterministic fake native bridge. No external manga source,
@@ -81,6 +87,7 @@ import { verifyWatchAmvArchiveBrowser } from './watch-amv-archive-browser.mjs';
 import { verifyVaultAudioImportsBrowser } from './vault-audio-import-browser.mjs';
 import { verifyVaultBookImportsBrowser } from './vault-book-import-browser.mjs';
 import { verifyNovelReadingBrowser } from './novel-reading-browser.mjs';
+import { verifyNovelReadingWorkspaceBrowser } from './novel-reading-workspace-browser.mjs';
 import { verifyBooksReaderDeskBrowser } from './books-reader-desk-browser.mjs';
 import { verifyNarrationFollowBrowser } from './reader-pocket-browser.mjs';
 import { verifyLightNovelShelfBrowser } from './light-novel-browser.mjs';
@@ -116,13 +123,14 @@ import { verifyWatchCollectionsBrowser } from './watch-collections-browser.mjs';
 import { verifyWorkspacePolishBrowser } from './workspace-polish-browser.mjs';
 import { verifyDesktopDesignCraftBrowser } from './desktop-design-craft-browser.mjs';
 import { verifyWorkspaceCraftBrowser } from './workspace-craft-browser.mjs';
+import { verifySharedSidebarCorrectionsBrowser } from './shared-sidebar-corrections-browser.mjs';
 import { verifyReaderExtensionRecoveryBrowser } from './reader-extension-recovery-browser.mjs';
 import { verifyRedoReaderBrowser } from './redo-reader-browser.mjs';
 import { pathToFileURL } from 'node:url';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 const { chromium } = await import(pathToFileURL(process.env.TSUGI_READER_PLAYWRIGHT).href);
-const origin = 'http://127.0.0.1:4179';
+const origin = process.env.TSUGI_READER_ORIGIN || 'http://127.0.0.1:4179';
 const deadline = Date.now() + 180_000;
 while (true) {
   try {
@@ -745,14 +753,21 @@ readerSmoke: try {
     ['verifyStoriesFloatingGlassBrowser', () => verifyStoriesFloatingGlassBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyStoryResumeLayoutBrowser', () => verifyStoryResumeLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAppSeparatorsBrowser', () => verifyAppSeparatorsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyAioSharedSidebarBrowser', () => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir, sidebarOnly:true })],
     ['verifyMoviesLayoutBrowser', () => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyCarouselMotionBrowser', () => verifyCarouselMotionBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyWatchHeroHandoffBrowser', () => verifyWatchHeroHandoffBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyWatchHomeLauncherOrderBrowser', () => verifyWatchHomeLauncherOrderBrowser({ browser, origin, installDesktopFixture })],
     ['verifyWatchProviderCataloguesBrowser', () => verifyWatchProviderCataloguesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyWatchCataloguesOffBrowser', () => verifyWatchCataloguesOffBrowser({ browser, origin, installDesktopFixture })],
     ['verifyLiveTvWorkspaceBrowser', () => verifyLiveTvWorkspaceBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyInkRadioBrowser', () => verifyInkRadioBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicAudioBrowser', () => verifyMusicAudioBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifySettingsBlueprintBrowser', () => verifySettingsBlueprintBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyHubSettingsBlueprintBrowser', () => verifyHubSettingsBlueprintBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyWatchSettingsOverlaysBrowser', () => verifyWatchSettingsOverlaysBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifySettingsInteractionMotionBrowser', () => verifySettingsInteractionMotionBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyConnectedSettingsBlueprintBrowser', () => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir, settingsGallery:true })],
     ['verifyPlayerSettingsDrawer', () => verifyPlayerSettingsDrawer({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyEclipseContinuousBrowser', () => verifyEclipseContinuousBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyEclipseHlsBrowser', () => verifyEclipseHlsBrowser({ browser, origin, installDesktopFixture })],
@@ -911,6 +926,34 @@ readerSmoke: try {
     await verifyMusicPlaybackFallbackBrowser({ browser, origin, installDesktopFixture, screenshotDir });
     break readerSmoke;
   }
+  if (process.env.TSUGI_SETTINGS_BLUEPRINT_ONLY === '1') {
+    await verifySettingsBlueprintBrowser({browser,origin,installDesktopFixture,screenshotDir});
+    await verifyHubSettingsBlueprintBrowser({browser,origin,installDesktopFixture,screenshotDir});
+    await verifyWatchSettingsOverlaysBrowser({browser,origin,installDesktopFixture,screenshotDir});
+    await verifySettingsInteractionMotionBrowser({browser,origin,installDesktopFixture,screenshotDir});
+    await verifyMoviesLayoutBrowser({browser,origin,installDesktopFixture,screenshotDir,settingsGallery:true});
+    await verifyPlayerSettingsDrawer({browser,origin,installDesktopFixture,screenshotDir});
+    await verifySourceLanguageGroupsBrowser({browser,origin,installDesktopFixture,screenshotDir});
+    await verifySourceSettingsBrowser({browser,origin,installDesktopFixture,screenshotDir});
+    await verifyReaderDisplayBrowser({browser,origin,installDesktopFixture,screenshotDir});
+    await verifyBooksReaderDeskBrowser({browser,origin,installDesktopFixture,screenshotDir});
+    await verifyNovelReadingWorkspaceBrowser({browser,origin,installDesktopFixture,screenshotDir});
+    await verifyMusicAudioBrowser({browser,origin,installDesktopFixture,screenshotDir,interactionMotionOnly:true});
+    break readerSmoke;
+  }
+  if (process.env.TSUGI_AIO_SIDEBAR_ONLY === '1') {
+    await verifyMoviesLayoutBrowser({browser,origin,installDesktopFixture,screenshotDir,sidebarOnly:true});
+    await verifySharedSidebarCorrectionsBrowser({browser,origin,installDesktopFixture,screenshotDir});
+    break readerSmoke;
+  }
+  if (process.env.TSUGI_WATCH_PREPARED_REENTRY_ONLY === '1') {
+    await verifyWatchPreparedReentryBrowser({browser,origin,installDesktopFixture,screenshotDir});
+    break readerSmoke;
+  }
+  if (process.env.TSUGI_WATCH_HERO_ONLY === '1') {
+    await verifyWatchHeroHandoffBrowser({browser,origin,installDesktopFixture,screenshotDir});
+    break readerSmoke;
+  }
   if (process.env.TSUGI_WATCH_PROVIDER_CATALOGUES_ONLY === '1') {
     await verifyWatchProviderCataloguesBrowser({browser,origin,installDesktopFixture,screenshotDir});
     await verifyWatchHomeLauncherOrderBrowser({browser,origin,installDesktopFixture});
@@ -952,6 +995,8 @@ readerSmoke: try {
   await verifyWorkspacePolishBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyHomeDeskBrowser({browser,origin,installDesktopFixture,screenshotDir});
   await verifyWorkspaceCraftBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+  await verifyWatchPreparedReentryBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+  await verifySharedSidebarCorrectionsBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyDesktopDesignCraftBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifySourceHealthBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyAnimeSeriesLinksBrowser({ browser, origin, installDesktopFixture, screenshotDir });
@@ -1427,9 +1472,10 @@ readerSmoke: try {
     const viewport=await page.evaluate(()=>innerWidth);
     assert.ok(a&&b&&b.width>0,'bundled rail brand has visible geometry');
     assert.equal(await rail.locator('[data-ui="tsugi-pictorial-mark"]').isVisible(),false,'labelled rails do not show the pictorial mark');
-    assert.ok(Math.abs(b.width-66)<=1,'shared wordmark retains its reference size');
+    const collapsed=await rail.getAttribute('data-expanded')==='false';
+    assert.ok(Math.abs(b.width-(collapsed?40:66))<=1,'shared wordmark retains its reference size in both modes');
     const stripHeight=await rail.evaluate(node=>parseFloat(getComputedStyle(node).getPropertyValue('--tsugi-window-strip')));
-    assert.ok(b.y-a.y-stripHeight>=20,'shared wordmark clears the window title strip');
+    assert.ok(b.y-a.y-stripHeight>=(collapsed?16:20),'shared wordmark clears the window title strip');
     if(viewport>760) {
       assert.ok(await rail.evaluate(node=>getComputedStyle(node).borderRadius==='0px'&&getComputedStyle(node,'::before').content==='none'),'expanded sidebar has a flush square surface without an inset frame');
     }
@@ -1671,9 +1717,11 @@ readerSmoke: try {
     return { width: Math.round(rect.width), top: Math.round(rect.y), controls, font: getComputedStyle(node).fontFamily, border: getComputedStyle(node).borderInlineEndWidth, separatorsHidden: rules.every(rule=>getComputedStyle(rule).display==='none') };
   });
   await rail.waitFor({ state: 'visible' });
+  assert.equal((await railGeometry(rail)).width,72,'Reader first launch uses the compact desktop rail');
+  await rail.getByRole('button',{name:'Expand sidebar',exact:true}).click();
   await assertReferenceWordmark(rail);
   const readRailGeometry = await railGeometry(rail);
-  assert.equal(readRailGeometry.width, 270,'expanded sidebar matches the 270px reference');
+  assert.equal(readRailGeometry.width, 270,'expanded Reader keeps the approved labelled rail width');
   assert.equal(readRailGeometry.border, '1px','ordinary Reader workspace retains the shared sidebar hairline');
   assert.ok(readRailGeometry.font.startsWith('Interface'));
   assert.equal(readRailGeometry.separatorsHidden, true, 'navigation groups use spacing without separator lines');
@@ -2228,9 +2276,12 @@ readerSmoke: try {
   const music = page.locator('[data-page="music"]');
   await music.waitFor({ state: 'visible' });
   await page.setViewportSize({ width: 2560, height: 1440 });
-  await assertReferenceWordmark(music.locator('[data-ui="tsugi-desktop-rail"]'));
+  const musicSidebar = music.locator('[data-ui="tsugi-desktop-rail"]');
+  assert.equal((await railGeometry(musicSidebar)).width,72,'Music first launch uses the compact desktop rail');
+  await musicSidebar.getByRole('button',{name:'Expand sidebar',exact:true}).click();
+  await assertReferenceWordmark(musicSidebar);
   const musicRailGeometry = await railGeometry(music.locator('[data-ui="tsugi-desktop-rail"]'));
-  assert.equal(musicRailGeometry.width,readRailGeometry.width,'Music retains the shared 270px desktop rail width');
+  assert.equal(musicRailGeometry.width,readRailGeometry.width,'Music and Reader share the labelled desktop rail width');
   assert.equal(musicRailGeometry.top,readRailGeometry.top,'Music retains the shared top edge');
   assert.equal(musicRailGeometry.font,readRailGeometry.font,'Music retains shared Interface typography');
   assert.equal(musicRailGeometry.border,'1px','approved Music workspace has the reference hairline');

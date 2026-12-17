@@ -52,6 +52,12 @@ export function moveWatchHomeSection(layout:WatchHomeLayout,section:HomeSection,
   [order[index],order[target]]=[order[target],order[index]];
   return {...layout,order};
 }
+export function placeWatchHomeSection(layout:WatchHomeLayout,section:HomeSection,anchor:HomeSection,edge:'before'|'after'):WatchHomeLayout{
+  if(section===anchor||!layout.order.includes(section)||!layout.order.includes(anchor))return layout;
+  const order=layout.order.filter(value=>value!==section);
+  order.splice(order.indexOf(anchor)+(edge==='after'?1:0),0,section);
+  return order.every((value,index)=>value===layout.order[index])?layout:{...layout,order};
+}
 export function toggleWatchHomePin(layout:WatchHomeLayout,group:HomeCollectionGroup):WatchHomeLayout{
   const {unpinned,...base}=layout;
   const next=unpinned?.includes(group)?unpinned.filter(value=>value!==group):[...(unpinned??[]),group];

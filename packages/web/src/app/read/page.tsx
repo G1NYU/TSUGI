@@ -38,7 +38,7 @@ import { LocalComicImport, useLocalComicImport } from './local-comic-import';
 import type { LocalComicResult } from './local-comic-import-state';
 import { SourceFeed, useSourceFeed } from './source-feed';
 import type { FeedManga } from './source-feed-state';
-import { extensionSourceKey, groupInstalledSources, READER_LANGUAGE_CHOICES, readReaderLanguages, readerLanguageMatches, saveReaderLanguages, normalizedContentWarning, readHiddenSourceLanguages, saveSourceLanguageEnabled, sourceLanguageEnabled, sourceLanguages, sourceMatchesFilters, uniqueSourceLanguages, type ContentFilter, type SourceMetadata as Source } from './source-metadata';
+import { extensionSourceKey, groupInstalledSources, preferredSourceMember, readPreferredSourceLanguages, savePreferredSourceLanguage, READER_LANGUAGE_CHOICES, readReaderLanguages, readerLanguageMatches, saveReaderLanguages, normalizedContentWarning, readHiddenSourceLanguages, saveSourceLanguageEnabled, saveSourceLanguagePreset, sourceLanguageEnabled, sourceLanguages, sourceMatchesFilters, uniqueSourceLanguages, type ContentFilter, type SourceLanguagePreset, type SourceMetadata as Source } from './source-metadata';
 import { SourceSettings } from './source-settings';
 import { ReaderLanguageToggle, SourceLanguageMenu, SourceLanguageSettings } from './source-language-controls';
 import { SourceIcon } from './source-icon';
@@ -169,6 +169,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [catalogueIssue, setCatalogueIssue] = React.useState<{ source: string; query: string; mode: Mode; page: number; message: string } | null>(null);
   const extensionHealthTime = useExtensionHealthTime();
   const [hiddenSourceLanguages, setHiddenSourceLanguages] = React.useState(readHiddenSourceLanguages);
+  const [preferredSourceLanguages, setPreferredSourceLanguages] = React.useState(readPreferredSourceLanguages);
   const [languageSettings, setLanguageSettings] = React.useState<{ key: string; name: string } | null>(null);
   const [languageSaveError, setLanguageSaveError] = React.useState(false);
   const [sourceContent, setSourceContent] = React.useState<ContentFilter>('');
@@ -920,6 +921,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const rows = browse?.result.mangas || [];
   const activeCatalogueIssue = catalogueIssue?.source === source ? catalogueIssue : null;
   const availableSources = sources.filter(item => sourceLanguageEnabled(item, hiddenSourceLanguages) && readerLanguageMatches(item.lang, readerLanguages));
+  const visibleGlobalResults = globalResults.filter(({source: item}) => sourceLanguageEnabled(item, hiddenSourceLanguages) && readerLanguageMatches(item.lang, readerLanguages));
   const matchingSources = availableSources.filter(item => sourceMatchesFilters(item, sourceFilter, sourceLanguage, sourceContent));
   const matchingSourceIds = new Set(matchingSources.map(item => item.id));
   const installedSourceGroups = groupInstalledSources(sources);
@@ -953,8 +955,16 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const selectedSourceMembers = installedSourceGroups.find(group => group.extension && group.members.some(item => item.id === source))?.members
     .filter(item => sourceLanguageEnabled(item, hiddenSourceLanguages) && readerLanguageMatches(item.lang, readerLanguages) && (!sourceLanguage || item.lang === sourceLanguage)) ?? [];
   const languageSettingsMembers = languageSettings ? sources.filter(item => item.extension && extensionSourceKey(item.extension) === languageSettings.key) : [];
+  function applySourceLanguagePreset(preset: SourceLanguagePreset) {
+    const next = saveSourceLanguagePreset(hiddenSourceLanguages, languageSettingsMembers.filter(item => !!item.lang), preset);
+    setLanguageSaveError(next === null);
+    if (next) setHiddenSourceLanguages(next);
+  }
   function switchSourceLanguage(item: Source) {
-    if (busy || item.id === source || !selectedSourceMembers.some(member => member.id === item.id)) return;
+    if (busy || !selectedSourceMembers.some(member => member.id === item.id)) return;
+    const saved = savePreferredSourceLanguage(preferredSourceLanguages, item);
+    if (saved) setPreferredSourceLanguages(saved);
+    if (item.id === source) return;
     const term = query.trim();
     const mode = browse?.mode === 'search' && term ? 'search' : browse?.mode === 'latest' && item.supportsLatest ? 'latest' : 'popular';
     setSource(item.id); setBrowse(null);
@@ -1215,9 +1225,9 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       </div>
       </div>
     </section> : tab === 'downloads' ? <ReaderDownloads downloads={downloads} disabled={busy} /> : tab === 'settings' ? (
-      <section className="tsugi-read-settings">
+      <section className="tsugi-read-settings tsugi-settings-surface tsugi-hub-settings">
         {settingsReturn && <button type="button" disabled={busy || transferBusy} className="tsugi-read-action mb-4" onClick={returnFromSettings}><FiArrowLeft aria-hidden/><Trans id="Return to previous view">Return to previous view</Trans></button>}
-        {settingsPage !== null && <nav className="yomi-settings-nav" aria-label={t({ id: "Reader settings sections", message: "Reader settings sections" })}>
+        {settingsPage !== null && <nav className="yomi-settings-nav" data-selection-glide="border" aria-label={t({ id: "Reader settings sections", message: "Reader settings sections" })}>
           <label className="yomi-settings-compact">
             <span><Trans id="Settings section">Settings section</Trans></span>
             <select className="tsugi-menu-select" value={settingsPage} disabled={busy || transferBusy} onChange={event => {
@@ -1234,6 +1244,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           </label>
           <button type="button" disabled={busy || transferBusy} onClick={() => openSettings(null)}><Trans id="Overview">Overview</Trans></button>
           {settingsSections.map(({ id, label }) => <button key={id} type="button" disabled={busy || transferBusy} aria-current={settingsPage === id ? 'page' : undefined} onClick={() => openSettings(id)}>{label}</button>)}
+          <SelectionGlide kind="border" selection={settingsPage} keyboard/>
         </nav>}
         {settingsPage === null ? <div className="tsugi-reading-settings-index">{settingRow(t({ id: "Extension repositories", message: "Extension repositories" }), t({ id: "Add or remove trusted extension stores.", message: "Add or remove trusted extension stores." }), 'repositories')}{settingRow(t({ id: "Reader", message: "Reader" }), t({ id: "Set the default reading layout, appearance and controls.", message: "Set the default reading layout, appearance and controls." }), 'reader')}{settingRow(t({ id: "Trackers", message: "Trackers" }), t({ id: "See tracking services available in the reading engine.", message: "See tracking services available in the reading engine." }), 'trackers')}{settingRow(t({ id: 'Import & export', message: 'Import & export' }), t({ id: 'Reader transfer settings description', message: 'Import manga lists and backups, or export your reading collection.' }), 'transfer')}</div>
           : settingsPage === 'transfer' ? <ReaderTransferSettings target={transferTarget} onTarget={setTransferTarget} busy={busy || transferBusy} onBusyChange={setTransferBusy} run={run} onLocal={openLocalComicImport} onBatch={()=>switchTab('batch')} onMalShelf={openMalShelf} onAniListShelf={()=>{setCategoryFilter(0);setLibraryView('anilist');switchTab('library');}} onFullBackup={desktopArea?.openSettings} />
@@ -1245,7 +1256,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
               <button className="tsugi-read-action self-start" disabled={busy} onClick={() => openSettings('trackers')}><Trans id="Refresh trackers">Refresh trackers</Trans></button>
               <AutomaticTrackerAccounts busy={busy} run={run} />
             </section>
-          : settingsPage === 'reader' ? <><ReaderSettings value={readerPreferences} initialQuery={settingsQuery} onChange={(value) => { setReaderPreferences(value); saveReaderPreferences(value); }} /><div className="tsugi-reader-settings-content mt-8 border-t border-[--tsugi-line] pt-6"><h3 className="text-lg font-semibold"><Trans id="Library artwork">Library artwork</Trans></h3><label className="tsugi-reader-setting-toggle"><span><strong><Trans id="Find missing library covers">Find missing library covers</Trans></strong><small><Trans id="Search MangaBaka and MyAnimeList for saved titles with missing or broken covers.">Search MangaBaka and MyAnimeList for saved titles with missing or broken covers.</Trans></small></span><input type="checkbox" checked={coverFallback} onChange={event => { saveCoverFallback(event.target.checked); setCoverFallback(event.target.checked); }} /></label></div></>
+          : settingsPage === 'reader' ? <><ReaderSettings value={readerPreferences} initialQuery={settingsQuery} onChange={(value) => { setReaderPreferences(value); saveReaderPreferences(value); }} /><div className="tsugi-reader-settings-content mt-8 border-t border-[--tsugi-line] pt-6"><h3 className="text-lg font-semibold"><Trans id="Library artwork">Library artwork</Trans></h3><label className="tsugi-reader-setting-toggle"><span><strong><Trans id="Find missing library covers">Find missing library covers</Trans></strong><small><Trans id="Search MangaBaka and MyAnimeList for saved titles with missing or broken covers.">Search MangaBaka and MyAnimeList for saved titles with missing or broken covers.</Trans></small></span><input className="tsugi-settings-switch" type="checkbox" checked={coverFallback} onChange={event => { saveCoverFallback(event.target.checked); setCoverFallback(event.target.checked); }} /></label></div></>
           : <div className="yomi-repository-settings" data-ui="reader-repositories" data-kotatsu={!!redo.capability?.inventory}>
             <h2 className="text-xl font-semibold"><Trans id="Extension repositories">Extension repositories</Trans></h2>
             <div className="yomi-repository-families">
@@ -1366,10 +1377,10 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     ) : tab === 'browse' ? (
       <section>
         <div className="mb-7 flex flex-wrap items-center justify-between gap-3">
-        <nav className="tsugi-read-subnav" data-selection-glide="underline" aria-label={t({ id: "Browse sections", message: "Browse sections" })}>
+        <nav className="tsugi-read-subnav" data-selection-glide="border" aria-label={t({ id: "Browse sections", message: "Browse sections" })}>
           {[{ id: 'sources' as const, label: t({ id: "Sources", message: "Sources" }), Icon: FiCompass }, { id: 'feed' as const, label: t({ id: "Feed", message: "Feed" }), Icon: FiCompass }, { id: 'extensions' as const, label: t({ id: "Extensions", message: "Extensions" }), Icon: FiGrid }, { id: 'search' as const, label: t({ id: "Global search", message: "Global search" }), Icon: FiSearch }].map(({ id, label, Icon }) =>
             <button key={id} disabled={busy} aria-current={browseTab === id || (id === 'sources' && browseTab === 'redo') ? 'page' : undefined} onClick={() => switchBrowse(id)}><Icon aria-hidden />{label}</button>)}
-          <SelectionGlide kind="underline" selection={browseTab === 'redo' ? 'sources' : browseTab} keyboard/>
+          <SelectionGlide kind="border" selection={browseTab === 'redo' ? 'sources' : browseTab} keyboard/>
         </nav>
         {(!source || browseTab === 'extensions' || browseTab === 'search' || browseTab === 'redo') && browseTab !== 'feed' &&
           <ReaderLanguageToggle languages={extensionLanguages} enabled={readerLanguages} label={languageLabel} busy={busy} onApply={applyReaderLanguages} />}
@@ -1456,9 +1467,9 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           {globalSourceCount === 0 && !busy && <div className="mt-3"><p className="mb-2 text-sm text-[--tsugi-muted]">
             {readerLanguages.length ? <Trans id="No installed sources match your selected languages.">No installed sources match your selected languages.</Trans> : <Trans id="No installed sources. Install an extension to start browsing.">No installed sources. Install an extension to start browsing.</Trans>}
           </p><button className="tsugi-read-action" onClick={() => switchBrowse('extensions')}><Trans id="Install a source extension">Install a source extension</Trans></button></div>}
-          {globalTerm && <div className="tsugi-search-status" role="status"><span><strong>{globalTerm}</strong> · {globalCompleted} / {globalSourceCount ?? 0} <Trans id="sources checked">sources checked</Trans></span><progress value={globalCompleted} max={Math.max(1,globalSourceCount ?? 0)} aria-label={t({ id: "Source search progress", message: "Source search progress" })} /><span>{globalResults.reduce((sum,group)=>sum+(group.result?.mangas.length??0),0)} <Trans id="results shown">results shown</Trans></span></div>}
+          {globalTerm && <div className="tsugi-search-status" role="status"><span><strong>{globalTerm}</strong> · {globalCompleted} / {globalSourceCount ?? 0} <Trans id="sources checked">sources checked</Trans></span><progress value={globalCompleted} max={Math.max(1,globalSourceCount ?? 0)} aria-label={t({ id: "Source search progress", message: "Source search progress" })} /><span>{visibleGlobalResults.reduce((sum,group)=>sum+(group.result?.mangas.length??0),0)} <Trans id="results shown">results shown</Trans></span></div>}
           </div>
-          {globalResults.map((group) => <section key={group.source.id} className="tsugi-search-source" data-result-state={group.error?'error':group.result?.mangas.length?'matches':'empty'}><header className="tsugi-search-source-header"><div className="tsugi-search-source-label"><FiCompass aria-hidden /><h3>{group.source.displayName || group.source.name}</h3><span className="tsugi-search-language">{group.source.lang.toUpperCase()}</span></div><span className="tsugi-search-result-count">{group.error?<Trans id="Unavailable">Unavailable</Trans>:<><Trans id="Results">Results</Trans> <span data-count-badge="compact">{group.result?.mangas.length??0}{group.result?.hasNextPage?'+':''}</span></>}</span></header>
+          {visibleGlobalResults.map((group) => <section key={group.source.id} className="tsugi-search-source" data-result-state={group.error?'error':group.result?.mangas.length?'matches':'empty'}><header className="tsugi-search-source-header"><div className="tsugi-search-source-label"><FiCompass aria-hidden /><h3>{group.source.displayName || group.source.name}</h3><span className="tsugi-search-language">{group.source.lang.toUpperCase()}</span></div><span className="tsugi-search-result-count">{group.error?<Trans id="Unavailable">Unavailable</Trans>:<><Trans id="Results">Results</Trans> <span data-count-badge="compact">{group.result?.mangas.length??0}{group.result?.hasNextPage?'+':''}</span></>}</span></header>
             {group.error ? <p className="py-3 text-sm text-[--tsugi-muted]">{group.error}</p> : group.result?.mangas.length ? mangaGrid(group.result.mangas) : <p className="py-3 text-sm text-[--tsugi-muted]"><Trans id="No matches.">No matches.</Trans></p>}
             {group.result?.hasNextPage && <button className="tsugi-read-action mt-2" disabled={busy} onClick={() => { stopGlobalSearch(); setBrowseTab('sources'); setSource(group.source.id); setQuery(globalTerm); setBrowse({ source: group.source.id, query: globalTerm, mode: 'search', page: 1, result: group.result! }); }}><Trans id="More results">More results</Trans></button>}
           </section>)}
@@ -1473,7 +1484,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           {sourcesLoaded && <p className="mb-3 text-sm text-[--tsugi-muted]" role="status">{visibleSourceGroups.length} / {installedSourceGroups.length} <Trans id="sources shown">sources shown</Trans></p>}
           {sourcesLoaded && !sources.length && !busy && <div className="py-6"><p className="mb-3 text-[--tsugi-muted]"><Trans id="No installed sources. Install an extension to start browsing.">No installed sources. Install an extension to start browsing.</Trans></p><button className="tsugi-read-action" onClick={() => switchBrowse('extensions')}><Trans id="Browse extensions">Browse extensions</Trans></button></div>}
           {sourcesLoaded && sources.length > 0 && !matchingSources.length && <p className="py-6 text-[--tsugi-muted]"><Trans id="No sources match these filters.">No sources match these filters.</Trans></p>}
-          {visibleSourceGroups.map(group => renderSourceRow(group.members[0], group.key, uniqueSourceLanguages(group.members).length, group.extension?.name))}
+          {visibleSourceGroups.map(group => renderSourceRow(preferredSourceMember(group, preferredSourceLanguages), group.key, uniqueSourceLanguages(group.members).length, group.extension?.name))}
         </section> : <section>
           <div className="mb-5 flex flex-wrap items-center gap-3">
             <button className="tsugi-read-action" disabled={busy} onClick={() => { setSource(''); setBrowse(null); void run(loadSources); }}><FiArrowLeft aria-hidden /><Trans id="Sources">Sources</Trans></button>
@@ -1532,8 +1543,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
         })}</div>
       </section>}
       <div className="tsugi-library-controls">
-      {categories.length > 0 && <nav className="tsugi-library-shelves" aria-label={t({ id: "Library categories", message: "Library categories" })}><button type="button" aria-current={!categoryFilter && libraryView !== 'mal' && libraryView !== 'anilist' ? 'page' : undefined} disabled={busy} onClick={() => {setCategoryFilter(0);setLibraryView('all');}}><Trans id="All shelves">All shelves</Trans></button>{categories.map(category => <button type="button" key={category.id} aria-current={categoryFilter === category.id && libraryView !== 'mal' && libraryView !== 'anilist' ? 'page' : undefined} disabled={busy} onClick={() => {setCategoryFilter(category.id);setLibraryView('all');}}>{category.name}</button>)}<button type="button" disabled={busy} onClick={() => switchTab('categories')}><FiPlus aria-hidden /><Trans id="Manage categories">Manage categories</Trans></button></nav>}
-      <div className="tsugi-reading-list-header"><nav className="tsugi-read-subnav" data-selection-glide="underline" aria-label={t({ id: "Library view", message: "Library view" })}><button aria-current={libraryView === 'all' ? 'page' : undefined} disabled={busy} onClick={() => setLibraryView('all')}><Trans id="All manga">All manga</Trans></button><button aria-current={libraryView === 'reading' ? 'page' : undefined} disabled={busy} onClick={() => setLibraryView('reading')}><Trans id="In progress">In progress</Trans></button><button aria-current={libraryView === 'mal' ? 'page' : undefined} disabled={busy} onClick={() => {setCategoryFilter(0);setLibraryView('mal');}}><ProviderMark provider="mal"/><Trans id="MyAnimeList">MyAnimeList</Trans></button>{!!malCollection?.anilistEntries.length&&<button aria-current={libraryView==='anilist'?'page':undefined} disabled={busy} onClick={()=>{setCategoryFilter(0);setLibraryView('anilist');}}><ProviderMark provider="anilist"/><Trans id="AniList">AniList</Trans></button>}<SelectionGlide kind="underline" selection={libraryView} keyboard/></nav><div className="tsugi-reading-filters"><input className="tsugi-read-input" placeholder={t({ id: "Find in library", message: "Find in library" })} aria-label={t({ id: "Find in library", message: "Find in library" })} value={libraryFilter} onChange={(event) => setLibraryFilter(event.target.value)} /><select className="tsugi-read-input" aria-label={t({ id: "Library sort", message: "Library sort" })} value={librarySort} onChange={(event) => setLibrarySort(event.target.value as typeof librarySort)}><option value="title"><Trans id="Title">Title</Trans></option><option value="recent"><Trans id="Recently read">Recently read</Trans></option></select><ReaderImportMenu disabled={busy || transferBusy} onLocal={openLocalComicImport} onBatch={()=>switchTab('batch')} onTarget={openTransfer} /><button className="tsugi-read-action" disabled={busy} onClick={() => void run(loadLibrary)} aria-label={t({ id: "Refresh library", message: "Refresh library" })}><FiRefreshCw aria-hidden /></button></div></div>
+      {categories.length > 0 && <nav className="tsugi-library-shelves" data-selection-glide="border" aria-label={t({ id: "Library categories", message: "Library categories" })}><button type="button" aria-current={!categoryFilter && libraryView !== 'mal' && libraryView !== 'anilist' ? 'page' : undefined} disabled={busy} onClick={() => {setCategoryFilter(0);setLibraryView('all');}}><Trans id="All shelves">All shelves</Trans></button>{categories.map(category => <button type="button" key={category.id} aria-current={categoryFilter === category.id && libraryView !== 'mal' && libraryView !== 'anilist' ? 'page' : undefined} disabled={busy} onClick={() => {setCategoryFilter(category.id);setLibraryView('all');}}>{category.name}</button>)}<button type="button" data-glide-action="" disabled={busy} onClick={() => switchTab('categories')}><FiPlus aria-hidden /><Trans id="Manage categories">Manage categories</Trans></button><SelectionGlide kind="border" selection={libraryView + ':' + categoryFilter} keyboard/></nav>}
+      <div className="tsugi-reading-list-header"><nav className="tsugi-read-subnav" data-selection-glide="border" aria-label={t({ id: "Library view", message: "Library view" })}><button aria-current={libraryView === 'all' ? 'page' : undefined} disabled={busy} onClick={() => setLibraryView('all')}><Trans id="All manga">All manga</Trans></button><button aria-current={libraryView === 'reading' ? 'page' : undefined} disabled={busy} onClick={() => setLibraryView('reading')}><Trans id="In progress">In progress</Trans></button><button aria-current={libraryView === 'mal' ? 'page' : undefined} disabled={busy} onClick={() => {setCategoryFilter(0);setLibraryView('mal');}}><ProviderMark provider="mal"/><Trans id="MyAnimeList">MyAnimeList</Trans></button>{!!malCollection?.anilistEntries.length&&<button aria-current={libraryView==='anilist'?'page':undefined} disabled={busy} onClick={()=>{setCategoryFilter(0);setLibraryView('anilist');}}><ProviderMark provider="anilist"/><Trans id="AniList">AniList</Trans></button>}<SelectionGlide kind="border" selection={libraryView} keyboard/></nav><div className="tsugi-reading-filters"><input className="tsugi-read-input" placeholder={t({ id: "Find in library", message: "Find in library" })} aria-label={t({ id: "Find in library", message: "Find in library" })} value={libraryFilter} onChange={(event) => setLibraryFilter(event.target.value)} /><select className="tsugi-read-input" aria-label={t({ id: "Library sort", message: "Library sort" })} value={librarySort} onChange={(event) => setLibrarySort(event.target.value as typeof librarySort)}><option value="title"><Trans id="Title">Title</Trans></option><option value="recent"><Trans id="Recently read">Recently read</Trans></option></select><ReaderImportMenu disabled={busy || transferBusy} onLocal={openLocalComicImport} onBatch={()=>switchTab('batch')} onTarget={openTransfer} /><button className="tsugi-read-action" disabled={busy} onClick={() => void run(loadLibrary)} aria-label={t({ id: "Refresh library", message: "Refresh library" })}><FiRefreshCw aria-hidden /></button></div></div>
       </div>
       {libraryView === 'mal' && <MalMangaLibrary busy={busy} run={run} importOnly hideEntries/>}
       {malCollection===null&&<p role="alert" className="tsugi-read-error"><Trans id="MAL collection read failed">The imported manga collection could not be read. It has not been reset.</Trans></p>}
@@ -1550,7 +1561,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     </section>}
     </div>
     {languageSettings && <SourceLanguageSettings key={languageSettings.key} name={languageSettings.name} members={languageSettingsMembers} hidden={hiddenSourceLanguages}
-      label={languageLabel} busy={busy} saveError={languageSaveError} onToggle={toggleSourceLanguage} onClose={() => setLanguageSettings(null)} />}
+      label={languageLabel} busy={busy} saveError={languageSaveError} onToggle={toggleSourceLanguage} onPreset={applySourceLanguagePreset} onClose={() => setLanguageSettings(null)} />}
     {sourceSettings && <SourceSettings key={sourceSettings.id} source={sourceSettings} busy={busy} request={serializedRequest} onClose={() => setSourceSettings(null)} />}
     {localImportOpen && <LocalComicImport localImport={localImport} busy={busy} vaultJobId={vaultImportId} onClose={() => { setLocalImportOpen(false); setVaultImportId(undefined); }} onImported={() => run(loadLibrary)} onOpen={openImportedComic} />}
   </main>;

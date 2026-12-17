@@ -31,13 +31,14 @@ export async function verifyAnimeMusicShowcaseBrowser({ browser,origin,installDe
     await input.evaluate(node=>node.blur());
     await hero.evaluate(node=>node.scrollIntoView({block:'start',behavior:'instant'}));
     const catalogueFilters=hub.getByRole('group',{name:'Music filters'});
-    const underline=catalogueFilters.locator('.tsugi-selection-glide');
-    await underline.waitFor();
-    assert.ok(await underline.evaluate(el=>{
+    const rim=catalogueFilters.locator('.tsugi-selection-glide');
+    await rim.waitFor();
+    assert.ok(await rim.evaluate(el=>{
       const style=getComputedStyle(el),active=el.parentElement.querySelector('button[aria-pressed=true]');
-      return style.height==='2px'&&style.backgroundImage==='none'&&active?.textContent==='All'&&
-        Math.abs(el.getBoundingClientRect().width-active.getBoundingClientRect().width)<1;
-    }),'the catalogue uses one flat accent rail spanning the selected filter');
+      const a=el.getBoundingClientRect(),b=active.getBoundingClientRect();
+      return style.borderWidth==='1px'&&style.borderStyle==='solid'&&active?.textContent==='All'&&
+        Math.abs(a.width-b.width+2)<=1&&Math.abs(a.height-b.height+2)<=1&&Math.abs(a.top-b.top-1)<=1;
+    }),'one rounded rim spans the selected catalogue filter');
     const selected=async(title,id)=>{
       await hero.getByRole('heading',{name:title,exact:true}).waitFor();
       assert.match(await hub.locator('.hero-art img').getAttribute('src'),new RegExp('/banner/'+id+'-'),'the automatically selected title and exact banner stay in sync');
