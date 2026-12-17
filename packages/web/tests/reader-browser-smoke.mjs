@@ -823,6 +823,21 @@ readerSmoke: try {
       independentFailures.push(new Error(name, { cause: error }));
     }
   };
+  // A parallel candidate runs the stateful flow once and every independent
+  // verifier exactly once across isolated GitHub runners. Other callers
+  // retain the default full suite and their existing targeted modes.
+  const browserPart = process.env.TSUGI_BROWSER_PART ?? 'full';
+  assert.match(browserPart, /^(full|main|suite-[0-2])$/, 'unknown browser suite part');
+  if (browserPart.startsWith('suite-')) {
+    const shard = Number(browserPart.at(-1));
+    const selected = independentVerifiers.filter((_, index) => index % 3 === shard);
+    assert.ok(selected.length > 0, 'browser shard must not be empty');
+    console.log(`Starting browser shard ${shard + 1}/3: ${selected.map(([name]) => name).join(', ')}`);
+    for (const verifier of selected) await verifyIndependent(...verifier);
+    if (independentFailures.length) throw new AggregateError(independentFailures, `${independentFailures.length} independent browser regression(s) failed`);
+    console.log(`Passed browser shard ${shard + 1}/3: ${selected.length} independent checks`);
+    break readerSmoke;
+  }
   // Targeted QA must execute the real Source Health verifier and propagate
   // any failure; ordinary release smoke still executes the complete suite.
   if (process.env.TSUGI_MOVIES_HOME_ONLY === '1') {
@@ -927,7 +942,7 @@ readerSmoke: try {
     await verifySourceHealthBrowser({ browser, origin, installDesktopFixture, screenshotDir });
     break readerSmoke;
   }
-  if (process.env.TSUGI_MUSIC_FIRST === '1') {
+  if (browserPart === 'full' && process.env.TSUGI_MUSIC_FIRST === '1') {
     for (const name of ['verifyMusicLyricsBrowser','verifyMusicPlayerLayoutBrowser','verifyMusicReferenceBrowser','verifyMusicAudioBrowser']) {
       const verifier = independentVerifiers.find(([candidate]) => candidate === name);
       assert.ok(verifier, 'Required Music verifier is registered: ' + name);
@@ -3324,8 +3339,12 @@ readerSmoke: try {
   assert.ok(Math.abs(bannerWidth - cardWidth) < 2, `Reader setup card and artwork banner must share a width: ${bannerWidth} vs ${cardWidth}`);
   await capture('13-reader-setup-compatibility');
   assert.deepEqual(errors, []);
-  for (const [name, verify] of independentVerifiers) {
-    if (!attemptedVerifiers.has(name)) await verifyIndependent(name, verify);
+  if (browserPart === 'full') {
+    for (const [name, verify] of independentVerifiers) {
+      if (!attemptedVerifiers.has(name)) await verifyIndependent(name, verify);
+    }
+  } else {
+    console.log('Passed the shared browser interaction flow');
   }
   if (independentFailures.length) throw new AggregateError(independentFailures, `${independentFailures.length} independent browser regression(s) failed`);
 } finally { await browser.close(); }
