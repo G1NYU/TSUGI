@@ -1,3 +1,9 @@
+## December 17 — Movies Home appearance and motion implementation
+
+[b897528](https://github.com/G1NYU/TSUGI/commit/b897528e179290db53340919c0cad8f481ed7d67), [ba62515](https://github.com/G1NYU/TSUGI/commit/ba62515f98560c9b61203d03c202c3cfae91aedf) and [f2a4d0d](https://github.com/G1NYU/TSUGI/commit/f2a4d0df716821098096f8344c2cd169839af333) implement API-first Home, the compact sidebar, preview icons, appearance controls, TV cards, hero actions and motion showcase on `research/tsugi-beta2-kotatsu-watch-comparison`. The [approved interactive preview](https://tsugi-watch-motion-w17.ginyu-0791.chatgpt.site) now plays all ten examples in order. Browser review reached the filled heart and Replay. Local syntax, preference validation, profile isolation and signed artwork URL checks passed.
+
+[First candidate](https://github.com/G1NYU/TSUGI/actions/runs/50021344971) passed typecheck and stopped at localization lint on icon identifiers and SVG geometry. ba62515 moved that data into the icon module. f2a4d0d also updates the fallback fixtures to opt in explicitly. The new Windows package, full browser run and side-by-side visual review remain unverified. No release or performance claim.
+
 ## December 17 — Sidebar default and motion preview
 
 The owner chose collapsed navigation on first launch with a persistent expand/collapse control. The [roadmap](ROADMAP.md) records ten requested interactions for preview. These changes are pending in the desktop app.

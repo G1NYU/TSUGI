@@ -1,18 +1,12 @@
-## December 17 — Implement API-driven Movies Home next
+## December 17 — Verify Movies & TV against the approved preview
 
-The owner approved separate browsing experiences. Follow the [roadmap](ROADMAP.md) and [acceptance checks](docs/watch-live-acceptance.md). The comparison build [a098e0b](https://github.com/G1NYU/TSUGI/actions/runs/50006961603) predates the new Home setting.
+Branch `research/tsugi-beta2-kotatsu-watch-comparison` includes [b897528](https://github.com/G1NYU/TSUGI/commit/b897528e179290db53340919c0cad8f481ed7d67), [ba62515](https://github.com/G1NYU/TSUGI/commit/ba62515f98560c9b61203d03c202c3cfae91aedf) and [f2a4d0d](https://github.com/G1NYU/TSUGI/commit/f2a4d0df716821098096f8344c2cd169839af333). The [approved interactive preview](https://tsugi-watch-motion-w17.ginyu-0791.chatgpt.site) is the visual target. Choose **Motion → Play showcase** for the ten controls. The December 17 installer a098e0b predates these changes.
 
-1. In `packages/web/src/components/shell/watch-catalogue-board.tsx`, gate `homeTargets` for Movies Home before calling `catalogueTargets`. An empty source list alone can introduce the public Cinemeta fallback. Avoid fetching hidden rows on startup, prefetch, refresh or return. Keep the submitted search targets independent.
-2. Persist **Show Stremio catalogues** per profile, off by default. Switching modes must invalidate incompatible Home snapshots and prevent late responses from reinserting hidden shelves. Preserve installed sources, their ordering, credentials and AIO preferences.
-3. Build from `useHomePopular` and the existing hero. Keep personal rows visible during refresh. Handle unavailable APIs with cached results, retry and an explicit path to enable addon rows. Never turn the setting on silently.
-4. In `stremio-addon-settings.tsx`, preserve metadata resolution, `watchVideoRoutes` and `beginAddonStreams`. Validate a movie and an exact series episode from API cards. Exercise missing identifiers and empty results without guessing a match.
-5. Extend `packages/web/tests/stremio-addons-browser.mjs` to cover both modes. Existing addon fixtures must explicitly opt in where required. Keep real Windows verification open for delayed Restore and black edges.
-
-### Appearance work alongside the Home split
-
-Start with the Movies & TV sidebar collapsed by default. Keep a compact, visible expand/collapse button and remember the user's choice. Use the shared `TsugiRail` in `packages/web/src/components/shell/tsugi-rail.tsx` and the existing `--tsugi-rail-width` layout in `stremio-workspace.css`. Check the footer and media switcher at the narrow width. Retain accessible names, active indicators, tooltips, Ctrl+K and a visible way to expand. Keep other hubs unchanged unless explicitly enabled.
-
-Next add the [card preferences](ROADMAP.md) with a live sample using the real renderer. Review `media/cards.tsx`, `media/media-row.tsx`, `media/catalogue-poster.tsx` and `shell/watch-catalogue-board.tsx` under `packages/web/src/components/`. Keep preview reuse compatible with artwork size, crop and quality. Avoid replaying effects on cached images or preloading full rows of wide images for expansion. The reference search results show existing examples of metadata controls. New rating integrations remain outside this appearance pass.
+- `packages/web/src/components/shell/tsugi-rail.tsx` and `watch-icons.tsx` own the compact Watch rail and SVGs. Preserve keyboard labels, the profile switcher, hub navigation and window hit areas. The rail starts collapsed. Its choice is local to the device.
+- `watch-appearance.tsx`, `watch-motion.tsx`, `watch-appearance.css` and `watch-preferences.ts` implement the drawer, examples, card sizing and profile settings. Resetting appearance keeps the catalogue switch. Quality varies only eligible TMDB paths. Custom provider URLs are preserved. The player reads the active profile’s title preferences.
+- `watch-catalogue-board.tsx` gates Movies Home before fallback target construction. Home snapshot keys include the mode. Explicit search, installed addons and playback routes remain independent. Existing TMDB feeds supply discovery. Trending, new releases and more feeds remain open.
+- `packages/web/tests/stremio-addons-browser.mjs` covers the new layout, showcase start and stop, and fresh profile versus opt-in catalogue behavior. Run `pnpm -F @aiostreams/web typecheck`, `pnpm -F @aiostreams/web lint` and the candidate browser job.
+- Complete the [Windows comparison](docs/watch-live-acceptance.md) before claiming visual parity or a performance fix. Verify real episode playback, first-card flash, cold scroll, return visits and Restore. The AIO Live TV issue remains separate.
 
 ## December 16 — Movies Home priority and deferred AIO Live TV issue
 

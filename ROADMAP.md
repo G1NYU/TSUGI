@@ -1,6 +1,6 @@
 ## December 17 — Movies Home and AIO Home
 
-**Approved direction, implementation pending.** Movies Home opens with curated API feeds by default. AIO Home keeps the user's addon catalogues and their ordering. Both use the same configured Stremio addons for playback. The goal is to give each hub a distinct purpose even if the two modes scroll equally well.
+**Implemented on the comparison branch. Windows acceptance is open.** Movies Home opens with curated API feeds by default. AIO Home keeps the user's addon catalogues and their ordering. Both use the same configured Stremio addons for playback. The goal is to give each hub a distinct purpose even if the two modes scroll equally well.
 
 | Step | Work | Done when |
 | --- | --- | --- |
@@ -9,7 +9,9 @@
 | 3. Personalize | Evaluate provider and genre shelves, recent episodes, recommendations from viewing history and optional MDBList collections. | Each row has a working data source and an appropriate empty state. Missing optional connections do not block Home. |
 | 4. Compare both modes | Run the [Windows acceptance checks](docs/watch-live-acceptance.md) on the same machine and profile. | Record first and repeat scrolling, time to usable artwork, and Restore and Maximize separately. |
 
-### Movies & TV appearance additions
+### Movies & TV appearance and motion
+
+The owner chose the [approved interactive preview](https://tsugi-watch-motion-w17.ginyu-0791.chatgpt.site) as the visual reference. Preserve its 72 px icon rail, 221 px expanded width, 20 px Lucide glyphs with 1.75 strokes, lavender selection and 340 ms transition. The top button remembers the local choice. Use the actual SVG paths from `watch-icons.tsx`. Compare the hero, rows, card controls and motion side by side before signing off. Keep the extra Watch destinations and real playback actions accessible.
 
 Keep discovery and appearance independent. Use the same card settings for eligible API and optional addon shelves. Changing the sidebar or a card preference must preserve the user's place and avoid a new catalogue request.
 
@@ -22,9 +24,11 @@ Keep discovery and appearance independent. Use the same card settings for eligib
 | Card behavior | Offer three independent switches. **Focused Card** dims and softens surrounding cards. **Expanding Cards** uses preloaded wide artwork on keyboard or remote focus. **Poster dock magnification** enlarges nearby posters as the pointer moves. |
 | Title text | Let users resize Home row headings and the player title separately and choose whether a series or episode name comes first. |
 
-Start with the icon-only sidebar on first launch and remember the user's choice. Place a compact expand/collapse button at the top of the rail, reachable with a keyboard in both states. Proposed card defaults are Poster, Standard size, 12 px corners, Instant, High and all three behavior switches off. Show logo alignment only for TV cards. Keep Continue Watching progress and episode information visible. Make the controls searchable under Theme & appearance.
+Start with the icon-only sidebar on first launch and remember the user's choice. Place a compact expand/collapse button at the top of the rail, reachable with a keyboard in both states. Card defaults are Poster, Standard size, 12 px corners, Instant, High and all three behavior switches off. Show logo alignment only for TV cards. Keep Continue Watching progress and episode information visible. Make the controls searchable under Theme & appearance.
 
-### Motion requests for review
+### Motion showcase
+
+Open **Motion → Play showcase** to run the ten examples. Stop or close the panel to interrupt playback and use Replay to start again. The examples use local state. Keep destructive actions and download progress isolated from real operations in the showcase.
 
 Use short, interruptible transitions and provide reduced-motion equivalents. Keep the existing confirmation path accessible and leave navigation responsive while art loads.
 

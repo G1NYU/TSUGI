@@ -15,6 +15,12 @@ Use the same installed build, profile, addons, display scale and window sizes fo
 
 Measure the same scroll distance and speed with comparable card counts in both modes. Report first and repeat frame gaps over 32 ms, longest gap, time to visible posters and actual distance. Measure the square button from maximized to windowed separately from windowed to maximized. Time from click to live content and inspect the controls and edges. A smaller catalogue alone does not establish a rendering improvement.
 
+### Approved visual comparison
+
+Open the [approved interactive preview](https://tsugi-watch-motion-w17.ginyu-0791.chatgpt.site) beside the candidate at the same viewport and scale. Compare the collapsed and expanded rail (72 and 221 CSS px), 20 px icons, top toggle, active color, label position, hero heading, three actions, row widths and drawer. Check narrow windows and 125% scaling. Record intentional differences for native window controls, real metadata, profile actions and additional destinations.
+
+In **Motion → Play showcase**, verify toggle squash, hold and drain, magnetic button, sliding segment, skeleton reveal, progress, anchored menu, search expansion, velocity tilt and liquid heart in sequence. Stop during the hold and download, switch tabs, close with Escape and replay. No sample action should change real data. Repeat with reduced motion. On the actual hero, verify Favorites and Queue persist through navigation and only affect the active profile.
+
 ### Sidebar and card acceptance
 
 - On a fresh profile verify icon-only navigation and a visible expand button. At 900 and 2048 px, collapse and expand the Movies & TV sidebar while scrolled down. Verify the grid reclaims the space and the same title stays in view. Check the first and last icons, active state, hover and focus labels, screen reader names, keyboard navigation, Ctrl+K, profile and hub switching. Restart and verify the preference.
