@@ -4707,7 +4707,7 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
   if(cold){
     const modes=process.env.TSUGI_COLD_HOME_GROUPS==='art'
       ?['normal','contained','offscreen','still','static-ancestors','pending','hidden','small']
-      :process.env.TSUGI_COLD_HOME_GROUPS!=='selectors'?['normal','previous-layout','small','pending']
+      :process.env.TSUGI_COLD_HOME_GROUPS!=='selectors'?['normal','previous-layout','freeze-unmatched','static-ancestors']
       :['normal','freeze-hidden','freeze-unmatched','freeze-global','keep-shell','keep-rail','keep-watch','keep-root','keep-other','static-ancestors'];
     if(order==='wide-first')modes.reverse();
     viewports.splice(0,viewports.length,...modes.map(mode=>({width:2048,height:1124,mode})));
@@ -4855,6 +4855,10 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
         holding=mode==='pending';
         try{
           await profileFirstVisit(page,first,order,mode);
+          if(!holding){
+            const { measurePosterMutations }=await import('./home-scroll-profile.mjs');
+            await measurePosterMutations(page,first,order,mode);
+          }
         }finally{
           holding=false;
           await Promise.all(held.map(route=>route.fulfill({contentType:'image/webp',body:art,headers:{'access-control-allow-origin':'*'}})));

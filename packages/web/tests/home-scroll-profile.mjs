@@ -320,3 +320,46 @@ export async function profileFirstVisit(page, shelf, order, mode) {
     await cdp.detach();
   }
 }
+
+// Exercise only a disposable probe inside a populated shelf after the timed passes.
+// A layout read after each change includes the cost of resolving pending styles.
+export async function measurePosterMutations(page, first, order, mode) {
+  await first.evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+  await page.waitForTimeout(2000);
+  const timings = await first.evaluate(row => {
+    const parent = row.querySelector('[data-ui="poster-card-image"]');
+    const probe = document.createElement('canvas');
+    probe.width = probe.height = 1;
+    parent.append(probe);
+    const child = document.createElement('img');
+    const results = {};
+    const tests = {
+      style: on => { probe.style.visibility = on ? 'hidden' : ''; },
+      hidden: on => { probe.hidden = on; },
+      role: on => on ? probe.setAttribute('role','img') : probe.removeAttribute('role'),
+      aria: on => on ? probe.setAttribute('aria-hidden','true') : probe.removeAttribute('aria-hidden'),
+      label: on => on ? probe.setAttribute('aria-label','fixture') : probe.removeAttribute('aria-label'),
+      ui: on => on ? probe.setAttribute('data-ui','artwork') : probe.removeAttribute('data-ui'),
+      className: on => { probe.className = on ? 'opacity-100' : 'opacity-0'; },
+      pixels: on => { probe.width = on ? 2 : 1; },
+      child: on => on ? parent.append(child) : child.remove(),
+    };
+    try {
+      for (const [name, change] of Object.entries(tests)) {
+        const times = [];
+        for (let i = 0; i < 8; i++) {
+          const start = performance.now();
+          change(i % 2 === 0);
+          void parent.offsetHeight;
+          times.push(performance.now() - start);
+        }
+        results[name] = times.slice(2).sort((a,b) => a-b).map(t => Math.round(t*10)/10);
+      }
+    } finally {
+      child.remove();
+      probe.remove();
+    }
+    return results;
+  });
+  console.log('HOME_MUTATIONS', JSON.stringify({ order, mode, timings }));
+}
