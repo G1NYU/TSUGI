@@ -1,3 +1,7 @@
+## December 17 — Motion across the app
+
+[68a56b7](https://github.com/G1NYU/TSUGI/commit/68a56b7ab37271cbba4e6bbf1c76867fee545420) implements the shared motion pass alongside the autoplay showcase. Next, run [the ten real interactions](docs/watch-live-acceptance.md) on Windows with the drawer closed, including keyboard, reduced motion and a slow download. Keep visual acceptance separate from scroll and Restore measurements.
+
 ## December 17 — Movies Home and AIO Home
 
 **Implemented on the comparison branch. Windows acceptance is open.** Movies Home opens with curated API feeds by default. AIO Home keeps the user's addon catalogues and their ordering. Both use the same configured Stremio addons for playback. The goal is to give each hub a distinct purpose even if the two modes scroll equally well.

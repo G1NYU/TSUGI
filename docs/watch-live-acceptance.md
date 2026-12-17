@@ -1,5 +1,22 @@
 # Watch recovery — live Windows acceptance
 
+## December 17 — Check motion with the showcase closed
+
+Use a test profile and a disposable Reader category. Never delete the active profile. Repeat with reduced motion enabled and check that all controls remain usable.
+
+| Action | Expected result |
+| --- | --- |
+| Toggle an appearance switch or a shared settings switch | The thumb stretches and settles on the saved state. |
+| Confirm category removal or type the inactive profile name | A short pointer hold drains without removing anything. Escape or dragging outside cancels. Release inside after 1.25 seconds to confirm. Keyboard Enter activates the final confirmation. |
+| Move the mouse across Watch Play, Reader Start or resume reading and Vault Add links | The button follows slightly and the label moves farther. Both return on exit. |
+| Switch a horizontal segment, then reverse direction | The selected edge moves ahead. The marker settles on the active choice. |
+| Load an animated media row | Shimmer gives way to live cards in the same slots. Verify scrolling still works with a slow network. |
+| Start a video download with a known size | The control widens to show the measured percentage and returns to an icon on completion. Unknown totals retain the spinner. |
+| Open a shared dropdown and a context menu near the window edge | The entrance follows the trigger or pointer even when placement flips. |
+| Open Watch quick search, then Music search | Watch expands from its icon. Music reveals the search field. Check focus, typing and Escape. |
+| Drag the video timeline slowly and quickly in both directions | The time label leans with velocity and settles when stopped. The seek target stays under the pointer. |
+| Save from Watch, Music search and the playing track | The heart fills on save. Reopening the item agrees with the library. |
+
 ## December 17 — Movies Home discovery acceptance
 
 Use the same installed build, profile, addons, display scale and window sizes for both settings. Record whether the cache was cold or warm. Keep AIO Home as a separate control.

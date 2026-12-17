@@ -1,3 +1,7 @@
+## December 17 — Motion on real controls
+
+[68a56b7](https://github.com/G1NYU/TSUGI/commit/68a56b7ab37271cbba4e6bbf1c76867fee545420) connects the ten interactions to working controls on `research/tsugi-beta2-kotatsu-watch-comparison`. The [previous candidate](https://github.com/G1NYU/TSUGI/actions/runs/50022982162) passed type checking and lint before this change. Local TSX parsing, CSS brace checks, Node syntax checks on all three updated browser suites and git diff checks passed. The new revision still needs CI and [Windows verification](docs/watch-live-acceptance.md). Confirm smooth scrolling with uncached artwork and check Restore separately.
+
 ## December 17 — Movies Home appearance and motion implementation
 
 [b897528](https://github.com/G1NYU/TSUGI/commit/b897528e179290db53340919c0cad8f481ed7d67), [ba62515](https://github.com/G1NYU/TSUGI/commit/ba62515f98560c9b61203d03c202c3cfae91aedf) and [f2a4d0d](https://github.com/G1NYU/TSUGI/commit/f2a4d0df716821098096f8344c2cd169839af333) implement API-first Home, the compact sidebar, preview icons, appearance controls, TV cards, hero actions and motion showcase on `research/tsugi-beta2-kotatsu-watch-comparison`. The [approved interactive preview](https://tsugi-watch-motion-w17.ginyu-0791.chatgpt.site) now plays all ten examples in order. Browser review reached the filled heart and Replay. Local syntax, preference validation, profile isolation and signed artwork URL checks passed.

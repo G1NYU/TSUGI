@@ -1,3 +1,9 @@
+## December 17 — Test the real controls
+
+[68a56b7](https://github.com/G1NYU/TSUGI/commit/68a56b7ab37271cbba4e6bbf1c76867fee545420) on `research/tsugi-beta2-kotatsu-watch-comparison` connects motion to playback, search, downloads, favorites and confirmed deletion. The Motion drawer is a sandbox. Its autoplay must never invoke real operations. Follow [the ten live checks](docs/watch-live-acceptance.md) outside the drawer.
+
+Shared behavior lives in `packages/web/src/components/interaction-motion.tsx` and `interaction-motion.css`. Check the Reader and Stremio browser suites for short holds, full release and Enter. Keep the existing typed profile confirmation. Check the actual player seek label, Music hearts and download progress in Windows before marking acceptance complete.
+
 ## December 17 — Verify Movies & TV against the approved preview
 
 Branch `research/tsugi-beta2-kotatsu-watch-comparison` includes [b897528](https://github.com/G1NYU/TSUGI/commit/b897528e179290db53340919c0cad8f481ed7d67), [ba62515](https://github.com/G1NYU/TSUGI/commit/ba62515f98560c9b61203d03c202c3cfae91aedf) and [f2a4d0d](https://github.com/G1NYU/TSUGI/commit/f2a4d0df716821098096f8344c2cd169839af333). The [approved interactive preview](https://tsugi-watch-motion-w17.ginyu-0791.chatgpt.site) is the visual target. Choose **Motion → Play showcase** for the ten controls. The December 17 installer a098e0b predates these changes.
