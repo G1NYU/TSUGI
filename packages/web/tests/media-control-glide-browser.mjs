@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 
 /** Match the active switcher/footer across unrelated workspace rails, and
  * observe the actual selection marker while it moves and comes to rest. */
-export async function verifyMediaControlGlideBrowser({browser,origin,installDesktopFixture}) {
+export async function verifyMediaControlGlideBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
   const pages=[];
   async function open(area, reducedMotion='no-preference') {
     const page=await browser.newPage({viewport:{width:1440,height:950},locale:'en-GB',reducedMotion});
@@ -102,21 +103,35 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     for(const width of [1440,390]) {
       await page.setViewportSize({width,height:950});
       const rail=page.locator('[data-ui="tsugi-desktop-rail"]:visible').first();
-      const mark=rail.locator('.tsugi-rail-brand [data-ui="tsugi-pictorial-mark"]');
+      const brand=rail.getByRole('button',{name:'All media',exact:true});
+      const mark=brand.locator('[data-ui="tsugi-pictorial-mark"]');
       await mark.waitFor();
       await mark.evaluate(image=>image.decode());
-      const header=await rail.evaluate(node=>{
-        const logo=node.querySelector('.tsugi-pictorial-mark').getBoundingClientRect();
-        const brand=node.querySelector('.tsugi-rail-brand').getBoundingClientRect();
-        const toggle=node.querySelector('.watch-collapse')?.getBoundingClientRect();
-        const rail=node.getBoundingClientRect();
-        const compact=node.dataset.expanded==='false'||(!node.hasAttribute('data-expanded')&&innerWidth<=760);
-        return {size:[logo.width,logo.height],target:brand.height,
-          clear:!toggle||brand.right<=toggle.left||brand.bottom<=toggle.top,
-          centered:!compact||Math.abs(logo.x+logo.width/2-rail.x-rail.width/2)<=1};
-      });
-      assert.deepEqual(header.size,[28,28],area+' preserves the pictorial mark');
-      assert.ok(header.clear&&header.centered&&header.target>=40,area+' header spacing at '+width);
+      const brandBounds=await brand.boundingBox(),markBounds=await mark.boundingBox();
+      assert.ok(brandBounds&&markBounds&&Math.abs(markBounds.width-24)<=.5&&Math.abs(markBounds.height-24)<=.5&&
+        markBounds.x>=brandBounds.x+4&&markBounds.y>=brandBounds.y+4,area+' gives the original mark room inside its existing hit target: '+JSON.stringify({width,brandBounds,markBounds}));
+      const compact=width===390||area==='watch';
+      assert.equal(await brand.locator('.tsugi-brand-wordmark').isVisible(),!compact,area+' uses the mark alone on icon-only rails');
+      if(compact)assert.ok(Math.abs((brandBounds.x+brandBounds.width/2)-(markBounds.x+12))<=1,area+' centers the pictorial mark');
+      await brand.focus();
+      assert.ok(await brand.evaluate(node=>document.activeElement===node),area+' keeps the branded Home button keyboard reachable');
+      await brand.evaluate(node=>node.blur());
+      await rail.locator('.tsugi-rail-body').evaluate(node=>node.scrollTop=0);
+      if(screenshotDir)await rail.screenshot({path:join(screenshotDir,'sidebar-'+area+'-'+width+'.png'),animations:'disabled'});
+      if(area==='watch'&&width===1440){
+        const toggle=rail.getByRole('button',{name:'Expand sidebar',exact:true});
+        await toggle.press('Enter');
+        const collapse=rail.getByRole('button',{name:'Collapse sidebar',exact:true});
+        await page.waitForFunction(()=>Math.abs(document.querySelector('.tsugi-watch-shared-rail').getBoundingClientRect().width-221)<1);
+        assert.ok(await brand.locator('.tsugi-brand-wordmark').isVisible());
+        const [logo,button]=await Promise.all([mark.boundingBox(),collapse.boundingBox()]);
+        assert.ok(logo&&button&&Math.abs(logo.y+logo.height/2-button.y-button.height/2)<1,'Watch puts the emblem and frameless toggle on one baseline');
+        assert.ok(await collapse.evaluate(node=>node===document.activeElement&&getComputedStyle(node).borderStyle==='none'),'keyboard collapse keeps focus and no square frame');
+        await collapse.evaluate(node=>node.blur());
+        if(screenshotDir)await rail.screenshot({path:join(screenshotDir,'sidebar-watch-expanded.png'),animations:'disabled'});
+        await collapse.press('Enter');
+        await page.waitForFunction(()=>Math.abs(document.querySelector('.tsugi-watch-shared-rail').getBoundingClientRect().width-72)<1);
+      }
       const mediaIcons=await rail.locator('.tsugi-rail-media button svg').evaluateAll(nodes=>
         nodes.map(svg=>[svg.closest('button').dataset.name,svg.dataset.tsugiIcon,svg.getAttribute('stroke-width')]));
       assert.deepEqual(mediaIcons,[['video','Clapperboard','1.75'],['music','AudioLines','1.75'],
@@ -158,13 +173,13 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     const mangaNav=manga.getByRole('navigation',{name:'Library view',exact:true});
     await checkGroup('Manga library',mangaNav);
     await checkKeyboardGlide(reader,'Manga library',mangaNav);
+    await measureRail(reader,'reader');
     await manga.getByRole('button',{name:'Books',exact:true}).click();
     const books=reader.locator('[data-page="books"]');
     await books.getByRole('button',{name:'Light Novels',exact:true}).click();
     const novelNav=reader.getByRole('navigation',{name:'Light Novels views',exact:true});
     await checkGroup('Light Novels',novelNav);
     await checkKeyboardGlide(reader,'Light Novels',novelNav);
-    await measureRail(reader,'reader');
     await reader.close();
     const music=await open('music');
     const musicPage=music.locator('[data-page="music"]');

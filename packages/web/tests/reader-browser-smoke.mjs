@@ -750,7 +750,7 @@ readerSmoke: try {
     ['verifyEclipseHlsBrowser', () => verifyEclipseHlsBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicReactivityBrowser', () => verifyMusicReactivityBrowser({ browser, origin, installDesktopFixture })],
     ['verifyUpNextBrowser', () => verifyUpNextBrowser({ browser, origin, installDesktopFixture })],
-    ['verifyMediaControlGlideBrowser', () => verifyMediaControlGlideBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyMediaControlGlideBrowser', () => verifyMediaControlGlideBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySharedSearchControlsBrowser', () => verifySharedSearchControlsBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyAccentOptionsBrowser', () => verifyAccentOptionsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyExactUpNextBrowser', () => verifyExactUpNextBrowser({ browser, origin, installDesktopFixture })],
@@ -1410,10 +1410,11 @@ readerSmoke: try {
     const [a, b] = await Promise.all([rail.boundingBox(), wordmark.boundingBox()]);
     const viewport=await page.evaluate(()=>innerWidth);
     assert.ok(a&&b&&b.width>0,'bundled rail brand has visible geometry');
-    assert.ok(Math.abs(a.x+a.width/2-b.x-b.width/2)<=2,'every media rail centers the same approved wordmark');
-    assert.ok(Math.abs(b.width-(viewport<=760?40:66))<=1,'shared wordmark retains its responsive reference size');
+    const mark = await rail.locator('[data-ui="tsugi-pictorial-mark"]').boundingBox();
+    assert.ok(mark&&mark.width===24&&mark.height===24&&Math.abs(mark.y+12-(b.y+b.height/2+8))<=4&&b.x-mark.x-mark.width>=10,'wordmark and workspace label form a clear lockup beside the approved mark');
+    assert.ok(Math.abs(b.width-66)<=1,'shared wordmark retains its reference size');
     const stripHeight=await rail.evaluate(node=>parseFloat(getComputedStyle(node).getPropertyValue('--tsugi-window-strip')));
-    assert.ok(b.y-a.y-stripHeight>=(viewport<=760?16:22)-1,'shared wordmark clears the window title strip at both rail sizes');
+    assert.ok(mark.y-a.y-stripHeight>=16,'shared pictorial mark clears the window title strip');
     if(viewport>760) {
       assert.ok(await rail.evaluate(node=>getComputedStyle(node).borderRadius==='0px'&&getComputedStyle(node,'::before').content==='none'),'expanded sidebar has a flush square surface without an inset frame');
     }

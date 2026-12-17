@@ -40,6 +40,8 @@ In **Motion → Play showcase**, verify toggle squash, hold and drain, magnetic 
 
 ### Sidebar and card acceptance
 
+- The approved coral-and-ink pictorial mark is the first anchor in every desktop rail. Labelled rails place it beside the wordmark and workspace name; icon-only rails keep the same mark and hide the text. In expanded Watch, keep the separate frameless collapse control on the same baseline. Use a 4 px rhythm within groups and more space between groups; primary actions, local navigation, hub switching and app utilities must remain distinct without decorative dividers. The 20 px navigation SVGs and the existing icon destinations are unchanged.
+
 - On a fresh profile verify icon-only navigation and a visible expand button. At 900 and 2048 px, collapse and expand the Movies & TV sidebar while scrolled down. Verify the grid reclaims the space and the same title stays in view. Check the first and last icons, active state, hover and focus labels, screen reader names, keyboard navigation, Ctrl+K, profile and hub switching. Restart and verify the preference.
 - Switch between Poster and TV on both API and addon shelves. Check all three logo positions, missing art, long titles, minimum and maximum size and radius, and agreement between preview, Home and search. Verify title sizing leaves unrelated interface text unchanged.
 - Compare cold and warm visits with each loading effect and quality setting. Change quality at high DPI. Hold poster responses during a fast scroll, then release them. Check for stale crops, focus jumps, flashed artwork and duplicate catalogue calls.

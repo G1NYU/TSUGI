@@ -75,12 +75,12 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
     onPointerOver={e=>showTip(e.target)} onPointerOut={hideTip}
     onFocus={e=>showTip(e.target)} onBlur={hideTip} onScrollCapture={hideTip} onClickCapture={hideTip}
     data-expanded={watch ? expanded : undefined} className={'tsugi-desktop-rail ' + className} data-ui="tsugi-desktop-rail" data-area={area} aria-label={sectionLabel}>
-    <div className="tsugi-rail-heading">
+    <div className="tsugi-rail-header" data-ui="tsugi-rail-header">
       <button type="button" className="tsugi-rail-brand" disabled={disabled} onClick={actions.openWelcome} title={allMedia} aria-label={allMedia}>
-        <TsugiPictorialMark />
-        <span className="tsugi-rail-identity">
+        <TsugiPictorialMark className="tsugi-rail-mark" />
+        <span className="tsugi-rail-brand-copy" aria-hidden="true">
           <TsugiBrand className="tsugi-rail-signature" />
-          <span className="tsugi-rail-context" aria-hidden="true">{sectionLabel}</span>
+          <span className="tsugi-rail-context">{sectionLabel}</span>
         </span>
       </button>
       {watch && <button className="watch-collapse" type="button" aria-expanded={expanded} aria-label={toggleLabel} title={toggleLabel} onClick={toggle}>

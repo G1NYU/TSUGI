@@ -10,8 +10,22 @@ export async function assertSettingsGlyph(control, scope, label) {
   assert.equal(await icon.count(), 1, `${label}: one settings glyph`);
   assert.equal(await icon.getAttribute('aria-hidden'), 'true', `${label}: uses the control label`);
   assert.equal(await icon.getAttribute('data-settings-scope'), scope, `${label}: settings scope`);
-  const path = await icon.locator('path').getAttribute('d');
-  assert.match(path ?? '', scope === 'app' ? /^M8\.85 6\.54L/ : /^M4 6h16M4 12h16M4 18h16/, `${label}: ${scope === 'app' ? 'gear' : 'sliders'} shape`);
+  const redesigned = await icon.getAttribute('data-tsugi-icon');
+  if(redesigned){
+    const expected=scope==='app'?'Settings':'SlidersHorizontal';
+    assert.equal(redesigned,expected,`${label}: shared ${expected} sidebar icon`);
+    assert.equal(await icon.getAttribute('stroke-width'),'1.75',`${label}: shared icon stroke`);
+    const paths=await icon.locator('path').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('d')));
+    if(scope==='app'){
+      assert.match(paths[0]??'',/^M9\.671 4\.136a/,`${label}: redesigned gear outline`);
+      assert.equal(await icon.locator('circle[cx="12"][cy="12"][r="3"]').count(),1,`${label}: gear hub`);
+    }else{
+      assert.ok(['M10 5H3','M21 12h-9','M21 19h-5'].every(path=>paths.includes(path)),`${label}: three sliders`);
+    }
+  }else{
+    const path = await icon.locator('path').getAttribute('d');
+    assert.match(path ?? '', scope === 'app' ? /^M8\.85 6\.54L/ : /^M4 6h16M4 12h16M4 18h16/, `${label}: ${scope === 'app' ? 'gear' : 'sliders'} shape`);
+  }
 }
 const primarySearchWidths = new Map();
 export async function assertPrimarySearchLine(search, area) {
@@ -26,7 +40,7 @@ export async function assertPrimarySearchLine(search, area) {
   const compact=geometry.viewport<=760;
   assert.ok(Math.abs(geometry.height-(compact?40:48))<=1&&Math.abs(geometry.width-geometry.workspace)<=1&&
     geometry.radius==='9px'&&geometry.padding===(compact?0:12)&&geometry.gap===(compact?0:12)&&
-    geometry.iconWidth===(compact?20:16)&&geometry.iconHeight===(compact?20:16),
+    geometry.iconWidth===20&&geometry.iconHeight===20,
     `${area}: shared Search geometry must be exact: ${JSON.stringify(geometry)}`);
   const key=geometry.viewport+':'+geometry.rail;
   const previous=primarySearchWidths.get(key);
@@ -144,7 +158,7 @@ async function assertRailGeometry(page, scope, area) {
   const geometry = await rail.evaluate(node => {
     const box = node.getBoundingClientRect();
     const brand = node.querySelector('.tsugi-rail-brand').getBoundingClientRect();
-    const mark = node.querySelector('.tsugi-rail-signature .tsugi-brand-wordmark').getBoundingClientRect();
+    const mark = node.querySelector(innerWidth <= 760 ? '.tsugi-rail-mark' : '.tsugi-rail-signature .tsugi-brand-wordmark').getBoundingClientRect();
     const stripHeight = parseFloat(getComputedStyle(node).getPropertyValue('--tsugi-window-strip'));
     const atTop = document.elementFromPoint(box.left + box.width / 2, 8);
     return {
@@ -160,7 +174,7 @@ async function assertRailGeometry(page, scope, area) {
   assert.ok(Math.abs(geometry.top) <= 1 && Math.abs(geometry.left) <= 1 && geometry.coversTop, `${area}: the painted rail reaches the window's top edge: ${JSON.stringify(geometry)}`);
   assert.ok(!['transparent', 'rgba(0, 0, 0, 0)', geometry.canvas].includes(geometry.background), `${area}: rail retains its own tonal surface`);
   assert.ok(geometry.brandTop >= 40 && geometry.brandBottom <= geometry.bottom, `${area}: the interactive brand stays below the window drag strip: ${JSON.stringify(geometry)}`);
-  assert.ok(geometry.brandClearance >= geometry.minimumBrandClearance - 1, `${area}: the shared wordmark has breathing room below the title strip: ${JSON.stringify(geometry)}`);
+  assert.ok(geometry.brandClearance >= geometry.minimumBrandClearance - 1, `${area}: the visible branding has breathing room below the title strip: ${JSON.stringify(geometry)}`);
   assert.ok(await rail.evaluate(node=>{const s=getComputedStyle(node),p=getComputedStyle(node,'::before'),b=node.getBoundingClientRect();return s.borderRadius==='0px'&&p.content==='none'&&(innerWidth<=760?b.width<=60:b.width>220);}),`${area}: a single square edge-to-edge sidebar and responsive rail width`);
   assert.ok(geometry.bottom <= geometry.height + 1, `${area}: rail remains within the viewport`);
 
@@ -206,15 +220,20 @@ async function assertRailGeometry(page, scope, area) {
   assert.equal(await rail.locator('.tsugi-rail-bottom > .tsugi-rail-label').count(),0,area+': no duplicate visible dock caption');
   assert.equal(await media.count(),1,area+': the icon-only dock retains its accessible name');
   assert.ok(await rail.evaluate(node=>{
-    const box=node.getBoundingClientRect(),mark=node.querySelector('.tsugi-rail-signature .tsugi-brand-wordmark').getBoundingClientRect();
+    const box=node.getBoundingClientRect(),mark=node.querySelector('.tsugi-rail-mark').getBoundingClientRect();
+    const word=node.querySelector('.tsugi-rail-signature .tsugi-brand-wordmark').getBoundingClientRect();
+    const brand=node.querySelector('.tsugi-rail-brand').getBoundingClientRect();
+    const compact=innerWidth<=760;
+    const clearMark=mark.top>=40&&Math.abs(mark.width-24)<=1&&mark.right<=box.right&&
+      (compact?Math.abs(mark.left+mark.width/2-brand.left-brand.width/2)<=2&&word.width===0:
+        Math.abs(word.width-66)<=1&&word.left-mark.right>=10&&word.right<=box.right);
     const nav=node.querySelector('.tsugi-rail-media'),style=getComputedStyle(nav);
     const buttons=[...nav.querySelectorAll('button')],sizes=buttons.map(button=>button.getBoundingClientRect());
-    return Math.abs(mark.left+mark.width/2-box.left-box.width/2)<=2&&mark.top>=40&&
-      Math.abs(mark.width-(innerWidth<=760?40:66))<=1&&
+    return clearMark&&
       style.display==='grid'&&style.gridTemplateColumns.split(' ').length===(innerWidth<=760?1:4)&&
       buttons.every((button,i)=>!button.querySelector('span')&&!!button.getAttribute('aria-label')&&
         Math.abs(sizes[i].height-34)<=1&&Math.abs(sizes[i].width-sizes[0].width)<=1);
-  }),area+': centered shared wordmark and identical compact icon-only media controls');
+  }),area+': visible shared pictorial mark and identical icon-only media controls');
   const buttons = media.getByRole('button');
   assert.equal(await media.locator('[aria-current="page"]').getAttribute('aria-label'), area, `${area}: current media remains clear`);
   for (const button of await buttons.all()) {
