@@ -102,6 +102,10 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     for(const width of [1440,390]) {
       await page.setViewportSize({width,height:950});
       const rail=page.locator('[data-ui="tsugi-desktop-rail"]:visible').first();
+      const mediaIcons=await rail.locator('.tsugi-rail-media button svg').evaluateAll(nodes=>
+        nodes.map(svg=>[svg.closest('button').dataset.name,svg.dataset.tsugiIcon,svg.getAttribute('stroke-width')]));
+      assert.deepEqual(mediaIcons,[['video','Clapperboard','1.75'],['music','AudioLines','1.75'],
+        ['read','BookOpen','1.75'],['vault','Vault','1.75']],area+' uses the shared media icons');
       const value=await rail.evaluate(async node=>{
         const body=node.querySelector('.tsugi-rail-body');
         body.scrollTop=body.scrollHeight;

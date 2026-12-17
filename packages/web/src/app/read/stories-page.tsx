@@ -1,8 +1,9 @@
+import { WatchIcon } from '@/components/shell/watch-icons';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
-import { BrushBook, BrushGrid, BrushPlay, BrushBack, BrushSearch } from '@/components/tsugi-icons';
+import { BrushBack } from '@/components/tsugi-icons';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { appEngine } from '@/lib/hosts/shell/player';
 import { usePlayer } from '@/lib/playback/use-player';
@@ -93,11 +94,11 @@ export function StoriesPage() {
   return <main data-page="stories" data-read-view="stories" className="tsugi-read-root tsugi-read-workspace yomi-workspace">
     <TsugiRail area="read" workspaceTitle={t({ id: 'AI Slop Stories', message: 'AI Slop Stories' })} className="tsugi-reading-rail" mediaClassName="tsugi-read-media-header">
       <nav className="tsugi-rail-local" aria-label={t({ id: "Reading sections", message: "Reading sections" })}>
-        <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" title={t({ id: "Search YouTube stories", message: "Search YouTube stories" })} aria-label={t({ id: "Search YouTube stories", message: "Search YouTube stories" })} disabled={!!pending} onClick={()=>contentRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus()}><BrushSearch aria-hidden/><span><Trans id="Search">Search</Trans></span><kbd aria-hidden="true"><Trans id="Ctrl K">Ctrl K</Trans></kbd></button>
+        <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" title={t({ id: "Search YouTube stories", message: "Search YouTube stories" })} aria-label={t({ id: "Search YouTube stories", message: "Search YouTube stories" })} disabled={!!pending} onClick={()=>contentRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus()}><WatchIcon name="Search"/><span><Trans id="Search">Search</Trans></span><kbd aria-hidden="true"><Trans id="Ctrl K">Ctrl K</Trans></kbd></button>
         <span className="tsugi-rail-label"><Trans id="Read">Read</Trans></span>
-        {actions?.openManga && <button type="button" onClick={actions.openManga}><BrushGrid aria-hidden/><Trans id="Manga">Manga</Trans></button>}
-        {actions?.openBooks && <button type="button" onClick={actions.openBooks}><BrushBook aria-hidden/><Trans id="Books">Books</Trans></button>}
-        <button type="button" aria-current="page"><BrushPlay aria-hidden/><Trans id="AI Slop Stories">AI Slop Stories</Trans></button>
+        {actions?.openManga && <button type="button" onClick={actions.openManga}><WatchIcon name="Manga"/><Trans id="Manga">Manga</Trans></button>}
+        {actions?.openBooks && <button type="button" onClick={actions.openBooks}><WatchIcon name="BookOpen"/><Trans id="Books">Books</Trans></button>}
+        <button type="button" aria-current="page"><WatchIcon name="Stories"/><Trans id="AI Slop Stories">AI Slop Stories</Trans></button>
       </nav>
     </TsugiRail>
     <div ref={contentRef} className="tsugi-reading-content">

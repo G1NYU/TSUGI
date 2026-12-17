@@ -1,3 +1,4 @@
+import { WatchIcon } from '@/components/shell/watch-icons';
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
@@ -20,7 +21,7 @@ export function TsugiReleaseShortcut({ className='', disabled=false }: { classNa
   const label = t`Tsugi updates`;
   const update = available ? t`Update available: ${latestTag}` : undefined;
   return <button type="button" className={'tsugi-release-shortcut '+className} data-ui="tsugi-release-shortcut" data-release-available={available||undefined} aria-label={label} aria-describedby={available?updateId:undefined} title={update??label} disabled={disabled} onClick={area.openUpdates}>
-    <i className="tsugi-release-shortcut-icon" aria-hidden="true"><TsugiIcon name="cicada" /></i>
+    <i className="tsugi-release-shortcut-icon" aria-hidden="true"><WatchIcon name="Update"/></i>
     <span><Trans>Updates</Trans></span>
     {available&&<span id={updateId} hidden>{update}</span>}
   </button>;

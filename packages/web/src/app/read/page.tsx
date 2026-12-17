@@ -1,3 +1,4 @@
+import { WatchIcon, readerIcons } from '@/components/shell/watch-icons';
 import { HoldConfirm, magneticAction } from '@/components/interaction-motion';
 import { CompactSearch, SearchAction } from '@/components/shell/search-controls';
 import { SelectionGlide } from '@/components/shell/selection-glide';
@@ -5,7 +6,7 @@ import { discordShareActions } from '@/components/media/discord-share';
 import { mangaShare } from '@/lib/discord-share-model';
 import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import { ProviderMark } from '@/components/provider-mark';
-import { BrushBack as FiArrowLeft, BrushBook as FiBookOpen, BrushRight as FiChevronRight, BrushCompass as FiCompass, BrushGrid as FiGrid, BrushSearch as FiSearch, BrushHistory as FiClock, BrushRefresh as FiRefreshCw, BrushBookmark as FiBookmark, BrushFolder as FiFolder, BrushBell as FiBell, BrushPlus as FiPlus, BrushCheck as FiCheck, BrushMigrate as FiRepeat } from '@/components/tsugi-icons';
+import { BrushBack as FiArrowLeft, BrushBook as FiBookOpen, BrushRight as FiChevronRight, BrushCompass as FiCompass, BrushGrid as FiGrid, BrushSearch as FiSearch, BrushHistory as FiClock, BrushRefresh as FiRefreshCw, BrushBookmark as FiBookmark, BrushFolder as FiFolder, BrushBell as FiBell, BrushPlus as FiPlus, BrushCheck as FiCheck } from '@/components/tsugi-icons';
 import mangaEmptyArt from '@/assets/design/resume/manga-volume.webp';
 import React from 'react';
 import { toast } from 'sonner';
@@ -900,13 +901,13 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
 
   const unreadUpdates = updates && Number.isSafeInteger(updates.totalCount) ? Math.max(0, updates.totalCount) : 0;
   const tabs = [
-    { id: 'library' as const, label: t({ id: "Library", message: "Library" }), Icon: FiBookOpen },
-    { id: 'history' as const, label: t({ id: "History", message: "History" }), Icon: FiClock },
-    { id: 'updates' as const, label: t({ id: "Chapter updates", message: "Chapter updates" }), Icon: FiBell },
-    { id: 'downloads' as const, label: t({ id: 'Downloads', message: 'Downloads' }), Icon: BrushDownload },
-    { id: 'categories' as const, label: t({ id: "Categories", message: "Categories" }), Icon: FiFolder },
-    { id: 'migrate' as const, label: t({ id: "Migrate", message: "Migrate" }), Icon: FiRepeat },
-    { id: 'batch' as const, label: t({ id: "Batch Add", message: "Batch Add" }), Icon: FiPlus },
+    { id: 'library' as const, label: t({ id: "Library", message: "Library" }) },
+    { id: 'history' as const, label: t({ id: "History", message: "History" }) },
+    { id: 'updates' as const, label: t({ id: "Chapter updates", message: "Chapter updates" }) },
+    { id: 'downloads' as const, label: t({ id: 'Downloads', message: 'Downloads' }) },
+    { id: 'categories' as const, label: t({ id: "Categories", message: "Categories" }) },
+    { id: 'migrate' as const, label: t({ id: "Migrate", message: "Migrate" }) },
+    { id: 'batch' as const, label: t({ id: "Batch Add", message: "Batch Add" }) },
   ];
   const allLibrary = library?.nodes || [];
   const recent = allLibrary.filter((manga) => manga.lastReadChapter).sort((a, b) => Number(b.lastReadChapter?.lastReadAt || 0) - Number(a.lastReadChapter?.lastReadAt || 0));
@@ -1084,20 +1085,20 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   })}>{details.manga.inLibrary?<Trans id="Remove from library">Remove from library</Trans>:<Trans id="Add to library">Add to library</Trans>}</button>;
 
   return <main data-page="read" data-read-view={details || previewManga || importedEntry ? 'series' : tab === 'browse' ? browseTab : tab} className="tsugi-read-root tsugi-read-workspace yomi-workspace">
-    <TsugiRail area="read" disabled={busy || transferBusy} workspaceSettings={{ label: t({ id: 'Open Reader settings', message: 'Open Reader settings' }), open: () => switchTab('settings') }} className="tsugi-reading-rail" mediaClassName="tsugi-read-media-header" utilities={<nav className="tsugi-rail-local" aria-label={t({ id: "Reading tools", message: "Reading tools" })}><button title={t({ id: "Import local comic", message: "Import local comic" })} aria-label={t({ id: "Import local comic", message: "Import local comic" })} disabled={busy || transferBusy} onClick={() => { setVaultImportId(undefined); setLocalImportOpen(true); void localImport.controller.begin(); }}><FiPlus aria-hidden /><Trans id="Import local comic">Import local comic</Trans></button><button title={t({ id: "Settings", message: "Settings" })} aria-current={tab === 'settings' ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => switchTab('settings')}><TsugiWorkspaceSettingsIcon /><Trans id="Settings">Settings</Trans></button></nav>}>
+    <TsugiRail area="read" disabled={busy || transferBusy} workspaceSettings={{ label: t({ id: 'Open Reader settings', message: 'Open Reader settings' }), open: () => switchTab('settings') }} className="tsugi-reading-rail" mediaClassName="tsugi-read-media-header" utilities={<nav className="tsugi-rail-local" aria-label={t({ id: "Reading tools", message: "Reading tools" })}><button title={t({ id: "Import local comic", message: "Import local comic" })} aria-label={t({ id: "Import local comic", message: "Import local comic" })} disabled={busy || transferBusy} onClick={() => { setVaultImportId(undefined); setLocalImportOpen(true); void localImport.controller.begin(); }}><WatchIcon name="Plus"/><Trans id="Import local comic">Import local comic</Trans></button><button title={t({ id: "Settings", message: "Settings" })} aria-current={tab === 'settings' ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => switchTab('settings')}><WatchIcon name="SlidersHorizontal" data-settings-scope="workspace"/><Trans id="Settings">Settings</Trans></button></nav>}>
       <nav className="tsugi-rail-local" aria-label={t({ id: "Reading sections", message: "Reading sections" })}>
-        <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" aria-label={t({ id: "Global search", message: "Global search" })} title={t({ id: "Global search", message: "Global search" })} aria-current={tab === 'browse' && browseTab === 'search' ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => { switchBrowse('search'); requestAnimationFrame(() => railSearchInput.current?.focus()); }}><FiSearch aria-hidden/><span><Trans id="Search">Search</Trans></span><kbd aria-hidden="true"><Trans id="Ctrl K">Ctrl K</Trans></kbd></button>
+        <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" aria-label={t({ id: "Global search", message: "Global search" })} title={t({ id: "Global search", message: "Global search" })} aria-current={tab === 'browse' && browseTab === 'search' ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => { switchBrowse('search'); requestAnimationFrame(() => railSearchInput.current?.focus()); }}><WatchIcon name="Search"/><span><Trans id="Search">Search</Trans></span><kbd aria-hidden="true"><Trans id="Ctrl K">Ctrl K</Trans></kbd></button>
         {(desktopArea?.openBooks||desktopArea?.openLightNovels)&&<span className="tsugi-rail-label"><Trans id="Read">Read</Trans></span>}
-        {desktopArea?.openLightNovels&&<button type="button" disabled={busy || transferBusy} onClick={desktopArea.openLightNovels} title={t({id:"Light Novels",message:"Light Novels"})}><FiBookmark aria-hidden/><Trans id="Light Novels">Light Novels</Trans></button>}
-        {desktopArea?.openBooks && <><button type="button" disabled={busy || transferBusy} onClick={desktopArea.openBooks} aria-label={t({ id: "Books", message: "Books" })} title={t({ id: "Books", message: "Books" })}><FiBookOpen aria-hidden/><Trans id="Books">Books</Trans></button></>}
-        {desktopArea?.openStories && <button type="button" disabled={busy || transferBusy} onClick={desktopArea.openStories} title={t({ id: "AI Slop Stories", message: "AI Slop Stories" })}><FiCompass aria-hidden/><Trans id="AI Slop Stories">AI Slop Stories</Trans></button>}
+        {desktopArea?.openLightNovels&&<button type="button" disabled={busy || transferBusy} onClick={desktopArea.openLightNovels} title={t({id:"Light Novels",message:"Light Novels"})}><WatchIcon name="Novel"/><Trans id="Light Novels">Light Novels</Trans></button>}
+        {desktopArea?.openBooks && <><button type="button" disabled={busy || transferBusy} onClick={desktopArea.openBooks} aria-label={t({ id: "Books", message: "Books" })} title={t({ id: "Books", message: "Books" })}><WatchIcon name="BookOpen"/><Trans id="Books">Books</Trans></button></>}
+        {desktopArea?.openStories && <button type="button" disabled={busy || transferBusy} onClick={desktopArea.openStories} title={t({ id: "AI Slop Stories", message: "AI Slop Stories" })}><WatchIcon name="Stories"/><Trans id="AI Slop Stories">AI Slop Stories</Trans></button>}
         <span className="tsugi-rail-label"><Trans id="Collection">Collection</Trans></span>
-        {tabs.map(({ id, label, Icon }) => <button key={id} aria-label={label} aria-describedby={id === 'updates' && unreadUpdates > 0 ? 'tsugi-reading-unread-description' : undefined} title={label} aria-current={tab === id ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => switchTab(id)}><Icon aria-hidden />{label}{id === 'updates' && unreadUpdates > 0 && <><span className="tsugi-reading-unread-dot" aria-hidden="true" /><span id="tsugi-reading-unread-description" className="sr-only"><Trans id="New unread chapters">New unread chapters</Trans> {unreadUpdates}</span></>}</button>)}
+        {tabs.map(({ id, label }) => <button key={id} aria-label={label} aria-describedby={id === 'updates' && unreadUpdates > 0 ? 'tsugi-reading-unread-description' : undefined} title={label} aria-current={tab === id ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => switchTab(id)}><WatchIcon name={readerIcons[id]}/>{label}{id === 'updates' && unreadUpdates > 0 && <><span className="tsugi-reading-unread-dot" aria-hidden="true" /><span id="tsugi-reading-unread-description" className="sr-only"><Trans id="New unread chapters">New unread chapters</Trans> {unreadUpdates}</span></>}</button>)}
         
         <span className="tsugi-rail-label"><Trans id="Discover">Discover</Trans></span>
-        <button title={t({ id: "Browse", message: "Browse" })} aria-current={tab === 'browse' && (browseTab === 'sources' || browseTab === 'redo') ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => switchBrowse('sources')}><FiCompass aria-hidden /><Trans id="Browse">Browse</Trans></button>
-        <button title={t({ id: "Feed", message: "Feed" })} aria-current={tab === 'browse' && browseTab === 'feed' ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => switchBrowse('feed')}><FiCompass aria-hidden /><Trans id="Feed">Feed</Trans></button>
-        <button title={t({ id: "Extensions", message: "Extensions" })} aria-current={tab === 'browse' && browseTab === 'extensions' ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => switchBrowse('extensions')}><FiGrid aria-hidden /><Trans id="Extensions">Extensions</Trans></button>
+        <button title={t({ id: "Browse", message: "Browse" })} aria-current={tab === 'browse' && (browseTab === 'sources' || browseTab === 'redo') ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => switchBrowse('sources')}><WatchIcon name="Compass"/><Trans id="Browse">Browse</Trans></button>
+        <button title={t({ id: "Feed", message: "Feed" })} aria-current={tab === 'browse' && browseTab === 'feed' ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => switchBrowse('feed')}><WatchIcon name="Feed"/><Trans id="Feed">Feed</Trans></button>
+        <button title={t({ id: "Extensions", message: "Extensions" })} aria-current={tab === 'browse' && browseTab === 'extensions' ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => switchBrowse('extensions')}><WatchIcon name="Grid"/><Trans id="Extensions">Extensions</Trans></button>
       </nav>
     </TsugiRail>
     <div className="tsugi-reading-content" ref={content}>

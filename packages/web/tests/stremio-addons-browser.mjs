@@ -1229,6 +1229,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
           const track=el.querySelector('.UI-Carousel__innerContent');
           const previous=el.querySelector('[data-ui="media-row-nav"] button[aria-label="Previous"]');
           if(!track||!previous?.disabled)return false;
+          if(el.getAnimations({subtree:true}).some(a=>a.transitionProperty==='flex-basis'&&a.playState==='running'))return false;
           const transform=getComputedStyle(track).transform;
           return transform==='none'||Math.abs(new DOMMatrixReadOnly(transform).m41)<.5;
         },await movieSpotlight.elementHandle(),{timeout:5000}).catch(async error=>{
@@ -1249,8 +1250,19 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
       assert.ok(geometry.left>=0&&geometry.right<=geometry.screen+2&&geometry.navLeft>=geometry.left-2&&geometry.navRight<=geometry.right+2,'TMDB row navigation stays inside the workspace: '+JSON.stringify(geometry));
       const first=movieSpotlight.locator('[data-ui="media-row-item"]').first();
       const start=await first.evaluate(node=>node.getBoundingClientRect().left);
+      const slide=await first.elementHandle();
       await next.click();
-      await page.waitForFunction(({node,start})=>node.getBoundingClientRect().left<start-20,{node:await first.elementHandle(),start});
+      await page.waitForFunction(({node,start})=>node.getBoundingClientRect().left<start-20,{node:slide,start}).catch(async cause=>{
+        const state=await movieSpotlight.evaluate(el=>({
+          viewport:innerWidth,
+          cards:[...el.querySelectorAll('[data-ui="media-row-item"]')].map(card=>{
+            const {left,width}=card.getBoundingClientRect();
+            return {left,width};
+          }),
+          transform:getComputedStyle(el.querySelector('.UI-Carousel__innerContent')).transform
+        }));
+        throw new Error('Next failed to advance TMDB spotlight: '+JSON.stringify({start,...state}),{cause});
+      });
       await page.waitForFunction(el=>!el.disabled,await previous.elementHandle());
       await previous.click();
       await settleStart();

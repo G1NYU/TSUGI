@@ -138,7 +138,11 @@
   &[data-tv] {--shelf-width:var(--tsugi-home-card-width)}
   & [data-ui=media-row-title] {font-size:var(--watch-heading);font-weight:650;letter-spacing:-.04em}
   & :is([data-home-spotlight],[data-home-catalogue]) [data-ui=media-row-item]:nth-child(n) {
-    flex-basis:var(--shelf-width);transition:transform .26s var(--watch-ease),filter .3s,opacity .28s,flex-basis .45s var(--watch-ease);
+    flex-basis:var(--shelf-width);transition:transform .26s var(--watch-ease),filter .3s,opacity .28s;
+  }
+  /* A responsive resize must not keep resetting the carousel's snap points. */
+  &[data-expand]:not([data-tv]) :is([data-home-spotlight],[data-home-catalogue]) [data-ui=media-row-item]:nth-child(n) {
+    transition:transform .26s var(--watch-ease),filter .3s,opacity .28s,flex-basis .45s var(--watch-ease);
   }
   & :is([data-ui=poster-card-image],[data-ui=wide-card-image]) {border-radius:var(--watch-radius)}
   &:not([data-tv]) .tsugi-home-spotlight [data-ui=poster-card-image]::after {display:none}

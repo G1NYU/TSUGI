@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type MouseEvent } from 'react';
 import { t } from '@lingui/core/macro';
-import { TsugiMediaIcon } from '@/components/tsugi-brand';
+import { WatchIcon, mediaIcons } from './watch-icons';
 import type { DesktopAreaActions } from '@/lib/desktop-area';
 import { ownDirectionalKeys } from '@/lib/input/dispatch';
 import { mediaDestinations } from './media-navigation';
@@ -124,7 +124,7 @@ export function RailMediaSwitcher({ area, actions, disabled, className = '', onV
     {mediaDestinations(actions).map(({ id, label, open }) =>
       <button type="button" key={id} data-name={id} disabled={disabled}
         onClick={(event) => request(event,id,open)} aria-current={area === id ? 'page' : undefined}
-        title={label} aria-label={label}><TsugiMediaIcon area={id} /></button>)}
+        title={label} aria-label={label}><WatchIcon name={mediaIcons[id]} className="tsugi-media-icon"/></button>)}
     <SelectionGlide kind="pill" selection={area} />
   </nav>;
 }

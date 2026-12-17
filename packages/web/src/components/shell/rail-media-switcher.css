@@ -45,3 +45,12 @@
     padding:3px 0;
   }
 }
+
+/* Keep artwork, account avatars and the wordmark at their native sizes. */
+:root[data-host='desktop'] .tsugi-desktop-rail[data-ui] button svg[data-tsugi-icon],
+:root[data-host='desktop'] .tsugi-watch-settings-nav button svg[data-tsugi-icon] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.75;
+}

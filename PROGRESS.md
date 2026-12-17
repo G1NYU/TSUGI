@@ -1,3 +1,9 @@
+## December 17 — Shared desktop sidebar icons
+
+The desktop rails use the approved 20px SVG family in `components/shell/watch-icons.tsx` for Movies & TV, server navigation, Music, Reader (including books, novels and stories), Vault, updates, settings and the media switcher. Account art, provider logos and playlist artwork stay separate. The Movies & TV toggle remains frameless. Check the dock at 1440px and 390px in `media-control-glide-browser.mjs`.
+
+[Candidate 194](https://github.com/G1NYU/TSUGI/actions/runs/50027903167) on b122d84 passed the earlier regression suite but timed out waiting for Next to move the popular movie shelf by over 20px. Restrict flex-basis animation to opt-in poster expansion to avoid resizing the carousel throughout a window resize. The test retains its travel threshold and now records the viewport, transform and card bounds on failure. Confirm with the next browser run. Local syntax, icon references and the rendered comparison were checked. Windows acceptance remains open.
+
 ## December 17 — Sidebar toggle and Windows queue
 
 On `research/tsugi-beta2-kotatsu-watch-comparison`, the Watch sidebar toggle keeps its 36 × 35 click target and loses the border, shadow and background at rest and on hover. The private preview has the same change. The browser test checks both rail states.

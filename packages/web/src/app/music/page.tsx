@@ -1,4 +1,4 @@
-import { FiMic, FiRadio } from 'react-icons/fi';
+import { WatchIcon } from '@/components/shell/watch-icons';
 import { SearchAction } from '@/components/shell/search-controls';
 import { Select } from '@aiostreams/ui/select';
 import { FiMoreHorizontal } from 'react-icons/fi';
@@ -76,7 +76,7 @@ import {
   savedTrack, type MusicPlaylist, type SavedMusicTrack,
 } from '@/lib/music/library';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
-import { BrushCompass, BrushSearch, BrushMusicLibrary, BrushDownload, BrushHistory, BrushFolder, BrushHeart, BrushLeft, BrushRight, BrushDown, BrushRefresh, BrushMinus, BrushExpand, TsugiIcon } from '@/components/tsugi-icons';
+import { BrushSearch, BrushDownload, BrushHeart, BrushLeft, BrushRight, BrushRefresh, BrushMinus, BrushExpand } from '@/components/tsugi-icons';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { MusicCollection, MusicDiscover, MusicRecommendations, type PlayCollection } from './browse';
 import { AnimeMusic } from './anime-music';
@@ -2262,40 +2262,40 @@ export function MusicPage({
     return <button key={list.id} type="button"
       aria-label={t`Open saved collection: ${name}`} title={name} aria-current={tab === 'library' && libraryView === list.id ? 'page' : undefined}
       onClick={() => { setTab('library',list.id); }}>
-      {artwork ? <MusicArtwork source={artwork} target={160} loading="lazy" className="oto-rail-cover" /> : <span className="oto-rail-cover oto-row-placeholder"><BiDisc aria-hidden /></span>}
+      {artwork ? <MusicArtwork source={artwork} target={160} loading="lazy" className="oto-rail-cover" /> : <span className="oto-rail-cover oto-row-placeholder"><WatchIcon name="Disc"/></span>}
       <span className="oto-rail-collection-copy"><strong>{name}</strong><small>{list.collection?.type === 'album' ? <Trans>Album</Trans> : list.collection?.type === 'artist' ? <Trans>Artist</Trans> : <Trans>Playlist</Trans>}</small></span>
     </button>;
   };
   const musicNavigation = (
     <nav className="tsugi-rail-local tsugi-music-navigation"
           aria-label={t`Music sections`}>
-          <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" aria-label={t`Search`} title={t`Search`} aria-current={!selectedCollection && tab === 'search' ? 'page' : undefined} onClick={openMusicSearch}><BrushSearch /><span><Trans>Search</Trans></span><kbd aria-hidden="true"><Trans>Ctrl K</Trans></kbd></button>
+          <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" aria-label={t`Search`} title={t`Search`} aria-current={!selectedCollection && tab === 'search' ? 'page' : undefined} onClick={openMusicSearch}><WatchIcon name="Search"/><span><Trans>Search</Trans></span><kbd aria-hidden="true"><Trans>Ctrl K</Trans></kbd></button>
           <span className="tsugi-rail-label"><Trans>Music</Trans></span>
           <button type="button" aria-current={tab === 'discover' ? 'page' : undefined}
-            title={t`Discover`} onClick={() => setTab('discover')}><BrushCompass /><Trans>Discover</Trans></button>
+            title={t`Discover`} onClick={() => setTab('discover')}><WatchIcon name="Compass"/><Trans>Discover</Trans></button>
           <button type="button" aria-current={tab === 'anime-music' ? 'page' : undefined}
-            title={t`Anime Music`} onClick={() => setTab('anime-music')}><TsugiIcon name="video" aria-hidden/><Trans>Anime Music</Trans></button>
-          <button type="button" aria-current={tab === 'listen' ? 'page' : undefined} title={t`Listen`} onClick={() => setTab('listen')}><BiDisc /><Trans>Listen</Trans></button>
-          <button type="button" aria-current={tab === 'ink' ? 'page' : undefined} title={t`Radio & Sets`} onClick={() => setTab('ink')}><FiRadio aria-hidden /><Trans>Radio &amp; Sets</Trans></button>
+            title={t`Anime Music`} onClick={() => setTab('anime-music')}><WatchIcon name="Clapperboard"/><Trans>Anime Music</Trans></button>
+          <button type="button" aria-current={tab === 'listen' ? 'page' : undefined} title={t`Listen`} onClick={() => setTab('listen')}><WatchIcon name="Disc"/><Trans>Listen</Trans></button>
+          <button type="button" aria-current={tab === 'ink' ? 'page' : undefined} title={t`Radio & Sets`} onClick={() => setTab('ink')}><WatchIcon name="Radio"/><Trans>Radio &amp; Sets</Trans></button>
           <button type="button" aria-current={tab === 'library' && libraryView === 'overview' ? 'page' : undefined}
-            title={t`Library`} onClick={() => { setTab('library','overview'); }}><BrushMusicLibrary /><Trans>Library</Trans></button>
+            title={t`Library`} onClick={() => { setTab('library','overview'); }}><WatchIcon name="MusicLibrary"/><Trans>Library</Trans></button>
           <div className="oto-rail-collection-links" hidden={!!selectedCollection}>
             <button type="button" aria-current={tab === 'library' && libraryView === 'songs' ? 'page' : undefined} onClick={() => { setTab('library','songs'); }}><Trans>Songs</Trans></button>
             <button type="button" aria-current={tab === 'library' && libraryView === 'albums' ? 'page' : undefined} onClick={() => { setTab('library','albums'); }}><Trans>Albums</Trans></button>
           </div>
-          <button type="button" title={t`Artists`} aria-current={selectedCollection?.type === 'artist' || (tab === 'library' && libraryView === 'artists') ? 'page' : undefined} onClick={() => { setTab('library','artists'); }}><FiMic aria-hidden/><Trans>Artists</Trans></button>
+          <button type="button" title={t`Artists`} aria-current={selectedCollection?.type === 'artist' || (tab === 'library' && libraryView === 'artists') ? 'page' : undefined} onClick={() => { setTab('library','artists'); }}><WatchIcon name="Mic"/><Trans>Artists</Trans></button>
            <button type="button" aria-current={tab === 'library' && libraryView === 'recent' ? 'page' : undefined}
-            title={t`Recently played`} onClick={() => { setTab('library','recent'); }}><BrushHistory /><Trans>Recently played</Trans></button>
+            title={t`Recently played`} onClick={() => { setTab('library','recent'); }}><WatchIcon name="History"/><Trans>Recently played</Trans></button>
           <button type="button" aria-current={tab === 'library' && libraryView === 'local' ? 'page' : undefined}
-            title={t`Local music`} onClick={() => { setTab('library','local'); }}><BrushFolder /><Trans>Local music</Trans></button>
+            title={t`Local music`} onClick={() => { setTab('library','local'); }}><WatchIcon name="Folder"/><Trans>Local music</Trans></button>
           <span className="tsugi-rail-label"><Trans>Playlists & albums</Trans></span>
           <button type="button" aria-current={tab === 'library' && libraryView === SAVED_PLAYLIST_ID ? 'page' : undefined}
-            title={t`Saved tracks`} onClick={() => { setTab('library',SAVED_PLAYLIST_ID); }}><BrushHeart /><Trans>Saved tracks</Trans></button>
+            title={t`Saved tracks`} onClick={() => { setTab('library',SAVED_PLAYLIST_ID); }}><WatchIcon name="Heart"/><Trans>Saved tracks</Trans></button>
           {railOtherCollections.length > 0 && <div className="oto-rail-collections">{railOtherCollections.map(renderRailCollection)}</div>}
           {railAlbumsList.length > 0 && <div className="oto-rail-albums">
             <button type="button" className="oto-rail-album-toggle" aria-expanded={railAlbums !== 'closed'} aria-controls={railAlbumsId}
               title={t`Saved albums`} onClick={() => setRailAlbums(current => current === 'closed' ? 'preview' : 'closed')}>
-              <BrushDown aria-hidden /><span><Trans>Saved albums</Trans></span>
+              <WatchIcon name="Down"/><span><Trans>Saved albums</Trans></span>
             </button>
             <div id={railAlbumsId} hidden={railAlbums === 'closed'}>
               <div className="oto-rail-collections">
@@ -2305,7 +2305,7 @@ export function MusicPage({
                 data-all={railAlbums === 'all'} aria-label={railAlbums === 'all' ? t`Show fewer saved albums` : t`Show all saved albums`}
                 title={railAlbums === 'all' ? t`Show fewer saved albums` : t`Show all saved albums`}
                 onClick={() => setRailAlbums(current => current === 'all' ? 'preview' : 'all')}>
-                <BrushDown aria-hidden /><span aria-hidden>{railAlbums === 'all' ? <Trans>Show fewer</Trans> : <Trans>Show all</Trans>}</span>
+                <WatchIcon name="Down"/><span aria-hidden>{railAlbums === 'all' ? <Trans>Show fewer</Trans> : <Trans>Show all</Trans>}</span>
               </button>}
             </div>
           </div>}
@@ -2335,7 +2335,7 @@ export function MusicPage({
       }}
       onMouseDown={event=>{if(navigationAvailable()&&(event.button===3||event.button===4))event.preventDefault();}}
       onMouseUp={event=>{if(!navigationAvailable())return;if(event.button===3){event.preventDefault();musicBack();}else if(event.button===4){event.preventDefault();musicForward();}}}>
-      <TsugiRail area="music" utilities={<nav className="tsugi-rail-local" aria-label={t`Music tools`}><button ref={settingsTriggerRef} type="button" className="tsugi-music-source-trigger" title={t`Music sources`} onClick={openSourceSettings}><BiPlug aria-hidden /><Trans>Music sources</Trans></button></nav>}>{musicNavigation}</TsugiRail>
+      <TsugiRail area="music" utilities={<nav className="tsugi-rail-local" aria-label={t`Music tools`}><button ref={settingsTriggerRef} type="button" className="tsugi-music-source-trigger" title={t`Music sources`} onClick={openSourceSettings}><WatchIcon name="Plug"/><Trans>Music sources</Trans></button></nav>}>{musicNavigation}</TsugiRail>
       {visible && playbackAllowed && !expanded && tab!=='anime-music' && playing?.artworkURL && <div data-ui="music-workspace-backdrop" aria-hidden="true" className="oto-workspace-backdrop">
         <PlayingArtwork source={playing.artworkURL} target={544} projection readable={artworkAppearance.readable} className="oto-workspace-art" />
       </div>}

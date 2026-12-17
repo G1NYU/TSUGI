@@ -1,3 +1,4 @@
+import { WatchIcon } from '@/components/shell/watch-icons';
 import emptyFileRoom from '@/assets/design/resume/vault-empty-file-room.webp';
 import { CardContextMenu } from '@/components/media/card-context-menu';
 import { discordShareActions } from '@/components/media/discord-share';
@@ -15,7 +16,7 @@ import { isVaultPlaylistOnly, vaultPlaylistLink, type VaultPlaylistTrack } from 
 import { VaultYouTubePlaylistPreview } from './youtube-playlist-preview';
 import { vaultClipboardLinks } from './clipboard-links';
 import { settings, useSetting } from '@/lib/settings';
-import { BrushBook, BrushDisc, BrushFolder, BrushPause, BrushPlay, BrushDownload, BrushRefresh, BrushTrash, BrushSliders, BrushList, BrushCheck, BrushPlug, BrushPlus, BrushHistory, BrushSearch, BrushFile, TsugiIcon } from '@/components/tsugi-icons';
+import { BrushBook, BrushDisc, BrushFolder, BrushPause, BrushPlay, BrushDownload, BrushRefresh, BrushTrash, BrushSliders, BrushList, BrushCheck, BrushPlug, BrushPlus, BrushSearch, BrushFile, TsugiIcon } from '@/components/tsugi-icons';
 import { TorBoxPanel } from './torbox-panel';
 import { nativeTorBox, supportsNativeTorBox } from './native-torbox';
 import { vaultTransferRate, vaultEta, reconcileVaultRows } from './queue-model';
@@ -514,18 +515,18 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
     </div></CardContextMenu>;
   }
   return <section data-ui="tsugi-native-vault-queue" className="tsugi-vault-manager tsugi-vault-workspace">
-    <TsugiRail area="vault" disabled={navigationDisabled} className="kura-rail" utilities={supported&&shellDownloads.folder?.open&&<nav className="tsugi-rail-local" aria-label={t`Vault tools`}><button type="button" title={t`Open folder`} aria-label={t`Open folder`} disabled={!ready||!folder||navigationDisabled} onClick={()=>shellDownloads.folder?.open?.()}><BrushFolder aria-hidden/><span><Trans>Open folder</Trans></span></button></nav>}>
+    <TsugiRail area="vault" disabled={navigationDisabled} className="kura-rail" utilities={supported&&shellDownloads.folder?.open&&<nav className="tsugi-rail-local" aria-label={t`Vault tools`}><button type="button" title={t`Open folder`} aria-label={t`Open folder`} disabled={!ready||!folder||navigationDisabled} onClick={()=>shellDownloads.folder?.open?.()}><WatchIcon name="FolderOpen"/><span><Trans>Open folder</Trans></span></button></nav>}>
       <div className="kura-rail-content">
-        <button type="button" className="tsugi-read-action kura-rail-add" disabled={!supported||navigationDisabled} aria-label={t`Add links`} title={t`Add links`} data-surface-finish="glass-pill" onClick={focusCapture}><BrushPlus aria-hidden/><span><Trans>Add links</Trans></span></button>
+        <button type="button" className="tsugi-read-action kura-rail-add" disabled={!supported||navigationDisabled} aria-label={t`Add links`} title={t`Add links`} data-surface-finish="glass-pill" onClick={focusCapture}><WatchIcon name="Plus"/><span><Trans>Add links</Trans></span></button>
         <nav className="tsugi-rail-local kura-vault-navigation" aria-label={t`Download views`} data-ui="kura-download-navigation">
           <p className="tsugi-rail-label"><Trans>Downloads</Trans></p>
           {tabs.map(tab=><button type="button" key={tab.id} className="tsugi-dashboard-nav" disabled={!supported||navigationDisabled} aria-label={tab.label} title={tab.label} aria-pressed={filter===tab.id} onClick={()=>setFilter(tab.id)}>
-            {tab.id==='done'?<BrushCheck aria-hidden/>:tab.id==='active'?<BrushDownload aria-hidden/>:tab.id==='queued'?<BrushHistory aria-hidden/>:<BrushList aria-hidden/>}<span>{tab.label}</span><small data-count-badge="compact">{tab.count}</small>
+            {tab.id==='done'?<WatchIcon name="Completed"/>:tab.id==='active'?<WatchIcon name="Download"/>:tab.id==='queued'?<WatchIcon name="Pending"/>:<WatchIcon name="List"/>}<span>{tab.label}</span><small data-count-badge="compact">{tab.count}</small>
           </button>)}
           <p className="tsugi-rail-label"><Trans>Media</Trans></p>
-          <button type="button" className="tsugi-dashboard-nav" disabled={!supported||navigationDisabled} aria-label={t`Music downloads`} title={t`Music downloads`} aria-pressed={kind==='audio'} onClick={()=>{setDestination('local');setKind('audio');}}><BrushDisc aria-hidden/><span><Trans>Music</Trans></span></button>
-          <button type="button" className="tsugi-dashboard-nav" disabled={!supported||navigationDisabled} aria-label={t`Books in downloads`} title={t`Books in downloads`} aria-pressed={kind==='books'} onClick={()=>{setDestination('local');setKind('books');}}><BrushBook aria-hidden/><span><Trans>Books</Trans></span></button>
-          {supportsNativeTorBox()&&<><p className="tsugi-rail-label"><Trans>Connections</Trans></p><button type="button" className="tsugi-dashboard-nav" disabled={navigationDisabled} aria-label={t`TorBox downloads`} title={t`TorBox downloads`} aria-pressed={destination==='torbox'} onClick={()=>{cancelClipboard();setPreviewId('');setDestination('torbox');}}><BrushPlug aria-hidden/><span>TorBox</span><span className="kura-connection-dot" data-connected={torboxConnected===true} aria-hidden="true"/></button></>}
+          <button type="button" className="tsugi-dashboard-nav" disabled={!supported||navigationDisabled} aria-label={t`Music downloads`} title={t`Music downloads`} aria-pressed={kind==='audio'} onClick={()=>{setDestination('local');setKind('audio');}}><WatchIcon name="Disc"/><span><Trans>Music</Trans></span></button>
+          <button type="button" className="tsugi-dashboard-nav" disabled={!supported||navigationDisabled} aria-label={t`Books in downloads`} title={t`Books in downloads`} aria-pressed={kind==='books'} onClick={()=>{setDestination('local');setKind('books');}}><WatchIcon name="BookOpen"/><span><Trans>Books</Trans></span></button>
+          {supportsNativeTorBox()&&<><p className="tsugi-rail-label"><Trans>Connections</Trans></p><button type="button" className="tsugi-dashboard-nav" disabled={navigationDisabled} aria-label={t`TorBox downloads`} title={t`TorBox downloads`} aria-pressed={destination==='torbox'} onClick={()=>{cancelClipboard();setPreviewId('');setDestination('torbox');}}><WatchIcon name="Plug"/><span>TorBox</span><span className="kura-connection-dot" data-connected={torboxConnected===true} aria-hidden="true"/></button></>}
         </nav>
       </div>
     </TsugiRail>

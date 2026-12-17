@@ -44,6 +44,40 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
  */
 const glyphs = {
+  Anime: <path d="M3 12.5h18c-.5 3.4-2.7 5.7-6.1 6.7v1.3H9.1v-1.3C5.7 18.2 3.5 15.9 3 12.5ZM5.2 8.5 20 3.5M7 10l13.5-3.1M7 12.5a3 3 0 0 1 5.5-1.6m.9 1.6a2.1 2.1 0 0 1 4.2 0"/>,
+  BookOpen: <><path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15"/></>,
+  Library: <path d="M3 4v16M7 4v16M11 7v13m4-16 6 16"/>,
+  Novel: <><path d="M19 17H6a3 3 0 0 0 0 5h13V2H6a3 3 0 0 0-3 3v14"/><path d="M9 2v9l3-2 3 2V2"/></>,
+  Manga: <><rect x="3" y="2" width="18" height="20" rx="3"/><path d="M3 10h18M10 10l-3 12M14 2v8"/></>,
+  Stories: <><rect x="2" y="5" width="20" height="15" rx="4"/><path d="M10 9l5 3.5-5 3.5z"/></>,
+  Feed: <path d="M4 4a16 16 0 0 1 16 16M4 11a9 9 0 0 1 9 9M5 19h.1" />,
+  Grid: <><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></>,
+  Bell: <path d="M6 9a6 6 0 1 1 12 0c0 5 3 6 3 8H3c0-2 3-3 3-8Zm4 11q2 3 4 0"/>,
+  Folder: <path d="M2 6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z"/>,
+  FolderOpen: <path d="M3 19 2 6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v2M3 19l3-8h16l-3 9H4z"/>,
+  Migrate: <path d="M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4"/>,
+  Queue: <path d="M3 5h17M3 12h8M3 19h6m6-9 7 5-7 5z"/>,
+  Resume: <><circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4z"/></>,
+  Disc: <><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2"/><path d="M6 12a6 6 0 0 1 6-6m6 6a6 6 0 0 1-6 6"/></>,
+  Radio: <><circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4m8.4 0a6 6 0 0 0 0-8.4M5 5a10 10 0 0 0 0 14m14 0a10 10 0 0 0 0-14"/></>,
+  Mic: <><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3"/></>,
+  MusicLibrary: <><path d="M3 5v14M7 5v14M19 15V4l3 2"/><ellipse cx="15.5" cy="16.5" rx="3.5" ry="3"/></>,
+  Plug: <path d="m12 6 6 6m-2-8 2-2m2 6 2-2M7 11l-3 3a4 4 0 0 0 6 6l3-3zm2 2 3-3m-1 5 3-3M5 19l-3 3M12 6l2-2a4 4 0 0 1 6 6l-2 2"/>,
+  Vault: <><rect x="2" y="3" width="20" height="18" rx="4"/><circle cx="10" cy="12" r="4"/><path d="M18 10v4m-8-2h.01"/></>,
+  List: <path d="M8 5h13M8 12h13M8 19h13M3 5h.3M3 12h.3M3 19h.3"/>,
+  Pending: <><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></>,
+  Completed: <><circle cx="12" cy="12" r="10"/><path d="m7.5 12 3 3 6-6"/></>,
+  Batch: <path d="M3 5h17M3 12h8M3 19h6m8-8v10m-5-5h10"/>,
+  Update: <path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4 8V8m-3 3 3-3 3 3"/>,
+  Down: <path d="m6 9 6 6 6-6"/>,
+  Chevrons: <path d="m8 9 4-4 4 4m-8 6 4 4 4-4"/>,
+  People: <><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m1-17a4 4 0 0 1 0 8m1 3a5 5 0 0 1 4 5"/></>,
+  User: <><circle cx="12" cy="7" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></>,
+  Back: <path d="M20 12H4m7-7-7 7 7 7"/>,
+  Image: <><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m6 21 9-10 6 6"/></>,
+  Theme: <path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/>,
+  Keyboard: <><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 10h.2M10 10h.2M14 10h.2M18 10h.2M8 15h8"/></>,
+
   PanelLeftOpen: <><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></>,
   PanelLeftClose: <><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></>,
   Search: <><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></>,
@@ -69,15 +103,31 @@ const glyphs = {
   Plus: <><path d="M5 12h14"/><path d="M12 5v14"/></>,
 };
 
-export function WatchIcon({name, rail}: {name: keyof typeof glyphs; rail?: string}) {
-  return <svg aria-hidden="true" focusable="false" data-rail-glyph={rail} viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">{glyphs[name]}</svg>;
+export type SidebarIconName = keyof typeof glyphs;
+export function WatchIcon({name, rail, ...props}: {name: SidebarIconName; rail?: string} & Omit<import('react').SVGProps<SVGSVGElement>, 'name'>) {
+  return <svg {...props} data-tsugi-icon={name} aria-hidden="true" focusable="false" data-rail-glyph={rail} viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">{glyphs[name]}</svg>;
 }
 
 export const heartPath='M20.8 4.7a5.5 5.5 0 0 0-7.8 0L12 5.8l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21.3l8.8-8.8a5.5 5.5 0 0 0 0-7.8Z';
 const navigation={
-  home:'House',discover:'Compass',tv:'TvMinimal',amv:'Clapperboard',
-  calendar:'CalendarDays',heart:'Heart',list:'Bookmark',history:'History',
+  anime:'Anime',following:'Bookmark',home:'House',discover:'Compass',tv:'TvMinimal',amv:'Clapperboard',
+  calendar:'CalendarDays',heart:'Heart',list:'Queue',history:'History',
 } as const;
 export function navigationIcon(icon:keyof typeof navigation,continuing:boolean){
-  return continuing?'History':navigation[icon];
+  return continuing?'Resume':navigation[icon];
 }
+
+const preferences: Partial<Record<string, SidebarIconName>> = {
+  addons:'Layers', plugins:'Plug', manual:'Plus', artwork:'Image', interface:'Grid',
+  theme:'Theme', shortcuts:'Keyboard', profile:'User', anime:'Anime', 'anime-import':'Download',
+};
+export function settingsIcon(id: string) { return preferences[id]; }
+export const mediaIcons = { video: 'Clapperboard', music: 'AudioLines', read: 'BookOpen', vault: 'Vault' } as const;
+export const referenceGlyphs: Partial<Record<string, SidebarIconName>> = {
+  home:'House', discover:'Compass', search:'Search', favourites:'Heart', 'streaming-hubs':'Layers',
+  calendar:'CalendarDays', history:'History', live:'TvMinimal', queue:'Queue', activity:'History',
+  downloads:'Download', party:'People', playlists:'List', 'switch-user':'Migrate',
+};
+export const readerIcons = {
+  library: 'Library', history: 'History', updates: 'Bell', downloads: 'Download', categories: 'Folder', migrate: 'Migrate', batch: 'Batch'
+} as const;
