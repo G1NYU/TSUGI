@@ -4702,13 +4702,18 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
   const art=await readFile(new URL('../public/design/shared/hero-neon.webp',import.meta.url));
   const stress=process.env.TSUGI_HOME_SHARED_MENU_AB==='1';
   const order=stress && process.env.TSUGI_SCROLL_PROFILE;
+  const cold=order && process.env.TSUGI_COLD_HOME==='1';
   const viewports=[{width:2048,height:1124},{width:900,height:700}];
-  if(order){
+  if(cold){
+    const modes=['normal','hidden','pending','small'];
+    if(order==='wide-first')modes.reverse();
+    viewports.splice(0,viewports.length,...modes.map(mode=>({width:2048,height:1124,mode})));
+  }else if(order){
     viewports.splice(1,0,{width:2048,height:1124,noCanvas:true});
     for(const posterHeight of [270,540])viewports.splice(viewports.length-1,0,{width:2048,height:1124,posterHeight});
     if(order==='narrow-first')viewports.reverse();
   }
-  for(const {posterHeight,noCanvas,...viewport} of viewports){
+  for(const {posterHeight,noCanvas,mode,...viewport} of viewports){
     const page=await browser.newPage({viewport,locale:'en-GB',reducedMotion:'reduce'});
     try{
       const arm=noCanvas ? order+'-fallback' : posterHeight ? order+'-'+posterHeight+'h' : order;
@@ -4719,10 +4724,12 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
           return getContext.apply(this,args);
         };
       });
+      const held=[];
+      let holding=false;
       let posterArt=art;
-      if(posterHeight){
+      if(posterHeight||mode==='small'){
         const { resizeFixture }=await import('./home-scroll-profile.mjs');
-        posterArt=await resizeFixture(page,art,posterHeight);
+        posterArt=await resizeFixture(page,art,posterHeight??270);
       }
       const rowPrefetchAudit=stress||process.env.TSUGI_HOME_ROW_PREFETCH_AB==='1';
       const custom=new Set();
@@ -4732,6 +4739,10 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
         if(url.includes('981'))custom.add(url);
         // Fixture IDs range from tt981100 to tt983417 across the 24 shelves.
         const poster=url.startsWith('http://tsugi-addon-art.localhost/poster/')||url.includes('/perf-');
+        if(holding&&poster){
+          held.push(route);
+          return;
+        }
         return route.fulfill({contentType:'image/webp',body:poster?posterArt:art,headers:{'access-control-allow-origin':'*'}});
       });
       await page.addInitScript({content:'window.__homeRowPrefetchAudit='+JSON.stringify(rowPrefetchAudit)+';window.__homeSharedMenuStress='+JSON.stringify(stress)+';('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){
@@ -4761,6 +4772,25 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
       await cards.first().waitFor({state:'attached',timeout:12000});
       assert.equal(await cards.count(),18);
       await watch.locator('[data-home-spotlight] [data-ui="watch-rating-badges"]').first().waitFor({state:'attached'});
+      if(cold){
+        const { profileFirstVisit }=await import('./home-scroll-profile.mjs');
+        const first=watch.locator('[data-ui="watch-catalogue-shelf"]').filter({hasText:/Fixture shelf 1(?:\D|$)/}).first();
+        await first.evaluate(el=>el.scrollIntoView({block:"start",behavior:"instant"}));
+        await first.locator('img[data-ui="artwork"][src]').first().evaluate(img=>img.decode());
+        await page.waitForTimeout(800);
+        if(mode==='hidden'||mode==='pending')await page.addStyleTag({content:
+          '[data-ui="watch-catalogue-shelf"] [data-ui="poster-card-image"] { opacity:0!important }'});
+        holding=mode==='pending';
+        try{
+          await profileFirstVisit(page,first,order,mode);
+        }finally{
+          holding=false;
+          await Promise.all(held.map(route=>route.fulfill({contentType:'image/webp',body:art,headers:{'access-control-allow-origin':'*'}})));
+        }
+        if(mode==='pending')assert.ok(held.length,'Delayed poster requests must be exercised');
+        console.log('HOME_HELD',mode,held.length);
+        continue;
+      }
       const hero=watch.locator('[data-ui="hero"]').filter({has:page.getByRole('button',{name:'Next featured title'})});
       const heading=hero.getByRole('heading',{level:2});
       const before=await heading.innerText();

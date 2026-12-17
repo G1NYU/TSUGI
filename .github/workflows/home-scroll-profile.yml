@@ -33,6 +33,7 @@ jobs:
       - run: pnpm -F @aiostreams/web build:standalone
       - name: Compare both viewport orders in fresh Chromium processes
         env:
+          TSUGI_COLD_HOME: ${{ contains(github.event.head_commit.message, '[cold-home]') && '1' || '0' }}
           TSUGI_MOVIES_HOME_ONLY: '1'
           TSUGI_HOME_SHARED_MENU_AB: '1'
         run: |

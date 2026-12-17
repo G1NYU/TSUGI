@@ -240,3 +240,66 @@ export async function profileScroll(page, cdp, shelf, order, phase) {
     }
   }
 }
+
+// Start before the existing shelf checks have advanced pagination.
+export async function profileFirstVisit(page, shelf, order, mode) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Performance.enable');
+  const metrics = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(m => [m.name, m.value]));
+  try {
+    for (const phase of ['first', 'repeat']) {
+      if (phase === 'repeat') {
+        await shelf.evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+        await page.waitForTimeout(1200);
+      }
+      const before = await metrics();
+      const result = await shelf.evaluate(async el => {
+        let root = el.parentElement;
+        while (root && !(root.scrollHeight > root.clientHeight + 1 &&
+          /^(auto|scroll)$/.test(getComputedStyle(root).overflowY))) root = root.parentElement;
+        root ??= document.scrollingElement;
+        const inventory = () => {
+          const shelves = [...document.querySelectorAll('[data-ui="watch-catalogue-shelf"]')]
+            .filter(row => row.textContent.includes('Fixture shelf '));
+          const images = shelves.flatMap(row => [...row.querySelectorAll('img[data-ui="artwork"]')]);
+          return { rows: shelves.length, images: images.length, decoded: images.filter(img => img.naturalWidth).length };
+        };
+        const initial = inventory();
+        const start = root.scrollTop;
+        const gaps = [];
+        let loads = 0, clamped = 0;
+        const loaded = event => {
+          if (event.target.matches?.('[data-ui="watch-catalogue-shelf"] img[data-ui="artwork"]')) loads++;
+        };
+        document.addEventListener('load', loaded, true);
+        await new Promise(resolve => {
+          let began, last;
+          function tick(now) {
+            began ??= now;
+            if (last !== undefined) gaps.push(now - last);
+            last = now;
+            const progress = Math.min(1, (now - began) / 2500);
+            const target = start + progress * 6000;
+            root.scrollTop = target;
+            if (root.scrollTop < target - 4) clamped++;
+            if (progress === 1) resolve();
+            else requestAnimationFrame(tick);
+          }
+          requestAnimationFrame(tick);
+        });
+        document.removeEventListener('load', loaded, true);
+        return { initial, final: inventory(), loads, clamped, moved: root.scrollTop - start,
+          frames: gaps.length, slow: gaps.filter(ms => ms > 32).length, max: Math.round(Math.max(...gaps)) };
+      });
+      const after = await metrics();
+      const ms = Object.fromEntries(['LayoutDuration', 'RecalcStyleDuration', 'ScriptDuration', 'TaskDuration']
+        .map(key => [key, Math.round((after[key] - before[key]) * 1000)]));
+      console.log('HOME_VISIT', JSON.stringify({ order, mode, phase, ...result, ms }));
+      assert.ok(result.frames > 0 && Math.abs(result.moved - 6000) <= 4, 'Incomplete first-visit path');
+      assert.ok(result.final.rows > result.initial.rows || phase === 'repeat', 'Expected catalogue pagination');
+      if (mode === 'normal' && phase === 'first') assert.ok(result.loads > 0);
+    }
+  } finally {
+    await cdp.detach();
+  }
+}
