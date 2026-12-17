@@ -1,7 +1,15 @@
-## December 16 — Watch priorities
+## December 17 — Movies Home and AIO Home
 
-1. **Active — Movies Home.** Controls now remain visible in owner testing. Scrolling improved slightly. Test the earlier guarded handoff for the remaining Restore and maximize delay, then profile scroll frame gaps. Measure real click-to-live-frame time and inspect both window edges and caption controls. Keep the existing artwork resolution, catalogue rows and account state.
-2. **Deferred — AIO Live TV.** Reproduce the persistent loading row after removing a watched channel via Continue Watching. Follow the [reproduction and acceptance checklist](docs/watch-live-acceptance.md).
+**Approved direction, implementation pending.** Movies Home opens with curated API feeds by default. AIO Home keeps the user's addon catalogues and their ordering. Both use the same configured Stremio addons for playback. The goal is to give each hub a distinct purpose even if the two modes scroll equally well.
+
+| Step | Work | Done when |
+| --- | --- | --- |
+| 1. Separate browsing from playback | Add **Show Stremio catalogues** to Movies & TV Settings. Default it off per profile. Skip addon catalogue requests on Movies Home, including prefetch and the fallback catalogue. | Changing the setting takes effect without restarting. Turning it back on restores existing rows and ordering. Search, AIO, accounts and playback still work. |
+| 2. Expand discovery | Start with the existing TMDB movie and series feeds, hero, Continue Watching and Next Episode. Add trending, top rated, new releases and upcoming titles. | Duplicate titles are limited, partially failed feeds leave the rest usable, and users can rediscover their addons from Settings. |
+| 3. Personalize | Evaluate provider and genre shelves, recent episodes, recommendations from viewing history and optional MDBList collections. | Each row has a working data source and an appropriate empty state. Missing optional connections do not block Home. |
+| 4. Compare both modes | Run the [Windows acceptance checks](docs/watch-live-acceptance.md) on the same machine and profile. | Record first and repeat scrolling, time to usable artwork, and Restore and Maximize separately. |
+
+Keep artwork quality, saved progress, profile isolation, poster preferences and the stream selector intact. The AIO Live TV row after channel removal remains deferred.
 
 ## December 14 — Eve handoff: generic Kotatsu runtime, not per-source certification
 

@@ -1,3 +1,13 @@
+## December 17 — Implement API-driven Movies Home next
+
+The owner approved separate browsing experiences. Follow the [roadmap](ROADMAP.md) and [acceptance checks](docs/watch-live-acceptance.md). The comparison build [a098e0b](https://github.com/G1NYU/TSUGI/actions/runs/50006961603) predates the new Home setting.
+
+1. In `packages/web/src/components/shell/watch-catalogue-board.tsx`, gate `homeTargets` for Movies Home before calling `catalogueTargets`. An empty source list alone can introduce the public Cinemeta fallback. Avoid fetching hidden rows on startup, prefetch, refresh or return. Keep the submitted search targets independent.
+2. Persist **Show Stremio catalogues** per profile, off by default. Switching modes must invalidate incompatible Home snapshots and prevent late responses from reinserting hidden shelves. Preserve installed sources, their ordering, credentials and AIO preferences.
+3. Build from `useHomePopular` and the existing hero. Keep personal rows visible during refresh. Handle unavailable APIs with cached results, retry and an explicit path to enable addon rows. Never turn the setting on silently.
+4. In `stremio-addon-settings.tsx`, preserve metadata resolution, `watchVideoRoutes` and `beginAddonStreams`. Validate a movie and an exact series episode from API cards. Exercise missing identifiers and empty results without guessing a match.
+5. Extend `packages/web/tests/stremio-addons-browser.mjs` to cover both modes. Existing addon fixtures must explicitly opt in where required. Keep real Windows verification open for delayed Restore and black edges.
+
 ## December 16 — Movies Home priority and deferred AIO Live TV issue
 
 **Latest installed feedback.** On the new build, the owner reports slightly smoother scrolling and no disappearing controls. Both maximize and Restore still feel slightly delayed. Black-edge resolution was not confirmed. The last successful comparison build is [14323ca](https://github.com/G1NYU/TSUGI/actions/runs/49779300319), which contains `48e0f12`. Keep that installer for comparison.

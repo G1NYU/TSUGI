@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-**December 16 Watch handoff.** The owner reports stable caption controls and a small scrolling gain. Prioritize residual Movies Home Maximize/Restore delay and recheck black edges without sacrificing those gains. Preserve normal artwork loading. Keep the AIO Live TV loading row after channel removal deferred. Follow the [Windows checks and reproduction notes](docs/watch-live-acceptance.md).
+**December 17 — Watch priority.** The [approved roadmap](ROADMAP.md) makes Movies Home API-driven by default, with optional Stremio catalogue rows. AIO Home keeps addon browsing. Preserve Stremio playback in both hubs. Implementation and [Windows comparison](docs/watch-live-acceptance.md) are pending. Keep Restore, caption controls and black edges in scope. Defer the AIO Live TV row issue.
 
 **Current TSUGI checkpoint (2026-12-14).** Beta 1 is published; stable remains v0.1.22. Follow the [Beta 2 scope and acceptance](docs/tsugi-0.9-beta-2.md) before packaging. The tray must keep normal window controls intact, and Discord OAuth2 must stay separate from local Rich Presence and release announcements. Never embed a Discord client secret, token, or webhook URL in the application, repository, or test evidence.
 

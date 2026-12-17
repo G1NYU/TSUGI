@@ -1,3 +1,11 @@
+## December 17 — Movies Home direction and comparison baseline
+
+**Decision.** The owner approved API feeds as the default for Movies Home. Keep Stremio catalogue rows available through an opt-in setting and keep AIO Home addon-driven. Both retain Stremio playback. See the [roadmap](ROADMAP.md) and [implementation handoff](HANDOFF.md). This decision is documented only. The setting and expanded feeds are pending.
+
+**Comparison build.** [Windows setup a098e0b](https://github.com/G1NYU/TSUGI/actions/runs/50006961603/artifacts/17096842917) includes Home return navigation, deferred poster work, bounded in-memory previews and caption feedback handling. All five jobs passed, including upgrade checks and verification of the downloaded setup. EXE SHA-256 `4375267cd2904a1386627439514863228e3aa7b2e5c227e6dce32840eda146fa`.
+
+[0d39940](https://github.com/G1NYU/TSUGI/actions/runs/50002741177) verified preview reuse and Restore invalidation. The first held-image test waited for a blocked decode. [a64c990](https://github.com/G1NYU/TSUGI/actions/runs/50005713246) corrected the test. Both 6000 px first passes finished with zero decoded posters and 116 / 117 animation frame samples. Normal loading recorded 112 / 114. Visible posters filled on release without further scrolling. First-pass gaps remained. The owner reported slower Restore than Maximize on the earlier installer. Check both on Windows before attributing any improvement to a feed change.
+
 ## December 17 — Movies Home return navigation
 
 The owner reported that comparison installer 1b1dded felt best so far, with a flash on the first Continue Watching card and some Stremio rows loading again on return.

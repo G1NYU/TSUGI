@@ -1,6 +1,6 @@
 # TSUGI 0.9 Beta 2 — scope and verification
 
-**December 16 — Beta 2 verification.** The latest owner test found a small scrolling improvement and stable controls. Verify the remaining Movies Home maximize/Restore delay and check for black edges on the next Windows build. The AIO Live TV shelf after channel removal is a separate deferred report. See [Watch acceptance](watch-live-acceptance.md).
+**December 17 — Watch priority.** The [approved roadmap](../ROADMAP.md) makes Movies Home API-driven by default, with optional Stremio catalogue rows. AIO Home keeps addon browsing. Preserve Stremio playback in both hubs. Implementation and [Windows comparison](watch-live-acceptance.md) are pending. Keep Restore, caption controls and black edges in scope. Defer the AIO Live TV row issue.
 
 Beta 2 is in development. [Beta 1](https://github.com/G1NYU/TSUGI/releases/tag/v0.9.0-beta.1) remains the current public prerelease; [v0.1.22](https://github.com/G1NYU/TSUGI/releases/tag/v0.1.22) remains stable. No Beta 2 installer or publication is implied by commits on the development branch.
 

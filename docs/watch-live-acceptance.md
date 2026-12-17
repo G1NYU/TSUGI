@@ -1,5 +1,20 @@
 # Watch recovery — live Windows acceptance
 
+## December 17 — Movies Home discovery acceptance
+
+Use the same installed build, profile, addons, display scale and window sizes for both settings. Record whether the cache was cold or warm. Keep AIO Home as a separate control.
+
+| Scenario | Expected result |
+| --- | --- |
+| Default Movies Home | No automatic addon catalogue calls, including fallback, scroll prefetch, refresh and return. API discovery and personal shelves remain usable. |
+| Toggle on, then off during a request | Existing Stremio rows appear in their saved order when enabled. Late replies cannot restore hidden rows. The preference survives restart and stays separate across profiles. |
+| Search and playback | Explicit search still works. Open an API movie and a specific series episode. Confirm the right addon streams, selector, subtitles, stream switching, progress and resume. Verify unavailable matches show a recoverable state. |
+| API failure | Delay one feed and fail another. Other shelves stay interactive. Check cached content, retry, and access to the catalogue toggle without changing it automatically. |
+| AIO Home | Verify the same installed catalogues, order and playback before and after toggling Movies Home. |
+| Navigation and image loading | Hold poster responses during a fast scroll. Release them and verify visible artwork fills without another input. Revisit Home and check for a lead-card flash, duplicate requests and missing rows. |
+
+Measure the same scroll distance and speed with comparable card counts in both modes. Report first and repeat frame gaps over 32 ms, longest gap, time to visible posters and actual distance. Measure the square button from maximized to windowed separately from windowed to maximized. Time from click to live content and inspect the controls and edges. A smaller catalogue alone does not establish a rendering improvement.
+
 ## December 16 — Movies Home interaction checks
 
 - Latest owner retest: the new build feels best so far and is comfortable enough to use. Scrolling still lags and resize is still delayed. The prior control-visibility improvement has no reported regression. Black edges were not assessed in this update. Retain [98bee2b](https://github.com/G1NYU/TSUGI/actions/runs/49853947332) as the comparison baseline. All five CI jobs passed, including the Windows Reader relay check.
