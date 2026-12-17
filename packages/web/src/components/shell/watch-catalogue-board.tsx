@@ -2,7 +2,8 @@ import { WatchPosterCard } from './watch-rating-badges';
 import { SelectionGlide } from '@/components/shell/selection-glide';
 import { ProviderRating } from '@/components/provider-mark';
 import { useDesktopArea } from '@/lib/desktop-area';
-import { useNear } from '@/hooks/use-in-view';
+import { ScrollRoot, watch } from '@/hooks/use-in-view';
+import { watchPosterScroll, whenPosterIdle } from '@/components/media/catalogue-poster';
 import React from 'react';
 import { useReducedMotion } from 'motion/react';
 import { FiArrowUpRight, FiBookmark, FiFilm, FiPause, FiPlay } from 'react-icons/fi';
@@ -216,16 +217,30 @@ const WatchCatalogueShelf=React.memo(function WatchCatalogueShelf({home,homeFilt
   target:Target;row:Row|undefined;busy:boolean;canRequest:boolean;
   cardActions:Props['cardActions'];openTitle:Props['openTitle'];load:(target:Target,skip:number)=>Promise<void>;prefetch?:()=>void;
 }){
-  const [ref,near]=useNear<HTMLElement>(HOME_ARTWORK_MARGIN,!home);
-  // The actual shelf shares the same clipped scroll root as its artwork.
-  // A separate end marker can remain clipped when the last shelf is visible.
+  const ref=React.useRef<HTMLElement>(null);
+  const root=React.useContext(ScrollRoot);
+  const [near,setNear]=React.useState(!home);
+  const [artworkReady,setArtworkReady]=React.useState(!home);
+  React.useEffect(()=>{
+    const shelf=ref.current;
+    if(!shelf||artworkReady)return;
+    const unlisten=watchPosterScroll();
+    let cancel:(()=>void)|undefined;
+    const stop=watch(shelf,root,HOME_ARTWORK_MARGIN,entry=>{
+      cancel?.();
+      if(!entry.isIntersecting)return;
+      setNear(true);
+      cancel=whenPosterIdle(()=>setArtworkReady(true));
+    });
+    return ()=>{stop();cancel?.();unlisten();};
+  },[root,artworkReady]);
+  // Request the next page immediately, even when artwork is waiting.
   React.useEffect(()=>{if(near)prefetch?.();},[near,prefetch]);
-  const artworkReady=!home||near;
   const items=React.useMemo(()=>(row?.page?.items??[]).filter(item=>!home||homeFilter==='all'||item.mediaType===homeFilter||item.mediaType==='anime.'+homeFilter),[row?.page?.items,home,homeFilter]);
   const cards=React.useMemo(()=>items.map(item=><WatchPosterCard ratingItem={item} cataloguePoster={home} hideArtwork={!artworkReady} key={JSON.stringify([item.mediaType,item.id])} title={item.name} image={artworkReady?watchPosterSources(item,posterPattern):null} subtitle={home?item.releaseInfo:undefined} itemType={item.mediaType.includes('movie')?t`Movie`:item.mediaType.startsWith('anime')?t`Anime`:t`Series`} disabled={busy} contextActions={home&&cardActions?()=>cardActions(item):cardActions?.(item)} onClick={()=>openTitle(item,target.source.sourceId)}/>),[items,artworkReady,posterPattern,home,busy,cardActions,openTitle,target.source.sourceId]);
   const rowTitle=target.source.sourceId===0?(target.catalog.id==='top'?(target.catalog.mediaType==='movie'?t`Popular movies`:t`Popular series`):(target.catalog.mediaType==='movie'?t`Featured movies`:t`Featured series`)):target.catalog.name;
   return <section ref={ref} className="tsugi-watch-shelf" data-ui="watch-catalogue-shelf"
-    data-home-catalogue={home||undefined} data-home-artwork-ready={home?near:undefined}>
+    data-home-catalogue={home||undefined} data-home-artwork-ready={home?artworkReady:undefined}>
     <MediaRow contained id={profileId+':'+target.key+':'+homeFilter} shape="poster" title={<>{rowTitle}{home&&target.source.manifest.name!==rowTitle&&<span className="tsugi-home-source">{target.source.manifest.name}</span>}{!home&&target.source.sourceId!==0&&<span className="tsugi-watch-muted"> · {target.catalog.mediaType.toLowerCase().startsWith('anime')?t`Anime`:target.catalog.mediaType.toLowerCase()==='series'?t`Series`:target.catalog.mediaType.toLowerCase()==='movie'?t`Movies`:t`Mixed titles`}</span>}</>} loading={!!row?.loading&&!row.page} action={row?.page&&<div className="flex flex-wrap gap-2">
               {row.skip>0&&<button type="button" className="tsugi-watch-text-action tsugi-watch-page-action" disabled={busy||!canRequest||row.loading} onClick={()=>void load(target,0)}><Trans>First page</Trans></button>}
               {row.page.nextSkip!==null&&<button type="button" className="tsugi-watch-text-action tsugi-watch-page-action" disabled={busy||!canRequest||row.loading} onClick={()=>void load(target,row.page!.nextSkip!)}><Trans>Next page</Trans></button>}

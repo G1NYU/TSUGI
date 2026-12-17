@@ -81,15 +81,15 @@
       sendRaw({ type: 'prepare-window-restore', opportunistic: true });
       schedule(3850);
     }
-    // Classify only the source of the invalidation; do not log DOM contents.
-    const mutationReason = (records, atClick = false) => {
-      const captionOnly = records.every(({ target }) =>
-        (target.nodeType === 1 ? target : target.parentElement)?.closest?.(caption));
-      if (atClick) return captionOnly ? 'caption-at-click' : 'content-at-click';
-      return captionOnly ? 'caption' : 'content';
-    };
+    // A hover or press on a caption button does not change the catalogue.
+    // Keep the prepared frame through that feedback, but invalidate on any
+    // structural change or a mixed batch containing actual page mutations.
+    const captionFeedback = records => records.every(record =>
+      record.type === 'attributes' &&
+      ['class', 'data-state', 'data-hovered', 'data-pressed', 'data-focus-visible'].includes(record.attributeName) &&
+      record.target.closest?.(caption));
     const observer = new MutationObserver(records => {
-      if (maximized) dirty(primed ? mutationReason(records) : 'content');
+      if (maximized && (!primed || !captionFeedback(records))) dirty('content');
     });
     const onMessage = message => {
       if (message.type !== 'window-state' || maximized === message.maximized) return;
@@ -119,7 +119,7 @@
       beforeClick() {
         if (!maximized) return;
         const records = observer.takeRecords();
-        if (records.length) dirty(mutationReason(records, true));
+        if (records.length && !captionFeedback(records)) dirty('content-at-click');
         else if (!eligible()) dirty('ineligible');
         else if (moving()) dirty('motion-at-click');
       },

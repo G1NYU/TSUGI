@@ -8,8 +8,61 @@ let timer: number | undefined;
 let resume: number | undefined;
 let quietAt = 0;
 
-// During a first traversal let the normal image paint. Resampling and scrolling
-// compete for the main thread, even when the resampling is split across frames.
+// Keep only reduced, non-exportable previews in this window. A full-size
+// image is still the fallback for a changed URL, resize or lost context.
+const previews = new Map<string, ImageBitmap>();
+const pixelBudget = 8 * 1024 * 1024; // About 32 MiB at four bytes per pixel.
+let pixels = 0;
+function forget(url: string) {
+  const bitmap = previews.get(url);
+  if (!bitmap) return;
+  previews.delete(url);
+  pixels -= bitmap.width * bitmap.height;
+  bitmap.close();
+}
+
+async function remember(url: string, canvas: HTMLCanvasElement) {
+  if (!url || canvas.width * canvas.height > pixelBudget || typeof createImageBitmap !== 'function') return;
+  try {
+    const bitmap = await createImageBitmap(canvas);
+    if (!canvas.isConnected || canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
+      bitmap.close();
+      return;
+    }
+    forget(url);
+    previews.set(url, bitmap);
+    pixels += bitmap.width * bitmap.height;
+    while (pixels > pixelBudget || previews.size > 96) {
+      const oldest = previews.keys().next();
+      if (oldest.done) break;
+      forget(oldest.value);
+    }
+  } catch {
+    // The painted surface still works when the engine declines a snapshot.
+  }
+}
+
+// Shelf observers stay live while scrolling so skipped shelves can cancel
+// their queued artwork without delaying the next catalogue request.
+let listeners = 0;
+export function watchPosterScroll() {
+  if (++listeners === 1) document.addEventListener('scroll', scrolling, { capture: true, passive: true });
+  return () => {
+    if (--listeners) return;
+    document.removeEventListener('scroll', scrolling, true);
+    window.clearTimeout(resume);
+    if (frame !== undefined) cancelAnimationFrame(frame);
+    frame = resume = undefined;
+    quietAt = 0;
+  };
+}
+
+export function whenPosterIdle(show: () => void) {
+  if (performance.now() >= quietAt) show();
+  else enqueue(show);
+  return () => { pending.delete(show); };
+}
+
 function scrolling() {
   quietAt = performance.now() + 160;
 }
@@ -46,10 +99,12 @@ function resize() {
 /** Paint only the centered object-cover crop. Never fetch or export protected pixels. */
 export function CataloguePoster({
   source,
+  url,
   originalVisibility,
   alt,
   className,
 }: {
+  url?: string;
   source: React.RefObject<HTMLImageElement | null>;
   originalVisibility?: React.CSSProperties['visibility'];
   alt?: string;
@@ -69,6 +124,27 @@ export function CataloguePoster({
       canvas.width = 0;
       canvas.height = 0;
     };
+    const reveal = () => {
+      canvas.style.display = 'block';
+      img.style.visibility = 'hidden';
+    };
+    const cached = url && previews.get(url);
+    if (cached && url) {
+      try {
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (ctx && !ctx.isContextLost?.()) {
+          canvas.width = cached.width;
+          canvas.height = cached.height;
+          ctx.drawImage(cached, 0, 0);
+          previews.delete(url);
+          previews.set(url, cached);
+          reveal();
+        }
+      } catch {
+        forget(url);
+        restore();
+      }
+    }
     const draw = () => {
       const w = img.clientWidth;
       const h = img.clientHeight;
@@ -93,40 +169,40 @@ export function CataloguePoster({
         ctx.drawImage(img, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, width, height);
         // Changing hidden or role here invalidates ancestor :has() selectors.
         // Leave the source measurable so a resize can still use its box.
-        canvas.style.display = 'block';
-        img.style.visibility = 'hidden';
+        reveal();
+        if (url) void remember(url, canvas);
       } catch {
         restore();
       }
     };
     const loaded = () => enqueue(draw);
+    const failed = () => {
+      if (url) forget(url);
+      restore();
+    };
+    const unlisten = watchPosterScroll();
     active.add(draw);
     if (active.size === 1) {
       window.addEventListener('resize', resize);
-      document.addEventListener('scroll', scrolling, { capture: true, passive: true });
     }
     img.addEventListener('load', loaded);
-    img.addEventListener('error', restore);
+    img.addEventListener('error', failed);
     canvas.addEventListener('contextlost', restore);
     if (img.complete && img.naturalWidth) loaded();
     return () => {
+      unlisten();
       active.delete(draw);
       pending.delete(draw);
       if (!active.size) {
         window.removeEventListener('resize', resize);
-        document.removeEventListener('scroll', scrolling, true);
         window.clearTimeout(timer);
-        window.clearTimeout(resume);
-        if (frame !== undefined) cancelAnimationFrame(frame);
-        frame = resume = undefined;
-        quietAt = 0;
       }
       img.removeEventListener('load', loaded);
-      img.removeEventListener('error', restore);
+      img.removeEventListener('error', failed);
       canvas.removeEventListener('contextlost', restore);
       restore();
     };
-  }, [source, originalVisibility]);
+  }, [source, originalVisibility, url]);
 
   return <canvas ref={surface} data-ui="artwork" data-catalogue-preview=""
     role={alt ? 'img' : undefined} aria-label={alt || undefined} aria-hidden={!alt || undefined}

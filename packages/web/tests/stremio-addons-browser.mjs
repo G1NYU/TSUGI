@@ -580,6 +580,11 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
       const draw=CanvasRenderingContext2D.prototype.drawImage;
       CanvasRenderingContext2D.prototype.drawImage=function(source,...args){
         const result=draw.call(this,source,...args);
+        if(this.canvas.hasAttribute?.('data-catalogue-preview')&&source instanceof ImageBitmap){
+          const image=this.canvas.previousElementSibling;
+          draws.set(this.canvas,{source:image,url:image.src,width:this.canvas.width,height:this.canvas.height});
+          window.__posterReuses=(window.__posterReuses??0)+1;
+        }
         if(this.canvas.hasAttribute?.('data-catalogue-preview')&&source instanceof HTMLImageElement){
           draws.set(this.canvas,{source,url:source.currentSrc,width:this.canvas.width,height:this.canvas.height});
         }
@@ -887,14 +892,31 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     const homeRequests=()=>page.evaluate(()=>window.__stremioFixture.calls.filter(call=>
       call.kind==='profile-request'&&call.action.kind==='browse-catalog'&&
       ['films','mal.airing'].includes(call.action.catalogId)&&!call.action.extras.search).length);
+    if(process.env.TSUGI_HOME_RETURN==='1'){
+      await film.scrollIntoViewIfNeeded();
+      await film.locator('canvas[data-catalogue-preview]').waitFor({state:'visible',timeout:8000});
+      await page.evaluate(()=>{window.__posterReuses=0;});
+    }
     const beforeReturn=await homeRequests(),failedBeforeReturn=missingResumeRequests;
     assert.ok(beforeReturn>=2);
     const returnNav=watch.locator('.tsugi-watch-nav');
     await returnNav.getByRole('button',{name:'Continue watching',exact:true}).click();
     await film.waitFor({state:'detached'});
+    if(process.env.TSUGI_HOME_RETURN==='1'){
+      await page.evaluate(()=>{
+        window.__scrollBurst=setInterval(()=>document.dispatchEvent(new Event('scroll')),16);
+      });
+    }
     await returnNav.getByRole('button',{name:'Home',exact:true}).click();
     await film.waitFor();
     await malRow.waitFor();
+    if(process.env.TSUGI_HOME_RETURN==='1'){
+      await film.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(250);
+      await page.evaluate(()=>clearInterval(window.__scrollBurst));
+      assert.equal(await film.locator('img[data-ui="artwork"]').count(),0,'catalogue arrives during scrolling without poster work');
+      console.log('PASS: Home cards arrive while artwork waits for scrolling to settle.');
+    }
     await assertArtwork(cachedResume);
     const leadImage=cachedResume.locator('img[fetchpriority="high"]');
     assert.equal(await leadImage.evaluate(img=>getComputedStyle(img).transitionProperty.includes('opacity')),false);
@@ -902,6 +924,10 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     assert.equal(await homeRequests(),beforeReturn,'populated addon rows survive a trip away from Home');
     console.log('PASS: returning Home restores populated rows and the successful lead artwork without a fade.');
     if(process.env.TSUGI_HOME_RETURN==='1'){
+      await film.scrollIntoViewIfNeeded();
+      await page.waitForFunction(()=>window.__posterReuses>0,null,{timeout:8000});
+      await assertArtwork(film);
+      console.log('PASS: a reduced catalogue preview was reused after navigation.');
       await watch.getByRole('button',{name:'Refresh catalogues',exact:true}).click();
       await page.waitForFunction(count=>window.__stremioFixture.calls.filter(call=>
         call.kind==='profile-request'&&call.action.kind==='browse-catalog'&&
@@ -5141,7 +5167,7 @@ export async function verifyMoviesRestoreBridgeBrowser({browser}){
   const page=await browser.newPage();
   try{
     page.on('pageerror',error=>console.error('Restore bridge fixture:',error.message));
-    await page.setContent('<main data-window-restore-intent="true"><canvas data-ui="artwork" width="100" height="100"></canvas></main>');
+    await page.setContent('<main data-window-restore-intent="true"><button data-name="maximise"></button><canvas data-ui="artwork" width="100" height="100"></canvas></main>');
     await page.evaluate(()=>{
       document.hasFocus=()=>true;
       window.__restoreIpc=[];
@@ -5197,6 +5223,16 @@ export async function verifyMoviesRestoreBridgeBrowser({browser}){
     assert.deepEqual(await page.evaluate(()=>window.__restoreIpc.filter(m=>m.opportunistic)),[],'a visible non-art canvas still prevents stale frame preparation');
     await page.evaluate(()=>document.querySelector('canvas:not([data-ui])').remove());
     await page.waitForFunction(()=>window.__restoreIpc.some(m=>m.opportunistic),null,{timeout:3500});
+    const captionOnly=await page.evaluate(async()=>{
+      window.__restoreIpc.length=0;
+      const button=document.querySelector('[data-name="maximise"]');
+      button.classList.add('hover');
+      await Promise.resolve();
+      button.setAttribute('data-pressed','true');
+      window.aiostreamsApp.send({type:'window-maximize'});
+      return window.__restoreIpc.map(message=>message.type);
+    });
+    assert.deepEqual(captionOnly,['window-maximize'],'caption feedback retains a prepared Restore frame');
     // Synchronous content changes at click must still invalidate a primed frame before native IPC.
     const synchronous=await page.evaluate(()=>{
       window.__restoreIpc.length=0;
