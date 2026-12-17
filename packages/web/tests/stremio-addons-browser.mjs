@@ -4863,7 +4863,7 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
               const labelled=img.alt?canvas.getAttribute('aria-label')===img.alt&&canvas.getAttribute('role')==='img':canvas.getAttribute('aria-hidden')==='true';
               const hidden=getComputedStyle(img).visibility==='hidden';
               canvas.dispatchEvent(new Event('contextlost'));
-              return {labelled,hidden,restored:getComputedStyle(img).visibility==='visible'&&getComputedStyle(canvas).display==='none'};
+              return {labelled,hidden,restored:getComputedStyle(img).visibility==='visible'&&getComputedStyle(img).opacity==='1'&&getComputedStyle(canvas).display==='none'};
             });
             assert.deepEqual(state,{labelled:true,hidden:true,restored:true});
           }
@@ -4909,6 +4909,10 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
       await directPoster.waitFor({state:'attached'});
       await page.waitForFunction(()=>[...document.querySelectorAll('[data-ui="watch-catalogue-shelf"]')].some(shelf=>shelf.textContent.includes('Fixture shelf 4')&&shelf.querySelector('img[data-ui="artwork"]')?.naturalWidth>0));
       await directPoster.evaluate(img=>img.decode());
+      if(!baseline){
+        await page.waitForFunction(img=>img.style.opacity==="1",await directPoster.elementHandle(),{timeout:8000});
+        assert.equal(await deep.locator('[data-row-title] > [data-ui="media-row-title"]').count(),1);
+      }
       const observed=await directPoster.evaluate(img=>window.__homeObservedArtwork.has(img));
       if(!baseline||process.env.TSUGI_HOME_POSTER_OBSERVER_AB==='1')assert.equal(observed,baseline,'Fixed URL catalogue artwork resize observer matches A/B arm');
       console.log('Home fixed URL artwork observed: '+observed);

@@ -97,6 +97,7 @@ export function Artwork({
   standIn,
   eager = false,
   highPriority = false,
+  cataloguePoster = false,
 }: {
   src: ArtworkSource;
   alt: string;
@@ -107,6 +108,7 @@ export function Artwork({
   /** Large, immediately visible artwork must not wait for a lazy card measurement. */
   eager?: boolean;
   highPriority?: boolean;
+  cataloguePoster?: boolean;
 }) {
   const [box, measure] = useBox();
   const resolved =
@@ -140,13 +142,17 @@ export function Artwork({
     setUnseen(!!el && !onScreen(el));
     setLoadedKey(currentKey);
   };
+  // Home uses a separate preview surface. Keep both class lists stable during
+  // loading and reveal the source without measuring or rerendering the card.
+  const direct = cataloguePoster && !eager && typeof src !== 'function' &&
+    current?.startsWith('http://tsugi-addon-art.localhost/poster/');
   const imageClass = cn(
     // A focus's scale keeps up with focus; a loaded image fades in slower.
     'absolute inset-0 h-full w-full object-cover [transition-duration:250ms,300ms]',
     unseen ? 'transition-[transform]' : 'transition-[transform,opacity]',
     // Scaled at rest too: gaining or losing a transform costs a layout, changing one doesn't.
     'scale-100',
-    loaded ? 'opacity-100' : 'opacity-0',
+    !direct && (loaded ? 'opacity-100' : 'opacity-0'),
     className
   );
   // Laid out empty first when the URL waits on the drawn width.
@@ -182,6 +188,8 @@ export function Artwork({
         />
       ) : (
         <CachedImage
+          key={direct ? current : undefined}
+          style={direct ? { opacity: 0 } : undefined}
           // Protected fixed-URL catalogue posters never use the shrink worker.
           // Preserve the established measurement lifecycle for all other artwork,
           // including the eager spotlight leads and width-dependent sources.
@@ -193,7 +201,10 @@ export function Artwork({
           fetchPriority={highPriority ? "high" : undefined}
           decoding="async"
           draggable={false}
-          onLoad={(e) => onLoad(e.currentTarget)}
+          onLoad={(e) => {
+            if (direct) e.currentTarget.style.opacity = '1';
+            else onLoad(e.currentTarget);
+          }}
           onError={() =>
             setFailed((f) => ({
               key,
@@ -379,6 +390,7 @@ const SHAPE_CLASS: Record<CardShape, string> = {
 export interface PosterCardProps {
   /** Keep deferred art empty so a far shelf doesn't construct image work. */
   hideArtwork?: boolean;
+  cataloguePoster?: boolean;
   contextActions?: CardContextActions;
   href?: string;
   onClick?: () => void;
@@ -479,6 +491,7 @@ export function PosterCard(props: PosterCardProps) {
         {props.hideArtwork ? null : props.cachedArtwork ? <CachedPosterArtwork urls={props.cachedArtwork} fallbackTitle={showTitle ? undefined : title}/> : <Artwork
           src={image}
           alt={title}
+          cataloguePoster={props.cataloguePoster}
           eager={props.priorityArtwork}
           highPriority={props.priorityArtwork}
           className="motion-safe:group-hover/poster:scale-[1.04] motion-reduce:transition-none"

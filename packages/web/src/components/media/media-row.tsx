@@ -475,7 +475,7 @@ export function MediaRow({
     ...(!loading && loadingMore ? skeletons(4) : []),
   ];
   const head = (
-    <div className={cn('flex items-center justify-between gap-3', !contained && '-me-4 pe-4 lg:-me-10')}>
+    <div data-row-title={title ? true : undefined} className={cn('flex items-center justify-between gap-3', !contained && '-me-4 pe-4 lg:-me-10')}>
       {title ? (
         <h2
           data-ui="media-row-title"
