@@ -17,11 +17,11 @@
 .tsugi-subtitle-controls-column{display:grid;gap:18px;min-width:0}
 .tsugi-subtitle-field{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;font-size:13px}
 .tsugi-subtitle-field input{max-width:100%;width:180px}
-.tsugi-subtitle-tabs{display:flex;gap:8px;border-bottom:1px solid #ffffff18;margin-bottom:20px;overflow-x:auto}
+.tsugi-subtitle-tabs{display:flex;gap:8px;margin-bottom:20px;overflow-x:auto}
 .tsugi-subtitle-tabs button{font-size:13px;font-weight:550;padding:9px 8px 11px;color:var(--tsugi-muted,#a6a6ae);border:1px solid transparent;border-radius:8px;white-space:nowrap}
 .tsugi-subtitle-tabs button[aria-selected="true"]{color:inherit;border-color:var(--tsugi-accent,#e2e1ec)}
 @media(forced-colors:active){.tsugi-subtitle-tabs button[aria-selected="true"]{border-color:Highlight}}
-.tsugi-subtitle-source-row{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid #ffffff12}
+.tsugi-subtitle-source-row{display:flex;gap:12px;align-items:center;padding:12px 0}
 .tsugi-subtitle-source-row>span{flex:1;min-width:0;overflow-wrap:anywhere}
 .tsugi-subtitle-source-row button{padding:5px 10px;border:1px solid #ffffff16;border-radius:5px}
 .tsugi-subtitle-source-row button:disabled{opacity:.3}

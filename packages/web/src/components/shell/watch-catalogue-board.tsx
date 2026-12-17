@@ -203,8 +203,7 @@ function HomeCustomization({layout,save,error,busy}:{layout:WatchHomeLayout;save
       return <div key={section} className="tsugi-home-customization-row tsugi-settings-row" data-home-section-control={section}
         data-dragging={drag?.section===section||undefined} data-drop-edge={drag?.target===section?drag.edge:undefined}
         onDragOver={event=>approach(section,event)} onDrop={event=>drop(section,event)}>
-        <div className="tsugi-home-reorder-title"><span className="tsugi-home-reorder-grip" draggable={!busy} data-ui="watch-home-reorder-grip" aria-hidden="true"
-          onDragStart={event=>beginDrag(section,event)} onDragEnd={endDrag}><LuGripVertical/></span><label><input type="checkbox" checked={!layout.hidden.includes(section)} disabled={busy} onChange={()=>save(toggleWatchHomeSection(layout,section))}/><span>{label}</span></label></div>
+        <label><input type="checkbox" checked={!layout.hidden.includes(section)} disabled={busy} onChange={()=>save(toggleWatchHomeSection(layout,section))}/><span>{label}</span></label>
         <div className="tsugi-home-customization-actions">
           {isHomeCollectionGroup(section)&&<button type="button" className="tsugi-read-action" disabled={busy} aria-describedby={pinHintId}
             aria-label={layout.unpinned?.includes(section)?t`Pin ${label}`:t`Unpin ${label}`}
@@ -213,6 +212,8 @@ function HomeCustomization({layout,save,error,busy}:{layout:WatchHomeLayout;save
           </button>}
           <button type="button" className="tsugi-read-action" data-home-section-move={-1} aria-label={t`Move ${label} up`} disabled={busy||index===0} onClick={event=>move(section,-1,event.currentTarget)}><Trans>Move up</Trans></button>
           <button type="button" className="tsugi-read-action" data-home-section-move={1} aria-label={t`Move ${label} down`} disabled={busy||index===order.length-1} onClick={event=>move(section,1,event.currentTarget)}><Trans>Move down</Trans></button>
+          <span className="tsugi-home-reorder-grip" draggable={!busy} data-ui="watch-home-reorder-grip" aria-hidden="true"
+            onDragStart={event=>beginDrag(section,event)} onDragEnd={endDrag}><LuGripVertical/></span>
         </div>
       </div>;
     })}

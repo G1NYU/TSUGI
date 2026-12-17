@@ -386,7 +386,7 @@ async function verifyCinematicThemeMaterials({page,music,nav,screenshotDir}) {
       assert.equal(state.desk,state.panel,'Anime Music Listening Desk uses the active panel, not prototype brown');
       assert.ok(state.gutters.every(gutter=>gutter>=14&&gutter<=61),'Anime Music spans the workspace with only the normal inset, including at 2560px');
       assert.ok(Math.abs(state.gutters[0]-state.rightGutter)<1,'anime hero and discovery share aligned left and right insets');
-      assert.match(state.divider,/^linear-gradient\(90deg, rgba\(0, 0, 0, 0\).*rgba\(0, 0, 0, 0\)\)$/,'catalogue divider fades to transparent at both ends');
+      assert.equal(state.divider,'none','the outlined Anime Music search field does not add a second decorative rule');
       assert.deepEqual(state.selectionRim,['1px','solid',state.accent],'filter selection uses a single accent rim');
     }
     if(anime)await animeSearch.getByRole('searchbox').press('Escape');

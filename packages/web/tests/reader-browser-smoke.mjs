@@ -2277,8 +2277,7 @@ readerSmoke: try {
   await music.waitFor({ state: 'visible' });
   await page.setViewportSize({ width: 2560, height: 1440 });
   const musicSidebar = music.locator('[data-ui="tsugi-desktop-rail"]');
-  assert.equal((await railGeometry(musicSidebar)).width,72,'Music first launch uses the compact desktop rail');
-  await musicSidebar.getByRole('button',{name:'Expand sidebar',exact:true}).click();
+  assert.equal((await railGeometry(musicSidebar)).width,readRailGeometry.width,'Music inherits the expanded rail after Reader changes the shared preference');
   await assertReferenceWordmark(musicSidebar);
   const musicRailGeometry = await railGeometry(music.locator('[data-ui="tsugi-desktop-rail"]'));
   assert.equal(musicRailGeometry.width,readRailGeometry.width,'Music and Reader share the labelled desktop rail width');

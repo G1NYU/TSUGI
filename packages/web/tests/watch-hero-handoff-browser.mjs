@@ -81,7 +81,7 @@ export async function verifyWatchHeroHandoffBrowser({browser,origin,installDeskt
     assert.equal(await watch.locator('[data-ui="watch-home-controls"]').evaluate(el=>getComputedStyle(el).borderBottomWidth),'0px');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'movies-home-2048.png'),animations:'disabled'});
     await watch.getByRole('button',{name:'Appearance',exact:true}).click();
-    const settings=watch.getByRole('dialog',{name:'Preferences'});
+    const settings=watch.getByRole('dialog',{name:'Theme & appearance',exact:true});
     assert.equal(await settings.getByRole('button',{name:'Motion',exact:true}).count(),0);
     const cardStyle=settings.getByRole('group',{name:'Row card style'});
     await cardStyle.getByRole('button',{name:'TV',exact:true}).click();

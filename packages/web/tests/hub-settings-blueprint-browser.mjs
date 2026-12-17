@@ -40,6 +40,24 @@ async function assertField(field,label){
   assert.ok(shape.h>=42&&parseFloat(shape.r)>=8&&shape.bg.includes('gradient'),`${label} has the Player Settings inset treatment: ${JSON.stringify(shape)}`);
 }
 
+async function assertSubtitleTabPaint(surface) {
+  const tabs=surface.getByRole('tablist',{name:'Subtitle settings',exact:true});
+  await tabs.waitFor();
+  const paint=await tabs.evaluate(row=>{
+    const active=getComputedStyle(row.querySelector('[aria-selected=true]'));
+    const resting=getComputedStyle(row.querySelector('[aria-selected=false]'));
+    return {
+      rule:getComputedStyle(row).borderBlockEndWidth,
+      selected:active.borderInlineStartColor,
+      resting:resting.borderInlineStartColor,
+      stroke:active.borderInlineStartWidth,
+    };
+  });
+  assert.equal(paint.rule,'0px','the studio has no decorative line under the tabs');
+  assert.equal(paint.stroke,'1px','the selected tab retains its outline');
+  assert.notEqual(paint.selected,paint.resting,'the selected and idle tabs remain visibly distinguishable');
+}
+
 export async function captureConnectedSettings({page,screenshotDir,baseline=false}) {
   const settings=page.locator('[data-page="settings"]:not([inert])').last();
   const picks=['playback','player','audio','subtitles','interface','browsing','theme','shortcuts','account','downloads','cache','desktop','about'];
@@ -55,6 +73,7 @@ export async function captureConnectedSettings({page,screenshotDir,baseline=fals
       await tab.press('Enter');
       const panel=settings.locator(`[data-ui="settings-panel"][data-name="${id}"]:visible`).last();
       await panel.locator('[data-ui="settings-header"]').waitFor();
+      if(!baseline&&id==='subtitles')await assertSubtitleTabPaint(panel);
       const card=panel.locator('[data-ui="settings-card"]:visible').first();
       if(!baseline&&await card.count()){
         await assertSurface(card,`AIO ${id} ${size.width}`);
@@ -114,12 +133,16 @@ function initHubGallery(area){
     stremio.profiles[0].watchSetup={tmdbConnected:true,accountProvider:'nuvio'};
     stremio.profiles[0].sources=[
       {sourceId:103,enabled:true,manifest:{
-        id:'fixture.catalogue',name:'Fixture catalogue',version:'1.0.0',resources:['meta','catalog'],
+        id:'fixture.catalogue',name:'Fixture catalogue',version:'1.0.0',resources:['meta','catalog','subtitles'],
         configurable:false,configurationRequired:false,p2p:false,adult:false,
         catalogs:[{id:'movies',name:'Feature films',mediaType:'movie',extras:[]}]
       }},
       {sourceId:104,enabled:false,manifest:{
         id:'fixture.subtitles',name:'Fixture subtitles',version:'2.0.0',resources:['subtitles'],
+        configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[]
+      }},
+      {sourceId:105,enabled:true,manifest:{
+        id:'fixture.alternate-subtitles',name:'Alternate subtitles',version:'1.0.0',resources:['subtitles'],
         configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[]
       }},
     ];
@@ -163,6 +186,28 @@ export async function verifyHubSettingsBlueprintBrowser({browser,origin,installD
         if(narrow)await nav.getByRole('combobox',{name:'Settings section'}).selectOption(id);
         else await nav.getByRole('button',{name:label.trim(),exact:true}).click();
         await root.locator(`[data-ui="stremio-addon-settings"][data-watch-pane="${id}"]`).waitFor();
+        if(!baseline&&id==='subtitles'){
+          await assertSubtitleTabPaint(root);
+          await root.getByRole('tab',{name:'Sources',exact:true}).press('Enter');
+          const sources=root.locator('.tsugi-subtitle-source-row');
+          await sources.first().waitFor();
+          assert.equal(await sources.count(),2,'only the enabled subtitle providers appear for reordering');
+          const paint=await sources.evaluateAll(rows=>{
+            const endRule=node=>parseFloat(getComputedStyle(node).borderBlockEndWidth);
+            const item=node=>node.closest('[data-ui="settings-card-item"]');
+            const first=rows[0],last=rows.at(-1);
+            const firstButton=first.querySelector('button').getBoundingClientRect();
+            const lastButton=last.querySelector('button').getBoundingClientRect();
+            const rowBottom=first.getBoundingClientRect().bottom;
+            const nextTop=last.getBoundingClientRect().top;
+            return {between:endRule(first)+endRule(item(first)),trailing:endRule(last)+endRule(item(last)),
+              rowGap:nextTop-rowBottom,controlGap:lastButton.top-firstButton.bottom};
+          });
+          assert.ok(paint.trailing===0&&paint.between<=1&&paint.rowGap>=0&&paint.controlGap>=20,
+            'subtitle sources keep separate reorder controls without stacked or trailing rules: '+JSON.stringify(paint));
+          await capture(watch,screenshotDir,'watch-settings-subtitle-sources',baseline);
+          await root.getByRole('tab',{name:'Appearance',exact:true}).press('Enter');
+        }
         await capture(watch,screenshotDir,'watch-settings-'+id,baseline);
       }
     }finally{await watch.close();}

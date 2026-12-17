@@ -162,6 +162,13 @@ export async function verifySettingsBlueprintBrowser({browser,origin,installDesk
       await search.fill('visualizer');
       const result=app.getByRole('button',{name:'Music playback preferences',exact:true});
       await result.waitFor();
+      const resultList=await result.evaluate(button=>{
+        const row=button.getBoundingClientRect(), parent=button.parentElement;
+        const css=getComputedStyle(parent);
+        return {height:row.height,top:css.borderBlockStartWidth,bottom:css.borderBlockEndWidth,gap:css.paddingBlockEnd};
+      });
+      assert.ok(resultList.height>=44&&resultList.top==='0px'&&resultList.bottom==='0px'&&parseFloat(resultList.gap)>=6,
+        'settings results use room and usable targets instead of enclosing separator lines: '+JSON.stringify(resultList));
       await capture('app-settings-search-results',result);
       await result.press('Enter');
       await app.getByRole('heading',{name:'Music playback',exact:true}).waitFor();

@@ -1225,6 +1225,11 @@
   grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));
   gap:clamp(24px,3vw,48px);
 }
+/* Settings gives stacked cards a compact row gap; paired repository
+   families still need the wider gutter so they read as separate groups. */
+:root[data-host='desktop'] .tsugi-hub-settings .yomi-repository-settings[data-kotatsu='true'] .yomi-repository-families {
+  column-gap:clamp(24px,3vw,48px);
+}
 .yomi-repository-family { display:grid; align-content:start; gap:16px; min-width:0; }
 .yomi-repository-family header > p { margin-top:6px; }
 .yomi-repository-family [data-ui='redo-repositories'] { display:grid; align-content:start; gap:20px; min-width:0; }

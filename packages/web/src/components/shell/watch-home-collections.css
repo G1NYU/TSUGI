@@ -75,7 +75,7 @@
 .tsugi-home-collection-arrows button[aria-label] {inset-inline-start:5px}
 .tsugi-home-collection-arrows button[data-dir='next'] {inset-inline-start:auto;inset-inline-end:5px}
 .tsugi-home-collection-arrows button:disabled:not(:focus-visible) {opacity:0;pointer-events:none}
-.tsugi-home-collection-panel {display:grid;gap:12px;min-width:0;border-block:1px solid var(--tsugi-line);padding-block:15px;margin-block:3px 4px;scroll-margin-block:16px}
+.tsugi-home-collection-panel {display:grid;gap:12px;min-width:0;padding-block:15px;margin-block:3px 4px;scroll-margin-block:16px}
 .tsugi-home-collection-panel-header {display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:10px;min-width:0}
 .tsugi-home-collection-panel-header h3 {margin:0;color:var(--tsugi-ink);font-size:clamp(18px,2vw,25px);font-weight:650;line-height:1.25}
 .tsugi-home-collection-panel-header small,.tsugi-home-collection-state {color:var(--tsugi-muted);font-size:13px;line-height:1.5}

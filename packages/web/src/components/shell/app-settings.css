@@ -20,7 +20,7 @@
   text-align: start; border-radius: var(--tsugi-radius-control, 8px); overflow-wrap: anywhere;
 }
 .tsugi-app-settings-index > button:not([aria-current]):hover, .tsugi-app-settings-matches > button:hover { background: var(--tsugi-wash); }
-.tsugi-app-settings-matches { display: grid; border-block: 1px solid var(--tsugi-line); }
+.tsugi-app-settings-matches { display: grid; gap: 4px; padding-block-end: 6px; }
 .tsugi-app-settings-dialog .tsugi-intro-content > .tsugi-app-settings-group {
   flex: none; align-self: flex-start; max-inline-size: 100%; margin-block: 28px 8px; overflow-wrap: anywhere;
   color: var(--tsugi-accent, var(--tsugi-ink));

@@ -88,7 +88,15 @@ export async function verifyMusicSearchHistoryBrowser({ browser, origin, install
     assert.equal(await input.inputValue(),'Alpha','typing after the shortcut goes to the actual query');
     await page.keyboard.press('Enter');
     await result('Alpha').first().waitFor();
+    const assertToolbarSpacing = async () => {
+      const toolbar=music.locator('.oto-catalog-search');
+      assert.equal(await toolbar.evaluate(node=>getComputedStyle(node).borderBlockEndWidth),'0px',
+        'space, not a second border, separates the search toolbar from the filters');
+      const [form,filterGroup]=await Promise.all([toolbar.boundingBox(),filters.boundingBox()]);
+      assert.ok(form&&filterGroup&&filterGroup.y-form.y-form.height>=8,'the toolbar still has a visible gutter before the filters');
+    };
     await page.setViewportSize({width:2048,height:1124});
+    await assertToolbarSpacing();
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const bands=music.locator('.tsugi-search-track-list > .tsugi-search-track-line');
     const count=music.locator('.tsugi-search-track-count');
@@ -126,6 +134,7 @@ export async function verifyMusicSearchHistoryBrowser({ browser, origin, install
     await bands.first().locator('[aria-current=true]').waitFor();
     assert.notEqual((await verifyBands())[0].row,stripes[0].row,'active playback colors the whole track band');
     await page.setViewportSize({width:440,height:900});
+    await assertToolbarSpacing();
     await verifyBands();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),'Music Search fits the compact viewport');
     if(screenshotDir) await page.screenshot({path:join(screenshotDir,'music-search-chapter-bands-440.png'),animations:'disabled'});

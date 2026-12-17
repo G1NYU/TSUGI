@@ -377,6 +377,10 @@ export async function verifyWatchAmvArchiveBrowser({ browser, origin, installDes
     await archive.getByRole('list',{name:'Saved AMVs'}).getByRole('button',{name:'More actions for A cut in chrome',exact:true}).click();
     const savedMenu=page.getByRole('menu',{name:'Actions for A cut in chrome'});
     await savedMenu.getByRole('menuitem',{name:'Browse saved edits for this anime',exact:true}).click();
+    // Radix close/focus handoff and the facet render are separate commits.
+    // Wait for the scoped result, then verify the exact number of matches.
+    await matches.getByRole('link',{name:/A cut in chrome/}).waitFor();
+    await matches.getByRole('listitem').nth(1).waitFor();
     assert.equal(await matches.getByRole('listitem').count(),2);
     await matches.getByRole('link',{name:/A cut in chrome/}).click({button:'right'});
     await savedMenu.getByRole('menuitem',{name:'Find this anime in Watch',exact:true}).click();

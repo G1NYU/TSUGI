@@ -58,7 +58,16 @@ export async function verifyAnimeMusicShowcaseBrowser({ browser,origin,installDe
         fieldBackground:entry.backgroundColor,entryOutline:entry.outlineStyle,
         fieldOutline:shell.outlineStyle,fieldWidth:shell.outlineWidth,fieldOffset:shell.outlineOffset};
     });
+    const assertNoCatalogueSearchRule=async()=>{
+      assert.ok(await input.evaluate(node=>{
+        const search=node.closest('.searchbar');
+        if(!search) return false;
+        const rule=getComputedStyle(search,'::after');
+        return rule.content==='none'||rule.content==='normal';
+      }),'the search pill has no extra decorative line below it');
+    };
     const resting=await paint();
+    await assertNoCatalogueSearchRule();
     assert.equal(resting.inputBackground,'rgba(0, 0, 0, 0)','no desktop fill is painted inside the search field');
     assert.equal(resting.inputRadius,'0px','no inner rounded rectangle');
     await input.click();
@@ -140,6 +149,10 @@ export async function verifyAnimeMusicShowcaseBrowser({ browser,origin,installDe
       await hero.getByRole('button',{name:'Feature '+title,exact:true}).click();
       await selected(title,id);
     }
+    if(!await input.isVisible())await hub.getByRole('button',{name:'Find anime themes',exact:true}).click();
+    await input.waitFor();
+    await assertNoCatalogueSearchRule();
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-music-single-search-field-390.png'),animations:'disabled'});
     console.log('PASS: one theme-search surface and focus ring; animated banner rotation, pause, keyboard, reduced motion and unchanged search/audio.');
   }finally{await page.close();}
 }

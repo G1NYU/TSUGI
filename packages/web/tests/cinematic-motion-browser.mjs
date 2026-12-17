@@ -45,7 +45,12 @@ export async function verifyCinematicPillMotion(page, pill, toRight, toLeft, sel
   assert.ok(await pill.evaluate(node => matchMedia('(prefers-reduced-motion: reduce)').matches &&
     getComputedStyle(node, '::before').transitionDuration.split(',').every(value => parseFloat(value) === 0)),
   'the indicator does not transition in Reduced Motion');
-  assert.equal(await indicatorX(pill), 0);
+  // CSS can finish the transition already running when the media preference
+  // changes. Confirm its resting edge before checking new reduced-motion input.
+  await page.waitForFunction(selector=>{
+    const node=document.querySelector(selector);
+    return node && Math.abs(new DOMMatrix(getComputedStyle(node,'::before').transform).m41)<.1;
+  },await pill.evaluate(node=>'.'+node.classList[0]));
   await toRight.click();
   const destination = await pill.evaluate(node => parseFloat(getComputedStyle(node, '::before').width));
   assert.ok(Math.abs((await indicatorX(pill)) - destination) < 0.1, 'reduced-motion selection snaps to the destination');
@@ -81,7 +86,7 @@ export async function verifyCinematicTileAndMenuMotion(page,{tile,more,menu,scre
   assert.ok(await more.evaluate(el=>el.matches(':focus-visible')&&getComputedStyle(el).outlineStyle!=='none'),JSON.stringify(focus));
   await more.press('Enter');
   await menu.waitFor();
-  assert.equal(await menu.evaluate(el=>getComputedStyle(el).animationName),'tsugi-cinematic-menu-in');
+  assert.equal(await menu.evaluate(el=>getComputedStyle(el).animationName),'tsugi-action-menu-in');
   if(screenshotDir)await page.screenshot({path:join(screenshotDir,tag+'-menu.png'),animations:'disabled'});
   await page.keyboard.press('Escape');
   await menu.waitFor({state:'hidden'});

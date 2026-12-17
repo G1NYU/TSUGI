@@ -80,7 +80,8 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     if(width===2048) {
       assert.ok(Math.abs(metrics[0].y-metrics[1].y)<1);
       assert.ok(Math.abs(metrics[0].fieldY-metrics[1].fieldY)<1, JSON.stringify(metrics));
-      assert.ok(metrics[0].right+20<=metrics[1].x);
+      const columnGap=metrics[1].x-metrics[0].right;
+      assert.ok(columnGap>=20, `repository families need at least a 20px gutter, got ${columnGap}px: ${JSON.stringify(metrics)}`);
     } else assert.ok(metrics[0].y<metrics[1].y);
     if(screenshotDir) {
       await page.screenshot({path:join(screenshotDir,`redo-repositories-settings-${width}.png`),animations:'disabled'});

@@ -58,6 +58,12 @@ export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,instal
     assert.ok(await directPin.evaluate(node=>document.activeElement===node),'active pin toggle retains keyboard focus');
     await openCustomize();
     assert.deepEqual(await controlSequence(),defaults);
+    const assertToggleAxis=async()=>{
+      const hero=await custom.getByRole('checkbox',{name:'Cinematic hero',exact:true}).boundingBox();
+      const section=await control('movie').getByRole('checkbox').boundingBox();
+      assert.ok(hero&&section&&Math.abs(hero.x-section.x)<2,'the drag grip leaves all Home toggles on the same axis');
+    };
+    await assertToggleAxis();
 
     // The full pointer gesture previews order without altering Home until drop.
     // Escape leaves both the layout and the pin state intact.
@@ -144,6 +150,7 @@ export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,instal
     await control('streaming-services').getByRole('button',{name:'Pin Streaming Services',exact:true}).click();
     assert.equal(await directPin.getAttribute('aria-pressed'),'true','Customize shares the same pin state');
     await page.setViewportSize({width:390,height:900});
+    await assertToggleAxis();
     await custom.getByRole('button',{name:'Restore default layout'}).click();
     assert.deepEqual(await controlSequence(),defaults);
     assert.deepEqual(await rowSequence(),visibleOrder(defaults));

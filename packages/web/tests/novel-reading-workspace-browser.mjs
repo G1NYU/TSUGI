@@ -170,7 +170,19 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
     assert.equal(await paperColor(),'rgb(35, 48, 33)','custom paper remains independent of the app');
     await modal.getByRole('radio',{name:'Sepia',exact:true}).check();
     assert.ok(await modal.locator('.rd-novel-setting-panel').first().evaluate(node=>getComputedStyle(node).backgroundImage.startsWith('linear-gradient')));
+    const assertSettingsRules=async()=>{
+      const borders=await modal.locator('.rd-novel-setting-panel fieldset').evaluateAll(groups=>groups.map(group=>{
+        const title=group.querySelector('legend'), first=title.nextElementSibling;
+        return {outer:getComputedStyle(group.parentElement).borderBlockStartWidth,
+          before:getComputedStyle(first).borderBlockStartWidth,after:getComputedStyle(group).borderBlockEndWidth};
+      }));
+      assert.deepEqual(borders,[{outer:'1px',before:'0px',after:'0px'},{outer:'1px',before:'0px',after:'0px'}],
+        'the two titled cards own their outer rules; no duplicate rules hug the first and last controls');
+      const between=await modal.getByRole('slider',{name:'Text size',exact:true}).evaluate(node=>getComputedStyle(node.closest('label')).borderBlockStartWidth);
+      assert.equal(between,'1px','the rule between adjacent settings still aids scanning');
+    };
     await assertReaderDeskSettingsSpacing(modal);
+    await assertSettingsRules();
     await screenshot('light-novel-desk-1440.png');
     await page.setViewportSize({width:390,height:950});
     assert.deepEqual((await look()).slice(0,2),['paper','19px']);
@@ -179,6 +191,7 @@ export async function verifyNovelReadingWorkspaceBrowser({browser,origin,install
       const {width,height}=el.getBoundingClientRect();return width>=44&&height>=44;
     }),'compact toolbar action has a full touch target');
     await assertReaderDeskSettingsSpacing(modal);
+    await assertSettingsRules();
     assert.equal(await reading.locator('.rd-reading-area').evaluate(el=>el.inert),true,'the compact drawer keeps reading controls out of the tab order');
     await modal.getByRole('button',{name:'This novel',exact:true}).click();
     await modal.getByRole('radio',{name:'Dark',exact:true}).check();

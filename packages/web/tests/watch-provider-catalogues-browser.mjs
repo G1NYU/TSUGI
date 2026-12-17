@@ -43,6 +43,16 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
     const card=name=>board.locator('[data-collection-tile]').and(board.getByRole('button',{name,exact:true}));
     const detail=watch.locator('[data-ui="watch-item-details"]');
     const opened=board.locator('[data-ui="watch-home-collection-panel"]');
+    const assertOpenCatalogueSpacing=async()=>{
+      const {top,bottom,inset}=await opened.evaluate(panel=>{
+        const style=getComputedStyle(panel);
+        const bounds=panel.getBoundingClientRect();
+        return {top:style.borderBlockStartWidth,bottom:style.borderBlockEndWidth,
+          inset:panel.querySelector('.tsugi-home-collection-panel-header').getBoundingClientRect().top-bounds.top};
+      });
+      assert.deepEqual([top,bottom],['0px','0px'],'the expanded shelf uses whitespace, not decorative top and bottom rules');
+      assert.ok(inset>=15,'the catalogue heading still clears the preceding tiles');
+    };
     const calls=(kinds)=>page.evaluate(list=>window.__stremioFixture.calls.filter(call=>list.includes(call.action?.kind)).map(call=>call.action),kinds);
     const capture=async (name,anchor)=>{
       if(!screenshotDir)return;
@@ -138,6 +148,7 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
     await card('Netflix').click();
     const netflixMovie=opened.getByRole('button',{name:'Fixture franchise sequel',exact:true});
     await netflixMovie.waitFor();
+    await assertOpenCatalogueSpacing();
     assert.equal(await card('Netflix').getAttribute('aria-expanded'),'true');
     assert.ok(await card('Netflix').locator('img').evaluate(img=>img.complete&&img.naturalWidth>0
       &&img.currentSrc.endsWith('/netflix.svg')&&getComputedStyle(img).scale==='none'),'selected service keeps its sharp, unscaled vector mark');
@@ -216,6 +227,7 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
     await card('Netflix').press('Enter');
     await opened.getByRole('button',{name:'Festival film US',exact:true}).waitFor();
     assert.equal(await opened.locator('.tsugi-home-collection-panel-header small').innerText(),'Availability by JustWatch via TMDB');
+    await assertOpenCatalogueSpacing();
     assert.equal(await opened.getByRole('button',{name:'Festival film BE',exact:true}).count(),0);
     await close();
     assert.deepEqual(await calls(['browse-catalog','catalog']),[]);

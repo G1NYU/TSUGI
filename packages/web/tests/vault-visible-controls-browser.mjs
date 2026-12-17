@@ -467,13 +467,29 @@ export async function verifyVaultCompletionDrawBrowser({browser,origin,installDe
       await archive.press('Enter');
       await check.waitFor();
       assert.equal(await page.evaluate(()=>window.__vaultCheckDraws.length),draws.length,'snapshots and reopening the archive do not replay completion');
-      if(screenshotDir){
+      const archiveRows=page.locator('.kura-archive-rows [data-vault-job-id]');
+      assert.equal(await archiveRows.count(),2);
+      const hasRule=element=>element.evaluate(node=>getComputedStyle(node,'::after').content!=='none');
+      assert.ok(await hasRule(archiveRows.first()),'a rule still separates adjacent completed transfers');
+      assert.equal(await hasRule(archiveRows.last()),false,'the last transfer does not double up the next section divider');
+      await page.getByRole('searchbox',{name:'Search downloads'}).fill('Night Signal');
+      const geometry=await page.locator('.kura-page').evaluate(node=>{
+        const border=(selector,edge)=>parseFloat(getComputedStyle(node.querySelector(selector)).getPropertyValue('border-block-'+edge+'-width'));
+        const box=selector=>node.querySelector(selector).getBoundingClientRect();
+        return {
+          rules:[border('.kura-local-folder','start'),border('.kura-local-folder','end'),border('.tsugi-vault-composer','end'),
+            border('.kura-bandwidth-panel','start'),border('.kura-services-panel','start')],
+          sectionRule:border('.tsugi-vault-composer','start'),
+          folderGap:box('.kura-local-folder').top-box('.tsugi-vault-intake input[type="url"]').bottom,
+        };
+      });
+      assert.deepEqual(geometry.rules,[0,0,0,0,0],'the five marked form and inspector dividers are gone');
+      assert.ok(geometry.sectionRule===1&&geometry.folderGap>=12,'intake stays separated and the folder still has breathing room');
+      await check.waitFor();
+      assert.equal(await hasRule(row),false,'a lone search result has no trailing divider');
+      if(screenshotDir&&width===2048){
         await mkdir(screenshotDir,{recursive:true});
-        // Capture the same row through the real search affordance at both sizes.
-        const search=page.getByRole('searchbox',{name:'Search downloads'});
-        await search.fill('Night Signal');
-        await page.getByRole('button',{name:'View transfers',exact:true}).click();
-        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        await row.evaluate(node=>node.closest('.kura-archive-page').scrollIntoView({block:'start',behavior:'instant'}));
         await page.screenshot({path:join(screenshotDir,'vault-transfer-complete-'+width+'.png'),animations:'disabled'});
       }
       assert.deepEqual(errors,[]);

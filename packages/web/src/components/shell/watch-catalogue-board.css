@@ -436,13 +436,12 @@
 .tsugi-home-customization-block{display:grid;gap:8px}
 .tsugi-home-customization-row{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;min-width:0;min-block-size:40px;color:var(--tsugi-ink)}
 .tsugi-home-customization-row + .tsugi-home-customization-row:not(.tsugi-home-catalogue-region){border-block-start:1px solid var(--tsugi-settings-rim);padding-block-start:8px}
-.tsugi-home-customization-row>label,.tsugi-home-reorder-title>label{display:flex;align-items:center;gap:10px;min-block-size:36px;font-size:14px}
+.tsugi-home-customization-row>label{display:flex;align-items:center;gap:10px;min-block-size:36px;font-size:14px}
 /* The row stays put as a drop target. Only its contents move to open a gap. */
 .tsugi-home-customization-row[data-home-section-control]{position:relative}
-.tsugi-home-reorder-title{display:flex;align-items:center;gap:4px;min-inline-size:0}
 .tsugi-home-reorder-grip{display:none}
 @media (hover:hover) and (pointer:fine){
-  .tsugi-home-reorder-grip{display:grid;place-items:center;inline-size:26px;block-size:36px;margin-inline-start:-6px;color:var(--tsugi-muted);cursor:grab}
+  .tsugi-home-reorder-grip{display:grid;place-items:center;inline-size:26px;block-size:36px;align-self:center;flex:none;color:var(--tsugi-muted);cursor:grab}
   .tsugi-home-reorder-grip[draggable='false']{cursor:default}
   .tsugi-home-reorder-grip[draggable='true']:hover{color:var(--tsugi-ink)}
   .tsugi-home-reorder-grip svg{inline-size:16px;block-size:16px;pointer-events:none}
@@ -453,9 +452,9 @@
 .tsugi-home-customization-row[data-drop-edge='before']::after{inset-block-start:-4px}
 .tsugi-home-customization-row[data-drop-edge='after']::after{inset-block-end:-4px}
 @media(prefers-reduced-motion:no-preference){
-  .tsugi-home-customization-row[data-home-section-control]>:is(.tsugi-home-reorder-title,.tsugi-home-customization-actions){transition:translate 120ms var(--tsugi-feedback-ease,ease-out)}
-  .tsugi-home-customization-row[data-drop-edge='before']>:is(.tsugi-home-reorder-title,.tsugi-home-customization-actions){translate:0 3px}
-  .tsugi-home-customization-row[data-drop-edge='after']>:is(.tsugi-home-reorder-title,.tsugi-home-customization-actions){translate:0 -3px}
+  .tsugi-home-customization-row[data-home-section-control]>:is(label,.tsugi-home-customization-actions){transition:translate 120ms var(--tsugi-feedback-ease,ease-out)}
+  .tsugi-home-customization-row[data-drop-edge='before']>:is(label,.tsugi-home-customization-actions){translate:0 3px}
+  .tsugi-home-customization-row[data-drop-edge='after']>:is(label,.tsugi-home-customization-actions){translate:0 -3px}
   .tsugi-home-customization-row[data-dragging]{translate:0 -2px}
 }
 .tsugi-home-customization input[type=checkbox]{width:var(--tsugi-checkbox-size,18px);height:var(--tsugi-checkbox-size,18px);accent-color:var(--tsugi-accent)}

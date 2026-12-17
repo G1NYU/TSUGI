@@ -82,6 +82,9 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     await blurTrigger.press('Enter');
     await heroBlur.waitFor();
     await heroBlur.focus();
+    // A dialog can lock the window scrollbar. Compare slider changes within
+    // the same open state rather than treating that change as a resize by blur.
+    const openHero=await heroSize();
     assert.equal(await auto.getAttribute('aria-pressed'),'true');
     assert.equal(await heroBlur.inputValue(),'12');
     assert.match(await artworkFilter(),/blur\(12px\)/,'automatic preserves the portrait fallback');
@@ -100,10 +103,18 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     assert.equal(await poster.getAttribute('src'),posterBefore,'focused slider holds the title while adjusting the artwork');
     await auto.click();
     assert.match(await artworkFilter(),/blur\(12px\)/,'Auto restores the default immediately');
-    assert.deepEqual(await heroSize(),initialHero,'adjusting the slider does not change the hero layout');
+    const adjustedHero=await heroSize();
+    assert.equal(adjustedHero[0],openHero[0],'adjusting blur does not change the open hero width');
+    assert.ok(Math.abs(adjustedHero[1]-openHero[1])<=1,'adjusting blur preserves hero height within rounding');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-featured-blur-desktop.png'),animations:'disabled'});
     await closeBlur();
+    // Radix restores focus on a deferred task after its focus scope unmounts.
+    await page.clock.runFor(32);
+    await page.waitForFunction(()=>document.activeElement?.classList.contains('tsugi-anime-blur-trigger'));
     assert.equal(await blurTrigger.evaluate(node=>document.activeElement===node),true,'Escape returns keyboard focus to the blur icon');
+    const closedHero=await heroSize();
+    assert.ok(Math.abs(closedHero[1]-initialHero[1])<=1,'closing the dialog preserves hero height within rounding');
+    assert.ok(Math.abs(closedHero[0]-initialHero[0])<=8,'closing the dialog changes hero width by at most the 8px scrollbar');
     assert.match(await hero.locator('.tsugi-anime-hero-controls').textContent(),/1\s*\/\s*15/,'the bounded season feed contributes all 15 confirmed titles, not four');
     const nav=hero.getByRole('group',{name:'Featured titles',exact:true});
     const first=await current();

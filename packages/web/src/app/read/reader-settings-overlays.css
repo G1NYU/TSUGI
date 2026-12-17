@@ -220,7 +220,10 @@
   padding:0;
 }
 .rd-novel-setting-panel legend > svg { display:inline-block; vertical-align:middle; margin-inline-end:7px; }
-:root[data-host='desktop'] .rd-inspector .rd-novel-setting-panel fieldset { padding:0; }
+/* The titled settings card is already the group boundary. Keep rules
+   between settings, not before the first control or after the group. */
+:root[data-host='desktop'] .rd-inspector .rd-novel-setting-panel fieldset { padding:0; border-block-end:0; }
+:root[data-host='desktop'] .rd-inspector .rd-novel-setting-panel legend + * { border-block-start:0; }
 .rd-inspector .rd-novel-setting-panel .tsugi-novel-setting-row > span { min-inline-size:0; overflow-wrap:anywhere; }
 .rd-inspector .rd-book-setting-panel > label {
   display:flex;

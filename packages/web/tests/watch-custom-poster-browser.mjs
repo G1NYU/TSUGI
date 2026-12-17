@@ -108,10 +108,19 @@ export async function verifyWatchCustomPosterBrowser({browser,origin,installDesk
     assert.ok(await page.evaluate(()=>window.__stremioFixture.posterImport===true));
     assert.ok(await page.evaluate(value=>!JSON.stringify(localStorage).includes(value),config));
     const check=artwork.getByRole('checkbox',{name:'Show MAL rating badges on posters'});
+    const assertRatingLegend=async()=>assert.ok(await artwork.evaluate(card=>{
+      const field=card.querySelector('.tsugi-rating-preferences');
+      const legend=field.querySelector('legend');
+      const status=card.querySelector('[role=status]').getBoundingClientRect();
+      return getComputedStyle(field).borderBlockStartWidth==='0px'&&
+        parseFloat(getComputedStyle(card).borderBlockStartWidth)>0&&legend.getBoundingClientRect().top-status.bottom>=12;
+    }),'rating badges use a clear heading and whitespace inside the existing card instead of a rule through the legend');
     assert.ok(await check.isChecked());
+    await assertRatingLegend();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-artwork-provider-and-rating.png'),animations:'disabled'});
     await page.setViewportSize({width:480,height:550});
     await check.scrollIntoViewIfNeeded();
+    await assertRatingLegend();
     assert.ok(await artwork.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'artwork form fits the minimum desktop width');
     await check.focus();
     await page.keyboard.press('Space');

@@ -1182,7 +1182,7 @@
   margin-bottom:24px;align-items:center;gap:16px;
 }
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-search > form.oto-catalog-search {
-  gap:12px;padding:0 0 8px;margin-bottom:16px;background:transparent;border:0;border-bottom:1px solid var(--oto-editorial-rule);border-radius:0;
+  gap:12px;padding:0 0 8px;margin-bottom:16px;background:transparent;border:0;border-radius:0;
 }
 :root[data-host='desktop'] .tsugi-oto .oto-catalog-search > button {
   min-height:44px;min-width:0;padding:8px 16px;border:0;border-radius:4px;font-size:13px;

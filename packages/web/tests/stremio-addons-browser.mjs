@@ -2061,12 +2061,19 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     assert.equal(await selection.getAttribute('aria-pressed'),'true');
     assert.match(await cue.innerText(),/Alternate HD fixture/);
     assert.ok(await formattedRow.evaluate(node=>parseFloat(getComputedStyle(node).borderBottomWidth)===0),'selected formatter rows use tonal separation instead of divider lines');
-    assert.ok(await groups.evaluate(node=>{
+    const indicators=await groups.evaluate(node=>{
       const tab=node.querySelector('.tsugi-stream-layout-switch button[aria-pressed="true"]'),row=node.querySelector('.tsugi-stream-row-frame[data-featured]'),name=row?.querySelector('[data-ui="version-name"]');
-      if(!tab||!row||!name)return false;
+      if(!tab||!row||!name)return null;
       const t=getComputedStyle(tab),r=getComputedStyle(row);
-      return t.color===getComputedStyle(name).color&&t.boxShadow.includes(' 0px -1px 0px 0px inset')&&r.boxShadow.includes(' 1px 0px 0px 0px inset');
-    }),'active layout tab and selected stream retain quiet one-pixel accent indicators');
+      const sample=document.createElement('span');
+      sample.style.color='var(--tsugi-accent)';tab.append(sample);
+      const accent=getComputedStyle(sample).color;sample.remove();
+      return {tabText:t.color,streamText:getComputedStyle(name).color,tabRim:t.boxShadow,streamEdge:r.boxShadow,accent};
+    });
+    assert.ok(indicators&&indicators.tabText===indicators.streamText
+      &&indicators.tabRim===`${indicators.accent} 0px 0px 0px 1px inset`
+      &&indicators.streamEdge.includes(' 1px 0px 0px 0px inset'),
+    'the approved one-pixel full tab rim and selected stream edge stay distinct: '+JSON.stringify(indicators));
     await groups.getByRole('searchbox',{name:'Search returned streams',exact:true}).fill('no matching fixture');
     assert.equal(await cue.getByRole('button',{name:'Play highlighted stream',exact:true}).count(),0,'no stale playback cue after filtering away all streams');
     await groups.getByRole('searchbox',{name:'Search returned streams',exact:true}).fill('');
@@ -2834,7 +2841,14 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     const managementBounds=await management.boundingBox();
     const activeProfileField=management.getByRole('combobox',{name:'Active addon profile',exact:true});
     await activeProfileField.waitFor({state:'visible'});
-    assert.ok(await activeProfileField.evaluate(el=>{const s=getComputedStyle(el);return s.appearance==='none'&&s.backgroundImage.startsWith('radial-gradient')&&s.backgroundPositionX==='calc(100% - 13px)';}),'active profile uses the inset dot without changing the native select');
+    const profileCue=await activeProfileField.evaluate(el=>{
+      const s=getComputedStyle(el);
+      return {native:el instanceof HTMLSelectElement,appearance:s.appearance,
+        dots:(s.backgroundImage.match(/radial-gradient/g)??[]).length,x:s.backgroundPositionX};
+    });
+    assert.ok(profileCue.native&&profileCue.appearance==='none'&&profileCue.dots===3
+      &&profileCue.x==='calc(100% - 12px), calc(100% - 17px), calc(100% - 22px), 50%',
+    'active profile keeps its native select and the shared three-dot cue: '+JSON.stringify(profileCue));
     await activeProfileField.focus();
     assert.equal(await activeProfileField.evaluate(el=>el===document.activeElement),true,'active profile remains keyboard focusable');
     const activeField=await activeProfileField.boundingBox();

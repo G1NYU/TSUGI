@@ -1,0 +1,10 @@
+# Divider cleanup for the Windows test candidate
+
+Use an existing heading, a spacing change, or a single edge to identify a group. Keep only rules that separate adjacent comparable rows, visually divide distinct work areas, or convey an interactive state. Never remove an input edge, selection indicator, keyboard focus cue, or progress track as part of this pass.
+
+- **Vault:** remove the six marked lines around the last transfer, around the folder controls, below Link capture, and above Bandwidth and Connected services. Keep the one boundary above New download and the rules between actual transfer rows.
+- **App Settings:** put spacing around search matches instead of sandwiching a result between two rules. Keep the hit targets and search-result keyboard jump.
+- **Music:** remove the unpaired rule below the Search source toolbar and the second rule below the already outlined Anime Music search field.
+- **Watch and AIO:** remove the extra lines around the revealed collection, under already outlined subtitle tabs, and through the Rating badges legend. Keep the subtitle source boundary only between rows, and keep selected tabs and preview frames readable.
+- **Light Novel reader:** remove the lines inside already bounded Page theme and Typography cards, not the card borders or reader controls.
+- **Installer #205 regression:** preserve the existing 20px minimum in the Kotatsu repository-settings check. The shared settings layout had replaced the wide column gutter with the mobile row gap. Restore the wide column gutter and leave compact stacking unchanged. This check is part of the production installer workflow; do not lower or bypass it.
