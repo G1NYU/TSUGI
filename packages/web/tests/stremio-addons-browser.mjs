@@ -4788,27 +4788,33 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
         }
         if(mode==='still')await page.addStyleTag({content:
           '*, *::before, *::after { transition:none!important; animation:none!important }'});
-        if(mode==='static-ancestors'){
-          const count=await page.evaluate(()=>{
+        if(mode==='static-ancestors'||mode.startsWith('freeze-')){
+          const count=await page.evaluate(mode=>{
             let changed=0;
+            const rules=[];
             function freeze(group){
               for(const rule of group.cssRules){
                 if(rule.cssRules?.length)freeze(rule);
                 const selector=rule.selectorText;
                 if(!selector?.includes(':has('))continue;
+                const kind=selector.includes('.tsugi-video-shell:has(')?'shell':
+                  /tsugi-(direct-watch|watch-hub|watch-content|watch-board)/.test(selector)?'watch':
+                  /(?:html|:root|body)[^ ]*:has\(/.test(selector)?'root':'other';
+                if(mode.startsWith('freeze-')&&mode!=='freeze-'+kind)continue;
                 // Freeze each existing match only on this disposable diagnostic page.
                 const marker='data-profile-rule-'+changed;
                 let nodes;
                 try{nodes=document.querySelectorAll(selector);}catch{continue;}
+                if(nodes.length||kind==='shell'||kind==='root')rules.push([kind,selector.slice(0,200),nodes.length]);
                 for(const node of nodes)node.setAttribute(marker,'');
                 rule.selectorText='['+marker+']';
                 changed++;
               }
             }
             for(const sheet of document.styleSheets)freeze(sheet);
-            return changed;
-          });
-          console.log('HOME_FROZEN_RULES',count);
+            return {changed,rules};
+          },mode);
+          console.log('HOME_FROZEN_RULES',JSON.stringify(count));
         }
         holding=mode==='pending';
         try{
