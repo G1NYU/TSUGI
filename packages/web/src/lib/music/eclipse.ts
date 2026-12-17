@@ -405,7 +405,7 @@ export function parseStream(value: unknown): EclipseStream {
 }
 
 class EclipseHttpError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly retryAfterMs?: number) {
     // eslint-disable-next-line lingui/no-unlocalized-strings -- preserve the existing provider diagnostic
     super('Request failed (HTTP ' + status + ').');
   }
@@ -431,7 +431,14 @@ async function getJson(url: string, signal?: AbortSignal): Promise<unknown> {
     // Browser errors may contain private addon URLs; do not surface them.
     throw new Error('Cannot reach the addon. Check its availability and desktop cross-origin support.');
   }
-  if (!response.ok) throw new EclipseHttpError(response.status);
+  if (!response.ok) {
+    const retryAfter = response.status === 503 ? response.headers.get('Retry-After')?.trim() : undefined;
+    // The Eclipse add-on protocol specifies delta-seconds. Do not retry
+    // generic outages with no exposed, valid preparation interval.
+    const ms = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : undefined;
+    void response.body?.cancel().catch(() => undefined);
+    throw new EclipseHttpError(response.status, ms);
+  }
   return response.json() as Promise<unknown>;
 }
 
@@ -456,9 +463,65 @@ export async function searchAddon(input: string, query: string, signal?: AbortSi
   return parseTracks(await getJson(url.href, signal));
 }
 
+const PREPARATION_BUDGET_MS = 30_000;
+const PREPARATION_RETRIES = 3;
+
+function waitForPreparation(ms: number, signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const abort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', abort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', abort, { once: true });
+  });
+}
+
+async function resolveStreamJson(url: string, signal?: AbortSignal): Promise<unknown> {
+  signal?.throwIfAborted();
+  let preparing: EclipseHttpError;
+  try {
+    return await getJson(url, signal);
+  } catch (error) {
+    if (!(error instanceof EclipseHttpError) || error.retryAfterMs === undefined) throw error;
+    preparing = error;
+  }
+
+  const budget = new AbortController();
+  const waitSignal = signal ? AbortSignal.any([signal, budget.signal]) : budget.signal;
+  const start = performance.now();
+  const timer = setTimeout(() => budget.abort(), PREPARATION_BUDGET_MS);
+  try {
+    for (let retry = 0; retry < PREPARATION_RETRIES; retry++) {
+      const ms = Math.max(250, preparing.retryAfterMs ?? Infinity);
+      if (ms >= PREPARATION_BUDGET_MS - (performance.now() - start)) break;
+      try {
+        await waitForPreparation(ms, waitSignal);
+        waitSignal.throwIfAborted();
+        const response = await getJson(url, waitSignal);
+        waitSignal.throwIfAborted();
+        return response;
+      } catch (error) {
+        signal?.throwIfAborted();
+        if (budget.signal.aborted) break;
+        if (!(error instanceof EclipseHttpError) || error.retryAfterMs === undefined) throw error;
+        preparing = error;
+      }
+    }
+    signal?.throwIfAborted();
+    throw preparing;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function resolveTrack(input: string, track: EclipseTrack, signal?: AbortSignal): Promise<EclipseStream> {
   if (track.streamURL) return parseStream({ url: track.streamURL });
-  const value = await getJson(addonEndpoint(input, 'stream/' + encodeURIComponent(track.id)), signal);
+  const value = await resolveStreamJson(addonEndpoint(input, 'stream/' + encodeURIComponent(track.id)), signal);
   // A null or explicitly empty stream is a catalogue miss. Treat malformed
   // responses, insecure URLs and authentication or entitlement errors as such.
   if (value === null || (record(value) && Object.hasOwn(value, 'url') &&

@@ -25,6 +25,7 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
     const page = await browser.newPage({ viewport: { width, height: width===2048?1124:820 }, locale: 'en-GB', reducedMotion:'reduce' });
     page.setDefaultTimeout(25_000);
     const errors = [], streams = [], searches = [];
+    let encoreAttempts = 0;
     let releaseSlowSuggestion;
     let suggestionBlocked = false, finishSlowSuggestion;
     const settledSuggestion = new Promise(resolve => { finishSlowSuggestion = resolve; });
@@ -61,6 +62,11 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
           const id=url.pathname.split('/').at(-1);
           streams.push(id);
           if (id===related.id) return route.fulfill({headers,status:404});
+          if (id===encore.id && ++encoreAttempts===1) return route.fulfill({
+            status:503,
+            headers:{...headers,'retry-after':'1','access-control-expose-headers':'Retry-After'},
+            json:{notice:{id:'prepare-encore',message:'Preparing the fixture track'}},
+          });
           return route.fulfill({headers,json:{url:url.origin+'/'+id+'.wav',format:'wav',quality:'128 kbps'}});
         }
         if (url.pathname.endsWith('.wav')) return route.fulfill({headers,contentType:'audio/wav',body:wav});
@@ -163,7 +169,7 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
       await queue.locator('summary').click();
       await audio.evaluate(media=>{media.currentTime=media.duration-.15;});
       await playing(encore.title);
-      assert.equal(streams.at(-1),encore.id,'real browser ended event advances to the next Eclipse track');
+      assert.deepEqual(streams.slice(-2),[encore.id,encore.id],'natural end retries the same preparing track, then plays it');
       assert.ok(await page.evaluate(()=>window.__readerFixture.musicMetadataRequests.some(m=>m.operation==='radio'&&m.value==='eclSeed1234')),'test used cross-artist metadata suggestions');
       assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length),0,'never load YouTube audio');
       await rail.getByRole('button',{name:'Discover',exact:true}).click();
