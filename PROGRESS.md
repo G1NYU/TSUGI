@@ -1,3 +1,11 @@
+## December 17 — Movies Home comparison installer
+
+[Windows x64 setup](https://github.com/G1NYU/TSUGI/actions/runs/49979603823/artifacts/17084783698) from `research/tsugi-beta2-kotatsu-watch-comparison` at 1b1dded95b51ac3ccc2db88fe25f207178364892. [All five jobs](https://github.com/G1NYU/TSUGI/actions/runs/49979603823) passed, including browser regression, native build, packaging, upgrades and setup download verification. EXE SHA-256 `e9d17c38639d37e3316f08385dd99aa0e831776902c06376800b08a60872be0b`. Internal comparison only.
+
+[889cfc6](https://github.com/G1NYU/TSUGI/actions/runs/49977552547) keeps protected Home poster classes stable in cards.tsx and watch-catalogue-board.tsx, avoiding per-load geometry reads and state updates. media-row.tsx marks titled headers explicitly for watch-catalogue-board.css. All 16 Chromium passes reached 6000 px. First-scroll class writes dropped from 202 / 216 to zero and gaps above 32 ms from 19 / 21 to 17 / 17, but frames fell from 61 / 78 to 52 / 58 and worst pauses rose from 183 / 117 to 200 / 200 ms. No consistent first-scroll improvement established. The first candidate failed in assertArtwork because the browser prohibits pixel reads on protected canvases. 0795559 updated stremio-addons-browser.mjs to verify successful draws from decoded sources on visible previews while retaining ordinary pixel checks.
+
+Next compare fresh and repeat scrolling, maximize and Restore, edges and caption controls against installed 14323ca. No native timing changes in this pass. AIO Live TV remains deferred.
+
 ## December 17 — Movies Home poster visibility and first scroll
 
 On `research/watch-home-scroll-profile`, [29cfed1](https://github.com/G1NYU/TSUGI/actions/runs/49972188010) moved Watch and shared workspace layout state onto parents in page.tsx, watch.css, stremio-addon-settings.tsx and stremio-workspace.css. The previous-layout control showed no consistent gain from those selector changes alone. [69c9c8f](https://github.com/G1NYU/TSUGI/actions/runs/49973254142) added forced style measurements in packages/web/tests/home-scroll-profile.mjs. Changing hidden or role on a preview cost about 110 ms per forced recalculation. Changing inline display cost under 1 ms.
