@@ -281,25 +281,30 @@ export async function profileFirstVisit(page, shelf, order, mode) {
           if (event.target.matches?.('[data-ui="watch-catalogue-shelf"] img[data-ui="artwork"]')) loads++;
         };
         document.addEventListener('load', loaded, true);
+        // The viewport can reach the last loaded row before pagination finishes.
+        // Include that wait and retry the same target, never compare partial paths.
+        const began = performance.now();
         await new Promise(resolve => {
-          let began, last;
+          let last;
           function tick(now) {
-            began ??= now;
             if (last !== undefined) gaps.push(now - last);
             last = now;
-            const progress = Math.min(1, (now - began) / 2500);
+            const elapsed = now - began;
+            const progress = Math.max(0, Math.min(1, elapsed / 2500));
             const target = start + progress * 6000;
             root.scrollTop = target;
-            if (root.scrollTop < target - 4) clamped++;
-            if (progress === 1) resolve();
+            const blocked = root.scrollTop < target - 4;
+            if (blocked) clamped++;
+            if ((progress === 1 && !blocked) || elapsed > 10000) resolve();
             else requestAnimationFrame(tick);
           }
           requestAnimationFrame(tick);
         });
+        const elapsedMs = Math.round(performance.now() - began);
         document.removeEventListener('load', loaded, true);
         observer.disconnect();
         const pitch = el.nextElementSibling?.getBoundingClientRect().top - el.getBoundingClientRect().top;
-        return { writes, pitch, initial, final: inventory(), loads, clamped, moved: root.scrollTop - start,
+        return { elapsedMs, writes, pitch, initial, final: inventory(), loads, clamped, moved: root.scrollTop - start,
           frames: gaps.length, slow: gaps.filter(ms => ms > 32).length, max: Math.round(Math.max(...gaps)) };
       });
       const after = await metrics();
