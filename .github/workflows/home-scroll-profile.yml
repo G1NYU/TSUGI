@@ -8,6 +8,8 @@ on:
       - packages/web/src/app/watch/watch.css
       - packages/web/src/components/shell/stremio-addon-settings.tsx
       - packages/web/src/components/shell/stremio-workspace.css
+      - packages/web/src/components/shell/watch-catalogue-board.tsx
+      - packages/web/src/components/media/cards.tsx
       - packages/web/src/components/cached-image.tsx
       - packages/web/src/components/media/catalogue-poster.tsx
       - packages/web/tests/home-scroll-profile.mjs
@@ -37,6 +39,7 @@ jobs:
       - run: pnpm -F @aiostreams/web build:standalone
       - name: Compare both viewport orders in fresh Chromium processes
         env:
+          TSUGI_HOME_RETURN: ${{ contains(github.event.head_commit.message, '[home-return]') && '1' || '0' }}
           TSUGI_COLD_HOME: ${{ contains(github.event.head_commit.message, '[cold-home]') && '1' || '0' }}
           TSUGI_MOVIES_HOME_ONLY: '1'
           TSUGI_HOME_SHARED_MENU_AB: '1'
@@ -49,6 +52,10 @@ jobs:
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
           test -s packages/web/dist-standalone/index.html
+          if [[ "$TSUGI_HOME_RETURN" == 1 ]]; then
+            node packages/web/tests/reader-browser-smoke.mjs
+            exit 0
+          fi
           for order in narrow-first wide-first; do
             TSUGI_SCROLL_PROFILE="$order" node packages/web/tests/reader-browser-smoke.mjs
           done

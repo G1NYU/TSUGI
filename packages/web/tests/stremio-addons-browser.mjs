@@ -884,6 +884,32 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await assertArtwork(cachedResume);
     assert.ok(missingResumeRequests>0&&availableResumeRequests>0,'persisted resume artwork falls back after a failed first URL');
     assert.equal(await page.evaluate(()=>window.__stremioFixture.calls.some(a=>a.kind==='profile-request'&&a.action.kind==='tmdb-title'&&a.action.itemId==='tt90031')),false);
+    const homeRequests=()=>page.evaluate(()=>window.__stremioFixture.calls.filter(call=>
+      call.kind==='profile-request'&&call.action.kind==='browse-catalog'&&
+      ['films','mal.airing'].includes(call.action.catalogId)&&!call.action.extras.search).length);
+    const beforeReturn=await homeRequests(),failedBeforeReturn=missingResumeRequests;
+    assert.ok(beforeReturn>=2);
+    const returnNav=watch.locator('.tsugi-watch-nav');
+    await returnNav.getByRole('button',{name:'Continue watching',exact:true}).click();
+    await film.waitFor({state:'detached'});
+    await returnNav.getByRole('button',{name:'Home',exact:true}).click();
+    await film.waitFor();
+    await malRow.waitFor();
+    await assertArtwork(cachedResume);
+    const leadImage=cachedResume.locator('img[fetchpriority="high"]');
+    assert.equal(await leadImage.evaluate(img=>getComputedStyle(img).transitionProperty.includes('opacity')),false);
+    assert.equal(missingResumeRequests,failedBeforeReturn,'lead uses the last successful image first');
+    assert.equal(await homeRequests(),beforeReturn,'populated addon rows survive a trip away from Home');
+    console.log('PASS: returning Home restores populated rows and the successful lead artwork without a fade.');
+    if(process.env.TSUGI_HOME_RETURN==='1'){
+      await watch.getByRole('button',{name:'Refresh catalogues',exact:true}).click();
+      await page.waitForFunction(count=>window.__stremioFixture.calls.filter(call=>
+        call.kind==='profile-request'&&call.action.kind==='browse-catalog'&&
+        ['films','mal.airing'].includes(call.action.catalogId)&&!call.action.extras.search).length>count,beforeReturn);
+      await film.waitFor();
+      console.log('PASS: explicit refresh bypasses the Home snapshot.');
+      return;
+    }
     const resumeImages=board.locator('[data-home-resume] [data-ui="wide-card-image"]');
     await page.waitForFunction(()=>document.querySelectorAll('[data-home-resume] [data-ui="wide-card-image"]').length>=2);
     assert.ok(await resumeImages.evaluateAll(images=>{const tops=images.map(el=>el.getBoundingClientRect().top);return Math.max(...tops)-Math.min(...tops)<=1;}),'Continue watching images share one top edge despite different card sizes');
@@ -4720,6 +4746,9 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
 
 /** Standalone Home with real poster URLs routed to deterministic fixture art. */
 export async function verifyMoviesHomePerformanceBrowser({browser,origin,installDesktopFixture,screenshotDir,baseline=false}){
+  if(process.env.TSUGI_HOME_RETURN==='1'){
+    return verifyContentFirstWatch({browser,origin,installDesktopFixture,screenshotDir});
+  }
   const art=await readFile(new URL('../public/design/shared/hero-neon.webp',import.meta.url));
   const stress=process.env.TSUGI_HOME_SHARED_MENU_AB==='1';
   const order=stress && process.env.TSUGI_SCROLL_PROFILE;

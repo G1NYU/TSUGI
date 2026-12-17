@@ -88,6 +88,9 @@ function decoded(src: string): Promise<void> {
 const firstOf = (sources: Sources) =>
   (Array.isArray(sources) ? sources[0] : sources) ?? undefined;
 
+// Only the latest Continue Watching lead needs its successful fallback on remount.
+let resumeImage:{key:string;url:string}|undefined;
+
 /** A list is tried in order, moving on when an image fails to load. */
 export function Artwork({
   src,
@@ -98,6 +101,7 @@ export function Artwork({
   eager = false,
   highPriority = false,
   cataloguePoster = false,
+  resumeKey,
 }: {
   src: ArtworkSource;
   alt: string;
@@ -109,15 +113,19 @@ export function Artwork({
   eager?: boolean;
   highPriority?: boolean;
   cataloguePoster?: boolean;
+  resumeKey?: string;
 }) {
   const [box, measure] = useBox();
   const resolved =
     typeof src === 'function' ? (box ? src(box.width) : undefined) : src;
-  const sources = Array.isArray(resolved)
+  const candidates = Array.isArray(resolved)
     ? resolved
     : resolved
       ? [resolved]
       : [];
+  const [previous]=React.useState(()=>resumeKey && resumeImage?.key===resumeKey ? resumeImage.url : undefined);
+  const restored=previous !== undefined && candidates.includes(previous);
+  const sources=restored ? [previous,...candidates.filter(url=>url!==previous)] : candidates;
   const key = sources.join('|');
   // What an earlier card drew of the image, shown before this one is measured,
   // so a page built again shows its artwork at once.
@@ -139,6 +147,7 @@ export function Artwork({
   const loaded = currentKey ? loadedKey === currentKey : !!early;
   const onLoad = (el: Element | null) => {
     if (!currentKey) return;
+    if(resumeKey && current)resumeImage={key:resumeKey,url:current};
     setUnseen(!!el && !onScreen(el));
     setLoadedKey(currentKey);
   };
@@ -149,7 +158,7 @@ export function Artwork({
   const imageClass = cn(
     // A focus's scale keeps up with focus; a loaded image fades in slower.
     'absolute inset-0 h-full w-full object-cover [transition-duration:250ms,300ms]',
-    unseen ? 'transition-[transform]' : 'transition-[transform,opacity]',
+    unseen || restored ? 'transition-[transform]' : 'transition-[transform,opacity]',
     // Scaled at rest too: gaining or losing a transform costs a layout, changing one doesn't.
     'scale-100',
     !direct && (loaded ? 'opacity-100' : 'opacity-0'),
@@ -544,6 +553,7 @@ export function PosterCard(props: PosterCardProps) {
 }
 
 export interface WideCardProps {
+  resumeKey?: string;
   contextActions?: CardContextAction[];
   /** An episode's actions may need a more specific label than its series title. */
   contextTitle?: string;
@@ -605,6 +615,7 @@ export function WideCard(props: WideCardProps) {
           alt={title}
           eager={props.priorityArtwork}
           highPriority={props.priorityArtwork}
+          resumeKey={props.resumeKey}
           standIn={standIn}
           className={cn(
             'group-hover/wide:scale-[1.03] group-focus-visible/wide-link:scale-[1.03]',
