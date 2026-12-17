@@ -426,3 +426,9 @@ redirects, or response bodies. Packages with nested, missing, or conflicting
 source URLs stay unverified rather than scoring the wrong page. A server error or refusal can be skipped; verification,
 unknown and a website that merely answered are not a green source-health
 claim. Turning the option off or leaving the list stops issuing new checks.
+
+### Mihon/Suwayomi AVIF pages and covers
+
+The pinned Suwayomi runtime may return original AVIF bytes from an extension when image conversion is disabled. Reader now accepts still AVIF on authenticated Suwayomi page and cover transfers. The native broker checks the bounded file-type box before emitting `image/avif`; the frontend keeps the existing page and cover size limits, queue and session checks. The change does not expand the icon, Kotatsu, or local-import allowlists.
+
+Regression coverage uses an original 16×24 AVIF swatch, rejects malformed or unrelated container brands, and reopens a failed chapter page through the normal Retry action. This format change does not alter source authentication or address providers that deny access.

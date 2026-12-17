@@ -189,7 +189,11 @@ async function transferImage(action: ImageAction, signal?: AbortSignal, cacheTag
   const blob = await response.blob();
   signal?.throwIfAborted();
   const limit = action.kind === 'extension-icon' ? 512 * 1024 : coverKey !== undefined ? 4 * 1024 * 1024 : 24 * 1024 * 1024;
-  if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(blob.type) || blob.size === 0 || blob.size > limit)
+  const suwayomiArtwork = action.kind === 'page' || action.kind === 'cover'
+    || (action.kind === 'engine-read' && action.request.kind === 'cover' && action.request.manga.engine === 'suwayomi');
+  const supported = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(blob.type)
+    || (suwayomiArtwork && blob.type === 'image/avif');
+  if (!supported || blob.size === 0 || blob.size > limit)
     throw new Error(t({ id: "Invalid reading image.", message: "Invalid reading image." }));
   if (coverKey !== undefined) rememberCover(coverKey, blob);
   if (iconKey) rememberIcon(iconKey, blob);

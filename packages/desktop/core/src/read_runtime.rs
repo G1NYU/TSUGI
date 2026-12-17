@@ -1078,9 +1078,25 @@ fn image_mime(bytes: &[u8]) -> Option<&'static str> {
         Some("image/gif")
     } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
         Some("image/webp")
+    } else if reader_avif(bytes) {
+        Some("image/avif")
     } else {
         None
     }
+}
+
+// Sniff a bounded, ordinary ISO BMFF file-type box, not arbitrary HEIF or video.
+// Recognize the still AVIF brand only; the WebView decoder validates the image.
+fn reader_avif(bytes: &[u8]) -> bool {
+    let Some(header) = bytes.get(..16) else { return false; };
+    let size = u32::from_be_bytes([header[0], header[1], header[2], header[3]]) as usize;
+    if header.get(4..8) != Some(b"ftyp") || !(16..=4096).contains(&size)
+        || size % 4 != 0 || size >= bytes.len()
+    {
+        return false;
+    }
+    let major = &header[8..12];
+    major == b"avif" || (major == b"mif1" && bytes[16..size].chunks_exact(4).any(|brand| brand == b"avif"))
 }
 
 pub struct PageImage {
@@ -3064,6 +3080,27 @@ mod tests {
         ] {
             assert!(PagePath::parse(path, 7, 0).is_err());
         }
+        assert_eq!(image_mime(b"<svg/>"), None);
+    }
+
+    #[test]
+    fn reader_accepts_still_avif_without_accepting_other_bmff_images_or_video() {
+        let avif = STANDARD.decode("AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAAKQAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAAEAAAABgAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAAMW1kYXQSAAoJGA0+7RAQ0GhAMhoUx4eGZQIIIJ5QAAAAVYGS+JZsUuU7lHuysA==").unwrap();
+        assert_eq!(image_mime(&avif), Some("image/avif"));
+        let mut compatible = avif.clone();
+        compatible[8..12].copy_from_slice(b"mif1");
+        assert_eq!(image_mime(&compatible), Some("image/avif"));
+        compatible[16..20].copy_from_slice(b"heic");
+        assert_eq!(image_mime(&compatible), None);
+        let mut video = avif.clone();
+        video[8..12].copy_from_slice(b"isom");
+        assert_eq!(image_mime(&video), None);
+        for size in [0_u32, 1, 15, 17, 4097, u32::MAX] {
+            let mut malformed = avif.clone();
+            malformed[..4].copy_from_slice(&size.to_be_bytes());
+            assert_eq!(image_mime(&malformed), None);
+        }
+        assert_eq!(image_mime(&avif[..32]), None);
         assert_eq!(image_mime(b"<svg/>"), None);
     }
 

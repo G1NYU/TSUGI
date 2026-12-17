@@ -4,6 +4,8 @@ export async function verifyReaderPagedProgressBrowser({browser, origin, install
   const page=await browser.newPage({viewport:{width:1440,height:960},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(15000);
   const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=','base64');
+  // Original 16×24 generated image, served by the fixed Reader fixture endpoint.
+  const avif=Buffer.from('AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAAKQAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAAEAAAABgAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAAMW1kYXQSAAoJGA0+7RAQ0GhAMhoUx4eGZQIIIJ5QAAAAVYGS+JZsUuU7lHuysA==','base64');
   let fail=true;
   try {
     await page.addInitScript({content:`(${installDesktopFixture.toString()})();window.__readerFixture.spreadProgressFixture=true;localStorage.setItem('tsugi-startup-area-v1','"read"');localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('tsugi-reader-preferences',JSON.stringify({mode:'spread',spreadLayout:'adaptive',rtl:true,resume:true}));`});
@@ -12,7 +14,8 @@ export async function verifyReaderPagedProgressBrowser({browser, origin, install
       if(url.origin!==origin)return route.abort();
       if(!url.pathname.startsWith('/__tsugi_read/page/'))return route.continue();
       const pageIndex=await page.evaluate(path=>window.__readerFixture.pagePaths?.[path],url.pathname);
-      return route.fulfill(fail&&pageIndex===1?{status:404,body:'Fixture page unavailable'}:{contentType:'image/png',body:png});
+      if(pageIndex===1)return route.fulfill(fail?{status:404,body:'Fixture page unavailable'}:{contentType:'image/avif',body:avif});
+      return route.fulfill({contentType:'image/png',body:png});
     });
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     const read=page.locator('[data-page="read"]');
@@ -42,6 +45,7 @@ export async function verifyReaderPagedProgressBrowser({browser, origin, install
     fail=false;
     await unavailable.click();
     await shown(1);
+    assert.deepEqual(await reader.locator('[data-reader-page="1"] img').evaluate(image=>[image.naturalWidth,image.naturalHeight]),[16,24]);
     await shown(2);
     await page.waitForFunction(()=>window.__readerFixture.progress.some(event=>
       event.session===window.__readerFixture.activeChapter?.session && event.index===0));
