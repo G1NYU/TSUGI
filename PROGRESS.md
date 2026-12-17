@@ -1,3 +1,11 @@
+## December 17 — Movies Home return navigation
+
+The owner reported that comparison installer 1b1dded felt best so far, with a flash on the first Continue Watching card and some Stremio rows loading again on return.
+
+[Source d4a973a](https://github.com/G1NYU/TSUGI/commit/d4a973acfbe26bdd231ebc307528e0ad7f35268d) on research/watch-home-scroll-profile keeps one in-memory Home snapshot scoped by profile and ordered catalogue identities. watch-catalogue-board.tsx restores populated pages among the first 48 rows for five minutes and displays prior resume cards while reading current history. Manual Refresh bypasses the snapshot. cards.tsx reuses the successful lead URL only when it remains a candidate for the same profile and item. Protected artwork stays on the existing native path.
+
+[Windows checks](https://github.com/G1NYU/TSUGI/actions/runs/50001397960) passed typecheck, lint, standalone build and focused Chromium coverage in stremio-addons-browser.mjs using the [home-return] mode of home-scroll-profile.yml. Home → Continue watching → Home reused the film and MAL rows without new catalogue requests, avoided the failed first URL and fade, and fetched fresh rows on manual refresh. This is a catalogue cache, not persistent storage of poster files. Next verify actual WebView2 navigation with real addons, profile switches and expiry. No installer or public release for this change.
+
 ## December 17 — Movies Home comparison installer
 
 [Windows x64 setup](https://github.com/G1NYU/TSUGI/actions/runs/49979603823/artifacts/17084783698) from `research/tsugi-beta2-kotatsu-watch-comparison` at 1b1dded95b51ac3ccc2db88fe25f207178364892. [All five jobs](https://github.com/G1NYU/TSUGI/actions/runs/49979603823) passed, including browser regression, native build, packaging, upgrades and setup download verification. EXE SHA-256 `e9d17c38639d37e3316f08385dd99aa0e831776902c06376800b08a60872be0b`. Internal comparison only.
