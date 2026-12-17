@@ -4783,7 +4783,7 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
   if(cold){
     const modes=process.env.TSUGI_COLD_HOME_GROUPS==='art'
       ?['normal','contained','offscreen','still','static-ancestors','pending','hidden','small']
-      :process.env.TSUGI_COLD_HOME_GROUPS!=='selectors'?['normal','previous-layout','freeze-unmatched','static-ancestors']
+      :process.env.TSUGI_COLD_HOME_GROUPS!=='selectors'?['normal','pending','previous-layout','freeze-unmatched','static-ancestors']
       :['normal','freeze-hidden','freeze-unmatched','freeze-global','keep-shell','keep-rail','keep-watch','keep-root','keep-other','static-ancestors'];
     if(order==='wide-first')modes.reverse();
     viewports.splice(0,viewports.length,...modes.map(mode=>({width:2048,height:1124,mode})));
@@ -4804,7 +4804,7 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
         };
       });
       const held=[];
-      let holding=false;
+      let holding=mode==='pending';
       let posterArt=art;
       if(posterHeight||mode==='small'){
         const { resizeFixture }=await import('./home-scroll-profile.mjs');
@@ -4928,7 +4928,6 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
           },mode);
           console.log('HOME_FROZEN_RULES',JSON.stringify(count));
         }
-        holding=mode==='pending';
         try{
           await profileFirstVisit(page,first,order,mode);
           if(mode==='normal'){
@@ -4951,7 +4950,15 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
           holding=false;
           await Promise.all(held.map(route=>route.fulfill({contentType:'image/webp',body:art,headers:{'access-control-allow-origin':'*'}})));
         }
-        if(mode==='pending')assert.ok(held.length,'Delayed poster requests must be exercised');
+        if(mode==='pending'){
+          assert.ok(held.length,'Delayed poster requests must be exercised');
+          await page.waitForFunction(()=>[...document.querySelectorAll('[data-ui="watch-catalogue-shelf"]')].some(row=>{
+            const box=row.getBoundingClientRect();
+            const image=row.querySelector('img[data-ui="artwork"]');
+            return box.top>=0&&box.bottom<=innerHeight&&image?.naturalWidth>0;
+          }),null,{timeout:8000});
+          console.log('PASS: visible posters filled after release without further scrolling.');
+        }
         console.log('HOME_HELD',mode,held.length);
         continue;
       }

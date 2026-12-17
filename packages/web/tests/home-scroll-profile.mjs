@@ -314,7 +314,15 @@ export async function profileFirstVisit(page, shelf, order, mode) {
       console.log('HOME_VISIT', JSON.stringify({ order, mode, phase, ...result, ms }));
       assert.ok(result.frames > 0 && Math.abs(result.moved - 6000) <= 4, 'Incomplete first-visit path');
       assert.ok(result.final.rows > result.initial.rows || phase === 'repeat', 'Expected catalogue pagination');
-      if (mode === 'normal' && phase === 'first') assert.ok(result.loads > 0);
+      if (mode === 'pending') assert.equal(result.final.decoded, 0, 'No fixture posters may load during the delayed pass');
+      if (mode === 'normal' && phase === 'first') {
+        // Fast traversal can legitimately skip every intermediate shelf.
+        // Require decoded artwork in the landing viewport once movement stops.
+        await page.waitForFunction(() => [...document.querySelectorAll('[data-ui="watch-catalogue-shelf"]')].some(row => {
+          const box = row.getBoundingClientRect();
+          return box.top >= 0 && box.bottom <= innerHeight && row.querySelector('img[data-ui="artwork"]')?.naturalWidth > 0;
+        }), null, { timeout: 8000 });
+      }
     }
   } finally {
     await cdp.detach();
