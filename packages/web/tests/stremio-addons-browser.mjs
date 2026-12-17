@@ -4884,9 +4884,11 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
         }
         const first=watch.locator('[data-ui="watch-catalogue-shelf"]').filter({hasText:/Fixture shelf 1(?:\D|$)/}).first();
         await first.evaluate(el=>el.scrollIntoView({block:"start",behavior:"instant"}));
-        await first.locator('img[data-ui="artwork"][src]').first().evaluate(img=>img.decode());
+        const firstImage=first.locator('img[data-ui="artwork"][src]').first();
+        if(holding)await firstImage.waitFor({state:'attached',timeout:8000});
+        else await firstImage.evaluate(img=>img.decode());
         await page.waitForTimeout(800);
-        if(mode==='hidden'||mode==='pending')await page.addStyleTag({content:
+        if(mode==='hidden')await page.addStyleTag({content:
           '[data-ui="watch-catalogue-shelf"] [data-ui="poster-card-image"] { opacity:0!important }'});
         if(mode==='contained')await page.addStyleTag({content:
           '[data-ui="watch-catalogue-shelf"] { contain:layout style!important }'});
