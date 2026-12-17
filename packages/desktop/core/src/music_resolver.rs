@@ -1408,29 +1408,38 @@ mod tests {
         std::fs::remove_file(&path.0).expect("failed export releases its file handle");
     }
 
+    #[cfg(any(windows, unix))]
     #[test]
     fn output_pipe_cancellation_does_not_wait_for_child_eof() {
-        #[cfg(windows)]
-        let mut child = Command::new("cmd").args(["/D", "/C", "ping -n 6 127.0.0.1 >nul"]).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
-        #[cfg(unix)]
-        let mut child = Command::new("sh").args(["-c", "sleep 5"]).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
-        #[cfg(any(windows, unix))]
-        {
-            let cancelled = Arc::new(AtomicBool::new(false));
-            let flag = cancelled.clone();
-            let mut stdout = child.stdout.take().unwrap();
-            let reader = std::thread::spawn(move || read_cancellable(&mut stdout, &mut [0; 8], &flag));
-            std::thread::sleep(Duration::from_millis(50));
-            assert!(!reader.is_finished(), "fixture must be blocked on a still-open pipe");
-            let start = Instant::now();
-            cancelled.store(true, Ordering::Release);
-            let deadline = Instant::now() + Duration::from_secs(2);
-            while !reader.is_finished() && Instant::now() < deadline { std::thread::sleep(Duration::from_millis(10)); }
-            let _ = child.kill(); let _ = child.wait();
-            assert!(reader.is_finished(), "cancellation must not wait for a descendant holding the pipe");
-            assert_eq!(reader.join().unwrap(), Err(CANCELLED));
-            assert!(start.elapsed() < Duration::from_secs(2));
-        }
+        // Keep the producer alive and its stdout open without relying on a
+        // shell, a second process, or an arbitrary producer exit time.
+        let mut child = echo_child();
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let flag = cancelled.clone();
+        let mut stdout = child.0.stdout.take().unwrap();
+        let (entered, entered_rx) = std::sync::mpsc::channel();
+        let (complete, complete_rx) = std::sync::mpsc::channel();
+        let reader = std::thread::spawn(move || {
+            let _ = entered.send(());
+            let _ = complete.send(read_cancellable(&mut stdout, &mut [0; 8], &flag));
+        });
+
+        entered_rx.recv_timeout(Duration::from_secs(2)).expect("reader started");
+        assert_eq!(
+            complete_rx.recv_timeout(Duration::from_millis(60)),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout),
+            "an idle producer must not yield data or EOF",
+        );
+        cancelled.store(true, Ordering::Release);
+        // Observe the result before touching the child. Waiting for or
+        // terminating the child is cleanup, not part of cancellation latency.
+        assert_eq!(
+            complete_rx.recv_timeout(Duration::from_secs(2)),
+            Ok(Err(CANCELLED)),
+            "the reader must cancel within two seconds without producer EOF",
+        );
+        assert!(child.0.try_wait().unwrap().is_none(), "producer must still be alive");
+        reader.join().unwrap();
     }
 
     #[cfg(windows)]

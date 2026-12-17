@@ -48,7 +48,9 @@ export async function verifyMusicLibraryLayoutBrowser({ browser, origin, install
     for(const width of [2048,480]){
       await page.setViewportSize({width,height:width===2048?1124:900});
       const badge=await savedListCount.evaluate(el=>{
-        const {height,width}=el.getBoundingClientRect();
+        // The row may still be easing after hover/focus. Measure the badge's
+        // actual layout box, independent of the enclosing button's scale.
+        const {offsetHeight:height,offsetWidth:width}=el;
         const style=getComputedStyle(el);
         const contents = new Range();
         contents.selectNodeContents(el);
