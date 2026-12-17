@@ -1034,9 +1034,18 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     assert.match(shelfFont.family,/^Interface(?:,|$)/);
     assert.ok(await page.evaluate(async()=>{const faces=await document.fonts.load('600 18px Interface','Popular films');return faces.some(face=>face.family==='Interface'&&face.status==='loaded');}));
     assert.ok(shelfFont.weight>=600&&shelfFont.weight<=750);
-    const heroFont=await board.locator('[data-ui="hero"] h2').evaluate(el=>({family:getComputedStyle(el).fontFamily,weight:Number(getComputedStyle(el).fontWeight)}));
-    assert.match(heroFont.family,/^Interface(?:,|$)/);
-    assert.ok(heroFont.weight>=600&&heroFont.weight<=750);
+    const heroFont=await board.locator('[data-ui="hero"] h2').evaluate(el=>({
+      logo:!!el.querySelector('.tsugi-watch-featured-logo'),family:getComputedStyle(el).fontFamily,
+      weight:Number(getComputedStyle(el).fontWeight),style:getComputedStyle(el).fontStyle,
+    }));
+    if(heroFont.logo){
+      assert.match(heroFont.family,/^Interface(?:,|$)/);
+      assert.ok(heroFont.weight>=600&&heroFont.weight<=750);
+    }else{
+      assert.match(heroFont.family,/^Arial/);
+      assert.equal(heroFont.style,'italic');
+      assert.equal(heroFont.weight,1000);
+    }
     await watch.evaluate(node=>node.scrollTo({top:0}));
     const hero=board.locator('[data-ui="hero"]');
     assert.equal(await hero.evaluate(node=>getComputedStyle(node).borderRadius),'0px');
@@ -2682,6 +2691,19 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await legacyResume.waitFor();
     await assertArtwork(legacyResume);
     assert.equal(await board.getByText('Saved fallback fixture',{exact:true}).count(),0,'resume artwork remains profile-local');
+    // A profile without a preference must not enter the Cinemeta fallback.
+    await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
+    assert.equal(await board.locator('[data-home-catalogue]').count(),0);
+    assert.equal(await page.evaluate(()=>window.__stremioFixture.calls.some(c=>c.kind==='profile-request'&&c.profileId===2&&c.action.kind==='browse-catalog')),false);
+    async function enableCatalogues(){
+      await tools.getByRole('button',{name:'Appearance',exact:true}).click();
+      const toggle=appearance.getByRole('switch',{name:'Show Stremio catalogues'});
+      assert.equal(await toggle.getAttribute('aria-checked'),'false');
+      await toggle.click();
+      assert.equal(await toggle.getAttribute('aria-checked'),'true');
+      await appearance.getByRole('button',{name:'Close settings'}).click();
+    }
+    await enableCatalogues();
     await board.getByRole('button',{name:'Public movie fixture',exact:true}).click();
     await item.locator('[data-ui="watch-play-title"]').click();
     await groups.getByRole('heading',{name:'Independent stream',exact:true}).waitFor();
@@ -2878,8 +2900,10 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     assert.ok(await destinations.locator('[data-watch-destination="anime"]').isEnabled());
     await destinations.locator('[data-watch-destination="standalone"]').click();
     await destinations.getByRole('button',{name:'Continue',exact:true}).click();
-    await watch.getByRole('button',{name:'Public movie fixture',exact:true}).waitFor();
     await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
+    assert.equal(await board.locator('[data-home-catalogue]').count(),0,'catalogue opt-in is profile-local');
+    await enableCatalogues();
+    await watch.getByRole('button',{name:'Public movie fixture',exact:true}).waitFor();
     await seriesSpotlight.getByRole('button',{name:'Related fixture series',exact:true}).waitFor();
     assert.ok(await page.evaluate(()=>window.__stremioFixture.profiles.find(p=>p.profileId===window.__stremioFixture.active)?.sources.length===0),'TMDB Home discovery works with no installed addons');
     await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).click();

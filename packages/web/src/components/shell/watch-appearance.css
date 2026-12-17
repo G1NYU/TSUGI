@@ -216,3 +216,17 @@
 .watch-tv-logo [data-ui=artwork] {object-fit:contain;object-position:left bottom}
 .tsugi-watch-board [data-ui=poster-card-image]:has(.watch-tv-caption)::after {content:"";position:absolute;inset:0;background:linear-gradient(transparent 24%,#030411c9);pointer-events:none}
 .tsugi-watch-board[data-effect="2"] :is([data-ui=poster-card-image],.tsugi-watch-search-result-art) [data-ui=artwork] {transition-property:transform}
+.tsugi-watch-featured-actions .watch-options {
+  width:44px;display:grid;place-items:center;flex:none;padding:0;background:#10121888;
+  border:1px solid #ffffff21;backdrop-filter:blur(16px);
+}
+.watch-hero-menu {
+  position:fixed;inset:auto;margin:0;width:min(230px,92vw);padding:6px;border:1px solid #ffffff20;
+  background:#23252dfc;border-radius:17px;transform-origin:22px top;color:#fafafe;
+  & button {display:flex;align-items:center;gap:9px;border-radius:10px;font-size:14px;font-weight:600;min-height:40px;padding:0 12px;width:100%}
+  & button:hover {background:#ffffff12}
+  & svg {width:17px;height:17px;flex:none}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .watch-hero-menu:popover-open {animation:watch-pop .27s cubic-bezier(.2,.8,.2,1)}
+}

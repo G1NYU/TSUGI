@@ -135,7 +135,7 @@ function HomeCustomization({layout,save,error,busy}:{layout:WatchHomeLayout;save
   </section>;
 }
 function cardArt(item:Item,pattern:string|undefined,prefs:Appearance){
-  const posters=watchPosterSources(item,pattern);
+  const posters=watchPosterSources(item,pattern,item.background);
   const sources=prefs.tv?watchLandscapeSources(item,pattern,item.background,...posters):posters;
   return artworkQuality(sources,prefs.quality,prefs.tv);
 }
@@ -169,6 +169,9 @@ function MoviesHomeHero({profileId,featuredItems,active,paused,busy,customizing,
     featuredItems:ReturnType<typeof chooseWatchFeatured<{sourceId?:number}>>;customizing:boolean;continuing:WatchHistoryEntry[];
   }){
   const [featuredResolved,setFeaturedResolved]=React.useState<{key:string;title:TmdbTitle}|null>(null);
+  const options=React.useRef<HTMLDivElement>(null);
+  const menuId=React.useId();
+  const [menuOpen,setMenuOpen]=React.useState(false);
   const [heroKey,setHeroKey]=React.useState<string>();
   const [heroAutoPaused,setHeroAutoPaused]=React.useState(false);
   const [heroHovered,setHeroHovered]=React.useState(false);
@@ -195,10 +198,18 @@ function MoviesHomeHero({profileId,featuredItems,active,paused,busy,customizing,
   },[hasHero]);
   const nextHeroKey=featuredItems.length>1?featuredItems[(heroIndex+1)%featuredItems.length].key:undefined;
   React.useEffect(()=>{
-    if(!active||paused||busy||customizing||reducedMotion||heroAutoPaused||heroHovered||heroFocused||!heroVisible||!documentVisible||!nextHeroKey||nextHeroKey===displayedKey)return;
+    if(!active||paused||busy||customizing||reducedMotion||heroAutoPaused||menuOpen||heroHovered||heroFocused||!heroVisible||!documentVisible||!nextHeroKey||nextHeroKey===displayedKey)return;
     const timer=window.setTimeout(()=>setHeroKey(nextHeroKey),6000);
     return ()=>window.clearTimeout(timer);
-  },[active,paused,busy,customizing,reducedMotion,heroAutoPaused,heroHovered,heroFocused,heroVisible,documentVisible,displayedKey,nextHeroKey]);
+  },[active,paused,busy,customizing,reducedMotion,heroAutoPaused,menuOpen,heroHovered,heroFocused,heroVisible,documentVisible,displayedKey,nextHeroKey]);
+  React.useEffect(()=>{
+    const menu=options.current;
+    if(!menu)return;
+    const sync=()=>setMenuOpen(menu.matches(':popover-open'));
+    menu.addEventListener('toggle',sync);
+    return ()=>menu.removeEventListener('toggle',sync);
+  },[displayedKey]);
+  React.useEffect(()=>{options.current?.hidePopover();},[displayedKey,paused]);
   const featuredId=featured?.item.id,featuredType=featured?.item.mediaType;
   const featureKey=JSON.stringify([profileId,featuredId,featuredType]);
   const featuredMetadata=featuredResolved?.key===featureKey?featuredResolved.title:null;
@@ -221,8 +232,24 @@ function MoviesHomeHero({profileId,featuredItems,active,paused,busy,customizing,
         <div className="tsugi-watch-featured-meta"><span>{featured.kind==='series'?t`Series`:featured.kind==='movie'?t`Movie`:t`Anime`}</span>{featuredYear&&<span>{featuredYear}</span>}{featuredRating!==undefined&&featuredRating>0&&<span className="tsugi-watch-rating"><ProviderRating provider="tmdb" label={t`TMDB`} value={featuredRating.toFixed(1)+'/10'}/></span>}{!!featuredMetadata?.genres?.length&&<span>{featuredMetadata.genres.slice(0,2).join(' · ')}</span>}</div>
         {(featuredMetadata?.description||featured.item.description)&&<p className="line-clamp-2">{featuredMetadata?.description??featured.item.description}</p>}
         <div className="tsugi-watch-featured-actions">
-          {featuredResume&&openHistory?<><button type="button" className="tsugi-discover-button tsugi-home-hero-primary" {...magnetic} disabled={busy} onClick={()=>openHistory(featuredResume)}><span><WatchIcon name="Play"/><Trans>Resume</Trans></span></button><button type="button" className="tsugi-discover-button tsugi-home-hero-secondary" data-surface-finish="glass-pill" disabled={busy} onClick={()=>openTitle(featured.item,featured.target.sourceId)}><Trans>View title</Trans></button></>:<><button type="button" className="tsugi-discover-button tsugi-home-hero-primary" {...magnetic} disabled={busy} onClick={()=>openTitle(featured.item,featured.target.sourceId)}><span><WatchIcon name="Play"/><Trans>View title</Trans></span></button>{featuredQueue&&<button type="button" className="tsugi-discover-button tsugi-home-hero-secondary" data-surface-finish="glass-pill" aria-pressed={featuredQueue.selected} disabled={featuredQueue.disabled} onClick={featuredQueue.run}><MovieGlyph name={featuredQueue.selected?'list':'add'}/>{featuredQueue.label}</button>}</>}
+          <button type="button" className="tsugi-discover-button tsugi-home-hero-primary" {...magnetic} disabled={busy}
+            onClick={()=>featuredResume&&openHistory?openHistory(featuredResume):openTitle(featured.item,featured.target.sourceId)}>
+            <span><WatchIcon name="Play"/>{featuredResume&&openHistory?t`Resume`:t`View title`}</span>
+          </button>
           {favorite&&<LiquidHeart selected={favorite.selected} label={favorite.label} disabled={favorite.disabled} run={favorite.run}/>}
+          <button type="button" className="watch-options" popoverTarget={menuId} aria-expanded={menuOpen} aria-label={t`More options`}
+            onClick={event=>{
+              const rect=event.currentTarget.getBoundingClientRect();
+              if(options.current){
+                options.current.style.left=Math.max(8,Math.min(innerWidth-238,rect.left))+'px';
+                options.current.style.top=Math.max(8,rect.bottom+8)+'px';
+              }
+            }}><WatchIcon name="Ellipsis"/></button>
+          <div className="watch-hero-menu" id={menuId} ref={options} popover="auto">
+            <button type="button" disabled={busy} onClick={()=>{options.current?.hidePopover();openTitle(featured.item,featured.target.sourceId);}}><WatchIcon name="Clapperboard"/><Trans>View title</Trans></button>
+            {featuredQueue&&<button type="button" disabled={featuredQueue.disabled} aria-pressed={featuredQueue.selected} onClick={()=>{options.current?.hidePopover();featuredQueue.run();}}><WatchIcon name="Bookmark"/>{featuredQueue.label}</button>}
+            {favorite&&<button type="button" disabled={favorite.disabled} aria-pressed={favorite.selected} onClick={()=>{options.current?.hidePopover();favorite.run();}}><WatchIcon name="Heart"/>{favorite.label}</button>}
+          </div>
         </div>
       </div>
         {featuredItems.length>1&&<div data-ui="watch-featured-nav" className="tsugi-watch-featured-nav" role="group" aria-label={t`Featured titles`}>
