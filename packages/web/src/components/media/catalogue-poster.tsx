@@ -46,9 +46,11 @@ function resize() {
 /** Paint only the centered object-cover crop. Never fetch or export protected pixels. */
 export function CataloguePoster({
   source,
+  alt,
   className,
 }: {
   source: React.RefObject<HTMLImageElement | null>;
+  alt?: string;
   className?: string;
 }) {
   const surface = React.useRef<HTMLCanvasElement>(null);
@@ -59,9 +61,9 @@ export function CataloguePoster({
 
     const original = img.style.visibility;
     const restore = () => {
-      if (canvas.hidden) return;
+      if (canvas.style.display === 'none') return;
       img.style.visibility = original;
-      canvas.hidden = true;
+      canvas.style.display = 'none';
       canvas.width = 0;
       canvas.height = 0;
     };
@@ -76,7 +78,7 @@ export function CataloguePoster({
       const width = Math.ceil(w * scale);
       const height = Math.ceil(h * scale);
       if (sw <= width || sh <= height || sw * sh < width * height * 2) return restore();
-      if (!canvas.hidden && canvas.width === width && canvas.height === height) return;
+      if (canvas.style.display !== 'none' && canvas.width === width && canvas.height === height) return;
       try {
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
         if (!ctx || ctx.isContextLost?.()) return restore();
@@ -87,13 +89,9 @@ export function CataloguePoster({
         canvas.height = height;
         ctx.imageSmoothingQuality = 'medium';
         ctx.drawImage(img, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, width, height);
-        // Keep the source measurable for resize without compositing an opacity fade.
-        if (img.alt) {
-          canvas.setAttribute('role', 'img');
-          canvas.setAttribute('aria-label', img.alt);
-          canvas.removeAttribute('aria-hidden');
-        }
-        canvas.hidden = false;
+        // Changing hidden or role here invalidates ancestor :has() selectors.
+        // Leave the source measurable so a resize can still use its box.
+        canvas.style.display = 'block';
         img.style.visibility = 'hidden';
       } catch {
         restore();
@@ -128,6 +126,7 @@ export function CataloguePoster({
     };
   }, [source]);
 
-  return <canvas ref={surface} data-ui="artwork" data-catalogue-preview="" aria-hidden="true"
-    hidden width={0} height={0} className={className} />;
+  return <canvas ref={surface} data-ui="artwork" data-catalogue-preview=""
+    role={alt ? 'img' : undefined} aria-label={alt || undefined} aria-hidden={!alt || undefined}
+    style={{ display: 'none' }} width={0} height={0} className={className} />;
 }

@@ -36,7 +36,7 @@ export function CachedImage({
   return (
     <>
       {image}
-      <CataloguePoster key={shown} source={view} className={props.className} />
+      <CataloguePoster key={shown} source={view} alt={props.alt} className={props.className} />
     </>
   );
 }

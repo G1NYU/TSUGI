@@ -4855,6 +4855,18 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
         holding=mode==='pending';
         try{
           await profileFirstVisit(page,first,order,mode);
+          if(mode==='normal'){
+            const preview=first.locator('canvas[data-catalogue-preview]').first();
+            await preview.waitFor({state:'visible'});
+            const state=await preview.evaluate(canvas=>{
+              const img=canvas.previousElementSibling;
+              const labelled=img.alt?canvas.getAttribute('aria-label')===img.alt&&canvas.getAttribute('role')==='img':canvas.getAttribute('aria-hidden')==='true';
+              const hidden=getComputedStyle(img).visibility==='hidden';
+              canvas.dispatchEvent(new Event('contextlost'));
+              return {labelled,hidden,restored:getComputedStyle(img).visibility==='visible'&&getComputedStyle(canvas).display==='none'};
+            });
+            assert.deepEqual(state,{labelled:true,hidden:true,restored:true});
+          }
           if(!holding){
             const { measurePosterMutations }=await import('./home-scroll-profile.mjs');
             await measurePosterMutations(page,first,order,mode);
@@ -4983,7 +4995,7 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
           const geometry=await poster.evaluate(img=>{
             const canvas=img.parentElement.querySelector('canvas[data-catalogue-preview]');
             return {source:[img.naturalWidth,img.naturalHeight],box:[img.clientWidth,img.clientHeight],
-              preview:canvas&&!canvas.hidden?[canvas.width,canvas.height]:null,
+              preview:canvas&&getComputedStyle(canvas).display!=='none'?[canvas.width,canvas.height]:null,
               visibility:getComputedStyle(img).visibility,dpr:devicePixelRatio,
               labelMatches:!img.alt||canvas?.getAttribute('aria-label')===img.alt};
           });
@@ -4991,7 +5003,7 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
           assert.equal(geometry.visibility,fallback?'visible':'hidden');
           if(!fallback)assert.ok(geometry.labelMatches);
           assert.deepEqual(geometry.preview,fallback?null:geometry.box.map(n=>Math.ceil(n*geometry.dpr*1.25)));
-          assert.equal(await hero.locator('canvas[data-catalogue-preview]:not([hidden])').count(),0);
+          assert.equal(await hero.locator('canvas[data-catalogue-preview]:visible').count(),0);
           await profileScroll(page,cdp,shelf(1),arm,'warmed');
           await profileScroll(page,cdp,shelf(1),arm,'wheel');
           await firstCard(1).scrollIntoViewIfNeeded();

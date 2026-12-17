@@ -182,7 +182,7 @@ export async function profileScroll(page, cdp, shelf, order, phase) {
       const measurement = () => page.evaluate(selector => {
         const images = [...document.querySelectorAll(selector)];
         const card = document.querySelector('[data-ui="watch-catalogue-shelf"] [data-ui="poster-card"]');
-        return { count: images.length, visible: images.filter(img => !img.hidden && getComputedStyle(img).visibility !== 'hidden').length,
+        return { count: images.length, visible: images.filter(img => getComputedStyle(img).display !== 'none' && getComputedStyle(img).visibility !== 'hidden').length,
           size: [card.offsetWidth, card.offsetHeight] };
       }, selector);
       const before = await measurement();
@@ -190,7 +190,7 @@ export async function profileScroll(page, cdp, shelf, order, phase) {
       const dimensions = await page.evaluate(selector => {
         const sizes = new Set();
         for (const img of document.querySelectorAll(selector)) {
-          if (img.naturalWidth && (getComputedStyle(img).visibility !== 'hidden' || img.nextElementSibling?.matches('canvas[data-catalogue-preview]:not([hidden])'))) {
+          if (img.naturalWidth && (getComputedStyle(img).visibility !== 'hidden' || (img.nextElementSibling?.matches('canvas[data-catalogue-preview]') && getComputedStyle(img.nextElementSibling).display !== 'none'))) {
             sizes.add([img.naturalWidth, img.naturalHeight, img.offsetWidth, img.offsetHeight].join('x'));
           }
         }
@@ -334,6 +334,7 @@ export async function measurePosterMutations(page, first, order, mode) {
     const child = document.createElement('img');
     const results = {};
     const tests = {
+      display: on => { probe.style.display = on ? 'none' : 'block'; },
       style: on => { probe.style.visibility = on ? 'hidden' : ''; },
       hidden: on => { probe.hidden = on; },
       role: on => on ? probe.setAttribute('role','img') : probe.removeAttribute('role'),
