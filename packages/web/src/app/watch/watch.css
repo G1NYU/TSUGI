@@ -8,7 +8,7 @@
  * The opaque browsing strip must never paint over direct playback, even
  * during loading, pause, or a fullscreen transition. Keep the browsing
  * scroll geometry and native resize/drag controls unchanged. */
-:root[data-host='desktop'] .tsugi-direct-watch:has(> [data-ui='direct-watch-player']) {border-block-start:0;}
+:root[data-host='desktop'] .tsugi-direct-watch[data-watch-playing] {border-block-start:0;}
 .tsugi-direct-watch>div>header {margin-bottom:24px;}
 .tsugi-direct-watch .tsugi-watch-picker {min-height:min(72vh,780px);}
 .tsugi-direct-watch .tsugi-watch-content {min-width:0;}
@@ -90,7 +90,7 @@
 /* Fit the profile chooser below native chrome and its own back header. Keep
  * natural overflow only when actual content cannot fit (small windows or
  * enlarged accessibility text), rather than forcing a viewport-height panel. */
-:root[data-host='desktop'] .tsugi-direct-watch:has([data-ui='watch-profile-picker'])>div:not([hidden]){
+:root[data-host='desktop'] .tsugi-direct-watch[data-watch-layout='profiles']>div:not([hidden]){
   display:flex;flex-direction:column;min-height:100%
 }
 :root[data-host='desktop'] .tsugi-direct-watch [data-ui='watch-profile-picker']{
@@ -110,7 +110,7 @@
   margin-block:clamp(12px,2vh,24px) 8px
 }
 @media(max-height:700px){
-  :root[data-host='desktop'] .tsugi-direct-watch:has([data-ui='watch-profile-picker'])>div>header{margin-bottom:12px}
+  :root[data-host='desktop'] .tsugi-direct-watch[data-watch-layout='profiles']>div>header{margin-bottom:12px}
   :root[data-host='desktop'] .tsugi-direct-watch [data-ui='watch-profile-picker'] .tsugi-watch-picker-content{padding-block:16px}
   :root[data-host='desktop'] .tsugi-direct-watch [data-ui='watch-profile-picker'] .tsugi-watch-profiles{margin-block:16px}
   :root[data-host='desktop'] .tsugi-direct-watch [data-ui='watch-profile-picker'] .tsugi-watch-create-form{margin-block-start:12px;gap:8px}
@@ -170,8 +170,8 @@
 
 /* The chooser is full-width like Home. Its own Back action returns to the
  * confirmed profile picker; the native title strip remains reserved. */
-:root[data-host='desktop'] .tsugi-direct-watch:has([data-ui='watch-hub-picker']){--tsugi-hero-strip:max(40px,var(--tsugi-window-strip,40px));border-block-start:0;padding:0;background:#0d1016;scroll-padding-block-start:calc(var(--tsugi-hero-strip) + 70px)}
-:root[data-host='desktop'] .tsugi-direct-watch:has([data-ui='watch-hub-picker'])>div>header:first-child{display:none}
+:root[data-host='desktop'] .tsugi-direct-watch[data-watch-layout='hubs']{--tsugi-hero-strip:max(40px,var(--tsugi-window-strip,40px));border-block-start:0;padding:0;background:#0d1016;scroll-padding-block-start:calc(var(--tsugi-hero-strip) + 70px)}
+:root[data-host='desktop'] .tsugi-direct-watch[data-watch-layout='hubs']>div>header:first-child{display:none}
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub[data-watch-pane='hubs']{display:block;min-width:0}
 
 /* Anime Overview artwork also fills the native drag strip, with all
@@ -228,7 +228,7 @@
 
 /* A translucent, noninteractive scrim protects the actual window buttons
  * on bright or scrolling artwork, without reintroducing an opaque strip. */
-:root[data-host='desktop'] .tsugi-direct-watch:not(:has(>[data-ui='direct-watch-player'])):is(:has([data-ui='watch-hub-picker']),:has(.tsugi-anime-hub[data-anime-overview]:not([hidden])))::after{
+:root[data-host='desktop'] .tsugi-direct-watch:not([data-watch-playing]):is([data-watch-layout='hubs'],:has(.tsugi-anime-hub[data-anime-overview]:not([hidden])))::after{
   content:'';position:fixed;inset:0 0 auto;height:var(--tsugi-hero-strip);z-index:20;
   pointer-events:none;background:linear-gradient(180deg,#1013197a,transparent);
 }

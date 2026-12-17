@@ -4,6 +4,10 @@ on:
     branches: [research/watch-home-scroll-profile]
     paths:
       - .github/workflows/home-scroll-profile.yml
+      - packages/web/src/app/watch/page.tsx
+      - packages/web/src/app/watch/watch.css
+      - packages/web/src/components/shell/stremio-addon-settings.tsx
+      - packages/web/src/components/shell/stremio-workspace.css
       - packages/web/src/components/cached-image.tsx
       - packages/web/src/components/media/catalogue-poster.tsx
       - packages/web/tests/home-scroll-profile.mjs

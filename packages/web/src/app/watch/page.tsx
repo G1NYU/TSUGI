@@ -4,7 +4,7 @@ import { t } from '@lingui/core/macro';
 import { Drawer } from '@aiostreams/ui/drawer';
 import { Button } from '@aiostreams/ui/button';
 import type { WatchEntryPane } from '@/lib/desktop-area';
-import { StremioAddonSettings } from '@/components/shell/stremio-addon-settings';
+import { StremioAddonSettings, type WatchBrowseLayout } from '@/components/shell/stremio-addon-settings';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { appEngine } from '@/lib/hosts/shell/player';
 import { consumeAddonMedia, beginAddonStreams, pollAddonStreams, cancelAddonStreams, retryAddonStreams, loadAllAddonSubtitles, prepareAddonMedia, saveWatchProgress, type AddonOptions, type AddonStreamGroup, type AddonVideo, type WatchPlayback, type WatchProgress } from '@/lib/hosts/shell/stremio';
@@ -48,13 +48,14 @@ export function DirectWatchPage({openWelcome,openVideo,initialProfileId,initialP
   const [viewing,setViewing]=React.useState<Viewing|null>(null);
   const [historyError,setHistoryError]=React.useState(false);
   const [returnedPlayback,setReturnedPlayback]=React.useState<WatchPlayback|null>(null);
+  const [browseLayout,setBrowseLayout]=React.useState<WatchBrowseLayout>('profiles');
   const playing=viewing?.playback;
   const trailerCovers=useTrailerCovers();
-  return <main data-page="direct-watch" className="tsugi-direct-watch" data-trailer-cover={trailerCovers||undefined}>
+  return <main data-page="direct-watch" className="tsugi-direct-watch" data-watch-layout={browseLayout} data-watch-playing={!!playing||undefined} data-trailer-cover={trailerCovers||undefined}>
     <div data-ui="watch-browse-layer" hidden={!!playing} inert={!!playing||trailerCovers}>
       <header className="flex flex-wrap gap-3 justify-between"><button type="button" className="tsugi-read-action" onClick={openWelcome}><Trans id="All media">All media</Trans></button></header>
       {historyError&&<p role="alert"><Trans>Watch progress could not be confirmed saved. Check your history before resuming.</Trans></p>}
-      <StremioAddonSettings workspace initialProfileId={initialProfileId} initialPane={initialPane} initialAnimeSearch={initialAnimeSearch} onProfileSelected={onProfileSelected} onHubSelected={onHubSelected} openServer={openVideo} onPlay={playback=>setViewing({playback,viewingId:newViewingId()})} returnedPlayback={returnedPlayback} historyActive={!playing&&!settingsOpen}/>
+      <StremioAddonSettings workspace onBrowseLayout={setBrowseLayout} initialProfileId={initialProfileId} initialPane={initialPane} initialAnimeSearch={initialAnimeSearch} onProfileSelected={onProfileSelected} onHubSelected={onHubSelected} openServer={openVideo} onPlay={playback=>setViewing({playback,viewingId:newViewingId()})} returnedPlayback={returnedPlayback} historyActive={!playing&&!settingsOpen}/>
     </div>
     {playing&&viewing&&<DirectPlayer key={playing.grantId??'review:'+playing.selection?.reviewId} playback={playing} viewingId={viewing.viewingId}
       close={()=>{setReturnedPlayback(playing);setViewing(null);}} switchPlayback={playback=>setViewing({playback,viewingId:playback.videoId===playing.videoId?viewing.viewingId:newViewingId()})}

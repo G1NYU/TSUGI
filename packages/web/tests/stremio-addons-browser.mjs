@@ -4707,6 +4707,7 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
   if(cold){
     const modes=process.env.TSUGI_COLD_HOME_GROUPS==='art'
       ?['normal','contained','offscreen','still','static-ancestors','pending','hidden','small']
+      :process.env.TSUGI_COLD_HOME_GROUPS!=='selectors'?['normal','previous-layout','small','pending']
       :['normal','freeze-hidden','freeze-unmatched','freeze-global','keep-shell','keep-rail','keep-watch','keep-root','keep-other','static-ancestors'];
     if(order==='wide-first')modes.reverse();
     viewports.splice(0,viewports.length,...modes.map(mode=>({width:2048,height:1124,mode})));
@@ -4765,17 +4766,46 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
       await page.goto(origin);
       await page.getByRole('button',{name:'Movies & TV',exact:true}).first().click();
       const watch=page.locator('[data-page="direct-watch"]');
+      await watch.locator('[data-ui="watch-profile-picker"]').waitFor();
+      assert.equal(await watch.getAttribute('data-watch-layout'),'profiles');
       await watch.locator('[data-ui="watch-profile-picker"]').getByRole('button',{name:'Default 1 addons',exact:true}).click();
       const picker=watch.locator('[data-ui="watch-hub-picker"]');
       await picker.locator('[data-watch-destination="standalone"]').click();
+      assert.equal(await watch.getAttribute('data-watch-layout'),'hubs');
       await picker.getByRole('button',{name:'Continue',exact:true}).click();
       const deep=watch.locator('[data-ui=watch-catalogue-shelf]').filter({hasText:'Fixture shelf 4'}).last();
       const cards=deep.locator('[data-ui="poster-card"]');
       await cards.first().waitFor({state:'attached',timeout:12000});
       assert.equal(await cards.count(),18);
+      assert.equal(await watch.getAttribute('data-watch-layout'),'rail');
+      assert.equal(await watch.locator('.tsugi-watch-hub[data-watch-layout="rail"] .tsugi-watch-shared-rail').count(),1);
+      assert.equal(await watch.locator('[data-ui="watch-browse-layer"] > header:first-child').isVisible(),false);
+      assert.equal(await watch.getAttribute('data-watch-playing'),null);
       await watch.locator('[data-home-spotlight] [data-ui="watch-rating-badges"]').first().waitFor({state:'attached'});
       if(cold){
         const { profileFirstVisit }=await import('./home-scroll-profile.mjs');
+        if(mode==='previous-layout'){
+          // Replay the former CSS on a disposable page, with identical React state.
+          const changed=await page.evaluate(()=>{
+            let count=0;
+            function restore(group){
+              for(const rule of group.cssRules){
+                if(rule.cssRules?.length)restore(rule);
+                const old=rule.selectorText;
+                if(!old)continue;
+                const selector=old.replaceAll('[data-watch-layout="rail"]',':has(.tsugi-watch-shared-rail)')
+                  .replaceAll('[data-watch-layout="profiles"]',':has([data-ui="watch-profile-picker"])')
+                  .replaceAll('[data-watch-layout="hubs"]',':has([data-ui="watch-hub-picker"])')
+                  .replaceAll('[data-watch-playing]',':has(> [data-ui="direct-watch-player"])');
+                if(selector!==old){rule.selectorText=selector;count++;}
+              }
+            }
+            for(const sheet of document.styleSheets)restore(sheet);
+            return count;
+          });
+          assert.ok(changed>=4,'Previous layout rules must be present for comparison');
+          console.log('HOME_PREVIOUS_LAYOUT',changed);
+        }
         const first=watch.locator('[data-ui="watch-catalogue-shelf"]').filter({hasText:/Fixture shelf 1(?:\D|$)/}).first();
         await first.evaluate(el=>el.scrollIntoView({block:"start",behavior:"instant"}));
         await first.locator('img[data-ui="artwork"][src]').first().evaluate(img=>img.decode());

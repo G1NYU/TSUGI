@@ -201,16 +201,16 @@
 .tsugi-watch-stream-page{background:var(--tsugi-canvas);color:var(--tsugi-ink);font-family:var(--tsugi-font)}
 
 /* Watch uses the shared desktop rail and restrained profile artwork. */
-.tsugi-watch-hub:has(.tsugi-watch-shared-rail){display:grid;grid-template-columns:var(--tsugi-rail-width,208px) minmax(0,1fr);gap:20px 28px;align-items:start}
-.tsugi-watch-hub:has(.tsugi-watch-shared-rail)>header{grid-column:2;grid-row:1}
-.tsugi-watch-hub:has(.tsugi-watch-shared-rail)>.tsugi-watch-content{grid-column:2;grid-row:2}
+.tsugi-watch-hub[data-watch-layout='rail']{display:grid;grid-template-columns:var(--tsugi-rail-width,208px) minmax(0,1fr);gap:20px 28px;align-items:start}
+.tsugi-watch-hub[data-watch-layout='rail']>header{grid-column:2;grid-row:1}
+.tsugi-watch-hub[data-watch-layout='rail']>.tsugi-watch-content{grid-column:2;grid-row:2}
 .tsugi-watch-shared-rail{grid-column:1;grid-row:1/3;min-width:0}
 .tsugi-watch-shared-rail .tsugi-watch-nav{position:static;width:100%;min-width:0;background:none;border:0;padding:0;gap:4px}
 /* Selection uses the shared rail's existing color/surface treatment, never
  * a decorative accent stripe. Keyboard focus retains its separate outline. */
 .tsugi-watch-shared-rail .tsugi-watch-nav-item{width:100%;justify-content:flex-start;text-align:left;border:0}
 .tsugi-watch-shared-rail .tsugi-watch-nav-item[aria-pressed='true']{border:0}
-.tsugi-watch-hub:has(.tsugi-watch-shared-rail)>header>div:first-child>.tsugi-watch-header-brand{display:none}
+.tsugi-watch-hub[data-watch-layout='rail']>header>div:first-child>.tsugi-watch-header-brand{display:none}
 .tsugi-watch-picker-art{background:radial-gradient(ellipse at 75% 12%,color-mix(in srgb,var(--tsugi-accent) 16%,transparent),transparent 62%),var(--tsugi-surface)}
 .tsugi-watch-avatar-minimal{font-family:var(--tsugi-font);font-size:clamp(34px,4vw,56px);font-weight:700;display:grid;place-items:center;letter-spacing:-.06em;background:linear-gradient(150deg,#40585b,#18282c);color:#e6f0ec}
 .tsugi-watch-avatar-minimal[data-color="1"]{background:linear-gradient(150deg,#68634d,#302d24);color:#faf2d8}
@@ -264,12 +264,12 @@
 }
 .tsugi-watch-history-actions:not(:disabled):hover,.tsugi-watch-history-actions[aria-expanded="true"]{background:var(--tsugi-surface);color:var(--tsugi-ink)}
 @media(max-width:760px){.tsugi-watch-collection-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,128px),1fr));gap:18px 14px}}
-@media(max-width:760px){.tsugi-watch-hub:has(.tsugi-watch-shared-rail){grid-template-columns:1fr}.tsugi-watch-hub:has(.tsugi-watch-shared-rail)>header,.tsugi-watch-hub:has(.tsugi-watch-shared-rail)>.tsugi-watch-content,.tsugi-watch-shared-rail{grid-column:1;grid-row:auto}}
+@media(max-width:760px){.tsugi-watch-hub[data-watch-layout='rail']{grid-template-columns:1fr}.tsugi-watch-hub[data-watch-layout='rail']>header,.tsugi-watch-hub[data-watch-layout='rail']>.tsugi-watch-content,.tsugi-watch-shared-rail{grid-column:1;grid-row:auto}}
 
-:root[data-host='desktop'] .tsugi-watch-hub:has(.tsugi-watch-shared-rail){grid-template-columns:var(--tsugi-rail-width) minmax(0,1fr);gap:clamp(16px,2vw,28px) var(--tsugi-page-gap,24px)}
-:root[data-host='desktop'] .tsugi-watch-hub:has(.tsugi-watch-shared-rail)>header{grid-column:2;grid-row:1}
-:root[data-host='desktop'] .tsugi-watch-hub:has(.tsugi-watch-shared-rail)>.tsugi-watch-content{grid-column:2;grid-row:2}
-:root[data-host='desktop'] .tsugi-direct-watch:has(.tsugi-watch-shared-rail)>div>header:first-child{display:none}
+:root[data-host='desktop'] .tsugi-watch-hub[data-watch-layout='rail']{grid-template-columns:var(--tsugi-rail-width) minmax(0,1fr);gap:clamp(16px,2vw,28px) var(--tsugi-page-gap,24px)}
+:root[data-host='desktop'] .tsugi-watch-hub[data-watch-layout='rail']>header{grid-column:2;grid-row:1}
+:root[data-host='desktop'] .tsugi-watch-hub[data-watch-layout='rail']>.tsugi-watch-content{grid-column:2;grid-row:2}
+:root[data-host='desktop'] .tsugi-direct-watch[data-watch-layout='rail']>div>header:first-child{display:none}
 :root[data-host='desktop'] .tsugi-watch-picker{min-height:calc(100dvh - 110px)}
 .tsugi-watch-title-hero .tsugi-watch-title-copy{max-width:min(760px,100%)}
 
@@ -304,7 +304,7 @@
 @media(max-width:1200px){.tsugi-watch-hub-header:has(>.tsugi-watch-header-search){grid-template-columns:minmax(0,1fr) auto}.tsugi-watch-header-search{grid-column:1/-1;grid-row:2}}
 @media(max-width:700px){.tsugi-watch-hub-header:has(>.tsugi-watch-header-search){grid-template-columns:minmax(0,1fr)}.tsugi-watch-header-search{grid-column:1;grid-row:auto}}
 .tsugi-watch-title-hero[data-has-backdrop]{padding-block-start:max(76px,4vw)}
-:root[data-host='desktop'] .tsugi-watch-hub:has(.tsugi-watch-shared-rail)>.tsugi-watch-content{padding-inline:0}
+:root[data-host='desktop'] .tsugi-watch-hub[data-watch-layout='rail']>.tsugi-watch-content{padding-inline:0}
 
 /* A settings banner is contextual chrome, not another catalogue hero. */
 :root[data-host='desktop'] .tsugi-watch-hub:has(>.tsugi-watch-content[data-watch-settings])>.tsugi-watch-workspace-banner{min-height:72px;padding:16px 0;align-items:center;background:transparent;border-radius:0}

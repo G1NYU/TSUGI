@@ -110,7 +110,9 @@ function watchHealthFailure(reason: unknown) {
   return readHealthFailure('watch', reason instanceof AddonError ? reason.code : reason);
 }
 
-export function StremioAddonSettings({workspace=false,initialProfileId,onProfileSelected,onHubSelected,onPlay,returnedPlayback,historyActive=false,setupConnections=false,initialPane='addons',initialAnimeSearch='',openServer}:{initialProfileId?:number;onProfileSelected?:(id:number|undefined)=>void;onHubSelected?:(pane:'home'|'anime')=>void;workspace?:boolean;openServer?:()=>void;onPlay?:(playback:WatchPlayback)=>void;returnedPlayback?:WatchPlayback|null;historyActive?:boolean;setupConnections?:boolean;initialPane?:WatchEntryPane;initialAnimeSearch?:string}={}){
+export type WatchBrowseLayout = 'profiles' | 'setup' | 'hubs' | 'rail';
+
+export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProfileId,onProfileSelected,onHubSelected,onPlay,returnedPlayback,historyActive=false,setupConnections=false,initialPane='addons',initialAnimeSearch='',openServer}:{onBrowseLayout?:(layout:WatchBrowseLayout)=>void;initialProfileId?:number;onProfileSelected?:(id:number|undefined)=>void;onHubSelected?:(pane:'home'|'anime')=>void;workspace?:boolean;openServer?:()=>void;onPlay?:(playback:WatchPlayback)=>void;returnedPlayback?:WatchPlayback|null;historyActive?:boolean;setupConnections?:boolean;initialPane?:WatchEntryPane;initialAnimeSearch?:string}={}){
   const desktopArea=useDesktopArea();
   const [autoPlayFirst]=useSetting(settings.playback.autoPlayFirst);
   const [autoTrailer,setAutoTrailer]=useSetting(settings.interface.watchTitleTrailer);
@@ -994,6 +996,13 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     {label:t`TMDB`,value:cinema?.tmdbRating!==undefined?cinema.tmdbRating.toFixed(1)+'/10':undefined},
     {label:t`MAL`,value:title?.malRating!==undefined?title.malRating.toFixed(1)+'/10':undefined}
   ].filter(row=>row.value!==undefined&&row.value!==null&&row.value!=='');
+  const needsSetup=workspace&&(directWatch||setupConnections)&&(!profileReady||profileId===undefined||setupVerified!==profileId);
+  const hubChooser=workspace&&directWatch&&pane==='hubs';
+  const layout:WatchBrowseLayout=!entered?'profiles':needsSetup?'setup':hubChooser?'hubs':'rail';
+  React.useLayoutEffect(()=>{
+    if(workspace&&directWatch)onBrowseLayout?.(layout);
+  },[workspace,directWatch,onBrowseLayout,layout]);
+
   if(workspace&&!entered)return <section className="tsugi-watch-picker" data-ui="watch-profile-picker" aria-labelledby={titleId}>
     <div className="tsugi-watch-picker-art" aria-hidden="true" style={{'--tsugi-watch-art':"url('/design/shared/hero-neon.webp')"} as React.CSSProperties}/>
     <div className="tsugi-watch-picker-content">
@@ -1023,7 +1032,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
       {!profileReady&&!busy&&<button type="button" className="tsugi-read-action" onClick={()=>void refreshProfiles()}><Trans>Refresh profiles</Trans></button>}
     </div>
   </section>;
-  if(workspace&&(onPlay||setupConnections)&&(!profileReady||profileId===undefined||setupVerified!==profileId)){
+  if(needsSetup){
     if(!profileReady||profileId===undefined)return <section className="tsugi-watch-picker">
       {error?<p role="alert">{error}</p>:<p role="status"><Trans>Loading profile…</Trans></p>}
       {!busy&&<button type="button" className="tsugi-read-action" onClick={()=>void refreshProfiles()}><Trans>Refresh profiles</Trans></button>}
@@ -1034,7 +1043,6 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     }}/>;
   }
   const show=(...panes:WatchPane[])=>!workspace||panes.includes(pane);
-  const hubChooser=workspace&&!!onPlay&&pane==='hubs';
   const homeChrome=workspace&&!!onPlay&&pane==='home'&&!title;
   const discoverChrome=workspace&&!!onPlay&&pane==='discover'&&!title;
   const animeChrome=workspace&&!!onPlay&&pane==='anime'&&!title;
@@ -1083,7 +1091,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     choose(null);setBoardSearch(name);setPane('home');
   }
   const ratingEnabled={...ratingFlags,mdblist:ratingFlags.mdblist&&trackerConnections?.profileId===profileId&&trackerConnections?.mdblist===true,simkl:ratingFlags.simkl&&trackerConnections?.profileId===profileId&&trackerConnections?.simkl===true};
-  return <WatchRatingScope key={profileId??0} profileId={profileId} enabled={ratingEnabled}><section className={workspace?onPlay?'tsugi-watch-workspace tsugi-watch-hub':'tsugi-app-general tsugi-watch-workspace tsugi-watch-configuration':'tsugi-app-general'} data-ui="stremio-addon-settings" data-watch-pane={pane} data-window-restore-intent={keepHomeWindowFrame&&pane==='home'||undefined} aria-labelledby={titleId}>
+  return <WatchRatingScope key={profileId??0} profileId={profileId} enabled={ratingEnabled}><section className={workspace?onPlay?'tsugi-watch-workspace tsugi-watch-hub':'tsugi-app-general tsugi-watch-workspace tsugi-watch-configuration':'tsugi-app-general'} data-ui="stremio-addon-settings" data-watch-layout={workspace&&directWatch?layout:undefined} data-watch-pane={pane} data-window-restore-intent={keepHomeWindowFrame&&pane==='home'||undefined} aria-labelledby={titleId}>
     {workspace&&!hubChooser&&<header className={browseChrome?'tsugi-watch-hub-header tsugi-discover-topbar':homeChrome?'tsugi-watch-hub-header tsugi-watch-home-topbar':onPlay&&!inSettings?'tsugi-watch-hub-header':'tsugi-watch-workspace-banner'} style={{'--tsugi-watch-art':"url('/design/watch/watch-hero.webp')"} as React.CSSProperties}>
       {browseChrome?<><div className="tsugi-discover-crumb"><button type="button" className="tsugi-discover-icon" aria-label={t`Back to Movies & TV`} disabled={busy} onClick={()=>void selectPane('home')}><MovieGlyph name="back"/></button><span><Trans>Movies &amp; TV</Trans></span><span aria-hidden="true">/</span><h3 id={titleId}>{animeChrome?<Trans>Anime</Trans>:dramaChrome?<Trans>Asian Drama</Trans>:amvChrome?<Trans>AMVs</Trans>:<Trans>Discover</Trans>}</h3></div>
         <div className="tsugi-discover-top-tools">{!desktopArea&&<div ref={setSearchMount} data-ui="watch-discover-search"/>}{discoverChrome&&<button type="button" className="tsugi-discover-icon" aria-label={t`Open release calendar`} disabled={busy} onClick={()=>void selectPane('calendar')}><MovieGlyph name="calendar"/></button>}<button type="button" className="tsugi-discover-icon" aria-label={t`Open Watch settings`} disabled={busy} onClick={()=>void selectPane('addons')}><TsugiWorkspaceSettingsIcon /></button></div></>:<>
@@ -1097,7 +1105,7 @@ export function StremioAddonSettings({workspace=false,initialProfileId,onProfile
     </header>}
     {hubChooser&&<WatchHubChooser titleId={titleId} profile={activeProfile} choice={hubChoice} canOpenServer={!!openServer} busy={busy}
       onChoose={setHubChoice} onConfirm={confirmHub} onBack={()=>void backToProfiles()} onSettings={()=>void selectPane('addons')} onHome={desktopArea?.openWelcome}/>}
-    {workspace&&onPlay&&!hubChooser&&<TsugiRail area="video" disabled={busy} workspaceTitle={pane === 'anime' ? t`Anime Hub` : undefined} workspaceSettings={{ label: t`Open workspace settings`, open: () => void selectPane('addons') }} className="tsugi-watch-shared-rail"
+    {workspace&&onPlay&&layout==='rail'&&<TsugiRail area="video" disabled={busy} workspaceTitle={pane === 'anime' ? t`Anime Hub` : undefined} workspaceSettings={{ label: t`Open workspace settings`, open: () => void selectPane('addons') }} className="tsugi-watch-shared-rail"
       utilities={<nav className="tsugi-watch-nav tsugi-rail-local tsugi-watch-rail-actions" data-ui="watch-rail-actions">
         <button type="button" className="tsugi-watch-nav-item" title={t`Streaming hubs`} aria-label={t`Streaming hubs`} disabled={busy} onClick={()=>void selectPane('hubs')}><RailGlyph name="grid"/><span><Trans>Streaming hubs</Trans></span></button>
         <button type="button" className="tsugi-watch-nav-item" title={t`Settings`} aria-label={t`Settings`} aria-current={inSettings?'page':undefined} aria-pressed={inSettings} disabled={busy} onClick={()=>void selectPane('addons')}><TsugiWorkspaceSettingsIcon data-rail-glyph="settings" /><span><Trans>Settings</Trans></span></button>
