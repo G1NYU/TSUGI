@@ -30,34 +30,46 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     return page;
   }
-  async function sampleGlide(scope,selected,target){
-    await scope.locator('.tsugi-selection-glide').waitFor();
-    return scope.evaluate(async (group,{selected,target})=>{
-      const buttons=[...group.querySelectorAll(':scope > button')];
-      const edge=element=>element.getBoundingClientRect().left;
-      const marker=()=>group.querySelector('.tsugi-selection-glide');
-      const original=edge(marker());
-      buttons[target].click();
-      const samples=[];
-      let changed=false;
-      for(let i=0;i<30;i++){
-        await new Promise(resolve=>requestAnimationFrame(resolve));
-        if(buttons[target].getAttribute('aria-pressed')==='true'||buttons[target].getAttribute('aria-current')==='page')changed=true;
-        const point=marker();
-        if(point)samples.push(edge(point));
-      }
-      return {original,samples,changed,final:edge(marker()),chosen:[...group.querySelectorAll(':scope > button')].findIndex(x=>x.matches('[aria-current="page"], [aria-pressed="true"]')),selected};
-    },{selected,target});
-  }
   async function checkGroup(label,group) {
-    for(const [from,to] of [[0,1],[1,0]]) {
-      const check=await sampleGlide(group,from,to);
-      assert.equal(check.changed,true,label+' selection updates alongside the graphic');
-      assert.equal(check.chosen,to,label+' correct accessible selected button');
-      const low=Math.min(check.original,check.final),high=Math.max(check.original,check.final);
-      assert.ok(high-low>24,label+' endpoints are distinct');
-      assert.ok(check.samples.some(x=>x>low+3&&x<high-3),label+' selection moves through intervening positions');
-    }
+    const page=group.page();
+    const marker=group.locator('.tsugi-selection-glide[data-ready]:not([hidden])');
+    const cdp=await page.context().newCDPSession(page);
+    await cdp.send('Animation.enable');
+    try {
+      for(const to of [1,0]) {
+        await marker.waitFor();
+        await marker.evaluate(async point=>{
+          await Promise.allSettled(point.getAnimations().map(animation=>animation.finished));
+        });
+        // Sample the browser's real transform transition at known times rather
+        // than relying on 30 frames having elapsed on a busy CI runner.
+        await cdp.send('Animation.setPlaybackRate',{playbackRate:0});
+        try {
+          const button=group.locator(':scope > button').nth(to);
+          await button.click();
+          assert.ok(await button.evaluate(el=>el.matches('[aria-current="page"],[aria-pressed="true"]')),
+            label+' selects the correct accessible button');
+          const check=await marker.evaluate(point=>{
+            const move=point.getAnimations().find(animation=>animation.transitionProperty==='transform');
+            if(!move)return null;
+            const duration=move.effect.getComputedTiming().activeDuration;
+            const at=fraction=>{
+              move.currentTime=duration*fraction;
+              return new DOMMatrixReadOnly(getComputedStyle(point).transform).m41;
+            };
+            const start=at(0), middle=at(.35), end=at(1);
+            move.finish();
+            return {start,middle,end};
+          });
+          assert.ok(check,label+' creates an actual transform transition');
+          const low=Math.min(check.start,check.end),high=Math.max(check.start,check.end);
+          assert.ok(high-low>24,label+' endpoints are distinct: '+JSON.stringify(check));
+          assert.ok(check.middle>low+3&&check.middle<high-3,label+' selection moves through intervening positions');
+        }finally{
+          await cdp.send('Animation.setPlaybackRate',{playbackRate:1});
+        }
+      }
+    }finally{await cdp.detach();}
   }
   // Actual input dispatch, not a React handler called in isolation. Slow the
   // document timeline to 10% and reverse without waiting for the first glide.
