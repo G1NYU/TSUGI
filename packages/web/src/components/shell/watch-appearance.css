@@ -7,37 +7,42 @@
   transition:grid-template-columns .34s var(--watch-ease);
 }
 :root[data-host=desktop] .tsugi-direct-watch .tsugi-watch-shared-rail[data-expanded] {
-  width:var(--tsugi-rail-width); min-width:0; padding:max(17px,var(--tsugi-window-strip,0px)) 12px;
-  background:#101116;border-right:1px solid #ffffff16;gap:5px;
+  width:var(--tsugi-rail-width); min-width:0; padding:calc(var(--tsugi-window-strip,0px) + 12px) 12px 12px;
+  background:#101116;border-right:1px solid #ffffff16;gap:12px;
   transition:width .34s var(--watch-ease);
   & .watch-collapse {
-    display:grid;place-items:center;flex:none;width:36px;height:35px;align-self:flex-end;
-    margin:0 0 11px;background:transparent;border:0;box-shadow:none;border-radius:11px;color:#deddf5;
+    display:grid;place-items:center;flex:none;width:40px;height:40px;align-self:center;
+    margin:0;background:transparent;border:0;box-shadow:none;border-radius:11px;color:#deddf5;
     -webkit-app-region:no-drag;
     &:hover {color:#c4c0ff;background:transparent}
   }
   & .tsugi-rail-body {padding:0;min-height:0;overflow-y:auto;scrollbar-width:none;width:100%}
-  & .tsugi-watch-nav {gap:5px}
+  & .tsugi-watch-nav {gap:4px}
   & :is(.tsugi-watch-nav-item,.tsugi-rail-global) {
-    display:flex;align-items:center;justify-content:flex-start;gap:16px;flex:none;
-    height:42px;width:100%;padding:0 0 0 13px;border-radius:10px;overflow:hidden;
+    display:flex;align-items:center;justify-content:flex-start;gap:12px;flex:none;
+    min-height:var(--tsugi-rail-control);height:auto;width:100%;padding:0 12px;border-radius:10px;overflow:hidden;
     white-space:nowrap;font-size:14px;font-weight:500;color:#c5c6cf;
     &:hover {background:#ffffff12;color:white}
     &[aria-current=page] {background:#b3a5ff1c;color:#c4c0ff}
   }
+  &[data-expanded=true] .tsugi-watch-nav-item > span {
+    min-width:0;
+    overflow-wrap:anywhere;
+    white-space:normal;
+    text-align:start;
+  }
   & button>svg {width:20px;height:20px;flex:none;stroke-width:1.75}
   &[data-expanded=false] {
-    & .watch-collapse {align-self:center}
-    & :is(.tsugi-rail-brand,.tsugi-watch-profile-badge,.tsugi-rail-profile-switch,.tsugi-rail-global,.tsugi-watch-nav-item) {
+    & :is(.tsugi-watch-profile-badge,.tsugi-rail-profile-switch,.tsugi-rail-global,.tsugi-watch-nav-item) {
       display:flex;align-items:center;justify-content:center;min-width:0;width:100%;padding:0;gap:0;overflow:hidden;
     }
-    & .tsugi-rail-brand {height:40px;flex:none}
     & :is(.tsugi-rail-context,.tsugi-rail-label,.tsugi-rail-profile-copy,.tsugi-watch-nav-item>span,.tsugi-rail-global>span,.tsugi-rail-profile-switch>span,kbd) {display:none}
     & :is(.tsugi-rail-profile,.tsugi-rail-footer,.tsugi-rail-media) {
       display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;height:auto;min-width:0;padding:0;
     }
+    & [data-ui=watch-hub-navigation] .tsugi-rail-label + button {margin-block-start:12px}
     & .tsugi-rail-media button {width:40px;height:40px;flex:none}
-    & .tsugi-rail-profile-switch {position:static;height:32px}
+    & .tsugi-rail-profile-switch {position:static;height:40px}
     & [data-ui=watch-hub-navigation] button[aria-label]:focus-visible {box-shadow:inset 0 0 0 2px #c4c0ff}
   }
 }

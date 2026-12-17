@@ -102,6 +102,21 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     for(const width of [1440,390]) {
       await page.setViewportSize({width,height:950});
       const rail=page.locator('[data-ui="tsugi-desktop-rail"]:visible').first();
+      const mark=rail.locator('.tsugi-rail-brand [data-ui="tsugi-pictorial-mark"]');
+      await mark.waitFor();
+      await mark.evaluate(image=>image.decode());
+      const header=await rail.evaluate(node=>{
+        const logo=node.querySelector('.tsugi-pictorial-mark').getBoundingClientRect();
+        const brand=node.querySelector('.tsugi-rail-brand').getBoundingClientRect();
+        const toggle=node.querySelector('.watch-collapse')?.getBoundingClientRect();
+        const rail=node.getBoundingClientRect();
+        const compact=node.dataset.expanded==='false'||(!node.hasAttribute('data-expanded')&&innerWidth<=760);
+        return {size:[logo.width,logo.height],target:brand.height,
+          clear:!toggle||brand.right<=toggle.left||brand.bottom<=toggle.top,
+          centered:!compact||Math.abs(logo.x+logo.width/2-rail.x-rail.width/2)<=1};
+      });
+      assert.deepEqual(header.size,[28,28],area+' preserves the pictorial mark');
+      assert.ok(header.clear&&header.centered&&header.target>=40,area+' header spacing at '+width);
       const mediaIcons=await rail.locator('.tsugi-rail-media button svg').evaluateAll(nodes=>
         nodes.map(svg=>[svg.closest('button').dataset.name,svg.dataset.tsugiIcon,svg.getAttribute('stroke-width')]));
       assert.deepEqual(mediaIcons,[['video','Clapperboard','1.75'],['music','AudioLines','1.75'],

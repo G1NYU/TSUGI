@@ -1,3 +1,9 @@
+## December 17 — Sidebar spacing and brand placement
+
+The shared desktop header in `components/shell/tsugi-rail.tsx` now uses the 28px pictorial mark as the All Media shortcut. Its center aligns with the navigation icons. Expanded views retain the 66 × 26 signature and hub label. The frameless Watch toggle remains separate.
+
+Spacing follows a 4px scale with 12px between icons and labels, 16px above section labels and 4px between neighboring controls. Main rows use 44px targets, with 40px for shorter windows. At heights up to 760px the whole navigation body scrolls to preserve access to tools. Check the mark, collapse control, footer and labels at 1440px and 390px, including keyboard focus and long names. The spacing study uses the original assets. Windows validation is pending. Candidate #196 at f9a8d8e predates this change.
+
 ## December 17 — Shared desktop sidebar icons
 
 The desktop rails use the approved 20px SVG family in `components/shell/watch-icons.tsx` for Movies & TV, server navigation, Music, Reader (including books, novels and stories), Vault, updates, settings and the media switcher. Account art, provider logos and playlist artwork stay separate. The Movies & TV toggle remains frameless. Check the dock at 1440px and 390px in `media-control-glide-browser.mjs`.
