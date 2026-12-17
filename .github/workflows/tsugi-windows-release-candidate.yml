@@ -23,7 +23,7 @@ jobs:
   web:
     if: (github.ref == 'refs/heads/research/app-wide-polish' && (contains(github.event.head_commit.message, '[package release candidate]') || contains(github.event.head_commit.message, '[package collections candidate]'))) || (github.ref == 'refs/heads/research/roadmap-windows-candidate' && contains(github.event.head_commit.message, '[package roadmap candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta-2-windows-candidate' && contains(github.event.head_commit.message, '[package beta 2 test candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-combined' && contains(github.event.head_commit.message, '[package kotatsu test candidate]')) || (github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/research/tsugi-beta2-kotatsu-watch-comparison' && contains(github.event.head_commit.message, '[package watch comparison candidate]'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 75
     permissions:
       contents: read
       actions: read
