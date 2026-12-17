@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { WatchIcon } from './watch-icons';
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
@@ -35,6 +36,16 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
     try { localStorage.setItem('tsugi-watch-sidebar', expanded ? 'collapsed' : 'expanded'); }
     catch { /* The in-memory control still works in private mode. */ }
   }
+  const [tip,setTip]=useState<{label:string;top:number;left:number}|null>(null);
+  const hideTip=()=>setTip(null);
+  function showTip(target:EventTarget){
+    if(!watch||expanded||!(target instanceof Element))return;
+    const button=target.closest('button');
+    const label=button?.getAttribute('aria-label')||button?.title;
+    if(!button||!label||!rail.current)return;
+    const bounds=button.getBoundingClientRect();
+    setTip({label,top:Math.max(4,Math.min(innerHeight-40,bounds.top+4)),left:rail.current.getBoundingClientRect().right+6});
+  }
   const actions = useDesktopArea();
   const rail = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -60,7 +71,10 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
   const stripSettings = workspaceSettings ?? { label: t`Open app settings`, open: actions.openSettings };
   const stripTitle = workspaceTitle ?? sectionLabel;
   const StripSettingsIcon = workspaceSettings ? TsugiWorkspaceSettingsIcon : TsugiAppSettingsIcon;
-  return <><aside ref={rail} data-expanded={watch ? expanded : undefined} className={'tsugi-desktop-rail ' + className} data-ui="tsugi-desktop-rail" data-area={area} aria-label={sectionLabel}>
+  return <><aside ref={rail}
+    onPointerOver={e=>showTip(e.target)} onPointerOut={hideTip}
+    onFocus={e=>showTip(e.target)} onBlur={hideTip} onScrollCapture={hideTip} onClickCapture={hideTip}
+    data-expanded={watch ? expanded : undefined} className={'tsugi-desktop-rail ' + className} data-ui="tsugi-desktop-rail" data-area={area} aria-label={sectionLabel}>
     {watch && <button className="watch-collapse" type="button" aria-expanded={expanded} aria-label={toggleLabel} title={toggleLabel} onClick={toggle}>
       <WatchIcon name={expanded ? 'PanelLeftClose' : 'PanelLeftOpen'}/>
     </button>}
@@ -77,6 +91,7 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
       </div>
     </div>
   </aside>
+    {tip&&!expanded&&createPortal(<div aria-hidden="true" className="watch-rail-tip" style={{top:tip.top,left:tip.left}}>{tip.label}</div>,document.body)}
     {titleStrip && area !== 'music' && area !== 'home' && <div data-ui="tsugi-workspace-titlebar" className="tsugi-workspace-titlebar">
       <div className="tsugi-workspace-titlebar-left">
         <span><Trans>TSUGI · {stripTitle}</Trans></span>

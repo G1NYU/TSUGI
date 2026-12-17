@@ -140,6 +140,16 @@ function cardArt(item:Item,pattern:string|undefined,prefs:Appearance){
   return artworkQuality(sources,prefs.quality,prefs.tv);
 }
 
+function widePresentation(item:Item,pattern:string|undefined,prefs:Appearance){
+  if(!prefs.tv&&!prefs.expand)return undefined;
+  const logo='logo' in item && typeof item.logo==='string'?item.logo:undefined;
+  return {
+    logo,
+    poster:artworkQuality(watchPosterSources(item,pattern),prefs.quality,false),
+    backdrop:artworkQuality(watchLandscapeSources(item,pattern,item.background),prefs.quality,true),
+  };
+}
+
 function HomeSpotlight({profileId,mediaType,feed,busy,posterPattern,openTitle,cardActions}:{profileId:number;mediaType:'movie'|'series';feed:ReturnType<typeof useHomePopular>;busy:boolean;posterPattern?:string;openTitle:Props['openTitle'];cardActions:Props['cardActions']}){
   const label=mediaType==='movie'?t`Popular movies`:t`Popular series`;
   const appearance=React.useContext(CardPreferences);
@@ -148,7 +158,7 @@ function HomeSpotlight({profileId,mediaType,feed,busy,posterPattern,openTitle,ca
   return <section className="tsugi-watch-shelf tsugi-home-spotlight" data-ui="watch-tmdb-spotlight" data-home-spotlight={mediaType}>
     {result?.failed?<div className="tsugi-home-spotlight-error"><h3>{label} <span className="tsugi-home-source"><ProviderRating provider="tmdb" label={t`TMDB`}/></span></h3><span role="status"><Trans>Discovery unavailable.</Trans></span><button className="tsugi-read-action" type="button" disabled={busy} onClick={feed.retry}><Trans>Retry</Trans></button></div>:
       <MediaRow contained animateCards={false} id={profileId+':home-popular:'+mediaType} shape={appearance.tv?'wide':'poster'} title={<>{label}<span className="tsugi-home-source"><ProviderRating provider="tmdb" label={t`TMDB`}/></span></>} loading={!result} waiting={!result}>
-        {(result?.items??[]).map((item,index)=><WatchPosterCard ratingItem={item} shape={appearance.tv?'landscape':'poster'} captionOnArtwork={appearance.tv} priorityArtwork={index===0} key={item.id} title={item.name} image={cardArt(item,posterPattern,appearance)} subtitle={item.releaseInfo?.slice(0,4)} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
+        {(result?.items??[]).map((item,index)=><WatchPosterCard ratingItem={item} shape={appearance.tv?'landscape':'poster'} captionOnArtwork={appearance.tv} widePresentation={widePresentation(item,posterPattern,appearance)} priorityArtwork={index===0} key={item.id} title={item.name} image={cardArt(item,posterPattern,appearance)} subtitle={item.releaseInfo?.slice(0,4)} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
       </MediaRow>}
   </section>;
 }
@@ -252,7 +262,7 @@ const WatchCatalogueShelf=React.memo(function WatchCatalogueShelf({home,homeFilt
   React.useEffect(()=>{if(near)prefetch?.();},[near,prefetch]);
   const items=React.useMemo(()=>(row?.page?.items??[]).filter(item=>!home||homeFilter==='all'||item.mediaType===homeFilter||item.mediaType==='anime.'+homeFilter),[row?.page?.items,home,homeFilter]);
   const appearance=React.useContext(CardPreferences);
-  const cards=React.useMemo(()=>items.map(item=><WatchPosterCard shape={home&&appearance.tv?'landscape':'poster'} captionOnArtwork={home&&appearance.tv} ratingItem={item} cataloguePoster={home} hideArtwork={!artworkReady} key={JSON.stringify([item.mediaType,item.id])} title={item.name} image={artworkReady?home?cardArt(item,posterPattern,appearance):watchPosterSources(item,posterPattern):null} subtitle={home?item.releaseInfo:undefined} itemType={item.mediaType.includes('movie')?t`Movie`:item.mediaType.startsWith('anime')?t`Anime`:t`Series`} disabled={busy} contextActions={home&&cardActions?()=>cardActions(item):cardActions?.(item)} onClick={()=>openTitle(item,target.source.sourceId)}/>),[items,artworkReady,posterPattern,appearance,home,busy,cardActions,openTitle,target.source.sourceId]);
+  const cards=React.useMemo(()=>items.map(item=><WatchPosterCard shape={home&&appearance.tv?'landscape':'poster'} captionOnArtwork={home&&appearance.tv} widePresentation={home&&artworkReady?widePresentation(item,posterPattern,appearance):undefined} ratingItem={item} cataloguePoster={home} hideArtwork={!artworkReady} key={JSON.stringify([item.mediaType,item.id])} title={item.name} image={artworkReady?home?cardArt(item,posterPattern,appearance):watchPosterSources(item,posterPattern):null} subtitle={home?item.releaseInfo:undefined} itemType={item.mediaType.includes('movie')?t`Movie`:item.mediaType.startsWith('anime')?t`Anime`:t`Series`} disabled={busy} contextActions={home&&cardActions?()=>cardActions(item):cardActions?.(item)} onClick={()=>openTitle(item,target.source.sourceId)}/>),[items,artworkReady,posterPattern,appearance,home,busy,cardActions,openTitle,target.source.sourceId]);
   const rowTitle=target.source.sourceId===0?(target.catalog.id==='top'?(target.catalog.mediaType==='movie'?t`Popular movies`:t`Popular series`):(target.catalog.mediaType==='movie'?t`Featured movies`:t`Featured series`)):target.catalog.name;
   return <section ref={ref} className="tsugi-watch-shelf" data-ui="watch-catalogue-shelf"
     data-home-catalogue={home||undefined} data-home-artwork-ready={home?artworkReady:undefined}>

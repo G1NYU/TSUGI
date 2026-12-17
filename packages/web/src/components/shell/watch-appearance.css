@@ -204,3 +204,15 @@
 @media(prefers-reduced-motion:reduce) {
   .watch-quick input,.watch-panel .switch::before,.watch-panel .action::before,.watch-panel .mock::after {animation:none!important;transition:none!important}
 }
+.watch-rail-tip {position:fixed;z-index:90;pointer-events:none;background:#282932;color:#fafafe;box-shadow:0 5px 25px #0007;border-radius:7px;padding:6px 12px;font-size:14px}
+.watch-tv-caption {display:flex;align-items:flex-end;gap:8px;max-width:100%;margin:4px;text-align:left;color:#fff;text-shadow:0 2px 6px #000b}
+.watch-tv-caption>div {min-width:0}
+.watch-tv-caption strong,.watch-tv-caption small {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.watch-tv-caption strong {font-weight:800;font-size:17px;letter-spacing:-.045em}
+.watch-tv-caption small {font-size:12px}
+.watch-tv-mini,.watch-tv-logo {display:block;position:relative;overflow:hidden}
+.watch-tv-mini {flex:none;width:31px;height:46px;border-radius:4px}
+.watch-tv-logo {width:min(100%,115px);height:40px}
+.watch-tv-logo [data-ui=artwork] {object-fit:contain;object-position:left bottom}
+.tsugi-watch-board [data-ui=poster-card-image]:has(.watch-tv-caption)::after {content:"";position:absolute;inset:0;background:linear-gradient(transparent 24%,#030411c9);pointer-events:none}
+.tsugi-watch-board[data-effect="2"] :is([data-ui=poster-card-image],.tsugi-watch-search-result-art) [data-ui=artwork] {transition-property:transform}

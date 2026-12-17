@@ -424,6 +424,8 @@ export interface PosterCardProps {
   artworkBadges?: React.ReactNode;
   /** Landscape shelves can keep the caption and score together on the artwork. */
   captionOnArtwork?: boolean;
+  /** Watch can opt into a TV overlay or reveal one on keyboard focus. */
+  widePresentation?: { backdrop: string[]; poster: string[]; logo?: string };
   progress?: number | null;
   className?: string;
   /** Played over the poster while the card is hovered or focused. */
@@ -465,6 +467,8 @@ export function PosterCard(props: PosterCardProps) {
   const { href, image, title, subtitle, itemType, watched } = props;
   const { favourite, unwatched, progress } = props;
   const shape = props.shape ?? 'poster';
+  const [expanded,setExpanded] = React.useState(false);
+  const wide = !props.hideArtwork && (shape==='landscape'||expanded) ? props.widePresentation : undefined;
   // Mounted only while active, so a row of them decodes nothing at rest.
   const [active, setActive] = React.useState(false);
   const still = useReducedMotion();
@@ -484,7 +488,12 @@ export function PosterCard(props: PosterCardProps) {
   );
   // Only native Watch opt-ins use the score dock. Keep the shared/server
   // poster's existing single-badge DOM, layout and clipping unchanged.
-  const usesArtworkOverlay = props.captionOnArtwork || !!props.artworkBadges;
+  const usesArtworkOverlay = !!wide || props.captionOnArtwork || !!props.artworkBadges;
+  const wideCaption = wide && <div className="watch-tv-caption">
+    {!!wide.poster.length&&<span className="watch-tv-mini"><Artwork src={wide.poster} alt="" standIn={<span/>}/></span>}
+    <div>{wide.logo?<span className="watch-tv-logo"><Artwork src={wide.logo} alt={title} standIn={<strong>{title}</strong>}/></span>:<strong>{title}</strong>}
+    {showSubtitle&&<small>{subtitle}</small>}</div>
+  </div>;
   const badges = props.artworkBadges ?? (props.badge && (
     <span data-ui="poster-card-badge" className="flex self-end"><PosterBadgePill>{props.badge}</PosterBadgePill></span>
   ));
@@ -505,6 +514,7 @@ export function PosterCard(props: PosterCardProps) {
           highPriority={props.priorityArtwork}
           className="motion-safe:group-hover/poster:scale-[1.04] motion-reduce:transition-none"
         />}
+        {wide&&shape==='poster'&&wide.backdrop.length>0&&<Artwork src={wide.backdrop} alt="" standIn={<span/>}/>}
         {animated && active && <AnimatedPoster src={animated} />}
         <div
           data-ui="poster-card-shade"
@@ -512,7 +522,7 @@ export function PosterCard(props: PosterCardProps) {
         />
         {watched && <WatchedMark />}
         {usesArtworkOverlay
-          ? <PosterArtworkOverlay caption={props.captionOnArtwork ? caption : undefined} badges={badges}/>
+          ? <PosterArtworkOverlay caption={wideCaption || (props.captionOnArtwork ? caption : undefined)} badges={badges}/>
           : props.badge&&<span data-ui="poster-card-badge" className="pointer-events-none absolute bottom-2 end-2 z-[2] rounded-md bg-black/80 px-1.5 py-0.5 text-xs font-semibold text-white">{props.badge}</span>}
         {!watched && !!unwatched && (
           <span
@@ -524,9 +534,9 @@ export function PosterCard(props: PosterCardProps) {
         )}
         {progress != null && progress > 0 && <ProgressBar percent={progress} />}
       </div>
-      {!props.captionOnArtwork && caption}
+      {(!props.captionOnArtwork||props.widePresentation) && caption}
   </>);
-  if(props.onClick)return <CardContextMenu title={title} actions={props.contextActions} disabled={props.disabled}><button type="button" data-ui="poster-card" data-shape={shape} data-type={itemType} data-focus="own" aria-label={props.accessibleTitle??title} disabled={props.disabled} onClick={props.onClick} className={cn('group/poster block w-full space-y-2 text-start',props.className)}>{body}</button></CardContextMenu>;
+  if(props.onClick)return <CardContextMenu title={title} actions={props.contextActions} disabled={props.disabled}><button type="button" data-ui="poster-card" onFocus={props.widePresentation&&shape==='poster'?e=>setExpanded(e.currentTarget.matches(':focus-visible')):undefined} onBlur={props.widePresentation?()=>setExpanded(false):undefined} data-shape={shape} data-type={itemType} data-focus="own" aria-label={props.accessibleTitle??title} disabled={props.disabled} onClick={props.onClick} className={cn('group/poster block w-full space-y-2 text-start',props.className)}>{body}</button></CardContextMenu>;
   return (
     <Anchor
       data-ui="poster-card"

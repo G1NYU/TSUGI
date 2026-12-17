@@ -1,7 +1,7 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { WatchIcon } from './watch-icons';
+import { WatchIcon, heartPath } from './watch-icons';
 export function Segments({label,choices,value,change}:{label:string;choices:string[];value:number;change:(n:number)=>void}){
   const root=React.useRef<HTMLDivElement>(null);
   const old=React.useRef(value);
@@ -28,11 +28,11 @@ export function Switch({label,value,change}:{label:string;value:boolean;change:(
 }
 export function LiquidHeart({selected,label,disabled,run}:{selected?:boolean;label:string;disabled?:boolean;run:()=>void}){
   const id=React.useId();
-  const path='M20.8 4.7a5.5 5.5 0 0 0-7.8 0L12 5.8l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21.3l8.8-8.8a5.5 5.5 0 0 0 0-7.8Z';
+
   return <button className="watch-heart" type="button" aria-label={label} title={label} aria-pressed={!!selected} disabled={disabled} onClick={run}>
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
-      <defs><clipPath id={id}><path d={path}/></clipPath></defs>
-      <g clipPath={'url(#'+id+')'}><path className="wave" d="M-9 0Q0 -4 12 0T34 0V34H-9Z"/></g><path d={path}/>
+      <defs><clipPath id={id}><path d={heartPath}/></clipPath></defs>
+      <g clipPath={'url(#'+id+')'}><path className="wave" d="M-9 0Q0 -4 12 0T34 0V34H-9Z"/></g><path d={heartPath}/>
     </svg>
   </button>;
 }

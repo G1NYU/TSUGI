@@ -72,3 +72,12 @@ const glyphs = {
 export function WatchIcon({name, rail}: {name: keyof typeof glyphs; rail?: string}) {
   return <svg aria-hidden="true" focusable="false" data-rail-glyph={rail} viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">{glyphs[name]}</svg>;
 }
+
+export const heartPath='M20.8 4.7a5.5 5.5 0 0 0-7.8 0L12 5.8l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21.3l8.8-8.8a5.5 5.5 0 0 0 0-7.8Z';
+const navigation={
+  home:'House',discover:'Compass',tv:'TvMinimal',amv:'Clapperboard',
+  calendar:'CalendarDays',heart:'Heart',list:'Bookmark',history:'History',
+} as const;
+export function navigationIcon(icon:keyof typeof navigation,continuing:boolean){
+  return continuing?'History':navigation[icon];
+}

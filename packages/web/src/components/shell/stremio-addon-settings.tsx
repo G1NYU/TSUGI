@@ -1,5 +1,5 @@
 import { AppearanceTools } from './watch-appearance';
-import { WatchIcon } from './watch-icons';
+import { WatchIcon, navigationIcon } from './watch-icons';
 import { readWatchRatingFlags, writeWatchRatingFlag, WatchPosterCard, WatchRatingBadges, WatchRatingScope, type WatchRatingFlags } from './watch-rating-badges';
 import { discordShareActions } from '@/components/media/discord-share';
 import { watchShare } from '@/lib/discord-share-model';
@@ -1119,7 +1119,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
       {([
         [t`Explore`,[['home',t`Home`,'home'],['discover',t`Discover`,'discover'],['anime',t`Anime Hub`,'anime'],['asian-drama',t`Asian Drama`,'tv'],['amvs',t`AMVs`,'amv'],['calendar',t`Release calendar`,'calendar']]],
         [t`Your library`,[['continue',t`Continue watching`,'tv'],['favorites',t`Favorites`,'heart'],['queue',t`Queue`,'list'],['following',t`Following`,'following'],['history',t`Watch history`,'history']]]
-      ] as const).map(([heading,items])=><React.Fragment key={heading}><span className="tsugi-rail-label">{heading}</span>{items.filter(([id])=>id!=='amvs'||amvsEnabled).map(([id,label,icon])=><button key={id} type="button" className="tsugi-watch-nav-item" title={label} aria-label={label} aria-current={pane===id?'page':undefined} aria-pressed={pane===id} disabled={busy} onClick={()=>void selectPane(id)}>{icon==='anime'||icon==='following'?<RailGlyph name={icon}/>:<WatchIcon rail={icon} name={id==='continue'?'History':({home:'House',discover:'Compass',tv:'TvMinimal',amv:'Clapperboard',calendar:'CalendarDays',heart:'Heart',list:'Bookmark',history:'History'} as const)[icon]}/>}<span>{label}</span></button>)}</React.Fragment>)}
+      ] as const).map(([heading,items])=><React.Fragment key={heading}><span className="tsugi-rail-label">{heading}</span>{items.filter(([id])=>id!=='amvs'||amvsEnabled).map(([id,label,icon])=><button key={id} type="button" className="tsugi-watch-nav-item" title={label} aria-label={label} aria-current={pane===id?'page':undefined} aria-pressed={pane===id} disabled={busy} onClick={()=>void selectPane(id)}>{icon==='anime'||icon==='following'?<RailGlyph name={icon}/>:<WatchIcon rail={icon} name={navigationIcon(icon,id==='continue')}/>}<span>{label}</span></button>)}</React.Fragment>)}
       </nav>
     </TsugiRail>}
     <div ref={workspaceContent} className={workspace?'tsugi-watch-content':'contents'} data-watch-settings={workspace&&inSettings||undefined} hidden={hubChooser}>
