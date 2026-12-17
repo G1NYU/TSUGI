@@ -293,7 +293,13 @@
   .kura-page .kura-library-links { gap:5px; }
   .kura-page .kura-library-links .tsugi-read-action { min-height:31px; padding:7px 8px; background:var(--tsugi-surface); }
   .kura-page .tsugi-dashboard-center .tsugi-vault-onboarding { padding:19px; }
-  .kura-page .kura-rail .kura-rail-add { width:40px; min-height:40px; padding:10px; margin:0 auto 8px; }
+  /* Keep the action on the same axis as the icon tiles below it. The
+     existing inline-flex button does not center itself with auto margins. */
+  :root[data-host='desktop'] .tsugi-desktop-rail.kura-rail:not([data-expanded]) { padding-inline:5px 4px; }
+  .kura-page .kura-rail .kura-rail-add {
+    display:flex; justify-content:center; width:var(--tsugi-rail-tile-height,44px);
+    min-height:var(--tsugi-rail-tile-height,44px); padding:0; margin:0 auto 8px;
+  }
   .kura-page .kura-rail .kura-rail-add > span { display:none; }
   .kura-page .kura-rail .tsugi-dashboard-nav > :is(span,small) { display:none; }
   .kura-page .tsugi-dashboard-transfer .tsugi-dashboard-progress { margin-inline-start:50px; }

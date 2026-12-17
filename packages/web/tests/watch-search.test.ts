@@ -69,21 +69,58 @@ describe('Watch catalogue search',()=>{
   });
 });
 
-import { normalizeWatchHomeLayout,moveWatchHomeSection,toggleWatchHomeSection,readWatchHomeLayout,writeWatchHomeLayout } from '../src/lib/hosts/shell/watch-home-layout';
+import { parseTmdbProviderCatalog } from '../src/lib/hosts/shell/stremio';
+import { homeCollectionGroups as groups, normalizeWatchHomeLayout,moveWatchHomeSection,toggleWatchHomeSection,toggleWatchHomePin,readWatchHomeLayout,writeWatchHomeLayout } from '../src/lib/hosts/shell/watch-home-layout';
 import { parseTmdbPopular } from '../src/lib/hosts/shell/stremio';
+
+it('preserves regional provider customization while migrating older Home layouts',()=>{
+  const layout=normalizeWatchHomeLayout({order:['netflix','resume','series'],hidden:['hbo-max','genre-collections'],region:'BE',unpinned:['streaming-services']});
+  expect(layout.order).toEqual(['discover-collections','genre-collections','resume','next','streaming-services','series','movie']);
+  expect(layout.hidden).toEqual(['genre-collections']);
+  expect(layout.unpinned).toEqual(['streaming-services']);
+  expect(layout.region).toBe('BE');
+  expect(normalizeWatchHomeLayout({region:'US&include_adult=true'}).region).toBeUndefined();
+});
 
 describe('Independent Watch Home layout and TMDB feeds',()=>{
   it('defaults to all sections, repairs invalid saved choices, and moves only Home sections',()=>{
     const initial=normalizeWatchHomeLayout(null);
-    expect(initial).toEqual({order:['resume','next','movie','series'],hidden:[],hero:true,controlsVisible:true});
+    expect(initial).toEqual({orderVersion:2,order:[...groups,'resume','next','movie','series'],hidden:[],hero:true,controlsVisible:true});
     const restored=normalizeWatchHomeLayout({order:['series','series','unknown'],hidden:['movie','movie','unknown'],hero:false});
-    expect(restored).toEqual({order:['series','resume','next','movie'],hidden:['movie'],hero:false,controlsVisible:true});
-    expect(moveWatchHomeSection(initial,'series',-1).order).toEqual(['resume','next','series','movie']);
-    expect(moveWatchHomeSection(initial,'resume',-1)).toBe(initial);
+    expect(restored).toEqual({orderVersion:2,order:[...groups,'series','resume','next','movie'],hidden:['movie'],hero:false,controlsVisible:true});
+    expect(moveWatchHomeSection(initial,'series',-1).order).toEqual([...groups,'resume','next','series','movie']);
+    expect(moveWatchHomeSection(initial,'discover-collections',-1)).toBe(initial);
     expect(toggleWatchHomeSection(restored,'movie').hidden).toEqual([]);
     expect(toggleWatchHomeSection(initial,'next').hidden).toEqual(['next']);
-    expect(normalizeWatchHomeLayout({order:['movie','next','resume','series'],hidden:['next'],hero:true})).toEqual({order:['movie','next','resume','series'],hidden:['next'],hero:true,controlsVisible:true});
+    expect(normalizeWatchHomeLayout({order:['movie','next','resume','series'],hidden:['next'],hero:true})).toEqual({orderVersion:2,order:[...groups,'movie','next','resume','series'],hidden:['next'],hero:true,controlsVisible:true});
     expect(normalizeWatchHomeLayout({order:[],hidden:null,hero:0,controlsVisible:'false'})).toEqual(initial);
+  });
+  it('moves each pinned collection through personal and popular rows without repinning or re-sorting',()=>{
+    for(const group of groups){
+      const initial=normalizeWatchHomeLayout(null);
+      let layout=initial;
+      while(layout.order.at(-1)!==group)layout=moveWatchHomeSection(layout,group,1);
+      expect(layout.order).toEqual([...initial.order.filter(section=>section!==group),group]);
+      expect(layout.unpinned).toBeUndefined();
+      expect(moveWatchHomeSection(layout,group,1)).toBe(layout);
+      expect(normalizeWatchHomeLayout(layout)).toEqual(layout);
+      const unpinned=toggleWatchHomePin(layout,group);
+      expect(unpinned.unpinned).toEqual([group]);
+      expect(normalizeWatchHomeLayout(unpinned).order).toEqual(layout.order);
+      expect(toggleWatchHomePin(unpinned,group)).toEqual(layout);
+      while(layout.order[0]!==group)layout=moveWatchHomeSection(layout,group,-1);
+      expect(layout.order).toEqual([group,...initial.order.filter(section=>section!==group)]);
+      expect(normalizeWatchHomeLayout(layout)).toEqual(layout);
+    }
+  });
+  it('migrates the previously rendered pin partition once and keeps profile options',()=>{
+    const old={order:['resume','streaming-services','next','series','genre-collections','movie','discover-collections'],
+      hidden:['next'],unpinned:['streaming-services'],region:'BE',hero:false,controlsVisible:false};
+    const migrated=normalizeWatchHomeLayout(old);
+    expect(migrated).toEqual({...old,orderVersion:2,order:['genre-collections','discover-collections','resume','streaming-services','next','series','movie']});
+    const moved=moveWatchHomeSection(migrated,'discover-collections',1);
+    expect(normalizeWatchHomeLayout(moved).order.slice(0,4))
+      .toEqual(['genre-collections','resume','discover-collections','streaming-services']);
   });
   it('persists layouts independently across profile reads and removes only the retired profile',()=>{
     const values=new Map<string,string>();
@@ -94,7 +131,7 @@ describe('Independent Watch Home layout and TMDB feeds',()=>{
     });
     try{
       const defaults=normalizeWatchHomeLayout(null);
-      const changed=toggleWatchHomeSection(moveWatchHomeSection({...defaults,hero:false,controlsVisible:false},'series',-1),'movie');
+      const changed=toggleWatchHomeSection(moveWatchHomeSection({...defaults,hero:false,controlsVisible:false},'genre-collections',1),'movie');
       writeWatchHomeLayout(1,changed);
       expect(readWatchHomeLayout(1)).toEqual(changed);
       expect(readWatchHomeLayout(2)).toEqual(defaults);
@@ -118,4 +155,15 @@ describe('Independent Watch Home layout and TMDB feeds',()=>{
     expect(()=>parseTmdbPopular({mediaType:'series',items:[movie]},'movie')).toThrow();
     expect(()=>parseTmdbPopular({mediaType:'movie',items:Array(19).fill(movie)},'movie')).toThrow();
   });
+});
+
+it('accepts regional catalogue art without treating provider results as streams or aliases',()=>{
+  const first={id:'tmdb:movie:42',mediaType:'movie',name:'Film',poster:'https://image.tmdb.org/t/p/w500/title.jpg',imdbId:'tt123'};
+  const data={mediaType:'movie',provider:'netflix',region:'BE',items:[first,first,{...first,id:'tmdb:movie:43',poster:'https://example.com/art.jpg'}]};
+  const result=parseTmdbProviderCatalog(data,'movie','netflix','BE');
+  expect(result).toHaveLength(1);
+  expect(result[0].identities).toEqual(['tmdb:movie:42']);
+  expect(result[0].imdbId).toBeUndefined();
+  expect(()=>parseTmdbProviderCatalog(data,'movie','netflix','US')).toThrow();
+  expect(()=>parseTmdbProviderCatalog(data,'movie','hbo-max','BE')).toThrow();
 });

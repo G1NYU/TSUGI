@@ -139,6 +139,21 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
       assert.ok(measured.commandSizes.every(size=>Math.abs(size-44)<=.5),JSON.stringify(measured.commandSizes));
     }
     await page.setViewportSize({width:390,height:900});
+    await railAdd.hover();
+    const addAlignment=await railAdd.evaluate(button=>{
+      const sidebar=button.closest('.tsugi-desktop-rail').getBoundingClientRect();
+      const bounds=button.getBoundingClientRect();
+      const icon=button.querySelector('svg').getBoundingClientRect();
+      const active=button.parentElement.querySelector('[aria-pressed="true"]').getBoundingClientRect();
+      const center=rect=>(rect.left+rect.right)/2;
+      return {inlineStart:bounds.left-sidebar.left,inlineEnd:sidebar.right-bounds.right,
+        iconOffset:center(icon)-center(bounds),routeOffset:center(active)-center(bounds),width:bounds.width,height:bounds.height};
+    });
+    assert.ok(Math.abs(addAlignment.inlineStart-addAlignment.inlineEnd)<=1&&Math.abs(addAlignment.iconOffset)<=.5&&
+      Math.abs(addAlignment.routeOffset)<=.5&&addAlignment.width>=44&&addAlignment.height>=44,
+      'compact Add links has balanced gutters, a centered icon and the same axis as the active tile: '+JSON.stringify(addAlignment));
+    await railAdd.press('Enter');
+    assert.ok(await intake.locator('input:not([type="checkbox"]),textarea').first().evaluate(field=>document.activeElement===field),'compact shortcut still focuses the link field');
     const addRow=controls.getByRole('group',{name:'Add downloads'});
     const commands=await addRow.getByRole('button').evaluateAll(nodes=>nodes.map(button=>{
       const icon=button.querySelector('svg').getBoundingClientRect();

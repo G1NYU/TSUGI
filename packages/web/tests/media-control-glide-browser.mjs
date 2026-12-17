@@ -98,35 +98,192 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
       await cdp.detach();
     }
   }
+  async function checkRailTravel(rail,from,to,label) {
+    const marker=rail.locator('.tsugi-rail-selection-glide');
+    const first=rail.getByRole('button',{name:from,exact:true});
+    const second=rail.getByRole('button',{name:to,exact:true});
+    const settle=()=>marker.evaluate(node=>Promise.allSettled(node.getAnimations().map(anim=>anim.finished)));
+    await settle();
+    const captured=rail.locator('.tsugi-rail-selection-glide[data-rail-test-captured]');
+    // Freeze each real CSS transition as it starts, before a slow Playwright
+    // round trip can let the browser finish a shortened reverse transition.
+    const arm=()=>marker.evaluate(node=>{
+      node.removeAttribute('data-rail-test-captured');
+      const previous=node.__railTestTransition;
+      function capture(event){
+        if(event.target!==node||event.propertyName!=='transform')return;
+        const transition=node.getAnimations().find(animation=>
+          animation.transitionProperty==='transform'&&animation!==previous);
+        if(!transition)return;
+        node.removeEventListener('transitionrun',capture);
+        transition.pause();
+        node.__railTestTransition=transition;
+        node.setAttribute('data-rail-test-captured','');
+      }
+      node.addEventListener('transitionrun',capture);
+    });
+    const sample=(fractions,finish=false)=>marker.evaluate(async(node,{fractions,finish})=>{
+      const transition=node.__railTestTransition;
+      await transition.ready;
+      const duration=transition.effect.getComputedTiming().activeDuration;
+      const positions=fractions.map(fraction=>{
+        transition.currentTime=duration*fraction;
+        return new DOMMatrixReadOnly(getComputedStyle(node).transform).m42;
+      });
+      if(finish)transition.finish();
+      return {duration,positions};
+    },{fractions,finish});
+    await arm();
+    await second.press('Enter');
+    await second.and(rail.locator('[data-rail-glide-current]')).waitFor();
+    await captured.waitFor();
+    const outgoing=await sample([0,.25,1,.25]);
+    const [start,inFlight,destination]=outgoing.positions;
+    assert.ok(outgoing.duration>0&&inFlight>Math.min(start,destination)+2&&inFlight<Math.max(start,destination)-2,
+      label+' traverses an intermediate position on the real outgoing transition');
+    // Reader's own fetch can briefly disable route buttons. Wait for it,
+    // not for the moving marker, then use the real keyboard action again.
+    await first.and(rail.locator('button:enabled')).waitFor();
+    await first.focus();
+    assert.ok(await first.evaluate(node=>node===document.activeElement),label+' keeps keyboard focus independent of the marker');
+    await arm();
+    await first.press('Enter');
+    await first.and(rail.locator('[data-rail-glide-current]')).waitFor();
+    await captured.waitFor();
+    const returning=await sample([0,.25,1],true);
+    const [reverseStart,reverseMid,reverseEnd]=returning.positions;
+    assert.ok(returning.duration>0&&Math.abs(reverseStart-inFlight)<=1&&Math.abs(reverseEnd-start)<Math.abs(reverseStart-start)&&
+      reverseMid>Math.min(reverseStart,reverseEnd)+1&&reverseMid<Math.max(reverseStart,reverseEnd)-1,
+      label+' reverses from the painted in-flight position rather than snapping: '+JSON.stringify({outgoing,returning}));
+    await settle();
+    assert.ok(await first.evaluate(node=>{
+      const tile=node.closest('.tsugi-rail-workspace').querySelector('.tsugi-rail-selection-glide');
+      return Math.abs(tile.getBoundingClientRect().y-node.getBoundingClientRect().y)<=1;
+    }),label+' rests precisely over the selected row');
+  }
   const measurements=new Map();
   async function measureRail(page,area) {
     for(const width of [1440,390]) {
       await page.setViewportSize({width,height:950});
       const rail=page.locator('[data-ui="tsugi-desktop-rail"]:visible').first();
       const brand=rail.getByRole('button',{name:'All media',exact:true});
-      const mark=brand.locator('[data-ui="tsugi-pictorial-mark"]');
-      await mark.waitFor();
-      await mark.evaluate(image=>image.decode());
-      const brandBounds=await brand.boundingBox(),markBounds=await mark.boundingBox();
-      assert.ok(brandBounds&&markBounds&&Math.abs(markBounds.width-24)<=.5&&Math.abs(markBounds.height-24)<=.5&&
-        markBounds.x>=brandBounds.x+4&&markBounds.y>=brandBounds.y+4,area+' gives the original mark room inside its existing hit target: '+JSON.stringify({width,brandBounds,markBounds}));
+      const mark=rail.locator('[data-ui="tsugi-pictorial-mark"]');
       const compact=width===390||area==='watch';
-      assert.equal(await brand.locator('.tsugi-brand-wordmark').isVisible(),!compact,area+' uses the mark alone on icon-only rails');
-      if(compact)assert.ok(Math.abs((brandBounds.x+brandBounds.width/2)-(markBounds.x+12))<=1,area+' centers the pictorial mark');
+      assert.equal(await mark.count(),0,area+' keeps the pictorial mark out of the entire sidebar');
+      const wordmark=brand.locator('.tsugi-brand-wordmark');
+      await wordmark.waitFor();
+      const [brandBounds,wordBounds]=await Promise.all([brand.boundingBox(),wordmark.boundingBox()]);
+      assert.ok(brandBounds&&wordBounds&&Math.abs(wordBounds.width-(compact?40:66))<=1&&
+        (!compact||Math.abs((brandBounds.x+brandBounds.width/2)-(wordBounds.x+wordBounds.width/2))<=1),
+        area+' contains the wordmark in its existing hit target');
+      const dockEnds=await rail.locator('.tsugi-rail-media').evaluate(node=>{
+        const nav=node.getBoundingClientRect();
+        const buttons=[...node.querySelectorAll(':scope > button')].map(button=>button.getBoundingClientRect());
+        const first=buttons[0],last=buttons.at(-1);
+        return [first.top-nav.top,nav.bottom-last.bottom];
+      });
+      assert.ok(dockEnds.every(gap=>gap>=5.5)&&Math.abs(dockEnds[0]-dockEnds[1])<=1,
+        area+' at '+width+'px keeps equal breathing room above and below the highlighted media controls: '+JSON.stringify(dockEnds));
+      const routes=rail.locator('.tsugi-rail-workspace .tsugi-rail-local');
+      const current=routes.locator('button:not([data-rail-primary]):is([aria-current="page"],[aria-pressed="true"]):visible').first();
+      await current.waitFor();
+      const tile=await current.evaluate(node=>{
+        const b=node.getBoundingClientRect(),s=getComputedStyle(node);
+        const marker=node.closest('.tsugi-rail-workspace')?.querySelector('.tsugi-rail-selection-glide');
+        const color=node.hasAttribute('data-rail-glide-current')&&marker?.getClientRects().length?getComputedStyle(marker).backgroundColor:s.backgroundColor;
+        return {width:b.width,height:b.height,radius:s.borderRadius,color,label:node.getAttribute('aria-label')||node.title||node.textContent};
+      });
+      assert.ok(tile.color!=='rgba(0, 0, 0, 0)'&&tile.radius==='10px'&&
+        (!compact||(Math.abs(tile.width-48)<1&&Math.abs(tile.height-44)<1)),area+' selected tile keeps the shared fill and compact dimensions: '+JSON.stringify(tile));
+      if(width===1440){
+        const idle=routes.locator('button:not([data-rail-primary],[aria-current="page"],[aria-pressed="true"],:disabled):visible').filter({has:page.locator('svg')}).first();
+        const icon=idle.locator(':scope > svg').first();
+        await idle.scrollIntoViewIfNeeded();
+        await page.mouse.move(width-80,20);
+        const beforeHover=await idle.boundingBox();
+        await idle.hover();
+        await page.waitForFunction(()=>[...document.querySelectorAll('.tsugi-rail-workspace .tsugi-rail-local button:hover')].some(b=>getComputedStyle(b).backgroundColor!=='rgba(0, 0, 0, 0)'));
+        await page.mouse.down();
+        try{
+          await icon.evaluate(svg=>Promise.all(svg.getAnimations().map(anim=>anim.finished.catch(()=>{}))));
+          await page.waitForFunction(()=>[...document.querySelectorAll('.tsugi-rail-workspace .tsugi-rail-local button:active > svg')].some(svg=>getComputedStyle(svg).scale==='0.94'));
+          assert.deepEqual(await idle.boundingBox(),beforeHover,area+' feedback never moves the pointer target');
+        }finally{
+          await page.mouse.move(width-80,20);
+          await page.mouse.up();
+        }
+        await page.emulateMedia({reducedMotion:'reduce'});
+        assert.equal(await idle.evaluate(node=>getComputedStyle(node).transitionDuration),'0s',area+' honors reduced motion');
+        assert.equal(await rail.locator('.tsugi-rail-selection-glide').isVisible(),false,area+' reduced motion hides the travelling tile');
+        assert.notEqual(await current.evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(0, 0, 0, 0)',area+' reduced motion retains a static selection');
+        await page.emulateMedia({reducedMotion:'no-preference'});
+      }
+      if(area==='reader'){
+        const chapterUpdates=rail.getByRole('button',{name:'Chapter updates',exact:true});
+        await chapterUpdates.locator('.tsugi-reading-unread-dot').waitFor({state:'visible'});
+        assert.match((await chapterUpdates.getAttribute('aria-describedby'))??'',/unread-description/);
+        const geometry=await chapterUpdates.evaluate(button=>{
+          const bell=button.querySelector('svg'),dot=button.querySelector('.tsugi-reading-unread-dot');
+          const neighbors=[button.previousElementSibling,button.nextElementSibling].map(node=>node.querySelector('svg'));
+          const center=el=>{const box=el.getBoundingClientRect();return [box.x+box.width/2,box.y+box.height/2];};
+          const before=center(bell),other=neighbors.map(node=>center(node)[0]);
+          const box=button.getBoundingClientRect(),badge=dot.getBoundingClientRect();
+          dot.style.display='none'; const after=center(bell); dot.style.removeProperty('display');
+          return {before,after,other,contained:badge.left>=box.left&&badge.right<=box.right&&badge.top>=box.top&&badge.bottom<=box.bottom};
+        });
+        assert.ok(geometry.contained&&geometry.before.every((value,i)=>Math.abs(value-geometry.after[i])<=.5)&&
+          geometry.other.every(x=>Math.abs(x-geometry.before[0])<=.5),'Reader bell stays aligned with or without the badge: '+JSON.stringify(geometry));
+      }
+      if(area==='watch'){
+        const active=rail.locator('[data-ui="watch-hub-navigation"] > button[aria-current="page"]');
+        assert.ok(await active.evaluate(node=>{
+          const nav=node.parentElement,center=el=>{const r=el.getBoundingClientRect();return r.x+r.width/2;};
+          const rows=[...nav.querySelectorAll(':scope > button')];
+          const dividers=[...nav.querySelectorAll(':scope > .tsugi-rail-label:not(:first-child)')];
+          return rows.every(row=>{
+            const r=row.getBoundingClientRect(),next=row.nextElementSibling,style=getComputedStyle(row);
+            return Math.abs(r.width-48)<1&&Math.abs(r.height-44)<1&&style.borderRadius==='10px'&&
+              Math.abs(center(row)-center(row.querySelector('svg')))<1&&Math.abs(center(row)-center(nav))<1&&
+              (!next?.matches('button')||Math.abs(next.getBoundingClientRect().y-r.y-48)<1);
+          })&&dividers.length>0&&dividers.every(divider=>{
+            const r=divider.getBoundingClientRect();
+            return Math.abs(r.width-34)<1&&Math.abs(r.height-1)<1&&Math.abs(center(divider)-center(nav))<1;
+          })&&node.hasAttribute('data-rail-glide-current');
+        }),'collapsed Watch matches the reference tiles, centered dividers, and 48px row rhythm');
+        assert.ok(await rail.getByRole('button',{name:'Manage Watch profile',exact:true}).evaluate(button=>{
+          const avatar=button.querySelector('.tsugi-watch-avatar'),a=avatar.getBoundingClientRect(),b=button.getBoundingClientRect();
+          return a.width>=30&&a.height>=30&&a.left>=b.left-.5&&a.right<=b.right+.5&&a.top>=b.top-.5&&a.bottom<=b.bottom+.5;
+        }),'compact Watch never clips the profile avatar inside its button');
+      }
+      if(area==='watch') await checkRailTravel(rail,'Home','Discover','Watch collapsed '+width);
+      if(area==='music'&&width===1440) await checkRailTravel(rail,'Discover','Listen','Music');
+      if(area==='reader'&&width===1440) await checkRailTravel(rail,'Library','History','Reader');
+      if(area==='vault'&&width===1440) await checkRailTravel(rail,'All downloads','Active','Vault');
       await brand.focus();
       assert.ok(await brand.evaluate(node=>document.activeElement===node),area+' keeps the branded Home button keyboard reachable');
       await brand.evaluate(node=>node.blur());
       await rail.locator('.tsugi-rail-body').evaluate(node=>node.scrollTop=0);
+      await rail.locator('.tsugi-rail-workspace').evaluate(node=>node.scrollTop=0);
       if(screenshotDir)await rail.screenshot({path:join(screenshotDir,'sidebar-'+area+'-'+width+'.png'),animations:'disabled'});
       if(area==='watch'&&width===1440){
         const toggle=rail.getByRole('button',{name:'Expand sidebar',exact:true});
+        assert.ok(await toggle.evaluate(node=>{
+          const rail=node.closest('aside'),header=rail.querySelector('.tsugi-rail-header'),r=rail.getBoundingClientRect(),b=node.getBoundingClientRect();
+          return header.querySelector('.tsugi-brand-wordmark')&&node.closest('[data-ui="tsugi-shared-rail-footer"]')?.lastElementChild===node&&
+            b.top>r.top+r.height*.8&&b.bottom<=r.bottom&&Math.abs(b.width-32)<=.5;
+        }),'collapsed Watch matches the other compact headers and the smaller control is pinned at the bottom');
         await toggle.press('Enter');
         const collapse=rail.getByRole('button',{name:'Collapse sidebar',exact:true});
         await page.waitForFunction(()=>Math.abs(document.querySelector('.tsugi-watch-shared-rail').getBoundingClientRect().width-221)<1);
         assert.ok(await brand.locator('.tsugi-brand-wordmark').isVisible());
-        const [logo,button]=await Promise.all([mark.boundingBox(),collapse.boundingBox()]);
-        assert.ok(logo&&button&&Math.abs(logo.y+logo.height/2-button.y-button.height/2)<1,'Watch puts the emblem and frameless toggle on one baseline');
+        assert.equal(await mark.count(),0,'expanded Watch has no pictorial mark');
+        const [header,button]=await Promise.all([brand.boundingBox(),collapse.boundingBox()]);
+        assert.ok(header&&button&&button.y>header.y+header.height&&Math.abs(button.width-32)<=.5&&Math.abs(button.height-32)<=.5,
+          'expanded Watch keeps the wordmark at the top and the smaller toggle at the bottom');
+        assert.ok(await collapse.evaluate(node=>node.closest('[data-ui="tsugi-shared-rail-footer"]')?.lastElementChild===node&&node.querySelector('svg').getBoundingClientRect().width===15),
+          'the final rail control is the frameless 15px toggle glyph');
         assert.ok(await collapse.evaluate(node=>node===document.activeElement&&getComputedStyle(node).borderStyle==='none'),'keyboard collapse keeps focus and no square frame');
+        await checkRailTravel(rail,'Home','Discover','Watch expanded');
         await collapse.evaluate(node=>node.blur());
         if(screenshotDir)await rail.screenshot({path:join(screenshotDir,'sidebar-watch-expanded.png'),animations:'disabled'});
         await collapse.press('Enter');
@@ -142,8 +299,9 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
         await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
         const nav=node.querySelector('.tsugi-rail-media'), footer=node.querySelector('[data-ui="tsugi-shared-rail-footer"]');
         const tools=node.querySelector('.tsugi-rail-utilities');
-        return {offset:innerHeight-nav.getBoundingClientRect().top,footer:Number(footer.getBoundingClientRect().bottom),
-          toolsBefore:!tools||!!(tools.compareDocumentPosition(nav)&Node.DOCUMENT_POSITION_FOLLOWING)};
+        const signature=node.querySelector('.tsugi-rail-header .tsugi-brand-wordmark').getBoundingClientRect();
+        return {offset:innerHeight-nav.getBoundingClientRect().top,baseline:innerHeight-nav.getBoundingClientRect().bottom,footer:Number(footer.getBoundingClientRect().bottom),
+          brandCenter:signature.y+signature.height/2,toolsBefore:!tools||!!(tools.compareDocumentPosition(nav)&Node.DOCUMENT_POSITION_FOLLOWING)};
       });
       const measure=measurements.get(width)??[];
       measurements.set(width,[...measure,{area,...value}]);
@@ -197,6 +355,15 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     await sourcePopup.waitFor({state:'hidden'});
     assert.equal(await sourceFilter.textContent(),'All sources','escape does not select a source');
     await music.waitForFunction(()=>document.activeElement?.dataset.musicNavKey==='library-source-filter');
+    const libraryRail=musicPage.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Library',exact:true});
+    await music.setViewportSize({width:390,height:950});
+    await music.waitForFunction(()=>[...document.querySelectorAll('.tsugi-music-navigation > button[aria-current="location"]')].some(node=>{
+      const s=getComputedStyle(node),b=node.getBoundingClientRect();
+      return b.width>=47&&(node.hasAttribute('data-rail-glide-current')||s.backgroundColor!=='rgba(0, 0, 0, 0)');
+    }));
+    assert.equal(await libraryRail.getAttribute('aria-current'),'location','hidden Songs link keeps Library highlighted in the compact sidebar');
+    await music.setViewportSize({width:1440,height:950});
+    await musicPage.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Discover',exact:true}).click();
     await measureRail(music,'music');
     await music.close();
     const vault=await open('vault');
@@ -206,8 +373,15 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     for(const [width,values] of measurements) {
       assert.equal(values.length,4);
       assert.ok(values.every(value=>value.toolsBefore));
+      const baselines=values.map(value=>value.baseline);
+      assert.ok(Math.max(...baselines)-Math.min(...baselines)<=1,
+        'Even the vertical Watch dock ends on the shared baseline at '+width+': '+JSON.stringify(values));
       const compact=values.find(value=>value.area==='watch');
       assert.ok(compact.offset>0&&compact.footer<=951,'Watch vertical media switcher and footer remain reachable');
+      if(width===390) {
+        const headers=values.map(value=>value.brandCenter);
+        assert.ok(Math.max(...headers)-Math.min(...headers)<=1,'compact hub wordmarks share the same top baseline: '+JSON.stringify(values));
+      }
       const offsets=values.filter(value=>value.area!=='watch').map(value=>value.offset);
       assert.ok(Math.max(...offsets)-Math.min(...offsets)<=1,
         'Standard media switchers share one baseline at '+width+': '+JSON.stringify(values));

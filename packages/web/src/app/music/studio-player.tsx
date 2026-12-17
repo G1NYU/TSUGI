@@ -1,9 +1,10 @@
+import { BrushHeart } from '@/components/tsugi-icons';
 import React from 'react';
 import { PlaybackQueue } from './playback-queue';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { BiArrowBack, BiDisc, BiListUl, BiVolumeFull, BiDotsHorizontalRounded,
-  BiHeart, BiMessageSquareDetail } from 'react-icons/bi';
+  BiMessageSquareDetail } from 'react-icons/bi';
 import { TransportGlyph } from './transport-glyph';
 import type { MusicPlayerProps } from './player';
 import { CatalogueByline } from './queue-track-menu';
@@ -112,7 +113,7 @@ export function EclipseStudioStage({
         return <button type="button" aria-label={t`Favorite`} aria-pressed={favorite}
           className="flex size-full items-center justify-center rounded-none hover:bg-white/10"
           onClick={toggleFavorite}>
-          <BiHeart aria-hidden className="size-3/4" style={{ fill: favorite ? palette.accent : 'none' }} />
+          <BrushHeart aria-hidden className="size-3/4" fill={favorite ? palette.accent : 'none'} />
         </button>;
       case 'queue':
         return <button type="button" aria-label={t`Queue`} aria-expanded={queueOpen}

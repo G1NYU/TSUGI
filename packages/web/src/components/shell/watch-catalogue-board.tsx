@@ -1,5 +1,6 @@
 import { WatchIcon } from './watch-icons';
-import { LiquidHeart, magnetic } from './watch-motion';
+import { LiquidHeart } from './watch-motion';
+import { magneticAction } from '@/components/interaction-motion';
 import { appearanceStyle, artworkQuality, CardPreferences, useAppearance, type Appearance } from './watch-preferences';
 import { WatchPosterCard } from './watch-rating-badges';
 import { SelectionGlide } from '@/components/shell/selection-glide';
@@ -27,14 +28,16 @@ import { WatchNextEpisodeShelf,type WatchHistoryMenuDestination,type WatchHistor
 import { BackdropFrame } from '@/components/media/hero';
 import { Button } from '@aiostreams/ui/button';
 import { CardGrid, MediaRow } from '@/components/media/media-row';
-import { publicCinemeta, loadAddonCatalog, listWatchHistory, searchTmdb, loadTmdbTitle, loadTmdbPopular, invalidateTmdbPopular, type TmdbTitle, type AddonMetadata, type AddonSource, type CatalogPage, type WatchHistoryEntry, type WatchProgress } from '@/lib/hosts/shell/stremio';
+import { publicCinemeta, loadAddonCatalog, listWatchHistory, searchTmdb, loadTmdbTitle, loadTmdbPopular, invalidateTmdbPopular, invalidateHomeProviderCatalogues, type TmdbTitle, type AddonMetadata, type AddonSource, type CatalogPage, type WatchHistoryEntry, type WatchProgress } from '@/lib/hosts/shell/stremio';
 import { rankCatalogueSearch, searchAliasTargets } from '@/lib/hosts/shell/watch-search';
 import './watch-catalogue-board.css';
 import './watch-search-palette.css';
 import { useWatchResumeArtwork } from '@/lib/hosts/shell/watch-artwork';
-import { chooseWatchFeatured, watchResumePresentation } from '@/lib/hosts/shell/watch-presentation';
+import { chooseWatchFeatured, watchResumePresentation, watchCountryFromLocales } from '@/lib/hosts/shell/watch-presentation';
 
-import { readWatchHomeLayout,writeWatchHomeLayout,normalizeWatchHomeLayout,moveWatchHomeSection,toggleWatchHomeSection,type HomeSection,type WatchHomeLayout } from '@/lib/hosts/shell/watch-home-layout';
+import { readWatchHomeLayout,writeWatchHomeLayout,normalizeWatchHomeLayout,moveWatchHomeSection,toggleWatchHomeSection,toggleWatchHomePin, isHomeCollectionGroup, type HomeWatchFilter, type HomeSection,type WatchHomeLayout } from '@/lib/hosts/shell/watch-home-layout';
+
+import { HomeCollectionPanel, HomeCollectionRow, homeCollectionGroupLabel, type HomeCollectionSelection } from './watch-home-collections';
 
 type Item=CatalogPage['items'][number];
 type Scope='all'|'anime'|'anime-films';
@@ -115,18 +118,59 @@ function useHomePopular(profileId:number,mediaType:'movie'|'series',enabled:bool
   },[profileId,mediaType,enabled,result]);
   return {result,retry:()=>{invalidateTmdbPopular(profileId,mediaType);setResult(null);}};
 }
+function deviceCatalogueRegion(){
+  return (typeof navigator==='undefined'?'':watchCountryFromLocales(navigator.languages))||'US';
+}
+function pinnedHomeSection(layout:WatchHomeLayout,section:HomeSection){
+  return isHomeCollectionGroup(section)&&!layout.unpinned?.includes(section);
+}
 function HomeCustomization({layout,save,error,busy}:{layout:WatchHomeLayout;save(next:WatchHomeLayout):void;error:boolean;busy:boolean}){
-  const labels:Record<HomeSection,string>={resume:t`Continue watching`,next:t`Next episodes`,movie:t`Popular movies`,series:t`Popular series`};
-  return <section className="tsugi-home-customization" data-ui="watch-home-customization" aria-label={t`Home layout`}>
+  const labels={resume:t`Continue watching`,next:t`Next episodes`,movie:t`Popular movies`,series:t`Popular series`};
+  const automatic=deviceCatalogueRegion();
+  const {order}=layout;
+  const pinHintId=React.useId();
+  const panel=React.useRef<HTMLElement>(null);
+  function move(section:HomeSection,delta:-1|1,button:HTMLButtonElement){
+    const hadFocus=document.activeElement===button;
+    save(moveWatchHomeSection(layout,section,delta));
+    if(hadFocus)requestAnimationFrame(()=>{
+      const row=panel.current?.querySelector(`[data-home-section-control="${section}"]`);
+      const same=row?.querySelector<HTMLButtonElement>(`[data-home-section-move="${delta}"]:enabled`);
+      const other=row?.querySelector<HTMLButtonElement>('[data-home-section-move]:enabled');
+      if(!panel.current?.contains(document.activeElement)||document.activeElement===button)(same??other)?.focus();
+    });
+  }
+  // ISO country codes commonly present in streaming catalogues. Include the
+  // device region and any saved choice whether or not they are in this list.
+  const regions=Array.from(new Set([automatic,...(layout.region?[layout.region]:[]),
+    ...'AE AR AT AU BE BR CA CH CL CO CZ DE DK ES FI FR GB GR HK HU ID IE IL IN IT JP KR MX MY NL NO NZ PE PH PL PT RO SA SE SG SK TH TR TW UA US VN ZA'.split(' ')]));
+  const names=new Intl.DisplayNames(navigator.languages,{type:'region'});
+  const choices=regions.map(code=>({code,label:names.of(code)??code})).sort((a,b)=>a.label.localeCompare(b.label));
+  return <section ref={panel} className="tsugi-home-customization" data-ui="watch-home-customization" aria-label={t`Home layout`}>
     <h3><Trans>Home layout</Trans></h3>
     <div className="tsugi-home-customization-row"><label><input type="checkbox" checked={layout.hero} disabled={busy} onChange={event=>save({...layout,hero:event.target.checked})}/><span><Trans>Cinematic hero</Trans></span></label></div>
-    {layout.order.map((section,index)=>{
-      const label=labels[section];
+    <div className="tsugi-home-customization-row tsugi-home-catalogue-region">
+      <label htmlFor="tsugi-home-catalogue-region"><Trans>Catalogue region</Trans></label>
+      <select id="tsugi-home-catalogue-region" className="tsugi-menu-select" value={layout.region??''} disabled={busy}
+        onChange={event=>save({...layout,region:event.target.value||undefined})}>
+        <option value=""><Trans>Automatic</Trans></option>
+        {choices.map(({code,label})=><option key={code} value={code}>{label}</option>)}
+      </select>
+    </div>
+    <p className="tsugi-home-catalogue-note"><Trans>Streaming catalogues use your TMDB connection and availability data from JustWatch. Playback sources are managed separately.</Trans></p>
+    <p id={pinHintId} className="tsugi-home-catalogue-note"><Trans>Pin marks a saved shortcut. You can move it anywhere on Home.</Trans></p>
+    {order.map((section,index)=>{
+      const label=isHomeCollectionGroup(section)?homeCollectionGroupLabel(section):labels[section];
       return <div key={section} className="tsugi-home-customization-row" data-home-section-control={section}>
         <label><input type="checkbox" checked={!layout.hidden.includes(section)} disabled={busy} onChange={()=>save(toggleWatchHomeSection(layout,section))}/><span>{label}</span></label>
         <div className="tsugi-home-customization-actions">
-          <button type="button" className="tsugi-read-action" aria-label={t`Move ${label} up`} disabled={busy||index===0} onClick={()=>save(moveWatchHomeSection(layout,section,-1))}><Trans>Move up</Trans></button>
-          <button type="button" className="tsugi-read-action" aria-label={t`Move ${label} down`} disabled={busy||index===layout.order.length-1} onClick={()=>save(moveWatchHomeSection(layout,section,1))}><Trans>Move down</Trans></button>
+          {isHomeCollectionGroup(section)&&<button type="button" className="tsugi-read-action" disabled={busy} aria-describedby={pinHintId}
+            aria-label={layout.unpinned?.includes(section)?t`Pin ${label}`:t`Unpin ${label}`}
+            onClick={()=>save(toggleWatchHomePin(layout,section))}>
+            {layout.unpinned?.includes(section)?<Trans>Pin</Trans>:<Trans>Unpin</Trans>}
+          </button>}
+          <button type="button" className="tsugi-read-action" data-home-section-move={-1} aria-label={t`Move ${label} up`} disabled={busy||index===0} onClick={event=>move(section,-1,event.currentTarget)}><Trans>Move up</Trans></button>
+          <button type="button" className="tsugi-read-action" data-home-section-move={1} aria-label={t`Move ${label} down`} disabled={busy||index===order.length-1} onClick={event=>move(section,1,event.currentTarget)}><Trans>Move down</Trans></button>
         </div>
       </div>;
     })}
@@ -142,10 +186,7 @@ function cardArt(item:Item,pattern:string|undefined,prefs:Appearance){
 
 function widePresentation(item:Item,pattern:string|undefined,prefs:Appearance){
   if(!prefs.tv&&!prefs.expand)return undefined;
-  const logo='logo' in item && typeof item.logo==='string'?item.logo:undefined;
   return {
-    logo,
-    poster:artworkQuality(watchPosterSources(item,pattern),prefs.quality,false),
     backdrop:artworkQuality(watchLandscapeSources(item,pattern,item.background),prefs.quality,true),
   };
 }
@@ -158,7 +199,7 @@ function HomeSpotlight({profileId,mediaType,feed,busy,posterPattern,openTitle,ca
   return <section className="tsugi-watch-shelf tsugi-home-spotlight" data-ui="watch-tmdb-spotlight" data-home-spotlight={mediaType}>
     {result?.failed?<div className="tsugi-home-spotlight-error"><h3>{label} <span className="tsugi-home-source"><ProviderRating provider="tmdb" label={t`TMDB`}/></span></h3><span role="status"><Trans>Discovery unavailable.</Trans></span><button className="tsugi-read-action" type="button" disabled={busy} onClick={feed.retry}><Trans>Retry</Trans></button></div>:
       <MediaRow contained animateCards={false} id={profileId+':home-popular:'+mediaType} shape={appearance.tv?'wide':'poster'} title={<>{label}<span className="tsugi-home-source"><ProviderRating provider="tmdb" label={t`TMDB`}/></span></>} loading={!result} waiting={!result}>
-        {(result?.items??[]).map((item,index)=><WatchPosterCard ratingItem={item} shape={appearance.tv?'landscape':'poster'} captionOnArtwork={appearance.tv} widePresentation={widePresentation(item,posterPattern,appearance)} priorityArtwork={index===0} key={item.id} title={item.name} image={cardArt(item,posterPattern,appearance)} subtitle={item.releaseInfo?.slice(0,4)} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
+        {(result?.items??[]).map((item,index)=><WatchPosterCard ratingItem={item} shape={appearance.tv?'landscape':'poster'} widePresentation={widePresentation(item,posterPattern,appearance)} priorityArtwork={index===0} key={item.id} title={item.name} image={cardArt(item,posterPattern,appearance)} subtitle={item.releaseInfo?.slice(0,4)} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
       </MediaRow>}
   </section>;
 }
@@ -228,11 +269,11 @@ function MoviesHomeHero({profileId,featuredItems,active,paused,busy,customizing,
       </BackdropFrame>
       <div className="tsugi-watch-featured-copy">
         <div className="watch-kicker"><WatchIcon name="Clapperboard"/>{featured.kind==='series'?t`Featured series`:featured.kind==='movie'?t`Featured movie`:t`Featured anime`}</div>
-        <h2>{featuredMetadata?.logo?<span className="tsugi-watch-featured-logo"><Artwork key={featuredMetadata.logo} eager src={featuredMetadata.logo} alt={featuredMetadata.name} standIn={<span className="tsugi-watch-featured-logo-fallback">{featuredMetadata.name}</span>}/></span>:featuredMetadata?.name??featured.item.name}</h2>
+        <h2 key={featured.key} className="tsugi-home-hero-title">{featuredMetadata?.logo?<span className="tsugi-watch-featured-logo"><Artwork key={featuredMetadata.logo} eager src={featuredMetadata.logo} alt={featuredMetadata.name} standIn={<span className="tsugi-watch-featured-logo-fallback">{featuredMetadata.name}</span>}/></span>:featuredMetadata?.name??featured.item.name}</h2>
         <div className="tsugi-watch-featured-meta"><span>{featured.kind==='series'?t`Series`:featured.kind==='movie'?t`Movie`:t`Anime`}</span>{featuredYear&&<span>{featuredYear}</span>}{featuredRating!==undefined&&featuredRating>0&&<span className="tsugi-watch-rating"><ProviderRating provider="tmdb" label={t`TMDB`} value={featuredRating.toFixed(1)+'/10'}/></span>}{!!featuredMetadata?.genres?.length&&<span>{featuredMetadata.genres.slice(0,2).join(' · ')}</span>}</div>
         {(featuredMetadata?.description||featured.item.description)&&<p className="line-clamp-2">{featuredMetadata?.description??featured.item.description}</p>}
         <div className="tsugi-watch-featured-actions">
-          <button type="button" className="tsugi-discover-button tsugi-home-hero-primary" {...magnetic} disabled={busy}
+          <button type="button" className="tsugi-discover-button tsugi-home-hero-primary" {...magneticAction} disabled={busy}
             onClick={()=>featuredResume&&openHistory?openHistory(featuredResume):openTitle(featured.item,featured.target.sourceId)}>
             <span><WatchIcon name="Play"/>{featuredResume&&openHistory?t`Resume`:t`View title`}</span>
           </button>
@@ -289,7 +330,7 @@ const WatchCatalogueShelf=React.memo(function WatchCatalogueShelf({home,homeFilt
   React.useEffect(()=>{if(near)prefetch?.();},[near,prefetch]);
   const items=React.useMemo(()=>(row?.page?.items??[]).filter(item=>!home||homeFilter==='all'||item.mediaType===homeFilter||item.mediaType==='anime.'+homeFilter),[row?.page?.items,home,homeFilter]);
   const appearance=React.useContext(CardPreferences);
-  const cards=React.useMemo(()=>items.map(item=><WatchPosterCard shape={home&&appearance.tv?'landscape':'poster'} captionOnArtwork={home&&appearance.tv} widePresentation={home&&artworkReady?widePresentation(item,posterPattern,appearance):undefined} ratingItem={item} cataloguePoster={home} hideArtwork={!artworkReady} key={JSON.stringify([item.mediaType,item.id])} title={item.name} image={artworkReady?home?cardArt(item,posterPattern,appearance):watchPosterSources(item,posterPattern):null} subtitle={home?item.releaseInfo:undefined} itemType={item.mediaType.includes('movie')?t`Movie`:item.mediaType.startsWith('anime')?t`Anime`:t`Series`} disabled={busy} contextActions={home&&cardActions?()=>cardActions(item):cardActions?.(item)} onClick={()=>openTitle(item,target.source.sourceId)}/>),[items,artworkReady,posterPattern,appearance,home,busy,cardActions,openTitle,target.source.sourceId]);
+  const cards=React.useMemo(()=>items.map(item=><WatchPosterCard shape={home&&appearance.tv?'landscape':'poster'} widePresentation={home&&artworkReady?widePresentation(item,posterPattern,appearance):undefined} ratingItem={item} cataloguePoster={home} hideArtwork={!artworkReady} key={JSON.stringify([item.mediaType,item.id])} title={item.name} image={artworkReady?home?cardArt(item,posterPattern,appearance):watchPosterSources(item,posterPattern):null} subtitle={home?item.releaseInfo:undefined} itemType={item.mediaType.includes('movie')?t`Movie`:item.mediaType.startsWith('anime')?t`Anime`:t`Series`} disabled={busy} contextActions={home&&cardActions?()=>cardActions(item):cardActions?.(item)} onClick={()=>openTitle(item,target.source.sourceId)}/>),[items,artworkReady,posterPattern,appearance,home,busy,cardActions,openTitle,target.source.sourceId]);
   const rowTitle=target.source.sourceId===0?(target.catalog.id==='top'?(target.catalog.mediaType==='movie'?t`Popular movies`:t`Popular series`):(target.catalog.mediaType==='movie'?t`Featured movies`:t`Featured series`)):target.catalog.name;
   return <section ref={ref} className="tsugi-watch-shelf" data-ui="watch-catalogue-shelf"
     data-home-catalogue={home||undefined} data-home-artwork-ready={home?artworkReady:undefined}>
@@ -305,8 +346,21 @@ const WatchCatalogueShelf=React.memo(function WatchCatalogueShelf({home,homeFilt
 
 function CatalogueRows({homeKey,profileId,posterPattern,sources,targets,busy,active,paused,run,openTitle,openAddons,includeHistory,openHistory,historyMenuDestination,cardActions,browseNavigation,viewContinue,viewQueue,catalogueAction,homeControlsEnabled,resumeOnly=false,search,scope='all',kind='all',seriesDiscovery=false,streamNotice}:Props & {homeKey?:string;targets:Target[];search:string;kind?:Kind;catalogueAction?:React.ReactNode;streamNotice?:React.ReactNode}){
   const home=!!includeHistory&&!resumeOnly&&!search;
-  const [homeFilter,setHomeFilter]=React.useState<'all'|'movie'|'series'>('all');
+  const [homeFilter,setHomeFilter]=React.useState<HomeWatchFilter>('all');
   const [homeLayout,setHomeLayout]=React.useState(()=>readWatchHomeLayout(profileId));
+  const providerRegion=homeLayout.region??deviceCatalogueRegion();
+  const [collection,setCollection]=React.useState<HomeCollectionSelection|null>(null);
+  function closeCollection(){
+    setCollection(null);
+    const opener=collection?.opener;
+    if(opener?.isConnected)requestAnimationFrame(()=>opener.focus());
+  }
+  function selectCollection(next:HomeCollectionSelection){
+    if(collection?.tile.id===next.tile.id)closeCollection();
+    else setCollection(next);
+  }
+  const appearance=React.useContext(CardPreferences);
+  const orderedHomeSections=homeLayout.order.filter(section=>!homeLayout.hidden.includes(section));
   const [customizing,setCustomizing]=React.useState(false);
   const [layoutError,setLayoutError]=React.useState(false);
   const homeControlsId=React.useId();
@@ -457,24 +511,41 @@ function CatalogueRows({homeKey,profileId,posterPattern,sources,targets,busy,act
   const controlsToggle=homeControlsEnabled?
     <button type="button" className="tsugi-home-controls-toggle" aria-label={toggleLabel} aria-expanded={controlsVisible} aria-controls={homeControlsId}
       onClick={()=>{saveHomeLayout({...homeLayout,controlsVisible:!controlsVisible});setCustomizing(false);}}>
-      <TsugiIcon name={controlsVisible?'up':'down'}/><span>{toggleLabel}</span>
+      <TsugiIcon name={controlsVisible?'up':'down'}/><span className={controlsVisible?'sr-only':undefined}>{toggleLabel}</span>
     </button>:null;
   return <>
     {home&&<MoviesHomeHero profileId={profileId} featuredItems={featuredItems} active={active} paused={paused}
       busy={busy} customizing={customizing} continuing={continuing} openTitle={openTitle} openHistory={openHistory} cardActions={cardActions}/>}
-    {streamNotice}
-    {home?<div className="tsugi-home-controls" data-ui="watch-home-controls">{controlsToggle}<nav id={homeControlsId} className="tsugi-watch-text-tabs tsugi-home-tabs" data-ui="watch-hub-tabs" data-selection-glide="underline" aria-label={t`Browse Watch`} hidden={!!homeControlsEnabled&&!controlsVisible}>
-      {([['all',t`For you`],['movie',t`Movies`],['series',t`Series`]] as const).map(([value,label])=><button type="button" key={value} aria-current={homeFilter===value?'page':undefined} aria-pressed={homeFilter===value} disabled={busy} onClick={()=>setHomeFilter(value)}>{label}</button>)}
-      {viewQueue&&<button type="button" disabled={busy} onClick={viewQueue}><Trans>My queue</Trans></button>}
-      <button type="button" className="tsugi-home-customize" aria-expanded={customizing} disabled={busy} onClick={()=>setCustomizing(value=>!value)}><Trans>Customize</Trans></button>
-      {catalogueAction}
-      <SelectionGlide kind="underline" selection={homeFilter} keyboard/>
-    </nav></div>:!search&&(resumeOnly?<div className="tsugi-watch-resume-tools">{browseNavigation}{catalogueAction}</div>
+    {home?<div className="tsugi-home-controls" data-ui="watch-home-controls" data-controls-visible={controlsVisible||undefined}>
+      <nav id={homeControlsId} className="tsugi-watch-text-tabs tsugi-home-tabs" data-ui="watch-hub-tabs" data-selection-glide="underline" aria-label={t`Browse Watch`} hidden={!!homeControlsEnabled&&!controlsVisible}>
+        {([['all',t`For you`],['movie',t`Movies`],['series',t`Series`]] as const).map(([value,label])=><button type="button" key={value} aria-current={homeFilter===value?'page':undefined} aria-pressed={homeFilter===value} disabled={busy} onClick={()=>setHomeFilter(value)}>{label}</button>)}
+        {viewQueue&&<button type="button" data-glide-action="" disabled={busy} onClick={viewQueue}><Trans>My queue</Trans></button>}
+        <div className="tsugi-home-tools">
+          {controlsVisible&&streamNotice}
+          <button type="button" className="tsugi-home-customize" aria-expanded={customizing} disabled={busy} onClick={()=>setCustomizing(value=>!value)}><Trans>Customize</Trans></button>
+          {catalogueAction}
+        </div>
+        <SelectionGlide kind="underline" selection={homeFilter} keyboard/>
+      </nav>
+      {!controlsVisible&&streamNotice}
+      {controlsToggle}
+    </div>:!search&&(resumeOnly?<div className="tsugi-watch-resume-tools">{browseNavigation}{catalogueAction}</div>
       :<>{browseNavigation}{catalogueAction&&<div className="tsugi-watch-catalogue-tools">{catalogueAction}</div>}</>)}
     {home&&!customizing&&layoutError&&<p role="alert" className="tsugi-watch-muted"><Trans>Home layout could not be saved.</Trans></p>}
     {home&&customizing&&<HomeCustomization layout={homeLayout} save={saveHomeLayout} error={layoutError} busy={busy}/>}
-    {home?homeLayout.order.filter(section=>!homeLayout.hidden.includes(section)).map(section=><React.Fragment key={section}>
-      {section==='resume'?resumeShelf:section==='next'?homeFilter!=='movie'&&openHistory?<WatchNextEpisodeShelf profileId={profileId} history={history} sources={sources} active={homeActive} busy={busy} open={openHistory} menuDestination={historyMenuDestination} cardActions={cardActions} resumeArtwork={borrowMetadata}/>:null:(homeFilter==='all'||homeFilter===section)?<HomeSpotlight profileId={profileId} posterPattern={posterPattern} mediaType={section} feed={section==='movie'?movieFeed:seriesFeed} busy={busy} openTitle={openTitle} cardActions={cardActions}/>:null}
+    {home?orderedHomeSections.map(section=><React.Fragment key={section}>
+      {section==='resume'?resumeShelf:section==='next'?homeFilter!=='movie'&&openHistory?<WatchNextEpisodeShelf profileId={profileId} history={history} sources={sources} active={homeActive} busy={busy} open={openHistory} menuDestination={historyMenuDestination} cardActions={cardActions} resumeArtwork={borrowMetadata}/>:null:isHomeCollectionGroup(section)?<HomeCollectionRow group={section} pinned={pinnedHomeSection(homeLayout,section)}
+        selection={collection?.group===section?collection:null} select={selectCollection}>
+        {collection?.group===section&&<HomeCollectionPanel key={collection.tile.id} profileId={profileId} region={providerRegion} tile={collection.tile}
+          initialFilter={homeFilter} active={homeActive} close={closeCollection} renderItems={items=>
+            <MediaRow contained animateCards={false} id={profileId+':home-collection:'+collection.tile.id+':'+JSON.stringify(items.map(item=>item.id))}
+              shape={appearance.tv?'wide':'poster'}>
+              {items.map(item=><WatchPosterCard key={item.id} ratingItem={item} shape={appearance.tv?'landscape':'poster'}
+                widePresentation={widePresentation(item,posterPattern,appearance)} title={item.name} image={cardArt(item,posterPattern,appearance)}
+                subtitle={item.releaseInfo?.slice(0,4)} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
+            </MediaRow>}/>
+        }
+      </HomeCollectionRow>: (homeFilter==='all'||homeFilter===section)?<HomeSpotlight profileId={profileId} posterPattern={posterPattern} mediaType={section} feed={section==='movie'?movieFeed:seriesFeed} busy={busy} openTitle={openTitle} cardActions={cardActions}/>:null}
     </React.Fragment>):resumeShelf}
 
     {includeHistory&&historyFailed&&<p className="tsugi-watch-muted"><Trans>Watch history could not be loaded.</Trans> <button type="button" className="tsugi-read-action" disabled={busy} onClick={()=>setHistoryFailed(false)}><Trans>Retry</Trans></button></p>}
@@ -605,10 +676,14 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
   const librarySearch = useDesktopArea()?.openLibrarySearch;
   const refreshLabel=seriesDiscovery?t`Refresh schedules`:resumeOnly?t`Refresh history`:t`Refresh catalogues`;
   const searchButton=<button id={triggerId} data-rail-primary={railSearch?'search':undefined} aria-keyshortcuts={railSearch||discoverSearch?'Control+k Meta+k':undefined} type="button" data-ui="watch-search-trigger" className={railSearch?'tsugi-watch-nav-item':discoverSearch?'tsugi-discover-search-button':'tsugi-watch-search-trigger'} title={searchLabel} aria-label={searchLabel} aria-haspopup="dialog" aria-expanded={searchOpen} aria-controls={dialogId} disabled={props.busy} onClick={()=>setSearchOpen(true)}>{railSearch?<WatchIcon name="Search" rail="search"/>:<MovieGlyph name="search"/>}<span>{railSearch?<Trans>Search</Trans>:discoverSearch?(scope==='all'?<Trans>Search series…</Trans>:<Trans>Search anime…</Trans>):searchLabel}</span>{(railSearch||discoverSearch)&&<kbd><Trans>Ctrl K</Trans></kbd>}</button>;
-  const refreshButton=<button type="button" data-ui="watch-catalogue-refresh" className="tsugi-watch-text-action tsugi-watch-catalogue-refresh" aria-label={refreshLabel} title={refreshLabel} disabled={props.busy} onClick={()=>{if(homeKey)recentHome=undefined;invalidateTmdbPopular(props.profileId);setRevision(r=>r+1);}}><MovieGlyph name="refresh"/><span><Trans>Refresh</Trans></span></button>;
+  const refreshButton=<button type="button" data-ui="watch-catalogue-refresh" className="tsugi-watch-text-action tsugi-watch-catalogue-refresh" aria-label={refreshLabel} title={refreshLabel} disabled={props.busy} onClick={()=>{if(homeKey)recentHome=undefined;invalidateTmdbPopular(props.profileId);invalidateHomeProviderCatalogues(props.profileId);setRevision(r=>r+1);}}><MovieGlyph name="refresh"/><span><Trans>Refresh</Trans></span></button>;
   const toolbar=railSearch||discoverSearch?searchButton:<div className="tsugi-watch-board-toolbar">{searchButton}</div>;
   const isHome=includeHistory&&!resumeOnly&&!searchOnly&&!seriesDiscovery;
-  const streamNotice=!searchOnly&&!resumeOnly&&scope==='all'&&!props.sources.some(s=>s.enabled&&s.manifest.resources.includes('stream'))?<p data-ui="watch-stream-notice" className="tsugi-watch-muted"><Trans>Browse titles now. Connect streaming addons in Settings to watch them.</Trans> <button type="button" className="tsugi-read-action" disabled={props.busy} onClick={props.openAddons}><Trans>Manage addons</Trans></button></p>:null;
+  const noStreamingSource=!searchOnly&&!resumeOnly&&scope==='all'&&!props.sources.some(s=>s.enabled&&s.manifest.resources.includes('stream'));
+  const addonHint=t`Connect a streaming addon to play titles.`;
+  const streamNotice=noStreamingSource?(isHome
+    ? <div data-ui="watch-stream-notice" className="tsugi-home-stream-notice"><span className="tsugi-home-browse-only"><Trans>Browse only</Trans></span><button type="button" className="tsugi-home-addon-action" aria-label={t`Manage addons`} title={addonHint} disabled={props.busy} onClick={props.openAddons}><TsugiIcon name="plug"/><Trans>Manage addons</Trans><span className="sr-only">. {addonHint}</span></button></div>
+    : <p data-ui="watch-stream-notice" className="tsugi-watch-muted"><Trans>Browse titles now. Connect streaming addons in Settings to watch them.</Trans> <button type="button" className="tsugi-read-action" disabled={props.busy} onClick={props.openAddons}><Trans>Manage addons</Trans></button></p>):null;
   return <CardPreferences.Provider value={appearance}><section className="tsugi-watch-board"
     style={appearanceStyle(appearance) as React.CSSProperties}
     data-tv={appearance.tv||undefined} data-effect={appearance.effect} data-focus-cards={appearance.focus||undefined}

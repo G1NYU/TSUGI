@@ -2277,7 +2277,7 @@ export function MusicPage({
             title={t`Anime Music`} onClick={() => setTab('anime-music')}><WatchIcon name="Clapperboard"/><Trans>Anime Music</Trans></button>
           <button type="button" aria-current={tab === 'listen' ? 'page' : undefined} title={t`Listen`} onClick={() => setTab('listen')}><WatchIcon name="Disc"/><Trans>Listen</Trans></button>
           <button type="button" aria-current={tab === 'ink' ? 'page' : undefined} title={t`Radio & Sets`} onClick={() => setTab('ink')}><WatchIcon name="Radio"/><Trans>Radio &amp; Sets</Trans></button>
-          <button type="button" aria-current={tab === 'library' && libraryView === 'overview' ? 'page' : undefined}
+          <button type="button" aria-current={tab === 'library' ? (libraryView === 'overview' ? 'page' : !selectedCollection && (libraryView === 'songs' || libraryView === 'albums') ? 'location' : undefined) : undefined}
             title={t`Library`} onClick={() => { setTab('library','overview'); }}><WatchIcon name="MusicLibrary"/><Trans>Library</Trans></button>
           <div className="oto-rail-collection-links" hidden={!!selectedCollection}>
             <button type="button" aria-current={tab === 'library' && libraryView === 'songs' ? 'page' : undefined} onClick={() => { setTab('library','songs'); }}><Trans>Songs</Trans></button>

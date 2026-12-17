@@ -1,3 +1,4 @@
+import { magneticAction } from '@/components/interaction-motion';
 import { CompactSearch } from '@/components/shell/search-controls';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { t } from '@lingui/core/macro';
@@ -1320,8 +1321,8 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
             <h2 className="tsugi-novel-edition-title" id="lnreader-extension-heading" ref={workTitle} tabIndex={-1}><bdi>{detail.edition.name}</bdi></h2>
             {target&&!detail.shelfId&&<p className="tsugi-novel-edition-source"><Trans>Linking to {sourceTitle}</Trans></p>}
             <div className="tsugi-series-actions tsugi-lnreader-actions">
-              {primaryChapter&&<button type="button" className="tsugi-read-action tsugi-series-primary" disabled={!!busy}
-                onClick={()=>void readChapter(detail,primaryChapter,priorChapter?.path===primaryChapter.path?resume?.paragraph:0)}><BrushBook aria-hidden/>{priorChapter?.path===primaryChapter.path?<Trans>Resume chapter</Trans>:<Trans>Start reading</Trans>}</button>}
+              {primaryChapter&&<button type="button" {...magneticAction} className="tsugi-read-action tsugi-series-primary" disabled={!!busy}
+                onClick={()=>void readChapter(detail,primaryChapter,priorChapter?.path===primaryChapter.path?resume?.paragraph:0)}><BrushBook aria-hidden/><span>{priorChapter?.path===primaryChapter.path?<Trans>Resume chapter</Trans>:<Trans>Start reading</Trans>}</span></button>}
               <button type="button" className="tsugi-read-action" disabled={!!detail.shelfId||!!busy} onClick={()=>bind(detail)}><BrushBookmark aria-hidden/>
                 {detail.shelfId?<Trans>On your shelf</Trans>:target?<Trans>Link this edition</Trans>:<Trans>Add to shelf</Trans>}</button>
             </div>

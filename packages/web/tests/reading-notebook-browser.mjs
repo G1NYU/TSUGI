@@ -127,6 +127,11 @@ export async function verifyReadingNotebookBrowser({browser,origin,installDeskto
       await page.mouse.up();
       assert.equal(await page.evaluate(()=>getSelection().toString()),text,'a real mouse drag selects chapter prose');
       await passageMenu.waitFor({timeout:3500});
+      assert.ok(await passageMenu.evaluate(node=>{
+        const side=node.dataset.side,r=node.getBoundingClientRect();
+        const approach=getComputedStyle(node).getPropertyValue('--tsugi-menu-in-y').trim();
+        return ['top','bottom'].includes(side)&&approach===(side==='top'?'3px':'-3px')&&r.top>=0&&r.bottom<=innerHeight+1;
+      }),'passage menu stays inside the window and enters from the side facing its anchor');
       return text;
     };
     const dragged=await dragPassage(12,0,15);

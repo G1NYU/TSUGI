@@ -161,10 +161,26 @@ export async function verifyWatchCustomPosterBrowser({browser,origin,installDesk
     };
     await select('Home');
     const home=watch.locator('[data-home-spotlight="movie"] [data-ui="poster-card"]').filter({hasText:'Fixture franchise sequel'}).first();
-    await assertCustom(home,'tmdb:movie:90008',true);
-    await assertArtworkBadges(home,'[data-ui="poster-card-image"]',['tmdb'],'[data-ui="poster-card-text"]');
     const tv=watch.locator('[data-home-spotlight="series"] [data-ui="poster-card"]').filter({hasText:'Related fixture series'}).first();
-    await assertArtworkBadges(tv,'[data-ui="poster-card-image"]',['tmdb'],'[data-ui="poster-card-text"]');
+    const assertHomeCaptionBelow=async card=>assert.ok(await card.evaluate(node=>{
+      const art=node.querySelector('[data-ui="poster-card-image"]'),caption=node.querySelector('[data-ui="poster-card-text"]');
+      return !!art&&!!caption&&!art.contains(caption)&&caption.getBoundingClientRect().top>=art.getBoundingClientRect().bottom-.5;
+    }),'Home card titles stay below artwork, separate from the bottom-right ratings');
+    await assertCustom(home,'tmdb:movie:90008');
+    assert.equal(await home.getAttribute('data-shape'),'poster');
+    await assertArtworkBadges(home,'[data-ui="poster-card-image"]',['tmdb']);
+    await assertHomeCaptionBelow(home);
+
+    await watch.locator('.watch-tools').getByRole('button',{name:'Appearance',exact:true}).click();
+    const appearance=watch.locator('.watch-panel');
+    await appearance.getByRole('group',{name:'Row card style'}).getByRole('button',{name:'TV',exact:true}).click();
+    await appearance.getByRole('button',{name:'Close settings'}).click();
+    await assertCustom(home,'tmdb:movie:90008',true);
+    assert.equal(await home.getAttribute('data-shape'),'landscape');
+    for(const card of [home,tv]){
+      await assertArtworkBadges(card,'[data-ui="poster-card-image"]',['tmdb']);
+      await assertHomeCaptionBelow(card);
+    }
     await page.setViewportSize({width:2048,height:1124});
     await scrollArtwork(home);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-home-tmdb-inset.png'),animations:'disabled'});

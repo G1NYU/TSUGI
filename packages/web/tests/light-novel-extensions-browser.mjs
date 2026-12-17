@@ -290,6 +290,16 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     assert.deepEqual(artworkLookups(),beforeEditionArt,'working novel source cover is reused without a title lookup');
     const back=picker.getByRole('button',{name:'Back to results',exact:true});
     const startReading=picker.getByRole('button',{name:'Start reading',exact:true});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await startReading.hover();
+    const startBox=await startReading.boundingBox();
+    await page.mouse.move(startBox.x+startBox.width*.8,startBox.y+startBox.height*.65);
+    assert.ok(await startReading.evaluate(button=>button.hasAttribute('data-magnetic')&&
+      !['','0px','0px 0px'].includes(button.style.translate)&&!!button.querySelector('span').style.translate),
+    'real Light Novel primary action responds to pointer motion without starting playback');
+    await page.mouse.move(2,2);
+    assert.ok(await startReading.evaluate(button=>['0px','0px 0px'].includes(button.style.translate)));
+    await page.emulateMedia({reducedMotion:'reduce'});
     for(const width of [1440,1024,768,390]){
       await page.setViewportSize({width,height:900});
       const geometry=await back.evaluate(button=>({button:button.getBoundingClientRect().width,container:button.parentElement.clientWidth}));

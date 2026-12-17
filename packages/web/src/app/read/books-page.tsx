@@ -1,3 +1,4 @@
+import { magneticAction } from '@/components/interaction-motion';
 import { WatchIcon } from '@/components/shell/watch-icons';
 import { SelectionGlide } from '@/components/shell/selection-glide';
 import hardbackArt from '@/assets/design/resume/ebook-hardback.webp';
@@ -223,7 +224,7 @@ export function BooksPage({shelf='books',seriesSearch,onSeriesSearchOpened}:{she
             <div className="yomi-book-progress"><span>{details.position !== undefined ? <>{Math.round((details.fraction || 0)*100)}% <Trans>read</Trans></> : <Trans>Not started</Trans>}</span><progress aria-label={t`Reading progress`} max={1} value={details.fraction || 0}/></div>
             <div className="tsugi-series-actions flex flex-wrap gap-3">
               {discordShareActions(bookShare(readBookMetadata(details.metadata))).map(action=><button key={action.id} type="button" className="tsugi-read-action" disabled={busy} onClick={action.run}><FaDiscord aria-hidden/>{action.label}</button>)}
-              <button className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={() => void open(details)}>{details.position !== undefined ? <Trans>Resume reading</Trans> : <Trans>Read book</Trans>}</button>
+              <button type="button" {...magneticAction} className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={() => void open(details)}><span>{details.position !== undefined ? <Trans>Resume reading</Trans> : <Trans>Read book</Trans>}</span></button>
               {confirm ? <><button className="tsugi-read-action" disabled={busy} onClick={() => void deleteCopy(details)}><Trans>Remove saved copy</Trans></button><button className="tsugi-read-action" onClick={() => setConfirm(false)}><Trans>Cancel</Trans></button></> : <button className="tsugi-read-action" onClick={() => setConfirm(true)}><Trans>Remove from library</Trans></button>}
             </div>
           </div></div>

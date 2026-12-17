@@ -1,0 +1,202 @@
+import assert from 'node:assert/strict';
+import { readFile,writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { installStremioFixture } from './stremio-addons-browser.mjs';
+
+export async function verifyWatchProviderCataloguesBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
+  const page=await browser.newPage({viewport:{width:1600,height:1000},locale:'en-BE'});
+  page.setDefaultTimeout(12000);
+  try{
+    const pictures=await Promise.all(['watch/desk-movies','watch/desk-aio','watch/desk-anime','shared/hero-train','shared/hero-neon','launch/world-video','stories/night-train']
+      .map(asset=>readFile(new URL('../public/design/'+asset+'.webp',import.meta.url))));
+    await page.route('**/*',route=>{
+      const url=new URL(route.request().url());
+      if(url.origin===origin)return route.continue();
+      if(url.hostname==='image.tmdb.org'){
+        const hash=[...url.pathname].reduce((sum,c)=>sum+c.charCodeAt(0),0);
+        return route.fulfill({contentType:'image/webp',body:pictures[hash%pictures.length]});
+      }
+      return route.abort();
+    });
+    await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){
+      const f=window.__stremioFixture;
+      f.boardFixture=true; f.homeProviderFixture=true;
+      localStorage.removeItem('tsugi-watch-appearance-v1:1');
+      localStorage.setItem('tsugi.landscape.local-only','true');
+      f.profiles[0].watchSetup={tmdbConnected:true,accountProvider:null};
+      f.profiles[0].sources=[{sourceId:102,enabled:true,manifest:{
+        id:'fixture.combined',name:'Connected movie and series addon',version:'1.0.0',resources:['catalog','stream'],
+        configurable:false,configurationRequired:false,p2p:false,adult:false,
+        catalogs:[{id:'films',name:'Addon catalogue that must stay off Home',mediaType:'movie',extras:[]}],
+      }}];
+    }.toString()+')();'});
+    await page.goto(origin);
+    await page.getByRole('button',{name:'Movies & TV',exact:true}).first().click();
+    const watch=page.locator('[data-page="direct-watch"]');
+    await watch.locator('[data-ui="watch-profile-picker"]').getByRole('button',{name:'Default 1 addons',exact:true}).click();
+    const picker=watch.locator('[data-ui="watch-hub-picker"]');
+    await picker.locator('[data-watch-destination="standalone"]').click();
+    await picker.getByRole('button',{name:'Continue',exact:true}).click();
+    const board=watch.locator('[data-ui="watch-catalogue-board"]');
+    const filters=board.locator('[data-ui="watch-hub-tabs"]');
+    const group=id=>board.locator('[data-collection-group="'+id+'"]');
+    const card=name=>board.locator('[data-collection-tile]').and(board.getByRole('button',{name,exact:true}));
+    const detail=watch.locator('[data-ui="watch-item-details"]');
+    const opened=board.locator('[data-ui="watch-home-collection-panel"]');
+    const calls=(kinds)=>page.evaluate(list=>window.__stremioFixture.calls.filter(call=>list.includes(call.action?.kind)).map(call=>call.action),kinds);
+    const capture=async (name,anchor)=>{
+      if(!screenshotDir)return;
+      await anchor.evaluate(el=>el.scrollIntoView({block:'start'}));
+      await page.evaluate(()=>document.fonts.ready);
+      await page.locator('img:visible').evaluateAll(imgs=>Promise.allSettled(imgs.filter(img=>{
+        const rect=img.getBoundingClientRect();return rect.bottom>0&&rect.top<innerHeight&&rect.right>0&&rect.left<innerWidth;
+      }).map(img=>img.decode())));
+      await page.screenshot({path:join(screenshotDir,name+'.png'),animations:'disabled'});
+    };
+    const close=()=>opened.getByRole('button',{name:'Close catalogue'}).click();
+    const discover=group('discover-collections'), services=group('streaming-services'), genres=group('genre-collections');
+    await discover.waitFor();
+    assert.equal(await discover.locator('.tsugi-collection-cover-label strong').first().textContent(),'New Movies');
+    assert.equal(await services.locator('.tsugi-collection-cover-label').count(),0,'branded originals are not double-labelled');
+    const retitledGenres=['comedy','crime','documentary','drama'];
+    assert.deepEqual(await genres.locator('.tsugi-collection-cover-label').evaluateAll(nodes=>nodes.map(node=>node.closest('button').dataset.collectionTile)),
+      retitledGenres,'only text-free replacements receive a live genre title');
+    const originals=await board.locator('[data-collection-tile] img').evaluateAll(imgs=>Promise.all(imgs.map(async img=>{
+      const raw=new Image();
+      raw.src=img.src;
+      await raw.decode();
+      return {id:img.closest('button').dataset.collectionTile,kind:img.closest('button').dataset.collectionArt,width:raw.naturalWidth};
+    })));
+    assert.equal(originals.length,28,'every cover decodes from its packaged source');
+    assert.ok(originals.every(asset=>asset.width>=(asset.kind==='service'?500:asset.kind==='genre'&&!retitledGenres.includes(asset.id)?1280:768)));
+
+    assert.deepEqual(await board.locator('[data-collection-group]').evaluateAll(nodes=>nodes.map(node=>node.dataset.collectionGroup)),
+      ['discover-collections','streaming-services','genre-collections']);
+    assert.equal(await discover.getByText('Pinned',{exact:true}).isVisible(),true);
+    assert.deepEqual(await calls(['tmdb-discovery-catalog','tmdb-provider-catalog','browse-catalog','catalog']),[]);
+    assert.deepEqual(await discover.getByRole('button',{expanded:false}).evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))),
+      ['New Movies','New Series','Trending Movies','Trending TV','Top Movies','Top Series']);
+    const measure=async(width)=>{
+      await page.mouse.move(2,2);
+      await board.locator('[data-collection-tile] img').evaluateAll(imgs=>Promise.allSettled(imgs.flatMap(img=>img.getAnimations().map(anim=>anim.finished))));
+      const rows=await board.locator('[data-collection-group]').evaluateAll(nodes=>nodes.map(row=>{
+        const boxes=[...row.querySelectorAll('[data-collection-tile]')].map(button=>{
+          const rect=button.getBoundingClientRect(),img=button.querySelector('img'),art=img.getBoundingClientRect();
+          return {top:rect.top,bottom:rect.bottom,height:rect.height,width:rect.width,left:rect.left,right:rect.right,
+            artError:Math.max(Math.abs(art.top-rect.top),Math.abs(art.bottom-rect.bottom)),
+            sharp:getComputedStyle(img).filter==='none'};
+        });
+        const spread=key=>Math.max(...boxes.map(box=>box[key]))-Math.min(...boxes.map(box=>box[key]));
+        return {id:row.dataset.collectionGroup,boxes,topSpread:spread('top'),bottomSpread:spread('bottom'),heightSpread:spread('height')};
+      }));
+      assert.equal(rows.length,3);
+      for(const row of rows){
+        assert.ok(row.topSpread<=.25&&row.bottomSpread<=.25&&row.heightSpread<=.25,
+          width+'px '+row.id+': matching card edges to a quarter of a pixel');
+        assert.ok(row.boxes.every(box=>Math.abs(box.width/box.height-290/164)<.025&&box.sharp&&box.artError<=.25),
+          width+'px '+row.id+': sharp 16:9 art fills the measured card edges');
+      }
+      const heights=rows.flatMap(row=>row.boxes.map(box=>box.height));
+      assert.ok(Math.max(...heights)-Math.min(...heights)<=.25,'all three rows use the same card height');
+      console.log('Catalogue card alignment at '+width+'px: '+JSON.stringify(rows.map(row=>({id:row.id,cards:row.boxes.length,top:row.topSpread,bottom:row.bottomSpread,height:row.boxes[0].height}))));
+      if(screenshotDir)await writeFile(join(screenshotDir,'collection-edges-'+width+'.json'),JSON.stringify(rows));
+    };
+    await discover.evaluate(node=>node.scrollIntoView({block:'start'}));
+    await measure(1600);
+    await capture('collection-launchers-desktop',discover);
+    await capture('genre-covers-strip-free',genres);
+    // Open the end of the carousel, where Documentary and Drama live.
+    const fantasy=card('Fantasy');
+    await fantasy.focus();
+    await page.waitForFunction(()=>{const img=document.querySelector('[data-collection-tile="fantasy"]');const clip=img?.closest('.tsugi-home-collection-viewport');return !!clip&&img.getBoundingClientRect().right<=clip.getBoundingClientRect().right+2;});
+    await capture('genre-covers-strip-free-end',genres);
+
+    const hero=board.locator('[data-ui="hero"]'),heroTitle=hero.getByRole('heading',{level:2});
+    const beforeTitle=await heroTitle.innerText();
+    await hero.getByRole('button',{name:'Next featured title'}).press('Enter');
+    assert.notEqual(await heroTitle.innerText(),beforeTitle);
+    assert.equal(await heroTitle.evaluate(node=>getComputedStyle(node).animationName),'tsugi-home-hero-title-in');
+    await card('New Movies').press('Enter');
+    await opened.getByRole('button',{name:'new movie 1',exact:true}).waitFor();
+    assert.deepEqual((await calls(['tmdb-discovery-catalog'])).map(({collection,mediaType})=>[collection,mediaType]),[['new','movie']]);
+    await opened.getByRole('heading',{name:'New Movies',exact:true}).press('Escape');
+    await opened.waitFor({state:'detached'});
+    await page.waitForFunction(()=>document.activeElement?.dataset.collectionTile==='new-movies');
+    await card('Netflix').click();
+    await opened.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
+    await opened.getByRole('button',{name:'Spotlight series fixture',exact:true}).waitFor();
+    assert.equal(await opened.locator('header small, .tsugi-home-collection-panel-header small').innerText(),'Availability by JustWatch via TMDB');
+    assert.deepEqual(new Set((await calls(['tmdb-provider-catalog'])).map(row=>[row.provider,row.mediaType,row.region].join(':'))),new Set(['netflix:movie:BE','netflix:series:BE']));
+    await opened.getByRole('button',{name:'Movies',exact:true}).click();
+    await opened.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
+    assert.equal(await opened.getByRole('button',{name:'Spotlight series fixture',exact:true}).count(),0);
+    await opened.getByRole('button',{name:'Fixture franchise sequel',exact:true}).click();
+    await detail.getByRole('button',{name:'Close title',exact:true}).click();
+    await opened.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
+    await capture('collection-catalogue-opened',opened);
+    await close();
+    await page.evaluate(()=>{window.__stremioFixture.collectionDelay={provider:'prime-video',region:'BE'};});
+    await card('Prime Video').press('Enter');
+    await opened.getByRole('status').filter({hasText:'Loading catalogue'}).waitFor();
+    await card('HBO Max').press('Enter');
+    await opened.getByRole('heading',{name:'HBO Max',exact:true}).waitFor();
+    await page.waitForFunction(()=>window.__stremioFixture.collectionDelayArrived===true);
+    assert.equal(await opened.getAttribute('data-open-collection'),'hbo-max','late Prime Video reply cannot overwrite HBO Max');
+    await opened.getByRole('button',{name:'Festival film BE',exact:true}).waitFor();
+    assert.equal(await opened.getByRole('button',{name:'Prime Video exclusive fixture',exact:true}).count(),0);
+    await close();
+
+    await page.evaluate(()=>{window.__stremioFixture.collectionFail='comedy';});
+    await card('Comedy').press('Enter');
+    await opened.getByRole('status').filter({hasText:'Catalogue unavailable.'}).waitFor();
+    await page.evaluate(()=>{window.__stremioFixture.collectionFail=null;});
+    await opened.getByRole('button',{name:'Retry',exact:true}).click();
+    await opened.getByRole('button',{name:'comedy movie 1',exact:true}).waitFor();
+    await close();
+    const initialService=await card('Netflix').boundingBox();
+    await services.getByRole('button',{name:'Next collections',exact:true}).click();
+    await page.waitForFunction(left=>document.querySelector('[data-collection-tile="netflix"]').getBoundingClientRect().left<left-10,initialService.x);
+    assert.equal(await card('Shudder').count(),1);
+    await genres.scrollIntoViewIfNeeded();
+    assert.equal(await card('Fantasy').count(),1);
+    const appearance=watch.locator('.watch-tools').getByRole('button',{name:'Appearance',exact:true});
+    await appearance.click();
+    const appearancePanel=watch.locator('.watch-panel');
+    assert.equal(await appearancePanel.getByRole('switch',{name:'Show Stremio catalogues'}).getAttribute('aria-checked'),'false');
+    await appearancePanel.getByRole('group',{name:'Row card style'}).getByRole('button',{name:'TV',exact:true}).click();
+    await page.keyboard.press('Escape');
+    await card('Netflix').press('Enter');
+    await opened.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
+    assert.ok(await opened.locator('[data-ui="poster-card"]').first().evaluate(node=>{
+      const artwork=node.querySelector('[data-ui="poster-card-image"]'),caption=node.querySelector('[data-ui="poster-card-text"]');
+      return !!artwork&&!!caption&&!artwork.contains(caption)&&caption.getBoundingClientRect().top>=artwork.getBoundingClientRect().bottom-.5;
+    }),'TV card title sits below artwork in the opened catalogue');
+    await close();
+    await page.setViewportSize({width:390,height:900});
+    await discover.evaluate(node=>node.scrollIntoView({block:'start'}));
+    await measure(390);
+    await capture('collection-launchers-compact',discover);
+    const geometry=await discover.evaluate(node=>({right:node.getBoundingClientRect().right,width:innerWidth,scroll:document.documentElement.scrollWidth}));
+    assert.ok(geometry.right<=geometry.width+1&&geometry.scroll<=geometry.width+1,'compact collection stays inside canvas');
+    const customize=filters.getByRole('button',{name:'Customize',exact:true});
+    await customize.click();
+    const custom=board.locator('[data-ui="watch-home-customization"]');
+    const region=custom.getByRole('combobox',{name:'Catalogue region'});
+    assert.equal(await region.locator('option[value=""]').textContent(),'Automatic');
+    await region.selectOption('US');
+    await custom.getByRole('checkbox',{name:'Genres',exact:true}).uncheck();
+    await genres.waitFor({state:'detached'});
+    await custom.getByRole('checkbox',{name:'Genres',exact:true}).check();
+    await custom.getByRole('button',{name:'Unpin Genres',exact:true}).click();
+    assert.equal(await genres.getByText('Pinned',{exact:true}).count(),0);
+    await custom.getByRole('button',{name:'Pin Genres',exact:true}).click();
+    await customize.click();
+    await card('Netflix').press('Enter');
+    await opened.getByRole('button',{name:'Festival film US',exact:true}).waitFor();
+    assert.equal(await opened.locator('.tsugi-home-collection-panel-header small').innerText(),'Availability by JustWatch via TMDB');
+    assert.equal(await opened.getByRole('button',{name:'Festival film BE',exact:true}).count(),0);
+    await close();
+    assert.deepEqual(await calls(['browse-catalog','catalog']),[]);
+    console.log('PASS: three illustrated rows load only the clicked catalogue; provider region, Discover, genres, retry, keyboard close, pin/visibility and 390px verified.');
+  }finally{await page.close();}
+}

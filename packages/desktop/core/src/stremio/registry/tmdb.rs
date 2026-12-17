@@ -89,6 +89,120 @@ fn popular_items(raw:&Value,media_type:&str)->Result<Value>{
     }).take(18).collect();
     Ok(json!({"mediaType":media_type,"items":items}))
 }
+// Subscriptions only. A channel counts under its own brand, not its host
+// service. Stores and free/ad-only plans are not aliases.
+// Plan ids follow TMDB's JustWatch provider directory (also listed in
+// https://github.com/jellyfin/TMDbLib/blob/master/TMDbLib/Objects/Discover/WatchProvider.cs).
+fn provider_catalog_ids(provider:&str)->Result<&'static str>{
+    match provider{
+        "netflix"=>Ok("8|1796"),
+        "hbo-max"=>Ok("1899|384"),
+        "disney-plus"=>Ok("337|122"),
+        "prime-video"=>Ok("9|119|2100"),
+        "apple-tv"=>Ok("350"),
+        "paramount-plus"=>Ok("531|2303|2304|2616"),
+        "hulu"=>Ok("15"),
+        "peacock"=>Ok("386|387"),
+        "crunchyroll"=>Ok("283|1968"),
+        "mgm-plus"=>Ok("34|583|636|2141|2142"),
+        "starz"=>Ok("43|634|1794|1855"),
+        "shudder"=>Ok("99|204|2049"),
+        _=>Err("invalid-resource"),
+    }
+}
+fn provider_catalog_scope(media_type:&str,provider:&str,region:&str)->Result<(&'static str,&'static str)>{
+    if region.len()!=2||!region.bytes().all(|byte|byte.is_ascii_uppercase()){
+        return Err("invalid-resource");
+    }
+    let kind=match media_type{"movie"=>"movie","series"=>"tv",_=>return Err("invalid-resource")};
+    Ok((kind,provider_catalog_ids(provider)?))
+}
+fn shelf_items(raw:&Value,kind:&str,accept:impl Fn(&Value)->bool)->Result<Vec<Value>>{
+    let rows=raw["results"].as_array().ok_or("tmdb-response")?;
+    let mut seen=std::collections::HashSet::new();
+    Ok(rows.iter().take(20).filter_map(|row|{
+        if row["adult"].as_bool()!=Some(false)||row["media_type"].as_str().is_some_and(|value|value!=kind)||!accept(row){
+            return None;
+        }
+        let id=number(&row["id"])?;
+        let item=summary(row,kind)?;
+        // Unlike the Home hero, these catalogue cards do not need a backdrop.
+        if !(item["poster"].is_string()||item["background"].is_string())||!seen.insert(id){
+            return None;
+        }
+        Some(item)
+    }).take(18).collect())
+}
+fn provider_catalog_items(raw:&Value,media_type:&str,provider:&str,region:&str)->Result<Value>{
+    let (kind,_)=provider_catalog_scope(media_type,provider,region)?;
+    let items=shelf_items(raw,kind,|_|true)?;
+    Ok(json!({"mediaType":media_type,"provider":provider,"region":region,"items":items}))
+}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+enum DiscoveryCollection{
+    List(&'static str),
+    Genre(u32),
+    Anime,
+    Keyword(&'static str),
+}
+fn discovery_catalog_scope(media_type:&str,collection:&str)->Result<(&'static str,DiscoveryCollection)>{
+    use DiscoveryCollection::*;
+    let kind=match media_type{"movie"=>"movie","series"=>"tv",_=>return Err("invalid-resource")};
+    // TV and movies use different official genre lists. TV combines these
+    // pairs and has no separate Horror, Romance or Thriller genre.
+    let route=match (kind,collection){
+        ("movie","new")=>List("movie/now_playing"),
+        ("tv","new")=>List("tv/on_the_air"),
+        ("movie","trending")=>List("trending/movie/week"),
+        ("tv","trending")=>List("trending/tv/week"),
+        ("movie","top")=>List("movie/top_rated"),
+        ("tv","top")=>List("tv/top_rated"),
+        ("movie","action")=>Genre(28),
+        ("movie","adventure")=>Genre(12),
+        ("tv","action"|"adventure")=>Genre(10759),
+        (_,"animation")=>Genre(16),
+        (_,"anime")=>Anime,
+        (_,"comedy")=>Genre(35),
+        (_,"crime")=>Genre(80),
+        (_,"documentary")=>Genre(99),
+        (_,"drama")=>Genre(18),
+        (_,"family")=>Genre(10751),
+        ("movie","fantasy")=>Genre(14),
+        ("movie","sci-fi")=>Genre(878),
+        ("tv","fantasy"|"sci-fi")=>Genre(10765),
+        ("movie","horror")=>Genre(27),
+        ("tv","horror")=>Keyword("horror"),
+        (_,"mystery")=>Genre(9648),
+        ("movie","romance")=>Genre(10749),
+        ("tv","romance")=>Keyword("romance"),
+        ("movie","thriller")=>Genre(53),
+        ("tv","thriller")=>Keyword("thriller"),
+        (_,"western")=>Genre(37),
+        _=>return Err("invalid-resource"),
+    };
+    Ok((kind,route))
+}
+fn has_genre(row:&Value,id:u32)->bool{
+    row["genre_ids"].as_array().is_some_and(|genres|genres.iter().any(|genre|genre.as_u64()==Some(u64::from(id))))
+}
+fn discovery_keyword_id(raw:&Value,keyword:&str)->Result<Option<u64>>{
+    let rows=raw["results"].as_array().ok_or("tmdb-response")?;
+    // TMDB keyword search also returns similar phrases. A loose match can
+    // silently swap a genre shelf for a narrower, unrelated subject.
+    Ok(rows.iter().take(20).filter(|row|row["name"].as_str().is_some_and(|name|name.eq_ignore_ascii_case(keyword)))
+        .find_map(|row|number(&row["id"])))
+}
+fn discovery_catalog_items(raw:&Value,media_type:&str,collection:&str,kind:&str,route:DiscoveryCollection)->Result<Value>{
+    let items=shelf_items(raw,kind,|row|match route{
+        DiscoveryCollection::Genre(id)=>has_genre(row,id),
+        DiscoveryCollection::Anime=>has_genre(row,16)&&row["original_language"].as_str()==Some("ja")
+            // TV lists include origin_country; movie results may omit it.
+            // When provided, require a Japanese production.
+            &&row["origin_country"].as_array().is_none_or(|countries|countries.iter().any(|country|country.as_str()==Some("JP"))),
+        _=>true,
+    })?;
+    Ok(json!({"mediaType":media_type,"collection":collection,"items":items}))
+}
 // Production country and original language answer different questions. Do
 // not infer one from the other or turn a catalogue result into a stream route.
 const ASIAN_DRAMA_MAX_PAGES:u32=5;
@@ -251,6 +365,54 @@ impl Connection{
         let raw=self.request(path,&[])?;
         popular_items(&raw,media_type)
     }
+    pub(super) fn provider_catalog(&self,media_type:&str,provider:&str,region:&str)->Result<Value>{
+        self.provider_catalog_with(media_type,provider,region,|path,query|self.request(path,query))
+    }
+    fn provider_catalog_with(&self,media_type:&str,provider:&str,region:&str,fetch:impl FnOnce(&str,&[(&str,String)])->Result<Value>)->Result<Value>{
+        let (kind,ids)=provider_catalog_scope(media_type,provider,region)?;
+        let path=if kind=="movie"{"discover/movie"}else{"discover/tv"};
+        let raw=fetch(path,&[
+            ("watch_region",region.into()),("with_watch_providers",ids.into()),
+            ("with_watch_monetization_types","flatrate".into()),("include_adult","false".into()),
+            ("sort_by","popularity.desc".into()),
+        ])?;
+        provider_catalog_items(&raw,media_type,provider,region)
+    }
+    pub(super) fn discovery_catalog(&self,media_type:&str,collection:&str)->Result<Value>{
+        self.discovery_catalog_with(media_type,collection,|path,query|self.request(path,query))
+    }
+    fn discovery_catalog_with(&self,media_type:&str,collection:&str,mut fetch:impl FnMut(&str,&[(&str,String)])->Result<Value>)->Result<Value>{
+        use DiscoveryCollection::*;
+        let (kind,route)=discovery_catalog_scope(media_type,collection)?;
+        let raw=if let List(path)=route {
+            // These fixed TMDB lists carry their own release, vote, and
+            // trending windows. No unrelated provider or genre filters.
+            fetch(path,&[])?
+        }else{
+            let mut query=vec![("include_adult","false".to_owned()),("sort_by","popularity.desc".to_owned())];
+            let path=if kind=="movie"{
+                query.push(("include_video","false".into()));
+                "discover/movie"
+            }else{"discover/tv"};
+            match route{
+                Genre(id)=>query.push(("with_genres",id.to_string())),
+                Anime=>query.extend([
+                    ("with_genres","16".into()),("with_origin_country","JP".into()),
+                    ("with_original_language","ja".into()),
+                ]),
+                Keyword(keyword)=>{
+                    let keywords=fetch("search/keyword",&[("query",keyword.to_owned())])?;
+                    let Some(id)=discovery_keyword_id(&keywords,keyword)?else{
+                        return Ok(json!({"mediaType":media_type,"collection":collection,"items":[]}));
+                    };
+                    query.push(("with_keywords",id.to_string()));
+                }
+                List(_)=>unreachable!(),
+            }
+            fetch(path,&query)?
+        };
+        discovery_catalog_items(&raw,media_type,collection,kind,route)
+    }
     pub(super) fn asian_drama(&self,country:&str,page:u32)->Result<Value>{
         asian_drama_scope(country,page)?;
         let raw=self.request("discover/tv",&[
@@ -370,6 +532,157 @@ mod tests{
         let shows=popular_items(&json!({"results":[{"id":12,"name":"Show","backdrop_path":"/show.jpg"}]}),"series").unwrap();
         assert_eq!(shows["items"][0]["id"],"tmdb:tv:12");
         assert!(Connection::default().popular("series").is_err());
+    }
+    #[test]
+    fn provider_catalog_uses_only_fixed_subscription_routes() {
+        let connection=Connection::default();
+        for (media_type,path) in [("movie","discover/movie"),("series","discover/tv")] {
+            let result=connection.provider_catalog_with(media_type,"prime-video","BE",|actual,query|{
+                assert_eq!(actual,path);
+                assert_eq!(query,[
+                    ("watch_region","BE".to_owned()),("with_watch_providers","9|119|2100".to_owned()),
+                    ("with_watch_monetization_types","flatrate".to_owned()),("include_adult","false".to_owned()),
+                    ("sort_by","popularity.desc".to_owned()),
+                ]);
+                Ok(json!({"results":[]}))
+            }).unwrap();
+            assert_eq!(result,json!({"mediaType":media_type,"provider":"prime-video","region":"BE","items":[]}));
+        }
+        for (media_type,provider,region) in [
+            ("anime.series","netflix","BE"),("movie","8|1796","BE"),("movie","netflix","BE|US"),
+            ("movie","netflix","be"),("movie","netflix","../../BE"),("movie","netflix",""),
+        ]{
+            assert_eq!(connection.provider_catalog_with(media_type,provider,region,|_,_|panic!("invalid request fetched")),Err("invalid-resource"));
+        }
+        assert_eq!(connection.provider_catalog("series","apple-tv","BE"),Err("tmdb-auth"));
+        for (provider,ids) in [
+            ("netflix","8|1796"),("hbo-max","1899|384"),("disney-plus","337|122"),("apple-tv","350"),
+            ("paramount-plus","531|2303|2304|2616"),("hulu","15"),("peacock","386|387"),
+            ("crunchyroll","283|1968"),("mgm-plus","34|583|636|2141|2142"),
+            ("starz","43|634|1794|1855"),("shudder","99|204|2049"),
+        ]{
+            assert_eq!(provider_catalog_ids(provider),Ok(ids));
+        }
+    }
+    #[test]
+    fn provider_catalog_keeps_only_safe_bounded_posters_in_rank_order() {
+        let mut rows=vec![
+            json!({"id":8,"name":"First","adult":false,"poster_path":"/first.jpg","link":"https://example.org/private?token=hidden"}),
+            json!({"id":8,"name":"Duplicate","adult":false,"poster_path":"/duplicate.jpg"}),
+            json!({"id":6,"name":"Unsafe","adult":false,"poster_path":"https://example.org/private.jpg"}),
+            json!({"id":5,"name":"Adult","adult":true,"poster_path":"/adult.jpg"}),
+            json!({"id":4,"name":"No adult classification","poster_path":"/unclassified.jpg"}),
+            json!({"id":9,"name":"Second","adult":false,"backdrop_path":"/second.jpg"}),
+            json!({"id":3,"name":"Wrong type","adult":false,"media_type":"movie","poster_path":"/wrong.jpg"}),
+        ];
+        rows.extend((20..60).map(|id|json!({"id":id,"name":"Another","adult":false,"poster_path":"/next.jpg"})));
+        let result=provider_catalog_items(&json!({"results":rows}),"series","hbo-max","BE").unwrap();
+        let items=result["items"].as_array().unwrap();
+        // Inspect at most the first page (20 entries), irrespective of payload.
+        assert_eq!(items.len(),15);
+        assert_eq!(items[0]["id"],"tmdb:tv:8");
+        assert_eq!(items[0]["poster"],"https://image.tmdb.org/t/p/w500/first.jpg");
+        assert!(items[0]["background"].is_null());
+        assert_eq!(items[1]["id"],"tmdb:tv:9");
+        assert!(!result.to_string().contains("hidden"));
+        assert_eq!(provider_catalog_items(&json!({}),"series","peacock","US"),Err("tmdb-response"));
+        let full_page=json!({"results":(20..60).map(|id|json!({"id":id,"title":"Film","adult":false,"poster_path":"/poster.jpg"})).collect::<Vec<_>>()});
+        assert_eq!(provider_catalog_items(&full_page,"movie","netflix","BE").unwrap()["items"].as_array().unwrap().len(),18);
+    }
+    #[test]
+    fn discovery_lists_preserve_tmdb_windows_and_genres_use_real_buckets(){
+        let connection=Connection::default();
+        for (media_type,collection,path) in [
+            ("movie","new","movie/now_playing"),("series","new","tv/on_the_air"),
+            ("movie","trending","trending/movie/week"),("series","trending","trending/tv/week"),
+            ("movie","top","movie/top_rated"),("series","top","tv/top_rated"),
+        ]{
+            let result=connection.discovery_catalog_with(media_type,collection,|actual,query|{
+                assert_eq!(actual,path);
+                assert!(query.is_empty());
+                Ok(json!({"results":[]}))
+            }).unwrap();
+            assert_eq!(result,json!({"mediaType":media_type,"collection":collection,"items":[]}));
+        }
+        for (media_type,collection,path,id) in [
+            ("movie","action","discover/movie","28"),("movie","adventure","discover/movie","12"),
+            ("series","action","discover/tv","10759"),("series","adventure","discover/tv","10759"),
+            ("movie","fantasy","discover/movie","14"),("movie","sci-fi","discover/movie","878"),
+            ("series","fantasy","discover/tv","10765"),("series","sci-fi","discover/tv","10765"),
+        ]{
+            connection.discovery_catalog_with(media_type,collection,|actual,query|{
+                assert_eq!(actual,path);
+                assert!(query.contains(&("with_genres",id.to_owned())));
+                assert!(query.contains(&("include_adult","false".to_owned())));
+                assert_eq!(query.contains(&("include_video","false".to_owned())),media_type=="movie");
+                Ok(json!({"results":[]}))
+            }).unwrap();
+        }
+        for (media_type,collection) in [("anime.series","anime"),("tv","trending"),("movie","../adult"),("series","")]{
+            assert_eq!(connection.discovery_catalog_with(media_type,collection,|_,_|panic!("invalid request fetched")),Err("invalid-resource"));
+        }
+        assert_eq!(connection.discovery_catalog("movie","anime"),Err("tmdb-auth"));
+    }
+    #[test]
+    fn discovery_tv_keywords_reject_fuzzy_matches_and_do_not_fake_an_empty_shelf(){
+        let connection=Connection::default();
+        for keyword in ["horror","romance","thriller"]{
+            let mut requests=Vec::new();
+            let result=connection.discovery_catalog_with("series",keyword,|path,query|{
+                requests.push(path.to_owned());
+                match path{
+                    "search/keyword"=>{
+                        assert_eq!(query,[("query",keyword.to_owned())]);
+                        Ok(json!({"results":[{"id":11,"name":format!("classic {keyword}")},{"id":42,"name":keyword}]}))
+                    }
+                    "discover/tv"=>{
+                        assert!(query.contains(&("with_keywords","42".to_owned())));
+                        assert!(!query.iter().any(|(key,_)|*key=="with_genres"));
+                        Ok(json!({"results":[{"id":1,"name":"Show","adult":false,"poster_path":"/show.jpg"}]}))
+                    }
+                    _=>panic!("unexpected route"),
+                }
+            }).unwrap();
+            assert_eq!(requests,["search/keyword","discover/tv"]);
+            assert_eq!(result["items"][0]["id"],"tmdb:tv:1");
+        }
+        let no_match=connection.discovery_catalog_with("series","horror",|path,_|{
+            assert_eq!(path,"search/keyword");
+            Ok(json!({"results":[{"id":3,"name":"body horror"}]}))
+        }).unwrap();
+        assert_eq!(no_match["items"],json!([]));
+    }
+    #[test]
+    fn discovery_anime_checks_japanese_animation_and_only_returns_safe_poster_cards(){
+        let connection=Connection::default();
+        let anime=|id:u64,name:&str,lang:&str,country:&str,genres:Vec<u32>,adult:bool|json!({
+            "id":id,"name":name,"original_language":lang,"origin_country":[country],
+            "genre_ids":genres,"adult":adult,"poster_path":"/show.jpg",
+        });
+        let result=connection.discovery_catalog_with("series","anime",|path,query|{
+            assert_eq!(path,"discover/tv");
+            for (key,value) in [("with_genres","16"),("with_origin_country","JP"),("with_original_language","ja")]{
+                assert!(query.contains(&(key,value.to_owned())));
+            }
+            Ok(json!({"results":[
+                anime(1,"Anime","ja","JP",vec![16,35],false),
+                anime(1,"Duplicate","ja","JP",vec![16],false),
+                anime(2,"US cartoon","en","US",vec![16],false),
+                anime(3,"Japanese live action","ja","JP",vec![35],false),
+                anime(4,"Foreign cartoon dubbed in Japanese","ja","US",vec![16],false),
+                anime(5,"Adult anime","ja","JP",vec![16],true),
+            ]}))
+        }).unwrap();
+        let list=result["items"].as_array().unwrap();
+        assert_eq!(list.len(),1);
+        assert_eq!(list[0]["id"],"tmdb:tv:1");
+        assert!(list[0]["background"].is_null());
+        let film=connection.discovery_catalog_with("movie","anime",|path,_|{
+            assert_eq!(path,"discover/movie");
+            Ok(json!({"results":[{"id":21,"title":"Film","genre_ids":[16],"original_language":"ja",
+                "adult":false,"poster_path":"/film.jpg"}]}))
+        }).unwrap();
+        assert_eq!(film["items"][0]["id"],"tmdb:movie:21");
     }
     #[test]
     fn asian_drama_is_bounded_and_checks_exact_country_separately_from_language(){

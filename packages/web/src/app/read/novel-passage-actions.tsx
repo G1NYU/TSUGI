@@ -92,7 +92,9 @@ export function NovelPassageActions({ root, frame, enabled, perform }: {
     const {width,height}=node.getBoundingClientRect();
     const x=Math.max(8,Math.min(innerWidth-width-8,target.left));
     const below=target.bottom+7;
-    const y=below+height<=innerHeight-8?below:Math.max(8,target.top-height-7);
+    const fitsBelow=below+height<=innerHeight-8;
+    const y=fitsBelow?below:Math.max(8,target.top-height-7);
+    node.dataset.side=fitsBelow?'bottom':'top';
     node.style.left=`${x}px`;node.style.top=`${y}px`;
     if(target.keyboard)node.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus({preventScroll:true});
   },[enabled,target]);

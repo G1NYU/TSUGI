@@ -1,26 +1,61 @@
 /* eslint-disable lingui/no-unlocalized-strings -- internal section identifiers and storage keys. */
-export type HomeSection='resume'|'next'|'movie'|'series';
-export type WatchHomeLayout={order:HomeSection[];hidden:HomeSection[];hero:boolean;controlsVisible:boolean};
-const sections:readonly HomeSection[]=['resume','next','movie','series'];
+export const homeProviders={
+  netflix:'Netflix','apple-tv':'Apple TV',hulu:'Hulu','hbo-max':'HBO Max','prime-video':'Prime Video','disney-plus':'Disney+',
+  crunchyroll:'Crunchyroll','mgm-plus':'MGM+','paramount-plus':'Paramount+',peacock:'Peacock',starz:'STARZ',shudder:'Shudder',
+} as const;
+export type HomeProvider=keyof typeof homeProviders;
+export const homeProviderIds=Object.keys(homeProviders) as HomeProvider[];
+export const isHomeProvider=(value:unknown):value is HomeProvider=>typeof value==='string'&&Object.hasOwn(homeProviders,value);
+export const homeGenres=['action','adventure','animation','anime','comedy','crime','documentary','drama','family','fantasy'] as const;
+export type HomeGenre=typeof homeGenres[number];
+export type HomeDiscovery='new'|'trending'|'top'|HomeGenre;
+export type HomeWatchFilter='all'|'movie'|'series';
+export type HomeCollectionGroup='discover-collections'|'streaming-services'|'genre-collections';
+export const homeCollectionGroups=['discover-collections','streaming-services','genre-collections'] as const;
+export const isHomeCollectionGroup=(value:unknown):value is HomeCollectionGroup=>homeCollectionGroups.includes(value as HomeCollectionGroup);
+export type HomeSection='resume'|'next'|'movie'|'series'|HomeCollectionGroup;
+export type WatchHomeLayout={orderVersion:2;order:HomeSection[];hidden:HomeSection[];hero:boolean;controlsVisible:boolean;region?:string;unpinned?:HomeCollectionGroup[]};
+const sections:readonly HomeSection[]=[...homeCollectionGroups,'resume','next','movie','series'];
 const isSection=(value:unknown):value is HomeSection=>sections.includes(value as HomeSection);
 export function normalizeWatchHomeLayout(value:unknown):WatchHomeLayout{
   const row=value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{};
   const order=Array.isArray(row.order)?[...new Set(row.order.filter(isSection))]:[];
   const hidden=Array.isArray(row.hidden)?[...new Set(row.hidden.filter(isSection))]:[];
-  const restored=[...order,...sections.filter(section=>!order.includes(section))];
-  // Migrate old layouts without changing the order of existing sections.
-  // Insert the new optional shelf immediately after Continue watching.
+  const unpinned=Array.isArray(row.unpinned)?[...new Set(row.unpinned.filter(isHomeCollectionGroup))]:[];
+  const legacy=row.orderVersion!==2&&order.length>0;
+  let restored=[...order,...sections.filter(section=>!order.includes(section))];
+  if(legacy){
+    // Reconstruct the old visible order once, including rows not yet in the
+    // stored order. In new layouts, pinning never overrides a chosen order.
+    restored=[...order,...(['resume','next',...homeCollectionGroups,'movie','series'] as const).filter(section=>!order.includes(section))];
+    for(const group of homeCollectionGroups){
+      if(order.includes(group))continue;
+      restored.splice(restored.indexOf(group),1);
+      const firstFeed=restored.findIndex(section=>section==='movie'||section==='series');
+      restored.splice(firstFeed,0,group);
+    }
+  }
   if(!order.includes('next')){
     restored.splice(restored.indexOf('next'),1);
     restored.splice(restored.indexOf('resume')+1,0,'next');
   }
-  return {order:restored,hidden,hero:row.hero!==false,controlsVisible:row.controlsVisible!==false};
+  if(legacy){
+    const pinned=(section:HomeSection)=>isHomeCollectionGroup(section)&&!unpinned.includes(section);
+    restored=[...restored.filter(pinned),...restored.filter(section=>!pinned(section))];
+  }
+  return {orderVersion:2,order:restored,hidden,hero:row.hero!==false,controlsVisible:row.controlsVisible!==false,...(unpinned.length?{unpinned}:{}),
+    ...(typeof row.region==='string'&&/^[A-Z]{2}$/.test(row.region)?{region:row.region}:{})};
 }
 export function moveWatchHomeSection(layout:WatchHomeLayout,section:HomeSection,delta:-1|1):WatchHomeLayout{
   const order=[...layout.order],index=order.indexOf(section),target=index+delta;
   if(index<0||target<0||target>=order.length)return layout;
   [order[index],order[target]]=[order[target],order[index]];
   return {...layout,order};
+}
+export function toggleWatchHomePin(layout:WatchHomeLayout,group:HomeCollectionGroup):WatchHomeLayout{
+  const {unpinned,...base}=layout;
+  const next=unpinned?.includes(group)?unpinned.filter(value=>value!==group):[...(unpinned??[]),group];
+  return next.length?{...base,unpinned:next}:base;
 }
 export function toggleWatchHomeSection(layout:WatchHomeLayout,section:HomeSection):WatchHomeLayout{
   return {...layout,hidden:layout.hidden.includes(section)?layout.hidden.filter(value=>value!==section):[...layout.hidden,section]};

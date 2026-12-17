@@ -1,5 +1,6 @@
 import { publicShareIdentity, shareDescription, type DiscordShareMedia } from '../../discord-share-model';
 import { appBridge, ask } from './bridge';
+import { homeGenres, isHomeProvider, type HomeDiscovery, type HomeProvider } from './watch-home-layout';
 import { validateMalEntries, type MalEntry } from '../../mal-collection';
 
 export interface AddonExtra { name: string; required: boolean; options: string[]; optionsLimit: number | null }
@@ -52,7 +53,7 @@ type WatchCollectionAction={kind:'watch-collections'}|{kind:'watch-collection-se
 type WatchHistoryAction={kind:'watch-history'}|{kind:'watch-record';progress:WatchProgress;viewingId?:string;refractHint?:RefractWatchHint}|({kind:'watch-remove'}&Pick<WatchProgress,'mediaType'|'itemId'|'videoId'>);
 type RefractAction={kind:'refract-server-status';scope:string}|{kind:'refract-server-link';scope:string;enabled:boolean}|{kind:'refract-server-record';scope:string;bindingId:string;progress:WatchProgress;viewingId:string}|{kind:'refract-threshold';percent:number|null}|{kind:'watch-complete';mediaType:string;itemId:string;videoId:string;updatedAt:number}|{kind:'refract-status'}|{kind:'refract-connect';key:string}|{kind:'refract-enable';enabled:boolean}|{kind:'refract-disconnect';discardPending:boolean}|{kind:'refract-sync'}|{kind:'refract-watchlist';mediaType:string;itemId:string;add:boolean};
 type MalAnimeAction={kind:'mal-anime-list'}|{kind:'mal-anime-import';entries:MalEntry[]}|{kind:'mal-anime-remove';malId:number}|{kind:'mal-anime-match';malId:number;sourceId:number;mediaType:string;itemId:string}|{kind:'mal-anime-unmatch';malId:number};
-type TmdbAction={kind:'tmdb-search';query:string}|{kind:'tmdb-popular';mediaType:'movie'|'series'}|{kind:'tmdb-asian-drama';originCountry:AsianDramaRegion;page:number}|{kind:'tmdb-title'|'tmdb-identity';mediaType:string;itemId:string}|{kind:'tmdb-season';tmdbId:number;season:number}|{kind:'tmdb-watch-providers';mediaType:string;tmdbId:number}|{kind:'tmdb-collection';collectionId:number;tmdbId:number};
+type TmdbAction={kind:'tmdb-search';query:string}|{kind:'tmdb-popular';mediaType:'movie'|'series'}|{kind:'tmdb-discovery-catalog';mediaType:'movie'|'series';collection:HomeDiscovery}|{kind:'tmdb-provider-catalog';mediaType:'movie'|'series';provider:HomeProvider;region:string}|{kind:'tmdb-asian-drama';originCountry:AsianDramaRegion;page:number}|{kind:'tmdb-title'|'tmdb-identity';mediaType:string;itemId:string}|{kind:'tmdb-season';tmdbId:number;season:number}|{kind:'tmdb-watch-providers';mediaType:string;tmdbId:number}|{kind:'tmdb-collection';collectionId:number;tmdbId:number};
 type SetupAction={kind:'watch-setup-status'}|{kind:'tmdb-connect';key:string}|{kind:'tmdb-disconnect'}|{kind:'poster-pattern-status'}|{kind:'poster-pattern-save';pattern:string|null};
 export type DiscordWebhookDestination={destinationId:number;label:string;enabled:boolean;configured:true};
 export type DiscordWebhookStatus={privateMode:boolean;destinations:DiscordWebhookDestination[]};
@@ -354,6 +355,30 @@ export function parseTmdbPopular(value:unknown,mediaType:'movie'|'series'):Metad
     }catch{return [];}
   });
 }
+/** Provider browsing is availability metadata, never a playable source. */
+export function parseTmdbProviderCatalog(value:unknown,mediaType:'movie'|'series',provider:HomeProvider,region:string):MetadataItem[]{
+  const row=obj(value);
+  if(!isHomeProvider(provider)||!(/^[A-Z]{2}$/.test(region))||row.provider!==provider||row.region!==region)return fail();
+  return parseHomeCatalogueItems(row,mediaType);
+}
+export function parseTmdbDiscoveryCatalog(value:unknown,mediaType:'movie'|'series',collection:HomeDiscovery):MetadataItem[]{
+  const row=obj(value);
+  if(!(['new','trending','top',...homeGenres]).includes(collection)||row.collection!==collection)return fail();
+  return parseHomeCatalogueItems(row,mediaType);
+}
+function parseHomeCatalogueItems(row:Record<string,unknown>,mediaType:'movie'|'series'):MetadataItem[]{
+  if(row.mediaType!==mediaType||!Array.isArray(row.items)||row.items.length>20)return fail();
+  const seen=new Set<string>();
+  const isTmdbArt=(url?:string)=>url?.startsWith('https://image.tmdb.org/t/p/')?url:undefined;
+  return row.items.flatMap(value=>{
+    try{
+      const item=parseTmdbItem(value),poster=isTmdbArt(item.poster),background=isTmdbArt(item.background);
+      if(item.mediaType!==mediaType||(!poster&&!background)||seen.has(item.id))return [];
+      seen.add(item.id);
+      return [{...item,poster,background,logo:undefined,imdbId:undefined,identities:[item.id]}];
+    }catch{return [];}
+  });
+}
 export const ASIAN_DRAMA_REGIONS=['KR','CN','JP','TH','IN','TW','HK'] as const;
 export type AsianDramaRegion=typeof ASIAN_DRAMA_REGIONS[number];
 export type AsianDramaItem=MetadataItem&{originCountry:AsianDramaRegion;originalLanguage:string;originalName?:string;genreIds:number[]};
@@ -383,6 +408,8 @@ export function parseAsianDramaPage(value:unknown,originCountry:AsianDramaRegion
 // the same read share one request; failures remain immediately retryable.
 type TmdbRead<T>={promise:Promise<T>;expires:number};
 const popularReads=new Map<string,TmdbRead<MetadataItem[]>>();
+const providerReads=new Map<string,TmdbRead<MetadataItem[]>>();
+const discoveryReads=new Map<string,TmdbRead<MetadataItem[]>>();
 const asianDramaReads=new Map<string,TmdbRead<AsianDramaPage>>();
 const titleReads=new Map<string,TmdbRead<TmdbTitle>>();
 const identityReads=new Map<string,TmdbRead<string|undefined>>();
@@ -404,9 +431,20 @@ function memoTmdbRead<T>(cache:Map<string,TmdbRead<T>>,key:string,read:()=>Promi
   },()=>{if(cache.get(key)===entry)cache.delete(key);});
   return entry.promise;
 }
-function clearTmdbReads(){popularReads.clear();asianDramaReads.clear();titleReads.clear();identityReads.clear();}
+function clearTmdbReads(){popularReads.clear();providerReads.clear();discoveryReads.clear();asianDramaReads.clear();titleReads.clear();identityReads.clear();}
 export function invalidateTmdbPopular(profileId:number,mediaType?:'movie'|'series'){
   for(const type of mediaType?[mediaType]:['movie','series'])popularReads.delete(JSON.stringify([profileId,type]));
+}
+export function invalidateHomeProviderCatalogues(profileId:number){
+  for(const cache of [providerReads,discoveryReads])for(const key of cache.keys())if(key.startsWith('['+profileId+','))cache.delete(key);
+}
+export function loadTmdbProviderCatalog(profileId:number,mediaType:'movie'|'series',provider:HomeProvider,region:string){
+  return memoTmdbRead(providerReads,JSON.stringify([profileId,provider,region,mediaType]),async()=>
+    parseTmdbProviderCatalog(await scoped(profileId,{kind:'tmdb-provider-catalog',mediaType,provider,region}),mediaType,provider,region));
+}
+export function loadTmdbDiscoveryCatalog(profileId:number,mediaType:'movie'|'series',collection:HomeDiscovery){
+  return memoTmdbRead(discoveryReads,JSON.stringify([profileId,collection,mediaType]),async()=>
+    parseTmdbDiscoveryCatalog(await scoped(profileId,{kind:'tmdb-discovery-catalog',mediaType,collection}),mediaType,collection));
 }
 export function loadTmdbPopular(profileId:number,mediaType:'movie'|'series'){
   return memoTmdbRead(popularReads,JSON.stringify([profileId,mediaType]),async()=>parseTmdbPopular(await scoped(profileId,{kind:'tmdb-popular',mediaType}),mediaType));

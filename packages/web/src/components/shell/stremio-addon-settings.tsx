@@ -1,3 +1,4 @@
+import { SelectionGlide } from './selection-glide';
 import { HoldConfirm, magneticAction } from '@/components/interaction-motion';
 import { AppearanceTools } from './watch-appearance';
 import { WatchIcon, navigationIcon, settingsIcon } from './watch-icons';
@@ -31,7 +32,7 @@ import { RefractSettings } from './refract-settings';
 import { SimklSettings, SimklTitleStatus, simklStatusLabel, simklStatusChoices } from './simkl-settings';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { TsugiBrand } from '@/components/tsugi-brand';
-import { TsugiIcon, TsugiWorkspaceSettingsIcon } from '@/components/tsugi-icons';
+import { BrushHeart, TsugiIcon, TsugiWorkspaceSettingsIcon } from '@/components/tsugi-icons';
 import { MovieGlyph } from '@/components/movie-icons';
 import { FiArrowLeft, FiArrowUp, FiArrowDown, FiTrash2, FiRefreshCw, FiX, FiMoreHorizontal } from 'react-icons/fi';
 import { MediaRow } from '@/components/media/media-row';
@@ -1291,7 +1292,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
             {(['favorites','queue'] as const).map(collection=>{
               const saved=savedIn(collection,title);
               const item:WatchCollectionItem={id:title.id,mediaType:title.mediaType,name:details?.name??title.name,poster:cinema?.poster??details?.poster??title.poster,background:cinema?.background??details?.background??title.background};
-              return <button key={collection} type="button" className="tsugi-read-action tsugi-watch-title-secondary" aria-pressed={saved} disabled={busy||titleLoading||!collections} onClick={()=>void toggleCollection(collection,item)}><MovieGlyph name={collection==='favorites'?'heart':'list'}/>{collection==='favorites'?(saved?t`Favorited`:t`Add to favorites`):(saved?t`In queue`:t`Add to queue`)}</button>;
+              return <button key={collection} type="button" className="tsugi-read-action tsugi-watch-title-secondary" aria-pressed={saved} disabled={busy||titleLoading||!collections} onClick={()=>void toggleCollection(collection,item)}>{collection==='favorites'?<BrushHeart fill={saved?'currentColor':'none'}/>:<MovieGlyph name="list"/>}{collection==='favorites'?(saved?t`Favorited`:t`Add to favorites`):(saved?t`In queue`:t`Add to queue`)}</button>;
             })}
             {onPlay&&<TitleActionMenu key={JSON.stringify([profileId,title.mediaType,title.id])} title={details?.name??title.name} actions={detailActions(title)} disabled={busy||titleLoading}/>}
             <button type="button" className="tsugi-read-action tsugi-watch-title-secondary tsugi-watch-close-title" disabled={busy} onClick={closeTitle}><MovieGlyph name="back"/><Trans>Close title</Trans></button>
@@ -1301,8 +1302,9 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
       {!automatic&&<div className="flex flex-wrap items-center justify-start gap-2">{onPlay&&<TitleActionMenu key={JSON.stringify([profileId,title.mediaType,title.id])} title={details?.name??title.name} actions={detailActions(title)} disabled={busy||titleLoading}/>}<button type="button" className="tsugi-read-action tsugi-watch-title-secondary tsugi-watch-close-title" disabled={busy} onClick={closeTitle}><MovieGlyph name="back"/><Trans>Close title</Trans></button></div>}
       {resumeMatch?.episodeTitle&&<p>{resumeMatch.episodeTitle}</p>}
       {resumeMs>0&&<p><Trans>Saved playback position:</Trans> {watchTime(resumeMs)}</p>}
-      {automatic&&<nav className="tsugi-watch-text-tabs tsugi-watch-detail-tabs" data-ui="watch-detail-tabs" aria-label={t`Title sections`}>
+      {automatic&&<nav className="tsugi-watch-text-tabs tsugi-watch-detail-tabs" data-ui="watch-detail-tabs" data-selection-glide="underline" aria-label={t`Title sections`}>
         {([...(hasEpisodeTab?[['episodes',t`Episodes`] as const]:[]),['cast',t`Cast & crew`] as const,['details',t`Details`] as const,['related',t`More like this`] as const]).map(([id,label])=><button key={id} type="button" aria-pressed={activeDetailTab===id} onClick={()=>setDetailTab(id)}>{label}</button>)}
+        <SelectionGlide kind="underline" selection={activeDetailTab} keyboard/>
       </nav>}
       <div className={automatic?'tsugi-watch-detail-grid':'contents'}>
       <div className="tsugi-watch-detail-main">

@@ -1,3 +1,4 @@
+import { magneticAction } from '@/components/interaction-motion';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -329,7 +330,10 @@ export function Header({
                           })
                       )
                 }
+                {...magneticAction}
                 {...holdPlay}
+                onPointerLeave={event=>{holdPlay.onPointerLeave?.();magneticAction.onPointerLeave(event);}}
+                onPointerCancel={event=>{holdPlay.onPointerCancel?.();magneticAction.onPointerCancel(event);}}
               >
                 {playLabel}
               </Button>

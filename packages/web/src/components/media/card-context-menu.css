@@ -66,5 +66,9 @@
 /* History is a dense list of repeatable keyboard actions. Keep its menu
    immediate even while other surfaces use a cinematic open and close. */
 :root[data-host='desktop'] .tsugi-card-menu:is([data-ui='watch-history-actions-menu'],[data-ui='watch-history-remove-menu'])[data-state]{animation:none}
-@keyframes tsugi-cinematic-menu-in{from{opacity:0;translate:0 -3px}to{opacity:1;translate:0 0}}
-@keyframes tsugi-cinematic-menu-out{from{opacity:1;translate:0 0}to{opacity:0;translate:0 -2px}}
+.tsugi-card-menu { --tsugi-menu-in-x:0; --tsugi-menu-in-y:-3px; --tsugi-menu-out-x:0; --tsugi-menu-out-y:-2px; }
+.tsugi-card-menu[data-side='top'] { --tsugi-menu-in-y:3px; --tsugi-menu-out-y:2px; }
+.tsugi-card-menu[data-side='left'] { --tsugi-menu-in-x:3px; --tsugi-menu-out-x:2px; --tsugi-menu-in-y:0; --tsugi-menu-out-y:0; }
+.tsugi-card-menu[data-side='right'] { --tsugi-menu-in-x:-3px; --tsugi-menu-out-x:-2px; --tsugi-menu-in-y:0; --tsugi-menu-out-y:0; }
+@keyframes tsugi-cinematic-menu-in{from{opacity:0;translate:var(--tsugi-menu-in-x) var(--tsugi-menu-in-y)}to{opacity:1;translate:0 0}}
+@keyframes tsugi-cinematic-menu-out{from{opacity:1;translate:0 0}to{opacity:0;translate:var(--tsugi-menu-out-x) var(--tsugi-menu-out-y)}}

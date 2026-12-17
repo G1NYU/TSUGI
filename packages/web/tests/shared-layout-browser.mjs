@@ -158,7 +158,7 @@ async function assertRailGeometry(page, scope, area) {
   const geometry = await rail.evaluate(node => {
     const box = node.getBoundingClientRect();
     const brand = node.querySelector('.tsugi-rail-brand').getBoundingClientRect();
-    const mark = node.querySelector(innerWidth <= 760 ? '.tsugi-rail-mark' : '.tsugi-rail-signature .tsugi-brand-wordmark').getBoundingClientRect();
+    const mark = node.querySelector('.tsugi-rail-signature .tsugi-brand-wordmark').getBoundingClientRect();
     const stripHeight = parseFloat(getComputedStyle(node).getPropertyValue('--tsugi-window-strip'));
     const atTop = document.elementFromPoint(box.left + box.width / 2, 8);
     return {
@@ -201,11 +201,22 @@ async function assertRailGeometry(page, scope, area) {
   }
 
   const local = rail.locator('.tsugi-rail-local > button:not([data-rail-primary]):visible,.tsugi-rail-footer > button:visible');
-  assert.ok(await local.evaluateAll(nodes=>nodes.length>0&&nodes.every(node=>{
-    const s=getComputedStyle(node);
-    const transparent = ['transparent','rgba(0, 0, 0, 0)'].includes(s.backgroundColor);
-    return transparent&&s.backgroundImage==='none'&&s.boxShadow==='none';
-  })),`${area}: local rail labels and icons remain unboxed, including the active destination`);
+  await page.mouse.move(Math.max(100, (page.viewportSize()?.width??1000)-12), 21);
+  const localPaint = await local.evaluateAll(async nodes=>{
+    await Promise.all(nodes.flatMap(node=>node.getAnimations().map(anim=>anim.finished.catch(()=>{}))));
+    return nodes.map(node=>{
+      const s=getComputedStyle(node);
+      const tile=node.closest('.tsugi-rail-workspace')?.querySelector('.tsugi-rail-selection-glide');
+      const bg=node.hasAttribute('data-rail-glide-current')&&tile?.getClientRects().length?getComputedStyle(tile).backgroundColor:s.backgroundColor;
+      const transparent = ['transparent','rgba(0, 0, 0, 0)'].includes(bg);
+      const route = node.parentElement.matches('.tsugi-rail-local');
+      const selected = node.matches('[aria-current="page"],[aria-pressed="true"]');
+      const ok = route&&selected ? !transparent&&s.borderRadius==='10px'&&s.backgroundImage==='none'
+        : transparent&&s.backgroundImage==='none'&&s.boxShadow==='none';
+      return {ok,label:node.getAttribute('aria-label')||node.title||node.textContent,radius:s.borderRadius,bg:s.backgroundColor,selected,route};
+    });
+  });
+  assert.ok(localPaint.length>0&&localPaint.every(row=>row.ok),`${area}: local routes share the selected tile without boxing idle items: ${JSON.stringify(localPaint.filter(row=>!row.ok))}`);
   const primary = rail.locator('[data-rail-primary="search"]');
   if(await primary.count()){
     assert.equal(await primary.count(),1,`${area}: one primary search entry`);
@@ -220,20 +231,20 @@ async function assertRailGeometry(page, scope, area) {
   assert.equal(await rail.locator('.tsugi-rail-bottom > .tsugi-rail-label').count(),0,area+': no duplicate visible dock caption');
   assert.equal(await media.count(),1,area+': the icon-only dock retains its accessible name');
   assert.ok(await rail.evaluate(node=>{
-    const box=node.getBoundingClientRect(),mark=node.querySelector('.tsugi-rail-mark').getBoundingClientRect();
+    const box=node.getBoundingClientRect();
     const word=node.querySelector('.tsugi-rail-signature .tsugi-brand-wordmark').getBoundingClientRect();
     const brand=node.querySelector('.tsugi-rail-brand').getBoundingClientRect();
     const compact=innerWidth<=760;
-    const clearMark=mark.top>=40&&Math.abs(mark.width-24)<=1&&mark.right<=box.right&&
-      (compact?Math.abs(mark.left+mark.width/2-brand.left-brand.width/2)<=2&&word.width===0:
-        Math.abs(word.width-66)<=1&&word.left-mark.right>=10&&word.right<=box.right);
+    const clearMark=!node.querySelector('[data-ui="tsugi-pictorial-mark"]')&&word.top>=40&&
+      Math.abs(word.width-(compact?40:66))<=1&&word.left>=brand.left&&word.right<=box.right&&
+      (!compact||Math.abs(word.left+word.width/2-brand.left-brand.width/2)<=2);
     const nav=node.querySelector('.tsugi-rail-media'),style=getComputedStyle(nav);
     const buttons=[...nav.querySelectorAll('button')],sizes=buttons.map(button=>button.getBoundingClientRect());
     return clearMark&&
       style.display==='grid'&&style.gridTemplateColumns.split(' ').length===(innerWidth<=760?1:4)&&
       buttons.every((button,i)=>!button.querySelector('span')&&!!button.getAttribute('aria-label')&&
         Math.abs(sizes[i].height-34)<=1&&Math.abs(sizes[i].width-sizes[0].width)<=1);
-  }),area+': visible shared pictorial mark and identical icon-only media controls');
+  }),area+': shared wordmark without the pictorial mark and identical icon-only media controls');
   const buttons = media.getByRole('button');
   assert.equal(await media.locator('[aria-current="page"]').getAttribute('aria-label'), area, `${area}: current media remains clear`);
   for (const button of await buttons.all()) {
@@ -610,8 +621,8 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     await assertQuietTabs(music,'.oto-library-tabs:visible > button:visible','Music library');
     if (screenshotDir) await page.screenshot({ path: join(screenshotDir, '45-library-overview-unframed.png'), animations: 'disabled' });
 
-    // Music follows the same unboxed active state for direct and nested
-    // destinations. The Search surface and bottom switcher are separate.
+    // Distinguish the shared filled sidebar tile from secondary tabs.
+    // The Search surface and bottom media switcher remain separate.
     const assertMusicSelection=async name=>{
       const selected=rail.getByRole('button',{name,exact:true});
       await selected.waitFor({state:'visible'});
@@ -625,14 +636,16 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
       });
       const styles=await selected.evaluate(node=>{
         const s=getComputedStyle(node),probe=document.createElement('span');
-        probe.style.color='var(--tsugi-accent)';node.append(probe);
-        const accent=getComputedStyle(probe).color;probe.remove();
-        return {background:s.backgroundColor,image:s.backgroundImage,shadow:s.boxShadow,
+        probe.style.color='var(--tsugi-accent)';probe.style.backgroundColor='var(--tsugi-rail-tile-fill)';node.append(probe);
+        const accent=getComputedStyle(probe).color,fill=getComputedStyle(probe).backgroundColor;probe.remove();
+        const glide=node.closest('.tsugi-rail-workspace')?.querySelector('.tsugi-rail-selection-glide');
+        const background=node.hasAttribute('data-rail-glide-current')&&glide?.getClientRects().length?getComputedStyle(glide).backgroundColor:s.backgroundColor;
+        return {background,fill,radius:s.borderRadius,image:s.backgroundImage,shadow:s.boxShadow,
           ink:s.color,accent,weight:Number(s.fontWeight),icon:node.querySelector(':scope > svg')?getComputedStyle(node.querySelector(':scope > svg')).color:s.color};
       });
-      assert.ok(styles.background==='rgba(0, 0, 0, 0)'&&styles.image==='none'&&styles.shadow==='none'&&
+      assert.ok(styles.background===styles.fill&&styles.radius==='10px'&&styles.image==='none'&&styles.shadow==='none'&&
         styles.ink===styles.accent&&styles.icon===styles.ink&&styles.weight===650,
-        name+': shared accent-only selection '+JSON.stringify(styles));
+        name+': shared accent tile '+JSON.stringify(styles));
     };
     await assertMusicSelection('Library');
     await rail.getByRole('button',{name:'Songs',exact:true}).click();

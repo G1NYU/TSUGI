@@ -415,6 +415,33 @@ export function installStremioFixture(initializeStartup=true){
         }
         return reply({sourceId:a.sourceId,mediaType:a.mediaType,itemId:a.itemId,metadata:{id:a.itemId,name:a.mediaType==='series'?'Fixture anime series':'Fixture cinema film',mediaType:a.mediaType,description:'Metadata from the separate metadata addon.',poster:'https://image.tmdb.org/t/p/w500/detail.jpg',background:'https://images.metahub.space/background/medium/tt90001/img',imdbRating:8.6,releaseInfo:'2024',runtime:'57 min',genres:['Drama'],cast:['Fixture Actor'],directors:['Fixture Director'],videos}});
       }
+      case 'tmdb-discovery-catalog':{
+        const {collection,mediaType}=a,movie=mediaType==='movie';
+        if(f.collectionFail===collection)return emit(null,'tmdb-network');
+        const items=f.homeProviderFixture?Array.from({length:6},(_,index)=>({
+          name:collection+' '+(movie?'movie':'series')+' '+(index+1),mediaType,
+          id:'tmdb:'+(movie?'movie':'tv')+':'+(99000+index),poster:'https://image.tmdb.org/t/p/w500/discovery-'+index+'.jpg',
+          background:'https://image.tmdb.org/t/p/w1280/discovery-'+index+'.jpg',releaseInfo:'2025',
+        })):[];
+        return reply({mediaType,collection,items});
+      }
+      case 'tmdb-provider-catalog':{
+        const {region,provider,mediaType}=a,movie=mediaType==='movie';
+        const providers=['netflix','hbo-max','disney-plus','prime-video','apple-tv','paramount-plus','hulu','peacock','crunchyroll','mgm-plus','starz','shudder'];
+        const regionProviders=region==='BE'?providers.slice(0,5):providers;
+        const films=['Fixture franchise sequel','Festival film','Midnight cinema','Lost station','The Crossing','Last light'];
+        const shows=['Spotlight series fixture','Harbour patrol','City archive','Northern line','Evening news','Paper lanterns'];
+        const base=(movie?97000:98000)+Math.max(providers.indexOf(provider),0)*30+(region==='BE'?200:0);
+        const items=f.homeProviderFixture&&regionProviders.includes(provider)?(movie?films:shows).map((name,index)=>({
+          name:provider==='prime-video'&&movie&&index===1?'Prime Video exclusive fixture':index===0?name:name+' '+region,mediaType,id:'tmdb:'+(movie?'movie':'tv')+':'+(index===0?(movie?90008:90021):base+index),
+          poster:'https://image.tmdb.org/t/p/w500/provider-'+(base+index)+'.jpg',
+          background:index===5?undefined:'https://image.tmdb.org/t/p/w1280/provider-'+(base+index)+'.jpg',releaseInfo:'2025',
+        })):[];
+        if(f.collectionDelay?.provider===provider&&f.collectionDelay?.region===region){
+          return setTimeout(()=>{f.collectionDelayArrived=true;reply({region,provider,mediaType,items});},850);
+        }
+        return reply({region,provider,mediaType,items});
+      }
       case 'tmdb-popular':{
         if(f.tmdbPopularUnavailable)return emit(null,'tmdb-network');
         const movie=a.mediaType==='movie';
@@ -1135,10 +1162,16 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     assert.equal(await hero.locator('.tsugi-home-controls-toggle').count(),0,'Home control toggle stays out of the hero');
     const toggleBelowHero=()=>homeControlToggle.evaluate(node=>{
       const b=node.getBoundingClientRect(),hero=node.closest('[data-watch-home]').querySelector('[data-ui="hero"]');
-      const art=hero.getBoundingClientRect(),copy=hero.querySelector('.tsugi-watch-featured-copy').getBoundingClientRect();
-      return b.top>=art.bottom-1&&b.right<=innerWidth+1&&b.height>=36&&Math.abs(b.left-copy.left)<=4;
+      const art=hero.getBoundingClientRect(),strip=node.closest('[data-ui="watch-home-controls"]').getBoundingClientRect();
+      const copy=hero.querySelector('.tsugi-watch-featured-copy').getBoundingClientRect();
+      return strip.top>=art.bottom-1&&b.right<=strip.right+1&&b.height>=36&&Math.abs(strip.left-copy.left)<=4;
     });
     assert.ok(await toggleBelowHero(),'Home controls sit below the artwork, aligned with the title actions');
+    assert.ok(await board.locator('[data-ui="watch-home-controls"]').evaluate(node=>{
+      const r=node.getBoundingClientRect(),filter=node.querySelector('nav > button').getBoundingClientRect();
+      const tools=node.querySelector('.tsugi-home-tools').getBoundingClientRect();
+      return r.height<=49&&Math.abs((filter.top+filter.bottom-tools.top-tools.bottom)/2)<=2;
+    }),'wide Home shares one baseline for filters and utilities');
     await homeControlToggle.getByText('Hide Home controls',{exact:true}).waitFor();
     assert.equal(await homeControlToggle.getAttribute('aria-controls'),await homeFilters.getAttribute('id'));
     await customize.click();
@@ -1214,6 +1247,12 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await appearance.getByRole('slider',{name:'Poster size'}).press('End');
     await appearance.getByRole('button',{name:'Close settings'}).click();
     await movieSpotlight.locator('[data-shape=landscape]').first().waitFor();
+    assert.ok(await movieSpotlight.locator('[data-ui="poster-card"][data-shape="landscape"]').evaluateAll(cards=>cards.every(card=>{
+      const image=card.querySelector('[data-ui="poster-card-image"]');
+      const caption=card.querySelector('[data-ui="poster-card-text"]');
+      return caption&&caption.getBoundingClientRect().top>=image.getBoundingClientRect().bottom-.5&&
+        !image.querySelector('.watch-tv-caption,[data-ui="poster-card-text"]');
+    })),'TV tiles keep their only title and year below the art');
     for(const width of [1600,1024,720]){
       await page.setViewportSize({width,height:900});
       const nav=movieSpotlight.locator('[data-ui="media-row-nav"]');
@@ -1297,7 +1336,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     const hubTabs=watch.locator('[data-ui="watch-hub-tabs"]');
     assert.equal(await hubTabs.getByRole('button',{name:'For you',exact:true}).getAttribute('aria-current'),'page');
     await page.mouse.move(0,0);
-    const hubTabStyles=await hubTabs.locator('button').evaluateAll(async nodes=>{
+    const hubTabStyles=await hubTabs.locator(':scope > button').evaluateAll(async nodes=>{
       await new Promise(resolve=>requestAnimationFrame(resolve));
       await Promise.all(nodes.flatMap(node=>node.getAnimations().filter(a=>a.playState==='running').map(a=>a.finished.catch(()=>{}))));
       return nodes.map(node=>{
@@ -1307,7 +1346,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
         return {label:node.textContent,current:node.getAttribute('aria-current')==='page',color:style.color,accent,background:style.backgroundColor,image:style.backgroundImage,shadow:style.boxShadow,border:style.borderBottomWidth,radius:style.borderRadius,after:getComputedStyle(node,'::after').content,height:node.getBoundingClientRect().height};
       });
     });
-    assert.ok(hubTabStyles.length>1&&hubTabStyles.filter(tab=>tab.current).length===1&&hubTabStyles.every(tab=>tab.background==='rgba(0, 0, 0, 0)'&&tab.image==='none'&&tab.shadow==='none'&&tab.border==='0px'&&tab.radius==='0px'&&['none','normal'].includes(tab.after)&&tab.height>=36&&(!tab.current||tab.color===tab.accent)),'hub tabs use the shared accent-only selection, without tiles or underlines: '+JSON.stringify(hubTabStyles));
+    assert.ok(hubTabStyles.length>1&&hubTabStyles.filter(tab=>tab.current).length===1&&hubTabStyles.every(tab=>tab.background==='rgba(0, 0, 0, 0)'&&tab.image==='none'&&tab.shadow==='none'&&tab.border==='0px'&&tab.radius==='0px'&&['none','normal'].includes(tab.after)&&tab.height>=36&&(!tab.current||tab.color===tab.accent)),'Home filter buttons use accent text without individual tiles or underline decorations: '+JSON.stringify(hubTabStyles));
     await board.locator('[data-ui="watch-continue-shelf"]').getByRole('button',{name:'View all',exact:true}).click();
     await watch.locator('[data-watch-pane="continue"]').waitFor();
     await cachedResume.waitFor();
@@ -1859,6 +1898,8 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await item.locator('[data-rating-provider="imdb"] svg').first().waitFor();
     const detailTabs=item.locator('[data-ui="watch-detail-tabs"]');
     assert.equal(await detailTabs.getByRole('button',{name:'Cast & crew',exact:true}).getAttribute('aria-pressed'),'true','movies open on Cast & crew');
+    await detailTabs.locator('[data-ready].tsugi-selection-glide:not([hidden])').waitFor();
+    assert.equal(await item.getByRole('button',{name:'Add to favorites',exact:true}).locator('.tsugi-heart-fill').count(),1,'Watch title favorite uses the same fill as the hero');
     await item.getByText('Fixture Director',{exact:true}).waitFor();
     await item.getByText('Fixture Actor',{exact:true}).waitFor();
     const movieCast=item.locator('[data-ui="watch-detail-cast"] [data-ui="media-row"]');
@@ -3327,15 +3368,22 @@ export async function verifyWatchSpotlightArtworkBrowser({browser,origin,install
       await shelves.first().locator('[data-ui="media-row-item"]').first().hover();
       assert.deepEqual(await geometry(),bounds,'reduced motion keeps the hovered card on its baseline');
       assert.ok(bounds.every(row=>row.length===4&&row.every(box=>Math.abs(box.width/box.height-16/9)<.04&&Math.abs(box.top)<1)&&Math.abs(row[0].width-row[1].width)<1),'both shelves keep uniform widths, landscape crops and aligned top edges '+JSON.stringify({viewport,bounds}));
-      const waitForPaint=(lead,timeout=5000)=>page.waitForFunction(lead=>{
-        const frames=[...document.querySelectorAll('[data-home-spotlight]')].map(row=>row.querySelectorAll('[data-ui="poster-card-image"]')[lead?0:1]);
-        return frames.length===2&&frames.every(frame=>[...frame?.querySelectorAll('img,canvas')??[]].some(el=>{
+      const waitForPaint=(lead,kind)=>page.waitForFunction(({lead,kind})=>{
+        const rows=[...document.querySelectorAll('[data-home-spotlight]')].filter(row=>!kind||row.dataset.homeSpotlight===kind);
+        const frames=rows.map(row=>row.querySelectorAll('[data-ui="poster-card-image"]')[lead?0:1]);
+        return frames.length===(kind?1:2)&&frames.every(frame=>[...frame?.querySelectorAll('img,canvas')??[]].some(el=>{
           if(Number(getComputedStyle(el).opacity)<.98)return false;
           if(el instanceof HTMLImageElement)return el.complete&&el.naturalWidth>0;
           return Boolean(el.getContext('2d')?.getImageData(el.width>>1,el.height>>1,1,1).data[3]);
         }));
-      },lead,{timeout});
-      await waitForPaint(false);
+      },{lead,kind},{timeout:5000});
+      // Home now has launcher rows before the spotlight shelves. Ordinary
+      // cards remain lazy: visit each shelf without releasing lead geometry.
+      for(const kind of ['movie','series']){
+        const sibling=watch.locator('[data-home-spotlight="'+kind+'"] [data-ui="poster-card-image"]').nth(1);
+        await sibling.scrollIntoViewIfNeeded();
+        await waitForPaint(false,kind);
+      }
       await page.waitForFunction(()=>window.__stremioFixture.spotlightGeometry.held.size>=2);
       const start=Date.now();
       if(baseline){
@@ -3374,9 +3422,11 @@ export async function verifyWatchDirectNextBrowser({browser,origin,installDeskto
     await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
     const arts=await Promise.all(['art-torii.webp','art-train.webp','art-spring.webp'].map(async name=>
       readFile(new URL('../public/design/anime/'+name,import.meta.url)).catch(()=>readFile(new URL('../public/design/shared/hero-neon.webp',import.meta.url)))));
-    await page.route(/^https:\/\/image\.tmdb\.org\/t\/p\/w300\/episode(?:-two|-three)?\.jpg$/,route=>{
+    // The provider exposes w300 episode thumbnails and the TMDB season
+    // enrichment can supply a w500 still before the selector is opened.
+    await page.route(/^https:\/\/image\.tmdb\.org\/t\/p\/w(?:300|500)\/episode(?:-one|-two|-three)?\.jpg$/,route=>{
       const url=route.request().url(),index=url.endsWith('episode-two.jpg')?1:url.endsWith('episode-three.jpg')?2:0;
-      return route.fulfill({contentType:'image/webp',body:arts[index]});
+      return route.fulfill({contentType:'image/webp',body:arts[index],headers:{'access-control-allow-origin':'*'}});
     });
     await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(){
       const f=window.__stremioFixture;
@@ -3535,7 +3585,16 @@ export async function verifyWatchDirectNextBrowser({browser,origin,installDeskto
     await episodeRow('tt90002:1:3').getByText('Watched',{exact:true}).waitFor();
     await selector.getByText('A second episode description supplied by the metadata source.',{exact:true}).waitFor();
     assert.equal(await suggested.evaluate(el=>getComputedStyle(el).borderTopLeftRadius),'0px');
-    assert.equal(await suggested.locator('img').evaluate(async img=>{await img.decode();return img.naturalWidth>0;}),true);
+    // An ordinary Artwork can paint its decoded image or its still-working
+    // resize canvas. A stand-in, transparent canvas or failed fetch is not art.
+    await page.waitForFunction(()=>{
+      const artwork=document.querySelector('[data-ui="watch-player-episodes"] [data-episode-id="tt90002:1:2"] .tsugi-episode-art');
+      return [...artwork?.querySelectorAll('img,canvas')??[]].some(node=>{
+        if(node.getBoundingClientRect().width<=0||Number(getComputedStyle(node).opacity)<.98)return false;
+        if(node instanceof HTMLImageElement)return node.complete&&node.naturalWidth>0;
+        return node.width>0&&node.height>0&&Boolean(node.getContext('2d')?.getImageData(node.width>>1,node.height>>1,1,1).data[3]);
+      });
+    });
     const geometry=()=>selector.evaluate(el=>{
       const panel=el.getBoundingClientRect(),footer=el.querySelector('footer').getBoundingClientRect();
       return {x:panel.x,right:panel.right,top:panel.top,bottom:panel.bottom,width:innerWidth,height:innerHeight,w:el.clientWidth,scroll:el.scrollWidth,footer:footer.bottom};
@@ -4173,8 +4232,9 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     const checkToggle=async()=>assert.ok(await toggle.evaluate(node=>{
       const style=getComputedStyle(node);
       return style.borderStyle==='none'&&style.boxShadow==='none'&&
-        style.backgroundColor==='rgba(0, 0, 0, 0)'&&node.offsetWidth>=36&&node.offsetHeight>=35;
-    }),'sidebar icon stays unframed without shrinking the click target');
+        style.backgroundColor==='rgba(0, 0, 0, 0)'&&node.offsetWidth===32&&node.offsetHeight===32&&
+        node.closest('[data-ui="tsugi-shared-rail-footer"]')?.lastElementChild===node&&node.querySelector('svg').getBoundingClientRect().width===15;
+    }),'smaller sidebar icon stays frameless, with a 32px target at the bottom');
     await checkToggle();
     assert.equal(await toggle.getAttribute('aria-expanded'),'false');
     await toggle.click();
@@ -4809,6 +4869,11 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     const remembered=watch.locator('[data-ui="watch-profile-badge"]');
     await remembered.waitFor();
     assert.equal(await watch.locator('[data-ui="watch-profile-picker"]').count(),0,'returning from another category retains the confirmed profile');
+    const profileRail=watch.locator('.tsugi-watch-shared-rail');
+    const expandProfileRail=profileRail.getByRole('button',{name:'Expand sidebar',exact:true});
+    if(await expandProfileRail.isVisible())await expandProfileRail.click();
+    await firstLaunch.waitForFunction(()=>Math.abs(document.querySelector('.tsugi-watch-shared-rail').getBoundingClientRect().width-221)<1);
+    await remembered.locator('.tsugi-rail-profile-copy').waitFor({state:'visible'});
     assert.equal(await remembered.locator('.tsugi-rail-profile-copy > strong').innerText(),'Default');
     const profileSwitch=watch.locator('.tsugi-rail-profile').getByRole('button',{name:'Switch profile',exact:true});
     await remembered.scrollIntoViewIfNeeded();

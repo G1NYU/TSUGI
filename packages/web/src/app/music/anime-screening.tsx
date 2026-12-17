@@ -1,3 +1,4 @@
+import { useSeekTilt } from '@/components/interaction-motion';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -74,6 +75,7 @@ export function AnimeScreening({row,visible,enabled,choice,changeChoice,searchTe
   row:AnimeThemeCredit|null;visible:boolean;enabled:boolean;choice:ClipChoice;changeChoice:(next:ClipChoice)=>void;
   openingsUid?:string;searchTerm?:string;theater:boolean;onTheater:()=>void;onClipPlay:()=>void;onSessionChange?:(claimed:boolean)=>void;onDuration?:(key:string,duration:number)=>void;saved:boolean;onSave:()=>void;onFind?:()=>void;
 }) {
+  const tilt=useSeekTilt();
   const ref=React.useRef<HTMLVideoElement>(null),screen=React.useRef<HTMLElement>(null),playControl=React.useRef<HTMLButtonElement>(null);
   const {clip,outcome,checked,retry,failed}=useInlineThemeClip({row,enabled:visible&&enabled,choice,video:true,openingsUid});
   const [playing,setPlaying]=React.useState(false),[started,setStarted]=React.useState(false),[full,setFull]=React.useState(false);
@@ -219,7 +221,7 @@ export function AnimeScreening({row,visible,enabled,choice,changeChoice,searchTe
         </div></div>}
     </div>
     <div className="under-screen">
-      <div className="seekline"><time className="time">{timerLabel(time)}</time><input type="range" min={0} max={Number.isFinite(duration)?duration:0} step=".1" value={time}
+      <div className="seekline"><time className="time"><span ref={tilt.label} data-ui="seek-time" className="inline-block">{timerLabel(time)}</span></time><input type="range" {...tilt.range} min={0} max={Number.isFinite(duration)?duration:0} step=".1" value={time}
         disabled={!Number.isFinite(duration)} onChange={event=>seek(Number(event.currentTarget.value))} aria-label={t`Seek video`}
         style={{'--filled':(duration>0?100*time/duration:0)+'%'} as React.CSSProperties}/><time className="time">{timerLabel(duration)}</time></div>
       <div className="transport"><div>

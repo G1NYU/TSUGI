@@ -255,6 +255,21 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     await music.getByRole('button',{name:'Play queue',exact:true}).waitFor({state:'hidden'});
     const firstRequest = await play('CORS audio fixture');
     assert.equal(await audio.getAttribute('crossorigin'), 'anonymous');
+    const bottomSeek = music.getByRole('region',{name:'Music player',exact:true}).getByRole('slider',{name:'Seek position',exact:true});
+    const timestamp = music.getByRole('region',{name:'Music player',exact:true}).locator('[data-ui="seek-time"]');
+    await bottomSeek.waitFor();
+    await page.waitForFunction(()=>!document.querySelector('.tsugi-mini-player input[aria-label="Seek position"]')?.disabled);
+    const seekBounds = await bottomSeek.boundingBox();
+    const y = seekBounds.y+seekBounds.height/2;
+    await page.mouse.move(seekBounds.x+seekBounds.width*.04,y);
+    await page.mouse.down();
+    try {
+      await page.mouse.move(seekBounds.x+seekBounds.width*.24,y);
+      assert.ok(await timestamp.evaluate(node=>Math.abs(parseFloat(node.style.rotate))>1),'dragging tilts the real Music timestamp');
+      assert.deepEqual(await bottomSeek.boundingBox(),seekBounds,'timestamp motion never moves the range hit target');
+    } finally { await page.mouse.up(); }
+    assert.equal(await timestamp.evaluate(node=>node.style.rotate),'','releasing the range resets the timestamp');
+
     const singleQueue=music.locator('[data-ui="mini-queue"]');
     await singleQueue.locator('summary').click();
     assert.deepEqual(await singleQueue.locator('.tsugi-queue-track strong').allTextContents(),['CORS audio fixture'],'single Eclipse search selection does not queue the other search results');

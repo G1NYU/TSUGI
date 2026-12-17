@@ -1,3 +1,6 @@
+import { verifyWatchHomeLauncherOrderBrowser } from './watch-home-launcher-order-browser.mjs';
+import { verifyCarouselMotionBrowser } from './carousel-motion-browser.mjs';
+import { verifyWatchProviderCataloguesBrowser } from './watch-provider-catalogues-browser.mjs';
 import { verifySharedSearchControlsBrowser } from './shared-search-controls-browser.mjs';
 import { verifyPlayerSettingsDrawer } from './player-settings-browser.mjs';
 import { choosePlayerSetting, playerChoiceValue } from './player-setting-choice-browser.mjs';
@@ -8,6 +11,7 @@ import assert from 'node:assert/strict';
 import { pdfFixture, epubFixture } from './ebook-fixtures.mjs';
 import { verifyAppSeparatorsBrowser } from './app-separators-browser.mjs';
 import { verifyMoviesLayoutBrowser } from './movies-layout-browser.mjs';
+import { verifyWatchCataloguesOffBrowser } from './watch-catalogues-off-browser.mjs';
 import { verifyLiveTvWorkspaceBrowser } from './live-tv-workspace-browser.mjs';
 import { verifyInkRadioBrowser, verifyMusicAudioBrowser } from './music-audio-browser.mjs';
 import { verifyEclipseContinuousBrowser } from './eclipse-continuous-browser.mjs';
@@ -742,6 +746,10 @@ readerSmoke: try {
     ['verifyStoryResumeLayoutBrowser', () => verifyStoryResumeLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAppSeparatorsBrowser', () => verifyAppSeparatorsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMoviesLayoutBrowser', () => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyCarouselMotionBrowser', () => verifyCarouselMotionBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyWatchHomeLauncherOrderBrowser', () => verifyWatchHomeLauncherOrderBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyWatchProviderCataloguesBrowser', () => verifyWatchProviderCataloguesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyWatchCataloguesOffBrowser', () => verifyWatchCataloguesOffBrowser({ browser, origin, installDesktopFixture })],
     ['verifyLiveTvWorkspaceBrowser', () => verifyLiveTvWorkspaceBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyInkRadioBrowser', () => verifyInkRadioBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicAudioBrowser', () => verifyMusicAudioBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -901,6 +909,14 @@ readerSmoke: try {
   if (process.env.TSUGI_ECLIPSE_CONTINUOUS_ONLY === '1') {
     await verifyEclipseContinuousBrowser({ browser, origin, installDesktopFixture, screenshotDir });
     await verifyMusicPlaybackFallbackBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+    break readerSmoke;
+  }
+  if (process.env.TSUGI_WATCH_PROVIDER_CATALOGUES_ONLY === '1') {
+    await verifyWatchProviderCataloguesBrowser({browser,origin,installDesktopFixture,screenshotDir});
+    await verifyWatchHomeLauncherOrderBrowser({browser,origin,installDesktopFixture});
+    await verifyWatchCataloguesOffBrowser({browser,origin,installDesktopFixture});
+    await verifyCarouselMotionBrowser({browser,origin,installDesktopFixture});
+    await verifyMediaControlGlideBrowser({browser,origin,installDesktopFixture});
     break readerSmoke;
   }
   if (process.env.TSUGI_REDO_READER_ONLY === '1') {
@@ -1410,11 +1426,10 @@ readerSmoke: try {
     const [a, b] = await Promise.all([rail.boundingBox(), wordmark.boundingBox()]);
     const viewport=await page.evaluate(()=>innerWidth);
     assert.ok(a&&b&&b.width>0,'bundled rail brand has visible geometry');
-    const mark = await rail.locator('[data-ui="tsugi-pictorial-mark"]').boundingBox();
-    assert.ok(mark&&mark.width===24&&mark.height===24&&Math.abs(mark.y+12-(b.y+b.height/2+8))<=4&&b.x-mark.x-mark.width>=10,'wordmark and workspace label form a clear lockup beside the approved mark');
+    assert.equal(await rail.locator('[data-ui="tsugi-pictorial-mark"]').isVisible(),false,'labelled rails do not show the pictorial mark');
     assert.ok(Math.abs(b.width-66)<=1,'shared wordmark retains its reference size');
     const stripHeight=await rail.evaluate(node=>parseFloat(getComputedStyle(node).getPropertyValue('--tsugi-window-strip')));
-    assert.ok(mark.y-a.y-stripHeight>=16,'shared pictorial mark clears the window title strip');
+    assert.ok(b.y-a.y-stripHeight>=20,'shared wordmark clears the window title strip');
     if(viewport>760) {
       assert.ok(await rail.evaluate(node=>getComputedStyle(node).borderRadius==='0px'&&getComputedStyle(node,'::before').content==='none'),'expanded sidebar has a flush square surface without an inset frame');
     }
@@ -1471,15 +1486,19 @@ readerSmoke: try {
   const glyphs=await vault.locator('[data-ui="tsugi-desktop-rail"] button[aria-label]').evaluateAll(nodes=>nodes.flatMap(node=>{
     if(!['Movies & TV','Music','Read','Vault','App settings'].includes(node.getAttribute('aria-label')))return [];
     const svg=node.querySelector('svg');if(!svg)return [];
-    const b=svg.getBBox();
-    return [{label:node.getAttribute('aria-label'),width:b.width,height:b.height,stroke:svg.getAttribute('stroke-width'),fill:svg.getAttribute('fill')}];
+    const b=svg.getBBox(),rect=svg.getBoundingClientRect();
+    return [{label:node.getAttribute('aria-label'),icon:svg.dataset.tsugiIcon,width:b.width,height:b.height,
+      rendered:[rect.width,rect.height],stroke:svg.getAttribute('stroke-width'),paintedStroke:parseFloat(getComputedStyle(svg).strokeWidth),fill:svg.getAttribute('fill')}];
   }));
   assert.equal(glyphs.length,5);
-  for(const label of ['Vault','App settings']){
+  for(const [label,icon] of [['Vault','Vault'],['App settings','Settings']]){
     const glyph=glyphs.find(g=>g.label===label);
-    assert.equal(glyph.stroke,'1.7');
+    assert.equal(glyph.icon,icon);
+    assert.equal(glyph.stroke,'1.75');
+    assert.equal(glyph.paintedStroke,1.75);
     assert.equal(glyph.fill,'none');
-    assert.ok(glyph.width<=18.1&&glyph.height<=17.5&&glyph.width>=13&&glyph.height>=13,label+' must match existing compact outline proportions');
+    assert.ok(glyph.width<=20.1&&glyph.height<=20.1&&glyph.width>=17.5&&glyph.height>=17.5&&
+      glyph.rendered.every(size=>Math.abs(size-20)<=.5),label+' keeps the shared 20px outline geometry: '+JSON.stringify(glyph));
   }
   await vault.getByRole('region',{name:'Getting started with Vault'}).waitFor();
   assert.equal(await vault.locator('.tsugi-vault-intake').count(),1);

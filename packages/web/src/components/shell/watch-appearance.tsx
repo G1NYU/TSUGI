@@ -18,7 +18,7 @@ function Preferences({profile}:{profile:number}){
   function toggle(label:string,key:'focus'|'expand'|'dock'|'series'|'addons',help?:string){
     return <div className="setting"><span>{label}{help&&<small>{help}</small>}</span><Switch label={label} value={a[key]} change={()=>update({[key]:!a[key]})}/></div>;
   }
-  function options(label:string,key:'align'|'effect'|'quality'|'tv',choices:string[]){
+  function options(label:string,key:'effect'|'quality'|'tv',choices:string[]){
     return <div className="setting"><span>{label}</span><Segments label={label} choices={choices} value={Number(a[key])} change={i=>update(key==='tv'?{tv:!!i}:{[key]:i})}/></div>;
   }
   return <>
@@ -26,10 +26,8 @@ function Preferences({profile}:{profile:number}){
     {error&&<p role="alert"><Trans>Changes apply for this session only. Storage is unavailable.</Trans></p>}
     <h3><Trans>Poster card style</Trans></h3>
     {options(t`Row card style`,'tv',[t`Poster`,t`TV`])}
-    {a.tv&&options(t`Logo position`,'align',[t`Start`,t`Center`,t`End`])}
-    <div className="sample"><div key={a.effect} data-effect={a.effect} style={{width:a.tv?212+a.size*21:95+a.size*10,aspectRatio:a.tv?'16/9':'2/3',borderRadius:a.radius,justifyContent:['flex-start','center','flex-end'][a.align]}}>
-      {a.tv&&<span className="watch-tv-mini" style={{background:'var(--tsugi-watch-art) center/cover',marginInlineEnd:8}}/>}
-      <strong><Trans>Tsugi.</Trans></strong>
+    <div className="sample"><div key={a.effect} data-effect={a.effect} style={{width:a.tv?212+a.size*21:95+a.size*10,aspectRatio:a.tv?'16/9':'2/3',borderRadius:a.radius}}>
+      {!a.tv&&<strong><Trans>Tsugi.</Trans></strong>}
     </div></div>
     {slider(t`Poster size`,'size',0,4)}
     {slider(t`Corner radius`,'radius',0,40)}

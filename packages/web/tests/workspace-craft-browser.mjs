@@ -338,7 +338,34 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
       assert.equal((await check(anime)).opacity,0,'no stale indicator survives repeated changes');
       assert.equal(chosen.duration==='0s',motion==='reduce','only normal motion gives the check a transition');
       await hub.getByRole('button',{name:'Continue',exact:true}).click();
-      await assertSameRail(watch,'Movies');
+      await assertSameRail(watch,'Movies collapsed');
+      const expandRail=rail(watch,'Expand sidebar');
+      const assertWatchFooter=async(toggle)=>{
+        const footer=await toggle.evaluate(node=>{
+          const rail=node.closest('[data-ui="tsugi-desktop-rail"]'), dock=rail.querySelector('.tsugi-rail-media');
+          const actions=rail.querySelector('[data-ui="tsugi-shared-rail-footer"]');
+          const update=rail.querySelector('[data-ui="tsugi-release-shortcut"]');
+          const settings=node.previousElementSibling;
+          const control=node.getBoundingClientRect(),dockBox=dock.getBoundingClientRect(),settingsBox=settings.getBoundingClientRect();
+          return {width:control.width,height:control.height,glyph:node.querySelector('svg').getBoundingClientRect().width,
+            last:actions.lastElementChild===node,ordered:dockBox.bottom<=settingsBox.top&&settingsBox.bottom<=control.top,
+            updatesBeforeDock:!!(update?.compareDocumentPosition(dock)&Node.DOCUMENT_POSITION_FOLLOWING),
+            visible:control.top>=0&&control.bottom<=innerHeight,noMark:!rail.querySelector('[data-ui=tsugi-pictorial-mark]')};
+        });
+        assert.deepEqual(footer,{width:32,height:32,glyph:15,last:true,ordered:true,updatesBeforeDock:true,visible:true,noMark:true},
+          'Watch keeps the small collapse control last without moving or masking the shared dock');
+      };
+      await assertWatchFooter(expandRail);
+      await shot('watch-collapsed');
+      await expandRail.press('Enter');
+      const collapseRail=rail(watch,'Collapse sidebar');
+      await collapseRail.waitFor();
+      await assertSameRail(watch,'Movies expanded');
+      await assertWatchFooter(collapseRail);
+      await shot('watch-expanded');
+      await collapseRail.press('Enter');
+      await expandRail.waitFor();
+      await assertSameRail(watch,'Movies recollapsed');
       const history=watch.getByRole('navigation',{name:'Watch navigation'}).getByRole('button',{name:'Watch history',exact:true});
       await history.press('Enter');
       await watch.locator('[data-ui="watch-history"]').getByText('No Watch history for this profile.',{exact:true}).waitFor();

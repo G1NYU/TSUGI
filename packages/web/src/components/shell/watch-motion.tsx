@@ -1,6 +1,7 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
+import { magneticAction, setMagneticOffset } from '@/components/interaction-motion';
 import { WatchIcon, heartPath } from './watch-icons';
 export function Segments({label,choices,value,change}:{label:string;choices:string[];value:number;change:(n:number)=>void}){
   const root=React.useRef<HTMLDivElement>(null);
@@ -36,20 +37,6 @@ export function LiquidHeart({selected,label,disabled,run}:{selected?:boolean;lab
     </svg>
   </button>;
 }
-
-function lean(button:HTMLButtonElement,x:number,y:number){
-  button.style.transform='translate('+x+'px,'+y+'px)';
-  const inner=button.querySelector('span');
-  if(inner)inner.style.transform='translate('+x*.48+'px,'+y*.48+'px)';
-}
-export const magnetic={
-  onPointerMove(e:React.PointerEvent<HTMLButtonElement>){
-    if(e.pointerType!=='mouse'||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-    const r=e.currentTarget.getBoundingClientRect();
-    lean(e.currentTarget,(e.clientX-r.left-r.width/2)*.13,(e.clientY-r.top-r.height/2)*.24);
-  },
-  onPointerLeave(e:React.PointerEvent<HTMLButtonElement>){lean(e.currentTarget,0,0);},
-};
 
 const durations=[1900,2700,2150,2400,2200,3700,2050,2300,2600,2100];
 export function MotionShowcase(){
@@ -122,8 +109,8 @@ function Examples({step}:{step:number}){
       case 1: after(0,()=>setHold(1));break;
       case 2:
         if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
-          for(let n=0;n<45;n++)after(n*25,()=>{if(play.current)lean(play.current,9*Math.sin(n/7),5*Math.cos(n/7));});
-        after(1200,()=>{if(play.current)lean(play.current,0,0);});break;
+          for(let n=0;n<45;n++)after(n*25,()=>{if(play.current)setMagneticOffset(play.current,9*Math.sin(n/7),5*Math.cos(n/7));});
+        after(1200,()=>{if(play.current)setMagneticOffset(play.current,0,0);});break;
       case 3: [1,2,3].forEach(i=>after((i-1)*450,()=>setPeriod(i)));break;
       case 4: after(0,()=>setLoading(true));break;
       case 5: after(0,()=>setProgress(0));break;
@@ -132,14 +119,17 @@ function Examples({step}:{step:number}){
       case 8: for(let n=0;n<65;n++)after(23*n,()=>move(Math.round(50+38*Math.sin(n/10))));break;
       case 9: after(0,()=>setLiked(true));break;
     }
-    return ()=>timers.forEach(timer=>window.clearTimeout(timer));
+    return ()=>{
+      timers.forEach(timer=>window.clearTimeout(timer));
+      if(play.current)setMagneticOffset(play.current,0,0);
+    };
   },[step,move]);
   const demo=(i:number,label:string,control:React.ReactNode)=><div className={step===i?'demo current':'demo'}><b>{label}</b>{control}</div>;
   const cancel=()=>setHold(h=>h===1?0:h);
   return <>
     {demo(0,t`Toggle squash`,<Switch label={t`Toggle squash`} value={on} change={()=>setOn(!on)}/>)}
     {demo(1,t`Hold to confirm`,<button type="button" className={'action hold'+(hold===1?' running':'')} onPointerDown={e=>{if(e.button===0){e.currentTarget.setPointerCapture(e.pointerId);setHold(1);}}} onPointerUp={cancel} onPointerCancel={cancel} onBlur={cancel} onKeyDown={e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();if(!e.repeat)setHold(1);}}} onKeyUp={cancel} disabled={hold===2}>{hold===2?<Trans>Confirmed</Trans>:<><WatchIcon name="Trash2"/><Trans>Hold to delete</Trans></>}</button>)}
-    {demo(2,t`Magnetic button`,<button type="button" ref={play} className="primary" {...magnetic} onClick={()=>play.current?.animate([{scale:1},{scale:.95},{scale:1}],{duration:160})}><span><WatchIcon name="Play"/><Trans>Play preview</Trans></span></button>)}
+    {demo(2,t`Magnetic button`,<button type="button" ref={play} className="primary" {...magneticAction} onClick={()=>play.current?.animate([{scale:1},{scale:.95},{scale:1}],{duration:160})}><span><WatchIcon name="Play"/><Trans>Play preview</Trans></span></button>)}
     {demo(3,t`Tap pill glide`,<Segments label={t`Period`} value={period} choices={[t`Day`,t`Week`,t`Month`,t`Year`]} change={setPeriod}/>)}
     {demo(4,t`Skeleton handoff`,<button type="button" className={loading?'mock waiting':'mock'} onClick={()=>setLoading(true)}><span><Trans>Reload</Trans></span></button>)}
     {demo(5,t`Button to progress`,<button type="button" className={progress>=0&&progress<100?'action working':'action'} disabled={progress>=0} style={{'--fill':Math.max(progress,0)/100} as React.CSSProperties} onClick={()=>setProgress(0)}>{progress<0?<><WatchIcon name="Download"/><Trans>Download</Trans></>:progress===100?<Trans>Complete</Trans>:progress+'%'}</button>)}

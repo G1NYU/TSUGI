@@ -95,6 +95,10 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await openSettings(books);assert.equal(await toggle.isChecked(),false);
     await toggle.check();await closeSettings();
     await entry(books).click();await stories.waitFor({state:'visible'});
+    const sectionGlide=section().locator('.tsugi-selection-glide[data-ready]:not([hidden])');
+    await sectionGlide.waitFor();
+    assert.equal(await sectionGlide.evaluate(node=>getComputedStyle(node).transitionDuration),'0s','story navigation honors reduced motion');
+
     assert.equal(await menu(stories).evaluate(node=>getComputedStyle(node).borderInlineEndWidth),'1px','Stories keeps the shared rail divider');
     const storyHeader=stories.locator('.tsugi-reading-header');
     const title=storyHeader.getByRole('heading',{name:'AI Slop Stories',level:1,exact:true});
@@ -323,7 +327,14 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await tab('Library');await countCards(stories.locator('[data-ui="story-library"]'),1);
     await cards(stories.locator('[data-ui="story-library"]')).first().getByRole('button',{name:'Save story',exact:true}).click();
     await countCards(stories.locator('[data-ui="story-library"]'),0);
-    await tab('Discover');await stories.getByRole('button',{name:'Stone age',exact:true}).click();
+    await tab('Discover');
+    const layoutMarker=stories.getByRole('group',{name:'Story layout'}).locator('.tsugi-selection-glide[data-ready]:not([hidden])');
+    await layoutMarker.waitFor();
+    assert.ok(await layoutMarker.evaluate(node=>{
+      const active=node.parentElement.querySelector('[aria-pressed=true]');
+      return Math.abs(node.getBoundingClientRect().x-active.getBoundingClientRect().x)<=1.5;
+    }),'layout marker lands on the real selected view');
+    await stories.getByRole('button',{name:'Stone age',exact:true}).click();
     await page.waitForFunction(count=>window.__storyFixture.searches.length===count+4,beforeQuery);
     await page.evaluate(id=>window.__storyFixture.complete(id),await request());
     await countCards(discover,6);

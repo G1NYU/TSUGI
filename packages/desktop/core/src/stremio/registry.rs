@@ -132,6 +132,8 @@ pub enum Action {
     RefractWatchlist { media_type: String, item_id: String, add: bool },
     TmdbSearch { query:String },
     TmdbPopular { media_type:String },
+    TmdbProviderCatalog { media_type:String, provider:String, region:String },
+    TmdbDiscoveryCatalog { media_type:String, collection:String },
     TmdbAsianDrama { origin_country:String, page:u32 },
     TmdbTitle { media_type:String,item_id:String },
     TmdbIdentity { media_type:String,item_id:String },
@@ -768,6 +770,8 @@ impl Worker {
                 Action::BrowseMetadata{source_id,media_type,item_id}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::Metadata{source_id,media_type,item_id}})).is_ok(),
                 Action::TmdbSearch{query}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbSearch{query}})).is_ok(),
                 Action::TmdbPopular{media_type}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbPopular{media_type}})).is_ok(),
+                Action::TmdbProviderCatalog{media_type,provider,region}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbProviderCatalog{media_type,provider,region}})).is_ok(),
+                Action::TmdbDiscoveryCatalog{media_type,collection}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbDiscoveryCatalog{media_type,collection}})).is_ok(),
                 Action::TmdbAsianDrama{origin_country,page}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbAsianDrama{origin_country,page}})).is_ok(),
                 Action::TmdbIdentity{media_type,item_id}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbIdentity{media_type,item_id}})).is_ok(),
                 Action::TmdbTitle{media_type,item_id}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbTitle{media_type,item_id}})).is_ok(),
@@ -850,6 +854,20 @@ mod tests {
         let (request_id,request)=metadata_rx.try_recv().unwrap();
         assert_eq!((request_id.as_str(),request.profile_id),("regional-feed",1));
         assert!(matches!(request.kind,browse::ReadKind::TmdbAsianDrama{origin_country,page:2} if origin_country=="IN"));
+        let provider_action=serde_json::from_value::<Action>(json!({"kind":"profile-request","profileId":1,
+            "action":{"kind":"tmdb-provider-catalog","mediaType":"series","provider":"hbo-max","region":"BE"}})).unwrap();
+        assert!(worker.request("provider-feed".into(),provider_action));
+        let (request_id,request)=metadata_rx.try_recv().unwrap();
+        assert_eq!((request_id.as_str(),request.profile_id),("provider-feed",1));
+        assert!(matches!(request.kind,browse::ReadKind::TmdbProviderCatalog{media_type,provider,region}
+            if (media_type.as_str(),provider.as_str(),region.as_str())==("series","hbo-max","BE")));
+        let discovery_action=serde_json::from_value::<Action>(json!({"kind":"profile-request","profileId":1,
+            "action":{"kind":"tmdb-discovery-catalog","mediaType":"series","collection":"anime"}})).unwrap();
+        assert!(worker.request("discovery-feed".into(),discovery_action));
+        let (request_id,request)=metadata_rx.try_recv().unwrap();
+        assert_eq!((request_id.as_str(),request.profile_id),("discovery-feed",1));
+        assert!(matches!(request.kind,browse::ReadKind::TmdbDiscoveryCatalog{media_type,collection}
+            if (media_type.as_str(),collection.as_str())==("series","anime")));
         assert_eq!(worker.1.lock().unwrap().generation,0);
         assert!(worker.request("profile-read".into(),Action::ProfileList));
         assert!(worker.request("history-read".into(),Action::ProfileRequest{profile_id:1,action:Box::new(Action::WatchHistory)}));

@@ -1,3 +1,4 @@
+import { useSeekTilt } from '@/components/interaction-motion';
 import { inkStation } from '@/lib/music/ink';
 import { SelectionGlide } from '@/components/shell/selection-glide';
 import { BrushDisc as BiDisc, BrushPlay as BiPlay, BrushDown as FiChevronDown, BrushHeart as FiHeart, BrushList as FiList, BrushExpand as FiMaximize2 } from '@/components/tsugi-icons';
@@ -128,6 +129,7 @@ function Artwork({ track, large = false, fade = false }: { track: EclipseTrack; 
 
 export function Timeline({ p, palette, showDuration = false, ruler = false }: { p: Pick<MusicPlayerProps, 'position' | 'duration' | 'paused' | 'onSeek'> & Partial<Pick<MusicPlayerProps, 'live' | 'loading' | 'error'>>; palette: PlayerPalette; showDuration?: boolean; ruler?: boolean }) {
   const {prefs} = useVisuals();
+  const tilt = useSeekTilt();
   if (p.live) return <div className="oto-live-timeline" data-ui="live-broadcast-timeline" style={{color:palette.muted}}>
     {!p.loading && !p.paused && !p.error && <i aria-hidden="true" />}
     {p.error ? <Trans>Broadcast unavailable</Trans> : p.loading ? <Trans>Tuning in…</Trans> : p.paused ? <Trans>Broadcast stopped</Trans> : <Trans>Live broadcast</Trans>}
@@ -136,9 +138,9 @@ export function Timeline({ p, palette, showDuration = false, ruler = false }: { 
   return (
     <div className={`oto-timeline flex w-full items-center gap-3 text-xs tabular-nums${ruler ? ' oto-timeline-ruler' : ''}`}
       style={{color:palette.muted}}>
-      {!ruler && <span className="w-10 shrink-0 text-right">{musicTime(splice ? 0 : p.position)}</span>}
+      {!ruler && <span ref={splice ? undefined : tilt.label} data-ui={splice ? undefined : "seek-time"} className="w-10 shrink-0 text-right">{musicTime(splice ? 0 : p.position)}</span>}
       <DotSeeker position={p.position} duration={p.duration} paused={p.paused}
-        palette={palette} onSeek={p.onSeek} theme={prefs.seekTheme} color={prefs.seekColor} reactive={prefs.seekMotion} />
+        palette={palette} onSeek={p.onSeek} seekFeedback={!ruler&&!splice ? tilt.range : undefined} theme={prefs.seekTheme} color={prefs.seekColor} reactive={prefs.seekMotion} />
       {!ruler && <span className="w-10 shrink-0">{showDuration || splice ? musicTime(p.duration) : '-' + musicTime(Math.max(0,p.duration-p.position))}</span>}
     </div>
   );

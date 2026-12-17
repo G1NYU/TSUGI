@@ -240,3 +240,7 @@
 
 /* These editorial cards already shade their art with their own scrim. */
 :root[data-host='desktop'] .tsugi-story-mood-art { filter:none; }
+
+@media (forced-colors:none) {
+  :root[data-host='desktop'] .tsugi-story-layout:has(> .tsugi-selection-glide[data-ready]:not([hidden])) > button[aria-pressed='true']:not(:hover) { background:transparent; }
+}

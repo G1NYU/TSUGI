@@ -13,6 +13,7 @@ type Props = {
   theme: SeekTheme;
   color?: string;
   reactive?: boolean;
+  seekFeedback?: ReturnType<typeof import('@/components/interaction-motion').useSeekTilt>['range'];
 } & ({ preview?: false; onSeek(seconds: number): void } | { preview: true; onSeek?: never });
 const trace = (segments: number, fn: (x: number) => number, start = 0, end = 1) =>
   Array.from({length:segments+1},(_,i)=>{
@@ -64,7 +65,7 @@ const MemoShape=React.memo(SeekShape);
 
 /** One continuous native range on every built-in layout. Themes are paint
  * only; the playhead, focus, keyboard, and seek request never use the sampler. */
-export function DotSeeker({position,duration,paused,palette,onSeek,theme,color,reactive=false,preview=false}:Props){
+export function DotSeeker({position,duration,paused,palette,onSeek,theme,color,reactive=false,preview=false,seekFeedback}:Props){
   const available=Number.isFinite(duration)&&duration>0;
   const max=available?duration:1;
   const value=available&&Number.isFinite(position)?Math.min(max,Math.max(0,position)):0;
@@ -135,7 +136,7 @@ export function DotSeeker({position,duration,paused,palette,onSeek,theme,color,r
         {available&&<i className="tsugi-theme-seek-thumb"/>}
       </>}
     </div>
-    {!preview && <input type="range" min={0} max={max} step={0.1} value={value}
+    {!preview && <input type="range" {...seekFeedback} min={0} max={max} step={0.1} value={value}
       disabled={!available} onChange={event=>onSeek?.(Number(event.target.value))}
       aria-label={t`Seek position`}
       aria-valuetext={available ? t`${elapsed} of ${total}` : undefined} />}

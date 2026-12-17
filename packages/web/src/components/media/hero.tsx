@@ -1,3 +1,4 @@
+import { magneticAction } from '@/components/interaction-motion';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import React from 'react';
@@ -341,7 +342,10 @@ function HeroDetails({
               className="rounded-full max-sm:min-w-40"
               leftIcon={<IoPlay className="text-xl" />}
               onClick={() => play()}
+              {...magneticAction}
               {...holdPlay}
+              onPointerLeave={event=>{holdPlay.onPointerLeave?.();magneticAction.onPointerLeave(event);}}
+              onPointerCancel={event=>{holdPlay.onPointerCancel?.();magneticAction.onPointerCancel(event);}}
             >
               {resuming ? <Trans>Resume</Trans> : <Trans>Play</Trans>}
             </Button>

@@ -10,7 +10,7 @@ const widths = ['clamp(107px,9vw,165px)','clamp(124px,10.6vw,190px)','clamp(143p
 export function appearanceStyle(a:Appearance){
   return {
     '--watch-card':widths[a.size], '--watch-radius':a.radius+'px',
-    '--watch-heading':a.heading+'px','--watch-align':['flex-start','center','flex-end'][a.align],
+    '--watch-heading':a.heading+'px',
   };
 }
 

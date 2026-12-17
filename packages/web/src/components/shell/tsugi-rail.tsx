@@ -3,10 +3,11 @@ import { WatchIcon } from './watch-icons';
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { TsugiBrand, TsugiPictorialMark } from '@/components/tsugi-brand';
+import { TsugiBrand } from '@/components/tsugi-brand';
 import { TsugiAppSettingsIcon, TsugiWorkspaceSettingsIcon } from '@/components/tsugi-icons';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { RailMediaSwitcher } from './rail-media-switcher';
+import { RailSelectionGlide } from './rail-selection-glide';
 import { TsugiReleaseShortcut } from './tsugi-release-settings';
 
 /** Shared desktop navigation. One scrollable body keeps the actual
@@ -71,28 +72,29 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
   const stripSettings = workspaceSettings ?? { label: t`Open app settings`, open: actions.openSettings };
   const stripTitle = workspaceTitle ?? sectionLabel;
   const StripSettingsIcon = workspaceSettings ? TsugiWorkspaceSettingsIcon : TsugiAppSettingsIcon;
+  const brand = <button type="button" className="tsugi-rail-brand" disabled={disabled} onClick={actions.openWelcome} title={allMedia} aria-label={allMedia}>
+    <span className="tsugi-rail-brand-copy" aria-hidden="true">
+      <TsugiBrand className="tsugi-rail-signature" />
+      <span className="tsugi-rail-context">{sectionLabel}</span>
+    </span>
+  </button>;
   return <><aside ref={rail}
     onPointerOver={e=>showTip(e.target)} onPointerOut={hideTip}
     onFocus={e=>showTip(e.target)} onBlur={hideTip} onScrollCapture={hideTip} onClickCapture={hideTip}
     data-expanded={watch ? expanded : undefined} className={'tsugi-desktop-rail ' + className} data-ui="tsugi-desktop-rail" data-area={area} aria-label={sectionLabel}>
-    <div className="tsugi-rail-header" data-ui="tsugi-rail-header">
-      <button type="button" className="tsugi-rail-brand" disabled={disabled} onClick={actions.openWelcome} title={allMedia} aria-label={allMedia}>
-        <TsugiPictorialMark className="tsugi-rail-mark" />
-        <span className="tsugi-rail-brand-copy" aria-hidden="true">
-          <TsugiBrand className="tsugi-rail-signature" />
-          <span className="tsugi-rail-context">{sectionLabel}</span>
-        </span>
-      </button>
-      {watch && <button className="watch-collapse" type="button" aria-expanded={expanded} aria-label={toggleLabel} title={toggleLabel} onClick={toggle}>
-        <WatchIcon name={expanded ? 'PanelLeftClose' : 'PanelLeftOpen'}/>
-      </button>}
-    </div>
+    <div className="tsugi-rail-header" data-ui="tsugi-rail-header">{brand}</div>
     <div className="tsugi-rail-body">
-      <div className="tsugi-rail-workspace">{children}</div>
+      <div className="tsugi-rail-workspace">{children}<RailSelectionGlide /></div>
       <div className="tsugi-rail-bottom">
-        {(utilities || footer) && <div className="tsugi-rail-utilities">{utilities}{footer&&<div className="tsugi-rail-local">{footer}</div>}</div>}
+        {(utilities || footer || watch) && <div className="tsugi-rail-utilities">{utilities}{(footer || watch)&&<div className="tsugi-rail-local">{footer}{watch&&<TsugiReleaseShortcut disabled={disabled} className="tsugi-rail-global"/>}</div>}</div>}
         <RailMediaSwitcher area={area} actions={actions} disabled={disabled} className={mediaClassName} onVideoOpen={onVideoOpen}/>
-        <div className="tsugi-rail-footer" data-ui="tsugi-shared-rail-footer"><TsugiReleaseShortcut disabled={disabled} className="tsugi-rail-global"/>{globalSettings && <button type="button" className="tsugi-rail-global" disabled={disabled} onClick={actions.openSettings} title={settings} aria-label={settings}><WatchIcon name="Settings" data-settings-scope="app"/><span>{settings}</span></button>}</div>
+        <div className="tsugi-rail-footer" data-ui="tsugi-shared-rail-footer">
+          {!watch&&<TsugiReleaseShortcut disabled={disabled} className="tsugi-rail-global"/>}
+          {globalSettings&&<button type="button" className="tsugi-rail-global" disabled={disabled} onClick={actions.openSettings} title={settings} aria-label={settings}><WatchIcon name="Settings" data-settings-scope="app"/><span>{settings}</span></button>}
+          {watch&&<button className="watch-collapse" type="button" aria-expanded={expanded} aria-label={toggleLabel} title={toggleLabel} onClick={toggle}>
+            <WatchIcon name={expanded ? 'PanelLeftClose' : 'PanelLeftOpen'}/>
+          </button>}
+        </div>
       </div>
     </div>
   </aside>

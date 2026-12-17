@@ -1,9 +1,9 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 
-function offset(button:HTMLButtonElement,x:number,y:number){
+export function setMagneticOffset(button:HTMLButtonElement,x:number,y:number){
   button.style.translate=x+'px '+y+'px';
-  const label=button.querySelector(':scope > span');
+  const label=Array.from(button.children).reverse().find(child=>child instanceof HTMLSpanElement && !!child.textContent?.trim());
   if(label instanceof HTMLElement)label.style.translate=x*.48+'px '+y*.48+'px';
 }
 
@@ -11,12 +11,12 @@ function offset(button:HTMLButtonElement,x:number,y:number){
 export const magneticAction={
   'data-magnetic':'',
   onPointerMove(e:React.PointerEvent<HTMLButtonElement>){
-    if(e.pointerType!=='mouse'||e.currentTarget.disabled||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    if(e.pointerType!=='mouse'||e.currentTarget.disabled||matchMedia('(prefers-reduced-motion: reduce)').matches){setMagneticOffset(e.currentTarget,0,0);return;}
     const rect=e.currentTarget.getBoundingClientRect();
-    offset(e.currentTarget,(e.clientX-rect.left-rect.width/2)*.13,(e.clientY-rect.top-rect.height/2)*.24);
+    setMagneticOffset(e.currentTarget,(e.clientX-rect.left-rect.width/2)*.13,(e.clientY-rect.top-rect.height/2)*.24);
   },
-  onPointerLeave(e:React.PointerEvent<HTMLButtonElement>){offset(e.currentTarget,0,0);},
-  onPointerCancel(e:React.PointerEvent<HTMLButtonElement>){offset(e.currentTarget,0,0);},
+  onPointerLeave(e:React.PointerEvent<HTMLButtonElement>){setMagneticOffset(e.currentTarget,0,0);},
+  onPointerCancel(e:React.PointerEvent<HTMLButtonElement>){setMagneticOffset(e.currentTarget,0,0);},
 };
 
 /** Use only at the final, already confirmed step. Commit on release so moving
@@ -86,5 +86,17 @@ export function useSeekTilt(){
     window.clearTimeout(timer.current);
     timer.current=window.setTimeout(reset,105);
   }
-  return {label,move,reset};
+  const range = {
+    onPointerDown(event:React.PointerEvent<HTMLInputElement>) {
+      if(event.isPrimary&&event.button===0)move(event.clientX,event.timeStamp);
+    },
+    onPointerMove(event:React.PointerEvent<HTMLInputElement>) {
+      if(event.isPrimary&&(event.buttons&1))move(event.clientX,event.timeStamp);
+    },
+    onPointerUp:reset,
+    onPointerCancel:reset,
+    onPointerLeave:reset,
+    onLostPointerCapture:reset,
+  };
+  return {label,move,reset,range};
 }

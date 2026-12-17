@@ -164,14 +164,15 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     assert.ok(!['transparent', 'rgba(0, 0, 0, 0)'].includes(geometry.sidebarBackground), 'Sidebar remains legible over artwork');
     assert.ok(geometry.heroStart >= geometry.sidebar.width+44, 'Wide Home hero content has at least 44px clearance from the shared sidebar');
     assert.equal(geometry.heroStart, geometry.rowsStart, 'Hero and catalog content share an inset');
+    await page.mouse.move(1100, 15);
     const icons = await sharedRail.locator('.tsugi-rail-local > button:not([data-rail-primary])').evaluateAll(nodes => nodes.map(node => {
       const s = getComputedStyle(node);
       return { background: s.backgroundColor, image: s.backgroundImage, shadow: s.boxShadow, current: node.getAttribute('aria-current') };
     }));
     assert.ok(icons.length > 0 && icons.some(item => item.current === 'page'), 'Movies sidebar has a selected navigation icon');
-    assert.ok(icons.every(item => ['transparent', 'rgba(0, 0, 0, 0)'].includes(item.background) && item.image === 'none' && item.shadow === 'none'), 'Movies sidebar icons have no grey rounded backgrounds');
+    assert.ok(icons.every(item => ['transparent', 'rgba(0, 0, 0, 0)'].includes(item.background) === (item.current !== 'page') && item.image === 'none' && item.shadow === 'none'), 'Movies fills only the selected destination');
     await sidebar().locator('[data-name="home"]').hover();
-    assert.ok(['transparent', 'rgba(0, 0, 0, 0)'].includes(await sidebar().locator('[data-name="home"]').evaluate(el => getComputedStyle(el).backgroundColor)), 'Movie navigation hover stays unboxed');
+    assert.ok(!['transparent', 'rgba(0, 0, 0, 0)'].includes(await sidebar().locator('[data-name="home"]').evaluate(el => getComputedStyle(el).backgroundColor)), 'Selected Movies tile remains visible on hover');
     await noHorizontalOverflow('Connected Movies home');
     assert.ok(await home().locator('[data-ui="home-rows"]').evaluate(node=>{
       const gutter=parseFloat(getComputedStyle(node).paddingInlineEnd);
