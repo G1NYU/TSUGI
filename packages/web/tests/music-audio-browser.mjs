@@ -258,14 +258,25 @@ export async function verifyMusicAudioBrowser({ transportChecksOnly = false, tra
     const bottomSeek = music.getByRole('region',{name:'Music player',exact:true}).getByRole('slider',{name:'Seek position',exact:true});
     const timestamp = music.getByRole('region',{name:'Music player',exact:true}).locator('[data-ui="seek-time"]');
     await bottomSeek.waitFor();
-    await page.waitForFunction(()=>!document.querySelector('.tsugi-mini-player input[aria-label="Seek position"]')?.disabled);
+    await page.waitForFunction(()=>document.querySelector('.tsugi-mini-player input[aria-label="Seek position"]:enabled'));
     const seekBounds = await bottomSeek.boundingBox();
+    assert.ok(seekBounds, 'Music seek target has visible bounds');
+    // Tilt settles after 105 ms. Observe the actual style mutation in Chromium
+    // instead of sampling a transient effect over a second Playwright round trip.
+    await timestamp.evaluate(node => {
+      const observer = new MutationObserver(() => {
+        if (!(Math.abs(parseFloat(node.style.rotate)) > 1)) return;
+        node.setAttribute('data-test-observed-tilt', node.style.rotate);
+        observer.disconnect();
+      });
+      observer.observe(node, { attributes: true, attributeFilter: ['style'] });
+    });
     const y = seekBounds.y+seekBounds.height/2;
     await page.mouse.move(seekBounds.x+seekBounds.width*.04,y);
     await page.mouse.down();
     try {
-      await page.mouse.move(seekBounds.x+seekBounds.width*.24,y);
-      assert.ok(await timestamp.evaluate(node=>Math.abs(parseFloat(node.style.rotate))>1),'dragging tilts the real Music timestamp');
+      await page.mouse.move(seekBounds.x+seekBounds.width*.24,y,{steps:4});
+      assert.ok(Math.abs(parseFloat(await timestamp.getAttribute('data-test-observed-tilt')))>1,'dragging tilts the real Music timestamp');
       assert.deepEqual(await bottomSeek.boundingBox(),seekBounds,'timestamp motion never moves the range hit target');
     } finally { await page.mouse.up(); }
     assert.equal(await timestamp.evaluate(node=>node.style.rotate),'','releasing the range resets the timestamp');
