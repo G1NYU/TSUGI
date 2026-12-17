@@ -4707,7 +4707,7 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
   if(cold){
     const modes=process.env.TSUGI_COLD_HOME_GROUPS==='art'
       ?['normal','contained','offscreen','still','static-ancestors','pending','hidden','small']
-      :['normal','freeze-shell','freeze-rail','freeze-watch','freeze-root','freeze-other','static-ancestors'];
+      :['normal','freeze-hidden','freeze-unmatched','freeze-global','keep-shell','keep-rail','keep-watch','keep-root','keep-other','static-ancestors'];
     if(order==='wide-first')modes.reverse();
     viewports.splice(0,viewports.length,...modes.map(mode=>({width:2048,height:1124,mode})));
   }else if(order){
@@ -4790,7 +4790,7 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
         }
         if(mode==='still')await page.addStyleTag({content:
           '*, *::before, *::after { transition:none!important; animation:none!important }'});
-        if(mode==='static-ancestors'||mode.startsWith('freeze-')){
+        if(mode==='static-ancestors'||mode.startsWith('freeze-')||mode.startsWith('keep-')){
           const count=await page.evaluate(mode=>{
             let changed=0;
             const rules=[];
@@ -4803,12 +4803,15 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
                   selector.includes(':has(.tsugi-watch-shared-rail)')?'rail':
                   /tsugi-(direct-watch|watch-hub|watch-content|watch-board)/.test(selector)?'watch':
                   /(?:html|:root|body)[^ ]*:has\(/.test(selector)?'root':'other';
-                if(mode.startsWith('freeze-')&&mode!=='freeze-'+kind)continue;
+                if(mode.startsWith('keep-')&&mode==='keep-'+kind)continue;
+                if(mode==='freeze-hidden'&&!selector.includes('[hidden]'))continue;
+                if(mode==='freeze-global'&&!['shell','root','rail'].includes(kind))continue;
                 // Freeze each existing match only on this disposable diagnostic page.
                 const marker='data-profile-rule-'+changed;
                 let nodes;
                 try{nodes=document.querySelectorAll(selector);}catch{continue;}
-                if(nodes.length||kind==='shell'||kind==='root')rules.push([kind,selector.slice(0,200),nodes.length]);
+                if(mode==='freeze-unmatched'&&nodes.length)continue;
+                if(mode==='freeze-hidden'||mode==='static-ancestors')rules.push([kind,selector.slice(0,200),nodes.length]);
                 for(const node of nodes)node.setAttribute(marker,'');
                 rule.selectorText='['+marker+']';
                 changed++;
