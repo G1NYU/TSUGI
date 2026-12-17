@@ -4158,10 +4158,18 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     // Search and refresh mount through portals after the hub opens.
     const rail=watch.locator('.tsugi-watch-shared-rail');
     const toggle=rail.locator('.watch-collapse');
+    const checkToggle=async()=>assert.ok(await toggle.evaluate(node=>{
+      const style=getComputedStyle(node);
+      return style.borderStyle==='none'&&style.boxShadow==='none'&&
+        style.backgroundColor==='rgba(0, 0, 0, 0)'&&node.offsetWidth>=36&&node.offsetHeight>=35;
+    }),'sidebar icon stays unframed without shrinking the click target');
+    await checkToggle();
     assert.equal(await toggle.getAttribute('aria-expanded'),'false');
     await toggle.click();
     await firstLaunch.waitForFunction(()=>Math.abs(document.querySelector('.tsugi-watch-shared-rail').getBoundingClientRect().width-221)<1);
     assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+    await toggle.hover();
+    await checkToggle();
     await toggle.click();
     await firstLaunch.waitForFunction(()=>Math.abs(document.querySelector('.tsugi-watch-shared-rail').getBoundingClientRect().width-72)<1);
     const tools=watch.locator('.watch-tools');

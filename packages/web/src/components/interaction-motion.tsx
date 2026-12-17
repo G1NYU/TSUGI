@@ -41,7 +41,7 @@ export function HoldConfirm({disabled,label,onConfirm}:{
     return e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom;
   };
   return <button type="button" className="tsugi-read-action tsugi-hold" disabled={disabled}
-    aria-label={label} aria-description={t`Hold for 1.25 seconds and release, or use Enter to confirm.`}
+    aria-label={label} aria-description={t({ id: 'Hold for 1.25 seconds and release, or use Enter to confirm.', message: 'Hold for 1.25 seconds and release, or use Enter to confirm.' })}
     data-holding={holding}
     onPointerDown={e=>{
       if(!e.isPrimary||e.button!==0||disabled)return;
@@ -62,7 +62,7 @@ export function HoldConfirm({disabled,label,onConfirm}:{
       if((e.key==='Enter'||e.key===' ')&&(e.repeat||gesture.current))e.preventDefault();
     }}
     onClick={e=>{if(!disabled&&e.detail===0&&!gesture.current)onConfirm();}}>
-    {t`Hold to confirm`}
+    {t({ id: 'Hold to confirm', message: 'Hold to confirm' })}
   </button>;
 }
 
