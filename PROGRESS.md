@@ -1,3 +1,20 @@
+## December 17 — First-visit catalogue diagnosis
+
+Branch `research/watch-home-scroll-profile`. This pass changed the Windows profiling workflow and browser harness only. [7c57029](https://github.com/G1NYU/TSUGI/actions/runs/49964327948) starts the 6000 px, 2048 × 1124 scripted pass at the first shelf before expanding the 24-shelf fixture. Holding 135 new poster responses still cost 1778 / 1826 ms of style recalculation. [84dcd0f](https://github.com/G1NYU/TSUGI/actions/runs/49965384144) exposed a 5596 px incomplete path when the test reached the last loaded shelf. [cc83ebd](https://github.com/G1NYU/TSUGI/actions/runs/49966157247) includes time waiting for more rows and still requires the full distance. Containment, offscreen rendering and disabling motion did not resolve the cost. [a1e6c29](https://github.com/G1NYU/TSUGI/actions/runs/49967556500) logged selectors but repeated the broad comparison. [782f2f6](https://github.com/G1NYU/TSUGI/actions/runs/49968900711) ran 28 passes with separate groups. Freezing any one group was insufficient.
+
+[37a34ef](https://github.com/G1NYU/TSUGI/actions/runs/49969921018/job/154025367575) passed typecheck, lint, standalone production build and 40 Chromium passes. First visits in forward / reverse mode order below. Frame counts are requestAnimationFrame samples, not physical display frames.
+
+| Diagnostic condition | Style recalculation (ms) | Frames | Max gap (ms) |
+| --- | --- | --- | --- |
+| Normal | 2128 / 1853 | 55 / 58 | 150 / 133 |
+| Freeze initially unmatched relational rules | 827 / 950 | 119 / 110 | 100 / 183 |
+| Keep only shared rail relational rules live | 497 / 426 | 134 / 128 | 100 / 117 |
+| Freeze all 208 relational rules | 492 / 463 | 124 / 126 | 133 / 117 |
+
+The test rewrites selectors on disposable pages. This also changes specificity and subsequent matching, so do not copy it into application CSS or infer a single offending rule. Next isolate attribute and subtree dependencies across the document, Watch and inactive workspaces, then replace only verified broad checks with explicit component state. Recheck navigation, header, rail, player, dialogs and first/repeat scrolling. The earlier native replay on research/watch-home-poster-restore-ablation pins run 49710786786 and cannot verify this source. Installed WebView2 resize remains open. No packaging, native timing or Live TV changes.
+
+Files: packages/web/tests/stremio-addons-browser.mjs, packages/web/tests/home-scroll-profile.mjs and .github/workflows/home-scroll-profile.yml. The [cold-home] marker selects the diagnostic suite when matching code paths change.
+
 ## December 16 — Movies Home first-scroll comparison
 
 On `research/watch-home-scroll-profile`, [1cce564](https://github.com/G1NYU/TSUGI/actions/runs/49913138354) tried bounded asynchronous image decoding and added draw timings. First-pass maximum gaps were 350/333 ms. [f6cba9c](https://github.com/G1NYU/TSUGI/actions/runs/49916603097) grouped measurements and prepared previews on load. Both passes reached 417 ms while nine draw calls took only 1.2–1.5 ms total per pass. Neither scheduling experiment remains enabled.
