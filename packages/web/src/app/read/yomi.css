@@ -1268,7 +1268,16 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
-.yomi-source-language-settings .yomi-source-language-options > label { min-block-size: 44px; cursor: pointer; }
+.yomi-source-language-settings .yomi-source-language-options > label {
+  min-block-size: 44px;
+  justify-content: flex-start;
+  cursor: pointer;
+}
+.yomi-source-language-settings[data-ui='reader-language-preferences'] input[type='checkbox']:focus-visible {
+  outline: 1px solid var(--tsugi-accent);
+  outline-offset: 3px;
+  box-shadow: none;
+}
 .yomi-source-language-menu.UI-DropdownMenu__root {
   inline-size: max-content;
   min-inline-size: min(10rem, var(--radix-dropdown-menu-content-available-width, 90vw));

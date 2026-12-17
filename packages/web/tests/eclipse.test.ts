@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   addonEndpoint, loadAddon, loadStore, manifestUrlFor, parseManifest,
-  parseStoreRegistry, desktopStoreSuggestions, parseStream, parseTracks, resolveTrack, safeHttpsUrl, searchAddon,
+  parseStoreRegistry, desktopStoreSuggestions, parseStream, parseTracks, resolveTrack, safeHttpsUrl, searchAddon, isEclipseTrackUnavailable,
   parseCatalogItems, catalogTrack, loadCatalog, loadDetail, parseDetail, parseSearchResults, safeCatalogueLinks, tagOwnedEclipseDetail,
 } from '../src/lib/music/eclipse';
 
@@ -13,6 +13,89 @@ import { youtubeMusicConnection, type MusicConnection } from '../src/lib/music/c
 import { musicMoodGroups, musicMoodShelves } from '../src/lib/music/mood-discovery';
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe('Eclipse stream preparation', () => {
+  const manifest = 'https://provider.example/private-fixture/manifest.json';
+  const track = { id: 'song', title: 'Track', artist: 'Artist' };
+  const preparing = (seconds: string) => new Response(null, {
+    status: 503, headers: { 'Retry-After': seconds },
+  });
+  const ready = () => Response.json({ url: 'https://media.example/song.flac' });
+
+  afterEach(() => vi.useRealTimers());
+
+  it('retries the same stream after the advertised wait, then plays its resolved URL', async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn().mockResolvedValueOnce(preparing('1')).mockResolvedValueOnce(ready());
+    vi.stubGlobal('fetch', fetch);
+    const result = resolveTrack(manifest, track).catch(error => error);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await result).toMatchObject({ url: 'https://media.example/song.flac' });
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(Array(2).fill(addonEndpoint(manifest, 'stream/song')));
+    expect(fetch.mock.calls[1][1]).toMatchObject({ credentials: 'omit', redirect: 'error' });
+  });
+
+  it('cancels the wait when playback is superseded', async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn().mockImplementation(async () => preparing('2'));
+    vi.stubGlobal('fetch', fetch);
+    const controller = new AbortController();
+    const result = resolveTrack(manifest, track, controller.signal).catch(error => error);
+    await vi.advanceTimersByTimeAsync(1000);
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await result).toMatchObject({ name: 'AbortError' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops after three retries without treating preparation as a missing track', async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn().mockImplementation(async () => preparing('1'));
+    vi.stubGlobal('fetch', fetch);
+    const result = resolveTrack(manifest, track).catch(error => error);
+    await vi.advanceTimersByTimeAsync(3000);
+    const error = await result;
+    expect(error).toMatchObject({ message: 'Request failed (HTTP 503).' });
+    expect(isEclipseTrackUnavailable(error)).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it('aborts an in-flight retry when the 30-second budget expires', async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn().mockResolvedValueOnce(preparing('1')).mockImplementationOnce(
+      async (_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true });
+      }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    const result = resolveTrack(manifest, track).catch(error => error);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(await result).toMatchObject({ message: 'Request failed (HTTP 503).' });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([[401, '1'], [403, '1'], [429, '1'], [503, ''], [503, 'invalid'], [503, '60']])(
+    'does not retry HTTP %s with Retry-After %j', async (status, wait) => {
+      const fetch = vi.fn().mockResolvedValue(new Response(null, {
+        status: Number(status), headers: { 'Retry-After': String(wait) },
+      }));
+      vi.stubGlobal('fetch', fetch);
+      const error = await resolveTrack(manifest, track).catch(reason => reason);
+      expect(error).toMatchObject({ message: `Request failed (HTTP ${status}).` });
+      expect(isEclipseTrackUnavailable(error)).toBe(false);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('does not retry search even on a preparation-shaped response', async () => {
+    const fetch = vi.fn().mockResolvedValue(preparing('1'));
+    vi.stubGlobal('fetch', fetch);
+    await expect(searchAddon(manifest, 'Track')).rejects.toThrow('HTTP 503');
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('Eclipse public addon compatibility', () => {
   it('filters duplicate and unsafe registry entries', () => {
@@ -75,6 +158,17 @@ describe('Eclipse public addon compatibility', () => {
     }).resources).toContain('stream');
     expect(() => parseManifest({ id: 'store', name: 'Store', version: '1', resources: ['addon-store'] }))
       .toThrow('both music search and streaming');
+  });
+
+  it('explains why a protected playback-only manifest cannot be connected', () => {
+    const manifest = { id: 'protected-fixture', name: 'Protected fixture', version: '1',
+      resources: ['stream', 'metadata', 'resolve'], drmSystems: ['widevine', 'fairplay'] };
+    expect(() => parseManifest(manifest))
+      .toThrow('This addon advertises protected playback but does not offer music search.');
+    expect(() => parseManifest({ ...manifest, drmSystems: [] }))
+      .toThrow('both music search and streaming');
+    expect(parseManifest({ ...manifest, resources: ['search', ...manifest.resources] }).resources)
+      .toContain('search');
   });
 
   it('parses tracks and rejects non-HTTP media and malformed results', () => {

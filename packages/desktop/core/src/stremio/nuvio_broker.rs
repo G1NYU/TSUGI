@@ -241,6 +241,19 @@ impl Broker {
         Ok(Self { origins: reviewed, started: Instant::now(), attempts: 0 })
     }
 
+    /// One anonymous public homepage request; never follow redirects or read a payload.
+    pub fn reader_website_status(&mut self, raw: &str, cancelled: &AtomicBool) -> Result<&'static str> {
+        self.attempt(raw, cancelled, |url, timeout| {
+            if url.path() != "/" || url.query().is_some() { return Err("broker-url"); }
+            let response = guarded_agent(url, timeout.min(Duration::from_secs(4)))
+                .get(url.as_str()).header("User-Agent", "TSUGI-Source-Status/1")
+                .call().map_err(|_| "broker-network")?;
+            let challenged = response.headers().get("cf-mitigated").is_some_and(|value|
+                value.to_str().is_ok_and(|value| value.eq_ignore_ascii_case("challenge")));
+            Ok(reader_site_status(response.status().as_u16(), challenged))
+        })
+    }
+
     pub fn get(&mut self, raw: &str, cancelled: &AtomicBool) -> Result<Vec<u8>> {
         self.get_with(raw, cancelled, fetch_https)
     }
@@ -345,9 +358,32 @@ impl Broker {
     }
 }
 
+fn reader_site_status(status: u16, challenged: bool) -> &'static str {
+    if challenged { return "verification-required"; }
+    match status {
+        200..=299 => "website-responded",
+        401 | 403 => "website-refused",
+        429 => "rate-limited",
+        500..=599 => "website-error",
+        _ => "unverified",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preinstall_website_result_is_narrow_and_refusal_is_distinct_from_verification() {
+        assert_eq!(reader_site_status(200, false), "website-responded");
+        assert_eq!(reader_site_status(403, true), "verification-required");
+        assert_eq!(reader_site_status(403, false), "website-refused");
+        assert_eq!(reader_site_status(503, false), "website-error");
+        assert_eq!(reader_site_status(503, true), "verification-required");
+        assert_eq!(reader_site_status(429, false), "rate-limited");
+        assert_eq!(reader_site_status(302, false), "unverified");
+        assert_eq!(reader_site_status(404, false), "unverified");
+    }
 
     #[test]
     fn madara_chapter_index_only_sends_bounded_read_only_shapes() {

@@ -1,3 +1,5 @@
+import { ExtensionHealthBadge } from '@/components/shell/source-health';
+import { readerLanguageMatches } from './source-metadata';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -270,7 +272,7 @@ function chapterName(chapter: EngineChapter, index: number) {
   return t({ id: 'Chapter {number}', message: `Chapter ${number}` });
 }
 
-export function RedoRepositoryPane({ workspace: w, manage = false, onManage }: { workspace: Workspace; manage?: boolean; onManage?: () => void }) {
+export function RedoRepositoryPane({ workspace: w, manage = false, onManage, enabledLanguages = [] }: { workspace: Workspace; manage?: boolean; onManage?: () => void; enabledLanguages?: readonly string[] }) {
   // Managed directories are persisted by the native engine, not seeded from the
   // bundled parser inventory. A removed directory stays removed on re-entry.
   const attempted = React.useRef(false);
@@ -284,9 +286,10 @@ export function RedoRepositoryPane({ workspace: w, manage = false, onManage }: {
   const [filter,setFilter] = React.useState('');
   const [language,setLanguage] = React.useState('*');
   const [page,setPage] = React.useState(0);
+  const [hideWarnings,setHideWarnings] = React.useState(false);
   const selected = w.repositories?.selected;
   React.useEffect(() => { setFilter(''); setLanguage('*'); setPage(0); }, [selected?.summary.url]);
-  const rows = selected?.entries ?? [];
+  const rows = (selected?.entries ?? []).filter(row => readerLanguageMatches(row.lang, enabledLanguages));
   const languages = [...new Set(rows.map(row=>row.lang))].sort((a,b)=>languageLabel(a).localeCompare(languageLabel(b)));
   const term=filter.trim().toLocaleLowerCase();
   const sourceIndex = new Map(w.inventory?.nodes.map(row => [row.identity.id, row]));
@@ -295,7 +298,8 @@ export function RedoRepositoryPane({ workspace: w, manage = false, onManage }: {
     const source=actualSource(row.parserId);
     return !row.upstreamBroken && !!source && w.reviewed(source);
   };
-  const matches=rows.filter(row=>(language==='*'||row.lang===language)&&
+  const effectiveLanguage = languages.includes(language) ? language : '*';
+  const matches=rows.filter(row=>(!hideWarnings||!row.upstreamBroken)&&(effectiveLanguage==='*'||row.lang===effectiveLanguage)&&
     (!term||[row.name,row.lang,languageLabel(row.lang)].join(' ').toLocaleLowerCase().includes(term)))
     .sort((a,b)=>Number(available(b))-Number(available(a))||a.name.localeCompare(b.name));
   const pages=Math.max(1,Math.ceil(matches.length/SOURCE_PAGE)), currentPage=Math.min(page,pages-1);
@@ -337,10 +341,14 @@ export function RedoRepositoryPane({ workspace: w, manage = false, onManage }: {
       </div>
       <div className="tsugi-reading-filters mb-3">
         <CompactSearch fieldClass="grow" maxLength={200} value={filter} onChange={event=>{setFilter(event.target.value);setPage(0);}} aria-label={t({id:'Filter repository sources',message:'Filter repository sources'})} placeholder={t({id:'Filter sources',message:'Filter sources'})}/>
-        <select className="tsugi-read-input" aria-label={t({id:'Repository source language',message:'Repository source language'})} value={language} onChange={event=>{setLanguage(event.target.value);setPage(0);}}>
+        <select className="tsugi-read-input" aria-label={t({id:'Repository source language',message:'Repository source language'})} value={effectiveLanguage} onChange={event=>{setLanguage(event.target.value);setPage(0);}}>
           <option value="*"><Trans id="All languages">All languages</Trans></option>{languages.map(code=><option key={code} value={code}>{languageLabel(code)}</option>)}
         </select>
       </div>
+      <label className="mb-3 inline-flex items-center gap-2 text-sm text-[--tsugi-muted]">
+        <input type="checkbox" checked={hideWarnings} onChange={event=>{setHideWarnings(event.target.checked);setPage(0);}} />
+        <Trans id="Hide sources marked broken upstream">Hide sources marked broken upstream</Trans>
+      </label>
       <p className="mb-3 text-xs text-[--tsugi-muted]" role="status">{matches.length} / {rows.length} <Trans id="sources shown">sources shown</Trans></p>
       {matches.slice(currentPage*SOURCE_PAGE,(currentPage+1)*SOURCE_PAGE).map((row,index)=>{
         const source=actualSource(row.parserId);
@@ -348,7 +356,7 @@ export function RedoRepositoryPane({ workspace: w, manage = false, onManage }: {
           <button type="button" data-repository-source={row.name} className="flex min-w-0 flex-1 items-center gap-3 text-left" disabled={w.busy||!available(row)} onClick={()=>{if(source)void w.browse({...source,lang:row.lang},'popular');}}>
             <SourceIcon/><span className="min-w-0 flex-1"><span className="block break-words font-medium">{row.name}</span><small className="text-[--tsugi-muted]">{languageLabel(row.lang)} · {row.contentType}</small></span><LanguageBadge code={row.lang}/><BrushRight aria-hidden className="shrink-0"/>
           </button>
-          <span className="text-xs text-[--tsugi-muted]">{row.upstreamBroken?<Trans id="Upstream marked broken">Upstream marked broken</Trans>:available(row)?<Trans id="Desktop supported">Desktop supported</Trans>:row.matchStatus==='ambiguous'?<Trans id="Multiple parser matches">Multiple parser matches</Trans>:row.matchStatus==='unsupported'?<Trans id="Unsupported on desktop">Unsupported on desktop</Trans>:<Trans id="Parser not available">Parser not available</Trans>}</span>
+          {row.upstreamBroken ? <ExtensionHealthBadge status="upstream-broken" /> : <span className="text-xs text-[--tsugi-muted]">{available(row)?<Trans id="Desktop supported">Desktop supported</Trans>:row.matchStatus==='ambiguous'?<Trans id="Multiple parser matches">Multiple parser matches</Trans>:row.matchStatus==='unsupported'?<Trans id="Unsupported on desktop">Unsupported on desktop</Trans>:<Trans id="Parser not available">Parser not available</Trans>}</span>}
         </div>;
       })}
       {!matches.length&&<p className="py-6 text-[--tsugi-muted]"><Trans id="No sources match these filters.">No sources match these filters.</Trans></p>}
@@ -357,7 +365,7 @@ export function RedoRepositoryPane({ workspace: w, manage = false, onManage }: {
   </section>;
 }
 
-export function RedoBrowser({ workspace: w, visible, onManage }: { workspace: Workspace; visible: boolean; onManage: () => void }) {
+export function RedoBrowser({ workspace: w, visible, onManage, enabledLanguages = [] }: { workspace: Workspace; visible: boolean; onManage: () => void; enabledLanguages?: readonly string[] }) {
   const [query, setQuery] = React.useState('');
   const rows = w.inventory?.nodes ?? [];
   const detailsSourceId = w.details?.title.identity.id.split(':')[0];
@@ -378,7 +386,7 @@ export function RedoBrowser({ workspace: w, visible, onManage }: { workspace: Wo
     </div>
     {w.error && <p role="alert" className="tsugi-read-error">{w.error}</p>}
     {w.busy && <p role="status" className="yomi-loading"><Trans id="Loading…">Loading…</Trans></p>}
-    {w.view === 'repositories' ? <RedoRepositoryPane workspace={w} onManage={onManage}/> : w.view === 'catalogue' && w.source ? <section data-ui="redo-catalogue">
+    {w.view === 'repositories' ? <RedoRepositoryPane workspace={w} onManage={onManage} enabledLanguages={enabledLanguages}/> : w.view === 'catalogue' && w.source ? <section data-ui="redo-catalogue">
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <button className="tsugi-read-action" disabled={w.busy} onClick={w.showCatalogueOrigin}><BrushBack aria-hidden/><Trans id="Back">Back</Trans></button>
         <div className="mr-auto min-w-0">

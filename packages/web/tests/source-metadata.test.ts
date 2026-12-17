@@ -93,3 +93,14 @@ describe('multilingual extension groups', () => {
     expect(sourceLanguageEnabled({ ...french, extension: null }, hidden)).toBe(true);
   });
 });
+
+describe('Reader language selection', () => {
+  it('retains explicit regional selections without widening them to other languages', async () => {
+    const { normalizeReaderLanguages, readerLanguageMatches } = await import('../src/app/read/source-metadata');
+    const chosen = normalizeReaderLanguages(['en', 'pt-BR', 'en', null, 'invalid value']);
+    expect(chosen).toEqual(['en', 'pt-BR']);
+    expect(readerLanguageMatches('pt-BR', chosen)).toBe(true);
+    for (const language of ['pt', 'fr', 'all', '']) expect(readerLanguageMatches(language, chosen)).toBe(false);
+    expect(readerLanguageMatches('fr', [])).toBe(true);
+  });
+});

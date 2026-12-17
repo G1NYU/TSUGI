@@ -728,7 +728,15 @@ fn execute(
             if let Ok(mut cache) = cache.lock() { *cache = None; }
             reader.uninstall_extension(&package)
         }
-        ReadAction::Extensions { offset, query, store, language, installed, updates_only, obsolete_only, content_warning } => reader.filter_extensions_with_metadata(offset, query.as_deref().unwrap_or(""), store.as_deref(), language.as_deref(), installed, updates_only, obsolete_only, content_warning),
+        ReadAction::ExtensionWebsiteStatus { package, version, store } => reader.extension_website_status(&package, &version, &store, stopped),
+        ReadAction::Extensions { offset, query, store, language, languages, installed, updates_only, obsolete_only, content_warning } => {
+            let query = query.as_deref().unwrap_or("");
+            if let Some(languages) = languages {
+                reader.extensions_for_source_languages(offset, query, store.as_deref(), &languages, installed, updates_only, obsolete_only, content_warning)
+            } else {
+                reader.filter_extensions_with_metadata(offset, query, store.as_deref(), language.as_deref(), installed, updates_only, obsolete_only, content_warning)
+            }
+        },
         ReadAction::Catalogue { source, page, mode, query } => {
             let mode = match mode.as_str() {
                 "popular" => CatalogueMode::Popular,

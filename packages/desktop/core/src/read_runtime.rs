@@ -15,6 +15,9 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use crate::bridge::{MangaProgressPatch, ReadContentWarning};
 
+#[path = "read_extension_languages.rs"]
+mod extension_languages;
+
 #[path = "read_extension_update.rs"]
 mod extension_update;
 pub use extension_update::ExtensionUpdateReview;
@@ -1075,9 +1078,25 @@ fn image_mime(bytes: &[u8]) -> Option<&'static str> {
         Some("image/gif")
     } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
         Some("image/webp")
+    } else if reader_avif(bytes) {
+        Some("image/avif")
     } else {
         None
     }
+}
+
+// Sniff a bounded, ordinary ISO BMFF file-type box, not arbitrary HEIF or video.
+// Recognize the still AVIF brand only; the WebView decoder validates the image.
+fn reader_avif(bytes: &[u8]) -> bool {
+    let Some(header) = bytes.get(..16) else { return false; };
+    let size = u32::from_be_bytes([header[0], header[1], header[2], header[3]]) as usize;
+    if header.get(4..8) != Some(b"ftyp") || !(16..=4096).contains(&size)
+        || size % 4 != 0 || size >= bytes.len()
+    {
+        return false;
+    }
+    let major = &header[8..12];
+    major == b"avif" || (major == b"mif1" && bytes[16..size].chunks_exact(4).any(|brand| brand == b"avif"))
 }
 
 pub struct PageImage {
@@ -1621,6 +1640,8 @@ pub struct ReadRuntime {
     runtime_path: std::path::PathBuf,
     data_path: std::path::PathBuf,
     source_viewer_enabled: bool,
+    extension_languages: std::cell::RefCell<extension_languages::LanguageIndex>,
+    extension_website_checks: std::cell::RefCell<Vec<Instant>>,
 }
 
 impl ReadRuntime {
@@ -1647,6 +1668,8 @@ impl ReadRuntime {
             runtime_path: runtime,
             data_path: data,
             source_viewer_enabled: false,
+            extension_languages: Default::default(),
+            extension_website_checks: Default::default(),
         };
         managed.await_ready()?;
         Ok(managed)
@@ -1948,6 +1971,7 @@ impl ReadRuntime {
             "fetchExtensions",
             json!({}),
         )?;
+        self.extension_languages.borrow_mut().clear();
         Ok(())
     }
 
@@ -1980,6 +2004,111 @@ impl ReadRuntime {
         }
         let result = self.client.document(document, "extensions", variables)?;
         extension_catalogue_page(&result, offset)
+    }
+
+    pub fn extensions_for_source_languages(&self, offset: u32, term: &str, store: Option<&str>, languages: &[String], installed: Option<bool>,
+        updates: bool, obsolete: bool, content: Option<ReadContentWarning>) -> Result<Value, &'static str> {
+        use extension_languages::{valid_language, verified_match};
+        if languages.is_empty() || languages.len() > 256 || !languages.iter().all(|lang| valid_language(lang)) || offset > 100_000 {
+            return Err("Invalid extension language selection.");
+        }
+        // Filter before slicing the visible page. The engine's legacy language
+        // predicate cannot see variants behind the package-level "all" value.
+        let stores = self.query(ReadOperation::Stores)?;
+        let registered = stores["nodes"].as_array().ok_or(EXTENSION_CATALOGUE_INVALID)?
+            .iter().filter_map(|row| row["indexUrl"].as_str()).collect::<std::collections::BTreeSet<_>>();
+        if store.is_some_and(|url| !registered.contains(url)) { return Err("Extension repository is not registered."); }
+        let mut matched = Vec::new();
+        let mut incomplete = false;
+        let mut installed_sources = None;
+        let mut expected = None;
+        let mut previous_package: Option<String> = None;
+        // Keep the search budget deterministic across page changes. Choosing
+        // a particular repository always gives it its own lookup budget.
+        let allowed_indexes: std::collections::BTreeSet<&str> = match store {
+            Some(url) => std::iter::once(url).collect(),
+            None => registered.iter().copied().take(4).collect(),
+        };
+        let mut cache = self.extension_languages.borrow_mut();
+        cache.retain(|url, _| registered.contains(url.as_str()));
+        for cursor in (0..10_000).step_by(100) {
+            let (document, variables) = extension_catalogue_request(cursor, term, store, None, installed, updates, obsolete, content)?;
+            let raw = self.client.document(document, "extensions", variables)?;
+            let page = extension_catalogue_page(&raw, cursor)?;
+            let total = page["totalCount"].as_u64().ok_or(EXTENSION_CATALOGUE_INVALID)?;
+            if total > 10_000 || expected.replace(total).is_some_and(|prior| total != prior) { return Err(EXTENSION_CATALOGUE_INVALID); }
+            let rows = page["nodes"].as_array().ok_or(EXTENSION_CATALOGUE_INVALID)?;
+            if rows.len() as u64 != total.saturating_sub(u64::from(cursor)).min(100) {
+                return Err(EXTENSION_CATALOGUE_INVALID);
+            }
+            for row in rows {
+                let package = row["pkgName"].as_str().ok_or(EXTENSION_CATALOGUE_INVALID)?;
+                if previous_package.as_deref().is_some_and(|prior| package <= prior) {
+                    return Err(EXTENSION_CATALOGUE_INVALID);
+                }
+                previous_package = Some(package.to_owned());
+                let lang = row["lang"].as_str().ok_or(EXTENSION_CATALOGUE_INVALID)?;
+                let verified = if lang != "all" || languages.iter().any(|lang| lang == "all") {
+                    Some(languages.iter().any(|enabled| enabled == lang))
+                } else if row["isInstalled"] == true {
+                    let inventory = installed_sources.get_or_insert_with(|| self.source_inventory().ok());
+                    inventory.as_ref().and_then(|inventory| inventory["nodes"].as_array()).and_then(|nodes| {
+                        let mut owned = nodes.iter().filter(|source| source["extension"]["pkgName"] == row["pkgName"]
+                            && source["extension"]["storeIndexUrl"] == row["storeIndexUrl"]).peekable();
+                        owned.peek()?;
+                        Some(owned.any(|source| source["lang"].as_str().is_some_and(|lang| languages.iter().any(|enabled| enabled == lang))))
+                    })
+                } else {
+                    row["storeIndexUrl"].as_str().filter(|url| allowed_indexes.contains(url)).and_then(|url| {
+                        if cache.get(url).is_none_or(|(time, data)| time.elapsed() > Duration::from_secs(if data.is_some() { 300 } else { 30 })) {
+                            cache.insert(url.to_owned(), (Instant::now(), extension_languages::fetch(url)));
+                        }
+                        let (_, metadata) = cache.get(url)?;
+                        verified_match(metadata.as_ref()?, package, row["versionCodeLong"].as_str()?.parse().ok()?, languages)
+                    })
+                };
+                if verified == Some(true) { matched.push(row.clone()); }
+                incomplete |= verified.is_none();
+            }
+            if u64::from(cursor) + 100 >= total { break; }
+        }
+        Ok(json!({"totalCount": matched.len(), "languageMetadataIncomplete": incomplete,
+            "nodes": matched.into_iter().skip(offset as usize).take(100).collect::<Vec<_>>()}))
+    }
+
+    pub fn extension_website_status(&self, package: &str, version: &str, store: &str, cancelled: &AtomicBool) -> Result<Value, &'static str> {
+        use crate::stremio::nuvio_broker::Broker;
+        // A renderer cannot turn this browsing aid into a large request queue.
+        // Count attempts before resolving an extension or contacting any site.
+        let mut checks = self.extension_website_checks.borrow_mut();
+        checks.retain(|at| at.elapsed() < Duration::from_secs(15 * 60));
+        if checks.len() >= 24 || cancelled.load(Ordering::Acquire) {
+            return Ok(json!({ "status": "unverified" }));
+        }
+        checks.push(Instant::now());
+        drop(checks);
+        let version = version.parse::<u64>().map_err(|_| "Invalid extension version.")?;
+        let row = self.extension_record(package)?;
+        if row["storeIndexUrl"] != store || metadata_i64(&row["versionCodeLong"]).and_then(|v| u64::try_from(v).ok()) != Some(version)
+            || row["isInstalled"] != false || row["isObsolete"] != false {
+            return Ok(json!({ "status": "unverified" }));
+        }
+        let stores = self.query(ReadOperation::Stores)?;
+        if !stores["nodes"].as_array().is_some_and(|nodes| nodes.iter().any(|origin| origin["indexUrl"] == store)) {
+            return Ok(json!({ "status": "unverified" }));
+        }
+        let mut cache = self.extension_languages.borrow_mut();
+        if cache.get(store).is_none_or(|(time, data)| time.elapsed() > Duration::from_secs(if data.is_some() { 300 } else { 30 })) {
+            if cancelled.load(Ordering::Acquire) { return Ok(json!({ "status": "unverified" })); }
+            cache.insert(store.to_owned(), (Instant::now(), extension_languages::fetch(store)));
+        }
+        let site = cache.get(store).and_then(|(_, data)| data.as_ref())
+            .and_then(|map| extension_languages::verified_site(map, package, version));
+        let status = match site.and_then(|origin| Broker::from_reviewed_origins(&[origin]).ok().map(|broker| (origin, broker))) {
+            Some((origin, mut broker)) => broker.reader_website_status(&format!("{origin}/"), cancelled).unwrap_or("unverified"),
+            None => "unverified",
+        };
+        Ok(json!({ "status": status }))
     }
 
     fn extension_record(&self, package: &str) -> Result<Value, &'static str> {
@@ -2951,6 +3080,27 @@ mod tests {
         ] {
             assert!(PagePath::parse(path, 7, 0).is_err());
         }
+        assert_eq!(image_mime(b"<svg/>"), None);
+    }
+
+    #[test]
+    fn reader_accepts_still_avif_without_accepting_other_bmff_images_or_video() {
+        let avif = STANDARD.decode("AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAAKQAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAAEAAAABgAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAAMW1kYXQSAAoJGA0+7RAQ0GhAMhoUx4eGZQIIIJ5QAAAAVYGS+JZsUuU7lHuysA==").unwrap();
+        assert_eq!(image_mime(&avif), Some("image/avif"));
+        let mut compatible = avif.clone();
+        compatible[8..12].copy_from_slice(b"mif1");
+        assert_eq!(image_mime(&compatible), Some("image/avif"));
+        compatible[16..20].copy_from_slice(b"heic");
+        assert_eq!(image_mime(&compatible), None);
+        let mut video = avif.clone();
+        video[8..12].copy_from_slice(b"isom");
+        assert_eq!(image_mime(&video), None);
+        for size in [0_u32, 1, 15, 17, 4097, u32::MAX] {
+            let mut malformed = avif.clone();
+            malformed[..4].copy_from_slice(&size.to_be_bytes());
+            assert_eq!(image_mime(&malformed), None);
+        }
+        assert_eq!(image_mime(&avif[..32]), None);
         assert_eq!(image_mime(b"<svg/>"), None);
     }
 

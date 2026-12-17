@@ -389,12 +389,14 @@ function LiveRow() {
   const schedules = useSchedules([channels.map((c) => c.Id!)]);
   const now = useNow();
   if (!enabled) return null;
+  // Desktop Home only shows this optional shelf once it has a visible channel.
+  // A server advertising Live TV does not guarantee favourites or recents.
   return (
     <MediaRow
       id="live"
       title={t`Live TV`}
       shape="wide"
-      loading={favourites.isLoading || recent.isLoading}
+      loading={!desktop && (favourites.isLoading || recent.isLoading)}
       action={
         <Button
           size="sm"

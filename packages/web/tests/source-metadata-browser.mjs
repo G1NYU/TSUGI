@@ -48,7 +48,7 @@ function installSourceMetadataFixture(grouped = false) {
       source('77', 'Fixture Press', { ...extensions[4], name: 'Fixture Press', lang: 'pt-BR' }, false),
       source('80', 'Fixture Press', { ...extensions[4], name: 'Other repository copy', lang: 'fr', storeIndexUrl: 'https://other.example.invalid/index.pb' }, false));
   }
-  const state = window.__sourceMetadataFixture = { calls: [], failSources: false, failExtensions: false, failRefreshAfterMutation: false, acceptedMutations: [] };
+  const state = window.__sourceMetadataFixture = { calls: [], failSources: false, failExtensions: false, failRefreshAfterMutation: false, acceptedMutations: [], catalogueFailure: null };
   const send = host.send.bind(host), subscribe = host.subscribe.bind(host), listeners = new Set();
   host.subscribe = listener => {
     listeners.add(listener);
@@ -67,13 +67,20 @@ function installSourceMetadataFixture(grouped = false) {
       if (state.failSources) return emit(message.request, null, 'The original source inventory could not be verified.');
       return emit(message.request, { nodes: sources, totalCount: sources.length + 2, complete: true });
     }
+    if (action.kind === 'extension-website-status') {
+      const row = extensions.find(row => row.pkgName === action.package);
+      if (!row || row.isInstalled || row.versionCodeLong !== action.version || row.storeIndexUrl !== action.store) {
+        return emit(message.request, null, 'Unexpected website check identity.');
+      }
+      return emit(message.request, { status: row.pkgName.endsWith('.page0') ? 'website-error' : 'website-responded' });
+    }
     if (action.kind === 'extensions') {
       base.requests.push(action);
       if (state.failExtensions) return emit(message.request, null, 'The original extension catalogue could not be verified.');
       const rows = extensions.filter(row =>
         (action.installed === undefined || action.installed === row.isInstalled) &&
         (!action.updatesOnly || row.hasUpdate) && (!action.obsoleteOnly || (row.isInstalled && row.isObsolete)) &&
-        (!action.language || row.lang === action.language) &&
+        (action.languages?.length ? action.languages.some(lang => row.lang === lang || (row.lang === 'all' && grouped && ['en', 'fr', 'pt-BR'].includes(lang))) : !action.language || row.lang === action.language) &&
         (!action.contentWarning || row.contentWarning === action.contentWarning) &&
         (!action.store || row.storeIndexUrl === action.store) &&
         (!action.query || row.name.toLowerCase().includes(action.query.toLowerCase())));
@@ -81,6 +88,7 @@ function installSourceMetadataFixture(grouped = false) {
     }
     if (action.kind === 'catalogue') {
       base.requests.push(action);
+      if (state.catalogueFailure) return emit(message.request, null, state.catalogueFailure);
       const title = grouped && action.mode !== 'search' ? { 78: 'English fixture title', 79: 'French fixture title', 77: 'Portuguese fixture title' }[action.source] : undefined;
       return emit(message.request, { mangas: title ? [{ id: Number(action.source), sourceId: action.source, title, thumbnailUrl: '' }] : [], hasNextPage: false });
     }
@@ -216,7 +224,7 @@ export async function verifySourceMetadataBrowser({ browser, origin, installDesk
     await extensionContent().selectOption('NSFW'); await extensionIdle();
     await read.getByRole('alert').waitFor();
     assert.deepEqual(await extensionIds(), [], 'a failed filtered load cannot leave stale extension rows actionable');
-    assert.equal(await extensions.getByRole('checkbox').count(), 0);
+    assert.equal(await extensions.locator('[data-extension-package]').getByRole('checkbox').count(), 0);
     assert.equal(await extensions.getByRole('button', { name: /^Update selected/ }).count(), 0);
     await page.evaluate(() => { window.__sourceMetadataFixture.failExtensions = false; });
     await extensions.getByRole('button', { name: 'Search', exact: true }).click(); await extensionIdle();
@@ -302,6 +310,45 @@ export async function verifySourceLanguageGroupsBrowser({ browser, origin, insta
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await rail.getByRole('button', { name: 'Browse', exact: true }).click();
       await row('78').getByText('3 languages', { exact: true }).waitFor();
+      const preference = read.getByRole('button', { name: 'Reader languages', exact: true });
+      const languageDialog = read.getByRole('dialog', { name: 'Reader languages', exact: true });
+      const applyLanguages = async (label) => {
+        await preference.focus(); await page.keyboard.press('Enter');
+        await languageDialog.getByRole('checkbox', { name: 'Filipino (FIL)', exact: true }).waitFor();
+        await languageDialog.getByRole('checkbox', { name: 'Filipino (TL)', exact: true }).waitFor();
+        await languageDialog.getByRole('checkbox', { name: label, exact: true }).check();
+        if (screenshotDir) await page.screenshot({path:join(screenshotDir, `reader-persistent-languages-${width}.png`), animations:'disabled'});
+        const option = languageDialog.getByRole('checkbox', { name: label, exact: true }).locator('..');
+        const parts = await option.evaluate(node => [...node.children].map(child => child.getBoundingClientRect()));
+        assert.ok(parts[1].left - parts[0].right <= 18 && parts[2].left - parts[1].right <= 18, 'flag and language belong to the same aligned row');
+        const bounds = await languageDialog.boundingBox();
+        assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width + 1, JSON.stringify(bounds));
+        await languageDialog.getByRole('button', { name: 'Apply languages', exact: true }).click();
+      };
+      await applyLanguages('French');
+      await source('79').waitFor();
+      assert.equal(await source('78').count(), 0, 'disabled languages are not shown in Sources');
+      await rail.getByRole('button', { name: 'Extensions', exact: true }).click();
+      await read.locator('[data-extension-package="org.tsugi.metadata.multi"]').waitFor();
+      assert.equal(await read.locator('[data-extension-package="org.tsugi.metadata.alpha"]').count(), 0);
+      assert.deepEqual(await page.evaluate(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'extensions').at(-1).languages), ['fr']);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await rail.getByRole('button', { name: 'Browse', exact: true }).click();
+      await source('79').waitFor();
+      assert.equal(await source('78').count(), 0, 'the chosen language is retained across reloads');
+      await rail.getByRole('button', { name: 'Global search', exact: true }).click();
+      const scopedSearch = read.getByRole('textbox', { name: 'Global manga search' });
+      await scopedSearch.fill('reader language fixture'); await scopedSearch.press('Enter');
+      await page.waitForFunction(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'catalogue' && action.mode === 'search').length === 2);
+      assert.deepEqual(await page.evaluate(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'catalogue' && action.mode === 'search').map(action => action.source)), ['79', '80']);
+      await page.evaluate(() => { window.__sourceMetadataFixture.calls.length = 0; });
+      await rail.getByRole('button', { name: 'Browse', exact: true }).click();
+      await source('79').waitFor();
+      await preference.click();
+      await languageDialog.getByRole('button', { name: 'Show all languages', exact: true }).click();
+      await languageDialog.getByRole('button', { name: 'Apply languages', exact: true }).click();
+      await row('78').getByText('3 languages', { exact: true }).waitFor();
+
       assert.equal(await read.locator('[data-ui="installed-source-row"]').count(), 2, 'one row per package and repository');
       await source('80').waitFor();
       assert.equal(await source('79').count(), 0, 'translations are not separate rows');
@@ -403,4 +450,79 @@ export async function verifySourceLanguageGroupsBrowser({ browser, origin, insta
     } finally { await page.close(); }
   }
   console.log('PASS: slim source rows, exact filtered language menu and switching, separate repositories, keyboard, persistence, search exclusion, recovery and compact geometry.');
+}
+
+export async function verifyPreinstallHealthBrowser({browser, origin, installDesktopFixture, screenshotDir}) {
+  for (const width of [1440, 480]) {
+    const page = await browser.newPage({viewport:{width,height:900},locale:'en-GB'});
+    page.setDefaultTimeout(30_000);
+    const read = page.locator('[data-page=read]'), rail = read.locator('.tsugi-reading-rail');
+    const card = name => read.locator(`[data-extension-package="org.tsugi.metadata.${name}"]`);
+    try {
+      await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${installSourceMetadataFixture.toString()})();`});
+      await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
+      await page.goto(origin, {waitUntil:'domcontentloaded'});
+      await rail.getByRole('button',{name:'Browse',exact:true}).click();
+      const installedSource = read.locator('[data-source-id="12345"]');
+      await installedSource.waitFor();
+      const installedRow = read.locator('[data-ui="installed-source-row"]').filter({has:page.locator('[data-source-id="12345"]')});
+      const installedBadge = (state, label) => read.locator(`[data-ui="source-health-label"][data-health="${state}"]`).getByText(label,{exact:true});
+      await installedRow.getByText('Not checked',{exact:true}).waitFor();
+      await page.evaluate(() => { window.__sourceMetadataFixture.catalogueFailure = 'Source extension reported access denied.'; });
+      await installedSource.click();
+      const error = read.getByRole('alert').filter({ hasText: 'Could not load this source' });
+      await error.waitFor();
+      await installedBadge('failed','Check failed').waitFor();
+      assert.equal(await read.getByText('No manga found.',{exact:true}).count(),0,'request error is not an empty catalogue');
+      // Retry the exact failed request without manual re-entry.
+      await page.evaluate(() => { window.__sourceMetadataFixture.catalogueFailure = null; });
+      await read.getByRole('button',{name:'Retry',exact:true}).click();
+      await read.getByText('No manga found.',{exact:true}).waitFor();
+      await installedBadge('online','Online').waitFor();
+      assert.equal(await error.count(),0);
+      assert.equal(await installedBadge('failed','Check failed').count(),0,'successful retry clears failed installed-source health');
+      // A newer failure should be visible before subsequent reinstall.
+      await page.evaluate(() => { window.__sourceMetadataFixture.catalogueFailure = 'Source catalogue request was rejected.'; });
+      await read.getByRole('button',{name:'Popular',exact:true}).click();
+      await error.waitFor();
+      const catalogueRequests = () => page.evaluate(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'catalogue'));
+      const before = await catalogueRequests();
+      assert.deepEqual(before.map(x=>[x.mode,x.page,x.source]),[['popular',1,'12345'],['popular',1,'12345'],['popular',1,'12345']]);
+      await rail.getByRole('button',{name:'Extensions',exact:true}).click();
+      await card('alpha').getByRole('button',{name:'Uninstall',exact:true}).click();
+      await card('alpha').getByRole('button',{name:'Install',exact:true}).waitFor();
+      await card('alpha').getByText('Recent source issue',{exact:true}).waitFor();
+      const unknown = card('page0');
+      await unknown.getByText('Availability not checked',{exact:true}).waitFor();
+      const hide = read.getByRole('checkbox',{name:'Hide available extensions with recent issues',exact:true});
+      await hide.focus(); await page.keyboard.press('Space');
+      assert.equal(await card('alpha').count(),0);
+      await unknown.waitFor();
+      assert.deepEqual(await catalogueRequests(),before,'reading or filtering uninstalled rows does not fetch catalogues');
+      const websiteRequests = () => page.evaluate(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'extension-website-status'));
+      assert.deepEqual(await websiteRequests(),[],'no website checks before enabling the bounded live pass');
+      await hide.uncheck();
+      await read.getByRole('checkbox',{name:'Check websites while browsing',exact:true}).check();
+      await unknown.scrollIntoViewIfNeeded();
+      await unknown.getByText('Website error',{exact:true}).waitFor();
+      const next = card('page1');
+      await next.scrollIntoViewIfNeeded();
+      await next.getByText('Website responded',{exact:true}).waitFor();
+      assert.equal(await next.locator('[data-ui=preinstall-health]').getAttribute('data-health'),'not-checked','HTTP success is not a green source health result');
+      await read.getByRole('checkbox',{name:'Check websites while browsing',exact:true}).uncheck();
+      const requested = await websiteRequests();
+      assert.ok(requested.length >= 2 && requested.length <= 8,'checks are limited to the viewport');
+      assert.ok(requested.every(x=>x.package.startsWith('org.tsugi.metadata.page')||x.package==='org.tsugi.metadata.alpha'),'no installed extension or whole-directory sweep');
+      await hide.check();
+      assert.equal(await unknown.count(),0,'hide skips a visible red website result');
+      await hide.uncheck();
+      if (screenshotDir) {
+        await mkdir(screenshotDir,{recursive:true});
+        await card('alpha').scrollIntoViewIfNeeded();
+        await page.screenshot({path:join(screenshotDir,`preinstall-health-${width}.png`),animations:'disabled'});
+      }
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),true);
+    } finally { await page.close(); }
+  }
+  console.log('PASS: passive pre-install status, red-only filtering, unknown rows retained, exact retry, no probe traffic, and compact geometry.');
 }

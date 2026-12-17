@@ -5034,6 +5034,13 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
         continue;
       }
       const hero=watch.locator('[data-ui="hero"]').filter({has:page.getByRole('button',{name:'Next featured title'})});
+      const notice=watch.locator('[data-ui="watch-stream-notice"]');
+      if(!baseline){
+        await notice.getByRole('button',{name:'Manage addons',exact:true}).waitFor();
+        const [heroBox,noticeBox]=await Promise.all([hero.boundingBox(),notice.boundingBox()]);
+        assert.ok(heroBox&&noticeBox&&noticeBox.y>=heroBox.y+heroBox.height-1,
+          'without a streaming addon, setup guidance belongs below the featured hero, not across the masthead');
+      }
       const heading=hero.getByRole('heading',{level:2});
       const before=await heading.innerText();
       const next=hero.getByRole('button',{name:'Next featured title'});
@@ -5047,10 +5054,10 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
       if(!baseline){
         assert.equal(await deep.getAttribute('data-home-artwork-ready'),'false');
         assert.equal(await deep.locator('[data-ui="artwork"]').count(),0);
-        const controls=watch.locator('[data-watch-home] button[data-surface-finish="glass-pill"]');
-        assert.ok(await controls.count()>0);
+        const controls=hero.locator('.tsugi-home-hero-primary,.tsugi-home-hero-secondary');
+        assert.ok(await controls.count()>0,'the approved featured hero has real actions');
         const finish=await controls.evaluateAll(nodes=>nodes.map(el=>{const style=getComputedStyle(el);return [style.backdropFilter,style.borderTopLeftRadius];}));
-        assert.ok(finish.every(([blur,radius])=>blur==='none'&&radius==='999px'),'Home keeps the pill shape without live backdrop blur: '+JSON.stringify(finish));
+        assert.ok(finish.every(([blur,radius])=>blur==='none'&&radius==='999px'),'Home keeps the approved pill shape without live backdrop blur: '+JSON.stringify(finish));
       }
       const beforeScroll=custom.size;
       const beforeDeep=[...custom].filter(url=>url.includes('9814')).length;

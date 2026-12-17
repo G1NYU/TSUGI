@@ -388,3 +388,47 @@ Run 45438038265 passed frontend/browser and native compile checks. Runtime run 4
 ### Extension update discovery and native Mihon backup boundaries
 
 The pinned [extension query](https://github.com/Suwayomi/Suwayomi-Server/blob/v2.4.2373/server/src/main/kotlin/suwayomi/tachidesk/graphql/queries/ExtensionQuery.kt) exposes installed/update flags. Tsugi B1.1 lists installed extensions with available updates using native server-side filtering and explicit refresh. It does not apply updates or claim the displayed installed version is the candidate version. Actual updates require reviewed candidate metadata and a native mutation fixture. B2 native Mihon backup compatibility is not implemented: upstream validation reports missing sources and trackers, not a complete restore preview. Tsugi JSON backup/restore is separate.
+
+### Saved manga discovery languages
+
+The **Reader languages** pill keeps one explicit selection across Sources,
+Extensions, Kotatsu directories and manga global search. All languages is
+the default. Existing package-specific disables still apply; saved titles,
+chapter progress, package and source IDs, and repository registrations do not
+change. The flags identify languages; they do not filter arbitrary chapter
+metadata or promise that a provider localizes its Popular or Latest shelf.
+
+The Windows bridge filters before paginating. A single-language extension
+matches its declared language; an installed multilingual extension uses
+the actual source inventory. Available multilingual packages match registered
+index language metadata only when the package and version match. The
+read-only index check has bounded size and timeout, no redirects and no
+executable downloads. When languages cannot be verified, the filtered list
+explains that All languages still shows those entries. This is coverage
+metadata, not a live availability rating.
+
+### Source triage before installing
+
+Extensions open with a passive availability label. It uses the last 15
+minutes of ordinary Reader operations on this device, scoped to the exact
+repository, package, version, source variant and operation. Unknown stays
+visible; the optional hide switch skips only red results on the current
+available page. Publisher warnings in Kotatsu directories are separate from
+live checks. Catalogue and chapter-list successes get neutral labels, not green;
+neither proves that a chapter’s pages load. Failures get a retry, not a simultaneous empty-results message.
+
+A visitor can enable **Check websites while browsing** once; the setting is remembered on the device.
+It contacts only visible, uninstalled sources from the exact registered
+package/version, serially and with a 24-request budget per 15 minutes. It
+does not run, install, or download source code. The native broker only
+contacts the declared public HTTPS homepage root, without credentials,
+redirects, or response bodies. Packages with nested, missing, or conflicting
+source URLs stay unverified rather than scoring the wrong page. A server error or refusal can be skipped; verification,
+unknown and a website that merely answered are not a green source-health
+claim. Turning the option off or leaving the list stops issuing new checks.
+
+### Mihon/Suwayomi AVIF pages and covers
+
+The pinned Suwayomi runtime may return original AVIF bytes from an extension when image conversion is disabled. Reader now accepts still AVIF on authenticated Suwayomi page and cover transfers. The native broker checks the bounded file-type box before emitting `image/avif`; the frontend keeps the existing page and cover size limits, queue and session checks. The change does not expand the icon, Kotatsu, or local-import allowlists.
+
+Regression coverage uses an original 16×24 AVIF swatch, rejects malformed or unrelated container brands, and reopens a failed chapter page through the normal Retry action. This format change does not alter source authentication or address providers that deny access.

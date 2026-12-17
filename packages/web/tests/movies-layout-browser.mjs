@@ -13,6 +13,9 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
   const unexpected = new Set();
   const requests = new Set();
   let washFixture = false;
+  let holdHomeChannels;
+  let homeChannelsRequested = false;
+  let emptyHomeChannels = false;
   const washPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHElEQVR4nGOU04hiYWAgBbEyM5ACRjWMahg6GgCzOAGS0Fm3NwAAAABJRU5ErkJggg==', 'base64');
   page.on('pageerror', error => failures.push(error.message));
   const secretCanary = 'fixture-only-connection-capability-'.repeat(7);
@@ -89,9 +92,18 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
       else if (path === '/Users/Public') json = [{ ...user, HasPassword:true }];
       else if (path === '/QuickConnect/Initiate') json = { Code:'654321', Secret:'fixture-code-only', Authenticated:false };
       else if (path === '/QuickConnect/Connect') json = { Code:'654321', Authenticated:false };
-      else if (path === '/LiveTv/Channels') json = nodes([channel]);
+      else if (path === '/LiveTv/Channels') {
+        if (holdHomeChannels) {
+          homeChannelsRequested = true;
+          await holdHomeChannels;
+        }
+        json = nodes(emptyHomeChannels ? [] : [channel]);
+      }
       else if (path === '/LiveTv/Programs') json = nodes([]);
-      else if (path === '/UserItems/Resume') json = nodes([{ ...movies[2], UserData:{ PlaybackPositionTicks: 45_000_000_000 } }]);
+      else if (path === '/UserItems/Resume') json = nodes([
+        { ...movies[2], UserData:{ PlaybackPositionTicks: 45_000_000_000 } },
+        { ...channel, UserData:{ PlaybackPositionTicks: 12_000_000 } },
+      ]);
       else if (path === '/Items') {
         const items = url.searchParams.has('Ids') ? movies.filter(movie => movie.Id === url.searchParams.get('Ids')) : movies;
         // A distinct artwork tag keeps the PNG wash fixture independent of
@@ -225,9 +237,44 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     await page.reload();
     await catalogueShelf.getByText(movies[2].Name,{exact:true}).waitFor();
     await resumeCard.waitFor({state:'hidden'});
+    const resumeChannel = home().locator('[data-row="resume"] [data-ui="wide-card-title"]').filter({hasText:channelTitle});
+    await resumeChannel.click({button:'right'});
+    await menu.getByRole('menuitem',{name:'Remove from Continue watching',exact:true}).click();
+    await resumeChannel.waitFor({state:'hidden'});
+    // A configured Live TV service may have no favourites or recents to show.
+    // Keep the response pending to inspect the first render, not just settled Home.
+    for (const [width, height] of [[2048, 1124], [720, 800]]) {
+      await page.setViewportSize({ width, height });
+      const { promise, resolve } = Promise.withResolvers();
+      holdHomeChannels = promise;
+      homeChannelsRequested = false;
+      emptyHomeChannels = true;
+      try {
+        await page.reload();
+        await catalogueShelf.getByText(movies[2].Name,{exact:true}).waitFor();
+        assert.equal(homeChannelsRequested,true,'the Home channel request is held open');
+        if (screenshotDir) await page.screenshot({
+          path:join(screenshotDir,`aio-home-channel-request-pending-${width}.png`),animations:'disabled',
+        });
+        assert.equal(await liveShelf.count(),0,'no empty Live TV shelf mounts while its first request is pending');
+        assert.equal(await resumeChannel.count(),0,'the dismissed Live TV resume entry stays hidden after reload');
+        const response = page.waitForResponse(result => new URL(result.url()).pathname === basePath + '/LiveTv/Channels');
+        resolve();
+        await (await response).finished();
+      } finally {
+        holdHomeChannels = undefined;
+        resolve();
+      }
+      assert.equal(await liveShelf.count(),0,'an empty channel response does not mount a shelf');
+    }
+    await page.setViewportSize({ width:1600,height:1000 });
+    emptyHomeChannels = false;
+    await page.reload();
+    await liveCard.waitFor();
+    assert.equal(await resumeChannel.count(),0,'resume dismissal does not suppress a real Live TV favourite');
     assert.ok(![...requests].some(path=>path.includes('/UserData')||path.startsWith('/UserFavoriteItems/')),
       'dismissing cards never clears server progress or favourites');
-    console.log('PASS: AIO Home hides shelf entries locally and preserves catalogue, favourites and progress.');
+    console.log('PASS: AIO Home never mounts an empty Live TV row on reload, and preserves real channels, favourites and progress.');
 
 
     await home().locator('[data-slide="0"][data-details] [data-ui="hero-action"][data-name="info"]').click();

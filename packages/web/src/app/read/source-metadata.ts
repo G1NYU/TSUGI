@@ -99,3 +99,27 @@ export function uniqueSourceLanguages(sources: readonly SourceMetadata[], select
   }
   return [...options.values()];
 }
+
+// Common repository codes, including languages that have not been installed yet.
+export const READER_LANGUAGE_CHOICES = ('ab af all am ar as az be bg bho bn bo br bs ca ceb cnr co cs cv cy da de doi dv ee el en eo es es-419 es-AR es-MX et eu fa fi fil fo fr ga gl gn gu ha haw he hi hmn hr ht hu hy id ig ilo is it ja jv ka kk km kn ko ko-KR kok ku ky la lb lg lmo ln lo lt lus lv mai mg mi mk ml mn mni mo mr ms mt mww my ne nl no nso ny or other pa pl ps pt pt-BR qu rm ro ro-MD ru rw sa sd sh si sk sl sm sn so sq sr ss st sv sw ta te tg th ti tk tl to tr ts uk ur uz vec vi xh yi yo zh zh-CN zh-HK zh-Hans zh-Hant zh-TW zh-tw zu').split(' ');
+
+export const READER_LANGUAGES_KEY = 'tsugi-reader-enabled-languages-v1';
+
+export function normalizeReaderLanguages(value: unknown): string[] {
+  return Array.isArray(value) ? [...new Set(value.filter((code): code is string =>
+    typeof code === 'string' && /^[a-z0-9_-]{1,24}$/i.test(code)))].slice(0, 256) : [];
+}
+
+export function readReaderLanguages(): string[] {
+  try { return normalizeReaderLanguages(JSON.parse(localStorage.getItem(READER_LANGUAGES_KEY) ?? '[]')); }
+  catch { return []; }
+}
+
+export function saveReaderLanguages(value: readonly string[]): boolean {
+  try { localStorage.setItem(READER_LANGUAGES_KEY, JSON.stringify(normalizeReaderLanguages(value))); return true; }
+  catch { return false; }
+}
+
+export function readerLanguageMatches(lang: string, enabled: readonly string[]): boolean {
+  return !enabled.length || enabled.includes(lang);
+}

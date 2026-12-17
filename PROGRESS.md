@@ -3769,3 +3769,12 @@ Maintainer authorized v0.1.9 after testing. Windows evaluation 47491275502 on `1
 ## Community Music audio badges — 2026-12-05
 
 The approved ten styles from G1NYU/TSUGI-Audio-Badges@f43ea4933cbb14836f44ff1c531929a3442773ec are bundled and available in Music > Player settings > Audio badges. The original renderer remains the default. Shared native Gallery/Junction/Nocturne/Offcut badge row preserves the real decoder/provider labels, source and provenance; imported Studio layouts are not altered. Bounded device-local collection, JSON file and raw GitHub URL imports, preview, restore original and remove imported pack. JSON accepts only known shape templates and hex palette colors; no scripts, CSS, SVG URLs or metadata claims. Original detector and marks unchanged. Added unit and browser regression coverage. Windows evaluation pins updated to the exact already-published v0.1.9 release-only blobs so its older verified portable base can still be checked without relaxing other rules. No native engine changes, no release modification. CI and native visual acceptance remain pending.
+
+### December 16: persistent manga discovery languages
+
+Reader now shares a saved language selection across Browse, Extensions,
+Kotatsu source directories and manga global search. Available multilingual
+extensions are matched against registered package/version metadata before
+pagination, rather than filtered out for a coarse package label. See
+[the runtime and UI contract](docs/tsugi-read-runtime.md#saved-manga-discovery-languages).
+Windows installer and live provider shelves are separate acceptance checks.

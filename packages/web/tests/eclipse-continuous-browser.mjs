@@ -25,12 +25,21 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
     const page = await browser.newPage({ viewport: { width, height: width===2048?1124:820 }, locale: 'en-GB', reducedMotion:'reduce' });
     page.setDefaultTimeout(25_000);
     const errors = [], streams = [], searches = [];
+    let encoreAttempts = 0;
+    let releaseSlowSuggestion;
+    let suggestionBlocked = false, finishSlowSuggestion;
+    const settledSuggestion = new Promise(resolve => { finishSlowSuggestion = resolve; });
+    const slowSuggestion = new Promise(resolve => { releaseSlowSuggestion = resolve; });
     try {
       page.on('pageerror', error => errors.push(error.message));
       await page.addInitScript({ content: `(${installDesktopFixture.toString()})(false,undefined,true);window.__readerFixture.eclipseRadioFixture=true;localStorage.setItem('tsugi-audio-badge-packs-v1',JSON.stringify({active:${JSON.stringify(width===2048?'alloy':'original')},custom:[]}));localStorage.setItem('tsugi-startup-area-v1','"music"');localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('tsugi.landscape.local-only','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify(${JSON.stringify(connected)}));` });
-      await page.route('**/*', route => {
+      await page.route('**/*', async route => {
         const url = new URL(route.request().url()), headers = { 'access-control-allow-origin': '*', 'cache-control':'no-store' };
         if (url.origin === origin) return route.continue();
+        if (url.origin === 'https://protected-addon.test' && url.pathname === '/fixture-token/manifest.json') {
+          return route.fulfill({ headers,json:{id:'fixture.protected',name:'Protected fixture',version:'1',
+            resources:['stream','metadata','resolve'],drmSystems:['widevine','fairplay']} });
+        }
         const i = sources.findIndex(source => new URL(source.url).origin === url.origin);
         if (i < 0) return route.abort();
         if (url.href===artworkURL) return route.fulfill({headers,contentType:'image/webp',body:cover});
@@ -39,12 +48,25 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
           const q=url.searchParams.get('q'); searches.push([i,q]);
           const tracks = i===0 ? q==='Another artist New radio fixture' ? [related] : [seed]
             : q==='Another artist New radio fixture' ? [alt] : q==='Another artist' ? [alt,encore] : [];
+          if (width === 2048 && i === 0 && q === 'Another artist New radio fixture' && !suggestionBlocked) {
+            suggestionBlocked = true;
+            await slowSuggestion;
+            try {
+              await route.fulfill({headers,json:{tracks}});
+            } finally { finishSlowSuggestion(); }
+            return;
+          }
           return route.fulfill({headers,json:{tracks}});
         }
         if (url.pathname.startsWith('/stream/')) {
           const id=url.pathname.split('/').at(-1);
           streams.push(id);
           if (id===related.id) return route.fulfill({headers,status:404});
+          if (id===encore.id && ++encoreAttempts===1) return route.fulfill({
+            status:503,
+            headers:{...headers,'retry-after':'1','access-control-expose-headers':'Retry-After'},
+            json:{notice:{id:'prepare-encore',message:'Preparing the fixture track'}},
+          });
           return route.fulfill({headers,json:{url:url.origin+'/'+id+'.wav',format:'wav',quality:'128 kbps'}});
         }
         if (url.pathname.endsWith('.wav')) return route.fulfill({headers,contentType:'audio/wav',body:wav});
@@ -56,6 +78,17 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
       const mini=music.locator('.tsugi-mini-player');
       const queue=music.locator('[data-ui="mini-queue"]');
       const audio=page.locator('[data-ui="tsugi-audio-engine"]');
+      // A readable but incompatible manifest must not replace any working source.
+      await music.getByRole('button',{name:'Music sources',exact:true}).click();
+      const sourceSettings=page.getByRole('dialog',{name:'Music sources'});
+      await sourceSettings.getByRole('textbox',{name:'Eclipse addon manifest URL'}).fill('https://protected-addon.test/fixture-token/manifest.json');
+      await sourceSettings.getByRole('button',{name:'Connect',exact:true}).click();
+      const notice=sourceSettings.getByRole('alert').filter({hasText:'This addon advertises protected playback'});
+      await notice.waitFor();
+      assert.ok(!(await notice.textContent()).includes('fixture-token'),'the source alert never repeats the private URL');
+      const remembered=await page.evaluate(()=>JSON.parse(localStorage.getItem('aiostreams-desktop-music-sources-v1')));
+      assert.deepEqual(remembered.map(source=>source.id),connected.map(source=>source.id));
+      await sourceSettings.getByRole('button',{name:'Close',exact:true}).click();
       const playing=title=>page.waitForFunction(title=>{
         const el=document.querySelector('[data-ui="tsugi-audio-engine"]');
         return el&&!el.paused&&el.currentTime>.1&&!el.error&&document.querySelector('.tsugi-mini-title')?.textContent===title;
@@ -75,6 +108,31 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
       assert.equal(await autoMix.getAttribute('data-automix-state'),'off');
       const inactiveColor = await autoMix.evaluate(node => getComputedStyle(node).backgroundColor);
       assert.deepEqual(await queue.locator('.tsugi-queue-track strong').allTextContents(),[seed.title]);
+      if (width === 2048) {
+        // A slow recommendation must not restart playback after opting out.
+        const initialRequest=await audio.getAttribute('data-audio-request');
+        await autoMix.click();
+        assert.equal(await queue.locator('[data-auto-mix="true"]').count(),0,'no recommendation is queued before the lookup returns');
+        for (let tries=0; tries<150 && !suggestionBlocked; tries++) {
+          await page.waitForTimeout(20);
+        }
+        assert.equal(suggestionBlocked,true,'Eclipse should be waiting for the controlled related-track lookup');
+        await audio.evaluate(media=>{media.currentTime=media.duration-.15;});
+        await page.waitForFunction(()=>document.querySelector('[data-ui="tsugi-audio-engine"]')?.ended===true);
+        await autoMix.click();
+        assert.equal(await autoMix.getAttribute('aria-pressed'),'false');
+        releaseSlowSuggestion();
+        await settledSuggestion;
+        await page.evaluate(async()=>{await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);});
+        assert.equal(await audio.getAttribute('data-audio-request'),initialRequest,'late suggestions must not start audio after opt-out');
+        assert.equal(await audio.evaluate(media=>media.ended&&media.paused),true);
+        assert.equal(await queue.locator('[data-auto-mix="true"]').count(),0);
+        await queue.locator('summary').click();
+        await music.locator('[data-ui="music-track-row"]').filter({hasText:seed.title}).first().click();
+        await page.waitForFunction(old=>document.querySelector('[data-ui="tsugi-audio-engine"]')?.dataset.audioRequest!==old,initialRequest);
+        await playing(seed.title);
+        await queue.locator('summary').click();
+      }
       const firstSession=await audio.getAttribute('data-audio-request');
       await autoMix.click();
       await queue.locator('[data-auto-mix="true"] .tsugi-queue-track').getByText(related.title,{exact:true}).waitFor();
@@ -111,7 +169,7 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
       await queue.locator('summary').click();
       await audio.evaluate(media=>{media.currentTime=media.duration-.15;});
       await playing(encore.title);
-      assert.equal(streams.at(-1),encore.id,'real browser ended event advances to the next Eclipse track');
+      assert.deepEqual(streams.slice(-2),[encore.id,encore.id],'natural end retries the same preparing track, then plays it');
       assert.ok(await page.evaluate(()=>window.__readerFixture.musicMetadataRequests.some(m=>m.operation==='radio'&&m.value==='eclSeed1234')),'test used cross-artist metadata suggestions');
       assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length),0,'never load YouTube audio');
       await rail.getByRole('button',{name:'Discover',exact:true}).click();
@@ -203,7 +261,7 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
       console.error({width,streams,searches,errors,bridge:await page.evaluate(()=>window.__readerFixture?.musicMetadataRequests),queue:await page.locator('[data-ui="mini-queue"]').innerText().catch(()=>null)});
       if(screenshotDir) await page.screenshot({path:join(screenshotDir,`debug-eclipse-${width}.png`)}).catch(()=>{});
       throw error;
-    } finally { await page.close(); }
+    } finally { releaseSlowSuggestion(); await page.close(); }
   }
   console.log('PASS: Eclipse radio prefill, Shuffle + Next, exact alternate-addon fallback, natural end, and no YouTube audio at both widths.');
 }

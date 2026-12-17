@@ -218,6 +218,23 @@ fn packaged_runtime_metadata_filters_preserve_reading_state() {
 
     managed.mutate_extension(PRIMARY, true).expect("install only the authored metadata source factory");
     inventory(&managed, &store, false, false);
+    // Seed the already registered loopback fixture's verified index without
+    // changing the production restriction against fetching loopback URLs.
+    let index = extension_languages::decode_index(&metadata_index(&store.url, Some(1)), true).unwrap();
+    managed.extension_languages.borrow_mut().insert(store.url.clone(), (Instant::now(), Some(index)));
+    let french = managed.extensions_for_source_languages(0, "", Some(&store.url),
+        &["fr".into()], None, false, false, None).unwrap();
+    assert_eq!(french["languageMetadataIncomplete"], false);
+    assert_eq!(french["totalCount"], 3);
+    assert!(french["nodes"].as_array().unwrap().iter().any(|row| row["pkgName"] == PRIMARY));
+    let japanese = managed.extensions_for_source_languages(0, "", Some(&store.url),
+        &["ja".into()], Some(false), false, false, None).unwrap();
+    assert_eq!(japanese["totalCount"], 2);
+    assert!(japanese["nodes"].as_array().unwrap().iter().any(|row| row["pkgName"] == format!("{PREFIX}multilingual")));
+    let english = managed.extensions_for_source_languages(100, "", Some(&store.url),
+        &["en".into()], Some(false), false, false, Some(ReadContentWarning::Safe)).unwrap();
+    assert_eq!(english["totalCount"], 121);
+    assert_eq!(english["nodes"].as_array().unwrap().len(), 21);
     let downloaded = store.artifacts.load(Ordering::Acquire);
     assert!(downloaded > 0);
     let catalogue = managed.catalogue("20000", 1, CatalogueMode::Popular).unwrap();
