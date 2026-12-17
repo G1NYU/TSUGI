@@ -1259,6 +1259,10 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
       console.log('PASS: TMDB spotlight navigation at '+width+'px');
     }
     await page.setViewportSize({width:1600,height:900});
+    await tools.getByRole('button',{name:'Appearance',exact:true}).click();
+    await appearance.getByRole('button',{name:'Reset appearance',exact:true}).click();
+    await appearance.getByRole('button',{name:'Close settings'}).click();
+    await movieSpotlight.locator('[data-shape=poster]').first().waitFor();
     console.log('PASS: independent TMDB landscape spotlights, profile layout reorder/hide/restore and ordinary addon posters.');
     await homeFilters.getByRole('button',{name:'Movies',exact:true}).click();
     await film.waitFor();
@@ -3308,7 +3312,9 @@ export async function verifyWatchSpotlightArtworkBrowser({browser,origin,install
       }));
       const bounds=await geometry();
       assert.equal(bounds.length,2);
-      assert.ok(bounds.every(row=>row.length===4&&row.every(box=>Math.abs(box.width/box.height-16/9)<.04&&Math.abs(box.top)<1)&&Math.abs(row[0].width-row[1].width)<1),'both shelves keep uniform widths, landscape crops and aligned top edges');
+      await shelves.first().locator('[data-ui="media-row-item"]').first().hover();
+      assert.deepEqual(await geometry(),bounds,'reduced motion keeps the hovered card on its baseline');
+      assert.ok(bounds.every(row=>row.length===4&&row.every(box=>Math.abs(box.width/box.height-16/9)<.04&&Math.abs(box.top)<1)&&Math.abs(row[0].width-row[1].width)<1),'both shelves keep uniform widths, landscape crops and aligned top edges '+JSON.stringify({viewport,bounds}));
       const waitForPaint=(lead,timeout=5000)=>page.waitForFunction(lead=>{
         const frames=[...document.querySelectorAll('[data-home-spotlight]')].map(row=>row.querySelectorAll('[data-ui="poster-card-image"]')[lead?0:1]);
         return frames.length===2&&frames.every(frame=>[...frame?.querySelectorAll('img,canvas')??[]].some(el=>{

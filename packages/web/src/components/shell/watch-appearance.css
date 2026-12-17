@@ -145,7 +145,9 @@
   & [data-ui=poster-artwork-overlay] {align-items:var(--watch-align)}
   & [data-ui=poster-card-title] {font-size:14px!important;font-weight:600!important}
   & [data-ui=poster-card-text] {max-width:100%}
-  & [data-ui=media-row-item]:is(:hover,:focus-within) {transform:translateY(-4px);z-index:1}
+  @media (prefers-reduced-motion:no-preference) {
+    & [data-ui=media-row-item]:is(:hover,:focus-within) {transform:translateY(-4px);z-index:1}
+  }
   &[data-focus-cards] [data-ui=media-row]:has([data-ui=media-row-item]:is(:hover,:focus-within)) [data-ui=media-row-item]:not(:hover,:focus-within) {opacity:.45;filter:blur(1.3px)}
   &[data-dock] [data-ui=media-row-item]:is(:has(+[data-ui=media-row-item]:hover),[data-ui=media-row-item]:hover+*) {transform:scale(1.036)}
   &[data-dock] [data-ui=media-row-item]:hover {transform:scale(1.075)}
