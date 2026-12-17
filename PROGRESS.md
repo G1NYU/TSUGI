@@ -1,3 +1,7 @@
+## December 17 — Sidebar default and motion preview
+
+The owner chose collapsed navigation on first launch with a persistent expand/collapse control. The [roadmap](ROADMAP.md) records ten requested interactions for preview. These changes are pending in the desktop app.
+
 ## December 17 — Movies & TV appearance requests
 
 Added the two Harbor card examples and the annotated TSUGI sidebar request to the [roadmap](ROADMAP.md), [handoff](HANDOFF.md) and [Windows checks](docs/watch-live-acceptance.md) after 3fa7312. The icon-only sidebar is the first appearance task. Poster and TV previews, artwork settings, interaction effects and title controls follow. The API discovery work remains active. These are planned features. No app or installer changes.

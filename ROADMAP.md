@@ -22,7 +22,16 @@ Keep discovery and appearance independent. Use the same card settings for eligib
 | Card behavior | Offer three independent switches. **Focused Card** dims and softens surrounding cards. **Expanding Cards** uses preloaded wide artwork on keyboard or remote focus. **Poster dock magnification** enlarges nearby posters as the pointer moves. |
 | Title text | Let users resize Home row headings and the player title separately and choose whether a series or episode name comes first. |
 
-Proposed starting values are expanded navigation, Poster, Standard size, 12 px corners, Instant, High and all three behavior switches off. Show logo alignment only for TV cards. Keep Continue Watching progress and episode information visible. Make the controls searchable under Theme & appearance.
+Start with the icon-only sidebar on first launch and remember the user's choice. Place a compact expand/collapse button at the top of the rail, reachable with a keyboard in both states. Proposed card defaults are Poster, Standard size, 12 px corners, Instant, High and all three behavior switches off. Show logo alignment only for TV cards. Keep Continue Watching progress and episode information visible. Make the controls searchable under Theme & appearance.
+
+### Motion requests for review
+
+Use short, interruptible transitions and provide reduced-motion equivalents. Keep the existing confirmation path accessible and leave navigation responsive while art loads.
+
+- Stretch the switch thumb during travel. Glide the active segment with a leading edge and a delayed trailing edge.
+- Fill a destructive button during a hold, drain on early release and cancel on lost focus. Morph a working action into determinate progress and back when complete.
+- Give selected buttons subtle pointer attraction with a little extra travel in the label. Tilt a dragged slider bubble according to velocity. Fill a favorite heart with a settling wave.
+- Hand skeleton highlights over to loaded content. Open menus from the trigger and expand Search inline from its icon.
 
 Keep artwork quality, saved progress, profile isolation, poster preferences and the stream selector intact. The AIO Live TV row after channel removal remains deferred.
 

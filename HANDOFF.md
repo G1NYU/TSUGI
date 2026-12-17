@@ -10,7 +10,7 @@ The owner approved separate browsing experiences. Follow the [roadmap](ROADMAP.m
 
 ### Appearance work alongside the Home split
 
-Start with the icon-only Movies & TV sidebar. Use the shared `TsugiRail` in `packages/web/src/components/shell/tsugi-rail.tsx` and the existing `--tsugi-rail-width` layout in `stremio-workspace.css`. Check the footer and media switcher at the narrow width. Retain accessible names, active indicators, tooltips, Ctrl+K and a visible way to expand. Keep other hubs unchanged unless explicitly enabled.
+Start with the Movies & TV sidebar collapsed by default. Keep a compact, visible expand/collapse button and remember the user's choice. Use the shared `TsugiRail` in `packages/web/src/components/shell/tsugi-rail.tsx` and the existing `--tsugi-rail-width` layout in `stremio-workspace.css`. Check the footer and media switcher at the narrow width. Retain accessible names, active indicators, tooltips, Ctrl+K and a visible way to expand. Keep other hubs unchanged unless explicitly enabled.
 
 Next add the [card preferences](ROADMAP.md) with a live sample using the real renderer. Review `media/cards.tsx`, `media/media-row.tsx`, `media/catalogue-poster.tsx` and `shell/watch-catalogue-board.tsx` under `packages/web/src/components/`. Keep preview reuse compatible with artwork size, crop and quality. Avoid replaying effects on cached images or preloading full rows of wide images for expansion. The reference search results show existing examples of metadata controls. New rating integrations remain outside this appearance pass.
 
