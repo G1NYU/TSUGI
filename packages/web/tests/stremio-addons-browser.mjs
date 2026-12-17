@@ -572,6 +572,20 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     const movieImage=await readFile(new URL('../public/design/shared/hero-train.webp',import.meta.url));
     const spotlightImages=[heroImage,movieImage,await readFile(new URL('../public/design/watch/watch-hero.webp',import.meta.url)),await readFile(new URL('../public/design/watch/watch-movies.webp',import.meta.url))];
     const spotlightImageIndex=new Map([[90008,0],[90022,1],[90060,2],[90061,3],[90025,1],[90021,2],[90062,3],[90063,0]]);
+    // Protected addon images taint the canvas. Observe successful draws in
+    // this fixture without requesting pixel access or changing image origins.
+    await page.addInitScript(()=>{
+      const draws=new WeakMap();
+      window.__catalogueDraws=draws;
+      const draw=CanvasRenderingContext2D.prototype.drawImage;
+      CanvasRenderingContext2D.prototype.drawImage=function(source,...args){
+        const result=draw.call(this,source,...args);
+        if(this.canvas.hasAttribute?.('data-catalogue-preview')&&source instanceof HTMLImageElement){
+          draws.set(this.canvas,{source,url:source.currentSrc,width:this.canvas.width,height:this.canvas.height});
+        }
+        return result;
+      };
+    });
     async function assertArtwork(card){
       await card.scrollIntoViewIfNeeded();
       // The shared Artwork worker can leave the rendered pixels in a canvas
@@ -591,6 +605,13 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
               if(!src||!el.complete||!el.naturalWidth||!el.naturalHeight)continue;
               try{await el.decode();if(el.currentSrc===src&&visible(el)&&el.complete&&el.naturalWidth>0)return true;}catch{}
             }else if(el instanceof HTMLCanvasElement&&el.width>0&&el.height>0){
+              if(el.hasAttribute('data-catalogue-preview')){
+                const draw=window.__catalogueDraws.get(el);
+                if(draw&&draw.source===el.previousElementSibling&&draw.url&&draw.url===draw.source.currentSrc&&
+                  draw.source.complete&&draw.source.naturalWidth>0&&draw.source.naturalHeight>0&&
+                  draw.width===el.width&&draw.height===el.height&&getComputedStyle(draw.source).visibility==='hidden')return true;
+                continue;
+              }
               const ctx=el.getContext('2d');
               if(ctx&&[.25,.5,.75].some(f=>ctx.getImageData(Math.floor((el.width-1)*f),Math.floor((el.height-1)*f),1,1).data[3]>0))return true;
             }
