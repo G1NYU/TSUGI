@@ -3752,7 +3752,9 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     const deletion=profiles.getByRole('button',{name:'Delete profile',exact:true});
     assert.equal(await deletion.isEnabled(),false);
     await profiles.getByLabel('Confirm profile name',{exact:true}).fill('Renamed');
-    await deletion.click();
+    await deletion.click({delay:100});
+    assert.equal(await active.locator('option').filter({hasText:'Renamed'}).count(),1,'short pointer hold leaves profile intact');
+    await deletion.click({delay:1400});
     await active.locator('option').filter({hasText:'Renamed'}).waitFor({state:'detached'});
     await row.waitFor();
     await dialog.getByRole('button',{name:'Close',exact:true}).click();

@@ -1787,7 +1787,10 @@ readerSmoke: try {
   await page.getByRole('heading', { name: 'Manga shelf', exact: true }).waitFor();
   await capture('03-reader-categories');
   await page.getByRole('button', { name: 'Delete category', exact: true }).click();
-  await page.getByRole('button', { name: 'Confirm category deletion', exact: true }).click();
+  const holdCategory=page.getByRole('button', { name: 'Confirm category deletion', exact: true });
+  await holdCategory.click({delay:140});
+  assert.equal(await holdCategory.isVisible(),true,'early release retains the category');
+  await holdCategory.press('Enter');
   await page.getByRole('heading', { name: 'Organize your collection', exact: true }).waitFor();
   await rail.getByRole('button', { name: 'History', exact: true }).click();
   await page.locator('.tsugi-reader-activity-row').first().waitFor();

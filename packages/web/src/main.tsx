@@ -3,6 +3,7 @@ import './design-system.css';
 import './tsugi-count-badge.css';
 import './tsugi-dropdowns.css';
 import './tsugi-search-controls.css';
+import './components/interaction-motion.css';
 import './tsugi-field-focus.css';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';

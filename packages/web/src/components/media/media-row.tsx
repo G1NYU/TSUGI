@@ -188,11 +188,13 @@ function slideClass(width: string): string {
 const Slide = React.memo(function Slide({
   className,
   fade,
+  placeholder,
   children,
 }: {
   className: string;
   /** Where the card is among those fading in. */
   fade?: number;
+  placeholder?: boolean;
   children?: React.ReactNode;
 }) {
   return (
@@ -201,6 +203,7 @@ const Slide = React.memo(function Slide({
       aria-roledescription="slide"
       aria-hidden={children ? undefined : true}
       data-ui="media-row-item"
+      data-placeholder={placeholder || undefined}
       className={slideClass(className)}
     >
       {children && (
@@ -450,7 +453,7 @@ export function MediaRow({
   const native = !!currentHost().tv || touch;
   const skeletons = (count: number) =>
     Array.from({ length: count }, (_, i) => (
-      <Slide key={`skeleton-${i}`} className={width}>
+      <Slide key={loading ? i : items.length + i} placeholder={animateCards && !waiting} className={width}>
         <Skeleton
           className={cn(
             'h-auto w-full rounded-xl',

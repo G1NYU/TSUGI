@@ -10,6 +10,8 @@ const horizontalKeys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
  * same render; only the marker's painted position and width ease afterward. */
 export function SelectionGlide({ kind, selection, keyboard = false }: { kind: 'underline' | 'pill'; selection: string; keyboard?: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
+  const last = useRef<{ selection: string; left: number; top: number } | null>(null);
+  const stretch = useRef<Animation | undefined>(undefined);
   useEffect(() => {
     const host = ref.current?.parentElement;
     if (!keyboard || !host) return;
@@ -52,6 +54,21 @@ export function SelectionGlide({ kind, selection, keyboard = false }: { kind: 'u
       const inset = underline ? 0 : 1;
       const left = button.offsetLeft + inset;
       const top = button.offsetTop + (underline ? button.offsetHeight - 2 : inset);
+      const previous = last.current;
+      last.current = { selection, left, top };
+      if (previous && previous.selection !== selection) {
+        stretch.current?.cancel();
+        if (previous.top === top && previous.left !== left && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          // Stretch the paint inside the moving marker. Keep its hit box and alignment fixed.
+          marker.style.transformOrigin = left > previous.left ? '0%' : '100%';
+          stretch.current = marker.animate(
+            [{ scale: '1 1' },
+             { scale: '1.15 1' },
+             { scale: '1 1' }],
+            { duration: 310 }
+          );
+        }
+      }
       marker.style.transform = `translate3d(${left}px, ${top}px, 0)`;
       marker.style.inlineSize = `${button.offsetWidth - inset * 2}px`;
       marker.style.blockSize = `${underline ? 2 : button.offsetHeight - inset * 2}px`;

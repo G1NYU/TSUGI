@@ -1,3 +1,4 @@
+import { HoldConfirm, magneticAction } from '@/components/interaction-motion';
 import { AppearanceTools } from './watch-appearance';
 import { WatchIcon, navigationIcon } from './watch-icons';
 import { readWatchRatingFlags, writeWatchRatingFlag, WatchPosterCard, WatchRatingBadges, WatchRatingScope, type WatchRatingFlags } from './watch-rating-badges';
@@ -1166,7 +1167,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
               <option value={0}>{t`Select`}</option>{profileState.profiles.filter(p=>p.profileId!==profileId).map(p=><option key={p.profileId} value={p.profileId}>{p.name}</option>)}
             </select></label>
             {deleteTarget&&<><label><Trans>Confirm profile name</Trans><input className="tsugi-read-input w-full min-w-0" disabled={busy} autoComplete="off" value={deleteName} onChange={e=>setDeleteName(e.target.value)}/></label>
-              <button type="button" className="tsugi-read-action" disabled={busy||deleteName!==deleteTarget.name} onClick={()=>void changeProfile({kind:'profile-remove',profileId:deleteTarget.profileId,confirmedName:deleteName})}><Trans>Delete profile</Trans></button></>}
+              <HoldConfirm key={deleteTarget.profileId} label={t`Delete profile`} disabled={busy||deleteName!==deleteTarget.name} onConfirm={()=>void changeProfile({kind:'profile-remove',profileId:deleteTarget.profileId,confirmedName:deleteName})}/></>}
           </div>
         </details>}
       </>}
@@ -1286,7 +1287,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
           {genres?.length? <p className="tsugi-watch-muted">{genres.join(' · ')}</p>:null}
           {(cinema?.description||details?.description||title.description)&&<p className="break-words">{cinema?.description??details?.description??title.description}</p>}
           {automatic&&<div className="tsugi-watch-title-actions">
-            {heroVideoId&&<button type="button" data-ui="watch-play-title" className="tsugi-read-action tsugi-series-primary" disabled={busy||titleLoading} onClick={()=>selectVideo(heroVideoId)}><MovieGlyph name="tv"/>{canResumeHero?<Trans>Resume</Trans>:<Trans>Play</Trans>}</button>}
+            {heroVideoId&&<button type="button" {...magneticAction} data-ui="watch-play-title" className="tsugi-read-action tsugi-series-primary" disabled={busy||titleLoading} onClick={()=>selectVideo(heroVideoId)}><MovieGlyph name="tv"/><span>{canResumeHero?<Trans>Resume</Trans>:<Trans>Play</Trans>}</span></button>}
             {(['favorites','queue'] as const).map(collection=>{
               const saved=savedIn(collection,title);
               const item:WatchCollectionItem={id:title.id,mediaType:title.mediaType,name:details?.name??title.name,poster:cinema?.poster??details?.poster??title.poster,background:cinema?.background??details?.background??title.background};

@@ -1,3 +1,4 @@
+import { magneticAction } from '@/components/interaction-motion';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
@@ -66,7 +67,7 @@ export function VaultPage({ track = null }: { track?: { id: string; title: strin
         <h1 id="kura-hero-title"><Trans>Vault</Trans></h1>
         <p className="kura-hero-description"><Trans>Save files to your library and manage your transfers.</Trans></p>
         <div className="kura-hero-actions">
-          <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={!nativeSupported || busy} onClick={() => focusPanel(capture, true)}><BrushPlus aria-hidden/><Trans>Add links</Trans></button>
+          <button type="button" {...magneticAction} className="tsugi-read-action tsugi-series-primary" disabled={!nativeSupported || busy} onClick={() => focusPanel(capture, true)}><BrushPlus aria-hidden/><span><Trans>Add links</Trans></span></button>
           <button type="button" className="tsugi-read-action kura-hero-secondary" data-surface-finish="glass-pill" disabled={!nativeSupported || busy} onClick={() => focusPanel(transfers)}><Trans>View transfers</Trans><BrushRight aria-hidden/></button>
         </div>
       </div>

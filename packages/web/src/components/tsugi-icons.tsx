@@ -53,7 +53,10 @@ export type TsugiIconName = keyof typeof paths;
 export function TsugiIcon({ name, ...props }: Omit<SVGProps<SVGSVGElement>, 'name'> & { name: TsugiIconName }) {
   const wedge = name === 'video' ? 'M10 9l5.5 3-5.5 3Z' : name === 'compass' ? 'm15.8 8.2-2.4 5.2-5.2 2.4 2.4-5.2Z' : name === 'play' ? 'M7 4.5 20 12 7 19.5Z' : name === 'previous' ? 'M18 5.5 7 12l11 6.5Z' : name === 'next' ? 'M6 5.5 17 12 6 18.5Z' : name === 'pause' ? 'M7 5h3v14H7Zm7 0h3v14h-3Z' : '';
   return <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
-    {paths[name] && <path d={paths[name]} />}
+    {name === 'heart' && props.fill ? <>
+      <path d={paths.heart} fill="none" />
+      <path className="tsugi-heart-fill" d={paths.heart} fill={props.fill} stroke="none" />
+    </> : paths[name] && <path d={paths[name]} />}
     {wedge && <path d={wedge} fill="currentColor" stroke="none" />}
   </svg>;
 }

@@ -160,9 +160,11 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     for(const [width,values] of measurements) {
       assert.equal(values.length,4);
       assert.ok(values.every(value=>value.toolsBefore));
-      const offsets=values.map(value=>value.offset);
+      const compact=values.find(value=>value.area==='watch');
+      assert.ok(compact.offset>0&&compact.footer<=951,'Watch vertical media switcher and footer remain reachable');
+      const offsets=values.filter(value=>value.area!=='watch').map(value=>value.offset);
       assert.ok(Math.max(...offsets)-Math.min(...offsets)<=1,
-        'Media switcher has one shared baseline at '+width+': '+JSON.stringify(values));
+        'Standard media switchers share one baseline at '+width+': '+JSON.stringify(values));
     }
     const dock=page=>page.locator('.tsugi-rail-media:visible').last();
     const current=(page,name)=>dock(page).locator('[aria-current="page"]').filter({has:page.locator('svg')}).and(dock(page).getByRole('button',{name,exact:true}));
@@ -248,6 +250,6 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     const selected=filters.getByRole('button',{name:'Books',exact:true});
     assert.equal(await selected.getAttribute('aria-pressed'),'true');
     assert.equal(await filters.locator('.tsugi-selection-glide').evaluate(node=>node.getAnimations().length),0,'reduced motion uses a static marker');
-    console.log('PASS: all four media rails share a baseline at two widths; five tab/filter groups retain directional glide, and the Library source dropdown uses the shared short entrance with keyboard focus restoration. Home Up Next selects without a strip. The dock respects reduced motion and keeps all four routes reachable.');
+    console.log('PASS: standard media rails align and compact Watch stays reachable at two widths; five tab/filter groups retain directional glide, and the Library source dropdown uses the shared short entrance with keyboard focus restoration. Home Up Next selects without a strip. The dock respects reduced motion and keeps all four routes reachable.');
   }finally{await Promise.all(pages.map(page=>page.close()));}
 }

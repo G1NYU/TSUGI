@@ -1,0 +1,99 @@
+button.tsugi-hold {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+button.tsugi-hold::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: #ad344e;
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform 280ms ease-out;
+}
+button.tsugi-hold[data-holding=true]::before {
+  transform: scaleX(1);
+  transition: transform 1250ms linear;
+}
+button[data-ui=download-button][data-measured] {
+  position: relative;
+  width: 86px;
+  flex-shrink: 0;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 20px;
+}
+.tsugi-transfer-percent { font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tsugi-transfer-percent > span {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  transform-origin: left;
+  background: currentColor;
+  opacity: .24;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button[data-magnetic], button[data-magnetic] > span {
+    transition: translate 220ms cubic-bezier(.2,.8,.2,1);
+  }
+  button[data-magnetic] > span { display: inline-flex; }
+  [data-ui=seek-time] { transform-origin: center 140%; transition: rotate 100ms ease-out; }
+  button[data-ui=download-button] { transition: width 300ms, border-radius 300ms; }
+  .tsugi-transfer-percent > span { transition: transform 220ms linear; }
+  .tsugi-dashboard-progress::-webkit-progress-value,
+  [data-download-id] progress::-webkit-progress-value { transition: width 220ms linear; }
+
+  .UI-Switch__root:focus[data-state=checked] .UI-Switch__thumb,
+  .tsugi-player-preferences input[type=checkbox]:focus:checked::before { animation: tsugi-switch-on 270ms ease-out; }
+  .UI-Switch__root:focus[data-state=unchecked] .UI-Switch__thumb,
+  .tsugi-player-preferences input[type=checkbox]:focus:not(:checked)::before { animation: tsugi-switch-off 270ms ease-out; }
+  @keyframes tsugi-switch-on { 45% { scale: 1.36 .9; } }
+  @keyframes tsugi-switch-off { 45% { scale: 1.36 .9; } }
+
+  :is(.UI-DropdownMenu__root,.UI-DropdownMenu__subContent,.UI-ContextMenu__root)[data-state=open] {
+    transform-origin: var(--radix-dropdown-menu-content-transform-origin,var(--radix-context-menu-content-transform-origin,center));
+    animation: tsugi-menu-arrive 185ms cubic-bezier(.2,.85,.25,1);
+  }
+  @keyframes tsugi-menu-arrive { from { scale: .86; opacity: 0; } }
+  .oto-catalog-search-pill, [data-tsugi-search=compact] {
+    animation: tsugi-unroll 320ms cubic-bezier(.2,.8,.2,1);
+  }
+  @keyframes tsugi-unroll {
+    from { clip-path: inset(0 max(0px,100% - 40px) 0 0 round 24px); }
+    to { clip-path: inset(0 0 0 0 round 24px); }
+  }
+
+  /* Keep the same slide through the data swap. Only placeholders shimmer. */
+  [data-ui=media-row-item] > div { position: relative; }
+  [data-ui=media-row-item] > div::after {
+    content: '';
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    border-radius: 12px;
+    background: linear-gradient(110deg,#20222c 30%,#353947 50%,#20222c 70%) 0 0 / 220% 100%;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 320ms ease-out, visibility 0s 320ms;
+  }
+  [data-ui=media-row-item][data-placeholder] > div::after {
+    visibility: visible;
+    transition: none;
+    opacity: 1;
+    animation: tsugi-sweep 1.4s linear infinite;
+  }
+  @keyframes tsugi-sweep { to { background-position: -220% 0; } }
+
+  button[aria-pressed=true] .tsugi-heart-fill { animation: tsugi-slosh 560ms ease-out; }
+  @keyframes tsugi-slosh {
+    from { clip-path: polygon(0 100%,50% 100%,100% 100%,100% 100%,0 100%); }
+    38% { clip-path: polygon(0 37%,50% 60%,100% 51%,100% 100%,0 100%); }
+    65% { clip-path: polygon(0 45%,50% 30%,100% 14%,100% 100%,0 100%); }
+    82% { clip-path: polygon(0 8%,50% 15%,100% 22%,100% 100%,0 100%); }
+    to { clip-path: polygon(0 0,50% 0,100% 0,100% 100%,0 100%); }
+  }
+}

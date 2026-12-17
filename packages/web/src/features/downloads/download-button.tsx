@@ -92,6 +92,8 @@ export function DownloadButton({
   if (!downloadsHost() || (!download && !mayDownload)) return null;
   const state = download?.state;
   const label = describe(download);
+  const progress = download && (download.state==='downloading'||download.state==='paused')
+    ? percentOf(download) : null;
   const icon = !download ? (
     <BiDownload />
   ) : state === 'done' || state === 'sent' ? (
@@ -114,7 +116,10 @@ export function DownloadButton({
               : 'gray-subtle'
           }
           className={cn('rounded-full', className)}
-          icon={icon}
+          data-measured={progress!=null||undefined}
+          icon={progress==null?icon:<span aria-hidden="true" className="tsugi-transfer-percent">
+            <span style={{transform:'scaleX('+progress/100+')'}}/>{progress}%
+          </span>}
           aria-label={label}
           onClick={() =>
             download ? navigate(to.downloads) : picker.download([item])
