@@ -35,6 +35,10 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
       await page.route('**/*', async route => {
         const url = new URL(route.request().url()), headers = { 'access-control-allow-origin': '*', 'cache-control':'no-store' };
         if (url.origin === origin) return route.continue();
+        if (url.origin === 'https://protected-addon.test' && url.pathname === '/fixture-token/manifest.json') {
+          return route.fulfill({ headers,json:{id:'fixture.protected',name:'Protected fixture',version:'1',
+            resources:['stream','metadata','resolve'],drmSystems:['widevine','fairplay']} });
+        }
         const i = sources.findIndex(source => new URL(source.url).origin === url.origin);
         if (i < 0) return route.abort();
         if (url.href===artworkURL) return route.fulfill({headers,contentType:'image/webp',body:cover});
@@ -68,6 +72,17 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
       const mini=music.locator('.tsugi-mini-player');
       const queue=music.locator('[data-ui="mini-queue"]');
       const audio=page.locator('[data-ui="tsugi-audio-engine"]');
+      // A readable but incompatible manifest must not replace any working source.
+      await music.getByRole('button',{name:'Music sources',exact:true}).click();
+      const sourceSettings=page.getByRole('dialog',{name:'Music sources'});
+      await sourceSettings.getByRole('textbox',{name:'Eclipse addon manifest URL'}).fill('https://protected-addon.test/fixture-token/manifest.json');
+      await sourceSettings.getByRole('button',{name:'Connect',exact:true}).click();
+      const notice=sourceSettings.getByRole('alert').filter({hasText:'This addon advertises protected playback'});
+      await notice.waitFor();
+      assert.ok(!(await notice.textContent()).includes('fixture-token'),'the source alert never repeats the private URL');
+      const remembered=await page.evaluate(()=>JSON.parse(localStorage.getItem('aiostreams-desktop-music-sources-v1')));
+      assert.deepEqual(remembered.map(source=>source.id),connected.map(source=>source.id));
+      await sourceSettings.getByRole('button',{name:'Close',exact:true}).click();
       const playing=title=>page.waitForFunction(title=>{
         const el=document.querySelector('[data-ui="tsugi-audio-engine"]');
         return el&&!el.paused&&el.currentTime>.1&&!el.error&&document.querySelector('.tsugi-mini-title')?.textContent===title;

@@ -77,6 +77,17 @@ describe('Eclipse public addon compatibility', () => {
       .toThrow('both music search and streaming');
   });
 
+  it('explains why a protected playback-only manifest cannot be connected', () => {
+    const manifest = { id: 'protected-fixture', name: 'Protected fixture', version: '1',
+      resources: ['stream', 'metadata', 'resolve'], drmSystems: ['widevine', 'fairplay'] };
+    expect(() => parseManifest(manifest))
+      .toThrow('This addon advertises protected playback but does not offer music search.');
+    expect(() => parseManifest({ ...manifest, drmSystems: [] }))
+      .toThrow('both music search and streaming');
+    expect(parseManifest({ ...manifest, resources: ['search', ...manifest.resources] }).resources)
+      .toContain('search');
+  });
+
   it('parses tracks and rejects non-HTTP media and malformed results', () => {
     expect(parseTracks({ albums: [{ id: 'a' }] })).toEqual([]);
     expect(parseTracks({ tracks: [

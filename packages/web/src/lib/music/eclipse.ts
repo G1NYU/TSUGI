@@ -341,8 +341,14 @@ export function parseManifest(value: unknown): EclipseManifest {
   const resources = Array.isArray(value.resources)
     ? value.resources.filter((r): r is string => typeof r === 'string')
     : [];
-  if (!id || !name || !version ||
-      !resources.includes('search') || !resources.includes('stream')) {
+  const canSearch = resources.includes('search');
+  const canStream = resources.includes('stream');
+  if (id && name && version && canStream && !canSearch &&
+      Array.isArray(value.drmSystems) && value.drmSystems.some((system: unknown) =>
+        typeof system === 'string' && /^(?:widevine|fairplay|com\.widevine\.alpha|com\.apple\.fps)$/i.test(system.trim()))) {
+    throw new Error('This addon advertises protected playback but does not offer music search. TSUGI cannot connect it as a Music source.');
+  }
+  if (!id || !name || !version || !canSearch || !canStream) {
     throw new Error('This addon does not support both music search and streaming.');
   }
   return {
