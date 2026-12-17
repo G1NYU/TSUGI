@@ -46,10 +46,12 @@ function resize() {
 /** Paint only the centered object-cover crop. Never fetch or export protected pixels. */
 export function CataloguePoster({
   source,
+  originalVisibility,
   alt,
   className,
 }: {
   source: React.RefObject<HTMLImageElement | null>;
+  originalVisibility?: React.CSSProperties['visibility'];
   alt?: string;
   className?: string;
 }) {
@@ -59,7 +61,7 @@ export function CataloguePoster({
     const canvas = surface.current;
     if (!img || !canvas || !img.closest('[data-watch-home] [data-ui="watch-catalogue-shelf"] [data-ui="poster-card-image"]')) return;
 
-    const original = img.style.visibility;
+    const original = originalVisibility ?? '';
     const restore = () => {
       if (canvas.style.display === 'none') return;
       img.style.visibility = original;
@@ -124,7 +126,7 @@ export function CataloguePoster({
       canvas.removeEventListener('contextlost', restore);
       restore();
     };
-  }, [source]);
+  }, [source, originalVisibility]);
 
   return <canvas ref={surface} data-ui="artwork" data-catalogue-preview=""
     role={alt ? 'img' : undefined} aria-label={alt || undefined} aria-hidden={!alt || undefined}
