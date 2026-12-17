@@ -1,3 +1,4 @@
+import { useAppearance } from '@/components/shell/watch-preferences';
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
@@ -70,6 +71,7 @@ const DIRECT_LOOKUP_MS=6000;
 /** Provider adapter only. The native engine, state controller, track menus,
  * controls, styling, keyboard shortcuts and seek bar are the AIO player. */
 function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{playback:WatchPlayback;viewingId:string;close:()=>void;switchPlayback:(next:WatchPlayback)=>void;onHistoryError:(failed:boolean)=>void}){
+  const [appearance]=useAppearance(playback.profileId);
   const mounted=React.useRef(false),closing=React.useRef(false),completed=React.useRef(false);
   const current=React.useRef<PlayerController|null>(null);
   const flight=React.useRef(false);
@@ -355,7 +357,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
   React.useEffect(()=>{if(!counting)return;const timer=setInterval(()=>setLeftMs(v=>Math.max(0,v-250)),250);return()=>clearInterval(timer);},[counting]);
   React.useEffect(()=>{if((counting&&leftMs===0)||(ended&&autoplay&&!dismissed&&!dialog&&!directLookup&&!busy&&!failure))advance.current();},[counting,leftMs,ended,autoplay,dismissed,dialog,directLookup,busy,failure,advance]);
   const nextItem:BaseItemDto|null=next?{Id:next.id,Name:next.name,Type:'Episode',SeriesName:playback.title,ParentIndexNumber:next.season??undefined,IndexNumber:next.episode??undefined}:null;
-  return <section ref={playerSurface} className="fixed inset-0 text-white" data-page="player" data-ui="direct-watch-player" aria-label={playback.title}>
+  return <section ref={playerSurface} className="fixed inset-0 text-white" data-page="player" data-ui="direct-watch-player" style={{'--watch-player-title':appearance.player+'px'} as React.CSSProperties} aria-label={playback.title}>
     <PageSubtitle text={player.subtitleText} lift={player.subtitleLift} style={subtitleStyle}/>
     {player.stats&&<PlayerStats rows={player.stats.rows}/>}
     {asking&&nextItem?<StillWatching next={nextItem} title={nextItem.Name??''} loading={busy} onContinue={()=>{setAsking(false);openVersions(next!,'autoplay');}} onBack={()=>void leave()}/>:leaving||ended||failure?<div className="fixed inset-0 z-20 grid place-items-center bg-black/70 p-6">
@@ -367,7 +369,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
           <Button intent="gray-outline" disabled={busy} onClick={()=>void leave()}><Trans>Back</Trans></Button>
         </div>}
       </div>
-    </div>:<PlayerControls item={item} player={player} caption={playback.episodeTitle??undefined} onBack={()=>void leave()}
+    </div>:<PlayerControls item={item} player={player} displayTitle={appearance.series?playback.title:playback.episodeTitle||playback.title} caption={appearance.series?playback.episodeTitle??undefined:playback.episodeTitle?playback.title:undefined} onBack={()=>void leave()}
       showAtOpen skipping={skipping} offeringNext={shown} dialogOpen={!!dialog} onVersions={()=>openVersions()}
       subtitleBrowser={{playback,open:dialog==='subtitles',groups:subtitleGroups,loading:subtitleLoading,busy,error,run,onOpen:openSubtitles,onRefresh:fetchSubtitles,onApply:applySubtitle,onClose:()=>{if(!flight.current)showDialog(null);}}}
       onOpenEpisodes={playback.videos.length>1?()=>showDialog('episodes'):undefined}

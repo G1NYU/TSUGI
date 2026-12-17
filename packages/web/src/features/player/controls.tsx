@@ -102,6 +102,7 @@ export function PlayerControls({
   onEpisode,
   loadingEpisode = null,
   offeringNext = false,
+  displayTitle,
   caption,
   steps,
   playlist,
@@ -124,6 +125,7 @@ export function PlayerControls({
   onEpisode?: (episode: BaseItemDto) => void;
   loadingEpisode?: string | null;
   offeringNext?: boolean;
+  displayTitle?: string;
   /** Under the title, in place of an episode's own line. */
   caption?: string;
   /** What previous and next move between, where it isn't the show's episodes. */
@@ -535,7 +537,7 @@ export function PlayerControls({
           className="min-w-0 text-[length:var(--title)]"
         >
           <p data-name="name" className="truncate font-semibold">
-            {itemTitle(item)}
+            {displayTitle ?? itemTitle(item)}
           </p>
           {subtitle && (
             <p

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { mkdir,readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { assertPrimarySearchLine, assertSettingsGlyph } from './shared-layout-browser.mjs';
+import { assertSettingsGlyph } from './shared-layout-browser.mjs';
 
 // The command header is outside the results scroller. Its position style is
 // not the contract: it must stay available without shrinking the input.
@@ -34,6 +34,10 @@ export async function assertCompactWatchSearchCommands(dialog) {
 
 export function installStremioFixture(initializeStartup=true){
   if(window.top!==window)return;
+  // Existing catalogue tests exercise the explicit opt-in path.
+  if(initializeStartup&&!localStorage.getItem('tsugi-watch-appearance-v1:1')){
+    localStorage.setItem('tsugi-watch-appearance-v1:1',JSON.stringify({addons:true}));
+  }
   if(initializeStartup){
     localStorage.setItem('tsugi-onboarding-complete-v1','true');
     localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('welcome'));
@@ -1047,18 +1051,18 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     async function assertWatchRailChrome(searchLabel, refreshLabel) {
       const rail=watch.locator('.tsugi-watch-shared-rail');
       const header=watch.locator('.tsugi-watch-hub>header');
+      assert.equal(await rail.getAttribute('data-expanded'),'false');
       assert.ok(await rail.evaluate(node=>{
-        const box=node.getBoundingClientRect(),mark=node.querySelector('.tsugi-rail-signature .tsugi-brand-wordmark').getBoundingClientRect(),media=node.querySelector('.tsugi-rail-media'),style=getComputedStyle(media);
-        return Math.abs(mark.left+mark.width/2-box.left-box.width/2)<=2&&mark.top>=40&&
-          style.display==='grid'&&style.gridTemplateColumns.split(' ').length===(innerWidth<=760?1:4)&&
-          [...media.querySelectorAll('button')].every(button=>Math.abs(button.getBoundingClientRect().height-34)<=1&&!button.querySelector('span')&&button.getAttribute('aria-label'));
-      }),'Watch uses the common centered wordmark and icon-only media switcher');
+        const buttons=[...node.querySelectorAll('.tsugi-rail-media button')];
+        return Math.abs(node.getBoundingClientRect().width-72)<1&&buttons.length===4&&
+          buttons.every(button=>button.getBoundingClientRect().height>=34&&button.getAttribute('aria-label'));
+      }),'collapsed Watch rail retains all four media destinations');
       const selected=rail.locator('[data-ui="watch-hub-navigation"] button[aria-current="page"]');
       await selected.waitFor();
       assert.equal(await selected.getAttribute('aria-pressed'),'true','active rail navigation retains selection semantics');
       assert.ok(await selected.evaluate(node=>{const style=getComputedStyle(node);return ['borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth'].every(key=>style[key]==='0px');}),'selected sidebar item has no accent stripe on any edge');
       assert.equal(await header.locator('.tsugi-watch-heading-copy>p').count(),1,'masthead retains only the profile context, not helper copy');
-      assert.equal(await header.locator('button,.tsugi-watch-header-search').count(),0,'no search or controls obstruct the masthead');
+      assert.equal(await header.locator('button:not(.watch-tools button),.tsugi-watch-header-search').count(),0,'header actions are limited to appearance and motion');
       const slot=rail.locator('[data-ui="watch-rail-search"]');
       const search=slot.getByRole('button',{name:searchLabel,exact:true});
       await search.waitFor();
@@ -1067,7 +1071,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
       assert.equal(await search.locator('[data-rail-glyph="search"]').count(),1);
       assert.equal(await slot.locator('button').count(),1,'one scoped search action');
       assert.equal(await search.getAttribute('aria-keyshortcuts'),'Control+k Meta+k');
-      await assertPrimarySearchLine(search, 'Watch');
+      assert.equal(await search.locator('kbd').isVisible(),false,'compact search keeps only the icon');
       assert.deepEqual(await rail.locator('[data-ui="watch-hub-navigation"] .tsugi-rail-label').allTextContents(),['Explore','Your library']);
       const utility=rail.locator('[data-ui="watch-rail-actions"]');
       if(refreshLabel){
@@ -1077,7 +1081,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
       assert.deepEqual(await utility.locator('button').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))),['Streaming hubs','Settings'],'utilities are separate from browsing');
       assert.ok(await utility.locator('button').evaluateAll(nodes=>nodes.every((node,index)=>index===0||node.getBoundingClientRect().top-nodes[index-1].getBoundingClientRect().bottom<=12)),'utility rows have ordinary rail spacing');
       assert.equal(await utility.getByRole('button',{name:'Streaming hubs',exact:true}).count(),1);
-      await assertSettingsGlyph(utility.getByRole('button',{name:'Settings',exact:true}), 'workspace', 'Watch rail');
+      assert.equal(await utility.locator('[data-rail-glyph=settings]').getAttribute('stroke-width'),'1.75');
       await assertSettingsGlyph(rail.getByRole('button',{name:'App settings',exact:true}), 'app', 'Watch rail');
       assert.equal(await rail.locator('.tsugi-rail-profile').getByRole('button',{name:'Switch profile',exact:true}).count(),1);
       for(const label of ['Streaming hubs','Switch profile'])assert.equal(await watch.getByRole('button',{name:label,exact:true}).count(),1,'single desktop action: '+label);
@@ -1095,7 +1099,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     }),'Movies Home hero is square and flush against the sidebar and right edge');
     assert.equal(await hero.locator('.tsugi-watch-featured-copy>small,.tsugi-watch-featured-index').count(),0,'Home hero removes duplicate source label and carousel counter');
     const heroActions=hero.locator('.tsugi-watch-featured-actions>button');
-    assert.ok(await heroActions.count()<=2,'Home hero has at most two title actions');
+    assert.equal(await heroActions.count(),3,'Home hero includes the favorite action');
     assert.ok(await heroActions.evaluateAll(nodes=>nodes.every(node=>{const b=node.getBoundingClientRect(),first=nodes[0].getBoundingClientRect();return Math.abs(b.height-first.height)<=1&&Math.abs(b.top-first.top)<=1&&getComputedStyle(node).borderRadius===getComputedStyle(nodes[0]).borderRadius;})),'Home hero action rectangles align at top, bottom and corners');
     assert.equal(await watch.locator('.tsugi-watch-home-topbar .tsugi-watch-heading-copy h3').innerText(),'Movies & TV / Home');
     const leadResume=board.locator('[data-home-resume] .tsugi-home-resume-lead');
@@ -1106,13 +1110,13 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     const seriesSpotlight=board.locator('[data-home-spotlight="series"]');
     await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
     await seriesSpotlight.getByRole('button',{name:'Related fixture series',exact:true}).waitFor();
-    assert.equal(await movieSpotlight.locator('[data-ui="poster-card"][data-shape="landscape"]').count(),4);
+    assert.equal(await movieSpotlight.locator('[data-ui="poster-card"][data-shape="poster"]').count(),4);
     assert.equal(await film.getAttribute('data-shape'),'poster','addon catalogue artwork retains portrait shape');
     assert.ok(await movieSpotlight.evaluate(node=>{
       const cards=node.querySelectorAll('[data-ui="media-row-item"]');
       const first=cards[0].getBoundingClientRect(),second=cards[1].getBoundingClientRect();
-      return first.width>second.width*1.3&&first.width>300;
-    }),'TMDB lead is genuinely larger than its landscape neighbours');
+      return first.width>=143&&Math.abs(first.width-second.width)<1;
+    }),'TMDB poster widths match across the row');
     assert.ok(await board.evaluate(node=>node.querySelector('[data-home-spotlight="series"]').compareDocumentPosition(node.querySelector('[data-home-catalogue]'))&Node.DOCUMENT_POSITION_FOLLOWING),'regular addon shelves follow the default TMDB sections');
     const homeFilters=watch.locator('[data-ui="watch-hub-tabs"]');
     const customize=homeFilters.getByRole('button',{name:'Customize',exact:true});
@@ -1194,6 +1198,13 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
     await seriesSpotlight.getByRole('button',{name:'Related fixture series',exact:true}).waitFor();
     await hero.waitFor();
+    const tools=watch.locator('.watch-tools');
+    await tools.getByRole('button',{name:'Appearance',exact:true}).click();
+    const appearance=tools.getByRole('dialog');
+    await appearance.getByRole('button',{name:'TV',exact:true}).click();
+    await appearance.getByRole('slider',{name:'Poster size'}).press('End');
+    await appearance.getByRole('button',{name:'Close settings'}).click();
+    await movieSpotlight.locator('[data-shape=landscape]').first().waitFor();
     for(const width of [1600,1024,720]){
       await page.setViewportSize({width,height:900});
       const nav=movieSpotlight.locator('[data-ui="media-row-nav"]');
@@ -2280,10 +2291,10 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
       for(const row of rows.filter(row=>row.slides.length)){
         const first=row.slides[0],regular=row.kind==='next'?row.slides:row.slides.slice(1);
         assert.ok(Math.abs(row.left-next.left)<=2,row.kind+' shares shelf gutter');
-        assert.ok(regular.every(card=>Math.abs(card.width-reference.width)<=2&&Math.abs(card.top-first.top)<=2),row.kind+' regular card width and artwork top align: '+JSON.stringify(rows));
-        if(row.kind!=='next')assert.ok(first.width>reference.width*1.1,row.kind+' retains a larger lead card');
+        assert.ok(regular.every(card=>Math.abs(card.width-(['movie','series'].includes(row.kind)?first.width:reference.width))<=2&&Math.abs(card.top-first.top)<=2),row.kind+' regular card width and artwork top align: '+JSON.stringify(rows));
+        if(row.kind==='resume')assert.ok(first.width>reference.width*1.1,'Continue watching retains its larger lead');
       }
-      const leads=rows.filter(row=>row.kind!=='next'&&row.slides.length).map(row=>row.slides[0].width);
+      const leads=rows.filter(row=>['movie','series'].includes(row.kind)&&row.slides.length).map(row=>row.slides[0].width);
       assert.ok(leads.every(width=>Math.abs(width-leads[0])<=2),'lead cards use the same size');
     };
     await alignedHomeShelves();
@@ -3237,6 +3248,7 @@ export async function verifyWatchSpotlightArtworkBrowser({browser,origin,install
         // Prevent the separate hero using the same TMDB asset from warming it
         // before this shelf can exercise its own independent loading policy.
         localStorage.setItem('tsugi-watch-home-layout-v1:1',JSON.stringify({hero:false}));
+        localStorage.setItem('tsugi-watch-appearance-v1:1',JSON.stringify({tv:true}));
         f.spotlightGeometry={held:new Map(),released:false};
         f.releaseSpotlightGeometry=()=>{
           f.spotlightGeometry.released=true;
@@ -3272,7 +3284,7 @@ export async function verifyWatchSpotlightArtworkBrowser({browser,origin,install
       }));
       const bounds=await geometry();
       assert.equal(bounds.length,2);
-      assert.ok(bounds.every(row=>row.length===4&&row.every(box=>Math.abs(box.width/box.height-16/9)<.04&&Math.abs(box.top)<1)&&row[0].width>row[1].width),'both shelves keep the wide lead, landscape crops and aligned top edges');
+      assert.ok(bounds.every(row=>row.length===4&&row.every(box=>Math.abs(box.width/box.height-16/9)<.04&&Math.abs(box.top)<1)&&Math.abs(row[0].width-row[1].width)<1),'both shelves keep uniform widths, landscape crops and aligned top edges');
       const waitForPaint=(lead,timeout=5000)=>page.waitForFunction(lead=>{
         const frames=[...document.querySelectorAll('[data-home-spotlight]')].map(row=>row.querySelectorAll('[data-ui="poster-card-image"]')[lead?0:1]);
         return frames.length===2&&frames.every(frame=>[...frame?.querySelectorAll('img,canvas')??[]].some(el=>{
@@ -4025,7 +4037,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
   const firstLaunch=await browser.newPage({viewport:{width:1440,height:900}});
   try{
     await firstLaunch.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
-    await firstLaunch.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();localStorage.removeItem("tsugi-onboarding-complete-v1");localStorage.setItem("tsugi.landscape.local-only","true");localStorage.setItem("tsugi-discord-presence-v1",JSON.stringify({enabled:true,applicationId:"123456789012345678",privateMode:false,media:{video:true,music:true,manga:true,books:true}}));'});
+    await firstLaunch.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();localStorage.removeItem("tsugi-watch-appearance-v1:1");localStorage.removeItem("tsugi-onboarding-complete-v1");localStorage.setItem("tsugi.landscape.local-only","true");localStorage.setItem("tsugi-discord-presence-v1",JSON.stringify({enabled:true,applicationId:"123456789012345678",privateMode:false,media:{video:true,music:true,manga:true,books:true}}));'});
     await firstLaunch.goto(origin,{waitUntil:'domcontentloaded'});
     await firstLaunch.getByRole('navigation',{name:'Media sections'}).waitFor();
     assert.equal(await firstLaunch.getByRole('dialog').count(),0);
@@ -4113,6 +4125,23 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     assert.equal(await firstLaunchHomeHeading.innerText(),'Movies & TV / Home','first-launch Watch opens the Home breadcrumb');
     // Search and refresh mount through portals after the hub opens.
     const rail=watch.locator('.tsugi-watch-shared-rail');
+    const toggle=rail.locator('.watch-collapse');
+    assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+    await toggle.click();
+    await firstLaunch.waitForFunction(()=>Math.abs(document.querySelector('.tsugi-watch-shared-rail').getBoundingClientRect().width-221)<1);
+    assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+    await toggle.click();
+    await firstLaunch.waitForFunction(()=>Math.abs(document.querySelector('.tsugi-watch-shared-rail').getBoundingClientRect().width-72)<1);
+    const tools=watch.locator('.watch-tools');
+    await tools.getByRole('button',{name:'Appearance',exact:true}).click();
+    const panel=tools.getByRole('dialog');
+    assert.equal(await panel.getByRole('switch',{name:'Show Stremio catalogues'}).getAttribute('aria-checked'),'false');
+    assert.equal(await watch.locator('[data-home-catalogue]').count(),0);
+    await panel.getByRole('button',{name:'Motion',exact:true}).click();
+    assert.equal(await panel.locator('.demo').count(),10);
+    await panel.getByRole('button',{name:'Play showcase'}).click();
+    await panel.getByRole('button',{name:/Stop ·/}).click();
+    await panel.getByRole('button',{name:'Close settings'}).click();
     await rail.locator('[data-ui="watch-rail-search"]').getByRole('button',{name:'Search movies & series',exact:true}).waitFor();
     await watch.locator('[data-ui="watch-catalogue-board"]').getByRole('button',{name:'Refresh catalogues',exact:true}).waitFor();
     // The approved hierarchy separates primary search, browsing, utilities and the real profile.

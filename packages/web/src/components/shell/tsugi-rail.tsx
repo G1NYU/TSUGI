@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { WatchIcon } from './watch-icons';
+import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { TsugiBrand } from '@/components/tsugi-brand';
@@ -23,6 +24,17 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
   workspaceTitle?: string;
   workspaceSettings?: { label: string; open: () => void };
 }) {
+  const watch = className.split(' ').includes('tsugi-watch-shared-rail');
+  const [expanded, setExpanded] = useState(() => {
+    try { return watch && localStorage.getItem('tsugi-watch-sidebar') === 'expanded'; }
+    catch { return false; }
+  });
+  const toggleLabel = expanded ? t`Collapse sidebar` : t`Expand sidebar`;
+  function toggle() {
+    setExpanded(!expanded);
+    try { localStorage.setItem('tsugi-watch-sidebar', expanded ? 'collapsed' : 'expanded'); }
+    catch { /* The in-memory control still works in private mode. */ }
+  }
   const actions = useDesktopArea();
   const rail = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -48,9 +60,12 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
   const stripSettings = workspaceSettings ?? { label: t`Open app settings`, open: actions.openSettings };
   const stripTitle = workspaceTitle ?? sectionLabel;
   const StripSettingsIcon = workspaceSettings ? TsugiWorkspaceSettingsIcon : TsugiAppSettingsIcon;
-  return <><aside ref={rail} className={'tsugi-desktop-rail ' + className} data-ui="tsugi-desktop-rail" data-area={area} aria-label={sectionLabel}>
+  return <><aside ref={rail} data-expanded={watch ? expanded : undefined} className={'tsugi-desktop-rail ' + className} data-ui="tsugi-desktop-rail" data-area={area} aria-label={sectionLabel}>
+    {watch && <button className="watch-collapse" type="button" aria-expanded={expanded} aria-label={toggleLabel} title={toggleLabel} onClick={toggle}>
+      <WatchIcon name={expanded ? 'PanelLeftClose' : 'PanelLeftOpen'}/>
+    </button>}
     <button type="button" className="tsugi-rail-brand" disabled={disabled} onClick={actions.openWelcome} title={allMedia} aria-label={allMedia}>
-      <TsugiBrand className="tsugi-rail-signature" />
+      {watch && !expanded ? <WatchIcon name="Clapperboard"/> : <TsugiBrand className="tsugi-rail-signature" />}
       <span className="tsugi-rail-context" aria-hidden="true">{sectionLabel}</span>
     </button>
     <div className="tsugi-rail-body">
