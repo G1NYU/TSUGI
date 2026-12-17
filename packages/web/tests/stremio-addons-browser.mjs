@@ -4705,7 +4705,9 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
   const cold=order && process.env.TSUGI_COLD_HOME==='1';
   const viewports=[{width:2048,height:1124},{width:900,height:700}];
   if(cold){
-    const modes=['normal','contained','offscreen','still','static-ancestors','pending','hidden','small'];
+    const modes=process.env.TSUGI_COLD_HOME_GROUPS==='art'
+      ?['normal','contained','offscreen','still','static-ancestors','pending','hidden','small']
+      :['normal','freeze-shell','freeze-rail','freeze-watch','freeze-root','freeze-other','static-ancestors'];
     if(order==='wide-first')modes.reverse();
     viewports.splice(0,viewports.length,...modes.map(mode=>({width:2048,height:1124,mode})));
   }else if(order){
@@ -4798,6 +4800,7 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
                 const selector=rule.selectorText;
                 if(!selector?.includes(':has('))continue;
                 const kind=selector.includes('.tsugi-video-shell:has(')?'shell':
+                  selector.includes(':has(.tsugi-watch-shared-rail)')?'rail':
                   /tsugi-(direct-watch|watch-hub|watch-content|watch-board)/.test(selector)?'watch':
                   /(?:html|:root|body)[^ ]*:has\(/.test(selector)?'root':'other';
                 if(mode.startsWith('freeze-')&&mode!=='freeze-'+kind)continue;
