@@ -9,6 +9,21 @@
 | 3. Personalize | Evaluate provider and genre shelves, recent episodes, recommendations from viewing history and optional MDBList collections. | Each row has a working data source and an appropriate empty state. Missing optional connections do not block Home. |
 | 4. Compare both modes | Run the [Windows acceptance checks](docs/watch-live-acceptance.md) on the same machine and profile. | Record first and repeat scrolling, time to usable artwork, and Restore and Maximize separately. |
 
+### Movies & TV appearance additions
+
+Keep discovery and appearance independent. Use the same card settings for eligible API and optional addon shelves. Changing the sidebar or a card preference must preserve the user's place and avoid a new catalogue request.
+
+| Control | Expected behavior |
+| --- | --- |
+| Collapsed sidebar | A persistent expand/collapse button switches between the current sidebar and a narrow, centered column of icons. Give the freed width to Home. Keep Search, navigation, profile, hub switching, updates and settings reachable. Show labels on hover and keyboard focus. |
+| Row card style | **Poster** uses portrait covers. **TV** uses a wide backdrop, inset poster, title logo and year. Offer **Start**, **Center** and **End** alignment for the TV logo and poster group. Fall back to the title when a logo is missing. |
+| Size and corners | Provide stepped poster size and corner radius sliders with live previews for both layouts. Show the size name and radius in pixels. Apply size and radius to Home and search. |
+| Loading and quality | Offer **Blur up**, **Fade** and **Instant** independently from **Balanced**, **High** and **Maximum** quality. Balanced targets lower memory use, High sizes artwork for the display, and Maximum retains available source resolution. |
+| Card behavior | Offer three independent switches. **Focused Card** dims and softens surrounding cards. **Expanding Cards** uses preloaded wide artwork on keyboard or remote focus. **Poster dock magnification** enlarges nearby posters as the pointer moves. |
+| Title text | Let users resize Home row headings and the player title separately and choose whether a series or episode name comes first. |
+
+Proposed starting values are expanded navigation, Poster, Standard size, 12 px corners, Instant, High and all three behavior switches off. Show logo alignment only for TV cards. Keep Continue Watching progress and episode information visible. Make the controls searchable under Theme & appearance.
+
 Keep artwork quality, saved progress, profile isolation, poster preferences and the stream selector intact. The AIO Live TV row after channel removal remains deferred.
 
 ## December 14 — Eve handoff: generic Kotatsu runtime, not per-source certification

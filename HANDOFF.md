@@ -8,6 +8,12 @@ The owner approved separate browsing experiences. Follow the [roadmap](ROADMAP.m
 4. In `stremio-addon-settings.tsx`, preserve metadata resolution, `watchVideoRoutes` and `beginAddonStreams`. Validate a movie and an exact series episode from API cards. Exercise missing identifiers and empty results without guessing a match.
 5. Extend `packages/web/tests/stremio-addons-browser.mjs` to cover both modes. Existing addon fixtures must explicitly opt in where required. Keep real Windows verification open for delayed Restore and black edges.
 
+### Appearance work alongside the Home split
+
+Start with the icon-only Movies & TV sidebar. Use the shared `TsugiRail` in `packages/web/src/components/shell/tsugi-rail.tsx` and the existing `--tsugi-rail-width` layout in `stremio-workspace.css`. Check the footer and media switcher at the narrow width. Retain accessible names, active indicators, tooltips, Ctrl+K and a visible way to expand. Keep other hubs unchanged unless explicitly enabled.
+
+Next add the [card preferences](ROADMAP.md) with a live sample using the real renderer. Review `media/cards.tsx`, `media/media-row.tsx`, `media/catalogue-poster.tsx` and `shell/watch-catalogue-board.tsx` under `packages/web/src/components/`. Keep preview reuse compatible with artwork size, crop and quality. Avoid replaying effects on cached images or preloading full rows of wide images for expansion. The reference search results show existing examples of metadata controls. New rating integrations remain outside this appearance pass.
+
 ## December 16 — Movies Home priority and deferred AIO Live TV issue
 
 **Latest installed feedback.** On the new build, the owner reports slightly smoother scrolling and no disappearing controls. Both maximize and Restore still feel slightly delayed. Black-edge resolution was not confirmed. The last successful comparison build is [14323ca](https://github.com/G1NYU/TSUGI/actions/runs/49779300319), which contains `48e0f12`. Keep that installer for comparison.

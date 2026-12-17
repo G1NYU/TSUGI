@@ -1,3 +1,7 @@
+## December 17 — Movies & TV appearance requests
+
+Added the two Harbor card examples and the annotated TSUGI sidebar request to the [roadmap](ROADMAP.md), [handoff](HANDOFF.md) and [Windows checks](docs/watch-live-acceptance.md) after 3fa7312. The icon-only sidebar is the first appearance task. Poster and TV previews, artwork settings, interaction effects and title controls follow. The API discovery work remains active. These are planned features. No app or installer changes.
+
 ## December 17 — Movies Home direction and comparison baseline
 
 **Decision.** The owner approved API feeds as the default for Movies Home. Keep Stremio catalogue rows available through an opt-in setting and keep AIO Home addon-driven. Both retain Stremio playback. See the [roadmap](ROADMAP.md) and [implementation handoff](HANDOFF.md). This decision is documented only. The setting and expanded feeds are pending.

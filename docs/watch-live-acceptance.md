@@ -15,6 +15,13 @@ Use the same installed build, profile, addons, display scale and window sizes fo
 
 Measure the same scroll distance and speed with comparable card counts in both modes. Report first and repeat frame gaps over 32 ms, longest gap, time to visible posters and actual distance. Measure the square button from maximized to windowed separately from windowed to maximized. Time from click to live content and inspect the controls and edges. A smaller catalogue alone does not establish a rendering improvement.
 
+### Sidebar and card acceptance
+
+- At 900 and 2048 px, collapse and expand the Movies & TV sidebar while scrolled down. Verify the grid reclaims the space and the same title stays in view. Check the first and last icons, active state, hover and focus labels, screen reader names, keyboard navigation, Ctrl+K, profile and hub switching. Restart and verify the preference.
+- Switch between Poster and TV on both API and addon shelves. Check all three logo positions, missing art, long titles, minimum and maximum size and radius, and agreement between preview, Home and search. Verify title sizing leaves unrelated interface text unchanged.
+- Compare cold and warm visits with each loading effect and quality setting. Change quality at high DPI. Hold poster responses during a fast scroll, then release them. Check for stale crops, focus jumps, flashed artwork and duplicate catalogue calls.
+- Exercise focused cards, keyboard or remote expansion and pointer magnification individually and together. Check reduced motion, unavailable wide art, rating badges, context menus and Continue Watching progress. Compare frame gaps and memory with each effect off and on.
+
 ## December 16 — Movies Home interaction checks
 
 - Latest owner retest: the new build feels best so far and is comfortable enough to use. Scrolling still lags and resize is still delayed. The prior control-visibility improvement has no reported regression. Black edges were not assessed in this update. Retain [98bee2b](https://github.com/G1NYU/TSUGI/actions/runs/49853947332) as the comparison baseline. All five CI jobs passed, including the Windows Reader relay check.
