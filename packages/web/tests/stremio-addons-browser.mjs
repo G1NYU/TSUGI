@@ -4705,7 +4705,7 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
   const cold=order && process.env.TSUGI_COLD_HOME==='1';
   const viewports=[{width:2048,height:1124},{width:900,height:700}];
   if(cold){
-    const modes=['normal','hidden','pending','small'];
+    const modes=['normal','contained','offscreen','still','static-ancestors','pending','hidden','small'];
     if(order==='wide-first')modes.reverse();
     viewports.splice(0,viewports.length,...modes.map(mode=>({width:2048,height:1124,mode})));
   }else if(order){
@@ -4780,6 +4780,36 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
         await page.waitForTimeout(800);
         if(mode==='hidden'||mode==='pending')await page.addStyleTag({content:
           '[data-ui="watch-catalogue-shelf"] [data-ui="poster-card-image"] { opacity:0!important }'});
+        if(mode==='contained')await page.addStyleTag({content:
+          '[data-ui="watch-catalogue-shelf"] { contain:layout style!important }'});
+        if(mode==='offscreen'){
+          const height=await first.evaluate(node=>node.getBoundingClientRect().height);
+          await page.addStyleTag({content:'[data-ui="watch-catalogue-shelf"] { content-visibility:auto; contain-intrinsic-block-size:auto '+height+'px }'});
+        }
+        if(mode==='still')await page.addStyleTag({content:
+          '*, *::before, *::after { transition:none!important; animation:none!important }'});
+        if(mode==='static-ancestors'){
+          const count=await page.evaluate(()=>{
+            let changed=0;
+            function freeze(group){
+              for(const rule of group.cssRules){
+                if(rule.cssRules?.length)freeze(rule);
+                const selector=rule.selectorText;
+                if(!selector?.includes(':has('))continue;
+                // Freeze each existing match only on this disposable diagnostic page.
+                const marker='data-profile-rule-'+changed;
+                let nodes;
+                try{nodes=document.querySelectorAll(selector);}catch{continue;}
+                for(const node of nodes)node.setAttribute(marker,'');
+                rule.selectorText='['+marker+']';
+                changed++;
+              }
+            }
+            for(const sheet of document.styleSheets)freeze(sheet);
+            return changed;
+          });
+          console.log('HOME_FROZEN_RULES',count);
+        }
         holding=mode==='pending';
         try{
           await profileFirstVisit(page,first,order,mode);

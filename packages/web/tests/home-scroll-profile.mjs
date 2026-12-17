@@ -265,6 +265,15 @@ export async function profileFirstVisit(page, shelf, order, mode) {
           return { rows: shelves.length, images: images.length, decoded: images.filter(img => img.naturalWidth).length };
         };
         const initial = inventory();
+        const writes = {};
+        const observer = new MutationObserver(records => {
+          for (const {target,attributeName} of records) {
+            const scope = target.closest('[data-ui="watch-catalogue-shelf"]') ? 'shelf' : target.tagName;
+            const key = scope + '/' + attributeName;
+            writes[key] = (writes[key] ?? 0) + 1;
+          }
+        });
+        observer.observe(document.documentElement,{subtree:true,attributes:true,attributeFilter:['class','style']});
         const start = root.scrollTop;
         const gaps = [];
         let loads = 0, clamped = 0;
@@ -288,12 +297,15 @@ export async function profileFirstVisit(page, shelf, order, mode) {
           requestAnimationFrame(tick);
         });
         document.removeEventListener('load', loaded, true);
-        return { initial, final: inventory(), loads, clamped, moved: root.scrollTop - start,
+        observer.disconnect();
+        const pitch = el.nextElementSibling?.getBoundingClientRect().top - el.getBoundingClientRect().top;
+        return { writes, pitch, initial, final: inventory(), loads, clamped, moved: root.scrollTop - start,
           frames: gaps.length, slow: gaps.filter(ms => ms > 32).length, max: Math.round(Math.max(...gaps)) };
       });
       const after = await metrics();
       const ms = Object.fromEntries(['LayoutDuration', 'RecalcStyleDuration', 'ScriptDuration', 'TaskDuration']
         .map(key => [key, Math.round((after[key] - before[key]) * 1000)]));
+      ms.recalculations = after.RecalcStyleCount - before.RecalcStyleCount;
       console.log('HOME_VISIT', JSON.stringify({ order, mode, phase, ...result, ms }));
       assert.ok(result.frames > 0 && Math.abs(result.moved - 6000) <= 4, 'Incomplete first-visit path');
       assert.ok(result.final.rows > result.initial.rows || phase === 'repeat', 'Expected catalogue pagination');
