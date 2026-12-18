@@ -183,7 +183,12 @@ export function HomeCollectionPanel({profileId,region,tile,initialFilter,active,
   React.useEffect(()=>{
     const section=panel.current;
     title.current?.focus({preventScroll:true});
-    section?.scrollIntoView({block:'nearest',behavior:'instant'});
+    const scroller=section?.closest<HTMLElement>('.watch-aio-full-home [data-ui="hero-rows"]');
+    if(section&&scroller&&getComputedStyle(scroller).overflowY==='auto'){
+      const inset=parseFloat(getComputedStyle(scroller).scrollPaddingTop)||0;
+      const offset=section.getBoundingClientRect().top-scroller.getBoundingClientRect().top-inset;
+      scroller.scrollTo({top:scroller.scrollTop+offset,behavior:'instant'});
+    }else section?.scrollIntoView({block:'nearest',behavior:'instant'});
   },[tile.id]);
   React.useEffect(()=>{
     if(!active)return;
