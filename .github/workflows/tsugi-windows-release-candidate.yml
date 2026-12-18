@@ -42,8 +42,12 @@ jobs:
           approved=e492aeed23186dfe5bf01ac39c6b615414049263
           git fetch --no-tags --depth=1 origin "$approved"
           test "$(git rev-parse FETCH_HEAD)" = "$approved"
-          # The approved runtime stays frozen; this browser-only spec follows the shipped navigation.
-          git diff --exit-code "$approved" HEAD -- packages/ ':(exclude)packages/web/tests/stremio-addons-browser.mjs'
+          # Preserve the approved runtime exactly; allow only the reviewed browser specs to differ.
+          git diff --exit-code "$approved" HEAD -- packages/ \
+            ':(exclude)packages/web/tests/stremio-addons-browser.mjs' \
+            ':(exclude)packages/web/tests/music-mini-frost-browser.mjs' \
+            ':(exclude)packages/web/tests/music-audio-browser.mjs' \
+            ':(exclude)packages/web/tests/music-player-layout-browser.mjs'
       - name: Reuse the exact verified web and corresponding source
         if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT == '1'
         env:

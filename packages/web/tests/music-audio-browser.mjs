@@ -7,8 +7,11 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { assertMusicRailPlayerSeam } from './music-player-seam.mjs';
 
+// Keep one real playback session alive through all eleven transport layouts
+// on slow runners. Track metadata stays aligned with the separate radio
+// catalogue fixture; the natural-end check uses the actual media duration.
 function toneFixture() {
-  const sampleRate = 8000, samples = sampleRate * 120;
+  const sampleRate = 8000, samples = sampleRate * 300;
   const wav = Buffer.alloc(44 + samples * 2);
   wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4);
   wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16);
@@ -275,7 +278,10 @@ export async function verifyMusicAudioBrowser({ interactionMotionOnly = false, t
     await page.mouse.move(seekBounds.x+seekBounds.width*.04,y);
     await page.mouse.down();
     try {
-      await page.mouse.move(seekBounds.x+seekBounds.width*.24,y,{steps:4});
+      // Larger pointer samples stay above the same velocity threshold even
+      // when CI delays an animation frame. Wait for the recorded mutation.
+      await page.mouse.move(seekBounds.x+seekBounds.width*.24,y,{steps:2});
+      await timestamp.locator('xpath=self::*[@data-test-observed-tilt]').waitFor();
       assert.ok(Math.abs(parseFloat(await timestamp.getAttribute('data-test-observed-tilt')))>1,'dragging tilts the real Music timestamp');
       assert.deepEqual(await bottomSeek.boundingBox(),seekBounds,'timestamp motion never moves the range hit target');
     } finally { await page.mouse.up(); }
@@ -547,26 +553,31 @@ export async function verifyMusicAudioBrowser({ interactionMotionOnly = false, t
     assert.equal(await headerAutomix.getAttribute('aria-pressed'),'false');
     await headerAutomix.click();
     assert.equal(await headerAutomix.getAttribute('aria-pressed'),'true');
-    // OFFCUT's approved center contains only Previous / Play / Next.
-    // Exercise the real Shuffle control in its queue, not the removed button.
     await expanded.getByRole('button',{name:'Queue',exact:true}).click();
     const expandedQueue=expanded.getByRole('region',{name:'Playback queue',exact:true});
     await expandedQueue.waitFor();
-    const shuffleControl=expandedQueue.getByRole('button',{name:'Shuffle',exact:true});
-    assert.equal(await shuffleControl.getAttribute('aria-pressed'),'false');
-    await shuffleControl.click();
-    assert.equal(await shuffleControl.getAttribute('aria-pressed'),'true');
+    assert.equal(await expanded.getByRole('button',{name:'Automix',exact:true}).count(),1,'expanded queue does not duplicate its header toggle');
+    await expandedQueue.getByRole('button',{name:'Close queue',exact:true}).click();
+    await expandedQueue.waitFor({state:'hidden'});
+    // Shuffle is not a queue action in this layout. Use the bottom
+    // transport, then re-open the same playing session.
+    const setShuffle=async enabled=>{
+      await minimise();
+      await expanded.waitFor({state:'hidden'});
+      const shuffleControl=music.getByRole('region',{name:'Music player',exact:true}).getByRole('button',{name:'Shuffle',exact:true});
+      assert.equal(await shuffleControl.getAttribute('aria-pressed'),String(!enabled));
+      await shuffleControl.click();
+      assert.equal(await shuffleControl.getAttribute('aria-pressed'),String(enabled));
+      await expand();
+    };
+    await setShuffle(true);
     // Eclipse AutoMix now stays active with Shuffle; only conflicting repeat
     // modes suspend it. Shuffle must not restart this real audio session.
     await headerAutomix.getByText('On',{exact:false}).waitFor();
     assert.equal(await headerAutomix.getAttribute('aria-pressed'),'true');
     assert.equal(await audio.getAttribute('data-audio-request'),firstRequest);
-    await shuffleControl.click();
-    assert.equal(await shuffleControl.getAttribute('aria-pressed'),'false');
+    await setShuffle(false);
     await headerAutomix.getByText('On',{exact:false}).waitFor();
-    assert.equal(await expanded.getByRole('button',{name:'Automix',exact:true}).count(),1,'expanded queue does not duplicate its header toggle');
-    await expandedQueue.getByRole('button',{name:'Close queue',exact:true}).click();
-    await expandedQueue.waitFor({state:'hidden'});
     await headerAutomix.click();
     assert.equal(await headerAutomix.getAttribute('aria-pressed'),'false');
     assert.equal(await audio.getAttribute('data-audio-request'),firstRequest,'Automix controls preserve the playing audio');

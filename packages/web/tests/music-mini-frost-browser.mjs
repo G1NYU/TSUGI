@@ -8,16 +8,18 @@ import { assertMusicRailPlayerSeam } from './music-player-seam.mjs';
 // differently. Crop out controls for the pixel measurements.
 async function assertPaintedFrost(page, player, label) {
   const selector='[data-mini-frost-probe]';
+  const probe=page.locator(selector);
   const geometry=await player.evaluate(node=>{
     const b=node.getBoundingClientRect();
     const probe=document.createElement('div');
     probe.setAttribute('data-mini-frost-probe','');
-    probe.style.cssText=`pointer-events:none;position:fixed;z-index:20;left:${b.left-30}px;top:${b.top-30}px;width:${b.width+60}px;height:${b.height+60}px;background:repeating-linear-gradient(90deg,transparent 0 3px,#fff 3px 6px),linear-gradient(90deg,#ff3080 49.9%,#20bbee 50.1%);`;
+    probe.style.cssText=`pointer-events:none;position:fixed;z-index:20;left:${b.left-30}px;top:${b.top-30}px;width:${b.width+60}px;height:${b.height+60}px;background:repeating-linear-gradient(90deg,transparent 0 3px,#fff 3px 6px),linear-gradient(var(--probe-direction,90deg),#ff3080 49.9%,#20bbee 50.1%);`;
     node.before(probe);
     return {x:Math.floor(b.left+b.width*.28),y:Math.ceil(b.top)+4,width:Math.floor(b.width*.44),height:4};
   });
   const controlSelector='.tsugi-oto .oto-mini-player[data-player-material="glass"]::before';
-  const sample=async()=>{
+  const sample=async reversed=>{
+    await probe.evaluate((node,flip)=>node.style.setProperty('--probe-direction',flip?'270deg':'90deg'),reversed);
     const png=await page.screenshot({clip:geometry,animations:'disabled',scale:'css'});
     return page.evaluate(async encoded=>{
       const img=new Image();
@@ -37,21 +39,40 @@ async function assertPaintedFrost(page, player, label) {
       });
       const mean=(a,b)=>a.reduce((total,x)=>total+b(x),0)/a.length;
       const left=strip.slice(0,24),right=strip.slice(-24);
-      const colorDelta=Math.abs(mean(left,p=>p[0]-p[2])-mean(right,p=>p[0]-p[2]));
+      const hueBias=mean(left,p=>p[0]-p[2])-mean(right,p=>p[0]-p[2]);
       const edgeEnergy=left.slice(1).reduce((sum,p,i)=>sum+p.reduce((delta,v,c)=>delta+Math.abs(v-left[i][c]),0),0)/(3*(left.length-1));
-      return {colorDelta,edgeEnergy};
+      return {hueBias,edgeEnergy};
     },png.toString('base64'));
   };
+  const samplePair=async()=>{
+    // The mini-player also paints its own album art on top of the frost.
+    // Reversing the probe's colors cancels that fixed foreground contribution.
+    const forward=await sample(false);
+    const reverse=await sample(true);
+    return {
+      colorResponse:(forward.hueBias-reverse.hueBias)/2,
+      edgeEnergy:Math.max(forward.edgeEnergy,reverse.edgeEnergy),
+    };
+  };
+  const sampleWithPaint=async declarations=>{
+    const override=await page.addStyleTag({content:`${controlSelector}{${declarations}}`});
+    try{return await samplePair();}finally{await override.evaluate(node=>node.remove());}
+  };
   try {
-    const painted=await sample();
-    const override=await page.addStyleTag({content:`${controlSelector}{backdrop-filter:none!important}`});
-    let unfiltered;
-    try{unfiltered=await sample();}finally{await override.evaluate(node=>node.remove());}
-    assert.ok(painted.colorDelta>45,label+': broad artwork hues transmit through the actual dock: '+JSON.stringify(painted));
+    const painted=await samplePair();
+    const unfiltered=await sampleWithPaint('backdrop-filter:none!important');
+    const opaque=await sampleWithPaint('backdrop-filter:none!important;background:#202020!important');
+    const measurements=JSON.stringify({painted,unfiltered,opaque});
+    // The uniform fallback must not respond to the reversed colors.
+    // Calibrate against the same dock without blur, not an absolute RGB cutoff.
+    assert.ok(unfiltered.colorResponse>30 && Math.abs(opaque.colorResponse)<unfiltered.colorResponse*.15,
+      label+': probe hue travels through the unfiltered surface, not the opaque control: '+measurements);
+    assert.ok(painted.colorResponse>unfiltered.colorResponse*.5,
+      label+': actual frost preserves at least half the broad hue signal: '+measurements);
     assert.ok(unfiltered.edgeEnergy>8 && painted.edgeEnergy<unfiltered.edgeEnergy*.25,
-      label+': rendered frost filters fine edges, not just a tinted box: '+JSON.stringify({painted,unfiltered}));
-    console.log('PASS: painted Music dock frost',label,{painted,unfiltered});
-  }finally{await page.locator(selector).evaluate(node=>node.remove());}
+      label+': rendered frost filters fine edges, not just a tinted box: '+measurements);
+    console.log('PASS: painted Music dock frost',label,{painted,unfiltered,opaque});
+  }finally{await probe.evaluate(node=>node.remove());}
 }
 
 export async function verifyMusicMiniFrost({page,music,nav,screenshotDir}) {

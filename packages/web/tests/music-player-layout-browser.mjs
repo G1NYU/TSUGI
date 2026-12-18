@@ -757,6 +757,11 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     }
     await transparency.send('Emulation.setEmulatedMedia',{features:[]});
     await transparency.detach();
+    // Live layout changes were checked above. Keep the same track loaded but
+    // pause during the purely visual matrix, which can outlast the fixture.
+    await stage.getByRole('button',{name:'Pause',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('[data-ui="tsugi-audio-engine"]')?.paused);
+    const responsivePosition=await activeAudio.evaluate(media=>media.currentTime);
     for (const [width,height] of [[1440,900],[1536,822],[1440,680],[1024,600],[440,900]]) {
       await page.setViewportSize({width,height});
       for (const layout of ['default','junction','nocturne']) {
@@ -798,6 +803,9 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     // audio engine. Verify real queue metadata and the pixel transport.
     await page.setViewportSize({width:1440,height:900});
     await chooseLayout('offcut');
+    const offcutTitle=stage.locator('.oto-offcut-content .tsugi-track-title');
+    assert.equal(await offcutTitle.getAttribute('title'),tracks[0].title,'the OFFCUT reference measures the original long title, not a later track');
+    assert.ok(await activeAudio.evaluate((media,{request,position})=>media===document.querySelector('[data-ui="tsugi-audio-engine"]')&&media.dataset.audioRequest===request&&media.paused&&Math.abs(media.currentTime-position)<.2,{request:audioRequest,position:responsivePosition}),'the responsive layout matrix preserves the paused media element, request and position');
     await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
     const offcutSettings=expanded.getByRole('dialog',{name:'Player settings',exact:true});
     const matrixPicker=offcutSettings.getByRole('combobox',{name:'Pixel matrix',exact:true});
@@ -848,7 +856,11 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     assert.equal(await seekTheme.getByRole('slider',{name:'Seek position',exact:true}).count(),1,
       'the selected Wave retains one continuous range under the unboxed transport');
     const hasSpectrum=()=>{const canvas=document.querySelector('.oto-player canvas[data-placement="transport"]');if(!canvas?.width||!canvas.height)return false;const ctx=canvas.getContext('2d');const pixels=ctx?.getImageData(0,0,canvas.width,Math.max(1,Math.floor(canvas.height*.65))).data;return !!pixels?.some((v,i)=>i%4===3&&v>0);};
+    await stage.getByRole('button',{name:'Play',exact:true}).click();
     await page.waitForFunction(hasSpectrum);
+    await stage.getByRole('button',{name:'Pause',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('[data-ui="tsugi-audio-engine"]')?.paused);
+    await page.waitForFunction(()=>{const canvas=document.querySelector('.oto-player canvas[data-placement="transport"]');const pixels=canvas?.getContext('2d')?.getImageData(0,0,canvas.width,Math.max(1,Math.floor(canvas.height*.65))).data;return !!pixels&&!pixels.some((v,i)=>i%4===3&&v>0);});
     for(const [width,height] of [[1440,900],[1024,600],[440,900],[390,844]]){
       await page.setViewportSize({width,height});
       const box=await stage.evaluate(node=>{
@@ -887,9 +899,6 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       await assertTransportIdentity(stage,'Offcut '+width+'x'+height,['previous','toggle','next']);
       await capture('51-reference-offcut-'+width+'x'+height);
     }
-    await stage.getByRole('button',{name:'Pause',exact:true}).click();
-    await page.waitForFunction(()=>document.querySelector('[data-ui="tsugi-audio-engine"]')?.paused);
-    await page.waitForFunction(()=>{const canvas=document.querySelector('.oto-player canvas[data-placement="transport"]');const pixels=canvas?.getContext('2d')?.getImageData(0,0,canvas.width,Math.max(1,Math.floor(canvas.height*.65))).data;return !!pixels&&!pixels.some((v,i)=>i%4===3&&v>0);});
     await stage.getByRole('button',{name:'Play',exact:true}).click();
     await page.waitForFunction(()=>!document.querySelector('[data-ui="tsugi-audio-engine"]').paused);
     assert.ok(await activeAudio.evaluate((media,request)=>media===document.querySelector('[data-ui="tsugi-audio-engine"]')&&media.dataset.audioRequest===request,audioRequest),'Offcut and spectrum changes retain the active audio element and request');
@@ -1066,16 +1075,33 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     assert.equal(await page.locator('[data-ui="tsugi-album-backdrop"] img').count(),1,'crossfade adds no duplicate artwork image');
     console.log('PASS: decoded artwork crossfade and bounded projection texture cleanup.');
     await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
-    const requestedRestricted=page.waitForRequest(request=>request.url()===restrictedArt);
     await artworkToggle.check();
-    await requestedRestricted;
     await accentSettings.getByRole('button',{name:'Close',exact:true}).click();
-    await page.waitForFunction(url=>{
+    // Gallery can load this image before opt-in. Assert the displayed fallback
+    // and its actual pixel access, not whether toggling causes another HTTP request.
+    const restrictedProjection=await page.waitForFunction(url=>{
       const img=document.querySelector('[data-ui="tsugi-album-backdrop"] img');
-      return img?.currentSrc===url && img.complete && img.naturalWidth>0 && img.crossOrigin===null;
+      return img?.currentSrc===url && img.complete && img.naturalWidth>0 && img.crossOrigin===null ? img : null;
     },restrictedArt);
+    try {
+      const pixelAccess=await restrictedProjection.evaluate(image=>{
+        const canvas=document.createElement('canvas');
+        canvas.width=canvas.height=1;
+        const context=canvas.getContext('2d');
+        if(!context) throw new Error('Artwork pixel access requires a 2D context');
+        context.drawImage(image,0,0,1,1);
+        try {
+          context.getImageData(0,0,1,1);
+          return 'readable';
+        } catch(error) {
+          return error.name;
+        }
+      });
+      assert.equal(pixelAccess,'SecurityError','visible restricted artwork decodes but its pixels cannot be sampled');
+    } finally { await restrictedProjection.dispose(); }
     assert.equal(await expanded.getAttribute('data-music-artwork-accent'),null,'restricted artwork keeps the chosen palette');
-    assert.equal(await expanded.evaluate(node=>getComputedStyle(node).getPropertyValue('--tsugi-accent').trim()),globalAccent);
+    const activeAccents=await expanded.evaluate(node=>[node,document.documentElement].map(element=>getComputedStyle(element).getPropertyValue('--tsugi-accent').trim()));
+    assert.deepEqual(activeAccents,[globalAccent,globalAccent],'player and app retain the active global accent when artwork pixels cannot be read');
     await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
     await artworkToggle.uncheck();
     await accentSettings.getByRole('button',{name:'Close',exact:true}).click();
