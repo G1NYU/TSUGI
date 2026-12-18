@@ -2361,7 +2361,7 @@ export function MusicPage({
         <button type="button" aria-label={t`Close music controls`} title={t`Hide controls; music keeps playing`} onClick={()=>setReadingPlayerMode('closed')}><FiX aria-hidden/></button>
       </div>
     </div>}
-    <main ref={musicRoot} data-page="music" data-music-view={tab} data-music-artwork-accent={!expanded && !!artworkAppearance.accent || undefined} style={{ display: visible ? 'block' : 'none', ...artworkAccentVariables(expanded ? null : artworkAppearance.accent), '--oto-player-cover-accent': artworkAppearance.ambient ?? 'transparent' } as React.CSSProperties & { '--oto-player-cover-accent': string }}
+    <main ref={musicRoot} data-page="music" data-music-view={tab} data-music-artwork-accent={!expanded && !!artworkAppearance.accent || undefined} style={{ display: visible ? 'block' : 'none', ...artworkAccentVariables(expanded ? null : artworkAppearance.accent), '--oto-player-cover-accent': artworkAppearance.ambient ?? 'var(--tsugi-accent)' } as React.CSSProperties & { '--oto-player-cover-accent': string }}
       className="tsugi-music-root tsugi-oto min-h-screen px-6 pb-36 pt-14 sm:px-[3vw]"
       onKeyDown={event => {
         if (!navigationAvailable() || event.defaultPrevented || event.nativeEvent.isComposing || event.repeat ||

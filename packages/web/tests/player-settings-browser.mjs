@@ -34,6 +34,15 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     const mini = music.getByRole('region', { name: 'Music player', exact: true });
     await hero.getByRole('button', { name: 'Play', exact: true }).click();
     await mini.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+    if (glassOnly) {
+      const frost=mini.locator('[data-ui="mini-frost-art"]');
+      await frost.locator('img').evaluate(img=>img.decode());
+      const noBackdrop=await page.addStyleTag({content:'.tsugi-oto .oto-mini-player[data-player-material="glass"]::before { backdrop-filter:none!important; }'});
+      assert.equal(await frost.locator('img').evaluate(img=>getComputedStyle(img).filter),'blur(28px) saturate(1.5)');
+      assert.equal(await frost.evaluate(node=>getComputedStyle(node).pointerEvents),'none');
+      if (screenshotDir) await page.screenshot({path:join(screenshotDir,'mini-frost-without-backdrop-filter.png'),animations:'disabled'});
+      await noBackdrop.evaluate(node=>node.remove());
+    }
     if (glassOnly && screenshotDir) {
       await page.screenshot({path:join(screenshotDir,'floating-frost-reference.png'),animations:'disabled'});
     }
@@ -86,9 +95,11 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
       assert.equal(await retained.isVisible(),false,'reduced motion skips the outgoing cover');
       const cdp=await page.context().newCDPSession(page);
       await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-transparency',value:'reduce'}]});
-      await backdrop.waitFor({state:'hidden'});
+      assert.equal(await backdrop.evaluate(node=>getComputedStyle(node,'::before').display),'none');
+      assert.equal(await backdrop.locator('img').isVisible(),true,'opaque artwork wash is not glass and remains visible');
       await expanded.getByRole('button',{name:'Minimise player',exact:true}).click();
       await mini.waitFor();
+      await mini.locator('[data-ui="mini-frost-art"]').waitFor({state:'hidden'});
       await mini.getByRole('button',{name:'Pause',exact:true}).click();
       await mini.getByRole('button',{name:'Play',exact:true}).waitFor();
       await mini.getByRole('button',{name:'Play',exact:true}).click();

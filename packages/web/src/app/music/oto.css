@@ -1578,6 +1578,22 @@
   position:absolute; inset:0; border-radius:inherit; z-index:-1;
   content:''; pointer-events:none; background:var(--tsugi-panel);
 }
+/* Keep a little album colour even if the compositor flattens the backdrop
+   or the content behind the bar is nearly black. */
+.tsugi-oto .oto-mini-frost-art {
+  position:absolute; inset:1px; border-radius:inherit; z-index:-1;
+  pointer-events:none; overflow:hidden;
+  background:linear-gradient(112deg,color-mix(in srgb,var(--oto-player-cover-accent,var(--tsugi-accent)) 17%,transparent),transparent 76%);
+}
+.tsugi-oto .oto-mini-frost-art > img {
+  display:block; object-position:50% 45%;
+  filter:blur(28px) saturate(var(--oto-frost-saturation));
+  transform:scale(1.15); opacity:.26;
+}
+.tsugi-oto .oto-mini-frost-art > span { display:none; }
+@media (prefers-reduced-transparency:reduce),(forced-colors:active) {
+  .tsugi-oto .oto-mini-frost-art { display:none; }
+}
 /* Transmit the colors behind the pill instead of glazing an opaque panel.
    The reflection belongs to this layer, not a second blurred glow. */
 :root[data-tsugi-tone='light'] .tsugi-oto .oto-mini-player[data-player-material='glass'] {

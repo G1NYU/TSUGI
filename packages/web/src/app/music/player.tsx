@@ -453,6 +453,9 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
       {!p.expanded && settingsOpen && !suppressTransport && p.visible !== false && dockAvailable && <div className="oto-workspace-player-settings">{playerSettings}</div>}
       {!suppressTransport && !p.expanded && !dockNow && <section ref={motionRoot} aria-label={t`Music player`} data-player-material="glass"
         className="tsugi-mini-player oto-mini-player fixed inset-x-0 bottom-0 z-30">
+        {track.artworkURL && <div className="oto-mini-frost-art" data-ui="mini-frost-art" aria-hidden="true">
+          <PlayingArtwork source={track.artworkURL} target={544} projection className="size-full object-cover"/>
+        </div>}
         <div className="tsugi-mini-player-grid">
           <div className="tsugi-mini-track flex min-w-0 items-center gap-3 text-left">
             <span className="relative shrink-0"><button type="button" className="tsugi-mini-art-trigger" data-player-expand-origin="mini-art" aria-label={t`Open current track player`} title={t`Expand player`} aria-haspopup="dialog" onClick={()=>changeExpanded(true,'mini-art')}>{liveStation?<span className="oto-ink-station-mark size-12" data-station={liveStation.id} aria-hidden="true">{liveStation.mark}</span>:<Artwork track={track} fade />}</button></span>

@@ -155,13 +155,18 @@
    Filter just the album image; do not blur the controls or sample the window. */
 .oto-reference-stage .tsugi-album-backdrop::before {
   content:''; position:absolute; inset:0; z-index:1;
-  background:linear-gradient(167deg,var(--oto-frost-reflection,rgb(236 243 255 / 13%)),transparent 44%);
-  opacity:.46;
+  background:
+    linear-gradient(167deg,color-mix(in srgb,var(--oto-frost-reflection,rgb(236 243 255 / 13%)) 46%,transparent),transparent 44%),
+    radial-gradient(ellipse at 34% 39%,color-mix(in srgb,var(--oto-player-cover-accent,var(--tsugi-accent)) 17%,transparent),transparent 63%);
 }
 :root[data-tsugi-tone='light'] .oto-reference-stage .tsugi-album-backdrop {
   --oto-album-frost-tone:contrast(.74) brightness(1.15);
 }
-@media (prefers-reduced-transparency:reduce),(forced-colors:active) {
+@media (prefers-reduced-transparency:reduce) {
+  /* The photo is composited on an opaque canvas. No interface shows through. */
+  .oto-reference-stage .tsugi-album-backdrop::before { display:none; }
+}
+@media (forced-colors:active) {
   .oto-reference-stage .tsugi-album-backdrop { visibility:hidden; }
 }
 .oto-reference-stage .tsugi-album-backdrop::after { background:linear-gradient(180deg,color-mix(in srgb,var(--tsugi-canvas) 74%,transparent),color-mix(in srgb,var(--tsugi-canvas) 36%,transparent) 25%,color-mix(in srgb,var(--tsugi-canvas) 45%,transparent) 54%,color-mix(in srgb,var(--tsugi-canvas) 88%,transparent) 90%); }
