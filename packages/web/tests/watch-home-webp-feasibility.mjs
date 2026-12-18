@@ -26,24 +26,33 @@ export function identifyCapture(bytes, format) {
   } else {
     if (format!=='webp' || bytes.toString('ascii',0,4)!=='RIFF' || bytes.toString('ascii',8,12)!=='WEBP'
       || bytes.readUInt32LE(4)!==bytes.length-8) throw unsupported('runtime did not return WebP RIFF');
-    let extended;
+    let extended, hasColorProfile=false;
+    const seen=[];
     for(let offset=12;offset<bytes.length;){
       if (offset+8>bytes.length) throw unsupported('truncated WebP header');
       const type=bytes.toString('ascii',offset,offset+4);
       const n=bytes.readUInt32LE(offset+4),start=offset+8,end=start+n+(n%2);
       if (end>bytes.length) throw unsupported('truncated WebP chunk');
+      const flags=bytes[start];
+      seen.push(type+'('+n+')'+(type==='VP8X'?' flags=0x'+(flags??0).toString(16):''));
       if (type==='VP8X' && offset===12 && n===10 && !extended
-        && (bytes[start]&0xef)===0 && bytes.readUIntLE(start+1,3)===0) {
-        extended=[1+bytes.readUIntLE(start+4,3),1+bytes.readUIntLE(start+7,3)];
+        && (flags&~0x30)===0 && bytes.readUIntLE(start+1,3)===0) {
+        extended={width:1+bytes.readUIntLE(start+4,3),height:1+bytes.readUIntLE(start+7,3),color:!!(flags&0x20)};
+      } else if (type==='ICCP' && extended?.color && !hasColorProfile && width===undefined
+        && n>=128 && n<=1024*1024 && bytes.readUInt32BE(start)===n && bytes.toString('ascii',start+36,start+40)==='acsp') {
+        // CDP can attach an ICC color profile to its still image. Full rendered RGB/alpha
+        // equality against PNG below remains required; the profile isn't a pixel proof.
+        hasColorProfile=true;
       } else if (type==='VP8L' && n>=5 && width===undefined && bytes[start]===0x2f && end===bytes.length) {
         const bits=bytes.readUInt32LE(start+1);
         if (bits>>>29) throw unsupported('invalid lossless bitstream version');
         width=(bits&0x3fff)+1;
         height=((bits>>>14)&0x3fff)+1;
-      } else throw unsupported('not a single simple lossless VP8L picture: '+type);
+      } else throw unsupported('not a single simple lossless VP8L picture: '+seen.join(', '));
       offset=end;
     }
-    if (!width || (extended && (extended[0]!==width || extended[1]!==height))) throw unsupported('missing VP8L or canvas size mismatch');
+    if (!width || (extended && (extended.width!==width || extended.height!==height))) throw unsupported('missing VP8L or canvas size mismatch');
+    if (!!extended?.color!==hasColorProfile) throw unsupported('incomplete ICC color profile metadata');
   }
   if (!(width>=1 && height>=1 && width*height<=maxPixels)) throw unsupported('unsafe dimensions');
   return {width,height};

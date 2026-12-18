@@ -29,6 +29,21 @@ test('expanded WebP canvas, if present, must match a single static lossless chun
   bytes[20]|=2;
   assert.throws(()=>identifyCapture(bytes,'webp'),/not a single simple lossless/);
 });
+test('single lossless picture may carry one bounded, validated ICC profile',()=>{
+  const inner=riff('VP8L');
+  const extended=Buffer.from([10,0,0,0,32,0,0,0,95,0,0,127,0,0]);
+  const profile=Buffer.alloc(128);profile.writeUInt32BE(128);profile.write('acsp',36);
+  const make=(icc, last=inner.subarray(12))=>{
+    const bytes=Buffer.concat([inner.subarray(0,12),Buffer.from('VP8X'),extended,...(icc?[Buffer.from('ICCP'),Buffer.from([128,0,0,0]),icc]:[]),last]);
+    bytes.writeUInt32LE(bytes.length-8,4);
+    return bytes;
+  };
+  assert.deepEqual(identifyCapture(make(profile),'webp'),{width:96,height:128});
+  assert.throws(()=>identifyCapture(make(undefined),'webp'),/incomplete ICC/);
+  const bad=Buffer.from(profile);bad[37]=88;
+  assert.throws(()=>identifyCapture(make(bad),'webp'),/ICCP/);
+  assert.throws(()=>identifyCapture(make(profile,riff('VP8 ').subarray(12)),'webp'),/VP8 .+?\)/);
+});
 test('reject altered color, alpha loss, partial opaque paint, and wrong client size',()=>{
   const a={width:10,height:10,sha256:'one',alpha:{zero:0,mid:0,solid:100}};
   assert.doesNotThrow(()=>samePixels(a,a,false));
