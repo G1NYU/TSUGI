@@ -45,7 +45,8 @@ export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,instal
       await custom.waitFor();
     };
     await board.locator('[data-home-resume] [data-ui="wide-card"]').first().waitFor();
-    await board.locator('[data-home-spotlight="series"] [data-ui="poster-card"]').first().waitFor();
+    // A row participates in ordering before its offscreen posters mount.
+    await board.locator('[data-home-spotlight="series"] [data-ui="media-row-title"]').waitFor();
     assert.deepEqual(await rowSequence(),visibleOrder(defaults));
     const directPin=group('streaming-services').getByRole('button',{name:'Pin Streaming Services',exact:true});
     assert.equal(await directPin.getAttribute('aria-pressed'),'true');
@@ -142,7 +143,8 @@ export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,instal
     await enterWatch.or(board).first().waitFor();
     if(await enterWatch.isVisible())await enterWatch.click();
     await board.locator('[data-home-resume] [data-ui="wide-card"]').first().waitFor();
-    await board.locator('[data-home-spotlight="series"] [data-ui="poster-card"]').first().waitFor();
+    // A row participates in ordering before its offscreen posters mount.
+    await board.locator('[data-home-spotlight="series"] [data-ui="media-row-title"]').waitFor();
     assert.deepEqual(await rowSequence(),visibleOrder(persisted));
     assert.equal(await directPin.getAttribute('aria-pressed'),'false','inline pin state survives app reload');
     await openCustomize();

@@ -169,6 +169,7 @@ export async function verifyWatchCustomPosterBrowser({browser,origin,installDesk
       }
     };
     await select('Home');
+    await watch.locator('[data-home-spotlight="movie"]').scrollIntoViewIfNeeded();
     const home=watch.locator('[data-home-spotlight="movie"] [data-ui="poster-card"]').filter({hasText:'Fixture franchise sequel'}).first();
     const tv=watch.locator('[data-home-spotlight="series"] [data-ui="poster-card"]').filter({hasText:'Related fixture series'}).first();
     const assertHomeCaptionBelow=async card=>assert.ok(await card.evaluate(node=>{
@@ -186,6 +187,7 @@ export async function verifyWatchCustomPosterBrowser({browser,origin,installDesk
     await appearance.getByRole('button',{name:'Close settings'}).click();
     await assertCustom(home,'tmdb:movie:90008',true);
     assert.equal(await home.getAttribute('data-shape'),'landscape');
+    await watch.locator('[data-home-spotlight="series"]').scrollIntoViewIfNeeded();
     for(const card of [home,tv]){
       await assertArtworkBadges(card,'[data-ui="poster-card-image"]',['tmdb']);
       await assertHomeCaptionBelow(card);
@@ -251,6 +253,7 @@ export async function verifyWatchCustomPosterBrowser({browser,origin,installDesk
     await page.waitForFunction(()=>window.__stremioFixture.profiles[0].posterRevision===2);
     assert.equal(await check.isChecked(),false,'MAL setting stays off when saving another poster preset');
     await select('Home');
+    await watch.locator('[data-home-spotlight="movie"]').scrollIntoViewIfNeeded();
     await scrollArtwork(home);
     await page.waitForFunction(()=>{
       const card=document.querySelector('[data-home-spotlight="movie"] [aria-label="Fixture franchise sequel"]');
@@ -302,6 +305,7 @@ export async function verifyWatchCustomPosterBrowser({browser,origin,installDesk
       await badge.uncheck();assert.ok(await simkl.isChecked());
     }
     await select('Home');
+    await watch.locator('[data-home-spotlight="movie"]').scrollIntoViewIfNeeded();
     await home.waitFor();
     assert.equal(await provider(home,'tmdb').count(),0,'the TMDB toggle removes the overlay on Home');
     await home.click();

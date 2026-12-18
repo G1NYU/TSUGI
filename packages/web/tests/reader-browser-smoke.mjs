@@ -75,7 +75,7 @@ import { verifyReaderRepositoriesBrowser } from './reader-repositories-browser.m
 import { verifySupportSummaryBrowser } from './support-summary-browser.mjs';
 import { verifyMangaChapterBandsBrowser, verifyReaderDownloadsBrowser } from './reader-downloads-browser.mjs';
 import { verifyLocalComicImportBrowser } from './local-comic-import-browser.mjs';
-import { verifyMoviesHomePerformanceBrowser, verifyMoviesRestoreBridgeBrowser, verifyStremioAddonsBrowser, verifyWatchSettingsEntryBrowser } from './stremio-addons-browser.mjs';
+import { verifyMoviesHomePerformanceBrowser, verifyMoviesRestoreBridgeBrowser, verifyStremioAddonsBrowser, verifyWatchSettingsEntryBrowser, verifyWatchSpotlightArtworkBrowser } from './stremio-addons-browser.mjs';
 import { verifySourceHealthBrowser } from './source-health-browser.mjs';
 import { verifyAnimeSeriesLinksBrowser } from './anime-series-links-browser.mjs';
 import { verifyLocalLibrarySearchBrowser } from './local-library-search-browser.mjs';
@@ -783,6 +783,8 @@ readerSmoke: try {
     ['verifyCarouselMotionBrowser', browser => verifyCarouselMotionBrowser({ browser, origin, installDesktopFixture })],
     ['verifyWatchHeroHandoffBrowser', browser => verifyWatchHeroHandoffBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyWatchHomeLauncherOrderBrowser', browser => verifyWatchHomeLauncherOrderBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyWatchCustomPosterBrowser', browser => verifyWatchCustomPosterBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
+    ['verifyWatchSpotlightArtworkBrowser', browser => verifyWatchSpotlightArtworkBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyWatchCollectionResultArrowsBrowser', browser => verifyWatchCollectionResultArrowsBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyWatchAioHomeLifecycleBrowser', browser => verifyWatchAioHomeLifecycleBrowser({ browser, origin, installDesktopFixture })],
     ['verifyWatchProviderCataloguesBrowser', browser => verifyWatchProviderCataloguesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

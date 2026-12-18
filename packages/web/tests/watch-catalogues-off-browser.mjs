@@ -36,7 +36,9 @@ export async function verifyWatchCataloguesOffBrowser({browser,origin,installDes
     const autoCatalogues=()=>page.evaluate(()=>window.__stremioFixture.calls.filter(call=>
       call.kind==='profile-request'&&['browse-catalog','catalog'].includes(call.action?.kind)));
     const assertHome=async()=>{
+      await board.locator('[data-home-spotlight="movie"]').scrollIntoViewIfNeeded();
       await movie.waitFor();
+      await board.locator('[data-home-spotlight="series"]').scrollIntoViewIfNeeded();
       await series.scrollIntoViewIfNeeded();
       assert.equal(await board.locator('[data-home-catalogue]').count(),0);
       assert.deepEqual(await autoCatalogues(),[]);

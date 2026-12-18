@@ -1147,7 +1147,9 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     if(screenshotDir){await page.screenshot({path:join(screenshotDir,'watch-edge-to-edge-hero.png'),animations:'disabled'});await leadResume.scrollIntoViewIfNeeded();await page.screenshot({path:join(screenshotDir,'watch-home-resume-lead.png'),animations:'disabled'});}
     const movieSpotlight=board.locator('[data-home-spotlight="movie"]');
     const seriesSpotlight=board.locator('[data-home-spotlight="series"]');
+    await movieSpotlight.scrollIntoViewIfNeeded();
     await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
+    await seriesSpotlight.scrollIntoViewIfNeeded();
     await seriesSpotlight.getByRole('button',{name:'Related fixture series',exact:true}).waitFor();
     assert.equal(await movieSpotlight.locator('[data-ui="poster-card"][data-shape="poster"]').count(),4);
     assert.equal(await film.getAttribute('data-shape'),'poster','addon catalogue artwork retains portrait shape');
@@ -2347,6 +2349,13 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     const previousEpisode=board.locator('[data-ui="watch-continue-shelf"] [data-ui="wide-card"]').filter({hasText:'Fixture anime series'});
     await previousEpisode.locator('[data-ui="wide-card-time"]').filter({hasText:'2 min left'}).waitFor();
     const alignedHomeShelves=async()=>{
+      for(const kind of ['movie','series']){
+        const shelf=board.locator('[data-home-spotlight="'+kind+'"]');
+        if(await shelf.count()){
+          await shelf.scrollIntoViewIfNeeded();
+          await shelf.locator('[data-ui="poster-card"]').first().waitFor();
+        }
+      }
       const rows=await board.evaluate(async root=>{
         const shelfSelector='[data-home-resume],[data-home-spotlight],.tsugi-home-next-episodes';
         const rows=()=>[...root.querySelectorAll(shelfSelector)];
@@ -3388,7 +3397,11 @@ export async function verifyWatchSpotlightArtworkBrowser({browser,origin,install
       await hub.locator('[data-watch-destination="standalone"]').click();
       await hub.getByRole('button',{name:'Continue',exact:true}).click();
       const shelves=watch.locator('[data-home-spotlight]');
-      await Promise.all(['movie','series'].map(kind=>watch.locator('[data-home-spotlight="'+kind+'"] [data-ui="poster-card"]').first().waitFor({timeout:8000})));
+      for(const kind of ['movie','series']){
+        const shelf=watch.locator('[data-home-spotlight="'+kind+'"]');
+        await shelf.scrollIntoViewIfNeeded();
+        await shelf.locator('[data-ui="poster-card"]').first().waitFor({timeout:8000});
+      }
       const geometry=()=>shelves.evaluateAll(rows=>rows.map(row=>{
         const images=[...row.querySelectorAll('[data-ui="poster-card-image"]')].map(el=>el.getBoundingClientRect());
         return images.map(({width,height,top})=>({width,height,top:top-images[0].top}));
