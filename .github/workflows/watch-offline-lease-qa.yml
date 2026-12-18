@@ -1,0 +1,38 @@
+name: Isolated Windows offline playback file lease
+on:
+  push:
+    branches: [research/watch-offline-lease-qa]
+    paths:
+      - '.github/workflows/watch-offline-lease-qa.yml'
+      - 'tools/qa/watch-offline/**'
+permissions:
+  contents: read
+jobs:
+  lease:
+    if: github.repository == 'G1NYU/TSUGI' && github.event_name == 'push' && github.ref == 'refs/heads/research/watch-offline-lease-qa'
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Fetch and verify the checkout's pinned Windows runtime
+        shell: pwsh
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Verify native sharing and real mpv playback entry lifetime
+        timeout-minutes: 3
+        shell: pwsh
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+          PYTHONUTF8: '1'
+        run: |
+          $runtime = (Resolve-Path './packages/desktop/vendor/x86_64').Path
+          if ((Get-Content (Join-Path $runtime 'libmpv.version')).Trim() -ne '20261117-0a3dc26') {
+            throw 'Unexpected TSUGI libmpv pin; recheck the C ABI before running this fixture.'
+          }
+          python -B tools/qa/watch-offline/watch-offline-lease.py (Join-Path $runtime 'libmpv-2.dll')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
