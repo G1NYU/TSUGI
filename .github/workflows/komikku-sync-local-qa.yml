@@ -1,0 +1,76 @@
+name: Isolated Komikku sync compatibility QA
+on:
+  push:
+    branches: [research/komikku-sync-local-qa]
+    paths:
+      - '.github/workflows/komikku-sync-local-qa.yml'
+      - 'tools/qa/komikku-sync/**'
+permissions:
+  contents: read
+jobs:
+  exact-page-loopback:
+    if: github.repository == 'G1NYU/TSUGI' && github.event_name == 'push' && github.ref == 'refs/heads/research/komikku-sync-local-qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Fetch and verify exact official pinned release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          dest="$RUNNER_TEMP/komikku-pinned"
+          mkdir "$dest"
+          curl -fsSL --connect-timeout 8 --max-time 80 --max-filesize 15000000 --proto '=https' --proto-redir '=https' \
+            -o "$dest/syncyomi_1.9.1_linux_x86_64.tar.gz" \
+            'https://github.com/SyncYomi/SyncYomi/releases/download/v1.9.1/syncyomi_1.9.1_linux_x86_64.tar.gz'
+          curl -fsSL --connect-timeout 8 --max-time 100 --max-filesize 190000000 --proto '=https' --proto-redir '=https' \
+            -o "$dest/Suwayomi-Server-v2.4.2373.jar" \
+            'https://github.com/Suwayomi/Suwayomi-Server/releases/download/v2.4.2373/Suwayomi-Server-v2.4.2373.jar'
+          (
+            cd "$dest"
+            printf '%s\n' \
+              '25776cdccb2048019c39c84e74e9a7af6b44463ec41f35acc1e6bc6476fa7dd3  syncyomi_1.9.1_linux_x86_64.tar.gz' \
+              'dd05d523cc785b7acf90c9feac0bc84c53d5fb3af5ab2a33653646e2076e5217  Suwayomi-Server-v2.4.2373.jar' \
+              | sha256sum --strict -c
+          )
+      - name: Generate original test media and exercise fail-closed driver checks
+        shell: bash
+        working-directory: tools/qa/komikku-sync
+        run: |
+          set -euo pipefail
+          umask 077
+          now_ms="$(python3 -B -c 'import time; print(time.time_ns() // 1_000_000)')"
+          python3 -B prepare_fixture.py "$RUNNER_TEMP/komikku-original-fixture" --time-ms "$now_ms"
+          TSUGI_LOCAL_SYNC_FIXTURE="$RUNNER_TEMP/komikku-original-fixture" python3 -B -m unittest -v
+      - name: Run pinned services in a disposable loopback-only network namespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/komikku-pinned"
+          fixture="$RUNNER_TEMP/komikku-original-fixture"
+          driver="$GITHUB_WORKSPACE/tools/qa/komikku-sync/verify_local_sync.py"
+          java_bin="$(command -v java)"
+          python_bin="$(command -v python3)"
+          java_major="$("$java_bin" -version 2>&1 | sed -nE '1s/.*version "([0-9]+).*/\1/p')"
+          test "${java_major:-0}" -ge 21
+          # After downloads no external network exists inside this namespace.
+          # Root sets up lo only; then the runner account starts the two services.
+          # If the runner disallows network namespaces, stop rather than running on real network.
+          sudo --non-interactive unshare --net -- /bin/bash -c '
+            set -euo pipefail
+            umask 077
+            /usr/sbin/ip link set lo up
+            test "$(/usr/sbin/ip -o link show | wc -l)" -eq 1
+            test -z "$(/usr/sbin/ip -o route show default)"
+            test -z "$(/usr/sbin/ip -o -6 route show default)"
+            exec /usr/sbin/runuser -u "$1" -- /usr/bin/env -i PATH="$2:/usr/bin:/bin" LANG=C.UTF-8 \
+              "$3" -B "$4" --fixture "$5" --syncyomi-archive "$6" --suwayomi-jar "$7" --disposable-loopback
+          ' _ "$(id -un)" "$(dirname "$java_bin")" "$python_bin" "$driver" "$fixture" \
+            "$dest/syncyomi_1.9.1_linux_x86_64.tar.gz" "$dest/Suwayomi-Server-v2.4.2373.jar"
