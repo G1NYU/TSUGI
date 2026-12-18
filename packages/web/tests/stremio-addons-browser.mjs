@@ -1344,7 +1344,8 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     }
     await page.setViewportSize(desktopViewport);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-redesign-continue.png'),animations:'disabled'});
-    await hubTabs.getByRole('button',{name:'New episodes',exact:true}).click();
+    const watchNavigation=watch.getByRole('navigation',{name:'Watch navigation',exact:true});
+    await watchNavigation.getByRole('button',{name:'Release calendar',exact:true}).click();
     await watch.locator('[data-watch-pane="calendar"]').waitFor();
     const calendar=board.locator('[data-ui="series-discovery"][data-calendar]');
     await calendar.locator('[data-feed="streaming-today"]').getByRole('button',{name:/Family Guy/}).waitFor();
@@ -1363,7 +1364,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
       return rule.width==='1px'&&rule.position==='absolute'&&rule.pointerEvents==='none'&&rule.content!=='none'&&rows.length>0&&rows.every((row,i)=>getComputedStyle(row).borderBottomWidth===(i===rows.length-1?'0px':'1px'));
     }),'calendar has a center rule and subtle horizontal item separators');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-redesign-calendar.png'),animations:'disabled'});
-    await hubTabs.getByRole('button',{name:'For you',exact:true}).click();
+    await watchNavigation.getByRole('button',{name:'Home',exact:true}).click();
     await film.waitFor();
     await watch.evaluate(node=>node.scrollTo({top:0,behavior:'instant'}));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-redesign-home.png'),animations:'disabled'});

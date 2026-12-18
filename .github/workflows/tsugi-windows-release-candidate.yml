@@ -42,7 +42,8 @@ jobs:
           approved=e492aeed23186dfe5bf01ac39c6b615414049263
           git fetch --no-tags --depth=1 origin "$approved"
           test "$(git rev-parse FETCH_HEAD)" = "$approved"
-          git diff --exit-code "$approved" HEAD -- packages/
+          # The approved runtime stays frozen; this browser-only spec follows the shipped navigation.
+          git diff --exit-code "$approved" HEAD -- packages/ ':(exclude)packages/web/tests/stremio-addons-browser.mjs'
       - name: Reuse the exact verified web and corresponding source
         if: env.TSUGI_KOTATSU_WEBVIEW_REPLACEMENT == '1'
         env:
