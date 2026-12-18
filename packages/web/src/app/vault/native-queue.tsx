@@ -3,7 +3,7 @@ import emptyFileRoom from '@/assets/design/resume/vault-empty-file-room.webp';
 import { CardContextMenu } from '@/components/media/card-context-menu';
 import { discordShareActions } from '@/components/media/discord-share';
 import { FaDiscord } from 'react-icons/fa';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Plural, Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { SelectionGlide } from '@/components/shell/selection-glide';
@@ -19,7 +19,7 @@ import { settings, useSetting } from '@/lib/settings';
 import { BrushBook, BrushDisc, BrushFolder, BrushPause, BrushPlay, BrushDownload, BrushRefresh, BrushTrash, BrushSliders, BrushList, BrushCheck, BrushPlug, BrushPlus, BrushSearch, BrushFile, TsugiIcon } from '@/components/tsugi-icons';
 import { TorBoxPanel } from './torbox-panel';
 import { nativeTorBox, supportsNativeTorBox } from './native-torbox';
-import { vaultTransferRate, vaultEta, reconcileVaultRows, type VaultQueueRow as Row } from './queue-model';
+import { vaultTransferRate, vaultEta, reconcileVaultRows, type VaultQueueCompletion, type VaultQueueRow as Row } from './queue-model';
 import { importBook, listBooks, type BookEntry } from '@/app/read/book-library';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { readCompletedVaultFile } from './completed-file';
@@ -155,22 +155,41 @@ function status(row: Row) {
   }
 }
 
-function VaultCompletionCheck({completionAt}:{completionAt?:number}){
+function VaultCompletionCheck({completion,claim}:{completion?:VaultQueueCompletion;claim:(completion:VaultQueueCompletion)=>boolean}){
   const path=useRef<SVGPathElement>(null);
+  const draw=useRef<{node:SVGPathElement;completion:VaultQueueCompletion;animation:Animation}>(null);
   useLayoutEffect(()=>{
-    if(completionAt===undefined||!path.current?.animate)return;
+    const node=path.current;
+    if(!completion||!node?.animate)return;
     const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
     const duration=240;
-    const elapsed=performance.now()-completionAt;
-    // Don't replay finished decorations when an archive/filter remounts a row.
-    if(reduced.matches||elapsed>=duration)return;
-    const animation=path.current.animate([{strokeDashoffset:'1'},{strokeDashoffset:'0'}],{duration,easing:'ease-out'});
-    animation.currentTime=Math.max(0,elapsed);
+    const elapsed=performance.now()-completion.observedAt;
+    const previous=draw.current;
+    let animation:Animation;
+    if(previous?.node===node&&previous.completion===completion){
+      // StrictMode replays the effect on the same path. Keep its real draw.
+      animation=previous.animation;
+    }else{
+      previous?.animation.cancel();
+      if(elapsed>=duration||!claim(completion)||reduced.matches)return;
+      animation=node.animate([{strokeDashoffset:'1'},{strokeDashoffset:'0'}],{duration,easing:'ease-out'});
+      animation.currentTime=Math.max(0,elapsed);
+      draw.current={node,completion,animation};
+    }
     const stopWhenReduced=()=>{if(reduced.matches)animation.cancel();};
+    stopWhenReduced();
+    const stopListening=()=>reduced.removeEventListener('change',stopWhenReduced);
     reduced.addEventListener('change',stopWhenReduced);
-    animation.onfinish=()=>reduced.removeEventListener('change',stopWhenReduced);
-    return ()=>{reduced.removeEventListener('change',stopWhenReduced);animation.cancel();};
-  },[completionAt]);
+    animation.addEventListener('finish',stopListening,{once:true});
+    animation.addEventListener('cancel',stopListening,{once:true});
+    return ()=>{
+      stopListening();
+      animation.removeEventListener('finish',stopListening);
+      animation.removeEventListener('cancel',stopListening);
+      // A real unmount detaches the path by the end of the synchronous commit.
+      queueMicrotask(()=>{if(!node.isConnected)animation.cancel();});
+    };
+  },[completion,claim]);
   return <svg className="kura-completion-check" viewBox="0 0 16 16" aria-hidden="true">
     <path ref={path} d="M3.3 8.3 6.3 11.3 12.8 4.8" pathLength="1" fill="none" stroke="currentColor"
       strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1" strokeDashoffset="0"/>
@@ -227,6 +246,12 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
     capturePanel.current?.querySelector<HTMLInputElement>('input[type="url"]')?.focus({preventScroll:true});
   }
   const [rows,setRows] = useState<Row[]>([]);
+  const drawnCompletions=useRef(new WeakSet<VaultQueueCompletion>());
+  const claimCompletionDraw=useCallback((completion:VaultQueueCompletion)=>{
+    if(drawnCompletions.current.has(completion))return false;
+    drawnCompletions.current.add(completion);
+    return true;
+  },[]);
   const [discardId,setDiscardId]=useState<string|null>(null);
   const [retryRow,setRetryRow]=useState<Row|null>(null);
   const [prioritizing,setPrioritizing]=useState('');
@@ -518,7 +543,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
       return t`${mib} MiB`;
     };
     return <CardContextMenu key={row.id} title={t`Completed media`} actions={shareActions}><div className="tsugi-vault-file-row tsugi-vault-task tsugi-dashboard-transfer" data-vault-job-id={row.id} data-state={row.state}>
-      <div className="tsugi-vault-task-main"><div className="kura-file-icon" data-kind={readingFile(row.vault_title||'')?'book':'audio'}>{readingFile(row.vault_title||'')?<BrushBook aria-hidden/>:<BrushDisc aria-hidden/>}</div><div className="tsugi-vault-task-text"><strong title={row.vault_title}>{row.vault_title}</strong><p className="kura-task-meta"><span className="tsugi-vault-task-state" data-state={row.state}>{localOnly&&<VaultCompletionCheck completionAt={row.completionAt}/>}<span>{status(row)}</span></span>{(row.bytes>0||showTotal)&&<span>{byteText(row.bytes)}{showTotal&&<> / {byteText(totalBytes)}</>}</span>}{localOnly&&<span className="tsugi-dashboard-destination" title={row.vault_path||folder}><BrushFolder aria-hidden/><Trans>Local</Trans></span>}</p>
+      <div className="tsugi-vault-task-main"><div className="kura-file-icon" data-kind={readingFile(row.vault_title||'')?'book':'audio'}>{readingFile(row.vault_title||'')?<BrushBook aria-hidden/>:<BrushDisc aria-hidden/>}</div><div className="tsugi-vault-task-text"><strong title={row.vault_title}>{row.vault_title}</strong><p className="kura-task-meta"><span className="tsugi-vault-task-state" data-state={row.state}>{localOnly&&<VaultCompletionCheck completion={row.completion} claim={claimCompletionDraw}/>}<span>{status(row)}</span></span>{(row.bytes>0||showTotal)&&<span>{byteText(row.bytes)}{showTotal&&<> / {byteText(totalBytes)}</>}</span>}{localOnly&&<span className="tsugi-dashboard-destination" title={row.vault_path||folder}><BrushFolder aria-hidden/><Trans>Local</Trans></span>}</p>
         {row.error&&<p role="alert">{youtubeAccessIssue(row)&&/^YouTube (?:requires|still requires) verification\b/u.test(row.error)
           ?<Trans>YouTube asked for verification. No file was saved.</Trans>:row.error}</p>}
         {youtubeAvailable&&youtubeAccessIssue(row)&&<button type="button" className="tsugi-read-action" onClick={event=>{reviewTrigger.current=event.currentTarget;setYoutubeSessionOpen(true);}}><Trans>YouTube download session</Trans></button>}

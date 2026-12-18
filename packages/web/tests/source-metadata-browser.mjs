@@ -70,7 +70,9 @@ function installSourceMetadataFixture(grouped = false, manyLanguages = false) {
     if (action.kind === 'source-inventory' || (grouped && action.kind === 'sources')) {
       base.requests.push(action);
       if (state.failSources) return emit(message.request, null, 'The original source inventory could not be verified.');
-      return emit(message.request, { nodes: sources, totalCount: sources.length + 2, complete: true });
+      const reply = () => emit(message.request, { nodes: sources, totalCount: sources.length + 2, complete: true });
+      if (state.holdSources) { state.releaseSources = reply; return; }
+      return reply();
     }
     if (action.kind === 'extension-website-status') {
       const row = extensions.find(row => row.pkgName === action.package);
@@ -297,8 +299,27 @@ async function verifyLongLanguageSettings(browser, origin, installDesktopFixture
     await page.getByRole('button', { name: 'Extensions', exact: true }).click();
     const extension = page.locator('[data-extension-package="org.tsugi.metadata.multi"]');
     const trigger = extension.getByRole('button', { name: 'Languages', exact: true });
-    await trigger.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Source languages', exact: true });
+    // The trigger can be disabled while the first inventory is in flight.
+    // Close during that window, then let the source reply finish.
+    await page.evaluate(() => { window.__sourceMetadataFixture.holdSources = true; });
+    await trigger.press('Enter');
+    await dialog.waitFor();
+    await page.waitForFunction(() => typeof window.__sourceMetadataFixture.releaseSources === 'function');
+    assert.equal(await trigger.isEnabled(), false);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'hidden'});
+    await page.evaluate(() => {
+      const fixture = window.__sourceMetadataFixture;
+      fixture.holdSources = false;
+      fixture.releaseSources();
+    });
+    await page.waitForFunction(() => {
+      const active = document.activeElement;
+      return active?.textContent?.trim() === 'Languages' && active.closest('[data-extension-package="org.tsugi.metadata.multi"]');
+    }, undefined, {timeout:3000});
+    assert.equal(await trigger.evaluate(node=>node===document.activeElement),true,'Escape during a pending inventory restores the exact trigger once enabled');
+    await trigger.press('Enter');
     const filter = dialog.getByRole('textbox', { name: 'Filter languages', exact: true });
     const close = await dialog.getByRole('button',{name:'Close',exact:true}).boundingBox();
     assert.ok(close && Math.abs(close.width-close.height)<=1, 'dialog presents a circular close control');

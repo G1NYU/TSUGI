@@ -1,5 +1,6 @@
 import type { HostEvent } from '@/lib/downloads/types';
-export type VaultQueueRow = Extract<HostEvent,{type:'state'}>['jobs'][number] & {speed?:number;completionAt?:number};
+export type VaultQueueCompletion = Readonly<{observedAt:number}>;
+export type VaultQueueRow = Extract<HostEvent,{type:'state'}>['jobs'][number] & {speed?:number;completion?:VaultQueueCompletion};
 export function vaultTransferRate(speed:number):string {
   if(!Number.isFinite(speed)||speed<=0)return '—';
   // eslint-disable-next-line lingui/no-unlocalized-strings -- international binary transfer rate unit symbols
@@ -16,10 +17,10 @@ export function reconcileVaultRows(old:VaultQueueRow[],next:VaultQueueRow[],obse
     const before=previous.get(row.id);
     const speed=row.state==='downloading'&&before?.state==='downloading'?before.speed||0:0;
     // A row first seen as complete is restored history, not a live success.
-    const completionAt=row.state==='done'&&before
-      ? before.state==='done'?before.completionAt:observedAt
+    const completion=row.state==='done'&&before
+      ? before.state==='done'?before.completion:observedAt===undefined?undefined:{observedAt}
       : undefined;
-    const updated={...row,speed,completionAt};
+    const updated={...row,speed,completion};
     return before&&JSON.stringify(before)===JSON.stringify(updated)?before:updated;
   });
 }

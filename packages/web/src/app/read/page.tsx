@@ -171,6 +171,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [hiddenSourceLanguages, setHiddenSourceLanguages] = React.useState(readHiddenSourceLanguages);
   const [preferredSourceLanguages, setPreferredSourceLanguages] = React.useState(readPreferredSourceLanguages);
   const [languageSettings, setLanguageSettings] = React.useState<{ key: string; name: string } | null>(null);
+  const languageSettingsTrigger = React.useRef<HTMLButtonElement | null>(null);
   const [languageSaveError, setLanguageSaveError] = React.useState(false);
   const [sourceContent, setSourceContent] = React.useState<ContentFilter>('');
   const [sourcesLoaded, setSourcesLoaded] = React.useState(false);
@@ -197,6 +198,16 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [coverFallback, setCoverFallback] = React.useState(readCoverFallback);
   const content = React.useRef<HTMLDivElement>(null);
   const [busy, setBusy] = React.useState(false);
+  React.useLayoutEffect(() => {
+    if (languageSettings || busy) return;
+    const trigger = languageSettingsTrigger.current;
+    languageSettingsTrigger.current = null;
+    // Loading the inventory can disable the opener before showModal() records
+    // it. Restore it after close, without stealing focus if the user moved on.
+    if (visible && trigger?.isConnected && !trigger.disabled && document.activeElement === document.body) {
+      trigger.focus({ preventScroll: true });
+    }
+  }, [busy, languageSettings, visible]);
   const lock = React.useRef(false);
   const [importRevision, setImportRevision] = React.useState(0);
   const refreshedImport = React.useRef(0);
@@ -929,7 +940,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     const members = group.members.filter(item => matchingSourceIds.has(item.id));
     return members.length ? [{ ...group, members }] : [];
   });
-  function revealExtensionLanguages(extension: Extension) {
+  function revealExtensionLanguages(extension: Extension, trigger: HTMLButtonElement) {
+    languageSettingsTrigger.current = trigger;
     setLanguageSaveError(false);
     setLanguageSettings({ key: extensionSourceKey(extension), name: extension.name });
     if (!sourcesLoaded) void run(loadSources);
@@ -1446,7 +1458,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
             <span className="min-w-0 basis-56 flex-1"><span className="block break-words font-medium">{extension.name}{extension.isInstalled && extension.hasUpdate === true && !extension.isObsolete && <small className="ms-2 text-[--tsugi-accent]"><Trans id="Update available">Update available</Trans></small>}{extension.isInstalled && extension.isObsolete && <small className="ms-2 text-[--tsugi-muted]"><Trans id="Obsolete">Obsolete</Trans></small>}</span><span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[--tsugi-muted]"><span>{languageLabel(extension.lang)}</span><span>{contentWarningLabel(extension.contentWarning)}</span><span>{versionLabel(extension.versionName, extension.isInstalled)}</span></span><span className="block break-all text-xs text-[--tsugi-muted]">{extension.pkgName}</span><ReaderRepositoryOrigin index={extension.storeIndexUrl} name={stores.find(store => store.indexUrl === extension.storeIndexUrl)?.name}/></span>
             {!extension.isInstalled && <ExtensionHealthBadge status={health === 'not-checked' && website ? website : health} />}
             {extension.isInstalled && extension.hasUpdate && !extension.isObsolete && <button className="tsugi-read-action" disabled={busy} onClick={() => void run(() => updateExtensions([extension]))}><Trans id="Update">Update</Trans></button>}
-            {extension.isInstalled && extension.lang === 'all' && <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => revealExtensionLanguages(extension)}><Trans id="Languages">Languages</Trans></button>}
+            {extension.isInstalled && extension.lang === 'all' && <button type="button" className="tsugi-read-action" disabled={busy} aria-haspopup="dialog" onClick={event => revealExtensionLanguages(extension, event.currentTarget)}><Trans id="Languages">Languages</Trans></button>}
             <button className="tsugi-read-action" disabled={busy || (!extension.isInstalled && extension.isObsolete)} onClick={() => void run(() => changeExtension(extension))}>{extension.isInstalled ? t({ id: "Uninstall", message: "Uninstall" }) : t({ id: "Install", message: "Install" })}</button>
             {extensionFailures[extension.pkgName] && <p className="basis-full text-xs text-[--tsugi-muted]" role="alert">{extensionFailures[extension.pkgName]}</p>}
           </div>)}

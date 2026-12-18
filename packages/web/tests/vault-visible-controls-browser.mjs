@@ -450,7 +450,11 @@ export async function verifyVaultCompletionDrawBrowser({browser,origin,installDe
       assert.equal(await page.evaluate(()=>window.__vaultCheckDraws.length),0,'opening Vault never animates restored completions');
       const row=page.locator('[data-vault-job-id="vault-audio-running"]');
       await row.getByText('Downloading',{exact:true}).waitFor();
-      await page.evaluate(()=>window.__vaultControlsFixture.complete('vault-audio-running'));
+      const startedAt=await page.evaluate(()=>{
+        const startedAt=performance.now();
+        window.__vaultControlsFixture.complete('vault-audio-running');
+        return startedAt;
+      });
       await row.getByText('Complete',{exact:true}).waitFor();
       const check=row.locator('.kura-completion-check');
       await check.waitFor();
@@ -464,9 +468,14 @@ export async function verifyVaultCompletionDrawBrowser({browser,origin,installDe
       const archive=page.locator('[aria-controls="kura-completed-downloads"]');
       await archive.press('Enter');
       await row.waitFor({state:'detached'});
-      await archive.press('Enter');
-      await check.waitFor();
-      assert.equal(await page.evaluate(()=>window.__vaultCheckDraws.length),draws.length,'snapshots and reopening the archive do not replay completion');
+      // Prove the same completion isn't claimed twice even if the archive
+      // remount appears inside the original eligible interval.
+      await page.evaluate(at=>Object.defineProperty(performance,'now',{configurable:true,value:()=>at+100}),startedAt);
+      try{
+        await archive.press('Enter');
+        await check.waitFor();
+        assert.equal(await page.evaluate(()=>window.__vaultCheckDraws.length),draws.length,'snapshots and reopening the archive do not replay completion');
+      }finally{await page.evaluate(()=>Reflect.deleteProperty(performance,'now'));}
       const archiveRows=page.locator('.kura-archive-rows [data-vault-job-id]');
       assert.equal(await archiveRows.count(),2);
       const hasRule=element=>element.evaluate(node=>getComputedStyle(node,'::after').content!=='none');
