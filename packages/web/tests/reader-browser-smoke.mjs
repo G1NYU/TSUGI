@@ -3,6 +3,7 @@ import { verifyWatchPreparedReentryBrowser } from './watch-prepared-reentry-brow
 import { verifyWatchHomeLauncherOrderBrowser } from './watch-home-launcher-order-browser.mjs';
 import { verifyCarouselMotionBrowser } from './carousel-motion-browser.mjs';
 import { verifyWatchCollectionResultArrowsBrowser } from './watch-collection-result-arrows-browser.mjs';
+import { verifyWatchHomeAioControlBrowser } from './watch-home-aio-control-browser.mjs';
 import { verifyWatchAioHomeLifecycleBrowser } from './watch-aio-home-lifecycle-browser.mjs';
 import { verifyWatchProviderCataloguesBrowser } from './watch-provider-catalogues-browser.mjs';
 import { verifySharedSearchControlsBrowser } from './shared-search-controls-browser.mjs';
@@ -786,6 +787,7 @@ readerSmoke: try {
     ['verifyWatchCustomPosterBrowser', browser => verifyWatchCustomPosterBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyWatchSpotlightArtworkBrowser', browser => verifyWatchSpotlightArtworkBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyWatchCollectionResultArrowsBrowser', browser => verifyWatchCollectionResultArrowsBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
+    ['verifyWatchHomeAioControlBrowser', browser => verifyWatchHomeAioControlBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyWatchAioHomeLifecycleBrowser', browser => verifyWatchAioHomeLifecycleBrowser({ browser, origin, installDesktopFixture })],
     ['verifyWatchProviderCataloguesBrowser', browser => verifyWatchProviderCataloguesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyWatchCataloguesOffBrowser', browser => verifyWatchCataloguesOffBrowser({ browser, origin, installDesktopFixture })],

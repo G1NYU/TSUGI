@@ -4,6 +4,7 @@ import { LiquidHeart } from './watch-motion';
 import { magneticAction } from '@/components/interaction-motion';
 import { appearanceStyle, artworkQuality, CardPreferences, useAppearance, type Appearance } from './watch-preferences';
 import { WatchPosterCard } from './watch-rating-badges';
+import { WatchHomeAioControl } from './watch-home-aio-control';
 import { SelectionGlide } from '@/components/shell/selection-glide';
 import { ProviderRating } from '@/components/provider-mark';
 import { useDesktopArea } from '@/lib/desktop-area';
@@ -873,6 +874,10 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
   const refreshButton=<button type="button" data-ui="watch-catalogue-refresh" className="tsugi-watch-text-action tsugi-watch-catalogue-refresh" aria-label={refreshLabel} title={refreshLabel} disabled={props.busy} onClick={()=>{if(homeKey)recentHome=undefined;invalidateTmdbPopular(props.profileId);invalidateHomeProviderCatalogues(props.profileId);setRevision(r=>r+1);}}><MovieGlyph name="refresh"/><span><Trans>Refresh</Trans></span></button>;
   const toolbar=railSearch||discoverSearch?searchButton:<div className="tsugi-watch-board-toolbar">{searchButton}</div>;
   const isHome=includeHistory&&!resumeOnly&&!searchOnly&&!seriesDiscovery;
+  // This branch alone defaults to the bare control. The URL can switch back
+  // to the current Home without changing any saved profile preferences.
+  const controlMode=new URLSearchParams(location.search).get('watchHomeControl');
+  const bareControl=isHome&&scope==='all'&&controlMode!=='current';
   const noStreamingSource=!searchOnly&&!resumeOnly&&scope==='all'&&!props.sources.some(s=>s.enabled&&s.manifest.resources.includes('stream'));
   const addonHint=t`Connect a streaming addon to play titles.`;
   const streamNotice=noStreamingSource?(isHome
@@ -880,11 +885,12 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
     : <p data-ui="watch-stream-notice" className="tsugi-watch-muted"><Trans>Browse titles now. Connect streaming addons in Settings to watch them.</Trans> <button type="button" className="tsugi-read-action" disabled={props.busy} onClick={props.openAddons}><Trans>Manage addons</Trans></button></p>):null;
   return <CardPreferences.Provider value={appearance}><section className="tsugi-watch-board"
     style={appearanceStyle(appearance) as React.CSSProperties}
-    data-tv={appearance.tv||undefined} data-effect={appearance.effect} data-focus-cards={appearance.focus||undefined}
-    data-expand={appearance.expand||undefined} data-dock={appearance.dock||undefined} data-ui="watch-catalogue-board" data-watch-home={includeHistory&&!resumeOnly&&!searchOnly||undefined} data-discovery-provider={seriesDiscovery?'tvmaze':undefined} data-search-only={searchOnly||undefined} hidden={props.paused} inert={props.paused}>
+    data-tv={!bareControl&&appearance.tv||undefined} data-effect={bareControl?undefined:appearance.effect} data-focus-cards={!bareControl&&appearance.focus||undefined}
+    data-expand={!bareControl&&appearance.expand||undefined} data-dock={!bareControl&&appearance.dock||undefined} data-ui="watch-catalogue-board" data-watch-home={includeHistory&&!resumeOnly&&!searchOnly||undefined} data-discovery-provider={seriesDiscovery?'tvmaze':undefined} data-search-only={searchOnly||undefined} hidden={props.paused} inert={props.paused}>
     {!props.paused&&(searchMount?createPortal(toolbar,searchMount):searchMount===undefined?toolbar:null)}
     {!isHome&&streamNotice}
-    {!searchOnly&&seriesDiscovery?<>{calendarOnly&&browseNavigation}<div className="tsugi-watch-catalogue-tools">{refreshButton}</div><SeriesDiscovery key={props.profileId+':'+revision} profileId={props.profileId} calendarOnly={calendarOnly} active={props.active&&!props.paused&&!searchOpen} busy={props.busy} posterPattern={props.posterPattern} cardActions={props.cardActions} openTitle={props.openTitle}/></>:!searchOnly&&<CatalogueRows homeKey={homeKey} key={JSON.stringify([props.profileId,scope,revision,homeKey??homeTargets.map(row=>row.key)])} {...props} paused={props.paused||searchOpen} targets={homeTargets} search="" scope={scope} includeHistory={includeHistory} resumeOnly={resumeOnly} browseNavigation={browseNavigation} catalogueAction={refreshButton} streamNotice={isHome?streamNotice:undefined}/>}
+    {bareControl?<WatchHomeAioControl key={props.profileId+':'+revision} profileId={props.profileId} targets={homeTargets}
+      active={props.active&&!props.paused&&!searchOpen} busy={props.busy} open={props.openTitle} tools={refreshButton} notice={streamNotice} withHero={controlMode==='aio-hero'}/>:!searchOnly&&seriesDiscovery?<>{calendarOnly&&browseNavigation}<div className="tsugi-watch-catalogue-tools">{refreshButton}</div><SeriesDiscovery key={props.profileId+':'+revision} profileId={props.profileId} calendarOnly={calendarOnly} active={props.active&&!props.paused&&!searchOpen} busy={props.busy} posterPattern={props.posterPattern} cardActions={props.cardActions} openTitle={props.openTitle}/></>:!searchOnly&&<CatalogueRows homeKey={homeKey} key={JSON.stringify([props.profileId,scope,revision,homeKey??homeTargets.map(row=>row.key)])} {...props} paused={props.paused||searchOpen} targets={homeTargets} search="" scope={scope} includeHistory={includeHistory} resumeOnly={resumeOnly} browseNavigation={browseNavigation} catalogueAction={refreshButton} streamNotice={isHome?streamNotice:undefined}/>}
     <dialog ref={attachDialog} id={dialogId} className="tsugi-watch-search-dialog tsugi-watch-search-palette" aria-label={t`Search titles`} onKeyDown={e=>{
       // Chromium's native search input can consume Escape before the dialog
       // gets its cancel event. A contextual menu keeps its own Escape.

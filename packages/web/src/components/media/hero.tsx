@@ -881,6 +881,46 @@ export function Hero({
   );
 }
 
+interface FollowTarget<T> {
+  focus(item:T):void;
+  point(item:T):void;
+  leave():void;
+}
+
+export function useFollowTarget<T>(setPicked:(item:T)=>void,setResting:(item:T|null)=>void):FollowTarget<T>{
+  const timer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+  const follow = React.useMemo<FollowTarget<T>>(() => {
+    let pointed: T | undefined;
+    let pointerPick = false;
+    const pick = (item: T, byPointer: boolean) => {
+      pointerPick = byPointer;
+      clearTimeout(timer.current);
+      setResting(null);
+      timer.current = setTimeout(() => {
+        setPicked(item);
+        setResting(item);
+      }, FOLLOW_DELAY_MS);
+    };
+    return {
+      focus: (item) => pick(item, false),
+      point: (item) => {
+        if (item === pointed) return;
+        pointed = item;
+        pick(item, true);
+      },
+      // Only the pointer's own pick: rows scrolling away from it leave cards too.
+      leave: () => {
+        pointed = undefined;
+        if (!pointerPick) return;
+        clearTimeout(timer.current);
+        setResting(null);
+      },
+    };
+  }, [setPicked,setResting]);
+  React.useEffect(() => () => clearTimeout(timer.current), []);
+  return follow;
+}
+
 interface Follow {
   focus(item: BaseItemDto): void;
   point(item: BaseItemDto): void;
@@ -904,17 +944,15 @@ export function useHeroTarget(item: BaseItemDto) {
 }
 
 /** The whole window's backdrop, or the hero's top corner's. */
-function FollowBackdrop({
-  item,
+export function FollowBackdrop({
+  src,
   corner,
   trailer,
 }: {
-  item: BaseItemDto | undefined;
+  src: string | undefined;
   corner: boolean;
   trailer: { box: React.ReactNode; shown: boolean };
 }) {
-  const { client } = useSession();
-  const src = item && backdropSrc(client, item);
   const fade = cn(
     'transition-opacity duration-700',
     trailer.shown && 'opacity-0'
@@ -1005,36 +1043,7 @@ export function FollowHero({
     if (picked) lastPicks.set(userKey, picked);
   }, [picked, userKey]);
   const [scroller, setScroller] = React.useState<HTMLDivElement | null>(null);
-  const timer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
-  const follow = React.useMemo<Follow>(() => {
-    let pointed: BaseItemDto | undefined;
-    let pointerPick = false;
-    const pick = (item: BaseItemDto, byPointer: boolean) => {
-      pointerPick = byPointer;
-      clearTimeout(timer.current);
-      setResting(null);
-      timer.current = setTimeout(() => {
-        setPicked(item);
-        setResting(item);
-      }, FOLLOW_DELAY_MS);
-    };
-    return {
-      focus: (item) => pick(item, false),
-      point: (item) => {
-        if (item === pointed) return;
-        pointed = item;
-        pick(item, true);
-      },
-      // Only the pointer's own pick: rows scrolling away from it leave cards too.
-      leave: () => {
-        pointed = undefined;
-        if (!pointerPick) return;
-        clearTimeout(timer.current);
-        setResting(null);
-      },
-    };
-  }, []);
-  React.useEffect(() => () => clearTimeout(timer.current), []);
+  const follow=useFollowTarget<BaseItemDto>(setPicked,setResting);
   // A TV's top bar steps aside while focus is in the rows, showing more of the
   // hero; Back still reaches it.
   React.useEffect(() => {
@@ -1058,18 +1067,37 @@ export function FollowHero({
 
   return (
     <FollowContext.Provider value={follow}>
+      <FollowHeroScrollFrame corner={corner} setScroller={setScroller}
+        backdrop={<FollowBackdrop src={item&&backdropSrc(client,item)} corner={corner} trailer={trailer}/>}
+        content={item?<FollowDetails item={item}/>:loading?<HeroTextSkeleton/>:null}>
+        {children}
+      </FollowHeroScrollFrame>
+    </FollowContext.Provider>
+  );
+}
+
+/** Shared fixed hero and independently scrolling row viewport. */
+export function FollowHeroScrollFrame({corner=false,className,scrollId='home-rows',setScroller,backdrop,content,children}:{
+  corner?:boolean;className?:string;scrollId?:string;
+  setScroller:(node:HTMLDivElement|null)=>void;
+  backdrop:React.ReactNode;content:React.ReactNode;children:React.ReactNode;
+}){
+  // Read the same ref state that drives the viewport provider in the caller.
+  const [scroller,setRoot]=React.useState<HTMLDivElement|null>(null);
+  const assignRoot=React.useCallback((node:HTMLDivElement|null)=>{setRoot(node);setScroller(node);},[setScroller]);
+  return (
       <div
         // The hero's height is fixed, so the rows don't move as details
         // change. A top bar mostly covers artwork, so it takes only part of its
         // height from the rows.
         className={cn(
-          'relative z-[1] -mt-[var(--top-bar,0px)] flex h-dvh flex-col',
+          'relative z-[1] -mt-[var(--top-bar,0px)] flex h-dvh flex-col',className,
           corner
             ? '[--hero-h:calc(45dvh+var(--top-bar,0px)*0.3)]'
             : '[--hero-h:calc(55dvh+var(--top-bar,0px)*0.3)]'
         )}
       >
-        <FollowBackdrop item={item} corner={corner} trailer={trailer} />
+        {backdrop}
         <section
           data-ui="hero"
           data-follow
@@ -1082,18 +1110,14 @@ export function FollowHero({
               corner && 'lg:max-w-[40vw]'
             )}
           >
-            {item ? (
-              <FollowDetails item={item} />
-            ) : loading ? (
-              <HeroTextSkeleton />
-            ) : null}
+            {content}
           </div>
         </section>
         <div
-          ref={setScroller}
+          ref={assignRoot}
           data-ui="hero-rows"
           data-nav-snap
-          data-scroll-restoration-id="home-rows"
+          data-scroll-restoration-id={scrollId}
           // What a card may take of the rows' height, past the room above a
           // revealed row and its header. It clips sideways too, so it pads
           // room for a card's focus ring.
@@ -1104,6 +1128,5 @@ export function FollowHero({
           </ScrollRoot.Provider>
         </div>
       </div>
-    </FollowContext.Provider>
   );
 }

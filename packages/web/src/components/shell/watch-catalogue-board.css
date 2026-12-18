@@ -549,3 +549,6 @@
 @media (prefers-reduced-motion:reduce) {
   .tsugi-home-featured .tsugi-hero-frame[data-hero-frame='front'] {transition:none}
 }
+
+/* The experiment fits the same AIO scroll frame below Watch’s normal shell. */
+.tsugi-watch-board .watch-aio-follow-control{height:max(300px,calc(100dvh - 128px));}
