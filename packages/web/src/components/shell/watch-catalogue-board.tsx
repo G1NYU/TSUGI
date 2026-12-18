@@ -283,7 +283,7 @@ const HERO_BACKDROP_RETENTION_MS=500;
 function MoviesHeroArtwork({sources,reducedMotion}:{sources:HeroArtSource[];reducedMotion:boolean}){
   const signature=JSON.stringify(sources);
   const [failed,setFailed]=React.useState<{signature:string;count:number}>();
-  const [layers,setLayers]=React.useState<{front:(HeroArtSource & {paintedUrl:string})|null;back:HeroArtSource|null}>({front:null,back:null});
+  const [layers,setLayers]=React.useState<{front:(HeroArtSource & {paintedUrl:string;ratio:number})|null;back:HeroArtSource|null}>({front:null,back:null});
   const attempt=failed?.signature===signature?failed.count:0;
   const incoming=sources[attempt];
   const pending=incoming?.url!==layers.front?.url?incoming:undefined;
@@ -303,10 +303,10 @@ function MoviesHeroArtwork({sources,reducedMotion}:{sources:HeroArtSource[];redu
     setFailed({signature,count:attempt+1});
     if(attempt+1>=sources.length)setLayers(old=>old.front?.url===url?old:{front:null,back:null});
   }
-  return <>
+  return <BackdropFrame className="pointer-events-none tsugi-watch-featured-art">
     {sources.length>0&&layers.front&&<div className="tsugi-home-hero-ambient" aria-hidden="true"
-      style={{'--tsugi-hero-ambient-art':`url(${JSON.stringify(layers.front.paintedUrl)})`} as React.CSSProperties}/>}
-    <BackdropFrame className="pointer-events-none tsugi-watch-featured-art">
+      style={{'--tsugi-hero-ambient-art':`url(${JSON.stringify(layers.front.paintedUrl)})`,
+        '--tsugi-hero-ambient-ratio':layers.front.ratio} as React.CSSProperties}/>}
     {(sources.length?[back,layers.front,pending]:[]).filter((source):source is HeroArtSource=>!!source).map(source=>{
       const stage=source.url===pending?.url?'pending':source.url===layers.front?.url?'front':'back';
       return <CachedImage key={source.url} src={source.url} alt="" draggable={false} loading="eager" decoding="async"
@@ -316,7 +316,7 @@ function MoviesHeroArtwork({sources,reducedMotion}:{sources:HeroArtSource[];redu
           const image=event.currentTarget;
           const ready=()=>{
             if(!image.isConnected||image.dataset.heroFrame!=='pending'||!image.naturalWidth)return;
-            setLayers(old=>({front:{...source,paintedUrl:image.currentSrc},back:reducedMotion?null:old.front}));
+            setLayers(old=>({front:{...source,paintedUrl:image.currentSrc,ratio:image.naturalWidth/image.naturalHeight},back:reducedMotion?null:old.front}));
           };
           const reject=()=>{if(image.isConnected&&image.dataset.heroFrame==='pending')failedImage(source.url);};
           if(typeof image.decode==='function')void image.decode().then(ready,reject);
@@ -327,8 +327,7 @@ function MoviesHeroArtwork({sources,reducedMotion}:{sources:HeroArtSource[];redu
           if(event.propertyName==='opacity')releaseBack();
         }}/>
     })}
-    </BackdropFrame>
-  </>;
+  </BackdropFrame>;
 }
 
 const HERO_TITLE_WAIT_MS=1800;
@@ -388,16 +387,20 @@ function MoviesHomeHero({profileId,featuredItems,active,paused,busy,customizing,
     const catalogue=(id:string)=>board.querySelector(`[data-collection-group="${id}"] .tsugi-home-collection-carousel`);
     const lastRow=catalogue('streaming-services')??catalogue('discover-collections');
     if(!lastRow)return;
-    let previous=-1;
+    let previousHeight=-1,previousReach=-1;
     const sync=()=>{
       // Both boxes move together during scroll. Only a layout change changes this span.
-      const distance=Math.max(0,Math.ceil(lastRow.getBoundingClientRect().bottom-hero.getBoundingClientRect().bottom));
-      if(distance!==previous){hero.style.setProperty('--tsugi-home-ambient-reach',`${distance}px`);previous=distance;}
+      const heroBox=hero.getBoundingClientRect();
+      const reach=Math.max(0,Math.ceil(lastRow.getBoundingClientRect().bottom-heroBox.bottom));
+      if(heroBox.height!==previousHeight){
+        hero.style.setProperty('--tsugi-home-hero-height',`${heroBox.height}px`);previousHeight=heroBox.height;
+      }
+      if(reach!==previousReach){hero.style.setProperty('--tsugi-home-ambient-reach',`${reach}px`);previousReach=reach;}
     };
     sync();
     const observer=new ResizeObserver(sync);
     [board,hero,lastRow].forEach(node=>observer.observe(node));
-    return ()=>{observer.disconnect();hero.style.removeProperty('--tsugi-home-ambient-reach');};
+    return ()=>{observer.disconnect();hero.style.removeProperty('--tsugi-home-ambient-reach');hero.style.removeProperty('--tsugi-home-hero-height');};
   },[hasHero,sectionOrder]);
   React.useEffect(()=>{if(displayedKey&&displayedKey!==heroKey)setHeroKey(displayedKey);},[displayedKey,heroKey]);
   React.useEffect(()=>{

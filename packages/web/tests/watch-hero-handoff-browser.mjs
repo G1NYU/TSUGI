@@ -40,30 +40,55 @@ async function assertHeroAmbient(page,hero,wide){
   const ambient=hero.locator('.tsugi-home-hero-ambient');
   const metrics=await ambient.evaluate(node=>{
     const rect=node.getBoundingClientRect();
-    const hero=node.parentElement;
+    const frame=node.parentElement;
+    const hero=frame.parentElement;
     const board=hero.closest('.tsugi-watch-board');
     const target=board.querySelector('[data-collection-group="streaming-services"] .tsugi-home-collection-carousel').getBoundingClientRect();
     const front=hero.querySelector('[data-hero-frame="front"]');
     const box=hero.getBoundingClientRect();
+    const sharp=front.getBoundingClientRect();
     const style=getComputedStyle(node),art=getComputedStyle(node,'::before');
-    return {start:rect.top-box.bottom,end:rect.bottom-target.bottom,span:rect.height,width:rect.width-rect.width%1,
+    return {start:rect.top-box.bottom,end:rect.bottom-target.bottom,span:rect.height,
       pointer:style.pointerEvents,backdrop:style.backdropFilter,filter:art.filter,mask:style.maskImage,
-      sameArtwork:art.backgroundImage.includes(front.currentSrc)};
+      sameArtwork:art.backgroundImage.includes(front.currentSrc)&&art.backgroundPosition===getComputedStyle(front).objectPosition,
+      sharedBottom:Math.abs(sharp.bottom-rect.bottom),sameWidth:Math.abs(rect.width-sharp.width),
+      seam:Math.round(box.bottom),sampleStart:Math.round(box.left+box.width*.52),sampleEnd:Math.round(box.right-40)};
   });
-  assert.equal(metrics.start,-88);
+  assert.equal(metrics.start,-115,'the two treatments overlap across the former join');
   assert.ok(Math.abs(metrics.end)<=1,'ambient fade ends at measured Streaming Services edge: '+JSON.stringify(metrics));
-  assert.ok(metrics.span>200&&metrics.span<=(wide?1168:848),'ambient only paints the first shelves');
+  assert.ok(metrics.span>200&&metrics.span<=(wide?1195:875),'ambient only paints the first shelves');
   assert.equal(metrics.pointer,'none');
   assert.equal(metrics.backdrop,'none');
   assert.equal(metrics.filter,'blur(16px)');
-  assert.match(metrics.mask,/^linear-gradient.*88px/,'no abrupt change where the sharp hero ends');
-  assert.equal(metrics.sameArtwork,true,'uses the actual decoded hero image');
+  assert.match(metrics.mask,/^linear-gradient.*240px/,'no abrupt change where the sharp hero ends');
+  assert.ok(metrics.sameArtwork&&metrics.sharedBottom<1&&metrics.sameWidth<1,'sharp and blurred layers share source and pixel alignment');
+  // Examine actual painted rows, not just CSS. Use the clear artwork at the
+  // right of the page, excluding the title, controls and first shelf.
+  const pixels=await page.screenshot({animations:'disabled',scale:'css'});
+  const seamJump=await page.evaluate(async ({pixels,y,left,right})=>{
+    const img=new Image();img.src='data:image/png;base64,'+pixels;await img.decode();
+    const canvas=Object.assign(document.createElement('canvas'),{width:img.width,height:img.height});
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0);
+    const width=right-left;
+    const area=ctx.getImageData(left,y-8,width,17).data;
+    const levels=[];
+    for(let row=1;row<17;row++){
+      let total=0;
+      for(let x=0;x<width;x++)for(let c=0;c<3;c++){
+        const i=(row*width+x)*4+c;
+        total+=Math.abs(area[i]-area[i-width*4]);
+      }
+      levels.push(total/(width*3));
+    }
+    return Math.max(...levels);
+  },{pixels:pixels.toString('base64'),y:metrics.seam,left:metrics.sampleStart,right:metrics.sampleEnd});
+  assert.ok(seamJump<6,'no abrupt one-pixel color jump at the hero join (0–255): '+seamJump);
   assert.equal(await hero.locator('.watch-kicker').count(),0,'duplicate Featured label is removed');
   assert.equal(await hero.locator('.tsugi-home-hero-title[data-hero-title-state="text"]>span').evaluate(node=>getComputedStyle(node).backgroundClip),'text');
   await page.emulateMedia({forcedColors:'active'});
   assert.equal(await ambient.isVisible(),false,'ambient treatment does not compete with high contrast colors');
   await page.emulateMedia({forcedColors:'none'});
-  return metrics;
+  return {...metrics,seamJump};
 }
 
 export async function verifyWatchHeroHandoffBrowser({browser,origin,installDesktopFixture,screenshotDir}){
@@ -234,6 +259,10 @@ export async function verifyWatchHeroHandoffBrowser({browser,origin,installDeskt
       await page.setViewportSize({width:2048,height:1124});
       await watch.locator('[data-home-resume]').evaluate(node=>node.scrollIntoView({block:'start',behavior:'instant'}));
       await page.screenshot({path:join(screenshotDir,'movies-home-shelves-2048.png'),animations:'disabled'});
+      await page.setViewportSize({width:2048,height:1880});
+      await hero.evaluate(node=>node.scrollIntoView({block:'start',behavior:'instant'}));
+      await page.screenshot({path:join(screenshotDir,'movies-home-single-scene.png'),animations:'disabled'});
+
     }
     console.log('PASS: Movies retains the previous frame during a delayed backdrop load, fades decoded artwork, honors reduced motion, and shows either the settled logo or text without a fallback flash.');
   }catch(error){console.error((await page.locator('body').innerText({timeout:2000}).catch(()=>'')).slice(0,1800));throw error;}finally{release();releaseLogo();await page.close();}

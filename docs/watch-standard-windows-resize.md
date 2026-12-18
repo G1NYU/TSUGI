@@ -115,11 +115,11 @@ node --test packages/web/tests/watch-standard-resize-benchmark.test.mjs
 
 ## Movies Home artwork and row defaults
 
-The hero itself keeps the original artwork crop. One non-interactive, bounded
-blurred layer samples the already decoded image and fades into the bottom of
-the Streaming Services card lane (or Discover when services are hidden).
-The span changes on layout changes, not while scrolling. It does not use a
-backdrop readback, track scroll events, or participate in window resizing.
+One continuous cover crop spans the hero and first shelves. A non-interactive,
+bounded blur uses the very same source coordinates and eases in across the
+hero’s lower edge; it is not a second crop. Both fade at the Streaming Services
+card lane (or Discover when services are hidden). The span changes on layout
+changes, not scrolling, and does not participate in window resizing.
 Forced colors and reduced transparency suppress the extension.
 
 For a new profile or after restoring Home layout defaults, Continue watching
