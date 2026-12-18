@@ -40,3 +40,19 @@ All ten immediate cases joined a fresh WebView2 capture because no ready preview
 - **Windows stage:** [native hero replay](https://github.com/G1NYU/TSUGI/actions/runs/50232775792) compared the ordinary Cinematic Hero setting on/off using the same decoded visible Home rows, no third-party posters, and unchanged native click-to-live witness. Record the click, geometry change, native guard retirement and exposed paint separately. Do not use this proof as Music/Reader parity or a GPU diagnosis without a control.
 
 No new Windows installer or release is implied by these diagnostic runs.
+
+## Windows timing split: the fresh preview dominates the wait
+
+The [instrumented #209 Windows replay](https://github.com/G1NYU/TSUGI/actions/runs/50252911326) used the exact verified #209 portable assets and ordinary physical wheel/Restore input. The separate diagnostic executable added opt-in timing only and was not a replacement installer. All 20 physical clicks qualified, with five in each fresh/cache arm and size. An opaque guard and exposed live-pixel witness were required. Do not mix these instrumented measurements with the earlier baseline.
+
+| Median (ms) | Wide, cached | Wide, fresh after scroll | Compact, cached | Compact, fresh after scroll |
+| --- | ---: | ---: | ---: | ---: |
+| Native Restore request to WebView2 capture callback | 0 | 190.4 | 0 | 75.0 |
+| Native Restore request to start of the cover | 0.1 | 222.3 | 0.1 | 83.2 |
+| PNG decode from the selected preview | 23.1 | 24.9 | 6.5 | 7.7 |
+| Native cover creation | 5.1 | 6.8 | 2.3 | 2.7 |
+| Physical click to witnessed live pixels | 325 | 539 | 228 | 353 |
+
+The cached PNG was decoded *before* the click; its decode time is not on the cached Restore wait. The fresh samples all used the same fast WebView2 capture path, not fallback. The capture callback accounts for most of the delay in both sizes. Further investigation should test one earlier, coalesced Movies Home prepare after settled scroll, compare the same physical inputs, and preserve the freshness, opaque guard, native fallback, focus and resize behavior. A prototype is not a speed improvement until the paired Windows experiment proves one.
+
+A separate #211 Linux renderer audit completed 48 matched trusted scroll passes, with both orderings and visible pixel witnesses for protected artwork. It did not reproduce a slower first near-hero scroll from rating badges or custom artwork on its controlled dataset. This does not rule out Windows WebView2, the native artwork fetcher, or real library load, and does not resolve scrolling stutter.
