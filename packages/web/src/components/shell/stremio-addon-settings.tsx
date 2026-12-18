@@ -224,14 +224,6 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
   const activeTrackers=trackerConnections?.profileId===profileId&&trackerConnections?.pane===pane?trackerConnections:null;
   React.useEffect(()=>{if(!entered||!onPlay||profileId===undefined||setupVerified!==profileId)return;let live=true;void listWatchCollections(profileId).then(data=>{if(live)setCollectionState({profileId,data});}).catch(()=>{});return ()=>{live=false;};},[entered,profileId,setupVerified,onPlay]);
   const [title,setTitle]=React.useState<CatalogPage['items'][number]|null>(null);
-  const keepHomeWindowFrame=workspace&&directWatch&&(pane==='home'||pane==='discover')&&!title&&historyActive&&entered&&profileReady
-    &&profileId!==undefined&&setupVerified===profileId;
-  React.useEffect(()=>{
-    const shell=appBridge();
-    if(shell?.platform!=='windows'||!keepHomeWindowFrame)return;
-    shell.send({type:'watch-home-window-frames',active:true,overlapReplacement:pane==='home'});
-    return ()=>shell.send({type:'watch-home-window-frames',active:false});
-  },[keepHomeWindowFrame,pane,profileId]);
   const [seriesLinks,setSeriesLinks]=React.useState<AnimeSeriesIntent|null>(null);
   const [details,setDetails]=React.useState<AddonMetadata|null>(null);
   const [titleLoading,setTitleLoading]=React.useState(false);
@@ -1121,7 +1113,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
     choose(null);setBoardSearch(name);setPane('home');
   }
   const ratingEnabled={...ratingFlags,mdblist:ratingFlags.mdblist&&trackerConnections?.profileId===profileId&&trackerConnections?.mdblist===true,simkl:ratingFlags.simkl&&trackerConnections?.profileId===profileId&&trackerConnections?.simkl===true};
-  return <WatchRatingScope key={profileId??0} profileId={profileId} enabled={ratingEnabled}><section className={workspace?onPlay?'tsugi-watch-workspace tsugi-watch-hub':'tsugi-app-general tsugi-watch-workspace tsugi-watch-configuration':'tsugi-app-general'} data-ui="stremio-addon-settings" data-watch-layout={workspace&&directWatch?layout:undefined} data-watch-pane={pane} data-window-restore-intent={keepHomeWindowFrame&&pane==='home'||undefined} aria-labelledby={titleId}>
+  return <WatchRatingScope key={profileId??0} profileId={profileId} enabled={ratingEnabled}><section className={workspace?onPlay?'tsugi-watch-workspace tsugi-watch-hub':'tsugi-app-general tsugi-watch-workspace tsugi-watch-configuration':'tsugi-app-general'} data-ui="stremio-addon-settings" data-watch-layout={workspace&&directWatch?layout:undefined} data-watch-pane={pane} aria-labelledby={titleId}>
     {workspace&&!hubChooser&&<header className={browseChrome?'tsugi-watch-hub-header tsugi-discover-topbar':homeChrome?'tsugi-watch-hub-header tsugi-watch-home-topbar':onPlay&&!inSettings?'tsugi-watch-hub-header':'tsugi-watch-workspace-banner'} style={{'--tsugi-watch-art':"url('/design/watch/watch-hero.webp')"} as React.CSSProperties}>
       {browseChrome?<><div className="tsugi-discover-crumb"><button type="button" className="tsugi-discover-icon" aria-label={t`Back to Movies & TV`} disabled={busy} onClick={()=>void selectPane('home')}><MovieGlyph name="back"/></button><span><Trans>Movies &amp; TV</Trans></span><span aria-hidden="true">/</span><h3 id={titleId}>{animeChrome?<Trans>Anime</Trans>:dramaChrome?<Trans>Asian Drama</Trans>:amvChrome?<Trans>AMVs</Trans>:<Trans>Discover</Trans>}</h3></div>
         <div className="tsugi-discover-top-tools">{!desktopArea&&<div ref={setSearchMount} data-ui="watch-discover-search"/>}{discoverChrome&&<button type="button" className="tsugi-discover-icon" aria-label={t`Open release calendar`} disabled={busy} onClick={()=>void selectPane('calendar')}><MovieGlyph name="calendar"/></button>}<button type="button" className="tsugi-discover-icon" aria-label={t`Open Watch settings`} disabled={busy} onClick={()=>void selectPane('addons')}><TsugiWorkspaceSettingsIcon /></button></div></>:<>

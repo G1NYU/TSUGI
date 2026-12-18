@@ -781,6 +781,7 @@ readerSmoke: try {
     ['verifyAioSharedSidebarBrowser', browser => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir, sidebarOnly:true })],
     ['verifyMoviesLayoutBrowser', browser => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyCarouselMotionBrowser', browser => verifyCarouselMotionBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyWatchWindowChromeBrowser', browser => verifyWatchWindowChromeBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyWatchHeroHandoffBrowser', browser => verifyWatchHeroHandoffBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyWatchHomeLauncherOrderBrowser', browser => verifyWatchHomeLauncherOrderBrowser({ browser, origin, installDesktopFixture })],
     ['verifyWatchCustomPosterBrowser', browser => verifyWatchCustomPosterBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
@@ -1061,7 +1062,7 @@ readerSmoke: try {
   await verifyWatchSettingsEntryBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyStremioAddonsBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyMusicPlaybackFallbackBrowser({ browser, origin, installDesktopFixture });
-  await verifyWatchWindowChromeBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+  await verifyIndependent('verifyWatchWindowChromeBrowser', browser => verifyWatchWindowChromeBrowser({ browser, origin, installDesktopFixture, screenshotDir }));
   await verifyMoviesRestoreBridgeBrowser({ browser });
   await verifyMoviesHomePerformanceBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyWatchCustomPosterBrowser({ browser, origin, installDesktopFixture, screenshotDir });

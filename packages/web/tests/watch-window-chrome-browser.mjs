@@ -14,9 +14,10 @@ export async function verifyWatchWindowChromeBrowser({ browser, origin, installD
       localStorage.setItem('tsugi.landscape.local-only','true');
       window.__stremioFixture.boardFixture=true;
       window.__stremioFixture.profiles[0].sources=[{sourceId:102,enabled:true,manifest:{id:'fixture.102',name:'Fixture streaming source',version:'1.0.0',resources:['stream'],catalogs:[],configurable:false,configurationRequired:false,p2p:false,adult:false}}];
-      const host=window.aiostreamsApp, send=host.send.bind(host), actions=window.__windowActions=[], previews=window.__restorePreviews=[];
+      const host=window.aiostreamsApp, send=host.send.bind(host), actions=window.__windowActions=[], previews=window.__restorePreviews=[], guards=window.__windowFrameGuards=[];
       host.send=message=>{
         if(message.type==='prepare-window-restore') previews.push(actions.length);
+        if(message.type==='watch-home-window-frames') guards.push(message);
         if(['minimize','window-maximize','close','fullscreen'].includes(message.type)) actions.push(message);
         if(message.type==='close'||message.type==='minimize')return;
         send(message);
@@ -45,13 +46,14 @@ export async function verifyWatchWindowChromeBrowser({ browser, origin, installD
       })), [['minimise', true, true], [middle, true, true], ['close', true, true]], label);
     };
 
-    for (const [pane, label] of [['home', 'Home'], ['anime', 'Anime Hub']]) {
+    const panes = [['home', 'Home', '.tsugi-home-featured'], ['discover', 'Discover', '[data-ui="series-discovery"]'], ['anime', 'Anime Hub', '.tsugi-anime-hero']];
+    for (const [pane, label, content] of panes) {
       await rail.getByRole('button', { name: label, exact: true }).click();
       await watch.locator(`.tsugi-watch-hub[data-watch-pane="${pane}"]`).waitFor();
-      const hero = watch.locator(pane === 'home' ? '.tsugi-home-featured' : '.tsugi-anime-hero');
+      const hero = watch.locator(content);
       await hero.waitFor();
       await page.setViewportSize({ width: 1361, height: 921 });
-      assert.equal(await watch.locator('[data-ui="tsugi-workspace-titlebar"]').isVisible(), false, `${label}: preserve the full-bleed hero, not an opaque titlebar`);
+      if (pane !== 'discover') assert.equal(await watch.locator('[data-ui="tsugi-workspace-titlebar"]').isVisible(), false, `${label}: preserve the full-bleed hero, not an opaque titlebar`);
       await check(`${label}: restored window buttons are all visible and hit-testable`);
       if (screenshotDir) await page.screenshot({ path: join(screenshotDir, `watch-window-buttons-${pane}-wide.png`), animations: 'disabled' });
       if (pane === 'home') {
@@ -95,9 +97,7 @@ export async function verifyWatchWindowChromeBrowser({ browser, origin, installD
         };
       });
       assert.deepEqual(restoreEvents.actions, ['window-maximize'], `${label}: Restore sends one native command`);
-      assert.deepEqual(restoreEvents.previews, pane === 'home' ? [0] : [], pane === 'home'
-        ? 'Movies Home prewarms before the quick Restore click'
-        : 'Anime does not take the Movies Home fast prewarm path');
+      assert.deepEqual(restoreEvents.previews, [], `${label}: Restore never prepares a view-specific snapshot`);
       await emit({ type: 'fullscreen', value: true });
       await buttons.getByRole('button', { name: 'Exit full screen', exact: true }).waitFor();
       await check(`${label}: fullscreen keeps minimize, exit, and close available`, 'fullscreen');
@@ -111,7 +111,9 @@ export async function verifyWatchWindowChromeBrowser({ browser, origin, installD
       await page.setViewportSize({ width: 1361, height: 921 });
     }
     assert.deepEqual(await page.evaluate(() => window.__windowActions.map(action => action.type)),
-      ['minimize', 'window-maximize', 'window-maximize', 'fullscreen', 'close', 'minimize', 'window-maximize', 'window-maximize', 'fullscreen', 'close']);
+      panes.flatMap(() => ['minimize', 'window-maximize', 'window-maximize', 'fullscreen', 'close']));
+    assert.deepEqual(await page.evaluate(() => window.__windowFrameGuards), [],
+      'Home, Discover and Anime use the same direct Windows resize path');
 
     await watch.locator('[data-ui="tsugi-desktop-rail"] button[data-name="music"]').click();
     const music = page.locator('[data-page="music"]');
@@ -126,7 +128,7 @@ export async function verifyWatchWindowChromeBrowser({ browser, origin, installD
     await buttons.getByRole('button', { name: 'Maximise', exact: true }).waitFor();
     await check('a retained Music Videos panel must not hide Movies window buttons');
     assert.ok(await page.evaluate(() => window.__windowActions.at(-1)?.value === false), 'leaving the owning workspace releases fullscreen');
-    console.log('PASS: Movies Home and Anime window controls across maximize, fullscreen, compact restore and retained Music.');
+    console.log('PASS: Movies Home, Discover and Anime window controls across maximize, fullscreen, compact restore and retained Music.');
   } catch (error) {
     if (screenshotDir) await page.screenshot({path:join(screenshotDir,'watch-window-chrome-failure.png'),animations:'disabled'}).catch(()=>{});
     throw error;
