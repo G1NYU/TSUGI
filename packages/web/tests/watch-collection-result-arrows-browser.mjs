@@ -60,8 +60,12 @@ export async function verifyWatchCollectionResultArrowsBrowser({browser,origin,i
       await anchor.evaluate(el=>el.scrollIntoView({block:'start'}));
       await page.evaluate(()=>document.fonts.ready);
       await page.locator('img:visible').evaluateAll(imgs=>Promise.allSettled(imgs.filter(img=>{
-        const rect=img.getBoundingClientRect();return rect.bottom>0&&rect.top<innerHeight&&rect.right>0&&rect.left<innerWidth;
-      }).map(img=>img.decode())));
+        const rect=img.getBoundingClientRect();
+        const lane=img.closest('[data-ui="hero-rows"]');
+        const vertical=lane&&getComputedStyle(lane).overflowY==='auto'?lane.getBoundingClientRect():null;
+        return rect.bottom>Math.max(0,vertical?.top??0)&&rect.top<Math.min(innerHeight,vertical?.bottom??innerHeight)
+          &&rect.right>0&&rect.left<innerWidth;
+      }).map(img=>Promise.race([img.decode(),new Promise(resolve=>setTimeout(resolve,1500))]))));
       await page.screenshot({path:join(screenshotDir,name+'.png'),animations:'disabled'});
     };
     const close=()=>opened.getByRole('button',{name:'Close catalogue'}).click();
