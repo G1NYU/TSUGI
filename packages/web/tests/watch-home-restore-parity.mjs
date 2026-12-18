@@ -130,11 +130,13 @@ function raster(width,height,seed){
 }
 const posters=Array.from({length:12},(_,i)=>raster(posterWidth,posterHeight,i));
 const rasterRequests=new Map();
-function posterFor(route){
+const fulfilledRasters=new Set();
+async function posterFor(route){
   const key=route.request().url();
   let hash=0;for(const letter of key)hash=(Math.imul(hash,31)+letter.charCodeAt(0))>>>0;
   rasterRequests.set(key,(rasterRequests.get(key)??0)+1);
-  return route.fulfill({contentType:'image/png',body:posters[hash%posters.length],headers:{'access-control-allow-origin':'*'}});
+  await route.fulfill({contentType:'image/png',body:posters[hash%posters.length],headers:{'access-control-allow-origin':'*'}});
+  fulfilledRasters.add(key);
 }
 const image=(route,body)=>route.fulfill({contentType:'image/svg+xml',body,headers:{'access-control-allow-origin':'*'}});
 await context.route('**/*',route=>{
@@ -190,6 +192,11 @@ if(!ready){
 }
 assert.ok(ready,'Expected actual Home route did not mount');
 assert.equal(await page.locator('html').getAttribute('data-restore-parity'),'ready');
+function isProtectedPosterWitness(art,width,height,fulfilled){
+  return art.tag==='IMG'&&art.complete&&art.opacity>.5&&art.visibility==='visible'
+    &&art.width===width&&art.height===height
+    &&art.src.startsWith('http://tsugi-addon-art.localhost/poster/')&&fulfilled.has(art.src);
+}
 const rows=[];
 for(let i=0;i<12;i++){
   if(i===6){
@@ -205,18 +212,30 @@ for(let i=0;i<12;i++){
   await first.waitFor({state:'visible',timeout:12000});
   await first.scrollIntoViewIfNeeded();
   const until=Date.now()+10000;
-  let loaded=false;
-  while(!loaded&&Date.now()<until){
-    loaded=await first.evaluate(node=>Array.from(node.querySelectorAll('[data-ui="artwork"]')).some(art=>
-      (art instanceof HTMLImageElement?art.complete&&art.naturalWidth>0:art instanceof HTMLCanvasElement&&art.width>0&&art.height>0)
-      &&Number(getComputedStyle(art).opacity)>.5));
-    if(!loaded)await pause(100);
+  let witness,observed=[];
+  // The card can paint a temporary (possibly canvas-backed) TMDB image
+  // before the profile's async protected-poster capability switches the source.
+  // Do not let that intermediate image end the polling window.
+  do {
+    observed=await first.evaluate(node=>Array.from(node.querySelectorAll('[data-ui="artwork"]'),art=>{
+      const image=art instanceof HTMLImageElement;
+      const style=getComputedStyle(art);
+      return {tag:art.tagName,src:image?art.currentSrc:'',complete:image&&art.complete,
+        width:image?art.naturalWidth:art.width,height:image?art.naturalHeight:art.height,
+        opacity:Number(style.opacity),visibility:style.visibility};
+    }));
+    witness=observed.find(art=>isProtectedPosterWitness(art,posterWidth,posterHeight,fulfilledRasters));
+    if(!witness&&Date.now()<until)await pause(100);
+  } while(!witness&&Date.now()<until);
+  if(!witness){
+    const diagnostic={arm,shelf:i+1,expected:{width:posterWidth,height:posterHeight},
+      candidates:observed.map(art=>({...art,src:art.src.startsWith('blob:')?'blob:':art.src.slice(0,200)})),
+      nativePosterRequests:[...fulfilledRasters].filter(url=>url.startsWith('http://tsugi-addon-art.localhost/poster/')).length};
+    await writeFile(at('poster-witness-failure.json'),JSON.stringify(diagnostic,null,2));
+    console.error('RESTORE_PARITY_POSTER_WITNESS '+JSON.stringify(diagnostic));
   }
-  assert.ok(loaded,'Shelf '+(i+1)+' must have actual decoded artwork');
-  const decoded=await first.evaluate(node=>{
-    const img=node.querySelector('img[data-ui="artwork"]');
-    return img?{width:img.naturalWidth,height:img.naturalHeight}:null;
-  });
+  assert.ok(witness,'Shelf '+(i+1)+' must have actual decoded protected native raster artwork');
+  const decoded={width:witness.width,height:witness.height};
   assert.deepEqual(decoded,{width:posterWidth,height:posterHeight},'Measure actual protected native poster dimensions, not SVG/canvas or a fallback');
   const mountedCards=await row.locator('[data-ui="poster-card"]').count();
   assert.equal(mountedCards,18);
