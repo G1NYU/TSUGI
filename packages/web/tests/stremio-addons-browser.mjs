@@ -2361,7 +2361,11 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     };
     await alignedHomeShelves();
     assert.ok(await nextShelf.locator('[data-ui="wide-card-image"]').evaluateAll(nodes=>{const bounds=nodes.map(node=>node.getBoundingClientRect());return bounds.length>=2&&bounds.every(box=>Math.abs(box.top-bounds[0].top)<=1&&Math.abs(box.height-bounds[0].height)<=1&&Math.abs(box.width-bounds[0].width)<=1); }),'next episode art shares a fixed top edge and size');
-    assert.ok(await nextShelf.evaluate(node=>node.previousElementSibling?.matches('[data-ui="watch-continue-shelf"]')),'enabled next-episode shelf follows Continue watching');
+    assert.ok(await nextShelf.evaluate(node=>{
+      const services=node.previousElementSibling;
+      return services?.matches('[data-collection-group="streaming-services"]')&&
+        services.previousElementSibling?.matches('[data-ui="watch-continue-shelf"]');
+    }),'the default layout keeps Streaming Services between Continue watching and opt-in Next episodes');
     const passiveCalls=await page.evaluate(start=>window.__stremioFixture.calls.slice(start).filter(call=>call.kind==='profile-request'),nextSeed.calls);
     assert.ok(passiveCalls.some(call=>call.profileId===nextSeed.profileId&&call.action.kind==='browse-metadata'&&call.action.itemId==='tt90002'));
     assert.equal(passiveCalls.some(call=>['metadata','begin-stream-options','all-stream-options','prepare-media','watch-record','watch-complete'].includes(call.action.kind)),false,'home suggestions do not resolve streams or write completion');
