@@ -283,7 +283,7 @@ const HERO_BACKDROP_RETENTION_MS=500;
 function MoviesHeroArtwork({sources,reducedMotion}:{sources:HeroArtSource[];reducedMotion:boolean}){
   const signature=JSON.stringify(sources);
   const [failed,setFailed]=React.useState<{signature:string;count:number}>();
-  const [layers,setLayers]=React.useState<{front:HeroArtSource|null;back:HeroArtSource|null}>({front:null,back:null});
+  const [layers,setLayers]=React.useState<{front:(HeroArtSource & {paintedUrl:string})|null;back:HeroArtSource|null}>({front:null,back:null});
   const attempt=failed?.signature===signature?failed.count:0;
   const incoming=sources[attempt];
   const pending=incoming?.url!==layers.front?.url?incoming:undefined;
@@ -303,7 +303,10 @@ function MoviesHeroArtwork({sources,reducedMotion}:{sources:HeroArtSource[];redu
     setFailed({signature,count:attempt+1});
     if(attempt+1>=sources.length)setLayers(old=>old.front?.url===url?old:{front:null,back:null});
   }
-  return <BackdropFrame className="pointer-events-none tsugi-watch-featured-art">
+  return <>
+    {sources.length>0&&layers.front&&<div className="tsugi-home-hero-ambient" aria-hidden="true"
+      style={{'--tsugi-hero-ambient-art':`url(${JSON.stringify(layers.front.paintedUrl)})`} as React.CSSProperties}/>}
+    <BackdropFrame className="pointer-events-none tsugi-watch-featured-art">
     {(sources.length?[back,layers.front,pending]:[]).filter((source):source is HeroArtSource=>!!source).map(source=>{
       const stage=source.url===pending?.url?'pending':source.url===layers.front?.url?'front':'back';
       return <CachedImage key={source.url} src={source.url} alt="" draggable={false} loading="eager" decoding="async"
@@ -313,7 +316,7 @@ function MoviesHeroArtwork({sources,reducedMotion}:{sources:HeroArtSource[];redu
           const image=event.currentTarget;
           const ready=()=>{
             if(!image.isConnected||image.dataset.heroFrame!=='pending'||!image.naturalWidth)return;
-            setLayers(old=>({front:source,back:reducedMotion?null:old.front}));
+            setLayers(old=>({front:{...source,paintedUrl:image.currentSrc},back:reducedMotion?null:old.front}));
           };
           const reject=()=>{if(image.isConnected&&image.dataset.heroFrame==='pending')failedImage(source.url);};
           if(typeof image.decode==='function')void image.decode().then(ready,reject);
@@ -324,7 +327,8 @@ function MoviesHeroArtwork({sources,reducedMotion}:{sources:HeroArtSource[];redu
           if(event.propertyName==='opacity')releaseBack();
         }}/>
     })}
-  </BackdropFrame>;
+    </BackdropFrame>
+  </>;
 }
 
 const HERO_TITLE_WAIT_MS=1800;
@@ -358,9 +362,9 @@ function MoviesHeroTitle({name,logo,metadataPending}:{name:string;logo?:string|n
 }
 
 /** Hover, focus, rotation and metadata are local to the hero, not every shelf. */
-function MoviesHomeHero({profileId,featuredItems,active,paused,busy,customizing,continuing,openTitle,openHistory,cardActions}:
+function MoviesHomeHero({profileId,featuredItems,active,paused,busy,customizing,continuing,sectionOrder,openTitle,openHistory,cardActions}:
   Pick<Props,'profileId'|'active'|'paused'|'busy'|'openTitle'|'openHistory'|'cardActions'> & {
-    featuredItems:ReturnType<typeof chooseWatchFeatured<{sourceId?:number}>>;customizing:boolean;continuing:WatchHistoryEntry[];
+    featuredItems:ReturnType<typeof chooseWatchFeatured<{sourceId?:number}>>;customizing:boolean;continuing:WatchHistoryEntry[];sectionOrder:string;
   }){
   const [featuredResolved,setFeaturedResolved]=React.useState<ReadonlyMap<string,{title:TmdbTitle|null;retryAt:number}>>(()=>new Map());
   const options=React.useRef<HTMLDivElement>(null);
@@ -376,13 +380,31 @@ function MoviesHomeHero({profileId,featuredItems,active,paused,busy,customizing,
   const reducedMotion=React.useSyncExternalStore(subscribeHeroReducedMotion,readHeroReducedMotion,serverHeroReducedMotion);
   const heroIndex=Math.max(0,featuredItems.findIndex(row=>row.key===heroKey));
   const featured=featuredItems[heroIndex],displayedKey=featured?.key;
+  const hasHero=!!featured;
+  React.useLayoutEffect(()=>{
+    const hero=heroRef.current;
+    const board=hero?.closest('.tsugi-watch-board');
+    if(!hasHero||!hero||!board)return;
+    const catalogue=(id:string)=>board.querySelector(`[data-collection-group="${id}"] .tsugi-home-collection-carousel`);
+    const lastRow=catalogue('streaming-services')??catalogue('discover-collections');
+    if(!lastRow)return;
+    let previous=-1;
+    const sync=()=>{
+      // Both boxes move together during scroll. Only a layout change changes this span.
+      const distance=Math.max(0,Math.ceil(lastRow.getBoundingClientRect().bottom-hero.getBoundingClientRect().bottom));
+      if(distance!==previous){hero.style.setProperty('--tsugi-home-ambient-reach',`${distance}px`);previous=distance;}
+    };
+    sync();
+    const observer=new ResizeObserver(sync);
+    [board,hero,lastRow].forEach(node=>observer.observe(node));
+    return ()=>{observer.disconnect();hero.style.removeProperty('--tsugi-home-ambient-reach');};
+  },[hasHero,sectionOrder]);
   React.useEffect(()=>{if(displayedKey&&displayedKey!==heroKey)setHeroKey(displayedKey);},[displayedKey,heroKey]);
   React.useEffect(()=>{
     const update=()=>setDocumentVisible(!document.hidden);
     document.addEventListener('visibilitychange',update);
     return ()=>document.removeEventListener('visibilitychange',update);
   },[]);
-  const hasHero=!!featured;
   React.useEffect(()=>{
     const element=heroRef.current;
     if(!element||typeof IntersectionObserver==='undefined')return;
@@ -444,7 +466,6 @@ function MoviesHomeHero({profileId,featuredItems,active,paused,busy,customizing,
         ...(featured.item.posterAlternatives??[]).map(url=>({url,backdrop:false})),
       ].filter((source,index,all):source is HeroArtSource=>!!source.url&&all.findIndex(candidate=>candidate.url===source.url)===index)}/>
       <div className="tsugi-watch-featured-copy">
-        <div className="watch-kicker"><WatchIcon name="Clapperboard"/>{featured.kind==='series'?t`Featured series`:featured.kind==='movie'?t`Featured movie`:t`Featured anime`}</div>
         <MoviesHeroTitle key={featureKey} name={featuredMetadata?.name??featured.item.name} logo={featuredMetadata?.logo}
           metadataPending={!settledMetadata}/>
         <div className="tsugi-watch-featured-meta"><span>{featured.kind==='series'?t`Series`:featured.kind==='movie'?t`Movie`:t`Anime`}</span>{featuredYear&&<span>{featuredYear}</span>}{featuredRating!==undefined&&featuredRating>0&&<span className="tsugi-watch-rating"><ProviderRating provider="tmdb" label={t`TMDB`} value={featuredRating.toFixed(1)+'/10'}/></span>}{!!featuredMetadata?.genres?.length&&<span>{featuredMetadata.genres.slice(0,2).join(' · ')}</span>}</div>
@@ -685,7 +706,7 @@ function CatalogueRows({homeKey,profileId,posterPattern,sources,targets,busy,act
     </section>:null;
   return <>
     {home&&<MoviesHomeHero profileId={profileId} featuredItems={featuredItems} active={active} paused={paused}
-      busy={busy} customizing={customizing} continuing={continuing} openTitle={openTitle} openHistory={openHistory} cardActions={cardActions}/>}
+      busy={busy} customizing={customizing} continuing={continuing} sectionOrder={orderedHomeSections.join('|')} openTitle={openTitle} openHistory={openHistory} cardActions={cardActions}/>}
     {home?<>{streamNotice&&<div className="tsugi-home-source-notice" data-ui="watch-home-source-notice">{streamNotice}</div>}</>
       :!search&&(resumeOnly?<div className="tsugi-watch-resume-tools">{browseNavigation}{catalogueAction}</div>
       :<>{browseNavigation}{catalogueAction&&<div className="tsugi-watch-catalogue-tools">{catalogueAction}</div>}</>)}

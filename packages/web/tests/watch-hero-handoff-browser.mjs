@@ -36,6 +36,36 @@ async function assertFallbackHeadlineFits(hero,{wide=false}={}){
   return metrics;
 }
 
+async function assertHeroAmbient(page,hero,wide){
+  const ambient=hero.locator('.tsugi-home-hero-ambient');
+  const metrics=await ambient.evaluate(node=>{
+    const rect=node.getBoundingClientRect();
+    const hero=node.parentElement;
+    const board=hero.closest('.tsugi-watch-board');
+    const target=board.querySelector('[data-collection-group="streaming-services"] .tsugi-home-collection-carousel').getBoundingClientRect();
+    const front=hero.querySelector('[data-hero-frame="front"]');
+    const box=hero.getBoundingClientRect();
+    const style=getComputedStyle(node),art=getComputedStyle(node,'::before');
+    return {start:rect.top-box.bottom,end:rect.bottom-target.bottom,span:rect.height,width:rect.width-rect.width%1,
+      pointer:style.pointerEvents,backdrop:style.backdropFilter,filter:art.filter,mask:style.maskImage,
+      sameArtwork:art.backgroundImage.includes(front.currentSrc)};
+  });
+  assert.equal(metrics.start,-88);
+  assert.ok(Math.abs(metrics.end)<=1,'ambient fade ends at measured Streaming Services edge: '+JSON.stringify(metrics));
+  assert.ok(metrics.span>200&&metrics.span<=(wide?1168:848),'ambient only paints the first shelves');
+  assert.equal(metrics.pointer,'none');
+  assert.equal(metrics.backdrop,'none');
+  assert.equal(metrics.filter,'blur(16px)');
+  assert.match(metrics.mask,/^linear-gradient.*88px/,'no abrupt change where the sharp hero ends');
+  assert.equal(metrics.sameArtwork,true,'uses the actual decoded hero image');
+  assert.equal(await hero.locator('.watch-kicker').count(),0,'duplicate Featured label is removed');
+  assert.equal(await hero.locator('.tsugi-home-hero-title[data-hero-title-state="text"]>span').evaluate(node=>getComputedStyle(node).backgroundClip),'text');
+  await page.emulateMedia({forcedColors:'active'});
+  assert.equal(await ambient.isVisible(),false,'ambient treatment does not compete with high contrast colors');
+  await page.emulateMedia({forcedColors:'none'});
+  return metrics;
+}
+
 export async function verifyWatchHeroHandoffBrowser({browser,origin,installDesktopFixture,screenshotDir}){
   const page=await browser.newPage({viewport:{width:2048,height:1124},locale:'en-GB',reducedMotion:'no-preference'});
   page.setDefaultTimeout(11000);
@@ -72,6 +102,12 @@ export async function verifyWatchHeroHandoffBrowser({browser,origin,installDeskt
         'tmdb:movie:90060':'https://image.tmdb.org/t/p/w500/too-late-logo.png',
       };
       fixture.profiles[0].watchSetup={tmdbConnected:true,accountProvider:'nuvio'};
+      fixture.profiles[0].history=[
+        ['tt90008','Fixture franchise sequel','movie','tt90008',null],
+        ['tt90002','Fixture anime series','series','tt90002:1:1','Episode one'],
+        ['tt90001','Fixture cinema film','movie','tt90001',null],
+      ].map(([itemId,title,mediaType,videoId,episodeTitle])=>({updatedAt:Date.now(),progress:{mediaType,itemId,videoId,
+        title,episodeTitle,positionMs:45000,durationMs:120000,completed:false}}));
       localStorage.setItem('tsugi.landscape.local-only','true');
     }.toString()+')();'});
     await page.goto(origin);
@@ -85,8 +121,10 @@ export async function verifyWatchHeroHandoffBrowser({browser,origin,installDeskt
     await hero.getByRole('button',{name:'Show Fixture franchise sequel',exact:true}).click();
     const selector=stage=>hero.locator('[data-hero-frame="'+stage+'"]');
     await page.waitForFunction(()=>{const img=document.querySelector('[data-hero-frame=front]');return !!img?.naturalWidth&&getComputedStyle(img).opacity==='1';});
+    await watch.locator('[data-home-resume] [data-ui="wide-card"]').first().waitFor();
     await assertFallbackHeadlineFits(hero,{wide:true});
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'movies-home-fallback-title-2048.png'),animations:'disabled'});
+    console.log('Hero ambient desktop:',await assertHeroAmbient(page,hero,true));
     const firstSource=await selector('front').evaluate(image=>image.currentSrc);
     await hero.getByRole('button',{name:'Show Related fixture series',exact:true}).click();
     const heroTitle=hero.getByRole('heading',{name:'Related fixture series',exact:true});
@@ -188,6 +226,15 @@ export async function verifyWatchHeroHandoffBrowser({browser,origin,installDeskt
     assert.equal(await selector('back').count(),0);
     await assertFallbackHeadlineFits(hero);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'movies-home-440.png'),animations:'disabled'});
+    console.log('Hero ambient compact:',await assertHeroAmbient(page,hero,false));
+    if(screenshotDir) {
+      const firstGroup=watch.locator('[data-collection-group="discover-collections"]');
+      await firstGroup.evaluate(node=>node.scrollIntoView({block:'start',behavior:'instant'}));
+      await page.screenshot({path:join(screenshotDir,'movies-home-shelves-440.png'),animations:'disabled'});
+      await page.setViewportSize({width:2048,height:1124});
+      await watch.locator('[data-home-resume]').evaluate(node=>node.scrollIntoView({block:'start',behavior:'instant'}));
+      await page.screenshot({path:join(screenshotDir,'movies-home-shelves-2048.png'),animations:'disabled'});
+    }
     console.log('PASS: Movies retains the previous frame during a delayed backdrop load, fades decoded artwork, honors reduced motion, and shows either the settled logo or text without a fallback flash.');
   }catch(error){console.error((await page.locator('body').innerText({timeout:2000}).catch(()=>'')).slice(0,1800));throw error;}finally{release();releaseLogo();await page.close();}
 }

@@ -83,17 +83,28 @@ it('preserves regional provider customization while migrating older Home layouts
 });
 
 describe('Independent Watch Home layout and TMDB feeds',()=>{
-  it('defaults to all sections, repairs invalid saved choices, and moves only Home sections',()=>{
+  it('defaults to Continue watching first with Next episodes off and repairs invalid saved choices',()=>{
     const initial=normalizeWatchHomeLayout(null);
-    expect(initial).toEqual({orderVersion:2,order:[...groups,'resume','next','movie','series'],hidden:[],hero:true,controlsVisible:true});
+    expect(initial).toEqual({orderVersion:2,order:['resume','next',...groups,'movie','series'],hidden:['next'],hero:true,controlsVisible:true});
     const restored=normalizeWatchHomeLayout({order:['series','series','unknown'],hidden:['movie','movie','unknown'],hero:false});
     expect(restored).toEqual({orderVersion:2,order:[...groups,'series','resume','next','movie'],hidden:['movie'],hero:false,controlsVisible:true});
-    expect(moveWatchHomeSection(initial,'series',-1).order).toEqual([...groups,'resume','next','series','movie']);
-    expect(moveWatchHomeSection(initial,'discover-collections',-1)).toBe(initial);
+    expect(moveWatchHomeSection(initial,'series',-1).order).toEqual(['resume','next',...groups,'series','movie']);
+    expect(moveWatchHomeSection(initial,'resume',-1)).toBe(initial);
     expect(toggleWatchHomeSection(restored,'movie').hidden).toEqual([]);
-    expect(toggleWatchHomeSection(initial,'next').hidden).toEqual(['next']);
+    const optedIn=toggleWatchHomeSection(initial,'next');
+    expect(optedIn.hidden).toEqual([]);
+    expect(normalizeWatchHomeLayout(optedIn)).toEqual(optedIn);
     expect(normalizeWatchHomeLayout({order:['movie','next','resume','series'],hidden:['next'],hero:true})).toEqual({orderVersion:2,order:[...groups,'movie','next','resume','series'],hidden:['next'],hero:true,controlsVisible:true});
     expect(normalizeWatchHomeLayout({order:[],hidden:null,hero:0,controlsVisible:'false'})).toEqual(initial);
+  });
+  it('does not reorder previously saved layouts or change Next episodes visibility',()=>{
+    const oldOrder=[...groups,'resume','next','movie','series'];
+    const saved={orderVersion:2,order:oldOrder,hidden:[],hero:true,controlsVisible:true,region:'BE'};
+    expect(normalizeWatchHomeLayout(saved)).toEqual(saved);
+    expect(normalizeWatchHomeLayout({...saved,hidden:['resume','next']}).hidden).toEqual(['resume','next']);
+    expect(normalizeWatchHomeLayout({...saved,hidden:undefined}).hidden).toEqual([]);
+    expect(normalizeWatchHomeLayout({hero:false}).hidden).toEqual(['next']);
+    expect(normalizeWatchHomeLayout({hidden:[]}).hidden).toEqual([]);
   });
   it('moves each pinned collection through personal and popular rows without repinning or re-sorting',()=>{
     for(const group of groups){

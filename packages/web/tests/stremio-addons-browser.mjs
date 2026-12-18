@@ -2304,6 +2304,12 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     });
     await watchHomeAppearance(watch).refresh();
     const nextShelf=board.locator('[data-ui="watch-next-episode-shelf"]');
+    await homeAppearance.open();
+    const nextToggle=customization.getByRole('checkbox',{name:'Next episodes',exact:true});
+    assert.equal(await nextToggle.isChecked(),false,'Restore default layout leaves Next episodes opt-in');
+    assert.equal(await nextShelf.count(),0);
+    await nextToggle.check();
+    await homeAppearance.close();
     const nextCard=nextShelf.locator('[data-ui="wide-card"]').filter({hasText:'Fixture anime series'});
     const completedNext=nextShelf.locator('[data-ui="wide-card"]').filter({hasText:'Completed anime fixture'});
     await nextCard.locator('[data-ui="wide-card-subtitle"]').filter({hasText:'S1 E2 · Episode two'}).waitFor();
@@ -2354,7 +2360,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     };
     await alignedHomeShelves();
     assert.ok(await nextShelf.locator('[data-ui="wide-card-image"]').evaluateAll(nodes=>{const bounds=nodes.map(node=>node.getBoundingClientRect());return bounds.length>=2&&bounds.every(box=>Math.abs(box.top-bounds[0].top)<=1&&Math.abs(box.height-bounds[0].height)<=1&&Math.abs(box.width-bounds[0].width)<=1); }),'next episode art shares a fixed top edge and size');
-    assert.ok(await nextShelf.evaluate(node=>node.previousElementSibling?.matches('[data-ui="watch-continue-shelf"]')),'default next-episode shelf follows Continue watching');
+    assert.ok(await nextShelf.evaluate(node=>node.previousElementSibling?.matches('[data-ui="watch-continue-shelf"]')),'enabled next-episode shelf follows Continue watching');
     const passiveCalls=await page.evaluate(start=>window.__stremioFixture.calls.slice(start).filter(call=>call.kind==='profile-request'),nextSeed.calls);
     assert.ok(passiveCalls.some(call=>call.profileId===nextSeed.profileId&&call.action.kind==='browse-metadata'&&call.action.itemId==='tt90002'));
     assert.equal(passiveCalls.some(call=>['metadata','begin-stream-options','all-stream-options','prepare-media','watch-record','watch-complete'].includes(call.action.kind)),false,'home suggestions do not resolve streams or write completion');
@@ -2372,7 +2378,6 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await nextCard.waitFor();
     await homeAppearance.filter('All titles');
     await homeAppearance.open();
-    const nextToggle=customization.getByRole('checkbox',{name:'Next episodes',exact:true});
     await nextToggle.uncheck();
     await nextShelf.waitFor({state:'detached'});
     await previousEpisode.waitFor();
@@ -3209,6 +3214,7 @@ export async function verifyWatchLeadArtworkBrowser({browser,origin,installDeskt
       await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+installStremioFixture.toString()+')();('+function(borrow){
         const f=window.__stremioFixture;
         f.boardFixture=true;f.directNextFixture='exact';
+        if(borrow)localStorage.setItem('tsugi-watch-home-layout-v1:1',JSON.stringify({orderVersion:2,order:['resume','next'],hidden:[]}));
         const profile=f.profiles[0];
         profile.sources=[{sourceId:103,enabled:true,manifest:{id:'fixture.103',name:'Episode artwork source',version:'1.0.0',resources:['meta'],configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[]}}];
         const at=Date.now();

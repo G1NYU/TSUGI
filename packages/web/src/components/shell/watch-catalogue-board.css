@@ -526,3 +526,42 @@
 @media (prefers-reduced-motion:reduce) {
   .tsugi-home-featured .tsugi-hero-frame[data-hero-frame='front'] {transition:none}
 }
+
+/* Keep the original sharp crop and controls. The soft continuation samples the
+ * same decoded frame, is bounded to the first shelves, and never reads back
+ * the scrolling UI (no backdrop-filter, fixed layer, or scroll handler). */
+.tsugi-home-hero-ambient {display:none}
+@media (forced-colors:none) {
+  .tsugi-watch-board[data-watch-home] {isolation:isolate}
+  .tsugi-watch-board[data-watch-home] .tsugi-home-featured {overflow:visible;isolation:auto;background:transparent}
+  .tsugi-home-featured .tsugi-watch-featured-art {overflow:clip}
+  .tsugi-home-hero-ambient {
+    display:block;position:absolute;inset-inline:0;top:calc(100% - 88px);z-index:-2;
+    height:calc(88px + min(var(--tsugi-home-ambient-reach,0px),1080px));
+    overflow:clip;pointer-events:none;
+    mask-image:linear-gradient(to bottom,transparent 88px,black 198px,black max(198px,52%),transparent);
+  }
+  .tsugi-home-hero-ambient::before {
+    content:'';position:absolute;inset:-28px;
+    background:var(--tsugi-hero-ambient-art) center 70% / cover no-repeat;
+    filter:blur(16px);
+  }
+  .tsugi-home-hero-ambient::after {
+    content:'';position:absolute;inset:0;
+    background:linear-gradient(90deg,color-mix(in srgb,var(--tsugi-canvas) 91%,transparent),color-mix(in srgb,var(--tsugi-canvas) 66%,transparent) 46%,color-mix(in srgb,var(--tsugi-canvas) 64%,transparent));
+  }
+  [dir='rtl'] .tsugi-home-hero-ambient::after {transform:scaleX(-1)}
+  @media(max-width:760px) {
+    .tsugi-home-hero-ambient {height:calc(88px + min(var(--tsugi-home-ambient-reach,0px),760px))}
+    .tsugi-home-hero-ambient::after {background:color-mix(in srgb,var(--tsugi-canvas) 76%,transparent)}
+  }
+}
+@media (prefers-reduced-transparency:reduce) {.tsugi-home-hero-ambient {display:none}}
+@supports (background-clip:text) {
+  @media (forced-colors:none) {
+    .tsugi-home-featured .tsugi-home-hero-title[data-hero-title-state='text']>span {
+      background:linear-gradient(175deg,var(--tsugi-ink) 35%,color-mix(in srgb,var(--tsugi-ink) 72%,var(--tsugi-accent)) 97%);
+      background-clip:text;color:transparent;
+    }
+  }
+}

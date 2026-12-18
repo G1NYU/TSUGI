@@ -9,7 +9,7 @@ export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,instal
   page.setDefaultTimeout(12000);
   const art=await readFile(new URL('../public/design/shared/hero-neon.webp',import.meta.url));
   const launchers=['discover-collections','streaming-services','genre-collections'];
-  const defaults=[...launchers,'resume','next','movie','series'];
+  const defaults=['resume','next',...launchers,'movie','series'];
   try {
     await page.route('**/*',route=>{
       const url=new URL(route.request().url());
@@ -43,6 +43,7 @@ export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,instal
     const controlSequence=()=>custom.locator('[data-home-section-control]').evaluateAll(nodes=>nodes.map(node=>node.dataset.homeSectionControl));
     const visibleOrder=order=>order.filter(id=>id!=='next');
     const openCustomize=homeAppearance.open;
+    const nextToggle=control('next').getByRole('checkbox');
     await board.locator('[data-home-resume] [data-ui="wide-card"]').first().waitFor();
     // A row participates in ordering before its offscreen posters mount.
     await board.locator('[data-home-spotlight="series"] [data-ui="media-row-title"]').waitFor();
@@ -58,6 +59,7 @@ export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,instal
     assert.ok(await directPin.evaluate(node=>document.activeElement===node),'active pin toggle retains keyboard focus');
     await openCustomize();
     assert.deepEqual(await controlSequence(),defaults);
+    assert.equal(await nextToggle.isChecked(),false,'Next episodes starts opted out');
     const assertToggleAxis=async()=>{
       const hero=await custom.getByRole('checkbox',{name:'Cinematic hero',exact:true}).boundingBox();
       const section=await control('movie').getByRole('checkbox').boundingBox();
@@ -92,7 +94,7 @@ export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,instal
     // restore defaults without resetting any preferences.
     await page.emulateMedia({reducedMotion:'reduce'});
     await grip.dragTo(target,{targetPosition:{x:28,y:to.height-3}});
-    assert.deepEqual(await controlSequence(),[launchers[1],launchers[2],launchers[0],...defaults.slice(3)]);
+    assert.deepEqual(await controlSequence(),['resume','next',launchers[1],launchers[2],launchers[0],'movie','series']);
     assert.deepEqual(await rowSequence(),visibleOrder(await controlSequence()));
     const putBack=control(launchers[0]).getByRole('button',{name:/Move .+ up/});
     await putBack.press('Enter');
@@ -158,6 +160,7 @@ export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,instal
     await custom.getByRole('button',{name:'Restore default layout'}).click();
     assert.deepEqual(await controlSequence(),defaults);
     assert.deepEqual(await rowSequence(),visibleOrder(defaults));
+    assert.equal(await nextToggle.isChecked(),false,'reset restores the opt-in default');
     assert.ok(await custom.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'compact Customization controls fit');
     console.log('PASS: inline and Customize pin actions stay synchronized, preserve visibility and row order, keep keyboard focus, survive restart, and reset at 390px.');
   }finally{await page.close();}

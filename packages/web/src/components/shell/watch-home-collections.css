@@ -1,8 +1,8 @@
 .tsugi-home-collections {display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:12px}
-.tsugi-home-collection-heading {display:flex;align-items:center;gap:12px;padding-inline:4px}
+.tsugi-home-collection-heading {display:flex;align-items:center;gap:12px;padding-inline-start:4px}
 .tsugi-home-collection-heading h3 {margin:0;color:var(--tsugi-ink);font-size:15px;font-weight:550;line-height:20px}
 .tsugi-home-collection-pin {
-  display:inline-grid;place-items:center;min-height:26px;min-width:44px;
+  display:inline-grid;place-items:center;flex:none;margin-inline-start:auto;min-height:26px;min-width:44px;
   border:1px solid var(--tsugi-line);border-radius:999px;padding:0 8px;
   color:var(--tsugi-muted);font-size:11px;font-weight:550;line-height:17px;
 }

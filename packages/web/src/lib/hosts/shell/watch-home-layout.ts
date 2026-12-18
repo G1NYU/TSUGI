@@ -16,18 +16,20 @@ export const isHomeCollectionGroup=(value:unknown):value is HomeCollectionGroup=
 export type HomeSection='resume'|'next'|'movie'|'series'|HomeCollectionGroup;
 export type WatchHomeLayout={orderVersion:2;order:HomeSection[];hidden:HomeSection[];hero:boolean;controlsVisible:boolean;region?:string;unpinned?:HomeCollectionGroup[]};
 const sections:readonly HomeSection[]=[...homeCollectionGroups,'resume','next','movie','series'];
+const defaultOrder:readonly HomeSection[]=['resume','next',...homeCollectionGroups,'movie','series'];
 const isSection=(value:unknown):value is HomeSection=>sections.includes(value as HomeSection);
 export function normalizeWatchHomeLayout(value:unknown):WatchHomeLayout{
   const row=value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{};
   const order=Array.isArray(row.order)?[...new Set(row.order.filter(isSection))]:[];
-  const hidden=Array.isArray(row.hidden)?[...new Set(row.hidden.filter(isSection))]:[];
+  // Default only: don't hide a shelf on profiles that already saved their layout.
+  const hidden:HomeSection[]=Array.isArray(row.hidden)?[...new Set(row.hidden.filter(isSection))]:order.length?[]:['next'];
   const unpinned=Array.isArray(row.unpinned)?[...new Set(row.unpinned.filter(isHomeCollectionGroup))]:[];
   const legacy=row.orderVersion!==2&&order.length>0;
-  let restored=[...order,...sections.filter(section=>!order.includes(section))];
+  let restored=order.length?[...order,...sections.filter(section=>!order.includes(section))]:[...defaultOrder];
   if(legacy){
     // Reconstruct the old visible order once, including rows not yet in the
     // stored order. In new layouts, pinning never overrides a chosen order.
-    restored=[...order,...(['resume','next',...homeCollectionGroups,'movie','series'] as const).filter(section=>!order.includes(section))];
+    restored=[...order,...defaultOrder.filter(section=>!order.includes(section))];
     for(const group of homeCollectionGroups){
       if(order.includes(group))continue;
       restored.splice(restored.indexOf(group),1);

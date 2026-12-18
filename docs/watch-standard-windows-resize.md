@@ -112,3 +112,17 @@ Report logic smoke test:
 ```sh
 node --test packages/web/tests/watch-standard-resize-benchmark.test.mjs
 ```
+
+## Movies Home artwork and row defaults
+
+The hero itself keeps the original artwork crop. One non-interactive, bounded
+blurred layer samples the already decoded image and fades into the bottom of
+the Streaming Services card lane (or Discover when services are hidden).
+The span changes on layout changes, not while scrolling. It does not use a
+backdrop readback, track scroll events, or participate in window resizing.
+Forced colors and reduced transparency suppress the extension.
+
+For a new profile or after restoring Home layout defaults, Continue watching
+is the first shelf when history exists and Next episodes is off until enabled
+in Appearance → Home layout. Existing saved layouts keep their order and
+visibility. The Pinned buttons align to the trailing edge of the card lanes.

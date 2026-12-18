@@ -25,11 +25,17 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
       localStorage.removeItem('tsugi-watch-appearance-v1:1');
       localStorage.setItem('tsugi.landscape.local-only','true');
       f.profiles[0].watchSetup={tmdbConnected:true,accountProvider:null};
+      f.profiles[0].history=[
+        {progress:{mediaType:'series',itemId:'tt90002',videoId:'tt90002:1:1',title:'Fixture anime series',
+          episodeTitle:'Episode one',positionMs:1080000,durationMs:1200000,completed:false},updatedAt:Date.now()},
+      ];
+      f.directNextFixture='exact';
       f.profiles[0].sources=[{sourceId:102,enabled:true,manifest:{
         id:'fixture.combined',name:'Connected movie and series addon',version:'1.0.0',resources:['catalog','stream'],
         configurable:false,configurationRequired:false,p2p:false,adult:false,
         catalogs:[{id:'films',name:'Addon catalogue that must stay off Home',mediaType:'movie',extras:[]}],
-      }}];
+      }},{sourceId:103,enabled:true,manifest:{id:'fixture.103',name:'Episode artwork source',version:'1.0.0',resources:['meta'],
+        configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[]}}];
     }.toString()+')();'});
     await page.goto(origin);
     await page.getByRole('button',{name:'Movies & TV',exact:true}).first().click();
@@ -67,6 +73,24 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
     const close=()=>opened.getByRole('button',{name:'Close catalogue'}).click();
     const discover=group('discover-collections'), services=group('streaming-services'), genres=group('genre-collections');
     await discover.waitFor();
+    const resume=board.locator('[data-home-resume]'),next=board.locator('[data-ui="watch-next-episode-shelf"]');
+    await resume.waitFor();
+    assert.ok(await resume.evaluate(node=>node.nextElementSibling?.getAttribute('data-collection-group')==='discover-collections'),
+      'Continue watching is the first shelf in the default layout');
+    assert.equal(await next.count(),0,'Next episodes is not shown on a fresh layout with eligible history');
+    await homeAppearance.open();
+    const nextToggle=homeAppearance.layout.getByRole('checkbox',{name:'Next episodes',exact:true});
+    assert.equal(await nextToggle.isChecked(),false);
+    await nextToggle.check();
+    await homeAppearance.close();
+    await next.getByText('S1 E2 · Episode two',{exact:true}).waitFor();
+    assert.ok(await next.evaluate(node=>node.previousElementSibling?.hasAttribute('data-home-resume')),
+      'an enabled Next episodes shelf follows Continue watching');
+    await homeAppearance.open();
+    await homeAppearance.layout.getByRole('button',{name:'Restore default layout',exact:true}).click();
+    assert.equal(await nextToggle.isChecked(),false,'restore removes the opt-in');
+    await homeAppearance.close();
+    await next.waitFor({state:'detached'});
     assert.equal(await discover.locator('.tsugi-collection-cover-label strong').first().textContent(),'New Movies');
     assert.equal(await discover.locator('img').count(),0,'Discover uses live labels over CSS gradients, not flattened covers');
     assert.equal(await services.locator('.tsugi-collection-cover-label').count(),0,'service originals are not double-labelled');
@@ -90,6 +114,29 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
     assert.deepEqual(await calls(['tmdb-discovery-catalog','tmdb-provider-catalog','browse-catalog','catalog']),[]);
     assert.deepEqual(await discover.getByRole('button',{expanded:false}).evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))),
       ['New Movies','New Series','Trending Movies','Trending TV','Top Movies','Top Series']);
+    const measurePins=async(width,dir)=>{
+      const alignment=await board.locator('[data-collection-group]').evaluateAll((rows,dir)=>rows.map(row=>{
+        const pin=row.querySelector('.tsugi-home-collection-pin').getBoundingClientRect();
+        const heading=row.querySelector('.tsugi-home-collection-heading h3').getBoundingClientRect();
+        const lane=row.querySelector('.tsugi-home-collection-viewport').getBoundingClientRect();
+        const region=row.getBoundingClientRect();
+        return {id:row.getAttribute('data-collection-group'),
+          endOffset:dir==='rtl'?pin.left-lane.left:lane.right-pin.right,
+          titleGap:dir==='rtl'?heading.left-pin.right:pin.left-heading.right,
+          outside:pin.left<region.left-.25||pin.right>region.right+.25};
+      }),dir);
+      assert.equal(alignment.length,3);
+      assert.ok(alignment.every(row=>Math.abs(row.endOffset)<=.25&&row.titleGap>=12&&!row.outside),
+        width+'px '+dir+': all pin buttons align to the visible card lane end without crowding titles: '+JSON.stringify(alignment));
+      if(screenshotDir)await writeFile(join(screenshotDir,'collection-pin-axis-'+width+'-'+dir+'.json'),JSON.stringify(alignment));
+    };
+    const measurePinDirections=async(width)=>{
+      await measurePins(width,'ltr');
+      // Use the real logical CSS in RTL without changing labels or profile state.
+      await page.evaluate(()=>document.documentElement.dir='rtl');
+      try{await measurePins(width,'rtl');}
+      finally{await page.evaluate(()=>document.documentElement.dir='ltr');}
+    };
     const measure=async(width)=>{
       await page.mouse.move(2,2);
       await board.locator('[data-collection-tile] img').evaluateAll(imgs=>Promise.allSettled(imgs.flatMap(img=>img.getAnimations().map(anim=>anim.finished))));
@@ -286,6 +333,7 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
     };
     await discover.evaluate(node=>node.scrollIntoView({block:'start'}));
     await measure(2048);
+    await measurePinDirections(2048);
     await verifyCardFeedback(2048);
     await page.emulateMedia({reducedMotion:'reduce'});
     await verifyCardFeedback(2048,'reduced');
@@ -296,6 +344,7 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
     await page.setViewportSize({width:390,height:900});
     await discover.evaluate(node=>node.scrollIntoView({block:'start'}));
     await measure(390);
+    await measurePinDirections(390);
     await verifyCardFeedback(390);
     await page.emulateMedia({reducedMotion:'reduce'});
     await verifyCardFeedback(390,'reduced');
