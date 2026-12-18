@@ -1247,8 +1247,8 @@ readerSmoke: try {
   await capture('00-illustrated-app-settings');
   const defaultLayout=bootSettings.getByLabel('Default player layout');
   const defaultVisualizer=bootSettings.getByLabel('Default visualizer');
-  assert.equal(await defaultLayout.inputValue(),'offcut','fresh settings show the approved default layout');
-  assert.equal(await defaultVisualizer.inputValue(),'frequency','fresh settings show the approved transport spectrum');
+  assert.equal(await defaultLayout.inputValue(),'default','fresh settings default to Gallery');
+  assert.equal(await defaultVisualizer.inputValue(),'ribbon','fresh settings default to Ribbon');
   assert.deepEqual(await defaultLayout.locator('option').evaluateAll(options=>options.map(option=>option.value)),['default','junction','nocturne','offcut']);
   assert.deepEqual(await defaultVisualizer.locator('option').evaluateAll(options=>options.map(option=>option.value)),[
     'spectrum-smooth','spectrum-steps','spectrum-angular','wave-steps','wave-smooth','wave-staircase','wave-pixels','spectrum-pixels',

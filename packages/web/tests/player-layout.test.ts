@@ -22,8 +22,8 @@ const file = {
 };
 
 describe('Tsugi visualizer preferences', () => {
-  it('defaults to the approved transport spectrum and preserves every explicit mode', () => {
-    expect(readMatrixMode()).toBe('frequency');
+  it('defaults to Ribbon and preserves every explicit mode', () => {
+    expect(readMatrixMode()).toBe('ribbon');
     for (const mode of ['off','minimal','immersive','wave','columns','rings','terrain','frequency','ribbon','spectrum-blocks','flow','pulse-field','halo',...SPECTRUM_SHAPES] as const) {
       saveMatrixMode(mode);
       expect(readMatrixMode()).toBe(mode);
@@ -31,19 +31,19 @@ describe('Tsugi visualizer preferences', () => {
     values.set('tsugi-matrix-mode-v1', JSON.stringify('waveform'));
     expect(readMatrixMode()).toBe('ribbon');
     values.set('tsugi-matrix-mode-v1', JSON.stringify('invalid'));
-    expect(readMatrixMode()).toBe('frequency');
+    expect(readMatrixMode()).toBe('ribbon');
   });
 });
 
 describe('Tsugi Studio player persistence', () => {
-  it('defaults to Offcut and preserves all explicitly chosen native layouts', () => {
-    expect(readPlayerStage()).toEqual({id:'offcut', imported:null, template:null});
+  it('defaults to Gallery and preserves all explicitly chosen native layouts', () => {
+    expect(readPlayerStage()).toEqual({id:'default', imported:null, template:null});
     for (const id of ['default','junction','nocturne','offcut'] as const) {
       savePlayerStage(id, null);
       expect(readPlayerStage().id).toBe(id);
     }
     values.set('tsugi-desktop-player-stage-v1', JSON.stringify({id:'invalid', imported:null}));
-    expect(readPlayerStage().id).toBe('offcut');
+    expect(readPlayerStage().id).toBe('default');
   });
   it('restores a previously imported Studio player and its selection', () => {
     savePlayerStage('imported', file);
@@ -60,7 +60,7 @@ describe('Tsugi Studio player persistence', () => {
   });
   it('rejects invalid saved imports without crashing', () => {
     savePlayerStage('imported', { ...file, layers: [{kind:'script',visible:true}] });
-    expect(readPlayerStage().id).toBe('offcut');
+    expect(readPlayerStage().id).toBe('default');
     expect(readPlayerStage().template).toBeNull();
   });
   it('keeps imported selection independent from the display size setting', () => {
@@ -77,12 +77,16 @@ describe('Tsugi Studio player persistence', () => {
       setItem: () => { throw Error('blocked'); },
     });
     expect(() => savePlayerStage('junction', file)).not.toThrow();
-    expect(readPlayerStage().id).toBe('offcut');
+    expect(readPlayerStage().id).toBe('default');
   });
 });
 
 describe('visualizer color preferences',()=>{
-  it('retains the original spectrum and persists independent artwork/custom color choices',()=>{
+  it('defaults to artwork colors and preserves explicit preset and custom choices',()=>{
+    expect(readArtVisualPalette().mode).toBe('artwork');
+    expect(resolveArtVisualColors(readArtVisualPalette(),'#abcdef')).toEqual(['#abcdef']);
+    saveArtVisualPalette({...readArtVisualPalette(),mode:'default'});
+    expect(readArtVisualPalette().mode).toBe('default');
     expect(resolveArtVisualColors(readArtVisualPalette(),'#abcdef')).toEqual(DEFAULT_ART_VISUAL_COLORS);
     saveArtVisualPalette({mode:'custom',primary:'#ab1234',secondary:'#0099ff',gradient:false});
     expect(resolveArtVisualColors(readArtVisualPalette(),'#ffffff')).toEqual(['#AB1234']);

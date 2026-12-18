@@ -8,12 +8,13 @@ const KEY = 'tsugi-desktop-player-stage-v1';
 export type PlayerStageId = 'default' | 'junction' | 'nocturne' | 'offcut' | 'imported';
 type StoredStage = { id: PlayerStageId; imported: unknown };
 export type PlayerStageState = StoredStage & { template: EclipsePlayerTemplate | null };
+const DEFAULT_STAGE: PlayerStageId = 'default'; // Gallery
 const valid: readonly string[] = ['default', 'junction', 'nocturne', 'offcut', 'imported'];
 
 export function readPlayerStage(): PlayerStageState {
   const value = storage.get<unknown>(KEY);
   if (!value || typeof value !== 'object' || Array.isArray(value))
-    return { id: 'offcut', imported: null, template: null };
+    return { id: DEFAULT_STAGE, imported: null, template: null };
   const entry = value as Partial<StoredStage>;
   let template: EclipsePlayerTemplate | null = null;
   try {
@@ -22,8 +23,8 @@ export function readPlayerStage(): PlayerStageState {
     // Invalid imports revert to the built-in player instead of crashing startup.
   }
   const id = typeof entry.id === 'string' && valid.includes(entry.id)
-    ? entry.id as PlayerStageId : 'offcut';
-  return { id: id === 'imported' && !template ? 'offcut' : id,
+    ? entry.id as PlayerStageId : DEFAULT_STAGE;
+  return { id: id === 'imported' && !template ? DEFAULT_STAGE : id,
     imported: template ? entry.imported : null, template };
 }
 
@@ -40,6 +41,6 @@ export function normalizeMatrixMode(value: unknown): MatrixMode | undefined {
   return value === 'off' || value === 'minimal' || value === 'immersive' || value === 'wave' || isReactiveMatrix(value) || isArtVisualMode(value) ? value : undefined;
 }
 export function readMatrixMode(): MatrixMode {
-  return normalizeMatrixMode(storage.get<unknown>(MATRIX_KEY)) ?? 'frequency';
+  return normalizeMatrixMode(storage.get<unknown>(MATRIX_KEY)) ?? 'ribbon';
 }
 export function saveMatrixMode(value: MatrixMode): void { storage.set(MATRIX_KEY, value); }

@@ -2,7 +2,7 @@ import { storage } from '../storage';
 
 export const ART_VISUAL_PALETTE_KEY='tsugi-art-visual-palette-v1';
 export type ArtVisualPalette={mode:'default'|'artwork'|'custom';primary:string;secondary:string;gradient:boolean};
-export const DEFAULT_ART_VISUAL_PALETTE:ArtVisualPalette={mode:'default',primary:'#F17960',secondary:'#E4BA87',gradient:false};
+export const DEFAULT_ART_VISUAL_PALETTE:ArtVisualPalette={mode:'artwork',primary:'#F17960',secondary:'#E4BA87',gradient:false};
 export const DEFAULT_ART_VISUAL_COLORS=['#9b69f5','#d84ab0','#f17e83','#edbc63','#7ad1a7','#44baca','#6496eb','#9b69f5'] as const;
 const hex=(value:unknown):value is string=>typeof value==='string'&&/^#[a-f0-9]{6}$/i.test(value);
 export function normalizeArtVisualPalette(value:unknown):ArtVisualPalette{

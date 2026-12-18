@@ -39,6 +39,28 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
       await page.evaluate(() => document.fonts.ready);
       await page.screenshot({ path: join(screenshotDir, name + '.png'), animations: 'disabled' });
     };
+    const assertDefaults = async () => {
+      assert.equal(await layout.getByRole('button',{name:'Gallery',exact:true}).getAttribute('aria-pressed'),'true');
+      assert.equal(await settings.getByRole('checkbox',{name:'Show player header',exact:true}).isChecked(),true);
+      for (const [label,value] of [
+        ['Transport theme','inkline'],['Seek bar theme','kinetic-soundwave'],['Pixel matrix','ribbon'],
+        ['Visualizer colors','artwork'],['Listening mascot','off'],
+      ]) assert.equal(await playerChoiceValue(settings.getByRole('combobox',{name:label,exact:true})),value,label);
+      assert.equal(await settings.getByRole('checkbox',{name:'Reactive seek bar',exact:true}).isChecked(),true);
+      assert.equal(await settings.getByText('Uses the theme color',{exact:true}).count(),1);
+      assert.equal(await settings.getByRole('button',{name:'Reset to theme',exact:true}).count(),0);
+      assert.equal(await expanded.locator('[data-ui="listening-mascot"]').count(),0);
+      assert.equal(await page.evaluate(()=>localStorage.getItem('tsugi-art-visual-palette-v1')),null,'do not write a preference just by showing its default');
+    };
+    await assertDefaults();
+    await shot('TSUGI Player defaults - desktop');
+    await page.setViewportSize({width:440,height:820});
+    await assertDefaults();
+    await shot('TSUGI Player defaults - compact');
+    await settings.getByRole('combobox',{name:'Listening mascot',exact:true}).scrollIntoViewIfNeeded();
+    await shot('TSUGI Player defaults - compact lower');
+    await settings.evaluate(node=>{node.scrollTop=0;});
+    await page.setViewportSize({width:2048,height:1124});
     await choosePlayerSetting(layout, 'nocturne');
     const previewTrace=settings.locator('[data-transport-preview][data-transport-theme="trace"] [data-transport-action="toggle"]');
     const liveTrace=music.locator('[data-ui="tsugi-junction"] [data-transport-theme="trace"] button[data-transport-action="toggle"]');
