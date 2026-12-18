@@ -22,3 +22,9 @@ Verify the running app with Playwright, using 2048×1124 and representative comp
 - **Anime Hub and Home:** The final Anime Hub mark is an outline torii gate, replacing the animation-frame draft. Home uses a perspective welcome mat, not a house. Both use the shared 20px size and stroke; preserve their accessible labels and verify the shared chooser glyph and both sidebar states.
 
 - **AIOStreams sidebar:** The signed-in server view uses the same bottom expand/collapse control and one device-wide preference across AIOStreams, standalone Movies & TV, Music, Reader, and Vault. Conflicting old per-hub settings resolve to collapsed; an unopposed expanded choice is kept. Verify both directions between the AIOStreams view and each other hub, keyboard activation, restored width after reload, and the footer and page gutter at 2048×1124 and 1100×620. Preserve the existing bottom navigation below the server sidebar breakpoint.
+
+## December 18 — result rows keep their navigation inside Home
+
+The poster results under Discover, Streaming Services, and Genres use the same contained `MediaRow` as AIO. An unconstrained grid column made the result row believe its whole poster track fit the screen. A dense expanded-sidebar fixture measured an 8,000px row inside a 1,731px Home column, putting the filter and Close off-screen and preventing the shared arrows from appearing. The result grid now keeps its real viewport. No separate carousel, provider request, artwork change, or new button appears when all posters already fit.
+
+Run `TSUGI_WATCH_RESULT_ARROWS_ONLY=1` in the browser fixture for the reported 2048px expanded sidebar and 390px compact sidebar. HBO Max, Trending Movies and Drama verify working 44px shared buttons, mouse Next, keyboard Previous, wheel start/end, resize fit/overflow, and focus returned to the launcher. These renderer checks use synthetic catalogues; native touch swipe behavior is unchanged and physical touch was not tested.

@@ -40,3 +40,31 @@ All ten immediate cases joined a fresh WebView2 capture because no ready preview
 - **Windows stage:** [native hero replay](https://github.com/G1NYU/TSUGI/actions/runs/50232775792) compared the ordinary Cinematic Hero setting on/off using the same decoded visible Home rows, no third-party posters, and unchanged native click-to-live witness. Record the click, geometry change, native guard retirement and exposed paint separately. Do not use this proof as Music/Reader parity or a GPU diagnosis without a control.
 
 No new Windows installer or release is implied by these diagnostic runs.
+
+## Windows timing split: the fresh preview dominates the wait
+
+The [instrumented #209 Windows replay](https://github.com/G1NYU/TSUGI/actions/runs/50252911326) used the exact verified #209 portable assets and ordinary physical wheel/Restore input. The separate diagnostic executable added opt-in timing only and was not a replacement installer. All 20 physical clicks qualified, with five in each fresh/cache arm and size. An opaque guard and exposed live-pixel witness were required. Do not mix these instrumented measurements with the earlier baseline.
+
+| Median (ms) | Wide, cached | Wide, fresh after scroll | Compact, cached | Compact, fresh after scroll |
+| --- | ---: | ---: | ---: | ---: |
+| Native Restore request to WebView2 capture callback | 0 | 190.4 | 0 | 75.0 |
+| Native Restore request to start of the cover | 0.1 | 222.3 | 0.1 | 83.2 |
+| PNG decode from the selected preview | 23.1 | 24.9 | 6.5 | 7.7 |
+| Native cover creation | 5.1 | 6.8 | 2.3 | 2.7 |
+| Physical click to witnessed live pixels | 325 | 539 | 228 | 353 |
+
+The cached PNG was decoded *before* the click; its decode time is not on the cached Restore wait. The fresh samples all used the same fast WebView2 capture path, not fallback. The capture callback accounts for most of the delay in both sizes. Further investigation should test one earlier, coalesced Movies Home prepare after settled scroll, compare the same physical inputs, and preserve the freshness, opaque guard, native fallback, focus and resize behavior. A prototype is not a speed improvement until the paired Windows experiment proves one.
+
+A separate #211 Linux renderer audit completed 48 matched trusted scroll passes, with both orderings and visible pixel witnesses for protected artwork. It did not reproduce a slower first near-hero scroll from rating badges or custom artwork on its controlled dataset. This does not rule out Windows WebView2, the native artwork fetcher, or real library load, and does not resolve scrolling stutter.
+
+## Follow-up after the five-minute Movies Home report
+
+The same-window slowdown reported on #211 is a separate issue from the Windows caption Restore timing split. Use AIO Home as the reference for when work starts, without changing the approved Movies Home layout.
+
+- Movies' default Popular Movies and Series shelves now keep one still placeholder until within 400 px of the actual desktop scroll viewport. The hero still receives catalogue data immediately. Once admitted, the rows keep their prior card and focus behavior.
+- Keep up to 12 settled hero metadata results for a Home visit. Previously the same eight or fewer slides could keep requesting details again after the two-minute request cache expired. Failed metadata has a one-minute retry cooldown; changing profiles or refreshing Home remounts the hero. The normal rotation, manual navigation, and pause remain.
+- Don't build Continue Watching cards or queue optional artwork reads when that shelf is hidden or filtered out. Pause optional reads behind an inactive view or the search overlay.
+- Limit opened Discover, Streaming Services, and Genres results to the Home gutter so the existing carousel Previous/Next controls can operate. An overflowing 40-poster fixture formerly made the result row 8,000 px wide on a 2,048 px window, hiding controls offscreen.
+- All three launcher rows now respond to pointer direction with fixed hitboxes, labels and logos. Touch and reduced motion stay still.
+
+The standalone renderer, typecheck, and prior Windows Bridge/optional-shelf browser regression passed on the first integrated lifecycle and pointer-motion candidate. This is not a Windows after-five-minutes result. Do not mark the reported lag or native Restore as resolved until qualified evidence is available.

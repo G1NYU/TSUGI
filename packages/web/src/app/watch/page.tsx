@@ -34,6 +34,7 @@ import { usePlaybackPrefs } from '@/lib/jellyfin/user-config';
 import type { BaseItemDto, SourceInfo } from '@/lib/jellyfin/types';
 import type { PlayerController } from '@/lib/playback/controller';
 import { useLatest } from '@/hooks/use-latest';
+import { ScrollRoot } from '@/hooks/use-in-view';
 import { adjacentWatchVideo, isWatchMovie } from '@/lib/hosts/shell/watch-identities';
 import { refractPlaybackHint } from '@/lib/hosts/shell/refract-playback-identity';
 import './watch.css';
@@ -50,13 +51,21 @@ export function DirectWatchPage({openWelcome,openVideo,initialProfileId,initialP
   const [historyError,setHistoryError]=React.useState(false);
   const [returnedPlayback,setReturnedPlayback]=React.useState<WatchPlayback|null>(null);
   const [browseLayout,setBrowseLayout]=React.useState<WatchBrowseLayout>('profiles');
+  const outerScrollRoot=React.useContext(ScrollRoot);
+  const [browseScrollRoot,setBrowseScrollRoot]=React.useState<HTMLElement|null>(null);
+  const browseRef=React.useCallback((node:HTMLElement|null)=>{
+    // The desktop main clips and scrolls the catalogue; other hosts keep their inherited root.
+    setBrowseScrollRoot(node?.ownerDocument.documentElement.dataset.host==='desktop'?node:null);
+  },[]);
   const playing=viewing?.playback;
   const trailerCovers=useTrailerCovers();
-  return <main data-page="direct-watch" className="tsugi-direct-watch" data-watch-layout={browseLayout} data-watch-playing={!!playing||undefined} data-trailer-cover={trailerCovers||undefined}>
+  return <main ref={browseRef} data-page="direct-watch" className="tsugi-direct-watch" data-watch-layout={browseLayout} data-watch-playing={!!playing||undefined} data-trailer-cover={trailerCovers||undefined}>
     <div data-ui="watch-browse-layer" hidden={!!playing} inert={!!playing||trailerCovers}>
       <header className="flex flex-wrap gap-3 justify-between"><button type="button" className="tsugi-read-action" onClick={openWelcome}><Trans id="All media">All media</Trans></button></header>
       {historyError&&<p role="alert"><Trans>Watch progress could not be confirmed saved. Check your history before resuming.</Trans></p>}
+      <ScrollRoot.Provider value={browseScrollRoot??outerScrollRoot}>
       <StremioAddonSettings workspace onBrowseLayout={setBrowseLayout} initialProfileId={initialProfileId} initialPane={initialPane} initialAnimeSearch={initialAnimeSearch} onProfileSelected={onProfileSelected} onHubSelected={onHubSelected} openServer={openVideo} onPlay={playback=>setViewing({playback,viewingId:newViewingId()})} returnedPlayback={returnedPlayback} historyActive={!playing&&!settingsOpen}/>
+      </ScrollRoot.Provider>
     </div>
     {playing&&viewing&&<DirectPlayer key={playing.grantId??'review:'+playing.selection?.reviewId} playback={playing} viewingId={viewing.viewingId}
       close={()=>{setReturnedPlayback(playing);setViewing(null);}} switchPlayback={playback=>setViewing({playback,viewingId:playback.videoId===playing.videoId?viewing.viewingId:newViewingId()})}

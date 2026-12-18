@@ -33,7 +33,7 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
     await page.goto(origin);
     await page.getByRole('button',{name:'Movies & TV',exact:true}).first().click();
     const watch=page.locator('[data-page="direct-watch"]');
-    await watch.locator('[data-ui="watch-profile-picker"]').getByRole('button',{name:'Default 1 addons',exact:true}).click();
+    await watch.locator('[data-ui="watch-profile-picker"] button[data-profile-id="1"]').click();
     const picker=watch.locator('[data-ui="watch-hub-picker"]');
     await picker.locator('[data-watch-destination="standalone"]').click();
     await picker.getByRole('button',{name:'Continue',exact:true}).click();
@@ -121,98 +121,168 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
       console.log('Catalogue card alignment at '+width+'px: '+JSON.stringify(rows.map(row=>({id:row.id,cards:row.boxes.length,top:row.topSpread,bottom:row.bottomSpread,height:row.boxes[0].height}))));
       if(screenshotDir)await writeFile(join(screenshotDir,'collection-edges-'+width+'.json'),JSON.stringify(rows));
     };
-    const verifyCardFeedback=async(width,reduced=false)=>{
-      let easing;
-      for(const [id,hoverScale,pressScale] of [
-        ['action',1.027,1.008],['new-movies',1.065,1.017],['netflix',1.065,1.017],
-      ]){
-        const tile=board.locator('[data-collection-tile="'+id+'"]');
-        const visual=await tile.evaluate(node=>{
-          const art=node.querySelector('.tsugi-collection-cover');
-          const style=art?getComputedStyle(art):getComputedStyle(node,'::before');
-          const identity=node.querySelector('.tsugi-collection-cover-label strong,.tsugi-collection-service-mark');
-          return {duration:style.transitionDuration,easing:style.transitionTimingFunction,filter:style.filter,identityFilter:identity?getComputedStyle(identity).filter:null,identityScale:identity?getComputedStyle(identity).scale:null};
-        });
-        assert.ok(visual.duration.split(', ').every(duration=>duration===(reduced?'0s':'0.21s')),id+' artwork motion uses shared duration');
-        easing??=visual.easing;
-        assert.ok(visual.easing===easing||visual.easing===easing+', '+easing,id+' uses the same easing as the other collection families');
-        assert.ok(!visual.filter.includes('blur')&&(visual.identityFilter===null||visual.identityFilter==='none')&&(visual.identityScale===null||visual.identityScale==='none'),id+' design keeps text and marks sharp');
-        const waitScale=(scale,light)=>page.waitForFunction(([id,wanted,brightness])=>{
-          const node=document.querySelector('[data-collection-tile="'+id+'"]');
-          if(!node)return false;
-          const art=node.querySelector('.tsugi-collection-cover');
-          const artStyle=art?getComputedStyle(art):getComputedStyle(node,'::before');
-          const scaleOK=wanted===null?artStyle.scale==='none':Math.abs(Number(artStyle.scale)-wanted)<.001;
-          const lightOK=art||Math.abs(Number(artStyle.filter.match(/^brightness\(([^)]+)\)$/)?.[1])-brightness)<.001;
-          return scaleOK&&lightOK;
-        },[id,reduced?null:scale,reduced?1:light]);
-        if(width===390){
-          await tile.evaluate(node=>{
-            node.closest('[data-collection-group]').scrollIntoView({block:'center',behavior:'instant'});
-            node.focus({preventScroll:true});
-          });
-          await page.waitForFunction(id=>{
-            const node=document.querySelector('[data-collection-tile="'+id+'"]');
-            const rect=node?.getBoundingClientRect();
-            const clip=node?.closest('.tsugi-home-collection-viewport')?.getBoundingClientRect();
-            return rect&&clip&&rect.x+rect.width/2>=Math.max(0,clip.left)&&rect.x+rect.width/2<=Math.min(innerWidth,clip.right)
-              &&rect.y+rect.height/2>=Math.max(0,clip.top)&&rect.y+rect.height/2<=Math.min(innerHeight,clip.bottom);
-          },id);
-        }else await tile.scrollIntoViewIfNeeded();
-        if(width===390)await tile.evaluate(async node=>{
-          let stable=0,last;
-          for(let frame=0;frame<60&&stable<4;frame++){
-            await new Promise(resolve=>requestAnimationFrame(resolve));
-            const now=node.getBoundingClientRect();
-            stable=last&&Math.abs(now.x-last.x)<.05&&Math.abs(now.y-last.y)<.05?stable+1:0;
-            last=now;
-          }
-          if(stable<4)throw new Error('collection rail did not settle before measuring motion');
-        });
-        const measureHitTarget=()=>tile.evaluate(node=>{
-          const rect=node.getBoundingClientRect(),slide=node.closest('.tsugi-home-collection-slide').getBoundingClientRect();
-          return {x:rect.x,y:rect.y,width:rect.width,height:rect.height,slideX:rect.x-slide.x,slideY:rect.y-slide.y};
-        });
-        const before=await measureHitTarget();
-        if(screenshotDir&&width===2048&&!reduced)await tile.screenshot({path:join(screenshotDir,'collection-motion-'+id+'-rest.png'),animations:'disabled'});
-        if(width===390){
-          const x=before.x+before.width/2,y=before.y+before.height/2;
-          const hit=await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.closest('[data-collection-tile]')?.getAttribute('data-collection-tile'),[x,y]);
-          assert.equal(hit,id,'compact card center is actually hittable without scrolling');
-          await page.mouse.move(x,y);
-        }else await tile.hover();
-        await waitScale(hoverScale,id==='netflix'?1.29:1.12);
-        const during=await measureHitTarget();
-        if(screenshotDir&&width===2048&&!reduced)await tile.screenshot({path:join(screenshotDir,'collection-motion-'+id+'-hover.png'),animations:'disabled'});
-        for(const edge of ['x','y','width','height','slideX','slideY'])assert.ok(Math.abs(before[edge]-during[edge])<=.5,id+' '+width+'px fixed hit target '+edge+': '+before[edge]+'→'+during[edge]);
-        await page.mouse.down();
-        await waitScale(pressScale,1.03);
-        assert.equal(await tile.evaluate(node=>{
-          const identity=node.querySelector('.tsugi-collection-cover-label strong,.tsugi-collection-service-mark');
-          return !identity||getComputedStyle(identity).scale==='none';
-        }),true,id+' press leaves identity still');
-        // Leave the button vertically while held. Moving to a corner also drags
-        // the Embla rail, which can clip the first card before later click checks.
-        const x=during.x+during.width/2;
-        const y=during.y>8?during.y-4:Math.min(page.viewportSize().height-1,during.y+during.height+4);
-        await page.mouse.move(x,y);
-        await page.mouse.up();
-        assert.ok(Math.abs((await measureHitTarget()).x-during.x)<=.5,id+' release does not drag the carousel');
-        assert.equal(await tile.getAttribute('aria-expanded'),'false',id+' hover/press does not change selection');
+    const getPaint=node=>{
+      const image=node.querySelector('.tsugi-collection-cover');
+      const art=image&&!node.hasAttribute('data-genre-printed-label')?image:null;
+      const style=art?getComputedStyle(art):getComputedStyle(node,'::before');
+      const identity=node.querySelector('.tsugi-collection-cover-label strong,.tsugi-collection-service-mark')??image;
+      const matrix=new DOMMatrixReadOnly(style.transform==='none'?undefined:style.transform);
+      const rect=element=>{
+        const {x,y,width,height}=element.getBoundingClientRect();return [x,y,width,height];
+      };
+      return {duration:Math.max(...style.transitionDuration.split(', ').map(Number.parseFloat)),
+        easing:style.transitionTimingFunction.split('),')[0].replace(/\)$/, ''),
+        x:matrix.e,y:matrix.f,sx:matrix.a,sy:matrix.d,filter:style.filter,
+        button:rect(node),identity:identity?rect(identity):null};
+    };
+    const placement=async tile=>{
+      await tile.evaluate(node=>{node.closest('[data-collection-group]').scrollIntoView({block:'center',behavior:'instant'});});
+      if(!await tile.evaluate(node=>{
+        const card=node.getBoundingClientRect(),clip=node.closest('.tsugi-home-collection-viewport').getBoundingClientRect();
+        return card.left+8>=clip.left&&card.right-8<=clip.right;
+      }))await tile.evaluate(node=>{node.focus({preventScroll:true});node.blur();});
+      await tile.evaluate(async node=>{
+        let stable=0,last;
+        for(let frame=0;frame<60&&stable<4;frame++){
+          await new Promise(resolve=>requestAnimationFrame(resolve));
+          const now=node.getBoundingClientRect();
+          stable=last&&Math.abs(now.x-last.x)<.05&&Math.abs(now.y-last.y)<.05?stable+1:0;
+          last=now;
+        }
+        if(stable<4)throw new Error('collection rail did not settle before measuring motion');
+      });
+    };
+    const equalGeometry=(before,after,label)=>{
+      for(const field of ['button','identity']){
+        if(!before[field])continue;
+        before[field].forEach((value,i)=>assert.ok(Math.abs(value-after[field][i])<=.5,label+' fixed '+field+' geometry'));
       }
-      console.log('PASS: all collection card art animates on hover/press at '+width+'px; reduced motion='+reduced+'.');
+    };
+    const waitPaint=(id,x,y,animate=true)=>page.waitForFunction(([id,x,y,animate])=>{
+      const node=document.querySelector('[data-collection-tile="'+id+'"]');
+      if(!node)return false;
+      const image=node.querySelector('.tsugi-collection-cover');
+      const style=image&&!node.hasAttribute('data-genre-printed-label')?getComputedStyle(image):getComputedStyle(node,'::before');
+      const matrix=new DOMMatrixReadOnly(style.transform==='none'?undefined:style.transform);
+      const axis=(value,expected)=>expected===0?Math.abs(value)<.26:value*expected>2;
+      if (!axis(matrix.e,x)||!axis(matrix.f,y)||Math.abs(matrix.a-(animate?1.12:1))>.003)return false;
+      if(animate){
+        const target=node.style.getPropertyValue('--collection-parallax-transform').match(/translate3d\((-?[0-9.]+)px,(-?[0-9.]+)px,0\)/);
+        if(!target||Math.abs(matrix.e-Number(target[1]))>.16||Math.abs(matrix.f-Number(target[2]))>.16)return false;
+      }
+      const {width,height}=node.getBoundingClientRect();
+      return !animate||((matrix.a-1)*width/2>=Math.abs(matrix.e)-.1&&(matrix.d-1)*height/2>=Math.abs(matrix.f)-.1);
+    },[id,x,y,animate]);
+    const verifyCardFeedback=async(width,mode='normal')=>{
+      const animate=mode==='normal';
+      const evidence=[];
+      let easing;
+      for(const id of ['new-movies','netflix','action',...(width===2048&&animate?['comedy']:[])]){
+        const tile=board.locator('[data-collection-tile="'+id+'"]');
+        await page.mouse.move(2,2);
+        await tile.evaluate(node=>{if(document.activeElement instanceof HTMLElement)document.activeElement.blur();});
+        await placement(tile);
+        const before=await tile.evaluate(getPaint);
+        const [left,top,w,h]=before.button;
+        if(!animate)assert.equal(before.duration,0,id+' no transition in '+mode);
+        assert.equal(before.filter.includes('blur'),false,id+' art stays sharp');
+        easing??=before.easing;
+        assert.equal(before.easing,easing,id+' shares easing with other collection families');
+        if(screenshotDir&&animate)await tile.screenshot({path:join(screenshotDir,'collection-parallax-'+width+'-'+id+'-rest.png'),animations:'disabled'});
+        const directions=[];
+        for(const [name,x,y] of [['left',-1,0],['right',1,0],['top',0,-1],['bottom',0,1]]){
+          const p=[left+w*(.5+x*.34),top+h*(.5+y*.34)];
+          const hit=await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.closest('[data-collection-tile]')?.getAttribute('data-collection-tile'),p);
+          assert.equal(hit,id,width+'px '+id+' '+name+' is hittable');
+          await page.mouse.move(...p);
+          await waitPaint(id,animate?x:0,animate?y:0,animate);
+          const paint=await tile.evaluate(getPaint);
+          equalGeometry(before,paint,id+' '+width+'px '+name);
+          assert.equal(paint.duration,animate?.155:0,id+' appropriate motion duration while pointed ('+mode+')');
+          directions.push({name,x:paint.x,y:paint.y,scale:paint.sx});
+          if(screenshotDir&&animate&&['left','right'].includes(name))await tile.screenshot({path:join(screenshotDir,'collection-parallax-'+width+'-'+id+'-'+name+'.png'),animations:'disabled'});
+        }
+        await page.mouse.down();
+        await waitPaint(id,0,0,false);
+        await page.mouse.move(left+w/2,top+h+3);
+        await page.mouse.up();
+        assert.equal(await tile.getAttribute('aria-expanded'),'false',id+' artwork motion and canceled click do not change selection');
+        equalGeometry(before,await tile.evaluate(getPaint),id+' press/leave is not a horizontal carousel drag');
+        if(animate&&id==='new-movies'){
+          await page.keyboard.press('Tab');
+          await tile.focus();
+          assert.equal(await tile.evaluate(node=>node.matches(':focus-visible')),true,'keyboard focus stays visible');
+          await page.mouse.move(left+w*.77,top+h*.47);
+          await waitPaint(id,0,0,false);
+          equalGeometry(before,await tile.evaluate(getPaint),id+' keyboard focus has stationary artwork');
+          await tile.evaluate(node=>node.blur());
+        }
+        evidence.push({id,directions});
+      }
+      console.log('Collection pointer motion '+width+'px '+mode+': '+JSON.stringify(evidence));
+      if(screenshotDir)await writeFile(join(screenshotDir,'collection-parallax-'+width+'-'+mode+'.json'),JSON.stringify(evidence));
+    };
+    const verifyDragAndCoalescing=async()=>{
+      const tile=card('Netflix');
+      await placement(tile);
+      const before=await tile.boundingBox();
+      await page.mouse.move(before.x+before.width*.7,before.y+before.height*.52);
+      await waitPaint('netflix',1,0);
+      const writes=await tile.evaluate(async node=>{
+        let writes=0;
+        const observer=new MutationObserver(records=>{writes+=records.length;});
+        observer.observe(node,{attributeFilter:['style']});
+        const r=node.getBoundingClientRect();
+        for(let i=0;i<60;i++)node.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse',isPrimary:true,
+          clientX:r.left+r.width*(.7-i*.005),clientY:r.top+r.height*.5,pointerId:1}));
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        observer.disconnect();
+        return writes;
+      });
+      assert.equal(writes,1,'60 queued pointer samples update tile art once');
+      await page.mouse.down();
+      await waitPaint('netflix',0,0,false);
+      await page.mouse.move(before.x+before.width*.22,before.y+before.height*.52,{steps:10});
+      await waitPaint('netflix',0,0,false);
+      await page.mouse.up();
+      await page.waitForFunction(left=>document.querySelector('[data-collection-tile="netflix"]').getBoundingClientRect().left<left-10,before.x);
+      assert.equal(await tile.getAttribute('aria-expanded'),'false','Embla horizontal drag does not activate the catalogue');
+      await tile.focus();
+      await tile.evaluate(node=>node.blur());
+      await placement(tile);
+      await page.mouse.move(2,2);
+      const box=await tile.boundingBox();
+      const session=await page.context().newCDPSession(page);
+      try{
+        await session.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+        await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:box.x+box.width*.68,y:box.y+box.height*.52}]});
+        await waitPaint('netflix',0,0,false);
+        await session.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+      }finally{
+        await session.send('Emulation.setTouchEmulationEnabled',{enabled:false});
+        await session.detach();
+      }
+      console.log('PASS: pointer burst coalesced; real Embla drag and touch remain stationary inside the tile.');
     };
     await discover.evaluate(node=>node.scrollIntoView({block:'start'}));
     await measure(2048);
     await verifyCardFeedback(2048);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await verifyCardFeedback(2048,'reduced');
+    await page.emulateMedia({reducedMotion:'no-preference',forcedColors:'active'});
+    await verifyCardFeedback(2048,'forced-colors');
+    await page.emulateMedia({forcedColors:'none'});
     await capture('collection-launchers-desktop',discover);
     await page.setViewportSize({width:390,height:900});
     await discover.evaluate(node=>node.scrollIntoView({block:'start'}));
     await measure(390);
     await verifyCardFeedback(390);
     await page.emulateMedia({reducedMotion:'reduce'});
-    await verifyCardFeedback(390,true);
-    await page.emulateMedia({reducedMotion:'no-preference'});
+    await verifyCardFeedback(390,'reduced');
+    await page.emulateMedia({reducedMotion:'no-preference',forcedColors:'active'});
+    await verifyCardFeedback(390,'forced-colors');
+    await page.emulateMedia({forcedColors:'none'});
+    await verifyDragAndCoalescing();
     await capture('collection-launchers-compact',discover);
     await page.setViewportSize({width:2048,height:1124});
     if(process.env.TSUGI_WATCH_COLLECTION_MOTION_ONLY==='1')return;

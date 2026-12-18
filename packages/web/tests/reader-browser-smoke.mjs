@@ -2,6 +2,8 @@ import { verifyWatchHeroHandoffBrowser } from './watch-hero-handoff-browser.mjs'
 import { verifyWatchPreparedReentryBrowser } from './watch-prepared-reentry-browser.mjs';
 import { verifyWatchHomeLauncherOrderBrowser } from './watch-home-launcher-order-browser.mjs';
 import { verifyCarouselMotionBrowser } from './carousel-motion-browser.mjs';
+import { verifyWatchCollectionResultArrowsBrowser } from './watch-collection-result-arrows-browser.mjs';
+import { verifyWatchAioHomeLifecycleBrowser } from './watch-aio-home-lifecycle-browser.mjs';
 import { verifyWatchProviderCataloguesBrowser } from './watch-provider-catalogues-browser.mjs';
 import { verifySharedSearchControlsBrowser } from './shared-search-controls-browser.mjs';
 import { verifyPlayerSettingsDrawer } from './player-settings-browser.mjs';
@@ -781,6 +783,8 @@ readerSmoke: try {
     ['verifyCarouselMotionBrowser', browser => verifyCarouselMotionBrowser({ browser, origin, installDesktopFixture })],
     ['verifyWatchHeroHandoffBrowser', browser => verifyWatchHeroHandoffBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyWatchHomeLauncherOrderBrowser', browser => verifyWatchHomeLauncherOrderBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyWatchCollectionResultArrowsBrowser', browser => verifyWatchCollectionResultArrowsBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
+    ['verifyWatchAioHomeLifecycleBrowser', browser => verifyWatchAioHomeLifecycleBrowser({ browser, origin, installDesktopFixture })],
     ['verifyWatchProviderCataloguesBrowser', browser => verifyWatchProviderCataloguesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyWatchCataloguesOffBrowser', browser => verifyWatchCataloguesOffBrowser({ browser, origin, installDesktopFixture })],
     ['verifyLiveTvWorkspaceBrowser', browser => verifyLiveTvWorkspaceBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -883,6 +887,10 @@ readerSmoke: try {
     const baseline = process.env.TSUGI_MOVIES_HOME_BASELINE === '1';
     if (!baseline) await verifyMoviesRestoreBridgeBrowser({ browser });
     await verifyMoviesHomePerformanceBrowser({ browser, origin, installDesktopFixture, screenshotDir, baseline });
+    if (!baseline) {
+      await verifyWatchAioHomeLifecycleBrowser({ browser, origin, installDesktopFixture });
+      await verifyWatchCollectionResultArrowsBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+    }
     break readerSmoke;
   }
   if (process.env.TSUGI_WORKSPACE_SETTINGS_SEARCH_ONLY === '1') {

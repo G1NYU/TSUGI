@@ -7,7 +7,7 @@ import { WatchPosterCard } from './watch-rating-badges';
 import { SelectionGlide } from '@/components/shell/selection-glide';
 import { ProviderRating } from '@/components/provider-mark';
 import { useDesktopArea } from '@/lib/desktop-area';
-import { ScrollRoot, watch } from '@/hooks/use-in-view';
+import { ScrollRoot, useNear, watch } from '@/hooks/use-in-view';
 import { watchPosterScroll, whenPosterIdle } from '@/components/media/catalogue-poster';
 import React from 'react';
 import { FiArrowUpRight, FiBookmark, FiFilm, FiPause, FiPlay } from 'react-icons/fi';
@@ -236,15 +236,26 @@ function widePresentation(item:Item,pattern:string|undefined,prefs:Appearance){
   };
 }
 
-function HomeSpotlight({profileId,mediaType,feed,busy,posterPattern,openTitle,cardActions}:{profileId:number;mediaType:'movie'|'series';feed:ReturnType<typeof useHomePopular>;busy:boolean;posterPattern?:string;openTitle:Props['openTitle'];cardActions:Props['cardActions']}){
+type HomeSpotlightProps={profileId:number;mediaType:'movie'|'series';feed:ReturnType<typeof useHomePopular>;busy:boolean;posterPattern?:string;openTitle:Props['openTitle'];cardActions:Props['cardActions']};
+
+function HomeSpotlight(props:HomeSpotlightProps){
+  const result=props.feed.result;
+  if(result&&!result.failed&&!result.items.length)return null;
+  return <HomeSpotlightShelf {...props}/>;
+}
+
+function HomeSpotlightShelf({profileId,mediaType,feed,busy,posterPattern,openTitle,cardActions}:HomeSpotlightProps){
   const label=mediaType==='movie'?t`Popular movies`:t`Popular series`;
   const appearance=React.useContext(CardPreferences);
   const result=feed.result;
-  if(result&&!result.failed&&!result.items.length)return null;
-  return <section className="tsugi-watch-shelf tsugi-home-spotlight" data-ui="watch-tmdb-spotlight" data-home-spotlight={mediaType}>
+  const [shelfRef,near]=useNear<HTMLElement>('400px');
+  // Like AIO Home, keep a still, full-height shell until the row is close.
+  // Leave the feed independent: the hero can use its titles immediately.
+  const cards=React.useMemo(()=>near&&result?.items.map((item,index)=><WatchPosterCard ratingItem={item} shape={appearance.tv?'landscape':'poster'} widePresentation={widePresentation(item,posterPattern,appearance)} priorityArtwork={index===0} key={item.id} title={item.name} image={cardArt(item,posterPattern,appearance)} subtitle={item.releaseInfo?.slice(0,4)} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>),[near,result,appearance,posterPattern,busy,cardActions,openTitle]);
+  return <section ref={shelfRef} className="tsugi-watch-shelf tsugi-home-spotlight" data-ui="watch-tmdb-spotlight" data-home-spotlight={mediaType}>
     {result?.failed?<div className="tsugi-home-spotlight-error"><h3>{label} <span className="tsugi-home-source"><ProviderRating provider="tmdb" label={t`TMDB`}/></span></h3><span role="status"><Trans>Discovery unavailable.</Trans></span><button className="tsugi-read-action" type="button" disabled={busy} onClick={feed.retry}><Trans>Retry</Trans></button></div>:
-      <MediaRow contained animateCards={false} id={profileId+':home-popular:'+mediaType} shape={appearance.tv?'wide':'poster'} title={<>{label}<span className="tsugi-home-source"><ProviderRating provider="tmdb" label={t`TMDB`}/></span></>} loading={!result} waiting={!result}>
-        {(result?.items??[]).map((item,index)=><WatchPosterCard ratingItem={item} shape={appearance.tv?'landscape':'poster'} widePresentation={widePresentation(item,posterPattern,appearance)} priorityArtwork={index===0} key={item.id} title={item.name} image={cardArt(item,posterPattern,appearance)} subtitle={item.releaseInfo?.slice(0,4)} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}
+      <MediaRow contained animateCards={false} id={profileId+':home-popular:'+mediaType} shape={appearance.tv?'wide':'poster'} title={<>{label}<span className="tsugi-home-source"><ProviderRating provider="tmdb" label={t`TMDB`}/></span></>} loading={!near||!result} waiting={!near||!result}>
+        {cards}
       </MediaRow>}
   </section>;
 }
@@ -344,7 +355,7 @@ function MoviesHomeHero({profileId,featuredItems,active,paused,busy,customizing,
   Pick<Props,'profileId'|'active'|'paused'|'busy'|'openTitle'|'openHistory'|'cardActions'> & {
     featuredItems:ReturnType<typeof chooseWatchFeatured<{sourceId?:number}>>;customizing:boolean;continuing:WatchHistoryEntry[];
   }){
-  const [featuredResolved,setFeaturedResolved]=React.useState<{key:string;title:TmdbTitle|null}|null>(null);
+  const [featuredResolved,setFeaturedResolved]=React.useState<ReadonlyMap<string,{title:TmdbTitle|null;retryAt:number}>>(()=>new Map());
   const options=React.useRef<HTMLDivElement>(null);
   const menuId=React.useId();
   const [menuOpen,setMenuOpen]=React.useState(false);
@@ -388,9 +399,27 @@ function MoviesHomeHero({profileId,featuredItems,active,paused,busy,customizing,
   React.useEffect(()=>{options.current?.hidePopover();},[displayedKey,paused]);
   const featuredId=featured?.item.id,featuredType=featured?.item.mediaType;
   const featureKey=JSON.stringify([profileId,featuredId,featuredType]);
-  const settledMetadata=featuredResolved?.key===featureKey?featuredResolved:null;
+  const settledMetadata=featuredResolved.get(featureKey);
   const featuredMetadata=settledMetadata?.title;
-  React.useEffect(()=>{if(!active||paused||!featuredId||!featuredType)return;let current=true;void loadTmdbTitle(profileId,featuredType,featuredId).then(item=>{if(current)setFeaturedResolved({key:featureKey,title:item});}).catch(()=>{if(current)setFeaturedResolved({key:featureKey,title:null});});return ()=>{current=false;};},[profileId,active,paused,featuredId,featuredType,featureKey]);
+  React.useEffect(()=>{
+    if(!active||paused||!featuredId||!featuredType||settledMetadata?.title||
+      (settledMetadata&&settledMetadata.retryAt>Date.now()))return;
+    let current=true;
+    // Keep the hero's display metadata for this Home visit: revisiting a
+    // slide must not re-read it periodically when the shared cache expires.
+    function settle(title:TmdbTitle|null){
+      if(!current)return;
+      setFeaturedResolved(previous=>{
+        const next=new Map(previous);
+        next.delete(featureKey);
+        next.set(featureKey,{title,retryAt:title?Infinity:Date.now()+60_000});
+        if(next.size>12)next.delete(next.keys().next().value!);
+        return next;
+      });
+    }
+    void loadTmdbTitle(profileId,featuredType,featuredId).then(settle,()=>settle(null));
+    return ()=>{current=false;};
+  },[profileId,active,paused,featuredId,featuredType,featureKey,settledMetadata]);
   const featuredYear=(featuredMetadata?.releaseInfo??featured?.item.releaseInfo)?.slice(0,4);
   const featuredRating=featuredMetadata?.tmdbRating??featured?.item.tmdbRating;
   const featuredResume=featured&&continuing.find(({progress:p})=>(p.itemId===featured.item.id||p.itemId===featuredMetadata?.imdbId)&&p.mediaType===featured.item.mediaType&&p.positionMs<p.durationMs)?.progress;
@@ -631,8 +660,9 @@ function CatalogueRows({homeKey,profileId,posterPattern,sources,targets,busy,act
     recentHome={key:homeKey,expires:initial?.expires??Date.now()+HOME_TTL,limit:Math.min(limit,HOME_ROW_LIMIT),rows:saved,resume:continuing};
   },[homeKey,active,targets,rows,limit,initial,continuing]);
   const prioritizeResume=home&&homeFilter==='all'&&!homeLayout.hidden.includes('resume');
-  const {image:resumeArt,borrowMetadata}=useWatchResumeArtwork(profileId,includeHistory?continuing.map(row=>row.progress):[],prioritizeResume);
-  const resumeCards=(includeHistory?continuing:[]).map((row,index)=>{
+  const showResume=!!includeHistory&&(!home||prioritizeResume);
+  const {image:resumeArt,borrowMetadata}=useWatchResumeArtwork(profileId,showResume&&active&&!paused?continuing.map(row=>row.progress):[],prioritizeResume);
+  const resumeCards=(showResume?continuing:[]).map((row,index)=>{
     const p=row.progress;
     const {numbers,percent,remainingMinutes}=watchResumePresentation(p);
     const season=numbers?.season,episode=numbers?.episode;
@@ -642,7 +672,7 @@ function CatalogueRows({homeKey,profileId,posterPattern,sources,targets,busy,act
       onClick={()=>{if(!busy)openHistory?.(p);}} contextActions={historyCardActions(profileId,row,busy,run,next=>{if(mounted.current)setHistory(next);})}
       image={resumeArt(p)} title={p.title} subtitle={subtitle} progress={percent} metaOnArtwork meta={remainingMinutes!==undefined?<Trans>{remainingMinutes} min left</Trans>:undefined}/>;
   });
-  const resumeShelf=includeHistory&&(!home||homeFilter==='all')&&resumeCards.length>0?<section className="tsugi-watch-shelf" data-ui="watch-continue-shelf" data-home-resume={home||undefined} data-resume-grid={resumeOnly||undefined} aria-label={resumeOnly?t({id:'Continue watching',message:'Continue watching'}):undefined}>
+  const resumeShelf=resumeCards.length>0?<section className="tsugi-watch-shelf" data-ui="watch-continue-shelf" data-home-resume={home||undefined} data-resume-grid={resumeOnly||undefined} aria-label={resumeOnly?t({id:'Continue watching',message:'Continue watching'}):undefined}>
       {resumeOnly?<CardGrid shape="wide">{resumeCards}</CardGrid>:<MediaRow contained animateCards={!home} id={profileId+':watch-resume'} title={t({id:'Continue watching',message:'Continue watching'})} shape="wide" action={viewContinue?<button type="button" className="tsugi-watch-text-action" disabled={busy} onClick={viewContinue}><Trans>View all</Trans><MovieGlyph name="forward"/></button>:undefined}>
         {resumeCards}
       </MediaRow>}
