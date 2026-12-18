@@ -1,0 +1,296 @@
+name: "TSUGI #209 native Restore stage replay"
+on:
+  push:
+    branches: [research/watch-home-209-stage-split]
+    paths:
+      - '.github/workflows/watch-home-restore-stage-qa.yml'
+      - 'packages/desktop/app/examples/analyze.py'
+      - 'packages/desktop/app/src/shell/tao_shell/window_frame_guard/**'
+      - 'packages/web/tests/watch-home-restore-parity.mjs'
+      - 'packages/desktop/app/examples/check-watch-home-restore-parity.ps1'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  trace-compile:
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Require only timing edits to the exact #209 product source
+        shell: pwsh
+        run: |
+          $base = 'b72d1462a2615dc3e740d3b10adc966084488bdd'
+          git merge-base --is-ancestor $base HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Diagnostic source does not descend from exact #209' }
+          $allowed = @('packages/desktop/app/src/shell/tao_shell/window_frame_guard.rs','packages/desktop/app/src/shell/tao_shell/window_frame_guard/capture_timing.rs')
+          $actual = @(git diff --name-only $base HEAD -- packages/desktop/app/src packages/desktop/core packages/desktop/app/Cargo.toml packages/desktop/Cargo.lock packages/desktop/Cargo.toml)
+          if ($LASTEXITCODE -ne 0 -or $actual.Count -ne 2 -or @(Compare-Object $actual $allowed).Count) { throw "Unexpected native changes: $actual" }
+      - name: Fetch pinned libmpv for x64
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Compile a diagnostic executable only
+        working-directory: packages/desktop
+        env:
+          TSUGI_READER_WEBVIEW_TRIAL: '1'
+        run: cargo build --locked --release -p aiostreams-desktop --bin aiostreams-desktop
+      - name: Record diagnostic identity
+        shell: pwsh
+        run: |
+          $stage = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/tsugi-restore-instrument"
+          $exe = Join-Path $stage.FullName 'Trace-Tsugi.exe'
+          Copy-Item -LiteralPath 'packages/desktop/target/release/aiostreams-desktop.exe' -Destination $exe
+          [ordered]@{
+            instrumentationCommit=$env:GITHUB_SHA
+            nativeBaseline='b72d1462a2615dc3e740d3b10adc966084488bdd'
+            sha256=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+          } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stage.FullName 'trace-identity.json') -Encoding utf8 -NoNewline
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-restore-stage-diagnostic-binary
+          path: ${{ runner.temp }}/tsugi-restore-instrument/
+          if-no-files-found: error
+          retention-days: 2
+  replay:
+    needs: trace-compile
+    strategy:
+      fail-fast: false
+      matrix:
+        display: [wide, compact]
+    runs-on: windows-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Validate diagnostic scripts
+        shell: pwsh
+        run: |
+          node --check packages/web/tests/watch-home-restore-parity.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture syntax failed.' }
+          $tokens=$null; $errors=$null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'packages/desktop/app/examples/check-watch-home-restore-parity.ps1').Path,[ref]$tokens,[ref]$errors)
+          if ($errors.Count) { throw ($errors | Out-String) }
+      - name: Fetch exact combined Windows candidate portable payload
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 17194648765
+          github-token: ${{ github.token }}
+          run-id: 50217774905
+          path: ${{ runner.temp }}/window-replay-artifact
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v5
+        with:
+          name: tsugi-restore-stage-diagnostic-binary
+          path: ${{ runner.temp }}/tsugi-restore-instrument
+      - name: Compare protected warm and immediate Restore after a physical wheel
+        id: capture
+        shell: pwsh
+        env:
+          AIOSTREAMS_LOG: debug
+          TSUGI_WATCH_RESTORE_STAGE_TIMING: '1'
+          REPLAY_DISPLAY: ${{ matrix.display }}
+        run: |
+          if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_OS -cne 'Windows' -or
+              $env:GITHUB_EVENT_NAME -cne 'push' -or $env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or
+              $env:GITHUB_REF -cne 'refs/heads/research/watch-home-209-stage-split') {
+            throw 'Replay is restricted to the isolated official Windows QA branch.'
+          }
+          $out = Join-Path $env:RUNNER_TEMP 'window-replay-frames'
+          $deps = Join-Path $env:RUNNER_TEMP 'window-replay-tools'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $files = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'window-replay-artifact') -File -Filter '*.zip')
+          if ($files.Count -ne 1) { throw 'Expected one native portable archive.' }
+          $product = 'b72d1462a2615dc3e740d3b10adc966084488bdd'
+          $portableRun = '50217774905'
+          $portableArtifact = '17194648765'
+          $verifiedZipSha = '323784B0325E708B964C88AECD7B0F71D2709C4849D079DC75057643ECD273A8'
+          $zipSha = (Get-FileHash -LiteralPath $files[0].FullName -Algorithm SHA256).Hash
+          if ($zipSha -cne $verifiedZipSha) { throw 'Downloaded portable ZIP is not the exact round-trip verified #209 archive.' }
+          $instrumentRoot = Join-Path $env:RUNNER_TEMP 'tsugi-restore-instrument'
+          $instrument = Join-Path $instrumentRoot 'Trace-Tsugi.exe'
+          $proof = Get-Content -LiteralPath (Join-Path $instrumentRoot 'trace-identity.json') -Raw | ConvertFrom-Json
+          $instrumentHash = (Get-FileHash -LiteralPath $instrument -Algorithm SHA256).Hash
+          if ($proof.instrumentationCommit -cne $env:GITHUB_SHA -or $proof.nativeBaseline -cne $product -or
+              $proof.sha256 -cne $instrumentHash) { throw 'Instrumented executable identity mismatch.' }
+          # Only on this disposable hosted runner: use an advertised physical
+          # display mode. Resizing the HTML viewport doesn't exercise DWM.
+          try {
+            Add-Type -TypeDefinition @'
+            using System;
+            using System.Runtime.InteropServices;
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+            public struct TsugiDisplayMode {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string Name;
+              public ushort SpecVersion, DriverVersion, Size, Extra;
+              public uint Fields;
+              public int PositionX, PositionY;
+              public uint DisplayOrientation, DisplayFixedOutput;
+              public short Color, Duplex, YResolution, TTOption, Collate;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string FormName;
+              public ushort LogPixels;
+              public uint Bits, Width, Height, Flags, Frequency, ICMMethod, ICMIntent, MediaType, DitherType,
+                          Reserved1, Reserved2, PanningWidth, PanningHeight;
+            }
+            public static class TsugiRunnerDisplay {
+              [DllImport("user32.dll", EntryPoint="EnumDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern bool Mode(IntPtr name, int index, ref TsugiDisplayMode mode);
+              [DllImport("user32.dll", EntryPoint="ChangeDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern int Change(ref TsugiDisplayMode mode, uint flags);
+              public static TsugiDisplayMode NewMode() {
+                return new TsugiDisplayMode { Size=(ushort)Marshal.SizeOf<TsugiDisplayMode>() };
+              }
+            }
+          '@
+            $before = [TsugiRunnerDisplay]::NewMode()
+            if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,-1,[ref]$before)) {
+              throw 'The hosted session did not expose a primary display mode.'
+            }
+            $modes = @(for ($n=0; ; $n++) {
+              $mode = [TsugiRunnerDisplay]::NewMode()
+              if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,$n,[ref]$mode)) { break }
+              $isWide = $mode.Width -ge 1920 -and $mode.Height -ge 1040
+              $isCompact = $mode.Width -ge 1000 -and $mode.Width -le 1440 -and $mode.Height -ge 700 -and $mode.Height -le 1000
+              if ($mode.Bits -ge 32 -and (($env:REPLAY_DISPLAY -eq 'wide' -and $isWide) -or ($env:REPLAY_DISPLAY -eq 'compact' -and $isCompact))) { $mode }
+            })
+            Write-Host "Advertised wide modes: $($modes | ForEach-Object {"$($_.Width)x$($_.Height)@$($_.Frequency)"})"
+            $changed = if ($env:REPLAY_DISPLAY -eq 'wide') { $before.Width -ge 1920 -and $before.Height -ge 1040 } else { $before.Width -ge 1000 -and $before.Width -le 1440 -and $before.Height -ge 700 -and $before.Height -le 1000 }
+            $targetWidth = if ($env:REPLAY_DISPLAY -eq 'wide') { 1920 } else { 1280 }
+            $targetHeight = if ($env:REPLAY_DISPLAY -eq 'wide') { 1080 } else { 800 }
+            foreach ($candidate in ($modes | Sort-Object { [Math]::Abs($targetWidth-[int]$_.Width)+[Math]::Abs($targetHeight-[int]$_.Height) })) {
+              if ($changed) { break }
+              $mode = $candidate
+              if ([TsugiRunnerDisplay]::Change([ref]$mode,2) -eq 0 -and [TsugiRunnerDisplay]::Change([ref]$mode,0) -eq 0) { $changed=$true }
+            }
+            if (-not $changed) { Write-Host "No supported wide mode; will measure and label the actual compact display." }
+            else { Start-Sleep -Milliseconds 650 }
+          } catch {
+            Write-Host "Wide-mode probe unavailable; will measure and label the actual display. $_"
+          }
+          Add-Type -AssemblyName System.Windows.Forms
+          $display = [System.Windows.Forms.Screen]::PrimaryScreen
+          $work = $display.WorkingArea
+          $screen = $display.Bounds
+          $viewport = if ($work.Width -ge 1920 -and $work.Height -ge 990) { 'wide' } else { 'compact' }
+          if ($viewport -cne $env:REPLAY_DISPLAY) { throw "Requested $env:REPLAY_DISPLAY display, obtained $viewport ($screen)." }
+          "viewport=${viewport}-$($screen.Width)x$($screen.Height)" | Out-File -LiteralPath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          [ordered]@{
+            classification=$viewport
+            desktopWidth=$screen.Width
+            desktopHeight=$screen.Height
+            workWidth=$work.Width
+            workHeight=$work.Height
+            portableCommit=$product
+            portableRunId=$portableRun
+            portableArtifactId=$portableArtifact
+            portableZipSha256=$zipSha
+            diagnosticSha=$env:GITHUB_SHA
+            instrumentExeSha256=$instrumentHash
+          } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'display-and-source.json') -Encoding utf8
+          $w = if ($viewport -eq 'wide') { 1090 } else { [int][Math]::Min(1361,[Math]::Floor($work.Width*0.68)) }
+          $h = if ($viewport -eq 'wide') { 738 } else { [int][Math]::Min(921,[Math]::Floor($work.Height*0.78)) }
+          if ($w -lt 480 -or $h -lt 320) { throw "Runner work area too small for the replay: $work" }
+          $placement = @{width=$w;height=$h;position=$null;maximized=$false;pip=$null} | ConvertTo-Json -Compress
+          npm install --prefix $deps --no-audit --no-fund --no-save playwright@1.58.2
+          if ($LASTEXITCODE -ne 0) { throw 'CDP client install failed.' }
+          $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
+          $exercise = (Resolve-Path 'packages/web/tests/watch-home-restore-parity.mjs').Path
+          $recorder = (Resolve-Path 'packages/desktop/app/examples/check-watch-home-restore-parity.ps1').Path
+          $arms = if ($env:REPLAY_DISPLAY -eq 'wide') { @('movies-scroll-warm','movies-scroll-immediate') } else { @('movies-scroll-immediate','movies-scroll-warm') }
+          $armFailures = [System.Collections.Generic.List[string]]::new()
+          $expectedExe = $null
+          $expectedIndex = $null
+          $expectedRows = $null
+          foreach ($arm in $arms) {
+            $env:TSUGI_RESTORE_PARITY_ARM = $arm
+            $target = Join-Path $out $arm
+            New-Item -ItemType Directory -Path $target | Out-Null
+            $env:TSUGI_WINDOW_CAPTURE = $target
+            Write-Host "BEGIN_RESTORE_PARITY $arm"
+            try {
+              $unpacked = Join-Path $env:RUNNER_TEMP "window-replay-$arm"
+              Expand-Archive -LiteralPath $files[0].FullName -DestinationPath $unpacked
+              $roots = @(Get-ChildItem -LiteralPath $unpacked -Filter '.portable' -File -Force -Recurse)
+              if ($roots.Count -ne 1) { throw 'Expected one isolated portable profile.' }
+              $root = $roots[0].DirectoryName
+              $data = Join-Path $root 'data'
+              if (Test-Path -LiteralPath $data) { throw 'Portable profile must be new.' }
+              New-Item -ItemType Directory -Path $data | Out-Null
+              $placement | Set-Content -LiteralPath (Join-Path $data 'window.json') -Encoding utf8 -NoNewline
+              $exe = Join-Path $root 'current/Tsugi.exe'
+              $index = Join-Path $root 'current/web/index.html'
+              $buildInfo = Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json
+              if ($buildInfo.repository -cne 'G1NYU/TSUGI' -or
+                  $buildInfo.commit -cne $product -or
+                  $buildInfo.run_id -cne $portableRun -or
+                  ([string]$buildInfo.run_attempt) -cnotmatch '^[1-9][0-9]*$' -or
+                  $buildInfo.ref -cne 'refs/heads/research/tsugi-beta2-kotatsu-watch-comparison' -or
+                  $buildInfo.architecture -cne 'windows-x64' -or $buildInfo.package_format -ne 1) {
+                throw 'Unexpected combined portable package identity.'
+              }
+              $exeHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+              $indexHash = (Get-FileHash -LiteralPath $index -Algorithm SHA256).Hash
+              if (!$expectedExe) { $expectedExe=$exeHash; $expectedIndex=$indexHash }
+              if ($exeHash -cne $expectedExe -or $indexHash -cne $expectedIndex) { throw 'Comparison payloads differ.' }
+              Write-Host "Portable source=$product; arm=$arm; executable SHA256=$exeHash; index SHA256=$indexHash; work area=$work; restored=${w}x${h}"
+              if ($exeHash -ceq $instrumentHash) { throw 'Stock and instrumented executable unexpectedly match.' }
+              Copy-Item -LiteralPath $instrument -Destination $exe -Force
+              if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -cne $instrumentHash) { throw 'Diagnostic copy failed identity check.' }
+              Copy-Item -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Destination (Join-Path $target 'build-info.json')
+              node $exercise --prepare $index
+              if ($LASTEXITCODE -ne 0) { throw 'Matched catalogue fixture could not be prepared.' }
+              & (Get-Command pwsh).Source -NoProfile -File $recorder -Probe $exe -Destination $target -Exercise $exercise -RestoredWidth $w -RestoredHeight $h -MaximizedWidth $work.Width -MaximizedHeight $work.Height
+              $replayExit=$LASTEXITCODE
+              $logDir=Join-Path $data 'logs'
+              if (Test-Path -LiteralPath $logDir) {
+                Get-ChildItem -LiteralPath $logDir -File |
+                  Select-String -Pattern 'Watch Home overlap|Watch Home frame guard presented|Watch Home scoped DWM Restore|Watch Home Restore reason|Watch Home positioned Restore|Watch frame guard: using retained frame|WATCH_RESTORE_STAGE ' |
+                  ForEach-Object { $_.Line } |
+                  Set-Content -LiteralPath (Join-Path $target 'guard-events.log') -Encoding utf8
+              }
+              if ($replayExit -ne 0 -or !(Test-Path -LiteralPath (Join-Path $target 'resize-transition-timing.json'))) { throw "Invalid diagnostic arm $arm." }
+              $timings = @(Get-Content -LiteralPath (Join-Path $target 'resize-transition-timing.json') -Raw | ConvertFrom-Json)
+              $restores = @($timings | Where-Object { $_.phase -like '*-04-restore-windowed' })
+              if ($restores.Count -ne 5 -or @($restores | Where-Object { $null -eq $_.inputToLivePaintMs }).Count) {
+                throw "No valid comparison: require five real exposed-paint Restore samples in $arm."
+              }
+              $evidence = Get-Content -LiteralPath (Join-Path $target 'fixture-evidence.json') -Raw | ConvertFrom-Json
+              if (!$evidence.settingPersisted -or !$evidence.heroOn -or
+                  $evidence.protectedRequests -ne 0 -or $evidence.rows.Count -ne 2) { throw "Invalid Movies Home fixture for $arm." }
+              $rowIdentity = ConvertTo-Json -InputObject $evidence.rows -Depth 4 -Compress
+              if (!$expectedRows) { $expectedRows=$rowIdentity }
+              if ($rowIdentity -cne $expectedRows) { throw "Visible TMDB workloads differ in $arm." }
+              node $exercise --validate-wheel $target
+              if ($LASTEXITCODE -ne 0) { throw "No attributable physical scroll/Restore measurement for $arm." }
+              $mode = if ($arm -eq 'movies-scroll-immediate') { 'JoinPending' } else { 'Cached' }
+              $summary = python packages/desktop/app/examples/analyze.py (Join-Path $target 'guard-events.log') (Join-Path $target 'resize-transition-timing.json') $mode
+              if ($LASTEXITCODE -ne 0) { throw "Native capture timing does not qualify for $arm." }
+              $summary | Set-Content -LiteralPath (Join-Path $target 'capture-stage-summary.json') -Encoding utf8
+              Write-Host "NATIVE_CAPTURE_STAGE $arm $($summary -join ' ')"
+
+
+
+            } catch {
+              ($_ | Out-String) + $_.ScriptStackTrace | Set-Content -LiteralPath (Join-Path $target 'replay-error.txt') -Encoding utf8
+              $armFailures.Add("${arm}: $($_.Exception.Message)")
+            }
+          }
+          if ($armFailures.Count) { throw ("Isolated parity replay failed: " + ($armFailures -join '; ')) }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-209-native-stage-restore-${{ matrix.display }}-${{ steps.capture.outputs.viewport || 'display-unavailable' }}
+          path: ${{ runner.temp }}/window-replay-frames/
+          if-no-files-found: warn
+          retention-days: 7

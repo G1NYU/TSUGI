@@ -4,6 +4,10 @@
 mod surface;
 #[path = "window_frame_guard/handoff_timing.rs"]
 mod handoff_timing;
+#[path = "window_frame_guard/capture_timing.rs"]
+mod capture_timing;
+
+use capture_timing::{Phase as CapturePhase, Timing as CaptureTiming, Trace as CaptureTrace};
 
 use std::cell::{Cell, RefCell};
 
@@ -79,6 +83,7 @@ struct Request {
     scale: f64,
     target: Bounds,
     start: Instant,
+    trace: Option<CaptureTrace>,
 }
 
 impl Request {
@@ -148,6 +153,7 @@ struct RestorePreview {
     scale: f64,
     started: Instant,
     opportunistic: bool,
+    trace: Option<CaptureTrace>,
 }
 impl RestorePreview {
     fn rejection(self, source: Bounds, scale: f64) -> Option<&'static str> {
@@ -256,7 +262,7 @@ impl FrameGuard {
             return;
         }
         let Some(source) = client(state.parent) else { return };
-        let request = RestorePreview { source, scale: state.scale(), started: Instant::now(), opportunistic };
+        let request = RestorePreview { source, scale: state.scale(), started: Instant::now(), opportunistic, trace: None };
         if state.restore_ready.borrow().as_ref().is_some_and(|(ready, _)| {
             ready.matches(source, request.scale)
                 && (!opportunistic || ready.started.elapsed() < Duration::from_secs(3))
@@ -264,8 +270,12 @@ impl FrameGuard {
             return;
         }
         let epoch = state.next_epoch();
+        let request = RestorePreview {
+            trace: CaptureTrace::begin(state.overlap_replacement.get(), CapturePhase::Prepare),
+            ..request
+        };
         state.restore_pending.set(Some(request));
-        if !state.capture_frame(epoch, source, move |state, frame| {
+        if !state.capture_frame(epoch, source, request.trace, move |state, frame| {
             state.restore_pending.set(None);
             let fresh = request.matches(source, state.scale()) && client(state.parent) == Some(source);
             let frame = frame.filter(|_| fresh);
@@ -417,6 +427,7 @@ impl State {
             target,
             scale: self.scale(),
             start: Instant::now(),
+            trace: CaptureTrace::begin(command == SC_RESTORE && self.overlap_replacement.get(), CapturePhase::Request),
         };
         if command == SC_RESTORE {
             let ready = self.restore_ready.borrow_mut().take();
@@ -430,6 +441,7 @@ impl State {
                 && preview.matches(request.source, request.scale)
             {
                 log::debug!("Watch Home positioned Restore: prepared source reused");
+                CaptureTrace::mark(request.trace, CapturePhase::Cached, preview.trace);
                 self.cover(&saved.frame, saved.scale, request);
                 self.forward(request);
                 return true;
@@ -439,12 +451,15 @@ impl State {
             return false;
         }
         self.awaiting.set(Some(request));
-        if command == SC_RESTORE && self.restore_pending.get().is_some_and(|pending| pending.matches(source, request.scale)) {
+        if command == SC_RESTORE
+            && let Some(pending) = self.restore_pending.get().filter(|pending| pending.matches(source, request.scale))
+        {
+            CaptureTrace::mark(request.trace, CapturePhase::JoinPending, pending.trace);
             return true;
         }
         let next = self.next_epoch();
         if self.capture.get().is_some()
-            || !self.capture_frame(next, source, |state, frame| {
+            || !self.capture_frame(next, source, request.trace, |state, frame| {
                 state.complete_request(frame);
             })
         {
@@ -470,6 +485,7 @@ impl State {
                 // complete frame from this same catalogue rather than exposing the
                 // stale/clipped parent while Windows restores or shrinks it.
                 let saved = self.last_painted.borrow().clone();
+                CaptureTrace::mark(request.trace, if saved.is_some() { CapturePhase::Retained } else { CapturePhase::Uncovered }, None);
                 log::debug!(
                     "Watch frame guard: using retained frame={}; command={:#x}; source={}x{}",
                     saved.is_some(),
@@ -490,9 +506,11 @@ impl State {
         // The asynchronous preview has returned to the UI thread. Re-enter the actual
         // native command once; do not replace it with a synthetic browser click.
         self.replay.set(true);
+        let started = CaptureTrace::timer(request.trace);
         unsafe {
             SendMessageW(self.parent.0, WM_SYSCOMMAND, request.wp, request.lp);
         }
+        let elapsed = CaptureTrace::elapsed(started);
         self.replay.set(false);
         // Some window managers complete placement without a distinct WM_SIZE.
         // Never show a second window over a parent that stayed maximized.
@@ -502,6 +520,7 @@ impl State {
             log::debug!("Watch Home positioned Restore: discarded unmatched target");
             self.remove_surface();
         }
+        CaptureTrace::report(request.trace, CapturePhase::Forward, elapsed);
     }
 
     fn reveal_positioned_restore(&self) {
@@ -531,6 +550,7 @@ impl State {
         if !self.start_timer() {
             return;
         }
+        let started = CaptureTrace::timer(request.trace);
         if let Some(surface) = Surface::show(self.parent.0, frame, bounds, scale, self.scale()) {
             let wants_scoped = request.command() == SC_RESTORE && self.overlap_replacement.get();
             let dwm_restore = wants_scoped.then(|| ScopedDwmRestore::apply(self.parent)).flatten();
@@ -563,12 +583,16 @@ impl State {
                 }),
                 dwm_restore,
             }));
+            CaptureTrace::report(request.trace, CapturePhase::Surface, CaptureTrace::elapsed(started));
+        } else {
+            CaptureTrace::report(request.trace, CapturePhase::SurfaceRejected, CaptureTrace::elapsed(started));
         }
     }
 
     fn tick(self: &Rc<Self>) {
         if let Some(request) = self.awaiting.get() {
             if request.start.elapsed() >= CAPTURE_BUDGET {
+                CaptureTrace::mark(request.trace, CapturePhase::Budget, self.restore_pending.get().and_then(|pending| pending.trace));
                 self.restore_pending.set(None);
                 self.next_epoch();
                 self.complete_request(None);
@@ -614,7 +638,7 @@ impl State {
         };
         drop(retired);
         if let Some((epoch, bounds)) = next {
-            if !self.capture_frame(epoch, bounds, move |state, frame| {
+            if !self.capture_frame(epoch, bounds, None, move |state, frame| {
                 let ready = frame.is_some();
                 if let Some(transition) = state.transition.borrow_mut().as_mut()
                     && transition.epoch == epoch
@@ -721,7 +745,7 @@ impl State {
         };
         drop(retired);
         if let Some(token) = next {
-            if !self.capture_frame(epoch, bounds, move |state, frame| {
+            if !self.capture_frame(epoch, bounds, None, move |state, frame| {
                 state.complete_overlap_probe(token, bounds, frame);
             }) {
                 self.complete_overlap_probe(token, bounds, None);
@@ -799,6 +823,7 @@ impl State {
         self: &Rc<Self>,
         epoch: u64,
         bounds: Bounds,
+        trace: Option<CaptureTrace>,
         completed: impl FnOnce(&State, Option<Frame>) + 'static,
     ) -> bool {
         let Ok(core) = (unsafe { self.controller.CoreWebView2() }) else {
@@ -808,11 +833,11 @@ impl State {
         // Only Movies & TV Home opts into overlapped handoff. Preserve the
         // existing capture path for Discover and keep the same exact-frame gate.
         if self.overlap_replacement.get()
-            && self.capture_fast_frame(&core, epoch, bounds, completed.clone())
+            && self.capture_fast_frame(&core, epoch, bounds, trace, completed.clone())
         {
             return true;
         }
-        self.capture_preview(&core, epoch, bounds, completed)
+        self.capture_preview(&core, epoch, bounds, trace, completed)
     }
 
     fn capture_fast_frame(
@@ -820,25 +845,36 @@ impl State {
         core: &ICoreWebView2,
         epoch: u64,
         bounds: Bounds,
+        trace: Option<CaptureTrace>,
         completed: CaptureCompletion,
     ) -> bool {
         let state = Rc::downgrade(self);
+        let submitted = CaptureTrace::timer(trace);
         let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, json| {
+            let com = CaptureTrace::elapsed(submitted);
             if let Some(state) = state.upgrade()
                 && state.finish_capture(epoch)
             {
-                let frame = result.ok().and_then(|_| Frame::from_screenshot(&json, bounds));
+                let mut timing = CaptureTiming {
+                    main: com, started: CaptureTrace::offset(trace, submitted), ..CaptureTiming::default()
+                };
+                let frame = result.ok().and_then(|_| Frame::from_screenshot_measured(&json, bounds, trace, &mut timing));
+                let valid = frame.is_some();
                 if frame.is_none()
                     && let Ok(core) = unsafe { state.controller.CoreWebView2() }
-                    && state.capture_preview(&core, epoch, bounds, completed.clone())
+                    && state.capture_preview(&core, epoch, bounds, trace, completed.clone())
                 {
                     // A missing, unsupported or wrongly sized PNG is not a
                     // completed capture. Give CapturePreview the remaining budget.
+                    if let Some(trace) = trace { trace.row(CapturePhase::Fast, None, timing, Some(false)); }
                     return Ok(());
                 }
                 if let Some(completed) = completed.take() {
                     completed(&state, frame);
                 }
+                if let Some(trace) = trace { trace.row(CapturePhase::Fast, None, timing, Some(valid)); }
+            } else {
+                CaptureTrace::report(trace, CapturePhase::FastStale, com);
             }
             Ok(())
         }));
@@ -852,6 +888,7 @@ impl State {
             )
         }.is_err() {
             self.capture.set(None);
+            CaptureTrace::report(trace, CapturePhase::FastSubmitError, CaptureTrace::elapsed(submitted));
             return false;
         }
         true
@@ -862,6 +899,7 @@ impl State {
         core: &ICoreWebView2,
         epoch: u64,
         bounds: Bounds,
+        trace: Option<CaptureTrace>,
         completed: CaptureCompletion,
     ) -> bool {
         let Ok(stream) = (unsafe { CreateStreamOnHGlobal(HGLOBAL::default(), true) }) else {
@@ -869,13 +907,22 @@ impl State {
         };
         let callback_stream = stream.clone();
         let state = Rc::downgrade(self);
+        let submitted = CaptureTrace::timer(trace);
         let handler = CapturePreviewCompletedHandler::create(Box::new(move |result| {
+            let com = CaptureTrace::elapsed(submitted);
             if let Some(state) = state.upgrade()
                 && state.finish_capture(epoch)
                 && let Some(completed) = completed.take()
             {
-                let frame = result.ok().and_then(|_| Frame::read(&callback_stream, bounds));
+                let mut timing = CaptureTiming {
+                    main: com, started: CaptureTrace::offset(trace, submitted), ..CaptureTiming::default()
+                };
+                let frame = result.ok().and_then(|_| Frame::read_measured(&callback_stream, bounds, trace, &mut timing));
+                let valid = frame.is_some();
                 completed(&state, frame);
+                if let Some(trace) = trace { trace.row(CapturePhase::Preview, None, timing, Some(valid)); }
+            } else {
+                CaptureTrace::report(trace, CapturePhase::PreviewStale, com);
             }
             Ok(())
         }));
@@ -890,6 +937,7 @@ impl State {
         .is_err()
         {
             self.capture.set(None);
+            CaptureTrace::report(trace, CapturePhase::PreviewSubmitError, CaptureTrace::elapsed(submitted));
             return false;
         }
         true
@@ -990,7 +1038,14 @@ fn monitor_work_area(parent: HWND) -> Option<Bounds> {
 }
 
 impl Frame {
+    #[cfg(test)]
     fn from_screenshot(response: &str, bounds: Bounds) -> Option<Self> {
+        Self::from_screenshot_measured(response, bounds, None, &mut CaptureTiming::default())
+    }
+
+    fn from_screenshot_measured(
+        response: &str, bounds: Bounds, trace: Option<CaptureTrace>, timing: &mut CaptureTiming,
+    ) -> Option<Self> {
         if response.len() > (MAX_ENCODED as usize).div_ceil(3) * 4 + 128 {
             return None;
         }
@@ -998,15 +1053,23 @@ impl Frame {
         struct Screenshot<'a> {
             data: &'a str,
         }
-        let screenshot: Screenshot<'_> = serde_json::from_str(response).ok()?;
-        let bytes = STANDARD.decode(screenshot.data).ok()?;
+        let screenshot: Screenshot<'_> =
+            capture_timing::measure(trace, &mut timing.json, || serde_json::from_str(response).ok())?;
+        let bytes = capture_timing::measure(trace, &mut timing.base64, || STANDARD.decode(screenshot.data).ok())?;
         if bytes.len() as u64 > MAX_ENCODED {
             return None;
         }
-        Self::decode(&bytes, bounds.width(), bounds.height())
+        capture_timing::measure(trace, &mut timing.png, || Self::decode(&bytes, bounds.width(), bounds.height()))
     }
 
-    fn read(stream: &IStream, bounds: Bounds) -> Option<Self> {
+    fn read_measured(
+        stream: &IStream, bounds: Bounds, trace: Option<CaptureTrace>, timing: &mut CaptureTiming,
+    ) -> Option<Self> {
+        let bytes = capture_timing::measure(trace, &mut timing.stream, || Self::read_bytes(stream))?;
+        capture_timing::measure(trace, &mut timing.png, || Self::decode(&bytes, bounds.width(), bounds.height()))
+    }
+
+    fn read_bytes(stream: &IStream) -> Option<Vec<u8>> {
         let mut length = 0;
         unsafe {
             stream.Seek(0, STREAM_SEEK_END, Some(&mut length)).ok()?;
@@ -1026,7 +1089,7 @@ impl Frame {
         if count as u64 != length {
             return None;
         }
-        Self::decode(&bytes, bounds.width(), bounds.height())
+        Some(bytes)
     }
 
     fn decode(bytes: &[u8], width: i32, height: i32) -> Option<Self> {
@@ -1082,7 +1145,7 @@ mod tests {
     #[test]
     fn prepared_frame_is_bound_to_its_window_geometry_scale_and_age() {
         let source = Bounds { left: 10, top: 20, right: 1210, bottom: 820 };
-        let valid = RestorePreview { source, scale: 1.25, started: Instant::now(), opportunistic: false };
+        let valid = RestorePreview { source, scale: 1.25, started: Instant::now(), opportunistic: false, trace: None };
         assert!(valid.matches(source, 1.25));
         assert!(!valid.matches(source, 1.5));
         assert!(!valid.matches(Bounds { left: 11, ..source }, 1.25));
