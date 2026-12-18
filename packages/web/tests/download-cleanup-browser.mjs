@@ -247,6 +247,48 @@ export async function verifyTsugiUpdateNotice({browser,origin,installDesktopFixt
       const landingShortcut=landing.getByRole('button',{name:'Tsugi updates',exact:true});
       const newer=status==='newer-release';
       assert.equal(await landingShortcut.getAttribute('data-release-available'),newer?'true':null);
+      await landing.locator('.tsugi-world-card[data-world="read"]').click();
+      const readerRail=page.locator('.tsugi-reading-rail');
+      const readerShortcut=readerRail.getByRole('button',{name:'Tsugi updates',exact:true});
+      const utilityControls=readerRail.locator('.tsugi-rail-utilities > :is(nav,div) > button');
+      for(const [width,height] of [[2048,1124],[440,800]]){
+        await page.setViewportSize({width,height});
+        for(const expanded of [false,true]){
+          if((await readerRail.getAttribute('data-expanded'))!==String(expanded)){
+            await readerRail.getByRole('button',{name:expanded?'Expand sidebar':'Collapse sidebar',exact:true}).click();
+          }
+          await page.mouse.move(width-20,55);
+          await readerShortcut.waitFor({state:'visible'});
+          const glyphs=await utilityControls.evaluateAll(async buttons=>{
+            await new Promise(requestAnimationFrame);
+            const animations=buttons.flatMap(button=>button.getAnimations({subtree:true}));
+            await Promise.all(animations.map(animation=>animation.finished.catch(()=>{})));
+            return buttons.map(button=>{
+              const svg=button.querySelector('svg');
+              const {left,width,top,height}=svg.getBoundingClientRect();
+              const parent=button.getBoundingClientRect();
+              const css=getComputedStyle(svg);
+              return {stroke:css.stroke,width,height,x:left+width/2,yOffset:top+height/2-parent.top-parent.height/2};
+            });
+          });
+          assert.equal(glyphs.length,3,'Reader has import, settings and release controls');
+          for(const glyph of glyphs.slice(1)) assert.deepEqual(glyph,glyphs[0],'Updates shares the resting icon tone, size and axis at '+width+'px');
+          const icon=readerShortcut.locator('svg');
+          await readerShortcut.hover();
+          await page.waitForFunction(({stroke})=>getComputedStyle(document.querySelector('.tsugi-reading-rail .tsugi-release-shortcut svg')).stroke!==stroke,glyphs[0]);
+          await page.mouse.move(width-20,55);
+          await utilityControls.nth(1).focus();
+          await page.keyboard.press('Tab');
+          assert.equal(await readerShortcut.evaluate(button=>document.activeElement===button&&button.matches(':focus-visible')),true,'Updates remains keyboard reachable with a visible focus treatment');
+          assert.equal(await icon.evaluate(svg=>getComputedStyle(svg).stroke),await readerShortcut.evaluate(button=>getComputedStyle(button).color));
+          assert.equal(await readerShortcut.getAttribute('data-release-available'),newer?'true':null);
+          if(screenshotDir&&newer) await page.screenshot({path:join(screenshotDir,`reader-update-rail-${width}-${expanded?'expanded':'collapsed'}.png`),animations:'disabled'});
+        }
+        await readerRail.getByRole('button',{name:'Collapse sidebar',exact:true}).click();
+        await page.mouse.move(width-20,55);
+      }
+      await page.setViewportSize({width:1440,height:900});
+      await readerRail.getByRole('button',{name:'All media',exact:true}).click();
       // The exact same status crosses workspaces; opening Settings never checks again.
       await landing.locator('.tsugi-world-grid').getByRole('button',{name:'Music',exact:true}).click();
       const rail=page.locator('[data-ui="tsugi-desktop-rail"][data-area="music"]');

@@ -1,3 +1,4 @@
+import type { WorkspaceSettingTarget } from '@/lib/workspace-settings-search';
 import { WatchIcon } from '@/components/shell/watch-icons';
 import { SearchAction } from '@/components/shell/search-controls';
 import { Select } from '@aiostreams/ui/select';
@@ -110,6 +111,9 @@ export function MusicPage({
   vaultAudio = null,
   onVaultAudioImported,
   onResumeRows,
+  settingsTarget,
+  onSettingsTargetOpened,
+  onSettingsNavigationBlocked,
 }: {
   openVideo(): void;
   openWelcome(): void;
@@ -122,6 +126,9 @@ export function MusicPage({
   vaultAudio?: File | null;
   onVaultAudioImported?: () => void;
   onResumeRows?: (rows: ResumeRow[]) => void;
+  settingsTarget?: WorkspaceSettingTarget | null;
+  onSettingsTargetOpened?: (target: WorkspaceSettingTarget) => void;
+  onSettingsNavigationBlocked?: (blocked: boolean) => void;
 }) {
   const desktopArea = useDesktopArea();
   const lastVaultAudio = React.useRef<File | null>(null);
@@ -413,6 +420,7 @@ export function MusicPage({
     if (rememberSources) setSmartActivity(previous => updateSmartActivity(previous, smartTracks, [played], now));
   }
   const settingsCloseRef = React.useRef<HTMLButtonElement>(null);
+  const connectSourceHeading = React.useRef<HTMLHeadingElement>(null);
   const settingsTriggerRef = React.useRef<HTMLButtonElement>(null);
   const settingsReturnFocus = React.useRef<HTMLElement|null>(null);
   const wasSettingsOpen = React.useRef(false);
@@ -970,6 +978,28 @@ export function MusicPage({
     document.addEventListener('keydown', dismiss);
     return () => document.removeEventListener('keydown', dismiss);
   }, [settingsOpen, visible]);
+
+  const settingsNavigationBlocked = visible && (expanded || themeVideoActive);
+  React.useLayoutEffect(() => {
+    onSettingsNavigationBlocked?.(settingsNavigationBlocked);
+    return () => onSettingsNavigationBlocked?.(false);
+  }, [onSettingsNavigationBlocked, settingsNavigationBlocked]);
+  React.useEffect(() => {
+    if (!visible || settingsTarget !== 'music-connect-source') return;
+    if (settingsNavigationBlocked) {
+      onSettingsTargetOpened?.(settingsTarget);
+      return;
+    }
+    if (!settingsOpen) { openSourceSettings(); return; }
+    if (sourcePane !== 'connected') { setSourcePane('connected'); return; }
+    const heading = connectSourceHeading.current;
+    if (!heading) return;
+    const frame = requestAnimationFrame(() => {
+      heading.focus();
+      onSettingsTargetOpened?.(settingsTarget);
+    });
+    return () => cancelAnimationFrame(frame);
+  },[visible, settingsTarget, settingsNavigationBlocked, settingsOpen, sourcePane, openSourceSettings, onSettingsTargetOpened]);
 
   React.useEffect(() => {
     if (visible && seriesIntent) setTab('anime-music');
@@ -2624,7 +2654,7 @@ export function MusicPage({
                 {activeAddon && <p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Connected to {connectedName}</Trans></p>}
               </section>
               <section aria-labelledby="music-source-heading" className="tsugi-source-section">
-                <h3 className="tsugi-settings-section-header" id="music-source-heading"><WatchIcon name="Plug" aria-hidden/><Trans>Connect a music source</Trans></h3>
+                <h3 className="tsugi-settings-section-header" id="music-source-heading" ref={connectSourceHeading} tabIndex={-1} data-focus="own"><WatchIcon name="Plug" aria-hidden/><Trans>Connect a music source</Trans></h3>
                 <div className="tsugi-source-provider-actions">
                   {supportsYouTubeMusic() && !connections.some(source => source.id === YOUTUBE_MUSIC_ID) && <button type="button" className="tsugi-library-action" onClick={connectYouTubeMusic}><ProviderMark provider="youtube-music"/> <Trans>Connect YouTube Music</Trans></button>}
                   {supportsSoundCloudMusic() && !connections.some(source => source.id === SOUNDCLOUD_MUSIC_ID) && <button type="button" className="tsugi-library-action" onClick={connectSoundCloudMusic}><ProviderMark provider="soundcloud"/> <Trans>Connect SoundCloud</Trans></button>}

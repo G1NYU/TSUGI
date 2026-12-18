@@ -1,3 +1,4 @@
+import type { WorkspaceSettingTarget } from '@/lib/workspace-settings-search';
 import { WatchIcon, readerIcons } from '@/components/shell/watch-icons';
 import { HoldConfirm, magneticAction } from '@/components/interaction-motion';
 import { CompactSearch, SearchAction } from '@/components/shell/search-controls';
@@ -127,11 +128,14 @@ async function requestMangaCatalogue(id: string, mode: Mode, page: number, query
   }
 }
 
-export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeriesSearchOpened }: {
+export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeriesSearchOpened, settingsTarget, onSettingsTargetOpened, onSettingsNavigationBlocked }: {
   visible: boolean;
   releaseChapter?: boolean;
   seriesSearch?: { title: string } | null;
   onSeriesSearchOpened?: (intent: { title: string }) => void;
+  settingsTarget?: WorkspaceSettingTarget | null;
+  onSettingsTargetOpened?: (target: WorkspaceSettingTarget) => void;
+  onSettingsNavigationBlocked?: (blocked: boolean) => void;
 }) {
   const desktopArea = useDesktopArea();
   const [tab, setTab] = React.useState<Tab>('library');
@@ -197,6 +201,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [catCompletion, setCatCompletion] = React.useState<{mangaId:string;at:number} | null>(null);
   const [coverFallback, setCoverFallback] = React.useState(readCoverFallback);
   const content = React.useRef<HTMLDivElement>(null);
+  const repositoriesHeading = React.useRef<HTMLHeadingElement>(null);
   const [busy, setBusy] = React.useState(false);
   React.useLayoutEffect(() => {
     if (languageSettings || busy) return;
@@ -555,6 +560,28 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     if (next === 'trackers') void run(async () => setTrackers(await readRequest<Nodes<Tracker>>({ kind: 'trackers' })));
     if (next === 'repositories') void run(loadStores);
   }
+  const settingsSessionActive = !!reader || transferBusy || localImportOpen || globalSearching || previewLoading || openingSourceWebview;
+  const settingsNavigationBlocked = busy || settingsSessionActive;
+  React.useLayoutEffect(() => {
+    onSettingsNavigationBlocked?.(settingsNavigationBlocked);
+    return () => onSettingsNavigationBlocked?.(false);
+  }, [onSettingsNavigationBlocked, settingsNavigationBlocked]);
+  const openRepositoriesFromSearch = React.useEffectEvent(() => openSettings('repositories'));
+  React.useEffect(() => {
+    if (!visible || settingsTarget !== 'reader-repositories') return;
+    if (tab !== 'settings' || settingsPage !== 'repositories') {
+      if (settingsSessionActive) onSettingsTargetOpened?.(settingsTarget);
+      else if (!busy && !lock.current) openRepositoriesFromSearch();
+      return;
+    }
+    const heading = repositoriesHeading.current;
+    if (!heading) return;
+    const frame = requestAnimationFrame(() => {
+      heading.focus();
+      onSettingsTargetOpened?.(settingsTarget);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [visible, settingsTarget, tab, settingsPage, busy, settingsSessionActive, onSettingsTargetOpened]);
   function openTransfer(target: ReaderTransferTarget) {
     if (busy || transferBusy) return;
     openSettings('transfer'); setTransferTarget(target);
@@ -1270,7 +1297,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
             </section>
           : settingsPage === 'reader' ? <><ReaderSettings value={readerPreferences} initialQuery={settingsQuery} onChange={(value) => { setReaderPreferences(value); saveReaderPreferences(value); }} /><div className="tsugi-reader-settings-content mt-8 border-t border-[--tsugi-line] pt-6"><h3 className="text-lg font-semibold"><Trans id="Library artwork">Library artwork</Trans></h3><label className="tsugi-reader-setting-toggle"><span><strong><Trans id="Find missing library covers">Find missing library covers</Trans></strong><small><Trans id="Search MangaBaka and MyAnimeList for saved titles with missing or broken covers.">Search MangaBaka and MyAnimeList for saved titles with missing or broken covers.</Trans></small></span><input className="tsugi-settings-switch" type="checkbox" checked={coverFallback} onChange={event => { saveCoverFallback(event.target.checked); setCoverFallback(event.target.checked); }} /></label></div></>
           : <div className="yomi-repository-settings" data-ui="reader-repositories" data-kotatsu={!!redo.capability?.inventory}>
-            <h2 className="text-xl font-semibold"><Trans id="Extension repositories">Extension repositories</Trans></h2>
+            <h2 ref={repositoriesHeading} tabIndex={-1} data-focus="own" className="text-xl font-semibold"><Trans id="Extension repositories">Extension repositories</Trans></h2>
             <div className="yomi-repository-families">
               <section className="yomi-repository-family">
                 <header>

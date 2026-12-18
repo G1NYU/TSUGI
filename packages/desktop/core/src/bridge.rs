@@ -744,6 +744,7 @@ pub enum Inbound {
     },
     VaultRetry { request: String, id: String, review: Option<String> },
     VaultPrioritize { request: String, id: String },
+    VaultVideoOpen { request: String, id: String, start_ms: u32 },
     /// Forgets a download, and with `files` deletes what it saved.
     DownloadRemove {
         id: String,
@@ -1094,6 +1095,7 @@ pub enum Outbound {
         bytes: u64,
     },
     VaultPrioritizeResult { request: String, outcome: &'static str },
+    VaultVideoOpened { request: String, accepted: bool },
     /// The running download's video; `speed` in bytes a second.
     DownloadProgress {
         id: String,

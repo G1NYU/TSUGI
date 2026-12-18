@@ -1,5 +1,5 @@
 import { appBridge, type ShellMessage } from '@/lib/hosts/shell/bridge';
-import { dispatch, holdable, pressAndHold } from './dispatch';
+import { dispatch, holdable, noteGamepadInput, pressAndHold } from './dispatch';
 import { sendKey } from './focus';
 
 /** The standard mapping's buttons in order; the d-pad sends the arrow keys. */
@@ -27,7 +27,10 @@ const REPEAT_AFTER_MS = 400;
 const REPEAT_MS = 110;
 
 function press(input: string, repeat: boolean): void {
-  if (input.startsWith('Arrow')) sendKey(input, { repeat });
+  if (input.startsWith('Arrow')) {
+    noteGamepadInput();
+    sendKey(input, { repeat });
+  }
   else dispatch(input, repeat);
 }
 
@@ -73,7 +76,10 @@ function presses() {
 }
 
 // Older engines return a GamepadList, which has no array methods.
-const gamepads = () => Array.from(navigator.getGamepads());
+const gamepads = () => {
+  try { return Array.from(navigator.getGamepads()); }
+  catch { return []; } // An embedded host can disable the API by policy.
+};
 
 function pressed(): Set<string> {
   const down = new Set<string>();
@@ -112,12 +118,14 @@ function hearButtons(
   const state = presses();
   const down = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const dropHeld = () => {
+    clearTimeout(timer);
+    down.clear();
+    state.letGo(true);
+  };
   const tick = () => {
     clearTimeout(timer);
-    if (!document.hasFocus()) {
-      down.clear();
-      return state.letGo(true);
-    }
+    if (!document.hasFocus()) return dropHeld();
     state.update(down, performance.now());
     if (state.repeating()) timer = setTimeout(tick, REPEAT_MS);
   };
@@ -127,10 +135,11 @@ function hearButtons(
     else down.delete(m.input);
     tick();
   });
+  window.addEventListener('blur',dropHeld);
   return () => {
     stop();
-    clearTimeout(timer);
-    state.letGo(true);
+    window.removeEventListener('blur',dropHeld);
+    dropHeld();
   };
 }
 
@@ -138,27 +147,40 @@ function hearButtons(
 function pollGamepads(): () => void {
   const state = presses();
   let frame = 0;
+  let neutral = false;
+  const dropHeld = () => {
+    neutral = true;
+    state.letGo(true);
+  };
   const poll = (now: number) => {
     frame = requestAnimationFrame(poll);
-    if (!document.hasFocus()) return state.letGo(true);
-    state.update(pressed(), now);
+    if (!document.hasFocus()) return dropHeld();
+    const down = pressed();
+    if (neutral) {
+      if (!down.size) neutral = false;
+      return;
+    }
+    state.update(down, now);
   };
   const connected = () => gamepads().some(Boolean);
   const start = () => {
     if (!frame) frame = requestAnimationFrame(poll);
   };
   const stop = () => {
+    // Losing a held A is not a tap, even if a second pad stays connected.
+    dropHeld();
     if (connected()) return;
     cancelAnimationFrame(frame);
     frame = 0;
-    state.letGo(true);
   };
   window.addEventListener('gamepadconnected', start);
   window.addEventListener('gamepaddisconnected', stop);
+  window.addEventListener('blur',dropHeld);
   if (connected()) start();
   return () => {
     window.removeEventListener('gamepadconnected', start);
     window.removeEventListener('gamepaddisconnected', stop);
+    window.removeEventListener('blur',dropHeld);
     cancelAnimationFrame(frame);
     state.letGo(true);
   };

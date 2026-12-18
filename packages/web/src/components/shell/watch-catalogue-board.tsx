@@ -11,7 +11,8 @@ import { ScrollRoot, watch } from '@/hooks/use-in-view';
 import { watchPosterScroll, whenPosterIdle } from '@/components/media/catalogue-poster';
 import React from 'react';
 import { FiArrowUpRight, FiBookmark, FiFilm, FiPause, FiPlay } from 'react-icons/fi';
-import { ownDirectionalKeys } from '@/lib/input/dispatch';
+import { ownDirectionalKeys, useAction, usingGamepad } from '@/lib/input/dispatch';
+import { ControllerSearchKeyboard } from './controller-ui';
 import { watchLandscapeSources, watchPosterSources } from '@/lib/watch-poster-pattern';
 import { createPortal } from 'react-dom';
 import { searchPublicAnime } from './anime-public-discovery';
@@ -49,7 +50,7 @@ type Props={
   profileId:number;posterPattern?:string;sources:AddonSource[];busy:boolean;active:boolean;paused:boolean;
   scope?:Scope;includeHistory?:boolean;seriesDiscovery?:boolean;calendarOnly?:boolean;resumeOnly?:boolean;browseNavigation?:React.ReactNode;viewContinue?():void;viewQueue?():void;initialQuery?:string;searchMount?:HTMLElement|null;homeControlsEnabled?:boolean;searchOnly?:boolean;run(work:()=>Promise<void>):Promise<void>;
   cardActions?(item:Item):CardContextAction[];
-  openTitle(item:Item,sourceId?:number):void;openHistory?(progress:WatchProgress,metadata?:AddonMetadata,mode?:WatchHistoryOpenMode,opener?:HTMLElement):void;historyMenuDestination?:WatchHistoryMenuDestination;openAddons():void;
+  openTitle(item:Item,sourceId?:number,opener?:HTMLElement):void;openHistory?(progress:WatchProgress,metadata?:AddonMetadata,mode?:WatchHistoryOpenMode,opener?:HTMLElement):void;historyMenuDestination?:WatchHistoryMenuDestination;openAddons():void;
 };
 const BATCH=6;
 // Keep only the most recent Home in memory. Never persist addon responses,
@@ -257,6 +258,7 @@ function subscribeHeroReducedMotion(notify:()=>void){
   return ()=>media.removeEventListener('change',notify);
 }
 const serverHeroReducedMotion=()=>false;
+const HERO_BACKDROP_RETENTION_MS=500;
 
 
 /** Keep the displayed frame until the replacement has painted. */
@@ -268,6 +270,17 @@ function MoviesHeroArtwork({sources,reducedMotion}:{sources:HeroArtSource[];redu
   const incoming=sources[attempt];
   const pending=incoming?.url!==layers.front?.url?incoming:undefined;
   const back=layers.back?.url===pending?.url||reducedMotion?null:layers.back;
+  const releaseBack=React.useCallback(()=>{
+    setLayers(current=>current===layers&&current.back?{front:current.front,back:null}:current);
+  },[layers]);
+  React.useEffect(()=>{
+    if(!layers.back)return;
+    if(reducedMotion){releaseBack();return;}
+    // Hiding the board or changing its styles can cancel opacity without
+    // transitionend. Bound retention of the old decoded full-size image.
+    const expiry=window.setTimeout(releaseBack,HERO_BACKDROP_RETENTION_MS);
+    return ()=>window.clearTimeout(expiry);
+  },[layers.back,reducedMotion,releaseBack]);
   function failedImage(url:string){
     setFailed({signature,count:attempt+1});
     if(attempt+1>=sources.length)setLayers(old=>old.front?.url===url?old:{front:null,back:null});
@@ -290,7 +303,7 @@ function MoviesHeroArtwork({sources,reducedMotion}:{sources:HeroArtSource[];redu
         }}
         onError={stage!=='pending'?undefined:()=>failedImage(source.url)}
         onTransitionEnd={stage!=='front'?undefined:event=>{
-          if(event.propertyName==='opacity')setLayers(old=>old.front?.url===source.url&&old.back?{front:old.front,back:null}:old);
+          if(event.propertyName==='opacity')releaseBack();
         }}/>
     })}
   </BackdropFrame>;
@@ -736,6 +749,9 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
   const [query,setQuery]=React.useState(initialQuery);
   const [submitted,setSubmitted]=React.useState(initialQuery);
   const [searchOpen,setSearchOpen]=React.useState(!!initialQuery);
+  const [keyboardDraft,setKeyboardDraft]=React.useState<string|null>(null);
+  const [controllerSearch,setControllerSearch]=React.useState(false);
+  const keyboardOpen=keyboardDraft!==null;
   const [kind,setKind]=React.useState<Kind>(seriesDiscovery?'series':scope!=='all'?'anime':'all');
   const [revision,setRevision]=React.useState(0);
   const dialog=React.useRef<HTMLDialogElement>(null);
@@ -746,8 +762,26 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
   const restoreFocus=React.useRef(false);
   const dialogId=React.useId();
   const triggerId=dialogId+'-trigger';
-  const dismissSearch=()=>{restoreFocus.current=true;setSearchOpen(false);};
-  React.useEffect(()=>ownDirectionalKeys(event=>!!dialog.current?.open&&event.target instanceof Node&&dialog.current.contains(event.target)&&ownsPaletteResultKey(event,searchInput.current),{insideOverlay:true}),[]);
+  const dismissSearch=()=>{restoreFocus.current=true;setKeyboardDraft(null);setControllerSearch(false);setSearchOpen(false);};
+  function openSearch(keyboard=usingGamepad()){
+    setControllerSearch(keyboard);
+    if(keyboard)setKeyboardDraft(query);
+    setSearchOpen(true);
+  }
+  function finishKeyboard(submit:boolean){
+    if(submit&&keyboardDraft!==null){
+      setQuery(keyboardDraft);
+      setSubmitted(keyboardDraft.trim());
+    }
+    setKeyboardDraft(null);
+  }
+  useAction('nav.controllerSearch',()=>{
+    const board=dialog.current?.closest('[data-ui="watch-catalogue-board"]');
+    if(!board||!board.getClientRects().length||board.closest('[hidden],[inert]'))return false;
+    if(keyboardOpen)finishKeyboard(false);
+    else openSearch(true);
+  },!!props.active&&!props.paused&&!props.busy);
+  React.useEffect(()=>ownDirectionalKeys(event=>!keyboardOpen&&!!dialog.current?.open&&event.target instanceof Node&&dialog.current.contains(event.target)&&ownsPaletteResultKey(event,searchInput.current),{insideOverlay:true}),[keyboardOpen]);
   React.useEffect(()=>{const timer=window.setTimeout(()=>setSubmitted(query.trim()),scope==='all'?200:450);return ()=>window.clearTimeout(timer);},[query,scope]);
   React.useEffect(()=>{
     const node=dialog.current;
@@ -756,8 +790,10 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
       if(!node.open){
         previousFocus.current=document.activeElement instanceof HTMLElement&&document.activeElement!==document.body?document.activeElement:null;
         restoreFocus.current=false;
-        node.showModal();searchInput.current?.focus();
+        node.showModal();
       }
+      if(keyboardOpen)node.querySelector<HTMLButtonElement>('[data-controller-key]')?.focus({preventScroll:true});
+      else searchInput.current?.focus({preventScroll:true});
     }else if(node.open){
       node.close();
       if(restoreFocus.current){
@@ -767,7 +803,7 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
       }
       previousFocus.current=null;
     }
-  },[searchOpen,props.paused,triggerId]);
+  },[searchOpen,props.paused,triggerId,keyboardOpen]);
   const [appearance]=useAppearance(props.profileId);
   const moviesHome=includeHistory&&!resumeOnly&&scope==='all'&&!searchOnly;
   React.useEffect(()=>{
@@ -803,7 +839,7 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
   },[discoverSearch,props.paused,props.active]);
   const librarySearch = useDesktopArea()?.openLibrarySearch;
   const refreshLabel=seriesDiscovery?t`Refresh schedules`:resumeOnly?t`Refresh history`:t`Refresh catalogues`;
-  const searchButton=<button id={triggerId} data-rail-primary={railSearch?'search':undefined} aria-keyshortcuts={railSearch||discoverSearch?'Control+k Meta+k':undefined} type="button" data-ui="watch-search-trigger" className={railSearch?'tsugi-watch-nav-item':discoverSearch?'tsugi-discover-search-button':'tsugi-watch-search-trigger'} title={searchLabel} aria-label={searchLabel} aria-haspopup="dialog" aria-expanded={searchOpen} aria-controls={dialogId} disabled={props.busy} onClick={()=>setSearchOpen(true)}>{railSearch?<WatchIcon name="Search" rail="search"/>:<MovieGlyph name="search"/>}<span>{railSearch?<Trans>Search</Trans>:discoverSearch?(scope==='all'?<Trans>Search series…</Trans>:<Trans>Search anime…</Trans>):searchLabel}</span>{(railSearch||discoverSearch)&&<kbd><Trans>Ctrl K</Trans></kbd>}</button>;
+  const searchButton=<button id={triggerId} data-rail-primary={railSearch?'search':undefined} aria-keyshortcuts={railSearch||discoverSearch?'Control+k Meta+k':undefined} type="button" data-ui="watch-search-trigger" className={railSearch?'tsugi-watch-nav-item':discoverSearch?'tsugi-discover-search-button':'tsugi-watch-search-trigger'} title={searchLabel} aria-label={searchLabel} aria-haspopup="dialog" aria-expanded={searchOpen} aria-controls={dialogId} disabled={props.busy} onClick={()=>openSearch()}>{railSearch?<WatchIcon name="Search" rail="search"/>:<MovieGlyph name="search"/>}<span>{railSearch?<Trans>Search</Trans>:discoverSearch?(scope==='all'?<Trans>Search series…</Trans>:<Trans>Search anime…</Trans>):searchLabel}</span>{(railSearch||discoverSearch)&&<kbd><Trans>Ctrl K</Trans></kbd>}</button>;
   const refreshButton=<button type="button" data-ui="watch-catalogue-refresh" className="tsugi-watch-text-action tsugi-watch-catalogue-refresh" aria-label={refreshLabel} title={refreshLabel} disabled={props.busy} onClick={()=>{if(homeKey)recentHome=undefined;invalidateTmdbPopular(props.profileId);invalidateHomeProviderCatalogues(props.profileId);setRevision(r=>r+1);}}><MovieGlyph name="refresh"/><span><Trans>Refresh</Trans></span></button>;
   const toolbar=railSearch||discoverSearch?searchButton:<div className="tsugi-watch-board-toolbar">{searchButton}</div>;
   const isHome=includeHistory&&!resumeOnly&&!searchOnly&&!seriesDiscovery;
@@ -824,9 +860,11 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
       // gets its cancel event. A contextual menu keeps its own Escape.
       if(e.key==='Escape'&&!e.nativeEvent.isComposing){
         if(e.defaultPrevented||e.target instanceof Element&&e.target.closest('[data-ui="watch-card-menu"]'))return;
-        e.preventDefault();e.stopPropagation();dismissSearch();return;
+        e.preventDefault();e.stopPropagation();
+        if(keyboardOpen)finishKeyboard(false);else dismissSearch();
+        return;
       }
-      if(!ownsPaletteResultKey(e.nativeEvent,searchInput.current)||submitted!==query.trim())return;
+      if(keyboardOpen||!ownsPaletteResultKey(e.nativeEvent,searchInput.current)||submitted!==query.trim())return;
       const rows=Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>(paletteResultSelector));
       if(!rows.length)return;
       const current=rows.indexOf(e.target as HTMLButtonElement);
@@ -849,34 +887,42 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
           viewport.scrollTop+=header.top-frame.top-inset;
         }
       }
-    }} onCancel={e=>{e.preventDefault();if(!e.currentTarget.querySelector('[data-ui="watch-card-menu"][data-state="open"]'))dismissSearch();}} onClick={e=>{if(e.target===e.currentTarget)dismissSearch();}}>
+    }} onCancel={e=>{e.preventDefault();if(!e.currentTarget.querySelector('[data-ui="watch-card-menu"][data-state="open"]')){if(keyboardOpen)finishKeyboard(false);else dismissSearch();}}} onClick={e=>{if(e.target===e.currentTarget)dismissSearch();}}>
       {searchOpen&&<div className="tsugi-watch-search-panel">
         <div className="tsugi-search-palette-header">
-        <form className="tsugi-watch-search-bar" onSubmit={e=>{e.preventDefault();setSubmitted(query.trim());}}>
+        <form className="tsugi-watch-search-bar" onSubmit={e=>{e.preventDefault();if(keyboardOpen)finishKeyboard(true);else setSubmitted(query.trim());}}>
           <div className="tsugi-watch-search-field" data-tsugi-search="compact">
             <TsugiIcon name="search"/>
-            <input ref={searchInput} type="search" aria-label={tvmazeSearch?t`Search TVmaze series`:t`Search across addons`} value={query} maxLength={512} placeholder={kind==='series'?t`Search television series…`:kind==='anime'?t`Search anime…`:kind==='movie'?t`Search movies…`:t`Search movies, series and anime…`} onChange={e=>setQuery(e.target.value)}/>
-            {query&&<button type="button" className="tsugi-watch-search-clear" title={t`Clear search`} aria-label={t`Clear search`} onClick={()=>{setQuery('');setSubmitted('');searchInput.current?.focus();}}><TsugiIcon name="clear"/></button>}
+            <input ref={searchInput} type="search" aria-label={tvmazeSearch?t`Search TVmaze series`:t`Search across addons`} value={keyboardDraft??query} maxLength={512} placeholder={kind==='series'?t`Search television series…`:kind==='anime'?t`Search anime…`:kind==='movie'?t`Search movies…`:t`Search movies, series and anime…`} onChange={e=>keyboardOpen?setKeyboardDraft(e.target.value):setQuery(e.target.value)}/>
+            {(keyboardDraft??query)&&<button type="button" className="tsugi-watch-search-clear" title={t`Clear search`} aria-label={t`Clear search`} onClick={()=>{if(keyboardOpen)setKeyboardDraft('');else{setQuery('');setSubmitted('');}searchInput.current?.focus();}}><TsugiIcon name="clear"/></button>}
           </div>
           <button type="button" className="tsugi-watch-search-close" data-tsugi-search-action="dismiss" title={t`Close search`} aria-label={t`Close search`} aria-keyshortcuts="Escape" onClick={dismissSearch}><TsugiIcon name="close"/></button>
         </form>
-        <div className="tsugi-search-palette-tools">
+        {keyboardOpen&&<p className="sr-only" role="status" aria-atomic="true">{keyboardDraft}</p>}
+        {!keyboardOpen&&<div className="tsugi-search-palette-tools">
           <div className="tsugi-search-kind" role="group" data-selection-glide="border" aria-label={t`Media type`}>
           {([{value:'all',label:t`All titles`},{value:'series',label:t`Series`},{value:'movie',label:t`Movies`},{value:'anime',label:t`Anime`}] as const).map(({value,label})=><button type="button" key={value} aria-pressed={kind===value} onClick={()=>setKind(value)}>{label}</button>)}
           <SelectionGlide kind="border" selection={kind} keyboard/>
           </div>
           {librarySearch&&<button type="button" className="tsugi-watch-text-action tsugi-search-palette-library" onClick={()=>{setSearchOpen(false);librarySearch(query);}}><FiBookmark aria-hidden/><Trans>My Library</Trans></button>}
-        </div>
+        </div>}
         </div>
         <div key={JSON.stringify([kind,submitted])} className="tsugi-search-palette-viewport" data-ui="watch-search-viewport">
+        {keyboardOpen?<ControllerSearchKeyboard onKey={(key)=>setKeyboardDraft(draft=>draft===null?null:key==='Backspace'?[...draft].slice(0,-1).join(''):(draft+key).slice(0,512))} onCancel={()=>finishKeyboard(false)} onDone={()=>finishKeyboard(true)}/>:<>
         {!query.trim()&&<p className="tsugi-search-palette-idle"><Trans>Type a title to start searching.</Trans></p>}
-        {submitted&&<CardContextMenuPortal.Provider value={menuContainer}><CatalogueRows key={JSON.stringify([props.profileId,scope,kind,submitted,targets.map(row=>row.key)])} {...props} openTitle={(item,sourceId)=>{setSearchOpen(false);props.openTitle(item,sourceId);}} targets={targets} search={submitted} scope={searchScope} kind={kind} seriesDiscovery={tvmazeSearch} includeHistory={false}/></CardContextMenuPortal.Provider>}
+        {submitted&&<CardContextMenuPortal.Provider value={menuContainer}><CatalogueRows key={JSON.stringify([props.profileId,scope,kind,submitted,targets.map(row=>row.key)])} {...props} openTitle={(item,sourceId)=>{
+          const opener=previousFocus.current??document.getElementById(triggerId)??undefined;
+          dismissSearch();restoreFocus.current=false;props.openTitle(item,sourceId,opener);
+        }} targets={targets} search={submitted} scope={searchScope} kind={kind} seriesDiscovery={tvmazeSearch} includeHistory={false}/></CardContextMenuPortal.Provider>}
+        </>}
         </div>
-        <div className="tsugi-search-palette-keys" aria-hidden="true">
+        {!keyboardOpen&&<div className="tsugi-search-palette-keys" aria-hidden="true">
+          {controllerSearch?<><span><kbd><Trans>Menu</Trans></kbd><Trans>Open keyboard</Trans></span><span><kbd>A</kbd><Trans>Open selected</Trans></span><span><kbd>B</kbd><Trans>Close</Trans></span></>:<>
           <span><kbd>↑</kbd><kbd>↓</kbd><Trans>Navigate</Trans></span>
           <span><kbd><Trans>Enter</Trans></kbd><Trans>Open selected</Trans></span>
           <span><kbd><Trans>Esc</Trans></kbd><Trans>Close</Trans></span>
-        </div>
+          </>}
+        </div>}
       </div>}
     </dialog>
   </section></CardPreferences.Provider>;

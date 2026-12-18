@@ -164,13 +164,15 @@ export function usePlayerVisualSettings() {
 }
 export type VisualSettingsState = ReturnType<typeof usePlayerVisualSettings>;
 
-export function ListeningSpirit() {
+export function ListeningSpirit({placement = 'cover'}: {placement?: 'cover' | 'custom-cover' | 'desk' | 'mini'} = {}) {
   const {prefs,urls} = useVisuals();
-  if (prefs.mascot === 'off' || (isCustomMascot(prefs.mascot) && !urls)) return null;
-  return <span className="tsugi-listening-spirit" data-ui="listening-mascot" data-mascot={prefs.mascot} aria-hidden="true">
-    {isCustomMascot(prefs.mascot) && urls
-      ? <img alt="" src={urls.poster} data-static-art={urls.poster} data-motion-art={urls.image} />
-      : <InkCat />}
+  const custom = isCustomMascot(prefs.mascot);
+  if (prefs.mascot === 'off' || (custom && !urls) || (placement === 'desk' && custom) ||
+      (placement === 'custom-cover' && !custom)) return null;
+  return <span className="tsugi-listening-spirit" data-ui="listening-mascot" data-mascot={prefs.mascot}
+    data-listening-companion={placement === 'desk' || undefined} data-mini-companion={placement === 'mini' || undefined} aria-hidden="true">
+    {custom && urls ? <img alt="" src={urls.poster} data-static-art={urls.poster} data-motion-art={urls.image} />
+      : <InkCat variant={placement === 'desk' || placement === 'mini' ? 'desk' : 'cover'} />}
   </span>;
 }
 

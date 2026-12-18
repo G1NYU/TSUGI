@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { novelCardMenu } from './light-novel-browser.mjs';
 import { epubFixture, pdfFixture } from './ebook-fixtures.mjs';
+import { assertReadingCatFits } from './reader-cat-geometry-browser.mjs';
 
 export async function verifyNovelReadingBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB' });
@@ -87,6 +88,31 @@ export async function verifyNovelReadingBrowser({ browser, origin, installDeskto
     await attach('Fixture Novel', { name: 'Fixture.epub', mimeType: 'application/epub+zip', buffer: epubFixture({long: true}) });
     await open('Fixture Novel');
     await activeChapter('Chapter one');
+    await show(preferences);
+    await settingsTab('Controls');
+    const mascotSetting=reader.getByRole('checkbox',{name:'Reading cat',exact:true});
+    await mascotSetting.check();
+    await preferences.click();
+    const mascot=reader.locator('[data-ui="reading-mascot"] svg');
+    await assertReadingCatFits(mascot);
+    if(screenshotDir) await page.screenshot({path:join(screenshotDir,'novel-reading-cat-wide.png')});
+    await reader.getByRole('button',{name:'Focus mode',exact:true}).click();
+    await mascot.waitFor({state:'hidden'});
+    await page.keyboard.press('Escape');
+    await mascot.waitFor();
+    await reader.getByRole('button',{name:'Fullscreen',exact:true}).click();
+    await mascot.waitFor({state:'hidden'});
+    await reader.getByRole('button',{name:'Exit fullscreen',exact:true}).click();
+    await mascot.waitFor();
+    await page.setViewportSize({width:440,height:800});
+    await mascot.waitFor({state:'hidden'});
+    await page.setViewportSize({width:1440,height:900});
+    await assertReadingCatFits(mascot);
+    await show(preferences);
+    await settingsTab('Controls');
+    await mascotSetting.uncheck();
+    await preferences.click();
+    await mascot.waitFor({state:'hidden'});
     await show(contents);
     assert.equal(await reader.getByRole('button', { name: 'Chapter one', exact: true }).getAttribute('aria-current'), 'location');
     const find = reader.getByRole('searchbox', { name: 'Find a chapter', exact: true });
@@ -97,6 +123,7 @@ export async function verifyNovelReadingBrowser({ browser, origin, installDeskto
     await activeChapter('Chapter two');
     assert.equal(await contents.getAttribute('aria-expanded'), 'true', 'the desktop rail stays visible when changing chapters');
     await show(preferences);
+    await settingsTab('Type');
     await reader.getByRole('combobox', { name: 'Typeface' }).selectOption('sans');
     await reader.getByRole('slider', { name: 'Font size' }).fill('24');
     await reader.getByRole('slider', { name: 'Line spacing' }).fill('2');

@@ -118,6 +118,29 @@ fn guarded_agent(url: &Url, timeout: Duration) -> ureq::Agent {
     ureq::Agent::with_parts(config(timeout), DefaultConnector::default(), resolver)
 }
 
+/// Reuse the exact-address public DNS guard for a user-selected Vault file.
+/// Access mode is deliberately credential-free; host changes, proxies and redirects are refused.
+#[cfg(windows)]
+pub(crate) fn vault_file_agent(raw: &str, timeout: Duration) -> Option<ureq::Agent> {
+    let url = vault_video_url(raw)?;
+    let resolver = GuardedResolver {
+        origin: url.origin().ascii_serialization(),
+        inner: DefaultResolver::default(),
+    };
+    let config = ureq::Agent::config_builder()
+        .https_only(true).proxy(None).ip_family(IpFamily::Ipv4Only)
+        .max_redirects(0).max_idle_connections(0)
+        .timeout_global(Some(timeout)).timeout_connect(Some(Duration::from_secs(20)))
+        .timeout_resolve(Some(Duration::from_secs(3))).build();
+    Some(ureq::Agent::with_parts(config, DefaultConnector::default(), resolver))
+}
+
+fn vault_video_url(raw: &str) -> Option<Url> {
+    https_url(raw).filter(|url| url.query().is_none() && url.path().to_ascii_lowercase().ends_with(".mp4"))
+}
+
+pub(crate) fn vault_file_target(raw: &str) -> bool { vault_video_url(raw).is_some() }
+
 fn request_https(url: &Url, timeout: Duration) -> Result<ureq::http::Response<ureq::Body>> {
     // No caller headers, cookies, authentication, body, method or proxy.
     guarded_agent(url, timeout).get(url.as_str()).header("Accept", "*/*")

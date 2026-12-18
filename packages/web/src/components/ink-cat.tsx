@@ -1,26 +1,39 @@
 import React from 'react';
 import './ink-cat.css';
 
-/** The maintainer-approved floating-notes rig. Static vector art, no user markup. */
-export const InkCat = React.memo(React.forwardRef<SVGSVGElement, {reading?: boolean}>(function InkCat({reading = false}, ref) {
-  return <svg ref={ref} className="tsugi-ink-cat" data-mascot-art="cat" data-cat={reading ? 'reader' : 'listener'} data-idle={reading ? 'false' : 'true'} data-celebrate="false" viewBox="0 0 250 280" aria-hidden="true" focusable="false">
-<g className="tail"><path d="M166 248Q199 256 205 231Q208 218 197 213" fill="none" stroke="#070708" strokeWidth="12" strokeLinecap="round"/></g><path d="M100 165Q105 181 92 206Q74 235 66 259Q117 267 176 259Q170 232 154 206Q142 185 144 165Z" fill="#070708"/>
-<g className="head">
- <g className="ear-left"><path d="M65 105C63 81 68 55 80 32Q89 9 95 12Q101 11 109 35L120 79 113 108Z" fill="#070708"/></g>
- <g className="ear-right"><path d="M134 85C142 55 153 27 161 16Q167 9 173 18C185 40 191 68 187 104L145 109Z" fill="#070708"/></g>
- <path d="M66 82Q77 71 98 76L113 74Q125 74 137 76Q169 72 182 84Q189 98 186 118Q192 140 181 154Q166 169 143 173Q125 177 107 173Q81 169 70 154Q61 141 65 124Q62 100 66 82Z" fill="#070708"/>
- <path d="M68 139Q56 142 43 143M69 146Q55 151 43 157M73 151Q61 158 51 171M183 138Q199 138 211 140M181 145Q198 149 212 155M177 151Q191 157 204 169" stroke="#070708" strokeWidth="2.1" strokeLinecap="round" fill="none"/>
- <g className="eyes-open">
-  <path d="M83 117C83 105 91 96 101 96C113 95 120 103 120 115C120 128 113 136 101 136C90 136 82 128 83 117Z" fill="#ecebe5"/>
-  <path d="M143 117C143 105 151 96 160 96C170 96 176 104 176 116C176 129 168 136 159 136C149 136 143 129 143 117Z" fill="#ecebe5"/>
-  <g className="eye-gaze"><ellipse cx="109" cy="116" rx="4.3" ry="7.6" fill="#070708"/><ellipse cx="156" cy="116" rx="4.1" ry="7.5" fill="#070708"/></g>
- </g>
- <path className="eyes-rest" d="M86 118Q101 125 116 118M145 118Q160 124 173 118" fill="none" stroke="#ecebe5" strokeWidth="2.8" strokeLinecap="round"/>
- <path className="eyes-satisfied" d="M88 118Q101 107 114 118M147 118Q160 108 172 118" fill="none" stroke="#ecebe5" strokeWidth="3" strokeLinecap="round"/>
- <path d="M128 133h6" stroke="#ecebe5" strokeWidth="2.7" strokeLinecap="round"/>
+/** One identity, including its posture and ink, shared by every built-in cat. */
+function InkCatCharacter() {
+  return <g data-mascot-character="tsugi-ink-cat">
+    <path data-mascot-ground d="M56 253Q125 247 207 253Q208 254 202 256H62Q54 256 56 253Z" fill="#070708" opacity=".34"/>
+    <g className="tail"><path d="M159 245C185 257 220 253 224 230C226 217 217 211 209 215C203 219 205 228 212 228" fill="none" stroke="#181419" strokeWidth="17" strokeLinecap="round"/><path d="M165 246C194 258 222 249 224 230" fill="none" stroke="#625465" strokeOpacity=".64" strokeWidth="1.7" strokeLinecap="round"/></g>
+    <path data-mascot-paws d="M96 143C104 162 89 179 82 195C75 210 72 224 79 238L72 249Q70 255 83 255H172Q182 255 178 249L173 241C180 233 182 225 180 214C177 186 157 167 144 148Z"
+      fill="#070708" stroke="#625465" strokeOpacity=".68" strokeWidth="2.1" strokeLinejoin="round"/>
+    <path d="M142 169C155 191 152 215 145 242M91 245Q106 250 114 245M133 249Q149 251 157 246" fill="none" stroke="#5d505e" strokeOpacity=".78" strokeWidth="1.6" strokeLinecap="round"/>
+    <g className="head">
+      <g className="ear-left"><path d="M66 103C64 84 68 51 77 28Q81 18 87 28L117 78 112 102Z" fill="#070708" stroke="#625465" strokeOpacity=".75" strokeWidth="2" strokeLinejoin="round"/><path d="M76 77Q76 56 82 37L99 70Z" fill="#40313f"/></g>
+      <g className="ear-right"><path d="M140 79L161 36Q166 25 171 35C183 55 189 82 185 106L146 102Z" fill="#070708" stroke="#625465" strokeOpacity=".75" strokeWidth="2" strokeLinejoin="round"/><path d="M151 72L166 44Q176 66 177 80Z" fill="#40313f"/></g>
+      <path d="M65 108Q65 78 99 74Q125 71 147 76Q183 80 188 104Q196 132 179 149Q160 169 126 169Q91 169 73 153Q59 139 65 108Z"
+        fill="#070708" stroke="#625465" strokeOpacity=".69" strokeWidth="2"/>
+      <path d="M67 129Q53 130 44 135M70 135Q52 138 46 145M187 128Q198 128 208 132M185 135Q200 137 206 143" stroke="#8c7789" strokeOpacity=".83" strokeWidth="1.5" strokeLinecap="round" fill="none"/>
+      <g className="eyes-open">
+        <path d="M84 113C85 100 100 98 110 107Q119 116 111 126C103 134 88 130 85 121Z" fill="#ecebe5"/>
+        <path d="M142 108C151 99 167 101 170 113Q174 124 162 129C153 133 141 126 140 119Q138 114 142 108Z" fill="#ecebe5"/>
+        <g className="eye-gaze"><ellipse cx="104" cy="116" rx="4" ry="7" fill="#070708"/><ellipse cx="159" cy="116" rx="4" ry="7" fill="#070708"/></g>
+      </g>
+      <path className="eyes-rest" d="M86 117Q100 124 113 115M142 115Q155 124 169 117" fill="none" stroke="#ecebe5" strokeWidth="2.4" strokeLinecap="round"/>
+      <path className="eyes-satisfied" d="M86 118Q99 107 113 116M142 116Q154 107 169 118" fill="none" stroke="#ecebe5" strokeWidth="2.4" strokeLinecap="round"/>
+      <path d="M123 132Q127 129 131 132L127 136Z" fill="#b590a0"/>
+    </g>
+  </g>;
+}
 
-</g>
-    {reading && <g className="book">
+/** Variants change framing or add a prop, never the character's geometry.
+ * The desk crop ends at y=256 for optically aligned album artwork. */
+export const InkCat = React.memo(React.forwardRef<SVGSVGElement, {variant?: 'cover' | 'desk' | 'reader'}>(function InkCat({variant = 'cover'}, ref) {
+  const reading = variant === 'reader';
+  return <svg ref={ref} className="tsugi-ink-cat" data-mascot-art="cat" data-mascot-pose="seated" data-cat={reading ? 'reader' : 'listener'} data-idle={reading ? 'false' : 'true'} data-celebrate="false" viewBox={variant === 'desk' ? "0 0 250 256" : "0 0 250 280"} aria-hidden="true" focusable="false">
+    <InkCatCharacter />
+    {reading && <g className="book" transform="translate(24 43) scale(.8)">
 {/* The cat sees the pages. The viewer sees two cover panels and the spine. */}
 <path d="M49 182Q79 177 102 184Q119 189 125 202Q131 189 148 184Q176 178 201 182L202 204Q175 201 150 211L125 221 100 211Q75 202 48 204Z" fill="#e2d9c4"/>
 <path className="page" d="M125 204Q137 181 161 173Q172 169 184 173L185 188Q152 190 125 210Z" fill="#ece6d5" stroke="#b6ab98" strokeWidth=".7"/>

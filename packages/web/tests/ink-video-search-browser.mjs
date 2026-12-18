@@ -118,7 +118,7 @@ export async function verifyInkVideoSearchBrowser({ browser, origin, installDesk
     const supportsGlass = await page.evaluate(() => CSS.supports('backdrop-filter','blur(20px)') &&
       matchMedia('(prefers-reduced-transparency:no-preference)').matches);
     const glass = await checkGlass();
-    if (supportsGlass) assert.match(glass.blur, /blur\(28px\).*saturate/);
+    if (supportsGlass) assert.match(glass.blur, /^blur\(22px\)\s+saturate\(1\.5\)(?:\s|$)/, 'Radio & Sets uses the shared Music dock frost recipe');
     for (const name of ['Library', 'Listen', 'Discover', 'Radio & Sets']) {
       await rail.getByRole('button', { name, exact: true }).click();
       assert.deepEqual(await checkGlass(), glass, `floating-player material remains consistent in ${name}`);

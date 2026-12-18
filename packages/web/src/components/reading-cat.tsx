@@ -133,5 +133,5 @@ export function ReadingCat({visible, pageToken, completedAt = 0}: {
       cat?.classList.remove('turn');
     };
   }, [show, motion]);
-  return show ? <aside className="tsugi-reading-cat-gutter" data-ui="reading-mascot" aria-hidden="true"><InkCat ref={ref} reading /></aside> : null;
+  return show ? <aside className="tsugi-reading-cat-gutter" data-ui="reading-mascot" aria-hidden="true"><InkCat ref={ref} variant="reader" /></aside> : null;
 }

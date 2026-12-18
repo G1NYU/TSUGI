@@ -1,3 +1,4 @@
+import { useAction } from '@/lib/input';
 import { SelectionGlide } from './selection-glide';
 import { HoldConfirm, magneticAction } from '@/components/interaction-motion';
 import { AppearanceTools } from './watch-appearance';
@@ -357,9 +358,20 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
     clearTitle();
     requestAnimationFrame(()=>{
       for(const {element,top,left} of browseScroll.current)if(element.isConnected){element.scrollTop=top;element.scrollLeft=left;}
-      if(browseTrigger.current?.isConnected)browseTrigger.current.focus({preventScroll:true});
+      const opener=browseTrigger.current;
+      // The Search button is portalled and briefly unmounted while title
+      // details own the workspace. Its stable ID follows the logical opener.
+      const remounted=opener?.id?document.getElementById(opener.id):null;
+      const target=opener?.isConnected?opener:remounted;
+      if(target?.getClientRects().length&&!target.matches(':disabled'))target.focus({preventScroll:true});
     });
   }
+  useAction('back',input=>{
+    if(!input.startsWith('Gamepad')||!title)return false;
+    if(flight.current)return; // A disabled Back control is not a request to leave the app.
+    if(sourceOpen)closeStreams();
+    else closeTitle();
+  },workspace&&!!onPlay&&historyActive&&!!title);
   function seasonOf(video:AddonVideo){return video.season===null?'other':String(video.season);}
   function showSources(trigger:HTMLElement|null=document.activeElement instanceof HTMLElement?document.activeElement:null){
     sourceTrigger.current=trigger;
@@ -736,10 +748,10 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
     // The verified profile and item list, not transient detail state, own this handoff.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[workspace,profileReady,busy,collections,desktopArea,profileId]);
-  async function openTitle(item:Title,preferredSourceId?:number,retainBrowse=false){
+  async function openTitle(item:Title,preferredSourceId?:number,retainBrowse=false,opener?:HTMLElement){
     if(flight.current||profileId===undefined)return;
     const auto=contentPane();
-    if(!retainBrowse)rememberBrowse();
+    if(!retainBrowse)rememberBrowse(opener);
     clearTitle();followOrigin.current=item;setTitle(item);setAutomatic(auto);
     const malId = publicWatchMalId(item.id);
     if (malId || pane === 'anime' || item.mediaType.startsWith('anime') || item.id.startsWith('kitsu:')) {
@@ -1151,7 +1163,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
       {onPlay&&<button type="button" className="tsugi-watch-settings-back tsugi-watch-nav-item" disabled={busy} onClick={()=>void selectPane(settingsReturnPane.current)}><WatchIcon name="Back"/><span><Trans>Back to streaming hub</Trans></span></button>}
     </nav>}
     {!workspace&&<h3 id={titleId}><Trans>Stremio addons</Trans></h3>}
-    {workspace&&onPlay&&profileReady&&profileId!==undefined&&['home','discover','calendar','continue','asian-drama','amvs'].includes(pane)&&<WatchCatalogueBoard key={JSON.stringify([profileId,pane,boardSearch])} initialQuery={boardSearch} searchMount={searchMount} searchOnly={pane==='asian-drama'||pane==='amvs'} homeControlsEnabled={homeChrome} profileId={profileId} posterPattern={posterPattern} sources={sources} busy={busy} run={run} active={historyActive} paused={!!title} includeHistory={pane==='home'||pane==='continue'} resumeOnly={pane==='continue'} seriesDiscovery={pane==='discover'||pane==='calendar'} calendarOnly={pane==='calendar'} browseNavigation={hubNavigation} viewContinue={()=>void selectPane('continue')} viewQueue={()=>void selectPane('queue')} cardActions={cardActions} openTitle={(item,sourceId)=>void openTitle(item,sourceId)} openHistory={openHistory} historyMenuDestination={historyMenuDestination} openAddons={()=>void selectPane('addons')}/>}
+    {workspace&&onPlay&&profileReady&&profileId!==undefined&&['home','discover','calendar','continue','asian-drama','amvs'].includes(pane)&&<WatchCatalogueBoard key={JSON.stringify([profileId,pane,boardSearch])} initialQuery={boardSearch} searchMount={searchMount} searchOnly={pane==='asian-drama'||pane==='amvs'} homeControlsEnabled={homeChrome} profileId={profileId} posterPattern={posterPattern} sources={sources} busy={busy} run={run} active={historyActive} paused={!!title} includeHistory={pane==='home'||pane==='continue'} resumeOnly={pane==='continue'} seriesDiscovery={pane==='discover'||pane==='calendar'} calendarOnly={pane==='calendar'} browseNavigation={hubNavigation} viewContinue={()=>void selectPane('continue')} viewQueue={()=>void selectPane('queue')} cardActions={cardActions} openTitle={(item,sourceId,opener)=>void openTitle(item,sourceId,false,opener)} openHistory={openHistory} historyMenuDestination={historyMenuDestination} openAddons={()=>void selectPane('addons')}/>}
     {workspace&&onPlay&&profileReady&&profileId!==undefined&&pane==='asian-drama'&&<WatchAsianDrama key={profileId} profileId={profileId} detailOpen={!!title} busy={busy} posterPattern={posterPattern} queue={collections?.queue} cardActions={cardActions} openTitle={item=>void openTitle(item)} openHistory={openHistory} openQueue={()=>void selectPane('queue')} viewHistory={()=>void selectPane('history')} openTmdb={()=>void selectPane('tmdb')}/>}
     {workspace&&onPlay&&profileReady&&profileId!==undefined&&pane==='amvs'&&<div className="tsugi-watch-board" hidden={!!title} inert={!!title}><WatchAmvLibrary profileId={profileId} active={historyActive&&!title} searchWatch={busy?undefined:searchAnimeFromAmv}/></div>}
     {workspace&&onPlay&&!title&&pane==='queue'&&hubNavigation}

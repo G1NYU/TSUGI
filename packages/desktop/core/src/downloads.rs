@@ -31,7 +31,7 @@ const EXTENSIONS: &[&str] = &[
     "3gp", "srt", "vtt", "ass", "ssa", "sub", "sup", "idx", "ttml", "jpg", "jpeg", "png", "webp",
     "avif", "json",
 ];
-const VAULT_EXTENSIONS: &[&str] = &["pdf", "epub", "cbz", "mp3", "flac", "m4a", "wav", "ogg", "opus", "aac"];
+const VAULT_EXTENSIONS: &[&str] = &["pdf", "epub", "cbz", "mp3", "flac", "m4a", "wav", "ogg", "opus", "aac", "mp4"];
 const VAULT_LIMIT: u64 = 256 * 1024 * 1024;
 const MIB: u64 = 1024 * 1024;
 const VAULT_RATES: &[u32] = &[0, 1, 2, 4, 8, 16];
@@ -196,6 +196,10 @@ impl Downloads {
             Ok(saved) => (saved, false),
             Err(_) => (Saved::default(), true),
         };
+        #[cfg(windows)]
+        if !read_blocked {
+            let _ = initialize_app_vault_root(&state_file, &default_folder, saved.folder.as_deref().unwrap_or(&default_folder));
+        }
         let (events, received) = mpsc::channel();
         let shared = Arc::new(Mutex::new(Shared::default()));
         #[cfg(windows)]
@@ -305,6 +309,25 @@ impl Downloads {
         let meta = fs::symlink_metadata(&path).ok()?;
         if !meta.file_type().is_file() || meta.len() == 0 || meta.len() > VAULT_LIMIT { return None; }
         Some(path)
+    }
+
+    /// Only the exact, completed Vault video job is eligible; no path is accepted from the UI.
+    pub fn vault_video_path(&self, id: &str) -> Option<PathBuf> {
+        if !id.starts_with("vault-") || id.len() <= 6 || id.len() > 64 ||
+            !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') { return None; }
+        let path = {
+            let shared = self.shared.lock().ok()?;
+            let job = shared.jobs.get(id)?;
+            if !job.done { return None; }
+            job.vault.clone()?
+        };
+        let job_folder = path.parent()?;
+        let vault_folder = job_folder.parent()?;
+        if !path.is_absolute() || !path.extension()?.eq_ignore_ascii_case("mp4") ||
+            job_folder.file_name()?.to_str()? != id || vault_folder.file_name()?.to_str()? != "Vault" {
+            return None;
+        }
+        (ordinary_vault_video_directories(&path) && playable_vault_mp4(&path)).then_some(path)
     }
 
     pub fn job_folder(&self, id: &str) -> Option<PathBuf> {
@@ -432,6 +455,12 @@ impl Queue {
                 let Some(at) = self.jobs.iter().position(|j| j.spec.id == id) else {
                     return;
                 };
+                if files && self.jobs[at].state == State::Done && vault_video_job(&self.jobs[at].spec) {
+                    (self.emit)(Outbound::Error {
+                        message: "Vault keeps completed MP4 files. Use Show in folder to manage the file.".into(),
+                    });
+                    return;
+                }
                 let job = self.jobs.remove(at);
                 // Confirm removal durably before deleting any associated files.
                 if self.save().is_err() {
@@ -757,6 +786,10 @@ impl Queue {
             if others.contains(&path) {
                 continue;
             }
+            if vault_video_job(&job.spec) && !ordinary_vault_video_directories(&path) {
+                // Never discard an interrupted MP4 through a redirected destination.
+                continue;
+            }
             let _ = fs::remove_file(&path);
             let _ = fs::remove_file(part_of(&path));
             if job.spec.files.iter().any(|f| f.kind == FileKind::Vault) {
@@ -785,6 +818,24 @@ fn direct_vault(spec: &DownloadJob) -> bool {
     local_vault(spec) && !music_resolver::is_target(&spec.files[0].url)
 }
 
+fn vault_video_job(spec: &DownloadJob) -> bool {
+    local_vault(spec) && Path::new(&spec.files[0].path).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("mp4"))
+}
+
+fn vault_video_url_allowed(url: &str) -> bool {
+    #[cfg(any(windows, test))]
+    { crate::stremio::nuvio_broker::vault_file_target(url) }
+    #[cfg(not(any(windows, test)))]
+    { let _ = url; false }
+}
+
+fn vault_video_download_agent(url: &str) -> Option<ureq::Agent> {
+    #[cfg(windows)]
+    { crate::stremio::nuvio_broker::vault_file_agent(url, REQUEST_LIMIT) }
+    #[cfg(not(windows))]
+    { let _ = url; None }
+}
+
 fn check(spec: &DownloadJob) -> Result<(), String> {
     let id_ok = !spec.id.is_empty()
         && spec.id.len() <= 64
@@ -809,6 +860,9 @@ fn check(spec: &DownloadJob) -> Result<(), String> {
         }
         let path = place(Path::new("."), &file.path)?;
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        if ext == "mp4" && !vault_video_url_allowed(&file.url) {
+            return Err("Vault video requires a public, credential-free HTTPS MP4 file".into());
+        }
         let expected = Path::new("Vault").join(&spec.id);
         if !VAULT_EXTENSIONS.contains(&ext.as_str()) || (music && ext != "m4a") || Path::new(&file.path).parent() != Some(expected.as_path())
             || path.file_name().and_then(|n| n.to_str()) != Some(spec.title.as_str()) {
@@ -921,6 +975,11 @@ fn work(
             };
             let result = if file.kind == FileKind::Vault && music_resolver::is_target(&file.url) {
                 fetch_vault_music(&file.url, &path, &stop, report, vault_rate_mib)
+            } else if file.kind == FileKind::Vault && path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("mp4")) {
+                // Videos use the public-only resolver and the bounded single-file downloader.
+                let restricted = vault_video_download_agent(&file.url)
+                    .ok_or_else(|| Failure::Error("Vault video requires a public HTTPS file".into()))?;
+                fetch_vault_with_policy(&restricted, &file.url, &path, &stop, report, vault_rate_mib, reviewed_retry.is_some())
             } else if file.kind == FileKind::Vault {
                 if reviewed_retry.is_some() {
                     fetch_vault_with_policy(&agent, &file.url, &path, &stop, report, vault_rate_mib, true)
@@ -1102,8 +1161,46 @@ fn fetch(
     }
 }
 
+/// Only the default directly inside app data is created, never a separately
+/// selected destination. No recursive creation or traversal through reparse points.
+#[cfg(any(windows, test))]
+fn initialize_app_vault_root(state_file: &Path, default: &Path, selected: &Path) -> bool {
+    let Some(app_data) = state_file.parent() else { return false; };
+    if !app_data.is_absolute() || selected != default || default != app_data.join("downloads") ||
+        !app_data.ancestors().filter(|directory| directory.has_root()).all(|directory|
+            fs::symlink_metadata(directory).is_ok_and(|meta| meta.is_dir() && ordinary_path(&meta))) {
+        return false;
+    }
+    match fs::symlink_metadata(default) {
+        Ok(meta) => meta.is_dir() && ordinary_path(&meta),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            if fs::create_dir(default).is_err() { return false; }
+            fs::symlink_metadata(default).is_ok_and(|meta| meta.is_dir() && ordinary_path(&meta))
+        }
+        Err(_) => false,
+    }
+}
+
+fn ordinary_vault_video_directories(path: &Path) -> bool {
+    let Some(job_folder) = path.parent() else { return false; };
+    let Some(vault_folder) = job_folder.parent() else { return false; };
+    let Some(download_folder) = vault_folder.parent() else { return false; };
+    [download_folder, vault_folder, job_folder].iter().all(|directory|
+        fs::symlink_metadata(directory).is_ok_and(|meta| meta.is_dir() && ordinary_path(&meta)))
+}
+
+fn playable_vault_mp4(path: &Path) -> bool {
+    let Ok(meta) = fs::symlink_metadata(path) else { return false; };
+    if !meta.is_file() || !ordinary_path(&meta) || !(16..=VAULT_LIMIT).contains(&meta.len()) { return false; }
+    let mut header = [0; 8];
+    fs::File::open(path).and_then(|mut file| file.read_exact(&mut header)).is_ok() &&
+        &header[4..] == b"ftyp" &&
+        (16..=meta.len()).contains(&u64::from(u32::from_be_bytes([header[0], header[1], header[2], header[3]])))
+}
+
 fn vault_mime_allowed(ext: &str, content_type: &str) -> bool {
     let mime = content_type.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    if ext == "mp4" { return mime == "video/mp4"; }
     mime == "application/octet-stream" || match ext {
         "pdf" => mime == "application/pdf",
         "epub" => mime == "application/epub+zip",
@@ -1426,7 +1523,14 @@ fn fetch_vault_once(
     if path.exists() { return Err(error("A file already exists at the Vault destination").into()); }
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     let parent = path.parent().ok_or_else(|| error("Invalid Vault destination"))?;
-    if preserve_review {
+    if preserve_review || ext == "mp4" {
+        // Do not create a missing saved root or write through a symlink / junction.
+        if ext == "mp4" {
+            let root = parent.parent().and_then(Path::parent).ok_or_else(|| error("Invalid Vault video destination"))?;
+            if !fs::symlink_metadata(root).is_ok_and(|meta| meta.is_dir() && ordinary_path(&meta)) {
+                return Err(error("The Vault video download folder is unavailable or unsafe. Choose an existing folder in Vault and add the link again.").into());
+            }
+        }
         // Create only the two job directories, never a missing saved root.
         let vault_dir = parent.parent().ok_or_else(|| error("Invalid Vault destination"))?;
         for directory in [vault_dir, parent] {
@@ -1446,7 +1550,7 @@ fn fetch_vault_once(
     let checkpoint_path = vault_checkpoint_path(path);
     // Reject nonregular staging paths rather than following symlinks or devices.
     for candidate in [&part, &checkpoint_path] {
-        if fs::symlink_metadata(candidate).is_ok_and(|m| !m.file_type().is_file()) {
+        if fs::symlink_metadata(candidate).is_ok_and(|m| !m.file_type().is_file() || (ext == "mp4" && !ordinary_path(&m))) {
             return Err(error("Invalid Vault temporary file").into());
         }
     }
@@ -1593,7 +1697,11 @@ fn fetch_vault_once(
         }
         file.sync_all().map_err(|_| error("Could not finish Vault file"))?;
         drop(file);
-        if preserve_review {
+        if ext == "mp4" && !playable_vault_mp4(&part) {
+            discard = true;
+            return Err(error("Vault video did not contain a supported MP4 file").into());
+        }
+        if preserve_review || ext == "mp4" {
             publish_music_part(&part, path).map_err(|_| error("Could not place the completed Vault file without replacing an existing file"))?;
         } else {
             if path.exists() { discard = true; return Err(error("A file already exists at the Vault destination").into()); }
@@ -1701,6 +1809,91 @@ mod vault_tests {
         }
         assert!(!vault_mime_allowed("cbz", "text/html"));
     }
+    #[test]
+    fn missing_default_is_initialized_but_disconnected_custom_folder_is_never_created() {
+        let dir = vault_reconnect_dir().canonicalize().unwrap();
+        let state = dir.join("downloads.json");
+        let default = dir.join("downloads");
+        let custom = dir.join("external");
+        assert!(!initialize_app_vault_root(&state, &default, &custom));
+        assert!(!custom.exists() && !default.exists());
+        assert!(!initialize_app_vault_root(&state, &custom, &custom));
+        assert!(!custom.exists());
+        assert!(initialize_app_vault_root(&state, &default, &default));
+        assert!(default.is_dir());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn completed_vault_mp4_cannot_be_deleted_through_legacy_remove() {
+        let dir = vault_reconnect_dir();
+        let state = dir.join("downloads.json");
+        let mut queue = persistence_fixture(state, dir.clone(), false);
+        let path = dir.join("Vault/vault-test/fixture.mp4");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, b"\0\0\0\x10ftypisom\0\0\0\0").unwrap();
+        let mut completed = spec("https://media.example.org/fixture.mp4", "Vault/vault-test/fixture.mp4");
+        completed.title = "fixture.mp4".into();
+        queue.jobs.push(Job { spec: completed, folder: dir.clone(), state: State::Done,
+            bytes: 16, total: Some(16), error: None, reviewed_retry: None });
+        queue.command(Command::Remove { id: "vault-test".into(), files: true });
+        assert_eq!(queue.jobs.len(), 1);
+        assert!(path.is_file());
+        queue.command(Command::Remove { id: "vault-test".into(), files: false });
+        assert!(queue.jobs.is_empty());
+        assert!(path.is_file());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn vault_mp4_refuses_redirected_job_directories() {
+        let dir = vault_reconnect_dir();
+        fs::create_dir(dir.join("Vault")).unwrap();
+        fs::create_dir(dir.join("other")).unwrap();
+        std::os::unix::fs::symlink(dir.join("other"), dir.join("Vault/vault-video")).unwrap();
+        assert!(!ordinary_vault_video_directories(&dir.join("Vault/vault-video/fixture.mp4")));
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn public_mp4_requires_a_completed_exact_vault_job_and_real_container() {
+        let dir = vault_reconnect_dir();
+        let path = dir.join("Vault/vault-video/fixture.mp4");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, b"\0\0\0\x10ftypisom\0\0\0\0").unwrap();
+        let (events, _receiver) = mpsc::channel();
+        let mut jobs = HashMap::new();
+        jobs.insert("vault-video".into(), Placed { done: true, vault: Some(path.clone()), ..Default::default() });
+        jobs.insert("vault-other".into(), Placed { done: true, vault: Some(path.clone()), ..Default::default() });
+        jobs.insert("vault-pending".into(), Placed { done: false, vault: Some(path.clone()), ..Default::default() });
+        let downloads = Downloads { events, shared: Arc::new(Mutex::new(Shared { folder: dir.clone(), jobs })) };
+        assert_eq!(downloads.vault_video_path("vault-video"), Some(path.clone()));
+        assert!(downloads.vault_file("vault-video").is_none());
+        for id in ["vault-other", "vault-unknown", "vault-pending", "vault-../fixture.mp4", "vault-"] {
+            assert!(downloads.vault_video_path(id).is_none());
+        }
+        fs::write(&path, b"#EXTM3U fake playlist").unwrap();
+        assert!(downloads.vault_video_path("vault-video").is_none());
+        fs::remove_dir_all(dir).unwrap();
+
+        let mut clip = spec("https://media.example.org/fixture.mp4", "Vault/vault-test/fixture.mp4");
+        clip.title = "fixture.mp4".into();
+        assert!(check(&clip).is_ok());
+        for unsupported in [
+            "https://127.0.0.1/fixture.mp4",
+            "https://media.internal/fixture.mp4",
+            "https://media.example.org:444/fixture.mp4",
+            "https://media.example.org/fixture.mp4?token=fixture",
+            "https://media.example.org/playlist.m3u8",
+        ] {
+            clip.files[0].url = unsupported.into();
+            assert!(check(&clip).is_err(), "{unsupported}");
+        }
+        assert!(vault_mime_allowed("mp4", "video/mp4; charset=binary"));
+        assert!(!vault_mime_allowed("mp4", "application/octet-stream"));
+        assert!(!vault_mime_allowed("mp4", "application/vnd.apple.mpegurl"));
+    }
+
     fn persistence_fixture(path: PathBuf, folder: PathBuf, read_blocked: bool) -> Queue {
         let (events, _) = mpsc::channel();
         Queue {
@@ -1925,6 +2118,30 @@ mod vault_tests {
         ));
         fs::create_dir(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn vault_mp4_body_and_type_are_validated_before_atomic_publication() {
+        let dir = vault_reconnect_dir();
+        let stop = AtomicBool::new(false);
+        let fixture = b"\0\0\0\x10ftypisom\0\0\0\0";
+        // Loopback tests exercise the real writer after admission; production remains public HTTPS only.
+        for (index, mime, body, accepted) in [
+            (0, "video/mp4", fixture.as_slice(), true),
+            (1, "video/mp4", b"#EXTM3U fixture bytes".as_slice(), false),
+            (2, "text/html", fixture.as_slice(), false),
+        ] {
+            let path = dir.join(format!("Vault/vault-fixture-{index}/fixture.mp4"));
+            let (url, server) = crate::test_http::response_after(200, mime, body.to_vec(), || {});
+            let result = fetch_vault(&agent(), &url, &path, &stop, |_bytes, _total| {}, 0);
+            assert_eq!(result.is_ok(), accepted);
+            assert_eq!(path.is_file(), accepted);
+            assert!(!part_of(&path).exists());
+            assert!(!vault_checkpoint_path(&path).exists());
+            if accepted { assert_eq!(fs::read(path).unwrap().as_slice(), body); }
+            server.join().unwrap();
+        }
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

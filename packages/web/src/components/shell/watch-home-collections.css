@@ -14,16 +14,25 @@
 .tsugi-home-collection-track {display:flex;gap:var(--collection-gap);margin:0!important;padding:0!important}
 .tsugi-home-collection-track .tsugi-home-collection-slide {flex:0 0 calc((100% - var(--collection-gap)*5)/6);min-width:0;margin:0!important;padding:0!important}
 .tsugi-home-collection-tile {position:relative;display:block;width:100%;aspect-ratio:290/164;overflow:hidden;border:0;border-radius:12px;background:var(--tsugi-surface);isolation:isolate}
-/* Labels and wordmarks stay sharp; only the art eases inside its own card. */
+/* Move artwork, not the label, logo or button. Static designs use a
+   clipped layer so their gradients can move like the Genre illustrations. */
 .tsugi-home-collection-tile {container-type:inline-size}
-.tsugi-collection-cover {display:block;width:100%;height:100%;object-fit:cover;transition:scale 210ms var(--tsugi-feedback-ease,ease-out)}
+.tsugi-collection-cover {display:block;width:100%;height:100%;object-fit:cover}
+.tsugi-home-collection-tile:is([data-collection-art='discover'],[data-collection-art='service'])::before {
+  content:"";position:absolute;inset:0;z-index:-1;background:var(--collection-art);pointer-events:none;filter:brightness(1);
+}
+.tsugi-collection-cover {transition:scale 210ms var(--tsugi-feedback-ease,ease-out)}
+.tsugi-home-collection-tile::before {transition:scale 210ms var(--tsugi-feedback-ease,ease-out),filter 210ms var(--tsugi-feedback-ease,ease-out)}
 .tsugi-home-collection-tile:hover .tsugi-collection-cover {scale:1.027}
 .tsugi-home-collection-tile:active .tsugi-collection-cover {scale:1.008}
+/* Soft gradients need a little more distance than sharply detailed artwork. */
+.tsugi-home-collection-tile:hover::before {scale:1.065;filter:brightness(var(--collection-hover-light,1.12))}
+.tsugi-home-collection-tile:active::before {scale:1.017;filter:brightness(1.03)}
 .tsugi-home-collection-tile[data-collection-art='discover'] {
   --collection-upper:#273c53;--collection-lower:#10192a;
-  background:radial-gradient(ellipse at 92% -18%,var(--collection-upper),transparent 74%),
+  --collection-art:radial-gradient(ellipse at 92% -18%,var(--collection-upper),transparent 74%),
     linear-gradient(145deg,var(--collection-lower),#101119);
-  box-shadow:inset 0 0 0 1px #ffffff18,inset 0 1px #ffffff12;
+  --collection-inset:inset 0 0 0 1px #ffffff18,inset 0 1px #ffffff12;
 }
 .tsugi-home-collection-tile[data-collection-tile='new-movies'] {--collection-upper:#2c6359;--collection-lower:#162f32}
 .tsugi-home-collection-tile[data-collection-tile='new-series'] {--collection-upper:#456783;--collection-lower:#202b3e}
@@ -47,10 +56,10 @@
 /* Keep provider identity separate from the panel so the artwork never grows
    with the card's hover treatment, or loses detail when the row gets wider. */
 .tsugi-home-collection-tile[data-collection-art='service'] {
-  --service-glow:#111720;
+  --service-glow:#111720;--collection-hover-light:1.29;
   display:grid;place-items:center;
-  background:radial-gradient(ellipse at 64% 112%,var(--service-glow),#08090c 82%);
-  box-shadow:inset 0 0 0 1px #ffffff14;
+  --collection-art:radial-gradient(ellipse at 64% 112%,var(--service-glow),#08090c 82%);
+  --collection-inset:inset 0 0 0 1px #ffffff14;
 }
 .tsugi-home-collection-tile[data-collection-tile='netflix'] {--service-glow:#291317}
 .tsugi-home-collection-tile[data-collection-tile='apple-tv'] {--service-glow:#18171e}
@@ -68,7 +77,8 @@
 }
 .tsugi-home-collection-tile[data-collection-tile='netflix'] .tsugi-collection-service-mark {height:52%}
 .tsugi-home-collection-tile[data-collection-tile='crunchyroll'] .tsugi-collection-service-mark {height:46%}
-.tsugi-home-collection-tile:is([aria-expanded='true'],:focus-visible)::after {content:"";position:absolute;z-index:3;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--tsugi-accent);pointer-events:none}
+.tsugi-home-collection-tile::after {content:"";position:absolute;z-index:3;inset:0;border-radius:inherit;box-shadow:var(--collection-inset,none);pointer-events:none}
+.tsugi-home-collection-tile:is([aria-expanded='true'],:focus-visible)::after {box-shadow:inset 0 0 0 2px var(--tsugi-accent)}
 .tsugi-home-collection-tile:focus-visible {outline:2px solid var(--tsugi-focus);outline-offset:-3px}
 .tsugi-home-collection-arrows {position:absolute;inset:0;pointer-events:none}
 .tsugi-home-collection-arrows button {position:absolute;top:50%;translate:0 -50%;width:32px;height:32px;min-width:0;border:1px solid var(--tsugi-line);border-radius:50%;background:var(--tsugi-surface);color:var(--tsugi-ink);pointer-events:auto}
@@ -93,6 +103,9 @@
   .tsugi-home-collection-track .tsugi-home-collection-slide {flex-basis:68%}
   .tsugi-home-collection-tile {border-radius:10px}
 }
-@media (prefers-reduced-motion:reduce) {.tsugi-home-collection-tile img {transition:none}.tsugi-home-collection-tile:hover img,.tsugi-home-collection-tile:active img {scale:1}}
+@media (prefers-reduced-motion:reduce) {
+  .tsugi-home-collection-tile img,.tsugi-home-collection-tile::before {transition:none}
+  .tsugi-home-collection-tile:is(:hover,:active) .tsugi-collection-cover {scale:none}
+  .tsugi-home-collection-tile:is(:hover,:active)::before {scale:none;filter:brightness(1)}
+}
 @media (forced-colors:active) {.tsugi-home-collection-pin {color:CanvasText;border-color:CanvasText}.tsugi-home-collection-tile[aria-expanded='true'] {outline:2px solid Highlight;outline-offset:-2px}}
-

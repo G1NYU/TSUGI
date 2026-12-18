@@ -155,6 +155,7 @@
     miniPlayer: true,
     youtubeMusic: true,
     vaultYouTubePlaylists: __PLATFORM__ === 'windows',
+    vaultVideo: __PLATFORM__ === 'windows',
     youtubeMusicMoods: true,
     youtubeMusicPaging: true,
     youtubeMusicDiscography: true,

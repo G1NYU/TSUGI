@@ -3,6 +3,39 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 
+async function assertFallbackHeadlineFits(hero,{wide=false}={}){
+  const heading=hero.locator('[data-hero-title-state="text"][aria-label="Fixture franchise sequel"]');
+  await heading.waitFor();
+  const metrics=await heading.evaluate(node=>{
+    const text=node.querySelector('span').firstChild;
+    const rightEdge=node.closest('[data-ui="hero"]').getBoundingClientRect().right;
+    const headingRect=node.getBoundingClientRect();
+    const controls=node.parentElement.querySelector('.tsugi-watch-featured-actions').getBoundingClientRect();
+    const nav=node.closest('[data-ui="hero"]').querySelector('[data-ui="watch-featured-nav"]').getBoundingClientRect();
+    function measure(start,end){
+      const range=document.createRange();range.setStart(text,start);range.setEnd(text,end);
+      return [...range.getClientRects()].filter(rect=>rect.width>0).map(rect=>({left:rect.left,right:rect.right}));
+    }
+    const title=text.data;
+    const words=[...title.matchAll(/\S+/g)].map(word=>({word:word[0],parts:measure(word.index,word.index+word[0].length)}));
+    let extreme;
+    try{
+      text.data='Interstellar'.repeat(8);
+      extreme=measure(0,text.length);
+    }finally{text.data=title;}
+    return {fontSize:parseFloat(getComputedStyle(node).fontSize),left:headingRect.left,right:rightEdge,
+      maxWidth:getComputedStyle(node.parentElement).maxWidth,actionGap:controls.top-headingRect.bottom,
+      actionAxis:Math.abs(controls.left-headingRect.left),navGap:nav.left-headingRect.right,words,extreme};
+  });
+  assert.equal(metrics.fontSize,wide?104:45,'keep the approved headline type scale');
+  assert.ok(wide?metrics.maxWidth.includes('560px'):metrics.maxWidth==='100%','only wide text headings get an expanded copy measure: '+metrics.maxWidth);
+  assert.ok(metrics.words.every(({parts})=>parts.length===1),'ordinary title words must not split: '+JSON.stringify(metrics.words));
+  assert.ok(metrics.actionGap>=0&&metrics.actionAxis<2&&(!wide||metrics.navGap>=24),'headline stays clear of actions and navigation: '+JSON.stringify(metrics));
+  assert.ok(metrics.extreme.length>1&&[...metrics.words.flatMap(({parts})=>parts),...metrics.extreme].every(part=>part.left>=metrics.left-2&&part.right<=metrics.right+1),
+    'overlong unbroken words still wrap without escaping the hero: '+JSON.stringify(metrics));
+  return metrics;
+}
+
 export async function verifyWatchHeroHandoffBrowser({browser,origin,installDesktopFixture,screenshotDir}){
   const page=await browser.newPage({viewport:{width:2048,height:1124},locale:'en-GB',reducedMotion:'no-preference'});
   page.setDefaultTimeout(11000);
@@ -52,6 +85,8 @@ export async function verifyWatchHeroHandoffBrowser({browser,origin,installDeskt
     await hero.getByRole('button',{name:'Show Fixture franchise sequel',exact:true}).click();
     const selector=stage=>hero.locator('[data-hero-frame="'+stage+'"]');
     await page.waitForFunction(()=>{const img=document.querySelector('[data-hero-frame=front]');return !!img?.naturalWidth&&getComputedStyle(img).opacity==='1';});
+    await assertFallbackHeadlineFits(hero,{wide:true});
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'movies-home-fallback-title-2048.png'),animations:'disabled'});
     const firstSource=await selector('front').evaluate(image=>image.currentSrc);
     await hero.getByRole('button',{name:'Show Related fixture series',exact:true}).click();
     const heroTitle=hero.getByRole('heading',{name:'Related fixture series',exact:true});
@@ -66,6 +101,10 @@ export async function verifyWatchHeroHandoffBrowser({browser,origin,installDeskt
     releaseLogo();
     await page.waitForFunction(()=>document.querySelector('[data-hero-title-state=logo] img')?.naturalWidth>0);
     assert.equal(await heroTitle.innerText(),'','decoded logo is the only visible title treatment');
+    assert.ok(await heroTitle.locator('img').evaluate(img=>{
+      const copy=img.closest('.tsugi-watch-featured-copy');
+      return Math.abs(img.getBoundingClientRect().width-340)<1&&getComputedStyle(copy).maxWidth.includes('530px');
+    }),'a real logo retains its own width and original copy measure');
     await Promise.race([waiting,new Promise((_,reject)=>setTimeout(()=>reject(new Error('New hero artwork was not requested')),8000).unref())]);
     assert.equal(await selector('front').evaluate(image=>image.currentSrc),firstSource);
     assert.equal(await selector('front').evaluate(image=>getComputedStyle(image).opacity),'1');
@@ -77,9 +116,37 @@ export async function verifyWatchHeroHandoffBrowser({browser,origin,installDeskt
     assert.equal(await selector('back').evaluate(image=>getComputedStyle(image).opacity),'1','old pixels underlie the fade');
     await selector('back').waitFor({state:'detached'});
     assert.notEqual(await selector('front').evaluate(image=>image.currentSrc),firstSource);
+
     assert.equal(await watch.getByRole('button',{name:'Motion',exact:true}).count(),0);
     assert.equal(await watch.locator('[data-ui="watch-home-controls"]').evaluate(el=>getComputedStyle(el).borderBottomWidth),'0px');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'movies-home-2048.png'),animations:'disabled'});
+    // Interrupted transitions may cancel without transitionend. A retained,
+    // fully opaque old frame must not reappear after changing motion settings.
+    await hero.getByRole('button',{name:'Show Fixture franchise sequel',exact:true}).click();
+    await page.waitForFunction(src=>{
+      const img=document.querySelector('[data-hero-frame="front"]');
+      return img?.currentSrc===src&&!!document.querySelector('[data-hero-frame="back"]')&&img.getAnimations().some(animation=>animation.transitionProperty==='opacity');
+    },firstSource);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await selector('back').waitFor({state:'detached'});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await hero.getByRole('button',{name:'Pause featured rotation',exact:true}).waitFor();
+    assert.equal(await selector('front').evaluate(image=>image.currentSrc),firstSource);
+    assert.equal(await selector('back').count(),0,'an interrupted crossfade does not retain a stale full-size backdrop');
+
+    // Also model abrupt compositor cancellation without a motion-preference
+    // change. Safari/WebView may omit transitionend when a parent is hidden.
+    await hero.getByRole('button',{name:'Show Related fixture series',exact:true}).click();
+    await page.waitForFunction(src=>{
+      const img=document.querySelector('[data-hero-frame="front"]');
+      return img?.currentSrc!==src&&!!document.querySelector('[data-hero-frame="back"]')&&img?.getAnimations().some(animation=>animation.transitionProperty==='opacity');
+    },firstSource);
+    const cancelCrossfade=await page.addStyleTag({content:'.tsugi-home-featured [data-hero-frame="front"]{transition:none!important}'});
+    await selector('back').waitFor({state:'detached',timeout:1600});
+    await cancelCrossfade.evaluate(style=>style.remove());
+    assert.notEqual(await selector('front').evaluate(image=>image.currentSrc),firstSource);
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'movies-hero-interrupted-2048.png'),animations:'disabled'});
+    console.log('PASS: cancelled Movies Home crossfade releases its outgoing frame, with and without a motion-preference change.');
     await watch.getByRole('button',{name:'Appearance',exact:true}).click();
     const settings=watch.getByRole('dialog',{name:'Theme & appearance',exact:true});
     assert.equal(await settings.getByRole('button',{name:'Motion',exact:true}).count(),0);
@@ -119,7 +186,8 @@ export async function verifyWatchHeroHandoffBrowser({browser,origin,installDeskt
     await page.waitForFunction(src=>{const img=document.querySelector('[data-hero-frame=front]');return !!img?.naturalWidth&&img.currentSrc===src;},firstSource);
     assert.equal(await selector('front').evaluate(image=>getComputedStyle(image).transitionDuration),'0s');
     assert.equal(await selector('back').count(),0);
+    await assertFallbackHeadlineFits(hero);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'movies-home-440.png'),animations:'disabled'});
     console.log('PASS: Movies retains the previous frame during a delayed backdrop load, fades decoded artwork, honors reduced motion, and shows either the settled logo or text without a fallback flash.');
-  }catch(error){console.error((await page.locator('body').innerText()).slice(0,1800));throw error;}finally{release();releaseLogo();await page.close();}
+  }catch(error){console.error((await page.locator('body').innerText({timeout:2000}).catch(()=>'')).slice(0,1800));throw error;}finally{release();releaseLogo();await page.close();}
 }

@@ -609,7 +609,11 @@
   transform-origin:bottom center;
 }
 .tsugi-listening-spirit > svg,.tsugi-listening-spirit > img { display:block; width:100%; height:100%; object-fit:contain; }
-.oto-mini-player .tsugi-listening-spirit { width:26px; right:-4px; bottom:-3px; }
+/* Let the companion sit beside track details, not on the clickable sleeve. */
+.oto-mini-player .tsugi-listening-spirit[data-mini-companion] {
+  position:relative; inset:auto; align-self:end; flex:none; width:var(--oto-mini-cat-width,40px);
+  aspect-ratio:250 / 256; transform:none;
+}
 @media (prefers-reduced-motion:reduce) {
   .tsugi-listening-spirit { transform:none; }
 }
@@ -1560,6 +1564,7 @@
 /* Only layout varies by host; every floating transport uses the same material. */
 :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'] {
   isolation:isolate;
+  --oto-player-caption:color-mix(in srgb,var(--tsugi-ink) 82%,var(--tsugi-muted));
   border:1px solid color-mix(in srgb,var(--tsugi-ink) 14%,transparent)!important;
   border-block-start-color:color-mix(in srgb,var(--tsugi-ink) 24%,transparent)!important;
   background:transparent!important;
@@ -1569,18 +1574,33 @@
   position:absolute; inset:0; border-radius:inherit; z-index:-1;
   content:''; pointer-events:none; background:var(--tsugi-panel);
 }
+/* Keep one bounded frosted layer. Let artwork read through it, but limit
+   how bright a white cover can get behind the transport on dark palettes.
+   The soft reflection carries the glass cue across quiet, dark artwork. */
+:root[data-tsugi-tone='light'] .tsugi-oto {
+  --oto-player-backdrop-tone:contrast(.56) brightness(1.25);
+}
 @supports (backdrop-filter:blur(20px)) {
-  @media (prefers-reduced-transparency:no-preference) {
-    .tsugi-oto .oto-mini-player[data-player-material='glass']::before {
-      background:color-mix(in srgb,var(--tsugi-panel,#181c26) 70%,transparent);
-      backdrop-filter:blur(28px) saturate(1.7);
-    }
-    .tsugi-oto .oto-mini-player[data-player-material='glass']::after {
-      content:''; position:absolute; inset:-70% 8% -35%; z-index:-2; pointer-events:none;
-      background:radial-gradient(ellipse at 42% 52%,var(--oto-player-cover-accent,transparent),transparent 72%);
-      filter:blur(80px); opacity:.25;
-    }
+  .tsugi-oto .oto-mini-player[data-player-material='glass']::before {
+    background:
+      linear-gradient(160deg,color-mix(in srgb,var(--tsugi-ink) 7%,transparent),transparent 58%),
+      color-mix(in srgb,var(--tsugi-panel) 47%,transparent);
+    backdrop-filter:blur(22px) saturate(1.5) var(--oto-player-backdrop-tone,brightness(.66));
   }
+  .tsugi-oto .oto-mini-player[data-player-material='glass']::after {
+    content:''; position:absolute; inset:-70% 8% -35%; z-index:-2; pointer-events:none;
+    background:radial-gradient(ellipse at 42% 52%,var(--oto-player-cover-accent,transparent),transparent 72%);
+    filter:blur(80px); opacity:.25;
+  }
+}
+:root .tsugi-oto .oto-mini-player[data-player-material='glass'] :is(.tsugi-mini-artist,.tsugi-mini-meta,.oto-timeline > span) {
+  color:var(--oto-player-caption);
+}
+@media (prefers-reduced-transparency:reduce),(forced-colors:active) {
+  .tsugi-oto .oto-mini-player[data-player-material='glass']::before {
+    background:var(--tsugi-panel);backdrop-filter:none;
+  }
+  .tsugi-oto .oto-mini-player[data-player-material='glass']::after { display:none; }
 }
 :root[data-host='desktop'] .tsugi-oto .oto-mini-player[data-player-material='glass'] .tsugi-mini-player-grid {
   grid-template-columns:minmax(115px,1fr) minmax(205px,1.45fr) auto;
@@ -1589,8 +1609,24 @@
 :root[data-host='desktop'] .tsugi-oto .oto-mini-player[data-player-material='glass'] .tsugi-mini-transport { gap:3px; }
 :root[data-host='desktop'] .tsugi-oto .oto-mini-player[data-player-material='glass'] .tsugi-mini-tools { gap:2px; }
 :root[data-host='desktop'] .tsugi-oto .oto-mini-player[data-player-material='glass'] .oto-transport { gap:9px; }
-:root[data-host='desktop'] .tsugi-oto .oto-mini-player[data-player-material='glass'] .tsugi-mini-track > span:first-child { border-radius:12px; }
+/* Cover, art trigger and elapsed readout share the same left-hand column. */
+:root[data-host='desktop'] .tsugi-oto .oto-mini-player[data-player-material='glass'] { --oto-mini-cover-size:48px; }
+:root[data-host='desktop'] .tsugi-oto .oto-mini-player[data-player-material='glass'] .tsugi-mini-track > span:first-child {
+  width:var(--oto-mini-cover-size); height:var(--oto-mini-cover-size); border-radius:12px;
+}
+:root[data-host='desktop'] .tsugi-oto .oto-mini-player[data-player-material='glass'] .oto-timeline > span:first-child {
+  width:var(--oto-mini-cover-size); text-align:center;
+}
+.oto-mini-player[data-player-material='glass'] .tsugi-mini-track:has(> [data-mini-companion]) > span:first-child {
+  align-self:end;
+}
 .oto-mini-player[data-player-material='glass'] .tsugi-mini-art-trigger {border-radius:inherit}
+.oto-mini-player[data-player-material='glass'] .tsugi-mini-art-trigger > :is(img,span) { width:100%; height:100%; }
+@media(max-width:760px) {
+  :root[data-host='desktop'] .tsugi-oto .oto-mini-player[data-player-material='glass'] {
+    --oto-mini-cover-size:44px; --oto-mini-cat-width:36px;
+  }
+}
 .oto-mini-player[data-player-material='glass'] .tsugi-mini-title {max-inline-size:100%;font-weight:650}
 @media(min-width:1201px) {
   :root[data-host='desktop'] .tsugi-oto .oto-mini-player[data-player-material='glass'] .tsugi-mini-player-grid {
@@ -1628,8 +1664,7 @@
 }
 @media(forced-colors:active) {
   :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'] { border-color:ButtonText!important; }
-  .tsugi-oto .oto-mini-player[data-player-material='glass']::before { backdrop-filter:none; background:Canvas; }
-  .tsugi-oto .oto-mini-player[data-player-material='glass']::after { display:none; }
+  .tsugi-oto .oto-mini-player[data-player-material='glass']::before { background:Canvas; }
 }
 
 /* Keep the actual cover crisp. Only the decorative projection is masked. */

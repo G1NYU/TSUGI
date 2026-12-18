@@ -92,7 +92,7 @@
   color:var(--tsugi-ink); background:transparent; border:0;
   border-radius:6px; overflow-wrap:anywhere;
 }
-:root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) > button > svg { color:var(--tsugi-muted); }
+:root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer) > button > :is(svg,.tsugi-release-shortcut-icon) { color:var(--tsugi-muted); }
 /* The Watch reference tile is the shared workspace selection treatment.
    Search keeps its own surface; the media dock keeps its sliding pill. */
 :root[data-host='desktop'] .tsugi-desktop-rail {
@@ -113,7 +113,7 @@
   color:var(--tsugi-accent)!important;
   font-weight:var(--tsugi-rail-current-weight);
 }
-:root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-local > button:is([aria-current='page'],[aria-pressed='true'],:hover,:focus-visible) > svg { color:inherit; }
+:root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-local > button:is([aria-current='page'],[aria-pressed='true'],:hover,:focus-visible) > :is(svg,.tsugi-release-shortcut-icon) { color:inherit; }
 @media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-body .tsugi-rail-local button:not([data-rail-primary]) {
     transition:background-color 220ms var(--tsugi-feedback-ease),color 140ms var(--tsugi-feedback-ease);
@@ -472,7 +472,7 @@
 /* Compact rails show only their icons. Blend the icon's existing neutral
    hover cue there too, without adding a background tile or borrowing the
    selected destination's accent. */
-:root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer)>button:not(:disabled,[aria-disabled='true'],[data-disabled],:focus-visible)>svg {
+:root[data-host='desktop'] .tsugi-desktop-rail :is(.tsugi-rail-local,.tsugi-rail-footer)>button:not(:disabled,[aria-disabled='true'],[data-disabled],:focus-visible)>:is(svg,.tsugi-release-shortcut-icon) {
   transition:color var(--tsugi-feedback-duration) ease;
 }
 @media (prefers-reduced-motion:no-preference) {

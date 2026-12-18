@@ -1,8 +1,8 @@
-import { FiMonitor, FiDroplet, FiSettings, FiPlayCircle, FiHeadphones, FiLink2, FiMessageSquare, FiX } from 'react-icons/fi';
+import { FiMonitor, FiDroplet, FiSettings, FiPlayCircle, FiHeadphones, FiLink2, FiMessageSquare, FiX, FiChevronRight } from 'react-icons/fi';
 import { TsugiBrand } from '@/components/tsugi-brand';
 import React from 'react';
 import { t } from '@lingui/core/macro';
-import { Trans } from '@lingui/react/macro';
+import { Plural, Trans } from '@lingui/react/macro';
 import { themeVariables } from '@aiostreams/ui/utils/palette';
 import { PLAYER_PALETTES, readPlayerTheme, savePlayerTheme, isPlayerTheme, type PlayerThemeId, PLAYER_ACCENTS, readPlayerAccent, savePlayerAccent, withPlayerAccent, type PlayerPalette, type PlayerAccentId } from '@/lib/music/player-theme';
 import { applyEclipseAppearance, deriveEclipseAppearance } from '@/lib/music/eclipse-appearance';
@@ -36,7 +36,10 @@ import { Licenses } from '@/app/settings/_components/licenses';
 import { buildSupportSummary } from '@/lib/support-summary';
 import type { ArchiveKind, PortableArchive } from '@/lib/backup/archive';
 import { CompactSearch } from './search-controls';
+import { findWorkspaceSettings, type WorkspaceSettingAvailability, type WorkspaceSettingTarget } from '@/lib/workspace-settings-search';
 import { SelectionGlide } from './selection-glide';
+import { LuArrowLeft, LuGamepad2 } from 'react-icons/lu';
+import { ControllerSettingsGuide } from './controller-ui';
 import './app-settings.css';
 
 function AmvOptInSettings() {
@@ -193,11 +196,19 @@ export function GlobalAppearanceSettings({illustrated=true}:{illustrated?:boolea
     {hasImported && <label className="flex items-center gap-3"><input type="checkbox" checked={useImported} onChange={(event) => { storage.set(IMPORT_COLORS_KEY, event.target.checked); announce(theme); }} /><Trans id="Use imported player layout colours throughout Tsugi">Use imported player layout colours throughout Tsugi</Trans></label>}
   </section>;
 }
-export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialSection}:{open:boolean;onClose():void;hasReadSection?:boolean;initialSection?:'updates'}) {
+export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialSection,workspaceSettings,onOpenWorkspaceSetting}:{
+  open:boolean; onClose():void; hasReadSection?:boolean; initialSection?:'updates';
+  workspaceSettings: WorkspaceSettingAvailability;
+  onOpenWorkspaceSetting(target: WorkspaceSettingTarget): void;
+}) {
   const desktop = useDesktopArea();
   const [archive,setArchive]=React.useState<PortableArchive|null>(null);
   const [licensesOpen,setLicensesOpen]=React.useState(false);
   const [addonManager,setAddonManager]=React.useState(false);
+  const [controllerGuide,setControllerGuide]=React.useState(false);
+  const controllerEntry=React.useRef<HTMLButtonElement>(null);
+  const controllerBack=React.useRef<HTMLButtonElement>(null);
+  const previousSettingsScroll=React.useRef<number|null>(null);
   const licenseId=React.useId();
   const sectionsId=React.useId();
   const groups=[
@@ -217,10 +228,11 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
   const [activeGroup,setActiveGroup]=React.useState<GroupKey>('preferences');
   const [settingsQuery,setSettingsQuery]=React.useState('');
   const [settingsMatches,setSettingsMatches]=React.useState<{label:string;section:HTMLElement}[]>([]);
-  const matchingSectionCount=settingsMatches.length;
+  const workspaceMatches=open&&!addonManager?findWorkspaceSettings(settingsQuery,workspaceSettings):[];
+  const matchingSectionCount=settingsMatches.length+workspaceMatches.length;
   React.useLayoutEffect(()=>{
     const words=settingsQuery.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-    if(!open||addonManager||!words.length){setSettingsMatches([]);return;}
+    if(!open||addonManager||controllerGuide||!words.length){setSettingsMatches([]);return;}
     const sections=Array.from(settingsContent.current?.querySelectorAll<HTMLElement>(':scope > section')??[]);
     setSettingsMatches(sections.flatMap(section=>{
       const labelledBy=section.getAttribute('aria-labelledby');
@@ -228,7 +240,7 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
       const names=Array.from(section.querySelectorAll('h3,h4,label,button,option,summary,a')).map(node=>node.getAttribute('aria-label')||node.textContent||'').join(' ').toLocaleLowerCase();
       return label&&words.every(word=>(label.toLocaleLowerCase()+' '+names).includes(word))?[{label,section}]:[];
     }));
-  },[open,addonManager,settingsQuery]);
+  },[open,addonManager,controllerGuide,settingsQuery]);
   function jumpToSetting(section:HTMLElement,anchor=section){
     if(!section.isConnected)return;
     let marker:Element|null=anchor;
@@ -259,8 +271,22 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
       setMatrix(readMatrixMode());
       node.showModal();
     }
-    else if (!open && node.open) {node.close();setLicensesOpen(false);setAddonManager(false);setSettingsQuery('');}
+    else if (!open && node.open) {
+      node.close();setLicensesOpen(false);setAddonManager(false);setControllerGuide(false);setSettingsQuery('');
+      previousSettingsScroll.current=null;
+    }
   }, [open]);
+  React.useLayoutEffect(()=>{
+    if(!open)return;
+    if(controllerGuide){
+      settingsContent.current?.scrollTo({top:0});
+      controllerBack.current?.focus({preventScroll:true});
+    }else if(previousSettingsScroll.current!==null){
+      settingsContent.current?.scrollTo({top:previousSettingsScroll.current});
+      controllerEntry.current?.focus({preventScroll:true});
+      previousSettingsScroll.current=null;
+    }
+  },[open,controllerGuide]);
   React.useEffect(()=>{
     if(!open)return;
     const content=settingsContent.current;
@@ -274,20 +300,26 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
     }
     content?.scrollTo({top:0});
   },[open,addonManager,initialSection,sectionsId]);
-  return <dialog ref={dialog} className="tsugi-global-settings tsugi-settings-chrome tsugi-world-setup tsugi-app-settings-dialog tsugi-settings-surface" data-addon-manager={addonManager||undefined} onCancel={(event) => { event.preventDefault(); onClose(); }} aria-labelledby="tsugi-app-settings-title">
+  return <dialog ref={dialog} className="tsugi-global-settings tsugi-settings-chrome tsugi-world-setup tsugi-app-settings-dialog tsugi-settings-surface" data-addon-manager={addonManager||undefined} onCancel={(event) => { event.preventDefault(); if(controllerGuide)setControllerGuide(false);else onClose(); }} aria-labelledby="tsugi-app-settings-title">
     <IllustratedSettingsMasthead onClose={onClose}/>
     <IllustratedSettingsArtwork showCopy={false}/>
     <div className="tsugi-intro-content" ref={settingsContent} data-ui="app-settings-content">
-    <header><div className="tsugi-onboarding-title"><div><h2 id="tsugi-app-settings-title">{addonManager?<Trans>Watch addon manager</Trans>:<Trans id="App settings">App settings</Trans>}</h2><p>{addonManager?<Trans>Choose a profile and arrange your sources.</Trans>:<Trans>Preferences shared across media sections.</Trans>}</p></div></div></header>
-    {addonManager?<>
+    <header className={controllerGuide?"tsugi-controller-guide-header":undefined}>
+      {controllerGuide&&<button ref={controllerBack} type="button" className="tsugi-read-action tsugi-controller-back" data-focus="own" aria-label={t`Back to app settings`} onClick={()=>setControllerGuide(false)}><LuArrowLeft aria-hidden className="rtl:-scale-x-100"/><Trans>Back</Trans></button>}
+      <div className="tsugi-onboarding-title"><div><h2 id="tsugi-app-settings-title">{controllerGuide?<Trans>Controller settings</Trans>:addonManager?<Trans>Watch addon manager</Trans>:<Trans id="App settings">App settings</Trans>}</h2><p>{controllerGuide?<Trans>Find titles and control playback from your controller.</Trans>:addonManager?<Trans>Choose a profile and arrange your sources.</Trans>:<Trans>Preferences shared across media sections.</Trans>}</p></div></div>
+    </header>
+    {controllerGuide?<ControllerSettingsGuide/>:addonManager?<>
       <button type="button" className="tsugi-read-action" onClick={()=>setAddonManager(false)}><Trans>Back to app settings</Trans></button>
       {open&&bridge?.stremioAddons&&<StremioAddonSettings/>}
     </>:<>
     <div className="tsugi-app-settings-search tsugi-settings-search-expand" data-ui="app-settings-search">
       <CompactSearch type="search" className="tsugi-read-input" aria-label={t`Search app settings`} placeholder={t`Search app settings`} maxLength={120} value={settingsQuery} onChange={event=>setSettingsQuery(event.target.value)}/>
       {settingsQuery.trim() && <>
-        <p role="status" className="text-sm text-[--tsugi-muted]">{matchingSectionCount?<Trans>{matchingSectionCount} matching sections</Trans>:<Trans>No matching app settings</Trans>}</p>
-        {matchingSectionCount>0&&<div className="tsugi-app-settings-matches">{settingsMatches.map(({label,section},index)=><button type="button" key={index} onClick={()=>jumpToSetting(section)}>{label}</button>)}</div>}
+        <p role="status" className="text-sm text-[--tsugi-muted]">{matchingSectionCount?<Plural value={matchingSectionCount} one="# matching section" other="# matching sections"/>:<Trans>No matching app settings</Trans>}</p>
+        {matchingSectionCount>0&&<div className="tsugi-app-settings-matches">{settingsMatches.map(({label,section},index)=><button type="button" key={index} onClick={()=>jumpToSetting(section)}>{label}</button>)}
+          {workspaceMatches.map(({target,label,workspace})=><button type="button" className="tsugi-app-settings-workspace-result" key={target} onClick={()=>onOpenWorkspaceSetting(target)}>
+            <span>{label}</span><small>{workspace}<FiChevronRight aria-hidden size={14}/></small>
+          </button>)}</div>}
       </>}
     </div>
     <nav className="tsugi-app-settings-index" data-selection-glide="pill" aria-label={t`App settings sections`}>
@@ -317,6 +349,11 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
       <p><Trans>Applies the next time Tsugi opens.</Trans></p>
     </section>
     {bridge?.stremioAddons&&<section className="tsugi-app-general" aria-label={t`Watch playback preferences`}><h3><FiPlayCircle aria-hidden/><Trans>Playback</Trans></h3><FirstVersionSwitch/></section>}
+    <section className="tsugi-app-general" aria-label={t`Controller settings`}>
+      <h3><LuGamepad2 aria-hidden/><Trans>Controller</Trans></h3>
+      <p><Trans>Browse Movies &amp; TV, search with an on-screen keyboard, and control playback.</Trans></p>
+      <button ref={controllerEntry} className="tsugi-read-action tsugi-controller-entry" type="button" onClick={()=>{previousSettingsScroll.current=settingsContent.current?.scrollTop??0;setControllerGuide(true);}}><Trans>Controller settings</Trans></button>
+    </section>
     <section className="tsugi-app-general" aria-label={t`Music playback preferences`}>
       <h3><FiHeadphones aria-hidden/><Trans>Music playback</Trans></h3>
       <label><Trans>Default player layout</Trans>

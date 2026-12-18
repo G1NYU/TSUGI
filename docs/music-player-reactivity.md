@@ -57,3 +57,35 @@ Sokolovsky (@heydamir), CC BY 4.0.
 ## Player settings drawer acceptance
 
 Verify mouse-wheel and keyboard selection in the Audio-reactive visuals list, and the geometry of the drawer’s switch thumbs, against the [December 13 installed-build review](design/2026-12-13-installed-feedback.md). Keep visualization behavior, reduced motion and preference persistence unchanged.
+
+## 2026-12-18 Reader mascot fit
+
+Keep the approved ink-cat SVG and the same opt-in. The Reader version now fits
+within the available gutter height, including wide but short windows; it no
+longer extends over the chapter toolbar. Ebook focus mode hides the mascot like
+manga focus mode. Closing focus or fullscreen restores it only if the previous
+opt-in is still enabled and the window is wide enough. This does not change
+Music art, motion, audio sources, or preferences.
+
+Chromium fixture evidence: at 1150×260 the SVG moved from y=77.53–194 to
+y=116–194 inside its y=108–202 gutter. At 2048×1124 dimensions were unchanged;
+at 440×800 the gutter and SVG were absent. The local Light Novel and isolated
+EPUB/PDF browser verifier passed fit, focus/fullscreen, compact policy and
+opt-out. This does not establish a connection to any mark visible in the
+Manga Library screenshot or validate the actual Windows app.
+
+## 2026-12-18 Expanded Music desk mascot
+
+The built-in mascot in Lyrics and the Junction Queue uses a newly seated ink
+silhouette. It sits in the clear space to the side of the sleeve rather than
+overlap its corner. The lyrics/title/sleeve geometry and all controls remain
+unchanged. When the window lacks space, the ornamental ink cat is hidden; the
+saved setting still applies when room returns. Custom images and imported layouts are unaffected. Other Music placements and
+Reader reuse the exact same seated geometry in their existing frames. Reader
+alone places the animated book and page-turn paw in the cat’s lap. Only existing
+measured audio drives the character’s pose and notes, with the original
+paused/reduced-motion behavior.
+
+The seated cat’s SVG ends on the visible paw and shadow plane, so that plane
+aligns with the bottom edge of the cover. Browser acceptance compares the
+actual painted path bounds rather than the enclosing SVG rectangle.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 
-function installLowerDiscoverFixture() {
+export function installLowerDiscoverFixture() {
   const bridge = window.aiostreamsApp, listeners = new Set();
   const text = value => ({ runs:[{ text:value }] });
   const image = { musicThumbnailRenderer: { thumbnail: { thumbnails:[
