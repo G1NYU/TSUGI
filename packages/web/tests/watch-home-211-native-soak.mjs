@@ -118,30 +118,74 @@ async function nativeSoak(){
     await page.locator(board).waitFor({state:'visible',timeout:25000});
     const first=page.locator(shelf).filter({hasText:/Fixture shelf 1(?:\D|$)/}).first();
     await first.locator('[data-ui="poster-card"]').first().waitFor({state:'attached',timeout:20000});
-    const scroller=page.locator('main[data-page="direct-watch"]');
+    const scrollRoot='[data-native-soak-scroll-root]';
+    await page.locator(board).evaluate(node=>{
+      let root=node;
+      // Same qualification as the #211 Linux harness: choose the actual
+      // vertical scroller containing Home, not an assumed wrapper tag.
+      while(root&&!(root.scrollHeight>root.clientHeight+1&&/^(auto|scroll)$/.test(getComputedStyle(root).overflowY)))root=root.parentElement;
+      if(!root)throw Error('Missing actual Movies Home overflow scroller');
+      root.setAttribute('data-native-soak-scroll-root','');
+    });
+    const scroller=page.locator(scrollRoot);
     const hero=page.locator(board+' [data-ui="hero"]');
     await hero.waitFor({state:'visible'});
     assert.equal(await page.locator(spotlight+' [data-ui="watch-rating-badges"][data-placement="artwork"]').count(),4,'real TMDB score overlays required');
     const verifyPaintedPoster=async(name)=>{
-      const layer=first.locator('canvas[data-catalogue-preview]').first();
-      await layer.scrollIntoViewIfNeeded();
-      const canvas=await layer.evaluate(async el=>{
-        const until=performance.now()+8000;
-        const card=el.closest('[data-ui="poster-card-image"]');
-        let img;
-        while(performance.now()<until){
-          img=[...card.querySelectorAll('img')].find(i=>i.naturalWidth===720&&i.naturalHeight===1080
-            &&i.currentSrc.startsWith('http://tsugi-addon-art.localhost/poster/'));
-          if(img&&el.width>0&&getComputedStyle(el).display!=='none'&&getComputedStyle(el).visibility==='visible')break;
-          await new Promise(r=>setTimeout(r,65));
-        }
-        const r=el.getBoundingClientRect();
-        if(!img||!el.width||r.width<80||r.height<100)throw Error('decoded protected source + displayed canvas missing');
-        const x=Math.floor(r.left+r.width*.5-12),y=Math.floor(r.top+r.height*.33-12);
-        if(x<0||y<0||x+24>innerWidth||y+24>innerHeight)throw Error('protected witness not on screen');
-        return {x,y,width:24,height:24};
-      });
-      const pixels=await clip(name,{clip:canvas});
+      const card=first.locator('[data-ui="poster-card-image"]').first();
+      // The card placeholder already exists; the custom IMG/canvas is not
+      // assigned at all until the shelf intersects and passes the idle gate.
+      // Scrolling to a nonexistent canvas cannot activate that gate.
+      const move=await card.evaluate((box,scrollRoot)=>{
+        const root=box.closest(scrollRoot);
+        if(!root)throw Error('Placeholder is not inside the measured Home scroller');
+        const b=box.getBoundingClientRect(),r=root.getBoundingClientRect();
+        const target=Math.max(0,Math.min(root.scrollHeight-root.clientHeight,
+          root.scrollTop+b.top-r.top-(r.height-b.height)/2));
+        root.scrollTo({top:target,behavior:'instant'});
+        return {wantedOffset:target};
+      },scrollRoot);
+      let witness;
+      try{
+        await first.and(page.locator('[data-home-artwork-ready="true"]')).waitFor({state:'attached',timeout:8500});
+        const handle=await card.elementHandle();
+        witness=await page.waitForFunction(({box,scrollRoot})=>{
+          if(!box?.isConnected)return null;
+          const root=box.closest(scrollRoot);
+          if(!root)return null;
+          const displayed=el=>!!el&&getComputedStyle(el).display!=='none'&&getComputedStyle(el).visibility==='visible'
+            &&Number(getComputedStyle(el).opacity)>.98;
+          const img=[...box.querySelectorAll('img')].find(el=>el.complete&&el.naturalWidth===720&&el.naturalHeight===1080
+            &&el.currentSrc.startsWith('http://tsugi-addon-art.localhost/poster/'));
+          if(!img)return null;
+          const canvas=box.querySelector('canvas[data-catalogue-preview]');
+          const preview=displayed(canvas)&&canvas.width>0&&canvas.height>0;
+          const draw=preview?canvas:displayed(img)?img:null;
+          if(!draw)return null;
+          const r=draw.getBoundingClientRect(),clip=root.getBoundingClientRect();
+          if(r.width<80||r.height<100)return null;
+          const x=Math.floor(r.left+r.width*.5-12),y=Math.floor(r.top+r.height*.33-12);
+          if(x<Math.max(0,clip.left)||y<Math.max(0,clip.top)
+            ||x+24>Math.min(innerWidth,clip.right)||y+24>Math.min(innerHeight,clip.bottom))return null;
+          return {clip:{x,y,width:24,height:24},kind:preview?'visible-canvas':'visible-protected-img',
+            source:[img.naturalWidth,img.naturalHeight],rendered:[r.width,r.height],scrollerOffset:root.scrollTop};
+        },{box:handle,scrollRoot},{timeout:12500}).then(result=>result.jsonValue());
+      }catch(error){
+        const observed=await card.evaluate((box,scrollRoot)=>{
+          const root=box.closest(scrollRoot);
+          const art=el=>({w:el.getBoundingClientRect().width,h:el.getBoundingClientRect().height,
+            opacity:getComputedStyle(el).opacity,visibility:getComputedStyle(el).visibility,display:getComputedStyle(el).display});
+          return {ready:box.closest('[data-home-artwork-ready]')?.getAttribute('data-home-artwork-ready'),
+            scroll:root?.scrollTop,images:[...box.querySelectorAll('img')].map(img=>({
+              ...art(img),complete:img.complete,size:[img.naturalWidth,img.naturalHeight],
+              kind:img.currentSrc.startsWith('http://tsugi-addon-art.localhost/poster/')?'protected':img.currentSrc?'other':'empty'
+            })),canvases:[...box.querySelectorAll('canvas')].map(canvas=>({...art(canvas),size:[canvas.width,canvas.height]}))};
+        },scrollRoot).catch(()=>null);
+        await json(name+'-qualification-failure',{...move,observed,requests:{...requests}});
+        await clip(name+'-qualification-failure').catch(()=>{});
+        throw error;
+      }
+      const pixels=await clip(name,{clip:witness.clip});
       const proof=await page.evaluate(async base64=>{
         const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
         const bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
@@ -155,8 +199,8 @@ async function nativeSoak(){
         }finally{bitmap.close();}
       },pixels.toString('base64'));
       assert.ok(proof.matched/proof.pixels>.9&&requests.protected>0,
-        'rendered own protected canvas must show our cyan fixture rather than normal art/fallback');
-      return proof;
+        'real protected canvas/IMG must show our cyan fixture rather than normal art/fallback: '+JSON.stringify({witness,proof,requests}));
+      return {...proof,...witness};
     };
     const protectedProof=await verifyPaintedPoster('protected-early-actual-pixels');
     const layout=await scroller.evaluate((root,{board,spotlight})=>{
@@ -214,7 +258,8 @@ async function nativeSoak(){
         pending.push(page.mouse.wheel(0,20));
       }
       await Promise.all(pending);
-      await page.waitForFunction(target=>Math.abs(document.querySelector('main[data-page="direct-watch"]').scrollTop-target)<=4,top+520,{timeout:5000});
+      await page.waitForFunction(({scrollRoot,target})=>Math.abs(document.querySelector(scrollRoot).scrollTop-target)<=4,
+        {scrollRoot,target:top+520},{timeout:5000});
       await delay(100);
       const raw=await page.evaluate(()=>window.__finishNativeSweep()),ending=await metrics();
       assert.ok(raw.foreground&&Math.abs(raw.initial-top)<=3&&Math.abs(raw.end-raw.initial-520)<=4
@@ -230,12 +275,12 @@ async function nativeSoak(){
     await page.mouse.move(9,54);
     const samples=[],idleStart=performance.now();
     const sample=async()=>{
-      const [m,dom,seen]=await Promise.all([metrics(),cdp.send('Memory.getDOMCounters'),page.evaluate(({board})=>{
+      const [m,dom,seen]=await Promise.all([metrics(),cdp.send('Memory.getDOMCounters'),page.evaluate(({board,scrollRoot})=>{
         const node=document.querySelector(board),imgs=[...node.querySelectorAll('img')],canvases=[...node.querySelectorAll('canvas')];
-        return {...window.__nativeSoak,focused:document.hasFocus(),visible:!document.hidden,scroll:document.querySelector('main[data-page="direct-watch"]').scrollTop,
+        return {...window.__nativeSoak,focused:document.hasFocus(),visible:!document.hidden,scroll:document.querySelector(scrollRoot).scrollTop,
           width:innerWidth,height:innerHeight,images:imgs.length,canvases:canvases.length,
           canvasArea:canvases.reduce((count,n)=>count+n.width*n.height,0)};
-      },{board})]);
+      },{board,scrollRoot})]);
       return {elapsed:Math.round(performance.now()-idleStart),main:m,dom,seen,requests:{...requests}};
     };
     const begin=await sample();samples.push(begin);
