@@ -833,6 +833,7 @@ impl State {
         // Only Movies & TV Home opts into overlapped handoff. Preserve the
         // existing capture path for Discover and keep the same exact-frame gate.
         if self.overlap_replacement.get()
+            && !capture_timing::direct_preview_for(trace)
             && self.capture_fast_frame(&core, epoch, bounds, trace, completed.clone())
         {
             return true;

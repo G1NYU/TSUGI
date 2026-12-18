@@ -12,6 +12,17 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 static ENABLED: OnceLock<bool> = OnceLock::new();
+static DIRECT_PREVIEW: OnceLock<bool> = OnceLock::new();
+
+/// Only the opt-in lab may select direct WebView2 PNG for a measured request.
+/// The normal handoff, replacement capture and default path are unchanged.
+#[inline]
+pub(super) fn direct_preview_for(trace: Option<Trace>) -> bool {
+    trace.is_some() && *DIRECT_PREVIEW.get_or_init(|| {
+        std::env::var_os("TSUGI_WATCH_RESTORE_CAPTURE_BACKEND").as_deref()
+            == Some(std::ffi::OsStr::new("webview2"))
+    })
+}
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Clone, Copy, Debug)]
