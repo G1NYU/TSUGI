@@ -552,3 +552,52 @@
 
 /* The experiment fits the same AIO scroll frame below Watch’s normal shell. */
 .tsugi-watch-board .watch-aio-follow-control{height:max(300px,calc(100dvh - 128px));}
+
+/* The Watch content uses AIO's pinned hero, shaded backdrop, and row viewport.
+ * None of the Watch shelf data, actions, or appearance settings live here. */
+.tsugi-watch-board .watch-aio-full-home{
+  width:100%;min-width:0;height:max(320px,calc(100dvh - 80px));margin-block-start:0;
+  --hero-h:min(54dvh,calc(100% - 190px));
+}
+.watch-aio-full-home [data-ui="hero"].tsugi-home-featured{
+  background:transparent!important;min-height:0!important;padding:0!important;overflow:visible;
+}
+.watch-aio-full-home [data-ui="hero-content"]{max-width:none;padding-inline:0;padding-block-end:14px}
+.watch-aio-full-home [data-ui="hero-content"]>.tsugi-watch-featured-nav{margin-block-start:10px;justify-content:flex-start}
+.watch-aio-full-home [data-ui="hero-art"] .tsugi-watch-featured-art{
+  position:absolute;inset:0;width:100%;z-index:auto;
+}
+.watch-aio-full-home [data-ui="hero-art"] .tsugi-watch-featured-art::after{display:none}
+.watch-aio-full-home [data-ui="hero-art"] .tsugi-hero-frame{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.watch-aio-full-home [data-ui="hero-art"] .tsugi-hero-frame[data-hero-frame="pending"]{opacity:0}
+@media (prefers-reduced-motion:no-preference){
+  .watch-aio-full-home [data-ui="hero-art"] .tsugi-hero-frame[data-hero-frame="front"]{transition:opacity 380ms ease-out}
+}
+.watch-aio-full-home [data-ui="hero-rows"]{min-width:0;overscroll-behavior-y:contain;scroll-padding-block:32px 16px}
+.watch-aio-full-shelves{display:grid;min-width:0;grid-template-columns:minmax(0,1fr);gap:clamp(20px,1.8vw,28px);padding-block:32px 24px}
+.watch-aio-full-home-no-hero [data-ui="hero"][hidden]{display:none}
+.watch-aio-full-home-no-hero [data-ui="hero-rows"]{mask-image:none;scroll-padding-block-start:8px}
+.watch-aio-full-home-no-hero .watch-aio-full-shelves{padding-block-start:8px}
+@media(max-width:720px),(max-height:650px){
+  .tsugi-watch-board .watch-aio-full-home{height:auto}
+  .watch-aio-full-home [data-ui="hero"].tsugi-home-featured{height:auto;min-height:220px!important}
+  .watch-aio-full-home [data-ui="hero-content"]{padding-block-start:20px}
+  .watch-aio-full-home [data-ui="hero-rows"]{overflow:visible;mask-image:none}
+  .watch-aio-full-shelves{padding-block-start:12px}
+}
+.tsugi-watch-board .watch-aio-full-home [data-ui="hero"].tsugi-home-featured{
+  margin:0;width:100%;max-width:100%;
+}
+@media(min-width:1050px) and (min-height:651px){
+  .watch-aio-full-home [data-ui="hero-content"]{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;column-gap:24px}
+}
+@media(max-width:720px),(max-height:650px){
+  .tsugi-watch-board .watch-aio-full-home{height:auto}
+  .watch-aio-full-home [data-ui="hero-art"]::after{
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(to bottom,transparent,color-mix(in srgb,var(--tsugi-canvas) 79%,transparent) 46%,var(--tsugi-canvas) 100%);
+  }
+}
+@media(min-width:721px) and (max-width:1023px) and (min-height:651px){
+  .tsugi-watch-board .watch-aio-full-home{height:max(300px,calc(100dvh - 144px))}
+}

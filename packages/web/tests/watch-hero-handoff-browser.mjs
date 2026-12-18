@@ -27,7 +27,7 @@ async function assertFallbackHeadlineFits(hero,{wide=false}={}){
       maxWidth:getComputedStyle(node.parentElement).maxWidth,actionGap:controls.top-headingRect.bottom,
       actionAxis:Math.abs(controls.left-headingRect.left),navGap:nav.left-headingRect.right,words,extreme};
   });
-  assert.equal(metrics.fontSize,wide?104:45,'keep the approved headline type scale');
+  assert.equal(metrics.fontSize,wide?48:30,'use the AIO heading scale at both widths');
   assert.ok(wide?metrics.maxWidth.includes('560px'):metrics.maxWidth==='100%','only wide text headings get an expanded copy measure: '+metrics.maxWidth);
   assert.ok(metrics.words.every(({parts})=>parts.length===1),'ordinary title words must not split: '+JSON.stringify(metrics.words));
   assert.ok(metrics.actionGap>=0&&metrics.actionAxis<2&&(!wide||metrics.navGap>=24),'headline stays clear of actions and navigation: '+JSON.stringify(metrics));
@@ -83,7 +83,7 @@ export async function verifyWatchHeroHandoffBrowser({browser,origin,installDeskt
     await picker.getByRole('button',{name:'Continue',exact:true}).click();
     const hero=watch.locator('[data-ui="hero"]');
     await hero.getByRole('button',{name:'Show Fixture franchise sequel',exact:true}).click();
-    const selector=stage=>hero.locator('[data-hero-frame="'+stage+'"]');
+    const selector=stage=>watch.locator('[data-hero-frame="'+stage+'"]');
     await page.waitForFunction(()=>{const img=document.querySelector('[data-hero-frame=front]');return !!img?.naturalWidth&&getComputedStyle(img).opacity==='1';});
     await assertFallbackHeadlineFits(hero,{wide:true});
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'movies-home-fallback-title-2048.png'),animations:'disabled'});
@@ -141,7 +141,7 @@ export async function verifyWatchHeroHandoffBrowser({browser,origin,installDeskt
       const img=document.querySelector('[data-hero-frame="front"]');
       return img?.currentSrc!==src&&!!document.querySelector('[data-hero-frame="back"]')&&img?.getAnimations().some(animation=>animation.transitionProperty==='opacity');
     },firstSource);
-    const cancelCrossfade=await page.addStyleTag({content:'.tsugi-home-featured [data-hero-frame="front"]{transition:none!important}'});
+    const cancelCrossfade=await page.addStyleTag({content:':is(.tsugi-home-featured,.watch-aio-full-home) [data-hero-frame="front"]{transition:none!important}'});
     await selector('back').waitFor({state:'detached',timeout:1600});
     await cancelCrossfade.evaluate(style=>style.remove());
     assert.notEqual(await selector('front').evaluate(image=>image.currentSrc),firstSource);

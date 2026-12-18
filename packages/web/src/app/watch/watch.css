@@ -41,9 +41,9 @@
 /* The home masthead overlays the full-bleed featured artwork, but the native
  * native drag/buttons retain their existing hit areas over the artwork. */
 @media(min-width:1024px){
-  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub[data-watch-pane='home']:has(.tsugi-watch-board:not([hidden]) .tsugi-watch-featured)>header{grid-row:1;z-index:2;align-self:start}
-  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub[data-watch-pane='home']:has(.tsugi-watch-board:not([hidden]) .tsugi-watch-featured)>.tsugi-watch-content{grid-row:1}
-  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub[data-watch-pane='home'] .tsugi-watch-board:not([hidden]) .tsugi-watch-featured{margin-inline:calc(-32px - var(--tsugi-page-gap,24px)) -32px;margin-block-start:calc(-24px - var(--tsugi-watch-hero-overlap,0px));padding-inline:calc(32px + var(--tsugi-page-gap,24px)) 32px;padding-block-start:calc(clamp(84px,9vw,126px) + var(--tsugi-watch-hero-overlap,0px));border-radius:0;min-height:calc(clamp(420px,44vw,640px) + var(--tsugi-watch-hero-overlap,0px))}
+  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub[data-watch-pane='home']:has(.tsugi-watch-board:not([hidden]) .tsugi-watch-featured:not([hidden]))>header{grid-row:1;z-index:2;align-self:start}
+  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub[data-watch-pane='home']:has(.tsugi-watch-board:not([hidden]) .tsugi-watch-featured:not([hidden]))>.tsugi-watch-content{grid-row:1}
+  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub[data-watch-pane='home'] .tsugi-watch-board:not([hidden])>.tsugi-watch-featured{margin-inline:calc(-32px - var(--tsugi-page-gap,24px)) -32px;margin-block-start:calc(-24px - var(--tsugi-watch-hero-overlap,0px));padding-inline:calc(32px + var(--tsugi-page-gap,24px)) 32px;padding-block-start:calc(clamp(84px,9vw,126px) + var(--tsugi-watch-hero-overlap,0px));border-radius:0;min-height:calc(clamp(420px,44vw,640px) + var(--tsugi-watch-hero-overlap,0px))}
 }
 
 /* One cinematic detail layout for movies, series, anime and every browse
@@ -156,13 +156,13 @@
 /* Keep the Watch home feature flush against the actual rail at every desktop
  * width, not only above 1024px. The catalogue keeps its content gutters. */
 @media(min-width:761px) and (max-width:1023px){
-  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub[data-watch-pane='home'] .tsugi-watch-featured{
+  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub[data-watch-pane='home'] .tsugi-watch-board>.tsugi-watch-featured{
     margin-inline:calc(-32px - var(--tsugi-page-gap,24px)) -32px;
     padding-inline:calc(32px + var(--tsugi-page-gap,24px)) 32px;border-radius:0;
   }
 }
 @media(max-width:760px){
-  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub[data-watch-pane='home'] .tsugi-watch-featured{
+  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub[data-watch-pane='home'] .tsugi-watch-board>.tsugi-watch-featured{
     margin-inline:calc(-16px - var(--tsugi-page-gap,14px)) -16px;
     padding-inline:calc(16px + var(--tsugi-page-gap,14px)) 16px;border-radius:0;
   }
@@ -278,4 +278,13 @@
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-home-topbar .tsugi-watch-home-heading-a11y {
   position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;
   clip-path:inset(50%);white-space:nowrap;
+}
+
+/* AIO-frame Home has one desktop scroll owner, not a document and a shelf
+ * viewport simultaneously. A single continuous page remains on short windows. */
+@media(min-width:721px) and (min-height:651px) {
+  :root[data-host='desktop'] .tsugi-direct-watch:has(
+    .tsugi-watch-hub[data-watch-pane='home']>.tsugi-watch-content:not([hidden])
+    .tsugi-watch-board[data-watch-home]:not([hidden])>.watch-aio-full-home
+  ){overflow:clip}
 }

@@ -28,7 +28,7 @@ import { Artwork, WideCard } from '@/components/media/cards';
 import { CardContextMenu,CardContextMenuHost,CardContextMenuPortal,type CardContextAction } from '@/components/media/card-context-menu';
 import { historyCardActions } from './watch-history-actions';
 import { WatchNextEpisodeShelf,type WatchHistoryMenuDestination,type WatchHistoryOpenMode } from './watch-next-episode-shelf';
-import { BackdropFrame } from '@/components/media/hero';
+import { BackdropFrame, FollowBackdrop, FollowHeroScrollFrame } from '@/components/media/hero';
 import { Button } from '@aiostreams/ui/button';
 import { CardGrid, MediaRow } from '@/components/media/media-row';
 import { publicCinemeta, loadAddonCatalog, listWatchHistory, searchTmdb, loadTmdbTitle, loadTmdbPopular, invalidateTmdbPopular, invalidateHomeProviderCatalogues, type TmdbTitle, type AddonMetadata, type AddonSource, type CatalogPage, type WatchHistoryEntry, type WatchProgress } from '@/lib/hosts/shell/stremio';
@@ -67,6 +67,8 @@ function restoreHome(key:string|undefined){
   return recentHome;
 }
 const HOME_ARTWORK_MARGIN='180px 0px';
+const ignoreHomeScroller=()=>{};
+const noHomeTrailer={box:null,shown:false};
 const SEARCH_BATCH=24;
 const PARALLEL=4;
 const RESULT_BATCH=48;
@@ -274,7 +276,7 @@ const HERO_BACKDROP_RETENTION_MS=500;
 
 
 /** Keep the displayed frame until the replacement has painted. */
-function MoviesHeroArtwork({sources,reducedMotion}:{sources:HeroArtSource[];reducedMotion:boolean}){
+function MoviesHeroArtwork({sources,reducedMotion,shared=false}:{sources:HeroArtSource[];reducedMotion:boolean;shared?:boolean}){
   const signature=JSON.stringify(sources);
   const [failed,setFailed]=React.useState<{signature:string;count:number}>();
   const [layers,setLayers]=React.useState<{front:HeroArtSource|null;back:HeroArtSource|null}>({front:null,back:null});
@@ -297,8 +299,7 @@ function MoviesHeroArtwork({sources,reducedMotion}:{sources:HeroArtSource[];redu
     setFailed({signature,count:attempt+1});
     if(attempt+1>=sources.length)setLayers(old=>old.front?.url===url?old:{front:null,back:null});
   }
-  return <BackdropFrame className="pointer-events-none tsugi-watch-featured-art">
-    {(sources.length?[back,layers.front,pending]:[]).filter((source):source is HeroArtSource=>!!source).map(source=>{
+  const layersMarkup=(sources.length?[back,layers.front,pending]:[]).filter((source):source is HeroArtSource=>!!source).map(source=>{
       const stage=source.url===pending?.url?'pending':source.url===layers.front?.url?'front':'back';
       return <CachedImage key={source.url} src={source.url} alt="" draggable={false} loading="eager" decoding="async"
         data-ui="artwork" data-hero-frame={stage}
@@ -317,8 +318,9 @@ function MoviesHeroArtwork({sources,reducedMotion}:{sources:HeroArtSource[];redu
         onTransitionEnd={stage!=='front'?undefined:event=>{
           if(event.propertyName==='opacity')releaseBack();
         }}/>
-    })}
-  </BackdropFrame>;
+    });
+  return shared?<span className="tsugi-watch-featured-art" aria-hidden>{layersMarkup}</span>
+    :<BackdropFrame className="pointer-events-none tsugi-watch-featured-art">{layersMarkup}</BackdropFrame>;
 }
 
 const HERO_TITLE_WAIT_MS=1800;
@@ -352,9 +354,9 @@ function MoviesHeroTitle({name,logo,metadataPending}:{name:string;logo?:string|n
 }
 
 /** Hover, focus, rotation and metadata are local to the hero, not every shelf. */
-function MoviesHomeHero({profileId,featuredItems,active,paused,busy,customizing,continuing,openTitle,openHistory,cardActions}:
+function MoviesHomeHero({profileId,featuredItems,active,paused,busy,customizing,continuing,openTitle,openHistory,cardActions,rows}:
   Pick<Props,'profileId'|'active'|'paused'|'busy'|'openTitle'|'openHistory'|'cardActions'> & {
-    featuredItems:ReturnType<typeof chooseWatchFeatured<{sourceId?:number}>>;customizing:boolean;continuing:WatchHistoryEntry[];
+    featuredItems:ReturnType<typeof chooseWatchFeatured<{sourceId?:number}>>;customizing:boolean;continuing:WatchHistoryEntry[];rows?:React.ReactNode;
   }){
   const [featuredResolved,setFeaturedResolved]=React.useState<ReadonlyMap<string,{title:TmdbTitle|null;retryAt:number}>>(()=>new Map());
   const options=React.useRef<HTMLDivElement>(null);
@@ -427,16 +429,24 @@ function MoviesHomeHero({profileId,featuredItems,active,paused,busy,customizing,
   const actions=featured&&cardActions?.(featured.item);
   const favorite=actions?.find(action=>action.id==='favorites');
   const featuredQueue=actions?.find(action=>action.id==='queue');
-  return featured ? <section ref={heroRef} data-ui="hero" className="tsugi-watch-featured tsugi-home-featured" aria-label={t`Featured movies and series`}
-      onPointerEnter={()=>setHeroHovered(true)} onPointerLeave={()=>setHeroHovered(false)}
-      onFocusCapture={()=>setHeroFocused(true)} onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))setHeroFocused(false);}}>
-      <MoviesHeroArtwork reducedMotion={reducedMotion} sources={[
+
+  const heroProps:React.ComponentPropsWithoutRef<'section'>={
+    className:"tsugi-watch-featured tsugi-home-featured",
+    hidden:!featured,
+    'aria-label':t`Featured movies and series`,
+    onPointerEnter:()=>setHeroHovered(true),
+    onPointerLeave:()=>setHeroHovered(false),
+    onFocusCapture:()=>setHeroFocused(true),
+    onBlurCapture:event=>{if(!event.currentTarget.contains(event.relatedTarget))setHeroFocused(false);},
+  };
+  const backdrop=featured?<MoviesHeroArtwork shared={rows!==undefined} reducedMotion={reducedMotion} sources={[
         {url:featured.item.background,backdrop:true},
         {url:featuredMetadata?.background,backdrop:true},
         {url:featuredMetadata?.poster,backdrop:false},
         {url:featured.item.poster,backdrop:false},
         ...(featured.item.posterAlternatives??[]).map(url=>({url,backdrop:false})),
-      ].filter((source,index,all):source is HeroArtSource=>!!source.url&&all.findIndex(candidate=>candidate.url===source.url)===index)}/>
+      ].filter((source,index,all):source is HeroArtSource=>!!source.url&&all.findIndex(candidate=>candidate.url===source.url)===index)}/>:null;
+  const content=featured?<>
       <div className="tsugi-watch-featured-copy">
         <div className="watch-kicker"><WatchIcon name="Clapperboard"/>{featured.kind==='series'?t`Featured series`:featured.kind==='movie'?t`Featured movie`:t`Featured anime`}</div>
         <MoviesHeroTitle key={featureKey} name={featuredMetadata?.name??featured.item.name} logo={featuredMetadata?.logo}
@@ -470,23 +480,29 @@ function MoviesHomeHero({profileId,featuredItems,active,paused,busy,customizing,
           <button type="button" className="tsugi-read-action" aria-label={t`Next featured title`} disabled={busy} onClick={()=>setHeroKey(featuredItems[(heroIndex+1)%featuredItems.length].key)}>›</button>
           {!reducedMotion&&<button type="button" className="tsugi-featured-autoplay" aria-label={t`Pause featured rotation`} aria-pressed={heroAutoPaused} title={heroAutoPaused?t`Resume featured rotation`:t`Pause featured rotation`} onClick={()=>setHeroAutoPaused(value=>!value)}>{heroAutoPaused?<FiPlay aria-hidden/>:<FiPause aria-hidden/>}</button>}
         </div>}
-    </section> : null;
+  </>:null;
+  if(rows!==undefined)return <FollowHeroScrollFrame className={featured?"watch-aio-full-home":"watch-aio-full-home watch-aio-full-home-no-hero"} scrollId="watch-full-home-rows"
+    setScroller={ignoreHomeScroller} heroRef={heroRef} heroProps={heroProps}
+    backdrop={featured&&<FollowBackdrop corner={false} src={undefined} trailer={noHomeTrailer} artwork={backdrop}/>}
+    content={content}>{rows}</FollowHeroScrollFrame>;
+  return featured?<section ref={heroRef} data-ui="hero" {...heroProps}>{backdrop}{content}</section>:null;
 }
 
 // Keep independent catalogue rows and their poster elements stable while another
 // row completes a request, or the board updates history and featured content.
-const WatchCatalogueShelf=React.memo(function WatchCatalogueShelf({home,homeFilter,profileId,posterPattern,target,row,busy,canRequest,cardActions,openTitle,load,prefetch}:{
-  home:boolean;homeFilter:'all'|'movie'|'series';profileId:number;posterPattern?:string;
+const WatchCatalogueShelf=React.memo(function WatchCatalogueShelf({home,aioFrame,homeFilter,profileId,posterPattern,target,row,busy,canRequest,cardActions,openTitle,load,prefetch}:{
+  home:boolean;aioFrame?:boolean;homeFilter:'all'|'movie'|'series';profileId:number;posterPattern?:string;
   target:Target;row:Row|undefined;busy:boolean;canRequest:boolean;
   cardActions:Props['cardActions'];openTitle:Props['openTitle'];load:(target:Target,skip:number)=>Promise<void>;prefetch?:()=>void;
 }){
-  const ref=React.useRef<HTMLElement>(null);
+  const legacyRef=React.useRef<HTMLElement>(null);
+  const [aioRef,aioNear]=useNear<HTMLElement>('400px');
   const root=React.useContext(ScrollRoot);
   const [near,setNear]=React.useState(!home);
   const [artworkReady,setArtworkReady]=React.useState(!home);
   React.useEffect(()=>{
-    const shelf=ref.current;
-    if(!shelf||artworkReady)return;
+    const shelf=legacyRef.current;
+    if(aioFrame||!shelf||artworkReady)return;
     const unlisten=watchPosterScroll();
     let cancel:(()=>void)|undefined;
     const stop=watch(shelf,root,HOME_ARTWORK_MARGIN,entry=>{
@@ -496,14 +512,17 @@ const WatchCatalogueShelf=React.memo(function WatchCatalogueShelf({home,homeFilt
       cancel=whenPosterIdle(()=>setArtworkReady(true));
     });
     return ()=>{stop();cancel?.();unlisten();};
-  },[root,artworkReady]);
+  },[root,artworkReady,aioFrame]);
+  React.useEffect(()=>{
+    if(aioFrame&&aioNear){setNear(true);setArtworkReady(true);}
+  },[aioFrame,aioNear]);
   // Request the next page immediately, even when artwork is waiting.
   React.useEffect(()=>{if(near)prefetch?.();},[near,prefetch]);
   const items=React.useMemo(()=>(row?.page?.items??[]).filter(item=>!home||homeFilter==='all'||item.mediaType===homeFilter||item.mediaType==='anime.'+homeFilter),[row?.page?.items,home,homeFilter]);
   const appearance=React.useContext(CardPreferences);
   const cards=React.useMemo(()=>items.map(item=><WatchPosterCard shape={home&&appearance.tv?'landscape':'poster'} widePresentation={home&&artworkReady?widePresentation(item,posterPattern,appearance):undefined} ratingItem={item} cataloguePoster={home} hideArtwork={!artworkReady} key={JSON.stringify([item.mediaType,item.id])} title={item.name} image={artworkReady?home?cardArt(item,posterPattern,appearance):watchPosterSources(item,posterPattern):null} subtitle={home?item.releaseInfo:undefined} itemType={item.mediaType.includes('movie')?t`Movie`:item.mediaType.startsWith('anime')?t`Anime`:t`Series`} disabled={busy} contextActions={home&&cardActions?()=>cardActions(item):cardActions?.(item)} onClick={()=>openTitle(item,target.source.sourceId)}/>),[items,artworkReady,posterPattern,appearance,home,busy,cardActions,openTitle,target.source.sourceId]);
   const rowTitle=target.source.sourceId===0?(target.catalog.id==='top'?(target.catalog.mediaType==='movie'?t`Popular movies`:t`Popular series`):(target.catalog.mediaType==='movie'?t`Featured movies`:t`Featured series`)):target.catalog.name;
-  return <section ref={ref} className="tsugi-watch-shelf" data-ui="watch-catalogue-shelf"
+  return <section ref={aioFrame?aioRef:legacyRef} className="tsugi-watch-shelf" data-ui="watch-catalogue-shelf"
     data-home-catalogue={home||undefined} data-home-artwork-ready={home?artworkReady:undefined}>
     <MediaRow contained id={profileId+':'+target.key+':'+homeFilter} shape={home&&appearance.tv?'wide':'poster'} title={<>{rowTitle}{home&&target.source.manifest.name!==rowTitle&&<span className="tsugi-home-source">{target.source.manifest.name}</span>}{!home&&target.source.sourceId!==0&&<span className="tsugi-watch-muted"> · {target.catalog.mediaType.toLowerCase().startsWith('anime')?t`Anime`:target.catalog.mediaType.toLowerCase()==='series'?t`Series`:target.catalog.mediaType.toLowerCase()==='movie'?t`Movies`:t`Mixed titles`}</span>}</>} loading={!!row?.loading&&!row.page} action={row?.page&&<div className="flex flex-wrap gap-2">
               {row.skip>0&&<button type="button" className="tsugi-watch-text-action tsugi-watch-page-action" disabled={busy||!canRequest||row.loading} onClick={()=>void load(target,0)}><Trans>First page</Trans></button>}
@@ -515,7 +534,7 @@ const WatchCatalogueShelf=React.memo(function WatchCatalogueShelf({home,homeFilt
   </section>;
 });
 
-function CatalogueRows({homeKey,profileId,posterPattern,sources,targets,busy,active,paused,run,openTitle,openAddons,includeHistory,openHistory,historyMenuDestination,cardActions,browseNavigation,viewContinue,viewQueue,catalogueAction,homeControlsEnabled,resumeOnly=false,search,scope='all',kind='all',seriesDiscovery=false,streamNotice}:Props & {homeKey?:string;targets:Target[];search:string;kind?:Kind;catalogueAction?:React.ReactNode;streamNotice?:React.ReactNode}){
+function CatalogueRows({aioFrame,homeKey,profileId,posterPattern,sources,targets,busy,active,paused,run,openTitle,openAddons,includeHistory,openHistory,historyMenuDestination,cardActions,browseNavigation,viewContinue,viewQueue,catalogueAction,homeControlsEnabled,resumeOnly=false,search,scope='all',kind='all',seriesDiscovery=false,streamNotice}:Props & {aioFrame?:boolean;homeKey?:string;targets:Target[];search:string;kind?:Kind;catalogueAction?:React.ReactNode;streamNotice?:React.ReactNode}){
   const home=!!includeHistory&&!resumeOnly&&!search;
   const [homeFilter,setHomeFilter]=React.useState<HomeWatchFilter>('all');
   const [homeLayout,setHomeLayout]=React.useState(()=>readWatchHomeLayout(profileId));
@@ -685,9 +704,7 @@ function CatalogueRows({homeKey,profileId,posterPattern,sources,targets,busy,act
       onClick={()=>{saveHomeLayout({...homeLayout,controlsVisible:!controlsVisible});setCustomizing(false);}}>
       <TsugiIcon name={controlsVisible?'up':'down'}/><span className={controlsVisible?'sr-only':undefined}>{toggleLabel}</span>
     </button>:null;
-  return <>
-    {home&&<MoviesHomeHero profileId={profileId} featuredItems={featuredItems} active={active} paused={paused}
-      busy={busy} customizing={customizing} continuing={continuing} openTitle={openTitle} openHistory={openHistory} cardActions={cardActions}/>}
+  const content=<>
     {home?<div className="tsugi-home-controls" data-ui="watch-home-controls" data-controls-visible={controlsVisible||undefined}>
       <nav id={homeControlsId} className="tsugi-watch-text-tabs tsugi-home-tabs" data-ui="watch-hub-tabs" data-selection-glide="border" aria-label={t`Browse Watch`} hidden={!!homeControlsEnabled&&!controlsVisible}>
         {([['all',t`For you`],['movie',t`Movies`],['series',t`Series`]] as const).map(([value,label])=><button type="button" key={value} aria-current={homeFilter===value?'page':undefined} aria-pressed={homeFilter===value} disabled={busy} onClick={()=>setHomeFilter(value)}>{label}</button>)}
@@ -751,7 +768,7 @@ function CatalogueRows({homeKey,profileId,posterPattern,sources,targets,busy,act
     </section>:<>
       {!populated.length&&<p className="tsugi-watch-muted" role="status">{stopped?<Trans>Loading paused.</Trans>:pending?<Trans>Loading titles…</Trans>:home&&homeFilter!=='all'?<Trans>No matching titles in loaded catalogues.</Trans>:<Trans>No titles available yet.</Trans>}</p>}
       <CardContextMenuHost enabled={home}>
-      {populated.map(target=><WatchCatalogueShelf key={target.key} home={home} homeFilter={homeFilter}
+      {populated.map(target=><WatchCatalogueShelf key={target.key} home={home} aioFrame={aioFrame} homeFilter={homeFilter}
         profileId={profileId} posterPattern={posterPattern} target={target} row={rows[target.key]} busy={busy}
         canRequest={canRequest} cardActions={cardActions} openTitle={openTitle} load={load}
         prefetch={canPrefetch&&target.key===lastPopulatedKey?prefetch:undefined}/>)}
@@ -766,6 +783,11 @@ function CatalogueRows({homeKey,profileId,posterPattern,sources,targets,busy,act
       </div>}
     </>}
   </>;
+  if(!home)return content;
+  const hero=<MoviesHomeHero profileId={profileId} featuredItems={featuredItems} active={active} paused={paused}
+    busy={busy} customizing={customizing} continuing={continuing} openTitle={openTitle} openHistory={openHistory} cardActions={cardActions}
+    rows={aioFrame?<div className="watch-aio-full-shelves">{content}</div>:undefined}/>;
+  return aioFrame?hero:<>{hero}{content}</>;
 }
 
 const paletteResultSelector='[data-ui="watch-search-result"]:not(:disabled,[aria-disabled="true"])';
@@ -877,7 +899,8 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
   // This branch alone defaults to the bare control. The URL can switch back
   // to the current Home without changing any saved profile preferences.
   const controlMode=new URLSearchParams(location.search).get('watchHomeControl');
-  const bareControl=isHome&&scope==='all'&&controlMode!=='current';
+  const bareControl=isHome&&scope==='all'&&(controlMode==='bare'||controlMode==='aio-hero');
+  const aioFrame=isHome&&scope==='all'&&!bareControl&&controlMode!=='current';
   const noStreamingSource=!searchOnly&&!resumeOnly&&scope==='all'&&!props.sources.some(s=>s.enabled&&s.manifest.resources.includes('stream'));
   const addonHint=t`Connect a streaming addon to play titles.`;
   const streamNotice=noStreamingSource?(isHome
@@ -890,7 +913,7 @@ export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDisc
     {!props.paused&&(searchMount?createPortal(toolbar,searchMount):searchMount===undefined?toolbar:null)}
     {!isHome&&streamNotice}
     {bareControl?<WatchHomeAioControl key={props.profileId+':'+revision} profileId={props.profileId} targets={homeTargets}
-      active={props.active&&!props.paused&&!searchOpen} busy={props.busy} open={props.openTitle} tools={refreshButton} notice={streamNotice} withHero={controlMode==='aio-hero'}/>:!searchOnly&&seriesDiscovery?<>{calendarOnly&&browseNavigation}<div className="tsugi-watch-catalogue-tools">{refreshButton}</div><SeriesDiscovery key={props.profileId+':'+revision} profileId={props.profileId} calendarOnly={calendarOnly} active={props.active&&!props.paused&&!searchOpen} busy={props.busy} posterPattern={props.posterPattern} cardActions={props.cardActions} openTitle={props.openTitle}/></>:!searchOnly&&<CatalogueRows homeKey={homeKey} key={JSON.stringify([props.profileId,scope,revision,homeKey??homeTargets.map(row=>row.key)])} {...props} paused={props.paused||searchOpen} targets={homeTargets} search="" scope={scope} includeHistory={includeHistory} resumeOnly={resumeOnly} browseNavigation={browseNavigation} catalogueAction={refreshButton} streamNotice={isHome?streamNotice:undefined}/>}
+      active={props.active&&!props.paused&&!searchOpen} busy={props.busy} open={props.openTitle} tools={refreshButton} notice={streamNotice} withHero={controlMode==='aio-hero'}/>:!searchOnly&&seriesDiscovery?<>{calendarOnly&&browseNavigation}<div className="tsugi-watch-catalogue-tools">{refreshButton}</div><SeriesDiscovery key={props.profileId+':'+revision} profileId={props.profileId} calendarOnly={calendarOnly} active={props.active&&!props.paused&&!searchOpen} busy={props.busy} posterPattern={props.posterPattern} cardActions={props.cardActions} openTitle={props.openTitle}/></>:!searchOnly&&<CatalogueRows aioFrame={aioFrame} homeKey={homeKey} key={JSON.stringify([props.profileId,scope,revision,homeKey??homeTargets.map(row=>row.key)])} {...props} paused={props.paused||searchOpen} targets={homeTargets} search="" scope={scope} includeHistory={includeHistory} resumeOnly={resumeOnly} browseNavigation={browseNavigation} catalogueAction={refreshButton} streamNotice={isHome?streamNotice:undefined}/>}
     <dialog ref={attachDialog} id={dialogId} className="tsugi-watch-search-dialog tsugi-watch-search-palette" aria-label={t`Search titles`} onKeyDown={e=>{
       // Chromium's native search input can consume Escape before the dialog
       // gets its cancel event. A contextual menu keeps its own Escape.

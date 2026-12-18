@@ -4,7 +4,7 @@ import { installStremioFixture } from './stremio-addons-browser.mjs';
 
 /** DOM/admission and bridge request contract; no native GPU or real catalogues. */
 export async function verifyWatchAioHomeLifecycleBrowser({browser,origin,installDesktopFixture}) {
-  const page=await browser.newPage({viewport:{width:1440,height:640},locale:'en-GB',reducedMotion:'reduce'});
+  const page=await browser.newPage({viewport:{width:2048,height:730},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(12_000);
   const art=await readFile(new URL('../public/design/shared/hero-neon.webp',import.meta.url));
   try {
@@ -48,7 +48,7 @@ export async function verifyWatchAioHomeLifecycleBrowser({browser,origin,install
       const row=board.locator('[data-home-spotlight="'+kind+'"]');
       await row.waitFor({state:'attached'});
       const before=await row.evaluate(el=>{
-        const root=el.closest('[data-page="direct-watch"]');
+        const root=el.closest('[data-ui="hero-rows"]')??el.closest('[data-page="direct-watch"]');
         const edge=Math.min(innerHeight,root.getBoundingClientRect().bottom);
         return {distance:el.getBoundingClientRect().top-edge,height:el.getBoundingClientRect().height,
           rootScroll:getComputedStyle(root).overflowY};
@@ -60,20 +60,20 @@ export async function verifyWatchAioHomeLifecycleBrowser({browser,origin,install
     const movieRow=board.locator('[data-home-spotlight="movie"]');
     const poster=movieRow.locator(posterSelector).first();
     await movieRow.evaluate(el=>{
-      const root=el.closest('[data-page="direct-watch"]');
+      const root=el.closest('[data-ui="hero-rows"]')??el.closest('[data-page="direct-watch"]');
       const edge=Math.min(innerHeight,root.getBoundingClientRect().bottom);
       root.scrollTop+=el.getBoundingClientRect().top-edge-160;
     });
     await poster.waitFor({state:'attached'});
     const early=await movieRow.evaluate(el=>{
-      const root=el.closest('[data-page="direct-watch"]');
+      const root=el.closest('[data-ui="hero-rows"]')??el.closest('[data-page="direct-watch"]');
       return el.getBoundingClientRect().top-Math.min(innerHeight,root.getBoundingClientRect().bottom);
     });
     assert.ok(early>24&&early<400,'poster mounted while shelf still below viewport: '+early);
     const identity=await poster.elementHandle();
     assert.ok(identity);
     try {
-      await watch.evaluate(el=>{el.scrollTop=0;});
+      await board.locator('[data-ui="hero-rows"]').evaluate(el=>{el.scrollTop=0;});
       await frames();
       assert.equal(await poster.evaluate((node,saved)=>node===saved&&saved.isConnected,identity),true,
         'leaving the admission margin must not remount an already active shelf');

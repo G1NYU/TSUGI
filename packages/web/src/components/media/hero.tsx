@@ -948,10 +948,12 @@ export function FollowBackdrop({
   src,
   corner,
   trailer,
+  artwork,
 }: {
   src: string | undefined;
   corner: boolean;
   trailer: { box: React.ReactNode; shown: boolean };
+  artwork?: React.ReactNode;
 }) {
   const fade = cn(
     'transition-opacity duration-700',
@@ -979,7 +981,7 @@ export function FollowBackdrop({
           )}
         >
           <div className="absolute inset-0 [mask-image:linear-gradient(to_bottom,black_45%,rgb(0_0_0/0.4)_75%,transparent)]">
-            <Backdrops current={src} />
+            {artwork ?? <Backdrops current={src} />}
           </div>
         </div>
       </>
@@ -992,7 +994,7 @@ export function FollowBackdrop({
       {box}
       <div data-ui="hero-art" className="absolute inset-0">
         <BackdropFrame className={cn('max-w-[calc(100vh*2.6)]', fade)}>
-          <Backdrops current={src} />
+          {artwork ?? <Backdrops current={src} />}
         </BackdropFrame>
       </div>
       <Shade />
@@ -1077,10 +1079,12 @@ export function FollowHero({
 }
 
 /** Shared fixed hero and independently scrolling row viewport. */
-export function FollowHeroScrollFrame({corner=false,className,scrollId='home-rows',setScroller,backdrop,content,children}:{
+export function FollowHeroScrollFrame({corner=false,className,scrollId='home-rows',setScroller,backdrop,content,children,heroRef,heroProps}:{
   corner?:boolean;className?:string;scrollId?:string;
   setScroller:(node:HTMLDivElement|null)=>void;
   backdrop:React.ReactNode;content:React.ReactNode;children:React.ReactNode;
+  heroRef?: React.Ref<HTMLElement>;
+  heroProps?: React.ComponentPropsWithoutRef<'section'>;
 }){
   // Read the same ref state that drives the viewport provider in the caller.
   const [scroller,setRoot]=React.useState<HTMLDivElement|null>(null);
@@ -1099,9 +1103,11 @@ export function FollowHeroScrollFrame({corner=false,className,scrollId='home-row
       >
         {backdrop}
         <section
+          {...heroProps}
+          ref={heroRef}
           data-ui="hero"
           data-follow
-          className="flex h-[var(--hero-h)] flex-none flex-col justify-end"
+          className={cn("flex h-[var(--hero-h)] flex-none flex-col justify-end",heroProps?.className)}
         >
           <div
             data-ui="hero-content"

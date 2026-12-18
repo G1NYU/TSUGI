@@ -268,3 +268,13 @@
 @media(prefers-reduced-motion:no-preference) {
   .watch-hero-menu:popover-open {animation:watch-pop .27s cubic-bezier(.2,.8,.2,1)}
 }
+
+/* Match AIO's real title role, not the old full-bleed Watch display title. */
+:root[data-host=desktop] .tsugi-direct-watch .tsugi-watch-board .watch-aio-full-home
+  .tsugi-home-featured .tsugi-watch-featured-copy h2[data-hero-title-state="text"] {
+  font:700 30px/1.15 var(--tsugi-font);letter-spacing:-.03em;text-transform:none;text-wrap:pretty;
+}
+@media(min-width:1024px) {
+  :root[data-host=desktop] .tsugi-direct-watch .tsugi-watch-board .watch-aio-full-home
+    .tsugi-home-featured .tsugi-watch-featured-copy h2[data-hero-title-state="text"] {font-size:48px}
+}

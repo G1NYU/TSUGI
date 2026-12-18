@@ -39,7 +39,7 @@ export async function verifyWatchHomeAioControlBrowser({browser,origin,installDe
       await home.waitFor();
       return {watch,home};
     }
-    const {watch,home}=await enter(origin);
+    const {watch,home}=await enter(origin+'/?watchHomeControl=bare');
     const bare=home.locator('[data-ui="watch-aio-home-control"]');
     await bare.waitFor();
     assert.equal(await home.locator('[data-ui="hero"],[data-collection-group],[data-ui="watch-rating-badges"],canvas,[data-home-resume]').count(),0);
@@ -100,6 +100,42 @@ export async function verifyWatchHomeAioControlBrowser({browser,origin,installDe
     await current.locator('[data-ui="hero"]').waitFor();
     assert.equal(await current.locator('[data-ui="watch-aio-home-control"]').count(),0);
     assert.equal(await current.locator('[data-collection-group]').count(),3);
+    for(const width of [2048,440]){
+      await page.setViewportSize({width,height:width===2048?1124:800});
+      const full=(await enter(origin)).home;
+      const frame=full.locator('.watch-aio-full-home');
+      const frameRows=frame.locator('[data-ui="hero-rows"]');
+      const frameHero=frame.locator('[data-ui="hero"]');
+      await frameHero.getByRole('button',{name:'Next featured title'}).waitFor();
+      assert.equal(await full.locator('[data-collection-group]').count(),3);
+      assert.equal(await full.locator('[data-home-spotlight]').count(),2);
+      assert.equal(await full.locator('[data-ui="watch-aio-home-control"]').count(),0);
+      assert.equal(await frameRows.locator('[data-ui="watch-home-controls"]').count(),1);
+      const geometry=await frame.evaluate(element=>{
+        const control=element.querySelector('[data-ui="watch-home-controls"]').getBoundingClientRect();
+        const hero=element.querySelector('[data-ui="hero"]');
+        const copy=hero.querySelector('.tsugi-watch-featured-copy').getBoundingClientRect();
+        const nav=hero.querySelector('[data-ui="watch-featured-nav"]').getBoundingClientRect();
+        const rows=element.querySelector('[data-ui="hero-rows"]');
+        return {overflow:element.scrollWidth-element.clientWidth,copyAxis:Math.abs(copy.left-control.left),
+          navClear:nav.top>=copy.bottom||nav.left>=copy.right+24,rowsHeight:rows.clientHeight,rowsScroll:getComputedStyle(rows).overflowY};
+      });
+      assert.ok(geometry.overflow<=1&&geometry.copyAxis<=2&&geometry.navClear,JSON.stringify(geometry));
+      if(width===2048){
+        assert.ok(geometry.rowsHeight>=190&&geometry.rowsScroll==='auto',JSON.stringify(geometry));
+        await frameRows.hover({position:{x:50,y:70}});
+        const before=await frameHero.boundingBox();
+        await page.mouse.wheel(0,320);
+        await page.waitForFunction(()=>document.querySelector('.watch-aio-full-home [data-ui="hero-rows"]').scrollTop>60);
+        const after=await frameHero.boundingBox();
+        assert.ok(Math.abs(before.y-after.y)<1,'AIO frame pins the full-featured hero on desktop');
+        const watchScroll=await full.evaluate(node=>node.closest('[data-page="direct-watch"]').scrollTop);
+        assert.equal(Math.round(watchScroll),0,'only the AIO row viewport scrolls');
+        await frameRows.evaluate(node=>node.scrollTo({top:0,behavior:'instant'}));
+      }else assert.equal(geometry.rowsScroll,'visible','compact reverts to a single page scroller');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-aio-parity-'+width+'.png')});
+    }
+
     console.log('PASS isolated AIO Home control: same-account fixture import, title details, wide/compact gutters and current Home control.');
   }catch(error){
     console.log('Control fixture state',JSON.stringify({errors,url:page.url(),body:(await page.locator('body').innerText()).slice(0,600)}));
