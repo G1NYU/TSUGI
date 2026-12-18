@@ -39,6 +39,18 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
         await toggle.waitFor();
         await toggle.scrollIntoViewIfNeeded();
         assert.equal(await toggle.getAttribute('aria-expanded'),'false',key+' defaults to a collapsed rail');
+        // aria-expanded changes immediately; the rail can still be resizing.
+        const settleRailWidth=()=>rail.evaluate(async node=>{
+          const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+          do {
+            await frame();
+            node.getBoundingClientRect(); // Flush style before looking up CSS transitions.
+            const widthTransitions=node.getAnimations().filter(animation=>
+              animation.transitionProperty==='width'&&(animation.pending||animation.playState==='running'));
+            if(!widthTransitions.length) return;
+            await Promise.allSettled(widthTransitions.map(animation=>animation.finished));
+          } while(node.isConnected);
+        });
         const metrics=()=>rail.evaluate(node=>{
           const center=el=>{const r=el.getBoundingClientRect();return r.left+r.width/2;};
           const footer=node.querySelector('[data-ui=tsugi-shared-rail-footer]');
@@ -56,9 +68,10 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
             labelAligned:Math.abs(center(context)-center(node))<=1,hasPictorial:!!node.querySelector('[data-ui=tsugi-pictorial-mark]'),
           };
         });
+        await settleRailWidth();
         const compact=await metrics();
         assert.ok(compact.markAligned&&compact.footerAligned&&compact.last&&!compact.hasPictorial,JSON.stringify({key,width,compact}));
-        assert.deepEqual([compact.width,compact.toggleWidth,compact.toggleHeight,compact.iconWidth],[width<=760&&key!=='direct-watch'?58:72,32,32,15]);
+        assert.deepEqual([compact.width,compact.toggleWidth,compact.toggleHeight,compact.iconWidth],[width<=760&&key!=='direct-watch'?58:72,32,32,15],key+' collapsed dimensions at '+width+'px');
         if(dockInset===undefined)dockInset=compact.dockInset;
         else assert.ok(Math.abs(compact.dockInset-dockInset)<=1,JSON.stringify({key,width,dockInset,compact}));
         if(key==='read') {
@@ -75,6 +88,7 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
         await page.keyboard.press('Enter');
         assert.equal(await toggle.getAttribute('aria-expanded'),'true');
         await page.waitForFunction(key=>[...document.querySelectorAll(`[data-page="${key}"] [data-ui=tsugi-desktop-rail]`)].some(node=>node.getBoundingClientRect().width>Math.min(220,innerWidth*.52-2)),key);
+        await settleRailWidth();
         const expanded=await metrics();
         if(key==='vault') {
           const pending=rail.getByRole('button',{name:'Pending & failed',exact:true});
