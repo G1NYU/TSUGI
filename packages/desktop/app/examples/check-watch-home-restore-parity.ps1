@@ -138,7 +138,7 @@ $enabled.Enabled = 1
 if (-not [WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$enabled,0)) { throw 'Cannot enable runner window animations.' }
 
 $arm = $env:TSUGI_RESTORE_PARITY_ARM
-if (!$Exercise -or $arm -notin @('movies-guarded-full','movies-guarded-thumb')) { throw 'Expected an isolated Restore parity arm.' }
+if (!$Exercise -or $arm -notin @('movies-hero-on','movies-hero-off')) { throw 'Expected an isolated Restore parity arm.' }
 $labels = @{}
 foreach ($lap in 1..5) {
     foreach ($kind in @('01-maximize','04-restore-windowed')) {
@@ -387,7 +387,7 @@ try {
         }
         [ordered]@{
             phase=$label
-            intendedInput=if ($maximizing) { 'maximize' } elseif ($label -match '-(?:2|4)-04-') { 'quick-restore' } else { 'hovered-restore' }
+            intendedInput=if ($maximizing) { 'maximize' } else { 'hovered-restore' }
             prepareLeadMs=if ($prepare) { $click.at - $prepare.at }
             inputToIpcMs=$click.at - $pointer.at
             inputToNativeGeometryMs=$target.At - $pointer.at
