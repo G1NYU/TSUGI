@@ -1,0 +1,214 @@
+name: "TSUGI #211 stock Windows Home scroll soak"
+on:
+  push:
+    branches: [research/watch-home-211-native-soak]
+    paths:
+      - '.github/workflows/watch-home-211-native-soak.yml'
+      - 'packages/web/tests/watch-home-211-native-soak.mjs'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  soak:
+    strategy:
+      fail-fast: false
+      matrix:
+        display: [wide, compact]
+    runs-on: windows-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Validate QA harness
+        run: node --check packages/web/tests/watch-home-211-native-soak.mjs
+      - name: Get exact portable #211
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 17208421088
+          github-token: ${{ github.token }}
+          run-id: 50249100950
+          path: ${{ runner.temp }}/window-soak-stock
+      - name: Stock binary, same-window five-minute scroll soak
+        shell: pwsh
+        env:
+          REPLAY_DISPLAY: ${{ matrix.display }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_OS -cne 'Windows' -or
+              $env:GITHUB_EVENT_NAME -cne 'push' -or $env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or
+              $env:GITHUB_REF -cne 'refs/heads/research/watch-home-211-native-soak') {
+            throw 'Stock soak requires the isolated official Windows QA branch.'
+          }
+          $out = Join-Path $env:RUNNER_TEMP 'window-soak-proof'
+          $unpacked = Join-Path $env:RUNNER_TEMP 'window-soak-unpacked'
+          $deps = Join-Path $env:RUNNER_TEMP 'window-soak-tools'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $files = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'window-soak-stock') -File -Filter '*.zip')
+          if ($files.Count -ne 1) { throw 'Expected one native portable archive.' }
+          $marker = '90a83644b3fe7889d94ef24dff1ab0424efa26a9'
+          $portableRun = '50249100950'
+          $portableArtifact = '17208421088'
+          # Package job 155000870709 compared these inner bytes after download.
+          $verifiedZipSha = 'AB9FBE65E710B14DCA4E8079D7A0C390FBA69F611006B68AB55A398EFCD53894'
+          $zipSha = (Get-FileHash -LiteralPath $files[0].FullName -Algorithm SHA256).Hash
+          if ($zipSha -cne $verifiedZipSha) { throw 'Portable ZIP did not match the round-trip verified stock #211 artifact.' }
+          # Only on this disposable hosted runner: use an advertised physical
+          # display mode. Resizing the HTML viewport doesn't exercise DWM.
+          try {
+            Add-Type -TypeDefinition @'
+            using System;
+            using System.Runtime.InteropServices;
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+            public struct TsugiDisplayMode {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string Name;
+              public ushort SpecVersion, DriverVersion, Size, Extra;
+              public uint Fields;
+              public int PositionX, PositionY;
+              public uint DisplayOrientation, DisplayFixedOutput;
+              public short Color, Duplex, YResolution, TTOption, Collate;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string FormName;
+              public ushort LogPixels;
+              public uint Bits, Width, Height, Flags, Frequency, ICMMethod, ICMIntent, MediaType, DitherType,
+                          Reserved1, Reserved2, PanningWidth, PanningHeight;
+            }
+            public static class TsugiRunnerDisplay {
+              [DllImport("user32.dll", EntryPoint="EnumDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern bool Mode(IntPtr name, int index, ref TsugiDisplayMode mode);
+              [DllImport("user32.dll", EntryPoint="ChangeDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern int Change(ref TsugiDisplayMode mode, uint flags);
+              public static TsugiDisplayMode NewMode() {
+                return new TsugiDisplayMode { Size=(ushort)Marshal.SizeOf<TsugiDisplayMode>() };
+              }
+            }
+          '@
+            $before = [TsugiRunnerDisplay]::NewMode()
+            if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,-1,[ref]$before)) {
+              throw 'The hosted session did not expose a primary display mode.'
+            }
+            $modes = @(for ($n=0; ; $n++) {
+              $mode = [TsugiRunnerDisplay]::NewMode()
+              if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,$n,[ref]$mode)) { break }
+              $isWide = $mode.Width -ge 1920 -and $mode.Height -ge 1040
+              $isCompact = $mode.Width -ge 1000 -and $mode.Width -le 1440 -and $mode.Height -ge 700 -and $mode.Height -le 1000
+              if ($mode.Bits -ge 32 -and (($env:REPLAY_DISPLAY -eq 'wide' -and $isWide) -or ($env:REPLAY_DISPLAY -eq 'compact' -and $isCompact))) { $mode }
+            })
+            Write-Host "Advertised wide modes: $($modes | ForEach-Object {"$($_.Width)x$($_.Height)@$($_.Frequency)"})"
+            $changed = if ($env:REPLAY_DISPLAY -eq 'wide') { $before.Width -ge 1920 -and $before.Height -ge 1040 } else { $before.Width -ge 1000 -and $before.Width -le 1440 -and $before.Height -ge 700 -and $before.Height -le 1000 }
+            $targetWidth = if ($env:REPLAY_DISPLAY -eq 'wide') { 1920 } else { 1280 }
+            $targetHeight = if ($env:REPLAY_DISPLAY -eq 'wide') { 1080 } else { 800 }
+            foreach ($candidate in ($modes | Sort-Object { [Math]::Abs($targetWidth-[int]$_.Width)+[Math]::Abs($targetHeight-[int]$_.Height) })) {
+              if ($changed) { break }
+              $mode = $candidate
+              if ([TsugiRunnerDisplay]::Change([ref]$mode,2) -eq 0 -and [TsugiRunnerDisplay]::Change([ref]$mode,0) -eq 0) { $changed=$true }
+            }
+            if (-not $changed) { Write-Host "No supported wide mode; will measure and label the actual compact display." }
+            else { Start-Sleep -Milliseconds 650 }
+          } catch {
+            Write-Host "Wide-mode probe unavailable; will measure and label the actual display. $_"
+          }
+          Add-Type -AssemblyName System.Windows.Forms
+          $display = [System.Windows.Forms.Screen]::PrimaryScreen
+          $work = $display.WorkingArea
+          $screen = $display.Bounds
+          $viewport = if ($work.Width -ge 1920 -and $work.Height -ge 990) { 'wide' } else { 'compact' }
+          if ($viewport -cne $env:REPLAY_DISPLAY) { throw "Requested $env:REPLAY_DISPLAY display, obtained $viewport ($screen)." }
+          Expand-Archive -LiteralPath $files[0].FullName -DestinationPath $unpacked
+          $roots = @(Get-ChildItem -LiteralPath $unpacked -Filter '.portable' -File -Force -Recurse)
+          if ($roots.Count -ne 1) { throw 'Expected one isolated portable profile.' }
+          $root = $roots[0].DirectoryName
+          $data = Join-Path $root 'data'
+          if (Test-Path -LiteralPath $data) { throw 'Portable profile must be new.' }
+          New-Item -ItemType Directory -Path $data | Out-Null
+          @{width=1090;height=738;position=$null;maximized=$true;pip=$null} | ConvertTo-Json -Compress |
+            Set-Content -LiteralPath (Join-Path $data 'window.json') -Encoding utf8 -NoNewline
+          $exe = Join-Path $root 'current/Tsugi.exe'
+          $index = Join-Path $root 'current/web/index.html'
+          $source = Join-Path $env:RUNNER_TEMP 'native-soak-original.html'
+          $buildInfo = Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json
+          if ($buildInfo.repository -cne 'G1NYU/TSUGI' -or $buildInfo.commit -cne $marker -or
+              "$($buildInfo.run_id)" -cne $portableRun -or ([string]$buildInfo.run_attempt) -cnotmatch '^[1-9][0-9]*$' -or
+              $buildInfo.ref -cne 'refs/heads/research/tsugi-beta2-kotatsu-watch-comparison' -or
+              $buildInfo.architecture -cne 'windows-x64' -or $buildInfo.package_format -ne 1) {
+            throw 'Unexpected #211 portable package identity.'
+          }
+          $exeHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+          $indexHash = (Get-FileHash -LiteralPath $index -Algorithm SHA256).Hash
+          [ordered]@{
+            classification=$viewport
+            desktopWidth=$screen.Width
+            desktopHeight=$screen.Height
+            workWidth=$work.Width
+            workHeight=$work.Height
+            portableCommit=$marker
+            portableRunId=$portableRun
+            portableArtifactId=$portableArtifact
+            portableZipSha256=$zipSha
+            stockExeSha256=$exeHash
+            originalIndexSha256=$indexHash
+          } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'display-and-source.json') -Encoding utf8
+          Copy-Item -LiteralPath $index -Destination $source
+          if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -cne $indexHash) { throw 'Original index copy changed.' }
+          # Do not let the stock HTML start before Chromium network interception exists.
+          '<!doctype html><meta charset="utf-8"><title>TSUGI soak setup</title>' | Set-Content -LiteralPath $index -Encoding utf8 -NoNewline
+          npm install --prefix $deps --no-audit --no-fund --no-save playwright@1.58.2
+          if ($LASTEXITCODE -ne 0) { throw 'CDP client install failed.' }
+          $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
+          $env:TSUGI_SOAK_OUT = $out
+          $env:TSUGI_SOAK_INDEX = $index
+          $env:TSUGI_SOAK_ORIGINAL_INDEX = $source
+          if (@(Get-NetTCPConnection -LocalPort 49173 -State Listen -ErrorAction SilentlyContinue).Count) {
+            throw 'Unexpected existing listener; refuse to attach to another app.'
+          }
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class TsugiSoakWindow {
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+            [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr window);
+            [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr window);
+            [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+          }
+          '@
+          $process = $null
+          try {
+            $process = Start-Process -FilePath $exe -ArgumentList '--remote-debugging-port','49173' -PassThru -NoNewWindow
+            $deadline = [DateTime]::UtcNow.AddSeconds(25)
+            do {
+              $process.Refresh()
+              if ($process.HasExited -or [DateTime]::UtcNow -gt $deadline) { throw 'Exact stock TSUGI window or listener did not become ready.' }
+              $endpoints = @(Get-NetTCPConnection -LocalPort 49173 -State Listen -ErrorAction SilentlyContinue)
+              if (@($endpoints | Where-Object { $_.LocalAddress -notin @('127.0.0.1','::1') }).Count) {
+                throw 'Fixture debugging listener is not loopback-only.'
+              }
+              $hwnd = $process.MainWindowHandle
+              $ready = $hwnd -ne [IntPtr]::Zero -and [TsugiSoakWindow]::IsZoomed($hwnd) -and $endpoints.Count -gt 0
+              if (!$ready) { Start-Sleep -Milliseconds 150 }
+            } while (!$ready)
+            [void][TsugiSoakWindow]::BringWindowToTop($hwnd)
+            [void][TsugiSoakWindow]::SetForegroundWindow($hwnd)
+            if ([TsugiSoakWindow]::GetForegroundWindow() -ne $hwnd) { throw 'Expected stock TSUGI in foreground before joining.' }
+            # Hide only the Node process window; a new visible console can steal foreground from stock.
+            $driver = (Resolve-Path 'packages/web/tests/watch-home-211-native-soak.mjs').Path
+            $child = Start-Process -FilePath (Get-Command node).Source -ArgumentList "`"$driver`" --run" -PassThru -WindowStyle Hidden `
+              -RedirectStandardOutput (Join-Path $out 'soak-out.txt') -RedirectStandardError (Join-Path $out 'soak-errors.txt')
+            if (-not $child.WaitForExit(480000)) { Stop-Process -Id $child.Id; throw 'Stock soak exceeded bounded fixture time.' }
+            Get-Content -LiteralPath (Join-Path $out 'soak-out.txt')
+            Get-Content -LiteralPath (Join-Path $out 'soak-errors.txt')
+            if ($child.ExitCode -ne 0) { throw 'Stock soak qualification failed; inspect retained evidence.' }
+          } finally {
+            if ($process -and -not $process.HasExited) { Stop-Process -Id $process.Id; $process.WaitForExit(5000) | Out-Null }
+            Copy-Item -LiteralPath $source -Destination $index -Force
+            if ((Get-FileHash -LiteralPath $index -Algorithm SHA256).Hash -cne $indexHash) { throw 'Scratch index did not restore to stock bytes.' }
+            if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -cne $exeHash) { throw 'Stock executable was unexpectedly changed.' }
+          }
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: tsugi-211-native-soak-${{ matrix.display }}
+          path: ${{ runner.temp }}/window-soak-proof/
+          if-no-files-found: warn
+          retention-days: 2
