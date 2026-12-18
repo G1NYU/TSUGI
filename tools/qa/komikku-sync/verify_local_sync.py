@@ -202,6 +202,7 @@ def test_v1(sync, oracle, time_ms):
 
 
 ABOUT = "query { aboutServer { version } }"
+SOURCES = "query { sources(first: 100) { nodes { id name lang } } }"
 STATUS = "query { lastSyncStatus { state startDate endDate } }"
 QUERY = """
 query Fixture($url: String!) {
@@ -218,6 +219,8 @@ class Reader:
         self.api = Local(port)
         bearer = b64encode((user+":"+password).encode()).decode("ascii")
         self.headers = {"Authorization":"Basic "+bearer}
+        wrong = b64encode((user+":"+secrets.token_hex(24)).encode()).decode("ascii")
+        self.bad_headers = {"Authorization":"Basic "+wrong}
 
     def gql(self, query, variables=None, auth=True):
         status=self.api.json("POST","/api/graphql",{"query":query,"variables":variables or {}},
@@ -226,14 +229,24 @@ class Reader:
              "pinned GraphQL operation rejected")
         return status["data"]
 
-    def reject_anonymous(self):
-        raw={"query":'query { source(id:"0") { id } }'}
-        status, _, body=self.api.send("POST","/api/graphql",json.dumps(raw).encode(),
-                                      {"Content-Type":"application/json"},(200,401,403))
-        if status==200:
-            result=json.loads(body)
-            need(result.get("errors") and not (result.get("data") or {}).get("source"),
-                 "source operation unexpectedly accepted without fixture authentication")
+    def verify_authentication(self):
+        # Match TSUGI native broker's pinned ReadClient::verify_authentication:
+        # only denials 401/404 with a Basic challenge and no data are valid.
+        # Neither an ordinary route 404 nor a successful request is a denial.
+        payload=json.dumps({"query":SOURCES,"variables":{}}).encode()
+        for auth in ({}, self.bad_headers):
+            status, headers, body=self.api.send("POST","/api/graphql",payload,
+                                               {"Content-Type":"application/json",**auth},(401,404))
+            challenge=(headers.get("WWW-Authenticate") or "").split()
+            need(status in (401,404) and challenge and challenge[0].lower()=="basic",
+                 "protected Sources denial lacked the pinned Basic auth challenge")
+            if body.lstrip().startswith(b"{"):
+                result=json.loads(body)
+                need(isinstance(result,dict) and result.get("data") is None,
+                     "protected Sources denial returned GraphQL data")
+        sources=self.gql(SOURCES)
+        need(isinstance((sources.get("sources") or {}).get("nodes"),list),
+             "authenticated Sources response did not contain nodes")
 
     def seed(self, oracle):
         records=self.gql("""mutation {fetchSourceManga(input:{source:"0",type:POPULAR,page:1})
@@ -382,7 +395,8 @@ def run(args):
         child=children.enter_context(process(vm,base))
         version=ready(child,lambda: reader.gql(ABOUT),duration=45)
         need(version["aboutServer"]["version"].lstrip("v")=="2.4.2373","unexpected runtime version")
-        reader.reject_anonymous()
+        reader.verify_authentication()
+        print("PASS: official Suwayomi 2.4.2373 exact authenticated GraphQL and rejected missing/wrong Basic auth")
         chapter_id=reader.seed(oracle)
         reader.set_sync(sync)
         reader.run_sync()

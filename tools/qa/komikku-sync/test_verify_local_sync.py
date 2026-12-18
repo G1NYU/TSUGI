@@ -79,6 +79,40 @@ class AcceptanceDriver(unittest.TestCase):
             opener.assert_not_called()
         self.assertTrue(any(type(h).__name__=="NoRedirect" for h in local.opener.handlers))
 
+    def test_native_auth_contract_accepts_challenged_401_and_404_only(self):
+        reader=Reader(18451,"fixture","not-a-live-secret")
+        with patch.object(reader.api,"send",side_effect=[
+            (401, {"WWW-Authenticate":"Basic realm=fixture"}, b'{"data":null}'),
+            (404, {"WWW-Authenticate":"Basic"}, b"Not found"),
+        ]) as send, patch.object(reader,"gql",return_value={"sources":{"nodes":[]}}) as gql:
+            reader.verify_authentication()
+            self.assertNotIn("Authorization",send.call_args_list[0].args[3])
+            self.assertIn("Authorization",send.call_args_list[1].args[3])
+            self.assertNotEqual(send.call_args_list[1].args[3]["Authorization"],reader.headers["Authorization"])
+            self.assertEqual(send.call_args_list[1].args[4],(401,404))
+            gql.assert_called_once()
+
+    def test_native_auth_contract_rejects_plain_404_or_returned_data(self):
+        reader=Reader(18451,"fixture","not-a-live-secret")
+        for reply,expected in [
+            ((404,{},b"Not found"),"lacked the pinned Basic"),
+            ((404,{"WWW-Authenticate":"Bearer"},b"Not found"),"lacked the pinned Basic"),
+            ((200,{"WWW-Authenticate":"Basic"},b"{}"),"lacked the pinned Basic"),
+            ((401,{"WWW-Authenticate":"Basic"},b'{"data":{}}'),"returned GraphQL data"),
+            ((404,{"WWW-Authenticate":"Basic"},b'{"data":{"sources":{"nodes":[]}}}'),"returned GraphQL data"),
+        ]:
+            with self.subTest(reply=reply), patch.object(reader.api,"send",return_value=reply), \
+                    patch.object(reader,"gql") as gql, self.assertRaisesRegex(ValueError,expected):
+                reader.verify_authentication()
+                gql.assert_not_called()
+
+    def test_native_auth_contract_requires_authenticated_nodes(self):
+        reader=Reader(18451,"fixture","not-a-live-secret")
+        with patch.object(reader.api,"send",return_value=(404,{"WWW-Authenticate":"Basic"},b"")), \
+                patch.object(reader,"gql",return_value={"sources":None}), self.assertRaisesRegex(
+                    ValueError,"did not contain nodes"):
+            reader.verify_authentication()
+
     def test_only_new_terminal_sync_can_pass(self):
         reader=Reader(18451,"fixture","not-a-live-secret")
         with patch.object(reader,"gql",side_effect=[
