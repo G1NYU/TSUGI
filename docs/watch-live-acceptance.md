@@ -1,5 +1,7 @@
 # Watch recovery — live Windows acceptance
 
+Expand the Movies Home comparison to controlled hero on/off runs and keep browser timing distinct from native window response. See the [post-installer roadmap](tsugi-post-installer-roadmap.md).
+
 ## December 17 — Check motion with the showcase closed
 
 Use a test profile and a disposable Reader category. Never delete the active profile. Repeat with reduced motion enabled and check that all controls remain usable.

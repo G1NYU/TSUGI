@@ -1,3 +1,7 @@
+## December 18 — Post-installer roadmap
+
+The [post-installer roadmap](docs/tsugi-post-installer-roadmap.md) is the source of truth for controller support, eligible offline saves, Komikku sync, Nuvio-inspired improvements, and performance work. The verified build #209 is frozen; its installer is not a public release.
+
 ## December 17 — Motion across the app
 
 [68a56b7](https://github.com/G1NYU/TSUGI/commit/68a56b7ab37271cbba4e6bbf1c76867fee545420) implements the shared motion pass alongside the autoplay showcase. Next, run [the ten real interactions](docs/watch-live-acceptance.md) on Windows with the drawer closed, including keyboard, reduced motion and a slow download. Keep visual acceptance separate from scroll and Restore measurements.

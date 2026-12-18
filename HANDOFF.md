@@ -1,3 +1,7 @@
+## December 18 — Continue from verified build #209
+
+The [post-installer roadmap](docs/tsugi-post-installer-roadmap.md) is the source of truth for controller support, eligible offline saves, Komikku sync, Nuvio-inspired improvements, and performance work. The verified build #209 is frozen; its installer is not a public release. Use detached worktrees from exact source `5be116760a4ec4aff617eaacc04aa6c0c630930a` or the identical local tree at `ea07aef`. Do not modify the comparison build or start packaging new feature work before the relevant regression and visual checks. Use the approved Player Settings and shared controls, preserve existing preferences and data, and distinguish Windows/device evidence from browser fixtures.
+
 ## December 17 — Test the real controls
 
 [68a56b7](https://github.com/G1NYU/TSUGI/commit/68a56b7ab37271cbba4e6bbf1c76867fee545420) on `research/tsugi-beta2-kotatsu-watch-comparison` connects motion to playback, search, downloads, favorites and confirmed deletion. The Motion drawer is a sandbox. Its autoplay must never invoke real operations. Follow [the ten live checks](docs/watch-live-acceptance.md) outside the drawer.

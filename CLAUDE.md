@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+**Current checkpoint (2026-12-18).** The [post-installer roadmap](docs/tsugi-post-installer-roadmap.md) is the source of truth for controller support, eligible offline saves, Komikku sync, Nuvio-inspired improvements, and performance work. The verified build #209 is frozen; its installer is not a public release. Earlier dated checkpoints below are historical.
+
 **December 17 — Watch priority.** The [approved roadmap](ROADMAP.md) makes Movies Home API-driven by default, with optional Stremio catalogue rows. AIO Home keeps addon browsing. Preserve Stremio playback in both hubs. Implementation and [Windows comparison](docs/watch-live-acceptance.md) are pending. Keep Restore, caption controls and black edges in scope. Defer the AIO Live TV row issue.
 
 **Current TSUGI checkpoint (2026-12-14).** Beta 1 is published; stable remains v0.1.22. Follow the [Beta 2 scope and acceptance](docs/tsugi-0.9-beta-2.md) before packaging. The tray must keep normal window controls intact, and Discord OAuth2 must stay separate from local Rich Presence and release announcements. Never embed a Discord client secret, token, or webhook URL in the application, repository, or test evidence.

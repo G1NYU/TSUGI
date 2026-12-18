@@ -1,5 +1,7 @@
 # Vault downloader roadmap
 
+The next Watch offline-save lane starts with source-authorized files and a restart-offline playback fixture. Existing Vault downloads are not proof that a stream can be saved. See the [post-installer roadmap](tsugi-post-installer-roadmap.md).
+
 Vault should be one queue, not one universal network process. Preserve its current job identity, pause, recovery, cancellation and import handoffs. Detect the link type at intake and show a small review for options that actually matter; never switch a job to another provider without making that visible.
 
 ## Where Vault starts
