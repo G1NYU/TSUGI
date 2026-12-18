@@ -129,6 +129,9 @@ if(process.argv[2]==='--prepare'){
   process.exit(0);
 }
 
+const webpPreflight=process.env.TSUGI_RESTORE_WEBP_PREFLIGHT==='1'
+  ? await import('./watch-home-webp-feasibility.mjs') : null;
+if (webpPreflight) webpPreflight.verifyQaEnvironment(process.env);
 const {chromium}=await import(pathToFileURL(process.env.TSUGI_MOTION_PLAYWRIGHT).href);
 const port='http://127.0.0.1:49173';
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -162,6 +165,7 @@ while(!page){
   assert.ok(page||Date.now()<deadline,'Windows WebView target missing');
   if(!page)await pause(150);
 }
+if (webpPreflight) await page.emulateMedia({reducedMotion:'reduce'});
 const out=process.env.TSUGI_WINDOW_CAPTURE;
 const at=name=>join(out,name);
 const home=page.locator('[data-page="direct-watch"] [data-watch-pane="home"][data-window-restore-intent="true"]');
@@ -271,6 +275,13 @@ await page.evaluate(()=>{
     document.body.append(dot);
   }
 });
+if (webpPreflight) {
+  const session=await context.newCDPSession(page);
+  try{
+    await webpPreflight.runCodecPreflight({page,session,output:at('webp-feasibility.json')});
+  }finally{await session.detach().catch(()=>{});await browser.close();}
+  process.exit(0);
+}
 const buttons=page.locator('[data-ui="window-controls"]:visible');
 const atomic=async(name,value)=>{await writeFile(at(name+'.pending'),value);await rename(at(name+'.pending'),at(name));};
 let clickId=0,phaseId=0,wheelId=0;

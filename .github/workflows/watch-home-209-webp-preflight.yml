@@ -1,0 +1,182 @@
+name: "TSUGI #209 lossless capture feasibility (QA only)"
+on:
+  push:
+    branches: [research/watch-home-209-webp-preflight]
+    paths:
+      - '.github/workflows/watch-home-209-webp-preflight.yml'
+      - 'packages/web/tests/watch-home-webp-feasibility*.mjs'
+      - 'packages/web/tests/watch-home-restore-parity.mjs'
+      - 'packages/desktop/app/examples/check-watch-home-restore-parity.ps1'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qualify:
+    strategy:
+      fail-fast: false
+      matrix:
+        display: [wide, compact]
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Validate diagnostic scripts
+        shell: pwsh
+        run: |
+          node --check packages/web/tests/watch-home-restore-parity.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture syntax failed.' }
+          node --test packages/web/tests/watch-home-webp-feasibility.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Codec qualification tests failed.' }
+          $tokens=$null; $errors=$null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'packages/desktop/app/examples/check-watch-home-restore-parity.ps1').Path,[ref]$tokens,[ref]$errors)
+          if ($errors.Count) { throw ($errors | Out-String) }
+      - name: Fetch exact round-trip verified #209 portable
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 17194648765
+          github-token: ${{ github.token }}
+          run-id: 50217774905
+          path: ${{ runner.temp }}/window-webp-stock
+      - name: Compare stock WebView2 CDP replies only
+        shell: pwsh
+        env:
+          TSUGI_RESTORE_WEBP_PREFLIGHT: '1'
+          TSUGI_RESTORE_PARITY_ARM: 'movies-scroll-warm'
+          REPLAY_DISPLAY: ${{ matrix.display }}
+        run: |
+          if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_OS -cne 'Windows' -or
+              $env:GITHUB_EVENT_NAME -cne 'push' -or $env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or
+              $env:GITHUB_REF -cne 'refs/heads/research/watch-home-209-webp-preflight') {
+            throw 'Stock codec preflight requires the isolated official Windows QA branch.'
+          }
+          $out = Join-Path $env:RUNNER_TEMP 'window-webp-proof'
+          $unpacked = Join-Path $env:RUNNER_TEMP 'window-webp-unpacked'
+          $deps = Join-Path $env:RUNNER_TEMP 'window-webp-tools'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $files = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'window-webp-stock') -File -Filter '*.zip')
+          if ($files.Count -ne 1) { throw 'Expected one native portable archive.' }
+          $product = 'b72d1462a2615dc3e740d3b10adc966084488bdd'
+          $portableRun = '50217774905'
+          $portableArtifact = '17194648765'
+          $verifiedZipSha = '323784B0325E708B964C88AECD7B0F71D2709C4849D079DC75057643ECD273A8'
+          $zipSha = (Get-FileHash -LiteralPath $files[0].FullName -Algorithm SHA256).Hash
+          if ($zipSha -cne $verifiedZipSha) { throw 'Downloaded portable ZIP is not the exact round-trip verified #209 archive.' }
+          # Only on this disposable hosted runner: use an advertised physical
+          # display mode. Resizing the HTML viewport doesn't exercise DWM.
+          try {
+            Add-Type -TypeDefinition @'
+            using System;
+            using System.Runtime.InteropServices;
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+            public struct TsugiDisplayMode {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string Name;
+              public ushort SpecVersion, DriverVersion, Size, Extra;
+              public uint Fields;
+              public int PositionX, PositionY;
+              public uint DisplayOrientation, DisplayFixedOutput;
+              public short Color, Duplex, YResolution, TTOption, Collate;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string FormName;
+              public ushort LogPixels;
+              public uint Bits, Width, Height, Flags, Frequency, ICMMethod, ICMIntent, MediaType, DitherType,
+                          Reserved1, Reserved2, PanningWidth, PanningHeight;
+            }
+            public static class TsugiRunnerDisplay {
+              [DllImport("user32.dll", EntryPoint="EnumDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern bool Mode(IntPtr name, int index, ref TsugiDisplayMode mode);
+              [DllImport("user32.dll", EntryPoint="ChangeDisplaySettingsW", CharSet=CharSet.Unicode)]
+              public static extern int Change(ref TsugiDisplayMode mode, uint flags);
+              public static TsugiDisplayMode NewMode() {
+                return new TsugiDisplayMode { Size=(ushort)Marshal.SizeOf<TsugiDisplayMode>() };
+              }
+            }
+          '@
+            $before = [TsugiRunnerDisplay]::NewMode()
+            if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,-1,[ref]$before)) {
+              throw 'The hosted session did not expose a primary display mode.'
+            }
+            $modes = @(for ($n=0; ; $n++) {
+              $mode = [TsugiRunnerDisplay]::NewMode()
+              if (-not [TsugiRunnerDisplay]::Mode([IntPtr]::Zero,$n,[ref]$mode)) { break }
+              $isWide = $mode.Width -ge 1920 -and $mode.Height -ge 1040
+              $isCompact = $mode.Width -ge 1000 -and $mode.Width -le 1440 -and $mode.Height -ge 700 -and $mode.Height -le 1000
+              if ($mode.Bits -ge 32 -and (($env:REPLAY_DISPLAY -eq 'wide' -and $isWide) -or ($env:REPLAY_DISPLAY -eq 'compact' -and $isCompact))) { $mode }
+            })
+            Write-Host "Advertised wide modes: $($modes | ForEach-Object {"$($_.Width)x$($_.Height)@$($_.Frequency)"})"
+            $changed = if ($env:REPLAY_DISPLAY -eq 'wide') { $before.Width -ge 1920 -and $before.Height -ge 1040 } else { $before.Width -ge 1000 -and $before.Width -le 1440 -and $before.Height -ge 700 -and $before.Height -le 1000 }
+            $targetWidth = if ($env:REPLAY_DISPLAY -eq 'wide') { 1920 } else { 1280 }
+            $targetHeight = if ($env:REPLAY_DISPLAY -eq 'wide') { 1080 } else { 800 }
+            foreach ($candidate in ($modes | Sort-Object { [Math]::Abs($targetWidth-[int]$_.Width)+[Math]::Abs($targetHeight-[int]$_.Height) })) {
+              if ($changed) { break }
+              $mode = $candidate
+              if ([TsugiRunnerDisplay]::Change([ref]$mode,2) -eq 0 -and [TsugiRunnerDisplay]::Change([ref]$mode,0) -eq 0) { $changed=$true }
+            }
+            if (-not $changed) { Write-Host "No supported wide mode; will measure and label the actual compact display." }
+            else { Start-Sleep -Milliseconds 650 }
+          } catch {
+            Write-Host "Wide-mode probe unavailable; will measure and label the actual display. $_"
+          }
+          Add-Type -AssemblyName System.Windows.Forms
+          $display = [System.Windows.Forms.Screen]::PrimaryScreen
+          $work = $display.WorkingArea
+          $screen = $display.Bounds
+          $viewport = if ($work.Width -ge 1920 -and $work.Height -ge 990) { 'wide' } else { 'compact' }
+          if ($viewport -cne $env:REPLAY_DISPLAY) { throw "Requested $env:REPLAY_DISPLAY display, obtained $viewport ($screen)." }
+          Expand-Archive -LiteralPath $files[0].FullName -DestinationPath $unpacked
+          $roots = @(Get-ChildItem -LiteralPath $unpacked -Filter '.portable' -File -Force -Recurse)
+          if ($roots.Count -ne 1) { throw 'Expected one isolated portable profile.' }
+          $root = $roots[0].DirectoryName
+          $data = Join-Path $root 'data'
+          if (Test-Path -LiteralPath $data) { throw 'Portable profile must be new.' }
+          New-Item -ItemType Directory -Path $data | Out-Null
+          $w = if ($viewport -eq 'wide') { 1090 } else { [int][Math]::Min(1361,[Math]::Floor($work.Width*0.68)) }
+          $h = if ($viewport -eq 'wide') { 738 } else { [int][Math]::Min(921,[Math]::Floor($work.Height*0.78)) }
+          @{width=$w;height=$h;position=$null;maximized=$true;pip=$null} | ConvertTo-Json -Compress |
+            Set-Content -LiteralPath (Join-Path $data 'window.json') -Encoding utf8 -NoNewline
+          $exe = Join-Path $root 'current/Tsugi.exe'
+          $index = Join-Path $root 'current/web/index.html'
+          $buildInfo = Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json
+          if ($buildInfo.repository -cne 'G1NYU/TSUGI' -or $buildInfo.commit -cne $product -or
+              "$($buildInfo.run_id)" -cne $portableRun -or
+              ([string]$buildInfo.run_attempt) -cnotmatch '^[1-9][0-9]*$' -or
+              $buildInfo.ref -cne 'refs/heads/research/tsugi-beta2-kotatsu-watch-comparison' -or
+              $buildInfo.architecture -cne 'windows-x64' -or $buildInfo.package_format -ne 1) {
+            throw 'Unexpected #209 portable package identity.'
+          }
+          $exeHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+          $indexHash = (Get-FileHash -LiteralPath $index -Algorithm SHA256).Hash
+          [ordered]@{
+            classification=$viewport
+            desktopWidth=$screen.Width
+            desktopHeight=$screen.Height
+            workWidth=$work.Width
+            workHeight=$work.Height
+            portableCommit=$product
+            portableRunId=$portableRun
+            portableArtifactId=$portableArtifact
+            portableZipSha256=$zipSha
+            stockExeSha256=$exeHash
+            originalIndexSha256=$indexHash
+          } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'display-and-source.json') -Encoding utf8
+          npm install --prefix $deps --no-audit --no-fund --no-save playwright@1.58.2
+          if ($LASTEXITCODE -ne 0) { throw 'CDP client install failed.' }
+          $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
+          $env:TSUGI_WINDOW_CAPTURE = $out
+          $exercise = (Resolve-Path 'packages/web/tests/watch-home-restore-parity.mjs').Path
+          $recorder = (Resolve-Path 'packages/desktop/app/examples/check-watch-home-restore-parity.ps1').Path
+          node $exercise --prepare $index
+          if ($LASTEXITCODE -ne 0) { throw 'Matched catalogue fixture could not be prepared.' }
+          if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -cne $exeHash) { throw 'Stock executable was unexpectedly changed.' }
+          & (Get-Command pwsh).Source -NoProfile -File $recorder -Probe $exe -Destination $out -Exercise $exercise
+          if ($LASTEXITCODE -ne 0) { throw 'Lossless WebP did not qualify; inspect the retained evidence.' }
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: tsugi-209-webp-feasibility-${{ matrix.display }}
+          path: ${{ runner.temp }}/window-webp-proof/
+          if-no-files-found: warn
+          retention-days: 2

@@ -2,6 +2,12 @@ param([Parameter(Mandatory)][string]$Probe,[Parameter(Mandatory)][string]$Destin
     [int]$RestoredWidth,[int]$RestoredHeight,[int]$MaximizedWidth,[int]$MaximizedHeight)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Motion capture requires the isolated Actions runner desktop.' }
+$preflight = $env:TSUGI_RESTORE_WEBP_PREFLIGHT -ceq '1'
+if ($preflight -and ($env:RUNNER_OS -cne 'Windows' -or
+    $env:GITHUB_EVENT_NAME -cne 'push' -or $env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or
+    $env:GITHUB_REF -cne 'refs/heads/research/watch-home-209-webp-preflight')) {
+    throw 'Codec preflight requires the disposable dedicated Windows QA branch.'
+}
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing.Common
 
 Add-Type @'
@@ -146,7 +152,7 @@ $original.Size = 8
 if (-not [WindowAnimationSetting]::SystemParametersInfo(0x0048,8,[ref]$original,0)) { throw 'Cannot read runner animation settings.' }
 $enabled = $original
 $enabled.Enabled = 1
-if (-not [WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$enabled,0)) { throw 'Cannot enable runner window animations.' }
+if (-not $preflight -and -not [WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$enabled,0)) { throw 'Cannot enable runner window animations.' }
 
 $arm = $env:TSUGI_RESTORE_PARITY_ARM
 if (!$Exercise -or $arm -notin @('movies-scroll-warm','movies-scroll-immediate')) { throw 'Expected an isolated Restore parity arm.' }
@@ -183,6 +189,9 @@ try {
     if ($Exercise) {
         # Reuse the runner console rather than applying SW_HIDE to TSUGI's
         # first ShowWindow. The renderer window itself must be visible.
+        if ($preflight -and @(Get-NetTCPConnection -LocalPort 49173 -State Listen -ErrorAction SilentlyContinue).Count) {
+            throw 'Unexpected pre-existing listener; do not connect to another app session.'
+        }
         $process = Start-Process -FilePath $Probe -ArgumentList '--remote-debugging-port','49173' -PassThru -NoNewWindow
         $deadline = [DateTime]::UtcNow.AddSeconds(25)
         do {
@@ -201,6 +210,30 @@ try {
         [void][WindowAnimationSetting]::ChildBounds($hwnd)
         $out = Join-Path $Destination 'exercise-out.txt'
         $err = Join-Path $Destination 'exercise-error.txt'
+        if ($preflight) {
+            # No SC_RESTORE action, screen grab or system setting change during
+            # this codec-only branch. Reuse the stock app's local QA listener.
+            $deadline = [DateTime]::UtcNow.AddSeconds(12)
+            do {
+                if ($process.HasExited -or [DateTime]::UtcNow -gt $deadline) { throw 'QA listener or maximized window not ready.' }
+                $endpoints = @(Get-NetTCPConnection -LocalPort 49173 -State Listen -ErrorAction SilentlyContinue)
+                if (@($endpoints | Where-Object { $_.LocalAddress -notin @('127.0.0.1','::1') }).Count) {
+                    throw 'QA debugging listener is not loopback-only.'
+                }
+                $ready = $endpoints.Count -gt 0 -and [WindowAnimationSetting]::IsZoomed($hwnd)
+                if (!$ready) { Start-Sleep -Milliseconds 100 }
+            } while (!$ready)
+            $client = [WindowAnimationSetting+Rect]::new()
+            if (-not [WindowAnimationSetting]::GetClientRect($hwnd,[ref]$client)) { throw 'Native client rectangle unavailable.' }
+            $env:TSUGI_WEBP_NATIVE_WIDTH = [string]$client.Right
+            $env:TSUGI_WEBP_NATIVE_HEIGHT = [string]$client.Bottom
+            $exerciseProcess = Start-Process -FilePath (Get-Command node).Source -ArgumentList "`"$Exercise`"" -PassThru -WindowStyle Hidden -RedirectStandardOutput $out -RedirectStandardError $err
+            if (-not $exerciseProcess.WaitForExit(150000)) { throw 'Codec feasibility exercise timed out.' }
+            if (Test-Path -LiteralPath $out) { Get-Content -LiteralPath $out }
+            if (Test-Path -LiteralPath $err) { Get-Content -LiteralPath $err }
+            if ($exerciseProcess.ExitCode -ne 0) { throw 'Codec did not qualify; see recorded reason.' }
+            return
+        }
         $exerciseProcess = Start-Process -FilePath (Get-Command node).Source -ArgumentList "`"$Exercise`"" -PassThru -WindowStyle Hidden -RedirectStandardOutput $out -RedirectStandardError $err
     } else {
         # The fixture needs a real visible window on the dedicated Windows runner.
@@ -459,7 +492,7 @@ try {
         $process.WaitForExit(5000) | Out-Null
     }
     foreach ($terminal in $hiddenTerminals) { [void][WindowAnimationSetting]::ShowWindowAsync($terminal,8) }
-    [void][WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$original,0)
+    if (-not $preflight) { [void][WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$original,0) }
     foreach ($frames in $phases.Values) { foreach ($frame in $frames) { $frame.Bitmap.Dispose(); if ($frame.Caption) {$frame.Caption.Dispose()} } }
     $capture.Dispose()
     $snapshot.Dispose()
