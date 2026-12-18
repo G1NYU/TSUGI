@@ -1,3 +1,4 @@
+import { watchHomeAppearance } from './watch-home-appearance-test.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -69,6 +70,10 @@ export async function verifyWatchSettingsOverlaysBrowser({browser,origin,install
         await search.fill('corner radius');
         await appearance.getByRole('heading',{name:'Poster card style'}).waitFor();
         assert.equal(await appearance.getByRole('heading',{name:'Card behaviour'}).isVisible(),false);
+        await search.fill('catalogue region');
+        await appearance.getByRole('combobox',{name:'Catalogue region',exact:true}).waitFor();
+        assert.equal(await appearance.getByText('No setting matches.',{exact:true}).isVisible(),false);
+
         await search.fill('nonexistent control');
         await appearance.getByText('No setting matches.',{exact:true}).waitFor();
         await search.press('Escape');
@@ -101,9 +106,9 @@ export async function verifyWatchSettingsOverlaysBrowser({browser,origin,install
       await page.keyboard.press('Escape');
       await appearance.waitFor({state:'hidden'});
       assert.ok(await trigger.evaluate(el=>el===document.activeElement),'appearance returns focus to trigger');
-      const board=watch.locator('[data-ui="watch-catalogue-board"]');
-      await board.getByRole('button',{name:'Customize',exact:true}).click();
-      const layout=board.locator('[data-ui="watch-home-customization"]');
+      const homeAppearance=watchHomeAppearance(watch);
+      await homeAppearance.open();
+      const layout=homeAppearance.layout;
       await layout.waitFor();
       await fit(layout);
       const hero=layout.getByRole('checkbox',{name:'Cinematic hero'});
@@ -111,6 +116,7 @@ export async function verifyWatchSettingsOverlaysBrowser({browser,origin,install
       await hero.press('Space');assert.equal(await hero.isChecked(),true);
       await layout.getByRole('heading',{name:'Home layout'}).scrollIntoViewIfNeeded();
       await shot('home-customize');
+      await homeAppearance.close();
       await watch.locator('[data-ui="watch-rail-actions"]').getByRole('button',{name:'Settings',exact:true}).click();
       const catalogButton=watch.getByRole('button',{name:'Browse catalogues',exact:true});
       await catalogButton.click();

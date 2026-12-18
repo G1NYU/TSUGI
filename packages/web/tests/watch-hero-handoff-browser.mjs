@@ -118,7 +118,7 @@ export async function verifyWatchHeroHandoffBrowser({browser,origin,installDeskt
     assert.notEqual(await selector('front').evaluate(image=>image.currentSrc),firstSource);
 
     assert.equal(await watch.getByRole('button',{name:'Motion',exact:true}).count(),0);
-    assert.equal(await watch.locator('[data-ui="watch-home-controls"]').evaluate(el=>getComputedStyle(el).borderBottomWidth),'0px');
+    assert.equal(await watch.locator('[data-ui="watch-home-controls"]').count(),0,'no duplicate toolbar between hero and shelves');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'movies-home-2048.png'),animations:'disabled'});
     // Interrupted transitions may cancel without transitionend. A retained,
     // fully opaque old frame must not reappear after changing motion settings.

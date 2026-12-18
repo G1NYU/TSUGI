@@ -66,7 +66,7 @@ export async function verifyWatchWindowChromeBrowser({ browser, origin, installD
             const rail = hub.querySelector('.tsugi-watch-shared-rail').getBoundingClientRect();
             const art = element.querySelector('.tsugi-watch-featured-art').getBoundingClientRect();
             const copy = element.querySelector('.tsugi-watch-featured-copy').getBoundingClientRect();
-            const rows = hub.querySelector('[data-ui="watch-home-controls"]').getBoundingClientRect();
+            const rows = hub.querySelector('[data-collection-group], [data-home-resume], [data-home-spotlight]').getBoundingClientRect();
             return { clearance: copy.left - rail.right, alignment: copy.left - rows.left, artStart: art.left - rail.right, artEnd: art.right };
           });
           assert.ok(measured.clearance >= 44 && measured.clearance < 68, `Standalone Home ${width}: hero clearance ${JSON.stringify(measured)}`);

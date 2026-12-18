@@ -1,6 +1,6 @@
 import { CachedImage } from '@/components/cached-image';
 import { WatchIcon } from './watch-icons';
-import { LiquidHeart } from './watch-motion';
+import { LiquidHeart, Segments } from './watch-motion';
 import { magneticAction } from '@/components/interaction-motion';
 import { appearanceStyle, artworkQuality, CardPreferences, useAppearance, type Appearance } from './watch-preferences';
 import { WatchPosterCard } from './watch-rating-badges';
@@ -48,7 +48,7 @@ type Target={key:string;source:AddonSource;catalog:AddonSource['manifest']['cata
 type Row={page?:CatalogPage;error?:boolean;loading?:boolean;skip:number;pageSkip?:number;repeated?:boolean};
 type Props={
   profileId:number;posterPattern?:string;sources:AddonSource[];busy:boolean;active:boolean;paused:boolean;
-  scope?:Scope;includeHistory?:boolean;seriesDiscovery?:boolean;calendarOnly?:boolean;resumeOnly?:boolean;browseNavigation?:React.ReactNode;viewContinue?():void;viewQueue?():void;initialQuery?:string;searchMount?:HTMLElement|null;homeControlsEnabled?:boolean;searchOnly?:boolean;run(work:()=>Promise<void>):Promise<void>;
+  scope?:Scope;includeHistory?:boolean;seriesDiscovery?:boolean;calendarOnly?:boolean;resumeOnly?:boolean;browseNavigation?:React.ReactNode;viewContinue?():void;initialQuery?:string;searchMount?:HTMLElement|null;homeLayoutMount?:HTMLElement|null;searchOnly?:boolean;run(work:()=>Promise<void>):Promise<void>;
   cardActions?(item:Item):CardContextAction[];
   openTitle(item:Item,sourceId?:number,opener?:HTMLElement):void;openHistory?(progress:WatchProgress,metadata?:AddonMetadata,mode?:WatchHistoryOpenMode,opener?:HTMLElement):void;historyMenuDestination?:WatchHistoryMenuDestination;openAddons():void;
 };
@@ -126,7 +126,8 @@ function deviceCatalogueRegion(){
 function pinnedHomeSection(layout:WatchHomeLayout,section:HomeSection){
   return isHomeCollectionGroup(section)&&!layout.unpinned?.includes(section);
 }
-function HomeCustomization({layout,save,error,busy}:{layout:WatchHomeLayout;save(next:WatchHomeLayout):void;error:boolean;busy:boolean}){
+const homeFilters=['all','movie','series'] as const;
+function HomeCustomization({layout,save,error,busy,filter,changeFilter,refresh}:{layout:WatchHomeLayout;save(next:WatchHomeLayout):void;error:boolean;busy:boolean;filter:HomeWatchFilter;changeFilter(next:HomeWatchFilter):void;refresh?:React.ReactNode}){
   const labels={resume:t`Continue watching`,next:t`Next episodes`,movie:t`Popular movies`,series:t`Popular series`};
   const automatic=deviceCatalogueRegion();
   const {order}=layout;
@@ -184,6 +185,12 @@ function HomeCustomization({layout,save,error,busy}:{layout:WatchHomeLayout;save
   const choices=regions.map(code=>({code,label:names.of(code)??code})).sort((a,b)=>a.label.localeCompare(b.label));
   return <section ref={panel} className="tsugi-home-customization tsugi-settings-surface" data-ui="watch-home-customization" aria-label={t`Home layout`}>
     <h3 className="tsugi-settings-section-header"><WatchIcon name="SlidersHorizontal"/><Trans>Home layout</Trans></h3>
+    <div className="tsugi-settings-section tsugi-home-customization-block" role="group" aria-label={t`Home catalogue`}>
+      <div className="setting tsugi-settings-row" data-watch-choice=""><span><Trans>Titles on Home</Trans></span>
+        <Segments label={t`Titles on Home`} choices={[t`All titles`,t`Movies`,t`Series`]} value={homeFilters.indexOf(filter)} change={index=>{const next=homeFilters[index];if(next&&!busy)changeFilter(next);}}/>
+      </div>
+      {refresh}
+    </div>
     <div className="tsugi-settings-section tsugi-home-customization-block" role="group" aria-label={t`Hero and catalogue region`}>
     <div className="tsugi-home-customization-row tsugi-settings-row"><label><input type="checkbox" className="tsugi-settings-switch" checked={layout.hero} disabled={busy} onChange={event=>save({...layout,hero:event.target.checked})}/><span><Trans>Cinematic hero</Trans></span></label></div>
     <div className="tsugi-home-customization-row tsugi-settings-row tsugi-home-catalogue-region">
@@ -514,7 +521,7 @@ const WatchCatalogueShelf=React.memo(function WatchCatalogueShelf({home,homeFilt
   </section>;
 });
 
-function CatalogueRows({homeKey,profileId,posterPattern,sources,targets,busy,active,paused,run,openTitle,openAddons,includeHistory,openHistory,historyMenuDestination,cardActions,browseNavigation,viewContinue,viewQueue,catalogueAction,homeControlsEnabled,resumeOnly=false,search,scope='all',kind='all',seriesDiscovery=false,streamNotice}:Props & {homeKey?:string;targets:Target[];search:string;kind?:Kind;catalogueAction?:React.ReactNode;streamNotice?:React.ReactNode}){
+function CatalogueRows({homeKey,profileId,posterPattern,sources,targets,busy,active,paused,run,openTitle,openAddons,includeHistory,openHistory,historyMenuDestination,cardActions,browseNavigation,viewContinue,catalogueAction,homeLayoutMount,resumeOnly=false,search,scope='all',kind='all',seriesDiscovery=false,streamNotice}:Props & {homeKey?:string;targets:Target[];search:string;kind?:Kind;catalogueAction?:React.ReactNode;streamNotice?:React.ReactNode}){
   const home=!!includeHistory&&!resumeOnly&&!search;
   const [homeFilter,setHomeFilter]=React.useState<HomeWatchFilter>('all');
   const [homeLayout,setHomeLayout]=React.useState(()=>readWatchHomeLayout(profileId));
@@ -531,9 +538,8 @@ function CatalogueRows({homeKey,profileId,posterPattern,sources,targets,busy,act
   }
   const appearance=React.useContext(CardPreferences);
   const orderedHomeSections=homeLayout.order.filter(section=>!homeLayout.hidden.includes(section));
-  const [customizing,setCustomizing]=React.useState(false);
+  const customizing=!!homeLayoutMount;
   const [layoutError,setLayoutError]=React.useState(false);
-  const homeControlsId=React.useId();
   const homeActive=home&&active&&!paused;
   const movieFeed=useHomePopular(profileId,'movie',homeActive&&(homeLayout.hero||!homeLayout.hidden.includes('movie')));
   const seriesFeed=useHomePopular(profileId,'series',homeActive&&(homeLayout.hero||!homeLayout.hidden.includes('series')));
@@ -677,33 +683,15 @@ function CatalogueRows({homeKey,profileId,posterPattern,sources,targets,busy,act
         {resumeCards}
       </MediaRow>}
     </section>:null;
-  const controlsVisible=homeLayout.controlsVisible;
-  const toggleLabel=controlsVisible?t`Hide Home controls`:t`Show Home controls`;
-  const controlsToggle=homeControlsEnabled?
-    <button type="button" className="tsugi-home-controls-toggle" aria-label={toggleLabel} aria-expanded={controlsVisible} aria-controls={homeControlsId}
-      onClick={()=>{saveHomeLayout({...homeLayout,controlsVisible:!controlsVisible});setCustomizing(false);}}>
-      <TsugiIcon name={controlsVisible?'up':'down'}/><span className={controlsVisible?'sr-only':undefined}>{toggleLabel}</span>
-    </button>:null;
   return <>
     {home&&<MoviesHomeHero profileId={profileId} featuredItems={featuredItems} active={active} paused={paused}
       busy={busy} customizing={customizing} continuing={continuing} openTitle={openTitle} openHistory={openHistory} cardActions={cardActions}/>}
-    {home?<div className="tsugi-home-controls" data-ui="watch-home-controls" data-controls-visible={controlsVisible||undefined}>
-      <nav id={homeControlsId} className="tsugi-watch-text-tabs tsugi-home-tabs" data-ui="watch-hub-tabs" data-selection-glide="border" aria-label={t`Browse Watch`} hidden={!!homeControlsEnabled&&!controlsVisible}>
-        {([['all',t`For you`],['movie',t`Movies`],['series',t`Series`]] as const).map(([value,label])=><button type="button" key={value} aria-current={homeFilter===value?'page':undefined} aria-pressed={homeFilter===value} disabled={busy} onClick={()=>setHomeFilter(value)}>{label}</button>)}
-        {viewQueue&&<button type="button" data-glide-action="" disabled={busy} onClick={viewQueue}><Trans>My queue</Trans></button>}
-        <div className="tsugi-home-tools">
-          {controlsVisible&&streamNotice}
-          <button type="button" className="tsugi-home-customize" aria-expanded={customizing} disabled={busy} onClick={()=>setCustomizing(value=>!value)}><Trans>Customize</Trans></button>
-          {catalogueAction}
-        </div>
-        <SelectionGlide kind="border" selection={homeFilter} keyboard/>
-      </nav>
-      {!controlsVisible&&streamNotice}
-      {controlsToggle}
-    </div>:!search&&(resumeOnly?<div className="tsugi-watch-resume-tools">{browseNavigation}{catalogueAction}</div>
+    {home?<>{streamNotice&&<div className="tsugi-home-source-notice" data-ui="watch-home-source-notice">{streamNotice}</div>}</>
+      :!search&&(resumeOnly?<div className="tsugi-watch-resume-tools">{browseNavigation}{catalogueAction}</div>
       :<>{browseNavigation}{catalogueAction&&<div className="tsugi-watch-catalogue-tools">{catalogueAction}</div>}</>)}
     {home&&!customizing&&layoutError&&<p role="alert" className="tsugi-watch-muted"><Trans>Home layout could not be saved.</Trans></p>}
-    {home&&customizing&&<HomeCustomization layout={homeLayout} save={saveHomeLayout} error={layoutError} busy={busy}/>}
+    {home&&homeLayoutMount&&createPortal(<HomeCustomization layout={homeLayout} save={saveHomeLayout}
+      error={layoutError} busy={busy} filter={homeFilter} changeFilter={setHomeFilter} refresh={catalogueAction}/>,homeLayoutMount)}
     {home?orderedHomeSections.map(section=><React.Fragment key={section}>
       {section==='resume'?resumeShelf:section==='next'?homeFilter!=='movie'&&openHistory?<WatchNextEpisodeShelf profileId={profileId} history={history} sources={sources} active={homeActive} busy={busy} open={openHistory} menuDestination={historyMenuDestination} cardActions={cardActions} resumeArtwork={borrowMetadata}/>:null:isHomeCollectionGroup(section)?<HomeCollectionRow group={section} pinned={pinnedHomeSection(homeLayout,section)} busy={busy} onTogglePin={()=>saveHomeLayout(toggleWatchHomePin(homeLayout,section))}
         selection={collection?.group===section?collection:null} select={selectCollection}>

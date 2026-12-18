@@ -1,3 +1,4 @@
+import { watchHomeAppearance } from './watch-home-appearance-test.mjs';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
@@ -333,12 +334,12 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     assert.equal(await song.locator('.queue-indicator').count(),1,'the active row retains its icon');
     await home.close();
     const watch=await open('video');
-    const watchHub=watch.locator('[data-ui="watch-hub-tabs"]');
-    const watchHomeControls=watch.getByRole('button',{name:'Show Home controls',exact:true});
-    if(await watchHomeControls.isVisible())await watchHomeControls.click();
-    await watchHub.waitFor();
-    await checkGroup('Watch browse',watchHub);
-    await checkKeyboardGlide(watch,'Watch browse',watchHub);
+    const watchHome=watchHomeAppearance(watch.locator('[data-page="direct-watch"]'));
+    await watchHome.open();
+    const watchTypes=watchHome.layout.getByRole('group',{name:'Titles on Home',exact:true});
+    await watchTypes.getByRole('button',{name:'All titles',exact:true}).press('ArrowRight');
+    assert.equal(await watchTypes.getByRole('button',{name:'Movies',exact:true}).getAttribute('aria-pressed'),'true');
+    await watchHome.close();
     await measureRail(watch,'watch');
     await watch.close();
     const reader=await open('read');
@@ -497,7 +498,7 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     const rows=await dock(vault).getByRole('button').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().toJSON()));
     assert.ok(rows.every((row,i)=>i===0||(row.y>=rows[i-1].bottom&&Math.abs(row.x-rows[0].x)<1)),'compact dock keeps four separate vertical targets');
     await dock(vault).getByRole('button',{name:'Movies & TV',exact:true}).click();
-    await vault.locator('[data-ui="watch-hub-tabs"]').waitFor();
+    await vault.locator('[data-page="direct-watch"] [data-ui="watch-catalogue-board"][data-watch-home="true"]').waitFor();
     await current(vault,'Movies & TV').waitFor();
     await dock(vault).getByRole('button',{name:'Vault',exact:true}).click();
     await current(vault,'Vault').waitFor();

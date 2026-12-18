@@ -16,7 +16,7 @@ function Group({icon,title,description,hidden,children}:{icon:React.ComponentPro
   </section>;
 }
 
-function Preferences({profile,query}:{profile:number;query:string}){
+function Preferences({profile,query,homeMatch}:{profile:number;query:string;homeMatch:boolean}){
   const [a,save]=useAppearance(profile);
   const [error,setError]=React.useState(false);
   const helpId=React.useId();
@@ -49,7 +49,7 @@ function Preferences({profile,query}:{profile:number;query:string}){
   const matches=groups.map(({title,description,fields})=>hasWords([title,description,...fields].join(' '),words));
   return <>
     {error&&<p role="alert"><Trans>Changes apply for this session only. Storage is unavailable.</Trans></p>}
-    <p className="watch-settings-empty" role="status" hidden={matches.some(Boolean)}><Trans>No setting matches.</Trans></p>
+    <p className="watch-settings-empty" role="status" hidden={matches.some(Boolean)||homeMatch}><Trans>No setting matches.</Trans></p>
     <Group icon="Image" title={groups[0].title} description={groups[0].description} hidden={!matches[0]}>
       {options(t`Row card style`,'tv',[t`Poster`,t`TV`])}
       <div className="sample tsugi-settings-inset"><div key={a.effect} data-effect={a.effect} style={{width:a.tv?164+a.size*22:65+a.size*8,aspectRatio:a.tv?'16/9':'2/3',borderRadius:a.radius}}>
@@ -78,12 +78,15 @@ function Preferences({profile,query}:{profile:number;query:string}){
   </>;
 }
 
-export function AppearanceTools({profile}:{profile:number}){
+export function AppearanceTools({profile,homeLayoutMount}:{profile:number;homeLayoutMount?:(node:HTMLDivElement|null)=>void}){
   const [search,setSearch]=React.useState(false);
   const field=React.useRef<HTMLInputElement>(null);
   const dialog=React.useRef<HTMLDialogElement>(null);
   const [opened,setOpened]=React.useState(false);
   const [query,setQuery]=React.useState('');
+  const [tab,setTab]=React.useState(0);
+  const words=searchWords(query);
+  const homeMatch=!!homeLayoutMount&&!!words.length&&hasWords([t`Home layout`,t`Titles on Home`,t`All titles`,t`Movies`,t`Series`,t`Cinematic hero`,t`Catalogue region`,t`Home sections`,t`Continue watching`,t`Next episodes`,t`Popular movies`,t`Popular series`,t`Discover`,t`Streaming Services`,t`Genres`,t`Refresh catalogues`,t`Restore default layout`,t`Pin`,t`Unpin`,t`Move up`,t`Move down`].join(' '),words);
   const headingId=React.useId(), dialogId=React.useId();
   function filter(value:string){
     setQuery(value);
@@ -101,7 +104,7 @@ export function AppearanceTools({profile}:{profile:number}){
     </form>
     <button type="button" aria-label={t`Appearance`} title={t`Appearance`} aria-haspopup="dialog" aria-controls={dialogId} onClick={()=>{setOpened(true);dialog.current?.showModal();dialog.current?.scrollTo(0,0);}}><WatchIcon name="SlidersHorizontal"/><span><Trans>Appearance</Trans></span></button>
     <dialog ref={dialog} id={dialogId} className="watch-panel tsugi-settings-surface" aria-labelledby={headingId}
-      onClose={()=>{setOpened(false);setQuery('');}}
+      onClose={()=>{setOpened(false);setQuery('');setTab(0);}}
       onScroll={event=>event.currentTarget.toggleAttribute('data-settings-scrolled',event.currentTarget.scrollTop>1)}
       onClick={event=>{
         if(event.target!==event.currentTarget)return;
@@ -115,7 +118,11 @@ export function AppearanceTools({profile}:{profile:number}){
           onChange={event=>filter(event.currentTarget.value)}
           onKeyDown={event=>{if(event.key==='Escape'&&query&&!event.nativeEvent.isComposing){event.preventDefault();filter('');}}}/>
       </header>
-      {opened&&<Preferences profile={profile} query={query}/>}
+      {opened&&homeLayoutMount&&<div className="watch-settings-destinations">
+        <Segments label={t`Appearance sections`} choices={[t`Appearance`,t`Home layout`]} value={tab} change={next=>{setTab(next);filter('');}}/>
+      </div>}
+      {opened&&(!homeLayoutMount||tab===0||!!words.length)&&<Preferences profile={profile} query={query} homeMatch={homeMatch}/>}
+      {opened&&homeLayoutMount&&(words.length?homeMatch:tab===1)&&<div ref={homeLayoutMount} data-ui="watch-appearance-home"/>}
     </dialog>
   </div>;
 }

@@ -1,3 +1,4 @@
+import { watchHomeAppearance } from './watch-home-appearance-test.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -33,17 +34,15 @@ export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,instal
     await picker.locator('[data-watch-destination="standalone"]').click();
     await picker.getByRole('button',{name:'Continue',exact:true}).click();
     const board=watch.locator('[data-ui="watch-catalogue-board"]');
-    const custom=board.locator('[data-ui="watch-home-customization"]');
+    const homeAppearance=watchHomeAppearance(watch);
+    const custom=homeAppearance.layout;
     const control=id=>custom.locator('[data-home-section-control="'+id+'"]');
     const group=id=>board.locator('[data-collection-group="'+id+'"]');
     const rowSequence=()=>board.locator('[data-collection-group],[data-home-resume],[data-home-spotlight]').evaluateAll(nodes=>
       nodes.map(node=>node.dataset.collectionGroup??node.dataset.homeSpotlight??'resume'));
     const controlSequence=()=>custom.locator('[data-home-section-control]').evaluateAll(nodes=>nodes.map(node=>node.dataset.homeSectionControl));
     const visibleOrder=order=>order.filter(id=>id!=='next');
-    const openCustomize=async()=>{
-      await board.getByRole('button',{name:'Customize',exact:true}).click();
-      await custom.waitFor();
-    };
+    const openCustomize=homeAppearance.open;
     await board.locator('[data-home-resume] [data-ui="wide-card"]').first().waitFor();
     // A row participates in ordering before its offscreen posters mount.
     await board.locator('[data-home-spotlight="series"] [data-ui="media-row-title"]').waitFor();
@@ -86,6 +85,7 @@ export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,instal
     await page.keyboard.press('Escape');
     await page.mouse.up();
     await custom.locator('[data-dragging]').waitFor({state:'hidden'});
+    await openCustomize();
     assert.deepEqual(await controlSequence(),defaults,'cancel retains the saved order');
 
     // Confirm a cross-row drop; then use the existing keyboard control to
@@ -135,7 +135,9 @@ export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,instal
     const persisted=['resume','next',launchers[0],'movie','series',...launchers.slice(1)];
     assert.deepEqual(await controlSequence(),persisted);
     assert.deepEqual(await rowSequence(),visibleOrder(persisted));
+    await homeAppearance.close();
     await directPin.press('Enter');
+    await homeAppearance.open();
     assert.equal(await directPin.getAttribute('aria-pressed'),'false');
     await control('streaming-services').getByRole('button',{name:'Pin Streaming Services',exact:true}).waitFor();
     assert.deepEqual(await rowSequence(),visibleOrder(persisted),'pin state never overrides custom row order');

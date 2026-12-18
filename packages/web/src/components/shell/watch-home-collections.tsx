@@ -117,13 +117,11 @@ function useCollectionParallax(){
       if(!rect.width||!rect.height)return;
       const x=(sample.x-rect.left)/rect.width*2-1;
       const y=(sample.y-rect.top)/rect.height*2-1;
-      const crop=.058;
       const clamp=(n:number)=>Math.max(-1,Math.min(1,n));
-      // Scale leaves .06 of each axis on either edge: translation is strictly
-      // smaller than that even at a narrow tile width.
-      const offsetX=(clamp(x)*Math.min(12,rect.width*crop)).toFixed(1);
-      const offsetY=(clamp(y)*Math.min(8,rect.height*crop)).toFixed(1);
-      const transform=`translate3d(${offsetX}px,${offsetY}px,0) scale(1.12)`;
+      // Drift the shared sheen a few pixels without moving or scaling the art.
+      const offsetX=(clamp(x)*Math.min(10,rect.width*.045)).toFixed(1);
+      const offsetY=(clamp(y)*Math.min(7,rect.height*.045)).toFixed(1);
+      const transform=`translate3d(${offsetX}px,${offsetY}px,0)`;
       if(sample.tile.style.getPropertyValue(parallaxTransform)!==transform)sample.tile.style.setProperty(parallaxTransform,transform);
       if(sample.tile.dataset.collectionParallax!=='tracking')sample.tile.dataset.collectionParallax='tracking';
     });
@@ -157,7 +155,6 @@ export function HomeCollectionRow({group,pinned,busy,onTogglePin,selection,selec
           const open=selection?.tile.id===tile.id;
           return <CarouselItem key={tile.id} className="tsugi-home-collection-slide">
             <button type="button" className="tsugi-home-collection-tile" data-collection-tile={tile.id} data-collection-art={tile.kind==='provider'?'service':tile.type===undefined?'genre':'discover'} aria-label={tile.label}
-              data-genre-printed-label={tile.kind==='discovery'&&tile.type===undefined&&!liveGenreArt.has(tile.value as HomeGenre)||undefined}
               aria-expanded={open} aria-controls={open?panel:undefined} onClick={event=>select({group,tile,opener:event.currentTarget})}>
               <CollectionTileArt tile={tile}/>
             </button>

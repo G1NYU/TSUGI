@@ -13,36 +13,24 @@
 .tsugi-home-collection-viewport {overflow:hidden;min-width:0}
 .tsugi-home-collection-track {display:flex;gap:var(--collection-gap);margin:0!important;padding:0!important}
 .tsugi-home-collection-track .tsugi-home-collection-slide {flex:0 0 calc((100% - var(--collection-gap)*5)/6);min-width:0;margin:0!important;padding:0!important}
-.tsugi-home-collection-tile {position:relative;display:block;width:100%;aspect-ratio:290/164;overflow:hidden;border:0;border-radius:12px;background:var(--tsugi-surface);isolation:isolate}
-/* Only the photographic or color layer moves; labels, marks, hit areas and
-   outlines stay still. On printed covers the title is part of the picture,
-   so let the light drift across the fixed art rather than moving its letters. */
-.tsugi-home-collection-tile {container-type:inline-size}
+.tsugi-home-collection-tile {position:relative;display:block;width:100%;aspect-ratio:290/164;overflow:hidden;border:0;border-radius:12px;isolation:isolate}
+/* Use one sheen on every collection card. Photographs otherwise appear to move
+   much more than abstract gradients at the same scale. Inset rings, labels,
+   marks and the entire pointer target stay stationary. */
+.tsugi-home-collection-tile {container-type:inline-size;background:var(--collection-art,var(--tsugi-surface))}
 .tsugi-collection-cover {display:block;width:100%;height:100%;object-fit:cover}
-.tsugi-home-collection-tile:is([data-collection-art='discover'],[data-collection-art='service'])::before {
-  content:"";position:absolute;inset:0;z-index:-1;background:var(--collection-art);pointer-events:none;
-}
-.tsugi-home-collection-tile[data-genre-printed-label]::before {
-  content:"";position:absolute;inset:0;z-index:1;pointer-events:none;opacity:0;
-  background:radial-gradient(ellipse at 68% 12%,#eef1ff3b,transparent 58%);
-}
 @media (any-hover:hover) and (any-pointer:fine) and (prefers-reduced-motion:no-preference) {
   @media not (forced-colors:active) {
-    .tsugi-home-collection-tile::before,
-    .tsugi-home-collection-tile:not([data-genre-printed-label]) .tsugi-collection-cover {
-      transform:translate3d(0,0,0) scale(1);
-      transition:transform 155ms cubic-bezier(.2,.8,.2,1), opacity 155ms ease-out, filter 155ms ease-out;
+    .tsugi-home-collection-tile::before {
+      content:"";position:absolute;inset:0;z-index:1;pointer-events:none;opacity:0;
+      background:radial-gradient(ellipse closest-side,#e3ecff1e,transparent);
+      transition:transform 155ms cubic-bezier(.2,.8,.2,1), opacity 155ms ease-out;
     }
-    .tsugi-home-collection-tile[data-collection-parallax='tracking']:hover:not(:active,:focus-visible)::before,
-    .tsugi-home-collection-tile[data-collection-parallax='tracking']:hover:not(:active,:focus-visible):not([data-genre-printed-label]) .tsugi-collection-cover {
+    .tsugi-home-collection-tile[data-collection-parallax='tracking']:hover:not(:active,:focus-visible)::before {
       transform:var(--collection-parallax-transform);
+      opacity:1;
     }
-    .tsugi-home-collection-tile[data-collection-parallax='tracking']:hover:not(:active,:focus-visible):is([data-collection-art='discover'],[data-collection-art='service'])::before {
-      filter:brightness(var(--collection-hover-light,1.12));
-    }
-    .tsugi-home-collection-tile[data-collection-parallax='tracking']:hover:not(:active,:focus-visible)[data-genre-printed-label]::before {opacity:1}
-    .tsugi-home-collection-tile:is(:active,:focus-visible,[data-collection-parallax='paused'])::before,
-    .tsugi-home-collection-tile:is(:active,:focus-visible,[data-collection-parallax='paused']) .tsugi-collection-cover {transition:none}
+    .tsugi-home-collection-tile:is(:active,:focus-visible,[data-collection-parallax='paused'])::before {transition:none}
   }
 }
 .tsugi-home-collection-tile[data-collection-art='discover'] {
@@ -73,7 +61,7 @@
 /* Keep provider identity separate from the panel so the artwork never grows
    with the card's hover treatment, or loses detail when the row gets wider. */
 .tsugi-home-collection-tile[data-collection-art='service'] {
-  --service-glow:#111720;--collection-hover-light:1.29;
+  --service-glow:#111720;
   display:grid;place-items:center;
   --collection-art:radial-gradient(ellipse at 64% 112%,var(--service-glow),#08090c 82%);
   --collection-inset:inset 0 0 0 1px #ffffff14;
@@ -88,7 +76,7 @@
 .tsugi-home-collection-tile[data-collection-tile='paramount-plus'] {--service-glow:#192659}
 .tsugi-home-collection-tile[data-collection-tile='shudder'] {--service-glow:#332125}
 .tsugi-collection-service-mark {
-  position:absolute;top:50%;left:50%;translate:-50% -50%;
+  position:absolute;top:50%;left:50%;z-index:2;translate:-50% -50%;
   display:block;width:min(55%,240px);height:45%;min-height:0;max-height:125px;
   object-fit:contain;object-position:center;
 }

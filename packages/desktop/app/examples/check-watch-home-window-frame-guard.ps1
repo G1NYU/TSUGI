@@ -1,7 +1,12 @@
 param([Parameter(Mandatory)][string]$Probe,[Parameter(Mandatory)][string]$Destination,[string]$Exercise,
-    [int]$RestoredWidth,[int]$RestoredHeight,[int]$MaximizedWidth,[int]$MaximizedHeight)
+    [int]$RestoredWidth,[int]$RestoredHeight,[int]$MaximizedWidth,[int]$MaximizedHeight,[string]$BenchmarkRevision)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Motion capture requires the isolated Actions runner desktop.' }
+$standardBenchmark = $env:TSUGI_STANDARD_RESIZE_BENCHMARK -eq '1'
+if ($standardBenchmark -and (-not $Exercise -or $BenchmarkRevision -notmatch '^[0-9a-f]{40}$' -or
+    $env:TSUGI_WINDOW_ENABLE_FRAME_GUARD -eq '1' -or $env:TSUGI_REPLAY_DIRECT_ONLY -eq '1')) {
+    throw 'The benchmark needs isolated fixture exercise, exact source revision and standard resize only.'
+}
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing.Common
 
 Add-Type @'
@@ -140,12 +145,14 @@ if (-not [WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$enabled,0
 $labels = @{ 'maximize'='01-maximize'; 'minimize maximized'='02-minimize-maximized'; 'restore maximized via system command'='03-restore-maximized'; 'restore windowed'='06-restore-windowed'; 'minimize windowed'='07-minimize-windowed'; 'restore windowed via system command'='08-restore-windowed-taskbar' }
 if ($Exercise) {
     $labels = @{}
-    $repeat = 1..4 | ForEach-Object { "movies-home-repeat-$_" }
+    $repeat = if ($standardBenchmark) {
+        @(1..2 | ForEach-Object { "movies-home-repeat-$_"; "movies-discover-repeat-$_" })
+    } else { @(1..4 | ForEach-Object { "movies-home-repeat-$_" }) }
     $controls = @('music-discover','reader-library','music-discover-repeat-1','reader-library-repeat-1','music-discover-repeat-2','reader-library-repeat-2')
     foreach ($pane in (@('movies-home','movies-discover') + $repeat + $controls)) {
         foreach ($kind in @('01-maximize','02-minimize-maximized','03-restore-maximized','04-restore-windowed','05-minimize-windowed','06-restore-taskbar')) {
             $direct = $env:TSUGI_REPLAY_DIRECT_ONLY -eq '1' -and $pane -match '^(movies-home|music-discover)(-|$)'
-            if ($direct -and $kind -in @('02-minimize-maximized','03-restore-maximized')) { continue }
+            if (($standardBenchmark -or $direct) -and $kind -in @('02-minimize-maximized','03-restore-maximized')) { continue }
             $labels["$pane-$kind"] = "$pane-$kind"
         }
     }
@@ -435,7 +442,7 @@ try {
             }
             [ordered]@{
                 phase=$label
-                intendedInput=if ($maximizing) { 'maximize' } elseif ($label -match '^(movies-home-repeat-(2|4)|(?:music-discover|reader-library)-repeat-2)-') { 'steady-window-quick-restore' } elseif ($label -match '-repeat-(1|3)-') { 'quick-restore' } else { 'hovered-restore' }
+                intendedInput=if ($maximizing) { 'maximize' } elseif ($standardBenchmark) { 'quick-restore' } elseif ($label -match '^(movies-home-repeat-(2|4)|(?:music-discover|reader-library)-repeat-2)-') { 'steady-window-quick-restore' } elseif ($label -match '-repeat-(1|3)-') { 'quick-restore' } else { 'hovered-restore' }
                 prepareLeadMs=if ($prepare) { $click.at - $prepare.at }
                 inputToIpcMs=$click.at - $pointer.at
                 inputToNativeGeometryMs=$target.At - $pointer.at
@@ -448,26 +455,47 @@ try {
             }
         })
         ConvertTo-Json -InputObject $resizeTransitions | Set-Content -LiteralPath (Join-Path $Destination 'resize-transition-timing.json') -Encoding utf8 -NoNewline
-        $moviesHome = @('movies-home') + @(1..4 | ForEach-Object { "movies-home-repeat-$_" })
+        $repeats = if ($standardBenchmark) { 2 } else { 4 }
+        $moviesHome = @('movies-home') + @(1..$repeats | ForEach-Object { "movies-home-repeat-$_" })
+        $moviesDiscover = @('movies-discover')
+        if ($standardBenchmark) { $moviesDiscover += @('movies-discover-repeat-1','movies-discover-repeat-2') }
         $controlsByHub = [ordered]@{
             Music = @('music-discover','music-discover-repeat-1','music-discover-repeat-2')
             Reader = @('reader-library','reader-library-repeat-1','reader-library-repeat-2')
         }
-        $expectedPhases = @(foreach ($pane in @($moviesHome + @('movies-discover') + $controlsByHub.Music + $controlsByHub.Reader)) {
+        $expectedPhases = @(foreach ($pane in @($moviesHome + $moviesDiscover + $controlsByHub.Music + $controlsByHub.Reader)) {
             "$pane-01-maximize"
             "$pane-04-restore-windowed"
         })
         $phaseMismatch = @(Compare-Object @($expectedPhases | Sort-Object) @($resizeTransitions.phase | Sort-Object) -CaseSensitive)
         if ($phaseMismatch.Count) { throw "Unexpected or missing native resize observations: $($phaseMismatch.InputObject -join ', ')." }
         $movieRestores = @($resizeTransitions | Where-Object { $_.phase -in @($moviesHome | ForEach-Object { "$_-04-restore-windowed" }) })
-        if (@($movieRestores | Where-Object guardObserved).Count -ne $moviesHome.Count) {
+        if (-not $standardBenchmark -and @($movieRestores | Where-Object guardObserved).Count -ne $moviesHome.Count) {
             throw 'Every Movies Home Restore must have a native frame cover.'
         }
         foreach ($hub in $controlsByHub.Keys) {
             $restored = @($resizeTransitions | Where-Object { $_.phase -in @($controlsByHub[$hub] | ForEach-Object { "$_-04-restore-windowed" }) })
             if ($restored | Where-Object guardObserved) { throw "The $hub control hub unexpectedly showed a native frame cover." }
         }
-        $withoutPaint = @($resizeTransitions | Where-Object { $_.phase -like '*-04-restore-windowed' -and $null -eq $_.inputToLivePaintMs })
+        if ($standardBenchmark) {
+            $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+            [ordered]@{
+                schema=1
+                evidence='windows-webview2-fixture'
+                sourceRevision=$BenchmarkRevision
+                exeSha256=(Get-FileHash -LiteralPath $Probe -Algorithm SHA256).Hash
+                platform=[System.Environment]::OSVersion.VersionString
+                captures='CopyFromScreen'
+                restored=@($RestoredWidth,$RestoredHeight)
+                maximized=@($MaximizedWidth,$MaximizedHeight)
+                workArea=@($work.X,$work.Y,$work.Width,$work.Height)
+                windowDpi=[WindowAnimationSetting]::GetDpiForWindow($hwnd)
+            } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $Destination 'benchmark-manifest.json') -Encoding utf8 -NoNewline
+            if ($resizeTransitions | Where-Object { $_.guardObserved -or $null -ne $_.prepareLeadMs }) {
+                throw 'Standard resize unexpectedly requested or showed a temporary frame cover.'
+            }
+        }
+        $withoutPaint = @($resizeTransitions | Where-Object { ($standardBenchmark -or $_.phase -like '*-04-restore-windowed') -and $null -eq $_.inputToLivePaintMs })
         if ($withoutPaint.Count) { throw "No exact live paint witness: $($withoutPaint.phase -join ', ')." }
         Write-Host "Physical resize phases: $($resizeTransitions | ConvertTo-Json -Compress)"
         Write-Host "Physical Restore IPC-to-windowed: $($restores | ConvertTo-Json -Compress)"

@@ -1,3 +1,4 @@
+import { watchHomeAppearance } from './watch-home-appearance-test.mjs';
 import assert from 'node:assert/strict';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 
@@ -58,7 +59,7 @@ export async function verifyWatchCataloguesOffBrowser({browser,origin,installDes
       if(await close.isVisible())await close.click();
     };
     await assertHome();
-    await board.getByRole('button',{name:'Refresh catalogues',exact:true}).click();
+    await watchHomeAppearance(watch).refresh();
     await assertHome();
     await movie.click();
     await detail.locator('[data-ui="watch-play-title"]').click();

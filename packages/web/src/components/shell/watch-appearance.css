@@ -268,3 +268,7 @@
 @media(prefers-reduced-motion:no-preference) {
   .watch-hero-menu:popover-open {animation:watch-pop .27s cubic-bezier(.2,.8,.2,1)}
 }
+
+.watch-settings-destinations{margin-block:3px 14px}
+.watch-panel [data-ui='watch-appearance-home'] .tsugi-home-customization{padding-block-end:0}
+.watch-panel [data-ui='watch-appearance-home'] .tsugi-watch-catalogue-refresh{justify-self:start}

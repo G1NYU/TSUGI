@@ -1,3 +1,4 @@
+import { watchHomeAppearance } from './watch-home-appearance-test.mjs';
 import assert from 'node:assert/strict';
 import { readFile,writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -38,7 +39,7 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
     await picker.locator('[data-watch-destination="standalone"]').click();
     await picker.getByRole('button',{name:'Continue',exact:true}).click();
     const board=watch.locator('[data-ui="watch-catalogue-board"]');
-    const filters=board.locator('[data-ui="watch-hub-tabs"]');
+    const homeAppearance=watchHomeAppearance(watch);
     const group=id=>board.locator('[data-collection-group="'+id+'"]');
     const card=name=>board.locator('[data-collection-tile]').and(board.getByRole('button',{name,exact:true}));
     const detail=watch.locator('[data-ui="watch-item-details"]');
@@ -100,7 +101,7 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
             &&Math.abs((art.top+art.bottom-rect.top-rect.bottom)/2)<=.25;
           const mode=button.dataset.collectionArt;
           return {tile:button.dataset.collectionTile,top:rect.top,bottom:rect.bottom,height:rect.height,width:rect.width,left:rect.left,right:rect.right,
-            artwork:mode==='discover'?!!label&&getComputedStyle(button,'::before').backgroundImage.startsWith('radial-gradient')
+            artwork:mode==='discover'?!!label&&getComputedStyle(button).backgroundImage.startsWith('radial-gradient')
               &&label.scrollWidth<=label.clientWidth+1&&label.scrollHeight<=rect.height
               :mode==='service'?!!img&&centered&&art.width<=240.25&&getComputedStyle(img).objectFit==='contain'
               :!!img&&Math.max(Math.abs(art.top-rect.top),Math.abs(art.bottom-rect.bottom))<=.25,
@@ -123,37 +124,47 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
     };
     const getPaint=node=>{
       const image=node.querySelector('.tsugi-collection-cover');
-      const art=image&&!node.hasAttribute('data-genre-printed-label')?image:null;
-      const style=art?getComputedStyle(art):getComputedStyle(node,'::before');
-      const identity=node.querySelector('.tsugi-collection-cover-label strong,.tsugi-collection-service-mark')??image;
+      const style=getComputedStyle(node,'::before');
+      const identity=node.querySelector('.tsugi-collection-cover-label strong');
+      const art=image??node.querySelector('.tsugi-collection-service-mark');
       const matrix=new DOMMatrixReadOnly(style.transform==='none'?undefined:style.transform);
       const rect=element=>{
         const {x,y,width,height}=element.getBoundingClientRect();return [x,y,width,height];
       };
       return {duration:Math.max(...style.transitionDuration.split(', ').map(Number.parseFloat)),
         easing:style.transitionTimingFunction.split('),')[0].replace(/\)$/, ''),
-        x:matrix.e,y:matrix.f,sx:matrix.a,sy:matrix.d,filter:style.filter,
-        button:rect(node),identity:identity?rect(identity):null};
+        x:matrix.e,y:matrix.f,sx:matrix.a,sy:matrix.d,opacity:style.content==='none'?0:Number(style.opacity),sheen:style.backgroundImage,
+        button:rect(node),identity:identity?rect(identity):null,art:art?rect(art):null};
     };
+    // Sample horizontally above the carousel arrows so they cannot mask a tile.
+    const directionsToTest=[['left',-1,-.65],['right',1,-.65],['top',0,-1],['bottom',0,1]];
     const placement=async tile=>{
       await tile.evaluate(node=>{node.closest('[data-collection-group]').scrollIntoView({block:'center',behavior:'instant'});});
-      if(!await tile.evaluate(node=>{
-        const card=node.getBoundingClientRect(),clip=node.closest('.tsugi-home-collection-viewport').getBoundingClientRect();
-        return card.left+8>=clip.left&&card.right-8<=clip.right;
-      }))await tile.evaluate(node=>{node.focus({preventScroll:true});node.blur();});
-      await tile.evaluate(async node=>{
-        let stable=0,last;
-        for(let frame=0;frame<60&&stable<4;frame++){
-          await new Promise(resolve=>requestAnimationFrame(resolve));
-          const now=node.getBoundingClientRect();
-          stable=last&&Math.abs(now.x-last.x)<.05&&Math.abs(now.y-last.y)<.05?stable+1:0;
-          last=now;
-        }
-        if(stable<4)throw new Error('collection rail did not settle before measuring motion');
-      });
+      const row=tile.locator('xpath=ancestor::section[@data-collection-group]');
+      // Focus can reveal a later slide flush against the trailing arrow. Move
+      // the actual carousel until all of the hover samples clear the controls.
+      for(let attempt=0;attempt<14;attempt++){
+        const placement=await tile.evaluate(async (node,samples)=>{
+          let stable=0,last;
+          for(let frame=0;frame<60&&stable<4;frame++){
+            await new Promise(resolve=>requestAnimationFrame(resolve));
+            const now=node.getBoundingClientRect();
+            stable=last&&Math.abs(now.x-last.x)<.05&&Math.abs(now.y-last.y)<.05?stable+1:0;
+            last=now;
+          }
+          if(stable<4)throw new Error('collection rail did not settle before measuring motion');
+          const card=node.getBoundingClientRect(),clip=node.closest('.tsugi-home-collection-viewport').getBoundingClientRect();
+          const hittable=samples.every(([,x,y])=>document.elementFromPoint(card.left+card.width*(.5+x*.34),card.top+card.height*(.5+y*.34))?.closest('[data-collection-tile]')===node);
+          return {hittable,dir:card.left+card.width/2<clip.left+clip.width/2?'previous':'next'};
+        },directionsToTest);
+        if(placement.hittable)return;
+        await row.locator('button[data-dir="'+placement.dir+'"]').click();
+        await page.mouse.move(2,2);
+      }
+      throw new Error('collection hover sample is obscured: '+await tile.getAttribute('data-collection-tile'));
     };
     const equalGeometry=(before,after,label)=>{
-      for(const field of ['button','identity']){
+      for(const field of ['button','identity','art']){
         if(!before[field])continue;
         before[field].forEach((value,i)=>assert.ok(Math.abs(value-after[field][i])<=.5,label+' fixed '+field+' geometry'));
       }
@@ -161,36 +172,38 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
     const waitPaint=(id,x,y,animate=true)=>page.waitForFunction(([id,x,y,animate])=>{
       const node=document.querySelector('[data-collection-tile="'+id+'"]');
       if(!node)return false;
-      const image=node.querySelector('.tsugi-collection-cover');
-      const style=image&&!node.hasAttribute('data-genre-printed-label')?getComputedStyle(image):getComputedStyle(node,'::before');
+      const style=getComputedStyle(node,'::before');
       const matrix=new DOMMatrixReadOnly(style.transform==='none'?undefined:style.transform);
-      const axis=(value,expected)=>expected===0?Math.abs(value)<.26:value*expected>2;
-      if (!axis(matrix.e,x)||!axis(matrix.f,y)||Math.abs(matrix.a-(animate?1.12:1))>.003)return false;
+      const axis=(value,expected)=>expected===0?Math.abs(value)<.26:value*Math.sign(expected)>2;
+      if(!axis(matrix.e,x)||!axis(matrix.f,y)||matrix.a!==1||matrix.d!==1||
+          (style.content!=='none'&&Math.abs(Number(style.opacity)-(animate?1:0))>.005))return false;
       if(animate){
         const target=node.style.getPropertyValue('--collection-parallax-transform').match(/translate3d\((-?[0-9.]+)px,(-?[0-9.]+)px,0\)/);
         if(!target||Math.abs(matrix.e-Number(target[1]))>.16||Math.abs(matrix.f-Number(target[2]))>.16)return false;
       }
-      const {width,height}=node.getBoundingClientRect();
-      return !animate||((matrix.a-1)*width/2>=Math.abs(matrix.e)-.1&&(matrix.d-1)*height/2>=Math.abs(matrix.f)-.1);
+      return true;
     },[id,x,y,animate]);
     const verifyCardFeedback=async(width,mode='normal')=>{
       const animate=mode==='normal';
       const evidence=[];
-      let easing;
-      for(const id of ['new-movies','netflix','action',...(width===2048&&animate?['comedy']:[])]){
+      let easing,sheen,referenceDirections;
+      for(const id of ['new-movies','netflix','action',...(animate?['comedy','crime','documentary','drama']:[])]){
         const tile=board.locator('[data-collection-tile="'+id+'"]');
         await page.mouse.move(2,2);
         await tile.evaluate(node=>{if(document.activeElement instanceof HTMLElement)document.activeElement.blur();});
         await placement(tile);
         const before=await tile.evaluate(getPaint);
         const [left,top,w,h]=before.button;
+        const clip={x:left,y:top,width:w,height:h};
         if(!animate)assert.equal(before.duration,0,id+' no transition in '+mode);
-        assert.equal(before.filter.includes('blur'),false,id+' art stays sharp');
+        assert.ok(!animate||before.sheen.startsWith('radial-gradient'),id+' uses the shared hover sheen');
         easing??=before.easing;
+        sheen??=before.sheen;
+        assert.equal(before.sheen,sheen,id+' uses the same intensity and shape as other collection families');
         assert.equal(before.easing,easing,id+' shares easing with other collection families');
-        if(screenshotDir&&animate)await tile.screenshot({path:join(screenshotDir,'collection-parallax-'+width+'-'+id+'-rest.png'),animations:'disabled'});
+        if(screenshotDir&&animate)await page.screenshot({clip,path:join(screenshotDir,'collection-parallax-'+width+'-'+id+'-rest.png'),animations:'disabled'});
         const directions=[];
-        for(const [name,x,y] of [['left',-1,0],['right',1,0],['top',0,-1],['bottom',0,1]]){
+        for(const [name,x,y] of directionsToTest){
           const p=[left+w*(.5+x*.34),top+h*(.5+y*.34)];
           const hit=await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.closest('[data-collection-tile]')?.getAttribute('data-collection-tile'),p);
           assert.equal(hit,id,width+'px '+id+' '+name+' is hittable');
@@ -199,8 +212,9 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
           const paint=await tile.evaluate(getPaint);
           equalGeometry(before,paint,id+' '+width+'px '+name);
           assert.equal(paint.duration,animate?.155:0,id+' appropriate motion duration while pointed ('+mode+')');
-          directions.push({name,x:paint.x,y:paint.y,scale:paint.sx});
-          if(screenshotDir&&animate&&['left','right'].includes(name))await tile.screenshot({path:join(screenshotDir,'collection-parallax-'+width+'-'+id+'-'+name+'.png'),animations:'disabled'});
+          assert.ok(Math.abs(paint.x)<=10&&Math.abs(paint.y)<=7,id+' sheen displacement stays bounded');
+          directions.push({name,x:Math.round(paint.x*10)/10,y:Math.round(paint.y*10)/10,scale:paint.sx,opacity:paint.opacity});
+          if(screenshotDir&&animate&&['left','right'].includes(name))await page.screenshot({clip,path:join(screenshotDir,'collection-parallax-'+width+'-'+id+'-'+name+'.png'),animations:'disabled'});
         }
         await page.mouse.down();
         await waitPaint(id,0,0,false);
@@ -216,6 +230,12 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
           await waitPaint(id,0,0,false);
           equalGeometry(before,await tile.evaluate(getPaint),id+' keyboard focus has stationary artwork');
           await tile.evaluate(node=>node.blur());
+        }
+        referenceDirections??=directions;
+        for(const [index,direction] of directions.entries()){
+          const reference=referenceDirections[index];
+          assert.ok(Math.abs(direction.x-reference.x)<=.3&&Math.abs(direction.y-reference.y)<=.3,id+' shares directional displacement with other card families');
+          assert.ok(Math.abs(direction.opacity-reference.opacity)<=.005,id+' shares sheen opacity with other card families');
         }
         evidence.push({id,directions});
       }
@@ -373,9 +393,8 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
     await capture('collection-launchers-compact',discover);
     const geometry=await discover.evaluate(node=>({right:node.getBoundingClientRect().right,width:innerWidth,scroll:document.documentElement.scrollWidth}));
     assert.ok(geometry.right<=geometry.width+1&&geometry.scroll<=geometry.width+1,'compact collection stays inside canvas');
-    const customize=filters.getByRole('button',{name:'Customize',exact:true});
-    await customize.click();
-    const custom=board.locator('[data-ui="watch-home-customization"]');
+    await homeAppearance.open();
+    const custom=homeAppearance.layout;
     const region=custom.getByRole('combobox',{name:'Catalogue region'});
     assert.equal(await region.locator('option[value=""]').textContent(),'Automatic');
     await region.selectOption('US');
@@ -385,7 +404,7 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
     await custom.getByRole('button',{name:'Unpin Genres',exact:true}).click();
     assert.equal(await genres.getByText('Pinned',{exact:true}).count(),0);
     await custom.getByRole('button',{name:'Pin Genres',exact:true}).click();
-    await customize.click();
+    await homeAppearance.close();
     await card('Netflix').press('Enter');
     await opened.getByRole('button',{name:'Festival film US',exact:true}).waitFor();
     assert.equal(await opened.locator('.tsugi-home-collection-panel-header small').innerText(),'Availability by JustWatch via TMDB');

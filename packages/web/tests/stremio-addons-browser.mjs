@@ -1,3 +1,4 @@
+import { watchHomeAppearance } from './watch-home-appearance-test.mjs';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { mkdir,readFile } from 'node:fs/promises';
@@ -959,7 +960,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
       await page.waitForFunction(()=>window.__posterReuses>0,null,{timeout:8000});
       await assertArtwork(film);
       console.log('PASS: a reduced catalogue preview was reused after navigation.');
-      await watch.getByRole('button',{name:'Refresh catalogues',exact:true}).click();
+      await watchHomeAppearance(watch).refresh();
       await page.waitForFunction(count=>window.__stremioFixture.calls.filter(call=>
         call.kind==='profile-request'&&call.action.kind==='browse-catalog'&&
         ['films','mal.airing'].includes(call.action.catalogId)&&!call.action.extras.search).length>count,beforeReturn);
@@ -1111,8 +1112,13 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
       assert.deepEqual(await rail.locator('[data-ui="watch-hub-navigation"] .tsugi-rail-label').allTextContents(),['Explore','Your library']);
       const utility=rail.locator('[data-ui="watch-rail-actions"]');
       if(refreshLabel){
-        await watch.locator('[data-ui="watch-catalogue-board"]').getByRole('button',{name:refreshLabel,exact:true}).waitFor();
-        assert.equal(await rail.getByRole('button',{name:refreshLabel,exact:true}).count(),0,'refresh belongs to the catalogue toolbar');
+        if(refreshLabel==='Refresh catalogues'){
+          const settings=watchHomeAppearance(watch);
+          await settings.open();
+          await settings.layout.getByRole('button',{name:refreshLabel,exact:true}).waitFor();
+          await settings.close();
+        }else await watch.locator('[data-ui="watch-catalogue-board"]').getByRole('button',{name:refreshLabel,exact:true}).waitFor();
+        assert.equal(await rail.getByRole('button',{name:refreshLabel,exact:true}).count(),0,'refresh is not duplicated on the rail');
       }
       assert.deepEqual(await utility.locator('button').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))),['Streaming hubs','Settings'],'utilities are separate from browsing');
       assert.ok(await utility.locator('button').evaluateAll(nodes=>nodes.every((node,index)=>index===0||node.getBoundingClientRect().top-nodes[index-1].getBoundingClientRect().bottom<=12)),'utility rows have ordinary rail spacing');
@@ -1164,54 +1170,15 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
       return first.width>=143&&Math.abs(first.width-second.width)<1;
     }),'TMDB poster widths match across the row');
     assert.ok(await board.evaluate(node=>node.querySelector('[data-home-spotlight="series"]').compareDocumentPosition(node.querySelector('[data-home-catalogue]'))&Node.DOCUMENT_POSITION_FOLLOWING),'regular addon shelves follow the default TMDB sections');
-    const homeFilters=watch.locator('[data-ui="watch-hub-tabs"]');
-    const customize=homeFilters.getByRole('button',{name:'Customize',exact:true});
-    const customization=board.locator('[data-ui="watch-home-customization"]');
-    const homeControlToggle=board.locator('[data-ui="watch-home-controls"] .tsugi-home-controls-toggle');
-    assert.equal(await watch.locator('.tsugi-home-controls-toggle').count(),1,'there is only one Home control toggle');
-    assert.equal(await hero.locator('.tsugi-home-controls-toggle').count(),0,'Home control toggle stays out of the hero');
-    const toggleBelowHero=()=>homeControlToggle.evaluate(node=>{
-      const b=node.getBoundingClientRect(),hero=node.closest('[data-watch-home]').querySelector('[data-ui="hero"]');
-      const art=hero.getBoundingClientRect(),strip=node.closest('[data-ui="watch-home-controls"]').getBoundingClientRect();
-      const copy=hero.querySelector('.tsugi-watch-featured-copy').getBoundingClientRect();
-      return strip.top>=art.bottom-1&&b.right<=strip.right+1&&b.height>=36&&Math.abs(strip.left-copy.left)<=4;
-    });
-    assert.ok(await toggleBelowHero(),'Home controls sit below the artwork, aligned with the title actions');
-    assert.ok(await board.locator('[data-ui="watch-home-controls"]').evaluate(node=>{
-      const r=node.getBoundingClientRect(),filter=node.querySelector('nav > button').getBoundingClientRect();
-      const tools=node.querySelector('.tsugi-home-tools').getBoundingClientRect();
-      return r.height<=49&&Math.abs((filter.top+filter.bottom-tools.top-tools.bottom)/2)<=2;
-    }),'wide Home shares one baseline for filters and utilities');
-    await homeControlToggle.getByText('Hide Home controls',{exact:true}).waitFor();
-    assert.equal(await homeControlToggle.getAttribute('aria-controls'),await homeFilters.getAttribute('id'));
-    await customize.click();
-    await customization.waitFor();
-    const shelfGap=()=>board.evaluate(node=>node.querySelector('[data-home-resume]').getBoundingClientRect().top-node.querySelector('.tsugi-home-featured').getBoundingClientRect().bottom);
-    const expandedGap=await shelfGap();
-    await homeControlToggle.press('Enter');
-    assert.equal(await homeControlToggle.getAttribute('aria-expanded'),'false');
-    assert.ok(await homeControlToggle.evaluate(node=>node===document.activeElement),'the keyboard toggle keeps focus while the strip closes');
-    assert.equal(await homeFilters.evaluate(node=>node.getClientRects().length),0,'collapsing removes the full strip from layout');
-    assert.equal(await customization.count(),0,'closing the strip also closes customization');
-    assert.ok(await shelfGap()+32<expandedGap,'Home shelves move up rather than keeping an empty toolbar row');
-    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-home-controls-hidden.png'),animations:'disabled'});
-    const watchNavigation=watch.locator('.tsugi-watch-nav');
-    await watchNavigation.getByRole('button',{name:'Favorites',exact:true}).click();
-    assert.equal(await homeControlToggle.count(),0,'Home controls do not replace navigation on other Watch screens');
-    await watchNavigation.getByRole('button',{name:'Home',exact:true}).click();
-    await homeControlToggle.getByText('Show Home controls',{exact:true}).waitFor();
-    await spotlightCard(movieSpotlight,'Fixture franchise sequel');
-    assert.equal(await homeFilters.isVisible(),false,'the profile keeps its hidden toolbar when reopened');
+    const homeAppearance=watchHomeAppearance(watch);
+    const customization=homeAppearance.layout;
+    assert.equal(await board.getByRole('button',{name:'Customize',exact:true}).count(),0,'Appearance is the only customization entry');
+    assert.equal(await board.locator('[data-ui="watch-hub-tabs"]').count(),0,'the redundant Home filter strip is absent');
     await page.setViewportSize({width:390,height:780});
-    assert.ok(await toggleBelowHero(),'the restore control remains below the artwork at 390px');
     const resumeHeading=board.locator('[data-home-resume] [data-ui="media-row-title"]');
     assert.ok(await resumeHeading.evaluate(node=>getComputedStyle(node).whiteSpace==='normal'&&node.scrollWidth<=node.clientWidth+1),'the compact resume heading is never truncated by row controls');
-    await homeControlToggle.press('Space');
-    assert.equal(await homeControlToggle.getAttribute('aria-expanded'),'true');
-    await homeFilters.getByRole('button',{name:'My queue',exact:true}).waitFor();
     await page.setViewportSize({width:1600,height:900});
-    console.log('PASS: Watch Home strip fully collapses, preserves focus and profile preference, and restores at 390px.');
-    await customize.click();
+    await homeAppearance.open();
     await customization.getByRole('button',{name:'Move Popular series up',exact:true}).click();
     assert.deepEqual(await board.locator('[data-home-spotlight]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-home-spotlight'))),['series','movie']);
     await customization.getByRole('checkbox',{name:'Popular movies',exact:true}).uncheck();
@@ -1221,13 +1188,13 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await hero.waitFor({state:'detached'});
     await watch.locator('[data-ui="tsugi-workspace-titlebar"]').waitFor({state:'visible'});
     assert.ok(await watch.evaluate(root=>parseFloat(getComputedStyle(root).borderTopWidth)>=40),'disabling the cinematic hero restores normal window clearance');
-    await customize.click();
-    await watch.getByRole('button',{name:'Refresh catalogues',exact:true}).click();
+    await customization.getByRole('button',{name:'Refresh catalogues',exact:true}).click();
+    await homeAppearance.close();
     await spotlightCard(seriesSpotlight,'Related fixture series');
     assert.equal(await movieSpotlight.count(),0,'hidden Home sections survive refresh');
     assert.equal(await hero.count(),0);
     await film.waitFor();
-    await customize.click();
+    await homeAppearance.open();
     await page.setViewportSize({width:720,height:900});
     await customization.scrollIntoViewIfNeeded();
     assert.ok(await customization.evaluate(node=>{
@@ -1245,7 +1212,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     assert.equal(await movieToggle.isChecked(),false);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-home-customize-compact.png'),animations:'disabled'});
     await customization.getByRole('button',{name:'Restore default layout',exact:true}).click();
-    await customize.click();
+    await homeAppearance.close();
     await page.setViewportSize({width:1600,height:900});
     await spotlightCard(movieSpotlight,'Fixture franchise sequel');
     await spotlightCard(seriesSpotlight,'Related fixture series');
@@ -1329,38 +1296,27 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await movieSpotlight.scrollIntoViewIfNeeded();
     await movieSpotlight.locator('[data-shape=poster]').first().waitFor();
     console.log('PASS: independent TMDB landscape spotlights, profile layout reorder/hide/restore and ordinary addon posters.');
-    await homeFilters.getByRole('button',{name:'Movies',exact:true}).click();
+    await homeAppearance.filter('Movies');
     await film.waitFor();
     assert.equal(await seriesSpotlight.count(),0);
     await movieSpotlight.waitFor();
     assert.equal(await malRow.getByRole('button',{name:'MAL airing series fixture',exact:true}).count(),0);
     await malRow.getByRole('button',{name:'MAL airing film fixture',exact:true}).waitFor();
     assert.equal(await board.locator('[data-ui="watch-continue-shelf"]').count(),0);
-    await homeFilters.getByRole('button',{name:'Series',exact:true}).click();
+    await homeAppearance.filter('Series');
     assert.equal(await movieSpotlight.count(),0);
     await seriesSpotlight.waitFor();
     await malRow.getByRole('button',{name:'MAL airing series fixture',exact:true}).waitFor();
     assert.equal(await film.count(),0);
     assert.equal(await malRow.getByRole('button',{name:'MAL airing film fixture',exact:true}).count(),0);
-    await homeFilters.getByRole('button',{name:'For you',exact:true}).click();
+    await homeAppearance.filter('All titles');
     await film.waitFor();
     await cachedResume.waitFor();
     await watch.evaluate(node=>node.scrollTo({top:0,behavior:'instant'}));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-home-reference.png'),animations:'disabled'});
-    const hubTabs=watch.locator('[data-ui="watch-hub-tabs"]');
-    assert.equal(await hubTabs.getByRole('button',{name:'For you',exact:true}).getAttribute('aria-current'),'page');
-    await page.mouse.move(0,0);
-    const hubTabStyles=await hubTabs.locator(':scope > button').evaluateAll(async nodes=>{
-      await new Promise(resolve=>requestAnimationFrame(resolve));
-      await Promise.all(nodes.flatMap(node=>node.getAnimations().filter(a=>a.playState==='running').map(a=>a.finished.catch(()=>{}))));
-      return nodes.map(node=>{
-        const probe=document.createElement('span');probe.style.color='var(--tsugi-accent)';node.append(probe);
-        const accent=getComputedStyle(probe).color;probe.remove();
-        const style=getComputedStyle(node);
-        return {label:node.textContent,current:node.getAttribute('aria-current')==='page',color:style.color,accent,background:style.backgroundColor,image:style.backgroundImage,shadow:style.boxShadow,border:style.borderBottomWidth,radius:style.borderRadius,after:getComputedStyle(node,'::after').content,height:node.getBoundingClientRect().height};
-      });
-    });
-    assert.ok(hubTabStyles.length>1&&hubTabStyles.filter(tab=>tab.current).length===1&&hubTabStyles.every(tab=>tab.background==='rgba(0, 0, 0, 0)'&&tab.image==='none'&&tab.shadow==='none'&&tab.border==='0px'&&tab.radius==='0px'&&['none','normal'].includes(tab.after)&&tab.height>=36&&(!tab.current||tab.color===tab.accent)),'Home filter buttons use accent text without individual tiles or underline decorations: '+JSON.stringify(hubTabStyles));
+    await homeAppearance.open();
+    assert.equal(await customization.getByRole('button',{name:'All titles',exact:true}).getAttribute('aria-pressed'),'true');
+    await homeAppearance.close();
     await board.locator('[data-ui="watch-continue-shelf"]').getByRole('button',{name:'View all',exact:true}).click();
     await watch.locator('[data-watch-pane="continue"]').waitFor();
     await cachedResume.waitFor();
@@ -1741,7 +1697,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     if(screenshotDir){await watchCarouselHero.scrollIntoViewIfNeeded();await page.screenshot({path:join(screenshotDir,'watch-tmdb-hero.png'),animations:'disabled'});}
     // Preserve the original exact addon carousel coverage under a TMDB outage.
     await page.evaluate(()=>{window.__stremioFixture.tmdbPopularUnavailable=true;});
-    await watch.getByRole('button',{name:'Refresh catalogues',exact:true}).click();
+    await watchHomeAppearance(watch).refresh();
     await movieSpotlight.getByText('Discovery unavailable.',{exact:true}).waitFor();
     await seriesSpotlight.getByText('Discovery unavailable.',{exact:true}).waitFor();
     await film.waitFor();
@@ -2346,7 +2302,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
       ];
       return {old,calls:f.calls.length,profileId:p.profileId};
     });
-    await watch.getByRole('button',{name:'Refresh catalogues',exact:true}).click();
+    await watchHomeAppearance(watch).refresh();
     const nextShelf=board.locator('[data-ui="watch-next-episode-shelf"]');
     const nextCard=nextShelf.locator('[data-ui="wide-card"]').filter({hasText:'Fixture anime series'});
     const completedNext=nextShelf.locator('[data-ui="wide-card"]').filter({hasText:'Completed anime fixture'});
@@ -2410,18 +2366,18 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await alignedHomeShelves();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-home-next-episodes-compact.png'),animations:'disabled'});
     await page.setViewportSize({width:1600,height:900});
-    await homeFilters.getByRole('button',{name:'Movies',exact:true}).click();
+    await homeAppearance.filter('Movies');
     await nextShelf.waitFor({state:'detached'});
-    await homeFilters.getByRole('button',{name:'Series',exact:true}).click();
+    await homeAppearance.filter('Series');
     await nextCard.waitFor();
-    await homeFilters.getByRole('button',{name:'For you',exact:true}).click();
-    await customize.click();
+    await homeAppearance.filter('All titles');
+    await homeAppearance.open();
     const nextToggle=customization.getByRole('checkbox',{name:'Next episodes',exact:true});
     await nextToggle.uncheck();
     await nextShelf.waitFor({state:'detached'});
     await previousEpisode.waitFor();
     await nextToggle.check();
-    await customize.click();
+    await homeAppearance.close();
     await nextCard.waitFor();
     const menuStart=await page.evaluate(()=>window.__stremioFixture.calls.length);
     const nextPrimary=nextCard.locator('button');
@@ -2483,7 +2439,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     console.log('PASS: compact exact next-episode shelf, passive reads, filters, profile-local customization, mouse and keyboard menu actions, and exact title/stream selection.');
     // Hold optional responses rather than asserting an arbitrary wall-clock
     // threshold. Both catalogue reads are warm on this same profile.
-    await watch.getByRole('button',{name:'Refresh catalogues',exact:true}).click();
+    await watchHomeAppearance(watch).refresh();
     await spotlightCard(movieSpotlight,'Spotlight movie three');
     await spotlightCard(seriesSpotlight,'Spotlight series three');
     const feedCalls=await page.evaluate(()=>window.__stremioFixture.calls.filter(a=>a.kind==='profile-request'&&a.action.kind==='tmdb-popular').length);
@@ -3009,7 +2965,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await item.getByRole('heading',{name:'Fixture franchise sequel',exact:true}).waitFor();
     await watch.getByRole('button',{name:'Close title',exact:true}).click();
     await page.evaluate(()=>{window.__stremioFixture.tmdbPopularUnavailable=true;});
-    await watch.getByRole('button',{name:'Refresh catalogues',exact:true}).click();
+    await watchHomeAppearance(watch).refresh();
     await movieSpotlight.getByText('Discovery unavailable.',{exact:true}).waitFor();
     await watch.getByRole('button',{name:'Public movie fixture',exact:true}).waitFor();
     await page.evaluate(()=>{window.__stremioFixture.tmdbPopularUnavailable=false;});
@@ -4318,7 +4274,6 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await cardStyle.getByRole('button',{name:'Poster',exact:true}).click();
     await panel.getByRole('button',{name:'Close settings'}).click();
     await rail.locator('[data-ui="watch-rail-search"]').getByRole('button',{name:'Search movies & series',exact:true}).waitFor();
-    await watch.locator('[data-ui="watch-catalogue-board"]').getByRole('button',{name:'Refresh catalogues',exact:true}).waitFor();
     // The approved hierarchy separates primary search, browsing, utilities and the real profile.
     const watchGlyphs=await rail.locator('.tsugi-watch-nav [data-rail-glyph]').evaluateAll(nodes=>nodes.map(node=>({name:node.getAttribute('data-rail-glyph'),fill:node.getAttribute('fill'),stroke:node.getAttribute('stroke')})));
     assert.deepEqual(watchGlyphs.map(g=>g.name),['search','home','discover','anime','tv','calendar','tv','heart','list','following','history','grid','settings'],'primary search precedes discovery/library groups, with Following before history and utilities last');
@@ -4333,10 +4288,13 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     assert.equal(await switchGlyph.getAttribute('fill'),'none');
     assert.equal(await switchGlyph.getAttribute('stroke'),'currentColor');
     assert.equal(await rail.locator('[data-ui="watch-profile-badge"] [data-rail-glyph="people"]').count(),1,'unconfigured profile uses the reference outline avatar');
-    const refreshGlyph=watch.locator('[data-ui="watch-catalogue-board"]').getByRole('button',{name:'Refresh catalogues',exact:true}).locator('[data-movie-glyph="refresh"]');
-    assert.equal(await refreshGlyph.count(),1,'refresh remains reachable in the catalogue toolbar');
+    const homeSettings=watchHomeAppearance(watch);
+    await homeSettings.open();
+    const refreshGlyph=homeSettings.layout.getByRole('button',{name:'Refresh catalogues',exact:true}).locator('[data-movie-glyph="refresh"]');
+    assert.equal(await refreshGlyph.count(),1,'refresh remains reachable in Appearance → Home layout');
     assert.equal(await refreshGlyph.getAttribute('fill'),'currentColor');
     assert.equal(await refreshGlyph.getAttribute('stroke'),'none');
+    await homeSettings.close();
     async function watchSetting(name){
       const nav=watch.locator('[data-ui="watch-settings-navigation"]');
       if(!await nav.isVisible())await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Settings',exact:true}).click();
