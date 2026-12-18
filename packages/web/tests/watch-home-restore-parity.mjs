@@ -1,5 +1,5 @@
-// Exact #209 Windows Movies Home replay. Both arms use the real Home and
-// native caption path; only the persisted Cinematic hero setting differs.
+// Exact #209 Windows Movies Home replay. Compare a real wheel then warm
+// caption hover against an immediate physical Restore after the same wheel.
 import assert from 'node:assert/strict';
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -7,8 +7,9 @@ import { pathToFileURL } from 'node:url';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 
 const arm=process.env.TSUGI_RESTORE_PARITY_ARM;
-assert.ok(['movies-hero-on','movies-hero-off'].includes(arm));
-const heroOn=arm==='movies-hero-on';
+assert.ok(['movies-scroll-warm','movies-scroll-immediate'].includes(arm));
+const immediate=arm==='movies-scroll-immediate';
+const heroOn=true;
 const origin='http://aiostreams.localhost';
 const layoutKey='tsugi-watch-home-layout-v1:1';
 const settings={
@@ -57,6 +58,69 @@ function boot(settings,installFixture){
   fixture.profiles[0].watchSetup={tmdbConnected:true,accountProvider:'nuvio'};
   document.documentElement.dataset.restoreParity='ready';
 }
+if(process.argv[2]==='--validate-wheel'){
+  const target=process.argv[3];
+  const readJson=async name=>JSON.parse((await readFile(join(target,name),'utf8')).replace(/^\uFEFF/,''));
+  const [inputs,timings,rawLogs]=await Promise.all([
+    readJson('scroll-input-evidence.json'),readJson('resize-transition-timing.json'),
+    readFile(join(target,'guard-events.log'),'utf8'),
+  ]);
+  const events=rawLogs.replace(/^\uFEFF/,'').split(/\r?\n/).flatMap(message=>{
+    const stamp=/^([0-9-]+ [0-9:.]+)/.exec(message)?.[1];
+    if(!stamp)return [];
+    const at=Date.parse(stamp.replace(' ','T')+'Z');
+    return Number.isFinite(at)?[{at,message}]:[];
+  });
+  assert.equal(inputs.length,5,'one physical wheel and click sequence per Restore lap');
+  const results=inputs.map(entry=>{
+    const reasons=[];
+    const timing=timings.find(row=>row.phase===entry.phase);
+    const ipcAt=entry.clickAt+(timing?.inputToIpcMs??0);
+    const afterWheel=events.filter(e=>e.at>=entry.wheelAt&&e.at<=ipcAt+250);
+    const request=afterWheel.find(e=>e.at>=ipcAt-2&&e.message.includes('Restore reason: click'));
+    const invalidated=afterWheel.filter(e=>e.at<=(request?.at??ipcAt)
+      &&/renderer=Some\(Scroll\); cached_age_ms=Some\(\d+\)/.test(e.message)).at(-1);
+    const sequence=request?events.filter(e=>e.at>=request.at&&e.at<request.at+1200):[];
+    const reuse=sequence.some(e=>e.message.includes('prepared source reused'));
+    const fallback=sequence.find(e=>e.message.includes('using retained frame='));
+    const cover=sequence.find(e=>e.message.includes('frame guard presented'));
+    const reveal=sequence.find(e=>e.message.includes('revealed at target'));
+    const nativeCache=/click cached=([^;]+); pending=([^;]+); capturing=(true|false)/.exec(request?.message??'');
+    const seenWheel=entry.wheels.find(e=>e.trusted&&e.down&&e.at>=entry.wheelAt&&e.at<=entry.clickAt);
+    const shifted=entry.scrolls.filter(e=>e.trusted&&e.at>=entry.wheelAt&&e.at<=entry.clickAt
+      &&e.offset-entry.beforeOffset>=16&&e.offset-entry.beforeOffset<=400).at(-1);
+    const fromWheel=entry.clickAt-entry.wheelAt;
+    const fromLastScroll=shifted?entry.clickAt-shifted.at:null;
+    const fromInvalidation=invalidated?entry.clickAt-invalidated.at:null;
+    if(Math.abs(entry.beforeOffset)>2||!seenWheel||!shifted)reasons.push('No witnessed trusted wheel and native scroll displacement before physical click.');
+    if(!invalidated)reasons.push('Native log did not record Scroll invalidating an existing ready cached snapshot before command.');
+    if(!request||!nativeCache)reasons.push('Exact native click/cache log missing.');
+    if(immediate){
+      if(fromWheel<35||fromWheel>145||fromLastScroll===null||fromLastScroll>105||fromInvalidation===null
+         ||fromInvalidation<0||fromInvalidation>110)reasons.push('Immediate physical click did not follow actual scroll/invalidation within the predeclared window.');
+      if(nativeCache?.[1]==='ready'||reuse)reasons.push('Preview settled before the immediate click; not an invalidated-cache case.');
+    }else{
+      if(fromWheel<420||fromLastScroll===null||fromLastScroll<350)reasons.push('Warm control did not actually settle after the same wheel.');
+      if(nativeCache?.[1]!=='ready'||!reuse)reasons.push('Warm control did not reuse a ready snapshot.');
+    }
+    if(!Number.isFinite(timing?.inputToLivePaintMs))reasons.push('Existing exposed live-paint witness failed.');
+    if(!cover||!reveal||!timing?.guardObserved)reasons.push('Protected target cover and verified native target reveal not both observed.');
+    const path=reuse?'cached':fallback?'retained-fallback':cover?'fresh-capture':'unclassified';
+    return {phase:entry.phase,valid:reasons.length===0,reasons,path,cached:nativeCache?.[1]??null,
+      pending:nativeCache?.[2]??null,capturing:nativeCache?.[3]??null,
+      before:entry.beforeOffset,after:shifted?.offset??null,fromWheel,fromLastScroll,fromInvalidation,
+      inputToIpcMs:timing?.inputToIpcMs??null,ipcToNativeRequestMs:request?request.at-ipcAt:null,
+      requestToCoverMs:cover&&request?cover.at-request.at:null,
+      inputToVerifiedTargetMs:reveal?reveal.at-entry.clickAt:null,
+      inputToPolledGeometryMs:timing?.inputToNativeGeometryMs??null,
+      inputToLivePaintMs:timing?.inputToLivePaintMs??null,paintSampleSpanMs:timing?.paintSampleSpanMs??null};
+  });
+  await writeFile(join(target,'scroll-restore-validation.json'),JSON.stringify(results,null,2));
+  console.log('SCROLL_RESTORE_VALIDATION '+JSON.stringify(results));
+  assert.ok(results.every(r=>r.valid),'Invalid comparison: missing physical, cache-invalidation, or exposed-paint evidence; see recorded cases. Do not retry or report parity.');
+  process.exit(0);
+}
+
 if(process.argv[2]==='--prepare'){
   const file=process.argv[3],html=await readFile(file,'utf8');
   assert.ok(html.includes('<script>')&&!html.includes('dataset.restoreParity'));
@@ -118,12 +182,8 @@ async function recordState(name){
   return details;
 }
 try{
-  let ready=false;
-  for(let attempt=0;attempt<3&&!ready;attempt++){
-    await page.reload({waitUntil:'domcontentloaded'});
-    ready=await board.waitFor({state:'visible',timeout:15000}).then(()=>true,()=>false);
-  }
-  assert.ok(ready,'Expected visible Movies Home board, not setup or fallback');
+  await page.reload({waitUntil:'domcontentloaded'});
+  await board.waitFor({state:'visible',timeout:25000});
   assert.equal(await page.locator('html').getAttribute('data-restore-parity'),'ready');
 
   // Use the real checkbox, save through the app and then reload. The
@@ -191,7 +251,7 @@ try{
   assert.equal(await page.locator('dialog[open], [role="dialog"][aria-modal="true"]').count(),0);
   const evidence={arm,heroOn,rows,guard,ordinaryArt:[...ordinaryArt].sort(),protectedRequests,
     viewport:await page.evaluate(()=>({width:innerWidth,height:innerHeight,scale:devicePixelRatio,visible:!document.hidden,focused:document.hasFocus(),reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches})),
-    settingPersisted:true,method:'warm 450ms caption hover; identical production guard; actual Windows click-to-exposed live paint'};
+    settingPersisted:true,method:immediate?'native wheel then physical Restore after fixed 55ms predeclared interval':'same native wheel then 450ms caption hover; physical Restore'};
   assert.ok(evidence.viewport.visible&&evidence.viewport.focused,'sample only visible focused native window');
   await writeFile(at('fixture-evidence.json'),JSON.stringify(evidence,null,2));
   console.log('HERO_RESTORE_FIXTURE '+JSON.stringify(evidence));
@@ -213,8 +273,8 @@ await page.evaluate(()=>{
 });
 const buttons=page.locator('[data-ui="window-controls"]:visible');
 const atomic=async(name,value)=>{await writeFile(at(name+'.pending'),value);await rename(at(name+'.pending'),at(name));};
-let clickId=0,phaseId=0;
-async function press(label){
+let clickId=0,phaseId=0,wheelId=0;
+async function press(label,wheel){
   const control=buttons.getByRole('button',{name:label,exact:true});
   await control.waitFor();
   const result=await control.evaluate(button=>{
@@ -223,7 +283,7 @@ async function press(label){
   });
   assert.ok(result.hit,'Caption '+label+' must hit-test');
   const id=++clickId;
-  await atomic('click-'+id+'.json',JSON.stringify({id,button:1,inside:false}));
+  await atomic('click-'+id+'.json',JSON.stringify({id,button:1,inside:false,...(wheel?{wheel}:{})}));
   let ack;
   const until=Date.now()+2500;
   while(!ack&&Date.now()<until){
@@ -232,6 +292,7 @@ async function press(label){
   }
   assert.ok(ack?.id===id&&!ack.inside&&ack.button===1,'Actual physical caption click not acknowledged');
   await page.waitForFunction(before=>window.__nativeMotion.actions.slice(before).includes('window-maximize'),result.before,{timeout:2500});
+  return ack;
 }
 async function check(maximized){
   await buttons.getByRole('button',{name:maximized?'Restore':'Maximise',exact:true}).waitFor();
@@ -248,14 +309,86 @@ async function transition(label,action){
   await action();
   await pause(1500);
 }
+const testBoard=board;
+await testBoard.evaluate(node=>{
+  let scroller=node;
+  while(scroller&&!(scroller.scrollHeight>scroller.clientHeight+1&&/^(auto|scroll)$/.test(getComputedStyle(scroller).overflowY)))scroller=scroller.parentElement;
+  scroller??=document.scrollingElement;
+  if(!scroller)throw Error('No actual Movies Home scroller.');
+  const sample=window.__scrollRestoreSample={wheels:[],scrolls:[],scroller};
+  window.addEventListener('wheel',event=>{
+    if(event.target instanceof Node&&node.contains(event.target)){
+      sample.wheels.push({at:Date.now(),trusted:event.isTrusted,down:event.deltaY>0});
+    }
+  },{capture:true,passive:true});
+  window.addEventListener('scroll',event=>{
+    if(event.target===scroller||(scroller===document.scrollingElement&&event.target===document)){
+      sample.scrolls.push({at:Date.now(),trusted:event.isTrusted,offset:scroller.scrollTop});
+    }
+  },{capture:true,passive:true});
+});
+async function warmWheel(point){
+  const id=++wheelId;
+  await atomic('wheel-'+id+'.json',JSON.stringify({id,...point}));
+  const until=Date.now()+2500;
+  let ack;
+  while(!ack&&Date.now()<until){
+    try{ack=JSON.parse(await readFile(at('wheel-reply-'+id+'.json'),'utf8'));}
+    catch(error){if(error.code!=='ENOENT')throw error;await pause(15);}
+  }
+  assert.ok(ack?.id===id&&Number.isFinite(ack.at),'Physical wheel not acknowledged');
+  return ack.at;
+}
+const scrollInputs=[];
 await check(false);
 for(let lap=1;lap<=5;lap++){
+  // Position zero is setup only. The tested displacement must come from the
+  // physical Windows wheel, and is verified from trusted renderer events.
+  await page.evaluate(()=>{window.__scrollRestoreSample.scroller.scrollTop=0;});
   const phase=arm+'-'+lap;
   await transition(phase+'-01-maximize',()=>press('Maximise'));
   await check(true);
-  await buttons.getByRole('button',{name:'Restore',exact:true}).hover();
-  await pause(450);
-  await transition(phase+'-04-restore-windowed',()=>press('Restore'));
+  const control=buttons.getByRole('button',{name:'Restore',exact:true});
+  await control.hover();
+  await pause(450); // create a known prepared preview before invalidation
+  const start=await testBoard.evaluate(node=>{
+    const sample=window.__scrollRestoreSample;
+    sample.wheels=[];sample.scrolls=[];
+    const hero=node.querySelector('.tsugi-home-featured');
+    const r=hero?.getBoundingClientRect();
+    if(!r)throw Error('Visible Movies hero required for the wheel input.');
+    const midX=Math.min(r.right,innerWidth)-Math.max(r.left,0);
+    const midY=Math.min(r.bottom,innerHeight)-Math.max(r.top,64);
+    for(const fraction of [.56,.67,.40]){
+      const x=Math.ceil(Math.max(r.left,0)+midX*fraction);
+      const y=Math.ceil(Math.max(r.top,64)+midY*.34);
+      const hit=document.elementFromPoint(x,y);
+      if(hit&&hero.contains(hit)&&!hit.closest('button,a,input,select,textarea,[role="menuitem"]')){
+        return {offset:sample.scroller.scrollTop,x:Math.round(x*devicePixelRatio),y:Math.round(y*devicePixelRatio)};
+      }
+    }
+    throw Error('Cannot hit a safe noninteractive part of the actual Movies hero.');
+  });
+  const point={x:start.x,y:start.y};
+  let wheelAt;
+  if(!immediate){
+    wheelAt=await warmWheel(point);
+    await page.waitForFunction(wheelAt=>{
+      const events=window.__scrollRestoreSample.scrolls.filter(e=>e.at>=wheelAt&&e.trusted);
+      return events.at(-1)?.offset>=16&&Date.now()-events.at(-1).at>=180;
+    },wheelAt,{timeout:2000});
+    await control.hover();
+    await pause(450);
+  }
+  const label=phase+'-04-restore-windowed';
+  await transition(label,async()=>{
+    const click=await press('Restore',immediate?point:undefined);
+    if(immediate)wheelAt=click.wheelAt;
+    assert.ok(Number.isFinite(wheelAt),'Physical wheel timestamp missing');
+    const events=await page.evaluate(()=>({wheels:window.__scrollRestoreSample.wheels,scrolls:window.__scrollRestoreSample.scrolls}));
+    scrollInputs.push({phase:label,beforeOffset:start.offset,wheelAt,clickAt:click.at,...events});
+    await writeFile(at('scroll-input-evidence.json'),JSON.stringify(scrollInputs,null,2));
+  });
   await check(false);
 }
 await writeFile(at('webview-timing.json'),JSON.stringify(await page.evaluate(()=>window.__nativeMotion.timeline),null,2));

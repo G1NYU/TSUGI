@@ -67,6 +67,17 @@ public static class WindowAnimationSetting {
         },System.IntPtr.Zero);
         return result;
     }
+    public static bool WheelAt(System.IntPtr window,int x,int y) {
+        if(x<12 || y<48 || !IsZoomed(window) || !GetClientRect(window,out var rect)
+           || x>=rect.Right-12 || y>=rect.Bottom-12) return false;
+        var point=new Point();
+        if(!ClientToScreen(window,ref point)) return false;
+        point.X+=x;
+        point.Y+=y;
+        if(!SetCursorPos(point.X,point.Y) || GetAncestor(WindowFromPoint(point),2)!=window) return false;
+        mouse_event(0x0800,0,0,unchecked((uint)-120),System.UIntPtr.Zero);
+        return true;
+    }
     public static bool ClickCaption(System.IntPtr window,int index) {
         if(index<0 || index>2 || !GetClientRect(window,out var rect)) return false;
         var point=new Point();
@@ -138,7 +149,7 @@ $enabled.Enabled = 1
 if (-not [WindowAnimationSetting]::SystemParametersInfo(0x0049,8,[ref]$enabled,0)) { throw 'Cannot enable runner window animations.' }
 
 $arm = $env:TSUGI_RESTORE_PARITY_ARM
-if (!$Exercise -or $arm -notin @('movies-hero-on','movies-hero-off')) { throw 'Expected an isolated Restore parity arm.' }
+if (!$Exercise -or $arm -notin @('movies-scroll-warm','movies-scroll-immediate')) { throw 'Expected an isolated Restore parity arm.' }
 $labels = @{}
 foreach ($lap in 1..5) {
     foreach ($kind in @('01-maximize','04-restore-windowed')) {
@@ -165,6 +176,7 @@ $hiddenTerminals = @()
 $exerciseFailure = ''
 
 $seenClick = 0
+$seenWheel = 0
 $physicalClicks = [System.Collections.Generic.List[object]]::new()
 
 try {
@@ -198,18 +210,49 @@ try {
     while (-not $process.HasExited -and (-not $exerciseProcess -or -not $exerciseProcess.HasExited)) {
         if ([DateTime]::UtcNow -gt $deadline) { throw 'The motion exercise stalled.' }
 
+        # The warm control starts with the same physical notch, then the
+        # exercise deliberately waits before issuing its physical click.
+        $wheelPath = Join-Path $Destination "wheel-$($seenWheel+1).json"
+        if ($Exercise -and (Test-Path -LiteralPath $wheelPath)) {
+            if ($arm -ne 'movies-scroll-warm') { throw 'Unexpected standalone wheel request.' }
+            $wheel = Get-Content -LiteralPath $wheelPath -Raw | ConvertFrom-Json
+            if ($wheel.id -ne ($seenWheel + 1)) { throw 'Unexpected physical wheel request id.' }
+            $wheelAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+            if (-not [WindowAnimationSetting]::WheelAt($hwnd,[int]$wheel.x,[int]$wheel.y)) {
+                throw 'Physical wheel did not hit the actual maximized TSUGI window.'
+            }
+            $seenWheel = $wheel.id
+            $wheelReply = Join-Path $Destination "wheel-reply-$seenWheel.json"
+            [System.IO.File]::WriteAllText("$wheelReply.pending",(@{id=$seenWheel;at=$wheelAt} | ConvertTo-Json -Compress))
+            [System.IO.File]::Move("$wheelReply.pending",$wheelReply)
+        }
         $clickPath = Join-Path $Destination "click-$($seenClick+1).json"
         if (Test-Path -LiteralPath $clickPath) {
             $click = Get-Content -LiteralPath $clickPath -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
             if ($click -and $click.id -gt $seenClick) {
                 $clickWindow = if ($click.inside) { [WindowAnimationSetting]::OwnedSurface($hwnd) } else { $hwnd }
                 if ($clickWindow -ne [IntPtr]::Zero) {
+                    $wheelAt = $null
+                    if ($click.wheel) {
+                        if ($arm -ne 'movies-scroll-immediate' -or $click.inside -or $click.button -ne 1 -or $click.id % 2 -ne 0) {
+                            throw 'Unexpected compound wheel and Restore request.'
+                        }
+                        $wheelAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+                        if (-not [WindowAnimationSetting]::WheelAt($hwnd,[int]$click.wheel.x,[int]$click.wheel.y)) {
+                            throw 'Physical wheel did not hit the actual maximized TSUGI window.'
+                        }
+                        # One fixed input sequence, not a series of retries:
+                        # let a compositor frame process the native wheel,
+                        # then click before the production 180ms idle window.
+                        Start-Sleep -Milliseconds 55
+                    }
                     $physicalStart = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
                     if (-not [WindowAnimationSetting]::ClickCaption($clickWindow,[int]$click.button)) {
                         throw "The physical pointer did not hit caption target $($click.button) on the intended TSUGI HWND."
                     }
                     $seenClick = $click.id
                     $record = @{id=$seenClick;inside=[bool]$click.inside;button=$click.button;at=$physicalStart}
+                    if ($null -ne $wheelAt) { $record.wheelAt = $wheelAt }
                     $physicalClicks.Add($record)
                     $clickReply = Join-Path $Destination "click-reply-$seenClick.json"
                     $tmp = "$clickReply.pending"
@@ -387,7 +430,7 @@ try {
         }
         [ordered]@{
             phase=$label
-            intendedInput=if ($maximizing) { 'maximize' } else { 'hovered-restore' }
+            intendedInput=if ($maximizing) { 'maximize' } elseif ($arm -eq 'movies-scroll-immediate') { 'after-native-wheel' } else { 'wheel-then-hovered-restore' }
             prepareLeadMs=if ($prepare) { $click.at - $prepare.at }
             inputToIpcMs=$click.at - $pointer.at
             inputToNativeGeometryMs=$target.At - $pointer.at

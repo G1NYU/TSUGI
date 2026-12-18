@@ -1,7 +1,7 @@
-name: "TSUGI #209 Cinematic hero native Restore test (no installer)"
+name: "TSUGI #209 Movies Restore after physical scroll"
 on:
   push:
-    branches: [research/watch-home-209-hero-replay]
+    branches: [research/watch-home-209-scroll-restore]
     paths:
       - '.github/workflows/watch-home-restore-parity-qa.yml'
       - 'packages/web/tests/watch-home-restore-parity.mjs'
@@ -39,7 +39,7 @@ jobs:
           github-token: ${{ github.token }}
           run-id: 50217774905
           path: ${{ runner.temp }}/window-replay-artifact
-      - name: Replay actual Movies Home with Cinematic hero on and off
+      - name: Compare protected warm and immediate Restore after a physical wheel
         id: capture
         shell: pwsh
         env:
@@ -48,7 +48,7 @@ jobs:
         run: |
           if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_OS -cne 'Windows' -or
               $env:GITHUB_EVENT_NAME -cne 'push' -or $env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or
-              $env:GITHUB_REF -cne 'refs/heads/research/watch-home-209-hero-replay') {
+              $env:GITHUB_REF -cne 'refs/heads/research/watch-home-209-scroll-restore') {
             throw 'Replay is restricted to the isolated official Windows QA branch.'
           }
           $out = Join-Path $env:RUNNER_TEMP 'window-replay-frames'
@@ -144,7 +144,7 @@ jobs:
           $env:TSUGI_MOTION_PLAYWRIGHT = Join-Path $deps 'node_modules/playwright/index.mjs'
           $exercise = (Resolve-Path 'packages/web/tests/watch-home-restore-parity.mjs').Path
           $recorder = (Resolve-Path 'packages/desktop/app/examples/check-watch-home-restore-parity.ps1').Path
-          $arms = if ($env:REPLAY_DISPLAY -eq 'wide') { @('movies-hero-on','movies-hero-off') } else { @('movies-hero-off','movies-hero-on') }
+          $arms = if ($env:REPLAY_DISPLAY -eq 'wide') { @('movies-scroll-warm','movies-scroll-immediate') } else { @('movies-scroll-immediate','movies-scroll-warm') }
           $armFailures = [System.Collections.Generic.List[string]]::new()
           $expectedExe = $null
           $expectedIndex = $null
@@ -189,7 +189,7 @@ jobs:
               $logDir=Join-Path $data 'logs'
               if (Test-Path -LiteralPath $logDir) {
                 Get-ChildItem -LiteralPath $logDir -File |
-                  Select-String -Pattern 'Watch Home overlap|Watch Home frame guard presented|Watch Home scoped DWM Restore|Watch Home Restore reason|Watch Home positioned Restore' |
+                  Select-String -Pattern 'Watch Home overlap|Watch Home frame guard presented|Watch Home scoped DWM Restore|Watch Home Restore reason|Watch Home positioned Restore|Watch frame guard: using retained frame' |
                   ForEach-Object { $_.Line } |
                   Set-Content -LiteralPath (Join-Path $target 'guard-events.log') -Encoding utf8
               }
@@ -200,11 +200,14 @@ jobs:
                 throw "No valid comparison: require five real exposed-paint Restore samples in $arm."
               }
               $evidence = Get-Content -LiteralPath (Join-Path $target 'fixture-evidence.json') -Raw | ConvertFrom-Json
-              if (!$evidence.settingPersisted -or $evidence.heroOn -ne ($arm -eq 'movies-hero-on') -or
+              if (!$evidence.settingPersisted -or !$evidence.heroOn -or
                   $evidence.protectedRequests -ne 0 -or $evidence.rows.Count -ne 2) { throw "Invalid Movies Home fixture for $arm." }
               $rowIdentity = ConvertTo-Json -InputObject $evidence.rows -Depth 4 -Compress
               if (!$expectedRows) { $expectedRows=$rowIdentity }
               if ($rowIdentity -cne $expectedRows) { throw "Visible TMDB workloads differ in $arm." }
+              node $exercise --validate-wheel $target
+              if ($LASTEXITCODE -ne 0) { throw "No attributable physical scroll/Restore measurement for $arm." }
+
 
             } catch {
               ($_ | Out-String) + $_.ScriptStackTrace | Set-Content -LiteralPath (Join-Path $target 'replay-error.txt') -Encoding utf8
@@ -215,7 +218,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: tsugi-209-native-hero-restore-${{ matrix.display }}-${{ steps.capture.outputs.viewport || 'display-unavailable' }}
+          name: tsugi-209-native-scroll-restore-${{ matrix.display }}-${{ steps.capture.outputs.viewport || 'display-unavailable' }}
           path: ${{ runner.temp }}/window-replay-frames/
           if-no-files-found: warn
           retention-days: 7
