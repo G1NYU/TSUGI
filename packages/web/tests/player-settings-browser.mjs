@@ -14,7 +14,8 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
       const url = new URL(route.request().url());
       if (url.origin === origin) return route.continue();
       if (url.hostname === 'lh3.googleusercontent.com') {
-        return route.fulfill({ response: await route.fetch({ url: origin + '/design/launch/music-resume.webp' }) });
+        const image=await route.fetch({url:origin+'/design/launch/music-resume.webp'});
+        return route.fulfill({response:image,headers:{...image.headers(),'access-control-allow-origin':'*'}});
       }
       return route.abort();
     });
@@ -26,6 +27,51 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     await mini.getByRole('button', { name: 'Pause', exact: true }).waitFor();
     await mini.getByRole('button', { name: 'Expand player', exact: true }).click();
     const expanded = music.getByRole('dialog', { name: 'Now playing', exact: true });
+    if(process.env.TSUGI_MUSIC_GLASS_ONLY==='1'){
+      const backdrop=expanded.locator('[data-ui="tsugi-album-backdrop"]');
+      const plate=backdrop.locator('canvas[data-ui="album-liquid-plate"]');
+      const support=await page.evaluate(()=>{
+        const gl=document.createElement('canvas').getContext('webgl2');
+        gl?.getExtension('WEBGL_lose_context')?.loseContext();
+        return !!gl;
+      });
+      assert.equal(support,true,'This optical capture requires WebGL2; no CSS fallback screenshot is passed off as the lens.');
+      const lens=expanded.locator('[data-liquid-glass="refract"] canvas[data-ui="album-liquid-plate"]');
+      for(const [width,height] of [[2048,1124],[440,820]]){
+        await page.setViewportSize({width,height});
+        await lens.waitFor();
+        await page.waitForFunction(()=>{
+          const el=document.querySelector('[data-ui="album-liquid-plate"]');
+          const frame=el?.parentElement;
+          if(!frame)return false;
+          const {clientWidth:w,clientHeight:h}=frame;
+          const scale=Math.min(1,832/w,480/h);
+          return el.width===Math.round(w*scale)&&el.height===Math.round(h*scale);
+        },null,{timeout:8000});
+        const paint=await lens.evaluate(canvas=>{
+          const gl=canvas.getContext('webgl2'),pixel=new Uint8Array(4);
+          gl.readPixels(Math.floor(canvas.width*.54),Math.floor(canvas.height*.56),1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+          return {pixel:[...pixel],pointer:getComputedStyle(canvas).pointerEvents,width:canvas.width,height:canvas.height};
+        });
+        assert.ok(paint.pixel[3]>45&&paint.pixel.slice(0,3).some(value=>value>12),'sample verifies real color data actually painted');
+        assert.equal(paint.pointer,'none');
+        assert.ok(paint.width<=832&&paint.height<=480);
+        await expanded.getByRole('button',{name:'Player settings',exact:true}).focus();
+        assert.equal(await expanded.getByRole('button',{name:'Player settings',exact:true}).evaluate(node=>node===document.activeElement),true);
+        await page.evaluate(()=>document.activeElement?.blur());
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,'expanded-liquid-glass-'+width+'.png'),animations:'disabled'});
+        console.log('Album refraction '+width+': '+JSON.stringify(paint));
+      }
+      const cdp=await page.context().newCDPSession(page);
+      await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-transparency',value:'reduce'}]});
+      await plate.waitFor({state:'hidden'});
+      assert.ok(await backdrop.locator('img').evaluate(node=>!!node.naturalWidth&&getComputedStyle(node).filter.includes('blur')),
+        'reduced transparency keeps the original album wash without the lens');
+      await expanded.getByRole('button',{name:'Minimise player',exact:true}).click();
+      await mini.waitFor();
+      console.log('PASS: expanded artwork refracts without covering controls; reduced transparency restores the original blur.');
+      return;
+    }
     const opener = expanded.getByRole('button', { name: 'Player settings', exact: true });
     await opener.click();
     const settings = expanded.getByRole('dialog', { name: 'Player settings', exact: true });

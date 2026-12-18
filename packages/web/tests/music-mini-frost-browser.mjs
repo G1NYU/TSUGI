@@ -47,7 +47,7 @@ async function assertPaintedFrost(page, player, label) {
     const override=await page.addStyleTag({content:`${controlSelector}{backdrop-filter:none!important}`});
     let unfiltered;
     try{unfiltered=await sample();}finally{await override.evaluate(node=>node.remove());}
-    assert.ok(painted.colorDelta>38,label+': broad artwork hues transmit through the actual dock: '+JSON.stringify(painted));
+    assert.ok(painted.colorDelta>45,label+': broad artwork hues transmit through the actual dock: '+JSON.stringify(painted));
     assert.ok(unfiltered.edgeEnergy>8 && painted.edgeEnergy<unfiltered.edgeEnergy*.25,
       label+': rendered frost filters fine edges, not just a tinted box: '+JSON.stringify({painted,unfiltered}));
     console.log('PASS: painted Music dock frost',label,{painted,unfiltered});
@@ -73,8 +73,8 @@ export async function verifyMusicMiniFrost({page,music,nav,screenshotDir}) {
   });
   const assertGlass=async(label)=>{
     const actual=await surface();
-    assert.ok(actual.alpha>=.4 && actual.alpha<=.56 && actual.reflection.startsWith('linear-gradient'),
-      label+': use the same legible half-translucent frost with a soft reflection: '+JSON.stringify(actual));
+    assert.ok(actual.alpha>=.22 && actual.alpha<=.32 && actual.reflection.startsWith('linear-gradient'),
+      label+': use the same legible transmissive frost with a soft reflection: '+JSON.stringify(actual));
     assert.match(actual.backdrop,/blur\(([1-9]\d+)px\)/,label+': frost samples surrounding pixels');
     assert.equal(actual.bg,'rgba(0, 0, 0, 0)',label+': no opaque box on the parent');
     assert.equal(actual.rootBlur,'none',label+': just one filter; do not capture the queue inside a filtered containing block');

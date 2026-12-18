@@ -1564,33 +1564,29 @@
 /* Only layout varies by host; every floating transport uses the same material. */
 :root .tsugi-oto .oto-mini-player.tsugi-mini-player[data-player-material='glass'] {
   isolation:isolate;
-  --oto-player-caption:color-mix(in srgb,var(--tsugi-ink) 82%,var(--tsugi-muted));
-  border:1px solid color-mix(in srgb,var(--tsugi-ink) 14%,transparent)!important;
-  border-block-start-color:color-mix(in srgb,var(--tsugi-ink) 24%,transparent)!important;
+  --oto-player-caption:color-mix(in srgb,var(--tsugi-ink) 88%,var(--tsugi-muted));
+  border:1px solid color-mix(in srgb,var(--tsugi-ink) 13%,transparent)!important;
+  border-block-start-color:color-mix(in srgb,var(--tsugi-ink) 20%,transparent)!important;
   background:transparent!important;
-  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--tsugi-ink) 12%,transparent),0 16px 40px rgb(0 0 0 / 40%);
+  box-shadow:0 12px 30px rgb(0 0 0 / 26%);
 }
 .tsugi-oto .oto-mini-player[data-player-material='glass']::before {
   position:absolute; inset:0; border-radius:inherit; z-index:-1;
   content:''; pointer-events:none; background:var(--tsugi-panel);
 }
-/* Keep one bounded frosted layer. Let artwork read through it, but limit
-   how bright a white cover can get behind the transport on dark palettes.
-   The soft reflection carries the glass cue across quiet, dark artwork. */
-:root[data-tsugi-tone='light'] .tsugi-oto {
-  --oto-player-backdrop-tone:contrast(.56) brightness(1.25);
+/* Transmit the colors behind the pill instead of glazing an opaque panel.
+   The reflection belongs to this layer, not a second blurred glow. */
+:root[data-tsugi-tone='light'] .tsugi-oto .oto-mini-player[data-player-material='glass'] {
+  --oto-player-veil:30%;
+  --oto-player-backdrop-tone:contrast(.57) brightness(1.46);
+  --oto-player-reflection:rgb(255 255 255 / 27%);
 }
 @supports (backdrop-filter:blur(20px)) {
   .tsugi-oto .oto-mini-player[data-player-material='glass']::before {
     background:
-      linear-gradient(160deg,color-mix(in srgb,var(--tsugi-ink) 7%,transparent),transparent 58%),
-      color-mix(in srgb,var(--tsugi-panel) 47%,transparent);
-    backdrop-filter:blur(22px) saturate(1.5) var(--oto-player-backdrop-tone,brightness(.66));
-  }
-  .tsugi-oto .oto-mini-player[data-player-material='glass']::after {
-    content:''; position:absolute; inset:-70% 8% -35%; z-index:-2; pointer-events:none;
-    background:radial-gradient(ellipse at 42% 52%,var(--oto-player-cover-accent,transparent),transparent 72%);
-    filter:blur(80px); opacity:.25;
+      linear-gradient(167deg,var(--oto-player-reflection,rgb(236 243 255 / 13%)),transparent 52%),
+      color-mix(in srgb,var(--tsugi-panel) var(--oto-player-veil,24%),transparent);
+    backdrop-filter:blur(22px) saturate(1.5) var(--oto-player-backdrop-tone,brightness(.54));
   }
 }
 :root .tsugi-oto .oto-mini-player[data-player-material='glass'] :is(.tsugi-mini-artist,.tsugi-mini-meta,.oto-timeline > span) {
@@ -1600,7 +1596,6 @@
   .tsugi-oto .oto-mini-player[data-player-material='glass']::before {
     background:var(--tsugi-panel);backdrop-filter:none;
   }
-  .tsugi-oto .oto-mini-player[data-player-material='glass']::after { display:none; }
 }
 :root[data-host='desktop'] .tsugi-oto .oto-mini-player[data-player-material='glass'] .tsugi-mini-player-grid {
   grid-template-columns:minmax(115px,1fr) minmax(205px,1.45fr) auto;
