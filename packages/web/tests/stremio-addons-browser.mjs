@@ -1147,10 +1147,15 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     if(screenshotDir){await page.screenshot({path:join(screenshotDir,'watch-edge-to-edge-hero.png'),animations:'disabled'});await leadResume.scrollIntoViewIfNeeded();await page.screenshot({path:join(screenshotDir,'watch-home-resume-lead.png'),animations:'disabled'});}
     const movieSpotlight=board.locator('[data-home-spotlight="movie"]');
     const seriesSpotlight=board.locator('[data-home-spotlight="series"]');
-    await movieSpotlight.scrollIntoViewIfNeeded();
-    await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
-    await seriesSpotlight.scrollIntoViewIfNeeded();
-    await seriesSpotlight.getByRole('button',{name:'Related fixture series',exact:true}).waitFor();
+    // Navigation, filtering and refresh can remount a shelf while it is offscreen.
+    const spotlightCard=async(shelf,name)=>{
+      await shelf.scrollIntoViewIfNeeded();
+      const card=shelf.getByRole('button',{name,exact:true});
+      await card.waitFor();
+      return card;
+    };
+    await spotlightCard(movieSpotlight,'Fixture franchise sequel');
+    await spotlightCard(seriesSpotlight,'Related fixture series');
     assert.equal(await movieSpotlight.locator('[data-ui="poster-card"][data-shape="poster"]').count(),4);
     assert.equal(await film.getAttribute('data-shape'),'poster','addon catalogue artwork retains portrait shape');
     assert.ok(await movieSpotlight.evaluate(node=>{
@@ -1195,7 +1200,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     assert.equal(await homeControlToggle.count(),0,'Home controls do not replace navigation on other Watch screens');
     await watchNavigation.getByRole('button',{name:'Home',exact:true}).click();
     await homeControlToggle.getByText('Show Home controls',{exact:true}).waitFor();
-    await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
+    await spotlightCard(movieSpotlight,'Fixture franchise sequel');
     assert.equal(await homeFilters.isVisible(),false,'the profile keeps its hidden toolbar when reopened');
     await page.setViewportSize({width:390,height:780});
     assert.ok(await toggleBelowHero(),'the restore control remains below the artwork at 390px');
@@ -1218,7 +1223,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     assert.ok(await watch.evaluate(root=>parseFloat(getComputedStyle(root).borderTopWidth)>=40),'disabling the cinematic hero restores normal window clearance');
     await customize.click();
     await watch.getByRole('button',{name:'Refresh catalogues',exact:true}).click();
-    await seriesSpotlight.getByRole('button',{name:'Related fixture series',exact:true}).waitFor();
+    await spotlightCard(seriesSpotlight,'Related fixture series');
     assert.equal(await movieSpotlight.count(),0,'hidden Home sections survive refresh');
     assert.equal(await hero.count(),0);
     await film.waitFor();
@@ -1242,8 +1247,8 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await customization.getByRole('button',{name:'Restore default layout',exact:true}).click();
     await customize.click();
     await page.setViewportSize({width:1600,height:900});
-    await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
-    await seriesSpotlight.getByRole('button',{name:'Related fixture series',exact:true}).waitFor();
+    await spotlightCard(movieSpotlight,'Fixture franchise sequel');
+    await spotlightCard(seriesSpotlight,'Related fixture series');
     await hero.waitFor();
     const tools=watch.locator('.watch-tools');
     assert.equal(await tools.getByRole('button',{name:'Motion',exact:true}).count(),0,'no production Motion entry');
@@ -1252,6 +1257,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await appearance.getByRole('button',{name:'TV',exact:true}).click();
     await appearance.getByRole('slider',{name:'Poster size'}).press('End');
     await appearance.getByRole('button',{name:'Close settings'}).click();
+    await movieSpotlight.scrollIntoViewIfNeeded();
     await movieSpotlight.locator('[data-shape=landscape]').first().waitFor();
     assert.ok(await movieSpotlight.locator('[data-ui="poster-card"][data-shape="landscape"]').evaluateAll(cards=>cards.every(card=>{
       const image=card.querySelector('[data-ui="poster-card-image"]');
@@ -1320,6 +1326,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await tools.getByRole('button',{name:'Appearance',exact:true}).click();
     await appearance.getByRole('button',{name:'Reset appearance',exact:true}).click();
     await appearance.getByRole('button',{name:'Close settings'}).click();
+    await movieSpotlight.scrollIntoViewIfNeeded();
     await movieSpotlight.locator('[data-shape=poster]').first().waitFor();
     console.log('PASS: independent TMDB landscape spotlights, profile layout reorder/hide/restore and ordinary addon posters.');
     await homeFilters.getByRole('button',{name:'Movies',exact:true}).click();
@@ -1697,8 +1704,8 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await film.waitFor();
     const watchCarouselHero=board.locator('[data-ui="hero"]');
     // Healthy Home discovery uses TMDB, not addon catalogue candidates.
-    await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
-    await seriesSpotlight.getByRole('button',{name:'Related fixture series',exact:true}).waitFor();
+    await spotlightCard(movieSpotlight,'Fixture franchise sequel');
+    await spotlightCard(seriesSpotlight,'Related fixture series');
     // Exercise the actual automatic rotation before the existing manual carousel flow.
     await watchCarouselHero.scrollIntoViewIfNeeded();
     await page.mouse.move(0,0);
@@ -2477,16 +2484,16 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     // Hold optional responses rather than asserting an arbitrary wall-clock
     // threshold. Both catalogue reads are warm on this same profile.
     await watch.getByRole('button',{name:'Refresh catalogues',exact:true}).click();
-    await movieSpotlight.getByRole('button',{name:'Spotlight movie three',exact:true}).waitFor();
-    await seriesSpotlight.getByRole('button',{name:'Spotlight series three',exact:true}).waitFor();
+    await spotlightCard(movieSpotlight,'Spotlight movie three');
+    await spotlightCard(seriesSpotlight,'Spotlight series three');
     const feedCalls=await page.evaluate(()=>window.__stremioFixture.calls.filter(a=>a.kind==='profile-request'&&a.action.kind==='tmdb-popular').length);
     await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Continue watching',exact:true}).click();
     await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Home',exact:true}).click();
-    await movieSpotlight.getByRole('button',{name:'Spotlight movie three',exact:true}).waitFor();
-    await seriesSpotlight.getByRole('button',{name:'Spotlight series three',exact:true}).waitFor();
+    await spotlightCard(movieSpotlight,'Spotlight movie three');
+    await spotlightCard(seriesSpotlight,'Spotlight series three');
     assert.equal(await page.evaluate(()=>window.__stremioFixture.calls.filter(a=>a.kind==='profile-request'&&a.action.kind==='tmdb-popular').length),feedCalls,'returning Home reuses validated profile-local feeds');
     await page.evaluate(()=>{const f=window.__stremioFixture;f.holdTitleIds=['tmdb:movie:90060','tmdb:tv:90062'];f.holdMetadataIds=['tmdb:tv:90062'];f.heldTitleResults=[];f.heldMetadataResults=[];});
-    await movieSpotlight.getByRole('button',{name:'Spotlight movie three',exact:true}).click();
+    await (await spotlightCard(movieSpotlight,'Spotlight movie three')).click();
     await page.waitForFunction(()=>window.__stremioFixture.heldTitleResults.length===1);
     const fastMoviePlay=item.locator('[data-ui="watch-play-title"]');
     await page.waitForFunction(()=>document.querySelector('[data-ui="watch-play-title"]')?.disabled===false);
@@ -2498,7 +2505,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await page.keyboard.press('Escape');
     await groups.waitFor({state:'detached'});
     await watch.getByRole('button',{name:'Close title',exact:true}).click();
-    await seriesSpotlight.getByRole('button',{name:'Spotlight series three',exact:true}).click();
+    await (await spotlightCard(seriesSpotlight,'Spotlight series three')).click();
     await page.waitForFunction(()=>window.__stremioFixture.heldMetadataResults.length>=1&&window.__stremioFixture.heldTitleResults.length===2);
     const fastEpisode=item.locator('[data-video-id="tt90062:1:1"]');
     await fastEpisode.waitFor();
@@ -2775,7 +2782,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await assertArtwork(legacyResume);
     assert.equal(await board.getByText('Saved fallback fixture',{exact:true}).count(),0,'resume artwork remains profile-local');
     // A profile without a preference must not enter the Cinemeta fallback.
-    await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
+    await spotlightCard(movieSpotlight,'Fixture franchise sequel');
     assert.equal(await board.locator('[data-home-catalogue]').count(),0);
     assert.equal(await page.evaluate(()=>window.__stremioFixture.calls.some(c=>c.kind==='profile-request'&&c.profileId===2&&c.action.kind==='browse-catalog')),false);
     async function enableCatalogues(){
@@ -2992,13 +2999,13 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     assert.ok(await destinations.locator('[data-watch-destination="anime"]').isEnabled());
     await destinations.locator('[data-watch-destination="standalone"]').click();
     await destinations.getByRole('button',{name:'Continue',exact:true}).click();
-    await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
+    await spotlightCard(movieSpotlight,'Fixture franchise sequel');
     assert.equal(await board.locator('[data-home-catalogue]').count(),0,'catalogue opt-in is profile-local');
     await enableCatalogues();
     await watch.getByRole('button',{name:'Public movie fixture',exact:true}).waitFor();
-    await seriesSpotlight.getByRole('button',{name:'Related fixture series',exact:true}).waitFor();
+    await spotlightCard(seriesSpotlight,'Related fixture series');
     assert.ok(await page.evaluate(()=>window.__stremioFixture.profiles.find(p=>p.profileId===window.__stremioFixture.active)?.sources.length===0),'TMDB Home discovery works with no installed addons');
-    await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).click();
+    await (await spotlightCard(movieSpotlight,'Fixture franchise sequel')).click();
     await item.getByRole('heading',{name:'Fixture franchise sequel',exact:true}).waitFor();
     await watch.getByRole('button',{name:'Close title',exact:true}).click();
     await page.evaluate(()=>{window.__stremioFixture.tmdbPopularUnavailable=true;});
@@ -3007,7 +3014,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await watch.getByRole('button',{name:'Public movie fixture',exact:true}).waitFor();
     await page.evaluate(()=>{window.__stremioFixture.tmdbPopularUnavailable=false;});
     await movieSpotlight.getByRole('button',{name:'Retry',exact:true}).click();
-    await movieSpotlight.getByRole('button',{name:'Fixture franchise sequel',exact:true}).waitFor();
+    await spotlightCard(movieSpotlight,'Fixture franchise sequel');
     console.log('PASS: TMDB discovery works without installed addons and falls back independently on provider failure.');
     await watch.getByRole('button',{name:'Streaming hubs',exact:true}).click();
     await destinations.locator('[data-watch-destination="anime"]').dblclick();
