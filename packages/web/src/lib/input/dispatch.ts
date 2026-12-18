@@ -3,6 +3,7 @@ import { useLatest } from '@/hooks/use-latest';
 import { usePageShown } from '@/lib/page-shown';
 import { action, actionsFor, type ActionId } from './actions';
 import {
+  activeNativeDialog,
   activate,
   dialogOpen,
   inKeyedList,
@@ -71,6 +72,17 @@ function runHandlers(
     sendKey('Escape', { quiet: true });
     return true;
   }
+  if (ids.includes('back') && input.startsWith('Gamepad')) {
+    const dialog = activeNativeDialog();
+    const owned = sendKey('Escape', { quiet: true }).defaultPrevented;
+    if (owned) return true;
+    if (dialog) {
+      // An untrusted key cannot invoke the browser's native cancel action.
+      // Let the focused widget handle Escape first, then honor onCancel.
+      if (dialog.open && dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();
+      return true;
+    }
+  }
   const ordered = [...entries]
     .filter((e) => ids.includes(e.id))
     .sort(
@@ -91,9 +103,23 @@ export const backIsFree = (): boolean =>
   !overlayOpen() && ![...entries].some((e) => e.id === 'back' && !e.fallback);
 
 let keys = false;
+let gamepad = false;
 
 /** Whether keys, a remote or a gamepad came last, rather than a pointer. */
 export const usingKeys = () => keys;
+export const usingGamepad = () => gamepad;
+
+function setGamepad(value: boolean): void {
+  if (gamepad === value) return;
+  gamepad = value;
+  document.documentElement.toggleAttribute('data-gamepad-input', value);
+}
+
+export function noteGamepadInput(): void {
+  keys = true;
+  setGamepad(true);
+  markPointerFocus(false);
+}
 
 let inputs = 0;
 
@@ -107,6 +133,7 @@ export function noteInput(): void {
 const onPointer = () => {
   inputs++;
   keys = false;
+  setGamepad(false);
   markPointerFocus(true);
 };
 
@@ -129,13 +156,14 @@ const worksInDialogs = (id: ActionId) => id === 'back' || id.startsWith('nav.');
 
 export function dispatch(input: string, repeat = false): Outcome {
   inputs++;
+  if (/^(?:Hold\+)?Gamepad/.test(input)) noteGamepadInput();
   // The wheel is a pointer's.
   if (!input.startsWith('Wheel')) keys = true;
   if (recorder) {
     recorder(input);
     return true;
   }
-  const inDialog = dialogOpen();
+  const inDialog = dialogOpen() || (gamepad && !!activeNativeDialog());
   setRepeating(repeat);
   try {
     return runHandlers(
@@ -305,6 +333,7 @@ export function ownDirectionalKeys(
  */
 function onKey(e: KeyboardEvent, early: boolean): void {
   if (isQuiet(e)) return;
+  if (early && e.isTrusted) setGamepad(false);
   // Tab remains browser navigation, but its next focused control needs the
   // keyboard ring even when the previous interaction came from a pointer.
   if (e.key === 'Tab') {
@@ -320,10 +349,10 @@ function onKey(e: KeyboardEvent, early: boolean): void {
   keys = true;
   if (early) {
     inputs++;
-    const at = down.get(e.key);
+    const at = e.isTrusted ? down.get(e.key) : undefined;
     if (e.repeat || (at !== undefined && e.timeStamp - at < REPEAT_GAP_MS))
       repeats.add(e);
-    down.set(e.key, e.timeStamp);
+    if (e.isTrusted) down.set(e.key, e.timeStamp);
   }
   if (early && takesHold(e, input)) return;
   if (recorder) {

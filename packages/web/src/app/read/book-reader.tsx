@@ -575,7 +575,7 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
         <div className="tsugi-book-reading-body rd-book-frame">
           {origin?<iframe ref={frame} title={t`Isolated ebook renderer`} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer" src={new URL('/tsugi-books/index.html',origin).href} onLoad={()=>send('hello')}/>
             :<p role="alert"><Trans>The isolated ebook engine requires a supported Windows build.</Trans></p>}
-          <ReadingCat visible={ready&&!error&&!fullscreen&&!closing} pageToken={mascotPage} completedAt={completedAt}/>
+          <ReadingCat visible={ready&&!error&&!fullscreen&&!focusMode&&!closing} pageToken={mascotPage} completedAt={completedAt}/>
         </div>
         {entry.format==='pdf'&&pages>0&&<div className="rd-book-page-foot">{volume}</div>}
       </div>}

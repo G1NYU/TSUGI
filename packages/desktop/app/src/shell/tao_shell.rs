@@ -490,6 +490,16 @@ pub fn run(app: App) {
                             if let Some(worker)=&stremio{worker.invalidate_grant();}
                             message
                         }
+                        bridge::Inbound::VaultVideoOpen { request, id, start_ms } => {
+                            let reply = crate::vault_video_open_reply(request, || {
+                                crate::try_open_vault_video(player.borrow().as_ref(), &downloads, &id, start_ms)
+                            }, || {
+                                *active_watch.borrow_mut() = None;
+                                if let Some(worker) = &stremio { worker.invalidate_grant(); }
+                            });
+                            if let Some(reply) = reply { send(UserEvent::Emit(receive_script(&reply))); }
+                            return;
+                        }
                         bridge::Inbound::StremioConsumeGrant { request, grant_id } => {
                             if request.is_empty()||request.len()>128||!request.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'){return;}
                             let result=(||{

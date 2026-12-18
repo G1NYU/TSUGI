@@ -222,6 +222,7 @@ export type ShellMessage =
       review: string | null;
       bytes: number;
     }
+  | { type: 'vault-video-opened'; request: string; accepted: boolean }
   | { type: 'vault-prioritize-result'; request: string; outcome: 'prioritized' | 'changed' | 'unavailable' }
   | {
       type: 'download-progress';
@@ -262,6 +263,7 @@ interface ShellBridge {
   browserAudioMeter?: boolean;
   youtubeMusic?: boolean;
   vaultYouTubePlaylists?: boolean;
+  vaultVideo?: boolean;
   youtubeMusicMoods?: boolean;
   youtubeMusicPaging?: boolean;
   youtubeMusicDiscography?: boolean;

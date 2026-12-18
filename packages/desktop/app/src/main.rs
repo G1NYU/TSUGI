@@ -702,6 +702,73 @@ impl Awake {
     }
 }
 
+/// Replacing Watch playback is a consequence of an accepted load, not of its request.
+fn vault_video_open_reply(
+    request: String,
+    attempt: impl FnOnce() -> bool,
+    on_accepted: impl FnOnce(),
+) -> Option<Outbound> {
+    if request.is_empty() || request.len() > 128 ||
+        !request.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-') {
+        return None;
+    }
+    let accepted = attempt();
+    if accepted { on_accepted(); }
+    Some(Outbound::VaultVideoOpened { request, accepted })
+}
+
+#[cfg(windows)]
+fn try_open_vault_video(player: Option<&Player>, downloads: &Downloads, id: &str, start_ms: u32) -> bool {
+    if start_ms > 604_800_000 { return false; }
+    (|| {
+        let p = player?;
+        let path = downloads.vault_video_path(id)?;
+        let url = path.to_str()?.to_owned();
+        let load = playback::Load { url: url.clone(), headers: Default::default(), start_ms: f64::from(start_ms),
+            append: false, live: false, audio_languages: Vec::new(), subtitle_languages: Vec::new(),
+            subtitle_mode: playback::SubtitleMode::Default };
+        p.load(&load, &|candidate| candidate == url.as_str()).ok()?;
+        p.stop_music_audio();
+        Some(())
+    })().is_some()
+}
+
+#[cfg(test)]
+mod vault_video_handoff_tests {
+    use super::{Outbound, vault_video_open_reply};
+    use std::cell::{Cell, RefCell};
+
+    #[test]
+    fn refused_vault_open_keeps_watch_identity_and_pending_subtitle_grant() {
+        let active_watch = Cell::new(Some((3, "series", "episode")));
+        let pending_grant = Cell::new(true);
+        let response = vault_video_open_reply("vault-request".into(), || false, || {
+            active_watch.set(None);
+            pending_grant.set(false);
+        });
+        assert!(matches!(response, Some(Outbound::VaultVideoOpened { accepted: false, .. })));
+        assert_eq!(active_watch.get(), Some((3, "series", "episode")));
+        assert!(pending_grant.get());
+    }
+
+    #[test]
+    fn successful_load_hands_off_before_acknowledgement() {
+        let order = RefCell::new(Vec::new());
+        let reply = vault_video_open_reply("vault-request".into(), || {
+            order.borrow_mut().push("load");
+            true
+        }, || order.borrow_mut().push("clear-watch"));
+        assert!(matches!(reply, Some(Outbound::VaultVideoOpened { request, accepted: true }) if request == "vault-request"));
+        assert_eq!(*order.borrow(), ["load", "clear-watch"]);
+    }
+
+    #[test]
+    fn malformed_request_never_loads_or_changes_watch() {
+        let reply = vault_video_open_reply("not a request token".into(), || panic!("attempted load"), || panic!("cleared Watch"));
+        assert!(reply.is_none());
+    }
+}
+
 pub fn handle(
     message: Inbound,
     player: &RefCell<Option<Player>>,
@@ -1082,6 +1149,12 @@ pub fn handle(
         }
         Inbound::VaultPrioritize { request, id } => {
             downloads.send(downloads::Command::VaultPrioritize { request, id })
+        }
+        Inbound::VaultVideoOpen { request, .. } => {
+            // Unsupported shells acknowledge the request without changing the player.
+            if let Some(reply) = vault_video_open_reply(request, || false, || {}) {
+                emit(reply);
+            }
         }
         Inbound::DownloadRemove { id, files } => {
             downloads.send(downloads::Command::Remove { id, files })

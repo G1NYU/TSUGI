@@ -1,5 +1,7 @@
 # Nuvio plugin compatibility: implementation boundary
 
+The new Nuvio-inspired UI work is separate from plugin import compatibility: browse-all, profile-specific Home preferences and cross-hub settings search. See the [post-installer roadmap](tsugi-post-installer-roadmap.md).
+
 Status: compatibility verified from source, native repository execution **not implemented**. Existing Stremio-compatible Nuvio account import remains unchanged.
 
 ## Verified contract

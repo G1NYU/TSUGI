@@ -166,6 +166,46 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
       await settings.getByRole('button',{name:'Close',exact:true}).click();
       await expanded.locator('[data-ui="tsugi-junction"][data-layout="'+layout+'"]').waitFor();
     };
+    await chooseLayout('junction');
+    const mascotSetting=async value=>{
+      await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
+      const settings=expanded.getByRole('dialog',{name:'Player settings',exact:true});
+      await choosePlayerSetting(settings.getByRole('combobox',{name:'Listening mascot',exact:true}),value);
+      await settings.getByRole('button',{name:'Close',exact:true}).click();
+    };
+    const companion=expanded.locator('[data-listening-companion]');
+    await mascotSetting('builtin');
+    assert.equal(await companion.locator('[data-mascot-character="tsugi-ink-cat"]').count(),1,'Music uses the shared character');
+    assert.equal(await companion.locator('.book').count(),0,'the book is only a Reader prop');
+    for(const view of ['lyrics','queue']){
+      if(view==='queue') await expanded.getByRole('button',{name:'Queue desk',exact:true}).click();
+      for(const [width,height] of [[2048,1124],[1440,900],[440,800]]){
+        await page.setViewportSize({width,height});
+        if(width<1000) await companion.waitFor({state:'hidden'});
+        else await companion.waitFor();
+        const placement=await companion.evaluate(node=>{
+          const art=node.closest('.oto-reference-art').querySelector('.tsugi-junction-art');
+          const mascot=node.getBoundingClientRect(),cover=art.getBoundingClientRect();
+          const ground=node.querySelector('[data-mascot-ground]').getBoundingClientRect();
+          const paws=node.querySelector('[data-mascot-paws]').getBoundingClientRect();
+          return {width:mascot.width,left:mascot.left,gap:cover.left-mascot.right,
+            groundBaseline:cover.bottom-ground.bottom,pawBaseline:cover.bottom-paws.bottom,
+            canFocus:node.querySelector('svg').getAttribute('focusable')!=='false',
+            ariaHidden:node.getAttribute('aria-hidden')==='true',
+            seated:node.querySelector('svg').getAttribute('data-mascot-pose')==='seated'};
+        });
+        if(width<1000) assert.equal(placement.width,0,view+' compact view keeps its cover, transport and text unobstructed');
+        else{
+          assert.ok(placement.width>=78&&placement.left>=12&&placement.gap>=23.5&&Math.abs(placement.groundBaseline)<=1&&Math.abs(placement.pawBaseline)<=1,
+            view+' mascot sits next to the cover rather than on it: '+JSON.stringify(placement));
+          assert.ok(placement.ariaHidden&&!placement.canFocus&&placement.seated,'the seated mascot remains decorative and out of keyboard order');
+        }
+        if(screenshotDir) await page.screenshot({path:join(screenshotDir,`expanded-music-cat-${view}-${width}.png`),animations:'disabled'});
+      }
+      await page.setViewportSize({width:1440,height:1000});
+    }
+    await mascotSetting('off');
+    assert.equal(await companion.count(),0,'the expanded music desk still honors the mascot opt-out');
     for(const layout of ['default','junction','nocturne','offcut']){
       await chooseLayout(layout);
       if(layout==='junction'){

@@ -22,7 +22,8 @@
 .tsugi-reader-desk input[type=range]::-webkit-slider-thumb{appearance:none;width:14px;height:14px;border:2px solid var(--panel);background:var(--accent);border-radius:50%;box-shadow:0 0 0 1px var(--accent)}
 .tsugi-reader-desk input[type=range]::-moz-range-thumb{width:12px;height:12px;border:2px solid var(--panel);background:var(--accent);border-radius:50%}
 .tsugi-reader-desk input[type=color]{padding:4px;width:44px;height:40px}
-.tsugi-reader-desk svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;flex:none}
+/* Reader toolbar glyph defaults must not shrink or recolor the book's ink-cat artwork. */
+.tsugi-reader-desk svg:where(:not([data-mascot-art])){width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .tsugi-reader-desk h1,.tsugi-reader-desk h2,.tsugi-reader-desk h3,.tsugi-reader-desk p{margin:0}
 .tsugi-reader-desk h1,.tsugi-reader-desk h2,.tsugi-reader-desk h3{text-wrap:balance;font-weight:500}
 .tsugi-reader-desk p{text-wrap:pretty}

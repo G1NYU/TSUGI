@@ -7,9 +7,11 @@ import { installStremioFixture } from './stremio-addons-browser.mjs';
 import { assertPrimarySearchLine } from './shared-layout-browser.mjs';
 import { captureConnectedSettings } from './hub-settings-blueprint-browser.mjs';
 import { assertContextMenuDesign } from './context-menu-design-browser.mjs';
+import { collectAppPerformance, installAppPerformanceFixture } from './app-performance-browser.mjs';
+import { installLowerDiscoverFixture } from './music-discover-lower-browser.mjs';
 
-export async function verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir, sidebarOnly = false, settingsGallery = false, baseline = false }) {
-  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 }, locale: 'en-GB', reducedMotion: 'reduce' });
+export async function verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir, sidebarOnly = false, settingsGallery = false, baseline = false, performanceViewport }) {
+  const page = await browser.newPage({ viewport: performanceViewport ?? { width: 1600, height: 1000 }, locale: 'en-GB', reducedMotion: performanceViewport ? 'no-preference' : 'reduce' });
   page.setDefaultTimeout(20_000);
   const failures = [];
   const unexpected = new Set();
@@ -59,7 +61,7 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     assert.ok(dimensions.scroll <= dimensions.width + 1, `${label}: no horizontal document overflow (${JSON.stringify(dimensions)})`);
   };
   try {
-    await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${installStremioFixture.toString()})(false);if(window.top===window)window.aiostreamsApp.miniPlayer=true;`});
+    await page.addInitScript({content:`(${installDesktopFixture.toString()})();(${installStremioFixture.toString()})(false);if(window.top===window)window.aiostreamsApp.miniPlayer=true;${performanceViewport ? `if(window.top===window){(${installLowerDiscoverFixture.toString()})();(${installAppPerformanceFixture.toString()})();}` : ''}`});
     await page.addInitScript(({ base, userId, sidebarOnly }) => {
       const put = (key, value) => localStorage.setItem(key, JSON.stringify(value));
       put('aiostreams-web-servers', [{ base, name: 'Original movie server', logo: null, lastUsed: 1 }]);
@@ -79,6 +81,10 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     await page.routeWebSocket(url => url.pathname.startsWith(basePath + '/'), () => {});
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
+      if (performanceViewport && ((url.origin === origin && /^\/(?:__tsugi_read\/page\/|api\/v1\/manga\/)/.test(url.pathname))
+        || (url.hostname === 'lh3.googleusercontent.com' && url.pathname.includes('lower-discover-fixture')))) {
+        return route.fulfill({ contentType: 'image/svg+xml', body: originalArt(true, 0) });
+      }
       if (!url.href.startsWith(base + '/')) {
         if (url.origin === origin) return route.continue();
         return route.abort();
@@ -136,6 +142,10 @@ export async function verifyMoviesLayoutBrowser({ browser, origin, installDeskto
     const sharedRail=sidebar().locator('[data-ui="tsugi-desktop-rail"][data-area="video"]');
     await sharedRail.waitFor({state:'visible'});
     assert.equal(await sharedRail.count(),1,'connected Movies uses the same desktop rail as other worlds');
+    if (performanceViewport) {
+      await collectAppPerformance({ page, ...performanceViewport, browserVersion: browser.version() });
+      return;
+    }
     if (settingsGallery) {
       await sidebar().locator('[data-name="settings"]').click();
       await captureConnectedSettings({page,screenshotDir,baseline});

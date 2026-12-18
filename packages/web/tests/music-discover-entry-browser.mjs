@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { assertMusicRailPlayerSeam } from './music-player-seam.mjs';
+import { verifyMusicMiniFrost } from './music-mini-frost-browser.mjs';
 
 export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDesktopFixture,screenshotDir}){
   const page=await browser.newPage({viewport:{width:1440,height:940},locale:'en-GB',reducedMotion:'reduce'});
@@ -9,7 +10,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
   const artRequests=[];
   const trackTitle='大きく長いタイトル — A very long song title · Live from the end of the world';
   try {
-    await page.addInitScript({content:`(${installDesktopFixture.toString()})(false,${JSON.stringify(trackTitle)});localStorage.setItem('tsugi-startup-area-v1','"music"');localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('tsugi.landscape.local-only','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));`});
+    await page.addInitScript({content:`(${installDesktopFixture.toString()})(false,${JSON.stringify(trackTitle)},true);localStorage.setItem('tsugi-startup-area-v1','"music"');localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('tsugi.landscape.local-only','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify([{id:'${yt}',kind:'youtube-music',url:'https://music.youtube.com/'}]));`});
     await page.route('**/*',route=>{
       const url=new URL(route.request().url());
       if(url.origin===origin)return route.continue();
@@ -134,6 +135,9 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
       assert.ok(state.full,label+' fits the workspace');
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,`discover-${label}-${page.viewportSize().width}.png`),animations:'disabled'});
     };
+    await verifyDiscoverPagination({page,feature,trackTitle,screenshotDir});
+    await page.setViewportSize({width:1440,height:940});
+    await page.emulateMedia({reducedMotion:'reduce'});
     await assertFrame('playing','playing');
     await assertMusicRailPlayerSeam(page,'Discover playing at 1440px');
     const original=await feature.locator('.oto-discover-playing-art').evaluate(node=>getComputedStyle(node).filter);
@@ -205,9 +209,75 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     await trackMenu.getByRole('menuitem',{name:'Add to queue',exact:true}).waitFor();
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length),initialRequest+1);
+    await verifyMusicMiniFrost({page,music,nav,screenshotDir});
     await verifyFullDiscoverCarousel({browser,origin,installDesktopFixture,screenshotDir,yt,trackTitle});
     console.log('PASS: the compact Discover catalogue entry, real source actions, responsive editorial feature, full compact carousel, and unchanged now-playing album projection and audio ownership.');
   }catch(error){if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-discover-entry-failure.png')}).catch(()=>{});throw error;}finally{await page.close();}
+}
+
+async function verifyDiscoverPagination({page,feature,trackTitle,screenshotDir}) {
+  const selector=feature.getByRole('group',{name:'Featured music slides',exact:true});
+  const now=selector.getByRole('button',{name:'Now playing slide',exact:true});
+  const short=selector.getByRole('button',{name:'Feature Mix',exact:true});
+  const long=selector.getByRole('button',{name:`Feature ${trackTitle}`,exact:true});
+  await page.evaluate(()=>document.fonts.ready);
+  const geometry=()=>feature.evaluate(hero=>{
+    const nav=hero.querySelector('.oto-discover-feature-dots'),head=hero.querySelector('h2');
+    const shelf=hero.parentElement.querySelector('.oto-discover-entry');
+    const rect=node=>node.getBoundingClientRect();
+    const frame=rect(hero),content=rect(shelf),dots=rect(nav),letterStyle=getComputedStyle(nav.querySelector('i'));
+    const controls=[...nav.querySelectorAll('button')].map(rect);
+    const obstacles=[...hero.querySelectorAll('.oto-discover-hero-actions,.oto-discover-playing-cover,.oto-discover-playing-badges')].map(rect);
+    const hits=controls.map(box=>document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)?.closest('button'));
+    const actionOverlap=obstacles.some(box=>controls.some(hit=>hit.left<box.right&&hit.right>box.left&&hit.top<box.bottom&&hit.bottom>box.top));
+    const text=rect(head),style=getComputedStyle(head),line=Number.parseFloat(style.lineHeight),descent=Number.parseFloat(style.paddingBottom);
+    return {centerDelta:(dots.left+dots.right-content.left-content.right)/2,
+      baseline:dots.bottom-frame.top,shelfGap:content.top-dots.bottom,frame:frame.height,grid:getComputedStyle(hero).gridTemplateRows,
+      titleLines:Math.round((text.height-descent)/line),
+      inside:controls.every(box=>box.left>=content.left-.5&&box.right<=content.right+.5&&box.bottom<=frame.bottom+.5),
+      hitAreas:controls.every(box=>box.width>=43.99&&box.height>=43.99),
+      collision:actionOverlap, hittable:hits.every(button=>button&&nav.contains(button)),
+      noMotion:letterStyle.transitionDuration.split(',').every(duration=>Number.parseFloat(duration)===0)};
+  });
+  const resetScroll=()=>feature.evaluate(node=>{
+    window.scrollTo(0,0);
+    for(let parent=node.parentElement;parent;parent=parent.parentElement){if(parent.scrollTop)parent.scrollTop=0;}
+  });
+  for (const [width,height,reduce] of [[2048,1124,false],[768,610,false],[390,900,true]]) {
+    await page.setViewportSize({width,height});
+    await page.emulateMedia({reducedMotion:reduce?'reduce':'no-preference'});
+    await now.press('Enter');
+    await feature.locator('.oto-discover-playing-cover img').evaluate(img=>img.decode());
+    await resetScroll();
+    const playing=await geometry();
+    await short.press('Enter');
+    await feature.getByRole('heading',{name:'Mix',exact:true}).waitFor();
+    await resetScroll();
+    const featuredShort=await geometry();
+    await long.press('Enter');
+    await feature.getByRole('heading',{name:trackTitle,exact:true}).waitFor();
+    await resetScroll();
+    const featuredLong=await geometry();
+    for(const state of [playing,featuredShort,featuredLong]){
+      assert.ok(Math.abs(state.centerDelta)<=.5&&state.shelfGap>=10&&state.inside&&state.hitAreas&&!state.collision,
+        `${width}px centered unobstructed slide selector above collections: ${JSON.stringify(state)}`);
+      assert.equal(state.noMotion,reduce,'only the existing selector artwork moves under normal motion');
+      assert.ok(Math.abs(state.baseline-playing.baseline)<=.5,`${width}px stable selector baseline: ${JSON.stringify({playing,featuredShort,featuredLong})}`);
+    }
+    assert.ok(featuredShort.titleLines===1&&featuredLong.titleLines===2,`${width}px title wrapping coverage: ${JSON.stringify({featuredShort,featuredLong})}`);
+    if(width!==768){
+      assert.ok([playing,featuredShort,featuredLong].every(state=>state.hittable),`${width}px dot targets reachable without an overlapping shell`);
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`discover-centered-selector-long-${width}.png`),animations:'disabled'});
+    }
+    await long.press('Home');
+    assert.equal(await now.getAttribute('aria-pressed'),'true');
+    assert.ok(await now.evaluate(button=>document.activeElement===button&&button.matches(':focus-visible')&&getComputedStyle(button).outlineWidth==='2px'),'Home selects Now Playing and preserves the visible focus ring');
+    if(width!==768&&screenshotDir) {
+      await resetScroll();
+      await page.screenshot({path:join(screenshotDir,`discover-centered-selector-playing-${width}.png`),animations:'disabled'});
+    }
+    console.log(`PASS: ${width}px Music Discover shared selector ${JSON.stringify({playing,featuredShort,featuredLong})}`);
+  }
 }
 
 async function verifyFullDiscoverCarousel({browser,origin,installDesktopFixture,screenshotDir,yt,trackTitle}) {

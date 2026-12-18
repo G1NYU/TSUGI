@@ -120,10 +120,12 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,re
     <button ref={lyricTrigger} type="button" className={buttonClass} aria-label={t`Lyrics`} aria-pressed={pane === 'lyrics'} onClick={() => selectPane('lyrics')}><BrushLyrics aria-hidden /></button>
     <button ref={queueTrigger} type="button" className={buttonClass} aria-label={t`Queue`} aria-expanded={pane === 'queue'} onClick={() => selectPane('queue')}><BrushList aria-hidden /></button>
   </div>;
+  const deskCompanion = pane === 'lyrics' || layout === 'junction';
   const art = <div className="oto-reference-art">
     {song.artworkURL ? <PlayingArtwork source={song.artworkURL} responsive className="tsugi-junction-art oto-reference-cover" /> :
       <span className="tsugi-junction-art oto-reference-cover oto-reference-placeholder"><BrushDisc aria-hidden /></span>}
-    <ListeningSpirit />
+    <ListeningSpirit placement={deskCompanion ? 'custom-cover' : 'cover'} />
+    {deskCompanion && <ListeningSpirit placement="desk" />}
   </div>;
   const openCurrent=p.catalogueOpener?.(p.sourceId);
   const metadata = <div className="oto-reference-meta" data-long-title={song.title.length > 36}>

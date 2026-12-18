@@ -21,6 +21,9 @@
 }
 .tsugi-app-settings-index > button:not([aria-current]):hover, .tsugi-app-settings-matches > button:hover { background: var(--tsugi-wash); }
 .tsugi-app-settings-matches { display: grid; gap: 4px; padding-block-end: 6px; }
+.tsugi-app-settings-workspace-result { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
+.tsugi-app-settings-workspace-result > small { display: inline-flex; align-items: center; gap: 4px; color: var(--tsugi-muted); font-size: .78rem; }
+[dir='rtl'] .tsugi-app-settings-workspace-result > small > svg { transform: scaleX(-1); }
 .tsugi-app-settings-dialog .tsugi-intro-content > .tsugi-app-settings-group {
   flex: none; align-self: flex-start; max-inline-size: 100%; margin-block: 28px 8px; overflow-wrap: anywhere;
   color: var(--tsugi-accent, var(--tsugi-ink));

@@ -73,6 +73,7 @@ import { storiesEnabledNow, useStoriesEnabled } from './app/read/story-preferenc
 import { appBridge } from './lib/hosts/shell/bridge';
 import { supportsReading, supportsReadingSection } from './lib/hosts/shell/reading';
 import { RichPresenceSession } from './lib/rich-presence';
+import type { WorkspaceSettingAvailability, WorkspaceSettingTarget } from './lib/workspace-settings-search';
 import { GlobalAppearance, GlobalSettingsDialog } from './components/shell/global-settings';
 import { DiscordShareHost } from './components/media/discord-share';
 import { startScheduledBackups } from './lib/backup/scheduled-runner';
@@ -212,6 +213,11 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
   const consumeLibraryTarget = React.useCallback((target: LibraryTarget)=>setLibraryTarget(value=>value===target?null:value),[]);
   const openLibrarySearch = React.useCallback((query = '')=>{setLibraryProvider(null);setLibraryThemeSearch(false);setLibraryQuery(query.slice(0,200));},[]);
   const [globalSettings, setGlobalSettings] = React.useState(false);
+  const [settingsTarget, setSettingsTarget] = React.useState<WorkspaceSettingTarget | null>(null);
+  const [readerSettingsBlocked, setReaderSettingsBlocked] = React.useState(false);
+  const [musicSettingsBlocked, setMusicSettingsBlocked] = React.useState(false);
+  const consumeSettingsTarget = React.useCallback((target: WorkspaceSettingTarget) =>
+    setSettingsTarget(current => current === target ? null : current), []);
   const [settingsSection,setSettingsSection]=React.useState<'updates'|undefined>();
   const [readVisited, setReadVisited] = React.useState(area === 'read');
   const openSettings = React.useCallback(() => {setSettingsSection(undefined);setGlobalSettings(true);}, []);
@@ -281,6 +287,25 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
   const consumeAnimeMusicIntent = React.useCallback((intent: AnimeSeriesIntent) => setAnimeMusicIntent(value => value === intent ? null : value), []);
   const [musicLibraryRequest, setMusicLibraryRequest] = React.useState(0);
   const openMusic = React.useCallback(() => { setResumeTarget(null); setVaultComicTarget(null); setArea('music'); }, []);
+  // Do not navigate away from native video or an active reading/video session
+  // just to reveal an otherwise available settings result.
+  const canOpenWorkspaceSettings = (area === 'welcome' || area === 'read' && readPane === 'manga' || area === 'music')
+    && !readerSettingsBlocked && !musicSettingsBlocked;
+  const workspaceSettings: WorkspaceSettingAvailability = {
+    'reader-repositories': canOpenWorkspaceSettings && reading && readerReady,
+    'music-connect-source': canOpenWorkspaceSettings,
+  };
+  function openWorkspaceSetting(target: WorkspaceSettingTarget) {
+    if (!workspaceSettings[target]) return;
+    if (target === 'reader-repositories') openManga();
+    else openMusic();
+    setSettingsTarget(target);
+    setGlobalSettings(false);
+  }
+  React.useEffect(() => {
+    if ((settingsTarget === 'reader-repositories' && (area !== 'read' || readPane !== 'manga')) ||
+        (settingsTarget === 'music-connect-source' && area !== 'music')) setSettingsTarget(null);
+  }, [area, readPane, settingsTarget]);
   const openAnimeMusicFor = React.useCallback((request: AnimeSeriesIntent) => {
     const intent = normalizeSeriesIntent(request.title, request.malId);
     if (!intent) return;
@@ -462,7 +487,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
     <DesktopAreaContext.Provider value={desktop ? areaActions : null}>
       <>
       <PageBackground router={webRouter} serverActive={!desktop || (area === 'video' && !!base && !picking)} />
-      {desktop && <><RichPresenceSession /><GlobalAppearance /><DiscordShareHost /><GlobalSettingsDialog open={globalSettings} initialSection={settingsSection} onClose={() => setGlobalSettings(false)} hasReadSection={reading || books} /></>}
+      {desktop && <><RichPresenceSession /><GlobalAppearance /><DiscordShareHost /><GlobalSettingsDialog open={globalSettings} initialSection={settingsSection} onClose={() => setGlobalSettings(false)} hasReadSection={reading || books} workspaceSettings={workspaceSettings} onOpenWorkspaceSetting={openWorkspaceSetting} /></>}
       {desktop && libraryQuery !== null && <LocalLibrarySearch initialQuery={libraryQuery} books={books} readerReady={readerReady} sourceActions={librarySourceActions} onClose={closeLibrarySearch} onOpen={openLibraryResult} />}
       <WorkspaceSwitch desktop={desktop} workspaceKey={desktop && area !== 'video' ? area : (picking && base ? 'picker' : (base ?? 'servers'))}>
           {desktop && area === 'welcome' ? (
@@ -505,7 +530,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
       </WorkspaceSwitch>
       {desktop && reading && readerReady && (area === 'read' || readVisited) && (
         <ServerInfoProvider value={NO_SERVER_INFO}>
-          <div hidden={area !== 'read' || readPane !== 'manga'} inert={area !== 'read' || readPane !== 'manga'}><ReadPage visible={area === 'read' && readPane === 'manga'} releaseChapter={area === 'video' || area === 'watch'} seriesSearch={mangaSeriesSearch} onSeriesSearchOpened={consumeMangaSeriesSearch} /></div>
+          <div hidden={area !== 'read' || readPane !== 'manga'} inert={area !== 'read' || readPane !== 'manga'}><ReadPage visible={area === 'read' && readPane === 'manga'} releaseChapter={area === 'video' || area === 'watch'} seriesSearch={mangaSeriesSearch} onSeriesSearchOpened={consumeMangaSeriesSearch} settingsTarget={globalSettings ? null : settingsTarget} onSettingsTargetOpened={consumeSettingsTarget} onSettingsNavigationBlocked={globalSettings ? setReaderSettingsBlocked : undefined} /></div>
         </ServerInfoProvider>
       )}
       {desktop && (
@@ -515,6 +540,9 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
             playbackAllowed={allowsMusicPlayback(area) && !(area === 'read' && readPane === 'stories')}
             reading={area === 'read' || area === 'vault'}
             libraryRequest={musicLibraryRequest}
+            settingsTarget={globalSettings ? null : settingsTarget}
+            onSettingsTargetOpened={consumeSettingsTarget}
+            onSettingsNavigationBlocked={globalSettings ? setMusicSettingsBlocked : undefined}
             seriesIntent={animeMusicIntent}
             onSeriesIntentOpened={consumeAnimeMusicIntent}
             vaultAudio={vaultAudio}

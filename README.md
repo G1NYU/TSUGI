@@ -1,7 +1,7 @@
 <p align="center"><img src="branding/readme/hero.svg" width="100%" alt="Tsugi — What comes next. Your media, your sources, one workspace."></p>
 
 <p align="center">
-  <a href="https://github.com/G1NYU/TSUGI/releases"><strong>Download Windows x64</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/G1NYU/TSUGI/releases/latest"><strong>Download Windows x64</strong></a> &nbsp;·&nbsp;
   <a href="https://github.com/G1NYU/TSUGI/tree/research/app-wide-polish">Source</a> &nbsp;·&nbsp;
   <a href="https://github.com/G1NYU/TSUGI/issues">Issues</a> &nbsp;·&nbsp;
   <a href="LICENSE">AGPL-3.0</a>
@@ -9,7 +9,7 @@
 
 <p align="center"><sub>INDEPENDENT OPEN SOURCE · WINDOWS x64 · BY GIINYU</sub></p>
 
-**Release channels:** [Stable Windows x64](https://github.com/G1NYU/TSUGI/releases/latest) · [TSUGI 0.9 Beta 1](https://github.com/G1NYU/TSUGI/releases/tag/v0.9.0-beta.1). [Beta 2 development and acceptance](docs/tsugi-0.9-beta-2.md) is not part of the current download.
+**Get TSUGI:** [Latest Windows x64 release](https://github.com/G1NYU/TSUGI/releases/latest). Development test builds are separate from public releases.
 
 ## 次 / 継ぎ — what comes next
 
@@ -138,7 +138,7 @@ Import completed books into Read or open downloaded audio in Music. Files remain
 
 App settings → Updates and the available hub shortcuts link to verified newer stable releases. TSUGI does not automatically install those updates. [Development evaluation ZIPs](https://github.com/G1NYU/TSUGI/actions/workflows/tsugi-polish-windows-evaluation.yml) are separate, expiring test artifacts; do not extract over a working installation.
 
-Current public release: **v0.1.13**. The next Music rail/player boundary fix (`f150c46`) passed both evaluation workflows and is not included in v0.1.13. See [progress](PROGRESS.md) and [release notes](docs/releases/v0.1.13.md).
+See the [development roadmap](ROADMAP.md) and [progress notes](PROGRESS.md) for upcoming work.
 
 ## Discord integration
 

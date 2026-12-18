@@ -23,6 +23,8 @@ import { vaultTransferRate, vaultEta, reconcileVaultRows, type VaultQueueComplet
 import { importBook, listBooks, type BookEntry } from '@/app/read/book-library';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { readCompletedVaultFile } from './completed-file';
+import { isVaultVideo, vaultTarget } from './transfer';
+import { vaultVideoResume } from './local-video-progress';
 import { VaultAudioImportReview, type AudioImportReview } from './audio-import-review';
 import { listVaultAudio, prepareVaultAudio, commitVaultAudio, vaultAudioImportPlan, vaultAudioType, VAULT_AUDIO_CHANGED, type VaultAudioEntry } from '@/lib/music/vault-audio';
 import { VaultBookImportReview, type BookImportReview } from './book-import-review';
@@ -196,7 +198,7 @@ function VaultCompletionCheck({completion,claim}:{completion?:VaultQueueCompleti
   </svg>;
 }
 
-export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationDisabled=false}:{track?:{id:string;title:string}|null;captureRef?:RefObject<HTMLElement|null>;transfersRef?:RefObject<HTMLElement|null>;navigationDisabled?:boolean}) {
+export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationDisabled=false,onPlayVideo}:{track?:{id:string;title:string}|null;captureRef?:RefObject<HTMLElement|null>;transfersRef?:RefObject<HTMLElement|null>;navigationDisabled?:boolean;onPlayVideo?:(file:{id:string;name:string},trigger:HTMLButtonElement)=>void}) {
   const localCapture=useRef<HTMLElement|null>(null);
   const capturePanel=captureRef||localCapture;
   function focusCapture(){
@@ -210,6 +212,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
   useEffect(()=>()=>activeImport.current?.abort(),[]);
   const supported = appBridge()?.platform === 'windows';
   const youtubeAvailable = appBridge()?.youtubeMusic === true;
+  const videoAvailable = supported && appBridge()?.vaultVideo === true;
   const playlistsAvailable = appBridge()?.vaultYouTubePlaylists === true;
   const [youtubeSessionOpen,setYoutubeSessionOpen] = useState(false);
   const [ready,setReady] = useState(false);
@@ -290,6 +293,12 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
   const [error,setError] = useState('');
   const [pending,setPending] = useState<string[]>([]);
   const [batch,setBatch] = useState(false);
+  const [allowedVideoLink,setAllowedVideoLink]=useState('');
+  let videoInput=false;
+  if(videoAvailable&&!batch&&mode==='file'){
+    try{videoInput=vaultTarget(input,true).extension==='mp4';}catch{/* Unrecognized inputs get the normal validation error on submit. */}
+  }
+  const videoAllowed=videoInput&&input===allowedVideoLink;
   const [filter,setFilter] = useState<Filter>('all');
   const [destination,setDestination]=useState<'local'|'torbox'>('local');
   const [torboxConnected,setTorboxConnected]=useState<boolean|null>(null);
@@ -322,7 +331,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
     if(!pending.length||persistenceError)return;
     const acknowledged=new Set(rows.map(row=>row.id));
     if(pending.every(id=>acknowledged.has(id))) {
-      setPending([]);setInput('');setTrackTitle('');setPreviewId('');
+      setPending([]);setInput('');setAllowedVideoLink('');setTrackTitle('');setPreviewId('');
     }
   },[rows,pending,persistenceError]);
   useEffect(()=>{
@@ -344,6 +353,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
   function enqueue() {
     if(!ready||persistenceError||pendingCount||!input.trim())return;
     cancelClipboard();setIntakeError('');
+    if(videoInput&&!videoAllowed){setIntakeError(t`Confirm you have permission to save this MP4.`);return;}
     if(!batch&&playlistOnly) {
       if(!playlist) {setIntakeError(t`Use a regular YouTube playlist link. Mixes and Watch Later aren’t supported.`);return;}
       if(!playlistsAvailable) {setIntakeError(t`Update the desktop app to load YouTube playlists.`);return;}
@@ -351,8 +361,9 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
       return;
     }
     try {
-      addJobs(batch?vaultBatch(input,newId):[mode==='youtube'?youtubeVaultJob(input,newId(),trackTitle):vaultJob(input,newId())]);
-    } catch { setPending([]);setIntakeError(batch?t`Use one supported HTTPS file or single YouTube video per line (up to 20). Load a playlist by itself. No downloads were added.`:mode==='youtube'?t`Use a valid YouTube video or playlist link.`:t`This link isn’t supported in Vault. Use a YouTube link or a direct HTTPS book, comic or audio file.`); }
+      if(videoAllowed)setKind('all');
+      addJobs(batch?vaultBatch(input,newId):[mode==='youtube'?youtubeVaultJob(input,newId(),trackTitle):vaultJob(input,newId(),videoAllowed)]);
+    } catch { setPending([]);setIntakeError(batch?t`Use one supported HTTPS file or single YouTube video per line (up to 20). Load a playlist by itself. No downloads were added.`:mode==='youtube'?t`Use a valid YouTube video or playlist link.`:videoAvailable?t`Use a direct public HTTPS MP4, book, comic or audio file, or a supported YouTube link. Stream playlists and signed video links aren’t supported.`:t`This link isn’t supported in Vault. Use a YouTube link or a direct HTTPS book, comic or audio file.`); }
   }
   function cancelClipboard(){
     clipboardIntent.current++;
@@ -371,8 +382,8 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
     try {
       const clipboard=await navigator.clipboard.readText().catch(()=>{throw Error('clipboard-access');});
       if(intent!==clipboardIntent.current)return;
-      const parsed=vaultClipboardLinks(clipboard);
-      setInput(parsed.input);setBatch(parsed.batch);setTrackTitle('');setPreviewId('');
+      const parsed=vaultClipboardLinks(clipboard,videoAvailable);
+      setInput(parsed.input);setAllowedVideoLink('');setBatch(parsed.batch);setTrackTitle('');setPreviewId('');
     } catch (error) {
       if(intent!==clipboardIntent.current)return;
       setIntakeError(!navigator.clipboard||error instanceof Error&&error.message==='clipboard-access'
@@ -491,7 +502,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
   useEffect(()=>{const timer=window.setInterval(()=>setSamples(old=>[...old.slice(-29),currentSpeed.current]),2000);return()=>window.clearInterval(timer);},[]);
   const search=downloadSearch.trim().normalize('NFC').toLocaleLowerCase();
   const visible=useMemo(()=>rows.filter(row=>(filter==='all'||(filter==='active'&&row.state==='downloading')||(filter==='queued'&&['queued','paused','failed'].includes(row.state))||(filter==='done'&&row.state==='done'))
-    &&(kind==='all'||(readingFile(row.vault_title||'')?kind==='books':kind==='audio'))
+    &&(kind==='all'||(readingFile(row.vault_title||'')?kind==='books':!isVaultVideo(row.vault_title)&&kind==='audio'))
     &&(!search||(row.vault_title||'').normalize('NFC').toLocaleLowerCase().includes(search))),[rows,filter,kind,search]);
   const completedMatches=useMemo(()=>visible.filter(row=>row.state==='done'),[visible]);
   const archiveScope=JSON.stringify([filter,kind,search]);
@@ -531,6 +542,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
   function renderTransfer(row:Row){
     const shareActions=row.state==='done'&&row.vault_title&&(readingFile(row.vault_title)||vaultAudioType(row.vault_title))?discordShareActions({kind:'vault',title:''}):[];
     const localOnly = row.state==='done';
+    const videoFile = isVaultVideo(row.vault_title);
     const totalBytes = row.total??0;
     const showTotal = !localOnly&&totalBytes>0;
     const byteText = (bytes: number) => {
@@ -542,8 +554,8 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
       const mib = (bytes / 1048576).toFixed(1);
       return t`${mib} MiB`;
     };
-    return <CardContextMenu key={row.id} title={t`Completed media`} actions={shareActions}><div className="tsugi-vault-file-row tsugi-vault-task tsugi-dashboard-transfer" data-vault-job-id={row.id} data-state={row.state}>
-      <div className="tsugi-vault-task-main"><div className="kura-file-icon" data-kind={readingFile(row.vault_title||'')?'book':'audio'}>{readingFile(row.vault_title||'')?<BrushBook aria-hidden/>:<BrushDisc aria-hidden/>}</div><div className="tsugi-vault-task-text"><strong title={row.vault_title}>{row.vault_title}</strong><p className="kura-task-meta"><span className="tsugi-vault-task-state" data-state={row.state}>{localOnly&&<VaultCompletionCheck completion={row.completion} claim={claimCompletionDraw}/>}<span>{status(row)}</span></span>{(row.bytes>0||showTotal)&&<span>{byteText(row.bytes)}{showTotal&&<> / {byteText(totalBytes)}</>}</span>}{localOnly&&<span className="tsugi-dashboard-destination" title={row.vault_path||folder}><BrushFolder aria-hidden/><Trans>Local</Trans></span>}</p>
+    return <CardContextMenu key={row.id} title={t`Completed media`} actions={shareActions}><div className="tsugi-vault-file-row tsugi-vault-task tsugi-dashboard-transfer" data-vault-job-id={row.id} data-state={row.state} data-transfer-kind={videoFile?'video':undefined}>
+      <div className="tsugi-vault-task-main"><div className="kura-file-icon" data-kind={videoFile?'video':readingFile(row.vault_title||'')?'book':'audio'}>{videoFile?<WatchIcon name="Clapperboard"/>:readingFile(row.vault_title||'')?<BrushBook aria-hidden/>:<BrushDisc aria-hidden/>}</div><div className="tsugi-vault-task-text"><strong title={row.vault_title}>{row.vault_title}</strong><p className="kura-task-meta"><span className="tsugi-vault-task-state" data-state={row.state}>{localOnly&&<VaultCompletionCheck completion={row.completion} claim={claimCompletionDraw}/>}<span>{status(row)}</span></span>{(row.bytes>0||showTotal)&&<span>{byteText(row.bytes)}{showTotal&&<> / {byteText(totalBytes)}</>}</span>}{localOnly&&<span className="tsugi-dashboard-destination" title={row.vault_path||folder}><BrushFolder aria-hidden/><Trans>Local</Trans></span>}</p>
         {row.error&&<p role="alert">{youtubeAccessIssue(row)&&/^YouTube (?:requires|still requires) verification\b/u.test(row.error)
           ?<Trans>YouTube asked for verification. No file was saved.</Trans>:row.error}</p>}
         {youtubeAvailable&&youtubeAccessIssue(row)&&<button type="button" className="tsugi-read-action" onClick={event=>{reviewTrigger.current=event.currentTarget;setYoutubeSessionOpen(true);}}><Trans>YouTube download session</Trans></button>}
@@ -563,12 +575,17 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         {row.state==='failed'&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={row.vault_direct===true?t`Review retry`:t`Retry`} title={row.vault_direct===true?t`Review retry`:t`Retry`} disabled={!!persistenceError}
           onClick={event=>{setQueueNotice('');if(row.vault_direct===true){reviewTrigger.current=event.currentTarget;setRetryRow(row);}else shellDownloads.control(row.id,'retry');}}><BrushRefresh aria-hidden/></button>}
         {row.state!=='done'&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Discard download`} title={t`Discard download and files`} onClick={event=>{reviewTrigger.current=event.currentTarget;setDiscardId(row.id);}}><BrushTrash aria-hidden/></button>}
-        {row.state==='done'&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Remove from list`} title={t`Remove from list`} onClick={()=>shellDownloads.remove(row.id,false)}><BrushTrash aria-hidden/></button>}
+        {localOnly&&videoFile&&row.vault_title&&videoAvailable&&onPlayVideo&&<button type="button" className="tsugi-read-action kura-handoff-action"
+          disabled={navigationDisabled} onClick={event=>onPlayVideo({id:row.id,name:row.vault_title!},event.currentTarget)}>
+          <BrushPlay aria-hidden/>{vaultVideoResume(row.id)>0?<Trans>Resume offline</Trans>:<Trans>Play offline</Trans>}
+        </button>}
+        {localOnly&&!videoFile&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Remove from list`} title={t`Remove from list`} onClick={()=>shellDownloads.remove(row.id,false)}><BrushTrash aria-hidden/></button>}
         {row.state==='done'&&row.vault_title&&comicFile(row.vault_title)&&<button type="button" className="tsugi-read-action kura-handoff-action" disabled={!!importing||!actions?.openVaultComic} onClick={()=>actions?.openVaultComic?.(row.id)}><Trans>Import into Read</Trans></button>}
-        {row.state==='done'&&row.vault_title&&!comicFile(row.vault_title)&&(bookFile(row.vault_title)&&importedBookIds.has(row.id)?<button className="tsugi-read-action kura-handoff-action" disabled={!!importing||!actions?.openBooks} onClick={()=>actions?.openBooks?.()}><Trans>Open Books</Trans></button>:<button className="tsugi-read-action kura-handoff-action" disabled={!!importing||(bookFile(row.vault_title)?!actions?.openBooks:!actions?.openLocalAudio)} onClick={event=>void openCompleted(row,event.currentTarget)}>{bookFile(row.vault_title)?bookImports[row.id]==='failed'?<Trans>Retry import</Trans>:<Trans>Import into Books</Trans>:<Trans>Open in Music</Trans>}</button>)}
+        {row.state==='done'&&row.vault_title&&!videoFile&&!comicFile(row.vault_title)&&(bookFile(row.vault_title)&&importedBookIds.has(row.id)?<button className="tsugi-read-action kura-handoff-action" disabled={!!importing||!actions?.openBooks} onClick={()=>actions?.openBooks?.()}><Trans>Open Books</Trans></button>:<button className="tsugi-read-action kura-handoff-action" disabled={!!importing||(bookFile(row.vault_title)?!actions?.openBooks:!actions?.openLocalAudio)} onClick={event=>void openCompleted(row,event.currentTarget)}>{bookFile(row.vault_title)?bookImports[row.id]==='failed'?<Trans>Retry import</Trans>:<Trans>Import into Books</Trans>:<Trans>Open in Music</Trans>}</button>)}
         {row.state==='done'&&vaultAudioType(row.vault_title)&&<button type="button" className="tsugi-read-action kura-handoff-action" disabled={!!importing||!actions?.openLocalMusic} onClick={event=>savedAudioJobs.has(row.id)?actions?.openLocalMusic?.():void reviewAudioImport(row,event.currentTarget)}>{savedAudioJobs.has(row.id)?<Trans>Open saved Music</Trans>:audioImports[row.id]==='failed'?<Trans>Retry audio import</Trans>:<Trans>Import into Music</Trans>}</button>}
         {shareActions.map(action=><button type="button" className="tsugi-read-action tsugi-vault-icon-action" key={action.id} aria-label={action.label} title={action.label} onClick={action.run}><FaDiscord aria-hidden/></button>)}
         {row.state==='done'&&shellDownloads.folder?.open&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Show in folder`} title={t`Show in folder`} onClick={()=>shellDownloads.folder?.open?.(row.id)}><BrushFolder aria-hidden/></button>}
+        {localOnly&&videoFile&&videoAvailable&&<button type="button" className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Remove from list`} title={t`Remove from list`} disabled={controlsDisabled} onClick={event=>{reviewTrigger.current=event.currentTarget;setClearIds([row.id]);}}><TsugiIcon name="close" aria-hidden/></button>}
       </div>
     </div></CardContextMenu>;
   }
@@ -676,11 +693,13 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         <section ref={capturePanel} tabIndex={-1} className="tsugi-vault-composer" aria-labelledby="kura-capture-heading" id="kura-link-capture">
           <header className="tsugi-vault-commandbar"><div><p className="kura-eyebrow"><Trans>Link capture</Trans></p><h2 id="kura-capture-heading"><Trans>New download</Trans></h2></div><button type="button" className="tsugi-vault-quiet" data-surface-finish="glass-pill" aria-expanded={showHelp} onClick={()=>setShowHelp(v=>!v)}><Trans>How it works</Trans></button></header>
           {destination==='torbox'?<TorBoxPanel initialLink={batch?'':input} onConnectionChange={setTorboxConnected}/>:<form className="tsugi-vault-form tsugi-vault-intake" onSubmit={event=>{event.preventDefault();enqueue();}}>
-            <div className="tsugi-vault-input-header"><span className="kura-intake-destination"><BrushFolder aria-hidden/><Trans>Save to this PC</Trans></span><button type="button" className="tsugi-vault-quiet" aria-pressed={batch} disabled={!!pendingCount} onClick={()=>{cancelClipboard();setBatch(v=>!v);setTrackTitle('');setInput('');setPreviewId('');setIntakeError('');}}>{batch?<Trans>Single link</Trans>:<Trans>Batch links</Trans>}</button></div>
+            <div className="tsugi-vault-input-header"><span className="kura-intake-destination"><BrushFolder aria-hidden/><Trans>Save to this PC</Trans></span><button type="button" className="tsugi-vault-quiet" aria-pressed={batch} disabled={!!pendingCount} onClick={()=>{cancelClipboard();setBatch(v=>!v);setAllowedVideoLink('');setTrackTitle('');setInput('');setPreviewId('');setIntakeError('');}}>{batch?<Trans>Single link</Trans>:<Trans>Batch links</Trans>}</button></div>
             {batch?<label><Trans>Download links (one per line)</Trans><textarea rows={4} maxLength={40000} value={input} disabled={!!pendingCount} onChange={event=>{cancelClipboard();setInput(event.target.value);setIntakeError('');}} placeholder={t`Up to 20 links`}/></label>:<>
-              <label><span><Trans>Download link</Trans></span><input type="url" required value={input} disabled={!!pendingCount} placeholder={t`Paste a YouTube or direct file link`} onChange={event=>{cancelClipboard();setInput(event.target.value);setTrackTitle('');setPreviewId('');setIntakeError('');}}/></label>
-              {input.trim()&&<div className="tsugi-vault-source-info flex-wrap">{mode==='youtube'?<BrushDisc aria-hidden/>:<BrushFolder aria-hidden/>}<span className="min-w-0 break-words">{trackTitle||(playlistOnly?t`YouTube playlist · M4A audio`:mode==='youtube'?t`YouTube · M4A audio`:t`Direct file · PDF, EPUB, CBZ or audio`)}</span></div>}
+              <label><span><Trans>Download link</Trans></span><input type="url" required value={input} disabled={!!pendingCount} placeholder={t`Paste a YouTube or direct file link`} onChange={event=>{cancelClipboard();setInput(event.target.value);setAllowedVideoLink('');setTrackTitle('');setPreviewId('');setIntakeError('');}}/></label>
+              {input.trim()&&<div className="tsugi-vault-source-info flex-wrap">{videoInput?<WatchIcon name="Clapperboard"/>:mode==='youtube'?<BrushDisc aria-hidden/>:<BrushFolder aria-hidden/>}<span className="min-w-0 break-words">{trackTitle||(playlistOnly?t`YouTube playlist · M4A audio`:mode==='youtube'?t`YouTube · M4A audio`:videoInput?t`MP4 video · up to 256 MiB`:t`Direct file · PDF, EPUB, CBZ or audio`)}</span></div>}
             </>}
+            {videoInput&&<label className="kura-video-permission"><input type="checkbox" data-focus="own" checked={videoAllowed} disabled={!!pendingCount}
+              onChange={event=>setAllowedVideoLink(event.target.checked?input:'')}/><span><Trans>I have permission to save this video for offline viewing.</Trans></span></label>}
             <div className="kura-local-folder" role="group" aria-labelledby="kura-local-folder-title">
               <div className="kura-local-folder-copy">
                 <strong id="kura-local-folder-title"><Trans>Download folder</Trans></strong>
@@ -693,14 +712,14 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
             </div>
             <p className="tsugi-vault-hint"><Trans>New Vault and Watch downloads use this folder. Existing jobs keep their folders.</Trans></p>
             <div className="tsugi-vault-submit-row">
-              {!(playlistOnly&&previewId&&!batch)&&<button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={!ready||!!persistenceError||!input.trim()||!!pendingCount}>
+              {!(playlistOnly&&previewId&&!batch)&&<button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={!ready||!!persistenceError||!input.trim()||!!pendingCount||(videoInput&&!videoAllowed)}>
                 {playlistOnly&&!batch?<><BrushList aria-hidden/><Trans>Load playlist</Trans></>:<><BrushDownload aria-hidden/>{batch?<Trans>Download batch</Trans>:<Trans>Download</Trans>}</>}
               </button>}
               {!batch&&playlistsAvailable&&playlist?.hasTrack&&!previewId&&<button type="button" className="tsugi-read-action" disabled={!ready||!!persistenceError||!!pendingCount} onClick={()=>{setIntakeError('');setPreviewId(playlist.id);}}><BrushList aria-hidden/><Trans>Open playlist</Trans></button>}
             </div>
             {!batch&&previewId&&<VaultYouTubePlaylistPreview key={previewId} id={previewId} disabled={!ready||!!persistenceError||!!pendingCount} onClose={closePlaylist} onDownload={queuePlaylist}/>}
             {intakeError&&<p role="alert" className="tsugi-vault-hint">{intakeError}</p>}
-            <p className="tsugi-vault-hint"><Trans>Only download content you have permission to save. YouTube audio is limited to 64 MiB per track.</Trans></p>
+            {!videoInput&&<p className="tsugi-vault-hint"><Trans>Only download content you have permission to save. YouTube audio is limited to 64 MiB per track.</Trans></p>}
           </form>}
         </section>
 

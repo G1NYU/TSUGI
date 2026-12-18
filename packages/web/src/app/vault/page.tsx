@@ -8,6 +8,7 @@ import { appBridge } from '@/lib/hosts/shell/bridge';
 import { LandscapeDecoration } from '@/components/landscape-decoration';
 import { saveVaultFile, vaultPicker, vaultTarget } from './transfer';
 import { NativeVaultQueue } from './native-queue';
+import { VaultLocalVideo } from './local-video';
 import './kura.css';
 
 function focusPanel(ref: RefObject<HTMLElement | null>, focusInput = false) {
@@ -21,6 +22,8 @@ function focusPanel(ref: RefObject<HTMLElement | null>, focusInput = false) {
 export function VaultPage({ track = null }: { track?: { id: string; title: string } | null }) {
   const actions = useDesktopArea();
   const [input, setInput] = useState('');
+  const [video, setVideo] = useState<{id: string; name: string} | null>(null);
+  const videoTrigger = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [progress, setProgress] = useState<{ bytes: number; total: number | null }>({ bytes: 0, total: null });
@@ -50,7 +53,11 @@ export function VaultPage({ track = null }: { track?: { id: string; title: strin
     }
   }
 
-  return <main className="tsugi-vault-root kura-page" data-page="vault">
+  function closeVideo() {
+    setVideo(null);
+    requestAnimationFrame(() => videoTrigger.current?.focus({ preventScroll: true }));
+  }
+  return <><main className="tsugi-vault-root kura-page" data-page="vault" hidden={!!video} inert={!!video}>
     <header className="tsugi-vault-page-header">
       <p className="kura-location"><Trans>Your space</Trans><span aria-hidden="true"> / </span><Trans>Vault</Trans></p>
       <div className="tsugi-vault-actions kura-library-links">
@@ -73,7 +80,8 @@ export function VaultPage({ track = null }: { track?: { id: string; title: strin
       </div>
     </section>
 
-    <NativeVaultQueue track={track} captureRef={capture} transfersRef={transfers} navigationDisabled={busy}/>
+    <NativeVaultQueue track={track} captureRef={capture} transfersRef={transfers} navigationDisabled={busy}
+      onPlayVideo={(file, trigger) => { videoTrigger.current = trigger; setVideo(file); }}/>
 
     <details className="tsugi-vault-advanced kura-manual-save">
       <summary><BrushFolder aria-hidden/><span><Trans>Save a direct file to a custom location</Trans></span></summary>
@@ -101,5 +109,7 @@ export function VaultPage({ track = null }: { track?: { id: string; title: strin
       </div>
     </details>
     <footer className="kura-footer"><span><Trans>Your files. Your little universe.</Trans></span><span lang="ja" aria-hidden="true">あなたの、小さな世界。</span></footer>
-  </main>;
+  </main>
+  {video && <VaultLocalVideo key={video.id} id={video.id} name={video.name} onClose={closeVideo}/>}
+  </>;
 }

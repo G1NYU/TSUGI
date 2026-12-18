@@ -3,9 +3,6 @@
   position: relative; display: inline-grid; place-items: center;
   inline-size: 18px; block-size: 18px; flex: none;
 }
-.tsugi-desktop-rail .tsugi-release-shortcut-icon {
-  inline-size: var(--tsugi-rail-icon, 18px); block-size: var(--tsugi-rail-icon, 18px);
-}
 .tsugi-media-navigation .tsugi-release-shortcut-icon { inline-size: 21px; block-size: 21px; }
 .tsugi-release-shortcut-icon > svg { inline-size: 100%; block-size: 100%; }
 .tsugi-release-shortcut[data-release-available] .tsugi-release-shortcut-icon::after {

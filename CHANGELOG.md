@@ -1,6 +1,13 @@
 # Changelog
 
-## TSUGI 0.9 Beta 2 — Unreleased
+## Development test build #209 — 2026-12-18
+
+- Removed redundant UI separators in the combined desktop cleanup.
+- The Reader language dialog returns focus after Escape, including while the source inventory loads.
+- Vault plays its completion checkmark once and respects reduced motion.
+- [Windows test build verification](https://github.com/G1NYU/TSUGI/actions/runs/50217774905) passed. This is not a public release.
+
+## TSUGI 0.9 Beta 2 — earlier development notes
 
 - On Windows, Movies Home can reveal a ready window earlier after two matching checks during maximize or protected Restore. Physical verification is pending.
 - Movies Home defers Restore preview checks during scrolling and discards a hover preview when the page changes. Windows responsiveness remains under evaluation.

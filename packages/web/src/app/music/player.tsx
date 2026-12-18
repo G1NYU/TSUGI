@@ -131,7 +131,7 @@ function Artwork({ track, large = false, fade = false }: { track: EclipseTrack; 
 export function Timeline({ p, palette, showDuration = false, ruler = false }: { p: Pick<MusicPlayerProps, 'position' | 'duration' | 'paused' | 'onSeek'> & Partial<Pick<MusicPlayerProps, 'live' | 'loading' | 'error'>>; palette: PlayerPalette; showDuration?: boolean; ruler?: boolean }) {
   const {prefs} = useVisuals();
   const tilt = useSeekTilt();
-  if (p.live) return <div className="oto-live-timeline" data-ui="live-broadcast-timeline" style={{color:palette.muted}}>
+  if (p.live) return <div className="oto-live-timeline" data-ui="live-broadcast-timeline" style={{color:`var(--oto-player-caption, ${palette.muted})`}}>
     {!p.loading && !p.paused && !p.error && <i aria-hidden="true" />}
     {p.error ? <Trans>Broadcast unavailable</Trans> : p.loading ? <Trans>Tuning in…</Trans> : p.paused ? <Trans>Broadcast stopped</Trans> : <Trans>Live broadcast</Trans>}
   </div>;
@@ -455,7 +455,7 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
         className="tsugi-mini-player oto-mini-player fixed inset-x-0 bottom-0 z-30">
         <div className="tsugi-mini-player-grid">
           <div className="tsugi-mini-track flex min-w-0 items-center gap-3 text-left">
-            <span className="relative shrink-0"><button type="button" className="tsugi-mini-art-trigger" data-player-expand-origin="mini-art" aria-label={t`Open current track player`} title={t`Expand player`} aria-haspopup="dialog" onClick={()=>changeExpanded(true,'mini-art')}>{liveStation?<span className="oto-ink-station-mark size-12" data-station={liveStation.id} aria-hidden="true">{liveStation.mark}</span>:<><Artwork track={track} fade /><ListeningSpirit /></>}</button></span>
+            <span className="relative shrink-0"><button type="button" className="tsugi-mini-art-trigger" data-player-expand-origin="mini-art" aria-label={t`Open current track player`} title={t`Expand player`} aria-haspopup="dialog" onClick={()=>changeExpanded(true,'mini-art')}>{liveStation?<span className="oto-ink-station-mark size-12" data-station={liveStation.id} aria-hidden="true">{liveStation.mark}</span>:<Artwork track={track} fade />}</button></span>
             <span className="min-w-0 flex-1">
               <button type="button" data-player-expand-origin="mini-track" onClick={()=>changeExpanded(true,'mini-track')} className="tsugi-mini-title tsugi-catalogue-link block truncate font-semibold">{track.title}</button>
               {(track.artist||track.album)&&<span className="tsugi-mini-artist" data-paired={!!(track.artist&&track.album)||undefined}>
@@ -465,6 +465,7 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
               </span>}
               {(p.sourceName || p.quality) && <span className="tsugi-mini-meta block truncate">{[p.sourceName, p.quality].filter(Boolean).join(' · ')}</span>}
             </span>
+            {!liveStation && <ListeningSpirit placement="mini" />}
           </div>
           <div className="tsugi-mini-transport flex w-full flex-col items-center gap-1">
             <Transport p={p} palette={palette} spectrum={matrixMode === 'frequency'} visualColors={activeVisualColors} />

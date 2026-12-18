@@ -71,6 +71,11 @@ export const ACTIONS = {
     repeat: true,
   },
   'nav.select': { label: msg`Select`, group: 'navigation', keys: ['GamepadA'] },
+  'nav.controllerSearch': {
+    label: msg`Open controller search in Movies & TV`,
+    group: 'navigation',
+    keys: ['GamepadMenu'],
+  },
   'nav.menu': {
     label: msg`Options`,
     help: msg`Opens the menu of what is selected, as a right click does.`,

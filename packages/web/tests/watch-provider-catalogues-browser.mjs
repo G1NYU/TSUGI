@@ -100,7 +100,7 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
             &&Math.abs((art.top+art.bottom-rect.top-rect.bottom)/2)<=.25;
           const mode=button.dataset.collectionArt;
           return {tile:button.dataset.collectionTile,top:rect.top,bottom:rect.bottom,height:rect.height,width:rect.width,left:rect.left,right:rect.right,
-            artwork:mode==='discover'?!!label&&getComputedStyle(button).backgroundImage.startsWith('radial-gradient')
+            artwork:mode==='discover'?!!label&&getComputedStyle(button,'::before').backgroundImage.startsWith('radial-gradient')
               &&label.scrollWidth<=label.clientWidth+1&&label.scrollHeight<=rect.height
               :mode==='service'?!!img&&centered&&art.width<=240.25&&getComputedStyle(img).objectFit==='contain'
               :!!img&&Math.max(Math.abs(art.top-rect.top),Math.abs(art.bottom-rect.bottom))<=.25,
@@ -121,9 +121,101 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
       console.log('Catalogue card alignment at '+width+'px: '+JSON.stringify(rows.map(row=>({id:row.id,cards:row.boxes.length,top:row.topSpread,bottom:row.bottomSpread,height:row.boxes[0].height}))));
       if(screenshotDir)await writeFile(join(screenshotDir,'collection-edges-'+width+'.json'),JSON.stringify(rows));
     };
+    const verifyCardFeedback=async(width,reduced=false)=>{
+      let easing;
+      for(const [id,hoverScale,pressScale] of [
+        ['action',1.027,1.008],['new-movies',1.065,1.017],['netflix',1.065,1.017],
+      ]){
+        const tile=board.locator('[data-collection-tile="'+id+'"]');
+        const visual=await tile.evaluate(node=>{
+          const art=node.querySelector('.tsugi-collection-cover');
+          const style=art?getComputedStyle(art):getComputedStyle(node,'::before');
+          const identity=node.querySelector('.tsugi-collection-cover-label strong,.tsugi-collection-service-mark');
+          return {duration:style.transitionDuration,easing:style.transitionTimingFunction,filter:style.filter,identityFilter:identity?getComputedStyle(identity).filter:null,identityScale:identity?getComputedStyle(identity).scale:null};
+        });
+        assert.ok(visual.duration.split(', ').every(duration=>duration===(reduced?'0s':'0.21s')),id+' artwork motion uses shared duration');
+        easing??=visual.easing;
+        assert.ok(visual.easing===easing||visual.easing===easing+', '+easing,id+' uses the same easing as the other collection families');
+        assert.ok(!visual.filter.includes('blur')&&(visual.identityFilter===null||visual.identityFilter==='none')&&(visual.identityScale===null||visual.identityScale==='none'),id+' design keeps text and marks sharp');
+        const waitScale=(scale,light)=>page.waitForFunction(([id,wanted,brightness])=>{
+          const node=document.querySelector('[data-collection-tile="'+id+'"]');
+          if(!node)return false;
+          const art=node.querySelector('.tsugi-collection-cover');
+          const artStyle=art?getComputedStyle(art):getComputedStyle(node,'::before');
+          const scaleOK=wanted===null?artStyle.scale==='none':Math.abs(Number(artStyle.scale)-wanted)<.001;
+          const lightOK=art||Math.abs(Number(artStyle.filter.match(/^brightness\(([^)]+)\)$/)?.[1])-brightness)<.001;
+          return scaleOK&&lightOK;
+        },[id,reduced?null:scale,reduced?1:light]);
+        if(width===390){
+          await tile.evaluate(node=>{
+            node.closest('[data-collection-group]').scrollIntoView({block:'center',behavior:'instant'});
+            node.focus({preventScroll:true});
+          });
+          await page.waitForFunction(id=>{
+            const node=document.querySelector('[data-collection-tile="'+id+'"]');
+            const rect=node?.getBoundingClientRect();
+            const clip=node?.closest('.tsugi-home-collection-viewport')?.getBoundingClientRect();
+            return rect&&clip&&rect.x+rect.width/2>=Math.max(0,clip.left)&&rect.x+rect.width/2<=Math.min(innerWidth,clip.right)
+              &&rect.y+rect.height/2>=Math.max(0,clip.top)&&rect.y+rect.height/2<=Math.min(innerHeight,clip.bottom);
+          },id);
+        }else await tile.scrollIntoViewIfNeeded();
+        if(width===390)await tile.evaluate(async node=>{
+          let stable=0,last;
+          for(let frame=0;frame<60&&stable<4;frame++){
+            await new Promise(resolve=>requestAnimationFrame(resolve));
+            const now=node.getBoundingClientRect();
+            stable=last&&Math.abs(now.x-last.x)<.05&&Math.abs(now.y-last.y)<.05?stable+1:0;
+            last=now;
+          }
+          if(stable<4)throw new Error('collection rail did not settle before measuring motion');
+        });
+        const measureHitTarget=()=>tile.evaluate(node=>{
+          const rect=node.getBoundingClientRect(),slide=node.closest('.tsugi-home-collection-slide').getBoundingClientRect();
+          return {x:rect.x,y:rect.y,width:rect.width,height:rect.height,slideX:rect.x-slide.x,slideY:rect.y-slide.y};
+        });
+        const before=await measureHitTarget();
+        if(screenshotDir&&width===2048&&!reduced)await tile.screenshot({path:join(screenshotDir,'collection-motion-'+id+'-rest.png'),animations:'disabled'});
+        if(width===390){
+          const x=before.x+before.width/2,y=before.y+before.height/2;
+          const hit=await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.closest('[data-collection-tile]')?.getAttribute('data-collection-tile'),[x,y]);
+          assert.equal(hit,id,'compact card center is actually hittable without scrolling');
+          await page.mouse.move(x,y);
+        }else await tile.hover();
+        await waitScale(hoverScale,id==='netflix'?1.29:1.12);
+        const during=await measureHitTarget();
+        if(screenshotDir&&width===2048&&!reduced)await tile.screenshot({path:join(screenshotDir,'collection-motion-'+id+'-hover.png'),animations:'disabled'});
+        for(const edge of ['x','y','width','height','slideX','slideY'])assert.ok(Math.abs(before[edge]-during[edge])<=.5,id+' '+width+'px fixed hit target '+edge+': '+before[edge]+'→'+during[edge]);
+        await page.mouse.down();
+        await waitScale(pressScale,1.03);
+        assert.equal(await tile.evaluate(node=>{
+          const identity=node.querySelector('.tsugi-collection-cover-label strong,.tsugi-collection-service-mark');
+          return !identity||getComputedStyle(identity).scale==='none';
+        }),true,id+' press leaves identity still');
+        // Leave the button vertically while held. Moving to a corner also drags
+        // the Embla rail, which can clip the first card before later click checks.
+        const x=during.x+during.width/2;
+        const y=during.y>8?during.y-4:Math.min(page.viewportSize().height-1,during.y+during.height+4);
+        await page.mouse.move(x,y);
+        await page.mouse.up();
+        assert.ok(Math.abs((await measureHitTarget()).x-during.x)<=.5,id+' release does not drag the carousel');
+        assert.equal(await tile.getAttribute('aria-expanded'),'false',id+' hover/press does not change selection');
+      }
+      console.log('PASS: all collection card art animates on hover/press at '+width+'px; reduced motion='+reduced+'.');
+    };
     await discover.evaluate(node=>node.scrollIntoView({block:'start'}));
     await measure(2048);
+    await verifyCardFeedback(2048);
     await capture('collection-launchers-desktop',discover);
+    await page.setViewportSize({width:390,height:900});
+    await discover.evaluate(node=>node.scrollIntoView({block:'start'}));
+    await measure(390);
+    await verifyCardFeedback(390);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await verifyCardFeedback(390,true);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await capture('collection-launchers-compact',discover);
+    await page.setViewportSize({width:2048,height:1124});
+    if(process.env.TSUGI_WATCH_COLLECTION_MOTION_ONLY==='1')return;
     await capture('genre-covers-strip-free',genres);
     // Open the end of the carousel, where Documentary and Drama live.
     const fantasy=card('Fantasy');

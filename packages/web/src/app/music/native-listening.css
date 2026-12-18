@@ -33,6 +33,24 @@
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-reference-placeholder { display:grid; place-items:center; background:var(--tsugi-surface); color:var(--tsugi-muted); }
 .oto-reference-placeholder svg { width:25%; height:25%; }
 .oto-reference-art .tsugi-listening-spirit { width:42px; right:12px; bottom:12px; }
+/* The built-in listening cat belongs beside the sleeve, not floating over
+   the cover. No space is reserved and no control moves when it is off. */
+.oto-reference-art .tsugi-listening-spirit[data-listening-companion] { display:none; }
+@media (min-width:1440px) and (min-height:760px) {
+  .oto-reference-art .tsugi-listening-spirit[data-listening-companion] {
+    display:block; inline-size:clamp(78px,5.25vw,108px); aspect-ratio:250 / 256;
+    inset-inline-start:auto; inset-inline-end:calc(100% + 24px);
+    inset-block-end:0; transform:none; filter:none;
+    inset-block-start:auto;
+  }
+  .oto-lyrics-sleeve .oto-reference-art .tsugi-listening-spirit[data-listening-companion] {
+    /* The Lyrics cover is a square centered in a size-contained wrapper. */
+    inset-inline-end:calc(50% + min(50cqw,50cqh) + 24px);
+    inset-block-end:max(0px,(100cqh - 100cqw) / 2);
+  }
+  .oto-reference-art [data-listening-companion] .tsugi-ink-cat { overflow:visible; }
+  .oto-reference-art .tsugi-listening-spirit[data-listening-companion]:dir(rtl) { right:auto; }
+}
 .oto-reference-meta { min-width:0; }
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .tsugi-track-title { font-family:var(--tsugi-display-font); font-size:clamp(28px,3.2vw,44px); font-weight:850; font-stretch:normal; font-optical-sizing:none; font-synthesis:none; letter-spacing:-.025em; line-height:1.18; margin:0 0 8px; overflow-wrap:anywhere; }
 .oto-reference-artist { font-size:16px; margin:0 0 4px; color:var(--tsugi-ink); }

@@ -66,13 +66,20 @@ export function keyboardFocus(): HTMLElement | null {
   const el = document.activeElement;
   return el instanceof HTMLElement &&
     el !== document.body &&
-    el.matches(':focus-visible') &&
+    (el.matches(':focus-visible') || document.documentElement.hasAttribute('data-gamepad-input')) &&
     !document.documentElement.hasAttribute(POINTER_FOCUS)
     ? el
     : null;
 }
 
 export const overlayOpen = () => !!document.querySelector(OPEN_OVERLAY);
+
+/** Native desktop dialogs live inside the app, unlike portalled Radix dialogs. */
+export function activeNativeDialog(): HTMLDialogElement | null {
+  const active = document.activeElement?.closest<HTMLDialogElement>('dialog[open]');
+  if (active) return active;
+  return Array.from(document.querySelectorAll<HTMLDialogElement>('dialog[open]')).at(-1) ?? null;
+}
 
 /** A list that pops up from a page sits outside it, unlike the page's own lists. */
 export const inOverlay = (el: Element) =>
@@ -116,6 +123,12 @@ export function ownsKey(el: Element | null, input: string): boolean {
 
 /** The open dialog on top, or the page. */
 function scope(): Element {
+  if (document.documentElement.hasAttribute('data-gamepad-input')) {
+    const native = activeNativeDialog();
+    if (native) return native;
+    const workspace = document.activeElement?.closest('[role="dialog"][aria-modal="true"]');
+    if (workspace) return workspace;
+  }
   return openDialogs().at(-1) ?? document.body;
 }
 
@@ -944,6 +957,10 @@ export function sendKey(
 export function openMenu(): boolean {
   const el = document.activeElement;
   if (!(el instanceof HTMLElement) || el === document.body) return false;
+  // Controller Y is a keyboard-style action. Real keyboard context-menu
+  // handlers know which control should regain focus when their menu closes.
+  if (document.documentElement.hasAttribute('data-gamepad-input') &&
+      sendKey('ContextMenu', { quiet: true }).defaultPrevented) return true;
   const rect = el.getBoundingClientRect();
   return !el.dispatchEvent(
     new MouseEvent('contextmenu', {

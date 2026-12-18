@@ -326,6 +326,11 @@
 .tsugi-watch-board[data-watch-home]{gap:clamp(20px,1.8vw,28px);--tsugi-home-card-width:clamp(215px,20vw,300px);--tsugi-home-lead-width:clamp(300px,31vw,460px)}
 .tsugi-home-featured{gap:12px}
 .tsugi-home-featured .tsugi-watch-featured-copy{max-width:min(530px,100%);gap:12px}
+/* Give the large fallback headline room for ordinary whole words, without
+ * widening its logo treatment or compact layout. Keep emergency word wrap. */
+@media(min-width:1600px){
+  .tsugi-home-featured .tsugi-watch-featured-copy:has(>.tsugi-home-hero-title[data-hero-title-state='text']){max-width:min(560px,100%)}
+}
 .tsugi-home-featured .tsugi-watch-featured-copy>p{max-width:52ch;font-size:14px;line-height:1.55;color:var(--tsugi-ink);opacity:.88}
 .tsugi-home-featured .tsugi-watch-featured-meta{gap:8px 12px}
 .tsugi-home-featured .tsugi-watch-featured-actions{gap:8px;min-width:0}

@@ -1,3 +1,9 @@
+## December 18 — Windows UI cleanup delivered
+
+[Build #209](https://github.com/G1NYU/TSUGI/actions/runs/50217774905) passed browser, media-tools, Windows payload, packaging and installer gates. The verified download was delivered at 05:35 CET. The replacement includes Reader focus restoration and exactly-once Vault completion motion. Local exact-source checks included typecheck, lint, 1,065 unit tests and the pinned browser suite. No public release was published. The [six follow-up workstreams](docs/tsugi-post-installer-roadmap.md) are active; none is marked complete yet.
+
+Follow-up source now combines the Reader rail/companion fixes, Music dock frost and Music mascot, Controller fixture support, Watch card motion, and the scoped Vault/offline and Settings slices. The combined preflight and native Restore measurement are separate gates; no replacement installer has been delivered.
+
 ## December 17 — Sidebar spacing and brand placement
 
 The shared desktop header in `components/shell/tsugi-rail.tsx` now uses the 28px pictorial mark as the All Media shortcut. Its center aligns with the navigation icons. Expanded views retain the 66 × 26 signature and hub label. The frameless Watch toggle remains separate.
