@@ -1559,7 +1559,12 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     assert.ok(await discoverControls.evaluate(node=>node.scrollWidth<=node.clientWidth+1&&node.getBoundingClientRect().right<=window.innerWidth+1),'relocated controls fit the compact viewport');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-discover-catalogue-compact.png'),animations:'disabled'});
     await page.setViewportSize({width:1600,height:900});
-    await discoverControls.getByRole('button',{name:'Genre shelves',exact:true}).click();
+    const genreShelves=discoverControls.getByRole('button',{name:'Genre shelves',exact:true});
+    // Resizing from the compact scroller can leave the control at its edge.
+    // Center it with a real scroll, then still exercise an ordinary pointer click.
+    await genreShelves.evaluate(node=>node.scrollIntoView({block:'center',behavior:'instant'}));
+    await genreShelves.click();
+    await genreShelves.and(page.locator('[aria-pressed="true"]')).waitFor();
     const feeds=discovery.locator('[data-ui="series-discovery-feed"]');
     for(const feed of ['streaming-today','streaming-tomorrow','broadcast-us','broadcast-gb','broadcast-ca','broadcast-au']){
       const row=discovery.locator('[data-ui="series-discovery-feed"][data-feed="'+feed+'"]');
@@ -3167,7 +3172,11 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await animeSections.getByRole('button',{name:'Seasonal',exact:true}).click();
     await publicAnime.getByRole('heading',{name:'Fall 2026',exact:true}).waitFor();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-anime-seasonal.png'),animations:'disabled'});
-    await publicAnime.getByRole('button',{name:'Upcoming season',exact:true}).click();
+    const upcomingSeason=publicAnime.getByRole('group',{name:'Anime season',exact:true}).getByRole('button',{name:'Upcoming season',exact:true});
+    await upcomingSeason.evaluate(node=>node.scrollIntoView({block:'center',behavior:'instant'}));
+    await upcomingSeason.click();
+    await upcomingSeason.and(page.locator('[aria-pressed="true"]')).waitFor();
+    await publicAnime.getByRole('heading',{name:'Upcoming season',exact:true}).waitFor();
     await publicAnime.getByRole('button',{name:'Upcoming anime fixture',exact:true}).waitFor();
     await animeSections.getByRole('button',{name:'Schedule',exact:true}).click();
     await publicAnime.locator('[data-ui="anime-schedule-rows"]').getByText(broadcastLabel(japanDay),{exact:true}).waitFor();
@@ -4241,6 +4250,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     assert.equal(await watch.locator('[data-ui="watch-profile-picker"]').count(),0);
     const chooserAnimeIcon=watch.locator('[data-watch-destination="anime"] [data-rail-glyph="anime"]');
     const chooserAnimePath=await chooserAnimeIcon.locator('path').getAttribute('d');
+    assert.equal(await chooserAnimeIcon.getAttribute('data-tsugi-icon'),'ToriiGate','the chooser uses the approved Torii gate');
     assert.equal(await chooserAnimeIcon.getAttribute('stroke'),'currentColor');
     await watch.locator('[data-ui="watch-hub-picker"] [data-watch-destination="standalone"]').click();
     await watch.locator('[data-ui="watch-hub-picker"]').getByRole('button',{name:'Continue',exact:true}).click();
@@ -5030,6 +5040,26 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
       await picker.getByRole('button',{name:'Continue',exact:true}).click();
       const deep=watch.locator('[data-ui=watch-catalogue-shelf]').filter({hasText:'Fixture shelf 4'}).last();
       const cards=deep.locator('[data-ui="poster-card"]');
+      const scrollShelf=async number=>{
+        const found=await page.evaluate(number=>{
+          const title=new RegExp('^Fixture shelf '+number+'(?:\\D|$)');
+          const shelf=[...document.querySelectorAll('[data-ui="watch-catalogue-shelf"]')].find(row=>
+            title.test(row.querySelector('[data-ui="media-row-title"]')?.textContent?.trim()??''));
+          if(!shelf)return null;
+          let scroller=shelf.parentElement;
+          while(scroller&&!(scroller.scrollHeight>scroller.clientHeight+1&&/^(auto|scroll)$/.test(getComputedStyle(scroller).overflowY)))scroller=scroller.parentElement;
+          scroller??=document.scrollingElement;
+          if(!scroller)return null;
+          // Use the Watch scroller's actual coordinates. Chromium can stall in
+          // scrollIntoView when its target is in a skipped content-visibility subtree.
+          const frame=scroller.getBoundingClientRect(), target=shelf.getBoundingClientRect();
+          const to=Math.max(0,Math.min(scroller.scrollHeight-scroller.clientHeight,scroller.scrollTop+target.top-frame.top-(scroller.clientHeight-target.height)/2));
+          scroller.scrollTo({top:to,behavior:'instant'});
+          return {expected:to,actual:scroller.scrollTop};
+        },number);
+        assert.ok(found,'frame audit scrolls actual Fixture shelf '+number);
+        assert.ok(Math.abs(found.actual-found.expected)<=2,'frame audit reached Fixture shelf '+number+': '+JSON.stringify(found));
+      };
       await cards.first().waitFor({state:'attached',timeout:12000});
       assert.equal(await cards.count(),18);
       assert.equal(await watch.getAttribute('data-watch-layout'),'rail');
@@ -5173,18 +5203,36 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
       const beforeDeep=[...custom].filter(url=>url.includes('9814')).length;
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'movies-home-'+(baseline?'before':'after')+'-'+viewport.width+'.png'),animations:'disabled'});
       const layout=await cards.first().boundingBox();
-      await cards.first().scrollIntoViewIfNeeded();
+      await scrollShelf(4);
       if(!baseline)await deep.locator('[data-ui="artwork"]').first().waitFor({state:'attached'});
       await page.waitForFunction(()=>[...performance.getEntriesByType('resource')].some(e=>e.name.includes('tsugi-addon-art.localhost')&&e.name.includes('9814')),null,{timeout:8000});
       const directPoster=cards.first().locator('img[data-ui="artwork"]');
       await directPoster.waitFor({state:'attached'});
       await page.waitForFunction(()=>[...document.querySelectorAll('[data-ui="watch-catalogue-shelf"]')].some(shelf=>shelf.textContent.includes('Fixture shelf 4')&&shelf.querySelector('img[data-ui="artwork"]')?.naturalWidth>0));
       await directPoster.evaluate(img=>img.decode());
+      const painted=await page.waitForFunction(baseline=>{
+        const shelf=[...document.querySelectorAll('[data-ui="watch-catalogue-shelf"]')].find(row=>
+          row.querySelector('[data-ui="media-row-title"]')?.firstChild?.textContent?.trim()==='Fixture shelf 4');
+        const card=shelf?.querySelector('[data-ui="poster-card"] [data-ui="poster-card-image"]');
+        const img=card?.querySelector('img[data-ui="artwork"]');
+        const canvas=card?.querySelector('canvas[data-catalogue-preview]');
+        const paintedSurface=node=>{
+          if(!node||!node.getBoundingClientRect().width||!node.getBoundingClientRect().height)return false;
+          const style=getComputedStyle(node);
+          return style.visibility==='visible'&&style.display!=='none'&&Number(style.opacity) >= (baseline ? .01 : .99);
+        };
+        if(!img?.naturalWidth)return null;
+        // The performance canvas deliberately hides its decoded source image.
+        // Keep checking paints and the source observer without waiting for the
+        // hidden backing image to become visible in Playwright.
+        if(!paintedSurface(img)&&!(canvas?.width&&canvas.height&&canvas.getAttribute('aria-label')===img.alt&&paintedSurface(canvas)))return null;
+        return {observed:window.__homeObservedArtwork.has(img)};
+      },baseline,{timeout:12000});
       if(!baseline){
-        await page.waitForFunction(img=>img.style.opacity==="1",await directPoster.elementHandle(),{timeout:8000});
         assert.equal(await deep.locator('[data-row-title] > [data-ui="media-row-title"]').count(),1);
       }
-      const observed=await directPoster.evaluate(img=>window.__homeObservedArtwork.has(img));
+      const {observed}=await painted.jsonValue();
+      await painted.dispose();
       if(!baseline||process.env.TSUGI_HOME_POSTER_OBSERVER_AB==='1')assert.equal(observed,baseline,'Fixed URL catalogue artwork resize observer matches A/B arm');
       console.log('Home fixed URL artwork observed: '+observed);
       if(process.env.TSUGI_HOME_POSTER_OBSERVER_AB==='1'||rowPrefetchAudit){
@@ -5194,14 +5242,14 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
           frame=requestAnimationFrame(tick);
           window.__stopHomeFrameAudit=()=>{cancelAnimationFrame(frame);return {samples:gaps.length,over32ms:gaps.filter(gap=>gap>32).length,maxGapMs:Math.round(Math.max(0,...gaps))};};
         });
-        const shelves=watch.locator('[data-ui="watch-catalogue-shelf"]');
         for(let i=0;i<(rowPrefetchAudit?6:4);i++){
-          await shelves.filter({hasText:'Fixture shelf '+(i+1)}).first().scrollIntoViewIfNeeded();
+          await scrollShelf(i+1);
           await page.setViewportSize({width:viewport.width-(i%2?0:80),height:viewport.height});
           await page.waitForTimeout(150);
         }
         await page.setViewportSize(viewport);
         const metrics=await page.evaluate(()=>window.__stopHomeFrameAudit());
+        assert.ok(metrics.samples>0,'frame audit observed rendering during the real scroll/resize sequence');
         console.log('Home scroll/resize frame audit '+JSON.stringify(metrics));
       }
       const now=await cards.first().boundingBox();
@@ -5212,14 +5260,14 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
         const sixth=shelves.filter({hasText:'Fixture shelf 6'}).first();
         const seventh=shelves.filter({hasText:'Fixture shelf 7'}).first();
         await sixth.waitFor({state:'attached'});
-        await sixth.scrollIntoViewIfNeeded();
+        await scrollShelf(6);
         if(baseline){
           await page.waitForTimeout(500);
           assert.equal(await seventh.count(),0,'Pre-fix Home needs manual catalogue pagination');
           await watch.getByRole('button',{name:'Show more titles',exact:true}).click();
         }
         await seventh.waitFor({state:'attached',timeout:15000});
-        await seventh.scrollIntoViewIfNeeded();
+        await scrollShelf(7);
         const poster=seventh.locator('[data-ui="poster-card"] img[data-ui="artwork"]').first();
         await poster.waitFor({state:'attached'});
         await page.waitForFunction(()=>Array.from(document.querySelectorAll('[data-ui="watch-catalogue-shelf"]')).some(s=>s.textContent.includes('Fixture shelf 7')&&s.querySelector('img[data-ui="artwork"]')?.naturalWidth>0));
@@ -5236,7 +5284,7 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
         const initial=await metrics();
         for(const count of [6,12,18]){
           await firstCard(count).waitFor({state:'attached',timeout:15000});
-          await firstCard(count).scrollIntoViewIfNeeded();
+          await scrollShelf(count);
           if(baseline)await watch.getByRole('button',{name:'Show more titles',exact:true}).click();
           await firstCard(count+1).waitFor({state:'attached',timeout:15000});
         }
@@ -5254,12 +5302,12 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
           assert.equal(await row.locator('[data-ui="poster-card"]').count(),18,'Every declared title retains its actual card');
           if(!baseline)assert.equal(await row.locator('[data-watch-shared-menu-trigger]').count(),18,'Every card uses the same menu host');
           fixtureCards+=18;
-          await firstCard(n).scrollIntoViewIfNeeded();
+          await scrollShelf(n);
           await firstCard(n).locator('img[data-ui="artwork"]').first().waitFor({state:'attached'});
           await firstCard(n).locator('img[data-ui="artwork"]').first().evaluate(img=>img.decode());
         }
         assert.equal(fixtureCards,432);
-        await firstCard(1).scrollIntoViewIfNeeded();
+        await scrollShelf(1);
         await page.waitForTimeout(600);
         if(order){
           const { profileScroll }=await import('./home-scroll-profile.mjs');
@@ -5281,7 +5329,7 @@ export async function verifyMoviesHomePerformanceBrowser({browser,origin,install
           assert.equal(await hero.locator('canvas[data-catalogue-preview]:visible').count(),0);
           await profileScroll(page,cdp,shelf(1),arm,'warmed');
           await profileScroll(page,cdp,shelf(1),arm,'wheel');
-          await firstCard(1).scrollIntoViewIfNeeded();
+          await scrollShelf(1);
           await page.waitForTimeout(600);
         }
         const warmed=await metrics();

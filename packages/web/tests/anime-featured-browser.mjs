@@ -149,10 +149,15 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     await page.clock.runFor(6200);
     assert.equal(await current(),visited[1],'explicit pause survives pointer and focus leaving');
     const resumedGeneration=await rotationGeneration();
-    await resume.click();
+    // Keep the pointer outside the hero when testing keyboard resume. A
+    // pointer click introduces a second hover transition while this fixture
+    // is trying to isolate window visibility and focus.
+    await resume.press('Enter');
     await pause.waitFor();
-    await page.mouse.move(2,2);
-    await page.evaluate(()=>document.activeElement?.blur());
+    await page.getByRole('navigation',{name:'Anime Hub sections'}).getByRole('button',{name:'Overview',exact:true})
+      .evaluate(node=>node.focus({preventScroll:true}));
+    assert.ok(await hero.evaluate(node=>!node.contains(document.activeElement)),'focus has left the player controls');
+    await page.clock.runFor(64);
     await page.waitForFunction(previous=>window.__animeRotationSchedules>previous,resumedGeneration,{timeout:3500});
     await page.evaluate(()=>{window.__animeFixtureHidden=true;document.dispatchEvent(new Event('visibilitychange'));});
     await page.clock.runFor(6200);

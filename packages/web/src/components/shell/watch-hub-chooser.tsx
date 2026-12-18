@@ -6,6 +6,7 @@ import { RailGlyph } from '@/components/movie-icons';
 import { ownDirectionalKeys } from '@/lib/input/dispatch';
 import { WatchProfileAvatar } from './watch-profile-avatar';
 import { StreamingMasthead } from './streaming-masthead';
+import { navigationIcon, WatchIcon } from './watch-icons';
 import './watch-hub-chooser.css';
 import { deskOceanStyle } from './ocean-desk';
 
@@ -38,7 +39,7 @@ export function WatchHubChooser({titleId,profile,choice,canOpenServer,busy,onCho
       kicker:t`Anime catalogue`,
       description:t`Explore anime series and films. You don’t need an account or addon to browse.`,
       tags:[t`Anime series`,t`Anime films`],
-      art:'/design/watch/desk-anime.webp', icon:<RailGlyph name="anime"/>,
+      art:'/design/watch/desk-anime.webp', icon:<WatchIcon name={navigationIcon('anime',false)} rail="anime"/>,
     },
     aio:{
       label:t`AIOStreams`, subtitle:canOpenServer?t`Use your configured AIOStreams or media server.`:t`Connect a server in Watch settings first.`,
