@@ -307,7 +307,13 @@ fn about() -> String {
     )
 }
 
-fn bridge_script(reading: bool, reading_setup: bool, backup_store: bool, tsugi_release_check: bool) -> String {
+fn bridge_script(
+    reading: bool,
+    reading_setup: bool,
+    backup_store: bool,
+    tsugi_release_check: bool,
+    caption_only_study: bool,
+) -> String {
     include_str!("bridge.js")
         .replace("__PROTOCOL__", &PROTOCOL_VERSION.to_string())
         .replace(
@@ -324,6 +330,7 @@ fn bridge_script(reading: bool, reading_setup: bool, backup_store: bool, tsugi_r
         .replace("__READING_SETUP__", &reading_setup.to_string())
         .replace("__BACKUP_STORE__", &backup_store.to_string())
         .replace("__TSUGI_RELEASE_CHECK__", &tsugi_release_check.to_string())
+        .replace("__TSUGI_CAPTION_ONLY_STUDY__", &caption_only_study.to_string())
         .replace(
             "__DEVICE__",
             &serde_json::to_string(&platform::device_name()).unwrap(),
@@ -507,6 +514,12 @@ fn main() {
     #[cfg(not(windows))]
     let (reading, reading_setup, backup_store) = (false, false, false);
     let tsugi_release_check = backup_store && (portable.is_some() || installed.is_some()) && cfg!(target_arch = "x86_64");
+    let study = std::env::var("TSUGI_PREVIEW_STUDY").ok();
+    let caption_only_study =
+        cfg!(windows) && portable.is_some() && study.as_deref() == Some("caption-only");
+    if portable.is_some() && study.is_some() && cfg!(windows) {
+        log::info!("Movies preview diagnostic: caption_only={caption_only_study}");
+    }
     log::info!("reading section={reading_setup} runtime_ready={reading}");
     shell::run(App {
         args,
@@ -515,7 +528,13 @@ fn main() {
         app_origin,
         data_dir,
         paths,
-        bridge: bridge_script(reading, reading_setup, backup_store, tsugi_release_check),
+        bridge: bridge_script(
+            reading,
+            reading_setup,
+            backup_store,
+            tsugi_release_check,
+            caption_only_study,
+        ),
     });
 }
 

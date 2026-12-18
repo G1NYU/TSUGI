@@ -77,8 +77,11 @@
       }
       if (!eligible()) return invalidate('ineligible');
       if (moving()) return schedule(260);
-      primed = true;
-      sendRaw({ type: 'prepare-window-restore', opportunistic: true });
+      // Only a standalone diagnostic portable can disable the idle capture.
+      if (!__TSUGI_CAPTION_ONLY_STUDY__) {
+        primed = true;
+        sendRaw({ type: 'prepare-window-restore', opportunistic: true });
+      }
       schedule(3850);
     }
     // A hover or press on a caption button does not change the catalogue.

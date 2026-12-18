@@ -1,0 +1,47 @@
+name: TSUGI Windows preview diagnostic (EXE only)
+on:
+  push:
+    branches: [research/tsugi-preview-diagnostic-exe]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Fetch pinned Windows media libraries
+        shell: pwsh
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Compile isolated portable diagnostic
+        working-directory: packages/desktop
+        shell: pwsh
+        run: |
+          cargo build --locked --release -p aiostreams-desktop --bin aiostreams-desktop
+          if ($LASTEXITCODE -ne 0) { throw 'Windows diagnostic compile failed.' }
+      - name: Record EXE and source checksums
+        shell: pwsh
+        run: |
+          $bin = 'packages/desktop/target/release/aiostreams-desktop.exe'
+          $json = [ordered]@{
+            commit = $env:GITHUB_SHA
+            native_carrier = '90a83644b3fe7889d94ef24dff1ab0424efa26a9'
+            base_portable_exe_sha256 = 'dfaafa870ca269c24f98145920374d2166b27fb67537c720b1fc0f4fe7206e10'
+            exe_sha256 = (Get-FileHash -LiteralPath $bin -Algorithm SHA256).Hash.ToLowerInvariant()
+            diagnostic = 'portable caption-only via TSUGI_PREVIEW_STUDY'
+          } | ConvertTo-Json
+          Set-Content -LiteralPath 'packages/desktop/target/release/PREVIEW-STUDY.json' -Value $json -Encoding UTF8
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-preview-control-exe
+          path: |
+            packages/desktop/target/release/aiostreams-desktop.exe
+            packages/desktop/target/release/PREVIEW-STUDY.json
+          if-no-files-found: error
+          retention-days: 7

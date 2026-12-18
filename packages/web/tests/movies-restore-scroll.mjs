@@ -51,6 +51,36 @@ try {
   assert.equal(result.probes, 0, 'defer Home eligibility scans until the burst settles');
   await page.waitForFunction(() => window.messages.some(m => m.opportunistic), null, { timeout: 3500 });
   console.log('PASS Movies Restore: hover invalidation, zero burst queries and idle preparation.');
+
+  const study = await browser.newPage();
+  const url = 'http://tsugi-restore-study.test/?tsugiRestoreStudy=caption-only';
+  await study.route(url, route => route.fulfill({
+    contentType: 'text/html',
+    body: '<main data-window-restore-intent="true"></main>',
+  }));
+  await study.goto(url);
+  await study.evaluate(() => {
+    document.hasFocus = () => true;
+    window.messages = [];
+    window.ipc = { postMessage: value => window.messages.push(JSON.parse(value)) };
+  });
+  await study.addScriptTag({ content: source.replace(/__([A-Z0-9_]+)__/g, (_, key) => key === 'TSUGI_CAPTION_ONLY_STUDY' ? 'true' : constants[key] ?? 'false') });
+  const control = await study.evaluate(async () => {
+    const send = window.aiostreamsApp.send;
+    send({ type: 'watch-home-window-frames', active: true, overlapReplacement: true });
+    window.__aiostreamsAppReceive({ type: 'window-state', maximized: true });
+    document.querySelector('main').dispatchEvent(new Event('scroll'));
+    await new Promise(resolve => setTimeout(resolve, 600));
+    const idle = window.messages.splice(0);
+    send({ type: 'prepare-window-restore' });
+    send({ type: 'window-maximize' });
+    return { idle, caption: window.messages };
+  });
+  assert.equal(control.idle.some(m => m.opportunistic), false, 'research control suppresses automatic preview only');
+  assert.ok(control.idle.some(m => m.type === 'watch-home-window-frames' && m.active && m.overlapReplacement),
+    'native guard stays enabled in both experiment arms');
+  assert.deepEqual(control.caption.map(m => m.type), ['prepare-window-restore', 'window-maximize']);
+  console.log('PASS caption-only comparison: unchanged frame guard, hover and click; no automatic preview.');
 } finally {
   await browser.close();
 }
