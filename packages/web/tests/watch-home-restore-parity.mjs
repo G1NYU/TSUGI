@@ -26,6 +26,9 @@ const settings={
   'tsugi-startup-area-v1':aio?'video':'auto',
   'tsugi-streaming-destination-v1':aio?'server':'home',
   'tsugi-remembered-watch-profile-v1':1,
+  // #209 defaults external catalogues off. Opt in only on the synthetic profile
+  // so both arms guarantee exactly the same declared shelves and artwork paths.
+  'tsugi-watch-appearance-v1:1':{addons:true},
   'tsugi.landscape.local-only':true,
   'aiostreams-web-interface-desktop-navigation':'sidebar',
   ...(aio?{
@@ -75,6 +78,7 @@ function boot(arm,settings,installFixture){
   const fixture=window.__stremioFixture;
   fixture.boardFixture=true;
   fixture.homePerfFixture=true;
+  fixture.profiles[0].watchSetup={tmdbConnected:true,accountProvider:'nuvio'};
   fixture.profiles[0].posterPattern='https://posters.invalid/poster/{imdb_id}.jpg';
   fixture.profiles[0].sources=[{sourceId:103,enabled:true,manifest:{
     id:'fixture.103',name:'Performance fixture source',version:'1.0.0',resources:['meta','catalog'],
@@ -189,7 +193,10 @@ assert.equal(await page.locator('html').getAttribute('data-restore-parity'),'rea
 const rows=[];
 for(let i=0;i<12;i++){
   if(i===6){
-    await page.locator('[data-page="direct-watch"]').getByRole('button',{name:'Show more titles',exact:true}).click();
+    const showMore=page.locator('[data-page="direct-watch"]').getByRole('button',{name:'Show more titles',exact:true});
+    // #209 already prefetches the next batch near the end. Use its explicit
+    // fallback if still shown; the count and decode assertions below are mandatory.
+    if(await showMore.isVisible())await showMore.click();
   }
   const row=aio?page.locator('[data-page="home"]:not([inert]) [data-row="view:'+views[i].Id+'"]'):
     page.locator('[data-page="direct-watch"] [data-ui="watch-catalogue-shelf"]').filter({hasText:new RegExp('Fixture shelf '+(i+1)+'(?:\\D|$)')}).first();

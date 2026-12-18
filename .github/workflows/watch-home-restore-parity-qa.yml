@@ -1,7 +1,7 @@
-name: TSUGI poster workload and Restore ablation (no installer)
+name: "TSUGI #209 native Restore replay (no installer)"
 on:
   push:
-    branches: [research/watch-home-poster-restore-ablation]
+    branches: [research/watch-home-209-restore-qa]
     paths:
       - '.github/workflows/watch-home-restore-parity-qa.yml'
       - 'packages/web/tests/watch-home-restore-parity.mjs'
@@ -35,9 +35,9 @@ jobs:
       - name: Fetch exact combined Windows candidate portable payload
         uses: actions/download-artifact@v5
         with:
-          artifact-ids: 16961925487
+          artifact-ids: 17194648765
           github-token: ${{ github.token }}
-          run-id: 49710786786
+          run-id: 50217774905
           path: ${{ runner.temp }}/window-replay-artifact
       - name: Compare large raster posters and thumbnail rasters on exact Windows build
         id: capture
@@ -46,12 +46,22 @@ jobs:
           AIOSTREAMS_LOG: debug
           REPLAY_DISPLAY: ${{ matrix.display }}
         run: |
+          if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_OS -cne 'Windows' -or
+              $env:GITHUB_EVENT_NAME -cne 'push' -or $env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or
+              $env:GITHUB_REF -cne 'refs/heads/research/watch-home-209-restore-qa') {
+            throw 'Replay is restricted to the isolated official Windows QA branch.'
+          }
           $out = Join-Path $env:RUNNER_TEMP 'window-replay-frames'
           $deps = Join-Path $env:RUNNER_TEMP 'window-replay-tools'
           New-Item -ItemType Directory -Path $out | Out-Null
           $files = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'window-replay-artifact') -File -Filter '*.zip')
           if ($files.Count -ne 1) { throw 'Expected one native portable archive.' }
-          $product = '04e884e2b509d2c8d9a9d104b4d618014e300be7'
+          $product = 'b72d1462a2615dc3e740d3b10adc966084488bdd'
+          $portableRun = '50217774905'
+          $portableArtifact = '17194648765'
+          $verifiedZipSha = '323784B0325E708B964C88AECD7B0F71D2709C4849D079DC75057643ECD273A8'
+          $zipSha = (Get-FileHash -LiteralPath $files[0].FullName -Algorithm SHA256).Hash
+          if ($zipSha -cne $verifiedZipSha) { throw 'Downloaded portable ZIP is not the exact round-trip verified #209 archive.' }
           # Only on this disposable hosted runner: use an advertised physical
           # display mode. Resizing the HTML viewport doesn't exercise DWM.
           try {
@@ -119,7 +129,10 @@ jobs:
             desktopHeight=$screen.Height
             workWidth=$work.Width
             workHeight=$work.Height
-            portableRendererSha=$product
+            portableCommit=$product
+            portableRunId=$portableRun
+            portableArtifactId=$portableArtifact
+            portableZipSha256=$zipSha
             diagnosticSha=$env:GITHUB_SHA
           } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'display-and-source.json') -Encoding utf8
           $w = if ($viewport -eq 'wide') { 1090 } else { [int][Math]::Min(1361,[Math]::Floor($work.Width*0.68)) }
@@ -156,8 +169,9 @@ jobs:
               $buildInfo = Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json
               if ($buildInfo.repository -cne 'G1NYU/TSUGI' -or
                   $buildInfo.commit -cne $product -or
-                  $buildInfo.run_id -cne '49710786786' -or
-                  $buildInfo.ref -cne 'refs/heads/research/tsugi-beta2-kotatsu-combined' -or
+                  $buildInfo.run_id -cne $portableRun -or
+                  ([string]$buildInfo.run_attempt) -cnotmatch '^[1-9][0-9]*$' -or
+                  $buildInfo.ref -cne 'refs/heads/research/tsugi-beta2-kotatsu-watch-comparison' -or
                   $buildInfo.architecture -cne 'windows-x64' -or $buildInfo.package_format -ne 1) {
                 throw 'Unexpected combined portable package identity.'
               }
@@ -188,7 +202,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: tsugi-home-poster-restore-ablation-${{ matrix.display }}-${{ steps.capture.outputs.viewport || 'display-unavailable' }}
+          name: tsugi-209-native-restore-${{ matrix.display }}-${{ steps.capture.outputs.viewport || 'display-unavailable' }}
           path: ${{ runner.temp }}/window-replay-frames/
           if-no-files-found: warn
           retention-days: 7
