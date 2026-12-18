@@ -127,23 +127,10 @@
   background:var(--tsugi-settings-control);
 }
 @media (prefers-reduced-motion:no-preference) {
-  .tsugi-settings-switch::before {transition:translate 165ms var(--tsugi-feedback-ease,ease-out);}
-  .tsugi-settings-switch:focus:checked::before {animation:tsugi-switch-on 220ms var(--tsugi-feedback-ease,ease-out);}
-  .tsugi-settings-switch:focus:not(:checked)::before {animation:tsugi-switch-off 220ms var(--tsugi-feedback-ease,ease-out);}
-  .tsugi-settings-search-expand:not(:focus-within) [data-tsugi-search='compact']:not([hidden]) {
-    animation:tsugi-settings-search-open 165ms var(--tsugi-feedback-ease,ease-out);
+  .tsugi-settings-switch::before {
+    transition:translate 165ms var(--tsugi-feedback-ease,ease-out),scale 120ms var(--tsugi-feedback-ease,ease-out);
   }
-  @keyframes tsugi-settings-search-open {
-    from {opacity:.6;clip-path:inset(0 26% 0 0 round 999px)}
-    to {opacity:1;clip-path:inset(0 0 0 0 round 999px)}
-  }
-  [dir='rtl'] .tsugi-settings-search-expand:not(:focus-within) [data-tsugi-search='compact']:not([hidden]) {
-    animation-name:tsugi-settings-search-open-rtl;
-  }
-  @keyframes tsugi-settings-search-open-rtl {
-    from {opacity:.6;clip-path:inset(0 0 0 26% round 999px)}
-    to {opacity:1;clip-path:inset(0 0 0 0 round 999px)}
-  }
+  .tsugi-settings-switch:active:not(:disabled)::before {scale:1.16 .92}
   .tsugi-player-choice-popup[data-state='open'] {
     transform-origin:var(--radix-select-content-transform-origin,center);
     animation:tsugi-settings-menu-arrive 145ms var(--tsugi-feedback-ease,ease-out);

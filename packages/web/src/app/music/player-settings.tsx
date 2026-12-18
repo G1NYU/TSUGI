@@ -165,7 +165,7 @@ export function PlayerSettings({
             onClick={onClose} aria-label={t`Close`}>
             <FiX aria-hidden className="text-xl" />
           </button>
-          <div className="tsugi-player-settings-search tsugi-settings-search-expand">
+          <div className="tsugi-player-settings-search">
             <CompactSearch type="search" autoComplete="off" enterKeyHint="search" value={query} onChange={event=>updateQuery(event.currentTarget.value)}
               aria-label={t`Search settings`} placeholder={t`Search settings`}
               onKeyDown={event=>{if(event.key==='Escape'&&query&&!event.nativeEvent.isComposing){event.preventDefault();updateQuery('');}}} />

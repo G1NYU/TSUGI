@@ -227,6 +227,18 @@
 .tsugi-watch-title-actions svg{width:18px;height:18px}
 .tsugi-watch-title-secondary{background:color-mix(in srgb,var(--tsugi-surface) 75%,transparent);backdrop-filter:none}
 .tsugi-watch-title-secondary[aria-pressed="true"]{border-color:var(--tsugi-accent);color:var(--tsugi-accent)}
+/* Both queue states share one footprint so confirming never nudges the action row. */
+[data-ui='watch-title-queue']>span{display:inline-grid;align-items:center}
+[data-ui='watch-title-queue']>span>*{grid-area:1/1}
+[data-ui='watch-title-queue']>span>*+*,
+[data-ui='watch-title-queue'][aria-pressed=true]>span>*:first-child{opacity:0}
+[data-ui='watch-title-queue'][aria-pressed=true]>span>*+*{opacity:1}
+@media (prefers-reduced-motion:no-preference) {
+  [data-ui='watch-title-queue']>span:first-child>*{transition:opacity 140ms ease-out,scale 165ms var(--tsugi-feedback-ease,ease-out)}
+  [data-ui='watch-title-queue']>span:first-child>*+*,
+  [data-ui='watch-title-queue'][aria-pressed=true]>span:first-child>*:first-child{scale:.76}
+  [data-ui='watch-title-queue'][aria-pressed=true]>span:first-child>*+*{scale:1}
+}
 .tsugi-watch-hub-header .tsugi-watch-collection-heading{
   color:var(--tsugi-accent);font-size:clamp(1.5rem,2.1vw,2rem);line-height:1.18;font-weight:650;letter-spacing:-.025em;
 }

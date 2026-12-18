@@ -1318,7 +1318,14 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
             {(['favorites','queue'] as const).map(collection=>{
               const saved=savedIn(collection,title);
               const item:WatchCollectionItem={id:title.id,mediaType:title.mediaType,name:details?.name??title.name,poster:cinema?.poster??details?.poster??title.poster,background:cinema?.background??details?.background??title.background};
-              return <button key={collection} type="button" className="tsugi-read-action tsugi-watch-title-secondary" aria-pressed={saved} disabled={busy||titleLoading||!collections} onClick={()=>void toggleCollection(collection,item)}>{collection==='favorites'?<BrushHeart fill={saved?'currentColor':'none'}/>:<MovieGlyph name="list"/>}{collection==='favorites'?(saved?t`Favorited`:t`Add to favorites`):(saved?t`In queue`:t`Add to queue`)}</button>;
+              const disabled=busy||titleLoading||!collections;
+              const toggle=()=>void toggleCollection(collection,item);
+              if(collection==='favorites')return <button key={collection} type="button" className="tsugi-read-action tsugi-watch-title-secondary" aria-pressed={saved} disabled={disabled} onClick={toggle}><BrushHeart fill={saved?'currentColor':'none'}/>{saved?t`Favorited`:t`Add to favorites`}</button>;
+              const add=t`Add to queue`, added=t`In queue`;
+              return <button key={collection} type="button" className="tsugi-read-action tsugi-watch-title-secondary" data-ui="watch-title-queue" aria-label={saved?added:add} aria-pressed={saved} disabled={disabled} onClick={toggle}>
+                <span aria-hidden="true"><MovieGlyph name="list"/><TsugiIcon name="check"/></span>
+                <span aria-hidden="true"><span>{add}</span><span>{added}</span></span>
+              </button>;
             })}
             {onPlay&&<TitleActionMenu key={JSON.stringify([profileId,title.mediaType,title.id])} title={details?.name??title.name} actions={detailActions(title)} disabled={busy||titleLoading}/>}
             <button type="button" className="tsugi-read-action tsugi-watch-title-secondary tsugi-watch-close-title" disabled={busy} onClick={closeTitle}><MovieGlyph name="back"/><Trans>Close title</Trans></button>

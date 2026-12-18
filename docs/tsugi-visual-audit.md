@@ -1,3 +1,7 @@
+## December 19 — Post-v0.9.1 interaction polish
+
+The [post-v0.9.1 interaction pass](design/2026-12-19-polish-pass.md) covers the annotated Music label and evidence-led improvements across Watch, Reader, Vault and settings. It does not replace full Windows verification.
+
 ## December 17 — Whole-app spacing and interaction audit
 
 See the [screen-by-screen coverage and repair ledger](design/2026-12-17-screen-by-screen-audit.md) for precise fixture evidence and the open native Windows gate.

@@ -1,3 +1,7 @@
+## December 19 — Post-v0.9.1 interaction polish
+
+The follow-up builds on public v0.9.1, not the older test installer below. See the [interaction polish checklist](docs/design/2026-12-19-polish-pass.md) for the Music, Watch, Reader, Vault and settings work. No new installer or release was started.
+
 ## December 18 — Windows UI cleanup delivered
 
 [Build #209](https://github.com/G1NYU/TSUGI/actions/runs/50217774905) passed browser, media-tools, Windows payload, packaging and installer gates. The verified download was delivered at 05:35 CET. The replacement includes Reader focus restoration and exactly-once Vault completion motion. Local exact-source checks included typecheck, lint, 1,065 unit tests and the pinned browser suite. No public release was published. The [six follow-up workstreams](docs/tsugi-post-installer-roadmap.md) are active; none is marked complete yet.

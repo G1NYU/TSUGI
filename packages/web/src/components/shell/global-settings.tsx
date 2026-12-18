@@ -312,7 +312,7 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
       <button type="button" className="tsugi-read-action" onClick={()=>setAddonManager(false)}><Trans>Back to app settings</Trans></button>
       {open&&bridge?.stremioAddons&&<StremioAddonSettings/>}
     </>:<>
-    <div className="tsugi-app-settings-search tsugi-settings-search-expand" data-ui="app-settings-search">
+    <div className="tsugi-app-settings-search" data-ui="app-settings-search">
       <CompactSearch type="search" className="tsugi-read-input" aria-label={t`Search app settings`} placeholder={t`Search app settings`} maxLength={120} value={settingsQuery} onChange={event=>setSettingsQuery(event.target.value)}/>
       {settingsQuery.trim() && <>
         <p role="status" className="text-sm text-[--tsugi-muted]">{matchingSectionCount?<Plural value={matchingSectionCount} one="# matching section" other="# matching sections"/>:<Trans>No matching app settings</Trans>}</p>

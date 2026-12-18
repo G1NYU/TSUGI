@@ -166,6 +166,24 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
       'compact Add links has balanced gutters, a centered icon and the same axis as the active tile: '+JSON.stringify(addAlignment));
     await railAdd.press('Enter');
     assert.ok(await intake.locator('input:not([type="checkbox"]),textarea').first().evaluate(field=>document.activeElement===field),'compact shortcut still focuses the link field');
+
+    const helpToggle=intake.getByRole('button',{name:'How it works',exact:true});
+    const help=intake.getByRole('region',{name:'Getting started with Vault',exact:true});
+    await helpToggle.scrollIntoViewIfNeeded();
+    const beforeHelp=await helpToggle.boundingBox();
+    await helpToggle.click();
+    await help.waitFor();
+    const [openedHelp,helpBounds]=await Promise.all([helpToggle.boundingBox(),help.boundingBox()]);
+    assert.ok(beforeHelp&&openedHelp&&helpBounds&&Math.abs(openedHelp.y-beforeHelp.y)<=1&&helpBounds.y>=openedHelp.y+openedHelp.height,
+      'opening help keeps the trigger fixed and reveals the instructions below it');
+    assert.equal(await helpToggle.getAttribute('aria-controls'),await help.getAttribute('id'));
+    const dismissHelp=help.getByRole('button',{name:'Got it',exact:true});
+    await page.keyboard.press('Tab');
+    assert.ok(await dismissHelp.evaluate(button=>document.activeElement===button),'the revealed help is next in keyboard order');
+    await dismissHelp.press('Enter');
+    await help.waitFor({state:'hidden'});
+    assert.equal(await helpToggle.getAttribute('aria-expanded'),'false');
+    assert.ok(await helpToggle.evaluate(button=>document.activeElement===button),'dismissal returns focus to the help trigger');
     const addRow=controls.getByRole('group',{name:'Add downloads'});
     const commands=await addRow.getByRole('button').evaluateAll(nodes=>nodes.map(button=>{
       const icon=button.querySelector('svg').getBoundingClientRect();
@@ -402,6 +420,8 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     await page.evaluate(()=>window.__readerFixture.emptyVaultFixture());
     const empty=vault.locator('.tsugi-vault-empty');
     await empty.getByRole('heading',{name:'No downloads yet',exact:true}).waitFor();
+    assert.equal(await empty.locator('.tsugi-vault-hint').count(),0,'the empty state lets its Add link action speak for itself');
+    assert.equal(await vault.locator('#kura-transfers .tsugi-vault-commandbar .tsugi-vault-hint').count(),0,'no zero-activity counter row in the empty queue');
     const art=empty.locator('[data-ui="vault-empty-art"]');
     await art.scrollIntoViewIfNeeded();
     assert.match(await art.getAttribute('src'),/vault-empty-file-room[.]/);

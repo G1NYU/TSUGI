@@ -108,7 +108,42 @@ export async function verifyWatchSearchPalette({browser,origin,installDesktopFix
       assert.equal(await dialog.evaluate(node=>node.open),true,'Escape closes a nested context menu before the palette');
       await input.focus();await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
       await dialog.waitFor({state:'hidden'});
-      await watch.locator('[data-ui="watch-item-details"]').getByRole('heading',{name:'Family Guy',exact:true}).waitFor();
+      const details=watch.locator('[data-ui="watch-item-details"]');
+      await details.getByRole('heading',{name:'Family Guy',exact:true}).waitFor();
+      const queue=details.locator('[data-ui="watch-title-queue"]');
+      const queueState=()=>queue.evaluate(button=>{
+        const [glyphs]=button.children;
+        const [list,check]=glyphs.children;
+        const {x,y,width,height}=button.getBoundingClientRect();
+        return {box:[x,y,width,height],list:getComputedStyle(list).opacity,
+          check:getComputedStyle(check).opacity,duration:getComputedStyle(check).transitionDuration};
+      });
+      for(const [width,height,reducedMotion] of [[440,800,'reduce'],[2048,1124,'no-preference']]){
+        await page.setViewportSize({width,height});
+        await page.emulateMedia({reducedMotion});
+        await queue.getByText('Add to queue',{exact:true}).waitFor();
+        await queue.scrollIntoViewIfNeeded();
+        await page.evaluate(()=>document.fonts.ready);
+        const initial=await queueState();
+        assert.equal(await queue.getAttribute('aria-pressed'),'false');
+        assert.equal(initial.check,'0');
+        await queue.press('Enter');
+        await details.getByRole('button',{name:'In queue',exact:true,pressed:true}).waitFor();
+        const saved=await queueState();
+        assert.deepEqual(saved.box,initial.box,'queue acknowledgement does not shift the target');
+        if(reducedMotion==='reduce'){
+          assert.deepEqual([saved.check,saved.list,saved.duration],['1','0','0s']);
+          await capture('watch-title-queue-confirmed-440');
+        }else{
+          assert.notEqual(saved.duration,'0s','normal motion transitions the existing glyph');
+        }
+        // Reverse without waiting for the normal-motion animation to finish.
+        await queue.press('Enter');
+        await details.getByRole('button',{name:'Add to queue',exact:true,pressed:false}).waitFor();
+        await page.waitForFunction(button=>getComputedStyle(button.firstElementChild.lastElementChild).opacity==='0',await queue.elementHandle());
+        assert.deepEqual((await queueState()).box,initial.box,'rapid return keeps the action row steady');
+      }
+      await page.emulateMedia({reducedMotion:'reduce'});
     }
     await page.setViewportSize({width:2048,height:1124});
     if(verify)await watch.getByRole('button',{name:'Close title',exact:true}).click();

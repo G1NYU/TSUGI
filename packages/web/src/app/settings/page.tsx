@@ -416,7 +416,7 @@ function NarrowSettings({
           className={cn(
             'space-y-6',
             !slidIn &&
-              'duration-300 animate-in fade-in-0 slide-in-from-bottom-2'
+              'duration-300 motion-safe:animate-in fade-in-0 slide-in-from-bottom-2'
           )}
         >
           <SettingsPageHeader
@@ -569,7 +569,7 @@ function WideSettings({
                       if (!searching) open(s.id);
                     }}
                   >
-                    <s.icon className="me-3 text-xl transition-transform duration-200 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5" />
+                    <s.icon className="me-3 text-xl motion-safe:transition-transform duration-200 motion-safe:group-hover:translate-x-0.5 motion-safe:rtl:group-hover:-translate-x-0.5" />
                     {s.label}
                   </TabsTrigger>
                 ))}
@@ -589,7 +589,7 @@ function WideSettings({
                 tabIndex={-1}
                 data-ui="settings-panel"
                 data-name={s.id}
-                className="space-y-6 duration-300 animate-in fade-in-0 slide-in-from-bottom-2"
+                className="space-y-6 duration-300 motion-safe:animate-in fade-in-0 slide-in-from-bottom-2"
               >
                 {s.id === shown && <SectionPanel section={s} />}
               </TabsContent>

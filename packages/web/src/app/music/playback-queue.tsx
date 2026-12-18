@@ -105,11 +105,23 @@ export function PlaybackQueue({ p, onSelect, onClose, grouped = false, compact =
     { label: t`Now playing`, start: Math.max(0, p.index), end: p.index + 1 },
     { label: t`Up next`, start: Math.max(0, p.index + 1), end: p.queue.length },
   ] : [];
+  const locateCurrent = (event: React.MouseEvent<HTMLButtonElement>) => {
+    const target = rowNodes.current.get(p.queue[p.index])?.querySelector<HTMLButtonElement>('.tsugi-queue-track:not(:disabled)');
+    if (!target) return;
+    target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    target.focus({ preventScroll: true });
+    if (event.detail === 0 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    target.getAnimations().find(animation => animation.id === 'music-queue-locate')?.cancel();
+    target.animate([{ opacity: .78 }, { opacity: 1 }], { duration: 165, easing: 'ease-out', id: 'music-queue-locate' });
+  };
   const removedTitle=p.queueRemoval?.title;
   return <>
     <div className="tsugi-queue-heading" ref={heading} tabIndex={-1}>
       <div><h2 className={compact ? "sr-only" : undefined}><Trans>Playback queue</Trans></h2><small className="text-[--tsugi-muted]">{p.queue.length} <Trans>tracks</Trans></small></div>
       <div className="flex flex-wrap items-center justify-end gap-2">
+        {p.queue.length>1&&p.queue[p.index]&&<button type="button" className="tsugi-icon-action min-h-11 min-w-11 shrink-0"
+          title={t`Find current track`} aria-label={t`Find current track`} disabled={p.loading}
+          onClick={locateCurrent}><BrushDisc aria-hidden /></button>}
         {p.queueRemoval && <>
           <span className="sr-only" role="status"><Trans>{removedTitle} removed from queue.</Trans></span>
           <button type="button" className="tsugi-queue-clear" data-queue-undo="" disabled={p.loading}

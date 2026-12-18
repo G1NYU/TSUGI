@@ -73,6 +73,10 @@ export async function captureConnectedSettings({page,screenshotDir,baseline=fals
       await tab.press('Enter');
       const panel=settings.locator(`[data-ui="settings-panel"][data-name="${id}"]:visible`).last();
       await panel.locator('[data-ui="settings-header"]').waitFor();
+      if(!baseline&&id==='interface'){
+        assert.equal(await panel.evaluate(node=>getComputedStyle(node).animationName),'none',
+          `AIO section changes respect reduced motion at ${size.width}px`);
+      }
       if(!baseline&&id==='subtitles')await assertSubtitleTabPaint(panel);
       const card=panel.locator('[data-ui="settings-card"]:visible').first();
       if(!baseline&&await card.count()){

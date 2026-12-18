@@ -2015,6 +2015,10 @@ msgstr "Filter"
 msgid "Filter versions"
 msgstr "Filter versions"
 
+#: src/app/music/playback-queue.tsx
+msgid "Find current track"
+msgstr "Find current track"
+
 #: src/app/settings/playback.tsx
 msgid "Find versions when a title opens"
 msgstr "Find versions when a title opens"
@@ -4535,6 +4539,11 @@ msgstr "Resume from {resumeAt}"
 #: src/features/player/options.tsx
 msgid "Retimed and synced automatically"
 msgstr "Retimed and synced automatically"
+
+#. js-lingui-explicit-id
+#: src/app/read/chapter-reader.tsx
+msgid "Resumed at page {resumePage}"
+msgstr "Resumed at page {resumePage}"
 
 #: src/lib/i18n.ts
 msgid "Retry"

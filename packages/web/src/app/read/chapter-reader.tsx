@@ -1,5 +1,5 @@
 import { CompactSearch } from '@/components/shell/search-controls';
-import { BrushBack as FiArrowLeft, BrushLeft as FiChevronLeft, BrushRight as FiChevronRight, BrushMinus as FiMinus, BrushPlus as FiPlus, BrushExpand as FiMaximize, BrushShrink as FiMinimize, BrushList as FiList, BrushClose as FiX, TsugiAppSettingsIcon, TsugiWorkspaceSettingsIcon } from '@/components/tsugi-icons';
+import { BrushBookmark, BrushBack as FiArrowLeft, BrushLeft as FiChevronLeft, BrushRight as FiChevronRight, BrushMinus as FiMinus, BrushPlus as FiPlus, BrushExpand as FiMaximize, BrushShrink as FiMinimize, BrushList as FiList, BrushClose as FiX, TsugiAppSettingsIcon, TsugiWorkspaceSettingsIcon } from '@/components/tsugi-icons';
 import React from 'react';
 import { useMediaPresence } from '@/lib/rich-presence';
 import { ownDirectionalKeys } from '@/lib/input/dispatch';
@@ -125,6 +125,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
   const [chromeVisible, setChromeVisible] = React.useState(true);
   const [readAtEnd, setReadAtEnd] = React.useState(false);
   const [index, setIndex] = React.useState(start);
+  const [atResume, setAtResume] = React.useState(start > 0);
   const [pages, setPages] = React.useState<Record<number, Page>>({});
   const [dimensions, setDimensions] = React.useState<Record<number, { ratio: number; height: number }>>({});
   const [saveError, setSaveError] = React.useState('');
@@ -198,6 +199,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
     retryExit.current = null;
     setSaveError('');
     setReadAtEnd(false);
+    if (target !== start) setAtResume(false);
     setIndex(target);
     if (mode.current === 'scroll') jumpTo(target);
     else if (viewport.current) viewport.current.scrollTop = 0;
@@ -274,6 +276,7 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
       failedSave.current = false;
       retryExit.current = null;
       setSaveError('');
+      if (page !== start) setAtResume(false);
       setIndex(page);
     }
     // Reaching the actual end of the last loaded page, not merely fetching it.
@@ -574,6 +577,9 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
   const canFinish = (preferences.mode === 'scroll' ? readAtEnd : lastBoundary) && !!pages[count - 1]?.shown && (coverageComplete||completed.current);
   const verticalPages = preferences.mode === 'single' && preferences.verticalPages;
   const rotation = preferences.mode === 'scroll' ? 0 : (preferences.rotation ?? 0);
+  const resumePage = start + 1;
+  const resumedHere = atResume && index === start && pages[start]?.shown === true;
+  const resumeLabel = resumedHere ? t({ id: "Resumed at page {resumePage}", message: `Resumed at page ${resumePage}` }) : '';
   const filter = readerArtworkFilter(preferences);
   const clickZones = !!preferences.clickZones && preferences.mode !== 'scroll' && !settings && !chapterMenu && !closing && boundary === null;
   const allChapterGroups = chapterGroups(chapters);
@@ -670,7 +676,11 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
     </div>
     <footer className="tsugi-chapter-toolbar tsugi-chapter-footer">
       <button className="tsugi-read-action" aria-label={t({ id: "Previous page", message: "Previous page" })} disabled={closing || boundary!==null || (firstBoundary && !previous)} onClick={() => turn(-1)}><FiChevronLeft aria-hidden /></button>
-      <span className="tabular-nums text-sm">{index + 1} / {count}</span>
+      <span className="yomi-page-position tabular-nums text-sm" title={resumeLabel || undefined}>
+        <span className="sr-only" role="status">{resumeLabel}</span>
+        {resumedHere && <BrushBookmark aria-hidden className="yomi-resume-mark" />}
+        {index + 1} / {count}
+      </span>
       <button className="tsugi-read-action" aria-label={t({ id: "Next page", message: "Next page" })} disabled={closing || boundary!==null || (lastBoundary && !next)} onClick={() => turn(1)}><FiChevronRight aria-hidden /></button>
       <input className="tsugi-chapter-jump" type="range" min={0} max={Math.max(1, count - 1)} value={index} disabled={count === 1 || closing} aria-label={t({ id: "Jump to page", message: "Jump to page" })} onChange={(event) => { const target = Number(event.target.value); jumpedToEnd.current = target === count - 1; selectPage(target); }} />
       <button className="tsugi-read-action" aria-label={t({ id: "Decrease page width", message: "Decrease page width" })} onClick={() => setPreferences((old) => ({ ...old, width: Math.max(25, old.width - 5) }))}><FiMinus aria-hidden /></button>

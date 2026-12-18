@@ -99,6 +99,22 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
       await page.getByRole('listbox').getByRole('option',{name:'Continuous A',exact:true}).click();
       await music.locator('[data-ui="music-track-row"]').filter({hasText:seed.title}).first().click();
       await playing(seed.title);
+      const requestBeforeExpand=await audio.getAttribute('data-audio-request');
+      await music.getByRole('button',{name:'Expand player',exact:true}).click();
+      const player=music.getByRole('dialog',{name:'Now playing',exact:true});
+      const playerBadges=player.locator('[data-ui="audio-badges"], [data-ui="lyric-audio-badges"]').filter({visible:true});
+      await playerBadges.getByText('128 kbps',{exact:true}).waitFor();
+      const provenance=playerBadges.getByText('Provider-reported',{exact:true});
+      const provenanceLayout=await provenance.evaluate(node=>{
+        const style=getComputedStyle(node);
+        return {position:style.position,clip:style.clip,hidden:node.getAttribute('aria-hidden')};
+      });
+      if(screenshotDir) await page.screenshot({path:join(screenshotDir,`expanded-provider-badges-${width}.png`),animations:'disabled'});
+      assert.deepEqual(provenanceLayout,{position:'absolute',clip:'rect(0px, 0px, 0px, 0px)',hidden:null},
+        'provider provenance stays available without occupying a visual row in the expanded player');
+      await player.getByRole('button',{name:'Minimise player',exact:true}).click();
+      await player.waitFor({state:'hidden'});
+      assert.equal(await audio.getAttribute('data-audio-request'),requestBeforeExpand,'opening and closing the player preserves playback');
       const shuffle=mini.getByRole('button',{name:'Shuffle',exact:true});
       await shuffle.click();
       assert.equal(await shuffle.getAttribute('aria-pressed'),'true');
@@ -166,6 +182,25 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
       assert.deepEqual(streams.slice(-2),[related.id,alt.id],'the original addon is tried first and then an exact Eclipse match');
       await queue.locator('summary').click();
       await queue.locator('[data-auto-mix="true"] .tsugi-queue-track').getByText(encore.title,{exact:true}).waitFor();
+      const locate=queue.getByRole('button',{name:'Find current track',exact:true});
+      const current=queue.locator('.tsugi-queue-track[aria-current="true"]');
+      const locateBounds=await locate.boundingBox();
+      assert.ok(locateBounds&&locateBounds.width>=44&&locateBounds.height>=44,'Find current track keeps a usable target');
+      const locatingRequest=await audio.getAttribute('data-audio-request');
+      await locate.press('Enter');
+      await current.getByText(alt.title,{exact:true}).waitFor();
+      assert.ok(await current.evaluate(node=>document.activeElement===node),'locating a track transfers focus to its existing row');
+      assert.equal(await current.evaluate(node=>node.getAnimations().some(animation=>animation.id==='music-queue-locate')),false,
+        'keyboard and reduced-motion locate do not animate');
+      assert.equal(await audio.getAttribute('data-audio-request'),locatingRequest,'locating the current track does not restart playback');
+      await page.emulateMedia({reducedMotion:'no-preference'});
+      const cueDuration=await locate.evaluate(button=>{
+        button.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1}));
+        return document.activeElement?.getAnimations().find(animation=>animation.id==='music-queue-locate')?.effect?.getTiming().duration;
+      });
+      assert.equal(cueDuration,165,'pointer location gives a single brief focus cue');
+      await page.emulateMedia({reducedMotion:'reduce'});
+      if(screenshotDir) await page.screenshot({path:join(screenshotDir,`queue-current-track-${width}.png`),animations:'disabled'});
       await queue.locator('summary').click();
       await audio.evaluate(media=>{media.currentTime=media.duration-.15;});
       await playing(encore.title);

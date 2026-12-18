@@ -1,3 +1,7 @@
+## December 19 — Post-v0.9.1 interaction polish
+
+Start from public v0.9.1 plus the [interaction polish pass](docs/design/2026-12-19-polish-pass.md). Keep the native Movies Home/Discover resize path unchanged. Verify the affected interactions in the production renderer before packaging and keep physical Windows validation separate.
+
 ## December 18 — Continue from verified build #209
 
 The [post-installer roadmap](docs/tsugi-post-installer-roadmap.md) is the source of truth for controller support, eligible offline saves, Komikku sync, Nuvio-inspired improvements, and performance work. The verified build #209 is frozen; its installer is not a public release. Use detached worktrees from exact source `5be116760a4ec4aff617eaacc04aa6c0c630930a` or the identical local tree at `ea07aef`. Do not modify the comparison build or start packaging new feature work before the relevant regression and visual checks. Use the approved Player Settings and shared controls, preserve existing preferences and data, and distinguish Windows/device evidence from browser fixtures.

@@ -192,13 +192,33 @@ export async function verifySettingsBlueprintBrowser({browser,origin,installDesk
         'Music Sources close has room and lines up with its title: '+JSON.stringify(sourceClose));
       const sourceSwitch=sources.getByRole('checkbox',{name:/Remember my music sources/});
       const previous=await sourceSwitch.isChecked();
-      await sourceSwitch.press('Space');
-      assert.equal(await sourceSwitch.isChecked(),!previous);
+      await page.keyboard.press('Tab');
+      await sourceSwitch.focus();
+      const thumb=()=>sourceSwitch.evaluate(node=>{
+        const style=getComputedStyle(node,'::before');
+        return {animation:style.animationName,scale:style.scale,transition:style.transitionDuration};
+      });
+      const rest=await thumb();
+      assert.equal(rest.animation,'none','focusing a saved setting does not replay a state animation');
+      assert.equal(rest.scale,'none');
+      assert.equal(rest.transition==='0s',motion==='reduce','only ordinary motion slides the thumb');
+      await sourceSwitch.scrollIntoViewIfNeeded();
+      const switchBox=await sourceSwitch.boundingBox();
+      await page.mouse.move(switchBox.x+switchBox.width/2,switchBox.y+switchBox.height/2);
+      await page.mouse.down();
+      try {
+        if(motion==='no-preference')await page.waitForFunction(node=>
+          getComputedStyle(node,'::before').scale==='1.16 0.92',await sourceSwitch.elementHandle());
+        else assert.equal((await thumb()).scale,'none','reduced motion does not squeeze the thumb');
+        assert.equal(await sourceSwitch.isChecked(),previous,'press feedback does not commit the preference');
+      } finally {await page.mouse.up();}
+      assert.equal(await sourceSwitch.isChecked(),!previous,'releasing the pointer commits the preference once');
       assert.deepEqual(await sourceSwitch.evaluate(node=>{
         const thumb=getComputedStyle(node,'::before');
         return [thumb.width,thumb.height,thumb.borderWidth,thumb.visibility];
       }),['15px','15px','0px','visible'],'the switch thumb is a circle, never the checkbox tick');
       await sourceSwitch.press('Space');
+      assert.equal(await sourceSwitch.isChecked(),previous,'keyboard restores the original preference after pointer activation');
       await sourceSwitch.blur();
       await sources.evaluate(node=>node.scrollTo({top:0}));
       await capture('music-source-settings');
