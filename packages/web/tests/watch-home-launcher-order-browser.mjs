@@ -5,11 +5,11 @@ import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 
 export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
-  const page=await browser.newPage({viewport:{width:1440,height:950},locale:'en-GB',reducedMotion:'reduce'});
+  const page=await browser.newPage({viewport:{width:2048,height:1124},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(12000);
   const art=await readFile(new URL('../public/design/shared/hero-neon.webp',import.meta.url));
   const launchers=['discover-collections','streaming-services','genre-collections'];
-  const defaults=['resume','next',...launchers,'movie','series'];
+  const defaults=['resume','streaming-services','next','discover-collections','genre-collections','movie','series'];
   try {
     await page.route('**/*',route=>{
       const url=new URL(route.request().url());
@@ -21,6 +21,7 @@ export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,instal
       localStorage.setItem('tsugi-watch-appearance-v1:1',JSON.stringify({addons:false}));
       const f=window.__stremioFixture;
       f.boardFixture=true;
+      f.homePerfFixture=true;
       f.profiles[0].watchSetup={tmdbConnected:true,accountProvider:'nuvio'};
       f.profiles[0].history=[{updatedAt:Date.now(),progress:{mediaType:'movie',itemId:'tt90008',videoId:'tt90008',
         title:'Fixture franchise sequel',episodeTitle:null,positionMs:45000,durationMs:120000,completed:false}}];
@@ -48,6 +49,29 @@ export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,instal
     // A row participates in ordering before its offscreen posters mount.
     await board.locator('[data-home-spotlight="series"] [data-ui="media-row-title"]').waitFor();
     assert.deepEqual(await rowSequence(),visibleOrder(defaults));
+    const score=board.locator('[data-ui="hero"] [data-ui="provider-rating"][data-rating-provider="tmdb"]');
+    const assertScore=async()=>{
+      await score.waitFor();
+      assert.match(await score.textContent(),/[0-9]\.([0-9])\/10/);
+      const ink=await score.evaluate(node=>{
+        const dot=document.createElement('span');
+        dot.style.color='var(--tsugi-accent)';
+        node.parentElement.append(dot);
+        const colors={numeric:getComputedStyle(node).color,accent:getComputedStyle(dot).color,
+          unit:getComputedStyle(node.closest('.tsugi-watch-featured-meta')).color};
+        dot.remove();
+        return colors;
+      });
+      assert.equal(ink.numeric,ink.accent);
+      assert.notEqual(ink.numeric,ink.unit,'only the hero score receives the theme accent');
+    };
+    await assertScore();
+    if(screenshotDir){
+      await page.screenshot({path:join(screenshotDir,'watch-hero-score-2048.png'),animations:'disabled'});
+      await group('streaming-services').scrollIntoViewIfNeeded();
+      await page.screenshot({path:join(screenshotDir,'watch-default-rows-2048.png'),animations:'disabled'});
+    }
+    await page.setViewportSize({width:1440,height:950});
     const directPin=group('streaming-services').getByRole('button',{name:'Pin Streaming Services',exact:true});
     assert.equal(await directPin.getAttribute('aria-pressed'),'true');
     await directPin.click();
@@ -94,10 +118,9 @@ export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,instal
     // restore defaults without resetting any preferences.
     await page.emulateMedia({reducedMotion:'reduce'});
     await grip.dragTo(target,{targetPosition:{x:28,y:to.height-3}});
-    assert.deepEqual(await controlSequence(),['resume','next',launchers[1],launchers[2],launchers[0],'movie','series']);
+    assert.deepEqual(await controlSequence(),['resume','streaming-services','next',launchers[2],launchers[0],'movie','series']);
     assert.deepEqual(await rowSequence(),visibleOrder(await controlSequence()));
     const putBack=control(launchers[0]).getByRole('button',{name:/Move .+ up/});
-    await putBack.press('Enter');
     await putBack.press('Enter');
     assert.deepEqual(await controlSequence(),defaults);
 
@@ -161,6 +184,12 @@ export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,instal
     assert.deepEqual(await controlSequence(),defaults);
     assert.deepEqual(await rowSequence(),visibleOrder(defaults));
     assert.equal(await nextToggle.isChecked(),false,'reset restores the opt-in default');
+    await homeAppearance.close();
+    await assertScore();
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-hero-score-390.png'),animations:'disabled'});
+    await group('streaming-services').scrollIntoViewIfNeeded();
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-default-rows-390.png'),animations:'disabled'});
+    await openCustomize();
     assert.ok(await custom.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'compact Customization controls fit');
     console.log('PASS: inline and Customize pin actions stay synchronized, preserve visibility and row order, keep keyboard focus, survive restart, and reset at 390px.');
   }finally{await page.close();}

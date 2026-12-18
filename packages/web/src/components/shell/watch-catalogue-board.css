@@ -333,6 +333,7 @@
 }
 .tsugi-home-featured .tsugi-watch-featured-copy>p{max-width:52ch;font-size:14px;line-height:1.55;color:var(--tsugi-ink);opacity:.88}
 .tsugi-home-featured .tsugi-watch-featured-meta{gap:8px 12px}
+.tsugi-home-featured .tsugi-watch-featured-meta .tsugi-watch-rating {color:var(--tsugi-accent,var(--tsugi-ink));}
 .tsugi-home-featured .tsugi-watch-featured-actions{gap:8px;min-width:0}
 .tsugi-home-featured .tsugi-home-hero-primary,.tsugi-home-featured .tsugi-home-hero-secondary{display:inline-flex;box-sizing:border-box;flex:0 0 auto;align-items:center;justify-content:center;align-self:center;height:44px;min-height:44px;max-width:100%;margin:0;border:0;border-radius:5px;padding:0 15px;font-size:13px;font-weight:650;line-height:1.2}
 .tsugi-home-featured .tsugi-watch-featured-actions>button>svg{width:16px;height:16px;flex:none}

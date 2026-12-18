@@ -16,7 +16,8 @@ export const isHomeCollectionGroup=(value:unknown):value is HomeCollectionGroup=
 export type HomeSection='resume'|'next'|'movie'|'series'|HomeCollectionGroup;
 export type WatchHomeLayout={orderVersion:2;order:HomeSection[];hidden:HomeSection[];hero:boolean;controlsVisible:boolean;region?:string;unpinned?:HomeCollectionGroup[]};
 const sections:readonly HomeSection[]=[...homeCollectionGroups,'resume','next','movie','series'];
-const defaultOrder:readonly HomeSection[]=['resume','next',...homeCollectionGroups,'movie','series'];
+const legacyDefaultOrder:readonly HomeSection[]=['resume','next',...homeCollectionGroups,'movie','series'];
+const defaultOrder:readonly HomeSection[]=['resume','streaming-services','next','discover-collections','genre-collections','movie','series'];
 const isSection=(value:unknown):value is HomeSection=>sections.includes(value as HomeSection);
 export function normalizeWatchHomeLayout(value:unknown):WatchHomeLayout{
   const row=value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{};
@@ -29,7 +30,7 @@ export function normalizeWatchHomeLayout(value:unknown):WatchHomeLayout{
   if(legacy){
     // Reconstruct the old visible order once, including rows not yet in the
     // stored order. In new layouts, pinning never overrides a chosen order.
-    restored=[...order,...defaultOrder.filter(section=>!order.includes(section))];
+    restored=[...order,...legacyDefaultOrder.filter(section=>!order.includes(section))];
     for(const group of homeCollectionGroups){
       if(order.includes(group))continue;
       restored.splice(restored.indexOf(group),1);
@@ -37,7 +38,7 @@ export function normalizeWatchHomeLayout(value:unknown):WatchHomeLayout{
       restored.splice(firstFeed,0,group);
     }
   }
-  if(!order.includes('next')){
+  if(order.length&&!order.includes('next')){
     restored.splice(restored.indexOf('next'),1);
     restored.splice(restored.indexOf('resume')+1,0,'next');
   }

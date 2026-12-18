@@ -75,8 +75,8 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
     await discover.waitFor();
     const resume=board.locator('[data-home-resume]'),next=board.locator('[data-ui="watch-next-episode-shelf"]');
     await resume.waitFor();
-    assert.ok(await resume.evaluate(node=>node.nextElementSibling?.getAttribute('data-collection-group')==='discover-collections'),
-      'Continue watching is the first shelf in the default layout');
+    assert.ok(await resume.evaluate(node=>node.nextElementSibling?.getAttribute('data-collection-group')==='streaming-services'),
+      'Streaming Services sits directly below Continue watching by default');
     assert.equal(await next.count(),0,'Next episodes is not shown on a fresh layout with eligible history');
     await homeAppearance.open();
     const nextToggle=homeAppearance.layout.getByRole('checkbox',{name:'Next episodes',exact:true});
@@ -84,8 +84,8 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
     await nextToggle.check();
     await homeAppearance.close();
     await next.getByText('S1 E2 · Episode two',{exact:true}).waitFor();
-    assert.ok(await next.evaluate(node=>node.previousElementSibling?.hasAttribute('data-home-resume')),
-      'an enabled Next episodes shelf follows Continue watching');
+    assert.ok(await next.evaluate(node=>node.previousElementSibling?.getAttribute('data-collection-group')==='streaming-services'),
+      'opting into Next episodes does not separate Continue watching and Streaming Services');
     await homeAppearance.open();
     await homeAppearance.layout.getByRole('button',{name:'Restore default layout',exact:true}).click();
     assert.equal(await nextToggle.isChecked(),false,'restore removes the opt-in');
@@ -109,7 +109,7 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
       :asset.width>=(retitledGenres.includes(asset.id)?768:1280)));
 
     assert.deepEqual(await board.locator('[data-collection-group]').evaluateAll(nodes=>nodes.map(node=>node.dataset.collectionGroup)),
-      ['discover-collections','streaming-services','genre-collections']);
+      ['streaming-services','discover-collections','genre-collections']);
     assert.equal(await discover.getByText('Pinned',{exact:true}).isVisible(),true);
     assert.deepEqual(await calls(['tmdb-discovery-catalog','tmdb-provider-catalog','browse-catalog','catalog']),[]);
     assert.deepEqual(await discover.getByRole('button',{expanded:false}).evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))),

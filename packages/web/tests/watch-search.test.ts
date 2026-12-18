@@ -83,12 +83,12 @@ it('preserves regional provider customization while migrating older Home layouts
 });
 
 describe('Independent Watch Home layout and TMDB feeds',()=>{
-  it('defaults to Continue watching first with Next episodes off and repairs invalid saved choices',()=>{
+  it('defaults to Streaming Services immediately after Continue watching with Next episodes off and repairs invalid saved choices',()=>{
     const initial=normalizeWatchHomeLayout(null);
-    expect(initial).toEqual({orderVersion:2,order:['resume','next',...groups,'movie','series'],hidden:['next'],hero:true,controlsVisible:true});
+    expect(initial).toEqual({orderVersion:2,order:['resume','streaming-services','next','discover-collections','genre-collections','movie','series'],hidden:['next'],hero:true,controlsVisible:true});
     const restored=normalizeWatchHomeLayout({order:['series','series','unknown'],hidden:['movie','movie','unknown'],hero:false});
     expect(restored).toEqual({orderVersion:2,order:[...groups,'series','resume','next','movie'],hidden:['movie'],hero:false,controlsVisible:true});
-    expect(moveWatchHomeSection(initial,'series',-1).order).toEqual(['resume','next',...groups,'series','movie']);
+    expect(moveWatchHomeSection(initial,'series',-1).order).toEqual(['resume','streaming-services','next','discover-collections','genre-collections','series','movie']);
     expect(moveWatchHomeSection(initial,'resume',-1)).toBe(initial);
     expect(toggleWatchHomeSection(restored,'movie').hidden).toEqual([]);
     const optedIn=toggleWatchHomeSection(initial,'next');
