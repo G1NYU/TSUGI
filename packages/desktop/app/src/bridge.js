@@ -5,6 +5,10 @@
   const sendRaw = (message) => window.ipc.postMessage(JSON.stringify(message));
   let restoreObserver;
   const send = (message) => {
+    // Portable comparison only. Keep the same renderer and native caption commands.
+    if (__TSUGI_GUARD_OFF_STUDY__ && message.type === 'watch-home-window-frames') {
+      message = { type: 'watch-home-window-frames', active: false };
+    }
     if (restoreObserver && message.type === 'window-maximize') restoreObserver.beforeClick();
     // Pointer-enter can request a preview before the idle timer fires.
     // Track it too so a subsequent scroll cannot leave stale pixels cached.

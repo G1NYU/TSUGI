@@ -34,7 +34,7 @@ jobs:
             native_carrier = '90a83644b3fe7889d94ef24dff1ab0424efa26a9'
             base_portable_exe_sha256 = 'dfaafa870ca269c24f98145920374d2166b27fb67537c720b1fc0f4fe7206e10'
             exe_sha256 = (Get-FileHash -LiteralPath $bin -Algorithm SHA256).Hash.ToLowerInvariant()
-            diagnostic = 'portable caption-only via TSUGI_PREVIEW_STUDY'
+            diagnostic = 'portable caption-only or guard-off via TSUGI_PREVIEW_STUDY'
           } | ConvertTo-Json
           Set-Content -LiteralPath 'packages/desktop/target/release/PREVIEW-STUDY.json' -Value $json -Encoding UTF8
       - uses: actions/upload-artifact@v7

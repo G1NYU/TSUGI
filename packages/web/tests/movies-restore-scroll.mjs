@@ -81,6 +81,34 @@ try {
     'native guard stays enabled in both experiment arms');
   assert.deepEqual(control.caption.map(m => m.type), ['prepare-window-restore', 'window-maximize']);
   console.log('PASS caption-only comparison: unchanged frame guard, hover and click; no automatic preview.');
+
+  const unguarded = await browser.newPage();
+  await unguarded.setContent('<main data-window-restore-intent="true"></main>');
+  await unguarded.evaluate(() => {
+    window.messages = [];
+    window.ipc = { postMessage: value => window.messages.push(JSON.parse(value)) };
+  });
+  const flags = { ...constants, TSUGI_GUARD_OFF_STUDY: 'true' };
+  await unguarded.addScriptTag({ content: source.replace(/__([A-Z0-9_]+)__/g, (_, key) => flags[key] ?? 'false') });
+  for (const home of [true, false]) {
+    const messages = await unguarded.evaluate(home => {
+      const send = window.aiostreamsApp.send;
+      document.querySelector('main').dataset.windowRestoreIntent = String(home);
+      send({ type: 'watch-home-window-frames', active: true, overlapReplacement: home });
+      send({ type: 'window-maximize' });
+      window.__aiostreamsAppReceive({ type: 'window-state', maximized: true });
+      send({ type: 'prepare-window-restore' });
+      send({ type: 'window-maximize' });
+      send({ type: 'watch-home-window-frames', active: false });
+      return window.messages.splice(0);
+    }, home);
+    const inactive = { type: 'watch-home-window-frames', active: false };
+    assert.deepEqual(messages, [
+      inactive, { type: 'window-maximize' }, { type: 'prepare-window-restore' },
+      { type: 'window-maximize' }, inactive,
+    ]);
+  }
+  console.log('PASS guard-off comparison: Home and Discover leave guard inactive and forward caption commands.');
 } finally {
   await browser.close();
 }

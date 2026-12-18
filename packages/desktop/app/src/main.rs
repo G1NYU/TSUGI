@@ -313,6 +313,7 @@ fn bridge_script(
     backup_store: bool,
     tsugi_release_check: bool,
     caption_only_study: bool,
+    guard_off_study: bool,
 ) -> String {
     include_str!("bridge.js")
         .replace("__PROTOCOL__", &PROTOCOL_VERSION.to_string())
@@ -330,6 +331,7 @@ fn bridge_script(
         .replace("__READING_SETUP__", &reading_setup.to_string())
         .replace("__BACKUP_STORE__", &backup_store.to_string())
         .replace("__TSUGI_RELEASE_CHECK__", &tsugi_release_check.to_string())
+        .replace("__TSUGI_GUARD_OFF_STUDY__", &guard_off_study.to_string())
         .replace("__TSUGI_CAPTION_ONLY_STUDY__", &caption_only_study.to_string())
         .replace(
             "__DEVICE__",
@@ -517,8 +519,10 @@ fn main() {
     let study = std::env::var("TSUGI_PREVIEW_STUDY").ok();
     let caption_only_study =
         cfg!(windows) && portable.is_some() && study.as_deref() == Some("caption-only");
+    let guard_off_study =
+        cfg!(windows) && portable.is_some() && study.as_deref() == Some("guard-off");
     if portable.is_some() && study.is_some() && cfg!(windows) {
-        log::info!("Movies preview diagnostic: caption_only={caption_only_study}");
+        log::info!("Movies preview diagnostic: caption_only={caption_only_study} guard_off={guard_off_study}");
     }
     log::info!("reading section={reading_setup} runtime_ready={reading}");
     shell::run(App {
@@ -534,6 +538,7 @@ fn main() {
             backup_store,
             tsugi_release_check,
             caption_only_study,
+            guard_off_study,
         ),
     });
 }
