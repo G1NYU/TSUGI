@@ -1575,23 +1575,31 @@
   box-shadow:0 12px 30px rgb(0 0 0 / 26%);
 }
 .tsugi-oto .oto-mini-player[data-player-material='glass']::before {
-  position:absolute; inset:0; border-radius:inherit; z-index:-1;
+  position:absolute; inset:0; border-radius:inherit; z-index:0;
   content:''; pointer-events:none; background:var(--tsugi-panel);
 }
-/* Keep a little album colour even if the compositor flattens the backdrop
-   or the content behind the bar is nearly black. */
+/* Use explicit paint order in desktop WebView2, rather than depending on
+   negative layers to composite through the floating window surface. */
+.tsugi-oto .oto-mini-player[data-player-material='glass'] > :is(.tsugi-mini-player-grid,.tsugi-idle-queue,[role]) {
+  position:relative; z-index:1;
+}
 .tsugi-oto .oto-mini-frost-art {
-  position:absolute; inset:1px; border-radius:inherit; z-index:-1;
+  position:absolute; inset:0; border-radius:inherit; z-index:0;
   pointer-events:none; overflow:hidden;
-  background:linear-gradient(112deg,color-mix(in srgb,var(--oto-player-cover-accent,var(--tsugi-accent)) 17%,transparent),transparent 76%);
+  background:linear-gradient(112deg,color-mix(in srgb,var(--oto-player-cover-accent,var(--tsugi-accent)) 22%,transparent),transparent 82%);
 }
 .tsugi-oto .oto-mini-frost-art > img {
   display:block; object-position:50% 45%;
-  filter:blur(28px) saturate(var(--oto-frost-saturation));
-  transform:scale(1.15); opacity:.26;
+  filter:blur(24px) saturate(var(--oto-frost-saturation));
+  transform:scale(1.15); opacity:.38;
 }
 .tsugi-oto .oto-mini-frost-art > span { display:none; }
-@media (prefers-reduced-transparency:reduce),(forced-colors:active) {
+@media (prefers-reduced-transparency:reduce) {
+  /* No live transparency in this mode. Keep a soft, static photo on top of
+     the opaque base, just like the expanded player. */
+  .tsugi-oto .oto-mini-frost-art > img { opacity:.26; }
+}
+@media (forced-colors:active) {
   .tsugi-oto .oto-mini-frost-art { display:none; }
 }
 /* Transmit the colors behind the pill instead of glazing an opaque panel.
@@ -1606,7 +1614,7 @@
     background:
       linear-gradient(167deg,var(--oto-player-reflection,var(--oto-frost-reflection)),transparent 52%),
       color-mix(in srgb,var(--tsugi-panel) var(--oto-player-veil,24%),transparent);
-    backdrop-filter:blur(22px) saturate(var(--oto-frost-saturation)) var(--oto-player-backdrop-tone,brightness(.54));
+    backdrop-filter:blur(22px) saturate(var(--oto-frost-saturation)) var(--oto-player-backdrop-tone,brightness(.80));
   }
 }
 :root .tsugi-oto .oto-mini-player[data-player-material='glass'] :is(.tsugi-mini-artist,.tsugi-mini-meta,.oto-timeline > span) {

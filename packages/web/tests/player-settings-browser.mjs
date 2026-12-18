@@ -38,7 +38,7 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
       const frost=mini.locator('[data-ui="mini-frost-art"]');
       await frost.locator('img').evaluate(img=>img.decode());
       const noBackdrop=await page.addStyleTag({content:'.tsugi-oto .oto-mini-player[data-player-material="glass"]::before { backdrop-filter:none!important; }'});
-      assert.equal(await frost.locator('img').evaluate(img=>getComputedStyle(img).filter),'blur(28px) saturate(1.5)');
+      assert.equal(await frost.locator('img').evaluate(img=>getComputedStyle(img).filter),'blur(24px) saturate(1.5)');
       assert.equal(await frost.evaluate(node=>getComputedStyle(node).pointerEvents),'none');
       if (screenshotDir) await page.screenshot({path:join(screenshotDir,'mini-frost-without-backdrop-filter.png'),animations:'disabled'});
       await noBackdrop.evaluate(node=>node.remove());
@@ -99,7 +99,51 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
       assert.equal(await backdrop.locator('img').isVisible(),true,'opaque artwork wash is not glass and remains visible');
       await expanded.getByRole('button',{name:'Minimise player',exact:true}).click();
       await mini.waitFor();
-      await mini.locator('[data-ui="mini-frost-art"]').waitFor({state:'hidden'});
+      const reducedBar = mini.locator('[data-ui="mini-frost-art"]');
+      await reducedBar.locator('img').evaluate(img=>img.decode());
+      assert.equal(await mini.evaluate(node=>getComputedStyle(node,'::before').backdropFilter),'none');
+      assert.equal(await reducedBar.locator('img').evaluate(img=>getComputedStyle(img).opacity),'0.26');
+      for (const [width,height] of [[2048,1124],[440,820]]) {
+        await page.setViewportSize({width,height});
+        const geometry=await mini.evaluate(node=>{
+          const bar=node.getBoundingClientRect();
+          const art=node.querySelector('[data-ui="mini-frost-art"]');
+          const inner=art.getBoundingClientRect();
+          const grid=node.querySelector('.tsugi-mini-player-grid');
+          return {
+            gutters:[bar.left,inner.left-bar.left,bar.right-inner.right,inner.top-bar.top,bar.bottom-inner.bottom],
+            artZ:Number(getComputedStyle(art).zIndex),
+            controlZ:Number(getComputedStyle(grid).zIndex),
+          };
+        });
+        assert.ok(geometry.gutters[0]>=6 && geometry.gutters.slice(1).every(gutter=>Math.abs(gutter-1)<.25));
+        assert.ok(geometry.artZ>=0 && geometry.controlZ>geometry.artZ,'frost is painted above the base and below the controls');
+        const withFrost=await mini.screenshot({animations:'disabled'});
+        const flatStyle=await page.addStyleTag({content:'.tsugi-oto .oto-mini-frost-art { visibility:hidden!important; }'});
+        const flat=await mini.screenshot({animations:'disabled'});
+        await flatStyle.evaluate(node=>node.remove());
+        const delta=await page.evaluate(async images=>{
+          const sample=async base64=>{
+            const img=new Image();
+            img.src='data:image/png;base64,'+base64;
+            await img.decode();
+            const canvas=document.createElement('canvas');
+            const w=canvas.width=48, h=canvas.height=12;
+            const ctx=canvas.getContext('2d');
+            ctx.drawImage(img,img.width*.18,img.height*.19,img.width*.66,img.height*.62,0,0,w,h);
+            return ctx.getImageData(0,0,w,h).data;
+          };
+          const [a,b]=await Promise.all(images.map(sample));
+          let total=0;
+          for(let i=0;i<a.length;i+=4) total+=Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2]);
+          return total/(a.length/4*3);
+        },[withFrost.toString('base64'),flat.toString('base64')]);
+        assert.ok(delta>=4,'art must change the painted pixels versus a flat bar at '+width+'px; got '+delta);
+        console.log('Mini-player opaque frost pixel delta',width,delta.toFixed(2));
+        if(screenshotDir) await page.screenshot({path:join(screenshotDir,'mini-opaque-frost-'+width+'.png'),animations:'disabled'});
+      }
+      await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'forced-colors',value:'active'}]});
+      await reducedBar.waitFor({state:'hidden'});
       await mini.getByRole('button',{name:'Pause',exact:true}).click();
       await mini.getByRole('button',{name:'Play',exact:true}).waitFor();
       await mini.getByRole('button',{name:'Play',exact:true}).click();
