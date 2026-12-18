@@ -48,7 +48,7 @@
   width:100%;height:100%;aspect-ratio:1;object-fit:cover;border-radius:0;box-shadow:none;
 }
 .oto-reference-stage[data-layout='offcut'] .tsugi-album-backdrop img {
-  filter:blur(56px) saturate(.94);transform:scale(1.16);opacity:.94;object-position:30% 44%;
+  --oto-album-frost-radius:56px;transform:scale(1.16);opacity:.94;object-position:30% 44%;
 }
 .oto-reference-stage[data-layout='offcut'] .tsugi-album-backdrop::after {
   content:'';position:absolute;inset:0;

@@ -137,7 +137,7 @@
 .oto-gallery-source .oto-reference-quality {font-size:11px;justify-content:center;}
 .oto-gallery-glass .oto-reference-status {text-align:center;margin:0;}
 .oto-reference-stage[data-layout='default'] .tsugi-album-backdrop img {
-  filter:blur(56px) saturate(1.15);transform:scale(1.18);opacity:.94;object-position:center 42%;
+  --oto-album-frost-radius:56px;transform:scale(1.18);opacity:.94;object-position:center 42%;
 }
 .oto-reference-stage[data-layout='default'] .tsugi-album-backdrop::after {
   background:linear-gradient(180deg,color-mix(in srgb,var(--tsugi-canvas) 78%,transparent),color-mix(in srgb,var(--tsugi-canvas) 42%,transparent) 30%,color-mix(in srgb,var(--tsugi-canvas) 52%,transparent) 58%,color-mix(in srgb,var(--tsugi-canvas) 88%,transparent) 100%);

@@ -62,7 +62,7 @@
 }
 .oto-reference-stage[data-layout='nocturne'] .oto-reference-thumb {border-radius:8px;}
 .oto-reference-stage[data-layout='nocturne'] .tsugi-album-backdrop img {
-  filter:blur(28px) saturate(1.08);transform:scale(1.12);opacity:.94;object-position:70% 40%;
+  --oto-album-frost-radius:40px;transform:scale(1.12);opacity:.94;object-position:70% 40%;
 }
 /* Keep title ink on the quiet side of the actual album projection. */
 .oto-reference-stage[data-layout='nocturne'] .tsugi-album-backdrop::after {

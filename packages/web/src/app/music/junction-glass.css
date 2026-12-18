@@ -121,7 +121,7 @@
 }
 .oto-reference-stage[data-layout='junction'] .oto-reference-thumb {border-radius:8px;}
 .oto-reference-stage[data-layout='junction'] .tsugi-album-backdrop img {
-  filter:blur(50px) saturate(1.12);transform:scale(1.18);opacity:.94;object-position:30% 44%;
+  --oto-album-frost-radius:50px;transform:scale(1.18);opacity:.94;object-position:30% 44%;
 }
 .oto-reference-stage[data-layout='junction'] .tsugi-album-backdrop::after {
   background:linear-gradient(90deg,color-mix(in srgb,var(--tsugi-canvas) 36%,transparent),color-mix(in srgb,var(--tsugi-canvas) 70%,transparent) 42%,color-mix(in srgb,var(--tsugi-canvas) 80%,transparent) 100%),linear-gradient(180deg,color-mix(in srgb,var(--tsugi-canvas) 74%,transparent),transparent 26%,transparent 68%,color-mix(in srgb,var(--tsugi-canvas) 84%,transparent));

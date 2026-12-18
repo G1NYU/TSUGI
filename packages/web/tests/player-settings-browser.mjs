@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { mkdir, writeFile } from 'node:fs/promises';
 import { choosePlayerSetting, playerChoiceValue } from './player-setting-choice-browser.mjs';
 
 export async function verifyPlayerSettingsDrawer({ browser, origin, installDesktopFixture, screenshotDir }) {
@@ -15,7 +14,7 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
       ...fixtureTrack.musicResponsiveListItemRenderer,
       playlistItemData:{videoId:'abcdefghijQ'},
       flexColumns:[{musicResponsiveListItemFlexColumnRenderer:{text:{runs:[{text:'Dawn Switch'}]}}}],
-      thumbnail:{musicThumbnailRenderer:{thumbnail:{thumbnails:[{url:'https://lh3.googleusercontent.com/tsugi-prism-dawn=w544-h544',width:544,height:544}]}}}
+      thumbnail:{musicThumbnailRenderer:{thumbnail:{thumbnails:[{url:'https://lh3.googleusercontent.com/tsugi-frost-dawn=w544-h544',width:544,height:544}]}}}
     }}, fixturePlaylist, ...(fullDiscoverCarousel`);
 
   try {
@@ -24,7 +23,7 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
       const url = new URL(route.request().url());
       if (url.origin === origin) return route.continue();
       if (url.hostname === 'lh3.googleusercontent.com') {
-        const image=await route.fetch({url:origin+(url.pathname.includes('tsugi-prism-dawn')?'/design/shared/hero-neon.webp':'/design/launch/music-resume.webp')});
+        const image=await route.fetch({url:origin+(url.pathname.includes('tsugi-frost-dawn')?'/design/shared/hero-neon.webp':'/design/launch/music-resume.webp')});
         return route.fulfill({response:image,headers:{...image.headers(),'access-control-allow-origin':'*'}});
       }
       return route.abort();
@@ -35,142 +34,66 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     const mini = music.getByRole('region', { name: 'Music player', exact: true });
     await hero.getByRole('button', { name: 'Play', exact: true }).click();
     await mini.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+    if (glassOnly && screenshotDir) {
+      await page.screenshot({path:join(screenshotDir,'floating-frost-reference.png'),animations:'disabled'});
+    }
     await mini.getByRole('button', { name: 'Expand player', exact: true }).click();
     const expanded = music.getByRole('dialog', { name: 'Now playing', exact: true });
-    if(glassOnly){
-      const backdrop=expanded.locator('[data-ui="tsugi-album-backdrop"]');
-      const plate=backdrop.locator('canvas[data-ui="album-liquid-plate"]');
-      const support=await page.evaluate(()=>{
-        const gl=document.createElement('canvas').getContext('webgl2');
-        gl?.getExtension('WEBGL_lose_context')?.loseContext();
-        return !!gl;
-      });
-      assert.equal(support,true,'This optical capture requires WebGL2; no CSS fallback screenshot is passed off as the lens.');
-      const lens=expanded.locator('[data-liquid-glass="refract"] canvas[data-ui="album-liquid-plate"]');
-      const cover=expanded.locator('[data-ui="gallery-current-sleeve"]');
-      await cover.waitFor();
-      const stageFrames=async()=>{
-        return lens.evaluate(canvas=>{
-          const gl=canvas.getContext('webgl2'), pixel=new Uint8Array(4), values=[];
-          for(const [x,y] of [[.13,.53],[.21,.66],[.82,.38],[.9,.55],[.73,.78]]){
-            gl.readPixels(Math.floor(canvas.width*x),Math.floor(canvas.height*y),1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
-            values.push(...pixel);
-          }
-          return values;
-        });
+    if (glassOnly) {
+      const backdrop = expanded.locator('[data-ui="tsugi-album-backdrop"]');
+      const cover = expanded.locator('[data-ui="gallery-current-sleeve"]');
+      const checkCover = async () => {
+        await backdrop.locator('img').evaluate(img=>img.decode());
+        await cover.locator('img').evaluate(img=>img.decode());
       };
-      await page.evaluate(()=>{
-        const original=WebGL2RenderingContext.prototype.drawArrays;
-        window.__albumPlatePaints=0;
-        WebGL2RenderingContext.prototype.drawArrays=function(...args){
-          if(this.canvas.dataset.ui==='album-liquid-plate')window.__albumPlatePaints++;
-          return original.apply(this,args);
-        };
-      });
-      const paintCount=()=>page.evaluate(()=>window.__albumPlatePaints);
-      const pointerSweep=async()=>{
-        const box=await cover.boundingBox();
-        assert.ok(box);
-        await page.mouse.move(box.x+6,box.y+box.height*.22,{steps:10});
-        await page.waitForTimeout(380);
-        await page.mouse.move(box.x+box.width-6,box.y+box.height*.74,{steps:19});
-        await page.waitForTimeout(430);
-        await page.mouse.move(8,20,{steps:13});
-        await page.waitForTimeout(500);
-      };
-      const record=async(changeCover)=>{
-        if(!screenshotDir||process.env.TSUGI_CAPTURE_PRISM_MOTION!=='1'){await pointerSweep();await changeCover();return;}
-        const folder=join(screenshotDir,'prism-frames');
-        await mkdir(folder,{recursive:true});
-        const devtools=await page.context().newCDPSession(page);
-        const frames=[];
-        devtools.on('Page.screencastFrame',event=>{
-          frames.push({data:event.data,timestamp:event.metadata.timestamp});
-          void devtools.send('Page.screencastFrameAck',{sessionId:event.sessionId}).catch(()=>{});
-        });
-        await devtools.send('Page.startScreencast',{format:'jpeg',quality:90,maxWidth:1120,maxHeight:680,everyNthFrame:1});
-        try {
-          await page.waitForTimeout(380);
-          await pointerSweep();
-          await changeCover();
-          await page.waitForTimeout(480);
-        } finally {
-          await devtools.send('Page.stopScreencast');
-          await devtools.detach();
-        }
-        assert.ok(frames.length>=8,'captured a sequence, not a still preview');
-        const entries=frames.flatMap((frame,index)=>{
-          const name='frame-'+String(index).padStart(4,'0')+'.jpg';
-          frame.name=name;
-          const time=Math.max(.033,Math.min(.6,(frames[index+1]?.timestamp??frame.timestamp+.46)-frame.timestamp));
-          return ["file '"+name+"'",'duration '+time.toFixed(5)];
-        });
-        entries.push("file '"+frames.at(-1).name+"'");
-        await Promise.all(frames.map(frame=>writeFile(join(folder,frame.name),Buffer.from(frame.data,'base64'))));
-        await writeFile(join(folder,'frames.ffconcat'),'ffconcat version 1.0\n'+entries.join('\n')+'\n');
-      };
-
-      for(const [width,height] of [[2048,1124],[440,820]]){
+      for (const [width,height] of [[2048,1124],[440,820]]) {
         await page.setViewportSize({width,height});
-        await lens.waitFor();
-        await page.waitForFunction(()=>{
-          const el=document.querySelector('[data-ui="album-liquid-plate"]');
-          const frame=el?.parentElement;
-          if(!frame)return false;
-          const {clientWidth:w,clientHeight:h}=frame;
-          const scale=Math.min(1,832/w,480/h);
-          return el.width===Math.round(w*scale)&&el.height===Math.round(h*scale);
-        },null,{timeout:8000});
-        const paint=await lens.evaluate(canvas=>{
-          const gl=canvas.getContext('webgl2'),pixel=new Uint8Array(4);
-          gl.readPixels(Math.floor(canvas.width*.54),Math.floor(canvas.height*.56),1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
-          return {pixel:[...pixel],pointer:getComputedStyle(canvas).pointerEvents,width:canvas.width,height:canvas.height};
+        await checkCover();
+        const material = await backdrop.evaluate(node=>{
+          const art=node.querySelector('img');
+          return {
+            filter:getComputedStyle(art).filter,
+            backdropFilter:getComputedStyle(node).backdropFilter,
+            pointerEvents:getComputedStyle(node).pointerEvents,
+            reflection:getComputedStyle(node,'::before').backgroundImage,
+          };
         });
-        assert.ok(paint.pixel[3]>45&&paint.pixel.slice(0,3).some(value=>value>12),'sample verifies real color data actually painted');
-        assert.equal(paint.pointer,'none');
-        assert.ok(paint.width<=832&&paint.height<=480);
-        await expanded.getByRole('button',{name:'Player settings',exact:true}).focus();
-        assert.equal(await expanded.getByRole('button',{name:'Player settings',exact:true}).evaluate(node=>node===document.activeElement),true);
+        assert.match(material.filter,/blur\(56px\) saturate\(1.5\)/);
+        assert.equal(material.backdropFilter,'none','blur album art only; do not sample other panels');
+        assert.equal(material.pointerEvents,'none');
+        assert.match(material.reflection,/linear-gradient/);
+        assert.equal(await backdrop.locator('canvas:not([hidden])').count(),0,'no continuously visible rendering canvas');
+        assert.equal(await cover.locator('img').evaluate(img=>getComputedStyle(img).filter),'none');
+        const hud=expanded.getByRole('button',{name:'Player settings',exact:true});
+        await hud.focus();
+        assert.equal(await hud.evaluate(node=>node===document.activeElement),true);
+        const box=await hud.boundingBox();
+        assert.ok(box && box.x>=0 && width-box.x-box.width>=8 && box.y>=0);
         await page.evaluate(()=>document.activeElement?.blur());
-        if(screenshotDir)await page.screenshot({path:join(screenshotDir,'expanded-liquid-glass-'+width+'.png'),animations:'disabled'});
-        console.log('Album refraction '+width+': '+JSON.stringify(paint));
-        if(width===2048){
-          const box=await cover.boundingBox();
-          const idle=await stageFrames();
-          const before=await paintCount();
-          await page.mouse.move(box.x+box.width-5,box.y+box.height*.78,{steps:10});
-          await page.waitForFunction(count=>window.__albumPlatePaints>=count+3,before);
-          assert.notDeepEqual(await stageFrames(),idle,'the actual plate pixels respond as light moves over the cover');
-          await page.waitForTimeout(550);
-          const settled=await paintCount();
-          await page.waitForTimeout(180);
-          assert.equal(await paintCount(),settled,'the GPU does not redraw continuously between interactions');
-          await page.mouse.move(8,20);
-          await page.waitForTimeout(450);
-          await record(async()=>{
-            const beforeTrack=await paintCount();
-            await expanded.locator('.oto-gallery-neighbor[data-offset="1"][title="Dawn Switch"]').click();
-            await expanded.getByRole('heading',{name:'Dawn Switch',exact:true}).waitFor();
-            await backdrop.locator('img[src*="tsugi-prism-dawn"]').waitFor();
-            await page.waitForFunction(count=>window.__albumPlatePaints>=count+3,beforeTrack);
-            assert.notDeepEqual(await stageFrames(),idle,'new album art updates the lens, rather than only moving a fixed overlay');
-          });
-        }
+        if (screenshotDir) await page.screenshot({path:join(screenshotDir,'expanded-soft-frost-'+width+'.png'),animations:'disabled'});
       }
+      await page.setViewportSize({width:2048,height:1124});
+      const retained = backdrop.locator('canvas[data-ui="music-artwork-retained"]');
+      await expanded.locator('.oto-gallery-neighbor[data-offset="1"][title="Dawn Switch"]').click();
+      await expanded.getByRole('heading',{name:'Dawn Switch',exact:true}).waitFor();
+      await backdrop.locator('img[src*="tsugi-frost-dawn"]').waitFor();
+      await checkCover();
+      await retained.waitFor({state:'hidden'});
+      if (screenshotDir) await page.screenshot({path:join(screenshotDir,'expanded-soft-frost-dawn.png'),animations:'disabled'});
       await page.emulateMedia({reducedMotion:'reduce'});
-      await page.waitForTimeout(140);
-      const calm=await stageFrames(),calmPaints=await paintCount();
-      await pointerSweep();
-      assert.deepEqual(await stageFrames(),calm,'reduced motion keeps the lens still');
-      assert.equal(await paintCount(),calmPaints,'reduced motion starts no pointer render burst');
+      await expanded.locator('.oto-gallery-neighbor[data-offset="-1"][title="City Lights"]').click();
+      await expanded.getByRole('heading',{name:'City Lights',exact:true}).waitFor();
+      assert.equal(await retained.isVisible(),false,'reduced motion skips the outgoing cover');
       const cdp=await page.context().newCDPSession(page);
       await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-transparency',value:'reduce'}]});
-      await plate.waitFor({state:'hidden'});
-      assert.ok(await backdrop.locator('img').evaluate(node=>!!node.naturalWidth&&getComputedStyle(node).filter.includes('blur')),
-        'reduced transparency keeps the original album wash without the lens');
+      await backdrop.waitFor({state:'hidden'});
       await expanded.getByRole('button',{name:'Minimise player',exact:true}).click();
       await mini.waitFor();
-      console.log('PASS: prism responds to the cover, settles without idle rendering, and honors reduced motion and transparency.');
+      await mini.getByRole('button',{name:'Pause',exact:true}).click();
+      await mini.getByRole('button',{name:'Play',exact:true}).waitFor();
+      await mini.getByRole('button',{name:'Play',exact:true}).click();
+      await mini.getByRole('button',{name:'Pause',exact:true}).waitFor();
+      console.log('PASS: expanded frost, track changes, reduced motion/transparency and playback at desktop and compact widths.');
       return;
     }
     const opener = expanded.getByRole('button', { name: 'Player settings', exact: true });

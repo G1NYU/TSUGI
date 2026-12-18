@@ -1,8 +1,0 @@
-/* The plate is artwork, not a clickable glass card or a backdrop readback. */
-.tsugi-album-backdrop .tsugi-album-liquid-plate {
-  position:absolute; inset:0; width:100%; height:100%; pointer-events:none; visibility:hidden;
-}
-.tsugi-album-backdrop[data-liquid-glass='refract'] .tsugi-album-liquid-plate { visibility:visible;opacity:.78 }
-@media (prefers-reduced-transparency:reduce),(forced-colors:active) {
-  .tsugi-album-backdrop[data-liquid-glass='refract'] .tsugi-album-liquid-plate { visibility:hidden }
-}
