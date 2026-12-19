@@ -31,8 +31,8 @@ export async function verifyWatchCollectionsBrowser({browser,origin,installDeskt
       const noPoster='https://image.tmdb.org/t/p/w500/uncached-portrait.webp';
       f.profiles[0].sources=[{sourceId:7,enabled:true,manifest:{id:'fixture.watch',name:'Watch fixture',version:'1.0.0',resources:['stream'],configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[]}}];
       const film={id:'tt123',mediaType:'movie',name:'Fixture movie',poster};
-      const peer={id:'tt456',mediaType:'movie',name:'Neighbor movie',poster};
-      f.profiles[0].collections={favorites:[film,peer],queue:[film]};
+      const peer={id:'tt456',mediaType:'series',name:'Neighbor series with a longer name',poster};
+      f.profiles[0].collections={favorites:[film,peer],queue:[film,peer]};
       const progress=(episodeTitle,videoId,positionMs,completed)=>({updatedAt:Date.now(),progress:{mediaType:'series',itemId:'tt111',videoId,title:'Fixture series',episodeTitle,positionMs,durationMs:120000,completed}});
       f.profiles[0].history=[
         progress('Second chapter','tt111:1:2',45000,false),
@@ -66,54 +66,77 @@ export async function verifyWatchCollectionsBrowser({browser,origin,installDeskt
     await page.goto(origin);
     await page.getByRole('button',{name:'Movies & TV',exact:true}).first().click();
     const watch=page.locator('[data-page="direct-watch"]');
-    await watch.locator('[data-ui="watch-profile-picker"]').getByRole('button',{name:/^Default 1 addon/}).click();
+    await watch.locator('[data-ui="watch-profile-picker"]').locator('[data-profile-id="1"]').click();
     const hub=watch.locator('[data-ui="watch-hub-picker"]');
     await hub.locator('[data-watch-destination="standalone"]').click();
     await hub.getByRole('button',{name:'Continue',exact:true}).click();
     const nav=watch.getByRole('navigation',{name:'Watch navigation'});
     const collections=watch.locator('[data-ui="watch-collection"]');
     const history=watch.locator('[data-ui="watch-history"]');
-    let desktopPosterWidth;
     const verifyHeading=async name=>{
       const heading=watch.getByRole('heading',{name,exact:true});
       await heading.waitFor();
       assert.equal(await heading.count(),1);
-      assert.equal(await heading.evaluate(el=>{
-        const color=document.createElement('span');color.style.color='var(--tsugi-accent)';el.append(color);
-        const match=getComputedStyle(el).color===getComputedStyle(color).color;color.remove();return match;
-      }),true,'a single primary heading follows the active accent');
     };
-    const geometry=async (section,title,removeLabel,compact=false)=>{
+    const geometry=async (section,title,action)=>{
       const poster=section.getByRole('button',{name:title,exact:true}).locator('[data-ui="poster-card-image"]');
-      const badge=section.getByRole('button',{name:removeLabel,exact:true});
+      const badge=section.getByRole('button',{name:action,exact:true});
       await poster.waitFor();
       const p=await poster.boundingBox(),b=await badge.boundingBox();
-      assert.ok(p&&b&&b.x>p.x&&b.y>p.y&&b.x+b.width<=p.x+p.width&&b.y+b.height<=p.y+p.height);
-      assert.ok(b.width>=24&&b.width<=36&&b.height>=24&&b.height<=36,'close target is a small badge inside the art');
+      assert.ok(p&&b&&b.y>=p.y+p.height-1,'History menu stays off the artwork');
+      assert.ok(b.width>=44&&b.height>=44,'History menu keeps a full hit target');
       assert.ok(Math.abs(p.height-p.width*1.5)<=2,'retain true 2:3 portrait art');
-      if(!compact){
-        assert.ok(p.width>=176,'posters are larger than the previous 150px tracks');
-        if(desktopPosterWidth===undefined)desktopPosterWidth=p.width;
-        else assert.ok(Math.abs(p.width-desktopPosterWidth)<=1,'same poster scale in all three panes');
-      }else assert.ok(await section.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'compact grid does not overflow');
+      assert.ok(await section.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'History grid does not overflow');
     };
+    const select=name=>collections.getByRole('button',{name:'Show '+name+' in the spotlight',exact:true});
+    const options=name=>collections.getByRole('button',{name:'Options for '+name,exact:true});
+    const open=collections.getByRole('button',{name:'Open title',exact:true});
+    const neighbor='Neighbor series with a longer name';
+    const stage=collections.locator('[data-ui="watch-saved-stage"]');
+    const posters=()=>collections.locator('[data-ui="watch-saved-art"]').evaluateAll(art=>art.map(el=>{const box=el.getBoundingClientRect();return [box.y,box.width,box.height];}));
     await nav.getByRole('button',{name:'Favorites',exact:true}).click();
     await verifyHeading('Favorites');
-    await geometry(collections,'Fixture movie','Remove Fixture movie from favorites');
-    const film=collections.getByRole('button',{name:'Fixture movie',exact:true});
-    await film.click();
+    await select('Fixture movie').waitFor();
+    for(const width of [2048,440]){
+      await page.setViewportSize({width,height:width===2048?1124:900});
+      const [first,second]=await posters();
+      assert.deepEqual(first,second,'movie and long series title have identical poster edges');
+      assert.ok(Math.abs(first[2]-first[1]*1.5)<=1&&first[1]<=143,'favorite is a bounded portrait');
+      assert.ok(await collections.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Saved page does not overflow');
+    }
+    await page.setViewportSize({width:2048,height:1124});
+    await select('Fixture movie').click();
+    await stage.getByRole('heading',{name:'Fixture movie',exact:true}).waitFor();
+    assert.equal(await watch.getByRole('button',{name:'Close title',exact:true}).count(),0,'preview does not open playback details');
+    await open.hover();
+    await page.waitForFunction(()=>getComputedStyle(document.querySelector('[data-ui=watch-saved-open]')).transform!=='none');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await open.evaluate(el=>getComputedStyle(el).transform),'none');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await open.click();
     await watch.getByRole('button',{name:'Close title',exact:true}).click();
-    await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Fixture movie');
-    await page.waitForFunction(()=>{const a=document.querySelector('[data-ui="watch-collection"] [data-ui="artwork"]');return a&&(a instanceof HTMLImageElement?a.complete&&a.naturalWidth>0:a.width>0);});
+    await page.waitForFunction(()=>document.activeElement?.getAttribute('data-ui')==='watch-saved-open');
+    await page.waitForFunction(()=>!!document.querySelector('[data-ui="watch-collection"] img[data-ui="artwork"]')?.naturalWidth);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-favorites-cards.png'),animations:'disabled'});
-    await collections.getByRole('button',{name:'Remove Fixture movie from favorites',exact:true}).press('Enter');
-    await film.waitFor({state:'detached'});
-    await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Neighbor movie');
+    await options('Fixture movie').press('Enter');
+    await page.getByRole('menuitem',{name:'Remove from favorites',exact:true}).click();
+    await select('Fixture movie').waitFor({state:'detached'});
+    await page.waitForFunction(name=>document.activeElement?.getAttribute('aria-label')==='Show '+name+' in the spotlight',neighbor);
+    await collections.getByRole('button',{name:'Undo',exact:true}).click();
+    await select('Fixture movie').waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.profiles[0].collections.favorites.map(row=>row.id)),['tt123','tt456']);
 
     await nav.getByRole('button',{name:'Queue',exact:true}).click();
     await verifyHeading('Your queue');
-    await geometry(collections,'Fixture movie','Remove Fixture movie from queue');
-    assert.equal(await collections.getByRole('button',{name:'Neighbor movie',exact:true}).count(),0);
+    await collections.locator('[data-ui="watch-saved-program"]').waitFor();
+    await select(neighbor).click();
+    await stage.getByRole('heading',{name:neighbor,exact:true}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.profiles[0].collections.queue.map(row=>row.id)),['tt123','tt456'],'projection does not reorder the queue');
+    const search=collections.getByRole('searchbox');
+    await search.fill('fictional no match');
+    await collections.getByText('No titles match your filters.',{exact:true}).waitFor();
+    await search.fill('');
+    await select('Fixture movie').click();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-queue-cards.png'),animations:'disabled'});
 
     // Populate real artwork IndexedDB through the same format as the client.
@@ -152,7 +175,7 @@ export async function verifyWatchCollectionsBrowser({browser,origin,installDeskt
     await history.getByRole('alert').filter({hasText:'Watch history couldn’t be loaded.'}).waitFor();
     await history.getByRole('button',{name:'Try again',exact:true}).click();
     const episode='Fixture series: Second chapter';
-    await geometry(history,episode,'Remove '+episode+' from history');
+    await geometry(history,episode,'More actions for '+episode);
     assert.equal(await history.getByText('00:00:45 / 00:02:00',{exact:true}).count(),1);
     assert.equal(await history.getByText('Completed',{exact:true}).count(),1);
     await page.waitForFunction(()=>document.querySelector('[data-ui="watch-history"] img[data-ui="artwork"]')?.naturalWidth>0);
@@ -160,20 +183,26 @@ export async function verifyWatchCollectionsBrowser({browser,origin,installDeskt
     assert.equal(remoteHistoryReads.length,0,'cache misses do not contact artwork hosts');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-history-cards.png'),animations:'disabled'});
     await page.setViewportSize({width:390,height:780});
-    await geometry(history,episode,'Remove '+episode+' from history',true);
+    await geometry(history,episode,'More actions for '+episode);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-history-cards-compact.png'),animations:'disabled'});
-    const remove=history.getByRole('button',{name:'Remove '+episode+' from history',exact:true});
+    const remove=history.getByRole('button',{name:'More actions for '+episode,exact:true});
     await remove.press('Enter');
+    await page.getByRole('menuitem',{name:'Remove from history',exact:true}).click();
     await page.getByRole('menuitem',{name:'Confirm removal',exact:true}).waitFor();
     await page.keyboard.press('Escape');
     await remove.waitFor();
     assert.equal(await page.evaluate(()=>window.__stremioFixture.profiles[0].history.length),2,'dismissing the badge confirmation preserves history');
     await remove.press('Enter');
+    await page.getByRole('menuitem',{name:'Remove from history',exact:true}).click();
     await page.getByRole('menuitem',{name:'Confirm removal',exact:true}).click();
     await remove.waitFor({state:'detached'});
     assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.profiles[0].history.map(({progress:p})=>p.videoId)),['tt111:1:1'],'removal is exact to the saved video, not the series name');
     await nav.getByRole('button',{name:'Queue',exact:true}).click();
-    await collections.getByRole('button',{name:'Remove Fixture movie from queue',exact:true}).click();
+    for(const name of ['Fixture movie',neighbor]){
+      await options(name).click();
+      await page.getByRole('menuitem',{name:'Remove from queue',exact:true}).click();
+      await select(name).waitFor({state:'detached'});
+    }
     await collections.getByText('Add movies and series to watch next from their details page.',{exact:true}).waitFor();
     // A real library has several rows, subtitle-length titles, and mixed cache
     // hits/misses. A two-card fixture never exercised grid min-content sizing.
@@ -218,7 +247,7 @@ export async function verifyWatchCollectionsBrowser({browser,origin,installDeskt
         const entries=[...grid.children].map(card=>{
           const rect=card.getBoundingClientRect();
           const poster=card.querySelector('[data-ui="poster-card-image"]').getBoundingClientRect();
-          const remove=card.querySelector('[data-ui="watch-collection-remove"]').getBoundingClientRect();
+          const remove=card.querySelector('[data-ui="watch-history-item-actions"]').getBoundingClientRect();
           return {title:card.querySelector('button').getAttribute('aria-label'),rect,poster,remove};
         });
         const errors=[];
@@ -227,8 +256,8 @@ export async function verifyWatchCollectionsBrowser({browser,origin,installDeskt
           const next=entries[index+1]?.rect;
           if(Math.abs(poster.width-rect.width)>1||Math.abs(poster.height-poster.width*1.5)>2)
             errors.push('poster escaped its slot: '+title+' '+JSON.stringify({rect:rect.width,poster:poster.width}));
-          if(remove.left<poster.left||remove.right>poster.right||remove.bottom>poster.bottom)
-            errors.push('remove button outside poster: '+title);
+          if(remove.left<poster.left||remove.right>poster.right||remove.top<poster.bottom-1||remove.bottom>rect.bottom+1)
+            errors.push('history menu escaped its caption: '+title);
           if(next&&Math.abs(next.top-rect.top)<1&&poster.right>next.left-8)
             errors.push('overlap between neighbors: '+title);
         }
@@ -266,8 +295,8 @@ export async function verifyWatchCollectionsBrowser({browser,origin,installDeskt
     await page.getByRole('menuitem',{name:'Mark watched',exact:true}).click();
     await history.locator('li').filter({has:page.getByRole('button',{name:longName,exact:true})}).getByText('Completed',{exact:true}).waitFor();
     assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.profiles[0].history.filter(row=>row.progress.itemId==='tt90100').map(row=>[row.progress.videoId,row.progress.completed])),[['tt90100:1:3',true]]);
-    const longRemove=history.getByRole('button',{name:'Remove '+longName+' from history',exact:true});
-    await longRemove.click();
+    await more.click();
+    await page.getByRole('menuitem',{name:'Remove from history',exact:true}).click();
     await page.getByRole('menuitem',{name:'Confirm removal',exact:true}).click();
     await longCard.waitFor({state:'detached'});
     assert.equal(await history.locator('li').count(),47,'exact removal after opening and returning from the long-title card');

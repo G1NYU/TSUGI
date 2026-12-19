@@ -6718,3 +6718,141 @@ msgstr ""
 #: src/app/settings/cache.tsx
 msgid "Your watch history and totals."
 msgstr ""
+
+#: src/components/shell/simkl-settings.tsx
+#: src/components/shell/watch-saved.tsx
+msgid "{count} titles"
+msgstr ""
+
+#: src/components/shell/watch-saved.tsx
+msgid "1 title"
+msgstr ""
+
+#: src/components/shell/watch-saved.tsx
+msgid "Add movies and series to watch next from their details page."
+msgstr ""
+
+#: src/app/read/books-page.tsx
+#: src/components/shell/watch-appearance.tsx
+#: src/components/shell/watch-catalogue-board.tsx
+#: src/components/shell/watch-home-collections.tsx
+#: src/components/shell/watch-saved.tsx
+msgid "All titles"
+msgstr ""
+
+#: src/components/shell/anime-public-discovery.tsx
+#: src/components/shell/mal-anime-library.tsx
+#: src/components/shell/stremio-addon-settings.tsx
+#: src/components/shell/watch-catalogue-board.tsx
+#: src/components/shell/watch-home-collections.tsx
+#: src/components/shell/watch-saved.tsx
+#: src/features/player/subtitle-appearance.tsx
+msgid "Anime"
+msgstr ""
+
+#: src/components/shell/watch-saved.tsx
+msgid "Filter by title type"
+msgstr ""
+
+#: src/app/read/light-novels.tsx
+#: src/components/shell/watch-saved.tsx
+msgid "Find a title"
+msgstr ""
+
+#: src/components/shell/watch-saved.tsx
+msgid "From your favorites"
+msgstr ""
+
+#: src/components/shell/watch-saved.tsx
+msgid "In your queue · {numberLabel}"
+msgstr ""
+
+#: src/components/shell/mal-anime-library.tsx
+#: src/components/shell/watch-saved.tsx
+msgid "Loading your library…"
+msgstr ""
+
+#: src/components/shell/anime-public-discovery.tsx
+#: src/components/shell/stremio-addon-settings.tsx
+#: src/components/shell/watch-catalogue-board.tsx
+#: src/components/shell/watch-saved.tsx
+msgid "Movie"
+msgstr ""
+
+#: src/components/shell/watch-saved.tsx
+msgid "No titles match your filters."
+msgstr ""
+
+#: src/components/shell/simkl-settings.tsx
+#: src/components/shell/watch-saved.tsx
+msgid "Open title"
+msgstr ""
+
+#: src/components/shell/stremio-addon-settings.tsx
+#: src/components/shell/watch-saved.tsx
+msgid "Remove from favorites"
+msgstr ""
+
+#: src/app/music/queue-controls.tsx
+#: src/components/shell/stremio-addon-settings.tsx
+#: src/components/shell/watch-saved.tsx
+msgid "Remove from queue"
+msgstr ""
+
+#: src/components/shell/watch-saved.tsx
+msgid "Removed: {removedName}"
+msgstr ""
+
+#: src/components/shell/watch-saved.tsx
+msgid "Save the titles you love from their details page."
+msgstr ""
+
+#: src/components/shell/watch-saved.tsx
+msgid "Screening order"
+msgstr ""
+
+#: src/components/shell/watch-saved.tsx
+msgid "Search saved titles"
+msgstr ""
+
+#: src/components/shell/watch-saved.tsx
+msgid "Select a poster to change the feature."
+msgstr ""
+
+#: src/components/shell/watch-saved.tsx
+msgid "Select a title to bring it into focus."
+msgstr ""
+
+#: src/components/shell/watch-saved.tsx
+msgid "Selected title"
+msgstr ""
+
+#: src/app/music/anime-music.tsx
+#: src/components/shell/anime-public-discovery.tsx
+#: src/components/shell/series-discovery.tsx
+#: src/components/shell/stremio-addon-settings.tsx
+#: src/components/shell/watch-appearance.tsx
+#: src/components/shell/watch-catalogue-board.tsx
+#: src/components/shell/watch-following-shelf.tsx
+#: src/components/shell/watch-home-collections.tsx
+#: src/components/shell/watch-saved.tsx
+msgid "Series"
+msgstr ""
+
+#: src/components/shell/watch-saved.tsx
+msgid "Show {name} in the spotlight"
+msgstr ""
+
+#: src/components/shell/watch-saved.tsx
+msgid "The collection"
+msgstr ""
+
+#: src/app/home/page.tsx
+#: src/app/music/playback-queue.tsx
+#: src/components/shell/watch-saved.tsx
+msgid "Undo"
+msgstr ""
+
+#: src/components/shell/watch-saved.tsx
+msgid "Up first"
+msgstr ""

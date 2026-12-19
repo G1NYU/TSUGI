@@ -49,7 +49,7 @@ export type WatchHistoryEntry={progress:WatchProgress;updatedAt:number;importedS
 export type WatchCollectionItem=Pick<CatalogPage['items'][number],'id'|'mediaType'|'name'|'poster'|'background'>;
 export type WatchCollection='favorites'|'queue';
 export type WatchCollections=Record<WatchCollection,WatchCollectionItem[]>;
-type WatchCollectionAction={kind:'watch-collections'}|{kind:'watch-collection-set';collection:WatchCollection;item:WatchCollectionItem;enabled:boolean};
+type WatchCollectionAction={kind:'watch-collections'}|{kind:'watch-collection-set';collection:WatchCollection;item:WatchCollectionItem;enabled:boolean;position?:number};
 type WatchHistoryAction={kind:'watch-history'}|{kind:'watch-record';progress:WatchProgress;viewingId?:string;refractHint?:RefractWatchHint}|({kind:'watch-remove'}&Pick<WatchProgress,'mediaType'|'itemId'|'videoId'>);
 type RefractAction={kind:'refract-server-status';scope:string}|{kind:'refract-server-link';scope:string;enabled:boolean}|{kind:'refract-server-record';scope:string;bindingId:string;progress:WatchProgress;viewingId:string}|{kind:'refract-threshold';percent:number|null}|{kind:'watch-complete';mediaType:string;itemId:string;videoId:string;updatedAt:number}|{kind:'refract-status'}|{kind:'refract-connect';key:string}|{kind:'refract-enable';enabled:boolean}|{kind:'refract-disconnect';discardPending:boolean}|{kind:'refract-sync'}|{kind:'refract-watchlist';mediaType:string;itemId:string;add:boolean};
 type MalAnimeAction={kind:'mal-anime-list'}|{kind:'mal-anime-import';entries:MalEntry[]}|{kind:'mal-anime-remove';malId:number}|{kind:'mal-anime-match';malId:number;sourceId:number;mediaType:string;itemId:string}|{kind:'mal-anime-unmatch';malId:number};
@@ -794,8 +794,8 @@ function watchCollections(v:unknown):WatchCollections{
   return {favorites:rows(data.favorites),queue:rows(data.queue)};
 }
 export async function listWatchCollections(profileId:number){return watchCollections(await scoped(profileId,{kind:'watch-collections'}));}
-export async function setWatchCollection(profileId:number,collection:WatchCollection,item:WatchCollectionItem,enabled:boolean){
-  return watchCollections(await scoped(profileId,{kind:'watch-collection-set',collection,item,enabled}));
+export async function setWatchCollection(profileId:number,collection:WatchCollection,item:WatchCollectionItem,enabled:boolean,position?:number){
+  return watchCollections(await scoped(profileId,{kind:'watch-collection-set',collection,item,enabled,position}));
 }
 export async function listWatchHistory(profileId:number){return watchHistory(await scoped(profileId,{kind:'watch-history'}));}
 export async function saveWatchProgress(profileId:number,progress:WatchProgress,viewingId?:string,refractHint?:RefractWatchHint){

@@ -237,17 +237,9 @@
   align-items:start;gap:22px 18px;min-width:0;list-style:none;padding:0;margin:0;
 }
 .tsugi-watch-collection-card{position:relative;display:grid;gap:4px;align-content:start;isolation:isolate;min-width:0;max-width:224px}
-.tsugi-watch-collection-remove{
-  position:absolute;z-index:3;inset-block-start:5px;inset-inline-end:5px;
-  inline-size:32px;block-size:32px;display:grid;place-items:center;
-  border-radius:var(--tsugi-radius-control,8px);color:#fff;background:#151515e8;border:1px solid #ffffff47;
-}
-.tsugi-watch-collection-remove svg,.tsugi-watch-history-actions svg{inline-size:16px;block-size:16px;pointer-events:none}
-.tsugi-watch-collection-remove:not(:disabled):hover,.tsugi-watch-collection-remove[aria-expanded="true"]{background:#343332}
-.tsugi-watch-collection-remove:focus-visible,.tsugi-watch-history-actions:focus-visible{
-  outline:2px solid var(--tsugi-focus);outline-offset:2px;
-}
-.tsugi-watch-collection-remove:disabled,.tsugi-watch-history-actions:disabled{opacity:.55}
+.tsugi-watch-history-actions svg{inline-size:16px;block-size:16px;pointer-events:none}
+.tsugi-watch-history-actions:focus-visible{outline:2px solid var(--tsugi-focus);outline-offset:2px}
+.tsugi-watch-history-actions:disabled{opacity:.55}
 /* A card's implicit grid column must not use a long, unwrapped title as its
    minimum width. Its poster and overlay controls follow the outer track. */
 [data-ui="watch-history"] .tsugi-watch-collection-card,
@@ -263,7 +255,7 @@
 }
 .tsugi-watch-history-meta p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .tsugi-watch-history-actions{
-  display:grid;place-items:center;inline-size:29px;block-size:29px;color:var(--tsugi-muted);
+  display:grid;place-items:center;inline-size:44px;block-size:44px;color:var(--tsugi-muted);
   border-radius:var(--tsugi-radius-control,8px);
 }
 .tsugi-watch-history-actions:not(:disabled):hover,.tsugi-watch-history-actions[aria-expanded="true"]{background:var(--tsugi-surface);color:var(--tsugi-ink)}

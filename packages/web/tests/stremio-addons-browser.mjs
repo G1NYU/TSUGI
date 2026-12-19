@@ -291,7 +291,7 @@ export function installStremioFixture(initializeStartup=true){
       case 'watch-collection-set':{
         const collections=profile.collections??{favorites:[],queue:[]};
         const rows=collections[a.collection],matches=row=>row.id===a.item.id&&row.mediaType===a.item.mediaType;
-        if(a.enabled&&!rows.some(matches))rows.push(a.item);
+        if(a.enabled&&!rows.some(matches))rows.splice(a.position??rows.length,0,a.item);
         if(!a.enabled)collections[a.collection]=rows.filter(row=>!matches(row));
         profile.collections=collections;return reply(collections);
       }
@@ -4836,7 +4836,8 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     console.log('PASS: Anime Hub illustration navigation, real catalogue discovery, MAL movie/series filters, reviewed source persistence, history, profile isolation and removal.');
     await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Watch history',exact:true}).click();
     await history.getByText('Completed',{exact:true}).waitFor();
-    await history.getByRole('button',{name:'Remove First original film from history',exact:true}).click();
+    await history.getByRole('button',{name:'More actions for First original film',exact:true}).click();
+    await firstLaunch.getByRole('menuitem',{name:'Remove from history',exact:true}).click();
     await firstLaunch.getByRole('menuitem',{name:'Confirm removal',exact:true}).click();
     await history.getByText('No Watch history for this profile.',{exact:true}).waitFor();
     await watchSetting('SIMKL');

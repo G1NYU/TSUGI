@@ -93,7 +93,7 @@ export async function verifyMyAiringBrowser({browser,origin,installDesktopFixtur
     await watchNav.getByRole('button',{name:'Favorites',exact:true}).click();
     const favorites=page.locator('[data-ui="watch-collection"]');
     for(const name of ['Follow film fixture','Follow TV fixture']){
-      await favorites.getByRole('button',{name,exact:true}).click({button:'right'});
+      await favorites.getByRole('button',{name:'Show '+name+' in the spotlight',exact:true}).click({button:'right'});
       await page.getByRole('menuitem',{name:'Follow',exact:true}).click();
     }
     await watchNav.getByRole('button',{name:'Following',exact:true}).click();

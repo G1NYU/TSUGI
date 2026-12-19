@@ -452,7 +452,7 @@
   .tsugi-home-desk :is(.primary,.hub,.queue-item),
   .tsugi-watch-title-actions>button,.tsugi-watch-featured-actions>button,.tsugi-watch-destination,
   .tsugi-discover-button,.tsugi-discover-icon,.tsugi-discover-search-button,.tsugi-watch-settings-nav .tsugi-watch-nav-item,
-  .tsugi-watch-chooser-settings>button,.tsugi-watch-chooser-footer>button,.tsugi-watch-history-actions,.tsugi-watch-collection-remove,
+  .tsugi-watch-chooser-settings>button,.tsugi-watch-chooser-footer>button,.tsugi-watch-history-actions,
   .tsugi-desktop-rail :is(.tsugi-rail-media,.tsugi-rail-local,.tsugi-rail-footer)>button,.tsugi-workspace-shortcut,
   .tsugi-app-settings-index>button,.tsugi-app-settings-matches>button,.tsugi-vault-quiet,
   :is(.tsugi-global-palettes,.tsugi-accent-options)>button,
@@ -483,7 +483,7 @@
     .tsugi-watch-title-actions>button,.tsugi-watch-featured-actions>button,
     .tsugi-discover-button,.tsugi-discover-icon,.tsugi-discover-search-button,
     .tsugi-collection-primary,.oto-feature-controls>button,.tsugi-music-detail-play,
-    .tsugi-watch-chooser-settings>button,.tsugi-watch-chooser-footer>button,.tsugi-watch-history-actions,.tsugi-watch-collection-remove,
+    .tsugi-watch-chooser-settings>button,.tsugi-watch-chooser-footer>button,.tsugi-watch-history-actions,
     .tsugi-rail-media>button,.tsugi-workspace-shortcut,.tsugi-vault-quiet
   ):active:not(:where(
     :disabled,[aria-disabled='true'],[data-disabled],:focus-visible,

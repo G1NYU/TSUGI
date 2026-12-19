@@ -116,7 +116,7 @@ pub enum Action {
     MalAnimeUnmatch { mal_id:u32 },
     WatchHistory,
     WatchCollections,
-    WatchCollectionSet { collection:String,item:WatchCollectionEntry,enabled:bool },
+    WatchCollectionSet { collection:String,item:WatchCollectionEntry,enabled:bool, #[serde(default)] position:Option<usize> },
     WatchRecord { progress: WatchProgress, #[serde(default)] viewing_id: Option<String>, #[serde(default)] refract_hint: Option<RefractWatchHint> },
     WatchRemove { media_type: String, item_id: String, video_id: String },
     RefractStatus,
@@ -499,7 +499,7 @@ impl Registry {
             },
             Action::WatchHistory => Ok(self.history.list()),
             Action::WatchCollections => Ok(self.collections.list()),
-            Action::WatchCollectionSet {collection,item,enabled} => self.collections.set(&collection,item,enabled),
+            Action::WatchCollectionSet {collection,item,enabled,position} => self.collections.set(&collection,item,enabled,position),
             Action::WatchRecord {progress,viewing_id,refract_hint} => self.record_watch(progress,viewing_id,true,refract_hint),
             Action::WatchComplete {media_type,item_id,video_id,updated_at} => {
                 let (progress,viewing)=self.history.manual_completion(&media_type,&item_id,&video_id,updated_at)?;

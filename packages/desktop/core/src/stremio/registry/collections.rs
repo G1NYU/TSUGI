@@ -38,13 +38,13 @@ impl Collections{
         Ok(self)
     }
     pub fn list(&self)->Value{json!({"favorites":self.favorites,"queue":self.queue})}
-    pub fn set(&mut self,collection:&str,item:Entry,enabled:bool)->Result<Value>{
-        if !item.valid(){return Err("invalid-item");}
+    pub fn set(&mut self,collection:&str,item:Entry,enabled:bool,position:Option<usize>)->Result<Value>{
+        if !item.valid()||position.is_some_and(|index| !enabled||index>=LIMIT){return Err("invalid-item");}
         let rows=match collection{"favorites"=>&mut self.favorites,"queue"=>&mut self.queue,_=>return Err("invalid-item")};
         if enabled{
             if let Some(row)=rows.iter_mut().find(|r|r.same(&item)){*row=item;}
             else if rows.len()>=LIMIT{return Err("collection-limit");}
-            else{rows.push(item);}
+            else{rows.insert(position.unwrap_or(rows.len()).min(rows.len()),item);}
         }else{rows.retain(|r|!r.same(&item));}
         Ok(self.list())
     }
@@ -56,23 +56,35 @@ mod tests{
     #[test]
     fn ordered_queue_deduplicates_and_favorites_are_independent(){
         let mut c=Collections::default();
-        c.set("queue",item("tt1"),true).unwrap();
-        c.set("queue",item("tt2"),true).unwrap();
-        c.set("queue",item("tt1"),true).unwrap();
-        c.set("favorites",item("tt1"),true).unwrap();
+        c.set("queue",item("tt1"),true,None).unwrap();
+        c.set("queue",item("tt2"),true,None).unwrap();
+        c.set("queue",item("tt1"),true,None).unwrap();
+        c.set("favorites",item("tt1"),true,None).unwrap();
         let restored:Collections=serde_json::from_value(serde_json::to_value(&c).unwrap()).unwrap();
         let mut restored=restored.restored().unwrap();
         assert_eq!(restored.list()["queue"][0]["id"],"tt1");
         assert_eq!(restored.list()["queue"].as_array().unwrap().len(),2);
-        restored.set("queue",item("tt1"),false).unwrap();
+        restored.set("queue",item("tt1"),false,None).unwrap();
         assert_eq!(restored.list()["favorites"].as_array().unwrap().len(),1);
         assert_eq!(restored.list()["queue"][0]["id"],"tt2");
+    }
+    #[test]
+    fn undo_restores_the_original_queue_position() {
+        let mut c=Collections::default();
+        for id in ["tt1","tt2","tt3"] { c.set("queue",item(id),true,None).unwrap(); }
+        assert!(c.set("queue",item("tt2"),false,Some(1)).is_err());
+        assert!(c.set("queue",item("tt4"),true,Some(LIMIT)).is_err());
+        c.set("queue",item("tt2"),false,None).unwrap();
+        c.set("queue",item("tt2"),true,Some(1)).unwrap();
+        assert_eq!(c.list()["queue"].as_array().unwrap().iter().map(|row|row["id"].as_str().unwrap()).collect::<Vec<_>>(),["tt1","tt2","tt3"]);
+        c.set("queue",item("tt2"),true,Some(0)).unwrap();
+        assert_eq!(c.list()["queue"][1]["id"],"tt2","an existing title is not moved");
     }
     #[test]
     fn rejects_private_artwork(){
         let mut c=Collections::default();
         let mut entry=item("tt1");
         entry.poster=Some("https://example.com/private?token=abc".into());
-        assert!(c.set("favorites",entry,true).is_err());
+        assert!(c.set("favorites",entry,true,None).is_err());
     }
 }

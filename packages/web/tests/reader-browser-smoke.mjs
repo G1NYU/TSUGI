@@ -741,6 +741,8 @@ readerSmoke: try {
   const independentFailures = [];
   const attemptedVerifiers = new Set();
   const independentVerifiers = [
+    ['verifyWatchCollectionsBrowser', browser => verifyWatchCollectionsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyMyAiringBrowser', browser => verifyMyAiringBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyLandscapeDecorationBrowser', browser => verifyLandscapeDecorationBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicBrainzBrowser', browser => verifyMusicBrainzBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicBrainzArtworkBrowser', browser => verifyMusicBrainzArtworkBrowser({ browser, origin, installDesktopFixture })],
@@ -1068,7 +1070,7 @@ readerSmoke: try {
   await verifyWatchCustomPosterBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyAnimeTvVersionBrowser({ browser, origin, installDesktopFixture });
   await verifyAnimeThemeDiscoveryBrowser({ browser, origin, installDesktopFixture });
-  await verifyWatchCollectionsBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+  if(!attemptedVerifiers.has("verifyWatchCollectionsBrowser"))await verifyWatchCollectionsBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyMusicReleaseFeedbackBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyWorkspacePolishBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyHomeDeskBrowser({browser,origin,installDesktopFixture,screenshotDir});
@@ -1083,7 +1085,7 @@ readerSmoke: try {
   await verifyWatchControllerBrowser({browser,origin,installDesktopFixture,screenshotDir});
   await verifySharedPalette({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyAnimeThemeCommand({ browser, origin, installDesktopFixture, screenshotDir });
-  await verifyMyAiringBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+  if(!attemptedVerifiers.has("verifyMyAiringBrowser"))await verifyMyAiringBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyAnimeFeaturedBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyPortableCataloguesBrowser({ browser, origin, installDesktopFixture });
   // A genuinely empty profile still has a useful Home-to-Watch path.

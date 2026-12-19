@@ -1,3 +1,7 @@
+## December 19 — Watch Favorites and Queue
+
+[Watch saved titles](docs/design/watch-saved-screening-room.md): verify the gallery, screening order and position-preserving Undo, then package one Windows candidate without changing the existing v0.9.1 release.
+
 ## December 18 — Post-installer roadmap
 
 The [post-installer roadmap](docs/tsugi-post-installer-roadmap.md) is the source of truth for controller support, eligible offline saves, Komikku sync, Nuvio-inspired improvements, and performance work. The verified build #209 is frozen; its installer is not a public release.
