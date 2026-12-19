@@ -492,7 +492,14 @@
 .yomi-workspace .tsugi-transfer-form { padding:20px; border-radius:12px; background:var(--tsugi-surface); }
 .yomi-workspace .tsugi-transfer-preview { border-radius:12px; }
 .yomi-workspace .tsugi-transfer-preview .tsugi-read-row { border-radius:7px; margin-bottom:6px; }
-.yomi-workspace [data-ui='source-feed'] > section[aria-label] { padding:20px; background:var(--tsugi-surface); border-radius:12px; }
+.yomi-workspace .tsugi-feed-sources { background:var(--tsugi-surface); border-radius:12px; }
+.yomi-workspace .tsugi-feed-sources-summary { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:44px; padding:8px 16px; border-radius:12px; cursor:pointer; list-style:none; }
+.yomi-workspace .tsugi-feed-sources-summary::-webkit-details-marker { display:none; }
+.yomi-workspace .tsugi-feed-sources-summary:hover { background:var(--tsugi-panel); }
+.yomi-workspace .tsugi-feed-sources-summary:focus-visible { outline:2px solid var(--tsugi-accent); outline-offset:-2px; }
+.yomi-workspace .tsugi-feed-sources-chevron { flex:none; width:8px; height:8px; margin-inline-end:3px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:translateY(-2px) rotate(45deg); }
+.yomi-workspace .tsugi-feed-sources[open] .tsugi-feed-sources-chevron { transform:translateY(2px) rotate(225deg); }
+.yomi-workspace .tsugi-feed-sources-body { padding:4px 16px 16px; }
 .yomi-workspace [data-feed-choice] { border-radius:8px; padding:14px; margin-bottom:7px; }
 .yomi-workspace :is([data-ui='local-comic-import'],[data-ui='source-settings']) { border:0; border-radius:16px; background:var(--tsugi-surface); padding:28px; }
 .yomi-workspace [data-ui='local-comic-import'] > header { padding-bottom:8px; }

@@ -78,7 +78,7 @@ function installFeedFixture() {
 }
 
 export async function verifySourceFeedBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: 'en-GB', reducedMotion: 'reduce' });
+  const page = await browser.newPage({ viewport: { width: 2048, height: 1124 }, locale: 'en-GB', reducedMotion: 'reduce' });
   page.setDefaultTimeout(20_000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -101,10 +101,16 @@ export async function verifySourceFeedBrowser({ browser, origin, installDesktopF
       (!expected || window.__feedFixture.pending[0].action.source === expected), expected);
     const complete = async (outcome = 'success', tag = '') => { await page.evaluate(({ outcome, tag }) => window.__feedFixture.complete(outcome, tag), { outcome, tag }); };
     const idle = async () => { await page.waitForFunction(() => window.__feedFixture.pending.length === 0); await frames(); assert.equal(await refresh().isEnabled(), true); };
-    const openFeed = async () => { await rail.getByRole('button', { name: 'Feed', exact: true }).click(); await feed.waitFor(); await feed.getByRole('button', { name: 'Reload installed sources', exact: true }).waitFor(); await frames(); };
+    const sourceToggle = feed.locator('summary');
+    const sourceControls = feed.getByRole('button', { name: 'Reload installed sources', exact: true });
+    const openFeed = async () => { await rail.getByRole('button', { name: 'Feed', exact: true }).click(); await feed.waitFor(); await frames(); };
     const assertNoNew = async before => { await frames(); assert.deepEqual(await calls(), before); };
 
     await openFeed();
+    assert.equal(await sourceControls.isVisible(), false, 'saved sources start collapsed');
+    await sourceToggle.focus();
+    await page.keyboard.press('Enter');
+    await sourceControls.waitFor();
     await choice('9007199254740993').waitFor();
     await source('9223372036854775807').getByText(/This saved source is unavailable/).waitFor();
     await source('888').getByText(/Latest is unavailable for this source/).waitFor();
@@ -117,6 +123,14 @@ export async function verifySourceFeedBrowser({ browser, origin, installDesktopF
       await choice(id).waitFor();
     }
     assert.equal((await preferences()).sources.length, 8);
+    await sourceToggle.click();
+    assert.equal(await sourceControls.isVisible(), false);
+    assert.ok((await sourceToggle.boundingBox()).height <= 50, 'eight sources still occupy only one compact row');
+    assert.equal((await preferences()).sources.length, 8, 'collapsing retains every saved choice');
+    assert.deepEqual(await calls(), [], 'opening and closing does not fetch catalogues');
+    if (screenshotDir) { await mkdir(screenshotDir, { recursive: true }); await page.screenshot({ path: join(screenshotDir, 'source-feed-collapsed.png'), animations: 'disabled' }); }
+    await sourceToggle.click();
+    await sourceControls.waitFor();
     assert.equal(await feed.getByRole('combobox', { name: 'Add a Feed source', exact: true }).isDisabled(), true);
     assert.equal(await feed.getByRole('button', { name: 'Add to Feed', exact: true }).isDisabled(), true);
     const tones = await feed.locator('[data-feed-choice]').evaluateAll(rows => rows.slice(0, 2).map(row => ({
@@ -139,7 +153,12 @@ export async function verifySourceFeedBrowser({ browser, origin, installDesktopF
     const narrowName = await choice('12345').locator('strong').boundingBox();
     assert.ok(narrowName.width >= 160 && narrowName.height < 60, 'narrow source names remain readable rather than wrapping one character per line');
     if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'source-feed-narrow.png'), animations: 'disabled' });
-    await page.setViewportSize({ width: 1440, height: 1000 });
+    await sourceToggle.click();
+    assert.equal(await sourceControls.isVisible(), false);
+    assert.ok((await sourceToggle.boundingBox()).height <= 50, 'compact width keeps the eight-source header on one row');
+    if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'source-feed-collapsed-narrow.png'), animations: 'disabled' });
+    await sourceToggle.click();
+    await page.setViewportSize({ width: 2048, height: 1124 });
     for (const id of ['222', '333', '444']) await choice(id).getByRole('button', { name: /Remove .* from Feed/ }).click();
     await feed.getByRole('button', { name: 'Reload installed sources', exact: true }).click();
     await page.waitForFunction(() => window.__feedFixture.inventoryCalls === 2);
@@ -172,6 +191,13 @@ export async function verifySourceFeedBrowser({ browser, origin, installDesktopF
     assert.equal(await source('12345').getByRole('button', { name: 'Next page', exact: true }).isDisabled(), true);
     const beforeInventoryReload = await calls();
     const retainedTitles = await feed.locator('.tsugi-manga-title').allTextContents();
+    await sourceToggle.click();
+    assert.equal(await sourceControls.isVisible(), false);
+    assert.deepEqual(await feed.locator('.tsugi-manga-title').allTextContents(), retainedTitles, 'collapsing leaves loaded manga on screen');
+    assert.ok(await feed.locator('.tsugi-manga-card').first().isVisible());
+    await assertNoNew(beforeInventoryReload);
+    if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'source-feed-collapsed-results.png'), animations: 'disabled' });
+    await sourceToggle.click();
     await feed.getByRole('button', { name: 'Reload installed sources', exact: true }).click();
     await page.waitForFunction(() => window.__feedFixture.inventoryCalls === 3);
     await idle();
@@ -271,6 +297,9 @@ export async function verifySourceFeedBrowser({ browser, origin, installDesktopF
     const saved = await preferences();
     await page.reload({ waitUntil: 'domcontentloaded' });
     await openFeed();
+    assert.equal(await sourceControls.isVisible(), false, 'source controls start collapsed again on reload');
+    await sourceToggle.click();
+    await sourceControls.waitFor();
     assert.deepEqual(await preferences(), saved);
     await assertNoNew([]);
     assert.equal(await feed.locator('.tsugi-manga-card').count(), 0, 'catalogue results are not persisted');

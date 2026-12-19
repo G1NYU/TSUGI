@@ -86,6 +86,7 @@ export function SourceFeed({ feed, busy, renderManga, onOpen, onRequest }: {
 }) {
   const { controller, snapshot, preferences, storageError, sources, inventoryStatus } = feed;
   const [addition, setAddition] = React.useState('');
+  const [sourcesInitiallyOpen] = React.useState(() => preferences.sources.length === 0);
   const selected = new Set(preferences.sources.map(choice => choice.sourceId));
   const available = sources.filter(source => !selected.has(source.id)).sort((a, b) => (a.displayName || a.name).localeCompare(b.displayName || b.name) || a.lang.localeCompare(b.lang));
   const inventoryReady = inventoryStatus === 'ready';
@@ -127,34 +128,38 @@ export function SourceFeed({ feed, busy, renderManga, onOpen, onRequest }: {
       <div className="mt-3 flex flex-wrap gap-2"><button className="tsugi-read-action" disabled={busy} onClick={feed.reloadChoices}><Trans id="Reload saved Feed choices">Reload saved Feed choices</Trans></button>
         <button className="tsugi-read-action" disabled={busy} onClick={() => feed.save({ version: 1, sources: [] })}><Trans id="Reset Feed choices">Reset Feed choices</Trans></button></div>
     </div>}
-    <section className="mb-6" aria-label={t({ id: 'Feed source choices', message: 'Feed source choices' })}>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold"><Trans id="Selected sources">Selected sources</Trans> <span className="text-sm text-[--tsugi-muted]">{selected.size} / {MAX_FEED_SOURCES}</span></h3>
-        <button className="tsugi-read-action" disabled={busy || snapshot.busy || inventoryStatus === 'loading'} onClick={() => void feed.reloadSources()}><Trans id="Reload installed sources">Reload installed sources</Trans></button>
+    {inventoryStatus === 'error' && <p role="alert" className="mb-3 text-sm"><Trans id="The complete installed-source list could not be verified. Reload sources to try again. Your saved choices are kept.">The complete installed-source list could not be verified. Reload sources to try again. Your saved choices are kept.</Trans></p>}
+    <details className="tsugi-feed-sources mb-4" open={sourcesInitiallyOpen}>
+      <summary className="tsugi-feed-sources-summary">
+        <span className="font-semibold"><Trans id="Selected sources">Selected sources</Trans> <span className="text-sm text-[--tsugi-muted]">{selected.size} / {MAX_FEED_SOURCES}</span></span>
+        <span className="tsugi-feed-sources-chevron" aria-hidden="true" />
+      </summary>
+      <div className="tsugi-feed-sources-body">
+        <div className="mb-3 flex justify-end"><button className="tsugi-read-action" disabled={busy || snapshot.busy || inventoryStatus === 'loading'} onClick={() => void feed.reloadSources()}><Trans id="Reload installed sources">Reload installed sources</Trans></button></div>
+        {inventoryStatus === 'loading' && <p role="status" className="mb-3 text-sm text-[--tsugi-muted]"><Trans id="Loading installed sources…">Loading installed sources…</Trans></p>}
+        <div>{preferences.sources.map(choice => {
+          const source = sources.find(source => source.id === choice.sourceId);
+          const name = source?.displayName || source?.name || (inventoryReady ? t({ id: 'Unavailable source', message: 'Unavailable source' }) : t({ id: 'Saved source', message: 'Saved source' }));
+          return <div key={choice.sourceId} className="tsugi-read-row flex-wrap" data-feed-choice={choice.sourceId}>
+            <div className="min-w-0 basis-full sm:basis-0 sm:flex-1"><strong className="block break-words">{name}</strong><small className="block break-all text-[--tsugi-muted]">{source ? source.lang.toUpperCase() : choice.sourceId}</small></div>
+            <label className="flex items-center gap-2 text-sm"><span><Trans id="Show">Show</Trans></span><select className="tsugi-read-input" aria-label={t({ id: 'Feed mode for {name}', message: `Feed mode for ${name}` })} value={choice.mode} disabled={blocked} onChange={event => changeMode(choice.sourceId, event.target.value as SourceFeedMode)}>
+              <option value="popular"><Trans id="Popular">Popular</Trans></option><option value="latest" disabled={!source?.supportsLatest}><Trans id="Latest">Latest</Trans></option>
+            </select></label>
+            <button className="tsugi-read-action" disabled={busy || storageError} aria-label={t({ id: 'Remove {name} from Feed', message: `Remove ${name} from Feed` })} onClick={() => remove(choice.sourceId)}><Trans id="Remove">Remove</Trans></button>
+            {source && !source.supportsLatest && <p className="basis-full text-xs text-[--tsugi-muted]"><Trans id="This source does not support Latest.">This source does not support Latest.</Trans></p>}
+          </div>;
+        })}</div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <select className="tsugi-read-input min-w-0 max-w-full sm:min-w-72" aria-label={t({ id: 'Add a Feed source', message: 'Add a Feed source' })} value={available.some(source => source.id === addition) ? addition : ''} disabled={blocked || selected.size >= MAX_FEED_SOURCES} onChange={event => setAddition(event.target.value)}>
+            <option value=""><Trans id="Choose an installed source">Choose an installed source</Trans></option>
+            {available.map(source => <option key={source.id} value={source.id}>{source.displayName || source.name} · {source.lang.toUpperCase()}</option>)}
+          </select>
+          <button className="tsugi-read-action" disabled={blocked || selected.size >= MAX_FEED_SOURCES || !available.some(source => source.id === addition)} onClick={add}><Trans id="Add to Feed">Add to Feed</Trans></button>
+        </div>
+        {!preferences.sources.length && !storageError && <p className="mt-3 text-sm text-[--tsugi-muted]"><Trans id="Your Feed is empty. Add a source to get started; nothing is fetched until you refresh.">Your Feed is empty. Add a source to get started; nothing is fetched until you refresh.</Trans></p>}
+        {inventoryReady && !sources.length && <p className="mt-3 text-sm text-[--tsugi-muted]"><Trans id="No installed sources are available. Install a trusted source from Extensions, then reload this list.">No installed sources are available. Install a trusted source from Extensions, then reload this list.</Trans></p>}
       </div>
-      {inventoryStatus === 'loading' && <p role="status" className="mb-3 text-sm text-[--tsugi-muted]"><Trans id="Loading installed sources…">Loading installed sources…</Trans></p>}
-      {inventoryStatus === 'error' && <p role="alert" className="mb-3 text-sm"><Trans id="The complete installed-source list could not be verified. Reload sources to try again. Your saved choices are kept.">The complete installed-source list could not be verified. Reload sources to try again. Your saved choices are kept.</Trans></p>}
-      <div>{preferences.sources.map(choice => {
-        const source = sources.find(source => source.id === choice.sourceId);
-        const name = source?.displayName || source?.name || (inventoryReady ? t({ id: 'Unavailable source', message: 'Unavailable source' }) : t({ id: 'Saved source', message: 'Saved source' }));
-        return <div key={choice.sourceId} className="tsugi-read-row flex-wrap" data-feed-choice={choice.sourceId}>
-          <div className="min-w-0 basis-full sm:basis-0 sm:flex-1"><strong className="block break-words">{name}</strong><small className="block break-all text-[--tsugi-muted]">{source ? source.lang.toUpperCase() : choice.sourceId}</small></div>
-          <label className="flex items-center gap-2 text-sm"><span><Trans id="Show">Show</Trans></span><select className="tsugi-read-input" aria-label={t({ id: 'Feed mode for {name}', message: `Feed mode for ${name}` })} value={choice.mode} disabled={blocked} onChange={event => changeMode(choice.sourceId, event.target.value as SourceFeedMode)}>
-            <option value="popular"><Trans id="Popular">Popular</Trans></option><option value="latest" disabled={!source?.supportsLatest}><Trans id="Latest">Latest</Trans></option>
-          </select></label>
-          <button className="tsugi-read-action" disabled={busy || storageError} aria-label={t({ id: 'Remove {name} from Feed', message: `Remove ${name} from Feed` })} onClick={() => remove(choice.sourceId)}><Trans id="Remove">Remove</Trans></button>
-          {source && !source.supportsLatest && <p className="basis-full text-xs text-[--tsugi-muted]"><Trans id="This source does not support Latest.">This source does not support Latest.</Trans></p>}
-        </div>;
-      })}</div>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <select className="tsugi-read-input min-w-0 max-w-full sm:min-w-72" aria-label={t({ id: 'Add a Feed source', message: 'Add a Feed source' })} value={available.some(source => source.id === addition) ? addition : ''} disabled={blocked || selected.size >= MAX_FEED_SOURCES} onChange={event => setAddition(event.target.value)}>
-          <option value=""><Trans id="Choose an installed source">Choose an installed source</Trans></option>
-          {available.map(source => <option key={source.id} value={source.id}>{source.displayName || source.name} · {source.lang.toUpperCase()}</option>)}
-        </select>
-        <button className="tsugi-read-action" disabled={blocked || selected.size >= MAX_FEED_SOURCES || !available.some(source => source.id === addition)} onClick={add}><Trans id="Add to Feed">Add to Feed</Trans></button>
-      </div>
-      {!preferences.sources.length && !storageError && <p className="mt-3 text-sm text-[--tsugi-muted]"><Trans id="Your Feed is empty. Add a source to get started; nothing is fetched until you refresh.">Your Feed is empty. Add a source to get started; nothing is fetched until you refresh.</Trans></p>}
-      {inventoryReady && !sources.length && <p className="mt-3 text-sm text-[--tsugi-muted]"><Trans id="No installed sources are available. Install a trusted source from Extensions, then reload this list.">No installed sources are available. Install a trusted source from Extensions, then reload this list.</Trans></p>}
-    </section>
+    </details>
     {(snapshot.busy || snapshot.phase !== 'idle') && <p role="status" className="mb-3 text-sm text-[--tsugi-muted]">{snapshot.phase === 'stopped'
       ? t({ id: 'Feed stopped after the current source.', message: 'Feed stopped after the current source.' })
       : snapshot.busy && snapshot.stopping ? t({ id: 'Finishing current request…', message: 'Finishing current request…' })
