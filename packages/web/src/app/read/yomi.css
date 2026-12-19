@@ -1259,6 +1259,12 @@
 }
 .yomi-repository-origin strong { font-weight:550; color:var(--tsugi-ink); }
 .yomi-repository-origin small { font-size:inherit; }
+@media (max-width:680px) {
+  .yomi-workspace [data-ui='installed-source-row'] .yomi-repository-origin {
+    row-gap:2px;
+    line-height:1.4;
+  }
+}
 
 /* The downloads queue is a work surface. Keep its illustration, but give
    the first transfer rows precedence over the decorative introduction. */

@@ -956,6 +956,7 @@ mod source_inventory_tests {
     #[test]
     fn search_origin_projection_keeps_catalogue_ids_when_management_metadata_is_missing() {
         let mut proven = source(json!("-9007199254740993"));
+        proven["extension"]["storeIndexUrl"] = json!("https://example.invalid/index.pb");
         proven.as_object_mut().unwrap().remove("contentWarning");
         proven.as_object_mut().unwrap().remove("isConfigurable");
         let mut unknown = source(json!("9007199254740993"));
