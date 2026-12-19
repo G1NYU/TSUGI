@@ -65,7 +65,10 @@ export async function verifyTsugiUpdaterBrowser({browser,origin,installDesktopFi
     const popup=page.locator('[data-ui="tsugi-update-dialog"]');
     const capture=async (label)=>{
       if(!screenshotDir)return;
-      await settings.locator('.tsugi-intro-art img').evaluateAll(images=>Promise.all(images.map(image=>image.decode())));
+      if(page.viewportSize().width>900)await page.locator('.tsugi-app-settings-dialog[open] .tsugi-intro-art img').evaluate(async image=>{
+        await image.decode();
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      });
       await page.screenshot({path:join(screenshotDir,'tsugi-updater-'+label+'.png'),animations:'disabled'});
     };
     await shortcut.click();

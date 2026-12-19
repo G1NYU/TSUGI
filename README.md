@@ -136,7 +136,7 @@ Import completed books into Read or open downloaded audio in Music. Files remain
 3. Run setup and choose the desired installation scope. Back up your existing library and application data before updating. Windows may warn about an unsigned executable.
 4. Choose a palette and the media space you want to configure. Manga & Books can be used without a TMDB key or streaming account.
 
-App settings → Updates and the available hub shortcuts link to verified newer stable releases. TSUGI does not automatically install those updates. [Development evaluation ZIPs](https://github.com/G1NYU/TSUGI/actions/workflows/tsugi-polish-windows-evaluation.yml) are separate, expiring test artifacts; do not extract over a working installation.
+**Updating an older copy?** If **App settings → Updates** only opens GitHub, or your build has no update checker, get Setup from the [latest stable release](https://github.com/G1NYU/TSUGI/releases/latest). Close TSUGI and run Setup over your existing installation, keeping the same Windows account, install folder, and scope. No uninstall is needed for an in-place upgrade. See [updating an older installation](docs/tsugi-updater-migration.md) if you use a portable copy or a test build. [Development evaluation ZIPs](https://github.com/G1NYU/TSUGI/actions/workflows/tsugi-polish-windows-evaluation.yml) are separate, expiring test artifacts; do not extract them over a working installation.
 
 See the [development roadmap](ROADMAP.md) and [progress notes](PROGRESS.md) for upcoming work.
 

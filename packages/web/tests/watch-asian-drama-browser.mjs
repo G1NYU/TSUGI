@@ -76,20 +76,24 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     const japanHeading=collection.locator('#tsugi-drama-JP');
     await page.evaluate(()=>document.fonts.ready);
     for(const heading of [dramaTitle,japanHeading])assert.ok(await heading.evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].replace(/["']/g,'')==='Amanojaku'&&document.fonts.check('400 28px Amanojaku')),'annotated headings use the loaded Amanojaku face');
-    assert.equal(await collection.getByText(/^Screening room \/ [0-9]+$/).count(),0,'country shelves do not repeat numbered screening-room captions');
+    assert.equal(await collection.getByText(/Featured screening|Five screening rooms|The program|Your screening room/).count(),0,'catalogue does not label its visual treatment');
     assert.equal(await collection.locator('.tsugi-drama-mast p').count(),0);
-    const pane=collection.locator('.tsugi-drama-program');
-    assert.equal(await pane.evaluate(el=>getComputedStyle(el).borderTopWidth),'0px');
-    assert.ok(await pane.locator('.tsugi-drama-program-row').first().evaluate(el=>{
-      const marker=el.querySelector('.tsugi-drama-number').getBoundingClientRect();return marker.left-el.getBoundingClientRect().left>=11;
-    }),'program number has a real inset from the selected edge');
+    const stage = collection.locator('.tsugi-drama-premiere');
+    const stageHeight = (await stage.boundingBox()).height;
+    assert.equal(await stage.locator('.tsugi-selection-glide').count(),1,'the featured country uses the shared selection marker');
+    await region.getByRole('button',{name:'South Korea',exact:true}).press('ArrowRight');
+    await hero.getByRole('heading',{name:'The Long Season'}).waitFor();
+    assert.equal(await region.getByRole('button',{name:'China',pressed:true}).evaluate(el=>el===document.activeElement),true);
 
     await region.getByRole('button',{name:'Japan',exact:true}).click();
     await page.waitForFunction(()=>window.__stremioFixture.releaseDrama);
+    await hero.getByRole('status').filter({hasText:'Loading dramas…'}).waitFor();
+    assert.ok(Math.abs((await stage.boundingBox()).height-stageHeight)<=1,'loading a country leaves the stage the same height');
     await region.getByRole('button',{name:'India',exact:true}).click();
     await hero.getByRole('heading',{name:'An Indian drama'}).waitFor();
     await page.evaluate(()=>window.__stremioFixture.releaseDrama());
     assert.equal(await hero.getByRole('heading',{name:'Late Japanese drama'}).count(),0,'late region results cannot replace the current hero');
+    assert.ok(Math.abs((await stage.boundingBox()).height-stageHeight)<=1,'changing featured titles does not shift country shelves');
     const spotlight=code=>collection.locator('section[aria-labelledby="tsugi-drama-'+code+'"] .tsugi-drama-spotlight');
     for(const code of ['KR','JP']){
       const art=spotlight(code).locator('.tsugi-drama-spotlight-image');
@@ -105,7 +109,7 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     await leadRemove.click();
     await leadSave.waitFor();
     await collection.getByRole('button',{name:'Browse dramas from India'}).click();
-    assert.equal(await collection.getByRole('combobox',{name:'Country'}).inputValue(),'IN');
+    assert.equal(await collection.locator('.tsugi-drama-filters').getByRole('combobox',{name:'Country'}).inputValue(),'IN');
     await grid.getByText('Original language: Tamil',{exact:true}).waitFor();
     await collection.getByRole('combobox',{name:'Genre'}).selectOption('9648');
     await collection.getByRole('combobox',{name:'Year'}).selectOption('2024');
@@ -155,10 +159,10 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     assert.equal(await filter.inputValue(),'드라마');
     await page.waitForFunction(()=>document.activeElement?.closest('[data-tmdb-id]')?.getAttribute('data-tmdb-id')==='tmdb:tv:90062');
 
-    await collection.getByRole('combobox',{name:'Country'}).selectOption('HK');
+    await collection.locator('.tsugi-drama-filters').getByRole('combobox',{name:'Country'}).selectOption('HK');
     await filter.fill('');
     await grid.getByRole('button',{name:'Hong Kong drama',exact:true}).waitFor();
-    assert.equal(await collection.getByRole('combobox',{name:'Country'}).locator('option[value="TW"]').textContent(),'Taiwan');
+    assert.equal(await collection.locator('.tsugi-drama-filters').getByRole('combobox',{name:'Country'}).locator('option[value="TW"]').textContent(),'Taiwan');
     await region.getByRole('button',{name:'Thailand',exact:true}).click();
     await hero.getByRole('button',{name:'Open TMDB settings',exact:true}).click();
     await watch.locator('[data-watch-pane="tmdb"]').waitFor();
@@ -170,13 +174,16 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     await region.getByRole('button',{name:'South Korea',exact:true}).click();
     await hero.getByRole('heading',{name:'Spotlight series three',exact:true}).waitFor();
     const sectionNav=collection.getByRole('navigation',{name:'Drama page sections'});
-    await sectionNav.getByRole('button',{name:'India',exact:true}).focus();
-    await page.keyboard.press('Enter');
+    await sectionNav.getByRole('combobox',{name:'Jump to country shelf'}).selectOption('IN');
     await page.waitForFunction(()=>document.activeElement?.id==='tsugi-drama-IN');
     assert.ok((await page.evaluate(()=>window.__stremioFixture.dramaCalls)).every(call=>call.profileId===1));
-    for(const width of [2048,1440,1024,768,390]){
+    for(const width of [2048,1440,1024,768,390,360]){
       await page.setViewportSize({width,height:900});
       await sectionNav.getByRole('button',{name:'Featured',exact:true}).click();
+      const stageBox = await stage.boundingBox();
+      const bounds = await region.getByRole('button').evaluateAll(buttons=>buttons.map(button=>button.getBoundingClientRect().toJSON()));
+      assert.ok(bounds.every(({height,width,x,y})=>height>=44&&width>=44&&x>=stageBox.x&&y>=stageBox.y),'country controls keep useful hit targets at '+width);
+      assert.ok(new Set(bounds.map(({y})=>Math.round(y))).size===(width<=440?2:1),'country controls use the intended full-width rows at '+width);
       if(screenshotDir){
         await page.waitForFunction(()=>{const art=document.querySelector('.tsugi-drama-hero-art img');return art?.complete&&art.naturalWidth>0&&Number(getComputedStyle(art).opacity)>.98;});
         await page.screenshot({path:join(screenshotDir,'watch-asian-drama-'+width+'.png'),animations:'disabled'});
@@ -187,7 +194,7 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
           const bookmark=card.querySelector('.tsugi-drama-bookmark').getBoundingClientRect();
           return {art:art.height, y:art.y, fits:Math.abs(bookmark.top-art.top-5)<=1&&Math.abs(art.right-bookmark.right-5)<=1&&bookmark.bottom<=art.bottom, side:bookmark.width, height:bookmark.height};
         });
-        return {aligned:cards.every(card=>Math.abs(card.art-cards[0].art)<=1&&Math.abs(card.y-cards[0].y)<=1),sameBookmarks:cards.every(card=>card.fits&&Math.abs(card.side-cards[0].side)<=1&&Math.abs(card.height-cards[0].height)<=1)};
+        return {aligned:cards.every(card=>Math.abs(card.art-cards[0].art)<=1&&Math.abs(card.y-cards[0].y)<=1),sameBookmarks:cards.every(card=>card.fits&&card.side>=44&&card.height>=44&&Math.abs(card.side-cards[0].side)<=1&&Math.abs(card.height-cards[0].height)<=1)};
       }));
       assert.equal(shelfGeometry.length,5,'all screening rooms loaded for layout checks');
       assert.ok(shelfGeometry.every(row=>row.sameBookmarks),'all country bookmarks match and sit inside their artwork at '+width);
@@ -214,6 +221,13 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
       if(width>=1440)assert.ok(pinned.width>=pinned.available-2,'catalogue uses the available Watch width at '+width);
       const navFits=await sectionNav.evaluate(el=>el.clientWidth+1>=el.scrollWidth);
       assert.ok(navFits, 'all page shortcuts visible without horizontal scrolling at '+width);
+      assert.ok(await sectionNav.getByRole('combobox',{name:'Jump to country shelf'}).evaluate(el=>{
+        const measure=document.createElement('canvas').getContext('2d');
+        const style=getComputedStyle(el);
+        measure.font=style.font;
+        const textWidth=measure.measureText(el.selectedOptions[0].textContent).width;
+        return textWidth<=el.clientWidth-parseFloat(style.paddingInlineStart)-parseFloat(style.paddingInlineEnd)+1;
+      }),'country jump label fits beside its chevron at '+width);
       const dimensions=await collection.evaluate(node=>({actual:node.scrollWidth,expected:node.clientWidth}));
       assert.ok(dimensions.actual<=dimensions.expected+1,'whole Asian Drama page fits at '+width+' ('+JSON.stringify(dimensions)+')');
       assert.ok(await region.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'screening-room programme fits at '+width);
@@ -221,6 +235,13 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     await region.getByRole('button',{name:'China',exact:true}).click();
     await hero.getByRole('heading',{name:'The Long Season',exact:true}).waitFor();
     assert.equal(await hero.locator('.tsugi-drama-hero-art').count(),0,'missing art leaves no blank image area');
+    await page.emulateMedia({reducedMotion:'reduce', forcedColors:'active'});
+    await region.getByRole('button',{name:'South Korea',exact:true}).press('End');
+    const activeCountry=region.getByRole('button',{name:'India',pressed:true,exact:true});
+    await activeCountry.waitFor();
+    assert.ok(await activeCountry.evaluate(el=>el===document.activeElement&&getComputedStyle(el).borderTopWidth==='1px'),'forced colors keeps a visible region selection and keyboard focus');
+    await page.emulateMedia({reducedMotion:'no-preference',forcedColors:'none'});
+    await page.setViewportSize({width:390,height:900});
     await sectionNav.getByRole('button',{name:'Explore all',exact:true}).click();
     const exploreHeading=collection.locator('#tsugi-drama-explore');
     assert.equal(await exploreHeading.evaluate(el=>document.activeElement===el),true);

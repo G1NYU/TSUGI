@@ -742,6 +742,7 @@ readerSmoke: try {
   const independentFailures = [];
   const attemptedVerifiers = new Set();
   const independentVerifiers = [
+    ['verifyAsianDramaBrowser', browser => verifyAsianDramaBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyWatchCollectionsBrowser', browser => verifyWatchCollectionsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMyAiringBrowser', browser => verifyMyAiringBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyLandscapeDecorationBrowser', browser => verifyLandscapeDecorationBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -1061,7 +1062,7 @@ readerSmoke: try {
   }
   await verifyReaderExtensionRecoveryBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyRedoReaderBrowser({ browser, origin, installDesktopFixture, screenshotDir });
-  await verifyAsianDramaBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+  await verifyIndependent('verifyAsianDramaBrowser', browser => verifyAsianDramaBrowser({ browser, origin, installDesktopFixture, screenshotDir }));
   await verifyWatchAmvArchiveBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyWatchSettingsEntryBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyStremioAddonsBrowser({ browser, origin, installDesktopFixture, screenshotDir });

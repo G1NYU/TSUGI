@@ -1,0 +1,129 @@
+name: TSUGI combined Windows preview
+on:
+  push:
+    branches: [research/tsugi-updater-preview]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  web:
+    if: github.repository == 'G1NYU/TSUGI'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web typecheck && pnpm -F @aiostreams/web lint
+      - run: pnpm -F @aiostreams/web build:standalone
+      - name: Exercise all updater states in the production renderer
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tsugi-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/tsugi-browser/node_modules/.bin/playwright" install chromium
+          python3 -m http.server 4179 --bind 127.0.0.1 --directory packages/web/dist-standalone &
+          server=$!; trap 'kill "$server" 2>/dev/null || true' EXIT
+          TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/tsugi-browser/node_modules/playwright/index.mjs" TSUGI_BROWSER_VERIFIERS=verifyTsugiUpdaterBrowser,verifyWatchCollectionsBrowser,verifyMyAiringBrowser,verifyAsianDramaBrowser node packages/web/tests/reader-browser-smoke.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-updater-preview-renderer
+          path: packages/web/dist-standalone/
+          if-no-files-found: error
+          retention-days: 3
+  native:
+    if: github.repository == 'G1NYU/TSUGI'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Compile the Windows shell
+        working-directory: packages/desktop
+        env:
+          TSUGI_READER_WEBVIEW_TRIAL: '1'
+        run: cargo build --locked --release -p aiostreams-desktop
+      - name: Gate the preview on updater-specific Windows regressions
+        working-directory: packages/desktop
+        shell: pwsh
+        run: |
+          cargo test --locked --release -p aiostreams-desktop-core --lib release_
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked --release -p aiostreams-desktop-core --lib downloads::vault_tests::update_lease
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked --release -p aiostreams-desktop-core --lib read_runtime::tests::update_wait
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-updater-preview-native
+          path: packages/desktop/target/release/aiostreams-desktop.exe
+          if-no-files-found: error
+          retention-days: 3
+  installer:
+    needs: [web, native]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: tsugi-updater-preview-renderer
+          path: renderer
+      - uses: actions/download-artifact@v5
+        with:
+          name: tsugi-updater-preview-native
+          path: native
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 17296620720
+          github-token: ${{ github.token }}
+          run-id: 50449307753
+          path: ${{ runner.temp }}/tsugi-pinned-previous
+      - name: Build preview setup and verify the upgrade from public 0.9.2
+        shell: pwsh
+        run: ./tools/tsugi-updater-qa/build-preview.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: TSUGI-updater-preview-setup
+          path: installer-output/
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: TSUGI-combined-Windows-test-ZIP
+          path: portable-output/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/download-artifact@v5
+        with:
+          name: TSUGI-combined-Windows-test-ZIP
+          path: portable-roundtrip
+      - name: Verify the downloadable ZIP and source identity
+        shell: pwsh
+        run: |
+          $zip = 'portable-roundtrip/Tsugi-windows-x64-test.zip'
+          $want = ((Get-Content -LiteralPath 'portable-roundtrip/SHA256SUMS.txt' -Raw).Trim() -split '\s+')[0]
+          $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($want -cnotmatch '^[0-9a-f]{64}$' -or $want -cne $actual) { throw 'Preview ZIP failed round-trip hash verification.' }
+          $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $zip).Path)
+          try {
+            $entry = $archive.GetEntry('BUILD-INFO.json')
+            if (-not $entry -or -not $archive.GetEntry('.portable')) { throw 'Portable build identity is missing.' }
+            $reader = [IO.StreamReader]::new($entry.Open())
+            try { $identity = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+            if ($identity.commit -cne $env:GITHUB_SHA -or $identity.run_id -cne $env:GITHUB_RUN_ID -or $identity.releaseVersion -cne '0.9.3') { throw 'Preview ZIP source identity mismatch.' }
+          } finally { $archive.Dispose() }
+          Write-Host "PASS: exact downloadable TSUGI Windows ZIP; SHA256=$actual"
