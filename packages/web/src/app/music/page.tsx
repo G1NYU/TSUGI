@@ -63,6 +63,7 @@ import { moveUpcoming, removeUpcoming, clearUpcoming, queueTracks, enqueueTracks
 import { ImportedPlaylistMatches, pendingImportedQueue, importedCandidateOrder, firstPlayableImportedEntry,
   commitImportedSelection, importedLookahead, resolvedImportedEntry } from '@/lib/music/imported-playlist';
 import { MusicLibrary } from './library';
+import { MusicMixBuilder, type MixTrack } from './music-mix-builder';
 import { useRememberedMusicFolder } from './use-remembered-folder';
 import { readFollowedArtists, writeArtistFollowing, type FollowedArtist } from '@/lib/music/followed-artists';
 import { listVaultAudio, getVaultAudioFile, removeVaultAudio, VAULT_AUDIO_CHANGED, type VaultAudioEntry } from '@/lib/music/vault-audio';
@@ -396,6 +397,10 @@ export function MusicPage({
   playbackAllowedRef.current = playbackAllowed;
   const LOCAL_SOURCE = LOCAL_QUEUE_SOURCE;
   const [settingsOpen, setSettingsOpen] = React.useState(false);
+  const [mixRows, setMixRows] = React.useState<MixTrack[] | null>(null);
+  React.useEffect(() => {
+    if (!visible || !playbackAllowed || tab !== 'discover' || selectedCollection) setMixRows(null);
+  }, [visible, playbackAllowed, tab, selectedCollection]);
   const [sourcePane, setSourcePane] = React.useState<'connected' | 'store'>('connected');
   const [storeRevision, setStoreRevision] = React.useState(0);
   React.useEffect(() => { if (libraryRequest) { setTab('library','local'); setSettingsOpen(false);setLocalLibraryRequest(v=>v+1); } }, [libraryRequest]);
@@ -1340,6 +1345,7 @@ export function MusicPage({
 
   async function play(track: EclipseTrack, at: number, source: MusicConnection, fromQueue = false, resumeAt = 0,
     fade?: { from: string; epoch: number }, preparedStream?: EclipseStream, eclipseOnly = false) {
+    eclipseOnly ||= fromQueue && queueRef.current[at]?.eclipseOnly === true;
     resumeOnPlay.current = null;
     const request = advancePlaybackRequest();
     const controller = new AbortController();
@@ -1368,7 +1374,7 @@ export function MusicPage({
     nativeMeter.current = null;
     setNativeMeterAvailable(false);
     setPlayingSourceId(source.id);
-    if(eclipseOnly&&eclipseSource(source))setAutoMixSource(current=>current?source.id:current);
+    if(eclipseOnly&&eclipseSource(source)&&queueRef.current[at]?.autoMix)setAutoMixSource(current=>current?source.id:current);
     setSearching(false);
     setStreamUrl('');
     setPlayError('');
@@ -1393,10 +1399,10 @@ export function MusicPage({
         if (request !== playbackRequest.current || controller.signal.aborted) return;
         ({ source: playbackSource, track: playbackTrack, stream } = alternate);
         if (eclipseOnly) {
-          setQueue(items => items.map((item, index) => index === at && item.autoMix && item.id === track.id
-            ? { ...alternate.track, queueSourceId: alternate.source.id, autoMix: true }
+          setQueue(items => items.map((item, index) => index === at && (item.autoMix || item.eclipseOnly) && item.id === track.id
+            ? { ...alternate.track, queueSourceId: alternate.source.id, ...(item.autoMix ? { autoMix: true } : { eclipseOnly: true }) }
             : item));
-          setAutoMixSource(current => current === source.id ? alternate.source.id : current);
+          if (queueRef.current[at]?.autoMix) setAutoMixSource(current => current === source.id ? alternate.source.id : current);
         }
         setPlaying(playbackTrack);
         setPlayingSourceId(playbackSource.id);
@@ -1615,6 +1621,57 @@ export function MusicPage({
     setQueue(current=>enqueueTracks(current,queueIndex,queueTracks(sourceId,items),mode));
     toast.success(mode==='next'?t`Added to play next.`:t`Added to playback queue.`);
   }
+  function mixLibraryTracks(): MixTrack[] {
+    const eclipse = new Map(connections.filter(source => eclipseSource(source) && source.manifest.resources.includes('stream')).map(source => [source.id, source]));
+    const rows: MixTrack[] = [];
+    function add(sourceId: string | undefined, track: EclipseTrack) {
+      if (!sourceId) return;
+      const sourceName = sourceId === LOCAL_SOURCE ? t`Local audio` : eclipse.get(sourceId)?.manifest.name;
+      if (sourceName) rows.push({ sourceId, sourceName, track });
+    }
+    if (suggestions && !suggestions.loading && !suggestions.error) {
+      for (const track of suggestions.tracks.slice(0, 12)) add(suggestions.sourceId, track);
+    }
+    if (searchSource) for (const track of tracks.slice(0, 12)) add(searchSource.id, track);
+    for (const entry of smartTracks) {
+      if (entry.available) add(entry.track.sourceId, entry.track);
+      if (rows.length >= 60) break;
+    }
+    return rows;
+  }
+
+  function queueMixPicks(rows: MixTrack[]) {
+    if (!playbackAllowedRef.current || !rows.length) return false;
+    const entries: QueueEntry<EclipseTrack>[] = [];
+    for (const { sourceId, track } of rows) {
+      if (sourceId === LOCAL_SOURCE) {
+        const local = localTracks.find(item => item.id === track.id);
+        if (!local || (folder.busy && folderFiles.has(local.id))) {
+          toast.error(t`A local track is no longer available. Preview the mix again.`);
+          return false;
+        }
+        entries.push({ ...local, queueSourceId: sourceId });
+      } else {
+        const source = connectedSources.current.find(item => item.id === sourceId);
+        if (!source || !eclipseSource(source) || !source.manifest.resources.includes('stream')) {
+          toast.error(t`An Eclipse source changed. Preview the mix again.`);
+          return false;
+        }
+        entries.push({ ...track, queueSourceId: sourceId, eclipseOnly: true });
+      }
+    }
+    const current = queueRef.current;
+    const next = enqueueTracks(current, queueIndex, entries, 'append');
+    if (next === current) {
+      toast.error(t`There isn’t room to add this mix to the playback queue.`);
+      return false;
+    }
+    revokeCrossfade();
+    setQueue(next);
+    toast.success(t`Mix added to Up Next.`);
+    return true;
+  }
+
   function queueSavedTrack(track:SavedMusicTrack,mode:QueueMode) {
     if(track.sourceId&&track.sourceId!==LOCAL_SOURCE){queueMusic(track.sourceId,[track],mode);return;}
     const local=localTracks.find(item=>item.id===track.id)||(isTransferredTrack(track)?findLocalPlaylistMatch(track,localTracks):null);
@@ -1742,6 +1799,7 @@ export function MusicPage({
     delete track.playNext;
     delete track.pendingMatch;
     delete track.autoMix;
+    delete track.eclipseOnly;
     const resumeAt = at === queueIndex && playing?.id === entry.id && playingSourceId === queueSourceId ? resumeOnPlay.current ?? 0 : 0;
     if(queueSourceId===LOCAL_SOURCE){
       if(!localTracks.some(item=>item.id===track.id)||(folder.busy&&folderFiles.has(track.id))){toast.error(t`This local file is no longer available. Reopen it from your device.`);return;}
@@ -1750,7 +1808,7 @@ export function MusicPage({
       return;
     }
     const source=connections.find(item=>item.id===queueSourceId);
-    if(!source){toast.error(t`Connect the original music source to play this track.`);return;}
+    if(!source || (entry.eclipseOnly && !eclipseSource(source))){toast.error(t`Connect the original music source to play this track.`);return;}
     setQueue(items=>consumeQueuePriority(items,at));
     void play(track,at,source,true,resumeAt,fade,undefined,entry.autoMix===true);
   }
@@ -2385,6 +2443,7 @@ export function MusicPage({
             {tab==='discover'||tab==='library'?<i className="oto-discover-crumb-dot" aria-hidden/>:<BrushRight aria-hidden />}
             <span className="oto-discover-crumb">{tab === 'discover' ? t`Discover` : tab === 'anime-music' ? t`Anime Music` : tab === 'listen' ? t`Listen` : tab === 'ink' ? t`Radio & Sets` : tab === 'search' ? t`Search` : t`Library`}</span>
           </nav>
+          {tab === 'discover' && <button className="tsugi-read-action" type="button" disabled={!playbackAllowed} onClick={() => setMixRows(mixLibraryTracks())}><Trans>Make me a mix</Trans></button>}
         </header>
         {tab === 'ink' && visible && playbackAllowed ?
           <InkVideoSearch onPlay={pauseMusicForTvVersion} onVideoSessionChange={changeThemeVideoSession}/> :
@@ -2392,6 +2451,9 @@ export function MusicPage({
           <h1 id="music-workspace-heading">{tab === 'search' ? <Trans>Search music</Trans> : tab === 'listen' ? <Trans>Listen</Trans> : tab === 'ink' ? <Trans>Radio & Sets</Trans> : <Trans>Discover</Trans>}</h1>
           {tab === 'search' && desktopArea?.openLibrarySearch && <button className="tsugi-read-action" type="button" onClick={()=>desktopArea.openLibrarySearch?.(query)}><Trans>My Library</Trans></button>}
         </div>}
+
+        {visible && playbackAllowed && tab === 'discover' && !selectedCollection && mixRows &&
+          <MusicMixBuilder library={mixRows} sources={connections} onAppend={queueMixPicks} onClose={() => setMixRows(null)} />}
 
         {tab === 'discover' && <MusicDiscover source={activeSource} onPlay={playCollection} saving={collectionSaving} onOpenCollection={openCollection} catalogueActionsFor={catalogueActionsFor}
           badgePack={badgePack} automix={automixControl}

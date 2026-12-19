@@ -1,7 +1,7 @@
 /* eslint-disable lingui/no-unlocalized-strings -- storage schema and provider identifiers */
 import { createMusicPlaylist, isTransferredTrack, type MusicPlaylist, type SavedMusicTrack } from './library';
 import { safeCatalogueLinks, type MusicCatalogueLinks } from './eclipse';
-import { YOUTUBE_MUSIC_ID } from './connections';
+import { nativeMusicSourceId, YOUTUBE_MUSIC_ID } from './connections';
 
 export const MUSIC_QUEUE_KEY = 'tsugi-music-queue-v1';
 export const LOCAL_QUEUE_SOURCE = 'tsugi-local';
@@ -9,7 +9,7 @@ const MAX_ENTRIES = 1000;
 const MAX_SECONDS = 86400;
 export type PersistedQueueTrack = MusicCatalogueLinks & {
   queueSourceId: string; id: string; title: string; artist: string;
-  album?: string; duration?: number; isrc?: string; recordingType?: 'song' | 'video'; playNext?: true; pendingMatch?: true;
+  album?: string; duration?: number; isrc?: string; recordingType?: 'song' | 'video'; playNext?: true; pendingMatch?: true; eclipseOnly?: true;
 };
 export type MusicQueueSnapshot = {
   version: 1 | 2; queue: PersistedQueueTrack[]; index: number; position: number;
@@ -47,6 +47,7 @@ function project(value: unknown, sources: ReadonlySet<string>, allowPending: boo
   if (seconds(row.duration) > 0) track.duration = seconds(row.duration);
   if (row.recordingType === 'song' || row.recordingType === 'video') track.recordingType = row.recordingType;
   if (row.playNext === true) track.playNext = true;
+  if (row.eclipseOnly === true && !track.pendingMatch && source !== LOCAL_QUEUE_SOURCE && !nativeMusicSourceId(source)) track.eclipseOnly = true;
   // Never copy artwork, stream URLs, provider manifests, or extra fields.
   return track;
 }
@@ -82,9 +83,10 @@ export function playlistFromMusicQueue(name: string, rows: readonly unknown[], s
   for (const row of rows) {
     const safe = project(row, sources, true);
     if (!safe) return null;
-    const { queueSourceId, pendingMatch, playNext, ...track } = safe;
-    // Priority belongs only to the live queue, not the saved track.
+    const { queueSourceId, pendingMatch, playNext, eclipseOnly, ...track } = safe;
+    // Priority and fallback policy belong to the live queue.
     void playNext;
+    void eclipseOnly;
     const sourceId = queueSourceId === LOCAL_QUEUE_SOURCE || pendingMatch ? undefined : queueSourceId;
     tracks.push({ ...track, sourceId });
   }

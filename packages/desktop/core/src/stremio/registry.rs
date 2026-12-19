@@ -135,6 +135,7 @@ pub enum Action {
     TmdbProviderCatalog { media_type:String, provider:String, region:String },
     TmdbDiscoveryCatalog { media_type:String, collection:String },
     TmdbAsianDrama { origin_country:String, page:u32 },
+    TmdbFilmCatalog { genre:Option<u32>, origin_country:Option<String> },
     TmdbTitle { media_type:String,item_id:String },
     TmdbIdentity { media_type:String,item_id:String },
     TmdbSeason { tmdb_id:u64,season:u32 },
@@ -772,6 +773,7 @@ impl Worker {
                 Action::TmdbPopular{media_type}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbPopular{media_type}})).is_ok(),
                 Action::TmdbProviderCatalog{media_type,provider,region}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbProviderCatalog{media_type,provider,region}})).is_ok(),
                 Action::TmdbDiscoveryCatalog{media_type,collection}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbDiscoveryCatalog{media_type,collection}})).is_ok(),
+                Action::TmdbFilmCatalog{genre,origin_country}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbFilmCatalog{genre,origin_country}})).is_ok(),
                 Action::TmdbAsianDrama{origin_country,page}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbAsianDrama{origin_country,page}})).is_ok(),
                 Action::TmdbIdentity{media_type,item_id}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbIdentity{media_type,item_id}})).is_ok(),
                 Action::TmdbTitle{media_type,item_id}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbTitle{media_type,item_id}})).is_ok(),
@@ -868,6 +870,11 @@ mod tests {
         assert_eq!((request_id.as_str(),request.profile_id),("discovery-feed",1));
         assert!(matches!(request.kind,browse::ReadKind::TmdbDiscoveryCatalog{media_type,collection}
             if (media_type.as_str(),collection.as_str())==("series","anime")));
+        let films=serde_json::from_value::<Action>(json!({"kind":"profile-request","profileId":1,
+            "action":{"kind":"tmdb-film-catalog","genre":53,"originCountry":"KR"}})).unwrap();
+        assert!(worker.request("film-catalogue".into(),films));
+        let (_,request)=metadata_rx.try_recv().unwrap();
+        assert!(matches!(request.kind,browse::ReadKind::TmdbFilmCatalog{genre:Some(53),origin_country:Some(country)} if country=="KR"));
         assert_eq!(worker.1.lock().unwrap().generation,0);
         assert!(worker.request("profile-read".into(),Action::ProfileList));
         assert!(worker.request("history-read".into(),Action::ProfileRequest{profile_id:1,action:Box::new(Action::WatchHistory)}));

@@ -84,6 +84,7 @@ const glyphs = {
   WelcomeMat: <path d="M5.7 6.75h12.6a1.5 1.5 0 0 1 1.45 1.13l2.05 8.2A1.35 1.35 0 0 1 20.5 17.75h-17a1.35 1.35 0 0 1-1.3-1.67l2.05-8.2A1.5 1.5 0 0 1 5.7 6.75ZM9 10.4h6m-7 3.7h8"/>,
   MusicNotes: <><path d="M9 17V6l12-3v11.5M9 9l12-3"/><ellipse cx="5.8" cy="17.6" rx="3.2" ry="2.4"/><ellipse cx="17.8" cy="15.1" rx="3.2" ry="2.4"/></>,
   House: <><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></>,
+  Taste: <><path d="M12 3.5 14.3 9.7 20.5 12l-6.2 2.3L12 20.5l-2.3-6.2L3.5 12l6.2-2.3z"/><path d="M19.5 3.5v4m-2-2h4"/></>,
   Compass: <><circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/></>,
   TvMinimal: <><path d="M7 21h10"/><rect width="20" height="14" x="2" y="3" rx="2"/></>,
   CalendarDays: <><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/></>,
@@ -113,7 +114,7 @@ export function WatchIcon({name, rail, ...props}: {name: SidebarIconName; rail?:
 export const heartPath='M20.8 4.7a5.5 5.5 0 0 0-7.8 0L12 5.8l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21.3l8.8-8.8a5.5 5.5 0 0 0 0-7.8Z';
 const navigation={
   anime:'ToriiGate',following:'Bookmark',home:'WelcomeMat',discover:'Compass',tv:'TvMinimal',amv:'Clapperboard',
-  calendar:'CalendarDays',heart:'Heart',list:'Queue',history:'History',
+  calendar:'CalendarDays',heart:'Heart',list:'Queue',history:'History',taste:'Taste',
 } as const;
 export function navigationIcon(icon:keyof typeof navigation,continuing:boolean){
   return continuing?'Resume':navigation[icon];

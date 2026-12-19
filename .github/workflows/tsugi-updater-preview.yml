@@ -1,7 +1,7 @@
 name: TSUGI combined Windows preview
 on:
   push:
-    branches: [research/tsugi-updater-preview]
+    branches: [research/tsugi-updater-preview, research/tsugi-media-planners]
 permissions:
   contents: read
   actions: read
@@ -22,14 +22,15 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm -F @aiostreams/core build
       - run: pnpm -F @aiostreams/web typecheck && pnpm -F @aiostreams/web lint
+      - run: pnpm exec vitest run packages/web/tests/media-planner.test.ts packages/web/tests/music-feature-pack.test.ts packages/web/tests/watch-double-feature.test.ts packages/web/tests/watch-taste.test.ts
       - run: pnpm -F @aiostreams/web build:standalone
-      - name: Exercise all updater states in the production renderer
+      - name: Exercise updater and media-planning flows in the production renderer
         run: |
           npm install --prefix "$RUNNER_TEMP/tsugi-browser" --no-audit --no-fund --no-save playwright@1.58.2
           "$RUNNER_TEMP/tsugi-browser/node_modules/.bin/playwright" install chromium
           python3 -m http.server 4179 --bind 127.0.0.1 --directory packages/web/dist-standalone &
           server=$!; trap 'kill "$server" 2>/dev/null || true' EXIT
-          TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/tsugi-browser/node_modules/playwright/index.mjs" TSUGI_BROWSER_VERIFIERS=verifyTsugiUpdaterBrowser,verifyWatchCollectionsBrowser,verifyMyAiringBrowser,verifyAsianDramaBrowser node packages/web/tests/reader-browser-smoke.mjs
+          TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/tsugi-browser/node_modules/playwright/index.mjs" TSUGI_BROWSER_VERIFIERS=verifyTsugiUpdaterBrowser,verifyWatchCollectionsBrowser,verifyMyAiringBrowser,verifyAsianDramaBrowser,verifyMusicMixBuilderBrowser,verifyWatchDoubleFeatureBrowser,verifyWatchTasteBrowser,verifySourceFeedBrowser node packages/web/tests/reader-browser-smoke.mjs
       - uses: actions/upload-artifact@v7
         with:
           name: tsugi-updater-preview-renderer
@@ -65,6 +66,12 @@ jobs:
           cargo test --locked --release -p aiostreams-desktop-core --lib downloads::vault_tests::update_lease
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --locked --release -p aiostreams-desktop-core --lib read_runtime::tests::update_wait
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked --release -p aiostreams-desktop-core --lib media_planner
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked --release -p aiostreams-desktop-core --lib double_feature_discovery
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked --release -p aiostreams-desktop-core --lib media_grant_is_exact_one_use
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@v7
         with:
@@ -94,7 +101,7 @@ jobs:
           github-token: ${{ github.token }}
           run-id: 50449307753
           path: ${{ runner.temp }}/tsugi-pinned-previous
-      - name: Build preview setup and verify the upgrade from public 0.9.2
+      - name: Build preview setup and verify a public in-place upgrade
         shell: pwsh
         run: ./tools/tsugi-updater-qa/build-preview.ps1
       - uses: actions/upload-artifact@v7
@@ -127,6 +134,7 @@ jobs:
             if (-not $entry -or -not $archive.GetEntry('.portable')) { throw 'Portable build identity is missing.' }
             $reader = [IO.StreamReader]::new($entry.Open())
             try { $identity = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
-            if ($identity.commit -cne $env:GITHUB_SHA -or $identity.run_id -cne $env:GITHUB_RUN_ID -or $identity.releaseVersion -cne '0.9.3') { throw 'Preview ZIP source identity mismatch.' }
+            $expectedVersion = if ($env:GITHUB_REF -ceq 'refs/heads/research/tsugi-media-planners') { '0.9.4' } else { '0.9.3' }
+            if ($identity.commit -cne $env:GITHUB_SHA -or $identity.run_id -cne $env:GITHUB_RUN_ID -or $identity.releaseVersion -cne $expectedVersion) { throw 'Preview ZIP source identity mismatch.' }
           } finally { $archive.Dispose() }
           Write-Host "PASS: exact downloadable TSUGI Windows ZIP; SHA256=$actual"

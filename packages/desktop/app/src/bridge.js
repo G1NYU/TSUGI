@@ -174,6 +174,7 @@
     novelSources: __PLATFORM__ === 'windows' && __READING_SETUP__,
     backupStore: __BACKUP_STORE__,
     musicFloating: __PLATFORM__ === 'windows' && __BACKUP_STORE__,
+    mediaPlanner: __PLATFORM__ === 'windows' && __BACKUP_STORE__,
     musicBrainzAlbum: __PLATFORM__ === 'windows' && __BACKUP_STORE__,
     musicBrainzCatalogue: __PLATFORM__ === 'windows' && __BACKUP_STORE__,
     musicBrainzCredits: __PLATFORM__ === 'windows' && __BACKUP_STORE__,

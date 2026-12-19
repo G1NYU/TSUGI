@@ -225,6 +225,7 @@ export type ShellMessage =
       bytes: number;
     }
   | { type: 'vault-video-opened'; request: string; accepted: boolean }
+  | { type: 'media-planner-result'; request: string; data: unknown; error: string | null }
   | { type: 'vault-prioritize-result'; request: string; outcome: 'prioritized' | 'changed' | 'unavailable' }
   | {
       type: 'download-progress';
@@ -257,6 +258,7 @@ interface ShellBridge {
   musicFloating?: boolean;
   musicFloatingCatalogue?: boolean;
   musicBrainzAlbum?: boolean;
+  mediaPlanner?: boolean;
   musicBrainzCatalogue?: boolean;
   musicBrainzCredits?: boolean;
   musicBrainzEditions?: boolean;

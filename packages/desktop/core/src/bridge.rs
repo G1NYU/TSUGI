@@ -495,6 +495,7 @@ pub enum RestorePreviewInvalidation {
     rename_all_fields = "camelCase"
 )]
 pub enum Inbound {
+    MediaPlannerRequest { request: String, query: crate::media_planner::Query },
     MusicFloating { value: bool },
     MusicFloatingState { snapshot: MusicFloatingSnapshot },
     MusicTaskbarState { state: Option<MusicTaskbarState> },
@@ -782,7 +783,9 @@ pub fn parse(body: &str) -> Option<Inbound> {
         .and_then(|v| v["type"].as_str().map(String::from))
         .unwrap_or_default();
     if REFUSED.lock().is_ok_and(|mut r| r.insert(kind.clone())) {
-        if kind == "subtitle-font-request" {
+        if kind == "media-planner-request" {
+            log::warn!("ignored a malformed media planner request");
+        } else if kind == "subtitle-font-request" {
             log::warn!("ignored a malformed subtitle font request");
         } else if kind == "backup-request" {
             log::warn!("ignored a malformed managed backup request");
@@ -880,6 +883,7 @@ pub struct DownloadStatus {
 #[derive(Debug, Serialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum Outbound {
+    MediaPlannerResult { request: String, data: Option<Value>, error: Option<String> },
     MusicFloating { value: bool },
     MusicFloatingCommand { epoch: u64, command: MusicFloatingAction },
     YoutubeResolved {

@@ -65,6 +65,9 @@ import { verifyDownloadCleanupBrowser, verifyReaderReleaseBrowser } from './down
 import { verifyTsugiUpdaterBrowser } from './tsugi-updater-browser.mjs';
 import { verifyReaderCacheCleanupBrowser } from './reader-cache-cleanup-browser.mjs';
 import { verifySourceFeedBrowser } from './source-feed-browser.mjs';
+import { verifyMusicMixBuilderBrowser } from './music-mix-builder-browser.mjs';
+import { verifyWatchDoubleFeatureBrowser } from './watch-double-feature-browser.mjs';
+import { verifyWatchTasteBrowser } from './watch-taste-browser.mjs';
 import { verifyPreinstallHealthBrowser, verifySourceLanguageGroupsBrowser, verifySourceMetadataBrowser } from './source-metadata-browser.mjs';
 import { verifySourceSettingsBrowser } from './source-settings-browser.mjs';
 import { verifyReaderGlobalSearchBrowser } from './reader-global-search-browser.mjs';
@@ -851,6 +854,9 @@ readerSmoke: try {
     ['verifyReaderReleaseBrowser', browser => verifyReaderReleaseBrowser({ browser, origin, installDesktopFixture })],
     ['verifyTsugiUpdaterBrowser', browser => verifyTsugiUpdaterBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifySourceFeedBrowser', browser => verifySourceFeedBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyMusicMixBuilderBrowser', browser => verifyMusicMixBuilderBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyWatchDoubleFeatureBrowser', browser => verifyWatchDoubleFeatureBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyWatchTasteBrowser', browser => verifyWatchTasteBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySourceLanguageGroupsBrowser', browser => verifySourceLanguageGroupsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySourceMetadataBrowser', browser => verifySourceMetadataBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyPreinstallHealthBrowser', browser => verifyPreinstallHealthBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

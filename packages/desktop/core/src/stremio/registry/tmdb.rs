@@ -413,6 +413,21 @@ impl Connection{
         };
         discovery_catalog_items(&raw,media_type,collection,kind,route)
     }
+    pub(super) fn film_catalog(&self,genre:Option<u32>,country:Option<&str>)->Result<Value>{
+        self.film_catalog_with(genre,country,|path,query|self.request(path,query))
+    }
+    fn film_catalog_with(&self,genre:Option<u32>,country:Option<&str>,fetch:impl FnOnce(&str,&[(&str,String)])->Result<Value>)->Result<Value>{
+        if genre.is_some_and(|id|!matches!(id,12|14|16|18|27|28|35|36|37|53|80|99|878|9648|10402|10749|10751|10752))
+            || country.is_some_and(|code|code.len()!=2||!code.bytes().all(|byte|byte.is_ascii_uppercase())){
+            return Err("invalid-resource");
+        }
+        let mut query=vec![("include_adult","false".to_owned()),("include_video","false".to_owned()),("sort_by","popularity.desc".to_owned())];
+        if let Some(id)=genre{query.push(("with_genres",id.to_string()));}
+        if let Some(code)=country{query.push(("with_origin_country",code.to_owned()));}
+        let raw=fetch("discover/movie",&query)?;
+        let items=shelf_items(&raw,"movie",|row|genre.is_none_or(|id|has_genre(row,id)))?;
+        Ok(json!({"mediaType":"movie","items":items}))
+    }
     pub(super) fn asian_drama(&self,country:&str,page:u32)->Result<Value>{
         asian_drama_scope(country,page)?;
         let raw=self.request("discover/tv",&[
@@ -464,6 +479,12 @@ impl Connection{
         enrich_credits(&mut item,&row);
         item["related"]=json!(related_titles(&row,kind,id));
         item["trailers"]=json!(title_trailers(&row));
+        if kind=="movie"{
+            let countries:Vec<_>=row["production_countries"].as_array().into_iter().flatten()
+                .filter_map(|country|country["iso_3166_1"].as_str())
+                .filter(|code|code.len()==2&&code.bytes().all(|byte|byte.is_ascii_uppercase())).take(16).collect();
+            item["productionCountries"]=json!(countries);
+        }
         item["runtime"]=json!(row["runtime"].as_u64().or_else(||row["episode_run_time"].as_array().and_then(|a|a.first()).and_then(Value::as_u64)).filter(|n|*n>0&&*n<=1440));
         Ok(json!({"item":item}))
     }
@@ -493,6 +514,23 @@ impl Connection{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn double_feature_discovery_admits_only_safe_movie_catalogue_arguments(){
+        let connection=Connection::default();
+        for (genre,country) in [(Some(911),Some("KR")),(Some(53),Some("kr")),(Some(53),Some("K&"))]{
+            assert!(connection.film_catalog_with(genre,country,|_,_|panic!("invalid request fetched")).is_err());
+        }
+        let result=connection.film_catalog_with(Some(53),Some("KR"),|path,query|{
+            assert_eq!(path,"discover/movie");
+            assert!(query.contains(&("with_origin_country","KR".to_owned())));
+            assert!(query.contains(&("with_genres","53".to_owned())));
+            Ok(json!({"results":[{"id":21,"title":"Thriller","genre_ids":[53],"adult":false,"poster_path":"/film.jpg"},
+                {"id":22,"title":"Wrong genre","genre_ids":[35],"adult":false,"poster_path":"/film.jpg"},
+                {"id":23,"title":"Adult","genre_ids":[53],"adult":true,"poster_path":"/film.jpg"}]}))
+        }).unwrap();
+        assert_eq!(result["items"].as_array().unwrap().len(),1);
+        assert_eq!(result["items"][0]["id"],"tmdb:movie:21");
+    }
     #[test]
     fn trailers_rank_validate_and_deduplicate_exact_video_ids(){
         let row=json!({"videos":{"results":[

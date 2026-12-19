@@ -462,6 +462,8 @@ pub fn run(app: App) {
             #[cfg(windows)]
             let musicbrainz_lookup = RefCell::new(aiostreams_desktop_core::musicbrainz::ViewRequest::default());
             #[cfg(windows)]
+            let media_planner_busy = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            #[cfg(windows)]
             let (release_root, release_busy) = (release_root.clone(), release_busy.clone());
             #[cfg(windows)]
             let (tsugi_update, tsugi_installing) = (tsugi_update.clone(), tsugi_installing.clone());
@@ -708,6 +710,32 @@ pub fn run(app: App) {
                     };
                     #[cfg(windows)]
                     let message = match message {
+                        bridge::Inbound::MediaPlannerRequest { request, query } => {
+                            use std::sync::atomic::Ordering;
+                            if !aiostreams_desktop_core::media_planner::valid_request(&request) { return; }
+                            let refuse = || send(UserEvent::Emit(receive_script(&Outbound::MediaPlannerResult {
+                                request: request.clone(), data: None, error: Some("unavailable".into()),
+                            })));
+                            if backup_root.is_none() || media_planner_busy.swap(true, Ordering::AcqRel) {
+                                refuse();
+                                return;
+                            }
+                            let (busy, worker_proxy, request_id) = (media_planner_busy.clone(), proxy.clone(), request.clone());
+                            if std::thread::Builder::new().name("tsugi-media-planner".into()).spawn(move || {
+                                let (data, error) = match query.run() {
+                                    Ok(data) => (Some(data), None),
+                                    Err(error) => (None, Some(error.into())),
+                                };
+                                busy.store(false, Ordering::Release);
+                                let _ = worker_proxy.send_event(UserEvent::Emit(receive_script(&Outbound::MediaPlannerResult {
+                                    request: request_id, data, error,
+                                })));
+                            }).is_err() {
+                                media_planner_busy.store(false, Ordering::Release);
+                                refuse();
+                            }
+                            return;
+                        }
                         lookup_message @ (bridge::Inbound::MusicBrainzAlbumLookup { .. } |
                             bridge::Inbound::MusicBrainzCatalogueLookup { .. }) => {
                             use aiostreams_desktop_core::musicbrainz::{self, Admission, Lookup, LookupError};

@@ -86,7 +86,7 @@ async function load(feed:Feed,signal:AbortSignal):Promise<PublicAnimeItem[]>{
   if(!signal.aborted)cache.set(feed,{items,expires:Date.now()+600000});
   return items;
 }
-async function loadGenre(genre:string,signal:AbortSignal):Promise<PublicAnimeItem[]>{
+export async function loadPublicAnimeGenre(genre:string,signal:AbortSignal):Promise<PublicAnimeItem[]>{
   if(!knownGenre(genre))return [];
   const key='genre:'+genreIds[genre],hit=cache.get(key);
   if(hit&&hit.expires>Date.now())return hit.items;
@@ -281,7 +281,7 @@ export function PublicAnimeDiscovery({posterPattern,showMalBadges=true,initialGe
     if(!active||!remoteGenre)return;
     const controller=new AbortController();setGenreResult(null);
     // Briefly coalesce rapid filter selections and yield to any cancelled feed.
-    const timer=setTimeout(()=>{void loadGenre(genre,controller.signal).then(items=>{
+    const timer=setTimeout(()=>{void loadPublicAnimeGenre(genre,controller.signal).then(items=>{
       if(!controller.signal.aborted)setGenreResult({genre,items,error:false});
     }).catch(()=>{if(!controller.signal.aborted)setGenreResult({genre,items:[],error:true});});},1250);
     return()=>{clearTimeout(timer);controller.abort();};

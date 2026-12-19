@@ -577,6 +577,17 @@ describe('device-local music queue restoration', () => {
     expect(JSON.stringify(saved)).not.toContain('https://');
     expect(musicQueueSnapshot(saved, sources)).toEqual(saved);
   });
+  it('keeps Eclipse-only mix policy through queue restore without turning tracks into disposable AutoMix', () => {
+    const eclipseId = 'c0d20151-c3bb-45d0-889d-2f3dd33ec1b8';
+    const connected = new Set([source, eclipseId]);
+    const entry = { ...track, queueSourceId: eclipseId, eclipseOnly: true };
+    const saved = musicQueueSnapshot({ version: 1, queue: [entry, { ...entry, queueSourceId: source }], index: 0 }, connected);
+    expect(saved.queue[0]).toMatchObject({ queueSourceId: eclipseId, eclipseOnly: true });
+    expect(saved.queue[1].eclipseOnly).toBeUndefined();
+    expect(musicQueueSnapshot(saved, connected)).toEqual(saved);
+    expect(withoutUpcomingAutoMix(saved.queue, -1)).toEqual(saved.queue);
+    expect(playlistFromMusicQueue('Mix', saved.queue, connected)?.tracks[0]).not.toHaveProperty('eclipseOnly');
+  });
   it('filters disconnected, transient and malformed identities and resets an excluded current item', () => {
     const saved = musicQueueSnapshot({ version: 1, queue: [track, local, { ...track, queueSourceId: other },
       { ...track, id: 'https://secret.example' }, { ...track, title: 'bearer secret' }], index: 1, position: 20 }, new Set([source]));

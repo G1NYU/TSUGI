@@ -1,8 +1,12 @@
 # Test installer only. No publishing token or release mutation.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+$version = switch -CaseSensitive ($env:GITHUB_REF) {
+    'refs/heads/research/tsugi-updater-preview' { '0.9.3' }
+    'refs/heads/research/tsugi-media-planners' { '0.9.4' }
+}
 if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or
-    $env:GITHUB_REF -cne 'refs/heads/research/tsugi-updater-preview' -or
+    -not $version -or
     $env:RUNNER_ENVIRONMENT -cne 'github-hosted') {
     throw 'This preview is only for the isolated GitHub Windows runner.'
 }
@@ -39,7 +43,7 @@ TSUGI combined Windows preview (not a public release)
 Extract into a fresh folder and run current\Tsugi.exe normally. Keep BUILD-INFO.json
 and .portable beside current. Do not copy these files over an installed app or an
 older portable folder. Portable data stays with the extracted copy.
-Review Asian Drama, Favorites, and Queue in the ZIP. Updates can show official
+Review the new screens in the ZIP. Updates can show official
 release information here, but in-app Setup is only available to installed builds
 and only for a newer verified public stable release. The public release was not
 changed by this preview.
@@ -51,7 +55,7 @@ changed by this preview.
     run_attempt = $env:GITHUB_RUN_ATTEMPT
     ref = $env:GITHUB_REF
     package_format = 1
-    releaseVersion = '0.9.3'
+    releaseVersion = $version
     architecture = 'windows-x64'
 } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stage 'BUILD-INFO.json') -Encoding utf8
 $zip = Join-Path $root 'Tsugi-windows-x64-test.zip'
@@ -63,17 +67,22 @@ Invoke-WebRequest -UseBasicParsing 'https://github.com/jrsoftware/issrc/releases
 Assert-Hash $compilerInstaller 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c'
 $process = Start-Process -FilePath $compilerInstaller -ArgumentList ('/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="' + $compilerRoot + '"') -WindowStyle Hidden -Wait -PassThru
 if ($process.ExitCode -ne 0) { throw 'Inno Setup bootstrap failed.' }
-& './packages/desktop/scripts/build-tsugi-installer.ps1' -PortableZip $zip -OutputDir installer-output -Compiler (Join-Path $compilerRoot 'ISCC.exe') -Version '0.9.3'
+& './packages/desktop/scripts/build-tsugi-installer.ps1' -PortableZip $zip -OutputDir installer-output -Compiler (Join-Path $compilerRoot 'ISCC.exe') -Version $version
 $setup = 'installer-output/Tsugi-windows-x64-setup.exe'
-$previous = Join-Path $root 'Tsugi-Public-0.9.2-Upgrade.exe'
-Invoke-WebRequest -UseBasicParsing 'https://github.com/G1NYU/TSUGI/releases/download/v0.9.2/Tsugi-windows-x64-setup.exe' -OutFile $previous
-Assert-Hash $previous 'a3b1bf1f8d31523bc5aa8f496f166e36a52f883c359599a596697b1f3c04160b'
-& './packages/desktop/scripts/test-tsugi-installer.ps1' -Installer $setup -PortableZip $zip -Version '0.9.3' -PreviousInstaller $previous -PreviousVersion '0.9.2'
+$previousVersion, $previousHash = if ($version -ceq '0.9.4') {
+    '0.9.3', '139ea8a20a70c15076c65fa48b581b53bf5183444098e5c9ea3d6f473f9de4ee'
+} else {
+    '0.9.2', 'a3b1bf1f8d31523bc5aa8f496f166e36a52f883c359599a596697b1f3c04160b'
+}
+$previous = Join-Path $root "Tsugi-Public-$previousVersion-Upgrade.exe"
+Invoke-WebRequest -UseBasicParsing "https://github.com/G1NYU/TSUGI/releases/download/v$previousVersion/Tsugi-windows-x64-setup.exe" -OutFile $previous
+Assert-Hash $previous $previousHash
+& './packages/desktop/scripts/test-tsugi-installer.ps1' -Installer $setup -PortableZip $zip -Version $version -PreviousInstaller $previous -PreviousVersion $previousVersion
 $legacy = Join-Path $root 'Tsugi-Public-0.1.22-Upgrade.exe'
 Invoke-WebRequest -UseBasicParsing 'https://github.com/G1NYU/TSUGI/releases/download/v0.1.22/Tsugi-windows-x64-setup.exe' -OutFile $legacy
 Assert-Hash $legacy 'da9596203ce3dc8b5c5a89bfebdc3e020d62a27e54d64e77506d2026bf6ecde7'
-& './packages/desktop/scripts/test-tsugi-installer.ps1' -Installer $setup -PortableZip $zip -Version '0.9.3' -PreviousInstaller $legacy -PreviousVersion '0.1.22'
-& './packages/desktop/scripts/test-tsugi-installer.ps1' -Installer $setup -PortableZip $zip -Version '0.9.3' -AllUsers
+& './packages/desktop/scripts/test-tsugi-installer.ps1' -Installer $setup -PortableZip $zip -Version $version -PreviousInstaller $legacy -PreviousVersion '0.1.22'
+& './packages/desktop/scripts/test-tsugi-installer.ps1' -Installer $setup -PortableZip $zip -Version $version -AllUsers
 
 New-Item -ItemType Directory -Path 'portable-output' | Out-Null
 Copy-Item -LiteralPath $zip -Destination 'portable-output/Tsugi-windows-x64-test.zip'

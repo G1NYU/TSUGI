@@ -53,7 +53,7 @@ type WatchCollectionAction={kind:'watch-collections'}|{kind:'watch-collection-se
 type WatchHistoryAction={kind:'watch-history'}|{kind:'watch-record';progress:WatchProgress;viewingId?:string;refractHint?:RefractWatchHint}|({kind:'watch-remove'}&Pick<WatchProgress,'mediaType'|'itemId'|'videoId'>);
 type RefractAction={kind:'refract-server-status';scope:string}|{kind:'refract-server-link';scope:string;enabled:boolean}|{kind:'refract-server-record';scope:string;bindingId:string;progress:WatchProgress;viewingId:string}|{kind:'refract-threshold';percent:number|null}|{kind:'watch-complete';mediaType:string;itemId:string;videoId:string;updatedAt:number}|{kind:'refract-status'}|{kind:'refract-connect';key:string}|{kind:'refract-enable';enabled:boolean}|{kind:'refract-disconnect';discardPending:boolean}|{kind:'refract-sync'}|{kind:'refract-watchlist';mediaType:string;itemId:string;add:boolean};
 type MalAnimeAction={kind:'mal-anime-list'}|{kind:'mal-anime-import';entries:MalEntry[]}|{kind:'mal-anime-remove';malId:number}|{kind:'mal-anime-match';malId:number;sourceId:number;mediaType:string;itemId:string}|{kind:'mal-anime-unmatch';malId:number};
-type TmdbAction={kind:'tmdb-search';query:string}|{kind:'tmdb-popular';mediaType:'movie'|'series'}|{kind:'tmdb-discovery-catalog';mediaType:'movie'|'series';collection:HomeDiscovery}|{kind:'tmdb-provider-catalog';mediaType:'movie'|'series';provider:HomeProvider;region:string}|{kind:'tmdb-asian-drama';originCountry:AsianDramaRegion;page:number}|{kind:'tmdb-title'|'tmdb-identity';mediaType:string;itemId:string}|{kind:'tmdb-season';tmdbId:number;season:number}|{kind:'tmdb-watch-providers';mediaType:string;tmdbId:number}|{kind:'tmdb-collection';collectionId:number;tmdbId:number};
+type TmdbAction={kind:'tmdb-search';query:string}|{kind:'tmdb-popular';mediaType:'movie'|'series'}|{kind:'tmdb-discovery-catalog';mediaType:'movie'|'series';collection:HomeDiscovery}|{kind:'tmdb-provider-catalog';mediaType:'movie'|'series';provider:HomeProvider;region:string}|{kind:'tmdb-asian-drama';originCountry:AsianDramaRegion;page:number}|{kind:'tmdb-film-catalog';genre?:number;originCountry?:string}|{kind:'tmdb-title'|'tmdb-identity';mediaType:string;itemId:string}|{kind:'tmdb-season';tmdbId:number;season:number}|{kind:'tmdb-watch-providers';mediaType:string;tmdbId:number}|{kind:'tmdb-collection';collectionId:number;tmdbId:number};
 type SetupAction={kind:'watch-setup-status'}|{kind:'tmdb-connect';key:string}|{kind:'tmdb-disconnect'}|{kind:'poster-pattern-status'}|{kind:'poster-pattern-save';pattern:string|null};
 export type DiscordWebhookDestination={destinationId:number;label:string;enabled:boolean;configured:true};
 export type DiscordWebhookStatus={privateMode:boolean;destinations:DiscordWebhookDestination[]};
@@ -446,6 +446,10 @@ export function loadTmdbDiscoveryCatalog(profileId:number,mediaType:'movie'|'ser
   return memoTmdbRead(discoveryReads,JSON.stringify([profileId,collection,mediaType]),async()=>
     parseTmdbDiscoveryCatalog(await scoped(profileId,{kind:'tmdb-discovery-catalog',mediaType,collection}),mediaType,collection));
 }
+export async function loadTmdbFilmCatalog(profileId:number,genre?:number,originCountry?:string){
+  const row=await scoped(profileId,{kind:'tmdb-film-catalog',genre,originCountry});
+  return parseHomeCatalogueItems(row,'movie');
+}
 export function loadTmdbPopular(profileId:number,mediaType:'movie'|'series'){
   return memoTmdbRead(popularReads,JSON.stringify([profileId,mediaType]),async()=>parseTmdbPopular(await scoped(profileId,{kind:'tmdb-popular',mediaType}),mediaType));
 }
@@ -457,7 +461,7 @@ const tmdbCrewRoles=['director','writer','producer','cinematography','music','ed
 export type TmdbCrewRole=typeof tmdbCrewRoles[number];
 export type TmdbCrewCredit={role:TmdbCrewRole;names:string[]};
 export type TmdbTrailer={id:string;name?:string};
-export type TmdbTitle=MetadataItem&{trailers?:TmdbTrailer[];tmdbId:number;genres?:string[];cast?:string[];castMembers?:TmdbCastMember[];crewCredits?:TmdbCrewCredit[];related?:MetadataItem[];collectionId?:number;tagline?:string;runtime?:number};
+export type TmdbTitle=MetadataItem&{trailers?:TmdbTrailer[];tmdbId:number;genres?:string[];cast?:string[];castMembers?:TmdbCastMember[];crewCredits?:TmdbCrewCredit[];related?:MetadataItem[];collectionId?:number;tagline?:string;runtime?:number;productionCountries?:string[]};
 function castMembers(value:unknown):TmdbCastMember[]|undefined{
   if(!Array.isArray(value))return undefined;
   const seen=new Set<number>();
@@ -526,7 +530,7 @@ async function readTmdbTitle(profileId:number,mediaType:string,itemId:string):Pr
   const row=obj((await scoped(profileId,{kind:'tmdb-title',mediaType,itemId})).item),item=parseTmdbItem(row),tmdbId=integer(row.tmdbId,1,9999999999);
   if(Number(item.id.split(':').at(-1))!==tmdbId)return fail();
   const collectionId=item.mediaType==='movie'&&typeof row.collectionId==='number'&&Number.isSafeInteger(row.collectionId)&&row.collectionId>0&&row.collectionId<=9999999999?row.collectionId:undefined;
-  return {...item,tmdbId,collectionId,trailers:titleTrailers(row.trailers),genres:optionalDisplayList(row.genres,16,80),cast:optionalDisplayList(row.cast,12,128),castMembers:castMembers(row.castMembers),crewCredits:crewCredits(row.crewCredits),related:relatedTmdbItems(row.related,item),tagline:optionalDisplay(row.tagline,256),runtime:row.runtime==null?undefined:integer(row.runtime,1,1440)};
+  return {...item,tmdbId,collectionId,trailers:titleTrailers(row.trailers),genres:optionalDisplayList(row.genres,16,80),cast:optionalDisplayList(row.cast,12,128),castMembers:castMembers(row.castMembers),crewCredits:crewCredits(row.crewCredits),related:relatedTmdbItems(row.related,item),tagline:optionalDisplay(row.tagline,256),runtime:row.runtime==null?undefined:integer(row.runtime,1,1440),productionCountries:optionalDisplayList(row.productionCountries,16,2)?.filter(code=>/^[A-Z]{2}$/.test(code))};
 }
 // Read-only, exact-title metadata. These rows are never playable stream URLs.
 const availabilityModes=['flatrate','free','ads','rent','buy'] as const;
