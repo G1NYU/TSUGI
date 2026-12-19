@@ -114,7 +114,7 @@
 .kura-page .tsugi-vault-icon-action svg { width:17px; height:17px; }
 .kura-page .tsugi-dashboard-filters { display:flex; flex-wrap:wrap; gap:8px; padding:0; }
 .kura-page .tsugi-dashboard-filters button { min-width:52px; min-height:36px; padding:8px 12px; border:1px solid transparent; border-radius:var(--tsugi-radius-control,8px); font-size:var(--tsugi-meta-size,12px); font-weight:500; background:transparent; color:var(--tsugi-muted); }
-.kura-page .tsugi-dashboard-filters button[aria-pressed='true'] { background:var(--tsugi-raised,var(--tsugi-panel)); color:var(--tsugi-ink); border-color:var(--tsugi-line); }
+.kura-page .tsugi-dashboard-filters button[aria-pressed='true'] { background:var(--tsugi-raised,var(--tsugi-panel)); color:var(--tsugi-accent); border-color:var(--tsugi-line); }
 .kura-page .kura-notice { padding:14px 16px; border:0; border-radius:10px; background:var(--tsugi-surface); color:var(--tsugi-muted); font-size:12px; line-height:1.7; overflow-wrap:anywhere; }
 .kura-page [role='alert'] { color:var(--tsugi-accent); }
 .kura-page .kura-notice[role='alert'] { background:color-mix(in srgb,var(--tsugi-accent) 10%,var(--tsugi-surface)); color:var(--tsugi-ink); }
@@ -175,6 +175,7 @@
 .kura-page .tsugi-dashboard-panel .tsugi-vault-destinations > button > svg:last-child:not(:first-child) { width:14px; height:14px; margin-inline-start:auto; }
 .kura-page .tsugi-vault-destinations > button > span { min-width:0; flex:1; }
 .kura-page .tsugi-dashboard-panel .tsugi-vault-destinations > button strong { font-size:12px; font-weight:500; }
+.kura-page .tsugi-dashboard-panel .tsugi-vault-destinations > button[aria-pressed='true'] strong { color:color-mix(in srgb,var(--tsugi-accent) 70%,var(--tsugi-ink)); }
 .kura-page .tsugi-dashboard-panel .tsugi-vault-destinations > button small { display:block; white-space:normal; font-size:var(--tsugi-meta-size,12px); line-height:1.45; margin-top:4px; }
 .kura-page .tsugi-dashboard-panel > header small { display:flex; align-items:center; gap:6px; font-size:var(--tsugi-meta-size,12px); }
 .kura-page .tsugi-dashboard-rate { color:var(--kura-sage); font-size:26px; font-weight:500; letter-spacing:0; line-height:1.2; font-variant-numeric:tabular-nums; }

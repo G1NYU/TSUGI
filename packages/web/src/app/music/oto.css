@@ -335,7 +335,6 @@
 :root[data-host='desktop'] .oto-player .oto-lyric-line { display:flex; align-items:baseline; gap:20px; font-size:clamp(20px,2.2vw,36px); line-height:1.3; color:var(--tsugi-muted); opacity:1; margin:0; transition:color .2s ease; }
 :root[data-host='desktop'] .oto-player .oto-lyric-line[aria-current='true'] { color:var(--tsugi-ink); opacity:1; font-weight:600; }
 .oto-player .oto-lyric-time { width:30px; flex:none; font-size:9px; color:var(--tsugi-muted); font-variant-numeric:tabular-nums; }
-.oto-player .oto-lyric-line[aria-current='true'] .oto-lyric-time { color:var(--tsugi-accent); }
 :root[data-host='desktop'] .oto-player .tsugi-stage-plain-lyrics { max-height:46vh; font-size:clamp(16px,1.7vw,25px); line-height:1.8; }
 :root[data-host='desktop'] .oto-player [data-lyrics-open='true'] .oto-listening-transport { padding-top:18px; }
 :root[data-host='desktop'] .oto-player [data-lyrics-open='true'] .tsugi-play-toggle { width:48px; height:48px; }
@@ -957,7 +956,7 @@
 .oto-reference-collection-info { border-top:1px solid var(--oto-reference-divider); margin-top:24px; color:var(--tsugi-muted); font-size:12px; }
 .oto-reference-collection-info > summary { cursor:pointer; padding:10px 0; }
 .oto-reference-collection-info > aside { margin-top:8px; }
-.tsugi-oto .tsugi-listening-dock .tsugi-dock-header nav button[aria-pressed='true'] { background:transparent; }
+.tsugi-oto .tsugi-listening-dock .tsugi-dock-header nav button[aria-pressed='true'] { background:transparent; color:var(--tsugi-accent); }
 .tsugi-oto .tsugi-listening-dock .tsugi-dock-header > .tsugi-control { inline-size:44px; block-size:44px; }
 .tsugi-oto .tsugi-listening-dock .tsugi-dock-header > .tsugi-control:focus-visible { outline:2px solid var(--tsugi-accent); outline-offset:-2px; }
 .tsugi-oto .tsugi-listening-dock .tsugi-queue-list > li { border-radius:5px; gap:0; }

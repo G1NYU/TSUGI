@@ -72,7 +72,7 @@ export async function verifyVaultBookImportsBrowser({ browser, origin, installDe
       return route.fulfill({json:{docs:[{key:'/works/OL123W',title:'Recovered novel',author_name:['Fixture author'],first_publish_year:2001,cover_i:12}]},headers:{'access-control-allow-origin':'*'}});
     });
     await page.route('https://openlibrary.org/works/OL123W.json',route=>route.fulfill({json:{key:'/works/OL123W',description:{value:'Fixture book description.'}},headers:{'access-control-allow-origin':'*'}}));
-    await page.route('https://covers.openlibrary.org/**',route=>route.fulfill({status:404}));
+    await page.route('https://covers.openlibrary.org/**',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="300" height="450" viewBox="0 0 300 450"><rect width="300" height="450" fill="#59384a"/><circle cx="224" cy="127" r="52" fill="#d2a181"/><path d="M0 335 117 204 300 359V450H0" fill="#2c2533"/><path d="M0 384 181 256 300 363V450H0" fill="#85586a"/><text x="30" y="58" font-family="serif" font-size="29" fill="#f3e5d6">Recovered</text><text x="30" y="92" font-family="serif" font-size="29" fill="#f3e5d6">novel</text><text x="31" y="418" font-family="sans-serif" font-size="13" fill="#f3e5d6">FIXTURE AUTHOR</text></svg>'}));
     await page.route('**/__tsugi_vault/file/*', async route => {
       assert.equal(route.request().headers()['x-tsugi-vault-import'], '1');
       const id = new URL(route.request().url()).pathname.split('/').at(-1);
@@ -184,16 +184,42 @@ export async function verifyVaultBookImportsBrowser({ browser, origin, installDe
     await books.locator('.tsugi-manga-card').filter({ hasText: 'Recovered Vault' }).click();
     const metadata=books.locator('[data-ui="book-metadata"]');
     assert.equal(metadataRequests,0,'opening a local book never sends its filename automatically');
+    await metadata.getByText('Manage book metadata',{exact:true}).press('Enter');
     await metadata.getByRole('button',{name:'Find metadata',exact:true}).click();
     await metadata.getByRole('button',{name:'Use metadata',exact:true}).click();
     await metadata.getByText('Fixture book description.',{exact:true}).waitFor();
     assert.equal(metadataRequests,1);
     await books.getByRole('heading',{name:'Recovered novel',exact:true}).waitFor();
+    const bookDetail=books.locator('.book-detail-page');
+    await metadata.getByText('Manage book metadata',{exact:true}).press('Enter');
+    for(const width of [2048,390]) {
+      await page.setViewportSize({width,height:1124});
+      assert.ok(await bookDetail.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'book detail stays inside its canvas');
+      assert.ok(await bookDetail.getByRole('heading',{name:'Recovered novel',exact:true}).evaluate(el=>!getComputedStyle(el).fontFamily.includes('Amanojaku')));
+      assert.equal(await bookDetail.locator('[data-ui="series-artwork-controls"]').count(),0,'no unrelated manga illustration');
+      assert.ok(await bookDetail.locator('.book-detail-ambience').evaluate(img=>img.decode().then(()=>img.naturalWidth>0)),'hero uses the matched cover');
+      assert.ok(await bookDetail.locator('.book-detail-edition .book-detail-plate').count()===1,'real cover is placed beside the copy information');
+      assert.ok(await bookDetail.locator('.book-detail-plate img').evaluate(img=>img.decode().then(()=>img.naturalWidth>0)),'real matched cover remains visible');
+      await books.locator('.tsugi-books-content').evaluate(el=>el.scrollTo({top:0,behavior:'instant'}));
+      const search = await books.getByRole('textbox',{name:'Search books',exact:true}).boundingBox();
+      assert.ok(search && search.width >= 90, 'book search displays its whole placeholder');
+      const heading = await bookDetail.locator('#book-detail-title').boundingBox();
+      const synopsis = await metadata.locator('.yomi-book-description').boundingBox();
+      const about = await metadata.getByRole('heading',{name:'About this book'}).boundingBox();
+      assert.ok(heading?.y >= 36, 'book title clears the window chrome');
+      const read = await bookDetail.getByRole('button',{name:'Read book',exact:true}).boundingBox();
+      assert.ok(read && read.height >= 44 && heading && Math.abs(read.x-heading.x) < 1, 'primary action has a full target and aligns with the title');
+      assert.ok(synopsis && about && synopsis.y - (about.y + about.height) < 70, 'synopsis remains grouped with its heading');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'books-detail-'+width+'.png'),animations:'disabled'});
+    }
+    await page.setViewportSize({width:1440,height:950});
+
     const stored=await page.evaluate(async()=>{
       const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('tsugi-local-books-v1',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
       try{return await new Promise((resolve,reject)=>{const r=db.transaction('books').objectStore('books').getAll();r.onsuccess=()=>resolve(r.result.find(x=>x.vaultJobId==='vault-book-failure'));r.onerror=()=>reject(r.error);});}finally{db.close();}
     });
     assert.equal(stored.metadata.workId,'OL123W');assert.equal(stored.title,'Recovered Vault');
+    await metadata.getByText('Manage book metadata',{exact:true}).press('Enter');
     await metadata.getByRole('button',{name:'Remove online metadata',exact:true}).click();
     await books.getByRole('heading',{name:'Recovered Vault',exact:true}).waitFor();
     await books.getByRole('button', { name: 'Remove from library', exact: true }).click();

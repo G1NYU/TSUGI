@@ -28,6 +28,8 @@ pub(super) enum ReadKind{
     TmdbAsianDrama{origin_country:String,page:u32},
     TmdbFilmCatalog{genre:Option<u32>,origin_country:Option<String>},
     TmdbTitle{media_type:String,item_id:String},
+    TmdbReviews{media_type:String,item_id:String},
+    TraktThemes{media_type:String,item_id:String},
     TmdbIdentity{media_type:String,item_id:String},
     TmdbSeason{tmdb_id:u64,season:u32},
     TmdbWatchProviders{media_type:String,tmdb_id:u64},
@@ -103,6 +105,11 @@ impl Pool{
                 ReadKind::TmdbAsianDrama{origin_country,page}=>profiles.and_then(|p|p.browse_tmdb(profile_id)).map(|tmdb|Box::new(move||tmdb.asian_drama(&origin_country,page)) as Box<dyn FnOnce()->Result<Value>+Send>),
                 ReadKind::TmdbIdentity{media_type,item_id}=>profiles.and_then(|p|p.browse_tmdb(profile_id)).map(|tmdb|Box::new(move||tmdb.identity(&media_type,&item_id)) as Box<dyn FnOnce()->Result<Value>+Send>),
                 ReadKind::TmdbTitle{media_type,item_id}=>profiles.and_then(|p|p.browse_tmdb(profile_id)).map(|tmdb|Box::new(move||tmdb.title(&media_type,&item_id)) as Box<dyn FnOnce()->Result<Value>+Send>),
+                ReadKind::TmdbReviews{media_type,item_id}=>profiles.and_then(|p|p.browse_tmdb(profile_id)).map(|tmdb|Box::new(move||tmdb.reviews(&media_type,&item_id)) as Box<dyn FnOnce()->Result<Value>+Send>),
+                ReadKind::TraktThemes{media_type,item_id}=>profiles.and_then(|p|{
+                    if p.active_id()!=profile_id{return Err("profile-changed");}
+                    Ok(Box::new(move||crate::trakt_hype::load(&media_type,&item_id)) as Box<dyn FnOnce()->Result<Value>+Send>)
+                }),
                 ReadKind::TmdbSeason{tmdb_id,season}=>profiles.and_then(|p|p.browse_tmdb(profile_id)).map(|tmdb|Box::new(move||tmdb.season(tmdb_id,season)) as Box<dyn FnOnce()->Result<Value>+Send>),
                 ReadKind::TmdbWatchProviders{media_type,tmdb_id}=>profiles.and_then(|p|p.browse_tmdb(profile_id)).map(|tmdb|Box::new(move||tmdb.watch_providers(&media_type,tmdb_id)) as Box<dyn FnOnce()->Result<Value>+Send>),
                 ReadKind::TmdbCollection{collection_id,tmdb_id}=>profiles.and_then(|p|p.browse_tmdb(profile_id)).map(|tmdb|Box::new(move||tmdb.collection(collection_id,tmdb_id)) as Box<dyn FnOnce()->Result<Value>+Send>),

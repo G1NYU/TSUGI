@@ -89,18 +89,33 @@ impl Store{
         };
         Ok((store,profiles))
     }
+    pub(super) fn trakt_read(&self)->Result<Option<Vec<u8>>>{
+        let path=directory(&self.root)?.join("trakt-v1.dpapi");
+        match fs::symlink_metadata(&path){
+            Ok(_)=>crypt(&read(&path)?,false).map(Some),
+            Err(error) if error.kind()==std::io::ErrorKind::NotFound=>Ok(None),
+            Err(_)=>Err("profile-store"),
+        }
+    }
+    pub(super) fn trakt_save(&self,plaintext:&[u8])->Result<()>{
+        self.replace_encrypted("trakt-v1.dpapi",plaintext,|_|Ok(()))
+    }
     pub(super) fn save(&self,profiles:&Profiles)->Result<()>{
+        let mut plaintext=MAGIC.to_vec();
+        plaintext.extend(profiles.encode()?);
+        self.replace_encrypted(NAME,&plaintext,|cipher|decode(cipher).map(|_|()))
+    }
+    fn replace_encrypted(&self,name:&str,plaintext:&[u8],verify:impl FnOnce(&[u8])->Result<()>)->Result<()>{
+
         let dir=directory(&self.root)?;
-        let target=dir.join(NAME);
+        let target=dir.join(name);
         match fs::symlink_metadata(&target){
             Ok(meta) if !regular(&meta)=>return Err("profile-store"),
             Ok(_)=>(),
             Err(e) if e.kind()==std::io::ErrorKind::NotFound=>(),
             Err(_)=>return Err("profile-store"),
         }
-        let mut plaintext=MAGIC.to_vec();
-        plaintext.extend(profiles.encode()?);
-        let cipher=crypt(&plaintext,true)?;
+        let cipher=crypt(plaintext,true)?;
         let mut nonce=[0u8;16];getrandom::fill(&mut nonce).map_err(|_|"profile-store")?;
         let suffix:String=nonce.iter().map(|b|format!("{b:02x}")).collect();
         let temp=dir.join(format!("profiles-{suffix}.tmp"));
@@ -113,7 +128,7 @@ impl Store{
             // Verify the exact encrypted file can be decrypted and decoded
             // before replacing the previous valid snapshot.
             if crypt(&actual,false)?!=plaintext{return Err("profile-store");}
-            decode(&actual)?;
+            verify(&actual)?;
             fs::rename(&temp,&target).map_err(|_|"profile-store")
         })();
         if result.is_err(){let _=fs::remove_file(&temp);}

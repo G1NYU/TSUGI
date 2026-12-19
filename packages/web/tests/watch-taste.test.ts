@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { tasteHistory, unseenTasteTitles } from '../src/lib/hosts/shell/watch-taste';
+import { tasteHistory, tasteJournalDays, unseenTasteTitles } from '../src/lib/hosts/shell/watch-taste';
 import type { WatchHistoryEntry } from '../src/lib/hosts/shell/stremio';
 
 function viewed(id: string, mediaType: string, updatedAt: number, title: string, completed = true, importedStremio = false, videoId = id): WatchHistoryEntry {
@@ -44,4 +44,17 @@ describe('watch taste', () => {
     expect(shelves.anime.seeds).toEqual([]);
     expect(shelves.movie.seeds).toEqual([]);
   });
+});
+
+it('groups only local clock-dated Watch updates and never counts imports as activity', () => {
+  const now = new Date(2026, 11, 19, 9);
+  const yesterday = +new Date(2026, 11, 18, 19);
+  const days = tasteJournalDays([
+    viewed('tt2', 'series', yesterday, 'Yesterday'),
+    viewed('mal:9', 'anime', +now - 1000, 'Today'),
+    viewed('tt3', 'movie', +now - 1000, 'Remote sync', true, true),
+    viewed('tt4', 'movie', +new Date(2026, 11, 20, 1), 'Outside window'),
+    viewed('tt5', 'movie', +new Date(2026, 11, 12, 19), 'Outside window'),
+  ], now);
+  expect(days.map(day=>day.entries.map(({entry})=>entry.progress.title))).toEqual([[],[],[],[],[],['Yesterday'],['Today']]);
 });

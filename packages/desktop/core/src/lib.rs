@@ -1,4 +1,7 @@
 pub mod bridge;
+pub mod community;
+#[cfg(windows)]
+pub mod github_progress_export;
 pub mod read_engines;
 #[cfg(windows)]
 pub mod backup_store;
@@ -67,3 +70,8 @@ pub mod media_tools;
 
 #[cfg(test)]
 pub(crate) mod test_http;
+
+#[cfg(any(windows, test))]
+pub mod trakt_hype;
+#[cfg(any(windows, test))]
+pub mod trakt;

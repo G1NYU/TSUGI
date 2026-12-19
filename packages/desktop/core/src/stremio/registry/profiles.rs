@@ -112,6 +112,11 @@ impl Profiles {
         json!({"activeProfileId":self.active,"profiles":profiles})
     }
     #[cfg(windows)]
+    pub(super) fn take_trakt_completion(&mut self)->Option<(crate::trakt::Completion,u64)>{
+        let index=self.index(self.active).ok()?;
+        self.profiles[index].registry.trakt_completion.take()
+    }
+    #[cfg(windows)]
     pub(super) fn active_id(&self)->u32{self.active}
     #[cfg(windows)]
     pub(super) fn nuvio_list(&self,profile_id:u32)->Result<Value>{

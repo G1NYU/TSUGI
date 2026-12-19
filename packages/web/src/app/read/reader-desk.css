@@ -360,6 +360,7 @@
 .tsugi-reader-desk .rd-chapter-row[aria-current]{background:var(--rd-active);border-color:var(--line);color:var(--text)}
 .tsugi-reader-desk .rd-chapter-row[aria-current]:before{content:"";width:2px;height:28px;position:absolute;inset-inline-start:0;top:50%;transform:translateY(-50%);background:var(--accent);border-radius:2px}
 .tsugi-reader-desk .rd-chapter-row[aria-current] .rd-chapter-no{color:var(--accent)}
+.tsugi-reader-desk .rd-chapter-row[aria-current='location'] .rd-chapter-label > strong{color:color-mix(in srgb,var(--accent) 70%,var(--text))}
 .tsugi-reader-desk .rd-settings-title{display:flex;align-items:center;padding:14px 14px 10px 16px;gap:8px;min-height:54px}
 .tsugi-reader-desk .rd-settings-title h2{font-size:15px;flex:1}
 .tsugi-reader-desk .rd-settings-tabs button:is(.rd-active,[aria-pressed=true]){color:var(--text);box-shadow:inset 0 0 0 1px var(--accent)}

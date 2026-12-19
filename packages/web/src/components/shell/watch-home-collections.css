@@ -99,7 +99,7 @@
 .tsugi-home-collection-panel-tools,.tsugi-home-collection-state {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .tsugi-home-collection-types {display:flex;align-items:center;gap:8px;min-width:0}
 .tsugi-home-collection-types button {min-height:32px;padding:0 5px;color:var(--tsugi-muted);font-size:12px;white-space:nowrap}
-.tsugi-home-collection-types button[aria-pressed='true'] {color:var(--tsugi-ink)}
+.tsugi-home-collection-types button[aria-pressed='true'] {color:var(--tsugi-accent);font-weight:600}
 .tsugi-home-collection-close {width:32px;height:32px;padding:0!important;display:grid;place-items:center}
 .tsugi-home-collection-close svg {width:16px;height:16px}
 .tsugi-home-collection-panel :is([data-ui='media-row'],.UI-Carousel__root) {min-inline-size:0;max-inline-size:100%}

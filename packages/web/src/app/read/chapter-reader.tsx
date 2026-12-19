@@ -2,6 +2,7 @@ import { CompactSearch } from '@/components/shell/search-controls';
 import { BrushBack as FiArrowLeft, BrushLeft as FiChevronLeft, BrushRight as FiChevronRight, BrushMinus as FiMinus, BrushPlus as FiPlus, BrushExpand as FiMaximize, BrushShrink as FiMinimize, BrushList as FiList, BrushClose as FiX, TsugiAppSettingsIcon, TsugiWorkspaceSettingsIcon } from '@/components/tsugi-icons';
 import React from 'react';
 import { useMediaPresence } from '@/lib/rich-presence';
+import { hasTsugiCommunity, openTsugiCommunity } from '@/lib/hosts/shell/community';
 import { ownDirectionalKeys } from '@/lib/input/dispatch';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -69,6 +70,17 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
   }
   const [settings, setSettings] = React.useState(false);
   const [chapterMenu, setChapterMenu] = React.useState(false);
+  const [communityStatus, setCommunityStatus] = React.useState<'idle' | 'opening' | 'error'>('idle');
+  const chapterCommunityKey = chapter.mangaDexChapterId ? 'manga:' + chapter.mangaDexChapterId : '';
+  async function openChapterDiscussion() {
+    setCommunityStatus('opening');
+    try {
+      await openTsugiCommunity(chapterCommunityKey);
+      setCommunityStatus('idle');
+    } catch {
+      setCommunityStatus('error');
+    }
+  }
   const [windowColumns, setWindowColumns] = React.useState<ReaderColumns>(() => readerViewportColumns(window.innerWidth));
   React.useEffect(() => {
     const resize = () => setWindowColumns(readerViewportColumns(window.innerWidth));
@@ -654,6 +666,11 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
       {chapterMenu && <aside ref={chapterPanel} className="tsugi-chapter-settings tsugi-reader-chapter-menu" aria-label={t({ id: "Chapter list", message: "Chapter list" })}>
         <div className="flex items-center justify-between gap-2"><h3 className="font-semibold"><Trans id="Chapters">Chapters</Trans></h3><button type="button" className="tsugi-reader-icon" onClick={dismissReaderPanel} aria-label={t({ id: "Close chapter list", message: "Close chapter list" })}><FiX aria-hidden/></button></div>
         <p className="text-sm text-[--tsugi-muted]"><Trans id="Current chapter">Current chapter</Trans> · {chapter.name}{chapter.scanlator?' · '+chapter.scanlator:''}</p>
+        {chapterCommunityKey && hasTsugiCommunity(chapterCommunityKey) && <div className="space-y-1">
+          <button type="button" className="tsugi-read-action" disabled={closing || communityStatus === 'opening'} onClick={openChapterDiscussion}><Trans>Chapter discussion</Trans></button>
+          <p className="text-xs text-[--tsugi-muted]"><Trans>Replies are public and may contain spoilers.</Trans></p>
+          {communityStatus === 'error' && <p className="text-xs text-[--tsugi-muted]" role="status"><Trans>Couldn’t open the discussion. Try again.</Trans></p>}
+        </div>}
         <p className="text-xs tabular-nums text-[--tsugi-muted]">{chapterPosition>=0&&<>{chapterPosition+1} / </>}{allChapterGroups.length} <Trans id="chapters">chapters</Trans> · {index+1} / {count} <Trans id="pages">pages</Trans></p>
         <CompactSearch ref={chapterSearch} value={chapterQuery} onChange={(event) => setChapterQuery(event.target.value)} placeholder={t({ id: "Find a chapter", message: "Find a chapter" })} aria-label={t({ id: "Find a chapter", message: "Find a chapter" })} />
         <div className="flex flex-wrap items-center justify-between gap-2">

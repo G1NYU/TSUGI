@@ -53,6 +53,8 @@ pub enum UserEvent {
     #[cfg(windows)]
     MusicFloatingInput(u64, aiostreams_desktop_core::bridge::MusicFloatingRequest),
     #[cfg(windows)]
+    OpenCommunity { request: String, key: String, html: String },
+    #[cfg(windows)]
     ReadSourceWebview { request: String, viewer: aiostreams_desktop_core::read_runtime::SourceWebview },
     #[cfg(windows)]
     TsugiInstallRequested(String),
@@ -313,6 +315,10 @@ fn about() -> String {
     )
 }
 
+fn media_planner_preview() -> bool {
+    cfg!(windows) && option_env!("TSUGI_MEDIA_PLANNER_PREVIEW") == Some("1")
+}
+
 fn bridge_script(reading: bool, reading_setup: bool, backup_store: bool, tsugi_release_check: bool, tsugi_release_install: bool) -> String {
     let identity = tsugi_release_check.then(tsugi_package_root).flatten()
         .map(|root| aiostreams_desktop_core::release_check::local_identity(&root)).unwrap_or_default();
@@ -331,6 +337,24 @@ fn bridge_script(reading: bool, reading_setup: bool, backup_store: bool, tsugi_r
         .replace("__READING_WEBVIEW__", if cfg!(windows) && reader_webview_supported() { "true" } else { "false" })
         .replace("__READING_SETUP__", &reading_setup.to_string())
         .replace("__BACKUP_STORE__", &backup_store.to_string())
+        .replace("__MEDIA_PLANNER_PREVIEW__", &media_planner_preview().to_string())
+        .replace("__TRAKT_TRACKING__", {
+            #[cfg(windows)]
+            { if backup_store && aiostreams_desktop_core::trakt::Client::configured().is_some() { "true" } else { "false" } }
+            #[cfg(not(windows))]
+            { "false" }
+        })
+        .replace("__TRAKT_HYPE__", {
+            #[cfg(windows)]
+            { if backup_store && aiostreams_desktop_core::trakt_hype::client_id().is_some() { "true" } else { "false" } }
+            #[cfg(not(windows))]
+            { "false" }
+        })
+        .replace("__COMMUNITY_MEDIA_THREADS__", if cfg!(windows) && backup_store &&
+            aiostreams_desktop_core::community::Community::configured().is_some_and(|config| config.media_threads()) { "true" } else { "false" })
+        .replace("__COMMUNITY_THREADS__", &serde_json::to_string(&if cfg!(windows) && backup_store {
+            aiostreams_desktop_core::community::Community::configured().map(|config| config.thread_keys().map(str::to_owned).collect::<Vec<_>>()).unwrap_or_default()
+        } else { Vec::new() }).unwrap())
         .replace("__TSUGI_RELEASE_CHECK__", &tsugi_release_check.to_string())
         .replace("__TSUGI_RELEASE_INSTALL__", &tsugi_release_install.to_string())
         .replace("__TSUGI_INSTALLED_VERSION__", &serde_json::to_string(&identity.0).unwrap())
@@ -796,6 +820,9 @@ pub fn handle(
     };
     let player = player.borrow();
     match message {
+        #[cfg(windows)]
+        Inbound::GithubProgressExport { request, .. } => emit(Outbound::GithubProgressExportResult { request, file: None, error: Some("unavailable") }),
+        Inbound::OpenCommunity { request, .. } => emit(Outbound::OpenCommunityResult { request, opened: false }),
         Inbound::PlayerLoad {
             load,
             external: to_external,

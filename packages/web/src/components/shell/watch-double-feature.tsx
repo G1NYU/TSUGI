@@ -3,13 +3,12 @@ import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
 import { FiChevronDown, FiFilm } from 'react-icons/fi';
 import { Artwork } from '@/components/media/cards';
-import { MediaPlannerKey } from '@/components/media-planner-key';
-import { planMedia } from '@/lib/media-planner';
+import { mediaPlannerPreference, planMedia, type MediaPlan } from '@/lib/media-planner';
 import { listWatchHistory, loadTmdbFilmCatalog, loadTmdbTitle, type TmdbTitle, type WatchCollectionItem } from '@/lib/hosts/shell/stremio';
 import { doubleFeatureCandidates, doubleFeatureFilters, type TimedFilm } from '@/lib/watch-double-feature';
 import './watch-double-feature.css';
 
-type Result = {films: [TimedFilm, TimedFilm]; reason?: string; provider: 'local' | 'nvidia' | 'nvidia-unavailable'};
+type Result = {films: [TimedFilm, TimedFilm]; reason?: string; provider: MediaPlan['provider']};
 type AddResult = {queued: number; complete: boolean};
 type Props = {
   profileId: number;
@@ -20,7 +19,6 @@ type Props = {
 const minutes = (runtime: number) => t`${runtime} min`;
 export function WatchDoubleFeature({profileId, disabled, queue, onAdd}: Props) {
   const [prompt, setPrompt] = React.useState('');
-  const [key, setKey] = React.useState('');
   const [preview, setPreview] = React.useState<Result>();
   const [message, setMessage] = React.useState('');
   const [error, setError] = React.useState(false);
@@ -36,6 +34,7 @@ export function WatchDoubleFeature({profileId, disabled, queue, onAdd}: Props) {
   async function pick(event: React.FormEvent) {
     event.preventDefault();
     if (blocked || !queue || loading || !prompt.trim()) return;
+    const preference = mediaPlannerPreference();
     const controller = new AbortController();
     active.current?.abort();
     active.current = controller;
@@ -61,7 +60,8 @@ export function WatchDoubleFeature({profileId, disabled, queue, onAdd}: Props) {
         return;
       }
       const result = await planMedia({
-        kind: 'double-feature', prompt, key, signal: controller.signal, eligiblePairs: pairs,
+        kind: 'double-feature', prompt, signal: controller.signal, eligiblePairs: pairs,
+        preference: mediaPlannerPreference() === preference ? preference : undefined,
         candidates: films.map(film => ({id: film.id, title: film.name,
           detail: [minutes(film.runtime), film.genres?.join(', '), film.description?.slice(0, 180)].filter(Boolean).join(' · ')})),
       });
@@ -125,7 +125,6 @@ export function WatchDoubleFeature({profileId, disabled, queue, onAdd}: Props) {
           <span>{filters.exclusive ? <Trans>Under {limit} min</Trans> : <Trans>Up to {limit} min</Trans>}</span>
           <span><Trans>Not in your Watch history</Trans></span>
         </p>
-        <MediaPlannerKey value={key} onChange={setKey} disabled={loading || saving}/>
       </form>
       {preview && <section className="tsugi-double-preview" aria-label={t`Your double feature`}>
         <header><h4><Trans>Tonight’s pairing</Trans></h4><span><Trans>{total} min total</Trans></span></header>
@@ -137,7 +136,7 @@ export function WatchDoubleFeature({profileId, disabled, queue, onAdd}: Props) {
         {preview.reason
           ? <p className="tsugi-double-note">{preview.reason}</p>
           : <p className="tsugi-double-note">{common && <>{common}. </>}<Trans>Both films fit your {limit}-minute limit.</Trans></p>}
-        {preview.provider === 'nvidia-unavailable' && <p className="tsugi-double-note"><Trans>NVIDIA didn’t respond. These picks were made locally.</Trans></p>}
+        {preview.provider === 'provider-unavailable' && <p className="tsugi-double-note"><Trans>AI ranking was unavailable. These picks were made on this device.</Trans></p>}
         <button type="button" className="tsugi-read-action" disabled={blocked || saved} onClick={() => void add()}>
           {saving ? <Trans>Adding films…</Trans> : saved ? <Trans>In your Queue</Trans> : <Trans>Add both to Queue</Trans>}
         </button>

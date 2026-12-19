@@ -39,7 +39,8 @@ type ImportAction = {kind:'import-connect';provider:ImportProvider;email:string;
   | {kind:'import-review';importId:number;selected:number[]}
   | {kind:'import-apply';importId:number} | {kind:'import-retry';importId:number} | {kind:'import-cancel';importId:number};
 type ItemAction = {kind:'metadata'|'browse-metadata';sourceId:number;mediaType:string;itemId:string} | {kind:'item-options';sourceId:number;mediaType:string;videoId:string;subtitles:boolean} | {kind:'all-stream-options';mediaType:string;videoId:string;alternatives?:VideoRoute[]} | {kind:'begin-stream-options';mediaType:string;videoId:string;alternatives?:VideoRoute[]} | {kind:'poll-stream-options'|'cancel-stream-options';queryId:number} | {kind:'retry-stream-options';sourceId:number;mediaType:string;videoId:string} | {kind:'all-subtitle-options';mediaType:string;videoId:string;sourceIds:number[];alternatives?:VideoRoute[]} | {kind:'inspect-subtitle';reviewId:number;optionIndex:number} | {kind:'prepare-media';reviewId:number;optionIndex:number;startMs:number};
-type SimklAction={kind:'simkl-status'}|{kind:'simkl-auto-enable';enabled:boolean}|{kind:'simkl-auto-clear-review'}|{kind:'simkl-pin-start';clientId:string}|{kind:'simkl-pin-poll'}|{kind:'simkl-pin-cancel'}|{kind:'simkl-disconnect'}|{kind:'simkl-list-set';mediaType:string;itemId:string;status:SimklListStatus}|{kind:'simkl-completion';mediaType:string;itemId:string;videoId:string;updatedAt:number}|{kind:'simkl-library'}|{kind:'simkl-library-review'}|{kind:'simkl-library-apply';reviewId:number}|{kind:'simkl-library-cancel';reviewId:number}|{kind:'simkl-title-state';mediaType:string;itemId:string};
+type TraktCommand={command:'status'|'begin'|'poll'|'cancel'|'disconnect'|'clear-review'}|{command:'enable';enabled:boolean};
+type SimklAction={kind:'simkl-status'}|{kind:'trakt';action:TraktCommand}|{kind:'simkl-auto-enable';enabled:boolean}|{kind:'simkl-auto-clear-review'}|{kind:'simkl-pin-start';clientId:string}|{kind:'simkl-pin-poll'}|{kind:'simkl-pin-cancel'}|{kind:'simkl-disconnect'}|{kind:'simkl-list-set';mediaType:string;itemId:string;status:SimklListStatus}|{kind:'simkl-completion';mediaType:string;itemId:string;videoId:string;updatedAt:number}|{kind:'simkl-library'}|{kind:'simkl-library-review'}|{kind:'simkl-library-apply';reviewId:number}|{kind:'simkl-library-cancel';reviewId:number}|{kind:'simkl-title-state';mediaType:string;itemId:string};
 type MdblistAction={kind:'mdblist-status'}|{kind:'mdblist-connect';key:string}|{kind:'mdblist-disconnect'}|{kind:'mdblist-lists'}|{kind:'mdblist-page';listId:number;offset:number};
 export type WatchRatingProvider='mdblist'|'simkl';
 type WatchRatingAction={kind:'watch-rating';provider:WatchRatingProvider;mediaType:string;itemId:string};
@@ -53,7 +54,7 @@ type WatchCollectionAction={kind:'watch-collections'}|{kind:'watch-collection-se
 type WatchHistoryAction={kind:'watch-history'}|{kind:'watch-record';progress:WatchProgress;viewingId?:string;refractHint?:RefractWatchHint}|({kind:'watch-remove'}&Pick<WatchProgress,'mediaType'|'itemId'|'videoId'>);
 type RefractAction={kind:'refract-server-status';scope:string}|{kind:'refract-server-link';scope:string;enabled:boolean}|{kind:'refract-server-record';scope:string;bindingId:string;progress:WatchProgress;viewingId:string}|{kind:'refract-threshold';percent:number|null}|{kind:'watch-complete';mediaType:string;itemId:string;videoId:string;updatedAt:number}|{kind:'refract-status'}|{kind:'refract-connect';key:string}|{kind:'refract-enable';enabled:boolean}|{kind:'refract-disconnect';discardPending:boolean}|{kind:'refract-sync'}|{kind:'refract-watchlist';mediaType:string;itemId:string;add:boolean};
 type MalAnimeAction={kind:'mal-anime-list'}|{kind:'mal-anime-import';entries:MalEntry[]}|{kind:'mal-anime-remove';malId:number}|{kind:'mal-anime-match';malId:number;sourceId:number;mediaType:string;itemId:string}|{kind:'mal-anime-unmatch';malId:number};
-type TmdbAction={kind:'tmdb-search';query:string}|{kind:'tmdb-popular';mediaType:'movie'|'series'}|{kind:'tmdb-discovery-catalog';mediaType:'movie'|'series';collection:HomeDiscovery}|{kind:'tmdb-provider-catalog';mediaType:'movie'|'series';provider:HomeProvider;region:string}|{kind:'tmdb-asian-drama';originCountry:AsianDramaRegion;page:number}|{kind:'tmdb-film-catalog';genre?:number;originCountry?:string}|{kind:'tmdb-title'|'tmdb-identity';mediaType:string;itemId:string}|{kind:'tmdb-season';tmdbId:number;season:number}|{kind:'tmdb-watch-providers';mediaType:string;tmdbId:number}|{kind:'tmdb-collection';collectionId:number;tmdbId:number};
+type TmdbAction={kind:'tmdb-search';query:string}|{kind:'tmdb-popular';mediaType:'movie'|'series'}|{kind:'tmdb-discovery-catalog';mediaType:'movie'|'series';collection:HomeDiscovery}|{kind:'tmdb-provider-catalog';mediaType:'movie'|'series';provider:HomeProvider;region:string}|{kind:'tmdb-asian-drama';originCountry:AsianDramaRegion;page:number}|{kind:'tmdb-film-catalog';genre?:number;originCountry?:string}|{kind:'tmdb-title'|'tmdb-identity'|'tmdb-reviews'|'trakt-themes';mediaType:string;itemId:string}|{kind:'tmdb-season';tmdbId:number;season:number}|{kind:'tmdb-watch-providers';mediaType:string;tmdbId:number}|{kind:'tmdb-collection';collectionId:number;tmdbId:number};
 type SetupAction={kind:'watch-setup-status'}|{kind:'tmdb-connect';key:string}|{kind:'tmdb-disconnect'}|{kind:'poster-pattern-status'}|{kind:'poster-pattern-save';pattern:string|null};
 export type DiscordWebhookDestination={destinationId:number;label:string;enabled:boolean;configured:true};
 export type DiscordWebhookStatus={privateMode:boolean;destinations:DiscordWebhookDestination[]};
@@ -511,6 +512,35 @@ export function loadTmdbIdentity(profileId:number,mediaType:string,itemId:string
     return row.imdbId;
   });
 }
+export type TmdbReview={id:string;author:string;url:string;rating?:number;createdAt?:string};
+export async function loadTmdbReviews(profileId:number,mediaType:'movie'|'series',itemId:string):Promise<TmdbReview[]>{
+  const data=await scoped(profileId,{kind:'tmdb-reviews',mediaType,itemId});
+  if(data.mediaType!==mediaType||data.itemId!==itemId||!Array.isArray(data.reviews))return fail();
+  const seen=new Set<string>();
+  return data.reviews.slice(0,8).flatMap(entry=>{
+    try {
+      const row=obj(entry),id=row.id,author=optionalDisplay(row.author,80),rating=row.rating,createdAt=row.createdAt;
+      if(typeof id!=='string'||!/^[a-f0-9]{24}$/.test(id)||!author||seen.has(id))return [];
+      seen.add(id);
+      return [{id,author,url:'https://www.themoviedb.org/review/'+id,
+        rating:typeof rating==='number'&&rating>=0&&rating<=10?rating:undefined,
+        createdAt:typeof createdAt==='string'&&createdAt.length<=32&&Number.isFinite(Date.parse(createdAt))?createdAt:undefined}];
+    }catch{return [];}
+  });
+}
+
+export type TraktThemes = {good: string[]; bad: string[]; commentCount: number};
+export async function loadTraktThemes(profileId: number, mediaType: 'movie' | 'series', itemId: string): Promise<TraktThemes | null> {
+  const data = await scoped(profileId, {kind: 'trakt-themes', mediaType, itemId});
+  if (data.mediaType !== mediaType || data.itemId !== itemId) return fail();
+  if (data.themes === null) return null;
+  const {good, bad, commentCount} = obj(data.themes);
+  const lines = (rows: unknown): rows is string[] => Array.isArray(rows) && rows.length <= 3 &&
+    rows.every(line => typeof line === 'string' && line.length <= 1000 && line.trim().length > 0);
+  if (!lines(good) || !lines(bad) || typeof commentCount !== 'number' || !Number.isSafeInteger(commentCount) || commentCount < 0) return fail();
+  return {good, bad, commentCount};
+}
+
 export function loadTmdbTitle(profileId:number,mediaType:string,itemId:string):Promise<TmdbTitle>{
   return memoTmdbRead(titleReads,JSON.stringify([profileId,mediaType,itemId]),()=>readTmdbTitle(profileId,mediaType,itemId));
 }
@@ -911,6 +941,25 @@ function simklState(value:unknown):SimklStatus{
   }
   return {connected,username,pin,retryAfter:integer(v.retryAfter,0,86400),error:v.error===null?null:str(v.error,64),autoEnabled:v.autoEnabled===undefined?false:bool(v.autoEnabled),autoPending:v.autoPending===undefined?0:integer(v.autoPending,0,64),autoReview:v.autoReview===undefined?0:integer(v.autoReview,0,64),autoAcknowledged:v.autoAcknowledged===undefined?0:integer(v.autoAcknowledged,0,64),autoOverflow:v.autoOverflow===undefined?false:bool(v.autoOverflow)};
 }
+type TraktStatus = {connected: boolean; enabled: boolean; busy: boolean; name: string | null;
+  queued: number; needsReview: boolean; problem: string | null;
+  device: {userCode: string; verificationUrl: string; secondsRemaining: number; pollAfterSeconds: number} | null};
+export async function traktCommand(profileId: number, action: TraktCommand): Promise<TraktStatus> {
+  const row=await scoped(profileId,{kind:'trakt',action});
+  if (typeof row.connected!=='boolean'||typeof row.enabled!=='boolean'||typeof row.busy!=='boolean'||
+    typeof row.needsReview!=='boolean'||typeof row.queued!=='number'||row.queued<0||row.queued>64) return fail();
+  let device: TraktStatus['device']=null;
+  if (row.device!==null) {
+    const data=obj(row.device);
+    if(typeof data.userCode!=='string'||!(/^[a-z0-9-]{4,16}$/i).test(data.userCode)||data.verificationUrl!=='https://auth.trakt.tv/activate'||
+      typeof data.secondsRemaining!=='number'||typeof data.pollAfterSeconds!=='number') return fail();
+    device={userCode:data.userCode,verificationUrl:data.verificationUrl,secondsRemaining:data.secondsRemaining,pollAfterSeconds:data.pollAfterSeconds};
+  }
+  return {connected:row.connected,enabled:row.enabled,busy:row.busy,
+    needsReview:row.needsReview,queued:row.queued,name:optionalDisplay(row.name,128)||null,
+    problem:typeof row.problem==='string'?row.problem:null,device};
+}
+
 export async function simklStatus(profileId:number){return simklState(await scoped(profileId,{kind:'simkl-status'}));}
 export async function simklAutoEnable(profileId:number,enabled:boolean){return simklState(await scoped(profileId,{kind:'simkl-auto-enable',enabled}));}
 export async function simklAutoClearReview(profileId:number){return simklState(await scoped(profileId,{kind:'simkl-auto-clear-review'}));}

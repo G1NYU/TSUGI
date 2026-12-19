@@ -1,3 +1,19 @@
+## December 19 — Local Books detail
+
+The detail hero now borrows its atmosphere from the book’s saved or explicitly matched cover. The sharp cover sits beside the synopsis and file details, with reading progress and Read/Resume kept near the title. Book metadata editing remains available on demand, without sending a lookup on open. The rest of Reader is unchanged. No installer queued for this pass.
+
+## December 19 — Trakt for Hype and Watch
+
+[Trakt setup, privacy and acceptance](docs/design/tsugi-trakt.md): the Standard development app is registered. Direct public movie/show briefs and device code issuance returned HTTP 200. Trakt granted production access; the public privacy and non-endorsement notices are live. The approved production client returned real film/show briefs and issued a temporary device code. The media-planners preview is configured for public Hype only. Native account tracking pauses safely if a credential refresh was interrupted, and is still gated on the registered refresh URI and Windows acceptance. Do not queue an installer yet.
+
+## December 19 — Hype discussion preview
+
+- [Hype and Reader discussion acceptance](docs/design/tsugi-community.md): exact public title/chapter routing, welcome sign-in entry, and scoped private manga export. The live signed-out Giscus widget loads; native Windows sign-in, posting, restart persistence and real private export are unverified. External episode comments, article coverage and Trakt community themes still need approved source access. No installer or public release queued.
+
+## December 19 — Daily journal and optional ranking
+
+The [Your Taste redesign](docs/design/tsugi-media-planners.md) uses real local progress and play updates, a seven-day view, and a single editorial recommendation feature. The provider menu is session-only and cloud ranking is disabled in public builds. The markup follow-up removes the two Taste Builder rules, decorative arrows, profile eyebrow and static train, and uses a journal glyph, larger Inter title and a single text edge. The cross-hub accent changes follow the chosen theme and preserve status and provider colors; lyric text and timestamps stay neutral. Visual review comes before Windows packaging.
+
 ## December 19 — Watch Favorites and Queue
 
 [Favorites and Queue](docs/design/watch-saved-screening-room.md) now use the approved gallery and screening-room layouts, with a hover arrow on Open title, selection without playback, and compact title menus.

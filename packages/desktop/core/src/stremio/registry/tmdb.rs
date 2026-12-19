@@ -27,6 +27,32 @@ fn get(key:&str,path:&str,query:&[(&str,String)])->Result<Value>{
     let bytes=read_bounded(response.into_body().into_reader(),LIMIT).map_err(|_|"tmdb-response")?;
     serde_json::from_slice(&bytes).map_err(|_|"tmdb-response")
 }
+fn review_links(raw:&Value,id:u64)->Result<Vec<Value>>{
+    if number(&raw["id"])!=Some(id)||raw["page"].as_u64()!=Some(1){return Err("tmdb-response");}
+    let rows=raw["results"].as_array().ok_or("tmdb-response")?;
+    let mut seen=std::collections::HashSet::new();
+    Ok(rows.iter().take(20).filter_map(|row|{
+        let id=row["id"].as_str().filter(|v|v.len()==24&&v.bytes().all(|b|b.is_ascii_hexdigit()))?.to_ascii_lowercase();
+        let author=clean(&row["author"],80)?;
+        if !seen.insert(id.clone()){return None;}
+        Some(json!({"id":id,"author":author,"rating":rating(&row["author_details"]["rating"]),"createdAt":clean(&row["created_at"],32)}))
+    }).take(8).collect())
+}
+
+#[cfg(test)]
+#[test]
+fn hype_review_links_require_matching_title_and_never_return_review_text(){
+    let raw=json!({"id":42,"page":1,"results":[
+        {"id":"511111111111111111111111","author":"A viewer","content":"spoiler","url":"https://example.test","author_details":{"rating":8}},
+        {"id":"511111111111111111111111","author":"duplicate"},
+        {"id":"javascript:","author":"invalid"}
+    ]});
+    assert!(review_links(&raw,7).is_err());
+    let rows=review_links(&raw,42).unwrap();
+    assert_eq!(rows.len(),1);
+    assert_eq!(rows[0],json!({"id":"511111111111111111111111","author":"A viewer","rating":8.0,"createdAt":null}));
+}
+
 impl Connection{
     pub(super) fn restored(key:Option<String>)->Result<Self>{
         if key.as_deref().is_some_and(|k|!valid_key(k)){return Err("profile-store");}
@@ -487,6 +513,12 @@ impl Connection{
         }
         item["runtime"]=json!(row["runtime"].as_u64().or_else(||row["episode_run_time"].as_array().and_then(|a|a.first()).and_then(Value::as_u64)).filter(|n|*n>0&&*n<=1440));
         Ok(json!({"item":item}))
+    }
+    pub(super) fn reviews(&self,media_type:&str,item_id:&str)->Result<Value>{
+        let kind=match media_type{"movie"=>"movie","series"=>"tv",_=>return Err("invalid-resource")};
+        let id=self.resolve(kind,item_id)?;
+        let raw=self.request(&format!("{kind}/{id}/reviews"),&[])?;
+        Ok(json!({"itemId":item_id,"mediaType":media_type,"reviews":review_links(&raw,id)?}))
     }
     pub(super) fn watch_providers(&self,media_type:&str,id:u64)->Result<Value>{
         let kind=kind(media_type)?;

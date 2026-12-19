@@ -17,6 +17,30 @@ function identityKey(kind: TasteKind, id: string) {
   return 'tmdb:' + (match[1] ?? (kind === 'movie' ? 'movie' : 'tv')) + ':' + match[2];
 }
 
+export function tasteKind(mediaType: string, itemId: string, matchedAnime = false): TasteKind | undefined {
+  if (mediaType === 'anime' || mediaType === 'anime.movie' || mediaType === 'anime.series' || animeIdentity.test(itemId) || matchedAnime) return 'anime';
+  const type = watchKind(mediaType);
+  return type === 'series' || type === 'movie' ? type : undefined;
+}
+
+export function tasteJournalDays(history: readonly WatchHistoryEntry[], now: Date) {
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(now);
+    date.setDate(now.getDate() - 6 + index);
+    date.setHours(0, 0, 0, 0);
+    return { date, entries: [] as { kind: TasteKind; entry: WatchHistoryEntry }[] };
+  });
+  const upper = new Date(now);
+  upper.setHours(24, 0, 0, 0);
+  for (const entry of [...history].sort((a, b) => b.updatedAt - a.updatedAt)) {
+    if (entry.importedStremio || entry.updatedAt < +days[0].date || entry.updatedAt >= +upper) continue;
+    const kind = tasteKind(entry.progress.mediaType, entry.progress.itemId);
+    if (!kind) continue;
+    days.findLast(day => +day.date <= entry.updatedAt)?.entries.push({ kind, entry });
+  }
+  return days;
+}
+
 export function tasteHistory(history: readonly WatchHistoryEntry[], matches: readonly MalAnimeMatch[]) {
   const matched = new Map(matches.map(row => [JSON.stringify([row.mediaType, row.itemId]), row.malId]));
   const shelves = {
@@ -28,9 +52,7 @@ export function tasteHistory(history: readonly WatchHistoryEntry[], matches: rea
     const { mediaType, itemId, title, completed } = progress;
     const matchedMal = matched.get(JSON.stringify([mediaType, itemId]));
     const mal = itemId.startsWith('mal:') && animeIdentity.test(itemId) ? Number(itemId.slice(4)) : matchedMal;
-    const anime = mediaType === 'anime' || mediaType === 'anime.movie' || mediaType === 'anime.series' || animeIdentity.test(itemId) || matchedMal !== undefined;
-    const type = watchKind(mediaType);
-    const kind = anime ? 'anime' : type === 'series' || type === 'movie' ? type : undefined;
+    const kind = tasteKind(mediaType, itemId, matchedMal !== undefined);
     if (!kind) continue;
     const shelf = shelves[kind], id = identityKey(kind, itemId);
     shelf.ids.add(id);

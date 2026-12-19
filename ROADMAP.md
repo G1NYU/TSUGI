@@ -1,3 +1,15 @@
+## December 19 — Trakt for Hype and Watch
+
+[Trakt setup, privacy and acceptance](docs/design/tsugi-trakt.md): the Standard development app is registered. Direct public movie/show briefs and device code issuance returned HTTP 200. Trakt granted production access; the public privacy and non-endorsement notices are live. Native account tracking is opt-in and separate; Windows OAuth, rotating refresh and writes are not verified. Do not queue an installer yet.
+
+## December 19 — Hype discussion preview
+
+- [Hype and Reader discussion acceptance](docs/design/tsugi-community.md): exact public title/chapter routing, welcome sign-in entry, and scoped private manga export. The live signed-out Giscus widget loads; native Windows sign-in, posting, restart persistence and real private export are unverified. External episode comments, article coverage and Trakt community themes still need approved source access. No installer or public release queued.
+
+## December 19 — Your Taste preview
+
+[Review the journal and planner visuals](docs/design/tsugi-media-planners.md), then package one approved Windows preview. On two disposable installs, verify real updater handoff separately from manual Setup; verify optional provider ranking with developer fixtures and confirm public builds leave cloud ranking off.
+
 ## December 19 — Watch Favorites and Queue
 
 [Watch saved titles](docs/design/watch-saved-screening-room.md): verify the gallery, screening order and position-preserving Undo, then package one Windows candidate without changing the existing v0.9.1 release.

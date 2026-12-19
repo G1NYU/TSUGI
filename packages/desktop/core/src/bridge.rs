@@ -495,6 +495,9 @@ pub enum RestorePreviewInvalidation {
     rename_all_fields = "camelCase"
 )]
 pub enum Inbound {
+    #[cfg(windows)]
+    GithubProgressExport { request: String, export: crate::github_progress_export::Export },
+    OpenCommunity { request: String, key: String },
     MediaPlannerRequest { request: String, query: crate::media_planner::Query },
     MusicFloating { value: bool },
     MusicFloatingState { snapshot: MusicFloatingSnapshot },
@@ -785,6 +788,8 @@ pub fn parse(body: &str) -> Option<Inbound> {
     if REFUSED.lock().is_ok_and(|mut r| r.insert(kind.clone())) {
         if kind == "media-planner-request" {
             log::warn!("ignored a malformed media planner request");
+        } else if kind == "github-progress-export" {
+            log::warn!("ignored a malformed GitHub progress export request");
         } else if kind == "subtitle-font-request" {
             log::warn!("ignored a malformed subtitle font request");
         } else if kind == "backup-request" {
@@ -883,6 +888,8 @@ pub struct DownloadStatus {
 #[derive(Debug, Serialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum Outbound {
+    GithubProgressExportResult { request: String, file: Option<String>, error: Option<&'static str> },
+    OpenCommunityResult { request: String, opened: bool },
     MediaPlannerResult { request: String, data: Option<Value>, error: Option<String> },
     MusicFloating { value: bool },
     MusicFloatingCommand { epoch: u64, command: MusicFloatingAction },

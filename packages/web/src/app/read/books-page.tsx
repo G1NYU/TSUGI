@@ -6,15 +6,13 @@ import { CardContextMenu } from '@/components/media/card-context-menu';
 import { discordShareActions } from '@/components/media/discord-share';
 import { bookShare } from '@/lib/discord-share-model';
 import { FaDiscord } from 'react-icons/fa';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { toast } from 'sonner';
 import { Trans } from '@lingui/react/macro';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
 import { BrushBook, BrushPlus, BrushSearch, BrushRefresh, BrushGrid, BrushRight, BrushBack, BrushSliders, BrushClose } from '@/components/tsugi-icons';
 import { LandscapeSpotlight } from '@/components/landscape-spotlight';
-import { LandscapeDecoration } from '@/components/landscape-decoration';
-import { BrushHeading } from '@/components/brush-heading';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { getBookFile, importBook, listBooks, removeBook, type BookEntry } from './book-library';
 import { BookReader } from './book-reader';
@@ -26,8 +24,9 @@ import { supportsNovelSources } from './lnreader-native';
 import { bookCoverUrl, bookDisplayTitle, readBookMetadata } from './book-metadata';
 import './yomi.css';
 import './book-reader-settings.css';
+import './book-detail.css';
 
-function BookCover({ book, showProgress = false }: { book: BookEntry; showProgress?: boolean }) {
+function BookCover({ book, showProgress = false, ambient = false }: { book: BookEntry; showProgress?: boolean; ambient?: boolean }) {
   const [url, setUrl] = useState('');
   const online=bookCoverUrl(book.metadata);
   const [failedOnline,setFailedOnline]=useState<string>();
@@ -38,6 +37,8 @@ function BookCover({ book, showProgress = false }: { book: BookEntry; showProgre
     setUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
   }, [book.cover]);
+  if (ambient) return source ? <img className="book-detail-ambience" src={source} alt="" aria-hidden
+    referrerPolicy="no-referrer" onError={() => source===online ? setFailedOnline(online) : setUrl('')}/> : null;
   return <div className="tsugi-manga-cover tsugi-book-cover">{source ? <img src={source} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => source===online?setFailedOnline(online):setUrl('')}/> : <span className="yomi-cover-fallback" aria-hidden="true"><BrushBook/><span>{bookDisplayTitle(book)}</span><small>{book.format.toUpperCase()}</small></span>}
     {showProgress&&<progress className="tsugi-cover-resume-progress" max={1} value={book.fraction||0} aria-label={t`Reading progress`}/>}
   </div>;
@@ -139,11 +140,20 @@ export function BooksPage({shelf='books',seriesSearch,onSeriesSearchOpened}:{she
   }
   const continuingBooks = books.filter(book => book.position !== undefined && (book.fraction || 0) < 1).sort((a,b) => (b.lastReadAt || b.addedAt) - (a.lastReadAt || a.addedAt));
   const continuing = continuingBooks.find(book => book.id === spotlightId) || continuingBooks[0];
+  const detailMetadata = details ? readBookMetadata(details.metadata) : null;
   const resumePercent = Math.round((continuing?.fraction || 0) * 100);
   const rows = books.filter(book =>
     (!query.trim() || ([bookDisplayTitle(book),book.title,book.name,...(readBookMetadata(book.metadata)?.authors??[])].join(' ')).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) &&
     (filter === 'all' || (book.position !== undefined && (book.fraction || 0) < 1)) &&
     (format === 'all' || book.format === format)).sort((a, b) => sort === 'title' ? bookDisplayTitle(a).localeCompare(bookDisplayTitle(b)) : (b.lastReadAt || b.addedAt) - (a.lastReadAt || a.addedAt));
+  const detailTitle = useRef<HTMLHeadingElement>(null);
+  const detailId = details?.id;
+  useLayoutEffect(() => {
+    if (!detailId) return;
+    const heading = detailTitle.current;
+    heading?.closest('.tsugi-books-content')?.scrollTo({ top: 0, behavior: 'instant' });
+    heading?.focus({ preventScroll: true });
+  }, [detailId]);
   function library() { setActive(null); setDetails(null); setConfirm(false); void refresh(); }
   function selectBooks(next:typeof filter) { setFilter(next); setError(''); setShowBookSettings(false); library(); }
   function selectNovelView(next:NovelView){setNovelView(next);setActive(null);setDetails(null);setError('');}
@@ -215,21 +225,39 @@ export function BooksPage({shelf='books',seriesSearch,onSeriesSearchOpened}:{she
         {loading && !busy && <p role="status" className="yomi-loading"><Trans>Loading your books…</Trans></p>}
         {busy && <p role="status"><Trans>Working with local files…</Trans></p>}
         {error && <p role="alert" className="tsugi-read-error">{error}</p>}
-        {details ? <section>
-          <button className="tsugi-read-action mb-6" onClick={library}><BrushBack aria-hidden/><Trans>Back</Trans></button>
-          <div className="tsugi-manga-detail tsugi-book-detail yomi-series-hero"><LandscapeDecoration className="yomi-series-backdrop" fallback="/design/shared/hero-train.webp"/><BookCover book={details}/><div className="min-w-0">
-            <p className="yomi-eyebrow"><Trans>In your library</Trans><span aria-hidden="true"> / </span>{details.format.toUpperCase()}</p>
-            <BrushHeading as="h2" className="text-3xl font-semibold">{bookDisplayTitle(details)}</BrushHeading><p className="my-3 text-sm text-[--tsugi-muted]">{details.format.toUpperCase()} · {(details.size/1048576).toFixed(1)} MiB</p>
-            {readBookMetadata(details.metadata)?.authors.length? <p className="my-2 text-sm text-[--tsugi-muted]">{readBookMetadata(details.metadata)?.authors.join(', ')}</p>:null}
-            <div className="yomi-book-progress"><span>{details.position !== undefined ? <>{Math.round((details.fraction || 0)*100)}% <Trans>read</Trans></> : <Trans>Not started</Trans>}</span><progress aria-label={t`Reading progress`} max={1} value={details.fraction || 0}/></div>
-            <div className="tsugi-series-actions flex flex-wrap gap-3">
-              {discordShareActions(bookShare(readBookMetadata(details.metadata))).map(action=><button key={action.id} type="button" className="tsugi-read-action" disabled={busy} onClick={action.run}><FaDiscord aria-hidden/>{action.label}</button>)}
-              <button type="button" {...magneticAction} className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={() => void open(details)}><span>{details.position !== undefined ? <Trans>Resume reading</Trans> : <Trans>Read book</Trans>}</span></button>
-              {confirm ? <><button className="tsugi-read-action" disabled={busy} onClick={() => void deleteCopy(details)}><Trans>Remove saved copy</Trans></button><button className="tsugi-read-action" onClick={() => setConfirm(false)}><Trans>Cancel</Trans></button></> : <button className="tsugi-read-action" onClick={() => setConfirm(true)}><Trans>Remove from library</Trans></button>}
+        {details ? <section className="book-detail-page" aria-labelledby="book-detail-title">
+          <div className="book-detail-scene">
+            <BookCover book={details} ambient/>
+            <div className="book-detail-lead">
+              <button type="button" className="tsugi-read-action book-detail-back" onClick={library}><BrushBack aria-hidden/><Trans>Back</Trans></button>
+              <p className="book-detail-kind"><Trans>In your library</Trans><span aria-hidden="true"> · </span>{details.format.toUpperCase()}</p>
+              <h2 id="book-detail-title" tabIndex={-1} ref={detailTitle}>{bookDisplayTitle(details)}</h2>
+              {!!detailMetadata?.authors.length && <p className="book-detail-authors">{detailMetadata.authors.join(', ')}</p>}
+              <div className="yomi-book-progress"><span>{details.position !== undefined ? <>{Math.round((details.fraction || 0)*100)}% <Trans>read</Trans></> : <Trans>Not started</Trans>}</span><progress aria-label={t`Reading progress`} max={1} value={details.fraction || 0}/></div>
+              <div className="tsugi-series-actions book-detail-actions">
+                <button type="button" {...magneticAction} className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={() => void open(details)}><span>{details.position !== undefined ? <Trans>Resume reading</Trans> : <Trans>Read book</Trans>}</span></button>
+                {discordShareActions(bookShare(detailMetadata)).map(action=><button key={action.id} type="button" className="tsugi-read-action" disabled={busy} onClick={action.run}><FaDiscord aria-hidden/>{action.label}</button>)}
+                {confirm ? <><button type="button" className="tsugi-read-action" disabled={busy} onClick={() => void deleteCopy(details)}><Trans>Remove saved copy</Trans></button><button type="button" className="tsugi-read-action" onClick={() => setConfirm(false)}><Trans>Cancel</Trans></button></> :
+                  <button type="button" className="tsugi-read-action" onClick={() => setConfirm(true)}><Trans>Remove from library</Trans></button>}
+              </div>
             </div>
-          </div></div>
-          <BookMetadataPanel key={details.id} book={details} disabled={busy} onChanged={updated=>{setBooks(previous=>previous.map(book=>book.id===updated.id?updated:book));setDetails(current=>current?.id===updated.id?updated:current);}}/>
-          <div className="yomi-book-info"><section className="yomi-series-summary"><h3><Trans>About this copy</Trans></h3><dl className="yomi-facts"><div><dt><Trans>Format</Trans></dt><dd>{details.format.toUpperCase()}</dd></div><div><dt><Trans>File size</Trans></dt><dd>{(details.size/1048576).toFixed(1)} MiB</dd></div><div><dt><Trans>Added</Trans></dt><dd>{bookDate(details.addedAt)}</dd></div>{!!details.lastReadAt && <div><dt><Trans>Last opened</Trans></dt><dd>{bookDate(details.lastReadAt)}</dd></div>}<div className="yomi-fact-wide"><dt><Trans>Original filename</Trans></dt><dd>{details.name}</dd></div></dl></section><section className="yomi-series-summary"><BrushBook aria-hidden/><h3><Trans>Your place, kept.</Trans></h3><p><Trans>Open this book to adjust its reading appearance and continue from your saved position.</Trans></p></section></div>
+          </div>
+          <div className="book-detail-body">
+            <BookMetadataPanel key={details.id} book={details} disabled={busy} onChanged={updated=>{setBooks(previous=>previous.map(book=>book.id===updated.id?updated:book));setDetails(current=>current?.id===updated.id?updated:current);}}/>
+            <aside className="book-detail-edition">
+              <div className="book-detail-plate"><BookCover book={details}/></div>
+              <section className="book-detail-copy" aria-label={t`About this copy`}>
+              <h3><Trans>About this copy</Trans></h3>
+              <dl className="book-detail-facts">
+                <div><dt><Trans>Format</Trans></dt><dd>{details.format.toUpperCase()}</dd></div>
+                <div><dt><Trans>File size</Trans></dt><dd>{(details.size/1048576).toFixed(1)} MiB</dd></div>
+                <div><dt><Trans>Added</Trans></dt><dd>{bookDate(details.addedAt)}</dd></div>
+                {!!details.lastReadAt && <div><dt><Trans>Last opened</Trans></dt><dd>{bookDate(details.lastReadAt)}</dd></div>}
+              </dl>
+              <details className="book-detail-filename"><summary><Trans>Original filename</Trans></summary><p>{details.name}</p></details>
+              </section>
+            </aside>
+          </div>
         </section> : <section>
           {!!continuingBooks.length && filter === 'all' && format === 'all' && !query.trim() && <section className="tsugi-reading-resume"><div className="yomi-section-heading"><h2><Trans>Continue your story</Trans></h2><button className="tsugi-library-action" onClick={() => setFilter('reading')}><Trans>See in-progress books</Trans><BrushRight aria-hidden/></button></div><div className="tsugi-reading-resume-list">{continuingBooks.slice(0, 3).map(book => <CardContextMenu key={book.id} title={bookDisplayTitle(book)} disabled={busy} actions={discordShareActions(bookShare(readBookMetadata(book.metadata)))}><button className="tsugi-reading-resume-card" disabled={busy} onClick={() => void open(book)}><BookCover book={book} showProgress/><span><small className="yomi-resume-kicker"><Trans>Continue ebook</Trans></small><strong>{bookDisplayTitle(book)}</strong><small>{book.format.toUpperCase()} · {Math.round((book.fraction || 0) * 100)}%</small><small className="tsugi-reading-resume-label"><Trans>Resume reading</Trans></small></span><BrushRight aria-hidden/></button></CardContextMenu>)}</div></section>}
           <div className="tsugi-library-controls"><div className="tsugi-reading-list-header"><nav className="tsugi-read-subnav" data-selection-glide="border" aria-label={t`Book library view`}><button aria-current={filter === 'all' ? 'page' : undefined} onClick={() => setFilter('all')}><Trans>All titles</Trans></button><button aria-current={filter === 'reading' ? 'page' : undefined} onClick={() => setFilter('reading')}><Trans>Reading</Trans></button><SelectionGlide kind="border" selection={filter} keyboard/></nav><div className="tsugi-reading-filters"><select className="tsugi-read-input" aria-label={t`Book format`} value={format} onChange={event => setFormat(event.target.value as typeof format)}><option value="all"><Trans>All formats</Trans></option><option value="epub">EPUB</option><option value="pdf">PDF</option></select><select className="tsugi-read-input" aria-label={t`Book sort`} value={sort} onChange={event => setSort(event.target.value as typeof sort)}><option value="recent"><Trans>Recently opened</Trans></option><option value="title"><Trans>Title</Trans></option></select><button className="tsugi-read-action" disabled={busy} onClick={() => picker.current?.click()}><BrushPlus aria-hidden/><Trans>Add EPUB or PDF</Trans></button><button className="tsugi-read-action" title={t`Refresh library`} aria-label={t`Refresh library`} disabled={loading || busy} onClick={() => { setError(''); void refresh(); }}><BrushRefresh aria-hidden/></button></div></div></div>

@@ -22,7 +22,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm -F @aiostreams/core build
       - run: pnpm -F @aiostreams/web typecheck && pnpm -F @aiostreams/web lint
-      - run: pnpm exec vitest run packages/web/tests/media-planner.test.ts packages/web/tests/music-feature-pack.test.ts packages/web/tests/watch-double-feature.test.ts packages/web/tests/watch-taste.test.ts
+      - run: pnpm exec vitest run packages/web/tests/media-planner.test.ts packages/web/tests/music-feature-pack.test.ts packages/web/tests/watch-double-feature.test.ts packages/web/tests/watch-taste.test.ts packages/web/tests/taste-journal-media.test.ts
       - run: pnpm -F @aiostreams/web build:standalone
       - name: Exercise updater and media-planning flows in the production renderer
         run: |
@@ -30,7 +30,7 @@ jobs:
           "$RUNNER_TEMP/tsugi-browser/node_modules/.bin/playwright" install chromium
           python3 -m http.server 4179 --bind 127.0.0.1 --directory packages/web/dist-standalone &
           server=$!; trap 'kill "$server" 2>/dev/null || true' EXIT
-          TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/tsugi-browser/node_modules/playwright/index.mjs" TSUGI_BROWSER_VERIFIERS=verifyTsugiUpdaterBrowser,verifyWatchCollectionsBrowser,verifyMyAiringBrowser,verifyAsianDramaBrowser,verifyMusicMixBuilderBrowser,verifyWatchDoubleFeatureBrowser,verifyWatchTasteBrowser,verifySourceFeedBrowser node packages/web/tests/reader-browser-smoke.mjs
+          TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/tsugi-browser/node_modules/playwright/index.mjs" TSUGI_BROWSER_VERIFIERS=verifyTsugiUpdaterBrowser,verifyWatchCollectionsBrowser,verifyMyAiringBrowser,verifyAsianDramaBrowser,verifyMusicMixBuilderBrowser,verifyWatchDoubleFeatureBrowser,verifyWatchTasteBrowser,verifyReaderPagedProgressBrowser,verifySourceFeedBrowser,verifyVaultBookImportsBrowser node packages/web/tests/reader-browser-smoke.mjs
       - uses: actions/upload-artifact@v7
         with:
           name: tsugi-updater-preview-renderer
@@ -53,10 +53,19 @@ jobs:
         working-directory: packages/desktop
         env:
           TSUGI_READER_WEBVIEW_TRIAL: '1'
+          TSUGI_MEDIA_PLANNER_PREVIEW: ${{ github.ref == 'refs/heads/research/tsugi-media-planners' && '1' || '0' }}
+          TSUGI_TRAKT_REFRESH_URI: ${{ github.ref == 'refs/heads/research/tsugi-media-planners' && (vars.TSUGI_TRAKT_REFRESH_URI || 'https://g1nyu.github.io/TSUGI/trakt-device.html') || '' }}
+          TSUGI_TRAKT_CLIENT_ID: ${{ github.ref == 'refs/heads/research/tsugi-media-planners' && (vars.TSUGI_TRAKT_CLIENT_ID || 'La7Lrok_5H9YZuItFJNL1py05owg8PcpoFFHOX-8Bac') || '' }}
+          TSUGI_GISCUS_CONFIG: ${{ github.ref == 'refs/heads/research/tsugi-media-planners' && vars.TSUGI_GISCUS_CONFIG || '' }}
           # Match the verified Reader sidecars in the pinned 0.9.2 payload below.
           TSUGI_REDO_PACKAGE_MANIFEST: '{"revision":"d036a84e907d3a01751ba5cfd1606d65b163d703","files":[{"path":"tsugi-redo-gate.jar","bytes":2583,"sha256":"928d5c167412269f14fb4f68d809910ce42df36161586d6ebe924c837d5cdaef"},{"path":"jars/annotation-jvm-1.9.1.jar","bytes":60577,"sha256":"1e343917ebf27ba96fe4dc52b1cad7fd32b738fbc6355bb6cd5b3b305d7212d0"},{"path":"jars/annotations-23.0.0.jar","bytes":29371,"sha256":"7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05"},{"path":"jars/collection-jvm-1.5.0.jar","bytes":877998,"sha256":"70b35924e4babcdffa37d0e575ee039c56a2d97123342624c48b603233704341"},{"path":"jars/json-20240303.jar","bytes":78332,"sha256":"3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed"},{"path":"jars/jsoup-1.21.2.jar","bytes":500363,"sha256":"f05496e255734759f0d4b5632da7b24f81313147c78c69e90ad045d096191344"},{"path":"jars/kotatsu-parsers-1.0.jar","bytes":10543514,"sha256":"852f35f5fdb3be614e120ee74ff78ded78e81f7a421b7450181956fcd31a24f8"},{"path":"jars/kotlin-stdlib-2.2.10.jar","bytes":1750374,"sha256":"9c67cc79efd6b9215b49d2a4308f5f3433537376c7c88e89bdd6729bd096e61a"},{"path":"jars/kotlinx-coroutines-core-jvm-1.10.2.jar","bytes":1479317,"sha256":"5ca175b38df331fd64155b35cd8cae1251fa9ee369709b36d42e0a288ccce3fd"},{"path":"jars/okhttp-jvm-5.1.0.jar","bytes":859817,"sha256":"a6aac7f15d3c2c3cbd2af7ecf56f97407164a604b2db879529950e31cea699b2"},{"path":"jars/okio-jvm-3.16.0.jar","bytes":382591,"sha256":"c737c035ca675187bf11a67ddb9581954bf0d5ca9f3e048e838b3267cf32b5c3"},{"path":"jars/tsugi-redo-inventory.jar","bytes":3214,"sha256":"85b0be00d4edd136ee95a9b6b0a2131272bd13bd3606f7542a121a46fe2880c9"}]}'
           TSUGI_REDO_SESSION_PACKAGE: '1'
-        run: cargo build --locked --release -p aiostreams-desktop
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -eq 'refs/heads/research/tsugi-media-planners' -and -not $env:TSUGI_GISCUS_CONFIG) {
+            $env:TSUGI_GISCUS_CONFIG = Get-Content ../../tools/tsugi-updater-qa/giscus-community.json -Raw
+          }
+          cargo build --locked --release -p aiostreams-desktop
       - name: Gate the preview on updater-specific Windows regressions
         working-directory: packages/desktop
         shell: pwsh
@@ -72,7 +81,13 @@ jobs:
           cargo test --locked --release -p aiostreams-desktop-core --lib double_feature_discovery
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --locked --release -p aiostreams-desktop-core --lib media_grant_is_exact_one_use
-          exit $LASTEXITCODE
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($env:GITHUB_REF -eq 'refs/heads/research/tsugi-media-planners') {
+            foreach ($filter in @('trakt', 'stremio::registry::', 'tracker_callback_accepts_one_loopback_request_without_echoing_secret', 'chapter_community_projects_only_exact_public_identity')) {
+              cargo test --locked --release -p aiostreams-desktop-core --lib $filter
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+          }
       - uses: actions/upload-artifact@v7
         with:
           name: tsugi-updater-preview-native

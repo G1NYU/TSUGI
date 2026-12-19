@@ -1,4 +1,5 @@
 import { FiMonitor, FiDroplet, FiSettings, FiPlayCircle, FiHeadphones, FiLink2, FiMessageSquare, FiX, FiChevronRight } from 'react-icons/fi';
+import { ProviderMark } from '@/components/provider-mark';
 import { TsugiBrand } from '@/components/tsugi-brand';
 import React from 'react';
 import { t } from '@lingui/core/macro';
@@ -24,6 +25,7 @@ import { PortableArchiveSettings } from './portable-archive-settings';
 import { StorageUsageSettings } from './storage-usage-settings';
 import { TsugiReleaseSettings } from './tsugi-release-settings';
 import { DiscordPresenceSettings } from './discord-presence-settings';
+import { GithubConnectionSettings } from './github-connection-settings';
 import { DiscordAccountSettings } from './discord-account-settings';
 import { DiscordWebhookSettings } from './discord-webhook-settings';
 import { StremioAddonSettings } from './stremio-addon-settings';
@@ -394,6 +396,7 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
       music: desktop ? () => { onClose(); desktop.openMusic(); } : undefined,
     }} />}
     {open && <DiscordAccountSettings />}
+    {open && bridge?.platform==='windows' && <GithubConnectionSettings />}
     <DiscordPresenceSettings />
     {open&&bridge?.stremioAddons&&<DiscordWebhookSettings/>}
     {bridge?.stremioAddons&&<section className="tsugi-app-general" aria-label={t`Watch connections`}><h3><FiLink2 aria-hidden/><Trans>Watch connections</Trans></h3><p><Trans>Installed sources are managed separately from application preferences.</Trans></p><button type="button" className="tsugi-read-action" onClick={()=>setAddonManager(true)}><Trans>Manage Watch addons</Trans></button></section>}
@@ -465,6 +468,7 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
         ].map(([name,url,role])=><li className="flex flex-wrap items-baseline gap-x-2" key={name}><a className="text-[--tsugi-accent] underline" href={url} target="_blank" rel="noopener noreferrer">{name}</a><span>{role}</span></li>)}
       </ul>
       <p><Trans>Thanks also to Refract, MDBList, Discord, Deno, libass, the Eclipse community and all contributors to the libraries and providers used by Tsugi.</Trans></p>
+      <p className="flex items-center gap-2"><ProviderMark provider="tmdb"/><span><Trans>This product uses the TMDB API but is not endorsed or certified by TMDB.</Trans></span></p>
       <h4 className="mt-4 font-semibold text-[--tsugi-ink]"><Trans>Licenses and notices</Trans></h4>
       <p><Trans>Tsugi is licensed under the GNU Affero General Public License version 3 (AGPL-3.0), inherited from AIOStreams. It is provided without warranty. Third-party components retain their own licenses and source obligations.</Trans></p>
       <div className="flex flex-wrap gap-4">

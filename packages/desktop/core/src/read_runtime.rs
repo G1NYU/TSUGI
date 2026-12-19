@@ -99,7 +99,7 @@ impl ReadOperation {
             Self::Library => {
                 "query TsugiLibrary { mangas(condition: { inLibrary: true }, first: 100, order: [{ by: ID, byType: ASC }]) { nodes { id sourceId url title author thumbnailUrl inLibrary unreadCount categories { nodes { id } } lastReadChapter { id name lastPageRead pageCount isRead lastReadAt } } totalCount } }"
             }
-            Self::History => "query TsugiHistory { chapters(filter: { lastReadAt: { greaterThan: \"0\" } }, order: [{ by: LAST_READ_AT, byType: DESC }], first: 100) { nodes { id name lastReadAt lastPageRead pageCount isRead manga { id title author thumbnailUrl inLibrary } } totalCount } }",
+            Self::History => "query TsugiHistory { chapters(filter: { lastReadAt: { greaterThan: \"0\" } }, order: [{ by: LAST_READ_AT, byType: DESC }], first: 100) { nodes { id name lastReadAt lastPageRead pageCount isRead realUrl manga { id title author thumbnailUrl inLibrary } } totalCount } }",
             Self::Updates => "query TsugiUpdates { chapters(filter: { inLibrary: { equalTo: true }, isRead: { equalTo: false } }, order: [{ by: FETCHED_AT, byType: DESC }], first: 100) { nodes { id name fetchedAt uploadDate lastPageRead pageCount isRead manga { id title author thumbnailUrl inLibrary } } totalCount } }",
             Self::Categories => "query TsugiCategories { categories(first: 100) { nodes { id name order } totalCount } }",
         }
@@ -258,6 +258,18 @@ fn source_graphql_rejection(key: &str, reply: &Reply) -> &'static str {
     }
 }
 
+fn project_chapter_community(row: &mut Value) {
+    let Some(row) = row.as_object_mut() else { return };
+    let original = row.remove("realUrl");
+    row.remove("mangaDexChapterId");
+    if let Some(id) = original.as_ref().and_then(Value::as_str)
+        .and_then(|url| url.strip_prefix("https://mangadex.org/chapter/"))
+        .filter(|id| crate::community::request_id(id))
+    {
+        row.insert("mangaDexChapterId".into(), Value::String(id.to_ascii_lowercase()));
+    }
+}
+
 // Pinned Suwayomi returns the persisted manga and chapter list even when the
 // refresh throws (FetchMangaAndChapters DataFetcherResult). Accept that one
 // complete, identity-checked payload with an explicit stale-data warning;
@@ -307,6 +319,7 @@ fn decode_manga_refresh(id: i32, reply: Reply) -> Result<Value, &'static str> {
         value["refreshWarning"] = json!(rejection);
     }
     downloads::validate_chapter_download_flags(&value["chapters"])?;
+    value["chapters"].as_array_mut().into_iter().flatten().for_each(project_chapter_community);
     if let Some(manga) = value.get_mut("manga") { project_reader_identity(manga); }
     Ok(value)
 }
@@ -547,6 +560,7 @@ fn decode(operation: ReadOperation, reply: Reply) -> Result<Value, &'static str>
     if nodes.len() > 100 {
         return Err("Reading server returned too many entries.");
     }
+    if matches!(operation, ReadOperation::History) { nodes.iter_mut().for_each(project_chapter_community); }
     // Preserve 64-bit source IDs exactly across the eventual JavaScript bridge.
     // Never use a JS number to identify a source.
     if matches!(operation, ReadOperation::Sources | ReadOperation::Library) {
@@ -2307,7 +2321,7 @@ impl ReadRuntime {
         }
         let client = self.client.slow();
         let reply = client.send_document(
-            "mutation TsugiManga($input: FetchMangaAndChaptersInput!) { fetchMangaAndChapters(input: $input) { manga { id sourceId url title author artist description genre thumbnailUrl inLibrary } chapters { id name mangaId chapterNumber sourceOrder scanlator pageCount isRead isBookmarked lastPageRead isDownloaded } } }",
+            "mutation TsugiManga($input: FetchMangaAndChaptersInput!) { fetchMangaAndChapters(input: $input) { manga { id sourceId url title author artist description genre thumbnailUrl inLibrary } chapters { id name mangaId chapterNumber sourceOrder scanlator pageCount isRead isBookmarked lastPageRead isDownloaded realUrl } } }",
             json!({ "input": { "id": id, "fetchManga": true, "fetchChapters": true } }),
             Some(&client.authorization),
         )?;
@@ -2329,12 +2343,13 @@ impl ReadRuntime {
     pub fn cached_manga(&self, id: i32) -> Result<Value, &'static str> {
         if id <= 0 { return Err("Invalid manga identifier."); }
         let mut manga = self.client.document(
-            "query TsugiCachedManga($id: Int!) { manga(id: $id) { id sourceId url title author artist description genre thumbnailUrl inLibrary categories { nodes { id } } chapters { nodes { id name mangaId chapterNumber sourceOrder scanlator pageCount isRead isBookmarked lastPageRead isDownloaded } } } }",
+            "query TsugiCachedManga($id: Int!) { manga(id: $id) { id sourceId url title author artist description genre thumbnailUrl inLibrary categories { nodes { id } } chapters { nodes { id name mangaId chapterNumber sourceOrder scanlator pageCount isRead isBookmarked lastPageRead isDownloaded realUrl } } } }",
             "manga", json!({"id": id}))?;
-        let chapters = manga.as_object_mut().and_then(|value| value.remove("chapters"))
+        let mut chapters = manga.as_object_mut().and_then(|value| value.remove("chapters"))
             .and_then(|value| value.get("nodes").cloned())
             .filter(Value::is_array).ok_or("Invalid cached chapters.")?;
         downloads::validate_chapter_download_flags(&chapters)?;
+        chapters.as_array_mut().into_iter().flatten().for_each(project_chapter_community);
         project_reader_identity(&mut manga);
         Ok(json!({"manga": manga, "chapters": chapters}))
     }
@@ -3312,6 +3327,22 @@ mod tests {
                 body,
             };
             assert!(decode(ReadOperation::Sources, reply).is_err());
+        }
+    }
+
+    #[test]
+    fn chapter_community_projects_only_exact_public_identity() {
+        let id = "12345678-ABCD-4234-8234-123456789012";
+        let mut chapter = json!({"realUrl": format!("https://mangadex.org/chapter/{id}"), "name":"Ch. 8"});
+        project_chapter_community(&mut chapter);
+        assert_eq!(chapter, json!({"name":"Ch. 8", "mangaDexChapterId":id.to_ascii_lowercase()}));
+        for url in [
+            format!("https://mangadex.org/chapter/{id}?private=1"),
+            format!("https://example.test/chapter/{id}"),
+        ] {
+            let mut row = json!({"realUrl":url, "mangaDexChapterId":id, "id":8});
+            project_chapter_community(&mut row);
+            assert_eq!(row, json!({"id":8}));
         }
     }
 

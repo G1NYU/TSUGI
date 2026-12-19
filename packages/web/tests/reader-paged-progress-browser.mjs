@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import {join} from 'node:path';
 
-export async function verifyReaderPagedProgressBrowser({browser, origin, installDesktopFixture}) {
+export async function verifyReaderPagedProgressBrowser({browser, origin, installDesktopFixture, screenshotDir}) {
   const page=await browser.newPage({viewport:{width:1440,height:960},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(15000);
   const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=','base64');
@@ -8,7 +9,7 @@ export async function verifyReaderPagedProgressBrowser({browser, origin, install
   const avif=Buffer.from('AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAAKQAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAAEAAAABgAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAAMW1kYXQSAAoJGA0+7RAQ0GhAMhoUx4eGZQIIIJ5QAAAAVYGS+JZsUuU7lHuysA==','base64');
   let fail=true;
   try {
-    await page.addInitScript({content:`(${installDesktopFixture.toString()})();window.__readerFixture.spreadProgressFixture=true;localStorage.setItem('tsugi-startup-area-v1','"read"');localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('tsugi-reader-preferences',JSON.stringify({mode:'spread',spreadLayout:'adaptive',rtl:true,resume:true}));`});
+    await page.addInitScript({content:`(${installDesktopFixture.toString()})();window.__readerFixture.spreadProgressFixture=true;window.__readerFixture.enableChapterDiscussionFixture();localStorage.setItem('tsugi-startup-area-v1','"read"');localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('tsugi-reader-preferences',JSON.stringify({mode:'spread',spreadLayout:'adaptive',rtl:true,resume:true}));`});
     await page.route('**/*',async route=>{
       const url=new URL(route.request().url());
       if(url.origin!==origin)return route.abort();
@@ -31,6 +32,26 @@ export async function verifyReaderPagedProgressBrowser({browser, origin, install
     },index);
     const unavailable=reader.locator('[data-reader-page="1"]').getByRole('button',{name:'Retry page',exact:true});
     await enter();
+    await reader.getByRole('button',{name:'Chapter list',exact:true}).click();
+    const drawer=reader.locator('.tsugi-reader-chapter-menu');
+    const discussion=drawer.getByRole('button',{name:'Chapter discussion',exact:true});
+    const session=await page.evaluate(()=>window.__readerFixture.activeChapter.session);
+    await discussion.press('Enter');
+    await drawer.getByRole('status').getByText(/Couldn’t open the discussion/).waitFor();
+    await discussion.press('Enter');
+    await drawer.getByRole('status').getByText(/Couldn’t open the discussion/).waitFor({state:'hidden'});
+    assert.deepEqual(await page.evaluate(()=>window.__readerFixture.chapterDiscussions),
+      Array(2).fill('manga:12345678-1234-4234-8234-123456789012'));
+    assert.equal(await page.evaluate(()=>window.__readerFixture.activeChapter.session),session);
+    assert.equal(await drawer.getByRole('link').count(),0);
+    for(const width of [1440,390]){
+      await page.setViewportSize({width,height:960});
+      const box=await drawer.boundingBox(), action=await discussion.boundingBox();
+      assert.ok(box && action && action.x>=box.x && action.x+action.width<=box.x+box.width+1);
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-chapter-discussion-'+width+'.png')});
+    }
+    await page.setViewportSize({width:1440,height:960});
+    await drawer.getByRole('button',{name:'Close chapter list',exact:true}).click();
     await unavailable.waitFor();
     await shown(2);
     await reader.getByRole('button',{name:'Next page',exact:true}).click();

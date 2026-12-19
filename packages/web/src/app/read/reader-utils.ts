@@ -5,6 +5,7 @@ export type ReaderMode = 'scroll' | 'single' | 'spread';
 export type ReadingChapter = {
   id: number;
   name: string;
+  mangaDexChapterId?: string;
   chapterNumber?: number;
   sourceOrder?: number;
   scanlator?: string | null;

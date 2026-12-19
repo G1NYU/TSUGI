@@ -1,20 +1,46 @@
+import { useSyncExternalStore } from 'react';
 import { appBridge } from './hosts/shell/bridge';
 
 export type PlannerCandidate = { id: string; title: string; detail?: string };
 type Pair = readonly [string, string];
+export type MediaPlannerProvider = 'none' | 'nvidia' | 'gemini';
+type Preference = Readonly<{ provider: MediaPlannerProvider; key: string }>;
+const defaultPreference: Preference = { provider: 'none', key: '' };
+let sessionPreference = defaultPreference;
+const listeners = new Set<() => void>();
+
+export function mediaPlannerPreference(): Preference {
+  return sessionPreference;
+}
+
+function subscribePreference(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export function useMediaPlannerPreference(): Preference {
+  return useSyncExternalStore(subscribePreference, mediaPlannerPreference, () => defaultPreference);
+}
+
+export function setMediaPlannerPreference(provider: MediaPlannerProvider, key = '') {
+  const sessionKey = provider === 'none' ? '' : key.trim().slice(0, 256);
+  if (sessionPreference.provider === provider && sessionPreference.key === sessionKey) return;
+  sessionPreference = { provider, key: sessionKey };
+  listeners.forEach(listener => listener());
+}
 type Options = {
   kind: 'mix' | 'double-feature';
   prompt: string;
   candidates: readonly PlannerCandidate[];
   eligiblePairs?: readonly Pair[];
-  key?: string;
+  preference?: Preference;
   signal: AbortSignal;
 };
-type Plan = { ids: string[]; reason?: string; provider: 'local' | 'nvidia' | 'nvidia-unavailable' };
+export type MediaPlan = { ids: string[]; reason?: string; provider: 'local' | 'nvidia' | 'gemini' | 'provider-unavailable' };
 const LIMIT = 32;
 const MAX_MIX = 8;
 
-export function supportsNvidiaPlanner(): boolean {
+export function supportsMediaPlanner(): boolean {
   return appBridge()?.mediaPlanner === true;
 }
 
@@ -31,7 +57,7 @@ function localRanking(prompt: string, candidates: readonly PlannerCandidate[]) {
   }).sort((a, b) => b.score - a.score);
 }
 
-function askNvidia(key: string, payload: object, signal: AbortSignal): Promise<unknown> {
+function askProvider(payload: object, signal: AbortSignal): Promise<unknown> {
   signal.throwIfAborted();
   const bridge = appBridge();
   if (!bridge?.mediaPlanner) return Promise.reject(new Error('unavailable'));
@@ -51,12 +77,12 @@ function askNvidia(key: string, payload: object, signal: AbortSignal): Promise<u
       else resolve(reply.data);
     });
     signal.addEventListener('abort', abort, { once: true });
-    try { bridge.send({ type: 'media-planner-request', request, query: { key, ...payload } }); }
+    try { bridge.send({ type: 'media-planner-request', request, query: payload }); }
     catch { finish(); reject(new Error('unavailable')); }
   });
 }
 
-export async function planMedia({kind, prompt, candidates, eligiblePairs, key, signal}: Options): Promise<Plan> {
+export async function planMedia({kind, prompt, candidates, eligiblePairs, preference, signal}: Options): Promise<MediaPlan> {
   signal.throwIfAborted();
   const unique = [...new Map(candidates.filter(candidate => candidate.id && candidate.title.trim()).map(candidate => [candidate.id, candidate])).values()];
   const ranked = localRanking(prompt, unique);
@@ -65,7 +91,10 @@ export async function planMedia({kind, prompt, candidates, eligiblePairs, key, s
   const validPairs = (eligiblePairs ?? []).filter(([a,b]) => a !== b && scores.has(a) && scores.has(b))
     .sort(([a,b],[c,d]) => scores.get(c)! + scores.get(d)! - scores.get(a)! - scores.get(b)!);
   const local = kind === 'mix' ? localRankingIds.slice(0, MAX_MIX) : [...(validPairs[0] ?? [])];
-  if (!key?.trim() || !local.length) return { ids: local, provider: 'local' };
+  if (!preference || preference.provider === 'none' || !preference.key || !local.length) {
+    return { ids: local, provider: 'local' };
+  }
+  const {provider, key} = preference;
 
   const shortlist = [...new Set(kind === 'mix' ? localRankingIds.slice(0, LIMIT) : validPairs.slice(0, 16).flat())];
   const numbers = new Map(shortlist.map((id, index) => [id, index + 1]));
@@ -76,18 +105,18 @@ export async function planMedia({kind, prompt, candidates, eligiblePairs, key, s
   });
   const choices = kind === 'double-feature' ? validPairs.slice(0, 16).map(([a,b]) => [numbers.get(a), numbers.get(b)]) : [];
   try {
-    const response = await askNvidia(key.trim(), { kind, prompt: prompt.slice(0, 500), entries, choices }, signal);
+    const response = await askProvider({ provider, key, kind, prompt: prompt.slice(0, 500), entries, choices }, signal);
     const data = response as { ids?: unknown; reason?: unknown } | null;
     const ids = data?.ids;
     if (!Array.isArray(ids) || !ids.length || ids.length > MAX_MIX || new Set(ids).size !== ids.length ||
       ids.some(id => !Number.isInteger(id) || id < 1 || id > shortlist.length) ||
       (kind === 'double-feature' && (ids.length !== 2 || !choices.some(([a,b]) => (a === ids[0] && b === ids[1]) || (b === ids[0] && a === ids[1]))))) {
-      return { ids: local, provider: 'nvidia-unavailable' };
+      return { ids: local, provider: 'provider-unavailable' };
     }
     const reason = typeof data?.reason === 'string' ? data.reason.trim().slice(0, 240) : undefined;
-    return { ids: ids.map(id => shortlist[id - 1]), reason, provider: 'nvidia' };
+    return { ids: ids.map(id => shortlist[id - 1]), reason, provider };
   } catch {
     signal.throwIfAborted();
-    return { ids: local, provider: 'nvidia-unavailable' };
+    return { ids: local, provider: 'provider-unavailable' };
   }
 }

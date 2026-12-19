@@ -30,6 +30,8 @@ mod refract_delivery;
 #[cfg(windows)]
 mod simkl_delivery;
 #[cfg(windows)]
+mod trakt_delivery;
+#[cfg(windows)]
 mod nuvio_lifecycle;
 
 const MAX_SOURCES: usize = 128;
@@ -137,6 +139,10 @@ pub enum Action {
     TmdbAsianDrama { origin_country:String, page:u32 },
     TmdbFilmCatalog { genre:Option<u32>, origin_country:Option<String> },
     TmdbTitle { media_type:String,item_id:String },
+    TmdbReviews { media_type:String,item_id:String },
+    TraktThemes { media_type:String,item_id:String },
+    #[cfg(windows)]
+    Trakt { action:trakt_delivery::Command },
     TmdbIdentity { media_type:String,item_id:String },
     TmdbSeason { tmdb_id:u64,season:u32 },
     TmdbWatchProviders { media_type:String,tmdb_id:u64 },
@@ -237,6 +243,8 @@ struct Registry {
     mdblist: mdblist::Connection,
     discord_webhooks: discord_webhook::Connection,
     simkl: simkl::Connection,
+    #[cfg(windows)]
+    trakt_completion: Option<(crate::trakt::Completion,u64)>,
     tmdb: tmdb::Connection,
     poster_pattern: Option<super::artwork::Pattern>,
     account_provider: Option<accounts::Provider>,
@@ -272,7 +280,13 @@ impl Registry {
         let completed=self.history.completed_at(&progress,viewing_id.as_deref()).is_some();
         let result=self.history.record(progress.clone(),viewing_id.clone())?;
         if playback&&!completed&&progress.completed&&viewing_id.is_some(){
-            if let Some(at)=self.history.completed_at(&progress,viewing_id.as_deref()){self.simkl.enqueue_completion(&progress,at);}
+            if let Some(at)=self.history.completed_at(&progress,viewing_id.as_deref()){
+                self.simkl.enqueue_completion(&progress,at);
+                #[cfg(windows)]
+                if let Some(stamp)=history::utc_string(at) {
+                    self.trakt_completion=crate::trakt::Completion::from_watch(&progress.media_type,&progress.item_id,&progress.video_id,&stamp).map(|event|(event,at));
+                }
+            }
         }
         if !completed&&self.refract.qualifies(&progress,viewing_id.as_deref())&&let Some(at)=self.history.claim_refract(){
             // Project only the outbound event. Local progress keeps its real position.
@@ -678,6 +692,7 @@ impl Worker {
             let mut opened = store::Store::open(&root);
             let mut delivery = refract_delivery::AutoSync::new();
             let mut simkl_delivery=simkl_delivery::AutoSync::new();
+            let mut trakt=opened.as_ref().ok().map(|(storage,_)|trakt_delivery::Tracker::open(storage));
             let mut webhook_delivery=discord_webhook::Worker::new();
             let mut nuvio=nuvio_lifecycle::Lifecycle::default();
             let mut catalogues=browse::Pool::new(browse_rx);
@@ -707,9 +722,25 @@ impl Worker {
                     webhook_delivery.cancel_for(&action);
                     // Account-sensitive changes cancel an uncommitted lookup;
                     // once a write starts they fail busy instead of racing it.
+                    let action=match action {
+                        Action::ProfileRequest{profile_id,action} if matches!(action.as_ref(),Action::Trakt{..})=>{
+                            let Action::Trakt{action}=*action else{unreachable!()};
+                            let result=match (&opened,&mut trakt){
+                                (Ok((storage,profiles)),Some(tracker)) if profiles.active_id()==profile_id=>tracker.command(storage,profile_id,action),
+                                (Ok(_),_)=>Err("profile-changed"),
+                                (Err(error),_)=>Err(*error),
+                            };
+                            let (data,error)=match result{Ok(mut data)=>{data["profileId"]=json!(profile_id);(Some(data),None)},Err(error)=>(None,Some(error.to_owned()))};
+                            emit(Outbound::StremioResult{request,data,error});continue;
+                        },
+                        other=>other,
+                    };
+                    let profile_changed=matches!(&action,Action::ProfileSwitch{..}|Action::ProfileRemove{..});
+                    let removed=match &action{Action::ProfileRemove{profile_id,..}=>Some(*profile_id),_=>None};
                     let scope_changed=browse::changes_scope(&action);
                     let pattern_changed=matches!(&action,Action::ProfileSwitch{..})||matches!(&action,Action::ProfileRequest{action,..} if matches!(action.as_ref(),Action::PosterPatternSave{..}));
-                    let permitted=delivery.permit(&action)&&simkl_delivery.permit(&action);
+                    let permitted=delivery.permit(&action)&&simkl_delivery.permit(&action) &&
+                        (!profile_changed||trakt.as_ref().is_none_or(|tracker|tracker.permits_profile_change()));
                     let result = if !permitted{Err("busy")}else{match &mut opened {
                         Ok((storage,profiles)) if profiles::is_mutation(&action) => {
                             // Commit to memory only after the encrypted snapshot
@@ -724,7 +755,12 @@ impl Worker {
                         Ok((_,profiles)) => profiles.execute(action),
                         Err(error) => Err(*error),
                     }};
-                    if let Ok((_,profiles))=&mut opened{
+                    if let Ok((storage,profiles))=&mut opened{
+                        if result.is_ok() && let Some(tracker)=&mut trakt {
+                            if profile_changed {tracker.changed_profile();}
+                            if let Some(profile)=removed {tracker.remove_profile(storage,profile);}
+                            if let Some((event,at))=profiles.take_trakt_completion(){tracker.enqueue(storage,profiles.active_id(),event,at);}
+                        }
                         let grant=profiles.take_grant();
                         if result.is_ok()&&let Some(grant)=grant&&let Ok(mut slot)=worker_slot.lock(){
                             if slot.generation==generation{slot.grant=Some(grant);}
@@ -751,6 +787,7 @@ impl Worker {
                     streams.tick(profiles);
                     delivery.tick(storage,profiles,&emit);
                     simkl_delivery.tick(storage,profiles);
+                    if let Some(tracker)=&mut trakt{tracker.tick(storage,profiles.active_id());}
                 }
             }
             // Drop cancels lookup and joins any already authorized write
@@ -777,6 +814,8 @@ impl Worker {
                 Action::TmdbAsianDrama{origin_country,page}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbAsianDrama{origin_country,page}})).is_ok(),
                 Action::TmdbIdentity{media_type,item_id}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbIdentity{media_type,item_id}})).is_ok(),
                 Action::TmdbTitle{media_type,item_id}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbTitle{media_type,item_id}})).is_ok(),
+                Action::TmdbReviews{media_type,item_id}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbReviews{media_type,item_id}})).is_ok(),
+                Action::TraktThemes{media_type,item_id}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TraktThemes{media_type,item_id}})).is_ok(),
                 Action::TmdbSeason{tmdb_id,season}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbSeason{tmdb_id,season}})).is_ok(),
                 Action::TmdbWatchProviders{media_type,tmdb_id}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbWatchProviders{media_type,tmdb_id}})).is_ok(),
                 Action::TmdbCollection{collection_id,tmdb_id}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbCollection{collection_id,tmdb_id}})).is_ok(),
@@ -785,6 +824,11 @@ impl Worker {
             },
             other=>other,
         };
+        #[cfg(windows)]
+        if matches!(&action,Action::ProfileRequest{action,..} if matches!(action.as_ref(),Action::Trakt{..})){
+            let Ok(slot)=self.1.lock() else{return false;};
+            return self.0.try_send((request,action,slot.generation)).is_ok();
+        }
         let Ok(mut slot)=self.1.lock() else{return false;};
         // Passive UI reads and late polls must not revoke a pending native
         // handoff. Mutations, new media reviews and profile changes still do.

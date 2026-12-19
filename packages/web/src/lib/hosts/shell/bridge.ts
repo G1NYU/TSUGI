@@ -225,6 +225,8 @@ export type ShellMessage =
       bytes: number;
     }
   | { type: 'vault-video-opened'; request: string; accepted: boolean }
+  | { type: 'github-progress-export-result'; request: string; file: string | null; error: string | null }
+  | { type: 'open-community-result'; request: string; opened: boolean }
   | { type: 'media-planner-result'; request: string; data: unknown; error: string | null }
   | { type: 'vault-prioritize-result'; request: string; outcome: 'prioritized' | 'changed' | 'unavailable' }
   | {
@@ -259,6 +261,10 @@ interface ShellBridge {
   musicFloatingCatalogue?: boolean;
   musicBrainzAlbum?: boolean;
   mediaPlanner?: boolean;
+  traktTracking?: boolean;
+  traktHype?: boolean;
+  communityMediaThreads?: boolean;
+  communityThreads?: readonly string[];
   musicBrainzCatalogue?: boolean;
   musicBrainzCredits?: boolean;
   musicBrainzEditions?: boolean;

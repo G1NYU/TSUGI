@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const bridge = vi.hoisted(() => ({ value: undefined as unknown }));
 vi.mock('../src/lib/hosts/shell/bridge', () => ({ appBridge: () => bridge.value }));
-import { planMedia, supportsNvidiaPlanner } from '../src/lib/media-planner';
+import { mediaPlannerPreference, planMedia, setMediaPlannerPreference, supportsMediaPlanner } from '../src/lib/media-planner';
 
 const candidates = [
   { id: 'hidden:provider-x', title: 'The Shore', detail: 'Korean thriller' },
@@ -11,7 +11,8 @@ const candidates = [
 ];
 const signal = () => new AbortController().signal;
 const key = 'nvapi-test-only-fixture';
-function fakeNvidia(data: unknown, error: string | null = null) {
+const preference = {provider: 'nvidia', key} as const;
+function fakeProvider(data: unknown, error: string | null = null) {
   let reply: ((message: object) => void) | undefined;
   const unsubscribe = vi.fn(() => { reply = undefined; });
   const send = vi.fn((message: Record<string, unknown>) => {
@@ -21,24 +22,40 @@ function fakeNvidia(data: unknown, error: string | null = null) {
   return { send, unsubscribe };
 }
 
-afterEach(() => { bridge.value = undefined; });
+afterEach(() => { bridge.value = undefined; setMediaPlannerPreference('none'); });
 
 describe('media planner', () => {
+  it('uses the selected Gemini provider only on a requested preview and clears a previous provider key', async () => {
+    const { send } = fakeProvider({ ids: [1] });
+    expect(mediaPlannerPreference()).toEqual({ provider:'none', key:'' });
+    setMediaPlannerPreference('nvidia', key);
+    setMediaPlannerPreference('gemini');
+    expect(mediaPlannerPreference()).toEqual({ provider:'gemini', key:'' });
+    setMediaPlannerPreference('gemini', '  gemini-unit-fixture  ');
+    expect(send).not.toHaveBeenCalled();
+    const result = await planMedia({ kind:'mix', prompt:'Korean thriller', candidates,
+      preference:mediaPlannerPreference(), signal:signal() });
+    expect(result.provider).toBe('gemini');
+    expect(send.mock.calls[0][0].query).toMatchObject({ provider:'gemini', key:'gemini-unit-fixture' });
+    setMediaPlannerPreference('none', 'ignored');
+    expect(mediaPlannerPreference()).toEqual({ provider:'none', key:'' });
+  });
+
   it('uses the existing eligible pairs, never any single title, with no network by default', async () => {
-    const { send } = fakeNvidia({ ids: [1,2] });
-    expect(supportsNvidiaPlanner()).toBe(true);
+    const { send } = fakeProvider({ ids: [1,2] });
+    expect(supportsMediaPlanner()).toBe(true);
     const plan = await planMedia({kind:'double-feature', prompt:'Korean thriller', candidates,
       eligiblePairs: [[candidates[1].id,candidates[2].id],[candidates[0].id,candidates[1].id]], signal:signal()});
     expect(plan).toEqual({ provider:'local', ids: [candidates[0].id,candidates[1].id] });
     expect(send).not.toHaveBeenCalled();
-    const empty = await planMedia({kind:'double-feature',prompt:'Korean thriller', candidates, key, eligiblePairs: [], signal:signal()});
+    const empty = await planMedia({kind:'double-feature',prompt:'Korean thriller', candidates, preference, eligiblePairs: [], signal:signal()});
     expect(empty.ids).toEqual([]);
     expect(send).not.toHaveBeenCalled();
   });
 
   it('grounds results in the shortlist and does not send original ids or playback data', async () => {
-    const { send, unsubscribe } = fakeNvidia({ ids: [2,1], reason:'Two tense stories.' });
-    const result = await planMedia({kind:'mix',prompt:'Korean thriller', candidates, key, signal:signal()});
+    const { send, unsubscribe } = fakeProvider({ ids: [2,1], reason:'Two tense stories.' });
+    const result = await planMedia({kind:'mix',prompt:'Korean thriller', candidates, preference, signal:signal()});
     expect(result).toEqual({ provider:'nvidia', ids:[candidates[1].id,candidates[0].id], reason:'Two tense stories.' });
     const request = send.mock.calls[0][0];
     const query = request.query as { entries: unknown[] };
@@ -48,23 +65,23 @@ describe('media planner', () => {
   });
 
   it.each([{ids:[1,3]}, {ids:[1,1]}, {ids:[1,99]}, {ids:['1',2]}])('rejects unauthorized ids in %o', async data => {
-    fakeNvidia(data);
-    const result = await planMedia({kind:'double-feature',prompt:'Korean thriller', candidates,key,
+    fakeProvider(data);
+    const result = await planMedia({kind:'double-feature',prompt:'Korean thriller', candidates,preference,
       eligiblePairs: [[candidates[0].id,candidates[1].id]], signal:signal()});
-    expect(result).toEqual({provider:'nvidia-unavailable',ids:[candidates[0].id,candidates[1].id]});
+    expect(result).toEqual({provider:'provider-unavailable',ids:[candidates[0].id,candidates[1].id]});
   });
 
   it('preserves local results on transport failure', async () => {
-    fakeNvidia(null, 'unavailable');
-    const result = await planMedia({kind:'mix', prompt:'Witness', candidates,key,signal:signal()});
-    expect(result.provider).toBe('nvidia-unavailable');
+    fakeProvider(null, 'unavailable');
+    const result = await planMedia({kind:'mix', prompt:'Witness', candidates,preference,signal:signal()});
+    expect(result.provider).toBe('provider-unavailable');
     expect(result.ids[0]).toBe(candidates[1].id);
   });
 
   it('cleans up an aborted request without returning fallback selections', async () => {
-    const {unsubscribe} = fakeNvidia({ ids: [1] });
+    const {unsubscribe} = fakeProvider({ ids: [1] });
     const controller = new AbortController();
-    const result = planMedia({kind:'mix',prompt:'Korean thriller', candidates,key,signal:controller.signal});
+    const result = planMedia({kind:'mix',prompt:'Korean thriller', candidates,preference,signal:controller.signal});
     controller.abort();
     await expect(result).rejects.toMatchObject({name:'AbortError'});
     expect(unsubscribe).toHaveBeenCalledOnce();

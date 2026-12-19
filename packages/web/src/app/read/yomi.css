@@ -2,6 +2,9 @@
 
 /* YOMI: an illustrated reading room over the existing Reader and local Books.
    Layout and chrome are scoped here; palette and navigation belong to the shell. */
+:root[data-host='desktop'] :is(.tsugi-read-root,.tsugi-chapter-reader) {
+  --tsugi-feature-font:var(--tsugi-font);
+}
 :root[data-host='desktop'] .yomi-workspace .tsugi-reading-content {
   padding:28px var(--tsugi-page-gap,32px) 64px;
   min-width:0;
@@ -275,7 +278,7 @@
   background:var(--tsugi-line); pointer-events:none; forced-color-adjust:auto;
 }
 .yomi-workspace .tsugi-cover-resume-progress::-webkit-progress-bar { background:var(--tsugi-line); }
-.yomi-workspace .tsugi-reading-resume-card .tsugi-reading-resume-counter { color:var(--tsugi-muted); font-size:11px; font-variant-numeric:tabular-nums; }
+.yomi-workspace .tsugi-reading-resume-card .tsugi-reading-resume-counter { color:var(--tsugi-accent); font-size:11px; font-variant-numeric:tabular-nums; }
 :root[data-host='desktop'] .yomi-workspace .tsugi-library-controls { margin:6px 0 24px; padding:0; border:0; background:transparent; }
 :root[data-host='desktop'] .yomi-workspace .tsugi-reading-list-header { padding:0; margin:0 0 16px; background:transparent; gap:16px; flex-wrap:wrap; }
 .yomi-workspace .tsugi-reading-filters { gap:10px; flex-wrap:wrap; min-width:0; }

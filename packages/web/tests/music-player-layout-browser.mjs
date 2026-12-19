@@ -276,6 +276,22 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       assert.ok(focus.focused&&focus.offset==='-2px'&&focus.color===focus.accent,
         'Listening dock close uses the same theme accent as the selection marker, not a white inset focus ring: '+JSON.stringify(focus));
       console.log('Listening dock close at '+width+'px:',geometry,focus);
+      const activeLyric=collectionDock.locator('.oto-lyric-line[aria-current="true"]').first();
+      await activeLyric.waitFor();
+      const colors=await activeLyric.evaluate(line=>{
+        const reference=document.createElement('span');
+        line.append(reference);
+        reference.style.color='var(--tsugi-ink)';
+        const ink=getComputedStyle(reference).color;
+        reference.style.color='var(--tsugi-accent)';
+        const accent=getComputedStyle(reference).color;
+        reference.remove();
+        const tab=line.closest('.tsugi-listening-dock').querySelector('nav [aria-pressed="true"]');
+        return {lyric:getComputedStyle(line).color,ink,accent,tab:getComputedStyle(tab).color};
+      });
+      assert.equal(colors.lyric,colors.ink,'active lyric uses neutral ink at '+width+'px');
+      assert.equal(colors.tab,colors.accent,'active dock tab keeps its theme accent');
+      assert.notEqual(colors.lyric,colors.accent,'lyric text is not tinted by the selected accent');
       await capture('music-listening-dock-close-'+width);
     }
     await page.setViewportSize({width:1440,height:900});

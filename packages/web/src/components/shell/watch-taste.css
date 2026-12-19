@@ -1,0 +1,231 @@
+.tsugi-taste {
+  container: taste-journal / inline-size;
+  inline-size: min(100%, 1320px);
+  margin-inline: auto;
+  min-inline-size: 0;
+  color: var(--tsugi-ink);
+  --taste-gutter: 0px;
+  --taste-accent: var(--tsugi-accent, #ff907a);
+  --taste-rule: color-mix(in srgb, var(--tsugi-ink) 18%, transparent);
+  --taste-muted: var(--tsugi-muted);
+  --taste-blue: #9eb4dc;
+  --taste-green: #a7c7b1;
+}
+.tsugi-taste[hidden] { display: none; }
+.tsugi-taste [data-kind=anime] { --taste-series-color: var(--taste-accent); }
+.tsugi-taste [data-kind=series] { --taste-series-color: var(--taste-blue); }
+.tsugi-taste [data-kind=movie] { --taste-series-color: var(--taste-green); }
+.tsugi-taste button { min-block-size: 44px; }
+.tsugi-taste button:focus-visible { outline: 2px solid var(--tsugi-focus, var(--taste-accent)); outline-offset: 3px; }
+.tsugi-taste button:disabled { opacity: .48; }
+.tsugi-taste :is(h2,h3,p,dl,dd) { margin: 0; }
+.tsugi-taste :is(h2,h3) { color: inherit; }
+.tsugi-taste-topline, .tsugi-taste-daily-title, .tsugi-taste-section-head, .tsugi-taste-pagination, .tsugi-taste-week-count, .tsugi-taste-actions {
+  display: flex; align-items: center; gap: 12px; min-inline-size: 0;
+}
+.tsugi-taste-topline { flex-wrap: wrap; padding: 2px var(--taste-gutter) 8px; gap: 4px 20px; }
+.tsugi-taste-topline button, .tsugi-taste-link {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; color: var(--tsugi-ink); font-size: 14px; font-weight: 650;
+}
+.tsugi-taste-topline time { margin-inline-start: auto; font-size: 13px; color: var(--taste-muted); }
+.tsugi-taste-topline svg, .tsugi-taste-link svg, .tsugi-taste-actions svg { flex: none; inline-size: 16px; block-size: 16px; }
+.tsugi-taste-hero {
+  isolation:isolate; overflow:hidden; position:relative; display:grid; align-items:center;
+  min-block-size:322px; padding:26px var(--taste-gutter) 32px;
+}
+.tsugi-taste-hero-art {
+  position:absolute; z-index:-1; inset:0 0 0 auto; inline-size:70%; pointer-events:none; overflow:hidden; border-radius:14px;
+  mask-image:linear-gradient(90deg,transparent 4%,black 65%);
+}
+.tsugi-taste-hero-art::after {
+  content:''; position:absolute; inset:0; background:linear-gradient(0deg,color-mix(in srgb,var(--tsugi-canvas) 28%,transparent),transparent 72%);
+}
+.tsugi-taste-hero-art img { display:block; inline-size:100%; block-size:100%; object-fit:cover; object-position:right center; }
+.tsugi-taste-summary { inline-size: min(100%, 355px); position: relative; }
+.tsugi-taste-daily-title { flex-wrap: wrap; }
+.tsugi-taste :is(.tsugi-taste-daily-title,.tsugi-taste-section-head) > h2 {
+  font: 730 clamp(23px, 3.2cqi, 32px)/1.08 var(--tsugi-font, sans-serif); letter-spacing: -.05em; text-wrap: balance;
+}
+.tsugi-taste-pagination { gap:12px; }
+.tsugi-taste-pagination .tsugi-taste-link { color:var(--taste-accent); padding-inline:2px; }
+.tsugi-taste .tsugi-taste-total { display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; margin-block: 4px 8px; }
+.tsugi-taste-total strong {
+  font: 820 clamp(62px, 10cqi, 112px)/.99 var(--tsugi-font, sans-serif);
+  letter-spacing: -.09em; font-variant-numeric: tabular-nums; min-inline-size: .56em;
+}
+.tsugi-taste-total span { font-size: clamp(16px, 2.5cqi, 22px); font-weight: 680; letter-spacing: -.025em; }
+.tsugi-taste-muted,.tsugi-taste-section-head > span,.tsugi-taste-week-count > span,.tsugi-taste-pagination > span { color: var(--taste-muted); font-size: 13px; }
+.tsugi-taste-stack { display: flex; gap: 3px; margin-block: 24px 12px; background: var(--taste-rule); min-block-size: 3px; }
+.tsugi-taste-stack i { background: var(--taste-series-color); }
+.tsugi-taste-summary dl { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px 14px; }
+.tsugi-taste-summary dt { color: var(--taste-muted); font-size: 13px; overflow-wrap: anywhere; }
+.tsugi-taste-summary dd { color: var(--tsugi-ink); font-weight: 680; font-size: 24px; font-variant-numeric: tabular-nums; }
+.tsugi-taste-columns { display:grid; grid-template-columns: minmax(0, 3fr) minmax(0,2fr); gap: clamp(28px, 5cqi, 68px); padding: 30px var(--taste-gutter) 43px; }
+.tsugi-taste-section-head { justify-content: space-between; flex-wrap: wrap; min-block-size: 44px; padding-block-end: 4px; }
+.tsugi-taste-pills { display: flex; gap: 4px; flex-wrap: wrap; }
+.tsugi-taste-pills button {
+  padding: 5px 12px; border: 1px solid transparent; border-radius: 99px; font-weight: 620; font-size: 13px; line-height: 1.15; color: var(--tsugi-ink);
+}
+.tsugi-taste-pills button[aria-pressed=true] { border-color: var(--taste-accent); background: color-mix(in srgb, var(--taste-accent) 15%, transparent); }
+.tsugi-taste-activity { list-style: none; margin: 0; padding: 0; }
+.tsugi-taste-activity li + li { margin-block-start: 4px; }
+.tsugi-taste-row {
+  inline-size: 100%; display: grid; grid-template-columns: auto minmax(46px,86px) minmax(0,1fr);
+  align-items: center; gap: clamp(8px,2cqi,18px); padding: 10px 0; text-align: start; color: var(--tsugi-ink);
+}
+.tsugi-taste-row time { min-inline-size: 5.2ch; color: var(--taste-muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+.tsugi-taste-row time::before { content: ''; display: inline-block; vertical-align: 1px; border-radius: 100%; width: 6px; height: 6px; background: var(--taste-series-color); margin-inline-end: 7px; }
+.tsugi-taste-row-art { position: relative; display: grid; place-items: center; aspect-ratio: 1.35; overflow: hidden; background: var(--tsugi-surface); border-radius: 6px; color: var(--taste-muted); }
+.tsugi-taste-row-art img { object-position: center 38%; }
+.tsugi-taste-row-copy { display: grid; gap: 4px; min-inline-size: 0; overflow-wrap: anywhere; }
+.tsugi-taste-row-copy b { font-size: clamp(16px,2cqi,20px); font-weight: 670; line-height: 1.17; letter-spacing: -.025em; }
+.tsugi-taste-row-copy :is(small,span) { font-size: 12px; color: var(--taste-muted); }
+.tsugi-taste-row-copy small { color: var(--taste-series-color); font-weight: 670; }
+.tsugi-taste-columns section > .tsugi-taste-muted { padding-block-start: 18px; }
+.tsugi-taste-week-count { justify-content: space-between; padding-block: 16px 8px; }
+.tsugi-taste-week-count strong { font-size: 28px; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.tsugi-taste-chart { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); align-items: end; gap: 3px; }
+.tsugi-taste-chart button { display: grid; justify-items: center; gap: 7px; font-size: 12px; padding: 5px 0; color: var(--taste-muted); min-inline-size: 0; border-radius: 6px; }
+.tsugi-taste-chart button[aria-pressed=true] { color: var(--tsugi-ink); background: var(--tsugi-surface); font-weight: 690; }
+.tsugi-taste-bar { display: flex; flex-direction: column-reverse; inline-size: 100%; align-items: center; block-size: 88px; }
+.tsugi-taste-bar i { display: block; inline-size: min(100%,31px); background: var(--taste-series-color); opacity: .62; }
+.tsugi-taste-chart button[aria-pressed=true] i { opacity: 1; }
+.tsugi-taste-note { margin-block-start:24px; }
+.tsugi-taste-note h3 { font-size: 14px; font-weight: 700; }
+.tsugi-taste-note p { margin-block: 8px 4px; font-size: 16px; color: var(--taste-muted); line-height: 1.45; overflow-wrap: anywhere; }
+.tsugi-taste-builder { padding: 0 var(--taste-gutter) 32px; scroll-margin-block-start: 16px; }
+.tsugi-taste-builder > .tsugi-taste-pills { margin-block:4px 16px; }
+.tsugi-taste-pick { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: center; gap: clamp(20px,4cqi,58px); min-block-size: 240px; }
+.tsugi-taste-pick-art { position: relative; aspect-ratio: 1.65; overflow: hidden; border-radius: 10px; background: var(--tsugi-surface); }
+.tsugi-taste-pick-copy { min-inline-size: 0; overflow-wrap: anywhere; }
+.tsugi-taste-kicker { color: var(--taste-series-color); font-size: 13px; font-weight: 690; }
+.tsugi-taste-pick h3 { font: 740 clamp(25px,4.7cqi,53px)/1.04 var(--tsugi-font,sans-serif); letter-spacing: -.05em; margin-block: 5px 9px; }
+.tsugi-taste-pick h3 button { color: inherit; font: inherit; letter-spacing: inherit; text-align: start; }
+.tsugi-taste .tsugi-taste-reason { font-size: clamp(15px,2.1cqi,21px); color: var(--tsugi-ink); margin-block: 4px 8px; }
+.tsugi-taste-description { font-size: 14px; line-height: 1.5; color: var(--taste-muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.tsugi-taste-actions { flex-wrap: wrap; margin-block-start: 16px; gap: 8px; }
+.tsugi-taste-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 12px; border: 1px solid var(--taste-rule); border-radius: 99px; font-size: 13px; font-weight: 650; color: var(--tsugi-ink); }
+.tsugi-taste-actions button:is([data-primary],[aria-pressed=true]) { border-color: var(--taste-accent); background: color-mix(in srgb,var(--taste-accent) 16%,var(--tsugi-surface)); }
+.tsugi-taste-feedback { color: var(--taste-muted); min-block-size: 1.4em; font-size: 13px; padding-block-start: 6px; }
+.tsugi-taste-planner { margin-top:16px; }
+.tsugi-taste-loading { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-block-end:12px; }
+@media (hover:hover) {
+  .tsugi-taste :is(.tsugi-taste-topline button,.tsugi-taste-link,.tsugi-taste-pick h3 button,.tsugi-taste-row):hover { color: var(--taste-accent); }
+  .tsugi-taste :is(.tsugi-taste-pagination button,.tsugi-taste-pills button,.tsugi-taste-actions button):enabled:hover { background: var(--tsugi-panel); }
+}
+@container taste-journal (max-width: 760px) {
+  .tsugi-taste-columns { grid-template-columns: minmax(0,1fr); gap: 30px; padding-block: 24px 30px; }
+  .tsugi-taste-hero-art { mask-image: linear-gradient(90deg,transparent 18%, black 87%); opacity: .66; }
+}
+@container taste-journal (max-width: 490px) {
+  .tsugi-taste-topline { gap: 2px 12px; }
+  .tsugi-taste-topline button { font-size: 13px; }
+  .tsugi-taste-topline time { flex-basis:auto; }
+  .tsugi-taste-topline nav { flex-basis:100%; }
+  .tsugi-taste-hero { padding-block:18px 112px; }
+  .tsugi-taste-hero-art {
+    inset:auto 0 0; inline-size:100%; block-size:118px; opacity: 1;
+    mask-image: linear-gradient(180deg,transparent,black 51%);
+  }
+  .tsugi-taste-summary { inline-size: 100%; }
+  .tsugi-taste-row { grid-template-columns: 47px minmax(38px,52px) minmax(0,1fr); }
+  .tsugi-taste-row time { min-inline-size: 0; overflow-wrap: anywhere; }
+  .tsugi-taste-row time::before { margin-inline-end: 3px; width: 4px; height: 4px; }
+  .tsugi-taste-pick { grid-template-columns: minmax(0,1fr); gap: 16px; }
+  .tsugi-taste-pick-art { aspect-ratio: 1.85; }
+  .tsugi-taste-pills button { padding-inline: 8px; }
+}
+@media (forced-colors: active) {
+  .tsugi-taste [aria-pressed=true] { outline: 1px solid Highlight; }
+  .tsugi-taste-stack i, .tsugi-taste-bar i { background: CanvasText; forced-color-adjust:none; }
+}
+.tsugi-taste [data-kind=watch] { --taste-series-color: var(--taste-accent); }
+.tsugi-taste [data-kind=read] { --taste-series-color: var(--taste-blue); }
+.tsugi-taste [data-kind=listen] { --taste-series-color: var(--taste-green); }
+.tsugi-taste-device { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding-block: 4px; }
+.tsugi-taste-device > p { flex: 1 1 160px; }
+.tsugi-taste-topline { align-items: flex-start; }
+.tsugi-taste-topline nav { display:flex; flex:1 1 270px; flex-wrap:wrap; align-items:center; gap:4px 20px; }
+.tsugi-taste-topline > details { margin-inline-start:auto; }
+.tsugi-taste-topline:has(> details[open]) > details { flex-basis:100%; margin-inline:0; padding-block-end: 10px; }
+@container taste-journal (max-width: 490px) {
+  .tsugi-taste-topline nav { gap:2px 12px; }
+}
+
+:root[data-host=desktop] .tsugi-watch-hub[data-watch-pane=taste]:has(.tsugi-taste:not([hidden])) > .tsugi-watch-hub-header {
+  inline-size: min(100%,1320px); margin-inline:auto; margin-block-end:-8px;
+}
+:root[data-host=desktop] .tsugi-watch-hub[data-watch-pane=taste]:has(.tsugi-taste:not([hidden])) > .tsugi-watch-hub-header .tsugi-watch-heading-copy {
+  margin-inline:0;
+}
+.tsugi-taste-summary dt { display:flex; align-items:center; gap:7px; }
+.tsugi-taste-summary dt svg { width:16px; height:16px; flex:none; color:var(--taste-series-color); }
+.tsugi-taste-row-art > svg { width:20px; height:20px; }
+@container taste-journal (max-width: 490px) {
+  .tsugi-taste-topline time { margin-inline-start:0; align-self:center; font-size:12px; }
+  .tsugi-taste-topline > details { margin-inline-start:auto; }
+  .tsugi-taste-topline > details > summary { padding-inline:5px; }
+}
+:root[data-host=desktop] .tsugi-watch-hub[data-watch-pane=taste]:has(.tsugi-taste:not([hidden])) > .tsugi-watch-hub-header h3 {
+  font:700 clamp(34px,4.4vw,64px)/1.07 Inter,sans-serif; letter-spacing:-.055em; overflow-wrap:anywhere;
+}
+.tsugi-taste-topline > details > summary { padding-inline:0; }
+:root[data-host=desktop] .tsugi-taste-hero-art img { filter:none; }
+.tsugi-taste-topline time { display:inline-flex; align-items:center; min-block-size:44px; }
+
+:root[data-tsugi-tone=light] .tsugi-taste { --taste-blue:#355484; --taste-green:#355b42; }
+
+.tsugi-taste-actions button:not([data-primary],[aria-pressed]) { border-color:transparent; color:var(--taste-muted); }
+
+.tsugi-taste-topline button[aria-current=page] { color: var(--taste-accent); }
+.tsugi-hype { padding: clamp(8px, 2cqi, 25px) var(--taste-gutter) 40px; isolation: isolate; }
+.tsugi-hype-hero { position: relative; }
+.tsugi-hype-scene {
+  position:absolute; inset:-8px 0 -62px; z-index:-1; pointer-events:none; overflow:clip;
+  mask-image:linear-gradient(to bottom,transparent,black 16%,black 55%,transparent);
+}
+.tsugi-hype-scene img { object-position:50% bottom; }
+.tsugi-hype-scene img.tsugi-hype-scene-blur { filter:blur(16px); mask-image:linear-gradient(to bottom,transparent 40%,black 78%); }
+.tsugi-hype-scene::after {
+  content:''; position:absolute; inset:0;
+  background:linear-gradient(180deg,var(--tsugi-canvas),transparent 30%),
+    linear-gradient(var(--tsugi-hype-shade,90deg),var(--tsugi-canvas),color-mix(in srgb,var(--tsugi-canvas) 78%,transparent) 34%,color-mix(in srgb,var(--tsugi-canvas) 28%,transparent) 90%),
+    linear-gradient(to top,var(--tsugi-canvas),color-mix(in srgb,var(--tsugi-canvas) 42%,transparent) 46%,transparent 82%);
+}
+[dir=rtl] .tsugi-hype { --tsugi-hype-shade:270deg; }
+.tsugi-hype-title { display:grid; align-content:end; gap:8px; min-block-size:clamp(170px,23cqi,310px); padding-block:24px; }
+.tsugi-hype-hero:not(:has(.tsugi-hype-scene)) .tsugi-hype-title { min-block-size:0; }
+.tsugi-hype-title h2 {
+  max-inline-size:17ch; font:780 clamp(33px,6.2cqi,82px)/1 var(--tsugi-font,sans-serif);
+  letter-spacing:-.06em; overflow-wrap:anywhere; text-wrap:balance;
+}
+.tsugi-hype-recent, .tsugi-hype-reviews { display:grid; gap:8px; list-style:none; padding:0; margin:4px 0 0; }
+.tsugi-hype-recent { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.tsugi-hype-recent button { display:flex; align-items:center; gap:12px; inline-size:100%; min-block-size:58px; padding:8px 12px; border:1px solid transparent; border-radius:8px; text-align:start; }
+.tsugi-hype-recent button[aria-pressed=true] { border-color:var(--taste-accent); background:var(--tsugi-surface); }
+.tsugi-hype-recent button:hover { background:var(--tsugi-surface); }
+.tsugi-hype-recent svg { inline-size:18px; block-size:18px; flex:none; color:var(--taste-muted); }
+.tsugi-hype-recent :is(b,small) { display:block; overflow-wrap:anywhere; }
+.tsugi-hype-recent small { color:var(--taste-muted); }
+.tsugi-hype-discussion { margin-block-start:28px; inline-size:min(100%,760px); }
+.tsugi-hype-discussion h3 { font:730 clamp(21px,3cqi,29px)/1.07 var(--tsugi-font,sans-serif); letter-spacing:-.04em; margin-block-end:12px; }
+.tsugi-hype-discussion > .tsugi-taste-muted { margin-block-start:12px; }
+.tsugi-hype-reviews li { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; min-block-size:44px; }
+.tsugi-hype-reviews time { margin-inline-start:10px; }
+.tsugi-hype-trakt { margin-block:24px; }
+.tsugi-hype-trakt h4 { display:flex; align-items:center; gap:9px; font-size:17px; font-weight:720; }
+.tsugi-hype-trakt h4 svg { font-size:22px; flex:none; }
+.tsugi-hype-trakt p { margin-block-start:5px; }
+.tsugi-hype-trakt-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); gap:18px 26px; margin-block-start:12px; }
+.tsugi-hype-trakt-grid h5 { font-weight:700; font-size:13px; }
+.tsugi-hype-trakt-grid ul { display:grid; gap:7px; padding-inline-start:18px; margin-block-start:8px; overflow-wrap:anywhere; }
+.tsugi-hype-select { display:none; inline-size:100%; min-block-size:44px; }
+@container taste-journal (max-width:640px) {
+  .tsugi-hype-recent { display:none; }
+  .tsugi-hype .tsugi-hype-select { display:block; }
+  .tsugi-hype-scene img { object-position:70% bottom; }
+}
+@media (prefers-reduced-transparency:reduce),(forced-colors:active) {
+  .tsugi-hype-scene .tsugi-hype-scene-blur { display:none; }
+}
+@media (forced-colors:active) { .tsugi-hype-scene { display:none; } }

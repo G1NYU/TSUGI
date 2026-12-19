@@ -269,6 +269,11 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     await page.waitForFunction(()=>window.__lyricsFixture.seeks.at(-1)===23);
     await expanded.locator('.oto-lyric-line[aria-current="true"]').filter({hasText:'Second original line'}).waitFor();
     assert.equal(await expanded.locator('.oto-lyric-line[aria-current="true"] .oto-lyric-time').textContent(),'0:23');
+    const activeTime=expanded.locator('.oto-lyric-line[aria-current="true"] .oto-lyric-time');
+    const inactiveTime=expanded.locator('.oto-lyric-line:not([aria-current]) .oto-lyric-time').first();
+    assert.equal(await activeTime.evaluate(node=>getComputedStyle(node).color),
+      await inactiveTime.evaluate(node=>getComputedStyle(node).color),'lyric timestamps do not take the accent color');
+
     const lyricScroll=expanded.locator('[data-ui="lyric-scroll"]');
     assert.equal(await lyricScroll.locator('.oto-lyric-line').count(),17,'complete transcript is available even before later lines play');
     // Close the editing controls so the acceptance image shows the listening view.

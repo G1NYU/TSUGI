@@ -221,6 +221,11 @@ readerSmoke: try {
       pending: state.autoLinks.filter(link => link.pendingChapter != null).length,
       storageError: false, busy: false,
     });
+    state.enableChapterDiscussionFixture = () => {
+      chapters[1].mangaDexChapterId = '12345678-1234-4234-8234-123456789012';
+      window.aiostreamsApp.communityMediaThreads = true;
+      state.chapterDiscussions = [];
+    };
     const emit = (message) => queueMicrotask(() => { for (const listener of listeners) listener(message); });
     state.emitLink = url => emit({ type: 'link', url });
     state.emitMusicControl = (epoch, action) => emit({ type: 'music-floating-command', epoch, command: { action } });
@@ -229,6 +234,11 @@ readerSmoke: try {
       protocol: 2, version: 'fixture', platform: 'windows', reading: !new URLSearchParams(location.search).has('readerSetup'), readingSetup: true, readingWebview: new URLSearchParams(location.search).has('sourceWebview'), backupStore: true, tsugiReleaseCheck: true, youtubeMusic: true, youtubeMusicDiscography: true, musicFloating: enableFloating === true, musicFloatingCatalogue: enableFloating === true, nativeMusicAudio: true, torbox: true, device: 'Fixture',
       subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
       send(message) {
+        if (message.type === 'open-community' && state.chapterDiscussions) {
+          state.chapterDiscussions.push(message.key);
+          emit({type:'open-community-result',request:message.request,opened:state.chapterDiscussions.length>1});
+          return;
+        }
         if(message.type==='tsugi-release-check'){
           const data={latestTag:'v0.1.0',latestCommit:'a'.repeat(40),currentCommit:'c'.repeat(40),status:'different-build',packageBytes:173235714,sha256:'b'.repeat(64),notes:'Fixture release notes'};
           emit({type:'tsugi-release-result',request:message.request,data,error:null});return;
@@ -866,7 +876,7 @@ readerSmoke: try {
     ['verifyWorkspaceSettingsSearchBrowser', browser => verifyWorkspaceSettingsSearchBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderSettingsSearchBrowser', browser => verifyReaderSettingsSearchBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderProgressRaceBrowser', browser => verifyReaderProgressRaceBrowser({ browser, origin, installDesktopFixture })],
-    ['verifyReaderPagedProgressBrowser', browser => verifyReaderPagedProgressBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyReaderPagedProgressBrowser', browser => verifyReaderPagedProgressBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderRepositoriesBrowser', browser => verifyReaderRepositoriesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyVaultBookImportsBrowser', browser => verifyVaultBookImportsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyNovelReadingBrowser', browser => verifyNovelReadingBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

@@ -1,8 +1,8 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { MediaPlannerKey } from '@/components/media-planner-key';
-import { planMedia } from '@/lib/media-planner';
+import { MediaPlannerKeyMenu } from '@/components/media-planner-key';
+import { mediaPlannerPreference, planMedia } from '@/lib/media-planner';
 import type { MusicConnection } from '@/lib/music/connections';
 import type { EclipseTrack } from '@/lib/music/eclipse';
 import { eclipseSource } from '@/lib/music/playback-fallback';
@@ -35,7 +35,6 @@ export function MusicMixBuilder({ library, sources, onAppend, onClose }: {
   const seedId = React.useId();
   const [prompt, setPrompt] = React.useState('');
   const [seed, setSeed] = React.useState('');
-  const [key, setKey] = React.useState('');
   const [pending, setPending] = React.useState(false);
   const [problem, setProblem] = React.useState('');
   const [picks, setPicks] = React.useState<MixTrack[]>([]);
@@ -61,6 +60,7 @@ export function MusicMixBuilder({ library, sources, onAppend, onClose }: {
       setProblem(t`Enter an artist or track name, not a link.`);
       return;
     }
+    const preference = mediaPlannerPreference();
     const controller = new AbortController();
     request.current = controller;
     setPending(true);
@@ -88,9 +88,10 @@ export function MusicMixBuilder({ library, sources, onAppend, onClose }: {
         detail: [track.artist, sourceId === LOCAL_QUEUE_SOURCE ? undefined : track.album].filter(Boolean).join(' · ').slice(0, 200),
       }));
       const byId = new Map(candidates.map((candidate, index) => [candidate.id, pool[index]] as const));
-      const result = await planMedia({ kind: 'mix', prompt: prompt.trim(), candidates, signal: controller.signal, key: key.trim() || undefined });
+      const result = await planMedia({ kind: 'mix', prompt: prompt.trim(), candidates, signal: controller.signal,
+        preference: mediaPlannerPreference() === preference ? preference : undefined });
       controller.signal.throwIfAborted();
-      if (result.provider === 'nvidia-unavailable') setNotice(t`NVIDIA didn’t respond. Showing an on-device mix.`);
+      if (result.provider === 'provider-unavailable') setNotice(t`AI ranking was unavailable. This mix was made on this device.`);
       else if (results.some(result => result.status === 'rejected')) setNotice(t`Some Eclipse sources didn’t respond. This preview uses the tracks that were available.`);
       const rows = [...new Set(result.ids)].flatMap(id => {
         const row = byId.get(id);
@@ -128,9 +129,9 @@ export function MusicMixBuilder({ library, sources, onAppend, onClose }: {
         <input id={seedId} className="tsugi-library-input w-full min-w-0" maxLength={100} value={seed}
           placeholder={t`Artist or track name`} disabled={pending} onChange={event => { setSeed(event.currentTarget.value); clearPreview(); }} />
       </div>}
-      <MediaPlannerKey value={key} onChange={setKey} disabled={pending} />
       <button type="submit" className="tsugi-read-action justify-self-start" disabled={pending || !prompt.trim()}><Trans>Preview mix</Trans></button>
     </form>
+    <div className="mt-3"><MediaPlannerKeyMenu disabled={pending}/></div>
     {pending && <p className="mt-3 text-sm text-[--tsugi-muted]" role="status"><Trans>Finding tracks for the preview…</Trans></p>}
     {notice && <p className="mt-3 text-sm text-[--tsugi-muted]" role="status">{notice}</p>}
     {problem && <p className="mt-3 text-sm" role="alert">{problem}</p>}

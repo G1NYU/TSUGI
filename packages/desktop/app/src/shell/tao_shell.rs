@@ -4,6 +4,8 @@ mod floating_music;
 #[cfg(windows)]
 mod reader_source_webview;
 #[cfg(windows)]
+mod community_window;
+#[cfg(windows)]
 mod taskbar_music;
 #[cfg(windows)]
 mod tray_menu;
@@ -307,6 +309,8 @@ pub fn run(app: App) {
     #[cfg(windows)]
     let backup_busy = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     #[cfg(windows)]
+    let github_export_busy = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    #[cfg(windows)]
     let release_root = if backup_root.is_some() && cfg!(target_arch = "x86_64") { crate::tsugi_package_root() } else { None };
     #[cfg(windows)]
     let release_busy = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -461,6 +465,8 @@ pub fn run(app: App) {
             let (backup_root, backup_busy) = (backup_root.clone(), backup_busy.clone());
             #[cfg(windows)]
             let musicbrainz_lookup = RefCell::new(aiostreams_desktop_core::musicbrainz::ViewRequest::default());
+            #[cfg(windows)]
+            let github_export_busy = github_export_busy.clone();
             #[cfg(windows)]
             let media_planner_busy = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             #[cfg(windows)]
@@ -710,13 +716,52 @@ pub fn run(app: App) {
                     };
                     #[cfg(windows)]
                     let message = match message {
+                        bridge::Inbound::GithubProgressExport { request, export } => {
+                            use std::sync::atomic::Ordering;
+                            if !aiostreams_desktop_core::community::request_id(&request) { return; }
+                            let refuse = || send(UserEvent::Emit(receive_script(&Outbound::GithubProgressExportResult {
+                                request: request.clone(), file: None, error: Some("unavailable"),
+                            })));
+                            if backup_root.is_none() || reading.is_none()
+                                || github_export_busy.swap(true, Ordering::AcqRel) {
+                                refuse();
+                                return;
+                            }
+                            let (busy, worker_proxy, request_id) = (github_export_busy.clone(), proxy.clone(), request.clone());
+                            if std::thread::Builder::new().name("tsugi-github-progress".into()).spawn(move || {
+                                let (file, error) = match export.run(&request_id) {
+                                    Ok(file) => (Some(file), None),
+                                    Err(error) => (None, Some(error)),
+                                };
+                                busy.store(false, Ordering::Release);
+                                let _ = worker_proxy.send_event(UserEvent::Emit(receive_script(&Outbound::GithubProgressExportResult {
+                                    request: request_id, file, error,
+                                })));
+                            }).is_err() {
+                                github_export_busy.store(false, Ordering::Release);
+                                refuse();
+                            }
+                            return;
+                        }
+                        bridge::Inbound::OpenCommunity { request, key } => {
+                            if !aiostreams_desktop_core::community::request_id(&request) { return; }
+                            let html = if backup_root.is_some() && key.len() <= 200 {
+                                aiostreams_desktop_core::community::Community::configured().and_then(|config| config.page(&key))
+                            } else { None };
+                            if let Some(html) = html {
+                                send(UserEvent::OpenCommunity { request, key, html });
+                            } else {
+                                send(UserEvent::Emit(receive_script(&Outbound::OpenCommunityResult { request, opened: false })));
+                            }
+                            return;
+                        }
                         bridge::Inbound::MediaPlannerRequest { request, query } => {
                             use std::sync::atomic::Ordering;
                             if !aiostreams_desktop_core::media_planner::valid_request(&request) { return; }
                             let refuse = || send(UserEvent::Emit(receive_script(&Outbound::MediaPlannerResult {
                                 request: request.clone(), data: None, error: Some("unavailable".into()),
                             })));
-                            if backup_root.is_none() || media_planner_busy.swap(true, Ordering::AcqRel) {
+                            if !crate::media_planner_preview() || backup_root.is_none() || media_planner_busy.swap(true, Ordering::AcqRel) {
                                 refuse();
                                 return;
                             }
@@ -908,6 +953,8 @@ pub fn run(app: App) {
     #[cfg(windows)]
     let mut floating: Option<floating_music::FloatingMusic> = None;
     #[cfg(windows)]
+    let mut community_window: Option<(String, community_window::CommunityWindow)> = None;
+    #[cfg(windows)]
     let mut source_window: Option<reader_source_webview::ReaderSourceWindow> = None;
     #[cfg(windows)]
     let mut floating_generation = 0u64;
@@ -948,7 +995,19 @@ pub fn run(app: App) {
         match event {
             #[cfg(windows)]
             Event::WindowEvent { window_id, event, .. } if window_id != window.id() => {
-                if source_window.as_ref().is_some_and(|viewer| viewer.window.id() == window_id) {
+                if community_window.as_ref().is_some_and(|(_, viewer)| viewer.window.id() == window_id) {
+                    match event {
+                        WindowEvent::CloseRequested => {
+                            community_window.take();
+                            window.set_focus();
+                            let _ = webview.focus();
+                        }
+                        WindowEvent::Resized(size) => {
+                            if let Some((_, viewer)) = &community_window { viewer.resize(size); }
+                        }
+                        _ => {}
+                    }
+                } else if source_window.as_ref().is_some_and(|viewer| viewer.window.id() == window_id) {
                     match event {
                         WindowEvent::CloseRequested => {
                             source_window.take();
@@ -977,6 +1036,20 @@ pub fn run(app: App) {
                         _ => {}
                     }
                 }
+            }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::OpenCommunity { request, key, html }) => {
+                let opened = if let Some((current_key, viewer)) = &community_window {
+                    viewer.focus();
+                    current_key == &key
+                } else if tsugi_installing.load(std::sync::atomic::Ordering::Acquire) {
+                    false
+                } else {
+                    community_window = community_window::CommunityWindow::open(_target, &window, html, data_dir.join("community-webview"))
+                        .ok().map(|viewer| (key, viewer));
+                    community_window.is_some()
+                };
+                emit(Outbound::OpenCommunityResult { request, opened });
             }
             #[cfg(windows)]
             Event::UserEvent(UserEvent::ReadSourceWebview { request, viewer }) => {
@@ -1174,7 +1247,8 @@ pub fn run(app: App) {
                 let prepared = (|| {
                     let update = tsugi_update.clone().ok_or("update-setup-unavailable")?;
                     update.can_install()?;
-                    if window.fullscreen().is_some() || pip.is_some() || source_window.is_some()
+                    if window.fullscreen().is_some() || pip.is_some() || source_window.is_some() || community_window.is_some()
+                        || github_export_busy.load(Ordering::Acquire)
                         || backup_busy.load(Ordering::Acquire) || !external.idle_for_update()
                         || !player.borrow().as_ref().is_none_or(|p| p.idle_for_update()) {
                         return Err("update-shutdown-blocked");
@@ -1217,7 +1291,8 @@ pub fn run(app: App) {
             Event::UserEvent(UserEvent::TsugiInstallPrepared(request, outcome)) => {
                 use std::sync::atomic::Ordering;
                 let install = outcome.and_then(|(handoff, guard)| {
-                    if window.fullscreen().is_some() || pip.is_some() || source_window.is_some()
+                    if window.fullscreen().is_some() || pip.is_some() || source_window.is_some() || community_window.is_some()
+                        || github_export_busy.load(Ordering::Acquire)
                         || !external.idle_for_update()
                         || !player.borrow().as_ref().is_none_or(|p| p.idle_for_update()) {
                         return Err("update-shutdown-blocked");

@@ -162,6 +162,7 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
     await sourceCover.waitFor();
     for(const width of [2048,390]) {
       await page.setViewportSize({width,height:1124});
+      assert.match(await hero.getByRole('heading').first().evaluate(el=>getComputedStyle(el).fontFamily),/^(?:Interface|"Inter Display"),/,'Reader spotlight uses interface typography at '+width);
       const backdrop = await sourceArt.evaluate(node=>({filter:getComputedStyle(node).filter,scale:getComputedStyle(node).scale}));
       assert.deepEqual(backdrop,{filter:'brightness(0.75) blur(4px)',scale:'1.04'},'only the enlarged source cover is slightly softened');
       assert.equal(await sourceCover.evaluate(node=>getComputedStyle(node).filter),'none','jacket stays sharp');
@@ -207,6 +208,7 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
       const box=await edition.boundingBox();
       assert.ok(box.height>=(width>760?460:370));
       assert.ok(await edition.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'title fits '+width);
+      assert.match(await edition.getByRole('heading',{name:'Tsugi Original Fixture',exact:true}).evaluate(el=>getComputedStyle(el).fontFamily),/^(?:Interface|"Inter Display"),/,'Reader series title uses interface typography at '+width);
       assert.equal(await edition.getByText('Manga / In your library',{exact:true}).count(),0);
       assert.ok(await edition.locator('.tsugi-series-actions > button').first().evaluate(el=>el.classList.contains('tsugi-series-primary')));
       assert.equal(await edition.locator('.reader-cover-actions').getByRole('button',{name:'Remove from library',exact:true}).count(),1);

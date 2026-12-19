@@ -43,15 +43,16 @@ export function BookMetadataPanel({book,onChanged,disabled=false}:{book:BookEntr
       setNotice(partial?t`Metadata saved. The full description was unavailable.`:match?t`Book metadata saved.`:t`Online metadata removed. Your file and progress are unchanged.`);
     }catch{if(current(controller)){setError(t`Could not update this book. Its file and reading progress were not replaced.`);setStatus('ready');}}
   }
-  return <section className="yomi-series-summary yomi-book-metadata" data-ui="book-metadata" aria-label={t`Book metadata`}>
-    <header><h3><Trans>Book metadata</Trans></h3><p><Trans>Find a matching title, author or ISBN on Open Library. Only the search text is sent; your book file stays local.</Trans></p></header>
-    {linked&&<div className="yomi-book-metadata-current">
-      <strong>{linked.title}</strong>
-      {!!linked.authors.length&&<p>{linked.authors.join(', ')}</p>}
-      {linked.firstPublished&&<p><Trans>First published</Trans> {linked.firstPublished}</p>}
-      {linked.description&&<p className="yomi-book-description">{linked.description}</p>}
-      <div className="flex flex-wrap gap-3 items-center"><a href={bookWorkUrl(linked)} target="_blank" rel="noopener noreferrer"><Trans>View on Open Library</Trans></a><button type="button" className="tsugi-read-action" disabled={disabled||busy} onClick={()=>void apply(null)}><Trans>Remove online metadata</Trans></button></div>
-    </div>}
+  return <section className="yomi-book-metadata" data-ui="book-metadata" aria-label={t`Book metadata`}>
+    <header><h3><Trans>About this book</Trans></h3>
+      {linked?.firstPublished && <p><Trans>First published</Trans> {linked.firstPublished}</p>}
+    </header>
+    {linked?.description ? <p className="yomi-book-description">{linked.description}</p> :
+      <p className="book-detail-muted"><Trans>No synopsis has been added.</Trans></p>}
+    {linked && <a className="book-detail-source" href={bookWorkUrl(linked)} target="_blank" rel="noopener noreferrer"><Trans>View on Open Library</Trans></a>}
+    <details className="book-detail-lookup">
+      <summary><Trans>Manage book metadata</Trans></summary>
+      <p className="book-detail-muted"><Trans>Search Open Library by title, author or ISBN. Only the search text is sent; your book file stays local.</Trans></p>
     <form className="yomi-book-metadata-search" onSubmit={event=>{event.preventDefault();void search();}}>
       <label className="tsugi-reading-global" data-tsugi-search="compact"><BrushSearch aria-hidden/><input type="search" maxLength={240} value={query} onChange={event=>setQuery(event.target.value)} aria-label={t`Title, author or ISBN`} placeholder={t`Title, author or ISBN`} disabled={disabled||busy}/></label>
       <button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={disabled||busy||!query.trim()}><Trans>Find metadata</Trans></button>
@@ -65,6 +66,8 @@ export function BookMetadataPanel({book,onChanged,disabled=false}:{book:BookEntr
       <div className="min-w-0"><strong>{row.title}</strong><p>{row.authors.join(', ')}{row.firstPublished?(' · '+row.firstPublished):''}</p></div>
       <button type="button" className="tsugi-read-action" disabled={disabled||busy} onClick={()=>void apply(row)}><Trans>Use metadata</Trans></button>
     </div>)}</div>}
-    {!linked&&<a href="https://openlibrary.org" target="_blank" rel="noopener noreferrer"><Trans>Metadata and covers from Open Library</Trans></a>}
+    {linked ? <button type="button" className="tsugi-read-action" disabled={disabled||busy} onClick={()=>void apply(null)}><Trans>Remove online metadata</Trans></button> :
+      <a href="https://openlibrary.org" target="_blank" rel="noopener noreferrer"><Trans>Metadata and covers from Open Library</Trans></a>}
+    </details>
   </section>;
 }

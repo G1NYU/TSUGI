@@ -34,6 +34,8 @@ import { AnimeSeriesLinks } from './anime-series-links';
 import { normalizeSeriesIntent, publicWatchMalId, type AnimeSeriesIntent } from '@/lib/anime-series-links';
 import { WatchTitleTrailer } from './watch-title-trailer';
 import { RefractSettings } from './refract-settings';
+import { TraktSettings } from './trakt-settings';
+import { TraktIcon } from '@/components/brand-icons';
 import { SimklSettings, SimklTitleStatus, simklStatusLabel, simklStatusChoices } from './simkl-settings';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { TsugiBrand } from '@/components/tsugi-brand';
@@ -105,7 +107,7 @@ function feedback(reason: unknown) {
     default: return t`The request could not be confirmed. Refresh the installed list before retrying an installation or change.`;
   }
 }
-type WatchPane = WatchPlaybackSection|'hubs'|'home'|'discover'|'taste'|'calendar'|'continue'|'addons'|'stremio'|'nuvio'|'manual'|'plugins'|'profile'|'artwork'|'mdblist'|'tmdb'|'history'|'favorites'|'queue'|'following'|'refract'|'simkl'|'anime'|'anime-import'|'asian-drama'|'amvs';
+type WatchPane = WatchPlaybackSection|'hubs'|'home'|'discover'|'taste'|'calendar'|'continue'|'addons'|'stremio'|'nuvio'|'manual'|'plugins'|'profile'|'artwork'|'mdblist'|'tmdb'|'history'|'favorites'|'queue'|'following'|'refract'|'simkl'|'trakt'|'anime'|'anime-import'|'asian-drama'|'amvs';
 
 const WATCH_HUB_PANES:readonly WatchPane[]=['hubs','home','discover','taste','calendar','continue','anime','asian-drama','amvs','history','favorites','queue','following'];
 
@@ -1115,6 +1117,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
     ['anime-import',t`MyAnimeList XML`,'anime'],
     ['refract',t`Refract`,'refract'],
     ['simkl',t`SIMKL`,'refract'],
+    ['trakt',t`Trakt`,'refract'],
     ['playback',t`Playback`,'tv'],
     ['player',t`Player`,'tv'],
     ['audio',t`Audio`,'settings'],
@@ -1123,11 +1126,11 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
     ['theme',t`Theme`,'settings'],
     ['shortcuts',t`Shortcuts`,'settings'],
     ['profile',t`Profile settings`,'settings']
-  ] as const).filter(([id])=>(id!=='plugins'||!!onPlay)&&(id!=='simkl'||appBridge()?.simkl===true&&(!!onPlay||setupConnections))&&(id!=='refract'||!!onPlay||setupConnections)&&(!isWatchPlaybackSection(id)||!!onPlay)&&(id!=='shortcuts'||!matchMedia('(pointer: coarse)').matches)&&(id!=='anime-import'||!!onPlay));
+  ] as const).filter(([id])=>(id!=='plugins'||!!onPlay)&&(id!=='trakt'||appBridge()?.traktTracking===true&&(!!onPlay||setupConnections))&&(id!=='simkl'||appBridge()?.simkl===true&&(!!onPlay||setupConnections))&&(id!=='refract'||!!onPlay||setupConnections)&&(!isWatchPlaybackSection(id)||!!onPlay)&&(id!=='shortcuts'||!matchMedia('(pointer: coarse)').matches)&&(id!=='anime-import'||!!onPlay));
   const settingChoices=(!onPlay&&setupConnections?[...settingsTabs,['anime',t`Anime`,'anime'] as const]:settingsTabs);
   const settingGroups=([
     [t`Sources`,['addons','stremio','nuvio','manual','plugins']],
-    [t`Connections`,['tmdb','mdblist','anime-import','refract','simkl','anime']],
+    [t`Connections`,['tmdb','mdblist','anime-import','refract','simkl','trakt','anime']],
     [t`Watching`,['playback','player','audio','subtitles']],
     [t`Preferences`,['artwork','interface','theme','shortcuts','profile']]
   ] as const).map(([label,ids])=>({label,tabs:settingChoices.filter(([id])=>(ids as readonly string[]).includes(id))})).filter(group=>group.tabs.length);
@@ -1148,7 +1151,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
     {workspace&&!hubChooser&&<header className={browseChrome?'tsugi-watch-hub-header tsugi-discover-topbar':homeChrome?'tsugi-watch-hub-header tsugi-watch-home-topbar':onPlay&&!inSettings?'tsugi-watch-hub-header':'tsugi-watch-workspace-banner'} style={{'--tsugi-watch-art':"url('/design/watch/watch-hero.webp')"} as React.CSSProperties}>
       {browseChrome?<><div className="tsugi-discover-crumb"><button type="button" className="tsugi-discover-icon" aria-label={t`Back to Movies & TV`} disabled={busy} onClick={()=>void selectPane('home')}><MovieGlyph name="back"/></button><span><Trans>Movies &amp; TV</Trans></span><span aria-hidden="true">/</span><h3 id={titleId}>{animeChrome?<Trans>Anime</Trans>:dramaChrome?<Trans>Asian Drama</Trans>:amvChrome?<Trans>AMVs</Trans>:<Trans>Discover</Trans>}</h3></div>
         <div className="tsugi-discover-top-tools">{!desktopArea&&<div ref={setSearchMount} data-ui="watch-discover-search"/>}{discoverChrome&&<button type="button" className="tsugi-discover-icon" aria-label={t`Open release calendar`} disabled={busy} onClick={()=>void selectPane('calendar')}><MovieGlyph name="calendar"/></button>}<button type="button" className="tsugi-discover-icon" aria-label={t`Open Watch settings`} disabled={busy} onClick={()=>void selectPane('addons')}><TsugiWorkspaceSettingsIcon /></button></div></>:<>
-      <div className={homeChrome&&desktopArea&&layout==='rail'?'tsugi-watch-heading-copy tsugi-watch-home-heading-a11y':'tsugi-watch-heading-copy'}>{!(homeChrome&&desktopArea&&layout==='rail')&&<TsugiBrand className="tsugi-watch-header-brand"/>}<p>{!title&&(pane==='favorites'||pane==='queue')?<Trans>Movies &amp; TV</Trans>:<><Trans>Watch profile</Trans> / {activeProfile?.name}</>}</p><h3 id={titleId} className={libraryChrome?'tsugi-watch-collection-heading':undefined} tabIndex={libraryChrome?-1:undefined}>{pane==='anime'?<Trans>Anime</Trans>:pane==='discover'?<Trans>Series hub</Trans>:pane==='taste'?<Trans>Your Taste</Trans>:pane==='calendar'?<Trans>Release calendar</Trans>:pane==='continue'?<Trans>Continue watching</Trans>:pane==='asian-drama'?<Trans>Asian Drama</Trans>:pane==='amvs'?<Trans>AMVs</Trans>:pane==='following'?<Trans>Followed movies &amp; TV</Trans>:pane==='favorites'?<Trans>Favorites</Trans>:pane==='queue'?<Trans>Your queue</Trans>:pane==='history'?<Trans>Watch history</Trans>:homeChrome?<><Trans>Movies &amp; TV</Trans> <span aria-hidden="true">/</span> <Trans>Home</Trans></>:pane==='home'?<Trans>Movies &amp; TV</Trans>:<Trans>Watch settings</Trans>}</h3></div>
+      <div className={homeChrome&&desktopArea&&layout==='rail'?'tsugi-watch-heading-copy tsugi-watch-home-heading-a11y':'tsugi-watch-heading-copy'}>{!(homeChrome&&desktopArea&&layout==='rail')&&<TsugiBrand className="tsugi-watch-header-brand"/>}{pane!=='taste'&&<p>{!title&&(pane==='favorites'||pane==='queue')?<Trans>Movies &amp; TV</Trans>:<><Trans>Watch profile</Trans> / {activeProfile?.name}</>}</p>}<h3 id={titleId} className={libraryChrome?'tsugi-watch-collection-heading':undefined} tabIndex={libraryChrome?-1:undefined}>{pane==='anime'?<Trans>Anime</Trans>:pane==='discover'?<Trans>Series hub</Trans>:pane==='taste'?<Trans>Your Taste</Trans>:pane==='calendar'?<Trans>Release calendar</Trans>:pane==='continue'?<Trans>Continue watching</Trans>:pane==='asian-drama'?<Trans>Asian Drama</Trans>:pane==='amvs'?<Trans>AMVs</Trans>:pane==='following'?<Trans>Followed movies &amp; TV</Trans>:pane==='favorites'?<Trans>Favorites</Trans>:pane==='queue'?<Trans>Your queue</Trans>:pane==='history'?<Trans>Watch history</Trans>:homeChrome?<><Trans>Movies &amp; TV</Trans> <span aria-hidden="true">/</span> <Trans>Home</Trans></>:pane==='home'?<Trans>Movies &amp; TV</Trans>:<Trans>Watch settings</Trans>}</h3></div>
       {homeChrome&&profileReady&&profileId!==undefined&&<AppearanceTools key={profileId} profile={profileId} homeLayoutMount={setHomeLayoutMount}/>}
       {!desktopArea&&onPlay&&profileReady&&!title&&['home','discover','calendar','continue','anime'].includes(pane)&&<div ref={setSearchMount} className="tsugi-watch-header-search"/>}
       {(!onPlay||!desktopArea)&&<div className="tsugi-watch-header-actions">
@@ -1182,7 +1185,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
           {settingGroups.map(({label,tabs})=><optgroup key={label} label={label}>{tabs.map(([id,name])=><option key={id} value={id}>{name}</option>)}</optgroup>)}
         </select>
       </label>
-      {settingGroups.map(({label,tabs})=><div className="tsugi-watch-settings-group" key={label}><span className="tsugi-watch-settings-group-label">{label}</span><div>{tabs.map(([id,name,icon])=>{const symbol=settingsIcon(id);return <button key={id} type="button" className="tsugi-watch-nav-item" aria-pressed={pane===id} disabled={busy} onClick={()=>void selectPane(id)}>{!isWatchPlaybackSection(id)&&(providerMarkId(id)?<ProviderMark provider={id}/>:symbol?<WatchIcon name={symbol}/>:<MovieGlyph name={icon}/>)}<span>{name}</span></button>;})}</div></div>)}
+      {settingGroups.map(({label,tabs})=><div className="tsugi-watch-settings-group" key={label}><span className="tsugi-watch-settings-group-label">{label}</span><div>{tabs.map(([id,name,icon])=>{const symbol=settingsIcon(id);return <button key={id} type="button" className="tsugi-watch-nav-item" aria-pressed={pane===id} disabled={busy} onClick={()=>void selectPane(id)}>{!isWatchPlaybackSection(id)&&(id==='trakt'?<TraktIcon/>:providerMarkId(id)?<ProviderMark provider={id}/>:symbol?<WatchIcon name={symbol}/>:<MovieGlyph name={icon}/>)}<span>{name}</span></button>;})}</div></div>)}
       {onPlay&&<button type="button" className="tsugi-watch-settings-back tsugi-watch-nav-item" disabled={busy} onClick={()=>void selectPane(settingsReturnPane.current)}><WatchIcon name="Back"/><span><Trans>Back to streaming hub</Trans></span></button>}
     </nav>}
     {!workspace&&<h3 id={titleId}><Trans>Stremio addons</Trans></h3>}
@@ -1303,7 +1306,9 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
     {workspace&&onPlay&&pane==='following'&&profileReady&&profileId!==undefined&&<WatchFollowingShelf key={profileId} hidden={!!title} headingId={titleId} rows={following} posterPattern={posterPattern} busy={busy} cardActions={cardActions} openTitle={item=>void openTitle(item)} unfollow={changeFollowing}/>}
     {workspace&&onPlay&&pane==='taste'&&profileReady&&profileId!==undefined&&<WatchTaste key={profileId} profileId={profileId}
       active={historyActive} hidden={!!title} busy={busy} headingId={titleId} posterPattern={posterPattern}
-      cardActions={cardActions} openTitle={(item,opener)=>void openTitle(item,undefined,false,opener)}
+      openTitle={(item,opener)=>void openTitle(item,undefined,false,opener)}
+      favorites={collections?.favorites} changeFavorite={(item, enabled)=>changeCollection('favorites',item,enabled)}
+      openFavorites={()=>void selectPane('favorites')}
       actions={<WatchDoubleFeature profileId={profileId} disabled={busy} queue={collections?.queue} onAdd={addDoubleFeature}/>}/>}
     {workspace&&pane==='history'&&profileReady&&profileId!==undefined&&<WatchHistory key={profileId} profileId={profileId} headingId={titleId} collections={collections} busy={busy} active={historyActive} hidden={!!title} simklConnected={activeTrackers?.simkl===true} run={run} open={openHistory}/>}
     {workspace&&(pane==='anime'||pane==='anime-import')&&profileReady&&profileId!==undefined&&<MalAnimeLibrary key={profileId+':'+pane} profileId={profileId} posterPattern={posterPattern} showMalBadges={showMalBadges} sources={sources} busy={busy} historyActive={pane==='anime'&&historyActive} setupOnly={!onPlay||pane==='anime-import'} detailOpen={!!title} searchMount={searchMount} initialSearch={pane==='anime'?animeSearch:undefined} collections={collections} following={following} onFollow={item=>toggleTitleFollowing(item,true)} onUnfollow={changeFollowing} run={run} cardActions={onPlay?cardActions:undefined} openTitle={(item,sourceId)=>void openTitle(item,sourceId)} openHistory={openHistory} clearTitle={clearTitle} openAddons={()=>void selectPane('addons')} openPlaybackSettings={onPlay?()=>void selectPane('playback'):undefined}/>}
@@ -1315,6 +1320,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
     {workspace&&pane==='tmdb'&&profileReady&&profileId!==undefined&&<TmdbSettings key={profileId} profileId={profileId}/>}
     {workspace&&pane==='mdblist'&&profileReady&&profileId!==undefined&&<MdblistSettings key={profileId} profileId={profileId} openTitle={item=>void openTitle(item)}/>}
     {workspace&&pane==='refract'&&(historyActive||setupConnections)&&profileReady&&profileId!==undefined&&<RefractSettings key={profileId} profileId={profileId} busy={busy} run={run}/>}
+    {workspace&&pane==='trakt'&&appBridge()?.traktTracking===true&&(historyActive||setupConnections)&&profileReady&&profileId!==undefined&&<TraktSettings key={profileId} profileId={profileId}/>}
     {workspace&&pane==='simkl'&&appBridge()?.simkl===true&&(historyActive||setupConnections)&&profileReady&&profileId!==undefined&&<SimklSettings key={profileId} profileId={profileId} busy={busy} run={run} openTitle={onPlay?item=>void openTitle(item):undefined}/>}
     {workspace&&title&&<section ref={detailRef} tabIndex={-1} className={automatic?'space-y-3 tsugi-watch-detail':'space-y-3'} data-ui="watch-item-details"
       data-native-title={pane!=='anime'&&(title.mediaType==='movie'||title.mediaType==='series')?title.mediaType:undefined}>
