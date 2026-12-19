@@ -6760,9 +6760,6 @@ msgstr "Filter by title type"
 msgid "Find a title"
 msgstr "Find a title"
 
-#: src/components/shell/watch-saved.tsx
-msgid "From your favorites"
-msgstr "From your favorites"
 
 #: src/components/shell/watch-saved.tsx
 msgid "In your queue · {numberLabel}"
@@ -6816,9 +6813,6 @@ msgstr "Screening order"
 msgid "Search saved titles"
 msgstr "Search saved titles"
 
-#: src/components/shell/watch-saved.tsx
-msgid "Select a poster to change the feature."
-msgstr "Select a poster to change the feature."
 
 #: src/components/shell/watch-saved.tsx
 msgid "Select a title to bring it into focus."
@@ -6841,12 +6835,9 @@ msgid "Series"
 msgstr "Series"
 
 #: src/components/shell/watch-saved.tsx
-msgid "Show {name} in the spotlight"
-msgstr "Show {name} in the spotlight"
+msgid "Preview {name}"
+msgstr "Preview {name}"
 
-#: src/components/shell/watch-saved.tsx
-msgid "The collection"
-msgstr "The collection"
 
 #: src/app/home/page.tsx
 #: src/app/music/playback-queue.tsx

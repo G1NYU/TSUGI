@@ -21,8 +21,8 @@ type Props={
   actions(item:WatchCollectionItem):CardContextAction[];
 };
 
-function SavedStage({item,pane,position,total,profileId,posterPattern,disabled,onOpen}:{
-  item:WatchCollectionItem;pane:WatchCollection;position:number;total:number;profileId:number|undefined;
+function SavedStage({item,pane,position,profileId,posterPattern,disabled,onOpen}:{
+  item:WatchCollectionItem;pane:WatchCollection;position:number;profileId:number|undefined;
   posterPattern?:string;disabled:boolean;onOpen:Props['onOpen'];
 }){
   const [detail,setDetail]=React.useState<TmdbTitle>();
@@ -38,13 +38,12 @@ function SavedStage({item,pane,position,total,profileId,posterPattern,disabled,o
   return <section className="tsugi-saved-stage" data-ui="watch-saved-stage" aria-label={t`Selected title`}>
     <div className="tsugi-saved-projection" aria-hidden="true"><Artwork src={backdrop} alt="" eager/></div>
     <div className="tsugi-saved-feature-copy">
-      <small>{pane==='favorites'?t`From your favorites`:position===1?t`Up first`:t`In your queue · ${numberLabel}`}</small>
+      {pane==='queue'&&<small>{position===1?t`Up first`:t`In your queue · ${numberLabel}`}</small>}
       <h4 aria-live="polite">{item.name}</h4>
       <p className="tsugi-saved-feature-meta">{[typeName(item.mediaType),year].filter(Boolean).join(' · ')}</p>
       {detail?.description&&<p className="tsugi-saved-synopsis">{detail.description}</p>}
       <button type="button" className="tsugi-saved-open" data-ui="watch-saved-open" disabled={disabled} onClick={event=>onOpen(item,event.currentTarget)}><Trans>Open title</Trans><span className="tsugi-saved-open-glyph" aria-hidden="true"><FiArrowUpRight/><FiArrowUpRight/></span></button>
     </div>
-    {pane==='favorites'&&<span className="tsugi-saved-folio" aria-hidden="true">{number(position)}<i/>{number(total)}</span>}
   </section>;
 }
 
@@ -96,7 +95,7 @@ export function WatchSaved({pane,rows,headingId,profileId,hidden,disabled,poster
     ] as const).map(([id,label])=><button type="button" key={id} aria-pressed={filter===id} onClick={()=>setFilter(id)}>{label}</button>)}</div>
     <label className="tsugi-saved-search"><FiSearch aria-hidden/><input type="search" value={query} onChange={event=>setQuery(event.target.value)} aria-label={t`Search saved titles`} placeholder={t`Find a title`}/></label>
   </div>;
-  const stage=item&&<SavedStage key={selection} item={item} pane={pane} position={(order.get(key(item))??0)+1} total={rows?.length??0} profileId={profileId} posterPattern={posterPattern} disabled={disabled} onOpen={onOpen}/>;
+  const stage=item&&<SavedStage key={selection} item={item} pane={pane} position={(order.get(key(item))??0)+1} profileId={profileId} posterPattern={posterPattern} disabled={disabled} onOpen={onOpen}/>;
   const entries=<CardContextMenuHost><ul className="tsugi-saved-entries" role="list">{shown.map(row=>{
     const rowKey=key(row),position=(order.get(rowKey)??0)+1,name=row.name;
     const rowActions:CardContextAction[]=[
@@ -107,7 +106,7 @@ export function WatchSaved({pane,rows,headingId,profileId,hidden,disabled,poster
     const artwork=pane==='favorites'?watchPosterSources(row,posterPattern):watchLandscapeSources(row,posterPattern,row.background,...watchPosterSources(row,posterPattern));
     return <li key={rowKey} className="tsugi-saved-entry" data-selected={selection===rowKey||undefined}>
       <CardContextMenu title={row.name} actions={rowActions} disabled={disabled} cinematic>
-        <button type="button" data-ui="watch-saved-select" data-saved-key={rowKey} className="tsugi-saved-tile" disabled={disabled} aria-pressed={selection===rowKey} aria-label={t`Show ${name} in the spotlight`} onClick={event=>selectTile(rowKey,event)}>
+        <button type="button" data-ui="watch-saved-select" data-saved-key={rowKey} className="tsugi-saved-tile" disabled={disabled} aria-pressed={selection===rowKey} aria-label={t`Preview ${name}`} onClick={event=>selectTile(rowKey,event)}>
           {pane==='queue'&&<span className="tsugi-saved-ordinal" aria-hidden="true">{number(position)}</span>}
           <span className="tsugi-saved-art" data-ui="watch-saved-art"><Artwork src={artwork} alt=""/></span>
           <span className="tsugi-saved-caption"><strong>{row.name}</strong><small>{typeName(row.mediaType)}</small></span>
@@ -120,11 +119,12 @@ export function WatchSaved({pane,rows,headingId,profileId,hidden,disabled,poster
     <p>{pane==='favorites'?t`Save the titles you love from their details page.`:t`Add movies and series to watch next from their details page.`}</p>:
     !shown.length?<p role="status"><Trans>No titles match your filters.</Trans></p>:null;
   const count=rows?.length??0,removedName=removed?.item.name;
+  const titleCount=rows&&(count===1?<Trans>1 title</Trans>:<Trans>{count} titles</Trans>);
   return <section ref={root} hidden={hidden} className="tsugi-watch-saved" data-ui="watch-collection" data-saved-layout={pane} aria-labelledby={headingId}>
-    <span className="tsugi-saved-total">{rows&&(rows.length===1?<Trans>1 title</Trans>:<Trans>{count} titles</Trans>)}</span>
+    {pane==='queue'&&<span className="tsugi-saved-total">{titleCount}</span>}
     {pane==='favorites'?<>
       {stage}
-      {!!rows?.length&&<div className="tsugi-saved-toolbar"><div><h4><Trans>The collection</Trans></h4><p><Trans>Select a poster to change the feature.</Trans></p></div>{filters}</div>}
+      {!!rows?.length&&<div className="tsugi-saved-toolbar"><span className="tsugi-saved-count">{titleCount}</span>{filters}</div>}
       {empty??entries}
     </>:<>
       {!!rows?.length&&<div className="tsugi-saved-toolbar">{filters}</div>}

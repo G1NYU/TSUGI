@@ -31,8 +31,9 @@ export async function verifyWatchCollectionsBrowser({browser,origin,installDeskt
       const noPoster='https://image.tmdb.org/t/p/w500/uncached-portrait.webp';
       f.profiles[0].sources=[{sourceId:7,enabled:true,manifest:{id:'fixture.watch',name:'Watch fixture',version:'1.0.0',resources:['stream'],configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[]}}];
       const film={id:'tt123',mediaType:'movie',name:'Fixture movie',poster};
-      const peer={id:'tt456',mediaType:'series',name:'Neighbor series with a longer name',poster};
+      const peer={id:'tt456',mediaType:'series',name:'The Night Train to the City at the End of the World: A Cartographer’s Record of an Impossible Journey',poster};
       f.profiles[0].collections={favorites:[film,peer],queue:[film,peer]};
+      f.holdSavedDetails=true;
       const progress=(episodeTitle,videoId,positionMs,completed)=>({updatedAt:Date.now(),progress:{mediaType:'series',itemId:'tt111',videoId,title:'Fixture series',episodeTitle,positionMs,durationMs:120000,completed}});
       f.profiles[0].history=[
         progress('Second chapter','tt111:1:2',45000,false),
@@ -44,6 +45,15 @@ export async function verifyWatchCollectionsBrowser({browser,origin,installDeskt
       }));
       host.send=message=>{
         const request=message.action?.action;
+        if(message.type==='stremio-request'&&request?.kind==='tmdb-title'&&request.itemId===peer.id){
+          const respond=()=>f.emitPlayer({type:'stremio-result',request:message.request,error:null,data:{profileId:1,item:{
+            id:'tmdb:tv:456',tmdbId:456,imdbId:peer.id,mediaType:peer.mediaType,name:peer.name,releaseInfo:'2026',
+            description:'A cartographer boards the last night train. The map shows a city that no other passenger remembers. With each stop, another street disappears from the map, until the only route left leads back to the station where the journey began.',
+          }}});
+          if(f.holdSavedDetails)f.releaseSavedDetails=()=>{f.holdSavedDetails=false;respond();};
+          else queueMicrotask(respond);
+          return;
+        }
         if(message.type==='stremio-request'&&request?.kind==='watch-complete'){
           const rows=f.profiles.find(profile=>profile.profileId===message.action.profileId)?.history??[];
           const row=rows.find(({progress,updatedAt})=>progress.mediaType===request.mediaType&&progress.itemId===request.itemId&&progress.videoId===request.videoId&&updatedAt===request.updatedAt);
@@ -88,22 +98,58 @@ export async function verifyWatchCollectionsBrowser({browser,origin,installDeskt
       assert.ok(Math.abs(p.height-p.width*1.5)<=2,'retain true 2:3 portrait art');
       assert.ok(await section.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'History grid does not overflow');
     };
-    const select=name=>collections.getByRole('button',{name:'Show '+name+' in the spotlight',exact:true});
+    const select=name=>collections.getByRole('button',{name:'Preview '+name,exact:true});
     const options=name=>collections.getByRole('button',{name:'Options for '+name,exact:true});
     const open=collections.getByRole('button',{name:'Open title',exact:true});
-    const neighbor='Neighbor series with a longer name';
+    const neighbor='The Night Train to the City at the End of the World: A Cartographer’s Record of an Impossible Journey';
     const stage=collections.locator('[data-ui="watch-saved-stage"]');
     const posters=()=>collections.locator('[data-ui="watch-saved-art"]').evaluateAll(art=>art.map(el=>{const box=el.getBoundingClientRect();return [box.y,box.width,box.height];}));
     await nav.getByRole('button',{name:'Favorites',exact:true}).click();
     await verifyHeading('Favorites');
     await select('Fixture movie').waitFor();
-    for(const width of [2048,440]){
+    for(const width of [2048,1366,820,440,360]){
       await page.setViewportSize({width,height:width===2048?1124:900});
+      await page.emulateMedia({reducedMotion:'reduce'});
+      await select('Fixture movie').press('Enter');
+      await stage.getByRole('heading',{name:'Fixture movie',exact:true}).waitFor();
+      const bounds=()=>collections.evaluate(section=>{
+        const hero=section.querySelector('[data-ui="watch-saved-stage"]').getBoundingClientRect();
+        const art=section.querySelector('[data-ui="watch-saved-art"]').getBoundingClientRect();
+        const button=section.querySelector('[data-ui="watch-saved-open"]').getBoundingClientRect();
+        return {height:hero.height,width:hero.width,posterOffset:art.top-hero.top,buttonInset:hero.bottom-button.bottom};
+      });
+      const short=await bounds();
+      await select(neighbor).press('Enter');
+      await stage.getByRole('heading',{name:neighbor,exact:true}).waitFor();
+      if(width===2048){
+        const pending=await bounds();
+        await page.waitForFunction(()=>window.__stremioFixture.releaseSavedDetails);
+        await page.evaluate(()=>window.__stremioFixture.releaseSavedDetails());
+        await stage.getByText(/^A cartographer boards/).waitFor();
+        assert.deepEqual(await bounds(),pending,'late synopsis does not move the hero, posters or action');
+      }
+      const long=await bounds();
+      const titleInset=await stage.getByRole('heading').evaluate(el=>{
+        const title=el.getBoundingClientRect(),hero=el.closest('section').getBoundingClientRect();
+        return title.top-hero.top;
+      });
+      assert.ok(titleInset>=16,'the heading is not clipped by the top of the hero');
+      for(const field of Object.keys(short))assert.ok(Math.abs(short[field]-long[field])<=1,`Favorites ${field} stays fixed at ${width}px`);
+      assert.ok(long.buttonInset>=16,'Open title stays inside the hero');
+      if(screenshotDir&&[2048,440].includes(width)){
+        await page.mouse.move(5,10);
+        await watch.getByRole('heading',{name:'Favorites',exact:true}).evaluate(el=>el.scrollIntoView({block:'start'}));
+        await page.screenshot({path:join(screenshotDir,`watch-favorites-long-${width}.png`),animations:'disabled'});
+      }
       const [first,second]=await posters();
       assert.deepEqual(first,second,'movie and long series title have identical poster edges');
       assert.ok(Math.abs(first[2]-first[1]*1.5)<=1&&first[1]<=143,'favorite is a bounded portrait');
+      const art=await select(neighbor).locator('[data-ui="watch-saved-art"]').boundingBox();
+      const menu=await options(neighbor).boundingBox();
+      assert.ok(art&&menu&&menu.width>=44&&menu.height>=44&&menu.y>=art.y+art.height,'options stay in the caption with a 44px target');
       assert.ok(await collections.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Saved page does not overflow');
     }
+    await page.emulateMedia({reducedMotion:'no-preference'});
     await page.setViewportSize({width:2048,height:1124});
     await select('Fixture movie').click();
     await stage.getByRole('heading',{name:'Fixture movie',exact:true}).waitFor();
@@ -121,7 +167,7 @@ export async function verifyWatchCollectionsBrowser({browser,origin,installDeskt
     await options('Fixture movie').press('Enter');
     await page.getByRole('menuitem',{name:'Remove from favorites',exact:true}).click();
     await select('Fixture movie').waitFor({state:'detached'});
-    await page.waitForFunction(name=>document.activeElement?.getAttribute('aria-label')==='Show '+name+' in the spotlight',neighbor);
+    await page.waitForFunction(name=>document.activeElement?.getAttribute('aria-label')==='Preview '+name,neighbor);
     await collections.getByRole('button',{name:'Undo',exact:true}).click();
     await select('Fixture movie').waitFor();
     assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.profiles[0].collections.favorites.map(row=>row.id)),['tt123','tt456']);
