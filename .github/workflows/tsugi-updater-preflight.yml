@@ -1,0 +1,53 @@
+name: TSUGI public updater discovery preflight
+on:
+  push:
+    branches: [research/tsugi-updater-preflight]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tsugi-public-updater-preflight
+  cancel-in-progress: false
+
+jobs:
+  installed-discovery:
+    if: github.repository == 'G1NYU/TSUGI'
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require only QA additions on the exact public base
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = '5393818cc6b5aeb922fbc648c66fb94b61eb830c'
+          if ((git rev-parse HEAD^).Trim() -cne $base -or $LASTEXITCODE -ne 0) {
+            throw 'Preflight must start from the exact published v0.9.2 commit.'
+          }
+          $allowed = @(
+            '.github/workflows/tsugi-updater-preflight.yml',
+            'docs/design/tsugi-updater-acceptance.md',
+            'tools/tsugi-updater-qa/check-public-discovery.ps1'
+          )
+          $changes = @(git -c core.quotepath=false diff --no-renames --name-status $base HEAD)
+          if ($LASTEXITCODE -ne 0 -or $changes.Count -lt 2) { throw 'Preflight source diff missing.' }
+          foreach ($line in $changes) {
+            $fields = $line -split "`t", 2
+            if ($fields.Count -ne 2 -or $fields[0] -cne 'A' -or $allowed -cnotcontains $fields[1]) {
+              throw "Unexpected preflight change: $line"
+            }
+          }
+      - name: Test release discovery in the genuine installed WebView2 apps
+        shell: powershell
+        run: ./tools/tsugi-updater-qa/check-public-discovery.ps1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-public-updater-discovery
+          path: ${{ runner.temp }}/tsugi-public-discovery-*/*-updates.png
+          if-no-files-found: warn
+          retention-days: 7
