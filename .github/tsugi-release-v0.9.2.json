@@ -1,0 +1,11 @@
+{
+  "tag": "v0.9.2",
+  "commit": "5393818cc6b5aeb922fbc648c66fb94b61eb830c",
+  "run_id": "50449307753",
+  "run_attempt": "1",
+  "setup_artifact_id": "17295829959",
+  "setup_archive_sha256": "0d36bf777820293cd23dfd1bb90ef10e2d09af703501a8b7f25dbe047112e574",
+  "portable_artifact_id": "17296620720",
+  "portable_archive_sha256": "00975285a4e312157f8caf78f70152ff06a790ef3fef67ff7baa8b2908f45660",
+  "installer_sha256": "a3b1bf1f8d31523bc5aa8f496f166e36a52f883c359599a596697b1f3c04160b"
+}

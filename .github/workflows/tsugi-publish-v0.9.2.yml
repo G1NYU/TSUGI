@@ -1,0 +1,52 @@
+name: Publish verified TSUGI 0.9.2 installer
+on:
+  push:
+    branches: [release-preparation/v0.9.2]
+    paths: ['.github/tsugi-release-v0.9.2.json']
+permissions:
+  contents: read
+concurrency:
+  group: tsugi-installer-publication
+  cancel-in-progress: false
+jobs:
+  previous-identity:
+    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/release-preparation/v0.9.2' && contains(github.event.head_commit.message, '[publish verified tsugi 0.9.2]')
+    runs-on: windows-latest
+    timeout-minutes: 18
+    outputs:
+      commit: ${{ steps.previous.outputs.commit }}
+    steps:
+      - name: Read BUILD-INFO from the exact previous public setup
+        id: previous
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $setup = Join-Path $env:RUNNER_TEMP 'TSUGI-previous.exe'
+          $target = Join-Path $env:RUNNER_TEMP 'TSUGI Previous Identity'
+          Invoke-WebRequest -UseBasicParsing 'https://github.com/G1NYU/TSUGI/releases/download/v0.9.1/Tsugi-windows-x64-setup.exe' -OutFile $setup
+          if ((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant() -cne '531c6a1fbcc2e3a14da5941a7cbac5240de579c806fc3c8a83764dfd0dd19a8d') { throw 'Previous public setup hash mismatch' }
+          $args = '/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="' + $target + '"'
+          if ((Start-Process -FilePath $setup -ArgumentList $args -Wait -PassThru).ExitCode -ne 0) { throw 'Previous public setup did not install' }
+          $identity = Get-Content -LiteralPath (Join-Path $target 'BUILD-INFO.json') -Raw | ConvertFrom-Json
+          if ($identity.repository -cne 'G1NYU/TSUGI' -or $identity.commit -cnotmatch '^[a-f0-9]{40}$') { throw 'Previous public setup identity invalid' }
+          "commit=$($identity.commit)" >> $env:GITHUB_OUTPUT
+          Write-Host "Verified previous installed source: $($identity.commit)"
+  publish:
+    needs: previous-identity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check publication gates and publish the exact accepted installer
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_COMMIT: ${{ needs.previous-identity.outputs.commit }}
+        run: bash .github/scripts/tsugi-publish-v0.9.2.sh
