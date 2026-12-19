@@ -25,6 +25,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --locked -p aiostreams-desktop-core --lib read_runtime::tests::project_suki
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked -p aiostreams-desktop-core --lib read_runtime::source_inventory_tests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --locked -p aiostreams-desktop --bin aiostreams-desktop admission_tests
           exit $LASTEXITCODE
       - name: Prepare the pinned Reader runtime and original source-settings fixture

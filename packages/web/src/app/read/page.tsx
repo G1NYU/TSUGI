@@ -41,6 +41,7 @@ import { SourceFeed, useSourceFeed } from './source-feed';
 import type { FeedManga } from './source-feed-state';
 import { extensionSourceKey, groupInstalledSources, preferredSourceMember, readPreferredSourceLanguages, savePreferredSourceLanguage, READER_LANGUAGE_CHOICES, readReaderLanguages, readerLanguageMatches, saveReaderLanguages, normalizedContentWarning, readHiddenSourceLanguages, saveSourceLanguageEnabled, saveSourceLanguagePreset, sourceLanguageEnabled, sourceLanguages, sourceMatchesFilters, uniqueSourceLanguages, type ContentFilter, type SourceLanguagePreset, type SourceMetadata as Source } from './source-metadata';
 import { SourceSettings } from './source-settings';
+import { GlobalSearchExtensionSection, type GlobalSearchVariant } from './global-search-extension-section';
 import { ReaderLanguageToggle, SourceLanguageMenu, SourceLanguageSettings } from './source-language-controls';
 import { SourceIcon } from './source-icon';
 import { ExtensionHealthBadge, SourceHealthBadge, SourceHealthCheck, useExtensionHealthTime } from '@/components/shell/source-health';
@@ -154,7 +155,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [globalTerm, setGlobalTerm] = React.useState('');
   const [globalResults, setGlobalResults] = React.useState<SearchGroup[]>([]);
   const [globalCompleted, setGlobalCompleted] = React.useState(0);
-  const [globalSourceCount, setGlobalSourceCount] = React.useState<number | null>(null);
+  const [globalSources, setGlobalSources] = React.useState<Source[] | null>(null);
+  const globalSourceCount = globalSources?.length ?? null;
   const [globalSearching, setGlobalSearching] = React.useState(false);
   const [globalStopped, setGlobalStopped] = React.useState(false);
   const searchGeneration = React.useRef(0);
@@ -400,17 +402,17 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     setPreviewManga(null);
     setPreviewLoading(false);
   }
-  async function searchAll() {
-    const term = globalQuery.trim();
+  async function searchAll(query = globalQuery, enabled = readerLanguages) {
+    const term = query.trim();
     if (!term || lock.current) return;
     clearPreview();
     const generation = ++searchGeneration.current;
     const current = () => active.current && searchGeneration.current === generation;
     setError('');
-    setGlobalTerm('');
+    setGlobalTerm(term);
     setGlobalCompleted(0);
     setGlobalResults([]);
-    setGlobalSourceCount(null);
+    setGlobalSources(null);
     setGlobalSearching(true);
     setGlobalStopped(false);
     try {
@@ -420,10 +422,9 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       if (!current()) return;
       if (inventory.complete !== true) throw new Error(t({ id: 'The installed source list is incomplete. Retry global search.', message: 'The installed source list is incomplete. Retry global search.' }));
       const hidden = readHiddenSourceLanguages();
-      const available = inventory.nodes.filter(item => item.id !== '0' && sourceLanguageEnabled(item, hidden) && readerLanguageMatches(item.lang, readerLanguages));
-      setGlobalSourceCount(available.length);
+      const available = inventory.nodes.filter(item => item.id !== '0' && sourceLanguageEnabled(item, hidden) && readerLanguageMatches(item.lang, enabled));
+      setGlobalSources(available);
       if (!available.length) return;
-      setGlobalTerm(term);
 
       const flights = searchFlights.current;
       const pending = Array.from(available.entries());
@@ -720,7 +721,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     onSeriesSearchOpened?.(seriesSearch);
     searchGeneration.current++;
     previewGeneration.current++;
-    setGlobalSearching(false);setGlobalStopped(false);setGlobalResults([]);setGlobalTerm('');setGlobalSourceCount(null);
+    setGlobalSearching(false);setGlobalStopped(false);setGlobalResults([]);setGlobalTerm('');setGlobalSources(null);
     setDetails(null);setPreviewManga(null);setPreviewLoading(false);setImportedTitleKey(null);setSettingsReturn(null);
     setGlobalQuery(seriesSearch.title);setError('');setSource('');setBrowse(null);
     setTab('browse');setBrowseTab('search');content.current?.scrollTo(0,0);
@@ -983,6 +984,17 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const activeCatalogueIssue = catalogueIssue?.source === source ? catalogueIssue : null;
   const availableSources = sources.filter(item => sourceLanguageEnabled(item, hiddenSourceLanguages) && readerLanguageMatches(item.lang, readerLanguages));
   const visibleGlobalResults = globalResults.filter(({source: item}) => sourceLanguageEnabled(item, hiddenSourceLanguages) && readerLanguageMatches(item.lang, readerLanguages));
+  const completedGlobalSources = new Map(visibleGlobalResults.map(variant => [variant.source.id, variant]));
+  const globalExtensionSections = new Map<string, { first: Source; variants: GlobalSearchVariant<Catalogue>[] }>();
+  for (const item of globalSources ?? []) {
+    if (!sourceLanguageEnabled(item, hiddenSourceLanguages) || !readerLanguageMatches(item.lang, readerLanguages)) continue;
+    const variant = completedGlobalSources.get(item.id);
+    if (!variant && !globalSearching) continue;
+    const key = item.extension?.isInstalled && item.extension?.storeIndexUrl ? extensionSourceKey(item.extension) : 'id:' + item.id;
+    const group = globalExtensionSections.get(key) ?? { first: item, variants: [] };
+    group.variants.push(variant ?? { source: item });
+    globalExtensionSections.set(key, group);
+  }
   const matchingSources = availableSources.filter(item => sourceMatchesFilters(item, sourceFilter, sourceLanguage, sourceContent));
   const matchingSourceIds = new Set(matchingSources.map(item => item.id));
   const installedSourceGroups = groupInstalledSources(sources);
@@ -1041,12 +1053,18 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     setReaderLanguages(next);
     setSourceLanguage('');
     setExtensionLanguage('');
-    stopGlobalSearch();
-    setGlobalResults([]);
-    setGlobalTerm('');
-    setGlobalCompleted(0);
-    setGlobalSourceCount(null);
-    setGlobalStopped(false);
+    const changed = next.length !== readerLanguages.length || next.some(language => !readerLanguages.includes(language));
+    if (changed) {
+      if (tab === 'browse' && browseTab === 'search' && globalTerm) void searchAll(globalTerm, next);
+      else {
+        stopGlobalSearch();
+        setGlobalResults([]);
+        setGlobalTerm('');
+        setGlobalCompleted(0);
+        setGlobalSources(null);
+        setGlobalStopped(false);
+      }
+    }
     if (selectedSource && !readerLanguageMatches(selectedSource.lang, next)) { setSource(''); setBrowse(null); }
     if (browseTab === 'extensions') void run(() => loadExtensions(0, appliedFilter, storeFilter, '', extensionState, extensionContent, false, next));
     return true;
@@ -1447,7 +1465,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
             <button key={id} disabled={busy} aria-current={browseTab === id || (id === 'sources' && browseTab === 'redo') ? 'page' : undefined} onClick={() => switchBrowse(id)}><Icon aria-hidden />{label}</button>)}
           <SelectionGlide kind="border" selection={browseTab === 'redo' ? 'sources' : browseTab} keyboard/>
         </nav>
-        {(!source || browseTab === 'extensions' || browseTab === 'search' || browseTab === 'redo') && browseTab !== 'feed' &&
+        {(!source || browseTab === 'extensions' || browseTab === 'redo') && browseTab !== 'feed' && browseTab !== 'search' &&
           <ReaderLanguageToggle languages={extensionLanguages} enabled={readerLanguages} label={languageLabel} busy={busy} onApply={applyReaderLanguages} />}
         </div>
         {redo.capability?.inventory && (browseTab === 'sources' || browseTab === 'redo') && !source && <div className="tsugi-hub-source-filters mb-5 flex flex-wrap gap-2" role="group" aria-label={t({id:'Sources by engine',message:'Sources by engine'})}>
@@ -1519,25 +1537,36 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
         </section> : browseTab === 'search' ? <section className="tsugi-global-search-workspace">
           <div className="tsugi-search-console">
             {desktopArea?.openLibrarySearch&&<button type="button" className="tsugi-read-action" onClick={()=>desktopArea.openLibrarySearch?.(globalQuery)}><Trans id="My Library">My Library</Trans></button>}
-          <div className="tsugi-search-intro"><h2><Trans id="Find your next story">Find your next story</Trans></h2><p><Trans id="Search across installed manga sources and compare their results.">Search across installed manga sources and compare their results.</Trans></p></div>
-          <form className="tsugi-search-form" onSubmit={(event) => { event.preventDefault(); void searchAll(); }}>
-            <label className="tsugi-global-search-field" data-tsugi-search="compact"><FiSearch aria-hidden />
-              <input ref={railSearchInput} className="tsugi-read-input" value={globalQuery} maxLength={200} onChange={(event) => setGlobalQuery(event.target.value)} placeholder={t({ id: "Search manga across installed sources", message: "Search manga across installed sources" })} aria-label={t({ id: "Global manga search", message: "Global manga search" })} />
-            </label>
-            <button type="submit" className="tsugi-read-action tsugi-series-primary tsugi-search-submit" disabled={busy || !globalQuery.trim()}><Trans id="Search">Search</Trans></button>
-            {globalSearching && <button type="button" className="tsugi-read-action" onClick={stopGlobalSearch}><Trans id="Stop search">Stop search</Trans></button>}
-          </form>
+          <div className="flex max-w-[860px] flex-wrap items-center gap-[10px]">
+            <form className="tsugi-search-form min-w-0 flex-[1_1_330px]" onSubmit={(event) => { event.preventDefault(); void searchAll(); }}>
+              <label className="tsugi-global-search-field" data-tsugi-search="compact"><FiSearch aria-hidden />
+                <input ref={railSearchInput} className="tsugi-read-input" value={globalQuery} maxLength={200} onChange={(event) => setGlobalQuery(event.target.value)} placeholder={t({ id: "Search manga across installed sources", message: "Search manga across installed sources" })} aria-label={t({ id: "Global manga search", message: "Global manga search" })} />
+              </label>
+              <button type="submit" className="tsugi-read-action tsugi-series-primary tsugi-search-submit" disabled={busy || !globalQuery.trim()}><Trans id="Search">Search</Trans></button>
+              {globalSearching && <button type="button" className="tsugi-read-action" onClick={stopGlobalSearch}><Trans id="Stop search">Stop search</Trans></button>}
+            </form>
+            <ReaderLanguageToggle languages={extensionLanguages} enabled={readerLanguages} label={languageLabel} busy={busy} onApply={applyReaderLanguages} />
+          </div>
           {globalSearching && globalSourceCount===null && <p role="status"><Trans id="Finding installed sources…">Finding installed sources…</Trans></p>}
           {globalStopped && <p role="status"><Trans id="Search stopped. Results already received are kept.">Search stopped. Results already received are kept.</Trans></p>}
           {globalSourceCount === 0 && !busy && <div className="mt-3"><p className="mb-2 text-sm text-[--tsugi-muted]">
             {readerLanguages.length ? <Trans id="No installed sources match your selected languages.">No installed sources match your selected languages.</Trans> : <Trans id="No installed sources. Install an extension to start browsing.">No installed sources. Install an extension to start browsing.</Trans>}
           </p><button className="tsugi-read-action" onClick={() => switchBrowse('extensions')}><Trans id="Install a source extension">Install a source extension</Trans></button></div>}
-          {globalTerm && <div className="tsugi-search-status" role="status"><span><strong>{globalTerm}</strong> · {globalCompleted} / {globalSourceCount ?? 0} <Trans id="sources checked">sources checked</Trans></span><progress value={globalCompleted} max={Math.max(1,globalSourceCount ?? 0)} aria-label={t({ id: "Source search progress", message: "Source search progress" })} /><span>{visibleGlobalResults.reduce((sum,group)=>sum+(group.result?.mangas.length??0),0)} <Trans id="results shown">results shown</Trans></span></div>}
+          {globalTerm && !!globalSourceCount && <div className="tsugi-search-status" role="status"><span><strong>{globalTerm}</strong> · {globalCompleted} / {globalSourceCount ?? 0} <Trans id="sources checked">sources checked</Trans></span><progress value={globalCompleted} max={Math.max(1,globalSourceCount ?? 0)} aria-label={t({ id: "Source search progress", message: "Source search progress" })} /><span>{visibleGlobalResults.reduce((sum,group)=>sum+(group.result?.mangas.length??0),0)} <Trans id="results shown">results shown</Trans></span></div>}
           </div>
-          {visibleGlobalResults.map((group) => <section key={group.source.id} className="tsugi-search-source" data-result-state={group.error?'error':group.result?.mangas.length?'matches':'empty'}><header className="tsugi-search-source-header"><div className="tsugi-search-source-label"><FiCompass aria-hidden /><h3>{group.source.displayName || group.source.name}</h3><span className="tsugi-search-language">{group.source.lang.toUpperCase()}</span></div><span className="tsugi-search-result-count">{group.error?<Trans id="Unavailable">Unavailable</Trans>:<><Trans id="Results">Results</Trans> <span data-count-badge="compact">{group.result?.mangas.length??0}{group.result?.hasNextPage?'+':''}</span></>}</span></header>
-            {group.error ? <p className="py-3 text-sm text-[--tsugi-muted]">{group.error}</p> : group.result?.mangas.length ? mangaGrid(group.result.mangas) : <p className="py-3 text-sm text-[--tsugi-muted]"><Trans id="No matches.">No matches.</Trans></p>}
-            {group.result?.hasNextPage && <button className="tsugi-read-action mt-2" disabled={busy} onClick={() => { stopGlobalSearch(); setBrowseTab('sources'); setSource(group.source.id); setQuery(globalTerm); setBrowse({ source: group.source.id, query: globalTerm, mode: 'search', page: 1, result: group.result! }); }}><Trans id="More results">More results</Trans></button>}
-          </section>)}
+          {[...globalExtensionSections].filter(([, group]) =>
+            group.variants.some(variant => completedGlobalSources.has(variant.source.id)),
+          ).map(([key, { first, variants }]) =>
+            <GlobalSearchExtensionSection key={key} name={first.extension?.name || first.displayName || first.name}
+              variants={variants} busy={busy} languageLabel={languageLabel}
+              repository={first.extension?.storeIndexUrl && <ReaderRepositoryOrigin index={first.extension.storeIndexUrl}
+                name={stores.find(store => store.indexUrl === first.extension?.storeIndexUrl)?.name} />}
+              renderMatches={({ result }) => mangaGrid(result.mangas)}
+              onMore={({ source: selected, result }) => {
+                stopGlobalSearch(); setBrowseTab('sources'); setSource(selected.id); setQuery(globalTerm);
+                setBrowse({ source: selected.id, query: globalTerm, mode: 'search', page: 1, result });
+              }} />,
+          )}
         </section> : !source ? <section data-ui="source-browser">
           <div className="tsugi-reading-list-header flex-wrap gap-3"><h2 className="mr-auto text-xl font-semibold"><Trans id="Installed sources">Installed sources</Trans></h2><button className="tsugi-read-action" disabled={busy} onClick={() => void run(loadSources)}><Trans id="Reload installed sources">Reload installed sources</Trans></button></div>
           <div className="tsugi-reading-filters mb-3">

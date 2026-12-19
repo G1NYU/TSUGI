@@ -46,7 +46,7 @@ function installSourceMetadataFixture(grouped = false, manyLanguages = false) {
       source('78', 'Fixture Press', { ...extensions[4], name: 'Fixture Press', lang: 'en' }, false),
       source('79', 'Fixture Press', { ...extensions[4], name: 'Fixture Press', lang: 'fr' }, false),
       source('77', 'Fixture Press', { ...extensions[4], name: 'Fixture Press', lang: 'pt-BR' }, false),
-      source('80', 'Fixture Press', { ...extensions[4], name: 'Other repository copy', lang: 'fr', storeIndexUrl: 'https://other.example.invalid/index.pb' }, false));
+      source('80', 'Fixture Press', { ...extensions[4], name: 'Fixture Press', lang: 'fr', storeIndexUrl: 'https://other.example.invalid/index.pb' }, false));
   }
   if (manyLanguages) {
     for (const [index, lang] of ['ar', 'cs', 'da', 'de', 'el', 'es', 'fi', 'he', 'hu', 'id', 'it', 'ja', 'ko', 'nl', 'no', 'sv', 'tr', 'uk', 'vi', 'zh'].entries()) {
@@ -71,7 +71,9 @@ function installSourceMetadataFixture(grouped = false, manyLanguages = false) {
       base.requests.push(action);
       if (state.failSources) return emit(message.request, null, typeof state.failSources === 'string'
         ? state.failSources : 'The original source inventory could not be verified.');
-      const reply = () => emit(message.request, { nodes: sources, totalCount: sources.length + 2, complete: true });
+      const english = state.secondEnglishSource && action.kind === 'sources' && sources.find(item => item.id === '78');
+      const nodes = english ? [...sources, { ...english, id: '81' }] : sources;
+      const reply = () => emit(message.request, { nodes, totalCount: nodes.length + 2, complete: true });
       if (state.holdSources) { state.releaseSources = reply; return; }
       return reply();
     }
@@ -97,8 +99,18 @@ function installSourceMetadataFixture(grouped = false, manyLanguages = false) {
     if (action.kind === 'catalogue' || action.kind === 'global-catalogue') {
       base.requests.push(action);
       if (state.catalogueFailure) return emit(message.request, null, state.catalogueFailure);
-      const title = grouped && action.kind === 'catalogue' && action.mode !== 'search' ? { 78: 'English fixture title', 79: 'French fixture title', 77: 'Portuguese fixture title' }[action.source] : undefined;
-      return emit(message.request, { mangas: title ? [{ id: Number(action.source), sourceId: action.source, title, thumbnailUrl: '' }] : [], hasNextPage: false });
+      if (grouped && action.kind === 'global-catalogue' && action.query === 'with problems') {
+        if (action.source === '78') return emit(message.request, { mangas: [], hasNextPage: false });
+        if (action.source === '77') return emit(message.request, null, 'Fixture source timed out.');
+      }
+      const title = grouped ? { 78: 'English fixture title', 79: 'French fixture title', 77: 'Portuguese fixture title', 80: 'Other repository fixture title', 81: 'Another English edition fixture' }[action.source] : undefined;
+      const mangaTitle = action.source === '78' && action.query === 'Dungeon Reset' ? 'Dungeon Reset' : title;
+      const manga = mangaTitle ? { id: Number(action.source), sourceId: action.source, title: mangaTitle, thumbnailUrl: '' } : null;
+      const mangas = manga ? [manga] : [];
+      if (manga && action.kind === 'global-catalogue' && ['77', '78'].includes(action.source)) {
+        mangas.push({ ...manga, id: manga.id + 100, title: 'Shared multilingual fixture' });
+      }
+      return emit(message.request, { mangas, hasNextPage: action.kind === 'global-catalogue' && action.source === '77' });
     }
     if (action.kind === 'install-extension' || action.kind === 'uninstall-extension') {
       base.requests.push(action);
@@ -508,7 +520,67 @@ export async function verifySourceLanguageGroupsBrowser({ browser, origin, insta
       await search.fill('fictional'); await search.press('Enter');
       await page.waitForFunction(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'global-catalogue').length === 3);
       assert.deepEqual(await page.evaluate(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'global-catalogue').map(action => action.source)), ['78', '77', '80']);
-      await page.waitForFunction(()=>document.querySelectorAll('.tsugi-search-source').length===3);
+      const workspace = read.locator('.tsugi-global-search-workspace');
+      const cardTitle = (region, title) => region.locator('.tsugi-manga-title').filter({ hasText: title });
+      const sameName = workspace.getByRole('region', { name: 'Fixture Press', exact: true });
+      const groupedResults = sameName.filter({ hasText: 'English fixture title' });
+      const mirrorResults = sameName.filter({ hasText: 'Other repository fixture title' });
+      await cardTitle(groupedResults, /^English fixture title$/).waitFor();
+      await cardTitle(groupedResults, /^Portuguese fixture title$/).waitFor();
+      await cardTitle(mirrorResults, /^Other repository fixture title$/).waitFor();
+      assert.equal(await sameName.count(), 2, 'identical display names from separate repositories stay distinct');
+      assert.equal(await cardTitle(groupedResults, /^Shared multilingual fixture$/).count(), 2,
+        'the same title in two languages is preserved under one extension');
+      assert.equal(await preference.count(), 1, 'the saved languages control is not duplicated');
+      assert.ok(await preference.evaluate(button => !button.closest('form')), 'language settings are not nested in the search form');
+
+      // Applying a saved language filter runs the committed search, not an
+      // unsubmitted draft that happens to be in the input.
+      await search.fill('unsubmitted draft');
+      await preference.click();
+      await languageDialog.getByRole('checkbox', { name: 'French', exact: true }).check();
+      await languageDialog.getByRole('button', { name: 'Apply languages', exact: true }).click();
+      await workspace.locator('progress[value="1"][max="1"]').waitFor();
+      assert.equal(await groupedResults.count(), 0, 'disabled French from this owner stays hidden');
+      assert.equal(await mirrorResults.count(), 1, 'French from the other repository stays enabled');
+      assert.equal(await search.inputValue(), 'unsubmitted draft');
+      assert.deepEqual(await page.evaluate(() => {
+        const calls = window.__sourceMetadataFixture.calls.filter(action => action.kind === 'global-catalogue');
+        return calls.slice(3).map(action => [action.query, action.source]);
+      }), [['fictional', '80']]);
+      await preference.click();
+      await languageDialog.getByRole('button', { name: 'Show all languages', exact: true }).click();
+      await languageDialog.getByRole('button', { name: 'Apply languages', exact: true }).click();
+      await cardTitle(groupedResults, /^Portuguese fixture title$/).waitFor();
+
+      const requestsBeforeSelect = await page.evaluate(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'global-catalogue').length);
+      await groupedResults.getByRole('button', { name: /Result language for Fixture Press/ }).click();
+      await page.getByRole('menuitemradio', { name: /Portuguese/ }).click();
+      const portugueseResults = sameName.filter({ hasText: 'Portuguese fixture title' });
+      await cardTitle(portugueseResults, /^Portuguese fixture title$/).waitFor();
+      assert.equal(await cardTitle(portugueseResults, /^English fixture title$/).count(), 0);
+      assert.equal(await cardTitle(portugueseResults, /^Shared multilingual fixture$/).count(), 1);
+      assert.equal(await page.evaluate(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'global-catalogue').length),
+        requestsBeforeSelect, 'selecting an already-searched result language does not refetch');
+      await portugueseResults.getByRole('button', { name: 'More results', exact: true }).click();
+      await read.getByRole('button', { name: 'Next', exact: true }).click();
+      await page.waitForFunction(() => window.__sourceMetadataFixture.calls.some(action =>
+        action.kind === 'catalogue' && action.page === 2 && action.mode === 'search' && action.query === 'fictional' && action.source === '77'));
+
+      await rail.getByRole('button', { name: 'Global search', exact: true }).click();
+      await search.fill('with problems'); await search.press('Enter');
+      await workspace.locator('progress[value="3"][max="3"]').waitFor();
+      const status = sameName.locator('summary').filter({ hasText: /1 source with no matches.*1 source unavailable/s });
+      assert.equal(await status.count(), 1, 'one compact disclosure for an empty sibling and failed sibling');
+      const statusRows = status.locator('..').locator('li');
+      const failedSource = statusRows.filter({ hasText: 'Fixture source timed out.' });
+      assert.equal(await failedSource.count(), 1);
+      assert.equal(await failedSource.isVisible(), false);
+      await status.click();
+      await failedSource.waitFor();
+      await statusRows.filter({ hasText: 'No matches.' }).waitFor();
+      await cardTitle(mirrorResults, /^Other repository fixture title$/).waitFor();
+
       await editLanguages();
       assert.equal(await french.isChecked(), false, 'preference persists across reload');
       const englishOnly = dialog.getByRole('button', { name: 'English only', exact: true });
@@ -525,8 +597,8 @@ export async function verifySourceLanguageGroupsBrowser({ browser, origin, insta
       if (screenshotDir) await page.screenshot({path:join(screenshotDir, `reader-disable-all-${width}.png`), animations:'disabled'});
       await dialog.getByRole('button',{name:'Close',exact:true}).click();
       await rail.getByRole('button',{name:'Global search',exact:true}).click();
-      assert.deepEqual(await read.locator('.tsugi-search-source .tsugi-search-language').allTextContents(),['FR'],
-        'cached results from disabled languages are hidden immediately, but the other repo stays');
+      await cardTitle(mirrorResults, /^Other repository fixture title$/).waitFor();
+      assert.equal(await sameName.count(), 1, 'cached results from disabled languages are hidden immediately, but the other repo stays');
       await search.fill('after disabling'); await search.press('Enter');
       await page.waitForFunction(()=>window.__sourceMetadataFixture.calls.filter(action=>action.kind==='global-catalogue'&&action.query==='after disabling').length===1);
       assert.deepEqual(await page.evaluate(()=>window.__sourceMetadataFixture.calls.filter(action=>action.kind==='global-catalogue'&&action.query==='after disabling').map(action=>action.source)),['80']);
@@ -541,9 +613,27 @@ export async function verifySourceLanguageGroupsBrowser({ browser, origin, insta
       await rail.getByRole('button', { name: 'Browse', exact: true }).click();
       await row('78').getByText('English', { exact: true }).waitFor();
       await rail.getByRole('button',{name:'Global search',exact:true}).click();
-      await search.fill('after enabling English'); await search.press('Enter');
-      await page.waitForFunction(()=>window.__sourceMetadataFixture.calls.filter(action=>action.kind==='global-catalogue').length===2);
-      assert.deepEqual(await page.evaluate(()=>window.__sourceMetadataFixture.calls.filter(action=>action.kind==='global-catalogue').map(action=>action.source)),['78','80']);
+      const dungeonSources = () => page.evaluate(() => window.__sourceMetadataFixture.calls
+        .filter(action => action.kind === 'global-catalogue' && action.query === 'Dungeon Reset').map(action => action.source));
+      await page.evaluate(() => { window.__sourceMetadataFixture.secondEnglishSource = true; });
+      await search.fill('Dungeon Reset'); await search.press('Enter');
+      await workspace.locator('progress[value="3"][max="3"]').waitFor();
+      await cardTitle(workspace, /^Dungeon Reset$/).waitFor();
+      assert.deepEqual(await dungeonSources(), ['78', '80', '81'],
+        'this extension keeps both exact English source IDs and leaves another repository alone');
+      await preference.click();
+      await languageDialog.getByRole('checkbox', { name: 'English', exact: true }).check();
+      await languageDialog.getByRole('button', { name: 'Apply languages', exact: true }).click();
+      await workspace.locator('progress[value="2"][max="2"]').waitFor();
+      assert.deepEqual(await dungeonSources(), ['78', '80', '81', '78', '81'],
+        'enabling only English globally reruns Dungeon Reset without non-English native lookups');
+      assert.equal(await sameName.count(), 1, 'two distinct English IDs from one repository render as one extension');
+      await cardTitle(sameName, /^Another English edition fixture$/).waitFor();
+      assert.equal(await cardTitle(sameName, /^Other repository fixture title$/).count(), 0);
+      await preference.click();
+      await languageDialog.getByRole('button', { name: 'Show all languages', exact: true }).click();
+      await languageDialog.getByRole('button', { name: 'Apply languages', exact: true }).click();
+      await workspace.locator('progress[value="3"][max="3"]').waitFor();
       await editLanguages();
       await dialog.getByRole('status').getByText('1 of 3 languages enabled', { exact: true }).waitFor();
       await dialog.getByRole('button', { name: 'Enable all languages', exact: true }).click();

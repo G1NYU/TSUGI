@@ -174,6 +174,11 @@ fn packaged_runtime_source_preferences_preserve_secrets_and_recover_listener_fai
     managed.assign_category(manga, category["category"]["id"].as_i64().unwrap() as i32, true).unwrap();
     let before_reading = reading_state(&managed, manga);
     let before_sources = managed.source_inventory().expect("verified inventory before source settings");
+    let search_origins = managed.query(ReadOperation::Sources).expect("verify the pinned JVM supports search origins");
+    let search_source = search_origins["nodes"].as_array().unwrap().iter().find(|row| row["id"] == SOURCE).unwrap();
+    let inventory_source = before_sources["nodes"].as_array().unwrap().iter().find(|row| row["id"] == SOURCE).unwrap();
+    assert_eq!(search_source["extension"], inventory_source["extension"]);
+    assert_eq!(search_source["extension"]["storeIndexUrl"], store.url.as_str());
 
     let initial = load(&managed);
     assert_eq!(control(&initial, "Original switch")["value"], true);
