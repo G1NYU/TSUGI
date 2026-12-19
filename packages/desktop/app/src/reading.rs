@@ -1,5 +1,6 @@
-//! Windows-only, lazy reader worker. All runtime access is serialized off the UI
-//! thread. Credentials, page routes and the Java process remain native-owned.
+//! Windows-only, lazy Reader worker. Runtime state and mutations stay on the
+//! actor; bounded global catalogue requests can use its authenticated client.
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::fs;
 use std::process::{Command, Stdio};
@@ -18,7 +19,7 @@ use aiostreams_desktop_core::{read_redo, read_redo_repositories};
 use aiostreams_desktop_core::read_redo_dispatch::{RedoController, RedoResponse};
 use aiostreams_desktop_core::downloads::Downloads;
 use aiostreams_desktop_core::read_tracker_provider::{TrackerActor, provider_from_id};
-use aiostreams_desktop_core::read_runtime::{CatalogueMode, ChapterPages, DownloadCleanupReview, ImageCacheCleanupReview, LocalImportReview, MihonImportReview, SourcePreferencesReview, ReadJob, ReadOperation, ReadRuntime};
+use aiostreams_desktop_core::read_runtime::{CatalogueMode, ChapterPages, DownloadCleanupReview, ImageCacheCleanupReview, LocalImportReview, MihonImportReview, SourcePreferencesReview, ReadJob, ReadOperation, ReadRuntime, GLOBAL_CATALOGUE_TIMEOUT};
 use serde_json::{Value, json};
 
 use crate::Args;
@@ -170,19 +171,34 @@ struct CachedImage {
 type Cache = Arc<Mutex<Option<CachedImage>>>;
 type Emit = Arc<dyn Fn(Outbound) + Send + Sync>;
 const UPDATING: &str = "Reader is preparing to install an update.";
+const GLOBAL_SEARCH_LIMIT: usize = 3;
+const GLOBAL_SEARCH_BACKOFF: Duration = Duration::from_secs(30);
 const READER_BUSY: &str = "Reader is busy. Finish the current operation before installing the update.";
 
 #[derive(Debug, Default)]
 struct Admission {
     pending: usize,
+    searches: usize,
+    search_backoff: HashMap<String, Instant>,
     updating: bool,
 }
 
-struct ReaderRequestPermit(Arc<Mutex<Admission>>);
+struct ReaderRequestPermit(Arc<Mutex<Admission>>, bool);
+
+impl ReaderRequestPermit {
+    fn record_search_timeout(&self, source: String) {
+        if let Ok(mut state) = self.0.lock() {
+            state.search_backoff.insert(source, Instant::now() + GLOBAL_SEARCH_BACKOFF);
+        }
+    }
+}
 
 impl Drop for ReaderRequestPermit {
     fn drop(&mut self) {
-        if let Ok(mut state) = self.0.lock() { state.pending -= 1; }
+        if let Ok(mut state) = self.0.lock() {
+            state.pending -= 1;
+            state.searches -= usize::from(self.1);
+        }
     }
 }
 
@@ -196,11 +212,20 @@ impl Drop for ReaderUpdateGuard {
     }
 }
 
-fn admit_request(gate: &Arc<Mutex<Admission>>) -> Result<ReaderRequestPermit, &'static str> {
+fn admit_request(gate: &Arc<Mutex<Admission>>, source: Option<&str>) -> Result<ReaderRequestPermit, &'static str> {
     let mut state = gate.lock().map_err(|_| READER_BUSY)?;
     if state.updating { return Err(UPDATING); }
+    let search = source.is_some();
+    if let Some(source) = source {
+        let now = Instant::now();
+        state.search_backoff.retain(|_, expiry| *expiry > now);
+        // Suwayomi can keep working after the HTTP connection times out.
+        if state.search_backoff.contains_key(source) { return Err(GLOBAL_CATALOGUE_TIMEOUT); }
+        if state.searches >= GLOBAL_SEARCH_LIMIT { return Err("Manga search is busy. Try again."); }
+    }
     state.pending += 1;
-    Ok(ReaderRequestPermit(gate.clone()))
+    state.searches += usize::from(search);
+    Ok(ReaderRequestPermit(gate.clone(), search))
 }
 
 fn admit_update(gate: &Arc<Mutex<Admission>>) -> Result<ReaderUpdateGuard, &'static str> {
@@ -217,7 +242,7 @@ mod admission_tests {
     #[test]
     fn pending_read_blocks_update_until_the_permit_is_released() {
         let gate = Arc::new(Mutex::new(Admission::default()));
-        let read = admit_request(&gate).unwrap();
+        let read = admit_request(&gate, None).unwrap();
         assert_eq!(admit_update(&gate).unwrap_err(), READER_BUSY);
         drop(read);
         assert!(admit_update(&gate).is_ok());
@@ -227,10 +252,37 @@ mod admission_tests {
     fn update_guard_blocks_new_reads_and_another_update_then_reopens() {
         let gate = Arc::new(Mutex::new(Admission::default()));
         let guard = admit_update(&gate).unwrap();
-        assert!(matches!(admit_request(&gate), Err(UPDATING)));
+        assert!(matches!(admit_request(&gate, None), Err(UPDATING)));
         assert_eq!(admit_update(&gate).unwrap_err(), READER_BUSY);
         drop(guard);
-        assert!(admit_request(&gate).is_ok());
+        assert!(admit_request(&gate, None).is_ok());
+    }
+
+    #[test]
+    fn search_limit_does_not_block_ordinary_reads_and_keeps_update_guarded() {
+        let gate = Arc::new(Mutex::new(Admission::default()));
+        let mut searches = (0..GLOBAL_SEARCH_LIMIT).map(|_| admit_request(&gate, Some("99")).unwrap()).collect::<Vec<_>>();
+        assert!(admit_request(&gate, Some("99")).is_err());
+        let ordinary = admit_request(&gate, None).unwrap();
+        drop(searches.pop());
+        searches.push(admit_request(&gate, Some("99")).unwrap());
+        drop(ordinary);
+        assert_eq!(admit_update(&gate).unwrap_err(), READER_BUSY);
+        drop(searches);
+        assert!(admit_update(&gate).is_ok());
+    }
+
+    #[test]
+    fn search_timeout_backs_off_one_source_until_expiry() {
+        let gate = Arc::new(Mutex::new(Admission::default()));
+        let search = admit_request(&gate, Some("12345")).unwrap();
+        search.record_search_timeout("12345".to_owned());
+        drop(search);
+        assert!(matches!(admit_request(&gate, Some("12345")), Err(GLOBAL_CATALOGUE_TIMEOUT)));
+        assert!(admit_request(&gate, Some("23456")).is_ok());
+        assert!(admit_request(&gate, None).is_ok(), "ordinary catalogue does not use this backoff");
+        gate.lock().unwrap().search_backoff.insert("12345".to_owned(), Instant::now());
+        assert!(admit_request(&gate, Some("12345")).is_ok());
     }
 
     #[test]
@@ -240,7 +292,7 @@ mod admission_tests {
         drop(rx);
         let guard = admit_update(&gate).unwrap();
         assert!(tx.try_send(Work::PrepareUpdate(guard, Box::new(|_| panic!("not queued")))).is_err());
-        assert!(admit_request(&gate).is_ok());
+        assert!(admit_request(&gate, None).is_ok());
     }
 }
 
@@ -272,6 +324,7 @@ impl Worker {
         let (stopped, images, reply) = (stop.clone(), cache.clone(), emit.clone());
         let thread = thread::spawn(move || {
             let mut reader: Option<ReadRuntime> = None;
+            let mut searches: Vec<JoinHandle<()>> = Vec::new();
             let mut update_stopping = false;
             let mut redo = RedoController::default();
             let mut redo_registry = None;
@@ -297,7 +350,7 @@ impl Worker {
                     },
                     Err(RecvTimeoutError::Disconnected) => break,
                 };
-                let (request, action, _permit) = match work {
+                let (request, action, permit) = match work {
                     Work::Read(request, action, permit) => (request, action, permit),
                     Work::PrepareUpdate(guard, callback) => {
                         let result = (|| {
@@ -329,7 +382,7 @@ impl Worker {
                 };
                 if stopped.load(Ordering::Acquire) { break; }
                 if update_stopping {
-                    if reader.as_mut().is_some_and(|runtime| !runtime.update_exit_observed()) {
+                    if reader.as_mut().is_some_and(|runtime| !runtime.owned_processes_exited()) {
                         answer(&reply, request, Err("Reader is still closing. Try again shortly."));
                         continue;
                     }
@@ -398,6 +451,35 @@ impl Worker {
                     },
                     legacy => (legacy, false),
                 };
+                if let ReadAction::GlobalCatalogue { source, query } = action {
+                    searches.retain(|job| !job.is_finished());
+                    let Some(reader) = &reader else {
+                        answer(&reply, request, Err("Reader is not ready to search."));
+                        continue;
+                    };
+                    let search = reader.global_catalogue();
+                    let (request_id, emit, stop) = (request.clone(), reply.clone(), stopped.clone());
+                    let job = thread::Builder::new().spawn(move || {
+                        let result = if stop.load(Ordering::Acquire) { Err("Reading is closing.") } else { search(&source, &query) };
+                        if result.as_ref().is_err_and(|error| *error == GLOBAL_CATALOGUE_TIMEOUT) {
+                            permit.record_search_timeout(source);
+                        }
+                        drop(permit); // The next request can enter as soon as its reply is seen.
+                        if !stop.load(Ordering::Acquire) { answer(&emit, request_id, result); }
+                    });
+                    match job {
+                        Ok(job) => searches.push(job),
+                        Err(_) => answer(&reply, request, Err("Could not start manga search.")),
+                    }
+                    continue;
+                }
+                // Do not race a runtime restart or a reviewed extension transaction.
+                if matches!(&action, ReadAction::OpenSourceWebview { .. } | ReadAction::InstallExtension { .. }
+                    | ReadAction::UninstallExtension { .. } | ReadAction::UpdateExtension { .. }
+                    | ReadAction::ApplySourcePreference { .. } | ReadAction::ApplyImageCacheCleanup { .. }
+                    | ReadAction::ApplyMihonImport { .. }) {
+                    for job in searches.drain(..) { let _ = job.join(); }
+                }
                 if reading_novels::is_novel(&action) {
                     let result = novels.handle(action, &stopped, |message|
                         confirm(owner, "Tsugi novel extension", message) && !stopped.load(Ordering::Acquire));
@@ -423,6 +505,20 @@ impl Worker {
                     }
                     continue;
                 }
+                // Preference recovery can deliberately leave the JVM stopped. An
+                // inventory retry must not reuse its dead port or bypass ownership.
+                if matches!(&action, ReadAction::Sources | ReadAction::SourceInventory)
+                    && chapter.is_none()
+                    && reader.as_mut().is_some_and(ReadRuntime::owned_processes_exited)
+                    && automatic.as_ref().is_none_or(|actor| {
+                        let status = actor.status(None);
+                        status["busy"] == false && status["storageError"] == false
+                    })
+                {
+                    for job in searches.drain(..) { let _ = job.join(); }
+                    reader = None;
+                    automatic = None;
+                }
                 let result = (|| {
                     let preparing = matches!(&action, ReadAction::Prepare);
                     if preparing {
@@ -445,6 +541,7 @@ impl Worker {
                     answer(&reply, request, result);
                 }
             }
+            for job in searches { let _ = job.join(); }
             drop(redo);
             drop(local_import.take());
             drop(automatic.take());
@@ -467,7 +564,8 @@ impl Worker {
             answer(&self.emit, request, Err("Reading is closing."));
             return;
         }
-        let permit = match admit_request(&self.admission) {
+        let search_source = match &action { ReadAction::GlobalCatalogue { source, .. } => Some(source.as_str()), _ => None };
+        let permit = match admit_request(&self.admission, search_source) {
             Ok(permit) => permit,
             Err(error) => { answer(&self.emit, request, Err(error)); return; }
         };
@@ -603,7 +701,7 @@ fn execute(
     }
     const AUTO_UNAVAILABLE:&str="Automatic tracking storage is unavailable. Existing reading and manual tracking remain available.";
     match action {
-        ReadAction::EngineRead { .. } => Err("Invalid Reader routing state."),
+        ReadAction::EngineRead { .. } | ReadAction::GlobalCatalogue { .. } => Err("Invalid Reader routing state."),
         ReadAction::OpenSourceWebview { .. } => Err("Source WebView requires the desktop window."),
         ReadAction::AutoTrackerStatus { manga_id } => Ok(automatic.as_ref().ok_or(AUTO_UNAVAILABLE)?.status(manga_id)),
         ReadAction::AutoTrackerConnect { id, token } => {

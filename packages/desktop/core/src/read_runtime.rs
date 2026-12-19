@@ -206,11 +206,15 @@ fn verify_listener_rows(words: &[u32], port: u16, pid: u32) -> Result<(), &'stat
     if matched { Ok(()) } else { Err(invalid) }
 }
 
+pub const GLOBAL_CATALOGUE_TIMEOUT: &str = "This manga source did not reply in time.";
+
+#[derive(Clone)]
 struct ReadClient {
     owner_pid: u32,
     agent: ureq::Agent,
     port: u16,
     authorization: String,
+    global_search: bool,
 }
 
 struct Reply {
@@ -320,6 +324,7 @@ impl ReadClient {
                 .into(),
             port,
             authorization: format!("Basic {}", STANDARD.encode(format!("{USER}:{password}"))),
+            global_search: false,
         }
     }
 
@@ -334,6 +339,17 @@ impl ReadClient {
                 .build().into(),
             port: self.port,
             authorization: self.authorization.clone(),
+            global_search: false,
+        }
+    }
+
+    fn request_error(&self, error: ureq::Error, fallback: &'static str) -> &'static str {
+        if self.global_search && (matches!(error, ureq::Error::Timeout(_))
+            || matches!(error, ureq::Error::Io(ref io) if io.kind() == std::io::ErrorKind::TimedOut))
+        {
+            GLOBAL_CATALOGUE_TIMEOUT
+        } else {
+            fallback
         }
     }
 
@@ -364,7 +380,7 @@ impl ReadClient {
         }
         let mut response = request
             .send(json!({ "query": document, "variables": variables }).to_string())
-            .map_err(|_| "Reading server did not respond.")?;
+            .map_err(|error| self.request_error(error, "Reading server did not respond."))?;
         let status = response.status().as_u16();
         let challenge = response
             .headers()
@@ -382,7 +398,7 @@ impl ReadClient {
             .as_reader()
             .take(MAX_RESPONSE + 1)
             .read_to_end(&mut bytes)
-            .map_err(|_| "Could not read reading server response.")?;
+            .map_err(|error| self.request_error(error.into(), "Could not read reading server response."))?;
         if bytes.len() as u64 > MAX_RESPONSE {
             return Err("Reading server response exceeded its limit.");
         }
@@ -2230,18 +2246,16 @@ impl ReadRuntime {
             CatalogueMode::Search(_) => return Err("Invalid reading search."),
         };
         if source == "0" { self.preflight_local_import_catalogue(query)?; }
-        let mut result = self.client.slow().mutation(
-            "mutation TsugiCatalogue($input: FetchSourceMangaInput!) { fetchSourceManga(input: $input) { hasNextPage mangas { id sourceId url title author thumbnailUrl inLibrary } } }",
-            "fetchSourceManga",
-            json!({ "source": source, "page": page, "type": kind, "query": query }),
-        )?;
+        let mut result = fetch_catalogue(&self.client.slow(), source, page, kind, query)?;
         if source == "0" { self.complete_local_import_catalogue(&mut result, query)?; }
-        // URL is used only for native local-import ownership checks. Preserve
-        // the existing public catalogue shape for local and provider results.
-        for row in result["mangas"].as_array_mut().ok_or("Invalid reading catalogue response.")? {
-            row.as_object_mut().ok_or("Invalid reading catalogue response.")?.remove("url");
-        }
-        Ok(result)
+        strip_catalogue_urls(result)
+    }
+
+    /// The broker owns concurrency. Only remote first-page title searches
+    /// take the short timeout; the ordinary source catalogue keeps its budget.
+    pub fn global_catalogue(&self) -> impl FnOnce(&str, &str) -> Result<Value, &'static str> + Send + use<> {
+        let client = ReadClient { global_search: true, ..self.client.clone() };
+        move |source, query| search_remote_catalogue(&client, source, query)
     }
 
     pub fn manga(&self, id: i32) -> Result<Value, &'static str> {
@@ -2626,6 +2640,31 @@ fn reviewed_progress_groups(snapshot: &Value, identity: &str, changes: &[MangaPr
     Ok(groups)
 }
 
+fn search_remote_catalogue(client: &ReadClient, source: &str, query: &str) -> Result<Value, &'static str> {
+    if !source.parse::<i64>().is_ok_and(|id| id != 0 && id.to_string() == source)
+        || query.trim().is_empty() || query.chars().count() > 200
+    {
+        return Err("Invalid reading search.");
+    }
+    strip_catalogue_urls(fetch_catalogue(client, source, 1, "SEARCH", Some(query))?)
+}
+
+fn fetch_catalogue(client: &ReadClient, source: &str, page: u32, kind: &str, query: Option<&str>) -> Result<Value, &'static str> {
+    client.mutation(
+        "mutation TsugiCatalogue($input: FetchSourceMangaInput!) { fetchSourceManga(input: $input) { hasNextPage mangas { id sourceId url title author thumbnailUrl inLibrary } } }",
+        "fetchSourceManga",
+        json!({ "source": source, "page": page, "type": kind, "query": query }),
+    )
+}
+
+fn strip_catalogue_urls(mut result: Value) -> Result<Value, &'static str> {
+    // Only the native local-import ownership check needs raw source URLs.
+    for row in result["mangas"].as_array_mut().ok_or("Invalid reading catalogue response.")? {
+        row.as_object_mut().ok_or("Invalid reading catalogue response.")?.remove("url");
+    }
+    Ok(result)
+}
+
 /// The updater needs a positive exit result, not a timeout followed by a kill.
 pub(crate) fn wait_for_reader_update_exit(child: &mut Child, job: Option<&ReadJob>, timeout: Duration) -> Result<(), &'static str> {
     let deadline = Instant::now() + timeout;
@@ -2647,7 +2686,8 @@ impl ReadRuntime {
         Ok(())
     }
 
-    pub fn update_exit_observed(&mut self) -> bool {
+    /// Require the private listener's child to exit and any retained job to be empty.
+    pub fn owned_processes_exited(&mut self) -> bool {
         matches!(self.child.try_wait(), Ok(Some(_)))
             && self.job.as_ref().is_none_or(|job| job.is_idle() == Ok(true))
     }
@@ -3045,6 +3085,57 @@ mod tests {
         assert!(client.query(ReadOperation::Status).is_err());
         listener.set_nonblocking(true).unwrap();
         assert_eq!(listener.accept().unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
+    }
+
+    #[test]
+    fn global_catalogue_times_out_without_blocking_a_good_source() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let client = ReadClient { global_search: true, ..ReadClient::new(listener.local_addr().unwrap().port(), std::process::id(), "fixture-password") };
+        let (connected, wait_connected) = std::sync::mpsc::channel();
+        let (release, wait_release) = std::sync::mpsc::channel();
+        let server = std::thread::spawn(move || {
+            // Keep the first connection open without answering.
+            let (stalled, _) = listener.accept().unwrap();
+            connected.send(()).unwrap();
+            let (mut fast, _) = listener.accept().unwrap();
+            fast.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+            let mut reader = BufReader::new(&mut fast);
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                assert_ne!(reader.read_line(&mut line).unwrap(), 0);
+                if line == "\r\n" { break; }
+                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = value.trim().parse().unwrap();
+                }
+            }
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            let request: Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(request["variables"]["input"], json!({
+                "source": "-9007199254740993", "page": 1, "type": "SEARCH", "query": "fast"
+            }));
+            let body = json!({"data":{"fetchSourceManga":{"hasNextPage":true,
+                "mangas":[{"id":7,"url":"https://private.example/hidden","title":"Fast result"}]}}}).to_string();
+            write!(fast, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+            let _ = wait_release.recv_timeout(Duration::from_secs(8));
+            drop(stalled);
+        });
+
+        for source in ["0", "-0", "not-an-id"] {
+            assert_eq!(search_remote_catalogue(&client, source, "fast"), Err("Invalid reading search."));
+        }
+        let stalled_client = client.clone();
+        let stalled = std::thread::spawn(move || search_remote_catalogue(&stalled_client, "99", "slow"));
+        wait_connected.recv_timeout(Duration::from_secs(5)).unwrap();
+        let good = search_remote_catalogue(&client, "-9007199254740993", "fast").unwrap();
+        assert_eq!(good["hasNextPage"], true);
+        assert_eq!(good["mangas"][0]["title"], "Fast result");
+        assert!(good["mangas"][0].get("url").is_none());
+        assert!(!stalled.is_finished(), "the fast result should arrive before the first source times out");
+        assert_eq!(stalled.join().unwrap(), Err(GLOBAL_CATALOGUE_TIMEOUT));
+        release.send(()).unwrap();
+        server.join().unwrap();
     }
 
     #[test]

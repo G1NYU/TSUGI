@@ -69,7 +69,8 @@ function installSourceMetadataFixture(grouped = false, manyLanguages = false) {
     state.calls.push(action);
     if (action.kind === 'source-inventory' || (grouped && action.kind === 'sources')) {
       base.requests.push(action);
-      if (state.failSources) return emit(message.request, null, 'The original source inventory could not be verified.');
+      if (state.failSources) return emit(message.request, null, typeof state.failSources === 'string'
+        ? state.failSources : 'The original source inventory could not be verified.');
       const reply = () => emit(message.request, { nodes: sources, totalCount: sources.length + 2, complete: true });
       if (state.holdSources) { state.releaseSources = reply; return; }
       return reply();
@@ -93,10 +94,10 @@ function installSourceMetadataFixture(grouped = false, manyLanguages = false) {
         (!action.query || row.name.toLowerCase().includes(action.query.toLowerCase())));
       return emit(message.request, { nodes: rows.slice(action.offset, action.offset + 100), totalCount: rows.length });
     }
-    if (action.kind === 'catalogue') {
+    if (action.kind === 'catalogue' || action.kind === 'global-catalogue') {
       base.requests.push(action);
       if (state.catalogueFailure) return emit(message.request, null, state.catalogueFailure);
-      const title = grouped && action.mode !== 'search' ? { 78: 'English fixture title', 79: 'French fixture title', 77: 'Portuguese fixture title' }[action.source] : undefined;
+      const title = grouped && action.kind === 'catalogue' && action.mode !== 'search' ? { 78: 'English fixture title', 79: 'French fixture title', 77: 'Portuguese fixture title' }[action.source] : undefined;
       return emit(message.request, { mangas: title ? [{ id: Number(action.source), sourceId: action.source, title, thumbnailUrl: '' }] : [], hasNextPage: false });
     }
     if (action.kind === 'install-extension' || action.kind === 'uninstall-extension') {
@@ -284,6 +285,19 @@ export async function verifySourceMetadataBrowser({ browser, origin, installDesk
     await openSources(); await sourceRow('12345').waitFor();
     assert.equal(await read.getByRole('alert').count(), 0);
     assert.equal((await sourceIds()).length, 5, 'explicit inventory retry recovers the source list');
+    const verified = await sourceIds();
+    const reloadSources = sources.getByRole('button', { name: 'Reload installed sources', exact: true });
+    await page.evaluate(() => { window.__sourceMetadataFixture.failSources = 'Could not verify reading listener ownership.'; });
+    await reloadSources.press('Enter');
+    await sources.getByRole('status').getByText('Showing the last verified source list.').waitFor();
+    await read.getByRole('alert').getByText('Could not verify reading listener ownership.').waitFor();
+    assert.deepEqual(await sourceIds(), verified, 'a backend restart failure must not clear known sources');
+    assert.equal(await sources.getByText('No installed sources.', { exact: false }).count(), 0);
+    await page.evaluate(() => { window.__sourceMetadataFixture.failSources = false; });
+    await reloadSources.press('Enter');
+    await sources.getByRole('status').getByText(/sources shown/).waitFor();
+    assert.deepEqual(await sourceIds(), verified);
+    assert.equal(await read.getByRole('alert').count(), 0, 'successful reload clears the listener error');
     assert.deepEqual(errors, [], 'metadata filters have no uncaught browser errors');
     console.log('PASS: source and extension content/language metadata, exact local filters, native pagination/counts, keyboard selection, unknown ratings, error recovery, obsolete/update separation and accepted install/uninstall refresh failures.');
   } finally { await page.close(); }
@@ -407,8 +421,8 @@ export async function verifySourceLanguageGroupsBrowser({ browser, origin, insta
       await rail.getByRole('button', { name: 'Global search', exact: true }).click();
       const scopedSearch = read.getByRole('textbox', { name: 'Global manga search' });
       await scopedSearch.fill('reader language fixture'); await scopedSearch.press('Enter');
-      await page.waitForFunction(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'catalogue' && action.mode === 'search').length === 2);
-      assert.deepEqual(await page.evaluate(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'catalogue' && action.mode === 'search').map(action => action.source)), ['79', '80']);
+      await page.waitForFunction(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'global-catalogue').length === 2);
+      assert.deepEqual(await page.evaluate(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'global-catalogue').map(action => action.source)), ['79', '80']);
       await page.evaluate(() => { window.__sourceMetadataFixture.calls.length = 0; });
       await rail.getByRole('button', { name: 'Browse', exact: true }).click();
       await source('79').waitFor();
@@ -492,8 +506,8 @@ export async function verifySourceLanguageGroupsBrowser({ browser, origin, insta
       await rail.getByRole('button', { name: 'Global search', exact: true }).click();
       const search = read.getByRole('textbox', { name: 'Global manga search' });
       await search.fill('fictional'); await search.press('Enter');
-      await page.waitForFunction(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'catalogue' && action.mode === 'search').length === 3);
-      assert.deepEqual(await page.evaluate(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'catalogue' && action.mode === 'search').map(action => action.source)), ['78', '77', '80']);
+      await page.waitForFunction(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'global-catalogue').length === 3);
+      assert.deepEqual(await page.evaluate(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'global-catalogue').map(action => action.source)), ['78', '77', '80']);
       await page.waitForFunction(()=>document.querySelectorAll('.tsugi-search-source').length===3);
       await editLanguages();
       assert.equal(await french.isChecked(), false, 'preference persists across reload');
@@ -514,8 +528,8 @@ export async function verifySourceLanguageGroupsBrowser({ browser, origin, insta
       assert.deepEqual(await read.locator('.tsugi-search-source .tsugi-search-language').allTextContents(),['FR'],
         'cached results from disabled languages are hidden immediately, but the other repo stays');
       await search.fill('after disabling'); await search.press('Enter');
-      await page.waitForFunction(()=>window.__sourceMetadataFixture.calls.filter(action=>action.kind==='catalogue'&&action.mode==='search'&&action.query==='after disabling').length===1);
-      assert.deepEqual(await page.evaluate(()=>window.__sourceMetadataFixture.calls.filter(action=>action.kind==='catalogue'&&action.mode==='search'&&action.query==='after disabling').map(action=>action.source)),['80']);
+      await page.waitForFunction(()=>window.__sourceMetadataFixture.calls.filter(action=>action.kind==='global-catalogue'&&action.query==='after disabling').length===1);
+      assert.deepEqual(await page.evaluate(()=>window.__sourceMetadataFixture.calls.filter(action=>action.kind==='global-catalogue'&&action.query==='after disabling').map(action=>action.source)),['80']);
       await page.reload({waitUntil:'domcontentloaded'});
       await rail.getByRole('button', { name: 'Browse', exact: true }).click();
       await source('80').waitFor();
@@ -528,8 +542,8 @@ export async function verifySourceLanguageGroupsBrowser({ browser, origin, insta
       await row('78').getByText('English', { exact: true }).waitFor();
       await rail.getByRole('button',{name:'Global search',exact:true}).click();
       await search.fill('after enabling English'); await search.press('Enter');
-      await page.waitForFunction(()=>window.__sourceMetadataFixture.calls.filter(action=>action.kind==='catalogue'&&action.mode==='search').length===2);
-      assert.deepEqual(await page.evaluate(()=>window.__sourceMetadataFixture.calls.filter(action=>action.kind==='catalogue'&&action.mode==='search').map(action=>action.source)),['78','80']);
+      await page.waitForFunction(()=>window.__sourceMetadataFixture.calls.filter(action=>action.kind==='global-catalogue').length===2);
+      assert.deepEqual(await page.evaluate(()=>window.__sourceMetadataFixture.calls.filter(action=>action.kind==='global-catalogue').map(action=>action.source)),['78','80']);
       await editLanguages();
       await dialog.getByRole('status').getByText('1 of 3 languages enabled', { exact: true }).waitFor();
       await dialog.getByRole('button', { name: 'Enable all languages', exact: true }).click();

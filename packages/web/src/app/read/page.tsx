@@ -103,6 +103,8 @@ function activityDate(value?: number | string) {
 type BrowseTab = 'sources' | 'extensions' | 'search' | 'feed' | 'redo';
 type SettingsPage = 'repositories' | 'reader' | 'trackers' | 'transfer' | null;
 type SearchGroup = { source: Source; result?: Catalogue; error?: string };
+type SearchInventory = Nodes<Source> & { complete: boolean };
+const GLOBAL_SEARCH_LIMIT = 3;
 type Mode = 'popular' | 'latest' | 'search';
 
 function mangaHealth(source: Source) {
@@ -111,10 +113,11 @@ function mangaHealth(source: Source) {
 function recordExtensionHealth(source: Source | undefined, operation: 'catalogue' | 'chapters', passed: boolean) {
   if (source?.extension?.isInstalled) extensionHealth.record(source.extension, source.id, source.lang, operation, passed ? 'responded' : 'issue');
 }
-async function requestMangaCatalogue(id: string, mode: Mode, page: number, query?: string, source?: Source, current = () => true) {
+async function requestMangaCatalogue(action: Extract<ReadAction, { kind: 'catalogue' | 'global-catalogue' }>, source?: Source, current = () => true) {
+  const id = action.source;
   const end = source && source.id === id && id !== '0' ? sourceHealth.start(mangaHealth(source), 'catalogue') : undefined;
   try {
-    const result = await readRequest<Catalogue>({ kind: 'catalogue', source: id, mode, page, query });
+    const result = await readRequest<Catalogue>(action);
     if (!Array.isArray(result.mangas) || typeof result.hasNextPage !== 'boolean') {
       throw new Error(t({ id: 'Could not verify the source catalogue response.', message: 'Could not verify the source catalogue response.' }));
     }
@@ -155,7 +158,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [globalSearching, setGlobalSearching] = React.useState(false);
   const [globalStopped, setGlobalStopped] = React.useState(false);
   const searchGeneration = React.useRef(0);
-  const searchTail = React.useRef<Promise<void>>(Promise.resolve());
+  const searchInventory = React.useRef<Promise<SearchInventory> | null>(null);
+  const searchFlights = React.useRef(new Map<string, Promise<void>>());
   const previewGeneration = React.useRef(0);
   const [previewManga, setPreviewManga] = React.useState<Manga | null>(null);
   const [previewLoading, setPreviewLoading] = React.useState(false);
@@ -179,6 +183,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [languageSaveError, setLanguageSaveError] = React.useState(false);
   const [sourceContent, setSourceContent] = React.useState<ContentFilter>('');
   const [sourcesLoaded, setSourcesLoaded] = React.useState(false);
+  const [sourceRefreshFailed, setSourceRefreshFailed] = React.useState(false);
   const [sourceSettings, setSourceSettings] = React.useState<Source | null>(null);
   const [libraryFilter, setLibraryFilter] = React.useState('');
   const [librarySort, setLibrarySort] = React.useState<'title' | 'recent'>('title');
@@ -338,15 +343,20 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     setConfirmDelete(false);
   }
   async function loadSources() {
-    setSourcesLoaded(false); setSources([]);
-    const result = await readRequest<Nodes<Source> & { complete: boolean }>({ kind: 'source-inventory' });
-    if (result.complete !== true) throw new Error(t({ id: 'The installed source list is incomplete. Reload installed sources to try again.', message: 'The installed source list is incomplete. Reload installed sources to try again.' }));
+    try {
+      const result = await readRequest<SearchInventory>({ kind: 'source-inventory' });
+      if (result.complete !== true) throw new Error(t({ id: 'The installed source list is incomplete. Reload installed sources to try again.', message: 'The installed source list is incomplete. Reload installed sources to try again.' }));
+      const installed = result.nodes.filter((item) => item.id !== '0');
+      setSources(installed);
+      sourceHealth.publish('manga', installed.map(mangaHealth));
+      setSourcesLoaded(true);
+      setSourceRefreshFailed(false);
+      setSource((old) => installed.some((item) => item.id === old) ? old : '');
+    } catch (reason) {
+      setSourceRefreshFailed(true);
+      throw reason;
+    }
     await loadStores();
-    const installed = result.nodes.filter((item) => item.id !== '0');
-    setSources(installed);
-    sourceHealth.publish('manga', installed.map(mangaHealth));
-    setSourcesLoaded(true);
-    setSource((old) => installed.some((item) => item.id === old) ? old : '');
   }
   async function loadStores() {
     setStores((await readRequest<Nodes<Store>>({ kind: 'stores' })).nodes);
@@ -403,39 +413,51 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     setGlobalSourceCount(null);
     setGlobalSearching(true);
     setGlobalStopped(false);
-    // Keep at most one catalogue request in flight. Obsolete searches must
-    // not enqueue more native work or publish results after navigation.
-    const task = searchTail.current.then(async () => {
+    try {
+      // Share a pending inventory request if the user immediately re-submits.
+      const inventory = await (searchInventory.current ??= readRequest<SearchInventory>({ kind: 'sources' })
+        .finally(() => { searchInventory.current = null; }));
       if (!current()) return;
-      try {
-        const inventory = await readRequest<Nodes<Source> & { complete: boolean }>({ kind: 'sources' });
-        if (!current()) return;
-        if (inventory.complete !== true) throw new Error(t({ id: 'The installed source list is incomplete. Retry global search.', message: 'The installed source list is incomplete. Retry global search.' }));
-        const hidden = readHiddenSourceLanguages();
-        const available = inventory.nodes.filter(item => item.id !== '0' && sourceLanguageEnabled(item, hidden) && readerLanguageMatches(item.lang, readerLanguages));
-        setGlobalSourceCount(available.length);
-        if (!available.length) return;
-        setGlobalTerm(term);
-        for (const [index, item] of available.entries()) {
-          if (!current()) break;
-          let group: SearchGroup;
-          try {
-            group = { source: item, result: await requestMangaCatalogue(item.id, 'search', 1, term, item, current) };
-          } catch (error) {
-            group = { source: item, error: error instanceof Error ? error.message : t({ id: "Search failed.", message: "Search failed." }) };
-          }
-          if (!current()) break;
-          setGlobalResults(old => [...old, group]);
-          setGlobalCompleted(index + 1);
+      if (inventory.complete !== true) throw new Error(t({ id: 'The installed source list is incomplete. Retry global search.', message: 'The installed source list is incomplete. Retry global search.' }));
+      const hidden = readHiddenSourceLanguages();
+      const available = inventory.nodes.filter(item => item.id !== '0' && sourceLanguageEnabled(item, hidden) && readerLanguageMatches(item.lang, readerLanguages));
+      setGlobalSourceCount(available.length);
+      if (!available.length) return;
+      setGlobalTerm(term);
+
+      const flights = searchFlights.current;
+      const pending = Array.from(available.entries());
+      let completed = 0;
+      while (current() && completed < available.length) {
+        while (flights.size < GLOBAL_SEARCH_LIMIT) {
+          const next = pending.findIndex(([, item]) => !flights.has(item.id));
+          if (next === -1) break;
+          const [[index, item]] = pending.splice(next, 1);
+          const task = requestMangaCatalogue({ kind: 'global-catalogue', source: item.id, query: term }, item, current)
+            .then<SearchGroup, SearchGroup>(
+              result => ({ source: item, result }),
+              error => ({ source: item, error: error instanceof Error ? error.message : t({ id: "Search failed.", message: "Search failed." }) }),
+            ).then(group => {
+              if (!current()) return;
+              // Publish on completion without moving the group out of inventory order.
+              setGlobalResults(old => {
+                const next = old.slice();
+                next[index] = group;
+                return next;
+              });
+              setGlobalCompleted(++completed);
+            }).finally(() => { flights.delete(item.id); });
+          flights.set(item.id, task);
         }
-      } catch (reason) {
-        if (current()) setError(reason instanceof Error ? reason.message : t({ id: "Search failed.", message: "Search failed." }));
-      } finally {
-        if (current()) setGlobalSearching(false);
+        // Obsolete queries do not enqueue more work. As their flights settle,
+        // the latest query can use released slots without waiting on all of them.
+        await Promise.race(flights.values());
       }
-    });
-    searchTail.current = task;
-    await task;
+    } catch (reason) {
+      if (current()) setError(reason instanceof Error ? reason.message : t({ id: "Search failed.", message: "Search failed." }));
+    } finally {
+      if (current()) setGlobalSearching(false);
+    }
   }
   function openSearchResult(manga: Manga) {
     stopGlobalSearch();
@@ -628,14 +650,14 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     setCatalogueIssue(null);
     const attempt = { source: selection, query: term, mode, page };
     try {
-      const result = await requestMangaCatalogue(selection, mode, page, mode === 'search' ? term : undefined, sources.find(item => item.id === selection), () => active.current);
+      const result = await requestMangaCatalogue({ kind: 'catalogue', source: selection, mode, page, query: mode === 'search' ? term : undefined }, sources.find(item => item.id === selection), () => active.current);
       if (active.current) setBrowse({ ...attempt, result });
     } catch (reason) {
       if (active.current) setCatalogueIssue({ ...attempt, message: reason instanceof Error ? reason.message : t({ id: 'Reading request failed.', message: 'Reading request failed.' }) });
     }
   }
   async function checkMangaSource(item: Source) {
-    try { await requestMangaCatalogue(item.id, 'popular', 1, undefined, item, () => active.current); }
+    try { await requestMangaCatalogue({ kind: 'catalogue', source: item.id, mode: 'popular', page: 1 }, item, () => active.current); }
     catch { /* The same source row shows the checked outcome. */ }
   }
   async function showManga(manga: Manga, cached = false, previewToken?:number) {
@@ -1431,7 +1453,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
         {browseTab === 'redo' && redo.capability?.inventory ? <RedoBrowser workspace={redo} visible={visible} enabledLanguages={readerLanguages} onManage={() => openSettings('repositories')}/> : browseTab === 'feed' ? <SourceFeed feed={feed} busy={busy} onRequest={() => setError('')} renderManga={(items, select) => mangaGrid(items, item => select(item as FeedManga))} onOpen={item => { void run(async () => { await showManga(item); }); }} /> : browseTab === 'extensions' ? <section data-ui="extension-browser" ref={websiteStatus.panel}>
           <div className="mb-5 flex flex-wrap items-center gap-3">
             <h2 className="mr-auto text-xl font-semibold"><Trans id="Extensions">Extensions</Trans></h2>
-            {redo.capability?.inventory && <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => switchBrowse('redo')}><Trans id="Browse Kotatsu sources">Browse Kotatsu sources</Trans></button>}
+            {redo.capability?.inventory && <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={busy} onClick={() => switchBrowse('redo')}><Trans id="Browse Kotatsu sources">Browse Kotatsu sources</Trans></button>}
             <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => openSettings('repositories')}><Trans id="Manage repositories">Manage repositories</Trans></button>
             <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => void run(checkExtensionUpdates)}><Trans id="Check extension updates">Check extension updates</Trans></button>
           </div>
@@ -1520,8 +1542,8 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
             <select className="tsugi-read-input" aria-label={t({ id: 'Source content', message: 'Source content' })} value={sourceContent} onChange={event => setSourceContent(event.target.value as ContentFilter)}><ContentFilterOptions /></select>
           </div>
           <p className="mb-3 text-xs text-[--tsugi-muted]"><Trans id="Content labels come from extensions. Not flagged does not guarantee suitability.">Content labels come from extensions. Not flagged does not guarantee suitability.</Trans></p>
-          {sourcesLoaded && <p className="mb-3 text-sm text-[--tsugi-muted]" role="status">{visibleSourceGroups.length} / {installedSourceGroups.length} <Trans id="sources shown">sources shown</Trans></p>}
-          {sourcesLoaded && !sources.length && !busy && <div className="py-6"><p className="mb-3 text-[--tsugi-muted]"><Trans id="No installed sources. Install an extension to start browsing.">No installed sources. Install an extension to start browsing.</Trans></p><button className="tsugi-read-action" onClick={() => switchBrowse('extensions')}><Trans id="Browse extensions">Browse extensions</Trans></button></div>}
+          {sourcesLoaded && <p className="mb-3 text-sm text-[--tsugi-muted]" role="status">{sourceRefreshFailed ? <Trans id="Showing the last verified source list.">Showing the last verified source list.</Trans> : <>{visibleSourceGroups.length} / {installedSourceGroups.length} <Trans id="sources shown">sources shown</Trans></>}</p>}
+          {sourcesLoaded && !sourceRefreshFailed && !sources.length && !busy && <div className="py-6"><p className="mb-3 text-[--tsugi-muted]"><Trans id="No installed sources. Install an extension to start browsing.">No installed sources. Install an extension to start browsing.</Trans></p><button className="tsugi-read-action" onClick={() => switchBrowse('extensions')}><Trans id="Browse extensions">Browse extensions</Trans></button></div>}
           {sourcesLoaded && sources.length > 0 && !matchingSources.length && <p className="py-6 text-[--tsugi-muted]"><Trans id="No sources match these filters.">No sources match these filters.</Trans></p>}
           {visibleSourceGroups.map(group => renderSourceRow(preferredSourceMember(group, preferredSourceLanguages), group.key, uniqueSourceLanguages(group.members).length, group.extension?.name))}
         </section> : <section>
@@ -1559,6 +1581,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
               <Trans id="Retry">Retry</Trans>
             </button>
           </div>}
+          {activeCatalogueIssue?.mode === 'search' && browse?.mode !== 'search' && rows.length > 0 && <p className="mb-3 text-sm text-[--tsugi-muted]"><Trans id="Showing the previous catalogue, not search results.">Showing the previous catalogue, not search results.</Trans></p>}
           {mangaGrid(rows)}
           {browse && !activeCatalogueIssue && !rows.length && !busy && <p className="py-6 text-[--tsugi-muted]"><Trans id="No manga found.">No manga found.</Trans></p>}
           {browse && <div className="mt-4 flex items-center justify-between"><button className="tsugi-read-action" disabled={busy || browse.page === 1} onClick={() => void run(() => catalogue(browse.mode, browse.page - 1, browse.source, browse.query))}><Trans id="Previous">Previous</Trans></button><span>{browse.page}</span><button className="tsugi-read-action" disabled={busy || !browse.result.hasNextPage} onClick={() => void run(() => catalogue(browse.mode, browse.page + 1, browse.source, browse.query))}><Trans id="Next">Next</Trans></button></div>}

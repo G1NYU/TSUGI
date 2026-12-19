@@ -306,6 +306,7 @@ pub enum ReadAction {
     InstallExtension { package: String },
     UpdateExtension { package: String },
     UninstallExtension { package: String },
+    GlobalCatalogue { source: String, query: String },
     Catalogue { source: String, page: u32, mode: String, query: Option<String> },
     Manga { id: i32 },
     Cover { id: i32 },

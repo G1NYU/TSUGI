@@ -40,6 +40,9 @@
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-lyrics-controls .oto-lyrics-focus-actions {
   display:flex;justify-content:flex-end;align-items:center;gap:12px;min-height:36px;border:0;padding:0;
 }
+:root[data-host='desktop'] .oto-player[data-stage='offcut'] .oto-reference-stage .oto-lyrics-controls .oto-lyrics-focus-actions {
+  justify-content:flex-start;padding-inline-start:var(--lyric-cover-inset,0px);
+}
 .oto-lyrics-controls .oto-reference-desk-tabs {margin-inline-end:auto;gap:16px;}
 .oto-lyrics-controls .oto-reference-desk-tabs button {font-size:12px;min-height:36px;}
 .oto-lyric-details-toggle {

@@ -25,6 +25,7 @@ export type ReadAction =
   | { kind: 'source-preferences' | 'open-source-webview'; source: string }
   | { kind: 'cancel-source-preferences'; reviewId: string }
   | { kind: 'apply-source-preference'; reviewId: string; controlId: string; value: boolean | number }
+  | { kind: 'global-catalogue'; source: string; query: string }
   | { kind: 'catalogue'; source: string; page: number; mode: 'popular' | 'latest' | 'search'; query?: string }
   | { kind: 'manga' | 'chapter' | 'cover'; id: number }
   | { kind: 'close-chapter'; chapterId: number; session: string }
@@ -84,7 +85,7 @@ export async function readRequest<T>(action: ReadAction): Promise<T> {
   }
   const request = 'read-' + Date.now() + '-' + ++sequence;
   const response = await ask({ type: 'read-request', request, action }, 'read-result', {
-    timeoutMs: action.kind === 'prepare' || action.kind === 'open-source-webview' ? 20 * 60_000 : action.kind === 'update-extension' || action.kind === 'apply-download-cleanup' || action.kind === 'review-download-cleanup' || action.kind === 'review-image-cache-cleanup' || action.kind === 'apply-image-cache-cleanup' || action.kind === 'apply-source-preference' || action.kind === 'begin-local-import' || action.kind === 'begin-vault-comic-import' || action.kind === 'apply-local-import' || action.kind === 'review-mihon-import' || action.kind === 'apply-mihon-import' ? 10 * 60_000 : action.kind === 'tracker-login' ? 240_000 : 180_000, matches: (message) => message.request === request,
+    timeoutMs: action.kind === 'prepare' || action.kind === 'open-source-webview' ? 20 * 60_000 : action.kind === 'update-extension' || action.kind === 'apply-download-cleanup' || action.kind === 'review-download-cleanup' || action.kind === 'review-image-cache-cleanup' || action.kind === 'apply-image-cache-cleanup' || action.kind === 'apply-source-preference' || action.kind === 'begin-local-import' || action.kind === 'begin-vault-comic-import' || action.kind === 'apply-local-import' || action.kind === 'review-mihon-import' || action.kind === 'apply-mihon-import' ? 10 * 60_000 : action.kind === 'tracker-login' ? 240_000 : action.kind === 'global-catalogue' ? 10_000 : 180_000, matches: (message) => message.request === request,
   });
   if (response.error || response.data == null) throw new Error(response.error || t({ id: "Reading request returned no data.", message: "Reading request returned no data." }));
   return response.data as T;
@@ -121,7 +122,7 @@ export function isReaderPagePath(path: unknown): path is string {
 // transfer remains atomic. Covers and icons cache compressed bytes only, not object URLs.
 type EnginePageAction = { kind: 'engine-read'; request: Extract<EngineReadRequest, { kind: 'session-page' }> | { kind: 'cover'; manga: ReaderIdentity<'manga'> } };
 type ImageAction = Extract<ReadAction, { kind: 'page' | 'extension-icon' }> | { kind: 'cover'; id: number } | EnginePageAction;
-type ImageJob = { action: ImageAction; signal?: AbortSignal; cacheTag?: string; resolve(url: string): void; reject(error: unknown): void };
+type ImageJob = { action: ImageAction; signal?: AbortSignal; cacheTag?: string; retried?: boolean; resolve(url: string): void; reject(error: unknown): void };
 const imageQueue: ImageJob[] = [];
 const coverCache = new Map<number | string, Blob>();
 const iconCache = new Map<string, Blob>();
@@ -165,7 +166,7 @@ function rememberCover(id: number | string, blob: Blob) {
     coverCache.delete(oldest);
   }
 }
-async function transferImage(action: ImageAction, signal?: AbortSignal, cacheTag?: string): Promise<string> {
+async function transferImage(action: ImageAction, signal?: AbortSignal, cacheTag?: string, allowRetry = false): Promise<string | null> {
   signal?.throwIfAborted();
   const iconKey = action.kind === 'extension-icon' ? JSON.stringify([action.package, cacheTag || '']) : undefined;
   const coverKey = action.kind === 'cover' ? action.id
@@ -173,7 +174,13 @@ async function transferImage(action: ImageAction, signal?: AbortSignal, cacheTag
       ? JSON.stringify([action.request.manga.engine, action.request.manga.id]) : undefined;
   const cached = coverKey !== undefined ? cachedCover(coverKey) : iconKey ? cachedIcon(iconKey) : undefined;
   if (cached) return URL.createObjectURL(cached);
-  const result = await readRequest<{ path: string; index?: number; session?: string; mangaId?: string }>(action);
+  let result: { path: string; index?: number; session?: string; mangaId?: string };
+  try {
+    result = await readRequest<typeof result>(action);
+  } catch (reason) {
+    if (allowRetry && coverKey !== undefined && reason instanceof Error && reason.message === 'Reading is busy. Try again.') return null;
+    throw reason;
+  }
   signal?.throwIfAborted();
   if (!isReaderPagePath(result.path) || (action.kind === 'page' && result.index !== action.index)
       || (action.kind === 'engine-read' && (action.request.kind === 'cover'
@@ -185,6 +192,11 @@ async function transferImage(action: ImageAction, signal?: AbortSignal, cacheTag
   // Component unmount must not abort that transport and issue another native
   // image capability while the previous request is still in flight.
   const response = await fetch(result.path, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+  // The host returns 404 for an expired local capability, not a provider response.
+  if (allowRetry && coverKey !== undefined && response.status === 404) {
+    await response.body?.cancel();
+    return null;
+  }
   if (!response.ok) throw new Error(t({ id: "Could not load reading image.", message: "Could not load reading image." }));
   const blob = await response.blob();
   signal?.throwIfAborted();
@@ -206,7 +218,12 @@ function pumpImages() {
     const [job] = imageQueue.splice(priority < 0 ? 0 : priority, 1);
     if (job.signal?.aborted) { job.reject(job.signal.reason); continue; }
     imageRunning = true;
-    void transferImage(job.action, job.signal, job.cacheTag).then(job.resolve, job.reject).finally(() => { imageRunning = false; pumpImages(); });
+    void transferImage(job.action, job.signal, job.cacheTag, !job.retried).then(url => {
+      if (url !== null) { job.resolve(url); return; }
+      job.retried = true;
+      // Do not hold the image slot during backoff or jump ahead of reading pages.
+      setTimeout(() => { imageQueue.push(job); pumpImages(); }, 150);
+    }, job.reject).finally(() => { imageRunning = false; pumpImages(); });
     return;
   }
 }

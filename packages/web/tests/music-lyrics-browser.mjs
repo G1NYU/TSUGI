@@ -445,6 +445,63 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     assert.equal(await expanded.locator('.tsugi-lyrics-timing').evaluate(node=>node.scrollWidth<=node.clientWidth+1),true,'timing controls fit narrow screens');
     if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'music-lyrics-timing.png'),animations:'disabled'});}
     await page.setViewportSize({width:1440,height:1000});
+    const playingMedia=page.locator('[data-ui="tsugi-audio-engine"]');
+    const playbackRequest=await playingMedia.getAttribute('data-audio-request');
+    const playbackPosition=await playingMedia.evaluate(node=>node.currentTime);
+    await chooseLayout('offcut');
+    const offcut=expanded.locator('[data-layout="offcut"]');
+    const lyricsTrigger=offcut.getByRole('button',{name:'Lyrics',exact:true});
+    await lyricsTrigger.press('Enter');
+    const closeLyrics=offcut.getByRole('button',{name:'Close lyrics',exact:true});
+    assert.ok(await closeLyrics.evaluate(node=>document.activeElement===node),'Offcut focuses its lyrics close control');
+    await page.keyboard.press('Tab');
+    assert.ok(await details().evaluate(node=>document.activeElement===node),'Lyrics details follows Close in keyboard order');
+    const offcutBadges=offcut.locator('[data-ui="lyric-audio-badges"]');
+    const wavBadge=offcutBadges.getByText('WAV',{exact:true});
+    await wavBadge.waitFor();
+    assert.equal(await wavBadge.getAttribute('data-origin'),'provider','reported codec stays present and is not promoted to decoder-verified');
+    const originNote=offcutBadges.getByText('Provider-reported',{exact:true});
+    assert.deepEqual(await originNote.evaluate(node=>{
+      const style=getComputedStyle(node); return [style.position,style.clip,node.closest('[aria-hidden="true"]')!==null];
+    }),['absolute','rect(0px, 0px, 0px, 0px)',false],'badge origin is only visually hidden');
+    const measure=()=>offcut.evaluate(node=>{
+      const rect=selector=>node.querySelector(selector).getBoundingClientRect();
+      const art=rect('.oto-reference-cover'),close=rect('.oto-lyrics-focus-actions .oto-reference-icon'),details=rect('.oto-lyric-details-toggle');
+      return {delta:close.left-art.left,closeWidth:close.width,closeHeight:close.height,detailsRight:details.right,
+        gap:details.left-close.right,centerDelta:(details.top+details.bottom-close.top-close.bottom)/2};
+    });
+    for(const [width,height] of [[1904,1076],[1440,680],[440,900],[390,844]]){
+      await page.setViewportSize({width,height});
+      for(const open of [false,true]){
+        if(open){
+          if(width>620)await details().press('Enter');
+          else{
+            await details().hover();
+            await details().click();
+          }
+        }
+        assert.equal(await details().getAttribute('aria-expanded'),String(open));
+        await page.waitForFunction(()=>{
+          const actions=document.querySelector('[data-layout="offcut"] .oto-lyrics-focus-actions');
+          const cover=document.querySelector('[data-layout="offcut"] .oto-reference-cover');
+          return actions&&cover&&Math.abs(actions.firstElementChild.getBoundingClientRect().left-cover.getBoundingClientRect().left)<=1;
+        },null,{timeout:4000});
+        const placement=await measure();
+        assert.ok(Math.abs(placement.delta)<=1&&placement.closeWidth>=40&&placement.closeHeight>=40&&
+          placement.detailsRight<=width&&placement.gap>=8&&Math.abs(placement.centerDelta)<=1,
+          'Offcut lyrics controls align to the sleeve and keep their targets: '+JSON.stringify(placement));
+        if(!open&&screenshotDir)await page.screenshot({path:join(screenshotDir,'music-listening-room-'+width+'.png'),animations:'disabled'});
+        if(open)await details().press('Enter');
+      }
+    }
+    await closeLyrics.press('Escape');
+    assert.ok(await lyricsTrigger.evaluate(node=>document.activeElement===node),'Escape closes Offcut lyrics and restores the trigger');
+    assert.equal(await playingMedia.getAttribute('data-audio-request'),playbackRequest,
+      'Offcut lyrics layout and controls retain the active playback request');
+    assert.ok(await playingMedia.evaluate((node,position)=>node.paused&&Math.abs(node.currentTime-position)<.05,playbackPosition),
+      'Offcut lyrics controls leave paused playback at its original time');
+    await page.setViewportSize({width:1440,height:1000});
+    await chooseLayout('default');
     const beforeStudio=requests.length;
     await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
     const settings=expanded.getByRole('dialog',{name:'Player settings',exact:true});

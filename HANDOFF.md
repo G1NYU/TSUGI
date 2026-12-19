@@ -1,3 +1,11 @@
+## December 19 — Manga search and Listening Room follow-up
+
+This source follow-up is separate from the [combined Windows preview](https://github.com/G1NYU/TSUGI/actions/runs/50481168463). It does not change public v0.9.2 or replace that ZIP.
+
+- Global manga search uses at most three short native first-page requests and shows results as each source answers. Direct source browsing and pagination keep their existing timeout. Stopping or replacing a search prevents old results from appearing; a TSUGI timeout does not guarantee that Suwayomi already stopped the upstream extension request.
+- Project Suki 1.6.2 Smart search uses Android ICU methods that throw `Stub!` in the pinned Suwayomi SDK JAR. Do not recommend changing its source preference until the Windows runtime restart regression is verified: applying that setting left the owner with a Reader listener-ownership error. Kotatsu Redo title search worked partially in the owner's session. Retained catalogue results are labeled separately from failed search results, and a failed source refresh keeps the last verified inventory instead of showing an empty list.
+- Music’s Listening Room aligns the lyric actions to the artwork, removes the two marked dividers and hides the visible provider-provenance caption without removing it from accessibility output or changing playback.
+
 ## December 19 — Watch Favorites and Queue
 
 The approved [Favorites and Queue screening-room design](docs/design/watch-saved-screening-room.md) is integrated in the Watch renderer. Its positional Undo uses the existing profile collection store; Windows packaging and publication are separate gates.

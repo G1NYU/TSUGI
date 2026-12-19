@@ -173,6 +173,7 @@ fn packaged_runtime_source_preferences_preserve_secrets_and_recover_listener_fai
     let category = managed.save_category(None, "Original settings shelf").unwrap();
     managed.assign_category(manga, category["category"]["id"].as_i64().unwrap() as i32, true).unwrap();
     let before_reading = reading_state(&managed, manga);
+    let before_sources = managed.source_inventory().expect("verified inventory before source settings");
 
     let initial = load(&managed);
     assert_eq!(control(&initial, "Original switch")["value"], true);
@@ -199,8 +200,16 @@ fn packaged_runtime_source_preferences_preserve_secrets_and_recover_listener_fai
     assert_saved_controls(&managed, true);
     assert!(has_entry(&setting_xml(&settings).unwrap(), "fixture_secret", PRIVATE_VALUE), "unrelated private text survives supported edits");
     assert!(reading_state(&managed, manga) == before_reading, "supported source edits preserve saved reading state");
-    managed.shutdown().unwrap(); drop(managed);
+    assert_eq!(managed.source_inventory().unwrap(), before_sources);
+    assert!(!managed.owned_processes_exited(), "a live authenticated reader must not be replaced");
+    managed.shutdown().unwrap();
+    // Model a terminally stopped engine after source-settings recovery. The
+    // old client must fail closed; only a newly verified startup restores reads.
+    assert_eq!(managed.source_inventory().unwrap_err(), "Could not verify reading listener ownership.");
+    assert!(managed.owned_processes_exited(), "a stopped engine can release its private storage lock");
+    drop(managed);
     managed = ReadRuntime::start(&runtime, &data).expect("restart after the supported setting transactions");
+    assert_eq!(managed.source_inventory().unwrap(), before_sources);
     assert_saved_controls(&managed, true);
     assert!(reading_state(&managed, manga) == before_reading);
 
@@ -243,6 +252,7 @@ fn packaged_runtime_source_preferences_preserve_secrets_and_recover_listener_fai
     assert_saved_controls(&managed, false);
     assert!(hash(&setting_xml(&settings).unwrap()) == before_failure);
     assert!(!side_effect.try_exists().unwrap());
+    assert_eq!(managed.source_inventory().unwrap(), before_sources);
     assert!(reading_state(&managed, manga) == before_reading, "private settings and protected reading state survive recovery and restart");
 
     // Exercise the shipped verifier against real JVM-produced XML while the

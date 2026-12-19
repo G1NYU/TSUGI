@@ -1,0 +1,84 @@
+name: TSUGI Reader and Listening Room checks
+on:
+  push:
+    branches: [research/tsugi-reader-listening-fixes]
+permissions:
+  contents: read
+jobs:
+  native:
+    if: github.repository == 'G1NYU/TSUGI'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Windows Reader search deadlines and native admission
+        working-directory: packages/desktop
+        shell: pwsh
+        run: |
+          cargo test --locked -p aiostreams-desktop-core --lib read_runtime::tests::global_catalogue
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked -p aiostreams-desktop --bin aiostreams-desktop admission_tests
+          exit $LASTEXITCODE
+      - name: Prepare the pinned Reader runtime and original source-settings fixture
+        shell: pwsh
+        run: |
+          $runtime = "$env:RUNNER_TEMP/tsugi-read-runtime"
+          ./packages/desktop/scripts/fetch-read-tools.ps1 -Destination $runtime
+          $java = Join-Path $env:JAVA_HOME_21_X64 'bin'
+          $classes = "$env:RUNNER_TEMP/tsugi-source-settings-classes"
+          $fixtures = "$runtime/test-fixtures"
+          New-Item -ItemType Directory -Force "$runtime/launcher", $classes, $fixtures | Out-Null
+          & "$java/javac.exe" --release 21 -d "$runtime/launcher" packages/desktop/scripts/read-runtime/TsugiReadLauncher.java
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$java/javac.exe" --release 21 -cp "$runtime/bin/Suwayomi-Server.jar" -d $classes packages/desktop/scripts/read-runtime/fixture/FixtureSource.java packages/desktop/scripts/read-runtime/fixture/DownloadFixtureSource.java packages/desktop/scripts/read-runtime/fixture/SettingsFixtureSource.java
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item packages/desktop/scripts/read-runtime/fixture/AndroidManifest-settings.xml "$classes/AndroidManifest.xml"
+          & "$java/jar.exe" --create --file "$fixtures/tsugi-settings-fixture-v1.6.1.jar" -C $classes .
+          exit $LASTEXITCODE
+      - name: Verify source settings, restart and source inventory with the pinned Reader JVM
+        working-directory: packages/desktop
+        shell: pwsh
+        run: |
+          $env:TSUGI_READ_RUNTIME = "$env:RUNNER_TEMP/tsugi-read-runtime"
+          $env:TSUGI_READ_FIXTURE = "$env:RUNNER_TEMP/tsugi-read-native-fixture"
+          New-Item -ItemType Directory -Force $env:TSUGI_READ_FIXTURE | Out-Null
+          cargo test --locked -p aiostreams-desktop-core --lib packaged_runtime_source_preferences_preserve_secrets_and_recover_listener_failure -- --ignored --test-threads=1
+          exit $LASTEXITCODE
+  web:
+    if: github.repository == 'G1NYU/TSUGI'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web typecheck && pnpm -F @aiostreams/web lint
+      - run: pnpm exec vitest run packages/web/tests/reader-cover-delivery.test.ts
+      - run: pnpm -F @aiostreams/web build:standalone
+      - name: Exercise Reader and Listening Room in the production renderer
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tsugi-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/tsugi-browser/node_modules/.bin/playwright" install chromium
+          python3 -m http.server 4179 --bind 127.0.0.1 --directory packages/web/dist-standalone &
+          server=$!; trap 'kill "$server" 2>/dev/null || true' EXIT
+          TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/tsugi-browser/node_modules/playwright/index.mjs" TSUGI_BROWSER_VERIFIERS=verifySourceMetadataBrowser,verifySourceLanguageGroupsBrowser,verifySourceSettingsBrowser,verifyMusicLyricsBrowser,verifyMusicPlayerLayoutBrowser TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/tsugi-evidence" node packages/web/tests/reader-browser-smoke.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-reader-listening-evidence
+          path: ${{ runner.temp }}/tsugi-evidence/
+          if-no-files-found: warn
+          retention-days: 7

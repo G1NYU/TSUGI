@@ -73,6 +73,27 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,re
   const queueTrigger = React.useRef<HTMLButtonElement>(null);
   const deskLyricsTrigger = React.useRef<HTMLButtonElement>(null);
   const closeLyricsTrigger = React.useRef<HTMLButtonElement>(null);
+  const lyricSleeve = React.useRef<HTMLDivElement>(null);
+  const hasTrack = !!song;
+  React.useLayoutEffect(() => {
+    const sleeve = lyricSleeve.current;
+    const art = sleeve?.querySelector('.oto-reference-art');
+    const actions = closeLyricsTrigger.current?.parentElement;
+    if (layout !== 'offcut' || pane !== 'lyrics' || !sleeve || !art || !actions) return;
+    // The square cover is height-constrained, so its edge can sit inside its wrapper.
+    const align = () => {
+      const cover = art.querySelector('.oto-reference-cover')?.getBoundingClientRect();
+      if (!cover) return;
+      const row = actions.getBoundingClientRect();
+      const inset = getComputedStyle(actions).direction === 'rtl' ? row.right - cover.right : cover.left - row.left;
+      actions.style.setProperty('--lyric-cover-inset', Math.max(0, inset) + 'px');
+    };
+    align();
+    const observer = new ResizeObserver(align);
+    observer.observe(art);
+    observer.observe(actions, { box: 'border-box' });
+    return () => observer.disconnect();
+  }, [layout, pane, hasTrack]);
   const restoreTrigger = React.useRef<'lyrics' | 'queue' | null>(null);
   React.useLayoutEffect(() => {
     const restore = restoreTrigger.current;
@@ -136,6 +157,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,re
   // All native compositions read the same playback-scoped format metadata.
   const audioBadges = <AudioBadgeRow pack={badgePack} badges={p.audioBadges} sourceName={p.sourceName}
     quality={p.quality} ui={pane === 'lyrics' ? 'lyric-audio-badges' : 'audio-badges'}
+    originLabel={layout === 'offcut' ? 'screen-reader' : 'inline'}
     lightSurface={isLightAudioBadgeSurface(palette.canvas)}/>;
   const quality = <div className="oto-reference-quality">{audioBadges}</div>;
   const status = (p.loading || p.error) && <p role={p.error ? 'alert' : 'status'} className="oto-reference-status">{p.error || <Trans>Resolving audio…</Trans>}</p>;
@@ -155,7 +177,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,re
     <div className="oto-reference-body">
       <div className="oto-reference-composition" data-composition={layout} data-lyrics-focus={pane === 'lyrics' || undefined}>
         {pane === 'lyrics' ? <>
-          <div className="oto-reference-left oto-lyrics-sleeve"
+          <div className="oto-reference-left oto-lyrics-sleeve" ref={lyricSleeve}
             onKeyDown={event => {
               if (layout === 'junction' || event.key !== 'Escape' || event.defaultPrevented) return;
               event.preventDefault(); event.stopPropagation(); closePane();

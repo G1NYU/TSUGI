@@ -874,13 +874,15 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       assert.ok(Math.abs(box.art.width-box.art.height)<=1&&box.width<=width+1&&box.footer.bottom<=height+1&&box.transport.right<=width+1,'Offcut square artwork and fixed transport fit the viewport: '+JSON.stringify(box));
       assert.ok(box.flat&&box.font.includes('Inter Display')&&box.weight==='850'&&box.artRadius==='0px','Offcut preserves the HTML type stack, weight, square sleeve and unframed rows: '+JSON.stringify(box));
       assert.ok(box.marker==='none'||box.marker==='normal','no decorative playback slash');
-      assert.ok(box.ruler==='24px'&&box.caption.y>=box.art.bottom&&Math.abs(box.caption.x-box.art.x)<=1&&box.footnote.y>=box.transport.bottom,'reference sleeve caption, approved Wave hit area and ruled lower footer');
+      assert.ok(box.ruler==='24px'&&box.caption.y>=box.art.bottom&&Math.abs(box.caption.x-box.art.x)<=1&&box.footnote.y>=box.transport.bottom,'reference sleeve caption, approved Wave hit area and lower footer');
       assert.ok(Math.abs((box.transport.x+box.transport.width/2)-width/2)<=2,'the three central playback buttons are centered on the window: '+JSON.stringify(box));
       const masthead=await expanded.locator('.oto-offcut-masthead').evaluate(node=>{
         const r=node.getBoundingClientRect(),s=getComputedStyle(node);
         return {height:r.height,rule:s.borderBottomWidth};
       });
-      assert.equal(masthead.rule,'1px','reference masthead is separated by one rule');
+      assert.equal(masthead.rule,'0px','Listening Room masthead has no separator');
+      assert.equal(await stage.locator('.oto-offcut-footnote').evaluate(node=>getComputedStyle(node).borderTopWidth),
+        '0px','Listening Room transport has no lower separator');
       if(width===1440&&height===900){
         // Measured from the original HTML with identical three-track fixture
         // at 1440x864, plus the 36px native window strip. The reference sleeve

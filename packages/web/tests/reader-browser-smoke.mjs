@@ -675,11 +675,19 @@ readerSmoke: try {
             if (state.webviewFailure) error = 'Source WebView is not ready.';
             else data = { opened: a.source === '12345' };
             break;
-          case 'catalogue':
-            if (state.deferSearchSource === a.source && a.mode === 'search') {
-              state.completeSearchSource = () => emit({ type: 'read-result', request: message.request, data: {mangas:[manga],hasNextPage:false}, error: null });
+          case 'global-catalogue':
+            if (state.deferSearchSource === a.source) {
+              state.completeSearchSource = () => emit({ type: 'read-result', request: message.request, data: {
+                mangas: a.query === 'Stalled search' ? [{...manga, title: 'Stale-only fixture'}] : [manga], hasNextPage: false
+              }, error: null });
               return;
             }
+            if (a.source === '23456' && a.query === 'Current search') {
+              data = { mangas: [manga], hasNextPage: true };
+              break;
+            }
+            // Fall through to the same catalogue data as an ordinary source search.
+          case 'catalogue':
             if (a.source === '45678') error = 'Fixture source unavailable';
             else data = { mangas: a.source === '34567' ? [] : a.source === '67890' ? a.query === 'Batch Fixture' ? [batchTitle] : [replacement] : [manga], hasNextPage: false };
             break;
@@ -2104,10 +2112,10 @@ readerSmoke: try {
   assert.equal(await search.locator('progress').getAttribute('value'),'4');
   const discoveryRequests = await page.evaluate(() => {
     const state = window.__readerFixture;
-    return state.requests.slice(state.searchRequestStart).filter(a => ['sources','source-inventory','stores','catalogue'].includes(a.kind));
+    return state.requests.slice(state.searchRequestStart).filter(a => ['sources','source-inventory','stores','global-catalogue','catalogue'].includes(a.kind));
   });
-  assert.deepEqual(discoveryRequests.map(a=>a.kind),['sources','sources','catalogue','catalogue','catalogue','catalogue'],'global search retries fresh catalogue identities without management or store requests');
-  assert.deepEqual(discoveryRequests.filter(a=>a.kind==='catalogue').map(a=>a.source),['12345','23456','34567','45678']);
+  assert.deepEqual(discoveryRequests.map(a=>a.kind),['sources','sources','global-catalogue','global-catalogue','global-catalogue','global-catalogue'],'global search retries fresh catalogue identities without management or store requests');
+  assert.deepEqual(discoveryRequests.filter(a=>a.kind==='global-catalogue').map(a=>a.source),['12345','23456','34567','45678']);
   console.log('PASS: global search survives unavailable management metadata, retries failed discovery and queries each installed source.');
   for (const width of [1440, 800, 440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -2173,13 +2181,41 @@ readerSmoke: try {
   await page.waitForFunction(()=>typeof window.__readerFixture.completeSearchSource==='function');
   await readMedia.getByRole('button',{name:'Music',exact:true}).click();
   await page.locator('[data-page="music"]').waitFor({state:'visible'});
-  const sentBeforeLeaving=await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='catalogue'&&a.mode==='search').length);
+  const sentBeforeLeaving=await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='global-catalogue').length);
   await page.evaluate(()=>{const s=window.__readerFixture;delete s.deferSearchSource;s.completeSearchSource();delete s.completeSearchSource;});
   await page.locator('[data-page="music"]').getByRole('button',{name:'Read',exact:true}).click();
   await search.getByText('Search stopped. Results already received are kept.',{exact:true}).waitFor();
-  assert.equal(await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='catalogue'&&a.mode==='search').length),sentBeforeLeaving,'leaving Reader cannot enqueue the remaining sources');
+  assert.equal(await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='global-catalogue').length),sentBeforeLeaving,'leaving Reader cannot enqueue the remaining sources');
   await rail.getByRole('button',{name:'Library',exact:true}).click();
   await page.locator('.tsugi-manga-card').first().waitFor();
+  // The first source can stall without blocking results or failed rows behind it.
+  await rail.getByRole('button', { name: 'Global search', exact: true }).click();
+  await page.evaluate(() => { window.__readerFixture.deferSearchSource = '12345'; });
+  await searchInput.fill('Stalled search');
+  await searchInput.press('Enter');
+  await search.getByRole('heading', { name: 'Additional source', exact: true }).waitFor();
+  await search.getByText('Fixture source unavailable', { exact: true }).waitFor();
+  await search.locator('progress[value="3"]').waitFor();
+  assert.equal(await search.getByRole('heading', { name: 'Original source', exact: true }).count(), 0);
+  assert.equal(await search.getByRole('button', { name: 'Stop search', exact: true }).count(), 1);
+  // A new query can use other sources before the old one releases its slot.
+  await searchInput.fill('Current search');
+  await searchInput.press('Enter');
+  await search.getByRole('button', { name: 'More results', exact: true }).waitFor();
+  await page.evaluate(() => {
+    const state = window.__readerFixture;
+    delete state.deferSearchSource;
+    state.completeSearchSource();
+    delete state.completeSearchSource;
+  });
+  await search.locator('progress[value="4"]').waitFor();
+  assert.equal(await search.getByText('Stale-only fixture', { exact: true }).count(), 0);
+  await search.getByRole('button', { name: 'More results', exact: true }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.waitForFunction(() => window.__readerFixture.requests.some(a =>
+    a.kind === 'catalogue' && a.source === '23456' && a.mode === 'search' && a.query === 'Current search' && a.page === 2));
+  console.log('PASS: stalled first source, partial results, failed source, latest query isolation and source pagination.');
+
   await page.evaluate(() => { window.__readerFixture.searchLayout = false; window.__readerFixture.failManagementInventory = false; });
   await rail.getByRole('button', { name: 'Browse', exact: true }).click();
   await page.getByRole('button', { name: /Original source/ }).click();
