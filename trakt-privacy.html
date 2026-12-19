@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trakt privacy notice | TSUGI</title>
+<link rel="canonical" href="https://g1nyu.github.io/TSUGI/trakt-privacy.html">
+<link rel="icon" type="image/svg+xml" href="assets/mark.svg">
+<style>
+:root{color-scheme:light dark;font:100%/1.65 system-ui,sans-serif}
+body{margin:0;background:#171519;color:#f8f2ed}
+main{width:min(42rem,calc(100% - 3rem));margin-inline:auto;padding-block:2.5rem 4rem}
+a{color:#ffa995;text-underline-offset:.2em}
+a:focus-visible{outline:2px solid currentColor;outline-offset:4px}
+h1,h2{line-height:1.2}
+h1{font-size:clamp(2rem,5vw,3rem);margin-block:1.35rem .7rem}
+h2{font-size:1.24rem;margin-block:1.65rem .4rem}
+p{margin-block:.65rem}
+small{color:#d2c5bd}
+</style>
+</head>
+<body>
+<main>
+<a href="./">TSUGI home</a>
+<h1>Trakt privacy notice</h1>
+<p><strong>TSUGI uses Trakt but is not endorsed or certified by Trakt.</strong></p>
+<p><small>This notice covers TSUGI’s Trakt integration. Account tracking is in development and is not yet available in the public build.</small></p>
+<h2>Public community summaries</h2>
+<p>When you request a Trakt brief in Hype, TSUGI sends the selected movie or series’ public catalog identifier to Trakt. This request does not need your Trakt account and does not send your watch history or account token. TSUGI can keep public briefs in memory while it runs and does not send Trakt content to AI providers.</p>
+<h2>Optional watch tracking</h2>
+<p>If you connect a Trakt account in an eligible preview, you authorize access on Trakt’s website. TSUGI does not receive your password. Windows protects authorization tokens stored locally for your Watch profile. If you separately turn tracking on, TSUGI sends the exact movie or episode identifier and completion time for future completed playback. It does not send older activity, partial plays, files, stream URLs, or reading or listening activity through this connection.</p>
+<h2>Stopping tracking and managing your data</h2>
+<p>TSUGI keeps up to 64 completed plays waiting to send per connected Watch profile. These are stored on your device and removed when sent, when tracking is turned off, or when you disconnect or remove the profile. A play TSUGI cannot confirm may be flagged for review rather than automatically sent again.</p>
+<p>In Watch settings, you can turn tracking off or disconnect Trakt. Disconnecting stops future updates and requests revocation from Trakt. Plays already recorded on Trakt are not deleted by TSUGI; you can manage them on Trakt. See <a href="https://app.trakt.tv/privacy">Trakt’s privacy policy</a> for how Trakt handles the data it receives.</p>
+<p>For general project questions, visit the <a href="https://github.com/G1NYU/TSUGI">TSUGI repository</a>. Don’t share personal viewing information, tokens, or authorization codes in a public issue.</p>
+</main>
+</body>
+</html>
