@@ -245,12 +245,13 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
     <nav className="tsugi-drama-jump" aria-label={t`Drama page sections`}>
       <button type="button" aria-current={activeSection === 'featured' ? 'location' : undefined} onClick={() => jump('featured')}><Trans>Featured</Trans></button>
       <div className="tsugi-drama-country-jump">
-      <select aria-label={t`Jump to country shelf`} value={screeningRooms.some(({code}) => code === activeSection) ? activeSection : ''}
-        onChange={event => { if (event.currentTarget.value) jump(event.currentTarget.value); }}>
-        <option value="" disabled><Trans>Countries</Trans></option>
-        {screeningRooms.map(({code}) => <option key={code} value={code}>{regionName(code)}</option>)}
-      </select>
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+        <select aria-label={t`Jump to country shelf`} value={screeningRooms.some(({code}) => code === activeSection) ? activeSection : ''}
+          onChange={event => jump(event.currentTarget.value === 'all' ? initialRegions[0] : event.currentTarget.value)}>
+          <option value="" disabled><Trans>Countries</Trans></option>
+          <option value="all"><Trans>All countries</Trans></option>
+          {screeningRooms.map(({code}) => <option key={code} value={code}>{regionName(code)}</option>)}
+        </select>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
       </div>
       <button type="button" aria-current={activeSection === 'genres' ? 'location' : undefined} onClick={() => jump('genres')}><Trans>Genres</Trans></button>
       <button type="button" aria-current={activeSection === 'explore' ? 'location' : undefined} onClick={() => jump('explore')}><Trans>Explore all</Trans></button>

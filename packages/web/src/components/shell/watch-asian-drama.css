@@ -54,7 +54,8 @@
 }
 .tsugi-drama-country-jump{position:relative;min-width:0;color:var(--tsugi-muted)}
 .tsugi-drama-country-jump select{
-  appearance:none;background-image:none;width:100%;max-inline-size:150px;padding-inline-end:28px;
+  --tsugi-select-indicator:none;--tsugi-select-inline-end:24px;
+  appearance:none;width:100%;max-inline-size:150px;padding-inline-end:var(--tsugi-select-inline-end);
   color-scheme:dark;cursor:pointer;overflow:hidden;text-overflow:ellipsis
 }
 .tsugi-drama-country-jump svg{
@@ -201,10 +202,10 @@
   .tsugi-drama-mast h1{font-size:clamp(28px,7vw,38px)}
   .tsugi-drama-mast .tsugi-drama-button{width:44px;padding:0}
   .tsugi-drama-mast .tsugi-drama-button span{display:none}
-  .tsugi-drama-jump{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}
+  .tsugi-drama-jump{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.14fr) minmax(0,.84fr) minmax(0,1.02fr);gap:2px}
   .tsugi-drama-jump :is(button,select){width:100%;max-inline-size:none;min-height:44px;padding-inline:3px;font-size:11px;white-space:normal}
   .tsugi-drama-hero{min-height:393px}
-  .tsugi-drama-country-jump select{padding-inline-end:13px}
+  .tsugi-drama-country-jump select{--tsugi-select-inline-end:13px}
   .tsugi-drama-country-jump svg{inset-inline-end:2px;width:10px;height:10px}
   .tsugi-drama-hero-art,.tsugi-drama-hero-art[data-portrait=true]{
     inset:0 0 auto;aspect-ratio:1.54;mask-image:linear-gradient(#000 32%,#000c 54%,transparent 100%)
@@ -230,6 +231,7 @@
   .tsugi-drama-program{grid-template-columns:repeat(3,minmax(44px,1fr))}
 }
 @media(forced-colors:active){
+  .tsugi-drama-country-jump svg{display:none}
   .tsugi-drama-jump button[aria-current],.tsugi-drama-program-row[aria-pressed=true],
   .tsugi-drama-program .tsugi-selection-glide{border-color:Highlight}
 }

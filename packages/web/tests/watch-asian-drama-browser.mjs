@@ -174,7 +174,10 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     await region.getByRole('button',{name:'South Korea',exact:true}).click();
     await hero.getByRole('heading',{name:'Spotlight series three',exact:true}).waitFor();
     const sectionNav=collection.getByRole('navigation',{name:'Drama page sections'});
-    await sectionNav.getByRole('combobox',{name:'Jump to country shelf'}).selectOption('IN');
+    const countryJump = sectionNav.getByRole('combobox',{name:'Jump to country shelf'});
+    await countryJump.selectOption('all');
+    await page.waitForFunction(()=>document.activeElement?.id==='tsugi-drama-KR');
+    await countryJump.selectOption('IN');
     await page.waitForFunction(()=>document.activeElement?.id==='tsugi-drama-IN');
     assert.ok((await page.evaluate(()=>window.__stremioFixture.dramaCalls)).every(call=>call.profileId===1));
     for(const width of [2048,1440,1024,768,390,360]){
