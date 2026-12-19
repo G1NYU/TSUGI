@@ -35,3 +35,13 @@ describe('Tsugi release discovery',()=>{
       expect(()=>parseTsugiRelease(invalid)).toThrow();
   });
 });
+
+describe('Tsugi installer session',()=>{
+  it('accepts additive native metadata but only advertises a canonical installer for a proven upgrade',()=>{
+    const newer={...row,currentCommit:'c'.repeat(40),status:'newer-release',currentVersion:'0.0.9',canDownload:true,packageName:'Tsugi-windows-x64-setup.exe'};
+    expect(parseTsugiRelease(newer).currentVersion).toBe('0.0.9');
+    expect(parseTsugiRelease(newer).canDownload).toBe(true);
+    for(const invalid of [{...newer,status:'different-build'},{...newer,packageName:'Tsugi-windows-x64.zip'},{...newer,currentVersion:'0.0.9-preview'},{...newer,canDownload:'true'}])
+      expect(()=>parseTsugiRelease(invalid)).toThrow('release-response');
+  });
+});

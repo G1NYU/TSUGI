@@ -487,7 +487,10 @@ mod tests {
                         Err(error) => panic!("Fixture request not received: {error}"),
                     }
                 };
+                // Winsock can inherit the nonblocking listener mode on accept.
+                client.set_nonblocking(false).unwrap();
                 client.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+                client.set_write_timeout(Some(Duration::from_secs(3))).unwrap();
                 let mut reader = BufReader::new(&client);
                 let mut request = String::new();
                 loop {

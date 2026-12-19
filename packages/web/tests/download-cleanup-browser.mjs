@@ -231,17 +231,7 @@ export async function verifyTsugiUpdateNotice({browser,origin,installDesktopFixt
       await page.goto(origin,{waitUntil:'domcontentloaded'});
       await page.waitForFunction(()=>window.__releaseChecks===1);
       const notice=page.locator('[data-ui="tsugi-update-notice"]');
-      if(status==='newer-release'){
-        await notice.waitFor();
-        const link=notice.getByRole('link',{name:'Open official release',exact:true});
-        assert.equal(await link.getAttribute('href'),'https://github.com/G1NYU/TSUGI/releases/tag/v0.2.0');
-        assert.equal(await link.getAttribute('rel'),'noopener noreferrer');
-        await notice.getByRole('button',{name:'Later',exact:true}).click();
-        await notice.waitFor({state:'hidden'});
-      }else{
-        await page.waitForTimeout(300);
-        assert.equal(await notice.count(),0,'a different build is not an advertised upgrade');
-      }
+      assert.equal(await notice.count(),0,'startup detection never opens a popup');
       assert.equal(await page.evaluate(()=>window.__releaseChecks),1);
       const landing=page.locator('[data-page="desktop-landing"]');
       const landingShortcut=landing.getByRole('button',{name:'Tsugi updates',exact:true});
@@ -323,14 +313,14 @@ export async function verifyTsugiUpdateNotice({browser,origin,installDesktopFixt
       assert.ok(await dialog.locator('.tsugi-intro-art img').evaluate(async image=>{await image.decode();return image.naturalWidth>0;}),'approved app settings artwork remains');
       await dialog.locator('.tsugi-intro-art-signature').waitFor();
       assert.equal(await page.evaluate(()=>window.__releaseChecks),1);
-      assert.equal(await updates.getByRole('link',{name:'Open official release',exact:true}).getAttribute('href'),'https://github.com/G1NYU/TSUGI/releases/tag/v0.2.0');
-      assert.equal(await updates.getByText('Published package SHA-256',{exact:true}).isVisible(),false,'technical fields do not crowd the primary actions');
+      assert.equal(await updates.getByRole('link',{name:'View release on GitHub',exact:true}).getAttribute('href'),'https://github.com/G1NYU/TSUGI/releases/tag/v0.2.0');
+      assert.equal(await updates.getByText('Published SHA-256',{exact:true}).isVisible(),false,'technical fields do not crowd the primary actions');
       if(newer&&screenshotDir)await page.screenshot({path:join(screenshotDir,'app-settings-verified-update-wide.png'),animations:'disabled'});
-      await updates.getByText('Build and checksum',{exact:true}).focus();await page.keyboard.press('Space');
-      await updates.getByText('Published package SHA-256',{exact:true}).waitFor();
+      await updates.getByText('Build details',{exact:true}).focus();await page.keyboard.press('Space');
+      await updates.getByText('Published SHA-256',{exact:true}).waitFor();
       await page.evaluate(()=>{window.__releaseFixtureStatus='same-build';});
-      await updates.getByRole('button',{name:'Check stable release',exact:true}).click();
-      await updates.getByText('This build matches the latest stable release.',{exact:true}).waitFor();
+      await updates.getByRole('button',{name:'Check for updates',exact:true}).click();
+      await updates.getByText('You’re up to date.',{exact:true}).waitFor();
       await dialog.getByRole('button',{name:'Close',exact:true}).click();
       assert.equal(await shortcut.getAttribute('data-release-available'),null,'a fresh same-build result removes the dot in the calling rail');
       assert.equal(await page.evaluate(()=>window.__releaseChecks),2,'exactly one explicit manual recheck');
@@ -359,7 +349,7 @@ export async function verifyTsugiUpdateNotice({browser,origin,installDesktopFixt
       }
     }finally{await page.close();}
   }
-  console.log('PASS: startup notices, compact and wide accessible Updates dots, one explicit recheck, and keyboard navigation through App settings.');
+  console.log('PASS: quiet startup checks, compact and wide accessible Updates dots, one explicit recheck, and keyboard navigation through App settings.');
 }
 
 export async function verifyReaderReleaseBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {

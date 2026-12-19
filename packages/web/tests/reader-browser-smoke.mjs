@@ -62,6 +62,7 @@ import { verifyYouTubeSessionBrowser } from './youtube-session-browser.mjs';
 import { verifyInkVideoSearchBrowser } from './ink-video-search-browser.mjs';
 import { verifySoundCloudBrowser } from './soundcloud-browser.mjs';
 import { verifyDownloadCleanupBrowser, verifyReaderReleaseBrowser } from './download-cleanup-browser.mjs';
+import { verifyTsugiUpdaterBrowser } from './tsugi-updater-browser.mjs';
 import { verifyReaderCacheCleanupBrowser } from './reader-cache-cleanup-browser.mjs';
 import { verifySourceFeedBrowser } from './source-feed-browser.mjs';
 import { verifyPreinstallHealthBrowser, verifySourceLanguageGroupsBrowser, verifySourceMetadataBrowser } from './source-metadata-browser.mjs';
@@ -838,6 +839,7 @@ readerSmoke: try {
     ['verifyDownloadCleanupBrowser', browser => verifyDownloadCleanupBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderCacheCleanupBrowser', browser => verifyReaderCacheCleanupBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderReleaseBrowser', browser => verifyReaderReleaseBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyTsugiUpdaterBrowser', browser => verifyTsugiUpdaterBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifySourceFeedBrowser', browser => verifySourceFeedBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySourceLanguageGroupsBrowser', browser => verifySourceLanguageGroupsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySourceMetadataBrowser', browser => verifySourceMetadataBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -1490,17 +1492,16 @@ readerSmoke: try {
   assert.equal(await removeArt.count(),0);
   console.log('PASS: read-only storage inventory exposes partial results.');
   const releaseSettings=bootSettings.getByRole('region',{name:'Tsugi updates',exact:true});
-  await releaseSettings.getByRole('button',{name:'Check stable release',exact:true}).click();
-  await releaseSettings.getByText('v0.1.0',{exact:true}).waitFor();
-  await releaseSettings.getByText(/This build differs from the stable release/).waitFor();
-  assert.equal(await releaseSettings.getByRole('link',{name:'Open official release'}).getAttribute('href'),'https://github.com/G1NYU/TSUGI/releases/tag/v0.1.0');
-  assert.equal(await releaseSettings.locator('[data-ui="tsugi-cicada-update"]').count(),1);
+  await releaseSettings.getByRole('button',{name:'Check for updates',exact:true}).click();
+  await releaseSettings.getByText(/Latest stable: v0.1.0/).waitFor();
+  await releaseSettings.getByText('Check this build on GitHub',{exact:true}).waitFor();
+  assert.equal(await releaseSettings.getByRole('link',{name:'View release on GitHub'}).getAttribute('href'),'https://github.com/G1NYU/TSUGI/releases/tag/v0.1.0');
   await releaseSettings.getByText('Release notes',{exact:true}).focus();
   await page.keyboard.press('Space');
-  assert.equal(await releaseSettings.getByRole('link',{name:'Browse GitHub releases',exact:true}).getAttribute('href'),'https://github.com/G1NYU/TSUGI/releases');
+  await releaseSettings.getByText('Fixture release notes',{exact:true}).waitFor();
   await releaseSettings.scrollIntoViewIfNeeded();
-  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'tsugi-cicada-updater.png'),animations:'disabled'});
-  console.log('PASS: cicada updater links to official GitHub Releases and distinguishes source revision and release tag.');
+  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'tsugi-updater-legacy-fallback.png'),animations:'disabled'});
+  console.log('PASS: update settings link to the official release without advertising an unproven upgrade.');
   await portable.getByRole('combobox',{name:'Backup frequency'}).selectOption('daily');
   await portable.getByRole('combobox',{name:'Scheduled copy retention'}).selectOption('7');
   await page.evaluate(()=>{const key='tsugi-backup-schedule-v1';const state=JSON.parse(localStorage.getItem(key));localStorage.setItem(key,JSON.stringify({...state,dueMs:Date.now()-1}));window.dispatchEvent(new Event('focus'));});

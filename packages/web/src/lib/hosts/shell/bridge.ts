@@ -29,6 +29,8 @@ export type ShellMessage =
   | { type: 'read-result'; request: string; data: unknown; error: string | null }
   | { type: 'backup-result'; request: string; data: unknown; error: string | null }
   | { type: 'tsugi-release-result'; request: string; data: unknown; error: string | null }
+  | { type: 'tsugi-update-progress'; request: string; bytesDownloaded: number; totalBytes: number; speed: number; phase: 'downloading' | 'verifying-hash' }
+  | { type: 'tsugi-update-result'; request: string; data: unknown; error: string | null }
   | { type: 'subtitle-font-result'; request: string; data: unknown; error: string | null }
   | { type: 'reader-pocket-result'; request: string; data: unknown; error: string | null }
   | { type: 'torbox-result'; request: string; data: unknown; error: string | null }
@@ -285,6 +287,9 @@ interface ShellBridge {
   novelSources?: boolean;
   backupStore?: boolean;
   tsugiReleaseCheck?: boolean;
+  tsugiReleaseInstall?: boolean;
+  tsugiInstalledVersion?: string | null;
+  tsugiInstalledCommit?: string | null;
   subtitleFontFiles?: boolean;
   readerPocket?: boolean;
   /** The app sends a controller's buttons as `gamepad` messages. */

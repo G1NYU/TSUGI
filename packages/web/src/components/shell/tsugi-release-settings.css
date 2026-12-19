@@ -17,22 +17,70 @@
   }
 }
 .tsugi-release-result {
-  display: grid; grid-template-columns: auto minmax(0, 1fr);
-  align-items: baseline; gap: .75rem; min-inline-size: 0;
-  padding: .65rem .75rem; background: var(--tsugi-surface); border-radius: var(--tsugi-radius-control, 8px);
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+  gap: 4px 16px; min-inline-size: 0;
 }
-.tsugi-release-result[data-newer] > strong { color: var(--tsugi-accent); }
-.tsugi-release-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.tsugi-app-settings-dialog .tsugi-release-actions > a.tsugi-read-action {
-  display: inline-flex; align-items: center; border-radius: var(--tsugi-action-radius, 999px);
-}
-.tsugi-release-actions > a.tsugi-release-primary { color: var(--tsugi-ink); font-weight: 650; }
-.tsugi-release-history { text-decoration: underline; text-underline-offset: .15em; color: var(--tsugi-accent); }
-.tsugi-release-disclosure { border-block-start: 1px solid var(--tsugi-line); }
+.tsugi-release-result strong { color: var(--tsugi-ink); font-size: 1.08rem; line-height: 1.4; }
+.tsugi-release-result p { margin: 3px 0 0; color: var(--tsugi-muted); }
+.tsugi-release-version, .tsugi-update-transfer { font-variant-numeric: tabular-nums; }
+.tsugi-release-actions, .tsugi-update-dialog footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.tsugi-release-actions .tsugi-read-action, .tsugi-update-dialog .tsugi-read-action { min-block-size: 44px; }
+.tsugi-release-link { display: inline-flex; align-items: center; min-block-size: 44px; padding-inline: 4px; color: var(--tsugi-muted); text-decoration: underline; text-underline-offset: .15em; }
+.tsugi-release-link:hover { color: var(--tsugi-ink); }
 .tsugi-release-disclosure > summary {
-  padding-block: .75rem; cursor: pointer; color: var(--tsugi-ink); font-size: .875rem;
+  display: list-item; min-block-size: 44px; padding: 11px 4px; cursor: pointer;
+  color: var(--tsugi-ink); font-size: .875rem;
 }
-.tsugi-release-disclosure > p + a { display: inline-block; margin-block: .5rem; }
-.tsugi-release-disclosure > summary:focus-visible { outline: 2px solid var(--tsugi-focus); outline-offset: -2px; }
-.tsugi-release-metadata { display: grid; gap: .25rem; margin-block-end: 1rem; font-size: .8rem; }
+.tsugi-release-notes { max-block-size: 20rem; overflow: auto; overflow-wrap: anywhere; padding-inline: 4px 12px; }
+.tsugi-release-notes > * + * { margin-block-start: .45rem; }
+.tsugi-release-notes :is(h1,h2,h3,h4,h5,h6) { font: 650 .94rem/1.5 var(--tsugi-font); }
+.tsugi-release-notes :is(ul,ol) { padding-inline-start: 1.2rem; }
+.tsugi-release-notes ul { list-style: disc; }
+.tsugi-release-notes ol { list-style: decimal; }
+.tsugi-release-notes pre { overflow: auto; white-space: pre-wrap; }
+.tsugi-release-notes a { color: var(--tsugi-accent); text-decoration: underline; }
+.tsugi-release-metadata { display: grid; gap: .25rem; margin-inline: 4px; font-size: .8rem; }
 .tsugi-release-metadata > dd { overflow-wrap: anywhere; color: var(--tsugi-muted); margin-block-end: .4rem; }
+
+.tsugi-update-dialog {
+  position: fixed; inset: 0; margin: auto;
+  inline-size: min(440px, calc(100vw - 32px)); max-inline-size: none;
+  max-block-size: calc(100dvh - 32px); padding: 22px 24px;
+  overflow: auto; border: 1px solid var(--tsugi-line); border-radius: 16px;
+  background: var(--tsugi-panel, var(--tsugi-surface)); color: var(--tsugi-ink);
+  box-shadow: 0 15px 48px #0006; font-family: var(--tsugi-font);
+}
+.tsugi-update-dialog::backdrop { background: #08090d80; }
+.tsugi-update-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-block-end: 8px; }
+.tsugi-update-dialog > header h3 { margin: 0; font-size: 1.2rem; line-height: 1.25; }
+.tsugi-update-close {
+  display: inline-grid; place-items: center; flex: none; inline-size: 44px; block-size: 44px;
+  margin-inline-end: -7px; color: var(--tsugi-muted); border-radius: 8px;
+}
+.tsugi-update-close:hover { background: var(--tsugi-surface); color: var(--tsugi-ink); }
+.tsugi-update-dialog > p { margin: 7px 0; color: var(--tsugi-muted); font-size: .875rem; line-height: 1.5; }
+.tsugi-update-dialog > p[role="alert"], .tsugi-update-dialog > .tsugi-release-verified { color: var(--tsugi-ink); }
+.tsugi-update-dialog footer { justify-content: end; margin-block-start: 16px; }
+.tsugi-release-actions > .tsugi-update-primary, .tsugi-update-dialog footer > .tsugi-update-primary {
+  background: var(--tsugi-accent); color: var(--tsugi-on-accent, var(--tsugi-canvas)); border-color: transparent; font-weight: 650;
+}
+.tsugi-release-actions > .tsugi-update-primary:enabled:hover, .tsugi-update-dialog footer > .tsugi-update-primary:enabled:hover {
+  background: color-mix(in srgb, var(--tsugi-accent) 84%, var(--tsugi-ink)); color: var(--tsugi-on-accent, var(--tsugi-canvas));
+}
+.tsugi-update-progress { display: block; block-size: 6px; margin-block: 17px 9px; border-radius: 4px; overflow: hidden; background: var(--tsugi-line); }
+.tsugi-update-progress > span { display: block; block-size: 100%; background: var(--tsugi-accent); transition: inline-size .22s ease-out; }
+.tsugi-update-transfer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 12px; color: var(--tsugi-muted); font-size: .8rem; }
+.tsugi-release-disclosure > summary:focus-visible, .tsugi-release-link:focus-visible,
+:root[data-host='desktop'] .tsugi-settings-surface .tsugi-update-dialog button:focus-visible {
+  outline: 2px solid var(--tsugi-accent); outline-offset: 3px;
+}
+:root[data-host='desktop'] .tsugi-settings-surface .tsugi-update-dialog .tsugi-update-close:focus-visible { outline-offset: -3px; }
+@media (prefers-reduced-motion: reduce) { .tsugi-update-progress > span { transition: none; } }
+@media (max-width: 440px) { .tsugi-update-dialog { padding: 16px 18px; } }
+@media (forced-colors: active) {
+  .tsugi-update-dialog { border-color: CanvasText; }
+  .tsugi-update-progress { border: 1px solid CanvasText; }
+  .tsugi-update-progress > span { forced-color-adjust: none; background: Highlight; }
+  .tsugi-release-disclosure > summary:focus-visible, .tsugi-release-link:focus-visible,
+  :root[data-host='desktop'] .tsugi-settings-surface .tsugi-update-dialog button:focus-visible { outline-color: Highlight; }
+}

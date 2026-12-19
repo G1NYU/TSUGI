@@ -2707,11 +2707,11 @@ mod tests {
 
     #[test]
     fn update_wait_does_not_kill_a_live_reader_process() {
-        let system = std::env::var_os("SystemRoot").expect("Windows system root");
-        let spawn = || Command::new(Path::new(&system).join("System32/cmd.exe"))
-            .args(["/D", "/Q", "/C", "set /p TSUGI_READER_TEST= & exit /b 0"])
+        let spawn = || Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "read_runtime::tests::job_fixture_process", "--ignored"])
+            .env("TSUGI_READ_JOB_FIXTURE_ROLE", "update")
             .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null())
-            .creation_flags(0x08000000).spawn().unwrap();
+            .creation_flags(NO_WINDOW).spawn().unwrap();
         let job = ReadJob::new().unwrap();
         let mut child = spawn();
         job.attach(&child).unwrap();
@@ -2720,11 +2720,13 @@ mod tests {
         assert!(wait_for_reader_update_exit(&mut child, Some(&job), Duration::ZERO).is_err());
         assert!(child.try_wait().unwrap().is_none());
         assert!(!job.is_idle().unwrap());
-        drop(child.stdin.take());
+        child.stdin.take().unwrap().write_all(&[1]).unwrap();
         wait_for_reader_update_exit(&mut child, None, Duration::from_secs(5)).unwrap();
+        assert!(other_owned_process.try_wait().unwrap().is_none());
+        assert!(!job.is_idle().unwrap());
         assert!(wait_for_reader_update_exit(&mut child, Some(&job), Duration::ZERO).is_err());
         assert!(other_owned_process.try_wait().unwrap().is_none());
-        drop(other_owned_process.stdin.take());
+        other_owned_process.stdin.take().unwrap().write_all(&[1]).unwrap();
         wait_for_reader_update_exit(&mut child, Some(&job), Duration::from_secs(5)).unwrap();
         assert!(job.is_idle().unwrap());
     }
@@ -2862,7 +2864,11 @@ mod tests {
     #[ignore = "subprocess fixture only"]
     fn job_fixture_process() {
         let Ok(role) = std::env::var("TSUGI_READ_JOB_FIXTURE_ROLE") else { return };
-        if role == "parent" {
+        if role == "update" {
+            let mut gate = [0];
+            std::io::stdin().read_exact(&mut gate).unwrap();
+            assert_eq!(gate, [1]);
+        } else if role == "parent" {
             let mut gate = [0];
             std::io::stdin().read_exact(&mut gate).unwrap();
             assert_eq!(gate, [1]);
