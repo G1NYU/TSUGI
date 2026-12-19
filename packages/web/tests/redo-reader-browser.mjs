@@ -59,6 +59,10 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     await workspace.getByText('No Kotatsu repositories added.',{exact:true}).waitFor();
     await workspace.getByRole('button',{name:'Manage repositories',exact:true}).click();
     await manage.getByText('No Kotatsu repositories added.',{exact:true}).waitFor();
+    const wotaku=settings.getByRole('link',{name:'Wotaku directory',exact:true});
+    assert.equal(await wotaku.getAttribute('href'),'https://wotaku.wiki/ext/');
+    assert.equal(await wotaku.getAttribute('target'),'_blank');
+    assert.equal(await wotaku.getAttribute('rel'),'noopener noreferrer');
     const url='https://directory.example.org/kotatsu.json';
     const replacement='https://replacement.example.org/redo.json';
     const field=manage.getByRole('textbox',{name:'Kotatsu repository URL'});

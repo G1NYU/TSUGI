@@ -102,7 +102,7 @@ function activityDate(value?: number | string) {
 }
 type BrowseTab = 'sources' | 'extensions' | 'search' | 'feed' | 'redo';
 type SettingsPage = 'repositories' | 'reader' | 'trackers' | 'transfer' | null;
-type SearchGroup = { source: Source; result?: Catalogue; error?: string };
+type SearchGroup = { source: Source; order: number; result?: Catalogue; error?: string };
 type SearchInventory = Nodes<Source> & { complete: boolean };
 const GLOBAL_SEARCH_LIMIT = 3;
 type Mode = 'popular' | 'latest' | 'search';
@@ -435,14 +435,15 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           const [[index, item]] = pending.splice(next, 1);
           const task = requestMangaCatalogue({ kind: 'global-catalogue', source: item.id, query: term }, item, current)
             .then<SearchGroup, SearchGroup>(
-              result => ({ source: item, result }),
-              error => ({ source: item, error: error instanceof Error ? error.message : t({ id: "Search failed.", message: "Search failed." }) }),
+              result => ({ source: item, order: index, result }),
+              error => ({ source: item, order: index, error: error instanceof Error ? error.message : t({ id: "Search failed.", message: "Search failed." }) }),
             ).then(group => {
               if (!current()) return;
               // Publish on completion without moving the group out of inventory order.
               setGlobalResults(old => {
                 const next = old.slice();
-                next[index] = group;
+                const position = next.findIndex(row => row.order > group.order);
+                next.splice(position < 0 ? next.length : position, 0, group);
                 return next;
               });
               setGlobalCompleted(++completed);
@@ -1319,7 +1320,10 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
             </section>
           : settingsPage === 'reader' ? <><ReaderSettings value={readerPreferences} initialQuery={settingsQuery} onChange={(value) => { setReaderPreferences(value); saveReaderPreferences(value); }} /><div className="tsugi-reader-settings-content mt-8 border-t border-[--tsugi-line] pt-6"><h3 className="text-lg font-semibold"><Trans id="Library artwork">Library artwork</Trans></h3><label className="tsugi-reader-setting-toggle"><span><strong><Trans id="Find missing library covers">Find missing library covers</Trans></strong><small><Trans id="Search MangaBaka and MyAnimeList for saved titles with missing or broken covers.">Search MangaBaka and MyAnimeList for saved titles with missing or broken covers.</Trans></small></span><input className="tsugi-settings-switch" type="checkbox" checked={coverFallback} onChange={event => { saveCoverFallback(event.target.checked); setCoverFallback(event.target.checked); }} /></label></div></>
           : <div className="yomi-repository-settings" data-ui="reader-repositories" data-kotatsu={!!redo.capability?.inventory}>
-            <h2 ref={repositoriesHeading} tabIndex={-1} data-focus="own" className="text-xl font-semibold"><Trans id="Extension repositories">Extension repositories</Trans></h2>
+            <header>
+              <h2 ref={repositoriesHeading} tabIndex={-1} data-focus="own" className="text-xl font-semibold"><Trans id="Extension repositories">Extension repositories</Trans></h2>
+              <p><Trans id="Wotaku repository discovery">Find repositories in the <a href="https://wotaku.wiki/ext/" className="text-[--tsugi-accent]" target="_blank" rel="noopener noreferrer">Wotaku directory</a>. TSUGI checks for updates directly with the repositories you add.</Trans></p>
+            </header>
             <div className="yomi-repository-families">
               <section className="yomi-repository-family">
                 <header>

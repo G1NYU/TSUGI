@@ -23,6 +23,8 @@ jobs:
         run: |
           cargo test --locked -p aiostreams-desktop-core --lib read_runtime::tests::global_catalogue
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked -p aiostreams-desktop-core --lib read_runtime::tests::project_suki
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --locked -p aiostreams-desktop --bin aiostreams-desktop admission_tests
           exit $LASTEXITCODE
       - name: Prepare the pinned Reader runtime and original source-settings fixture
@@ -74,7 +76,10 @@ jobs:
           "$RUNNER_TEMP/tsugi-browser/node_modules/.bin/playwright" install chromium
           python3 -m http.server 4179 --bind 127.0.0.1 --directory packages/web/dist-standalone &
           server=$!; trap 'kill "$server" 2>/dev/null || true' EXIT
-          TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/tsugi-browser/node_modules/playwright/index.mjs" TSUGI_BROWSER_VERIFIERS=verifySourceMetadataBrowser,verifySourceLanguageGroupsBrowser,verifySourceSettingsBrowser,verifyMusicLyricsBrowser,verifyMusicPlayerLayoutBrowser TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/tsugi-evidence" node packages/web/tests/reader-browser-smoke.mjs
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/tsugi-browser/node_modules/playwright/index.mjs"
+          export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/tsugi-evidence"
+          TSUGI_BROWSER_VERIFIERS=verifyReaderGlobalSearchBrowser,verifySourceMetadataBrowser,verifySourceLanguageGroupsBrowser,verifySourceSettingsBrowser,verifyMusicLyricsBrowser,verifyMusicPlayerLayoutBrowser node packages/web/tests/reader-browser-smoke.mjs
+          TSUGI_REDO_READER_ONLY=1 node packages/web/tests/reader-browser-smoke.mjs
       - uses: actions/upload-artifact@v7
         if: always()
         with:

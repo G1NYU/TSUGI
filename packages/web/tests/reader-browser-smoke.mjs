@@ -67,6 +67,7 @@ import { verifyReaderCacheCleanupBrowser } from './reader-cache-cleanup-browser.
 import { verifySourceFeedBrowser } from './source-feed-browser.mjs';
 import { verifyPreinstallHealthBrowser, verifySourceLanguageGroupsBrowser, verifySourceMetadataBrowser } from './source-metadata-browser.mjs';
 import { verifySourceSettingsBrowser } from './source-settings-browser.mjs';
+import { verifyReaderGlobalSearchBrowser } from './reader-global-search-browser.mjs';
 import { verifySourceIconsBrowser } from './source-icons-browser.mjs';
 import { verifyReaderSettingsSearchBrowser } from './reader-settings-search-browser.mjs';
 import { verifyWorkspaceSettingsSearchBrowser } from './workspace-settings-search-browser.mjs';
@@ -854,6 +855,7 @@ readerSmoke: try {
     ['verifySourceMetadataBrowser', browser => verifySourceMetadataBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyPreinstallHealthBrowser', browser => verifyPreinstallHealthBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySourceSettingsBrowser', browser => verifySourceSettingsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyReaderGlobalSearchBrowser', browser => verifyReaderGlobalSearchBrowser({ browser, origin, installDesktopFixture })],
     ['verifySourceIconsBrowser', browser => verifySourceIconsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyWorkspaceSettingsSearchBrowser', browser => verifyWorkspaceSettingsSearchBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderSettingsSearchBrowser', browser => verifyReaderSettingsSearchBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -2188,34 +2190,6 @@ readerSmoke: try {
   assert.equal(await page.evaluate(()=>window.__readerFixture.requests.filter(a=>a.kind==='global-catalogue').length),sentBeforeLeaving,'leaving Reader cannot enqueue the remaining sources');
   await rail.getByRole('button',{name:'Library',exact:true}).click();
   await page.locator('.tsugi-manga-card').first().waitFor();
-  // The first source can stall without blocking results or failed rows behind it.
-  await rail.getByRole('button', { name: 'Global search', exact: true }).click();
-  await page.evaluate(() => { window.__readerFixture.deferSearchSource = '12345'; });
-  await searchInput.fill('Stalled search');
-  await searchInput.press('Enter');
-  await search.getByRole('heading', { name: 'Additional source', exact: true }).waitFor();
-  await search.getByText('Fixture source unavailable', { exact: true }).waitFor();
-  await search.locator('progress[value="3"]').waitFor();
-  assert.equal(await search.getByRole('heading', { name: 'Original source', exact: true }).count(), 0);
-  assert.equal(await search.getByRole('button', { name: 'Stop search', exact: true }).count(), 1);
-  // A new query can use other sources before the old one releases its slot.
-  await searchInput.fill('Current search');
-  await searchInput.press('Enter');
-  await search.getByRole('button', { name: 'More results', exact: true }).waitFor();
-  await page.evaluate(() => {
-    const state = window.__readerFixture;
-    delete state.deferSearchSource;
-    state.completeSearchSource();
-    delete state.completeSearchSource;
-  });
-  await search.locator('progress[value="4"]').waitFor();
-  assert.equal(await search.getByText('Stale-only fixture', { exact: true }).count(), 0);
-  await search.getByRole('button', { name: 'More results', exact: true }).click();
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await page.waitForFunction(() => window.__readerFixture.requests.some(a =>
-    a.kind === 'catalogue' && a.source === '23456' && a.mode === 'search' && a.query === 'Current search' && a.page === 2));
-  console.log('PASS: stalled first source, partial results, failed source, latest query isolation and source pagination.');
-
   await page.evaluate(() => { window.__readerFixture.searchLayout = false; window.__readerFixture.failManagementInventory = false; });
   await rail.getByRole('button', { name: 'Browse', exact: true }).click();
   await page.getByRole('button', { name: /Original source/ }).click();

@@ -2246,7 +2246,19 @@ impl ReadRuntime {
             CatalogueMode::Search(_) => return Err("Invalid reading search."),
         };
         if source == "0" { self.preflight_local_import_catalogue(query)?; }
-        let mut result = fetch_catalogue(&self.client.slow(), source, page, kind, query)?;
+        // Project Suki's Android Smart search cannot run on the pinned JVM.
+        // On an untouched source only, request its own Full Site filter for
+        // this search. Nothing is written and explicit preferences win.
+        let filters = if kind == "SEARCH" && source == PROJECT_SUKI_SOURCE
+            && project_suki_prefs_absent(&self.data_path)
+        {
+            self.client.document(PROJECT_SUKI_FILTERS, "source", json!({"id": source})).ok()
+                .as_ref().and_then(project_suki_full_site_filter)
+                .filter(|_| project_suki_prefs_absent(&self.data_path))
+        } else {
+            None
+        };
+        let mut result = fetch_catalogue(&self.client.slow(), source, page, kind, query, filters)?;
         if source == "0" { self.complete_local_import_catalogue(&mut result, query)?; }
         strip_catalogue_urls(result)
     }
@@ -2646,14 +2658,63 @@ fn search_remote_catalogue(client: &ReadClient, source: &str, query: &str) -> Re
     {
         return Err("Invalid reading search.");
     }
-    strip_catalogue_urls(fetch_catalogue(client, source, 1, "SEARCH", Some(query))?)
+    strip_catalogue_urls(fetch_catalogue(client, source, 1, "SEARCH", Some(query), None)?)
 }
 
-fn fetch_catalogue(client: &ReadClient, source: &str, page: u32, kind: &str, query: Option<&str>) -> Result<Value, &'static str> {
+const PROJECT_SUKI_SOURCE: &str = "8965918600406781666";
+const PROJECT_SUKI_PACKAGE: &str = "eu.kanade.tachiyomi.extension.all.projectsuki";
+const PROJECT_SUKI_PREFS: [&str; 2] = [
+    "source_8965918600406781666.xml",
+    "source_8965918600406781666.xml.tmp",
+];
+const PROJECT_SUKI_FILTERS: &str = "query TsugiProjectSukiFilters($id: LongString!) { source(id: $id) { id extension { pkgName versionName versionCodeLong isInstalled } filters { __typename ... on SelectFilter { name values default } } } }";
+
+fn project_suki_prefs_absent(data: &Path) -> bool {
+    let Ok(user) = private_storage::CurrentUser::get() else { return false };
+    if user.verify(data, true).is_err() { return false; }
+    let settings = data.join("settings");
+    match fs::symlink_metadata(&settings) {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return true,
+        Ok(_) if user.verify_descendant(&settings, true).is_ok() => {}
+        _ => return false,
+    }
+    // Even an unrelated preference or a save left in progress may mean
+    // someone chose Smart explicitly. Never parse or edit either file.
+    PROJECT_SUKI_PREFS.iter().all(|name| fs::symlink_metadata(settings.join(name))
+        .is_err_and(|err| err.kind() == std::io::ErrorKind::NotFound))
+}
+
+fn project_suki_full_site_filter(source: &Value) -> Option<Value> {
+    let extension = &source["extension"];
+    if source["id"].as_str() != Some(PROJECT_SUKI_SOURCE)
+        || extension["pkgName"].as_str() != Some(PROJECT_SUKI_PACKAGE)
+        || extension["versionName"].as_str() != Some("1.6.2")
+        || metadata_i64(&extension["versionCodeLong"]) != Some(106_002)
+        || extension["isInstalled"].as_bool() != Some(true)
+    {
+        return None;
+    }
+    let filters = source["filters"].as_array().filter(|rows| rows.len() <= 100)?;
+    let mut modes = filters.iter().enumerate().filter(|(_, row)|
+        row["__typename"] == "SelectFilter" && row["name"] == "Search Mode");
+    let (position, mode) = modes.next()?;
+    if modes.next().is_some() || mode["default"].as_u64() != Some(0)
+        || mode["values"] != json!(["Smart", "Simple", "Full Site"])
+    {
+        return None;
+    }
+    // Match the exact reviewed mode order; discover the position including
+    // header and separator entries instead of hard-coding it.
+    Some(json!([{"position": position, "selectState": 2}]))
+}
+
+fn fetch_catalogue(client: &ReadClient, source: &str, page: u32, kind: &str, query: Option<&str>, filters: Option<Value>) -> Result<Value, &'static str> {
+    let mut input = json!({ "source": source, "page": page, "type": kind, "query": query });
+    if let Some(filters) = filters { input["filters"] = filters; }
     client.mutation(
         "mutation TsugiCatalogue($input: FetchSourceMangaInput!) { fetchSourceManga(input: $input) { hasNextPage mangas { id sourceId url title author thumbnailUrl inLibrary } } }",
         "fetchSourceManga",
-        json!({ "source": source, "page": page, "type": kind, "query": query }),
+        input,
     )
 }
 
@@ -2736,6 +2797,64 @@ mod tests {
     use std::sync::{Arc, atomic::{AtomicBool, AtomicUsize, Ordering}};
     use std::thread::JoinHandle;
 
+
+    #[test]
+    fn project_suki_default_is_only_applied_to_the_verified_extension_and_filter() {
+        let baseline = json!({
+            "id": PROJECT_SUKI_SOURCE,
+            "extension": {"pkgName": PROJECT_SUKI_PACKAGE, "versionName": "1.6.2",
+                "versionCodeLong": "106002", "isInstalled": true},
+            "filters": [{"__typename": "HeaderFilter"}, {"__typename": "HeaderFilter"},
+                {"__typename": "SelectFilter", "name": "Search Mode", "default": 0,
+                    "values": ["Smart", "Simple", "Full Site"]}]
+        });
+        assert_eq!(project_suki_full_site_filter(&baseline), Some(json!([{"position": 2, "selectState": 2}])));
+        for (field, invalid) in [("pkgName", json!("other")), ("versionName", json!("1.6.3")),
+            ("versionCodeLong", json!("106003")), ("isInstalled", json!(false))] {
+            let mut changed = baseline.clone();
+            changed["extension"][field] = invalid;
+            assert_eq!(project_suki_full_site_filter(&changed), None);
+        }
+        let mut wrong_source = baseline.clone();
+        wrong_source["id"] = json!("12345");
+        assert_eq!(project_suki_full_site_filter(&wrong_source), None);
+        for state in [1, 2] {
+            let mut changed = baseline.clone();
+            changed["filters"][2]["default"] = json!(state);
+            assert_eq!(project_suki_full_site_filter(&changed), None);
+        }
+        let mut reordered = baseline.clone();
+        reordered["filters"][2]["values"] = json!(["Smart", "Full Site", "Simple"]);
+        assert_eq!(project_suki_full_site_filter(&reordered), None);
+        let mut ambiguous = baseline.clone();
+        ambiguous["filters"].as_array_mut().unwrap().push(baseline["filters"][2].clone());
+        assert_eq!(project_suki_full_site_filter(&ambiguous), None);
+    }
+
+    #[test]
+    fn project_suki_preserves_profiles_with_preferences_or_interrupted_save() {
+        let mut entropy = [0u8; 16];
+        getrandom::fill(&mut entropy).unwrap();
+        let unique = entropy.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let data = std::env::temp_dir().join(format!("tsugi-suki-prefs-{unique}"));
+        let user = private_storage::CurrentUser::get().unwrap();
+        assert!(user.create_root(&data).unwrap());
+        assert!(project_suki_prefs_absent(&data));
+        let settings = data.join("settings");
+        fs::create_dir(&settings).unwrap();
+        assert!(project_suki_prefs_absent(&data));
+        for file in PROJECT_SUKI_PREFS {
+            let path = settings.join(file);
+            fs::write(&path, "unread test preferences").unwrap();
+            assert!(!project_suki_prefs_absent(&data));
+            assert_eq!(fs::read_to_string(&path).unwrap(), "unread test preferences");
+            fs::remove_file(path).unwrap();
+        }
+        fs::remove_dir(&settings).unwrap();
+        private_storage::create_public_fixture(&settings, &user);
+        assert!(!project_suki_prefs_absent(&data));
+        fs::remove_dir_all(&data).unwrap();
+    }
 
     fn backup_fixture() -> Value {
         json!({"id": 7, "sourceId": "-9223372036854775808", "url": "https://private.example/secret",
