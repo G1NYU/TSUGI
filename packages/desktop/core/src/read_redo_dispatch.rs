@@ -25,6 +25,7 @@ pub struct RedoController {
     session: Option<(String, PackagedSession)>,
     library: Option<LibraryStore>,
     cursor: Option<Cursor>,
+    update_stopping: bool,
 }
 
 struct Cursor {
@@ -147,6 +148,22 @@ fn source_for(action: &RedoAction) -> Result<&str, &'static str> {
 }
 
 impl RedoController {
+    pub fn has_open_chapter(&mut self) -> bool {
+        self.session.as_mut().is_some_and(|(_, owner)| owner.reader().has_open_chapter())
+    }
+
+    pub fn shutdown_for_update(&mut self) -> Result<(), &'static str> {
+        if self.has_open_chapter() { return Err("Close the Kotatsu chapter before installing the update."); }
+        if let Some((_, owner)) = &mut self.session {
+            self.update_stopping = true;
+            owner.reader().shutdown_for_update()?;
+            self.session = None;
+            self.cursor = None;
+            self.update_stopping = false;
+        }
+        Ok(())
+    }
+
     fn ensure_library(&mut self, root: &Path) -> Result<(), &'static str> {
         if self.library.is_none() { self.library = Some(LibraryStore::open(root)?); }
         Ok(())
@@ -155,6 +172,14 @@ impl RedoController {
     pub fn execute(&mut self, action: RedoAction, read_tools: &Path, root: &Path, registry: &RedoRegistry,
         stopped: &AtomicBool) -> Result<RedoResponse, &'static str> {
         if stopped.load(Ordering::Acquire) { return Err(CHANGED); }
+        if self.update_stopping {
+            if self.session.as_mut().is_some_and(|(_, owner)| !owner.reader().update_exit_observed()) {
+                return Err("Kotatsu is still closing. Try again shortly.");
+            }
+            self.session = None;
+            self.cursor = None;
+            self.update_stopping = false;
+        }
         if let RedoAction::Saved { library_only } = &action {
             self.ensure_library(root)?;
             return Ok(RedoResponse::Data(saved(self.library.as_ref().ok_or(INVALID)?,*library_only)));

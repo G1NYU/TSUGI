@@ -5,6 +5,8 @@ pub mod backup_store;
 #[cfg(windows)]
 pub mod release_check;
 #[cfg(windows)]
+pub mod release_download;
+#[cfg(windows)]
 pub mod portable_package;
 pub mod discord;
 #[cfg(windows)]

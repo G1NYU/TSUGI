@@ -311,6 +311,12 @@ pub fn run(app: App) {
     #[cfg(windows)]
     let release_busy = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     #[cfg(windows)]
+    let tsugi_update = release_root.as_ref().and_then(|_| crate::installed_root())
+        .map(|root| crate::tsugi_update::State::new(root, &data_dir));
+    #[cfg(windows)]
+    let tsugi_installing = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+
+    #[cfg(windows)]
     let discord_account = backup_root.as_ref().map(|root| Rc::new(aiostreams_desktop_core::discord_account::Worker::start(
         root.clone(), crate::platform::open_external, {
             let proxy = proxy.clone();
@@ -457,6 +463,9 @@ pub fn run(app: App) {
             let musicbrainz_lookup = RefCell::new(aiostreams_desktop_core::musicbrainz::ViewRequest::default());
             #[cfg(windows)]
             let (release_root, release_busy) = (release_root.clone(), release_busy.clone());
+            #[cfg(windows)]
+            let (tsugi_update, tsugi_installing) = (tsugi_update.clone(), tsugi_installing.clone());
+
             move |req: Request<String>| {
                 let from = origin(&req.uri().to_string()).unwrap_or_default();
                 if from != app_origin {
@@ -466,6 +475,17 @@ pub fn run(app: App) {
                     let _ = proxy.send_event(event);
                 };
                 if let Some(message) = bridge::parse(req.body()) {
+                    // Once the user commits to an install, keep the app quiet
+                    // while its owned workers checkpoint or refuse the handoff.
+                    #[cfg(windows)]
+                    if tsugi_installing.load(std::sync::atomic::Ordering::Acquire) {
+                        if let bridge::Inbound::TsugiUpdateInstall { request } | bridge::Inbound::TsugiUpdateDownload { request } = message {
+                            if crate::tsugi_update::valid_request(&request) {
+                                send(UserEvent::Emit(receive_script(&crate::tsugi_update::result(request, Err("update-busy")))));
+                            }
+                        }
+                        return;
+                    }
                     let message = match message {
                         bridge::Inbound::TorboxRequest { request, operation, value } => {
                             if !torbox.request(request.clone(), operation, value) {
@@ -608,6 +628,23 @@ pub fn run(app: App) {
                                 }
                             }
                             bridge::Inbound::PlayerStyle(style)
+                        }
+                        #[cfg(windows)]
+                        bridge::Inbound::TsugiUpdateDownload { request } => {
+                            if !crate::tsugi_update::valid_request(&request) { return; }
+                            if let Some(update) = &tsugi_update {
+                                update.download(request, proxy.clone());
+                            } else {
+                                send(UserEvent::Emit(receive_script(&crate::tsugi_update::result(request, Err("update-setup-unavailable")))));
+                            }
+                            return;
+                        }
+                        #[cfg(windows)]
+                        bridge::Inbound::TsugiUpdateInstall { request } => {
+                            if crate::tsugi_update::valid_request(&request) {
+                                send(UserEvent::TsugiInstallRequested(request));
+                            }
+                            return;
                         }
                         bridge::Inbound::TsugiReleaseCheck { request } => {
                             use std::sync::atomic::Ordering;
@@ -848,6 +885,10 @@ pub fn run(app: App) {
     let mut floating_generation = 0u64;
     #[cfg(windows)]
     let mut browser_meter: Option<browser_meter::BrowserMeter> = None;
+    #[cfg(windows)]
+    let mut download_guard = None::<aiostreams_desktop_core::downloads::UpdateDownloadGuard>;
+    #[cfg(windows)]
+    let mut reader_guard = None::<crate::reading::ReaderUpdateGuard>;
     event_loop.run(move |event, _target, flow| {
         let emit = |message: Outbound| {
             let _ = webview.evaluate_script(&receive_script(&message));
@@ -1087,12 +1128,83 @@ pub fn run(app: App) {
                     #[cfg(windows)]
                     if let Some(worker) = &reading {
                         window.set_visible(false);
-                        worker.close();
+                        if reader_guard.is_none() { worker.close(); }
                     }
                     drop(player);
                     external.close();
                     *flow = ControlFlow::Exit;
                 }
+            }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::TsugiInstallRequested(request)) => {
+                use std::sync::atomic::Ordering;
+                use crate::tsugi_update::result;
+                if tsugi_installing.swap(true, Ordering::AcqRel) {
+                    emit(result(request, Err("update-busy")));
+                    return;
+                }
+                let prepared = (|| {
+                    let update = tsugi_update.clone().ok_or("update-setup-unavailable")?;
+                    update.can_install()?;
+                    if window.fullscreen().is_some() || pip.is_some() || source_window.is_some()
+                        || backup_busy.load(Ordering::Acquire) || !external.idle_for_update()
+                        || !player.borrow().as_ref().is_none_or(|p| p.idle_for_update()) {
+                        return Err("update-shutdown-blocked");
+                    }
+                    let hold = downloads.prepare_update()?;
+                    let target = proxy.clone();
+                    let job = request.clone();
+                    let reader = reading.clone();
+                    std::thread::Builder::new().name("tsugi-update-prepare".into()).spawn(move || {
+                        let handoff = match update.prepare() {
+                            Ok(handoff) => handoff,
+                            Err(error) => {
+                                let _ = target.send_event(UserEvent::TsugiInstallPrepared(job, Err(error)));
+                                return;
+                            }
+                        };
+                        if let Some(reader) = reader {
+                            let replied = target.clone();
+                            let complete = job.clone();
+                            if let Err(error) = reader.prepare_update(move |guard| {
+                                let _ = replied.send_event(UserEvent::TsugiInstallPrepared(complete, guard.map(|g| (handoff, Some(g)))));
+                            }) {
+                                let _ = target.send_event(UserEvent::TsugiInstallPrepared(job, Err(error)));
+                            }
+                        } else {
+                            let _ = target.send_event(UserEvent::TsugiInstallPrepared(job, Ok((handoff, None))));
+                        }
+                    }).map_err(|_| "update-setup-unavailable")?;
+                    Ok(hold)
+                })();
+                match prepared {
+                    Ok(hold) => download_guard = Some(hold),
+                    Err(error) => {
+                        tsugi_installing.store(false, Ordering::Release);
+                        emit(result(request, Err(error)));
+                    }
+                }
+            }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::TsugiInstallPrepared(request, outcome)) => {
+                use std::sync::atomic::Ordering;
+                let install = outcome.and_then(|(handoff, guard)| {
+                    if window.fullscreen().is_some() || pip.is_some() || source_window.is_some()
+                        || !external.idle_for_update()
+                        || !player.borrow().as_ref().is_none_or(|p| p.idle_for_update()) {
+                        return Err("update-shutdown-blocked");
+                    }
+                    handoff.commit()?;
+                    reader_guard = guard;
+                    Ok(serde_json::json!({"stage":"installing"}))
+                });
+                let handed_off = install.is_ok();
+                if !handed_off {
+                    drop(download_guard.take());
+                    tsugi_installing.store(false, Ordering::Release);
+                }
+                emit(crate::tsugi_update::result(request, install));
+                if handed_off { let _ = proxy.send_event(UserEvent::Close); }
             }
             Event::UserEvent(UserEvent::Closed) => *flow = ControlFlow::Exit,
             Event::UserEvent(UserEvent::Emit(script)) => {

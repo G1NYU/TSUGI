@@ -406,6 +406,16 @@ impl SavedReader {
         Ok(true)
     }
 
+    pub(crate) fn has_open_chapter(&self) -> bool { self.active.is_some() }
+
+    pub(crate) fn shutdown_for_update(&mut self) -> Result<(), &'static str> {
+        self.session.shutdown_for_update()
+    }
+
+    pub(crate) fn update_exit_observed(&mut self) -> bool {
+        self.session.update_exit_observed()
+    }
+
     pub fn shutdown(&mut self, stopped: &AtomicBool) -> Result<(), &'static str> {
         self.active = None;
         data(self.session.request(SessionRequest::Shutdown, stopped)?)?;

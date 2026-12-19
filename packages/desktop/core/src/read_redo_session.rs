@@ -399,6 +399,21 @@ impl NativeSession {
         result
     }
 
+    pub(crate) fn shutdown_for_update(&mut self) -> Result<(), &'static str> {
+        // With the actor idle, dropping the sender closes the child's stdin.
+        // RedoSessionProtocol treats that EOF as a normal shutdown.
+        self.sender.take();
+        crate::read_runtime::wait_for_reader_update_exit(&mut self.child, self.job.as_ref(), Duration::from_secs(5))?;
+        if let Some(io) = self.io.take() { io.join().map_err(|_| IO_FAILED)?; }
+        drop(self.job.take());
+        Ok(())
+    }
+
+    pub(crate) fn update_exit_observed(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(Some(_)))
+            && self.job.as_ref().is_none_or(|job| job.is_idle() == Ok(true))
+    }
+
     fn finish(&mut self) {
         // Shutdown was acknowledged. Close the pipe and allow a short normal
         // JVM exit before using the same fail-closed Job Object cleanup.

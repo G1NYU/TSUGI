@@ -600,6 +600,8 @@ pub enum Inbound {
     },
     BackupRequest { request: String, action: BackupAction },
     TsugiReleaseCheck { request: String },
+    TsugiUpdateDownload { request: String },
+    TsugiUpdateInstall { request: String },
     MusicAudioLoad {
         request: String,
         url: String,
@@ -900,6 +902,9 @@ pub enum Outbound {
     RefractStatusChanged { #[serde(rename="profileId")] profile_id:u32, data:Option<Value>, error:Option<String> },
     BackupResult { request: String, data: Option<Value>, error: Option<String> },
     TsugiReleaseResult { request: String, data: Option<Value>, error: Option<String> },
+    TsugiUpdateResult { request: String, data: Option<Value>, error: Option<String> },
+    #[serde(rename_all = "camelCase")]
+    TsugiUpdateProgress { request: String, bytes_downloaded: u64, total_bytes: u64, speed: u64, phase: &'static str },
     SubtitleFontResult { request: String, data: Option<Value>, error: Option<String> },
     ReaderPocketResult { request: String, data: Option<Value>, error: Option<String> },
     ReadResult {

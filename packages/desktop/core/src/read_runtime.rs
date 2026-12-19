@@ -1488,11 +1488,22 @@ struct JobExtendedLimits {
     peak_job_memory_used: usize,
 }
 
+#[repr(C)]
+#[derive(Default)]
+struct JobBasicAccounting {
+    times: [i64; 4],
+    total_page_fault_count: u32,
+    total_processes: u32,
+    active_processes: u32,
+    total_terminated_processes: u32,
+}
+
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn CreateJobObjectW(attributes: *const std::ffi::c_void, name: *const u16) -> *mut std::ffi::c_void;
     fn SetInformationJobObject(job: *mut std::ffi::c_void, class: i32, info: *const std::ffi::c_void, len: u32) -> i32;
     fn AssignProcessToJobObject(job: *mut std::ffi::c_void, process: *mut std::ffi::c_void) -> i32;
+    fn QueryInformationJobObject(job: *mut std::ffi::c_void, class: i32, info: *mut std::ffi::c_void, len: u32, returned: *mut u32) -> i32;
 }
 
 pub struct ReadJob(OwnedHandle);
@@ -1534,6 +1545,17 @@ impl ReadJob {
             return Err("Could not contain reading process.");
         }
         Ok(())
+    }
+
+    pub(crate) fn is_idle(&self) -> Result<bool, &'static str> {
+        const BASIC_ACCOUNTING_INFORMATION: i32 = 1;
+        let mut info = JobBasicAccounting::default();
+        // SAFETY: the live job handle and exact C accounting buffer are valid for this call.
+        let ok = unsafe { QueryInformationJobObject(self.0.as_raw_handle(), BASIC_ACCOUNTING_INFORMATION,
+            (&mut info as *mut JobBasicAccounting).cast(), std::mem::size_of::<JobBasicAccounting>() as u32,
+            std::ptr::null_mut()) };
+        if ok == 0 { return Err("Could not verify that all Reader processes stopped."); }
+        Ok(info.active_processes == 0)
     }
 
     fn attach_and_release(&self, child: &mut Child) -> Result<(), &'static str> {
@@ -2604,7 +2626,32 @@ fn reviewed_progress_groups(snapshot: &Value, identity: &str, changes: &[MangaPr
     Ok(groups)
 }
 
+/// The updater needs a positive exit result, not a timeout followed by a kill.
+pub(crate) fn wait_for_reader_update_exit(child: &mut Child, job: Option<&ReadJob>, timeout: Duration) -> Result<(), &'static str> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if let Some(status) = child.try_wait().map_err(|_| "Could not verify that Reader stopped.")? {
+            if !status.success() { return Err("Reader exited unsuccessfully. TSUGI was not closed."); }
+            if job.map(ReadJob::is_idle).transpose()?.unwrap_or(true) { return Ok(()); }
+        }
+        if Instant::now() >= deadline { return Err("Reader did not stop cleanly. TSUGI was not closed."); }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 impl ReadRuntime {
+    pub fn shutdown_for_update(&mut self) -> Result<(), &'static str> {
+        drop(self.child.stdin.take());
+        wait_for_reader_update_exit(&mut self.child, self.job.as_ref(), SHUTDOWN_TIMEOUT)?;
+        drop(self.job.take());
+        Ok(())
+    }
+
+    pub fn update_exit_observed(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(Some(_)))
+            && self.job.as_ref().is_none_or(|job| job.is_idle() == Ok(true))
+    }
+
     /// Closing the private stdin pipe requests normal JVM shutdown. Suwayomi
     /// registers a hook that closes HikariCP. A timeout is a failure, even if
     /// the fallback successfully terminates the child.
@@ -2656,6 +2703,30 @@ mod tests {
             "categories": {"nodes": [{"id": 1, "name": "Reading"}], "totalCount": 1},
             "chapters": {"nodes": [{"id": 9, "url": "https://private.example/chapter-token", "name": "Chapter 1",
                 "pageCount": 20, "lastPageRead": 2, "isRead": false, "isBookmarked": false, "lastReadAt": "12"}], "totalCount": 1}})
+    }
+
+    #[test]
+    fn update_wait_does_not_kill_a_live_reader_process() {
+        let system = std::env::var_os("SystemRoot").expect("Windows system root");
+        let spawn = || Command::new(Path::new(&system).join("System32/cmd.exe"))
+            .args(["/D", "/Q", "/C", "set /p TSUGI_READER_TEST= & exit /b 0"])
+            .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null())
+            .creation_flags(0x08000000).spawn().unwrap();
+        let job = ReadJob::new().unwrap();
+        let mut child = spawn();
+        job.attach(&child).unwrap();
+        let mut other_owned_process = spawn();
+        job.attach(&other_owned_process).unwrap();
+        assert!(wait_for_reader_update_exit(&mut child, Some(&job), Duration::ZERO).is_err());
+        assert!(child.try_wait().unwrap().is_none());
+        assert!(!job.is_idle().unwrap());
+        drop(child.stdin.take());
+        wait_for_reader_update_exit(&mut child, None, Duration::from_secs(5)).unwrap();
+        assert!(wait_for_reader_update_exit(&mut child, Some(&job), Duration::ZERO).is_err());
+        assert!(other_owned_process.try_wait().unwrap().is_none());
+        drop(other_owned_process.stdin.take());
+        wait_for_reader_update_exit(&mut child, Some(&job), Duration::from_secs(5)).unwrap();
+        assert!(job.is_idle().unwrap());
     }
 
     #[test]

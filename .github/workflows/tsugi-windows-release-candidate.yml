@@ -575,6 +575,7 @@ jobs:
             run_attempt = $env:GITHUB_RUN_ATTEMPT
             ref = $env:GITHUB_REF
             package_format = 1
+            releaseVersion = $env:TSUGI_CANDIDATE_VERSION
             architecture = 'windows-x64'
           }
           if ((git rev-parse HEAD).Trim() -ne $build.commit) { throw 'Package source revision mismatch' }

@@ -62,12 +62,17 @@ Name: "{autodesktop}\TSUGI"; Filename: "{app}\current\Tsugi.exe"; WorkingDir: "{
 Name: "{autoprograms}\TSUGI\Uninstall TSUGI"; Filename: "{uninstallexe}"
 
 [Run]
-Filename: "{app}\current\Tsugi.exe"; Description: "Launch TSUGI"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\current\Tsugi.exe"; Description: "Launch TSUGI"; Flags: nowait postinstall skipifsilent runasoriginaluser; Check: LaunchedManually
 
 ; All installed Reader runtimes and libraries are per-user and deliberately
 ; outside the application folder. Do not recursively delete user data.
 
 [Code]
+function LaunchedManually: Boolean;
+begin
+  Result := ExpandConstant('{param:TSUGIUPDATER|0}') <> '1';
+end;
+
 function ContainsFiles(Directory: String): Boolean;
 var
   Entry: TFindRec;

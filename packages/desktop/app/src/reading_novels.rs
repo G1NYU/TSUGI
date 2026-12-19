@@ -68,6 +68,8 @@ fn image_type(bytes: &[u8]) -> Option<&'static str> {
     else { None }
 }
 impl NovelAccess {
+    pub(super) fn has_active_session(&self) -> bool { self.active.is_some() }
+
     pub(super) fn new(path: PathBuf) -> Self {
         Self { path, active: None, serial: 0 }
     }

@@ -8,7 +8,7 @@ use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -20,6 +20,8 @@ use crate::playback::{is_header_name, is_header_value};
 use crate::music_resolver;
 
 const PROGRESS_EVERY: Duration = Duration::from_millis(500);
+const UPDATE_QUEUE_WAIT: Duration = Duration::from_millis(750);
+const UPDATE_BLOCKED: &str = "update-shutdown-blocked";
 /// No timeout bounds a stalled read on its own, so each request ends after
 /// this and the next one carries on from what was written.
 const REQUEST_LIMIT: Duration = Duration::from_secs(90);
@@ -153,6 +155,7 @@ enum Failure {
 
 enum Event {
     Command(Command),
+    PrepareUpdate { lease: Weak<()>, answer: Sender<bool> },
     Progress {
         id: String,
         bytes: u64,
@@ -183,6 +186,12 @@ struct Placed {
 pub struct Downloads {
     events: Sender<Event>,
     shared: Arc<Mutex<Shared>>,
+}
+
+/// Keeps the checkpointed queue idle until installation is abandoned or the process exits.
+#[must_use]
+pub struct UpdateDownloadGuard {
+    _lease: Arc<()>,
 }
 
 impl Downloads {
@@ -220,6 +229,7 @@ impl Downloads {
             state_file,
             read_blocked,
             persistence_error: None,
+            update_lease: Weak::new(),
             shared: shared.clone(),
             agent: agent(),
         };
@@ -244,6 +254,17 @@ impl Downloads {
 
     pub fn send(&self, command: Command) {
         let _ = self.events.send(Event::Command(command));
+    }
+
+    pub fn prepare_update(&self) -> Result<UpdateDownloadGuard, &'static str> {
+        let lease = Arc::new(());
+        let (answer, replies) = mpsc::channel();
+        self.events.send(Event::PrepareUpdate { lease: Arc::downgrade(&lease), answer })
+            .map_err(|_| UPDATE_BLOCKED)?;
+        match replies.recv_timeout(UPDATE_QUEUE_WAIT) {
+            Ok(true) => Ok(UpdateDownloadGuard { _lease: lease }),
+            _ => Err(UPDATE_BLOCKED),
+        }
     }
 
     pub fn folder(&self) -> PathBuf {
@@ -367,6 +388,7 @@ struct Queue {
     state_file: PathBuf,
     read_blocked: bool,
     persistence_error: Option<&'static str>,
+    update_lease: Weak<()>,
     shared: Arc<Mutex<Shared>>,
     agent: ureq::Agent,
 }
@@ -377,6 +399,9 @@ impl Queue {
         loop {
             match received.recv_timeout(PROGRESS_EVERY) {
                 Ok(Event::Command(command)) => self.command(command),
+                Ok(Event::PrepareUpdate { lease, answer }) => {
+                    let _ = answer.send(self.lock_for_update(lease));
+                }
                 Ok(Event::Progress { id, bytes, total }) => {
                     if let Some(job) = self.jobs.iter_mut().find(|j| j.spec.id == id) {
                         job.bytes = bytes;
@@ -394,7 +419,38 @@ impl Queue {
         }
     }
 
+    fn lock_for_update(&mut self, lease: Weak<()>) -> bool {
+        if lease.strong_count() == 0 || self.update_lease.strong_count() != 0
+            || self.read_blocked || self.persistence_error.is_some()
+            || !self.running.is_empty() || !self.removing.is_empty()
+            || self.jobs.iter().any(|job| matches!(job.state, State::Queued | State::Downloading))
+        {
+            return false;
+        }
+        if self.save().is_err() {
+            self.publish_state(Some("write"));
+            return false;
+        }
+        self.update_lease = lease;
+        true
+    }
+
     fn command(&mut self, command: Command) {
+        if self.update_lease.strong_count() != 0 {
+            match command {
+                Command::List => self.publish_state(self.persistence_error),
+                Command::VaultRetry { request, .. } => (self.emit)(Outbound::VaultRetryResult {
+                    request, outcome: "unavailable", review: None, destination: None, bytes: 0,
+                }),
+                Command::VaultPrioritize { request, .. } => (self.emit)(Outbound::VaultPrioritizeResult {
+                    request, outcome: "unavailable",
+                }),
+                _ => (self.emit)(Outbound::Error {
+                    message: "Downloads can’t change while TSUGI is preparing an update.".into(),
+                }),
+            }
+            return;
+        }
         let command = match command {
             Command::VaultRetry { request, id, review } => {
                 self.vault_retry(request, &id, review);
@@ -1901,8 +1957,92 @@ mod vault_tests {
             jobs: Vec::new(), running: HashMap::new(), removing: HashMap::new(),
             speeds: HashMap::new(), events, emit: Box::new(|_| {}),
             state_file: path, read_blocked, persistence_error: None,
+            update_lease: Weak::new(),
             shared: Arc::new(Mutex::new(Shared::default())), agent: agent(),
         }
+    }
+
+    #[test]
+    fn update_lease_requires_idle_checkpoint_and_blocks_changes_until_dropped() {
+        let dir = vault_reconnect_dir();
+        let path = dir.join("queue.json");
+        let mut queue = persistence_fixture(path.clone(), dir.clone(), false);
+        let job = Job {
+            spec: spec("https://example.org/book.epub", "Vault/vault-test/book.epub"),
+            folder: dir.clone(),
+            state: State::Paused,
+            bytes: 42,
+            total: Some(84),
+            error: None,
+            reviewed_retry: None,
+        };
+        let lease = Arc::new(());
+        let acquire = |queue: &mut Queue| queue.lock_for_update(Arc::downgrade(&lease));
+        queue.jobs.push(job.clone());
+        queue.jobs[0].state = State::Queued;
+        assert!(!acquire(&mut queue));
+        queue.jobs[0].state = State::Downloading;
+        assert!(!acquire(&mut queue));
+        let stop = Arc::new(AtomicBool::new(false));
+        queue.running.insert(job.spec.id.clone(), stop.clone());
+        assert!(!acquire(&mut queue));
+        assert!(!stop.load(Ordering::Relaxed), "an update check cannot stop an active transfer");
+        queue.command(Command::Pause(job.spec.id.clone()));
+        assert!(!acquire(&mut queue), "paused still has an active worker");
+        assert!(stop.load(Ordering::Relaxed));
+        queue.finished(&job.spec.id, Err(Failure::Stopped));
+        queue.removing.insert(job.spec.id.clone(), job);
+        assert!(!acquire(&mut queue));
+        queue.removing.clear();
+        let (events, received) = mpsc::channel();
+        let downloads = Downloads { events, shared: queue.shared.clone() };
+        let guard = thread::scope(|scope| {
+            let queue = &mut queue;
+            scope.spawn(move || {
+                let Event::PrepareUpdate { lease, answer } = received.recv().unwrap() else { panic!("missing update check"); };
+                answer.send(queue.lock_for_update(lease)).unwrap();
+            });
+            downloads.prepare_update().unwrap()
+        });
+        assert!(!acquire(&mut queue), "a second request cannot replace the guard");
+        queue.command(Command::SetConcurrent(4));
+        queue.command(Command::List);
+        assert_eq!(queue.concurrent, 2);
+        let saved = load_saved(&path).unwrap();
+        assert_eq!(saved.jobs[0].state, State::Paused);
+        assert_eq!(saved.jobs[0].bytes, 42);
+        drop(guard);
+        queue.command(Command::SetConcurrent(4));
+        assert_eq!(load_saved(&path).unwrap().concurrent, Some(4));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn update_lease_does_not_checkpoint_unhealthy_queue_or_survive_timeout() {
+        let dir = vault_reconnect_dir();
+        let path = dir.join("queue.json");
+        fs::write(&path, b"unreadable saved queue").unwrap();
+        let mut queue = persistence_fixture(path.clone(), dir.clone(), true);
+        let lease = Arc::new(());
+        assert!(!queue.lock_for_update(Arc::downgrade(&lease)));
+        assert_eq!(fs::read(&path).unwrap(), b"unreadable saved queue");
+
+        fs::remove_file(&path).unwrap();
+        fs::create_dir(&path).unwrap();
+        queue.read_blocked = false;
+        assert!(!queue.lock_for_update(Arc::downgrade(&lease)));
+        assert_eq!(queue.persistence_error, Some("write"));
+        fs::remove_dir(&path).unwrap();
+        assert!(!queue.lock_for_update(Arc::downgrade(&lease)), "Refresh must first clear a known write failure");
+        queue.command(Command::List);
+
+        let (events, received) = mpsc::channel();
+        let downloads = Downloads { events, shared: queue.shared.clone() };
+        assert_eq!(downloads.prepare_update().err(), Some(UPDATE_BLOCKED));
+        let Event::PrepareUpdate { lease: expired, .. } = received.try_recv().unwrap() else { panic!("missing update check"); };
+        assert!(!queue.lock_for_update(expired), "a late checkpoint cannot freeze the queue");
+        assert!(queue.lock_for_update(Arc::downgrade(&lease)));
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -2029,6 +2169,7 @@ mod vault_tests {
             removing: HashMap::new(), speeds: HashMap::new(), events,
             emit: Box::new(|_| {}), state_file: dir.join("queue.json"),
             read_blocked: false, persistence_error: None,
+            update_lease: Weak::new(),
             shared: Arc::new(Mutex::new(Shared::default())), agent: agent(),
         };
         queue.changed();
@@ -2051,7 +2192,7 @@ mod vault_tests {
                         queue.finished(&id, result);
                         return id;
                     }
-                    Event::Command(_) => panic!("unexpected command"),
+                    Event::Command(_) | Event::PrepareUpdate { .. } => panic!("unexpected command"),
                 }
             }
         };

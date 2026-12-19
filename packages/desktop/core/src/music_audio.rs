@@ -33,6 +33,8 @@ pub enum Command {
     },
     #[cfg(all(windows, feature = "resident-music-experiment"))]
     Warm,
+    #[cfg(windows)]
+    CheckUpdateIdle(Sender<bool>),
     Stop,
 }
 
@@ -52,6 +54,13 @@ impl MusicAudio {
             sender: Some(sender),
             worker: Some(worker),
         })
+    }
+
+    #[cfg(windows)]
+    pub fn idle_for_update(&self) -> bool {
+        let (reply, result) = mpsc::channel();
+        self.send(Command::CheckUpdateIdle(reply))
+            && result.recv_timeout(Duration::from_millis(250)) == Ok(true)
     }
 
     pub fn send(&self, command: Command) -> bool {
@@ -1038,6 +1047,11 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
             }
             #[cfg(all(windows, feature = "resident-music-experiment"))]
             Ok(Command::Warm) => transport.warm(),
+            #[cfg(windows)]
+            Ok(Command::CheckUpdateIdle(reply)) => {
+                let _ = reply.send(pending.is_none() && prefetch.is_none() && tail.is_none()
+                    && session.is_none());
+            }
             Ok(Command::Stop) => {
                 standby = None;
                 tail = None;

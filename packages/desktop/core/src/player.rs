@@ -1024,6 +1024,12 @@ impl Player {
         })
     }
 
+    #[cfg(windows)]
+    pub fn idle_for_update(&self) -> bool {
+        self.mpv.get_property("idle-active", Kind::Flag).and_then(|v| v.as_bool()) == Some(true)
+            && self.music_audio.lock().is_ok_and(|audio| audio.as_ref().is_none_or(|audio| audio.idle_for_update()))
+    }
+
     pub fn sync(&self) {
         self.send(Request::Sync);
     }

@@ -9,6 +9,8 @@ mod shell;
 mod updates;
 #[cfg(windows)]
 mod reading;
+#[cfg(windows)]
+mod tsugi_update;
 
 use std::cell::RefCell;
 use std::path::{Component, Path, PathBuf};
@@ -52,6 +54,10 @@ pub enum UserEvent {
     MusicFloatingInput(u64, aiostreams_desktop_core::bridge::MusicFloatingRequest),
     #[cfg(windows)]
     ReadSourceWebview { request: String, viewer: aiostreams_desktop_core::read_runtime::SourceWebview },
+    #[cfg(windows)]
+    TsugiInstallRequested(String),
+    #[cfg(windows)]
+    TsugiInstallPrepared(String, Result<(tsugi_update::Handoff, Option<reading::ReaderUpdateGuard>), &'static str>),
     VideoFrame(Option<VideoFrame>),
     Minimize,
     Close,
@@ -307,7 +313,9 @@ fn about() -> String {
     )
 }
 
-fn bridge_script(reading: bool, reading_setup: bool, backup_store: bool, tsugi_release_check: bool) -> String {
+fn bridge_script(reading: bool, reading_setup: bool, backup_store: bool, tsugi_release_check: bool, tsugi_release_install: bool) -> String {
+    let identity = tsugi_release_check.then(tsugi_package_root).flatten()
+        .map(|root| aiostreams_desktop_core::release_check::local_identity(&root)).unwrap_or_default();
     include_str!("bridge.js")
         .replace("__PROTOCOL__", &PROTOCOL_VERSION.to_string())
         .replace(
@@ -324,6 +332,9 @@ fn bridge_script(reading: bool, reading_setup: bool, backup_store: bool, tsugi_r
         .replace("__READING_SETUP__", &reading_setup.to_string())
         .replace("__BACKUP_STORE__", &backup_store.to_string())
         .replace("__TSUGI_RELEASE_CHECK__", &tsugi_release_check.to_string())
+        .replace("__TSUGI_RELEASE_INSTALL__", &tsugi_release_install.to_string())
+        .replace("__TSUGI_INSTALLED_VERSION__", &serde_json::to_string(&identity.0).unwrap())
+        .replace("__TSUGI_INSTALLED_COMMIT__", &serde_json::to_string(&identity.1).unwrap())
         .replace(
             "__DEVICE__",
             &serde_json::to_string(&platform::device_name()).unwrap(),
@@ -515,7 +526,7 @@ fn main() {
         app_origin,
         data_dir,
         paths,
-        bridge: bridge_script(reading, reading_setup, backup_store, tsugi_release_check),
+        bridge: bridge_script(reading, reading_setup, backup_store, tsugi_release_check, tsugi_release_check && installed.is_some()),
     });
 }
 
@@ -954,6 +965,7 @@ pub fn handle(
         }
         Inbound::TorboxRequest { request, .. } => emit(Outbound::TorboxResult { request, data: None, error: Some("unsupported".into()) }),
         Inbound::StremioRequest { request, .. } | Inbound::StremioConsumeGrant { request, .. } => emit(Outbound::StremioResult { request, data: None, error: Some("unsupported".into()) }),
+        Inbound::TsugiUpdateDownload { request } | Inbound::TsugiUpdateInstall { request } => emit(Outbound::TsugiUpdateResult { request, data: None, error: Some("update-setup-unavailable".into()) }),
         Inbound::TsugiReleaseCheck { request } => emit(Outbound::TsugiReleaseResult { request, data: None, error: Some("Tsugi release discovery is unavailable in this session.".into()) }),
         Inbound::BackupRequest { request, .. } => emit(Outbound::BackupResult { request, data: None, error: Some("Managed backups are unavailable in this desktop session.".into()) }),
         Inbound::ReadRequest { request, .. } => {

@@ -169,10 +169,91 @@ struct CachedImage {
 }
 type Cache = Arc<Mutex<Option<CachedImage>>>;
 type Emit = Arc<dyn Fn(Outbound) + Send + Sync>;
-type Request = (String, ReadAction);
+const UPDATING: &str = "Reader is preparing to install an update.";
+const READER_BUSY: &str = "Reader is busy. Finish the current operation before installing the update.";
+
+#[derive(Debug, Default)]
+struct Admission {
+    pending: usize,
+    updating: bool,
+}
+
+struct ReaderRequestPermit(Arc<Mutex<Admission>>);
+
+impl Drop for ReaderRequestPermit {
+    fn drop(&mut self) {
+        if let Ok(mut state) = self.0.lock() { state.pending -= 1; }
+    }
+}
+
+#[derive(Debug)]
+#[must_use = "Keep Reader quiescent until the updater commits to app exit"]
+pub struct ReaderUpdateGuard(Arc<Mutex<Admission>>);
+
+impl Drop for ReaderUpdateGuard {
+    fn drop(&mut self) {
+        if let Ok(mut state) = self.0.lock() { state.updating = false; }
+    }
+}
+
+fn admit_request(gate: &Arc<Mutex<Admission>>) -> Result<ReaderRequestPermit, &'static str> {
+    let mut state = gate.lock().map_err(|_| READER_BUSY)?;
+    if state.updating { return Err(UPDATING); }
+    state.pending += 1;
+    Ok(ReaderRequestPermit(gate.clone()))
+}
+
+fn admit_update(gate: &Arc<Mutex<Admission>>) -> Result<ReaderUpdateGuard, &'static str> {
+    let mut state = gate.lock().map_err(|_| READER_BUSY)?;
+    if state.updating || state.pending != 0 { return Err(READER_BUSY); }
+    state.updating = true;
+    Ok(ReaderUpdateGuard(gate.clone()))
+}
+
+#[cfg(test)]
+mod admission_tests {
+    use super::*;
+
+    #[test]
+    fn pending_read_blocks_update_until_the_permit_is_released() {
+        let gate = Arc::new(Mutex::new(Admission::default()));
+        let read = admit_request(&gate).unwrap();
+        assert_eq!(admit_update(&gate).unwrap_err(), READER_BUSY);
+        drop(read);
+        assert!(admit_update(&gate).is_ok());
+    }
+
+    #[test]
+    fn update_guard_blocks_new_reads_and_another_update_then_reopens() {
+        let gate = Arc::new(Mutex::new(Admission::default()));
+        let guard = admit_update(&gate).unwrap();
+        assert!(matches!(admit_request(&gate), Err(UPDATING)));
+        assert_eq!(admit_update(&gate).unwrap_err(), READER_BUSY);
+        drop(guard);
+        assert!(admit_request(&gate).is_ok());
+    }
+
+    #[test]
+    fn rejected_enqueue_does_not_leave_reader_frozen() {
+        let gate = Arc::new(Mutex::new(Admission::default()));
+        let (tx, rx) = mpsc::sync_channel::<Work>(1);
+        drop(rx);
+        let guard = admit_update(&gate).unwrap();
+        assert!(tx.try_send(Work::PrepareUpdate(guard, Box::new(|_| panic!("not queued")))).is_err());
+        assert!(admit_request(&gate).is_ok());
+    }
+}
+
+type UpdateReply = Box<dyn FnOnce(Result<ReaderUpdateGuard, &'static str>) + Send>;
+
+enum Work {
+    Read(String, ReadAction, ReaderRequestPermit),
+    PrepareUpdate(ReaderUpdateGuard, UpdateReply),
+}
 
 pub struct Worker {
-    tx: SyncSender<Request>,
+    tx: SyncSender<Work>,
+    admission: Arc<Mutex<Admission>>,
     stop: Arc<AtomicBool>,
     thread: Mutex<Option<JoinHandle<()>>>,
     cache: Cache,
@@ -182,13 +263,16 @@ pub struct Worker {
 impl Worker {
     pub fn new(runtime: PathBuf, data: PathBuf, owner: isize, downloads: Downloads, emit: impl Fn(Outbound) + Send + Sync + 'static,
         open_source: impl Fn(String, aiostreams_desktop_core::read_runtime::SourceWebview) -> bool + Send + 'static) -> Self {
-        let (tx, rx) = mpsc::sync_channel::<Request>(4);
+        let (tx, rx) = mpsc::sync_channel::<Work>(4);
+        let admission = Arc::new(Mutex::new(Admission::default()));
+        let worker_admission = admission.clone();
         let stop = Arc::new(AtomicBool::new(false));
         let cache: Cache = Arc::new(Mutex::new(None));
         let emit: Emit = Arc::new(emit);
         let (stopped, images, reply) = (stop.clone(), cache.clone(), emit.clone());
         let thread = thread::spawn(move || {
             let mut reader: Option<ReadRuntime> = None;
+            let mut update_stopping = false;
             let mut redo = RedoController::default();
             let mut redo_registry = None;
             let redo_root = data.with_file_name("reading-redo");
@@ -202,15 +286,57 @@ impl Worker {
             let mut mihon_import = None;
             let mut serial = 0u64;
             while !stopped.load(Ordering::Acquire) {
-                let (request, action) = match rx.recv_timeout(Duration::from_millis(100)) {
+                let work = match rx.recv_timeout(Duration::from_millis(100)) {
                     Ok(item) => item,
                     Err(RecvTimeoutError::Timeout) => {
-                        if let (Some(actor),Some(reader))=(automatic.as_mut(),reader.as_ref()) { actor.tick(reader); }
+                        let can_tick = !update_stopping && worker_admission.lock().is_ok_and(|gate| !gate.updating);
+                        if can_tick {
+                            if let (Some(actor),Some(reader))=(automatic.as_mut(),reader.as_ref()) { actor.tick(reader); }
+                        }
                         continue;
                     },
                     Err(RecvTimeoutError::Disconnected) => break,
                 };
+                let (request, action, _permit) = match work {
+                    Work::Read(request, action, permit) => (request, action, permit),
+                    Work::PrepareUpdate(guard, callback) => {
+                        let result = (|| {
+                            if stopped.load(Ordering::Acquire) { return Err(READER_BUSY); }
+                            if chapter.is_some() || redo.has_open_chapter() || novels.has_active_session() {
+                                return Err("Close the current Reader chapter before installing the update.");
+                            }
+                            if let Some(actor) = &automatic {
+                                let status = actor.status(None);
+                                if status["busy"] != false || status["storageError"] != false { return Err(READER_BUSY); }
+                            }
+                            if !update_stopping {
+                                if let Some(runtime) = &reader { runtime.require_empty_download_queue()?; }
+                            }
+                            redo.shutdown_for_update()?;
+                            if let Some(runtime) = &mut reader {
+                                update_stopping = true;
+                                runtime.shutdown_for_update()?;
+                                reader = None;
+                                automatic = None;
+                                update_stopping = false;
+                            }
+                            if stopped.load(Ordering::Acquire) { return Err(READER_BUSY); }
+                            Ok(())
+                        })();
+                        callback(result.map(|()| guard));
+                        continue;
+                    }
+                };
                 if stopped.load(Ordering::Acquire) { break; }
+                if update_stopping {
+                    if reader.as_mut().is_some_and(|runtime| !runtime.update_exit_observed()) {
+                        answer(&reply, request, Err("Reader is still closing. Try again shortly."));
+                        continue;
+                    }
+                    reader = None;
+                    automatic = None;
+                    update_stopping = false;
+                }
                 // Validate engine ownership before starting a backend or
                 // entering the existing mutation and session guards.
                 let (action, qualified_inventory) = match action {
@@ -328,7 +454,7 @@ impl Worker {
                 }
             }
         });
-        Self { tx, stop, thread: Mutex::new(Some(thread)), cache, emit }
+        Self { tx, admission, stop, thread: Mutex::new(Some(thread)), cache, emit }
     }
 
     pub fn request(&self, request: String, action: ReadAction) {
@@ -341,11 +467,24 @@ impl Worker {
             answer(&self.emit, request, Err("Reading is closing."));
             return;
         }
-        match self.tx.try_send((request, action)) {
-            Ok(()) => (),
-            Err(TrySendError::Full((request, _))) => answer(&self.emit, request, Err("Reading is busy. Try again.")),
-            Err(TrySendError::Disconnected((request, _))) => answer(&self.emit, request, Err("Reading is unavailable.")),
+        let permit = match admit_request(&self.admission) {
+            Ok(permit) => permit,
+            Err(error) => { answer(&self.emit, request, Err(error)); return; }
+        };
+        if let Err(error) = self.tx.try_send(Work::Read(request.clone(), action, permit)) {
+            let message = match error {
+                TrySendError::Full(_) => "Reading is busy. Try again.",
+                TrySendError::Disconnected(_) => "Reading is unavailable.",
+            };
+            answer(&self.emit, request, Err(message));
         }
+    }
+
+    pub fn prepare_update(&self, callback: impl FnOnce(Result<ReaderUpdateGuard, &'static str>) + Send + 'static)
+        -> Result<(), &'static str> {
+        if self.stop.load(Ordering::Acquire) { return Err(READER_BUSY); }
+        let guard = admit_update(&self.admission)?;
+        self.tx.try_send(Work::PrepareUpdate(guard, Box::new(callback))).map_err(|_| READER_BUSY)
     }
 
     pub fn image(&self, path: &str) -> Option<(&'static str, Vec<u8>)> {
