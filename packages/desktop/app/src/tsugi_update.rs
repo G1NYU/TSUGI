@@ -7,9 +7,11 @@ use std::os::windows::{ffi::OsStringExt, process::CommandExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tao::event_loop::EventLoopProxy;
 use crate::{UserEvent, receive_script};
+
+const RELEASE_RECHECK_AFTER: Duration = Duration::from_secs(60);
 
 pub fn valid_request(request: &str) -> bool {
     !request.is_empty() && request.len() <= 128
@@ -37,6 +39,7 @@ struct Ready {
     tag: String,
     sha256: String,
     commit: String,
+    checked_at: Instant,
 }
 
 struct DownloadLease(Arc<AtomicBool>);
@@ -69,6 +72,7 @@ impl State {
                 let release = release_check::check(&this.install_root).inspect_err(|error| {
                     log::warn!("TSUGI updater: release recheck failed ({error})");
                 })?;
+                let checked_at = Instant::now();
                 let tag = release["latestTag"].as_str().ok_or("update-not-ready")?.to_owned();
                 let sha256 = release["sha256"].as_str().ok_or("update-integrity")?.to_owned();
                 let commit = release["latestCommit"].as_str().ok_or("update-integrity")?.to_owned();
@@ -81,7 +85,7 @@ impl State {
                 }).inspect_err(|error| log::warn!("TSUGI updater: download failed ({error})"))?;
                 let data = json!({"stage":"ready-to-restart","tag":tag,"sha256":sha256});
                 *this.stage.lock().map_err(|_| "update-setup-unavailable")? =
-                    Some(Arc::new(Ready { file: installer, tag, sha256, commit }));
+                    Some(Arc::new(Ready { file: installer, tag, sha256, commit, checked_at }));
                 Ok(data)
             })();
             drop(lease);
@@ -103,12 +107,17 @@ impl State {
         self.can_install()?;
         let ready = self.stage.lock().map_err(|_| "update-setup-unavailable")?
             .as_ref().cloned().ok_or("update-not-ready")?;
-        // Never start an old staged build after Latest has changed.
-        let release = release_check::check(&self.install_root)?;
-        if release["canDownload"] != true || release["latestTag"] != ready.tag
-            || release["sha256"] != ready.sha256 || release["latestCommit"] != ready.commit {
-            if let Ok(mut stage) = self.stage.lock() { *stage = None; }
-            return Err("update-integrity");
+        // A delayed retry or slow download must revalidate the offer; the normal
+        // immediate handoff uses the release already checked for this download.
+        if ready.checked_at.elapsed() >= RELEASE_RECHECK_AFTER {
+            let release = release_check::check(&self.install_root)?;
+            if release["canDownload"] != true || release["latestTag"] != ready.tag
+                || release["sha256"] != ready.sha256 || release["latestCommit"] != ready.commit {
+                if let Ok(mut stage) = self.stage.lock() { *stage = None; }
+                return Err("update-integrity");
+            }
+        } else {
+            log::info!("TSUGI updater: handing off with a fresh release check");
         }
         if ready.file.reverify().is_err() {
             if let Ok(mut stage) = self.stage.lock() { *stage = None; }

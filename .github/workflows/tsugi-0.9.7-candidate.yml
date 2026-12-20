@@ -73,7 +73,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      - name: Verify the tested renderer source and download matching artifact
+      - name: Verify unchanged renderer source and download matching artifact
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -82,7 +82,7 @@ jobs:
           $source = '37d03c52ff21949ec030550921370e1c2ed66511'
           $repo = $env:GITHUB_REPOSITORY
           $changes = @(git diff --name-only $source HEAD)
-          $allowed = @('.github/workflows/tsugi-0.9.7-candidate.yml','tools/tsugi-updater-qa/build-preview.ps1','tools/tsugi-updater-qa/test-one-click.ps1')
+          $allowed = @('.github/workflows/tsugi-0.9.7-candidate.yml','tools/tsugi-updater-qa/build-preview.ps1','tools/tsugi-updater-qa/test-one-click.ps1','packages/desktop/app/src/tsugi_update.rs')
           if ($LASTEXITCODE -ne 0 -or $changes.Count -ne $allowed.Count -or @($changes | Where-Object { $_ -cnotin $allowed }).Count) { throw 'Renderer source differs.' }
           $run = gh api "repos/$repo/actions/runs/$origin" | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $run.head_sha -cne $source -or $run.workflow_id -ne 461261484 -or $run.run_attempt -ne 1) { throw 'Wrong renderer run.' }

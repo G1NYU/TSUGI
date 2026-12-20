@@ -95,11 +95,20 @@ $downloadClock = [Diagnostics.Stopwatch]::StartNew()
 Press-AppButton 'Download and install' 40
 $seenInstaller = $false
 $setupCaptured = $false
+$handoffAt = $null
 $deadline = [DateTime]::UtcNow.AddMinutes(6)
 do {
   $initial.Refresh()
+  if ($null -eq $handoffAt -and -not $initial.HasExited) {
+    try {
+      if (Find-AppControl 'Installing update') { $handoffAt = $downloadClock.Elapsed.TotalSeconds }
+    } catch { if (-not $initial.HasExited) { throw } }
+  }
   if (-not $seenInstaller -and $initial.HasExited -and (Get-Process -Name 'Tsugi-windows-x64-setup' -ErrorAction SilentlyContinue)) {
     $seenInstaller = $true
+    if ($null -ne $handoffAt) {
+      Write-Host ('PASS: Setup started {0:F2} seconds after observing Installing update.' -f ($downloadClock.Elapsed.TotalSeconds - $handoffAt))
+    }
     Write-Host ('PASS: real Setup process started {0:F2} seconds after Download and install (including download and verification).' -f $downloadClock.Elapsed.TotalSeconds)
   }
   if ($seenInstaller -and -not $setupCaptured) {
@@ -110,6 +119,11 @@ do {
   $reopened = @(Get-Process -Name Tsugi -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $initial.Id -and $_.Path -ceq $app })
   if ($currentInfo.releaseVersion -ceq '0.9.6' -and $currentInfo.commit -ceq '3e6ac8f2e7f2dd42e6a910ab84fbbe28813c70b1' -and $initial.HasExited -and $reopened.Count -gt 0) {
     if (-not $seenInstaller) { throw 'New build reopened but the Setup process was not observed.' }
+    $nativeLogs = Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Tsugi/logs') -File -Filter '*.log' -ErrorAction Stop
+    if (-not ($nativeLogs | Select-String -SimpleMatch 'TSUGI updater: handing off with a fresh release check')) {
+      throw 'Native logs did not confirm the no-extra-GitHub-request handoff.'
+    }
+    Write-Host 'PASS: fresh release proof reused during the real Windows handoff.'
     $reopened[0].WaitForInputIdle(15000) | Out-Null
     Start-Sleep -Seconds 3
     Capture '03-automatically-reopened'
