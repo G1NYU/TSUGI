@@ -126,7 +126,7 @@ try {
         $pending = $operation.BeginInvoke()
         while (-not $pending.AsyncWaitHandle.WaitOne(100)) { [Windows.Forms.Application]::DoEvents() }
         $exitCode = $operation.EndInvoke($pending)
-        if ($operation.HadErrors -or $exitCode.Count -ne 1 -or [int]$exitCode[0].BaseObject -ne 0) {
+        if ($operation.HadErrors -or $exitCode.Count -ne 1 -or [int]$exitCode[0] -ne 0) {
             throw 'Windows Setup could not complete the update.'
         }
     } finally { $operation.Dispose() }
