@@ -659,6 +659,33 @@ impl Player {
         }
     }
 
+    pub fn deezer_metadata_lookup(&self, request: String, lookup: crate::deezer_metadata::Lookup) {
+        static IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
+        if request.is_empty() || request.len() > 100 || !request.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-') {
+            return;
+        }
+        let fail = || (self.emit)(Outbound::DeezerMetadataResult {
+            request: request.clone(), data: None, error: Some("Deezer music metadata is unavailable.".into()),
+        });
+        if IN_FLIGHT.fetch_add(1, Ordering::AcqRel) >= 6 {
+            IN_FLIGHT.fetch_sub(1, Ordering::AcqRel);
+            fail();
+            return;
+        }
+        let (emit, request_id) = (self.emit.clone(), request.clone());
+        if std::thread::Builder::new().name("deezer-metadata".into()).spawn(move || {
+            let (data, error) = match lookup.run() {
+                Ok(data) => (Some(data), None),
+                Err(message) => (None, Some(message.to_owned())),
+            };
+            IN_FLIGHT.fetch_sub(1, Ordering::AcqRel);
+            emit(Outbound::DeezerMetadataResult { request: request_id, data, error });
+        }).is_err() {
+            IN_FLIGHT.fetch_sub(1, Ordering::AcqRel);
+            fail();
+        }
+    }
+
     pub fn search_soundcloud(&self, request: String, query: String) {
         if request.len() > 100 || request.is_empty() { return; }
         #[cfg(windows)]

@@ -38,6 +38,7 @@ export type ShellMessage =
   | { type: 'refract-status-changed'; profileId: number; data: unknown; error: string | null }
   | { type: 'music-brainz-catalogue-result'; request: string; data: unknown; error: string | null }
   | { type: 'music-brainz-album-result'; request: string; data: unknown; error: string | null }
+  | { type: 'deezer-metadata-result'; request: string; data: unknown; error: string | null }
   | { type: 'soundcloud-search-result'; request: string; tracks: unknown[]; complete: boolean; error: string | null }
   | {
       type: 'youtube-resolved';
@@ -272,6 +273,7 @@ interface ShellBridge {
   musicTaskbar?: boolean;
   browserAudioMeter?: boolean;
   youtubeMusic?: boolean;
+  deezerMetadata?: boolean;
   vaultYouTubePlaylists?: boolean;
   vaultVideo?: boolean;
   youtubeMusicMoods?: boolean;

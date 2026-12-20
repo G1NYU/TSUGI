@@ -183,7 +183,7 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
         assert.equal(await autoMix.getAttribute('data-automix-state'),'on');
         await autoMix.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished.catch(() => {}))));
         assert.notEqual(await autoMix.evaluate(node => getComputedStyle(node).backgroundColor), inactiveColor, 'active AutoMix is visibly tinted');
-        await queue.getByText('Related tracks join Up next. YouTube Music suggests; Eclipse plays.',{exact:true}).waitFor();
+        await queue.getByText('Related songs join Up Next. Audio stays on Eclipse.',{exact:true}).waitFor();
         assert.equal(await queue.getByText(related.title,{exact:true}).count(),1,'queued tracks are not duplicated in the recommendations immediately below');
 
         assert.ok(!(await autoMix.innerText()).includes('Standby'),'shuffle does not suspend Eclipse AutoMix');
@@ -224,7 +224,7 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
       assert.equal(await heroMix.getAttribute('aria-pressed'),'true');
       assert.equal(await heroMix.getAttribute('data-surface-finish'),'glass-pill');
       assert.ok(await heroMix.getAttribute('aria-description'),'the description is still available without inline copy');
-      assert.equal(await music.locator('.tsugi-discovery-workspace').getByText('Related tracks join Up next. YouTube Music suggests; Eclipse plays.',{exact:true}).count(),0);
+      assert.equal(await music.locator('.tsugi-discovery-workspace').getByText('Related songs join Up Next. Audio stays on Eclipse.',{exact:true}).count(),0);
       assert.equal(await music.getByRole('region',{name:'Listening suggestions',exact:true}).getByRole('button',{name:'Automix',exact:true}).count(),0);
       const mixPill=await heroMix.boundingBox(), libraryPill=await library.boundingBox();
       assert.equal(mixPill.height,libraryPill.height,'AutoMix uses the same pill dimensions as its neighbors');

@@ -3,6 +3,8 @@ import { providerFor, type MusicPageSession } from '@/lib/music/providers';
 import { fetchEclipseRecommendations, fetchMusicSuggestions, type MusicSuggestions } from '@/lib/music/suggestions';
 import { youtubeMusicConnection, type MusicConnection } from '@/lib/music/connections';
 import { supportsYouTubeMusic } from '@/lib/hosts/shell/youtube-music';
+import { deezerRadio } from '@/lib/music/deezer-radio';
+import { readDeezerMetadata, supportsDeezerMetadata } from '@/lib/hosts/shell/deezer-metadata';
 import type { EclipseTrack } from '@/lib/music/eclipse';
 
 export type SuggestionState = MusicSuggestions & {
@@ -48,7 +50,7 @@ export function useMusicSuggestions(source:MusicConnection|undefined,seed:Eclips
         }else{
           const result=provider.kind==='eclipse'
             ? await fetchEclipseRecommendations(provider,seed,addonMode==='related'&&supportsYouTubeMusic()?providerFor(youtubeMusicConnection()):undefined,controller.signal,source.id,
-              (tracks,kind)=>update(value=>({...value,kind:kind??'related',tracks})),addonMode==='artist'?undefined:addonMode,addonMode==='related'?{excluded,anime}:undefined)
+              (tracks,kind)=>update(value=>({...value,kind:kind??'related',tracks})),addonMode==='artist'?undefined:addonMode,addonMode==='related'?{excluded,anime,deezer:supportsDeezerMetadata()?(track,signal)=>deezerRadio(track,readDeezerMetadata,signal):undefined}:undefined)
             : await fetchMusicSuggestions(provider,seed,controller.signal);
           if(!controller.signal.aborted)setState({source,seed,scope,addonMode,value:{...initial,...result,loading:false}});
         }

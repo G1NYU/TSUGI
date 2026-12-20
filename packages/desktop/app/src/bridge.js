@@ -154,6 +154,7 @@
     platform: __PLATFORM__,
     miniPlayer: true,
     youtubeMusic: true,
+    deezerMetadata: true,
     vaultYouTubePlaylists: __PLATFORM__ === 'windows',
     vaultVideo: __PLATFORM__ === 'windows',
     youtubeMusicMoods: true,

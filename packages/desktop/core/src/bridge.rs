@@ -594,6 +594,7 @@ pub enum Inbound {
     MusicBrainzCatalogueLookup { request: String, lookup: crate::musicbrainz::Lookup },
     #[serde(rename = "music-brainz-cancel")]
     MusicBrainzCancel { request: String },
+    DeezerMetadataLookup { request: String, lookup: crate::deezer_metadata::Lookup },
     SoundcloudSearch { request: String, query: String },
     SoundcloudCancel { request: String },
     TorboxRequest { request: String, operation: String, value: String },
@@ -908,6 +909,7 @@ pub enum Outbound {
     MusicBrainzCatalogueResult { request: String, data: Option<Value>, error: Option<String> },
     #[serde(rename = "music-brainz-album-result")]
     MusicBrainzAlbumResult { request: String, data: Option<Value>, error: Option<String> },
+    DeezerMetadataResult { request: String, data: Option<Value>, error: Option<String> },
     SoundcloudSearchResult { request: String, tracks: Vec<Value>, complete: bool, error: Option<String> },
     TorboxResult { request: String, data: Option<Value>, error: Option<String> },
     StremioResult { request: String, data: Option<Value>, error: Option<String> },

@@ -40,6 +40,7 @@ import { LOCAL_QUEUE_SOURCE, MUSIC_QUEUE_KEY, musicQueueSnapshot, playlistFromMu
 import { isVideoRecording, stableMediaDuration } from '@/lib/music/lyrics';
 import { recordingAlbumCover, nativeYouTubeTarget, nextNativeYouTubeTarget, shouldPrefetchNativeTrack, nativeCrossfadeIndex, nativeCrossfadeSeconds, matchesNativeCrossfadeOffer, YOUTUBE_SEARCH_FILTERS, type NativeCrossfadeIntent, type NativeCrossfadeSeconds, type YouTubeSearchFilter } from '@/lib/music/youtube-music';
 import { requestYouTubeMusic, supportsYouTubeMusic } from '@/lib/hosts/shell/youtube-music';
+import { supportsDeezerMetadata } from '@/lib/hosts/shell/deezer-metadata';
 import { supportsSoundCloudMusic } from '@/lib/hosts/shell/soundcloud-music';
 import { publicSoundCloudId } from '@/lib/music/soundcloud';
 import { appBridge, type ShellMessage } from '@/lib/hosts/shell/bridge';
@@ -589,7 +590,7 @@ export function MusicPage({
     ...suggestions, tracks:suggestions.tracks.filter(item=>!queue.some(entry=>entry.id===item.id&&entry.queueSourceId===suggestions.sourceId)),
   } : null;
   const automixControl = playing&&playingSource&&canAutoMix ? {
-    enabled:autoMix, addon:eclipsePlaying, soundtrack:suggestions?.kind==='soundtrack', relatedMetadata:eclipsePlaying&&supportsYouTubeMusic(), suspended:(!eclipsePlaying&&shuffle)||repeat!=='off',
+    enabled:autoMix, addon:eclipsePlaying, soundtrack:suggestions?.kind==='soundtrack', relatedMetadata:eclipsePlaying&&(supportsDeezerMetadata()||supportsYouTubeMusic()), suspended:(!eclipsePlaying&&shuffle)||repeat!=='off',
     onChange:(enabled:boolean)=>{
       setAutoMixSource(enabled?playingSource.id:null);
       if(enabled && eclipsePlaying && repeat==='off')setQueue(items=>withoutUpcomingSearch(items,queueIndex));

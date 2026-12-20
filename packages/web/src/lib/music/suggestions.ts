@@ -239,15 +239,72 @@ async function animeSuggestions(addon:SearchProvider,seed:EclipseTrack,signal:Ab
   signal?.throwIfAborted();
   return tracks;
 }
+async function matchEclipseRadio(addon:SearchProvider,seed:EclipseTrack,
+  load:(signal:AbortSignal)=>Promise<EclipseTrack[]>,signal:AbortSignal|undefined,
+  onMatch:SuggestionProgress|undefined,excluded:(track:EclipseTrack)=>boolean,varied:boolean,budget:number):Promise<EclipseTrack[]> {
+  const result: EclipseTrack[] = [];
+  try {
+    await bounded(async inner => {
+      const radio=await load(inner);
+      const candidates: EclipseTrack[] = [];
+      for (const track of radio) {
+        if (!metadataQuery(track) || !automaticAudio(track) || sameMixSong(track, seed) || excluded(track) ||
+          candidates.some(item => sameMixSong(item, track))) continue;
+        candidates.push(track);
+      }
+      // The metadata feed is ranked, but not every recording is available on
+      // this add-on. Try other artists first rather than draining one album.
+      if (varied) candidates.sort((a,b) =>
+        Number(artistKey(a.artist) === artistKey(seed.artist)) - Number(artistKey(b.artist) === artistKey(seed.artist)));
+      candidates.length = Math.min(candidates.length, 16);
+      let cursor = 0;
+      async function match() {
+        while (!inner.aborted && cursor < candidates.length) {
+          const index = cursor++;
+          const track = candidates[index]!;
+          let found: EclipseTrack | null;
+          try {
+            found = await bounded(async attempt => {
+              const variants = track.title.split(' - ');
+              for (const title of [track.title, ...variants.filter(part => part && part !== track.title)]) {
+                const target = {...track,title};
+                const rows = (await addon.search(metadataQuery(target)!, attempt)).tracks;
+                // A single and its album release often have different album
+                // labels in the two catalogues. Keep title/artist, duration,
+                // recording type and ISRC checks, and reject ambiguous matches.
+                const unique = rows.filter((row,index) => !row.isrc || !rows.slice(0,index).some(prior =>
+                  prior.isrc?.toUpperCase() === row.isrc!.toUpperCase() && recordingKey(prior) === recordingKey(row)));
+                const match = exactDiscoveryTrack(target, rows) ??
+                  exactDiscoveryTrack({...target,album:undefined}, unique);
+                if (match) return match;
+              }
+              return null;
+            }, inner, ECLIPSE_SEARCH_BUDGET);
+          } catch { continue; }
+          if (inner.aborted || !found || !automaticAudio(found) || found.id === seed.id || sameMixSong(found, seed) || excluded(found) ||
+            result.some(item => !!item && (item.id === found.id || sameMixSong(item, found)))) continue;
+          result[index] = found;
+          // Do not hold a confirmed recording behind an unrelated slow search.
+          if (!varied || artistKey(found.artist) !== artistKey(seed.artist)) onMatch?.(result.filter(Boolean));
+        }
+      }
+      await Promise.all(Array.from({length:varied ? 4 : 2},match));
+    }, signal, budget);
+  } catch {
+    if (signal?.aborted) throw new DOMException('', 'AbortError');
+  }
+  return result.filter(Boolean);
+}
+
 /** Eclipse itself generates radio outside the addon protocol. On explicit
- * Automix opt-in, use the existing metadata-only YouTube radio, then match
+ * AutoMix opt-in, try Deezer metadata, then existing fallback providers, and match
  * each identity back to the original addon. Never load a YouTube audio URL
  * or queue a foreign ID; skip unavailable or nonmatching recordings.
  * Without metadata capability or matches, use honest same-artist results. */
 export async function fetchEclipseRecommendations(addon: SearchProvider, seed: EclipseTrack,
   metadata: MetadataRadio | undefined, signal?: AbortSignal, sourceId?: string,
   onMatch?: SuggestionProgress, soundtracks?: SoundtrackMode,
-  context?: {excluded?: (track:EclipseTrack)=>boolean; anime?:boolean}): Promise<MusicSuggestions> {
+  context?: {excluded?: (track:EclipseTrack)=>boolean; anime?:boolean; deezer?: (seed:EclipseTrack,signal:AbortSignal)=>Promise<EclipseTrack[]>}): Promise<MusicSuggestions> {
   const excluded=context?.excluded??(()=>false);
   const query = metadataQuery(seed);
   if(soundtracks){
@@ -255,67 +312,21 @@ export async function fetchEclipseRecommendations(addon: SearchProvider, seed: E
     if(contextual.tracks.length)return contextual;
     if(soundtracks==='same')return soundtrackContext(seed)?contextual:{kind:'related',tracks:await albumSuggestions(addon,seed,signal)};
   }
+  if(soundtracks==='related'&&context?.deezer){
+    const tracks=await matchEclipseRadio(addon,seed,inner=>context.deezer!(seed,inner),signal,onMatch,excluded,true,22_000);
+    if(tracks.length)return {kind:'related',tracks};
+  }
   if(soundtracks==='related'&&context?.anime){
     const tracks=await animeSuggestions(addon,seed,signal,onMatch,excluded);
     if(tracks.length)return {kind:'related',tracks};
   }
   if (metadata?.radio && query) {
-    const result: EclipseTrack[] = [];
-    try {
-      await bounded(async inner => {
-        const seeds = (await metadata.search(query, inner)).tracks;
-        const matchedSeed = exactDiscoveryTrack(seed, seeds) ?? exactDiscoveryTrack({...seed,album:undefined}, seeds);
-        if (!matchedSeed || inner.aborted) return;
-        const radio = await metadata.radio!(matchedSeed, inner);
-        const candidates: EclipseTrack[] = [];
-        for (const track of radio) {
-          if (!metadataQuery(track) || !automaticAudio(track) || sameMixSong(track, seed) || excluded(track) ||
-            candidates.some(item => sameMixSong(item, track))) continue;
-          candidates.push(track);
-        }
-        // The metadata feed is ranked, but not every recording is available on
-        // this add-on. Try other artists first rather than draining one album.
-        if (soundtracks === 'related') candidates.sort((a,b) =>
-          Number(artistKey(a.artist) === artistKey(seed.artist)) - Number(artistKey(b.artist) === artistKey(seed.artist)));
-        candidates.length = Math.min(candidates.length, 16);
-        let cursor = 0;
-        async function match() {
-          while (!inner.aborted && cursor < candidates.length) {
-            const index = cursor++;
-            const track = candidates[index]!;
-            let found: EclipseTrack | null;
-            try {
-              found = await bounded(async attempt => {
-                const variants = track.title.split(' - ');
-                for (const title of [track.title, ...variants.filter(part => part && part !== track.title)]) {
-                  const target = {...track,title};
-                  const rows = (await addon.search(metadataQuery(target)!, attempt)).tracks;
-                  // A single and its album release often have different album
-                  // labels in the two catalogues. Keep title/artist, duration,
-                  // recording type and ISRC checks, and reject ambiguous matches.
-                  const unique = rows.filter((row,index) => !row.isrc || !rows.slice(0,index).some(prior =>
-                    prior.isrc?.toUpperCase() === row.isrc!.toUpperCase() && recordingKey(prior) === recordingKey(row)));
-                  const match = exactDiscoveryTrack(target, rows) ??
-                    exactDiscoveryTrack({...target,album:undefined}, unique);
-                  if (match) return match;
-                }
-                return null;
-              }, inner, ECLIPSE_SEARCH_BUDGET);
-            } catch { continue; }
-            if (inner.aborted || !found || !automaticAudio(found) || found.id === seed.id || sameMixSong(found, seed) || excluded(found) ||
-              result.some(item => !!item && (item.id === found.id || sameMixSong(item, found)))) continue;
-            result[index] = found;
-            // Do not hold a confirmed recording behind an unrelated slow search.
-            if (soundtracks !== 'related' || artistKey(found.artist) !== artistKey(seed.artist)) onMatch?.(result.filter(Boolean));
-          }
-        }
-        await Promise.all(Array.from({length:soundtracks === 'related' ? 4 : 2},match));
-      }, signal, 30_000);
-    } catch {
-      if (signal?.aborted) throw new DOMException('', 'AbortError');
-    }
-    const tracks = result.filter(Boolean);
-    if (tracks.length) return { kind: 'related', tracks };
+    const tracks=await matchEclipseRadio(addon,seed,async inner=>{
+      const seeds=(await metadata.search(query,inner)).tracks;
+      const matched=exactDiscoveryTrack(seed,seeds)??exactDiscoveryTrack({...seed,album:undefined},seeds);
+      return matched&&!inner.aborted?metadata.radio!(matched,inner):[];
+    },signal,onMatch,excluded,soundtracks==='related',30_000);
+    if(tracks.length)return {kind:'related',tracks};
   }
   if (soundtracks === 'related') {
     const [artist, album] = await Promise.all([

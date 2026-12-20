@@ -16,7 +16,7 @@ export function AutoMixControl({state, variant='standard'}:{
       ? state.soundtrack
         ? t`Soundtrack picks join Up Next. Audio stays on Eclipse.`
         : state.relatedMetadata
-        ? t({ id: "Related tracks join Up next. YouTube Music suggests; Eclipse plays.", message: "Related tracks join Up next. YouTube Music suggests; Eclipse plays." })
+        ? t({ id: "Related songs join Up Next. Audio stays on Eclipse.", message: "Related songs join Up Next. Audio stays on Eclipse." })
         : t({ id: "More from this artist joins Up next. Audio stays on Eclipse.", message: "More from this artist joins Up next. Audio stays on Eclipse." })
       : t`Continue with radio after the queue ends.`;
   const status=standby?t`Standby`:state.enabled?t`On`:t`Off`;

@@ -985,6 +985,13 @@ pub fn handle(
         Inbound::MediaPlannerRequest { request, .. } => emit(Outbound::MediaPlannerResult {
             request, data: None, error: Some("unavailable".into()),
         }),
+        Inbound::DeezerMetadataLookup { request, lookup } => {
+            if let Some(p) = player.as_ref() {
+                p.deezer_metadata_lookup(request, lookup);
+            } else {
+                emit(Outbound::DeezerMetadataResult { request, data: None, error: Some("Desktop music engine is unavailable.".into()) });
+            }
+        }
         Inbound::SoundcloudSearch { request, query } => {
             if let Some(p) = player.as_ref() { p.search_soundcloud(request, query); }
             else { emit(Outbound::SoundcloudSearchResult { request, tracks: vec![], complete: true,

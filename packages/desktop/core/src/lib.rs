@@ -15,6 +15,7 @@ pub mod discord;
 #[cfg(windows)]
 pub mod discord_account;
 pub mod downloads;
+pub mod deezer_metadata;
 pub mod external;
 pub mod licenses;
 pub mod logs;
