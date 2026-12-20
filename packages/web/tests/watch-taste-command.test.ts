@@ -18,11 +18,14 @@ describe('Taste command intent',()=>{
     expect(parseTasteCommand('Light novels: Eighty-Six', 'library')).toEqual({kind:'search',scope:'light-novels',query:'Eighty-Six'});
     expect(parseTasteCommand('What We Do in the Shadows', 'series')).toEqual({kind:'search',scope:'series',query:'What We Do in the Shadows'});
     expect(parseTasteCommand('How to Train Your Dragon', 'movie')).toEqual({kind:'search',scope:'movie',query:'How to Train Your Dragon'});
+    expect(parseTasteCommand('Who Framed Roger Rabbit?', 'library')).toEqual({kind:'search',scope:'library',query:'Who Framed Roger Rabbit?'});
+    expect(parseTasteCommand('What If...?', 'library')).toEqual({kind:'search',scope:'library',query:'What If...?'});
     expect(parseTasteCommand('Series: What If...?', 'movie')).toEqual({kind:'search',scope:'series',query:'What If...?'});
   });
-  it('never sends unsupported questions verbatim to providers',()=>{
-    for(const text of ['What do I watch tonight?', 'Recommend a rainy anime', 'Find series like Dark', '']) {
-      expect(parseTasteCommand(text, 'library')).toEqual({kind:'unsupported'});
+  it('routes recognizable media questions to the answer path, not title search',()=>{
+    for (const question of ['Who directed Inception?', 'Who directed Inception', 'What’s a score?', 'Is Inception science fiction?', 'Recommend a rainy anime', 'Find series like Dark']) {
+      expect(parseTasteCommand(question, 'library')).toEqual({kind:'question',question});
     }
+    expect(parseTasteCommand('   ', 'library')).toEqual({kind:'unsupported'});
   });
 });

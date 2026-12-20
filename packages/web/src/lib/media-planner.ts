@@ -82,7 +82,7 @@ function askProvider(payload: object, signal: AbortSignal): Promise<unknown> {
   });
 }
 
-export type MediaQuestionDomain = 'movies' | 'series' | 'anime' | 'music' | 'manga' | 'books' | 'light-novels';
+export type MediaQuestionDomain = 'media' | 'movies' | 'series' | 'anime' | 'music' | 'manga' | 'books' | 'light-novels';
 export type MediaQuestionResult =
   | { status: 'answered'; answer: string }
   | { status: 'out-of-scope' }

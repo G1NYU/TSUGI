@@ -1,6 +1,7 @@
 export type TasteCommandScope = 'library'|'movie'|'series'|'anime'|'music'|'manga'|'books'|'light-novels';
 type Intent =
   | { kind: 'search'; scope: TasteCommandScope; query: string }
+  | { kind: 'question'; question: string }
   | { kind: 'related-anime'; title: string }
   | { kind: 'mix'; prompt?: string }
   | { kind: 'continue'|'library'|'double-feature'|'unsupported' };
@@ -26,8 +27,12 @@ export function parseTasteCommand(value: string, scope: TasteCommandScope): Inte
   if (prefixed && clean(prefixed[2]) && !/^(?:like|similar to)\b/i.test(prefixed[2])) {
     return {kind:'search',scope:scopeNames[prefixed[1].toLowerCase()],query:clean(prefixed[2])};
   }
-  const questionSyntax = /\?\s*$|^(?:(?:what|who|when|where|why|how) (?:do|did|does|is|are|was|were|should|could|can|would)|(?:could|can|should) (?:you|i|we))\b/i;
-  const commandSyntax = /^(?:recommend|suggest|make|plan|show|find|search|look up)\b/i;
-  if (questionSyntax.test(text) || commandSyntax.test(text) || !clean(text)) return {kind:'unsupported'};
+  const directQuestion = /^(?:(?:what|who|whom|which|when|where|why|how)(?:'s|'re|'d| (?:am|are|can|could|did|do|does|has|have|is|was|were|should|will|would|directed|produced|wrote|composed|created|made|played|plays|sang|sings|voiced|voices|starred|stars))|how (?:many|much|long|old))\s+\S/i;
+  const advice = /^(?:recommend|suggest)\s+\S|^(?:find|show me) .+ (?:like|similar to) .+/i;
+  const normalized = text.replaceAll('’',"'");
+  if (directQuestion.test(normalized) || advice.test(normalized) || (/^(?:is|are|was|were|can|could|does|do|did|should|will|would)\s+\S+\s+\S/i.test(normalized) && normalized.endsWith('?'))) {
+    return {kind:'question',question:text};
+  }
+  if (/^(?:make|plan|show|find|search|look up)\b/i.test(text) || !clean(text)) return {kind:'unsupported'};
   return {kind:'search',scope,query:clean(text)};
 }

@@ -76,7 +76,7 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
         if(message.type==='media-planner-request' && message.query.kind==='media-question') {
           const {key,...data}=message.query;
           f.mediaQuestions.push(data);
-          f.finishQuestion=()=>f.emitPlayer({type:'media-planner-result',request:message.request,data:{status:'answered',answer:'An original score is composed for the film.'}});
+          f.finishQuestion=(answer)=>f.emitPlayer({type:'media-planner-result',request:message.request,data:{status:'answered',answer:answer ?? (message.query.prompt==='Who directed Inception?'?'Christopher Nolan directed Inception.':'An original score is composed for the film.')}});
           return;
         }
         if(message.type==='media-planner-request') f.plannerRequests++;
@@ -150,7 +150,7 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     const watchFilters=mediaLibrary.getByRole('group',{name:'Filter media'});
     const feature=taste.getByRole('region',{name:'Daily watch journal'});
     const command=taste.getByRole('region',{name:'TSUGI Command'});
-    const query=command.getByRole('searchbox',{name:'Search titles'});
+    const query=command.getByRole('searchbox',{name:'Search or ask'});
     const wave=taste.getByRole('button',{name:'Open TSUGI Command',exact:true});
     assert.equal(await wave.getAttribute('data-signal-state'),'standby');
     await feature.getByRole('heading',{name:'A film still in progress',exact:true}).waitFor();
@@ -159,8 +159,8 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     assert.equal(await feature.getByRole('heading',{name:'Featured activity'}).count(),1);
     assert.equal(await feature.getByText('Bitrate',{exact:true}).count(),0,'no inert diagnostics are advertised');
     await command.getByRole('searchbox').fill('What are the critics saying?');
-    await command.getByRole('button',{name:'Search',exact:true}).press('Enter');
-    await command.getByRole('status').getByText(/isn’t general AI chat/).waitFor();
+    await query.press('Enter');
+    await command.getByRole('status').getByText(/Add an AI key in AI settings/).waitFor();
     assert.equal(await page.evaluate(()=>window.__stremioFixture.plannerRequests),0);
     await query.fill('');
     await feature.getByRole('button',{name:'Dusk on the Coast',exact:true}).press('Enter');
@@ -191,15 +191,86 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     assert.equal(await page.evaluate(()=>window.__stremioFixture.plannerRequests),0);
     await keyToggle.press('Enter');
     const scope=command.getByRole('combobox',{name:'Search in'});
+    await query.fill('Inception');
+    await query.press('Enter');
+    const titleSearch=page.getByRole('dialog',{name:'My Library',exact:true});
+    await titleSearch.waitFor();
+    assert.equal(await titleSearch.getByRole('searchbox',{name:'Search My Library'}).inputValue(),'Inception');
+    assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.mediaQuestions),[],'a plain title is never sent to AI');
+    await page.keyboard.press('Escape');
+    await titleSearch.waitFor({state:'hidden'});
+    await query.fill('Who directed Inception?');
+    await command.getByRole('button',{name:'Ask AI',exact:true}).waitFor();
+    await query.press('Enter');
+    await wave.getByText('Processing',{exact:true}).waitFor({state:'attached'});
+    await page.evaluate(()=>window.__stremioFixture.finishQuestion());
+    await command.getByRole('status').getByText('Christopher Nolan directed Inception.',{exact:true}).waitFor();
+    assert.equal(await command.getByRole('button',{name:'Expand answer'}).count(),0,'a short answer has no disclosure');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'taste-enter-inception.png'),animations:'disabled'});
     await scope.selectOption('movie');
     await query.fill('What is an original score?');
-    assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.mediaQuestions),[]);
-    await command.getByRole('button',{name:'Ask AI',exact:true}).press('Enter');
+    await query.press('Enter');
     await wave.getByText('Processing',{exact:true}).waitFor({state:'attached'});
     await page.evaluate(()=>window.__stremioFixture.finishQuestion());
     await command.getByRole('status').getByText('An original score is composed for the film.').waitFor();
     assert.equal(await wave.getAttribute('data-signal-state'),'answer');
-    assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.mediaQuestions),[{provider:'gemini',kind:'media-question',domain:'movies',prompt:'What is an original score?'}]);
+    assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.mediaQuestions),[
+      {provider:'gemini',kind:'media-question',domain:'media',prompt:'Who directed Inception?'},
+      {provider:'gemini',kind:'media-question',domain:'movies',prompt:'What is an original score?'},
+    ]);
+    const summary='The ending is deliberately ambiguous.';
+    const longAnswer=summary+'\n\nThe final shot withholds the one detail that could settle the question. The cut matters because the character no longer waits for proof.';
+    const disclosure=command.getByRole('button',{name:/^(Expand|Collapse) answer$/});
+    const answerBody=command.getByRole('status').locator('p');
+    for(const [index,category] of ['library','movie','series','anime','music','manga','books','light-novels'].entries()){
+      const width=index%2===0?2048:440;
+      await page.setViewportSize({width,height:width===2048?1124:900});
+      await scope.selectOption(category);
+      await query.fill('Can you explain the ending?');
+      await query.press('Enter');
+      await wave.getByText('Processing',{exact:true}).waitFor({state:'attached'});
+      await page.evaluate(answer=>window.__stremioFixture.finishQuestion(answer),longAnswer);
+      await disclosure.waitFor();
+      assert.equal(await answerBody.textContent(),summary,category+' starts with the short preview');
+      assert.equal(await disclosure.getAttribute('aria-expanded'),'false');
+      assert.equal(await disclosure.getAttribute('aria-controls'),await answerBody.getAttribute('id'));
+      const measured=await disclosure.boundingBox();
+      assert.ok(measured&&measured.height>=44&&measured.x>=0&&measured.x+measured.width<=width);
+      const requests=await page.evaluate(()=>window.__stremioFixture.mediaQuestions.length);
+      const panelTop=await command.boundingBox();
+      if(index===0||index===1){
+        await command.scrollIntoViewIfNeeded();
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,'taste-answer-collapsed-'+width+'.png'),animations:'disabled'});
+        await disclosure.press('Enter');
+      }else await disclosure.click();
+      assert.equal(await disclosure.getAttribute('aria-expanded'),'true');
+      assert.equal(await answerBody.textContent(),longAnswer,'expand reveals the original answer without reformatting');
+      assert.equal(await page.evaluate(()=>window.__stremioFixture.mediaQuestions.length),requests,'expand does not ask the provider again');
+      if(index===0||index===1){
+        assert.ok(await disclosure.evaluate(el=>el.matches(':focus-visible')),'keyboard focus stays visible on the disclosure');
+        assert.ok(await disclosure.evaluate(el=>{
+          const style=getComputedStyle(el);
+          return style.outlineStyle!=='none'&&style.outlineColor===style.color;
+        }),'the focus indicator uses the answer accent');
+        await command.scrollIntoViewIfNeeded();
+        assert.equal(await disclosure.evaluate(el=>el.getBoundingClientRect().bottom<=window.innerHeight),true,'the expanded control remains reachable in the normal scroll area');
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,'taste-answer-expanded-'+width+'.png'),animations:'disabled'});
+        await disclosure.press('Space');
+        assert.equal(await answerBody.textContent(),summary);
+        assert.equal(await disclosure.getAttribute('aria-expanded'),'false');
+      }
+      assert.equal((await command.boundingBox()).x,panelTop.x,'the result does not shift command gutters');
+    }
+    const grapheme='e\u0301';
+    const unbroken=grapheme.repeat(90);
+    await query.fill('Can you explain this title?');
+    await query.press('Enter');
+    await wave.getByText('Processing',{exact:true}).waitFor({state:'attached'});
+    await page.evaluate(answer=>window.__stremioFixture.finishQuestion(answer),unbroken);
+    await disclosure.waitFor();
+    assert.equal(await answerBody.textContent(),grapheme.repeat(60)+'…','a long unbroken answer is not split inside a grapheme');
+    assert.equal(await disclosure.getAttribute('aria-expanded'),'false','a new answer resets the disclosure');
+    await page.setViewportSize({width:1440,height:900});
     await scope.selectOption('books');
     await query.fill('The Night Market');
     await command.getByRole('button',{name:'Search',exact:true}).press('Enter');

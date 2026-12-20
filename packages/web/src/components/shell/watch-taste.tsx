@@ -82,6 +82,35 @@ function TasteFlap({value}: {value: number | '–'}) {
   </strong>;
 }
 
+const tasteAnswerPreviewLimit = 120;
+
+function TasteAnswer({ answer }: { answer: string }) {
+  const [expanded, setExpanded] = React.useState(false);
+  const id = React.useId();
+  const compact = answer.replace(/\s+/gu, ' ').trim();
+  const segments = new Intl.Segmenter().segment(compact);
+  const boundary = segments.containing(tasteAnswerPreviewLimit)?.index;
+  const canExpand = boundary !== undefined || answer.split("\n").length > 2;
+  let preview = compact;
+  if (boundary !== undefined) {
+    const sentence = new Intl.Segmenter(undefined, { granularity: 'sentence' }).segment(compact).containing(0)?.segment.trim();
+    const prefix = compact.slice(0, boundary);
+    const space = prefix.lastIndexOf(' ');
+    preview = sentence && sentence.length <= boundary
+      ? sentence
+      : (space > boundary / 2 ? prefix.slice(0, space) : prefix).trimEnd() + '…';
+  }
+  return <div className="tsugi-taste-answer">
+    <div role="status">
+      <small><Trans>AI answer · Not checked against your library or catalogue</Trans></small>
+      <p id={id} dir="auto">{expanded || !canExpand ? answer : preview}</p>
+    </div>
+    {canExpand && <button type="button" className="tsugi-taste-link" data-focus="own" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(value => !value)}>
+      {expanded ? t`Collapse answer` : t`Expand answer`}
+    </button>}
+  </div>;
+}
+
 export function WatchTaste({ profileId, active, hidden, busy, headingId, posterPattern, openTitle, favorites, changeFavorite, openFavorites, openContinue, searchWatch, actions }: {
   profileId: number;
   active: boolean;
@@ -260,15 +289,17 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
     {scope:'books',title:t`Books`,ready:!!desktop?.openBooks && !!desktop?.openLibrarySearch},
     {scope:'light-novels',title:t`Light Novels`,ready:!!desktop?.openNovelSeriesSearch},
   ];
-  const questionDomain = commandScope === 'library' ? null : commandScope === 'movie' ? 'movies' : commandScope;
-  async function ask() {
-    if (!questionDomain || !commandQuery.trim() || asking || busy || !preference.key) return;
+  const commandIntent = parseTasteCommand(commandQuery,commandScope);
+  async function ask(question: string) {
+    if (!supportsMediaPlanner()) { setCommandStatus(t`AI questions aren’t available in this build. You can still search for a title.`); return; }
+    if (!preference.key) { setCommandStatus(t`Add an AI key in AI settings to answer questions. Title search doesn’t need a key.`); return; }
+    const questionDomain = commandScope === 'library' ? 'media' : commandScope === 'movie' ? 'movies' : commandScope;
     commandFlight.current?.abort();
     const request = new AbortController();
     commandFlight.current = request;
     setAsking(true); setAnswer(''); setCommandStatus('');
     try {
-      const result = await askMediaQuestion({domain:questionDomain,question:commandQuery,preference,signal:request.signal});
+      const result = await askMediaQuestion({domain:questionDomain,question,preference,signal:request.signal});
       if (request.signal.aborted) return;
       if (result.status === 'answered') setAnswer(result.answer);
       else setCommandStatus(result.status === 'out-of-scope' ? t`Ask about the selected media category.` : t`The AI provider could not answer. Check your key or try again.`);
@@ -277,10 +308,11 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
   }
   async function runCommand(event: React.FormEvent) {
     event.preventDefault();
-    if (!commandQuery.trim() || busy) return;
+    if (!commandQuery.trim() || busy || asking) return;
+    const intent = commandIntent;
     commandFlight.current?.abort();
     setCommandStatus(''); setAnswer('');
-    const intent = parseTasteCommand(commandQuery,commandScope);
+    if (intent.kind==='question') { await ask(intent.question); return; }
     if (intent.kind==='continue') { openContinue(); return; }
     if (intent.kind==='library' && desktop?.openLibrarySearch) { desktop.openLibrarySearch(); return; }
     if (intent.kind==='mix' && desktop?.openMusicMix) { desktop.openMusicMix(intent.prompt); return; }
@@ -330,7 +362,7 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
       else searchWatch(scope,query);
       return;
     }
-    setCommandStatus(t`Try a title search or one of the example commands. This isn’t general AI chat.`);
+    setCommandStatus(t`Try a title, a media question, or one of the example commands.`);
   }
   async function openDiscussion(key: string) {
     if (!hasTsugiCommunity(key)) return;
@@ -416,20 +448,17 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
     </section>
 
     <section className="tsugi-taste-command tsugi-taste-panel" aria-label={t`TSUGI Command`}>
-      <header className="tsugi-taste-section-head"><h2><Trans>TSUGI Command</Trans></h2><small><Trans>Searches the source you choose</Trans></small></header>
+      <header className="tsugi-taste-section-head"><h2><Trans>TSUGI Command</Trans></h2><small><Trans>Search a title or ask a question</Trans></small></header>
       <form className="tsugi-taste-command-form" onSubmit={event=>void runCommand(event)}>
         <select aria-label={t`Search in`} value={commandScope} onChange={event=>setCommandScope(event.target.value as TasteCommandScope)}>
           {scopeOptions.map(({scope,title,ready})=><option key={scope} value={scope} disabled={!ready}>{title}</option>)}
         </select>
-        <input ref={commandInput} aria-label={t`Search titles`} type="search" maxLength={200} value={commandQuery} placeholder={t`Enter a title, artist, or series`} onChange={event=>setCommandQuery(event.target.value)}/>
-        <button type="submit" className="tsugi-taste-link" disabled={busy||!commandQuery.trim()}><FiSearch aria-hidden/><Trans>Search</Trans></button>
+        <input ref={commandInput} aria-label={t`Search or ask`} type="search" maxLength={200} value={commandQuery} placeholder={t`Enter a title or ask about media`} onChange={event=>setCommandQuery(event.target.value)}/>
+        <button type="submit" className="tsugi-taste-link" disabled={busy||asking||!commandQuery.trim()}><FiSearch aria-hidden/>{asking ? t`Asking…` : commandIntent.kind==='question' ? t`Ask AI` : t`Search`}</button>
       </form>
       <p className="tsugi-taste-muted"><Trans>Try “What did I leave unfinished?”, “Make a mix”, or “Find anime like” followed by a title you’ve finished. Local books stay on this device.</Trans></p>
-      {supportsMediaPlanner() && <div className="tsugi-taste-ai-action">
-        <button type="button" className="tsugi-taste-link" disabled={busy||asking||!questionDomain||!commandQuery.trim()||!preference.key} onClick={()=>void ask()}>{asking ? t`Asking…` : t`Ask AI`}</button>
-        <small className="tsugi-taste-muted"><Trans>Choose a category and set a key in AI settings. Ask AI sends only your question and category to your provider.</Trans></small>
-      </div>}
-      {answer && <div className="tsugi-taste-answer" role="status"><small><Trans>AI answer · Not checked against your library or catalogue</Trans></small><p>{answer}</p></div>}
+      {supportsMediaPlanner() && <p className="tsugi-taste-muted"><Trans>Press Enter to search or ask. Questions go to your configured AI provider. Your library and activity are not shared.</Trans></p>}
+      {answer && <TasteAnswer answer={answer}/>}
       {commandStatus && <p className="tsugi-taste-muted" role="status">{commandStatus}</p>}
     </section>
 
