@@ -6,7 +6,12 @@
   border:1px solid var(--tsugi-line);border-radius:999px;padding:0 8px;
   color:var(--tsugi-muted);font-size:11px;font-weight:550;line-height:17px;
 }
-.tsugi-home-collection-pin[aria-pressed='true'] {border-color:color-mix(in srgb,#7ad5aa 30%,transparent);color:#8cdcaf}
+.tsugi-home-collection-pin[aria-pressed='true'] {border-color:color-mix(in srgb,#7ad5aa 30%,transparent);border-radius:8px;color:#8cdcaf}
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  .tsugi-home-collection-pin {
+    transition:border-radius 165ms var(--tsugi-feedback-ease,ease-out),border-color 110ms ease,color 110ms ease,background-color 110ms ease;
+  }
+}
 .tsugi-home-collection-pin:not(:disabled):hover {background:var(--tsugi-surface);border-color:currentColor}
 .tsugi-home-collection-pin:focus-visible {outline:1px solid var(--tsugi-focus);outline-offset:2px}
 .tsugi-home-collection-carousel {position:relative;min-width:0;--collection-gap:14px}

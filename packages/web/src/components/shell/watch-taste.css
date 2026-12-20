@@ -301,28 +301,10 @@ body:has([data-ui='reading-music-controls']) .tsugi-taste {
 .tsugi-taste-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 12px; border: 1px solid var(--taste-rule); border-radius: 99px; font-size: 13px; font-weight: 650; color: var(--tsugi-ink); }
 .tsugi-taste-actions button:is([data-primary],[aria-pressed=true]) { border-color: var(--taste-accent); background: color-mix(in srgb,var(--taste-accent) 16%,var(--tsugi-surface)); }
 
-.tsugi-taste-actions > .tsugi-taste-morph {
-  display:inline-grid; place-items:center; overflow:clip; border-radius:99px;
-}
-.tsugi-taste-morph > [data-save-label] {
-  grid-area:1/1; display:inline-flex; align-items:center; gap:6px; justify-content:center;
-  opacity:0; visibility:hidden; pointer-events:none;
-}
-.tsugi-taste-morph:is([aria-pressed=false]) > [data-save-label=save],
-.tsugi-taste-morph:is([aria-pressed=true]) > [data-save-label=saved] { opacity:1; visibility:visible; }
 .tsugi-taste-actions > .tsugi-taste-morph[aria-pressed=true] { border-radius:12px; }
-@media (prefers-reduced-motion:no-preference) {
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
   .tsugi-taste-actions > .tsugi-taste-morph {
-    transition:border-radius 225ms var(--tsugi-feedback-ease,ease-out);
-  }
-  .tsugi-taste-morph > [data-save-label] {
-    transition:transform 225ms var(--tsugi-feedback-ease,ease-out),opacity 135ms ease,visibility 225ms step-end;
-  }
-  .tsugi-taste-morph > [data-save-label=save] { transform:translateY(-8px); }
-  .tsugi-taste-morph > [data-save-label=saved] { transform:translateY(8px); }
-  .tsugi-taste-morph:is([aria-pressed=false]) > [data-save-label=save],
-  .tsugi-taste-morph:is([aria-pressed=true]) > [data-save-label=saved] {
-    transform:none; transition:transform 225ms var(--tsugi-feedback-ease,ease-out),opacity 170ms ease 35ms;
+    transition:border-radius 165ms var(--tsugi-feedback-ease,ease-out);
   }
 }
 .tsugi-taste-feedback { color: var(--taste-muted); min-block-size: 1.4em; font-size: 13px; padding-block-start: 6px; }

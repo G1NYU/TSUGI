@@ -1,3 +1,4 @@
+import { ActionMorph } from '@/components/action-morph';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -192,7 +193,7 @@ export function WatchAmvDiscover({ active, save, savedIds, searchWatch }: {
                   aria-label={t`Open on YouTube: ${title}`}><Trans>Open on YouTube</Trans></a>
                 {save && !results && <button className={featured ? 'tsugi-read-action tsugi-amv-save' : 'tsugi-watch-text-action'} type="button" disabled={saved}
                   aria-label={saved ? t`${title} is saved` : t`Save ${title}`} onClick={() => { if (save(video)) setSavedNotice(t`Saved ${title} to your AMVs.`); }}>
-                    {saved ? <Trans>Saved</Trans> : <Trans>Save</Trans>}
+                    <ActionMorph active={saved} idle={<Trans>Save</Trans>} selected={<Trans>Saved</Trans>}/>
                 </button>}
                 <AnimeCollectionMenu title={title} actions={actions} />
               </div>

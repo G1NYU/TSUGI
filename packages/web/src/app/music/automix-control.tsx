@@ -2,7 +2,7 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import './automix-control.css';
 
-export type AutoMixState = { enabled:boolean; onChange(enabled:boolean):void; addon?:boolean; relatedMetadata?:boolean; suspended?:boolean };
+export type AutoMixState = { enabled:boolean; onChange(enabled:boolean):void; addon?:boolean; relatedMetadata?:boolean; soundtrack?:boolean; suspended?:boolean };
 
 /** The native listening header owns the visible toggle. Its queue retains the
  * explanation, while Discover uses the same tooltip without inline copy. */
@@ -13,7 +13,9 @@ export function AutoMixControl({state, variant='standard'}:{
   const description=standby
     ? state.addon ? t({ id: "Automix is on standby while repeat is enabled.", message: "Automix is on standby while repeat is enabled." }) : t`Automix is on standby while shuffle or repeat is enabled.`
     : state.addon
-      ? state.relatedMetadata
+      ? state.soundtrack
+        ? t`Soundtrack picks join Up Next. Audio stays on Eclipse.`
+        : state.relatedMetadata
         ? t({ id: "Related tracks join Up next. YouTube Music suggests; Eclipse plays.", message: "Related tracks join Up next. YouTube Music suggests; Eclipse plays." })
         : t({ id: "More from this artist joins Up next. Audio stays on Eclipse.", message: "More from this artist joins Up next. Audio stays on Eclipse." })
       : t`Continue with radio after the queue ends.`;

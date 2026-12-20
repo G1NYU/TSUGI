@@ -1,3 +1,4 @@
+import { ActionMorph } from '@/components/action-morph';
 import { SelectionGlide } from '@/components/shell/selection-glide';
 import { discordShareActions } from '@/components/media/discord-share';
 import { storyShare } from '@/lib/discord-share-model';
@@ -51,7 +52,7 @@ function StoryCard({ story, checkpoint, saved, disabled, onPlay, onSave, onParts
       <button type="button" className="tsugi-story-poster-play" disabled={disabled} onClick={onPlay} aria-label={resume ? t({ id: 'Resume', message: 'Resume' }) : t({ id: 'Play', message: 'Play' })} aria-describedby={headingId}>
         <StoryThumbnail key={story.id} story={story}/><span className="tsugi-story-poster-shade" aria-hidden="true"/><span className="tsugi-story-play-mark" aria-hidden="true"><BrushPlay/></span><span className="tsugi-story-duration">{storyTime(story.duration)}</span>
       </button>
-      <button type="button" className="tsugi-story-save" disabled={disabled} aria-pressed={saved} aria-label={t({ id: 'Save story', message: 'Save story' })} aria-describedby={headingId} title={saved ? t({ id: 'Remove from library', message: 'Remove from library' }) : t({ id: 'Save to library', message: 'Save to library' })} onClick={onSave}>{saved ? <BrushCheck aria-hidden/> : <BrushBookmark aria-hidden/>}</button>
+      <button type="button" className="tsugi-story-save" disabled={disabled} aria-pressed={saved} aria-label={t({ id: 'Save story', message: 'Save story' })} aria-describedby={headingId} title={saved ? t({ id: 'Remove from library', message: 'Remove from library' }) : t({ id: 'Save to library', message: 'Save to library' })} onClick={onSave}><ActionMorph active={saved} idle={<BrushBookmark/>} selected={<BrushCheck/>}/></button>
       {checkpoint && <StoryProgress checkpoint={checkpoint}/>}
     </div>
     <div className="tsugi-story-card-copy"><h3 id={headingId} title={story.title}>{story.title}</h3><p>{story.creator} · <Trans id="YouTube">YouTube</Trans></p><button type="button" className="tsugi-story-parts-trigger" aria-haspopup="dialog" aria-describedby={headingId} disabled={disabled} onClick={onParts}><BrushList aria-hidden/><Trans id="Parts">Parts</Trans></button></div>

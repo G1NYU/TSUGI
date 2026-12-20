@@ -1,5 +1,11 @@
 # Changelog
 
+## TSUGI 1.0.0 candidate
+
+- Music search continues through the result list instead of stopping at the clicked track. Soundtrack selections stay within the same film with AutoMix off.
+- AutoMix keeps a single Next request pending until there’s a playable next track. It can branch from a recognized Disney soundtrack into another one, and can look for a same-album or same-artist match when radio has no results. Eclipse still owns playback.
+- Shared Save, Pin and batch-action feedback gets short, layout-stable motion. Reduced-motion mode retains immediate state changes.
+
 ## TSUGI 0.9.9 release candidate (unpublished)
 
 - **Your Taste:** The Media Library fills its rows, including partial rows. Mission Brief uses the old comments space for spoiler-free AI debriefs, unwatched follow-ups, and mood-mix prompts. The waveform reacts to a request; answers are concise by default and expandable. The AI receives the selected title only when asked. Opening a mix prompt does not change playback or Up Next.

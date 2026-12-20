@@ -84,7 +84,8 @@ import { MusicCollection, MusicDiscover, MusicRecommendations, type PlayCollecti
 import { AnimeMusic } from './anime-music';
 import type { AnimeSeriesIntent } from '@/lib/anime-series-links';
 import { useMusicSuggestions } from './use-music-suggestions';
-import { eclipseAutoMixTracks, radioContinuation } from '@/lib/music/suggestions';
+import { eclipseAutoMixTracks, eclipseSearchQueue, radioContinuation } from '@/lib/music/suggestions';
+import { soundtrackContext } from '@/lib/music/soundtrack-context';
 import { recommendationArtistName, resolveRecommendationArtist } from '@/lib/music/recommendation-artist';
 import { rememberMusicSearch, suggestMusicSearches, type RecentMusicSearches } from '@/lib/music/search-recent';
 import { exactDiscoveryTrack } from '@/lib/music/metadata-discovery';
@@ -537,7 +538,7 @@ export function MusicPage({
   const [repeat, setRepeat] = React.useState<RepeatMode>(restoredQueue.repeat);
   // Session opt-in, bound to the original playback source.
   const [autoMixSource, setAutoMixSource] = React.useState<string | null>(null);
-  const [radioEnd,setRadioEnd]=React.useState<{request:number;sourceId:string;seedId:string;manual:boolean}|null>(null);
+  const [radioEnd,setRadioEnd]=React.useState<{request:number;sourceId:string;seedId:string;manual:boolean;collection:boolean}|null>(null);
   const playbackRequest = React.useRef(0);
   const radioProbe = React.useRef<{ controller: AbortController; intent: NonNullable<typeof radioEnd> } | null>(null);
   const [unavailableRadio,setUnavailableRadio] = React.useState<{ request: number; ids: string[] }>();
@@ -563,14 +564,16 @@ export function MusicPage({
   const canAutoMix = !!playingSource && (playingSource.kind==='youtube-music' || eclipsePlaying);
   const autoMix = canAutoMix && autoMixSource===playingSource?.id;
   const eclipseAutoMix = autoMix && eclipsePlaying && repeat === 'off';
-  const prefetchRadio=autoMix&&(!shuffle||eclipsePlaying)&&repeat==='off'&&queueIndex===queue.length-1;
+  const sameCollection = !autoMix&&eclipsePlaying&&repeat==='off'&&queue.length===1&&!!playing&&!!(soundtrackContext(playing)||playing.album?.trim());
+  const prefetchRadio=(autoMix||sameCollection)&&(!shuffle||eclipsePlaying)&&repeat==='off'&&queueIndex===queue.length-1;
   const suggestions = useMusicSuggestions(suggestionSource,suggestionSeed,playbackAllowed&&!resolving&&!playError&&
-    ((visible&&(tab==='discover'||tab==='listen'||eclipsePlaying))||prefetchRadio), playbackRequest.current, eclipsePlaying&&autoMix);
+    ((visible&&(tab==='discover'||tab==='listen'||eclipsePlaying))||prefetchRadio), playbackRequest.current,
+    eclipsePlaying&&autoMix?'related':sameCollection?'same':'artist');
   const queueSuggestions = eclipsePlaying&&suggestions ? {
     ...suggestions, tracks:suggestions.tracks.filter(item=>!queue.some(entry=>entry.id===item.id&&entry.queueSourceId===suggestions.sourceId)),
   } : null;
   const automixControl = playing&&playingSource&&canAutoMix ? {
-    enabled:autoMix, addon:eclipsePlaying, relatedMetadata:eclipsePlaying&&supportsYouTubeMusic(), suspended:(!eclipsePlaying&&shuffle)||repeat!=='off',
+    enabled:autoMix, addon:eclipsePlaying, soundtrack:suggestions?.kind==='soundtrack', relatedMetadata:eclipsePlaying&&supportsYouTubeMusic(), suspended:(!eclipsePlaying&&shuffle)||repeat!=='off',
     onChange:(enabled:boolean)=>{
       setAutoMixSource(enabled?playingSource.id:null);
       if(!enabled){setRadioEnd(null);setQueue(items=>withoutUpcomingAutoMix(items,queueIndex));}
@@ -1482,9 +1485,8 @@ export function MusicPage({
 
   function playSearchTrack(track: EclipseTrack, at: number, source: MusicConnection) {
     if (source.kind === undefined || source.kind === 'eclipse') {
-      // A song selection is not an implicit Play all for unrelated search results.
-      setQueue(queueTracks(source.id,[track]));
-      void play(track, 0, source, true);
+      const results=eclipseSearchQueue(track,tracks,searchedQuery);
+      playCollection(source,results,results.findIndex(row=>row.id===track.id));
     } else void play(track, at, source);
   }
 
@@ -2038,9 +2040,9 @@ export function MusicPage({
     const at=eclipseAutoMix ? eclipseAutoMixNextIndex(currentQueue,queueIndex,shuffle) : nextQueueIndex(currentQueue,queueIndex,shuffle,repeat);
     if(at<0){
       if(auto)setPaused(true);
-      if((auto||eclipseAutoMix)&&autoMix&&source&&playing){
-        const intent={request:playbackRequest.current,sourceId:source.id,seedId:playing.id,manual:!auto};
-        setRadioEnd(current=>current?.request===intent.request&&current.manual ? current : intent);
+      if(((auto&&autoMix)||eclipseAutoMix||sameCollection)&&source&&playing){
+        const intent={request:playbackRequest.current,sourceId:source.id,seedId:playing.id,manual:!auto,collection:sameCollection};
+        setRadioEnd(current=>current?.request===intent.request&&current.manual&&current.collection===intent.collection ? current : intent);
       }else if(!auto && eclipsePlaying && repeat==='off'){
         toast.info(t`Up Next is empty. Add a track or turn on AutoMix.`,{id:'tsugi-automix-empty',style:autoMixToastStyle});
       }
@@ -2073,7 +2075,7 @@ export function MusicPage({
   // a new playback session or disabled opt-in invalidates the intent.
   React.useEffect(()=>{
     if(!radioEnd)return;
-    if(!autoMix||!playingSource||!playing||!playbackAllowedRef.current||themeVideoActive||importedSelection.current||
+    if((!autoMix&&!radioEnd.collection)||(autoMix&&radioEnd.collection)||!playingSource||!playing||!playbackAllowedRef.current||themeVideoActive||importedSelection.current||
       playbackRequest.current!==radioEnd.request||playingSource.id!==radioEnd.sourceId||playing.id!==radioEnd.seedId){
       setRadioEnd(null);return;
     }
@@ -2081,17 +2083,19 @@ export function MusicPage({
     const currentQueue=queueRef.current;
     const manual=eclipseAutoMix ? eclipseAutoMixNextIndex(currentQueue,queueIndex,shuffle) : nextQueueIndex(currentQueue,queueIndex,shuffle,repeat);
     if(manual>=0){setRadioEnd(null);playQueueAt(manual);return;}
-    if((!eclipseAutoMix&&shuffle)||repeat!=='off'||queueIndex!==currentQueue.length-1||currentQueue.length>=1000){setRadioEnd(null);return;}
+    const eclipseContinuation=eclipseAutoMix||radioEnd.collection;
+    if((!eclipseContinuation&&shuffle)||repeat!=='off'||queueIndex!==currentQueue.length-1||currentQueue.length>=1000){setRadioEnd(null);return;}
     const noNextTrack=()=>{
       setRadioEnd(null);
-      if(radioEnd.manual)toast.info(t`AutoMix couldn’t find another track on this source.`,{id:'tsugi-automix-empty',style:autoMixToastStyle});
+      if(radioEnd.manual)toast.info(radioEnd.collection?t`No other tracks from this album or soundtrack were found on this source.`:t`AutoMix couldn’t find another track on this source.`,{id:'tsugi-automix-empty',style:autoMixToastStyle});
     };
     if(playError){noNextTrack();return;}
     if(!suggestions||suggestions.sourceId!==playingSource.id||suggestions.seedId!==playing.id)return;
     if(playingSource.kind==='youtube-music'&&suggestions.kind!=='radio'){setRadioEnd(null);return;}
     if(suggestions.error){noNextTrack();return;}
-    if((!eclipseAutoMix||!radioEnd.manual)&&(suggestions.loading||suggestions.loadingMore))return;
-    const extra=eclipseAutoMix
+    if(radioEnd.collection&&suggestions.kind==='artist'&&!suggestions.loading){noNextTrack();return;}
+    if((!eclipseContinuation||(!radioEnd.manual&&!radioEnd.collection))&&(suggestions.loading||suggestions.loadingMore))return;
+    const extra=eclipseContinuation
       ? eclipseAutoMixTracks(currentQueue,queueIndex,playingSource.id,playing.id,eclipseRadioCandidates(suggestions.tracks))
       : radioContinuation(currentQueue,queueIndex,playingSource.id,playing.id,suggestions.tracks,{automatic:true,enabled:autoMix,shuffle,repeat,distinctRecordings:eclipsePlaying});
     if(!extra.length&&(suggestions.loading||suggestions.loadingMore))return;
@@ -2099,7 +2103,7 @@ export function MusicPage({
       suggestions.loadMore();return;
     }
     if(!extra.length){noNextTrack();return;}
-    if(eclipseAutoMix&&radioEnd.manual){
+    if(eclipseContinuation&&(radioEnd.manual||radioEnd.collection)){
       if(radioProbe.current?.intent===radioEnd)return;
       // Resolve while the current song is still playing. A catalogue match alone
       // does not mean an Eclipse addon can serve that recording.
@@ -2112,7 +2116,7 @@ export function MusicPage({
         try {
           let source=playingSource, track:EclipseTrack=candidate, stream:EclipseStream;
           try {
-            stream=await resolveMusicStream(source,track,AbortSignal.any([controller.signal,AbortSignal.timeout(6_000)]));
+            stream=await resolveMusicStream(source,track,AbortSignal.any([controller.signal,AbortSignal.timeout(18_000)]));
           } catch (reason) {
             if(controller.signal.aborted||!fallbackEnabled||!isEclipseTrackUnavailable(reason))throw reason;
             const match=await findAlternateRecording(source,track,controller.signal,true);
@@ -2126,7 +2130,8 @@ export function MusicPage({
             return;
           }
           setRadioEnd(null);
-          setQueue([...currentQueue,{...track,queueSourceId:source.id,autoMix:true},...rest]);
+          const flags=radioEnd.collection?{autoMix:undefined,eclipseOnly:true as const}:{autoMix:true as const};
+          setQueue([...currentQueue,{...track,queueSourceId:source.id,...flags},...rest.map(row=>({...row,...flags}))]);
           void play(track,currentQueue.length,source,true,0,undefined,stream,true);
         } catch {
           if(!controller.signal.aborted)setUnavailableRadio(previous=>({request:radioEnd.request,ids:[

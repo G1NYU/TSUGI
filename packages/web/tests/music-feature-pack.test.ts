@@ -16,7 +16,7 @@ import { JUNCTION_STAGE } from '../src/lib/music/junction-stage';
 import { artworkCandidates, expandedArtwork, artworkAcceptable, artworkPixelTarget, ArtworkChoiceCache } from '../src/lib/music/artwork';
 import { nativeYouTubeTarget, nextNativeYouTubeTarget, parseYouTubeMusicResults } from '../src/lib/music/youtube-music';
 import {queueTracks,enqueueTracks,nextQueueIndex,eclipseAutoMixNextIndex,withoutUpcomingAutoMix,consumeQueuePriority,moveUpcoming,removeUpcoming,clearUpcoming} from '../src/lib/music/queue';
-import {eclipseAutoMixTracks,fetchEclipseRecommendations,fetchMusicSuggestions,radioContinuation} from '../src/lib/music/suggestions';
+import {eclipseAutoMixTracks,eclipseSearchQueue,fetchEclipseRecommendations,fetchMusicSuggestions,radioContinuation} from '../src/lib/music/suggestions';
 import { LOCAL_QUEUE_SOURCE, musicQueueSnapshot, playlistFromMusicQueue } from '../src/lib/music/queue-persistence';
 import { playerShortcut } from '../src/lib/music/player-shortcuts';
 import { floatingArtwork, floatingPalette, floatingCommandAllowed, finiteRange } from '../src/lib/music/floating-player';
@@ -486,6 +486,48 @@ describe('Same-source listening suggestions and opt-in radio continuation',()=>{
     try { await expect(first).resolves.toEqual([ready]); }
     finally { releaseSlow(); }
     await expect(result).resolves.toEqual({kind:'related',tracks:[ready]});
+  });
+  it('keeps one selected recording and leaves same-title covers out of an exact song search queue',()=>{
+    const chosen={id:'eve-2',title:'AIYOU',artist:'Eve',isrc:'JPTEST2200001'};
+    const earlier={...chosen,id:'eve-1',title:'Aiyou (Single)'};
+    const cover={id:'cover',title:'AIYOU',artist:'Another artist'};
+    const next={id:'next',title:'Avant',artist:'Eve'};
+    for(const query of ['aiyou','aiyou eve','eve aiyou']){
+      expect(eclipseSearchQueue(chosen,[earlier,chosen,cover,next],query)).toEqual([chosen,next]);
+    }
+    expect(eclipseSearchQueue(chosen,[earlier,chosen,cover,next],'japanese rock')).toEqual([chosen,cover,next]);
+  });
+  it('keeps Mulan on the same soundtrack with AutoMix off and picks other Disney films with it on', async()=>{
+    const mulan={id:'mulan',title:"I'll Make a Man Out of You",artist:'Donny Osmond'};
+    const reflection={id:'reflection',title:'Reflection',artist:'Lea Salonga',album:'Mulan Original Soundtrack'};
+    const aladdin={id:'aladdin',title:'A Whole New World (From "Aladdin" / Soundtrack Version)',artist:'Brad Kane',album:'Disney Hits'};
+    const karaoke={...aladdin,id:'karaoke',title:'A Whole New World (Karaoke)'};
+    const addon={search:vi.fn(async(query:string)=>({...empty,
+      tracks:query==='Mulan soundtrack'?[mulan,a,reflection]:[mulan,a,karaoke,aladdin],
+    }))};
+    await expect(fetchEclipseRecommendations(addon,mulan,undefined,undefined,undefined,undefined,'same'))
+      .resolves.toEqual({kind:'soundtrack',tracks:[reflection]});
+    expect(addon.search).toHaveBeenCalledTimes(1);
+    addon.search.mockClear();
+    await expect(fetchEclipseRecommendations(addon,mulan,undefined,undefined,undefined,undefined,'related'))
+      .resolves.toEqual({kind:'soundtrack',tracks:[aladdin]});
+    expect(addon.search).not.toHaveBeenCalledWith('Mulan soundtrack',expect.any(AbortSignal));
+  });
+  it('can extend an ordinary rock track from its own album before a slow radio lookup finishes',async()=>{
+    const rock={...seed,album:'Feedback Hall'};
+    const sameAlbum={...a,album:rock.album};
+    const wrongArtist={...sameAlbum,id:'wrong-artist',artist:'Another group'};
+    const addon={search:vi.fn(async()=>({...empty,tracks:[sameAlbum,wrongArtist,{...sameAlbum,id:'wrong-album',album:'Unplugged'}]}))};
+    let release!: () => void;
+    const slow=new Promise<void>(resolve=>{release=resolve;});
+    const metadata={search:vi.fn(async()=>{await slow;return {...empty,tracks:[]};}),radio:vi.fn(async()=>[])};
+    let publish!: (tracks:EclipseTrack[])=>void;
+    const first=new Promise<EclipseTrack[]>(resolve=>{publish=resolve;});
+    const result=fetchEclipseRecommendations(addon,rock,metadata,undefined,undefined,publish,'related');
+    try{ await expect(first).resolves.toEqual([sameAlbum]); }
+    finally{ release(); }
+    await expect(result).resolves.toEqual({kind:'related',tracks:[sameAlbum]});
+    expect(addon.search).toHaveBeenCalledWith('Fixture Artist Feedback Hall',expect.any(AbortSignal));
   });
   it('skips ambiguous or conflicting radio matches without guessing across providers',async()=>{
     const nativeSeed={...seed,id:'foreign-seed'};

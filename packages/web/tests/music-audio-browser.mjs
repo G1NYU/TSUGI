@@ -144,6 +144,7 @@ export async function verifyMusicAudioBrowser({ badgeLayoutsOnly = false, watchC
         if (url.pathname === '/search') {
           const query = url.searchParams.get('q');
           if (blockMetadataPreviewMatches && query?.startsWith('Tsugi ')) return route.fulfill({ headers,json:{tracks:[]} });
+          if (query === 'CORS audio fixture') return route.fulfill({headers,json:{tracks:[tracks[0]]}});
           if (query === 'Unplayable fixture') return route.fulfill({headers,json:{tracks:[{id:'broken',title:'Unplayable fixture',artist:'Tsugi',duration:120}]}});
           if (query === 'KEXP live performance') return route.fulfill({headers,json:{tracks:[
             {...tracks[0],title:'KEXP fixture live performance',duration:900}, {...tracks[1],title:'Unrelated studio recording'}
@@ -412,8 +413,10 @@ export async function verifyMusicAudioBrowser({ badgeLayoutsOnly = false, watchC
 
     const singleQueue=music.locator('[data-ui="mini-queue"]');
     await singleQueue.locator('summary').click();
-    assert.deepEqual(await singleQueue.locator('.tsugi-queue-track strong').allTextContents(),['CORS audio fixture'],'single Eclipse search selection does not queue the other search results');
-    await singleQueue.locator('[data-ui="music-queue-suggestions"]').getByText('Direct audio fixture',{exact:true}).waitFor();
+    assert.deepEqual(await singleQueue.locator('.tsugi-queue-track strong').allTextContents(),['CORS audio fixture','Direct audio fixture'],
+      'an Eclipse search uses its visible result order as the queue');
+    assert.equal(await singleQueue.locator('[data-ui="music-queue-suggestions"]').getByText('Direct audio fixture',{exact:true}).count(),0,
+      'a queued search result is not repeated in recommendations');
     await singleQueue.locator('summary').click();
     await music.locator('[data-ui="music-suggestions"]').getByRole('heading',{name:'More from this artist',exact:true}).waitFor();
     await music.getByRole('button',{name:'Discover',exact:true}).click();
@@ -604,13 +607,6 @@ export async function verifyMusicAudioBrowser({ badgeLayoutsOnly = false, watchC
       assert.equal(await automix.getAttribute('data-automix-state'),'on');
       await automix.click();
       assert.equal(await automix.getAttribute('aria-pressed'),'false');
-      await music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Search',exact:true}).click();
-      const searchBox=music.getByRole('textbox',{name:'Search music',exact:true});
-      await searchBox.fill('fixture');
-      await searchBox.press('Enter');
-      await music.locator('[data-ui="music-track-row"]').filter({hasText:'Direct audio fixture'}).click({button:'right'});
-      await page.getByRole('menuitem',{name:'Add to queue',exact:true}).click();
-      await listenNav.click();
       const queue=listenDesk.getByRole('region',{name:'Listening queue'});
       const queued=queue.getByRole('button',{name:/Direct audio fixture/});
       await queued.waitFor();
@@ -1337,7 +1333,7 @@ export async function verifyMusicAudioBrowser({ badgeLayoutsOnly = false, watchC
     // Exercise a different-artist radio result not present in the search
     // list. Metadata identifies it; only the addon owns the audio and ID.
     await music.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Search',exact:true}).click();
-    await music.getByRole('textbox',{name:'Search music',exact:true}).fill('fixture');
+    await music.getByRole('textbox',{name:'Search music',exact:true}).fill('CORS audio fixture');
     await music.locator('.tsugi-music-search form').getByRole('button',{name:'Search',exact:true}).click();
     await music.locator('[data-ui="music-track-row"]').filter({hasText:'CORS audio fixture'}).waitFor();
     const radioSeedRequest=await play('CORS audio fixture');

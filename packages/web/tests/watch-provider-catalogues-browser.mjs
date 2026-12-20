@@ -451,7 +451,7 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
     await genres.waitFor({state:'detached'});
     await custom.getByRole('checkbox',{name:'Genres',exact:true}).check();
     await custom.getByRole('button',{name:'Unpin Genres',exact:true}).click();
-    assert.equal(await genres.getByText('Pinned',{exact:true}).count(),0);
+    assert.equal(await genres.locator('[data-morph-current="true"]').filter({hasText:/^Pinned$/}).count(),0);
     await custom.getByRole('button',{name:'Pin Genres',exact:true}).click();
     await homeAppearance.close();
     await card('Netflix').press('Enter');

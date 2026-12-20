@@ -156,3 +156,16 @@
   :root [data-tsugi-search] [data-tsugi-search-action]:focus-visible {outline-color:Highlight;}
   :root [data-tsugi-search] [data-tsugi-search-action] {border:1px solid ButtonText;}
 }
+
+/* The shared search disc stays put; only the arrow acknowledges the action. */
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  :root [data-tsugi-search] [data-tsugi-search-action='submit'] > svg {
+    transition:translate var(--tsugi-feedback-release,140ms) var(--tsugi-feedback-ease,ease-out);
+  }
+  :root [data-tsugi-search] [data-tsugi-search-action='submit']:hover:not(:disabled,[aria-disabled='true']) > svg {
+    translate:2px 0;
+  }
+  :root [data-tsugi-search] [data-tsugi-search-action='submit']:dir(rtl):hover:not(:disabled,[aria-disabled='true']) > svg {
+    translate:-2px 0;
+  }
+}

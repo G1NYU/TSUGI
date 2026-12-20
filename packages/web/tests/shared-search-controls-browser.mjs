@@ -58,7 +58,17 @@ export async function verifySharedSearchControlsBrowser({browser,origin,installD
       musicTreatment.set(width,(await measure(musicSearch,'bar',true)).barTreatment);
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,`shared-control-music-search-${width}.png`),animations:'disabled'});
     }
-    await musicSearch.fill('Fixture');await musicSearch.press('Enter');
+    await musicSearch.fill('Fixture');
+    const submit=musicSearch.locator('xpath=ancestor::*[@data-tsugi-search][1]').locator('[data-tsugi-search-action="submit"]').first();
+    const submitIcon=submit.locator('svg');
+    const searchTarget=await submit.boundingBox();
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await submit.hover();
+    await page.waitForFunction(icon=>parseFloat(getComputedStyle(icon).translate)===2,await submitIcon.elementHandle());
+    assert.deepEqual(await submit.boundingBox(),searchTarget,'hover moves the search glyph, not the hit target');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await submitIcon.evaluate(icon=>getComputedStyle(icon).translate),'none','reduced motion keeps the same search glyph still');
+    await musicSearch.press('Enter');
     await music.locator('[data-ui="music-track-row"]').filter({hasText:'Native fixture track'}).first().waitFor();
     await rail.getByRole('button',{name:'App settings',exact:true}).click();
     const app=page.getByRole('dialog',{name:'App settings',exact:true});

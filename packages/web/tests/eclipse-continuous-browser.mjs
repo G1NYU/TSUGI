@@ -16,6 +16,13 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
   const related = { id: 'related-a', title: 'New radio fixture', artist: 'Another artist', duration: 120, isrc: 'GBABC2100002' };
   const alt = { ...related, id: 'related-b' };
   const encore = { id: 'encore-b', title: 'Encore radio fixture', artist: 'Another artist', duration: 12, artworkURL };
+  const mulan={id:'mulan-a',title:"I'll Make a Man Out of You",artist:'Donny Osmond',duration:12};
+  const reflection={id:'reflection-a',title:'Reflection',artist:'Lea Salonga',album:'Mulan (Original Soundtrack)',duration:12};
+  const aladdin={id:'aladdin-a',title:'A Whole New World',artist:'Brad Kane',album:'Aladdin (Original Motion Picture Soundtrack)',duration:12};
+  const aiyou={id:'eve-aiyou',title:'AIYOU',artist:'Eve',album:'AIYOU',isrc:'JPTEST2200001',duration:12};
+  const encoreEve={id:'eve-avant',title:'Avant',artist:'Eve',album:'Kaizin',duration:12};
+  const rock=[{id:'rock-1',title:'Empty Stage',artist:'Distant Shore',duration:12},
+    {id:'rock-2',title:'Night Stage',artist:'Paper Walls',duration:12}];
   const wav = Buffer.alloc(44 + 16000 * 12);
   wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8);
   wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24);
@@ -49,7 +56,14 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
         if (url.pathname === '/manifest.json') return route.fulfill({ headers,json:sources[i].manifest });
         if (url.pathname === '/search') {
           const q=url.searchParams.get('q'); searches.push([i,q]);
-          const tracks = i===0 ? q==='Another artist New radio fixture' ? [related] : [seed]
+          const soundtrackAndRock=new Map([
+            ['mulan',[mulan]], ['Mulan soundtrack',[mulan,rock[0],reflection]],
+            ['Disney soundtrack',[mulan,rock[0],aladdin]], ['A Whole New World Aladdin',[aladdin]],
+            ['Part of Your World The Little Mermaid',[]], ['guitar rock',rock],
+            ['aiyou',[aiyou,{...aiyou,id:'eve-duplicate'}, {...aiyou,id:'cover',artist:'Someone else',isrc:undefined}]],
+            ['Eve AIYOU',[aiyou,{...aiyou,id:'eve-other'}]], ['Eve',[aiyou,encoreEve]],
+          ]);
+          const tracks = i===0 ? (soundtrackAndRock.get(q) ?? (q==='Another artist New radio fixture' ? [related] : [seed]))
             : q==='Another artist New radio fixture' ? [alt] : q==='Another artist' ? [alt,encore] : [];
           if(width===480&&i===0&&q==='Tail artist Slow unrelated match'){
             slowTailStarted=true;
@@ -297,6 +311,41 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
         await page.getByText('AutoMix couldn’t find another track on this source.',{exact:true}).waitFor();
         assert.equal(await audio.getAttribute('data-audio-request'),request,'a no-match result does not reload or stop the current song');
         assert.equal(await audio.evaluate(media=>media.paused),false);
+        const select=async (term,title)=>{
+          await music.getByRole('textbox',{name:'Search music',exact:true}).fill(term);
+          await music.getByRole('textbox',{name:'Search music',exact:true}).press('Enter');
+          await music.locator('[data-ui="music-track-row"]').filter({hasText:title}).first().click();
+          await playing(title);
+        };
+        await queue.locator('summary').click();
+        await autoMix.click();
+        await queue.locator('summary').click();
+        await select('guitar rock',rock[0].title);
+        await next.press('Enter');
+        await playing(rock[1].title);
+        // Replay the search set and verify the same queue advances on natural end.
+        await music.locator('[data-ui="music-track-row"]').filter({hasText:rock[0].title}).first().click();
+        await playing(rock[0].title);
+        await audio.evaluate(media=>{media.currentTime=media.duration-.15;});
+        await playing(rock[1].title);
+        await select('mulan',mulan.title);
+        await next.press('Enter');
+        await playing(reflection.title);
+        await queue.locator('summary').click();
+        assert.equal(await autoMix.getAttribute('aria-pressed'),'false','same soundtrack continuation does not switch AutoMix on');
+        await queue.locator('summary').click();
+        await music.locator('[data-ui="music-track-row"]').filter({hasText:mulan.title}).first().click();
+        await playing(mulan.title);
+        await queue.locator('summary').click();
+        await autoMix.click();
+        await queue.locator('summary').click();
+        await next.press('Enter');
+        await playing(aladdin.title);
+        await select('aiyou',aiyou.title);
+        await next.press('Enter');
+        await playing(encoreEve.title);
+        assert.equal(streams.includes('eve-duplicate')||streams.includes('cover'),false,'Next does not replay a duplicate ISRC or switch to a same-title cover');
+        assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length),0);
       }
       assert.deepEqual(errors,[]);
     } catch (error) {

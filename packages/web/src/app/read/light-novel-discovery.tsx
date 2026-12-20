@@ -1,3 +1,4 @@
+import { ActionMorph } from '@/components/action-morph';
 import { useEffect, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -53,7 +54,7 @@ function CatalogueCards({ results, label, canSave, savedIds, onSave }: {
         <button className="tsugi-read-action tsugi-novel-result-save" type="button" aria-disabled={saved || !canSave}
           aria-label={saved ? t`${title} is on your shelf` : t`Save ${title} to shelf`}
           onClick={() => { if (!saved && canSave) onSave(result); }}>
-          {saved ? <><BrushCheck aria-hidden/><Trans>Saved</Trans></> : <><BrushBookmark aria-hidden/><Trans>Save to shelf</Trans></>}
+          <ActionMorph active={saved} idle={<><BrushBookmark/><Trans>Save to shelf</Trans></>} selected={<><BrushCheck/><Trans>Saved</Trans></>}/>
         </button>
       </li>;
     })}

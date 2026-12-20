@@ -799,7 +799,7 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,c
     className={compact?'mt-4 border-t border-[--tsugi-line] pt-4':isRadio?'oto-radio':undefined}>
     <div className="mb-5 flex flex-wrap items-center justify-between gap-4 oto-suggestions-head">
       <div className="min-w-0">
-        <h3 className={compact?'text-base font-semibold':'text-2xl font-semibold'}>{state.kind==='radio'?<Trans>Track radio</Trans>:state.kind==='related'?<Trans>Related tracks</Trans>:<Trans>More from this artist</Trans>}</h3>
+        <h3 className={compact?'text-base font-semibold':'text-2xl font-semibold'}>{state.kind==='radio'?<Trans>Track radio</Trans>:state.kind==='soundtrack'?<Trans>Soundtrack picks</Trans>:state.kind==='related'?<Trans>Related tracks</Trans>:<Trans>More from this artist</Trans>}</h3>
         <p className="mt-1 truncate text-sm text-[--tsugi-muted]"><Trans>Based on {seedTitle}</Trans> · {sourceName}</p>
       </div>
       {automix&&<AutoMixControl state={automix}/>}

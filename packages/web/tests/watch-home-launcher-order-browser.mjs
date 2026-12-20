@@ -76,11 +76,43 @@ export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,instal
     assert.equal(await directPin.getAttribute('aria-pressed'),'true');
     await directPin.click();
     assert.equal(await directPin.getAttribute('aria-pressed'),'false');
-    assert.equal(await directPin.textContent(),'Pin');
+    assert.equal(await directPin.locator('[data-morph-current="true"]').textContent(),'Pin');
     assert.deepEqual(await rowSequence(),visibleOrder(defaults),'a shelf stays visible and in place after direct Unpin');
     await directPin.press('Space');
     assert.equal(await directPin.getAttribute('aria-pressed'),'true');
     assert.ok(await directPin.evaluate(node=>document.activeElement===node),'active pin toggle retains keyboard focus');
+    const pinFace=directPin.locator('[data-morph-current="true"]');
+    for (const [width,height,pref] of [[2560,1440,'no-preference'],[390,720,'reduce']]) {
+      await page.setViewportSize({width,height});
+      await page.emulateMedia({reducedMotion:pref});
+      await directPin.scrollIntoViewIfNeeded();
+      const bounds=()=>directPin.evaluate(node=>[node.offsetWidth,node.offsetHeight,node.getBoundingClientRect().right]);
+      const before=await bounds();
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-pin-start-'+width+'.png')});
+      await directPin.press('Space');
+      await pinFace.filter({hasText:/^Pin$/}).waitFor();
+      const overlapping=await directPin.evaluate(async node=>{
+        const labels=[...node.querySelectorAll('[data-morph-current]')];
+        await new Promise(requestAnimationFrame);
+        await new Promise(requestAnimationFrame);
+        return labels.flatMap(label=>label.getAnimations().map(anim=>anim.transitionProperty));
+      });
+      if(pref==='no-preference')assert.ok(overlapping.includes('translate'),'normal motion swaps the label inside the fixed button');
+      else assert.deepEqual(overlapping,[],'reduced motion presents the final label immediately');
+      assert.deepEqual(await bounds(),before,'pin text changes cannot shift the button or its neighbors');
+      assert.ok(await directPin.evaluate(node=>node===document.activeElement),'morph leaves keyboard focus on the same button');
+      if(pref==='no-preference'&&screenshotDir){
+        await pinFace.evaluate(node=>node.getAnimations().forEach(anim=>{anim.pause();anim.currentTime=70;}));
+        await page.screenshot({path:join(screenshotDir,'watch-pin-mid-'+width+'.png')});
+        await pinFace.evaluate(node=>node.getAnimations().forEach(anim=>anim.finish()));
+      }
+      await directPin.press('Space');
+      await pinFace.filter({hasText:/^Pinned$/}).waitFor();
+      assert.deepEqual(await bounds(),before,'interrupting the label swap keeps its geometry');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-pin-end-'+width+'.png'),animations:'disabled'});
+    }
+    await page.setViewportSize({width:1440,height:950});
+    await page.emulateMedia({reducedMotion:'reduce'});
     await openCustomize();
     assert.deepEqual(await controlSequence(),defaults);
     assert.equal(await nextToggle.isChecked(),false,'Next episodes starts opted out');
@@ -130,7 +162,7 @@ export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,instal
     for(const id of launchers){
       const before=await controlSequence();
       const direction=control(id).getByRole('button',{name:/Move .+ down/});
-      const pin=group(id).getByText('Pinned',{exact:true});
+      const pin=group(id).locator('[data-morph-current="true"]').filter({hasText:/^Pinned$/});
       await pin.waitFor();
       for(let index=before.indexOf(id);index<before.length-1;index++){
         assert.ok(await direction.isEnabled(),'pinned '+id+' can move below '+before[index+1]);

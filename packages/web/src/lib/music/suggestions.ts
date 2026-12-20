@@ -2,8 +2,9 @@ import { isEclipseCatalogueId, type EclipseTrack } from './eclipse';
 import type { MusicProvider } from './providers';
 import type { QueueEntry } from './queue';
 import { exactDiscoveryTrack } from './metadata-discovery';
+import { soundtrackContext } from './soundtrack-context';
 
-export type MusicSuggestions = { kind: 'radio' | 'artist' | 'related'; tracks: EclipseTrack[] };
+export type MusicSuggestions = { kind: 'radio' | 'artist' | 'related' | 'soundtrack'; tracks: EclipseTrack[] };
 const artistLabel = (name: string) => name.normalize('NFKC').trim().replace(/\s+/g, ' ');
 const artistKey = (name: string) => artistLabel(name).toLowerCase();
 
@@ -43,6 +44,36 @@ function sameRecording(a: RecordingIdentity, b: RecordingIdentity): boolean {
   const key = recordingKey(a);
   return (!!key && key === recordingKey(b)) || (!!a.isrc && !!b.isrc && a.isrc.toUpperCase() === b.isrc.toUpperCase());
 }
+/** Keep the selected source's result order without replaying duplicate recordings.
+ * An exact song query is not permission to jump to a different artist's cover. */
+export function eclipseSearchQueue(seed:EclipseTrack, results:readonly EclipseTrack[], query:string):EclipseTrack[] {
+  const context=soundtrackContext(seed);
+  const search=artistKey(query);
+  const exactTitle=[seed.title,seed.title+' '+seed.artist,seed.artist+' '+seed.title]
+    .some(term=>artistKey(term)===search);
+  const ids=new Set<string>(), recordings=new Set<string>(), codes=new Set<string>();
+  const add=(track:EclipseTrack)=>{
+    ids.add(track.id);
+    const identity=recordingKey(track);
+    if(identity)recordings.add(identity);
+    if(track.isrc)codes.add(track.isrc.toUpperCase());
+  };
+  if(!results.some(track=>track.id===seed.id))return [seed];
+  add(seed);
+  let selected=false;
+  return results.filter(track=>{
+    if(track.id===seed.id){
+      if(selected)return false;
+      selected=true;
+      return true;
+    }
+    if(ids.has(track.id)||recordings.has(recordingKey(track))||(track.isrc&&codes.has(track.isrc.toUpperCase())))return false;
+    if(context?!context.accepts(track):exactTitle&&artistKey(track.artist)!==artistKey(seed.artist))return false;
+    add(track);
+    return true;
+  });
+}
+
 function metadataQuery(track: EclipseTrack): string | null {
   const title = track.title.trim(), artist = track.artist.trim();
   const query = artist + ' ' + title;
@@ -107,6 +138,49 @@ async function fetchEclipseArtistSuggestions(addon: SearchProvider, seed: Eclips
   return fallback(owner ? uniqueSuggestions(owner.tracks.filter(track => !acceptsSeed(track)), seed, name) : []);
 }
 
+type SoundtrackMode = 'same' | 'related';
+// Connected addons can take 10–15s to search; stream a match forward without waiting for sibling searches.
+const ECLIPSE_SEARCH_BUDGET = 18_000;
+type SuggestionProgress = (tracks: EclipseTrack[], kind?: 'soundtrack') => void;
+
+async function soundtrackSuggestions(addon: SearchProvider, seed: EclipseTrack, mode: SoundtrackMode,
+  signal?: AbortSignal, onMatch?: SuggestionProgress): Promise<MusicSuggestions> {
+  const context=soundtrackContext(seed), tracks:EclipseTrack[]=[];
+  if(!context)return {kind:'soundtrack',tracks};
+  const search=async(query:string,otherFilms:boolean)=>{
+    let rows:EclipseTrack[];
+    try { rows=(await bounded(attempt=>addon.search(query,attempt),signal,ECLIPSE_SEARCH_BUDGET)).tracks; }
+    catch { return; }
+    const before=tracks.length;
+    for(const track of rows){
+      if(tracks.length>=8)break;
+      if(!track.id||!track.title.trim()||track.id===seed.id||sameRecording(track,seed)||
+        !context.accepts(track,otherFilms)||(otherFilms&&context.accepts(track))||
+        tracks.some(item=>item.id===track.id||sameRecording(track,item)))continue;
+      tracks.push(track);
+    }
+    if(!signal?.aborted&&tracks.length>before)onMatch?.([...tracks],'soundtrack');
+  };
+  if(mode==='related')await Promise.all(context.discovery.map(query=>search(query,true)));
+  if(!tracks.length&&!signal?.aborted)await search(context.query,false);
+  signal?.throwIfAborted();
+  return {kind:'soundtrack',tracks};
+}
+
+async function albumSuggestions(addon: SearchProvider, seed: EclipseTrack, signal?: AbortSignal): Promise<EclipseTrack[]> {
+  const album=seed.album?.trim();
+  const albumQuery=album&&metadataQuery({...seed,title:album});
+  if(!album||!albumQuery)return [];
+  try{
+    const {tracks}=await bounded(inner=>addon.search(albumQuery,inner),signal,ECLIPSE_SEARCH_BUDGET);
+    return uniqueSuggestions(tracks,seed,artistKey(seed.artist))
+      .filter(track=>artistKey(track.album??'')===artistKey(album)&&!sameRecording(track,seed));
+  }catch{
+    signal?.throwIfAborted();
+    return [];
+  }
+}
+
 /** Eclipse itself generates radio outside the addon protocol. On explicit
  * Automix opt-in, use the existing metadata-only YouTube radio, then match
  * each identity back to the original addon. Never load a YouTube audio URL
@@ -114,8 +188,21 @@ async function fetchEclipseArtistSuggestions(addon: SearchProvider, seed: Eclips
  * Without metadata capability or matches, use honest same-artist results. */
 export async function fetchEclipseRecommendations(addon: SearchProvider, seed: EclipseTrack,
   metadata: MetadataRadio | undefined, signal?: AbortSignal, sourceId?: string,
-  onMatch?: (tracks: EclipseTrack[]) => void): Promise<MusicSuggestions> {
+  onMatch?: SuggestionProgress, soundtracks?: SoundtrackMode): Promise<MusicSuggestions> {
   const query = metadataQuery(seed);
+  if(soundtracks){
+    const contextual=await soundtrackSuggestions(addon,seed,soundtracks,signal,onMatch);
+    if(contextual.tracks.length)return contextual;
+    if(soundtracks==='same')return soundtrackContext(seed)?contextual:{kind:'related',tracks:await albumSuggestions(addon,seed,signal)};
+  }
+  // A directly confirmed album match can satisfy Next while the broader radio
+  // request is still in flight. Radio remains the final recommendation shelf.
+  const earlierAlbum=soundtracks==='related'
+    ? albumSuggestions(addon,seed,signal).then(tracks=>{
+      if(!signal?.aborted&&tracks.length)onMatch?.(tracks);
+      return tracks;
+    },()=>[])
+    : undefined;
   if (metadata?.radio && query) {
     const result: EclipseTrack[] = [];
     try {
@@ -137,7 +224,7 @@ export async function fetchEclipseRecommendations(addon: SearchProvider, seed: E
             let found: EclipseTrack | null;
             try {
               found = await bounded(async attempt =>
-                exactDiscoveryTrack(track, (await addon.search(metadataQuery(track)!, attempt)).tracks), inner, 5_000);
+                exactDiscoveryTrack(track, (await addon.search(metadataQuery(track)!, attempt)).tracks), inner, ECLIPSE_SEARCH_BUDGET);
             } catch { continue; }
             if (inner.aborted || !found || found.id === seed.id || sameRecording(found, seed) ||
               result.some(item => !!item && (item.id === found.id || sameRecording(item, found)))) continue;
@@ -147,14 +234,19 @@ export async function fetchEclipseRecommendations(addon: SearchProvider, seed: E
           }
         }
         await Promise.all([match(), match()]);
-      }, signal, 24_000);
+      }, signal, 30_000);
     } catch {
       if (signal?.aborted) throw new DOMException('', 'AbortError');
     }
     const tracks = result.filter(Boolean);
     if (tracks.length) return { kind: 'related', tracks };
   }
-  return bounded(inner => fetchEclipseArtistSuggestions(addon, seed, inner, sourceId), signal, 12_000);
+  if(earlierAlbum){
+    const tracks=await earlierAlbum;
+    signal?.throwIfAborted();
+    if(tracks.length)return {kind:'related',tracks};
+  }
+  return bounded(inner => fetchEclipseArtistSuggestions(addon, seed, inner, sourceId), signal, ECLIPSE_SEARCH_BUDGET);
 }
 
 /** A natural end of the actual queue tail is the only continuation point.

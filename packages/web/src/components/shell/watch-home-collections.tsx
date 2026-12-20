@@ -1,3 +1,4 @@
+import { ActionMorph } from '@/components/action-morph';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -146,7 +147,7 @@ export function HomeCollectionRow({group,pinned,busy,onTogglePin,selection,selec
       <h3 id={heading}>{label}</h3>
       <button type="button" className="tsugi-home-collection-pin" aria-label={t`Pin ${label}`} aria-pressed={pinned}
         title={pinned?t`Unpin ${label}`:t`Pin ${label}`} disabled={busy} onClick={onTogglePin}>
-        {pinned?<Trans>Pinned</Trans>:<Trans>Pin</Trans>}
+        <ActionMorph active={pinned} idle={<Trans>Pin</Trans>} selected={<Trans>Pinned</Trans>}/>
       </button>
     </header>
     <Carousel className="tsugi-home-collection-carousel" opts={{align:'start',dragFree:false}}>

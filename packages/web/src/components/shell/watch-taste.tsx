@@ -1,3 +1,4 @@
+import { ActionMorph } from '@/components/action-morph';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -472,8 +473,7 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
             <button type="button" data-primary disabled={busy} onClick={event => openTitle(pick.item,event.currentTarget)}><Trans>Open title</Trans></button>
             <button type="button" className="tsugi-taste-morph" aria-label={saved ? t`Saved` : t`Save`} aria-pressed={!!saved} disabled={busy || !favorites} onClick={() => {
               void changeFavorite(pick.item,!saved).then(ok => { if (ok) setFeedback(saved ? t`Removed from Favorites.` : t`Saved to Favorites.`); });
-            }}><span data-save-label="save" aria-hidden="true"><FiBookmark/><Trans>Save</Trans></span>
-              <span data-save-label="saved" aria-hidden="true"><FiCheck/><Trans>Saved</Trans></span></button>
+            }}><ActionMorph active={!!saved} idle={<><FiBookmark/><Trans>Save</Trans></>} selected={<><FiCheck/><Trans>Saved</Trans></>}/></button>
             <button type="button" disabled={busy || sameKind.length < 2} onClick={() => {
               const next = sameKind[(sameKind.findIndex(({item}) => titleKey(item) === titleKey(pick.item)) + 1) % sameKind.length];
               setPickFilter(pick.kind); setSelected(titleKey(next.item)); setFeedback('');

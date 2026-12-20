@@ -15,8 +15,8 @@ const blank=(source:MusicConnection,seed:EclipseTrack):SuggestionState=>({
 
 /** A response is usable only for its originating source and seed. Disable or
  * change either and the old response cannot extend another queue. */
-export function useMusicSuggestions(source:MusicConnection|undefined,seed:EclipseTrack|null,enabled:boolean,scope?:number,relatedAddon=false):SuggestionState|null{
-  const [state,setState]=React.useState<{source:MusicConnection;seed:EclipseTrack;scope?:number;relatedAddon:boolean;value:SuggestionState}|null>(null);
+export function useMusicSuggestions(source:MusicConnection|undefined,seed:EclipseTrack|null,enabled:boolean,scope?:number,addonMode:'artist'|'same'|'related'='artist'):SuggestionState|null{
+  const [state,setState]=React.useState<{source:MusicConnection;seed:EclipseTrack;scope?:number;addonMode:typeof addonMode;value:SuggestionState}|null>(null);
   React.useEffect(()=>{
     if(!enabled||!source||!seed)return;
     const controller=new AbortController();
@@ -24,7 +24,7 @@ export function useMusicSuggestions(source:MusicConnection|undefined,seed:Eclips
     let session: MusicPageSession<EclipseTrack[]> | null = null;
     let busy = false;
     const update=(change:(value:SuggestionState)=>SuggestionState)=>{
-      if(!controller.signal.aborted)setState(previous=>previous?.source===source && previous.seed===seed && previous.scope===scope && previous.relatedAddon===relatedAddon
+      if(!controller.signal.aborted)setState(previous=>previous?.source===source && previous.seed===seed && previous.scope===scope && previous.addonMode===addonMode
         ? {...previous,value:change(previous.value)}:previous);
     };
     const loadMore=()=>{
@@ -37,27 +37,27 @@ export function useMusicSuggestions(source:MusicConnection|undefined,seed:Eclips
         update(value=>({...value,loadingMore:false,pageError:true}));
       }).finally(()=>{busy=false;});
     };
-    setState({source,seed,scope,relatedAddon,value:initial});
+    setState({source,seed,scope,addonMode,value:initial});
     void (async()=>{
       try{
         const provider=providerFor(source);
         if(provider.openRadio){
           session=await provider.openRadio(seed,controller.signal);
           if(controller.signal.aborted){session.close();return;}
-          setState({source,seed,scope,relatedAddon,value:{...initial,kind:'radio',tracks:session.first,more:session.more,loadMore,loading:false}});
+          setState({source,seed,scope,addonMode,value:{...initial,kind:'radio',tracks:session.first,more:session.more,loadMore,loading:false}});
         }else{
           const result=provider.kind==='eclipse'
-            ? await fetchEclipseRecommendations(provider,seed,relatedAddon&&supportsYouTubeMusic()?providerFor(youtubeMusicConnection()):undefined,controller.signal,source.id,
-              tracks=>update(value=>({...value,kind:'related',tracks})))
+            ? await fetchEclipseRecommendations(provider,seed,addonMode==='related'&&supportsYouTubeMusic()?providerFor(youtubeMusicConnection()):undefined,controller.signal,source.id,
+              (tracks,kind)=>update(value=>({...value,kind:kind??'related',tracks})),addonMode==='artist'?undefined:addonMode)
             : await fetchMusicSuggestions(provider,seed,controller.signal);
-          if(!controller.signal.aborted)setState({source,seed,scope,relatedAddon,value:{...initial,...result,loading:false}});
+          if(!controller.signal.aborted)setState({source,seed,scope,addonMode,value:{...initial,...result,loading:false}});
         }
       }catch{
-        if(!controller.signal.aborted)setState({source,seed,scope,relatedAddon,value:{...initial,loading:false,error:true}});
+        if(!controller.signal.aborted)setState({source,seed,scope,addonMode,value:{...initial,loading:false,error:true}});
       }
     })();
     return()=>{controller.abort();session?.close();};
-  },[source,seed,enabled,scope,relatedAddon]);
+  },[source,seed,enabled,scope,addonMode]);
   if(!enabled||!source||!seed)return null;
-  return state?.source===source&&state.seed===seed&&state.scope===scope&&state.relatedAddon===relatedAddon?state.value:blank(source,seed);
+  return state?.source===source&&state.seed===seed&&state.scope===scope&&state.addonMode===addonMode?state.value:blank(source,seed);
 }

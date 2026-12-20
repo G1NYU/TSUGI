@@ -1,6 +1,10 @@
+## December 20 — TSUGI 1.0.0 candidate preparation
+
+Scope: continuous music search and album playback, contextual AutoMix, and a shared button-motion pass. The Windows workflow retains independent browser, native, installer and in-place-upgrade gates. Do not mark the candidate public until the exact artifact passes and its published bytes match.
+
 ## December 20 — TSUGI 0.9.9 candidate preparation
 
-The next Windows candidate combines the Your Taste layout and Mission Brief, Reader chapter discussions, Light Novels source search, and updater responsiveness. The pinned Windows workflow runs browser and native checks in parallel, then verifies one x64 installer and the new updater handoff before publication. Public Latest is still v0.9.8; no candidate has been published.
+The next Windows candidate combines the Your Taste layout and Mission Brief, Reader chapter discussions, Light Novels source search, and updater responsiveness. The pinned Windows workflow runs browser and native checks in parallel, then verifies one x64 installer and the new updater handoff before publication. [TSUGI v0.9.9 was published](https://github.com/G1NYU/TSUGI/releases/tag/v0.9.9) after the [verified Windows build](https://github.com/G1NYU/TSUGI/actions/runs/50657842518).
 
 ## December 19 — Local Books detail
 

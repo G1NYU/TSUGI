@@ -198,6 +198,17 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     const single=intake.getByRole('textbox',{name:'Download link',exact:true});
     await page.waitForFunction(()=>document.activeElement?.type==='url');
     assert.equal((await counts()).reads,0,'opening the composer does not read the clipboard');
+    const batchMode=intake.locator('button:has([data-tsugi-action-morph])');
+    await batchMode.getByText('Batch links',{exact:true}).waitFor();
+    const dimensions=()=>batchMode.evaluate(node=>[node.offsetWidth,node.offsetHeight]);
+    const size=await dimensions();
+    await batchMode.press('Space');
+    assert.equal(await batchMode.getAttribute('aria-label'),'Single link');
+    assert.equal(await batchMode.locator('[data-morph-current="true"]').textContent(),'Single link');
+    assert.deepEqual(await dimensions(),size,'Vault mode labels share one fixed-width slot');
+    await batchMode.press('Space');
+    assert.equal(await batchMode.getAttribute('aria-label'),'Batch links');
+    assert.deepEqual(await dimensions(),size);
 
     await page.evaluate(()=>{window.__vaultControlsFixture.clipboard='https://youtu.be/abcdefghijk https://example.test/quiet.epub';});
     await controls.getByRole('button',{name:'Paste links',exact:true}).click();

@@ -132,3 +132,39 @@ button[data-ui=download-button][data-measured] {
     to { clip-path: polygon(0 0,50% 0,100% 0,100% 100%,0 100%); }
   }
 }
+
+/* Layer the real states in one grid cell. Changing a label or icon cannot
+ * move the control, its neighbors, or the boundary that holds focus. */
+[data-tsugi-action-morph] {
+  display:inline-grid;
+  place-items:center;
+  min-inline-size:0;
+  max-inline-size:100%;
+  overflow:clip;
+  pointer-events:none;
+}
+[data-tsugi-action-morph] > [data-morph-current] {
+  grid-area:1/1;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  min-inline-size:0;
+  opacity:0;
+  visibility:hidden;
+}
+[data-tsugi-action-morph] > [data-morph-current='true'] {
+  opacity:1;
+  visibility:visible;
+}
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  [data-tsugi-action-morph] > [data-morph-current] {
+    translate:0 -4px;
+    transition:translate 165ms var(--tsugi-feedback-ease,ease-out),opacity 110ms ease-out,visibility 165ms step-end;
+  }
+  [data-tsugi-action-morph] > [data-morph-current]:last-child { translate:0 4px; }
+  [data-tsugi-action-morph] > [data-morph-current='true'] {
+    translate:0;
+    transition:translate 165ms var(--tsugi-feedback-ease,ease-out),opacity 140ms ease-out,visibility 0s;
+  }
+}

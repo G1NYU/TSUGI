@@ -345,7 +345,10 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await duration.selectOption('all');await countCards(discover,6);
     await stories.getByRole('combobox',{name:'Sort stories',exact:true}).selectOption('source');
     const save=exactCard(discover).getByRole('button',{name:'Save story',exact:true});
+    const saveSize=await save.evaluate(node=>[node.offsetWidth,node.offsetHeight]);
     await save.click();assert.equal(await save.getAttribute('aria-pressed'),'true');
+    assert.equal(await save.locator('[data-morph-current="true"] svg').count(),1,'one active glyph confirms save');
+    assert.deepEqual(await save.evaluate(node=>[node.offsetWidth,node.offsetHeight]),saveSize,'bookmark and check use the same target');
     assert.deepEqual(JSON.parse(await library()).rows.map(row=>row.id),['abcdefghijk']);
     await tab('Library');
     const libraryPage=stories.locator('[data-ui="story-library"]');
