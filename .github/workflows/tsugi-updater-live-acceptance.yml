@@ -1,0 +1,141 @@
+name: TSUGI live updater acceptance
+on:
+  push:
+    branches: [research/tsugi-0.9.5-rc]
+    paths: [.github/workflows/tsugi-updater-live-acceptance.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  live:
+    if: github.repository == 'G1NYU/TSUGI'
+    runs-on: windows-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Wait for the exact 0.9.5 candidate
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $uri = "repos/$env:GITHUB_REPOSITORY/actions/runs/50595685288"
+          for ($poll = 0; $poll -lt 24; $poll++) {
+            $run = gh api $uri | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or $run.head_sha -cne '1331cac476ccb335c25bc12267b8c8881f838f6d' -or
+                $run.workflow_id -ne 461112973 -or $run.run_attempt -ne 1) { throw 'Incorrect candidate source.' }
+            if ($run.status -ceq 'completed') { break }
+            Start-Sleep -Seconds 15
+          }
+          if ($run.conclusion -cne 'success') { throw 'Candidate did not pass.' }
+      - uses: actions/download-artifact@v5
+        with:
+          name: TSUGI-0.9.5-Windows-x64-candidate
+          github-token: ${{ github.token }}
+          run-id: 50595685288
+          path: candidate
+      - name: Test real GitHub download, Setup and automatic reopen
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted') { throw 'Use an isolated hosted runner only.' }
+          $exe = (Resolve-Path 'candidate/Tsugi-windows-x64-setup.exe').Path
+          $want = ((Get-Content -LiteralPath 'candidate/SHA256SUMS.txt' -Raw).Trim() -split '\s+')[0]
+          if ($want -cnotmatch '^[0-9a-f]{64}$' -or (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant() -cne $want) {
+            throw 'Candidate checksum did not verify.'
+          }
+          $root = Join-Path $env:RUNNER_TEMP 'tsugi-live-acceptance'
+          $install = Start-Process -FilePath $exe -ArgumentList ('/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="' + $root + '"') -WindowStyle Hidden -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Probe installation failed: $($install.ExitCode)" }
+          $stamp = Join-Path $root 'BUILD-INFO.json'
+          $info = Get-Content -LiteralPath $stamp -Raw | ConvertFrom-Json
+          if ($info.releaseVersion -cne '0.9.5' -or $info.commit -cne '1331cac476ccb335c25bc12267b8c8881f838f6d') { throw 'Unexpected probe binary.' }
+          # Only the disposable install reports the older build. Its updater binary remains the candidate.
+          $info.releaseVersion = '0.9.3'
+          $info.commit = 'b7527fce66ce880d6c2f8b5779656adedd56721e'
+          $info | ConvertTo-Json | Set-Content -LiteralPath $stamp -Encoding utf8
+          $harness = Join-Path $env:RUNNER_TEMP 'tsugi-live-browser'
+          New-Item -ItemType Directory -Path $harness | Out-Null
+          npm install --prefix $harness --no-audit --no-fund --no-save playwright-core@1.58.2
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install the test driver.' }
+          $probe = Join-Path $harness 'probe.cjs'
+          @'
+          const { chromium } = require('playwright-core');
+          (async () => {
+            const browser = await chromium.connectOverCDP('http://127.0.0.1:9222', { timeout: 20000 });
+            const context = browser.contexts()[0];
+            const page = context.pages().find(p => /^https?:/.test(p.url()));
+            if (!page) throw new Error('TSUGI renderer is not open');
+            page.setDefaultTimeout(25000);
+            await page.evaluate(() => {
+              localStorage.setItem('tsugi-onboarding-complete-v1','true');
+              localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('welcome'));
+            });
+            await page.reload();
+            await page.getByRole('button',{name:'Tsugi updates',exact:true}).click();
+            const region = page.getByRole('region',{name:'Tsugi updates',exact:true});
+            const download = region.getByRole('button',{name:'Download update',exact:true});
+            if (!(await download.isVisible())) await region.getByRole('button',{name:'Check for updates',exact:true}).click();
+            await download.click();
+            const popup = page.locator('[data-ui="tsugi-update-dialog"]');
+            await popup.getByText('v0.9.4 · SHA-256 verified',{exact:true}).waitFor({timeout:180000});
+            await page.screenshot({path: 'verified-download.png'});
+            console.log('PASS: TSUGI downloaded the official v0.9.4 installer and verified SHA-256.');
+            const install = popup.getByRole('button',{name:'Install & reopen',exact:true});
+            await install.evaluate(button => setTimeout(() => button.click(), 500));
+            await browser.close();
+          })().catch(error => { console.error(error); process.exitCode = 1; });
+          '@ | Set-Content -LiteralPath $probe -Encoding utf8
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-address=127.0.0.1 --remote-debugging-port=9222'
+          $app = Join-Path $root 'current/Tsugi.exe'
+          $initial = Start-Process -FilePath $app -WorkingDirectory (Split-Path -Parent $app) -PassThru
+          $listener = $false
+          for ($poll = 0; $poll -lt 30; $poll++) {
+            try {
+              $pages = Invoke-RestMethod -Uri 'http://127.0.0.1:9222/json/list' -TimeoutSec 2
+              if (@($pages | Where-Object { $_.type -ceq 'page' -and $_.url -like 'http*' }).Count) { $listener = $true; break }
+            } catch {}
+            Start-Sleep -Seconds 1
+          }
+          if (-not $listener) { throw 'No TSUGI WebView desktop appeared on this runner.' }
+          node $probe
+          if ($LASTEXITCODE -ne 0) { throw 'The real TSUGI download did not reach the verified state.' }
+          Add-Type -AssemblyName UIAutomationClient
+          Add-Type -AssemblyName UIAutomationTypes
+          $desktop = [Windows.Automation.AutomationElement]::RootElement
+          $scope = [Windows.Automation.TreeScope]::Children
+          $buttonScope = [Windows.Automation.TreeScope]::Descendants
+          $seenInstaller = $false
+          for ($poll = 0; $poll -lt 150; $poll++) {
+            $currentInfo = Get-Content -LiteralPath $stamp -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json -ErrorAction SilentlyContinue
+            $reopened = @(Get-Process -Name Tsugi -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $initial.Id -and $_.Path -ceq $app })
+            if ($currentInfo.commit -ceq '5f8f36b170154566d5be426b6b3bea1920f5f7d6' -and $reopened.Count -gt 0) {
+              if (-not $seenInstaller) { throw 'The real Setup wizard was not observed.' }
+              Write-Host 'PASS: app-driven Setup installed public v0.9.4 and TSUGI reopened itself at the expected exact commit.'
+              exit 0
+            }
+            $windows = $desktop.FindAll($scope,[Windows.Automation.Condition]::TrueCondition)
+            foreach ($window in $windows) {
+              try {
+                if ($window.Current.Name -cnotmatch '^Setup - TSUGI$') { continue }
+                $seenInstaller = $true
+                foreach ($button in $window.FindAll($buttonScope,[Windows.Automation.Condition]::TrueCondition)) {
+                  if ($button.Current.IsEnabled -and $button.Current.Name -match '^(Next|Install|Finish)(\s*>| >)?$') {
+                    $pattern = $null
+                    if ($button.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$pattern)) {
+                      $pattern.Invoke()
+                      break
+                    }
+                  }
+                }
+              } catch {}
+            }
+            Start-Sleep -Seconds 1
+          }
+          throw 'Verified download completed, but Setup did not reopen the expected build on this runner.'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: TSUGI-live-updater-evidence
+          path: verified-download.png
+          if-no-files-found: ignore
