@@ -6,7 +6,7 @@ import { CardContextMenu } from '@/components/media/card-context-menu';
 import { discordShareActions } from '@/components/media/discord-share';
 import { bookShare } from '@/lib/discord-share-model';
 import { FaDiscord } from 'react-icons/fa';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { toast } from 'sonner';
 import { Trans } from '@lingui/react/macro';
@@ -221,7 +221,19 @@ export function BooksPage({shelf='books',seriesSearch,onSeriesSearchOpened}:{she
           </nav>
           <div className="tsugi-book-preferences tsugi-settings-section"><BookReaderSettings format={settingsFormat} value={bookPreferences} onChange={next => { setBookPreferences(next); saveBookReaderPreferences(next); }}/></div>
         </section> : <>
-        {!details && <LandscapeSpotlight designArea="read" localArtwork="/design/shared/hero-train.webp" title={continuing ? bookDisplayTitle(continuing) : t`A room for words.`} eyebrow={continuing ? t`Continue reading` : t`Local books`} description={continuing ? t`${resumePercent}% read` : t`Keep your own EPUB and PDF collection available offline.`} actionLabel={continuing ? t`Resume reading` : t`Import books`} featuredKey={continuing?.id} featuredArtwork={continuing ? <BookCover book={continuing}/> : undefined} onNextFeatured={continuing && continuingBooks.length > 1 ? () => setSpotlightId(continuingBooks[(continuingBooks.indexOf(continuing) + 1) % continuingBooks.length].id) : undefined} onAction={() => continuing ? void open(continuing) : picker.current?.click()} disabled={busy || loading}/>}
+        {!details && <LandscapeSpotlight
+          designArea="read"
+          title={continuing ? bookDisplayTitle(continuing) : t`A room for words.`}
+          eyebrow={continuing ? t`Continue reading` : t`Local books`}
+          description={continuing ? t`${resumePercent}% read` : t`Keep your own EPUB and PDF collection available offline.`}
+          actionLabel={continuing ? t`Resume reading` : t`Import books`}
+          featuredKey={continuing?.id}
+          featuredPresentation={continuing ? <Fragment key={continuing.id}>
+            <BookCover book={continuing} ambient/>
+            <div className="tsugi-spotlight-source-cover"><BookCover book={continuing}/></div>
+          </Fragment> : <div className="tsugi-spotlight-backdrop" aria-hidden="true"/>}
+          onNextFeatured={continuing && continuingBooks.length > 1 ? () => setSpotlightId(continuingBooks[(continuingBooks.indexOf(continuing) + 1) % continuingBooks.length].id) : undefined}
+          onAction={() => continuing ? void open(continuing) : picker.current?.click()} disabled={busy || loading}/>}
         {loading && !busy && <p role="status" className="yomi-loading"><Trans>Loading your books…</Trans></p>}
         {busy && <p role="status"><Trans>Working with local files…</Trans></p>}
         {error && <p role="alert" className="tsugi-read-error">{error}</p>}

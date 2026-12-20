@@ -1,4 +1,4 @@
-:root[data-host='desktop'] .yomi-workspace[data-read-view='book-detail'] .tsugi-books-header-tools .tsugi-reading-global {
+:root[data-host='desktop'] .yomi-workspace:is([data-read-view='books'],[data-read-view='book-detail']) .tsugi-books-header-tools .tsugi-reading-global {
   width:clamp(150px,22vw,220px);
   max-width:100%;
 }
@@ -88,3 +88,6 @@
   .book-detail-facts { grid-template-columns:minmax(0,1fr); }
 }
 @media (prefers-reduced-transparency:reduce),(forced-colors:active) { .book-detail-ambience { display:none; } }
+:root[data-host='desktop'] .yomi-workspace[data-read-view='books'] .tsugi-spotlight-copy > .tsugi-read-action {
+  min-height:44px;
+}

@@ -154,6 +154,8 @@ export async function verifyVaultBookImportsBrowser({ browser, origin, installDe
           request.onsuccess = () => {
             const original = request.result.find(book => book.vaultJobId === 'vault-book-one');
             books.put({ ...original, position: 1, fraction: 0.4 });
+            const recovered = request.result.find(book => book.vaultJobId === 'vault-book-failure');
+            books.put({ ...recovered, position: 0, fraction: 0.2, lastReadAt: Date.now() });
             const saved = files.get(original.id);
             saved.onsuccess = () => {
               const { vaultJobId, ...manual } = original;
@@ -181,6 +183,10 @@ export async function verifyVaultBookImportsBrowser({ browser, origin, installDe
     assert.deepEqual([...reads], beforeReload, 'existing vaultJobId records restore results without rereading files');
     await row('vault-book-failure').getByRole('button', { name: 'Open Books', exact: true }).click();
     const books = page.locator('[data-page="books"]');
+    const spotlight = books.locator('[data-ui="landscape-spotlight"]');
+    await spotlight.getByRole('heading', { name: 'Recovered Vault', exact: true }).waitFor();
+    assert.equal(await spotlight.locator('img').count(), 0, 'unmatched book without an embedded cover has no unrelated artwork');
+    await spotlight.getByRole('button', { name: 'Resume reading', exact: true }).waitFor();
     await books.locator('.tsugi-manga-card').filter({ hasText: 'Recovered Vault' }).click();
     const metadata=books.locator('[data-ui="book-metadata"]');
     assert.equal(metadataRequests,0,'opening a local book never sends its filename automatically');
@@ -207,7 +213,7 @@ export async function verifyVaultBookImportsBrowser({ browser, origin, installDe
       const synopsis = await metadata.locator('.yomi-book-description').boundingBox();
       const about = await metadata.getByRole('heading',{name:'About this book'}).boundingBox();
       assert.ok(heading?.y >= 36, 'book title clears the window chrome');
-      const read = await bookDetail.getByRole('button',{name:'Read book',exact:true}).boundingBox();
+      const read = await bookDetail.getByRole('button',{name:'Resume reading',exact:true}).boundingBox();
       assert.ok(read && read.height >= 44 && heading && Math.abs(read.x-heading.x) < 1, 'primary action has a full target and aligns with the title');
       assert.ok(synopsis && about && synopsis.y - (about.y + about.height) < 70, 'synopsis remains grouped with its heading');
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'books-detail-'+width+'.png'),animations:'disabled'});
@@ -219,6 +225,29 @@ export async function verifyVaultBookImportsBrowser({ browser, origin, installDe
       try{return await new Promise((resolve,reject)=>{const r=db.transaction('books').objectStore('books').getAll();r.onsuccess=()=>resolve(r.result.find(x=>x.vaultJobId==='vault-book-failure'));r.onerror=()=>reject(r.error);});}finally{db.close();}
     });
     assert.equal(stored.metadata.workId,'OL123W');assert.equal(stored.title,'Recovered Vault');
+    await bookDetail.getByRole('button', { name: 'Back', exact: true }).click();
+    await spotlight.getByRole('heading', { name: 'Recovered novel', exact: true }).waitFor();
+    for (const width of [2048, 390]) {
+      await page.setViewportSize({ width, height: 1124 });
+      const ambient = spotlight.locator('.book-detail-ambience');
+      const cover = spotlight.locator('.tsugi-spotlight-source-cover img');
+      const source = await ambient.evaluate(async img => { await img.decode(); return img.currentSrc; });
+      assert.match(source, /^https:\/\/covers\.openlibrary\.org\//);
+      assert.equal(await cover.evaluate(async img => { await img.decode(); return img.currentSrc; }), source);
+      assert.equal(await spotlight.locator('[data-ui="landscape-decoration"]').count(), 0);
+      assert.ok(await spotlight.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'the shelf banner does not overflow');
+      const search = await books.getByRole('textbox', { name: 'Search books', exact: true }).boundingBox();
+      assert.ok(search && search.width >= 90, 'the shelf search displays its whole placeholder');
+      const bounds = await spotlight.boundingBox();
+      const resume = await spotlight.getByRole('button', { name: 'Resume reading', exact: true }).boundingBox();
+      assert.ok(bounds && resume && resume.x > bounds.x && resume.x + resume.width < bounds.x + bounds.width && resume.height >= 44, 'resume clears both banner edges and has a full target');
+      if (screenshotDir) await page.screenshot({path:join(screenshotDir,'books-shelf-'+width+'.png'),animations:'disabled'});
+    }
+    await page.setViewportSize({ width: 1440, height: 950 });
+    await spotlight.getByRole('button', { name: 'Next featured title' }).press('Enter');
+    await spotlight.getByRole('heading', { name: 'Original Vault', exact: true }).waitFor();
+    assert.equal(await spotlight.locator('img').count(), 0, 'changing featured book clears the previous edition art');
+    await books.locator('.tsugi-manga-card').filter({ hasText: 'Recovered novel' }).click();
     await metadata.getByText('Manage book metadata',{exact:true}).press('Enter');
     await metadata.getByRole('button',{name:'Remove online metadata',exact:true}).click();
     await books.getByRole('heading',{name:'Recovered Vault',exact:true}).waitFor();
