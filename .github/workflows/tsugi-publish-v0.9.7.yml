@@ -1,0 +1,77 @@
+name: Publish verified TSUGI v0.9.7
+on:
+  push:
+    branches: [release/tsugi-v0.9.7]
+    paths: [.github/workflows/tsugi-publish-v0.9.7.yml]
+permissions:
+  contents: read
+concurrency: tsugi-installer-publication
+jobs:
+  publish:
+    if: github.repository == 'G1NYU/TSUGI'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    env:
+      TAG: v0.9.7
+      COMMIT: 0f4aab79afbe3e35b4ba8dbf51f1f20808dd5ba3
+      RUN: '50620276894'
+      ATTEMPT: '1'
+      ARTIFACT: '17364235635'
+      SETUP_SHA: 026918d86c0bfa0862985d953d74447303a122f29e9cd5985cf0c6aa56eba5d4
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Confirm exact source, all build gates, and previous stable ancestry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY"
+          current=$(gh api "$api/releases/latest" --jq .tag_name)
+          test "$current" = 'v0.9.6'
+          previous=$(gh api "$api/git/ref/tags/$current" --jq .object.sha)
+          gh api "$api/compare/$previous...${COMMIT}?per_page=1" | jq -e --arg previous "$previous" '.status=="ahead" and .behind_by==0 and .merge_base_commit.sha==$previous'
+          gh api "$api/actions/runs/50616040101/attempts/1/jobs?per_page=100" | jq -e 'any(.jobs[]; .name=="web" and .conclusion=="success")'
+          gh api "$api/actions/runs/$RUN" | jq -e --arg commit "$COMMIT" --arg attempt "$ATTEMPT" '.name=="TSUGI 0.9.7 exact Windows release candidate" and .head_branch=="research/tsugi-0.9.7-rc" and .head_sha==$commit and (.run_attempt|tostring)==$attempt and .conclusion=="success"'
+          gh api "$api/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" | jq -e '([.jobs[]|select(.conclusion=="success")|.name]|sort)==["installer"]'
+          gh api "$api/actions/runs/$RUN/artifacts" | jq -e --arg id "$ARTIFACT" '[.artifacts[]|select((.id|tostring)==$id and .name=="TSUGI-0.9.7-Windows-x64-candidate" and .expired==false)]|length==1'
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ env.ARTIFACT }}
+          github-token: ${{ github.token }}
+          run-id: ${{ env.RUN }}
+          path: accepted
+      - name: Verify installer bytes, draft the release, then publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY"
+          exe=Tsugi-windows-x64-setup.exe
+          cd accepted
+          test "$(cat SHA256SUMS.txt | tr -d '\r')" = "$SETUP_SHA  $exe"
+          printf '%s  %s\n' "$SETUP_SHA" "$exe" | sha256sum --check
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg tag "$TAG" --arg commit "$COMMIT" --arg run "$RUN" --arg attempt "$ATTEMPT" --arg digest "$SETUP_SHA" '.repository==$repo and .tag==$tag and .architecture=="windows-x64" and .commit==$commit and (.run_id|tostring)==$run and (.run_attempt|tostring)==$attempt and .installer_sha256==$digest' INSTALLER-INFO.json
+          gh api "$api/git/matching-refs/tags/$TAG" | jq -e --arg ref "refs/tags/$TAG" 'all(.[]; .ref!=$ref)'
+          gh api "$api/releases?per_page=100" | jq -e --arg tag "$TAG" 'all(.[]; .tag_name!=$tag)'
+          cat > notes.md <<'NOTES'
+          ## Windows updater
+
+          - **Download and install** downloads and verifies the update, runs Setup, and reopens TSUGI automatically when it’s safe to close.
+          - A Windows progress window stays visible while TSUGI is closed and installing.
+          - Interrupted checksum requests retry in the same session; fresh release metadata is reused at install time. Invalid installers are still rejected.
+          - If playback, reading, or a transfer prevents a safe close, the verified download stays ready and TSUGI offers a retry.
+
+          The upgrade from 0.9.6 still uses that version’s **Download update** and **Install & reopen** buttons. The new one-click button is available in 0.9.7 for future updates.
+          NOTES
+          printf '\n[Verified Windows build](https://github.com/%s/actions/runs/%s)\n' "$GITHUB_REPOSITORY" "$RUN" >> notes.md
+          gh release create "$TAG" "$exe" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$COMMIT" --title "TSUGI $TAG" --notes-file notes.md --draft
+          sum_sha=$(sha256sum SHA256SUMS.txt | cut -d' ' -f1)
+          gh api "$api/releases?per_page=100" | jq -e --arg tag "$TAG" --arg commit "$COMMIT" --arg exe "$exe" --arg setup "sha256:$SETUP_SHA" --arg sum "sha256:$sum_sha" '[.[]|select(.tag_name==$tag and .draft and (.prerelease|not) and .target_commitish==$commit and ([.assets[].name]|sort)==["SHA256SUMS.txt",$exe] and all(.assets[]; .state=="uploaded") and any(.assets[]; .name==$exe and .digest==$setup) and any(.assets[]; .name=="SHA256SUMS.txt" and .digest==$sum))]|length==1'
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh api "$api/git/ref/tags/$TAG" | jq -e --arg commit "$COMMIT" '.object.type=="commit" and .object.sha==$commit'
+          gh api "$api/releases/latest" | jq -e --arg tag "$TAG" --arg commit "$COMMIT" '.tag_name==$tag and .target_commitish==$commit and (.draft|not) and (.prerelease|not)'
