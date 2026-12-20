@@ -40,6 +40,7 @@ export type DesktopAreaActions = {
   openResume?: (target: ResumeTarget) => void;
   openMusicSearch?: (query: string) => void;
   openMusicMix?: (prompt?: string) => void;
+  openMoodMix?: (title: string) => void;
   openLibrarySearch?: (query?: string, scope?: LibraryTarget['kind']) => void;
   libraryTarget?: LibraryTarget | null;
   consumeLibraryTarget?: (target: LibraryTarget) => void;

@@ -109,6 +109,8 @@ export function MusicPage({
   playbackAllowed,
   reading,
   watchCompanion=false,
+  moodMixTitle,
+  onMoodMixClosed,
   searchIntent,
   onSearchIntentOpened,
   libraryRequest = 0,
@@ -127,6 +129,8 @@ export function MusicPage({
   playbackAllowed: boolean;
   reading: boolean;
   watchCompanion?: boolean;
+  moodMixTitle?: string|null;
+  onMoodMixClosed?(): void;
   searchIntent?: MusicWorkspaceIntent|null;
   onSearchIntentOpened?: (intent:MusicWorkspaceIntent)=>void;
   libraryRequest?: number;
@@ -1679,8 +1683,8 @@ export function MusicPage({
     return rows;
   }
 
-  function queueMixPicks(rows: MixTrack[]) {
-    if (!playbackAllowedRef.current || !rows.length) return false;
+  function queueMixPicks(rows: MixTrack[], startNow = false) {
+    if (!playbackAllowedRef.current || !rows.length || (startNow && themeVideoActiveRef.current)) return false;
     const entries: QueueEntry<EclipseTrack>[] = [];
     for (const { sourceId, track } of rows) {
       if (sourceId === LOCAL_SOURCE) {
@@ -1700,14 +1704,17 @@ export function MusicPage({
       }
     }
     const current = queueRef.current;
-    const next = enqueueTracks(current, queueIndex, entries, 'append');
+    const next = enqueueTracks(current, queueIndex, entries, startNow ? 'next' : 'append');
     if (next === current) {
       toast.error(t`There isn’t room to add this mix to the playback queue.`);
       return false;
     }
     revokeCrossfade();
     setQueue(next);
-    toast.success(t`Mix added to Up Next.`);
+    if (startNow) {
+      setReadingPlayerMode('full');
+      playQueueAt(queueIndex + 1);
+    } else toast.success(t`Mix added to Up Next.`);
     return true;
   }
 
@@ -2528,6 +2535,9 @@ export function MusicPage({
         <button type="button" aria-label={t`Close music controls`} title={t`Hide controls; music keeps playing`} onClick={()=>setReadingPlayerMode('closed')}><FiX aria-hidden/></button>
       </div>
     </div>}
+    {watchCompanion && playbackAllowed && moodMixTitle && onMoodMixClosed &&
+      <MusicMixBuilder key={moodMixTitle} moodTitle={moodMixTitle} library={mixLibraryTracks()} sources={connections}
+        onAppend={queueMixPicks} onPlay={rows => queueMixPicks(rows, true)} onClose={onMoodMixClosed} />}
     <main ref={musicRoot} data-page="music" data-music-view={tab} data-music-artwork-accent={!expanded && !!artworkAppearance.accent || undefined} style={{ display: visible ? 'block' : 'none', ...artworkAccentVariables(expanded ? null : artworkAppearance.accent), '--oto-player-cover-accent': artworkAppearance.ambient ?? 'var(--tsugi-accent)' } as React.CSSProperties & { '--oto-player-cover-accent': string }}
       className="tsugi-music-root tsugi-oto min-h-screen px-6 pb-36 pt-14 sm:px-[3vw]"
       onKeyDown={event => {

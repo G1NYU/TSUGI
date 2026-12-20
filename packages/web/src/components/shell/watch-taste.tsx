@@ -93,7 +93,6 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
   const [commandQuery, setCommandQuery] = React.useState('');
   const preference = useMediaPlannerPreference();
   const [asking, setAsking] = React.useState(false);
-  const [missionAsking, setMissionAsking] = React.useState(false);
   const [answer, setAnswer] = React.useState('');
   const [commandStatus, setCommandStatus] = React.useState('');
   const [commandShelf, setCommandShelf] = React.useState<Shelf & {kind:TasteKind}>();
@@ -330,12 +329,7 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
     return true;
   }
 
-  function openMissionSettings() {
-    const settings = tasteSettingsRef.current?.querySelector('details');
-    if (!settings) return;
-    settings.open = true;
-    jump(settings.querySelector('summary'));
-  }
+
 
   function openHype() {
     setShowHype(true);
@@ -497,8 +491,8 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
     </section>}
         </section>
         {active && !hidden && <TasteMission recent={recent} featured={featured?.key} posterPattern={posterPattern}
-          preference={preference} busy={busy} onSettings={openMissionSettings} onMix={desktop?.openMusicMix}
-          onPicks={missionPicks} onAiBusy={setMissionAsking} onHype={showHype?undefined:openHype}/>}
+          busy={busy} onMix={desktop?.openMoodMix}
+          onPicks={missionPicks} onHype={showHype?undefined:openHype}/>}
       </div>
       <div className="tsugi-taste-stack">
       <section className="tsugi-taste-panel" aria-label={t`Activity`}>
@@ -566,6 +560,6 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
     {showHype && <section className="tsugi-hype tsugi-taste-panel" ref={hypeRef} tabIndex={-1} aria-label={t`Hype`}>
       {active && !hidden && <WatchHype key={profileId} profileId={profileId} history={history} historyFailed={historyFailed} refresh={()=>setRetry(value=>value+1)} manga={localRows}/>}
     </section>}
-    <WatchTasteWave state={asking||missionAsking?'asking':answer?'answer':preference.key?'ready':'standby'} onOpen={()=>jump(commandInput.current)}/>
+    <WatchTasteWave state={asking?'asking':answer?'answer':preference.key?'ready':'standby'} onOpen={()=>jump(commandInput.current)}/>
   </section>;
 }

@@ -183,7 +183,7 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     assert.equal(await feature.getByText('Bitrate',{exact:true}).count(),0,'no inert diagnostics are advertised');
     const mission=taste.getByRole('region',{name:'Mission Brief',exact:true});
     const missionTitle=mission.getByLabel('Briefing title');
-    assert.equal(await mission.getByRole('button',{name:/Run debrief/}).isDisabled(),true);
+    assert.ok(await mission.getByRole('button',{name:/Build mood mix/}).isEnabled(),'Mood Mix works without an AI key');
     assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.mediaQuestions),[],'opening Mission Brief sends nothing');
     await command.getByRole('searchbox').fill('What are the critics saying?');
     await query.press('Enter');
@@ -700,15 +700,9 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     const beforeMission=(await sent()).length;
     await chosen('Dusk on the Coast');
     assert.equal((await sent()).length,beforeMission,'switching the briefing title never calls AI');
-    await mission.getByRole('button',{name:/Run debrief/}).press('Enter');
-    await page.waitForFunction(count=>window.__stremioFixture.mediaQuestions.length>count,beforeMission);
-    await wave.getByText('Processing',{exact:true}).waitFor({state:'attached'});
-    assert.equal(await wave.getAttribute('data-signal-state'),'asking');
-    assert.deepEqual((await sent()).at(-1)?.domain,'movies');
-    assert.match((await sent()).at(-1).prompt,/spoiler-free.*Dusk on the Coast/);
-    assert.doesNotMatch((await sent()).at(-1).prompt,/The City After Dark|The Last Train Home|Night Platform|AQ\.fake/);
-    await page.evaluate(()=>window.__stremioFixture.finishQuestion('Notice how the quiet train scenes use light and silence to set the mood.'));
-    await mission.getByText('Notice how the quiet train scenes use light and silence to set the mood.',{exact:true}).waitFor();
+    assert.equal(await mission.getByRole('button',{name:/Run debrief/}).count(),0);
+    const moodButton=mission.getByRole('button',{name:/Build mood mix/});
+    assert.ok(await moodButton.isEnabled());
     await mission.locator('.tsugi-taste-mission-art img').evaluate(img=>img.decode());
     for (const width of [2560,2048,1707,440]) {
       await page.setViewportSize({width,height:width===2560?1440:width===1707?960:width===2048?1124:900});
@@ -728,18 +722,17 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
       }else await mission.scrollIntoViewIfNeeded();
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-taste-mission-'+width+'.png'),animations:'disabled'});
     }
-    await chosen('The City After Dark');
-    assert.equal(await mission.getByText(/quiet train scenes/).count(),0,'a different title clears its predecessor’s debrief');
-    await mission.getByRole('button',{name:/Draft a mood mix/}).press('Enter');
-    await page.waitForFunction(count=>window.__stremioFixture.mediaQuestions.length===count+2,beforeMission);
-    assert.match((await sent()).at(-1).prompt,/The City After Dark.*tempo.*instrumentation/);
-    await page.evaluate(()=>window.__stremioFixture.finishQuestion('Slow nocturnal jazz with brushed drums and mellow piano.'));
-    await mission.getByRole('button',{name:'Open in Mix Builder',exact:true}).waitFor();
-    assert.equal(await page.getByRole('dialog',{name:'Make me a mix',exact:true}).count(),0,'drafting a cue does not open or play music');
+    await moodButton.press('Enter');
+    const moodDialog=page.getByRole('dialog',{name:'Mood Mix',exact:true});
+    await moodDialog.getByRole('alert').getByText('Connect an Eclipse music source in Music settings to find more tracks.').waitFor();
+    assert.equal(await watch.isVisible(),true,'opening Mood Mix does not leave Taste');
+    assert.equal((await sent()).length,beforeMission,'no model is needed when no source can search');
+    await moodDialog.getByRole('button',{name:'Close',exact:true}).press('Enter');
+    await moodDialog.waitFor({state:'hidden'});
     await chosen('Dusk on the Coast');
     await mission.getByRole('button',{name:/Find a follow-up/}).press('Enter');
     await builder.getByText('Because you watched Dusk on the Coast',{exact:true}).waitFor();
-    assert.equal((await sent()).length,beforeMission+2,'catalogue follow-ups do not call AI');
+    assert.equal((await sent()).length,beforeMission,'catalogue follow-ups do not call AI');
     await query.fill('Find anime like The Last Train Home');
     await command.getByRole('button',{name:'Search',exact:true}).press('Enter');
     await builder.getByText('Because you watched The Last Train Home',{exact:true}).waitFor();

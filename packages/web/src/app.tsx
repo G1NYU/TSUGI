@@ -295,6 +295,9 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
     if(intent){openMusic();setMusicSearchIntent({query:intent.title});}
   },[openMusic]);
   const openMusicMix=React.useCallback((prompt?:string)=>{openMusic();setMusicSearchIntent({mix:true,prompt});},[openMusic]);
+  const [moodMixTitle, setMoodMixTitle] = React.useState<string | null>(null);
+  const openMoodMix = React.useCallback((title: string) => setMoodMixTitle(title), []);
+  const closeMoodMix = React.useCallback(() => setMoodMixTitle(null), []);
   // Do not navigate away from native video or an active reading/video session
   // just to reveal an otherwise available settings result.
   const canOpenWorkspaceSettings = (area === 'welcome' || area === 'read' && readPane === 'manga' || area === 'music')
@@ -334,6 +337,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
   const [watchAnimeSearch,setWatchAnimeSearch]=React.useState('');
   const [watchPane,setWatchPane]=React.useState<WatchEntryPane>(()=>rememberedHub(streamingDestination));
   const [watchPlaying,setWatchPlaying]=React.useState(false);
+  React.useEffect(() => { if (area !== 'watch' || watchPlaying) closeMoodMix(); }, [area, watchPlaying, closeMoodMix]);
   const [watchResumePane,setWatchResumePane]=React.useState<'hubs'|'home'|'anime'>(()=>rememberedHub(streamingDestination));
   const confirmWatchProfile=React.useCallback((id:number|undefined)=>{setInitialWatchProfile(id);saveRememberedWatchProfile(id);},[]);
   const confirmStreamingDestination=React.useCallback((destination:StreamingDestination)=>{
@@ -398,8 +402,8 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
     if(area!==destination)consumeLibraryTarget(libraryTarget);
   },[area,libraryTarget,consumeLibraryTarget]);
   const areaActions = React.useMemo(
-    () => ({ openWelcome, openMusic, openVideo, openMovies, openMusicSearch, openMusicMix, openServerSearch, openAnimeMusicFor, openNovelSeriesSearch: books ? openNovelSeriesSearch : undefined, openMangaSeriesSearch: reading && readerReady ? openMangaSeriesSearch : undefined, openAnimeSearch: appBridge()?.stremioAddons ? openAnimeSearch : undefined, openWatchPane: appBridge()?.stremioAddons ? openWatchPane : undefined, openSettings, openUpdates, openResume, openLibrarySearch, libraryTarget, consumeLibraryTarget, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead: reading || books ? openRead : undefined, openBooks: books ? openBooks : undefined, openLightNovels: books ? openLightNovels : undefined, openStories: (reading || books) && storiesEnabled ? openStories : undefined, openManga: reading ? openManga : undefined, openVaultComic: reading ? openVaultComic : undefined }),
-    [openWelcome, openMusic, openVideo, openMovies, openMusicSearch, openMusicMix, openServerSearch, openAnimeSearch, openAnimeMusicFor, openMangaSeriesSearch, openNovelSeriesSearch, openWatchPane, openSettings, openUpdates, openResume, openLibrarySearch, libraryTarget, consumeLibraryTarget, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead, reading, books, openBooks, openLightNovels, openManga, openVaultComic, storiesEnabled, openStories]
+    () => ({ openWelcome, openMusic, openVideo, openMovies, openMusicSearch, openMusicMix, openMoodMix, openServerSearch, openAnimeMusicFor, openNovelSeriesSearch: books ? openNovelSeriesSearch : undefined, openMangaSeriesSearch: reading && readerReady ? openMangaSeriesSearch : undefined, openAnimeSearch: appBridge()?.stremioAddons ? openAnimeSearch : undefined, openWatchPane: appBridge()?.stremioAddons ? openWatchPane : undefined, openSettings, openUpdates, openResume, openLibrarySearch, libraryTarget, consumeLibraryTarget, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead: reading || books ? openRead : undefined, openBooks: books ? openBooks : undefined, openLightNovels: books ? openLightNovels : undefined, openStories: (reading || books) && storiesEnabled ? openStories : undefined, openManga: reading ? openManga : undefined, openVaultComic: reading ? openVaultComic : undefined }),
+    [openWelcome, openMusic, openVideo, openMovies, openMusicSearch, openMusicMix, openMoodMix, openServerSearch, openAnimeSearch, openAnimeMusicFor, openMangaSeriesSearch, openNovelSeriesSearch, openWatchPane, openSettings, openUpdates, openResume, openLibrarySearch, libraryTarget, consumeLibraryTarget, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead, reading, books, openBooks, openLightNovels, openManga, openVaultComic, storiesEnabled, openStories]
   );
   // Who's watching, asked across the saved servers.
   const [picking, setPicking] = React.useState(() => {
@@ -549,6 +553,8 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
             playbackAllowed={allowsMusicPlayback(area,watchPlaying) && !(area === 'read' && readPane === 'stories')}
             reading={area === 'read' || area === 'vault'}
             watchCompanion={area === 'watch' && !watchPlaying}
+            moodMixTitle={area === 'watch' && !watchPlaying ? moodMixTitle : null}
+            onMoodMixClosed={closeMoodMix}
             searchIntent={musicSearchIntent}
             onSearchIntentOpened={consumeMusicSearch}
             libraryRequest={musicLibraryRequest}

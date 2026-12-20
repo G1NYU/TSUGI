@@ -26,7 +26,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm -F @aiostreams/core build
       - run: pnpm -F @aiostreams/web typecheck && pnpm -F @aiostreams/web lint
-      - run: pnpm exec vitest run packages/web/tests/media-planner.test.ts packages/web/tests/music-feature-pack.test.ts packages/web/tests/watch-double-feature.test.ts packages/web/tests/watch-taste.test.ts packages/web/tests/taste-journal-media.test.ts packages/web/tests/reader-chapter-comments.test.ts packages/web/tests/deezer-radio.test.ts packages/web/tests/up-next.test.ts packages/web/tests/youtube-session.test.ts
+      - run: pnpm exec vitest run packages/web/tests/media-planner.test.ts packages/web/tests/mood-mix.test.ts packages/web/tests/music-feature-pack.test.ts packages/web/tests/watch-double-feature.test.ts packages/web/tests/watch-taste.test.ts packages/web/tests/taste-journal-media.test.ts packages/web/tests/reader-chapter-comments.test.ts packages/web/tests/deezer-radio.test.ts packages/web/tests/up-next.test.ts packages/web/tests/youtube-session.test.ts
       - run: pnpm -F @aiostreams/web build:standalone
       - name: Exercise updater and media-planning flows in the production renderer
         run: |

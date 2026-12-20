@@ -514,13 +514,6 @@ body:has([data-ui='reading-music-controls']) .tsugi-taste {
 }
 .tsugi-taste-mission-target select:focus-visible { outline:2px solid var(--taste-accent); outline-offset:2px; }
 .tsugi-taste-mission-controls { min-inline-size:0; display:grid; align-content:start; gap:8px; }
-.tsugi-taste-mission-status { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 12px; }
-.tsugi-taste-mission-status > span {
-  display:inline-flex; align-items:center; gap:8px; font:650 13px/1.3 var(--taste-instrument-font); color:var(--taste-muted);
-}
-.tsugi-taste-mission-status span[data-ready=true] { color:var(--tsugi-ink); }
-.tsugi-taste-mission-status i { inline-size:7px; block-size:7px; flex:none; border-radius:50%; background:currentColor; }
-.tsugi-taste-mission-status span[data-ready=true] i { background:var(--taste-accent); }
 .tsugi-taste-mission-actions {
   display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr)); gap:8px;
 }
@@ -530,6 +523,7 @@ body:has([data-ui='reading-music-controls']) .tsugi-taste {
   text-align:start; background:var(--tsugi-canvas);
 }
 .tsugi-taste-mission-actions button:hover:not(:disabled) { border-color:var(--taste-accent); }
+.tsugi-taste-mission-actions button:focus-visible { outline:2px solid var(--taste-accent); outline-offset:-3px; }
 .tsugi-taste-mission-actions button svg { inline-size:16px; block-size:16px; flex:none; margin-block-start:2px; color:var(--taste-accent); }
 .tsugi-taste-mission-actions :is(b,small) { display:block; overflow-wrap:anywhere; }
 .tsugi-taste-mission-actions small { margin-block-start:3px; color:var(--taste-muted); }
