@@ -322,15 +322,29 @@ fn download_with(
     mut progress: impl FnMut(Progress),
     mut fetch: impl FnMut(&str, Option<Range<'_>>) -> Result<Asset>,
 ) -> Result<VerifiedInstaller> {
-    let (response, _) = fetch(CHECKSUM, None)?;
-    if matches!(response.status().as_u16(), 429 | 503) { return Err(RATE_LIMIT); }
-    if response.status() != 200 { return Err(TRANSFER); }
-    let expected = response_length(&response).filter(|n| (1..=MAX_CHECKSUM).contains(n)).ok_or(VERIFY)?;
-    let mut bytes = Vec::new();
-    let size = response.into_body().into_reader().take(MAX_CHECKSUM + 1)
-        .read_to_end(&mut bytes).map_err(|_| TRANSFER)?;
-    if size as u64 != expected { return Err(VERIFY); }
-    checksum(std::str::from_utf8(&bytes).map_err(|_| VERIFY)?, package.digest)?;
+    let mut attempts = 0;
+    loop {
+        attempts += 1;
+        let checked = fetch(CHECKSUM, None).and_then(|(response, _)| {
+            if matches!(response.status().as_u16(), 429 | 503) { return Err(RATE_LIMIT); }
+            if response.status() != 200 { return Err(TRANSFER); }
+            let expected = response_length(&response).filter(|n| (1..=MAX_CHECKSUM).contains(n)).ok_or(VERIFY)?;
+            let mut bytes = Vec::new();
+            let size = response.into_body().into_reader().take(MAX_CHECKSUM + 1)
+                .read_to_end(&mut bytes).map_err(|_| TRANSFER)?;
+            if size as u64 != expected { return Err(VERIFY); }
+            checksum(std::str::from_utf8(&bytes).map_err(|_| VERIFY)?, package.digest)
+        });
+        match checked {
+            Ok(()) => break,
+            Err(TRANSFER) if attempts < MAX_ATTEMPTS =>
+                std::thread::sleep(Duration::from_millis(250 * attempts as u64)),
+            Err(error) => {
+                log::warn!("TSUGI updater: checksum request failed ({error})");
+                return Err(error);
+            }
+        }
+    }
 
     let folder = root.join("tsugi-updates");
     directory(&folder)?;
@@ -561,6 +575,32 @@ mod tests {
         release["packageName"] = serde_json::json!(INSTALLER);
         release["canDownload"] = serde_json::json!(false);
         assert!(Package::from_release(&release).is_err());
+    }
+
+    #[test]
+    fn interrupted_checksum_fetch_recovers_in_the_same_download() {
+        let dir = Workspace::new();
+        let hash = digest(PAYLOAD);
+        let row = checksums(&hash);
+        let installer = transfer_fixture(&dir.0, &hash, vec![
+            (None, http("502 Bad Gateway", "", 0, b"")),
+            (None, http("200 OK", "", row.len(), &row.as_bytes()[..7])),
+            (None, http("200 OK", "", row.len(), row.as_bytes())),
+            (None, http("200 OK", "", PAYLOAD.len(), PAYLOAD)),
+        ], |_| {}).unwrap();
+        assert_eq!(fs::read(installer.path()).unwrap(), PAYLOAD);
+    }
+
+    #[test]
+    fn invalid_published_checksum_does_not_retry_or_download() {
+        let dir = Workspace::new();
+        let hash = digest(PAYLOAD);
+        let row = checksums(&"0".repeat(64));
+        let result = transfer_fixture(&dir.0, &hash, vec![
+            (None, http("200 OK", "", row.len(), row.as_bytes())),
+        ], |_| {});
+        assert_eq!(result.unwrap_err(), VERIFY);
+        assert!(!dir.0.join("tsugi-updates").exists());
     }
 
     #[test]

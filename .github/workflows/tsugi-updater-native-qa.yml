@@ -1,13 +1,13 @@
 name: TSUGI updater Windows native QA
 on:
   push:
-    branches: [research/tsugi-updater-qa]
+    branches: [research/tsugi-updater-recovery]
 
 permissions:
   contents: read
 
 concurrency:
-  group: tsugi-updater-native-qa
+  group: tsugi-updater-recovery
   cancel-in-progress: false
 
 jobs:
@@ -23,6 +23,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: packages/desktop
+      - name: Fetch pinned libmpv for native regression tests
+        shell: pwsh
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
       - name: Parse the actual updater handoff script
         shell: powershell
         run: |
