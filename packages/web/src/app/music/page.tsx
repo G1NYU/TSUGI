@@ -2074,13 +2074,6 @@ export function MusicPage({
   }
 
   React.useEffect(()=>()=>{radioProbe.current?.controller.abort();radioProbe.current=null;},[radioEnd]);
-  const manualRadioPending=radioEnd?.manual===true;
-  React.useEffect(()=>{
-    if(!manualRadioPending)return;
-    const notice=toast.loading(t`Finding your next track…`,{id:'tsugi-automix-next',style:autoMixToastStyle});
-    return()=>{toast.dismiss(notice);};
-  },[manualRadioPending]);
-
   // Keep the same radio lookup alive while its tracks play. Refill before
   // the queue runs out, and reseed only after a batch is spent.
   React.useEffect(()=>{

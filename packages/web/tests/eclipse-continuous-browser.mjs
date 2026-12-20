@@ -164,15 +164,12 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
       if(width===480){
         await queue.locator('summary').click();
         await mini.getByRole('button',{name:'Next track',exact:true}).press('Enter');
-        const notice=page.getByText('Finding your next track…',{exact:true});
-        await notice.waitFor();
-        const close=await page.locator('button[data-name="close"]:visible').first().boundingBox();
-        const toast=await notice.locator('xpath=ancestor::li').boundingBox();
-        assert.ok(close&&toast&&toast.y>=close.y+close.height,'AutoMix status clears native window controls');
         assert.equal(await audio.getAttribute('data-audio-request'),firstSession,'the standalone song keeps playing while AutoMix looks up the next track');
         await playing(seed.title);
         for(let tries=0;tries<150&&!slowTailStarted;tries++)await page.waitForTimeout(20);
         assert.equal(slowTailStarted,true);
+        await page.evaluate(()=>new Promise(requestAnimationFrame));
+        assert.equal(await page.getByText('Finding your next track…',{exact:true}).count(),0,'Next does not show a loading popup during an outstanding lookup');
         if(screenshotDir)await page.screenshot({path:join(screenshotDir,'eclipse-single-next-wait-480.png'),animations:'disabled'});
         releaseSlowSuggestion();
         await playing(alt.title);
