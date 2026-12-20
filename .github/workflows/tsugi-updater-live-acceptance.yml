@@ -93,6 +93,16 @@ jobs:
           # This action is only shown by the app after the real installer checksum passes.
           Press-AppButton 'Install & reopen' 180
           Write-Host 'PASS: TSUGI downloaded the official v0.9.5 installer and enabled Install & reopen.'
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class TsugiTestClick {
+              [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+              [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+              [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+          }
+          '@
+          Add-Type -AssemblyName System.Windows.Forms
           $seenInstaller = $false
           $observed = @{}
           for ($poll = 0; $poll -lt 150; $poll++) {
@@ -120,14 +130,28 @@ jobs:
                 $seenInstaller = $true
                 foreach ($button in $controls) {
                   if ($button.Current.IsEnabled -and $button.Current.Name.Replace('&','') -match '^(Next|Install|Finish)(\s*>| >)?$') {
+                    $point = [Windows.Point]::new()
+                    if ($button.TryGetClickablePoint([ref]$point)) {
+                      $null = [TsugiTestClick]::SetForegroundWindow([IntPtr]$window.Current.NativeWindowHandle)
+                      if (-not [TsugiTestClick]::SetCursorPos([int]$point.X,[int]$point.Y)) { throw 'Could not position the test mouse.' }
+                      [TsugiTestClick]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
+                      [TsugiTestClick]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
+                      Write-Host "Clicked the real Setup button: $($button.Current.Name)"
+                      break
+                    }
                     $pattern = $null
                     if ($button.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$pattern)) {
                       $pattern.Invoke()
+                      Write-Host "Invoked the real Setup button: $($button.Current.Name)"
                       break
                     }
+                    $button.SetFocus()
+                    [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+                    Write-Host "Used Enter on the real Setup button: $($button.Current.Name)"
+                    break
                   }
                 }
-              } catch { if ($_.Exception.Message -like 'Updater error dialog:*') { throw } }
+              } catch { if ($_.Exception.Message -like 'Updater error dialog:*') { throw }; Write-Host "Setup automation: $($_.Exception.Message)" }
             }
             if ($poll -in @(10,40,90)) {
               $initial.Refresh()
