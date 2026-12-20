@@ -82,7 +82,7 @@ jobs:
           $source = '37d03c52ff21949ec030550921370e1c2ed66511'
           $repo = $env:GITHUB_REPOSITORY
           $changes = @(git diff --name-only $source HEAD)
-          $allowed = @('.github/workflows/tsugi-0.9.7-candidate.yml','tools/tsugi-updater-qa/build-preview.ps1','tools/tsugi-updater-qa/test-one-click.ps1','packages/desktop/app/src/tsugi_update.rs')
+          $allowed = @('.github/workflows/tsugi-0.9.7-candidate.yml','tools/tsugi-updater-qa/build-preview.ps1','tools/tsugi-updater-qa/test-one-click.ps1','packages/desktop/app/src/tsugi_update.rs','packages/desktop/app/src/tsugi_update_handoff.ps1','docs/design/tsugi-updater-acceptance.md')
           if ($LASTEXITCODE -ne 0 -or $changes.Count -ne $allowed.Count -or @($changes | Where-Object { $_ -cnotin $allowed }).Count) { throw 'Renderer source differs.' }
           $run = gh api "repos/$repo/actions/runs/$origin" | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $run.head_sha -cne $source -or $run.workflow_id -ne 461261484 -or $run.run_attempt -ne 1) { throw 'Wrong renderer run.' }
@@ -113,6 +113,13 @@ jobs:
           github-token: ${{ github.token }}
           run-id: 50449307753
           path: ${{ runner.temp }}/tsugi-pinned-previous
+      - name: Parse the actual Windows updater helper
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          $null = [Management.Automation.Language.Parser]::ParseFile((Resolve-Path './packages/desktop/app/src/tsugi_update_handoff.ps1').Path, [ref]$tokens, [ref]$errors)
+          if ($errors.Count) { throw ($errors | Out-String) }
       - name: Package exact candidate and verify supported installation paths
         shell: pwsh
         run: ./tools/tsugi-updater-qa/build-preview.ps1

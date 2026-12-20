@@ -31,6 +31,7 @@ try {
     $scope = InstalledScope
     $before = (Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json).commit
     if ($before -cnotmatch '^[0-9a-f]{40}$') { exit 1 }
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
     Add-Type -TypeDefinition @'
 using System;
 using System.ComponentModel;
@@ -65,14 +66,36 @@ public static class TsugiFileLocks {
     }
 }
 '@
+    $progress = New-Object Windows.Forms.Form
+    $progress.Text = 'Updating TSUGI'
+    $progress.ClientSize = [Drawing.Size]::new(380, 106)
+    $progress.StartPosition = 'CenterScreen'
+    $progress.FormBorderStyle = 'FixedDialog'
+    $progress.ControlBox = $false
+    $progress.AutoScaleMode = 'Font'
+    $message = New-Object Windows.Forms.Label
+    $message.Text = 'Preparing to install the update…'
+    $message.AutoSize = $true
+    $message.Location = [Drawing.Point]::new(20, 20)
+    $bar = New-Object Windows.Forms.ProgressBar
+    $bar.Style = 'Marquee'
+    $bar.Location = [Drawing.Point]::new(20, 56)
+    $bar.Size = [Drawing.Size]::new(340, 12)
+    $progress.Controls.AddRange(@($message, $bar))
 } catch { exit 1 }
 [Console]::WriteLine('READY')
 [Console]::Out.Flush()
-if ([Console]::OpenStandardInput().ReadByte() -ne 1) { exit 0 }
+if ([Console]::OpenStandardInput().ReadByte() -ne 1) { $progress.Dispose(); exit 0 }
 $handle = $null
 $originalExited = $false
 try {
-    $originalExited = $parentProcess.WaitForExit(45000)
+    $progress.Show()
+    $progress.Activate()
+    $deadline = [DateTime]::UtcNow.AddSeconds(45)
+    do {
+        [Windows.Forms.Application]::DoEvents()
+        $originalExited = $parentProcess.WaitForExit(100)
+    } while (-not $originalExited -and [DateTime]::UtcNow -lt $deadline)
     if (-not $originalExited) { throw 'TSUGI did not close in time. No installer was started.' }
     if ((InstalledScope) -ne $scope) { throw 'The installation scope changed.' }
     # Keep a read-only sharing handle until Windows has opened the verified EXE.
@@ -86,15 +109,41 @@ try {
     $deadline = [DateTime]::UtcNow.AddSeconds(12)
     do {
         $locked = -not [TsugiFileLocks]::IsClear([string[]]$files)
+        [Windows.Forms.Application]::DoEvents()
         if ($locked) { Start-Sleep -Milliseconds 250 }
     } while ($locked -and [DateTime]::UtcNow -lt $deadline)
     if ($locked) { throw 'A TSUGI file is still in use. Close the other window or player and try again.' }
-    $setup = Start-Process -FilePath $installer -ArgumentList @($scope, ('/DIR="' + $root + '"'), '/SILENT', '/SUPPRESSMSGBOXES', '/SP-', '/NORESTART', '/NOCLOSEAPPLICATIONS', '/TSUGIUPDATER=1') -Wait -PassThru
+    $message.Text = 'Installing the update. TSUGI will reopen automatically.'
+    [Windows.Forms.Application]::DoEvents()
+    $setupArguments = @($scope, ('/DIR="' + $root + '"'), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/SP-', '/NORESTART', '/NOCLOSEAPPLICATIONS', '/TSUGIUPDATER=1')
+    $operation = [PowerShell]::Create()
+    try {
+        [void]$operation.AddScript({
+            param($file, $setupArgs)
+            $ErrorActionPreference = 'Stop'
+            (Start-Process -FilePath $file -ArgumentList $setupArgs -Wait -PassThru).ExitCode
+        }.ToString()).AddArgument($installer).AddArgument($setupArguments)
+        $pending = $operation.BeginInvoke()
+        while (-not $pending.AsyncWaitHandle.WaitOne(100)) { [Windows.Forms.Application]::DoEvents() }
+        $exitCode = $operation.EndInvoke($pending)
+        if ($operation.HadErrors -or $exitCode.Count -ne 1 -or [int]$exitCode[0].BaseObject -ne 0) {
+            throw 'Windows Setup could not complete the update.'
+        }
+    } finally { $operation.Dispose() }
     $after = (Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json).commit
-    if ($setup.ExitCode -ne 0 -or $after -cne $config.commit) { throw 'Setup did not finish installing the selected update.' }
-    Start-Process -FilePath $currentExe -WorkingDirectory (Split-Path -Parent $currentExe)
+    if ($after -cne $config.commit) { throw 'Setup did not finish installing the selected update.' }
+    $message.Text = 'Reopening TSUGI…'
+    [Windows.Forms.Application]::DoEvents()
+    $reopened = Start-Process -FilePath $currentExe -WorkingDirectory (Split-Path -Parent $currentExe) -PassThru
+    $deadline = [DateTime]::UtcNow.AddSeconds(5)
+    do {
+        [Windows.Forms.Application]::DoEvents()
+        $reopened.Refresh()
+        if ($reopened.HasExited -or $reopened.MainWindowHandle -ne [IntPtr]::Zero) { break }
+        Start-Sleep -Milliseconds 100
+    } while ([DateTime]::UtcNow -lt $deadline)
 } catch {
-    Add-Type -AssemblyName System.Windows.Forms
+    $progress.Hide()
     [void][Windows.Forms.MessageBox]::Show("Update not installed. $($_.Exception.Message)", 'TSUGI update')
     $restored = try { (Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json).commit } catch { '' }
     if ($originalExited -and $restored -ceq $before -and (Test-Path -LiteralPath $currentExe -PathType Leaf)) {
@@ -102,4 +151,5 @@ try {
     }
 } finally {
     if ($null -ne $handle) { $handle.Dispose() }
+    $progress.Dispose()
 }

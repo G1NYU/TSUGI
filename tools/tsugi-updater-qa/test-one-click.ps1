@@ -95,6 +95,7 @@ $downloadClock = [Diagnostics.Stopwatch]::StartNew()
 Press-AppButton 'Download and install' 40
 $seenInstaller = $false
 $setupCaptured = $false
+$progressCondition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, 'Updating TSUGI')
 $handoffAt = $null
 $deadline = [DateTime]::UtcNow.AddMinutes(6)
 do {
@@ -111,14 +112,18 @@ do {
     }
     Write-Host ('PASS: real Setup process started {0:F2} seconds after Download and install (including download and verification).' -f $downloadClock.Elapsed.TotalSeconds)
   }
-  if ($seenInstaller -and -not $setupCaptured) {
-    $visibleSetup = @(Get-Process -Name 'Tsugi-windows-x64-setup' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero })
-    if ($visibleSetup.Count) { Capture '02-windows-setup'; $setupCaptured = $true }
+  if ($initial.HasExited -and -not $setupCaptured) {
+    $visibleStatus = $desktop.FindFirst($scope, $progressCondition)
+    if ($visibleStatus -and -not $visibleStatus.Current.IsOffscreen) {
+      Capture '02-visible-install-progress'
+      $setupCaptured = $true
+      Write-Host ('PASS: update progress was visible after TSUGI closed, at {0:F2} seconds from the download click.' -f $downloadClock.Elapsed.TotalSeconds)
+    }
   }
   $currentInfo = Get-Content -LiteralPath $stamp -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json -ErrorAction SilentlyContinue
   $reopened = @(Get-Process -Name Tsugi -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $initial.Id -and $_.Path -ceq $app })
   if ($currentInfo.releaseVersion -ceq '0.9.6' -and $currentInfo.commit -ceq '3e6ac8f2e7f2dd42e6a910ab84fbbe28813c70b1' -and $initial.HasExited -and $reopened.Count -gt 0) {
-    if (-not $seenInstaller) { throw 'New build reopened but the Setup process was not observed.' }
+    if (-not $seenInstaller -or -not $setupCaptured) { throw 'New build reopened without observing both Setup and a visible progress window.' }
     $nativeLogs = Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Tsugi/logs') -File -Filter '*.log' -ErrorAction Stop
     if (-not ($nativeLogs | Select-String -SimpleMatch 'TSUGI updater: handing off with a fresh release check')) {
       throw 'Native logs did not confirm the no-extra-GitHub-request handoff.'
