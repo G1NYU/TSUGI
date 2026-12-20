@@ -6,6 +6,7 @@ $version = switch -CaseSensitive ($env:GITHUB_REF) {
     'refs/heads/research/tsugi-media-planners' { '0.9.4' }
     'refs/heads/research/tsugi-0.9.5-rc' { '0.9.5' }
     'refs/heads/research/tsugi-0.9.6-rc' { '0.9.6' }
+    'refs/heads/research/tsugi-0.9.7-rc' { '0.9.7' }
 }
 if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or
     -not $version -or
@@ -71,7 +72,9 @@ $process = Start-Process -FilePath $compilerInstaller -ArgumentList ('/VERYSILEN
 if ($process.ExitCode -ne 0) { throw 'Inno Setup bootstrap failed.' }
 & './packages/desktop/scripts/build-tsugi-installer.ps1' -PortableZip $zip -OutputDir installer-output -Compiler (Join-Path $compilerRoot 'ISCC.exe') -Version $version
 $setup = 'installer-output/Tsugi-windows-x64-setup.exe'
-$previousVersion, $previousHash = if ($version -ceq '0.9.6') {
+$previousVersion, $previousHash = if ($version -ceq '0.9.7') {
+    '0.9.6', 'a105c264d5824597f75c31b1a618495de82e0c7b3e5567e3a1448e4836ef3fa9'
+} elseif ($version -ceq '0.9.6') {
     '0.9.5', '02f5cf80985987f1b331d8ef106326cfa1f241359e2e1fd585d9b935940e9e7e'
 } elseif ($version -ceq '0.9.5') {
     '0.9.4', '01ecd0b1c41fd341ef51bad889c8fa9946fe1bee4f64a0a31dbc87da95ec2554'

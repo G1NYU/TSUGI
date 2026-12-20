@@ -1,0 +1,129 @@
+if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted') { throw 'Use an isolated hosted runner only.' }
+$headers = @{ 'User-Agent' = 'TSUGI Windows release acceptance' }
+$latest = Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/releases/latest'
+if ($latest.tag_name -cne 'v0.9.6' -or $latest.target_commitish -cne '3e6ac8f2e7f2dd42e6a910ab84fbbe28813c70b1') { throw 'Unexpected public Latest release.' }
+$exe = (Resolve-Path 'installer-output/Tsugi-windows-x64-setup.exe').Path
+$accepted = Get-Content -LiteralPath 'installer-output/INSTALLER-INFO.json' -Raw | ConvertFrom-Json
+$expectedHash = ((Get-Content -LiteralPath 'installer-output/SHA256SUMS.txt' -Raw).Trim() -split '\s+')[0]
+if ($expectedHash -cnotmatch '^[a-f0-9]{64}$' -or (Get-FileHash $exe).Hash.ToLowerInvariant() -cne $expectedHash) { throw 'Candidate installer hash mismatch.' }
+$root = Join-Path $env:RUNNER_TEMP 'tsugi-one-click-exact-candidate'
+$install = Start-Process -FilePath $exe -ArgumentList ('/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="' + $root + '"') -WindowStyle Hidden -Wait -PassThru
+if ($install.ExitCode -ne 0) { throw "Candidate installation failed: $($install.ExitCode)" }
+$stamp = Join-Path $root 'BUILD-INFO.json'
+$info = Get-Content -LiteralPath $stamp -Raw | ConvertFrom-Json
+if ($info.releaseVersion -cne '0.9.7' -or $info.commit -cne $env:GITHUB_SHA) { throw 'Wrong candidate installed.' }
+# Fixture stamp only; the candidate's installed renderer and executable are untouched.
+$info.releaseVersion = '0.9.5'
+$info.commit = '1331cac476ccb335c25bc12267b8c8881f838f6d'
+$info | ConvertTo-Json | Set-Content -LiteralPath $stamp -Encoding utf8
+$record = Join-Path $env:RUNNER_TEMP 'tsugi-one-click-visual'
+New-Item -ItemType Directory -Path $record -Force | Out-Null
+Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName System.Windows.Forms
+function Capture([string]$name) {
+  $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $bitmap = [Drawing.Bitmap]::new($b.Width,$b.Height)
+  $graphics = [Drawing.Graphics]::FromImage($bitmap)
+  try {
+    $graphics.CopyFromScreen($b.X,$b.Y,0,0,$b.Size)
+    $bitmap.Save((Join-Path $record "$name.png"),[Drawing.Imaging.ImageFormat]::Png)
+  } finally { $graphics.Dispose(); $bitmap.Dispose() }
+}
+Add-Type -AssemblyName WindowsBase
+Add-Type -AssemblyName UIAutomationTypes
+Add-Type -AssemblyName UIAutomationClient
+$desktop = [Windows.Automation.AutomationElement]::RootElement
+$scope = [Windows.Automation.TreeScope]::Children
+$buttonScope = [Windows.Automation.TreeScope]::Descendants
+$app = Join-Path $root 'current/Tsugi.exe'
+$initial = Start-Process -FilePath $app -WorkingDirectory (Split-Path -Parent $app) -PassThru
+function Find-AppControl([string]$name) {
+  $initial.Refresh()
+  if ($initial.HasExited) { throw "TSUGI exited before showing '$name'." }
+  $window = $initial.MainWindowHandle
+  if ($window -eq [IntPtr]::Zero) { return }
+  $appWindow = [Windows.Automation.AutomationElement]::FromHandle($window)
+  $condition = [Windows.Automation.PropertyCondition]::new(
+    [Windows.Automation.AutomationElement]::NameProperty, $name,
+    [Windows.Automation.PropertyConditionFlags]::IgnoreCase)
+  $matches = $appWindow.FindAll($buttonScope, $condition)
+  foreach ($match in $matches) { if ($match.Current.ControlType -eq [Windows.Automation.ControlType]::ComboBox) { return $match } }
+  if ($matches.Count) { return $matches[0] }
+}
+function Press-AppButton([string]$name, [int]$seconds) {
+  $deadline = [DateTime]::UtcNow.AddSeconds($seconds)
+  do {
+    $button = Find-AppControl $name
+    $pattern = $null
+    if ($button -and $button.Current.IsEnabled -and
+        $button.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
+      Write-Host "Pressing $name in TSUGI."
+      if ($name -ceq 'Download and install') { Capture '01-download-and-install' }
+      $pattern.Invoke()
+      return
+    }
+    Start-Sleep -Seconds 1
+  } while ([DateTime]::UtcNow -lt $deadline)
+  $initial.Refresh()
+  if ($initial.MainWindowHandle -ne [IntPtr]::Zero) {
+    $window = [Windows.Automation.AutomationElement]::FromHandle($initial.MainWindowHandle)
+    $controls = foreach ($node in $window.FindAll($buttonScope,[Windows.Automation.Condition]::TrueCondition)) {
+      if ($node.Current.Name) { $node.Current.Name }
+    }
+    Write-Host ('Visible controls: ' + (($controls | Select-Object -First 55) -join ' | '))
+  }
+  throw "Could not click '$name' on the isolated Windows runner."
+}
+# A new profile can enter Reader without adding a TMDB key or streaming account.
+if (-not (Find-AppControl 'Tsugi updates')) {
+  $deadline = [DateTime]::UtcNow.AddSeconds(25)
+  do {
+    $purpose = Find-AppControl 'Use Tsugi for'
+    if ($purpose -and $purpose.Current.ControlType -eq [Windows.Automation.ControlType]::ComboBox) { break }
+    Start-Sleep -Seconds 1
+  } while ([DateTime]::UtcNow -lt $deadline)
+  if ($purpose -and $purpose.Current.ControlType -eq [Windows.Automation.ControlType]::ComboBox) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $purpose.SetFocus()
+    [Windows.Forms.SendKeys]::SendWait('%{DOWN}{END}{ENTER}')
+    Press-AppButton 'Enter Manga & Books' 30
+  }
+}
+Press-AppButton 'Tsugi updates' 45
+Press-AppButton 'Check for updates' 40
+$downloadClock = [Diagnostics.Stopwatch]::StartNew()
+Press-AppButton 'Download and install' 40
+$seenInstaller = $false
+$setupCaptured = $false
+$deadline = [DateTime]::UtcNow.AddMinutes(6)
+do {
+  $initial.Refresh()
+  if (-not $seenInstaller -and $initial.HasExited -and (Get-Process -Name 'Tsugi-windows-x64-setup' -ErrorAction SilentlyContinue)) {
+    $seenInstaller = $true
+    Write-Host ('PASS: real Setup process started {0:F2} seconds after Download and install (including download and verification).' -f $downloadClock.Elapsed.TotalSeconds)
+  }
+  if ($seenInstaller -and -not $setupCaptured) {
+    $visibleSetup = @(Get-Process -Name 'Tsugi-windows-x64-setup' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero })
+    if ($visibleSetup.Count) { Capture '02-windows-setup'; $setupCaptured = $true }
+  }
+  $currentInfo = Get-Content -LiteralPath $stamp -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json -ErrorAction SilentlyContinue
+  $reopened = @(Get-Process -Name Tsugi -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $initial.Id -and $_.Path -ceq $app })
+  if ($currentInfo.releaseVersion -ceq '0.9.6' -and $currentInfo.commit -ceq '3e6ac8f2e7f2dd42e6a910ab84fbbe28813c70b1' -and $initial.HasExited -and $reopened.Count -gt 0) {
+    if (-not $seenInstaller) { throw 'New build reopened but the Setup process was not observed.' }
+    $reopened[0].WaitForInputIdle(15000) | Out-Null
+    Start-Sleep -Seconds 3
+    Capture '03-automatically-reopened'
+    Write-Host ('PASS: exact public 0.9.6 reopened at the same path in {0:F2} seconds; no clicks after Download and install.' -f $downloadClock.Elapsed.TotalSeconds)
+    exit 0
+  }
+  if ($initial.HasExited) {
+    foreach ($window in $desktop.FindAll($scope,[Windows.Automation.Condition]::TrueCondition)) {
+      if ($window.Current.Name -ceq 'TSUGI update') {
+        $names = $window.FindAll($buttonScope,[Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }
+        throw ('Updater error dialog: ' + ($names -join ' | '))
+      }
+    }
+  }
+  Start-Sleep -Milliseconds 250
+} while ([DateTime]::UtcNow -lt $deadline)
+throw "One-click update did not automatically reopen the exact public build. Setup observed=$seenInstaller; previous app exited=$($initial.HasExited)."
