@@ -468,6 +468,25 @@ describe('Same-source listening suggestions and opt-in radio continuation',()=>{
     expect(metadata.radio).toHaveBeenCalledWith(nativeSeed,expect.any(AbortSignal));
     expect(addon.search).toHaveBeenCalledTimes(2);
   });
+  it('exposes an exact Eclipse recording before an unrelated slow match finishes',async()=>{
+    const nativeSeed={...seed,id:'foreign-seed'};
+    const ready={...a,id:'eclipse-ready'};
+    const slow={...b,id:'foreign-slow'};
+    let releaseSlow!: ()=>void;
+    const slowSearch=new Promise<void>(resolve=>{releaseSlow=resolve;});
+    let releaseFirst!: (tracks:typeof ready[])=>void;
+    const first=new Promise<typeof ready[]>(resolve=>{releaseFirst=resolve;});
+    const metadata={search:vi.fn(async()=>({...empty,tracks:[nativeSeed]})),
+      radio:vi.fn(async()=>[slow,{...a,id:'foreign-ready'}])};
+    const addon={search:vi.fn(async(query:string)=>{
+      if(query.includes(b.title)){await slowSearch;return {...empty,tracks:[]};}
+      return {...empty,tracks:[ready]};
+    })};
+    const result=fetchEclipseRecommendations(addon,seed,metadata,undefined,undefined,releaseFirst);
+    try { await expect(first).resolves.toEqual([ready]); }
+    finally { releaseSlow(); }
+    await expect(result).resolves.toEqual({kind:'related',tracks:[ready]});
+  });
   it('skips ambiguous or conflicting radio matches without guessing across providers',async()=>{
     const nativeSeed={...seed,id:'foreign-seed'};
     const nativeOther={...b,id:'foreign-other',duration:180,album:'Studio',recordingType:'song' as const};

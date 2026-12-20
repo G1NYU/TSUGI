@@ -47,7 +47,8 @@ export function useMusicSuggestions(source:MusicConnection|undefined,seed:Eclips
           setState({source,seed,scope,relatedAddon,value:{...initial,kind:'radio',tracks:session.first,more:session.more,loadMore,loading:false}});
         }else{
           const result=provider.kind==='eclipse'
-            ? await fetchEclipseRecommendations(provider,seed,relatedAddon&&supportsYouTubeMusic()?providerFor(youtubeMusicConnection()):undefined,controller.signal,source.id)
+            ? await fetchEclipseRecommendations(provider,seed,relatedAddon&&supportsYouTubeMusic()?providerFor(youtubeMusicConnection()):undefined,controller.signal,source.id,
+              tracks=>update(value=>({...value,kind:'related',tracks})))
             : await fetchMusicSuggestions(provider,seed,controller.signal);
           if(!controller.signal.aborted)setState({source,seed,scope,relatedAddon,value:{...initial,...result,loading:false}});
         }

@@ -327,6 +327,7 @@ readerSmoke: try {
           if (state.eclipseRadioFixture && message.operation === 'radio' && message.value === 'eclSeed1234') {
             const row=(id,title,artist)=>({playlistPanelVideoRenderer:{videoId:id,title:{runs:[{text:title}]},longBylineText:{runs:[{text:artist}]},lengthText:{runs:[{text:'2:00'}]}}});
             const contents=[row('eclSeed1234','CORS audio fixture','Tsugi'),row('eclNext1234','New radio fixture','Another artist')];
+            if(state.eclipseSlowTailFixture)contents.push(row('eclTail1234','Slow unrelated match','Tail artist'));
             const panel={musicQueueRenderer:{content:{playlistPanelRenderer:{contents}}}};
             const data={contents:{singleColumnMusicWatchNextResultsRenderer:{tabbedRenderer:{watchNextTabbedResultsRenderer:{tabs:[{tabRenderer:{content:panel}}]}}}}};
             emit({type:'youtube-music-result',request:message.request,data,error:null});return;

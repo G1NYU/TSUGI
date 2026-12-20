@@ -401,6 +401,7 @@ export function MusicPage({
   const folderURL = React.useRef<string | null>(null);
   const playbackAllowedRef = React.useRef(playbackAllowed);
   playbackAllowedRef.current = playbackAllowed;
+  const autoMixToastStyle = { marginTop: 32 }; // Clear the native window controls on compact screens.
   const LOCAL_SOURCE = LOCAL_QUEUE_SOURCE;
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [mixDraft, setMixDraft] = React.useState<{rows:MixTrack[];prompt?:string} | null>(null);
@@ -536,12 +537,16 @@ export function MusicPage({
   const [repeat, setRepeat] = React.useState<RepeatMode>(restoredQueue.repeat);
   // Session opt-in, bound to the original playback source.
   const [autoMixSource, setAutoMixSource] = React.useState<string | null>(null);
-  const [radioEnd,setRadioEnd]=React.useState<{request:number;sourceId:string;seedId:string}|null>(null);
+  const [radioEnd,setRadioEnd]=React.useState<{request:number;sourceId:string;seedId:string;manual:boolean}|null>(null);
   const playbackRequest = React.useRef(0);
+  const radioProbe = React.useRef<{ controller: AbortController; intent: NonNullable<typeof radioEnd> } | null>(null);
+  const [unavailableRadio,setUnavailableRadio] = React.useState<{ request: number; ids: string[] }>();
   const dismissedRadio = React.useRef<{ request: number; tracks: Set<string> }>({request:-1,tracks:new Set()});
   function eclipseRadioCandidates(tracks: EclipseTrack[]) {
     const dismissed=dismissedRadio.current;
-    return dismissed.request===playbackRequest.current ? tracks.filter(track=>!dismissed.tracks.has(track.id)) : tracks;
+    const request=playbackRequest.current;
+    return tracks.filter(track=>(dismissed.request!==request||!dismissed.tracks.has(track.id)) &&
+      (unavailableRadio?.request!==request||!unavailableRadio.ids.includes(track.id)));
   }
 
   const streamResolution = React.useRef<AbortController | null>(null);
@@ -2033,11 +2038,24 @@ export function MusicPage({
     const at=eclipseAutoMix ? eclipseAutoMixNextIndex(currentQueue,queueIndex,shuffle) : nextQueueIndex(currentQueue,queueIndex,shuffle,repeat);
     if(at<0){
       if(auto)setPaused(true);
-      if((auto||eclipseAutoMix)&&autoMix&&source&&playing)setRadioEnd({request:playbackRequest.current,sourceId:source.id,seedId:playing.id});
+      if((auto||eclipseAutoMix)&&autoMix&&source&&playing){
+        const intent={request:playbackRequest.current,sourceId:source.id,seedId:playing.id,manual:!auto};
+        setRadioEnd(current=>current?.request===intent.request&&current.manual ? current : intent);
+      }else if(!auto && eclipsePlaying && repeat==='off'){
+        toast.info(t`Up Next is empty. Add a track or turn on AutoMix.`,{id:'tsugi-automix-empty',style:autoMixToastStyle});
+      }
       return;
     }
     playQueueAt(at);
   }
+
+  React.useEffect(()=>()=>{radioProbe.current?.controller.abort();radioProbe.current=null;},[radioEnd]);
+  const manualRadioPending=radioEnd?.manual===true;
+  React.useEffect(()=>{
+    if(!manualRadioPending)return;
+    const notice=toast.loading(t`Finding your next track…`,{id:'tsugi-automix-next',style:autoMixToastStyle});
+    return()=>{toast.dismiss(notice);};
+  },[manualRadioPending]);
 
   // Prefill the real queue during the last Eclipse song, without interrupting
   // it. The source/seed identity and current queue guard reject stale results.
@@ -2048,35 +2066,82 @@ export function MusicPage({
       queueRef.current!==queue)return;
     const extra=eclipseAutoMixTracks(queue,queueIndex,playingSource.id,playing.id,eclipseRadioCandidates(suggestions.tracks));
     if(extra.length)setQueue([...queue,...extra]);
-  },[eclipseAutoMix,radioEnd,playingSource,playing,resolving,playError,playbackAllowed,confirmedPlayback,suggestions,queue,queueIndex,setQueue]);
+  },[eclipseAutoMix,radioEnd,playingSource,playing,resolving,playError,playbackAllowed,confirmedPlayback,suggestions,queue,queueIndex,setQueue,unavailableRadio]);
 
   // Consume the manual-next or natural-end intent after React has committed pending manual
   // queue edits. A manual addition in the same batch always wins over radio;
   // a new playback session or disabled opt-in invalidates the intent.
   React.useEffect(()=>{
     if(!radioEnd)return;
-    if(!autoMix||!playingSource||!playing||resolving||!playbackAllowedRef.current||themeVideoActive||importedSelection.current||
+    if(!autoMix||!playingSource||!playing||!playbackAllowedRef.current||themeVideoActive||importedSelection.current||
       playbackRequest.current!==radioEnd.request||playingSource.id!==radioEnd.sourceId||playing.id!==radioEnd.seedId){
       setRadioEnd(null);return;
     }
+    if(resolving)return;
     const currentQueue=queueRef.current;
     const manual=eclipseAutoMix ? eclipseAutoMixNextIndex(currentQueue,queueIndex,shuffle) : nextQueueIndex(currentQueue,queueIndex,shuffle,repeat);
     if(manual>=0){setRadioEnd(null);playQueueAt(manual);return;}
-    if(!suggestions||(playingSource.kind==='youtube-music'&&suggestions.kind!=='radio')||suggestions.sourceId!==playingSource.id||suggestions.seedId!==playing.id||
-      (!eclipseAutoMix&&shuffle)||repeat!=='off'||queueIndex!==currentQueue.length-1||currentQueue.length>=1000){setRadioEnd(null);return;}
-    if(suggestions.loading||suggestions.loadingMore)return;
-    if(suggestions.error){setRadioEnd(null);return;}
+    if((!eclipseAutoMix&&shuffle)||repeat!=='off'||queueIndex!==currentQueue.length-1||currentQueue.length>=1000){setRadioEnd(null);return;}
+    const noNextTrack=()=>{
+      setRadioEnd(null);
+      if(radioEnd.manual)toast.info(t`AutoMix couldn’t find another track on this source.`,{id:'tsugi-automix-empty',style:autoMixToastStyle});
+    };
+    if(playError){noNextTrack();return;}
+    if(!suggestions||suggestions.sourceId!==playingSource.id||suggestions.seedId!==playing.id)return;
+    if(playingSource.kind==='youtube-music'&&suggestions.kind!=='radio'){setRadioEnd(null);return;}
+    if(suggestions.error){noNextTrack();return;}
+    if((!eclipseAutoMix||!radioEnd.manual)&&(suggestions.loading||suggestions.loadingMore))return;
     const extra=eclipseAutoMix
       ? eclipseAutoMixTracks(currentQueue,queueIndex,playingSource.id,playing.id,eclipseRadioCandidates(suggestions.tracks))
       : radioContinuation(currentQueue,queueIndex,playingSource.id,playing.id,suggestions.tracks,{automatic:true,enabled:autoMix,shuffle,repeat,distinctRecordings:eclipsePlaying});
+    if(!extra.length&&(suggestions.loading||suggestions.loadingMore))return;
     if(!extra.length && suggestions.more && !suggestions.pageError && suggestions.loadMore){
       suggestions.loadMore();return;
     }
+    if(!extra.length){noNextTrack();return;}
+    if(eclipseAutoMix&&radioEnd.manual){
+      if(radioProbe.current?.intent===radioEnd)return;
+      // Resolve while the current song is still playing. A catalogue match alone
+      // does not mean an Eclipse addon can serve that recording.
+      const [candidate,...rest]=extra;
+      if(!candidate)return;
+      const controller=new AbortController();
+      const probe={controller,intent:radioEnd};
+      radioProbe.current=probe;
+      void (async()=>{
+        try {
+          let source=playingSource, track:EclipseTrack=candidate, stream:EclipseStream;
+          try {
+            stream=await resolveMusicStream(source,track,AbortSignal.any([controller.signal,AbortSignal.timeout(6_000)]));
+          } catch (reason) {
+            if(controller.signal.aborted||!fallbackEnabled||!isEclipseTrackUnavailable(reason))throw reason;
+            const match=await findAlternateRecording(source,track,controller.signal,true);
+            if(!match)throw reason;
+            ({source,track,stream}=match);
+          }
+          if(controller.signal.aborted||playbackRequest.current!==radioEnd.request||!playbackAllowedRef.current||themeVideoActiveRef.current)return;
+          if(queueRef.current!==currentQueue){
+            // A manual queue edit supersedes the probe, even in this React batch.
+            setUnavailableRadio(previous=>previous?.request===radioEnd.request?{...previous}:{request:radioEnd.request,ids:[]});
+            return;
+          }
+          setRadioEnd(null);
+          setQueue([...currentQueue,{...track,queueSourceId:source.id,autoMix:true},...rest]);
+          void play(track,currentQueue.length,source,true,0,undefined,stream,true);
+        } catch {
+          if(!controller.signal.aborted)setUnavailableRadio(previous=>({request:radioEnd.request,ids:[
+            ...(previous?.request===radioEnd.request?previous.ids:[]),candidate.id,
+          ]}));
+        } finally {
+          if(radioProbe.current===probe)radioProbe.current=null;
+        }
+      })();
+      return;
+    }
     setRadioEnd(null);
-    if(!extra.length)return;
     setQueue([...currentQueue,...extra]);
     playQueueAt(currentQueue.length);
-  },[radioEnd,suggestions,autoMix,playingSource,playing,resolving,queue,queueIndex,shuffle,repeat,eclipsePlaying,eclipseAutoMix,themeVideoActive]);
+  },[radioEnd,suggestions,autoMix,playingSource,playing,resolving,playError,queue,queueIndex,shuffle,repeat,eclipsePlaying,eclipseAutoMix,themeVideoActive,unavailableRadio,fallbackEnabled]);
 
   function previous() {
     if (broadcast || themeVideoActiveRef.current) return;

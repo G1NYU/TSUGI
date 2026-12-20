@@ -113,13 +113,15 @@ async function fetchEclipseArtistSuggestions(addon: SearchProvider, seed: Eclips
  * or queue a foreign ID; skip unavailable or nonmatching recordings.
  * Without metadata capability or matches, use honest same-artist results. */
 export async function fetchEclipseRecommendations(addon: SearchProvider, seed: EclipseTrack,
-  metadata: MetadataRadio | undefined, signal?: AbortSignal, sourceId?: string): Promise<MusicSuggestions> {
+  metadata: MetadataRadio | undefined, signal?: AbortSignal, sourceId?: string,
+  onMatch?: (tracks: EclipseTrack[]) => void): Promise<MusicSuggestions> {
   const query = metadataQuery(seed);
   if (metadata?.radio && query) {
+    const result: EclipseTrack[] = [];
     try {
-      const related = await bounded(async inner => {
+      await bounded(async inner => {
         const matchedSeed = exactDiscoveryTrack(seed, (await metadata.search(query, inner)).tracks);
-        if (!matchedSeed || inner.aborted) return [];
+        if (!matchedSeed || inner.aborted) return;
         const radio = await metadata.radio!(matchedSeed, inner);
         const candidates: EclipseTrack[] = [];
         for (const track of radio) {
@@ -127,25 +129,30 @@ export async function fetchEclipseRecommendations(addon: SearchProvider, seed: E
           candidates.push(track);
           if (candidates.length === 8) break;
         }
-        const result: EclipseTrack[] = [];
-        // Bounded fan-out; an unavailable recording never blocks every result.
-        for (let at = 0; at < candidates.length && !inner.aborted; at += 2) {
-          const matches = await Promise.all(candidates.slice(at, at + 2).map(async track => {
+        let cursor = 0;
+        async function match() {
+          while (!inner.aborted && cursor < candidates.length) {
+            const index = cursor++;
+            const track = candidates[index]!;
+            let found: EclipseTrack | null;
             try {
-              return exactDiscoveryTrack(track, (await addon.search(metadataQuery(track)!, inner)).tracks);
-            } catch { return null; }
-          }));
-          for (const match of matches) {
-            if (match && match.id !== seed.id && !sameRecording(match, seed) &&
-              !result.some(item => item.id === match.id || sameRecording(item, match))) result.push(match);
+              found = await bounded(async attempt =>
+                exactDiscoveryTrack(track, (await addon.search(metadataQuery(track)!, attempt)).tracks), inner, 5_000);
+            } catch { continue; }
+            if (inner.aborted || !found || found.id === seed.id || sameRecording(found, seed) ||
+              result.some(item => !!item && (item.id === found.id || sameRecording(item, found)))) continue;
+            result[index] = found;
+            // Do not hold a confirmed recording behind an unrelated slow search.
+            onMatch?.(result.filter(Boolean));
           }
         }
-        return result;
+        await Promise.all([match(), match()]);
       }, signal, 24_000);
-      if (related.length) return { kind: 'related', tracks: related };
     } catch {
       if (signal?.aborted) throw new DOMException('', 'AbortError');
     }
+    const tracks = result.filter(Boolean);
+    if (tracks.length) return { kind: 'related', tracks };
   }
   return bounded(inner => fetchEclipseArtistSuggestions(addon, seed, inner, sourceId), signal, 12_000);
 }

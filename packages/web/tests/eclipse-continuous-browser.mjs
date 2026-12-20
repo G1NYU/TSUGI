@@ -26,13 +26,16 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
     page.setDefaultTimeout(25_000);
     const errors = [], streams = [], searches = [];
     let encoreAttempts = 0;
+    let releaseSlowTail;
+    const slowTail=new Promise(resolve=>{releaseSlowTail=resolve;});
+    let slowTailStarted=false;
     let releaseSlowSuggestion;
     let suggestionBlocked = false, finishSlowSuggestion;
     const settledSuggestion = new Promise(resolve => { finishSlowSuggestion = resolve; });
     const slowSuggestion = new Promise(resolve => { releaseSlowSuggestion = resolve; });
     try {
       page.on('pageerror', error => errors.push(error.message));
-      await page.addInitScript({ content: `(${installDesktopFixture.toString()})(false,undefined,true);window.__readerFixture.eclipseRadioFixture=true;localStorage.setItem('tsugi-audio-badge-packs-v1',JSON.stringify({active:${JSON.stringify(width===2048?'alloy':'original')},custom:[]}));localStorage.setItem('tsugi-startup-area-v1','"music"');localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('tsugi.landscape.local-only','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify(${JSON.stringify(connected)}));` });
+      await page.addInitScript({ content: `(${installDesktopFixture.toString()})(false,undefined,true);window.__readerFixture.eclipseRadioFixture=true;window.__readerFixture.eclipseSlowTailFixture=${width===480};localStorage.setItem('tsugi-audio-badge-packs-v1',JSON.stringify({active:${JSON.stringify(width===2048?'alloy':'original')},custom:[]}));localStorage.setItem('tsugi-startup-area-v1','"music"');localStorage.setItem('tsugi-onboarding-complete-v1','true');localStorage.setItem('tsugi.landscape.local-only','true');localStorage.setItem('aiostreams-desktop-music-remember-v1','true');localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify(${JSON.stringify(connected)}));` });
       await page.route('**/*', async route => {
         const url = new URL(route.request().url()), headers = { 'access-control-allow-origin': '*', 'cache-control':'no-store' };
         if (url.origin === origin) return route.continue();
@@ -48,7 +51,12 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
           const q=url.searchParams.get('q'); searches.push([i,q]);
           const tracks = i===0 ? q==='Another artist New radio fixture' ? [related] : [seed]
             : q==='Another artist New radio fixture' ? [alt] : q==='Another artist' ? [alt,encore] : [];
-          if (width === 2048 && i === 0 && q === 'Another artist New radio fixture' && !suggestionBlocked) {
+          if(width===480&&i===0&&q==='Tail artist Slow unrelated match'){
+            slowTailStarted=true;
+            await slowTail;
+            return route.fulfill({headers,json:{tracks:[]}}).catch(()=>{});
+          }
+          if (i === 0 && q === 'Another artist New radio fixture' && !suggestionBlocked) {
             suggestionBlocked = true;
             await slowSuggestion;
             try {
@@ -135,35 +143,55 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
       }
       const firstSession=await audio.getAttribute('data-audio-request');
       await autoMix.click();
-      await queue.locator('[data-auto-mix="true"] .tsugi-queue-track').getByText(related.title,{exact:true}).waitFor();
-      assert.equal(await audio.getAttribute('data-audio-request'),firstSession,'prefill must not reload the currently audible song');
-      assert.equal(await autoMix.getAttribute('aria-pressed'),'true');
-      assert.equal(await autoMix.getAttribute('data-automix-state'),'on');
-      await autoMix.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished.catch(() => {}))));
-      assert.notEqual(await autoMix.evaluate(node => getComputedStyle(node).backgroundColor), inactiveColor, 'active AutoMix is visibly tinted');
-      await queue.getByText('Related tracks join Up next. YouTube Music suggests; Eclipse plays.',{exact:true}).waitFor();
-      assert.equal(await queue.getByText(related.title,{exact:true}).count(),1,'queued tracks are not duplicated in the recommendations immediately below');
-
-      assert.ok(!(await autoMix.innerText()).includes('Standby'),'shuffle does not suspend Eclipse AutoMix');
-      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),true);
-      if(screenshotDir) await page.screenshot({path:join(screenshotDir,`eclipse-automix-${width}.png`),animations:'disabled'});
-      if (width === 2048) {
-        const queued=queue.locator('[data-auto-mix="true"]');
-        await queued.getByRole('button',{name:'Remove from queue',exact:true}).click();
-        await queued.waitFor({state:'detached'});
-        await page.evaluate(async()=>{await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);});
-        assert.equal(await queued.count(),0,'a dismissed suggestion is not immediately reinserted');
+      if(width===480){
         await queue.locator('summary').click();
-        await music.locator('[data-ui="music-track-row"]').filter({hasText:seed.title}).first().click();
-        await page.waitForFunction(old=>document.querySelector('[data-ui="tsugi-audio-engine"]')?.dataset.audioRequest!==old,firstSession);
+        await mini.getByRole('button',{name:'Next track',exact:true}).press('Enter');
+        const notice=page.getByText('Finding your next track…',{exact:true});
+        await notice.waitFor();
+        const close=await page.locator('button[data-name="close"]:visible').first().boundingBox();
+        const toast=await notice.locator('xpath=ancestor::li').boundingBox();
+        assert.ok(close&&toast&&toast.y>=close.y+close.height,'AutoMix status clears native window controls');
+        assert.equal(await audio.getAttribute('data-audio-request'),firstSession,'the standalone song keeps playing while AutoMix looks up the next track');
         await playing(seed.title);
+        for(let tries=0;tries<150&&!slowTailStarted;tries++)await page.waitForTimeout(20);
+        assert.equal(slowTailStarted,true);
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,'eclipse-single-next-wait-480.png'),animations:'disabled'});
+        releaseSlowSuggestion();
+        await playing(alt.title);
+        releaseSlowTail();
+        assert.deepEqual(streams.slice(-2),[related.id,alt.id],'one Next click advances before the unrelated slow lookup completes, with no duplicate resolve');
+        await page.getByText('Finding your next track…',{exact:true}).waitFor({state:'hidden'});
+      } else {
+        await queue.locator('[data-auto-mix="true"] .tsugi-queue-track').getByText(related.title,{exact:true}).waitFor();
+        assert.equal(await audio.getAttribute('data-audio-request'),firstSession,'prefill must not reload the currently audible song');
+        assert.equal(await autoMix.getAttribute('aria-pressed'),'true');
+        assert.equal(await autoMix.getAttribute('data-automix-state'),'on');
+        await autoMix.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished.catch(() => {}))));
+        assert.notEqual(await autoMix.evaluate(node => getComputedStyle(node).backgroundColor), inactiveColor, 'active AutoMix is visibly tinted');
+        await queue.getByText('Related tracks join Up next. YouTube Music suggests; Eclipse plays.',{exact:true}).waitFor();
+        assert.equal(await queue.getByText(related.title,{exact:true}).count(),1,'queued tracks are not duplicated in the recommendations immediately below');
+
+        assert.ok(!(await autoMix.innerText()).includes('Standby'),'shuffle does not suspend Eclipse AutoMix');
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),true);
+        if(screenshotDir) await page.screenshot({path:join(screenshotDir,`eclipse-automix-${width}.png`),animations:'disabled'});
+        if (width === 2048) {
+          const queued=queue.locator('[data-auto-mix="true"]');
+          await queued.getByRole('button',{name:'Remove from queue',exact:true}).click();
+          await queued.waitFor({state:'detached'});
+          await page.evaluate(async()=>{await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);});
+          assert.equal(await queued.count(),0,'a dismissed suggestion is not immediately reinserted');
+          await queue.locator('summary').click();
+          await music.locator('[data-ui="music-track-row"]').filter({hasText:seed.title}).first().click();
+          await page.waitForFunction(old=>document.querySelector('[data-ui="tsugi-audio-engine"]')?.dataset.audioRequest!==old,firstSession);
+          await playing(seed.title);
+          await queue.locator('summary').click();
+          await queued.getByText(related.title,{exact:true}).waitFor();
+        }
         await queue.locator('summary').click();
-        await queued.getByText(related.title,{exact:true}).waitFor();
+        await mini.getByRole('button',{name:'Next track',exact:true}).click();
+        await playing(alt.title);
+        assert.deepEqual(streams.slice(-2),[related.id,alt.id],'the original addon is tried first and then an exact Eclipse match');
       }
-      await queue.locator('summary').click();
-      await mini.getByRole('button',{name:'Next track',exact:true}).click();
-      await playing(alt.title);
-      assert.deepEqual(streams.slice(-2),[related.id,alt.id],'the original addon is tried first and then an exact Eclipse match');
       await queue.locator('summary').click();
       await queue.locator('[data-auto-mix="true"] .tsugi-queue-track').getByText(encore.title,{exact:true}).waitFor();
       await queue.locator('summary').click();
@@ -253,12 +281,29 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
         assert.equal(await audio.getAttribute('data-audio-request'),request,'changing slides does not reload audio');
       }
 
+      if(width===480){
+        await page.evaluate(()=>{window.__readerFixture.eclipseRadioFixture=false;});
+        await rail.getByRole('button',{name:'Search',exact:true}).click();
+        await music.locator('[data-ui="music-track-row"]').filter({hasText:seed.title}).first().click();
+        await playing(seed.title);
+        const request=await audio.getAttribute('data-audio-request');
+        const next=mini.getByRole('button',{name:'Next track',exact:true});
+        await next.press('Enter');
+        await page.getByText('Up Next is empty. Add a track or turn on AutoMix.',{exact:true}).waitFor();
+        await queue.locator('summary').click();
+        await autoMix.click();
+        await queue.locator('summary').click();
+        await next.press('Enter');
+        await page.getByText('AutoMix couldn’t find another track on this source.',{exact:true}).waitFor();
+        assert.equal(await audio.getAttribute('data-audio-request'),request,'a no-match result does not reload or stop the current song');
+        assert.equal(await audio.evaluate(media=>media.paused),false);
+      }
       assert.deepEqual(errors,[]);
     } catch (error) {
       console.error({width,streams,searches,errors,bridge:await page.evaluate(()=>window.__readerFixture?.musicMetadataRequests),queue:await page.locator('[data-ui="mini-queue"]').innerText().catch(()=>null)});
       if(screenshotDir) await page.screenshot({path:join(screenshotDir,`debug-eclipse-${width}.png`)}).catch(()=>{});
       throw error;
-    } finally { releaseSlowSuggestion(); await page.close(); }
+    } finally { releaseSlowSuggestion(); releaseSlowTail(); await page.close(); }
   }
   console.log('PASS: Eclipse radio prefill, Shuffle + Next, exact alternate-addon fallback, natural end, and no YouTube audio at both widths.');
 }
