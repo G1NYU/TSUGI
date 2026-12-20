@@ -68,7 +68,9 @@ jobs:
             $condition = [Windows.Automation.PropertyCondition]::new(
               [Windows.Automation.AutomationElement]::NameProperty, $name,
               [Windows.Automation.PropertyConditionFlags]::IgnoreCase)
-            $appWindow.FindFirst($buttonScope, $condition)
+            $matches = $appWindow.FindAll($buttonScope, $condition)
+            foreach ($match in $matches) { if ($match.Current.ControlType -eq [Windows.Automation.ControlType]::ComboBox) { return $match } }
+            if ($matches.Count) { return $matches[0] }
           }
           function Press-AppButton([string]$name, [int]$seconds) {
             $deadline = [DateTime]::UtcNow.AddSeconds($seconds)
@@ -92,6 +94,21 @@ jobs:
               Write-Host ('Visible controls: ' + (($controls | Select-Object -First 55) -join ' | '))
             }
             throw "Could not click '$name' on the isolated Windows runner."
+          }
+          # A new profile can enter Reader without adding a TMDB key or streaming account.
+          if (-not (Find-AppControl 'Tsugi updates')) {
+            $deadline = [DateTime]::UtcNow.AddSeconds(25)
+            do {
+              $purpose = Find-AppControl 'Use Tsugi for'
+              if ($purpose -and $purpose.Current.ControlType -eq [Windows.Automation.ControlType]::ComboBox) { break }
+              Start-Sleep -Seconds 1
+            } while ([DateTime]::UtcNow -lt $deadline)
+            if ($purpose -and $purpose.Current.ControlType -eq [Windows.Automation.ControlType]::ComboBox) {
+              Add-Type -AssemblyName System.Windows.Forms
+              $purpose.SetFocus()
+              [Windows.Forms.SendKeys]::SendWait('%{DOWN}{END}{ENTER}')
+              Press-AppButton 'Enter Manga & Books' 30
+            }
           }
           Press-AppButton 'Tsugi updates' 45
           if (-not (Find-AppControl 'Download update')) { Press-AppButton 'Check for updates' 25 }
