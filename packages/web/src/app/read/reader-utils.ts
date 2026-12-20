@@ -6,6 +6,7 @@ export type ReadingChapter = {
   id: number;
   name: string;
   mangaDexChapterId?: string;
+  sourceCommentId?: string;
   chapterNumber?: number;
   sourceOrder?: number;
   scanlator?: string | null;

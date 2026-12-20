@@ -1,7 +1,9 @@
 if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted') { throw 'Use an isolated hosted runner only.' }
+& "$PSScriptRoot/test-handoff-worker.ps1"
 $candidateVersion, $publicVersion, $publicCommit, $fixtureVersion, $fixtureCommit = switch -CaseSensitive ($env:GITHUB_REF) {
   'refs/heads/research/tsugi-0.9.7-rc' { '0.9.7', '0.9.6', '3e6ac8f2e7f2dd42e6a910ab84fbbe28813c70b1', '0.9.5', '1331cac476ccb335c25bc12267b8c8881f838f6d' }
   'refs/heads/research/tsugi-0.9.8-rc' { '0.9.8', '0.9.7', '0f4aab79afbe3e35b4ba8dbf51f1f20808dd5ba3', '0.9.6', '3e6ac8f2e7f2dd42e6a910ab84fbbe28813c70b1' }
+  'refs/heads/research/tsugi-0.9.9-rc' { '0.9.9', '0.9.8', '77c691a045af4acdcd9bbfc42b9329196f0c4e8e', '0.9.7', '0f4aab79afbe3e35b4ba8dbf51f1f20808dd5ba3' }
   default { throw 'Unexpected updater test branch.' }
 }
 $headers = @{ 'User-Agent' = 'TSUGI Windows release acceptance' }

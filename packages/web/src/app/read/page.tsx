@@ -947,8 +947,15 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     }
   },[reader,busy,visible,details]);
   if (redoActive && redo.open && redo.details) return <RedoReader workspace={redo} visible={visible} onMusic={desktopArea?.openMusic} onAppSettings={desktopArea?.openSettings}/>;
-  if (reader && details) return <ChapterReader key={reader.session} title={details.manga.title} identity={reader.identity} visible={visible} onMusic={desktopArea?.openMusic} onAppSettings={desktopArea?.openSettings}
-    chapter={reader.chapter} session={reader.session} count={reader.count} start={reader.index} chapters={details.chapters}
+  const localCommentSource = details?.manga.sourceId === '0';
+  const boundCatalogue = reader && details && !localCommentSource ? catalogueEntry(details.manga) : undefined;
+  const boundTrackerIds = reader && details ? reviewedImportedTrackerIds(details.manga,boundCatalogue) : undefined;
+  const boundMal = boundTrackerIds?.get(1) ?? (boundTrackerIds?.get(2) && boundCatalogue?.anilist?.malId);
+  const boundAniList = boundTrackerIds?.get(2);
+  if (reader && details) return <ChapterReader key={reader.session} title={details.manga.title} identity={reader.identity}
+    commentSeries={boundMal ? 'mal:' + boundMal : boundAniList ? 'anilist:' + boundAniList : undefined}
+    visible={visible} onMusic={desktopArea?.openMusic} onAppSettings={desktopArea?.openSettings}
+    chapter={localCommentSource ? {...reader.chapter,mangaDexChapterId:undefined,sourceCommentId:undefined} : reader.chapter} session={reader.session} count={reader.count} start={reader.index} chapters={details.chapters}
     completedAt={catCompletion?.mangaId === String(details.manga.id) ? catCompletion.at : 0}
     previous={neighboringChapter(details.chapters, reader.chapter, -1)} next={neighboringChapter(details.chapters, reader.chapter, 1)}
     onClose={() => { returnToChapterList(reader.chapter, details.manga); setReader(null); }} onChapter={(chapter) => { void switchReaderChapter(chapter, reader, details.manga); }}

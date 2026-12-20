@@ -23,6 +23,7 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
       localStorage.setItem('tsugi-onboarding-complete-v1','true');
       localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));
       localStorage.setItem('tsugi-reader-preferences',JSON.stringify({mode:'single',rtl:false,resume:true}));
+      window.__readerFixture.enableChapterDiscussionFixture();
       window.__readerFixture.redoFixture={saved:false,progress:null,active:null,sourceId:'ORIGINAL_HTML',testOrigins:true};
       window.__readerFixture.stores.push({name:'Keiyoushi',indexUrl:'https://keiyoushi.example.org/index.min.json'},{name:'Reader community',indexUrl:'https://community.example.org/reader/index.min.json'});
     }.toString()+')();'});
@@ -159,6 +160,14 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     assert.equal(await reader.getAttribute('data-mode'),'single');
     await page.waitForFunction(()=>{const img=document.querySelector('[data-reader-page="0"] img');return img?.complete&&img.naturalWidth>0;});
     const firstSession=await page.evaluate(()=>window.__readerFixture.redoFixture.active);
+    const comments=reader.locator('header').getByRole('button',{name:'Chapter comments',exact:true});
+    const commentsBox=await comments.boundingBox();
+    assert.ok(commentsBox && commentsBox.width>=44 && commentsBox.height>=44 && commentsBox.x+commentsBox.width<=width);
+    await comments.press('Enter');
+    const record = await page.evaluate(()=>window.__readerFixture.chapterDiscussions[0]);
+    assert.match(record.key,/^source-chapter:[a-f0-9]{64}$/,'Kotatsu opens a source-specific thread without a link');
+    assert.equal(await reader.getByRole('textbox',{name:'Manga catalogue URL'}).count(),0);
+    await comments.press('Enter');
     const legacyAt=await page.evaluate(()=>window.__readerFixture.requests.filter(a=>['chapter','page','progress','close-chapter'].includes(a.kind)).length);
     await reader.getByRole('button',{name:'Next page',exact:true}).click();
     await page.waitForFunction(()=>{const img=document.querySelector('[data-reader-page="1"] img');return img?.complete&&img.naturalWidth>0;});
@@ -173,6 +182,8 @@ export async function verifyRedoReaderBrowser({ browser, origin, installDesktopF
     await reader.waitFor();
     await page.waitForFunction(()=>{const img=document.querySelector('[data-reader-page="1"] img');return img?.complete&&img.naturalWidth>0;});
     assert.notEqual(await page.evaluate(()=>window.__readerFixture.redoFixture.active),firstSession);
+    await comments.press('Enter');
+    assert.equal(await page.evaluate(()=>window.__readerFixture.chapterDiscussions.at(-1)?.key),record.key,'the same Kotatsu chapter keeps its thread after reopening');
     await reader.getByRole('button',{name:'Chapters',exact:true}).first().click();
     await details.waitFor();
     await openSettings();

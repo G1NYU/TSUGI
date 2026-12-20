@@ -1138,14 +1138,21 @@
 :root[data-host='desktop'] .tsugi-chapter-settings-options .tsugi-read-subnav > button {
   min-width:0; padding:6px 3px; white-space:normal; overflow-wrap:anywhere; text-align:center;
 }
-@media(max-width:430px) {
+:root[data-host='desktop'] .yomi-chapter-reader .tsugi-chapter-toolbar .tsugi-reader-comments {
+  min-block-size:44px; min-inline-size:44px;
+}
+.tsugi-reader-comments-error { margin:0; padding:8px 18px; color:var(--tsugi-muted); background:var(--tsugi-surface); font-size:13px; }
+@media(max-width:480px) {
   :root[data-host='desktop'] .yomi-chapter-reader .tsugi-chapter-toolbar:not(.tsugi-chapter-footer) {
     display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); padding:8px 12px; gap:4px 8px;
   }
   .yomi-chapter-reader .tsugi-reader-exit { grid-column:1; grid-row:1; }
   .yomi-chapter-reader .tsugi-reader-exit > span { display:none; }
-  .yomi-chapter-reader .tsugi-reader-title { grid-column:2 / 6; grid-row:1; }
-  .yomi-chapter-reader .tsugi-reader-settings-trigger { grid-column:6; grid-row:1; }
+  :root[data-host='desktop'] .yomi-chapter-reader .tsugi-chapter-toolbar:has(> .tsugi-reader-comments) {
+    grid-template-columns:repeat(7,minmax(0,1fr)); column-gap:4px;
+  }
+  .yomi-chapter-reader .tsugi-reader-title { grid-column:2 / -2; grid-row:1; }
+  .yomi-chapter-reader .tsugi-reader-settings-trigger { grid-column:-2; grid-row:1; }
   :root[data-host='desktop'] .yomi-chapter-reader .tsugi-chapter-toolbar:not(.tsugi-chapter-footer) > button {
     justify-content:center; min-width:0; padding:6px;
   }

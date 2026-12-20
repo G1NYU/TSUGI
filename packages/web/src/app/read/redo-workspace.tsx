@@ -35,9 +35,9 @@ async function closeChapter(open: EngineOpenChapter) {
   const result = await readEngineRequest<{ closed: boolean }>({ kind: 'close-chapter', chapter: open.identity, session: open.session });
   if (typeof result?.closed !== 'boolean') throw invalid();
 }
-async function preferencesKey(identity: ReaderIdentity<'manga'>) {
+async function readerIdentityKey(identity: ReaderIdentity<'manga' | 'chapter'>) {
   try {
-    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(['tsugi-reader-engine', identity.engine, identity.id])));
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([identity.kind==='manga' ? 'tsugi-reader-engine' : 'tsugi-source-chapter-v1', identity.engine, identity.id])));
     return Array.from(new Uint8Array(bytes), value => value.toString(16).padStart(2, '0')).join('');
   } catch { return undefined; }
 }
@@ -56,6 +56,7 @@ export function useRedoWorkspace({ probe, active, inventoryActive, visible, busy
   const [open, setOpen] = React.useState<EngineOpenChapter | null>(null);
   const [progress, setProgress] = React.useState<Record<string, EngineProgress>>({});
   const [readerKey, setReaderKey] = React.useState<string>();
+  const [chapterCommentId, setChapterCommentId] = React.useState<string>();
   const [error, setError] = React.useState('');
   const [working, setWorking] = React.useState(false);
   const returnView = React.useRef<View>('catalogue');
@@ -209,7 +210,7 @@ export function useRedoWorkspace({ probe, active, inventoryActive, visible, busy
       // The shared reader saves and closes before a chapter switch. On an
       // unsuccessful next open, return to the confirmed detail list.
       setOpen(null);
-      const key = await preferencesKey(manga);
+      const [key, commentId] = await Promise.all([readerIdentityKey(manga),readerIdentityKey(chapter.identity)]);
       if (!current()) return;
       const result = await send<EngineOpenChapter>({ kind: 'chapter', chapter: chapter.identity });
       if (!result?.identity || !sameIdentity(result.identity, chapter.identity) ||
@@ -217,6 +218,7 @@ export function useRedoWorkspace({ probe, active, inventoryActive, visible, busy
           result.pageCount < 1 || result.pageCount > 2000 || !checkedProgress(result.resume, result.pageCount)) throw invalid();
       if (!current()) { await closeChapter(result).catch(() => {}); return; }
       setReaderKey(key);
+      setChapterCommentId(commentId);
       setProgress(previous => ({ ...previous, [chapter.identity.id]: result.resume }));
       setOpen(result);
     });
@@ -225,7 +227,7 @@ export function useRedoWorkspace({ probe, active, inventoryActive, visible, busy
     if (!open) return;
     setProgress(previous => ({ ...previous, [open.identity.id]: { index, pageCount: open.pageCount, finished: finished || !!previous[open.identity.id]?.finished } }));
   }
-  return { capability, inventory, view, source, catalogue, saved, details, open, progress, readerKey, error,
+  return { capability, inventory, view, source, catalogue, saved, details, open, progress, readerKey, chapterCommentId, error,
     busy: busy || working, reviewed, loadSources, browse, showSaved, showDetails, back, toggleLibrary, openChapter,
     repositories, repositoryAction, showCatalogueOrigin,
     savedProgress, closeReader: () => setOpen(null) };
@@ -455,7 +457,7 @@ export function RedoReader({ workspace: w, visible, onMusic, onAppSettings }: { 
   }), [open]);
   if (!chapter) return <p role="alert">{t({ id: 'Could not verify the Reader engine response.', message: 'Could not verify the Reader engine response.' })}</p>;
   return <ChapterReader key={open.session} transport={transport} title={details.title.title} identity={w.readerKey}
-    visible={visible} onMusic={onMusic} onAppSettings={onAppSettings} chapter={chapter} session={open.session}
+    visible={visible} onMusic={onMusic} onAppSettings={onAppSettings} chapter={{...chapter,sourceCommentId:w.chapterCommentId}} session={open.session}
     count={open.pageCount} start={open.resume.index} chapters={chapters}
     previous={neighboringChapter(chapters,chapter,-1)} next={neighboringChapter(chapters,chapter,1)}
     onClose={w.closeReader} onChapter={row => { const selected = details.chapters[row.id - 1]; if (selected) void w.openChapter(selected); }}

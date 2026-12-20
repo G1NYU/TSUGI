@@ -1266,15 +1266,13 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
         <p><Trans>Install an extension to browse its novels and read chapters.</Trans></p>
         <button className="tsugi-read-action tsugi-series-primary" type="button" onClick={()=>onTabChange('extensions')}><Trans>Find extensions</Trans></button></div>}
       {!!installed.length&&<form className="tsugi-lnreader-browse tsugi-novel-filters" onSubmit={event=>{event.preventDefault();void search(query,selection);}} aria-label={t`Search installed novel sources`}>
-        <label className="tsugi-reading-global" data-tsugi-search="compact"><BrushSearch aria-hidden/>
-          <CompactSearch ref={titleField} fieldClass="grow" type="search" maxLength={220} value={query} aria-label={t`Novel title or author`}
-            placeholder={chosen?t`Search this source`:t`Search all installed sources`} onChange={event=>setQuery(event.target.value)}/>
-        </label>
+        <CompactSearch ref={titleField} fieldClass="grow" type="search" maxLength={220} value={query} aria-label={t`Novel title or author`}
+          placeholder={chosen?t`Search this source`:t`Search titles across sources`} onChange={event=>setQuery(event.target.value)}/>
         <button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={!!busy||(!selection&&query.trim().length<2)}>{query.trim().length>=2?<Trans>Search</Trans>:chosen?<Trans>Browse</Trans>:<Trans>Search</Trans>}</button>
         {!chosen&&resultQuery!==null&&<button type="button" className="tsugi-read-action" onClick={resetBrowse}><Trans>Clear search</Trans></button>}
       </form>}
       {!chosen&&!target&&resultQuery===null&&!!installed.length&&<>
-        {installed.length>5&&<div className="tsugi-reading-filters tsugi-novel-filters">
+        {installed.length>5&&<div className="tsugi-reading-filters tsugi-novel-filters tsugi-novel-source-filter">
           <CompactSearch fieldClass="grow" type="search" aria-label={t`Filter installed sources`} placeholder={t`Filter installed sources`} value={sourceFilter} onChange={event=>setSourceFilter(event.target.value)}/>
         </div>}
         <ul className="tsugi-novel-source-rows" aria-label={t`Installed novel sources`}>

@@ -2,13 +2,12 @@ import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import { FiBookmark, FiCheck, FiMessageSquare, FiSearch } from 'react-icons/fi';
+import { FiBookmark, FiCheck, FiSearch } from 'react-icons/fi';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { readListenJournal, loadReadJournal, type JournalSource } from '@/lib/hosts/shell/taste-journal-media';
 import { TsugiMediaIcon } from '@/components/tsugi-brand';
 import { askMediaQuestion, supportsMediaPlanner, useMediaPlannerPreference } from '@/lib/media-planner';
 import { MediaPlannerKeyMenu } from '@/components/media-planner-key';
-import { hasTsugiCommunity, openTsugiCommunity, watchCommunityKey } from '@/lib/hosts/shell/community';
 import { readWatchArtworkCandidates } from '@/lib/hosts/shell/watch-artwork';
 import { watchResumePresentation } from '@/lib/hosts/shell/watch-presentation';
 import { Artwork } from '@/components/media/cards';
@@ -19,6 +18,8 @@ import { loadExactPublicAnime, loadPublicAnimeGenre } from './anime-public-disco
 import { WatchHype } from './watch-hype';
 import { SelectionGlide } from './selection-glide';
 import { WatchTasteWave } from './watch-taste-wave';
+import { TasteAnswer, TasteMission } from './watch-taste-mission';
+import { TasteClock, TasteFlap, TasteWatchStats } from './watch-taste-instruments';
 import { parseTasteCommand, type TasteCommandScope } from './watch-taste-command';
 import './watch-taste.css';
 
@@ -61,56 +62,6 @@ function JournalFilters({ value, choose, group }: { value: Filter; choose(value:
   </div>;
 }
 
-function TasteFlap({value}: {value: number | '–'}) {
-  const text = String(value);
-  const [frame,setFrame] = React.useState({previous:text,current:text});
-  if (frame.current!==text) setFrame({previous:frame.current,current:text});
-  const size = Math.max(frame.previous.length,text.length);
-  const previous = frame.previous.padStart(size,' ');
-  const current = text.padStart(size,' ');
-  return <strong className="tsugi-taste-flap">
-    <span className="sr-only">{text}</span>
-    <span className="tsugi-taste-flap-digits" aria-hidden="true">
-      {Array.from(current,(digit,index)=><span className="tsugi-taste-flap-digit" key={index}>
-        <span>{digit}</span>
-        {previous[index]!==digit && <React.Fragment key={previous[index]+digit}>
-          <i data-flap="old-top">{previous[index]}</i><i data-flap="old-bottom">{previous[index]}</i>
-          <i data-flap="new-bottom">{digit}</i>
-        </React.Fragment>}
-      </span>)}
-    </span>
-  </strong>;
-}
-
-const tasteAnswerPreviewLimit = 120;
-
-function TasteAnswer({ answer }: { answer: string }) {
-  const [expanded, setExpanded] = React.useState(false);
-  const id = React.useId();
-  const compact = answer.replace(/\s+/gu, ' ').trim();
-  const segments = new Intl.Segmenter().segment(compact);
-  const boundary = segments.containing(tasteAnswerPreviewLimit)?.index;
-  const canExpand = boundary !== undefined || answer.split("\n").length > 2;
-  let preview = compact;
-  if (boundary !== undefined) {
-    const sentence = new Intl.Segmenter(undefined, { granularity: 'sentence' }).segment(compact).containing(0)?.segment.trim();
-    const prefix = compact.slice(0, boundary);
-    const space = prefix.lastIndexOf(' ');
-    preview = sentence && sentence.length <= boundary
-      ? sentence
-      : (space > boundary / 2 ? prefix.slice(0, space) : prefix).trimEnd() + '…';
-  }
-  return <div className="tsugi-taste-answer">
-    <div role="status">
-      <small><Trans>AI answer · Not checked against your library or catalogue</Trans></small>
-      <p id={id} dir="auto">{expanded || !canExpand ? answer : preview}</p>
-    </div>
-    {canExpand && <button type="button" className="tsugi-taste-link" data-focus="own" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(value => !value)}>
-      {expanded ? t`Collapse answer` : t`Expand answer`}
-    </button>}
-  </div>;
-}
-
 export function WatchTaste({ profileId, active, hidden, busy, headingId, posterPattern, openTitle, favorites, changeFavorite, openFavorites, openContinue, searchWatch, actions }: {
   profileId: number;
   active: boolean;
@@ -141,17 +92,18 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
   const [commandQuery, setCommandQuery] = React.useState('');
   const preference = useMediaPlannerPreference();
   const [asking, setAsking] = React.useState(false);
+  const [missionAsking, setMissionAsking] = React.useState(false);
   const [answer, setAnswer] = React.useState('');
   const [commandStatus, setCommandStatus] = React.useState('');
-  const [commandShelf, setCommandShelf] = React.useState<Shelf>();
+  const [commandShelf, setCommandShelf] = React.useState<Shelf & {kind:TasteKind}>();
   const commandFlight = React.useRef<AbortController|null>(null);
   const commandInput = React.useRef<HTMLInputElement>(null);
   const plannerRef = React.useRef<HTMLDivElement>(null);
+  const tasteSettingsRef = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     if (!active || hidden) commandFlight.current?.abort();
     return () => commandFlight.current?.abort();
   },[active,hidden]);
-  const [communityStatus, setCommunityStatus] = React.useState<'idle'|'opening'|'error'>('idle');
   const libraryRef = React.useRef<HTMLElement>(null);
   const chartRef = React.useRef<HTMLDivElement>(null);
   const [day, setDay] = React.useState(6);
@@ -164,7 +116,7 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
   const [selected, setSelected] = React.useState('');
   const [dismissed, setDismissed] = React.useState(() => storedDismissals(profileId));
   const [feedback, setFeedback] = React.useState('');
-  const journalRef = React.useRef<HTMLElement>(null), builderRef = React.useRef<HTMLElement>(null);
+  const builderRef = React.useRef<HTMLElement>(null);
   const language = i18n.locale;
   const artwork = React.useMemo(() => history ? readWatchArtworkCandidates(profileId) : () => [],[profileId,history]);
 
@@ -236,13 +188,14 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
     return { date, entries:[...watch,...local].sort((a,b) => b.at - a.at) };
   });
   const currentDay = days[day], week = days.reduce((total, date) => total + date.entries.length, 0);
+  const dateText = currentDay.date.toLocaleDateString(language,{day:'numeric',month:'long',weekday:'long'});
   const max = Math.max(1, ...days.map(date => date.entries.length));
   const metricReady=(kind: Medium)=>kind==='watch' ? !!history : deviceActivity &&
     (kind==='listen' ? deviceSources.music?.status==='ready' :
       deviceSources.books?.status==='ready' || deviceSources.manga?.status==='ready');
   const activity = currentDay.entries.filter(row => activityFilter === 'all' || row.medium === activityFilter);
   const allPicks: Pick[] = tasteKinds.flatMap(kind => {
-    const shelf = kind==='anime' && commandShelf ? commandShelf : shelves[kind];
+    const shelf = commandShelf?.kind===kind ? commandShelf : shelves[kind];
     return shelf?.items.map(item => ({ kind, item, seed:shelf.seed })) ?? [];
   });
   const picks = allPicks.filter(({kind,item}) => (pickFilter === 'all' || pickFilter === kind) && !dismissed.includes(titleKey(item)));
@@ -254,13 +207,13 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
   const pending = !historyFailed && tasteKinds.some(kind => !shelves[kind]);
   const recent = React.useMemo(() => {
     const seen = new Set<string>();
-    return [...(history ?? [])].sort((a,b) => b.updatedAt-a.updatedAt).flatMap(({progress,updatedAt}) => {
+    return [...(history ?? [])].sort((a,b) => b.updatedAt-a.updatedAt).flatMap(({progress,updatedAt,importedStremio}) => {
       const kind = tasteKind(progress.mediaType,progress.itemId);
       const item = {id:progress.itemId,mediaType:progress.mediaType,name:progress.title};
       const key = titleKey(item);
       if (!kind || seen.has(key)) return [];
       seen.add(key);
-      return [{item,kind,key,art:artwork(progress),detail:progress.episodeTitle,progress,updatedAt}];
+      return [{item,kind,key,art:artwork(progress),detail:progress.episodeTitle,progress,updatedAt,importedStremio}];
     }).slice(0,12);
   },[history,artwork]);
   const featured = recent.find(({key})=>key===featuredKey) ?? recent[0];
@@ -270,9 +223,6 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
   const featuredDate=featured && Number.isFinite(featured.updatedAt)
     ? new Date(featured.updatedAt).toLocaleDateString(language,{day:'numeric',month:'short'}) : undefined;
   const remainingMinutes=featuredResume?.remainingMinutes;
-  const discussionKey = featured ? watchCommunityKey(featured.kind,featured.item.id) : undefined;
-  const hasDiscussion = discussionKey !== undefined && hasTsugiCommunity(discussionKey);
-  const hasWelcome = hasTsugiCommunity('welcome');
   const libraryRows = view==='saved'
     ? (favorites ?? []).flatMap(item=>{
         const kind=tasteKind(item.mediaType,item.id);
@@ -343,7 +293,7 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
         const results=unseenTasteTitles('anime',await readRelated(profileId,'anime',seed,task.signal),tasteHistory(history??[],[]).anime);
         if(task.signal.aborted)return;
         if(!results.length){setCommandStatus(t`No related catalogue titles found.`);return;}
-        setCommandShelf({items:results,seed:seed.title});
+        setCommandShelf({items:results,seed:seed.title,kind:'anime'});
         setPickFilter('anime');setSelected('');setFeedback('');setCommandStatus('');
         showLibrary('taste');
       }catch{if(!task.signal.aborted)setCommandStatus(t`Couldn’t load related anime. Try again.`);}
@@ -364,18 +314,26 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
     }
     setCommandStatus(t`Try a title, a media question, or one of the example commands.`);
   }
-  async function openDiscussion(key: string) {
-    if (!hasTsugiCommunity(key)) return;
-    setCommunityStatus('opening');
-    try { await openTsugiCommunity(key); setCommunityStatus('idle'); }
-    catch { setCommunityStatus('error'); }
-  }
-
-  const dateText = currentDay.date.toLocaleDateString(language, { day:'numeric', month:'long', weekday:'long' });
-
   function jump(node: HTMLElement | null) {
     node?.focus({ preventScroll:true });
     node?.scrollIntoView({ block:'start' });
+  }
+
+  async function missionPicks(seed: TasteSeed, kind: TasteKind, signal: AbortSignal) {
+    const seen = tasteHistory(history ?? [],[])[kind];
+    const candidates = unseenTasteTitles(kind,await readRelated(profileId,kind,seed,signal),seen);
+    if (signal.aborted || !candidates.length) return false;
+    setCommandShelf({items:candidates,seed:seed.title,kind});
+    setPickFilter(kind); setSelected(''); setFeedback('');
+    showLibrary('taste');
+    return true;
+  }
+
+  function openMissionSettings() {
+    const settings = tasteSettingsRef.current?.querySelector('details');
+    if (!settings) return;
+    settings.open = true;
+    jump(settings.querySelector('summary'));
   }
 
   function openHype() {
@@ -408,12 +366,9 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
   }
 
   return <section className="tsugi-taste" data-ui="watch-taste" aria-labelledby={headingId} hidden={hidden} inert={hidden}>
-    <div className="tsugi-taste-topline"><nav aria-label={t`Journal sections`}>
-      <button type="button" onClick={()=>jump(journalRef.current)}><Trans>Daily</Trans></button>
-      <button type="button" onClick={openHype}><Trans>Hype</Trans></button>
-    </nav><time dateTime={currentDay.date.toISOString()}>{dateText}</time><MediaPlannerKeyMenu disabled={busy} questions/></div>
+    <div ref={tasteSettingsRef} className="tsugi-taste-topline"><TasteClock locale={language} active={active && !hidden}/><MediaPlannerKeyMenu disabled={busy} questions/></div>
 
-    <section className="tsugi-taste-hero" ref={journalRef} tabIndex={-1} aria-label={t`Daily watch journal`}>
+    <section className="tsugi-taste-hero" aria-label={t`Daily watch journal`}>
       <div className="tsugi-taste-hero-art" aria-hidden="true">
         <img src="/design/watch/watch-taste-waterfront.webp" alt="" draggable={false}/>
         {!!featuredArt.length && <Artwork key={featured?.key} src={featuredArt} alt="" eager highPriority className="tsugi-taste-featured-backdrop"/>}
@@ -440,7 +395,7 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
           {!featured.progress.completed && remainingMinutes!==undefined && <div><dt><Trans>Time left</Trans></dt><dd><Trans>{remainingMinutes} min left</Trans></dd></div>}
         </dl> : <p className="tsugi-taste-muted"><Trans>Nothing recorded yet.</Trans></p>}
         {recent.length > 0 && <><p className="tsugi-taste-eyebrow"><Trans>Recently watched</Trans></p><div className="tsugi-taste-hero-queue" role="group" aria-label={t`Select a featured title`}>
-          {recent.slice(0,3).map(row=><button type="button" key={row.key} aria-label={row.item.name} aria-pressed={featured?.key===row.key} onClick={()=>{setFeaturedKey(row.key);setCommunityStatus('idle');}}>
+          {recent.slice(0,3).map(row=><button type="button" key={row.key} aria-label={row.item.name} aria-pressed={featured?.key===row.key} onClick={()=>{setFeaturedKey(row.key);}}>
             <span className="tsugi-taste-queue-art"><Artwork src={watchLandscapeSources(row.item,posterPattern,...row.art)} alt="" eager standIn={row.item.name}/></span>
           </button>)}
         </div></>}
@@ -448,7 +403,7 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
     </section>
 
     <section className="tsugi-taste-command tsugi-taste-panel" aria-label={t`TSUGI Command`}>
-      <header className="tsugi-taste-section-head"><h2><Trans>TSUGI Command</Trans></h2><small><Trans>Search a title or ask a question</Trans></small></header>
+      <header className="tsugi-taste-section-head"><h2 className="tsugi-taste-instrument-title"><Trans>TSUGI Command</Trans></h2><small><Trans>Search a title or ask a question</Trans></small></header>
       <form className="tsugi-taste-command-form" onSubmit={event=>void runCommand(event)}>
         <select aria-label={t`Search in`} value={commandScope} onChange={event=>setCommandScope(event.target.value as TasteCommandScope)}>
           {scopeOptions.map(({scope,title,ready})=><option key={scope} value={scope} disabled={!ready}>{title}</option>)}
@@ -465,7 +420,7 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
     <div className="tsugi-taste-columns">
       <div className="tsugi-taste-stack">
         <section className="tsugi-taste-metrics tsugi-taste-panel" aria-label={t`Library and activity`}>
-          <header className="tsugi-taste-section-head"><h2><Trans>Library &amp; activity</Trans></h2><small>{day===6 ? t`Today` : dateText}</small></header>
+          <header className="tsugi-taste-section-head"><h2 className="tsugi-taste-instrument-title"><Trans>Library &amp; activity</Trans></h2><small>{day===6 ? t`Today` : dateText}</small></header>
           <div className="tsugi-taste-meter-grid">
             <div className="tsugi-taste-meter"><TasteFlap value={history ? currentDay.entries.length : '–'}/><small><Trans>Recorded updates</Trans></small></div>
             {media.map(kind=><div key={kind} className="tsugi-taste-meter" data-kind={kind}>
@@ -541,10 +496,13 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
       <div className="tsugi-taste-planner" ref={plannerRef}>{actions}</div>
     </section>}
         </section>
+        {active && !hidden && <TasteMission recent={recent} featured={featured?.key} posterPattern={posterPattern}
+          preference={preference} busy={busy} onSettings={openMissionSettings} onMix={desktop?.openMusicMix}
+          onPicks={missionPicks} onAiBusy={setMissionAsking} onHype={showHype?undefined:openHype}/>}
       </div>
       <div className="tsugi-taste-stack">
       <section className="tsugi-taste-panel" aria-label={t`Activity`}>
-        <header className="tsugi-taste-section-head"><h2><Trans>Activity</Trans></h2>
+        <header className="tsugi-taste-section-head"><h2 className="tsugi-taste-instrument-title"><Trans>Activity</Trans></h2>
           <div className="tsugi-taste-pills" role="group" aria-label={t`Filter activity`}>
             {(['all',...media] as const).map(kind => <button key={kind} type="button" aria-pressed={kind===activityFilter} onClick={() => setActivityFilter(kind)}>{kind==='all'?label('all'):mediumLabel(kind)}</button>)}
           </div>
@@ -601,27 +559,13 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
           <button type="button" className="tsugi-taste-link" onClick={()=>showLibrary('taste')}><Trans>Explore your picks</Trans></button>
         </div>
       </aside>
+      <TasteWatchStats history={history}/>
       </div>
     </div>
 
-    <section className="tsugi-taste-community tsugi-taste-panel" aria-label={t`TSUGI Community`}>
-      <header className="tsugi-taste-section-head"><h2><Trans>TSUGI Community</Trans></h2></header>
-      <div className="tsugi-taste-community-info">
-        <FiMessageSquare className="tsugi-taste-community-glyph" aria-hidden="true"/>
-        <h3><Trans>Join the discussion</Trans></h3>
-        <p className="tsugi-taste-muted">{hasDiscussion ? t`Read the public discussion and sign in with GitHub to reply in the community window.` : featured
-          ? t`No in-app discussion for this title yet.` : t`Watch a title to find its discussion here.`}</p>
-        <div className="tsugi-taste-actions">
-          {hasDiscussion && discussionKey && <button type="button" data-primary disabled={communityStatus==='opening'} onClick={()=>void openDiscussion(discussionKey)}><Trans>Open discussion</Trans></button>}
-          {hasWelcome && <button type="button" disabled={communityStatus==='opening'} onClick={()=>void openDiscussion('welcome')}><Trans>Open community welcome</Trans></button>}
-          {!showHype && <button type="button" onClick={openHype}><Trans>Explore Hype</Trans></button>}
-        </div>
-        {communityStatus==='error' && <p role="status"><Trans>Couldn’t open the discussion. Try again.</Trans></p>}
-      </div>
-      {showHype && <section className="tsugi-hype" ref={hypeRef} tabIndex={-1} aria-label={t`Hype`}>
-        {active && !hidden && <WatchHype key={profileId} profileId={profileId} history={history} historyFailed={historyFailed} refresh={()=>setRetry(value=>value+1)} manga={localRows}/>}
-      </section>}
-    </section>
-    <WatchTasteWave state={asking?'asking':answer?'answer':preference.key?'ready':'standby'} onOpen={()=>jump(commandInput.current)}/>
+    {showHype && <section className="tsugi-hype tsugi-taste-panel" ref={hypeRef} tabIndex={-1} aria-label={t`Hype`}>
+      {active && !hidden && <WatchHype key={profileId} profileId={profileId} history={history} historyFailed={historyFailed} refresh={()=>setRetry(value=>value+1)} manga={localRows}/>}
+    </section>}
+    <WatchTasteWave state={asking||missionAsking?'asking':answer?'answer':preference.key?'ready':'standby'} onOpen={()=>jump(commandInput.current)}/>
   </section>;
 }

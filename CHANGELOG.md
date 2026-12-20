@@ -1,5 +1,14 @@
 # Changelog
 
+## TSUGI 0.9.9 release candidate (unpublished)
+
+- **Your Taste:** The Media Library fills its rows, including partial rows. Mission Brief uses the old comments space for spoiler-free AI debriefs, unwatched follow-ups, and mood-mix prompts. The waveform reacts to a request; answers are concise by default and expandable. The AI receives the selected title only when asked. Opening a mix prompt does not change playback or Up Next.
+- **Reader:** Chapter discussions open from the chapter without pasting links. Verified catalogue-linked chapters share their thread; exact source IDs are used where a shared identity is unavailable. Posting requires a GitHub account.
+- **Light Novels:** Title search and installed-source filtering use distinct, aligned fields.
+- **Windows updater:** Installer integrity and file-lock scans no longer block the progress window. Normal install and shutdown safeguards are unchanged.
+
+Release gate: one Windows x64 candidate from the exact source revision. Verify its portable ZIP, installed upgrade from public 0.9.8 and legacy 0.1.22, and the candidate's actual Windows updater handoff before publishing. The first update from 0.9.8 itself uses the existing 0.9.8 updater; users get the improved handoff for later updates.
+
 ## Development test build #209 — 2026-12-18
 
 - Removed redundant UI separators in the combined desktop cleanup.

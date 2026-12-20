@@ -222,6 +222,7 @@ readerSmoke: try {
       storageError: false, busy: false,
     });
     state.enableChapterDiscussionFixture = () => {
+      chapters[0].sourceCommentId = 'ca'.repeat(32);
       chapters[1].mangaDexChapterId = '12345678-1234-4234-8234-123456789012';
       window.aiostreamsApp.communityMediaThreads = true;
       state.chapterDiscussions = [];
@@ -235,7 +236,7 @@ readerSmoke: try {
       subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
       send(message) {
         if (message.type === 'open-community' && state.chapterDiscussions) {
-          state.chapterDiscussions.push(message.key);
+          state.chapterDiscussions.push({key:message.key,context:message.context});
           emit({type:'open-community-result',request:message.request,opened:state.chapterDiscussions.length>1});
           return;
         }

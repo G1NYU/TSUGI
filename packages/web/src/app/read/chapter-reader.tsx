@@ -1,7 +1,9 @@
 import { CompactSearch } from '@/components/shell/search-controls';
 import { BrushBack as FiArrowLeft, BrushLeft as FiChevronLeft, BrushRight as FiChevronRight, BrushMinus as FiMinus, BrushPlus as FiPlus, BrushExpand as FiMaximize, BrushShrink as FiMinimize, BrushList as FiList, BrushClose as FiX, TsugiAppSettingsIcon, TsugiWorkspaceSettingsIcon } from '@/components/tsugi-icons';
 import React from 'react';
+import { FiMessageSquare } from 'react-icons/fi';
 import { useMediaPresence } from '@/lib/rich-presence';
+import { sharedChapterKey, sourceChapterKey } from './chapter-comments';
 import { hasTsugiCommunity, openTsugiCommunity } from '@/lib/hosts/shell/community';
 import { ownDirectionalKeys } from '@/lib/input/dispatch';
 import { t } from '@lingui/core/macro';
@@ -27,6 +29,7 @@ type Props = {
   transport?: ChapterTransport;
   title: string;
   identity?: string;
+  commentSeries?: string;
   visible: boolean;
   onMusic?: () => void;
   onAppSettings?: () => void;
@@ -43,7 +46,7 @@ type Props = {
   completedAt?: number;
 };
 type Page = { url: string; ratio?: number; shown?: boolean; error?: string };
-export function ChapterReader({ title, identity, visible, onMusic, onAppSettings, chapter, session, count, start, chapters, previous, next, onClose, onChapter, onSaved, completedAt, transport }: Props) {
+export function ChapterReader({ title, identity, commentSeries, visible, onMusic, onAppSettings, chapter, session, count, start, chapters, previous, next, onClose, onChapter, onSaved, completedAt, transport }: Props) {
   const [scope, setScope] = React.useState(() => {
     const local = readTitleReaderPreferences(identity);
     return { enabled: local !== null, value: local ?? readReaderPreferences() };
@@ -71,11 +74,15 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
   const [settings, setSettings] = React.useState(false);
   const [chapterMenu, setChapterMenu] = React.useState(false);
   const [communityStatus, setCommunityStatus] = React.useState<'idle' | 'opening' | 'error'>('idle');
-  const chapterCommunityKey = chapter.mangaDexChapterId ? 'manga:' + chapter.mangaDexChapterId : '';
-  async function openChapterDiscussion() {
+  const chapterCommentsLabel = t({ id: "Chapter comments", message: "Chapter comments" });
+  const releaseDiscussion = chapter.mangaDexChapterId ? 'manga:' + chapter.mangaDexChapterId.toLowerCase() : undefined;
+  const sharedDiscussion = sharedChapterKey(commentSeries,chapter.chapterNumber);
+  const sourceDiscussion = sourceChapterKey(chapter.sourceCommentId);
+  const chapterCommunityKey = [sharedDiscussion,releaseDiscussion,sourceDiscussion].find(key => key && hasTsugiCommunity(key));
+  async function openChapterDiscussion(key: string) {
     setCommunityStatus('opening');
     try {
-      await openTsugiCommunity(chapterCommunityKey);
+      await openTsugiCommunity(key, Array.from(`${title} · ${chapter.name}`).slice(0,200).join(''));
       setCommunityStatus('idle');
     } catch {
       setCommunityStatus('error');
@@ -614,11 +621,19 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
       <button ref={chapterTrigger} className="tsugi-read-action" aria-keyshortcuts={bindings.chapters} aria-label={t({ id: "Chapter list", message: "Chapter list" })} aria-expanded={chapterMenu} onClick={() => { setBoundary(null); setChapterMenu(!chapterMenu); setSettings(false); }}><FiList aria-hidden /><span className="tsugi-reader-chapter-label">{chapter.name}</span></button>
       <button className="tsugi-read-action" aria-label={t({ id: "Previous chapter", message: "Previous chapter" })} aria-keyshortcuts={bindings.previousChapter} title={previous?.name} disabled={closing || !previous} onClick={() => previous && leave(() => onChapter(previous))}><FiChevronLeft aria-hidden /></button>
       <button className="tsugi-read-action" aria-label={t({ id: "Next chapter", message: "Next chapter" })} aria-keyshortcuts={bindings.nextChapter} title={next?.name} disabled={closing || !next} onClick={() => next && leave(() => onChapter(next))}><FiChevronRight aria-hidden /></button>
+      {chapterCommunityKey &&
+        <button type="button" className="tsugi-read-action tsugi-reader-comments" disabled={closing || communityStatus === 'opening'}
+          aria-label={chapterCommentsLabel} title={chapterCommentsLabel} onClick={()=>void openChapterDiscussion(chapterCommunityKey)}>
+          <FiMessageSquare aria-hidden/><span className="tsugi-reader-chapter-label"><Trans id="Comments">Comments</Trans></span>
+        </button>}
       {onMusic && <button className="tsugi-read-action" disabled={closing} onClick={() => leave(onMusic, false, false)} aria-label={t({ id: "Music", message: "Music" })}><TsugiMediaIcon area="music" /></button>}
       {onAppSettings && <button className="tsugi-read-action" disabled={closing} onClick={onAppSettings} aria-label={t({ id: "App settings", message: "App settings" })}><TsugiAppSettingsIcon /><span className="tsugi-reader-chapter-label"><Trans id="App settings">App settings</Trans></span></button>}
       <button ref={settingsTrigger} className="tsugi-read-action tsugi-reader-settings-trigger" aria-keyshortcuts={bindings.settings} aria-label={t({ id: "Reader settings", message: "Reader settings" })} aria-expanded={settings} onClick={() => { setBoundary(null); setSettings(!settings); setChapterMenu(false); }}><TsugiWorkspaceSettingsIcon /></button>
       <button className="tsugi-read-action" aria-label={t({ id: "Focus mode", message: "Focus mode" })} aria-pressed={preferences.focus} onClick={() => { setPreferences((old) => ({ ...old, focus: !old.focus })); setChromeVisible(false); }}>{preferences.focus ? <FiMinimize aria-hidden /> : <FiMaximize aria-hidden />}</button>
     </header>
+    {communityStatus === 'error' && <p className="tsugi-reader-comments-error" role="status">
+      <Trans id="Couldn’t open chapter comments. If another discussion is open, close it and try again.">Couldn’t open chapter comments. If another discussion is open, close it and try again.</Trans>
+    </p>}
     <div className="tsugi-chapter-body">
       <div ref={viewport} className="tsugi-chapter-viewport" onScroll={queueScroll}
         onClick={event => {
@@ -666,11 +681,11 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
       {chapterMenu && <aside ref={chapterPanel} className="tsugi-chapter-settings tsugi-reader-chapter-menu" aria-label={t({ id: "Chapter list", message: "Chapter list" })}>
         <div className="flex items-center justify-between gap-2"><h3 className="font-semibold"><Trans id="Chapters">Chapters</Trans></h3><button type="button" className="tsugi-reader-icon" onClick={dismissReaderPanel} aria-label={t({ id: "Close chapter list", message: "Close chapter list" })}><FiX aria-hidden/></button></div>
         <p className="text-sm text-[--tsugi-muted]"><Trans id="Current chapter">Current chapter</Trans> · {chapter.name}{chapter.scanlator?' · '+chapter.scanlator:''}</p>
-        {chapterCommunityKey && hasTsugiCommunity(chapterCommunityKey) && <div className="space-y-1">
-          <button type="button" className="tsugi-read-action" disabled={closing || communityStatus === 'opening'} onClick={openChapterDiscussion}><Trans id="Chapter discussion">Chapter discussion</Trans></button>
-          <p className="text-xs text-[--tsugi-muted]"><Trans id="Replies are public and may contain spoilers.">Replies are public and may contain spoilers.</Trans></p>
-          {communityStatus === 'error' && <p className="text-xs text-[--tsugi-muted]" role="status"><Trans id="Couldn’t open the discussion. Try again.">Couldn’t open the discussion. Try again.</Trans></p>}
-        </div>}
+        {sharedDiscussion && releaseDiscussion && chapterCommunityKey !== releaseDiscussion && hasTsugiCommunity(releaseDiscussion) &&
+          <button type="button" className="tsugi-read-link" disabled={communityStatus === 'opening'} onClick={()=>void openChapterDiscussion(releaseDiscussion)}>
+            <Trans id="MangaDex release comments">MangaDex release comments</Trans>
+          </button>}
+
         <p className="text-xs tabular-nums text-[--tsugi-muted]">{chapterPosition>=0&&<>{chapterPosition+1} / </>}{allChapterGroups.length} <Trans id="chapters">chapters</Trans> · {index+1} / {count} <Trans id="pages">pages</Trans></p>
         <CompactSearch ref={chapterSearch} value={chapterQuery} onChange={(event) => setChapterQuery(event.target.value)} placeholder={t({ id: "Find a chapter", message: "Find a chapter" })} aria-label={t({ id: "Find a chapter", message: "Find a chapter" })} />
         <div className="flex flex-wrap items-center justify-between gap-2">

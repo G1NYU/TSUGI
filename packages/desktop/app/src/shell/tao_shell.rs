@@ -743,10 +743,10 @@ pub fn run(app: App) {
                             }
                             return;
                         }
-                        bridge::Inbound::OpenCommunity { request, key } => {
+                        bridge::Inbound::OpenCommunity { request, key, context } => {
                             if !aiostreams_desktop_core::community::request_id(&request) { return; }
                             let html = if backup_root.is_some() && key.len() <= 200 {
-                                aiostreams_desktop_core::community::Community::configured().and_then(|config| config.page(&key))
+                                aiostreams_desktop_core::community::Community::configured().and_then(|config| config.page(&key, context.as_deref()))
                             } else { None };
                             if let Some(html) = html {
                                 send(UserEvent::OpenCommunity { request, key, html });
@@ -1040,8 +1040,7 @@ pub fn run(app: App) {
             #[cfg(windows)]
             Event::UserEvent(UserEvent::OpenCommunity { request, key, html }) => {
                 let opened = if let Some((current_key, viewer)) = &community_window {
-                    viewer.focus();
-                    current_key == &key
+                    if current_key == &key { viewer.focus(); true } else { false }
                 } else if tsugi_installing.load(std::sync::atomic::Ordering::Acquire) {
                     false
                 } else {

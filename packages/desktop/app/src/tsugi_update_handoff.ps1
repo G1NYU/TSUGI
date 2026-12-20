@@ -32,40 +32,6 @@ try {
     $before = (Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json).commit
     if ($before -cnotmatch '^[0-9a-f]{40}$') { exit 1 }
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-    Add-Type -TypeDefinition @'
-using System;
-using System.ComponentModel;
-using System.Runtime.InteropServices;
-using System.Text;
-public static class TsugiFileLocks {
-    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
-    static extern int RmStartSession(out uint session, int flags, StringBuilder key);
-    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
-    static extern int RmRegisterResources(uint session, uint count, string[] paths, uint n, IntPtr processes, uint m, IntPtr services);
-    [DllImport("rstrtmgr.dll")]
-    static extern int RmGetList(uint session, out uint need, ref uint provided, IntPtr entries, ref uint reasons);
-    [DllImport("rstrtmgr.dll")]
-    static extern int RmEndSession(uint session);
-    public static bool IsClear(string[] paths) {
-        uint session;
-        int code = RmStartSession(out session, 0, new StringBuilder(33));
-        if (code != 0) throw new Win32Exception(code);
-        try {
-            for (int i = 0; i < paths.Length; i += 64) {
-                var chunk = new string[Math.Min(64, paths.Length - i)];
-                Array.Copy(paths, i, chunk, 0, chunk.Length);
-                code = RmRegisterResources(session, (uint)chunk.Length, chunk, 0, IntPtr.Zero, 0, IntPtr.Zero);
-                if (code != 0) throw new Win32Exception(code);
-            }
-            uint provided = 0, reasons = 0, need;
-            code = RmGetList(session, out need, ref provided, IntPtr.Zero, ref reasons);
-            if (code == 234) return false;
-            if (code != 0) throw new Win32Exception(code);
-            return need == 0;
-        } finally { RmEndSession(session); }
-    }
-}
-'@
     $progress = New-Object Windows.Forms.Form
     $progress.Text = 'Updating TSUGI'
     $progress.ClientSize = [Drawing.Size]::new(380, 106)
@@ -74,7 +40,7 @@ public static class TsugiFileLocks {
     $progress.ControlBox = $false
     $progress.AutoScaleMode = 'Font'
     $message = New-Object Windows.Forms.Label
-    $message.Text = 'Preparing to install the update…'
+    $message.Text = 'Closing TSUGI safely…'
     $message.AutoSize = $true
     $message.Location = [Drawing.Point]::new(20, 20)
     $bar = New-Object Windows.Forms.ProgressBar
@@ -86,7 +52,6 @@ public static class TsugiFileLocks {
 [Console]::WriteLine('READY')
 [Console]::Out.Flush()
 if ([Console]::OpenStandardInput().ReadByte() -ne 1) { $progress.Dispose(); exit 0 }
-$handle = $null
 $originalExited = $false
 try {
     $progress.Show()
@@ -98,33 +63,79 @@ try {
     } while (-not $originalExited -and [DateTime]::UtcNow -lt $deadline)
     if (-not $originalExited) { throw 'TSUGI did not close in time. No installer was started.' }
     if ((InstalledScope) -ne $scope) { throw 'The installation scope changed.' }
-    # Keep a read-only sharing handle until Windows has opened the verified EXE.
-    $handle = [IO.File]::Open($installer, 'Open', 'Read', 'Read')
-    $sha = [Security.Cryptography.SHA256]::Create()
-    try { $actual = ([BitConverter]::ToString($sha.ComputeHash($handle))).Replace('-', '').ToLowerInvariant() }
-    finally { $sha.Dispose() }
-    if ($actual -cne $config.sha256) { throw 'The downloaded installer no longer matches its checksum.' }
-    $files = @([IO.Directory]::EnumerateFiles((Join-Path $root 'current'), '*', 'AllDirectories'))
-    $files += @('BUILD-INFO.json','.tsugi-installed','README-INSTALL.txt','LICENSE') | ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
-    $deadline = [DateTime]::UtcNow.AddSeconds(12)
-    do {
-        $locked = -not [TsugiFileLocks]::IsClear([string[]]$files)
-        [Windows.Forms.Application]::DoEvents()
-        if ($locked) { Start-Sleep -Milliseconds 250 }
-    } while ($locked -and [DateTime]::UtcNow -lt $deadline)
-    if ($locked) { throw 'A TSUGI file is still in use. Close the other window or player and try again.' }
-    $message.Text = 'Installing the update. TSUGI will reopen automatically.'
-    [Windows.Forms.Application]::DoEvents()
     $setupArguments = @($scope, ('/DIR="' + $root + '"'), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/SP-', '/NORESTART', '/NOCLOSEAPPLICATIONS', '/TSUGIUPDATER=1')
+    $phases = [Collections.Concurrent.ConcurrentQueue[string]]::new()
+    $message.Text = 'Verifying the installer…'
+    [Windows.Forms.Application]::DoEvents()
     $operation = [PowerShell]::Create()
     try {
+        # Keep the progress form responsive during checksum, lock checks and Setup.
         [void]$operation.AddScript({
-            param($file, $setupArgs)
+            param($installer, $root, $expectedHash, $setupArgs, $phases)
             $ErrorActionPreference = 'Stop'
-            (Start-Process -FilePath $file -ArgumentList $setupArgs -Wait -PassThru).ExitCode
-        }.ToString()).AddArgument($installer).AddArgument($setupArguments)
+            # Keep the verified file open without write or delete sharing through Setup.
+            $handle = [IO.File]::Open($installer, 'Open', 'Read', 'Read')
+            try {
+                $sha = [Security.Cryptography.SHA256]::Create()
+                try { $actual = ([BitConverter]::ToString($sha.ComputeHash($handle))).Replace('-', '').ToLowerInvariant() }
+                finally { $sha.Dispose() }
+                if ($actual -cne $expectedHash) { throw 'The downloaded installer no longer matches its checksum.' }
+                $phases.Enqueue('Checking for files still in use…')
+                Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+public static class TsugiFileLocks {
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+    static extern int RmStartSession(out uint session, int flags, StringBuilder key);
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+    static extern int RmRegisterResources(uint session, uint count, string[] paths, uint n, IntPtr processes, uint m, IntPtr services);
+    [DllImport("rstrtmgr.dll")]
+    static extern int RmGetList(uint session, out uint need, ref uint provided, IntPtr entries, ref uint reasons);
+    [DllImport("rstrtmgr.dll")]
+    static extern int RmEndSession(uint session);
+    public static bool WaitUntilClear(string[] paths) {
+        var deadline = Stopwatch.StartNew();
+        uint session;
+        int code = RmStartSession(out session, 0, new StringBuilder(33));
+        if (code != 0) throw new Win32Exception(code);
+        try {
+            for (int i = 0; i < paths.Length; i += 64) {
+                var chunk = new string[Math.Min(64, paths.Length - i)];
+                Array.Copy(paths, i, chunk, 0, chunk.Length);
+                code = RmRegisterResources(session, (uint)chunk.Length, chunk, 0, IntPtr.Zero, 0, IntPtr.Zero);
+                if (code != 0) throw new Win32Exception(code);
+            }
+            do {
+                uint provided = 0, reasons = 0, need;
+                code = RmGetList(session, out need, ref provided, IntPtr.Zero, ref reasons);
+                if (code == 0 && need == 0) return true;
+                if (code != 0 && code != 234) throw new Win32Exception(code);
+                Thread.Sleep(250);
+            } while (deadline.ElapsedMilliseconds < 12000);
+            return false;
+        } finally { RmEndSession(session); }
+    }
+}
+'@
+                $files = @([IO.Directory]::EnumerateFiles((Join-Path $root 'current'), '*', 'AllDirectories'))
+                $files += @('BUILD-INFO.json','.tsugi-installed','README-INSTALL.txt','LICENSE') | ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
+                if (-not [TsugiFileLocks]::WaitUntilClear([string[]]$files)) {
+                    throw 'A TSUGI file is still in use. Close the other window or player and try again.'
+                }
+                $phases.Enqueue('Installing the update. TSUGI will reopen automatically.')
+                (Start-Process -FilePath $installer -ArgumentList $setupArgs -Wait -PassThru).ExitCode
+            } finally { $handle.Dispose() }
+        }.ToString()).AddArgument($installer).AddArgument($root).AddArgument([string]$config.sha256).AddArgument($setupArguments).AddArgument($phases)
         $pending = $operation.BeginInvoke()
-        while (-not $pending.AsyncWaitHandle.WaitOne(100)) { [Windows.Forms.Application]::DoEvents() }
+        [string]$phase = ''
+        while (-not $pending.AsyncWaitHandle.WaitOne(100)) {
+            while ($phases.TryDequeue([ref]$phase)) { $message.Text = $phase }
+            [Windows.Forms.Application]::DoEvents()
+        }
         $exitCode = $operation.EndInvoke($pending)
         if ($operation.HadErrors -or $exitCode.Count -ne 1 -or [int]$exitCode[0] -ne 0) {
             throw 'Windows Setup could not complete the update.'
@@ -150,6 +161,5 @@ try {
         Start-Process -FilePath $currentExe -WorkingDirectory (Split-Path -Parent $currentExe)
     }
 } finally {
-    if ($null -ne $handle) { $handle.Dispose() }
     $progress.Dispose()
 }

@@ -262,11 +262,14 @@ fn project_chapter_community(row: &mut Value) {
     let Some(row) = row.as_object_mut() else { return };
     let original = row.remove("realUrl");
     row.remove("mangaDexChapterId");
+    row.remove("sourceCommentId");
     if let Some(id) = original.as_ref().and_then(Value::as_str)
         .and_then(|url| url.strip_prefix("https://mangadex.org/chapter/"))
         .filter(|id| crate::community::request_id(id))
     {
         row.insert("mangaDexChapterId".into(), Value::String(id.to_ascii_lowercase()));
+    } else if let Some(url) = original.as_ref().and_then(Value::as_str).and_then(crate::community::source_chapter_url) {
+        row.insert("sourceCommentId".into(), json!(backup_identity("tsugi-source-chapter-v1", url.as_str(), "")));
     }
 }
 
@@ -3344,6 +3347,10 @@ mod tests {
             project_chapter_community(&mut row);
             assert_eq!(row, json!({"id":8}));
         }
+        let url = "https://reader.example.org/series/chapter-8";
+        let mut source = json!({"realUrl":url, "sourceCommentId":"forged"});
+        project_chapter_community(&mut source);
+        assert_eq!(source, json!({"sourceCommentId":backup_identity("tsugi-source-chapter-v1",url,"")}));
     }
 
     fn refresh_failure_fixture() -> Value {

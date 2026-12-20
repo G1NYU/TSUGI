@@ -241,6 +241,40 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     const search=picker.getByRole('form',{name:'Search installed novel sources'});
     const box=search.getByRole('searchbox',{name:'Novel title or author',exact:true});
     const editions=picker.getByRole('list',{name:'Matching source editions'});
+    for(const width of [2048,440]){
+      await page.setViewportSize({width,height:width===2048?1124:900});
+      const layout=await search.evaluate(form=>{
+        const field=form.querySelector('[data-tsugi-search]');
+        const workspace=form.closest('[data-ui="lnreader-extensions"]');
+        const title=workspace.querySelector('.tsugi-novel-workspace-heading');
+        const submit=form.querySelector('button[type="submit"]');
+        const f=field.getBoundingClientRect(), a=submit.getBoundingClientRect();
+        const section=workspace.getBoundingClientRect(), heading=title.getBoundingClientRect();
+        const close=[...document.querySelectorAll('button[data-name="close"]')].find(button=>button.getClientRects().length)?.getBoundingClientRect();
+        return {
+          frames:form.querySelectorAll('[data-tsugi-search]').length,
+          icons:field.querySelectorAll('svg').length,
+          headingGap:f.top-heading.bottom,
+          gutterDelta:f.left-heading.left,
+          fieldHeight:f.height,
+          buttonHeight:a.height,
+          centerDelta:Math.abs(f.top+f.height/2-a.top-a.height/2),
+          rightClearance:innerWidth-section.right,
+          closeClearance:close ? heading.top-close.bottom : null,
+          maxWidth:form.getBoundingClientRect().width,
+          fits:a.right<=section.right+1 && f.right<=a.left,
+        };
+      });
+      assert.equal(layout.frames,1,'novel search has one frame, never a search nested inside another');
+      assert.equal(layout.icons,1,'the shared compact search renders a single icon');
+      assert.ok(layout.fits&&Math.abs(layout.gutterDelta)<=1&&layout.headingGap>=0&&layout.headingGap<=32,JSON.stringify(layout));
+      assert.ok(layout.fieldHeight>=44&&layout.buttonHeight>=44&&layout.centerDelta<=1&&layout.maxWidth<=576&&layout.rightClearance>=0,JSON.stringify(layout));
+      if(layout.closeClearance!==null)assert.ok(layout.closeClearance>=8,JSON.stringify(layout));
+      await box.focus();
+      assert.equal(await box.evaluate(el=>el===document.activeElement),true);
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-source-search-'+width+'.png')});
+    }
+    await page.setViewportSize({width:1440,height:900});
     await box.fill('');
     await search.getByRole('button',{name:'Browse',exact:true}).click();
     await editions.waitFor();
@@ -248,7 +282,7 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     await search.getByRole('button',{name:'Search',exact:true}).click();
     await picker.getByText('This source has moved to another site.',{exact:false}).waitFor();
     await box.fill('Blocked');
-    await search.getByRole('button',{name:'Search',exact:true}).click();
+    await box.press('Enter');
     await picker.getByText('This site did not allow the request.',{exact:false}).waitFor();
     await picker.locator('[data-health="limited"]').filter({hasText:'Limited'}).waitFor();
     assert.equal(await picker.getByRole('button',{name:'More results',exact:true}).count(),0,'no result navigation on the first-page error');
@@ -521,6 +555,37 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     const exitLink=await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-lnreader-shelf-links-v1'))[0][1]);
     assert.match(exitLink.chapter,/\/42671\/364$/,'Home preserves the exact linked chapter');
     assert.ok(Math.abs(exitLink.paragraph-12)<=1,'Home captures the linked chapter position before the next scroll event');
+    await page.evaluate(()=>new Promise((resolve,reject)=>{
+      const open=indexedDB.open('tsugi-lnreader-sources-v1',1);
+      open.onerror=()=>reject(open.error);
+      open.onsuccess=()=>{
+        const db=open.result, transaction=db.transaction('novelExtensions','readwrite');
+        transaction.oncomplete=()=>{db.close();resolve();};
+        transaction.onerror=transaction.onabort=()=>{db.close();reject(transaction.error);};
+        const sources=transaction.objectStore('novelExtensions'), first=sources.getAll(undefined,1);
+        first.onsuccess=()=>{
+          for(let index=1;index<=6;index++)sources.put({...first.result[0],sourceKey:'filter-fixture-'+index,name:'Fixture source '+index});
+        };
+      };
+    }));
+    await enter();
+    await novelNav.getByRole('button',{name:'Sources',exact:true}).click();
+    const sourceList=picker.getByRole('list',{name:'Installed novel sources'});
+    const filterBox=picker.getByRole('searchbox',{name:'Filter installed sources'});
+    await filterBox.waitFor();
+    assert.equal(await sourceList.getByRole('listitem').count(),8);
+    const beforeFilter=await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.action?.kind==='novel-get').length);
+    await filterBox.fill('Fixture source 4');
+    assert.equal(await sourceList.getByRole('listitem').count(),1);
+    await sourceList.getByRole('button',{name:/Fixture source 4/}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.action?.kind==='novel-get').length),beforeFilter,'filtering names never searches provider titles');
+    await filterBox.fill('');
+    for(const width of [2048,440]){
+      await page.setViewportSize({width,height:width===2048?1124:900});
+      const field=await box.boundingBox(), filter=await filterBox.boundingBox(), heading=await picker.getByRole('heading',{name:'Installed sources',exact:true}).boundingBox();
+      assert.ok(field&&filter&&heading&&Math.abs(field.x-filter.x)<=1&&Math.abs(heading.x-field.x)<=40&&filter.x+filter.width<=width,'title search and source filter align and fit');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'light-novel-installed-sources-'+width+'.png')});
+    }
     assert.deepEqual(errs,[]);
     console.log('PASS: Novel install, exact edition and chapter resume, guest fetch, tagged repository switching, original install preservation, and Tsundoku notice.');
   }finally{await page.close();}

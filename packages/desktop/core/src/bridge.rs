@@ -497,7 +497,7 @@ pub enum RestorePreviewInvalidation {
 pub enum Inbound {
     #[cfg(windows)]
     GithubProgressExport { request: String, export: crate::github_progress_export::Export },
-    OpenCommunity { request: String, key: String },
+    OpenCommunity { request: String, key: String, context: Option<String> },
     MediaPlannerRequest { request: String, query: crate::media_planner::Query },
     MusicFloating { value: bool },
     MusicFloatingState { snapshot: MusicFloatingSnapshot },

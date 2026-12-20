@@ -1,3 +1,7 @@
+## December 20 — TSUGI 0.9.9 candidate preparation
+
+The next Windows candidate combines the Your Taste layout and Mission Brief, Reader chapter discussions, Light Novels source search, and updater responsiveness. The pinned Windows workflow runs browser and native checks in parallel, then verifies one x64 installer and the new updater handoff before publication. Public Latest is still v0.9.8; no candidate has been published.
+
 ## December 19 — Local Books detail
 
 The detail hero now borrows its atmosphere from the book’s saved or explicitly matched cover. The sharp cover sits beside the synopsis and file details, with reading progress and Read/Resume kept near the title. Book metadata editing remains available on demand, without sending a lookup on open. The rest of Reader is unchanged. No installer queued for this pass.

@@ -9,7 +9,6 @@ import { appBridge } from '@/lib/hosts/shell/bridge';
 import { TsugiMediaIcon } from '@/components/tsugi-brand';
 import { loadMangaDexDiscussion, type JournalActivity } from '@/lib/hosts/shell/taste-journal-media';
 import { loadTmdbReviews, loadTraktThemes, type TmdbReview, type TraktThemes, type WatchHistoryEntry } from '@/lib/hosts/shell/stremio';
-import { hasTsugiCommunity, openTsugiCommunity, watchCommunityKey } from '@/lib/hosts/shell/community';
 import { tasteKind } from '@/lib/hosts/shell/watch-taste';
 
 type Source = { kind: 'movie' | 'series'; id: string } | { kind: 'manga' | 'anime'; id: string };
@@ -96,20 +95,6 @@ function Discussion({profileId, entry}: {profileId: number; entry: Entry}) {
   const [request, setRequest] = useState(0);
   const [result, setResult] = useState<Result>({state: 'idle'});
   const { kind, id } = entry.source;
-  const publicKey = kind === 'manga' ? 'manga:' + id : watchCommunityKey(kind, id);
-  const communityKey = kind !== 'manga' && hasTsugiCommunity(entry.key) ? entry.key : publicKey;
-  const hasCommunity = hasTsugiCommunity(communityKey);
-  const [community, setCommunity] = useState<'idle' | 'opening' | 'error'>('idle');
-
-  async function openCommunity() {
-    setCommunity('opening');
-    try {
-      await openTsugiCommunity(communityKey);
-      setCommunity('idle');
-    } catch {
-      setCommunity('error');
-    }
-  }
   useEffect(() => {
     if (!request || kind === 'anime') return;
     const controller = new AbortController();
@@ -129,14 +114,9 @@ function Discussion({profileId, entry}: {profileId: number; entry: Entry}) {
   const replies = result.state === 'chapter' ? result.discussion?.replies ?? 0 : 0;
   return <section className="tsugi-hype-discussion" aria-label={t`Community`}>
     <h3><Trans>In the conversation</Trans></h3>
-    {hasCommunity && <div className="tsugi-taste-actions">
-      <button type="button" data-primary onClick={openCommunity} disabled={community === 'opening'}><Trans>TSUGI Community</Trans></button>
-      {kind !== 'movie' && kind !== 'manga' && <p className="tsugi-taste-muted"><Trans>Whole-title discussion. May contain later spoilers.</Trans></p>}
-      {community === 'error' && <p className="tsugi-taste-muted" role="status"><Trans>Couldn’t open the discussion. Try again.</Trans></p>}
-    </div>}
     {(kind === 'movie' || kind === 'series') && appBridge()?.traktHype &&
       <TraktBrief profileId={profileId} kind={kind} id={id}/>}
-    {kind === 'anime' ? !hasCommunity && <p className="tsugi-taste-muted"><Trans>No in-app discussion for this title yet.</Trans></p> : <>
+    {kind === 'anime' ? <p className="tsugi-taste-muted"><Trans>No public discussion sources for this title.</Trans></p> : <>
       <p className="tsugi-taste-muted">{kind === 'manga' ? t`MangaDex provides the reply count for this exact chapter, but not the replies.`
         : kind === 'series' ? t`TMDB reviews cover the entire series, not just this episode, and may include spoilers.`
         : t`See the review authors and ratings on TMDB. Full review text isn’t available in TSUGI.`}</p>

@@ -32,26 +32,36 @@ export async function verifyReaderPagedProgressBrowser({browser, origin, install
     },index);
     const unavailable=reader.locator('[data-reader-page="1"]').getByRole('button',{name:'Retry page',exact:true});
     await enter();
-    await reader.getByRole('button',{name:'Chapter list',exact:true}).click();
-    const drawer=reader.locator('.tsugi-reader-chapter-menu');
-    const discussion=drawer.getByRole('button',{name:'Chapter discussion',exact:true});
+    const toolbar=reader.locator('header.tsugi-chapter-toolbar');
+    const discussion=toolbar.getByRole('button',{name:'Chapter comments',exact:true});
     const session=await page.evaluate(()=>window.__readerFixture.activeChapter.session);
+    assert.deepEqual(await page.evaluate(()=>window.__readerFixture.chapterDiscussions),[],'opening a chapter never opens or posts to discussions');
     await discussion.press('Enter');
-    await drawer.getByRole('status').getByText(/Couldn’t open the discussion/).waitFor();
+    await reader.getByRole('status').getByText(/Couldn’t open chapter comments/).waitFor();
     await discussion.press('Enter');
-    await drawer.getByRole('status').getByText(/Couldn’t open the discussion/).waitFor({state:'hidden'});
-    assert.deepEqual(await page.evaluate(()=>window.__readerFixture.chapterDiscussions),
-      Array(2).fill('manga:12345678-1234-4234-8234-123456789012'));
+    await reader.getByRole('status').getByText(/Couldn’t open chapter comments/).waitFor({state:'hidden'});
+    const records=()=>page.evaluate(()=>window.__readerFixture.chapterDiscussions);
+    const second={key:'manga:12345678-1234-4234-8234-123456789012',context:'Tsugi Original Fixture · Chapter 2'};
+    assert.deepEqual(await records(),[second,second]);
     assert.equal(await page.evaluate(()=>window.__readerFixture.activeChapter.session),session);
-    assert.equal(await drawer.getByRole('link').count(),0);
-    for(const width of [1440,390]){
-      await page.setViewportSize({width,height:960});
-      const box=await drawer.boundingBox(), action=await discussion.boundingBox();
-      assert.ok(box && action && action.x>=box.x && action.x+action.width<=box.x+box.width+1);
-      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-chapter-discussion-'+width+'.png')});
+    for(const width of [2048,440,390]){
+      await page.setViewportSize({width,height:width===2048?1124:900});
+      const [bar,action,title]=await Promise.all([toolbar.boundingBox(),discussion.boundingBox(),toolbar.locator('.tsugi-reader-title').boundingBox()]);
+      assert.ok(bar&&action&&title&&action.width>=44&&action.height>=44&&action.x>=bar.x&&action.x+action.width<=bar.x+bar.width+1,JSON.stringify({width,bar,action,title}));
+      assert.ok(await toolbar.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'comments stay inside the Reader toolbar');
     }
     await page.setViewportSize({width:1440,height:960});
+    await reader.getByRole('button',{name:'Chapter list',exact:true}).click();
+    const drawer=reader.locator('.tsugi-reader-chapter-menu');
+    assert.equal(await drawer.getByRole('button',{name:'Chapter comments',exact:true}).count(),0,'one comments action, in the toolbar');
     await drawer.getByRole('button',{name:'Close chapter list',exact:true}).click();
+    await reader.getByRole('button',{name:'Previous chapter',exact:true}).click();
+    await toolbar.locator('.tsugi-reader-title').getByText(/Chapter 1/).waitFor();
+    await discussion.press('Enter');
+    assert.deepEqual(await records(),[second,second,{key:'source-chapter:'+'ca'.repeat(32),context:'Tsugi Original Fixture · Chapter 1'}]);
+    assert.equal(await reader.getByRole('textbox',{name:'Manga catalogue URL'}).count(),0);
+    await reader.getByRole('button',{name:'Next chapter',exact:true}).click();
+    await toolbar.locator('.tsugi-reader-title').getByText(/Chapter 2/).waitFor();
     await unavailable.waitFor();
     await shown(2);
     await reader.getByRole('button',{name:'Next page',exact:true}).click();
@@ -90,6 +100,15 @@ export async function verifyReaderPagedProgressBrowser({browser, origin, install
     await leave();
     assert.deepEqual(await saved(),beforeResize,'resizing to a single page and closing adds no progress write');
     assert.ok((await saved()).every(event=>!event.finished),'viewing, resizing and closing do not mark complete');
+    if(screenshotDir){
+      await enter();
+      await shown(3);
+      for(const width of [2048,390]){
+        await page.setViewportSize({width,height:width===2048?1124:900});
+        await shown(3);
+        await page.screenshot({path:join(screenshotDir,'reader-chapter-discussion-'+width+'.png'),animations:'disabled'});
+      }
+    }
   } finally {await page.close();}
   console.log('PASS: Failed middle spread page never advances the resume anchor or completion; recovery and resize preserve confirmed progress.');
 }
