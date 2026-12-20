@@ -497,6 +497,17 @@ describe('Same-source listening suggestions and opt-in radio continuation',()=>{
     }
     expect(eclipseSearchQueue(chosen,[earlier,chosen,cover,next],'japanese rock')).toEqual([chosen,cover,next]);
   });
+  it('skips live takes, demos and alternate mixes of a song but keeps distinct sequels',()=>{
+    const track={id:'studio',title:'Smells Like Teen Spirit',artist:'Nirvana'};
+    const variants=['1992/Live at Reading','Devonshire Mix','Rehearsal Demo','Del Mar ’91',
+      'Broadcast Rarities) (Re-Mastered Radio Recording'].map((suffix,i)=>({...track,id:'variant-'+i,title:track.title+' ('+suffix+')'}));
+    const next={...track,id:'next',title:'Breed (Live in Amsterdam)'};
+    const anotherVersion={...next,id:'next-remaster',title:'Breed (Remastered)'};
+    const sequel={...track,id:'sequel',title:'Breed (Part II)'};
+    const rows=[track,...variants,next,anotherVersion,sequel];
+    expect(eclipseSearchQueue(track,rows,'Nirvana Smells Like Teen Spirit')).toEqual([track,next,sequel]);
+    expect(eclipseAutoMixTracks(queueTracks('addon',[track]),0,'addon',track.id,rows).map(row=>row.id)).toEqual([next.id,sequel.id]);
+  });
   it('keeps Mulan on the same soundtrack with AutoMix off and picks other Disney films with it on', async()=>{
     const mulan={id:'mulan',title:"I'll Make a Man Out of You",artist:'Donny Osmond'};
     const reflection={id:'reflection',title:'Reflection',artist:'Lea Salonga',album:'Mulan Original Soundtrack'};

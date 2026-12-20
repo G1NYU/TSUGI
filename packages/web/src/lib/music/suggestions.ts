@@ -44,9 +44,15 @@ function sameRecording(a: RecordingIdentity, b: RecordingIdentity): boolean {
   const key = recordingKey(a);
   return (!!key && key === recordingKey(b)) || (!!a.isrc && !!b.isrc && a.isrc.toUpperCase() === b.isrc.toUpperCase());
 }
-const versionSuffix = /\s*(?:[([【]\s*(?:cover|remaster(?:ed)?|radio edit|live|instrumental|karaoke|acoustic|reproduct(?:ion)?|sped[ -]up|slowed|remix|(?:album|single|original|tv|movie|music box|soundtrack) (?:version|ver\.?))\b[^)\]】]*[)\]】]|[-–]\s*(?:remaster(?:ed)?|live|acoustic|radio edit|(?:tv|movie) ver\.?)\b.*)$/iu;
-const mixTitle = (title: string) => artistKey(title).replace(/\s*[[(]\s*(?:from (?:the |an? )?|originally performed by)\b.*$/iu, '')
-  .replace(versionSuffix, '').replace(versionSuffix, '').trim();
+const versionNote = /\b(?:cover|re-?master(?:ed)?|radio edit|live|instrumental|karaoke|acoustic|reproduct(?:ion)?|sped[ -]up|slowed|mix|remix|demo|rehearsal|broadcast|(?:album|single|original|tv|movie|music box|soundtrack) (?:version|ver\.?))\b|(?:^|[\s'’])\d{2,4}$/iu;
+function mixTitle(title:string):string {
+  let name=artistKey(title).replace(/\s*[[(]\s*(?:from (?:the |an? )?|originally performed by)\b.*$/iu,'').trim();
+  for(;;){
+    const qualifier=/\s*(?:[([【]([^()\[\]【】]+)[)\]】]|[-–]\s*((?:re-?master(?:ed)?|live|acoustic|radio edit|(?:tv|movie) ver\.?)\b.*))$/iu.exec(name);
+    if(!qualifier||!versionNote.test(qualifier[1]??qualifier[2]??''))return name;
+    name=name.slice(0,qualifier.index).trimEnd();
+  }
+}
 
 /** A different release or cover of the same song does not make a varied mix. */
 export function sameMixSong(a: RecordingIdentity, b: RecordingIdentity): boolean {
@@ -72,10 +78,10 @@ export function eclipseSearchQueue(seed:EclipseTrack, results:readonly EclipseTr
   const exactTitle=[seed.title,seed.title+' '+seed.artist,seed.artist+' '+seed.title]
     .some(term=>artistKey(term)===search);
   const ids=new Set<string>(), recordings=new Set<string>(), codes=new Set<string>();
+  const songKey=(track:EclipseTrack)=>artistKey(track.artist)+'\u0000'+mixTitle(track.title);
   const add=(track:EclipseTrack)=>{
     ids.add(track.id);
-    const identity=recordingKey(track);
-    if(identity)recordings.add(identity);
+    recordings.add(songKey(track));
     if(track.isrc)codes.add(track.isrc.toUpperCase());
   };
   if(!results.some(track=>track.id===seed.id))return [seed];
@@ -87,7 +93,7 @@ export function eclipseSearchQueue(seed:EclipseTrack, results:readonly EclipseTr
       selected=true;
       return true;
     }
-    if(ids.has(track.id)||recordings.has(recordingKey(track))||(track.isrc&&codes.has(track.isrc.toUpperCase()))||sameMixSong(seed,track))return false;
+    if(ids.has(track.id)||recordings.has(songKey(track))||(track.isrc&&codes.has(track.isrc.toUpperCase()))||sameMixSong(seed,track))return false;
     if(context?!context.accepts(track):exactTitle&&artistKey(track.artist)!==artistKey(seed.artist))return false;
     add(track);
     return true;
