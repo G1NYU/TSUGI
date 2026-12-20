@@ -273,6 +273,7 @@ interface ShellBridge {
   musicTaskbar?: boolean;
   browserAudioMeter?: boolean;
   youtubeMusic?: boolean;
+  youtubeMusicQuality?: boolean;
   deezerMetadata?: boolean;
   vaultYouTubePlaylists?: boolean;
   vaultVideo?: boolean;

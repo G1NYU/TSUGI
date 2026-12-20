@@ -526,6 +526,16 @@ impl Player {
                 && let Some(search) = &*search { search.cancel(&request); }
             return;
         }
+        if operation == "quality" {
+            let result = if cfg!(windows) { crate::music_resolver::youtube_quality_request(&value) }
+                else { Err("YouTube audio quality is supported on Windows only.") };
+            let (data, error) = match result {
+                Ok(quality) => (Some(serde_json::json!({ "quality": quality })), None),
+                Err(message) => (None, Some(message.into())),
+            };
+            (self.emit)(Outbound::YoutubeMusicResult { request, data, error });
+            return;
+        }
         if operation == "cache" {
             let result = if cfg!(windows) {
                 crate::music_audio::recent_audio_request(&value).map(|enabled| serde_json::json!({ "enabled": enabled }))

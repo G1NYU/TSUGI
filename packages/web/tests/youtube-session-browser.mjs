@@ -9,9 +9,10 @@ function installYouTubeSessionFixture() {
   if (window.top !== window) return;
   localStorage.setItem('tsugi-onboarding-complete-v1', 'true');
   localStorage.setItem('tsugi-startup-area-v1', JSON.stringify('music'));
-  const fixture = window.__youtubeSessionFixture = { mode: 'anonymous', requests: [], radioRequests: [], failNext: false };
+  const fixture = window.__youtubeSessionFixture = { mode: 'anonymous', requests: [], quality:'best', qualityRequests:[], radioRequests: [], failNext: false };
   const host = window.aiostreamsApp, listeners = new Set();
   host.nativeMusicCrossfade = true;
+  host.youtubeMusicQuality = true;
   host.musicFloating = true;
   fixture.floating = [];
   host.youtubeMusicPaging = true;
@@ -55,6 +56,13 @@ function installYouTubeSessionFixture() {
       scopes.delete(message.value);
       if(scope.kind==='collection')return answer({more:false,rows:[collectionRow(11),collectionRow(12),collectionRow(13)]});
       return answer({more:false,rows:[row(scope.seed,'Current seed'),row('abcdefghijl','Radio fixture first'),row('abcdefghijn','Radio fixture extended')]});
+    }
+    if (message.type==='youtube-music-request'&&message.operation==='quality') {
+      fixture.qualityRequests.push(message.value);
+      if (message.value==='best'||message.value==='balanced')fixture.quality=message.value;
+      else if(message.value!=='status')throw Error('Unexpected YouTube quality');
+      queueMicrotask(()=>fixture.emit({type:'youtube-music-result',request:message.request,data:{quality:fixture.quality},error:null}));
+      return;
     }
     if (message.type !== 'youtube-music-request' || message.operation !== 'session') return send(message);
     fixture.requests.push({ operation: message.operation, value: message.value });
@@ -191,6 +199,40 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     await seed.click();
     const loads=()=>page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').map(m=>m.url));
     await page.waitForFunction(()=>window.__readerFixture.nativeMessages.some(m=>m.type==='music-audio-load'));
+    const beforeQuality=await loads();
+    const quality=settings.getByRole('group',{name:'YouTube audio quality',exact:true});
+    const best=quality.getByRole('button',{name:'Best available',exact:true});
+    const balanced=quality.getByRole('button',{name:'Balanced',exact:true});
+    await open();
+    await quality.getByRole("button",{name:"Best available",exact:true,pressed:true}).waitFor();
+    assert.equal(await best.getAttribute('aria-pressed'),'true','Best available is the default');
+    await balanced.click();
+    await page.waitForFunction(()=>window.__youtubeSessionFixture.quality==='balanced');
+    await quality.getByRole('button',{name:'Balanced',exact:true,pressed:true}).waitFor();
+    assert.deepEqual(await loads(),beforeQuality,'changing the next track quality never reloads the current song');
+    assert.deepEqual(await page.evaluate(()=>window.__youtubeSessionFixture.qualityRequests.filter(x=>x!=='status')),['balanced']);
+    for(const [width,height] of [[2560,1440],[390,844]]){
+      await page.setViewportSize({width,height});
+      await quality.scrollIntoViewIfNeeded();
+      const bounds=await settings.evaluate(node=>{
+        const left=node.getBoundingClientRect().left;
+        const right=node.getBoundingClientRect().right;
+        const group=node.querySelector('[role="group"][aria-labelledby="youtube-quality-heading"]').getBoundingClientRect();
+        const close=node.querySelector('button[aria-label="Close"]').getBoundingClientRect();
+        return {left:group.left-left,right:right-group.right,close:right-close.right,overflow:node.scrollWidth-node.clientWidth};
+      });
+      assert.ok(bounds.left>=23&&Math.abs(bounds.left-bounds.right)<=1&&bounds.close>=(width===390?14:23)&&bounds.overflow<=1,JSON.stringify(bounds));
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'youtube-quality-'+width+'.png'),animations:'disabled'});
+    }
+    await settings.getByRole('button',{name:'Close',exact:true}).click();
+    await open();
+    await quality.getByRole("button",{name:"Balanced",exact:true,pressed:true}).waitFor();
+    await best.focus(); await page.keyboard.press("Enter");
+    await page.waitForFunction(()=>window.__youtubeSessionFixture.quality==='best');
+    await settings.getByRole('button',{name:'Close',exact:true}).click();
+    await page.setViewportSize({width:1440,height:1000});
+    console.log('PASS: YouTube quality retains the native choice, keeps playback and fits desktop/compact.');
+
     const floating=music.getByRole('button',{name:'Floating player',exact:true});
     await floating.click();
     await page.waitForFunction(()=>window.__youtubeSessionFixture.floating.some(m=>m.type==='music-floating-state'&&m.snapshot.available&&!m.snapshot.loading));

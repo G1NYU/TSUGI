@@ -19,6 +19,31 @@ static VAULT_SESSION: AtomicU64 = AtomicU64::new(0);
 const SESSION_CHANGED: &str = "YouTube session changed. Play the track or retry the export again.";
 const VAULT_SESSION_CHANGED: &str = "Vault YouTube session changed. Retry this download.";
 
+const BEST_AUDIO: &str = "bestaudio[protocol=https]";
+const BALANCED_AUDIO: &str = "bestaudio[protocol=https][abr<=128]/bestaudio[protocol=https]";
+static YOUTUBE_QUALITY: AtomicU64 = AtomicU64::new(0);
+
+pub(crate) fn youtube_quality_revision() -> u64 { YOUTUBE_QUALITY.load(Ordering::Acquire) }
+
+fn playback_format(quality: u64) -> &'static str {
+    if quality & 1 == 1 { BALANCED_AUDIO } else { BEST_AUDIO }
+}
+
+pub(crate) fn youtube_quality_request(value: &str) -> Result<&'static str, &'static str> {
+    let desired = match value {
+        "status" => None,
+        "best" => Some(0),
+        "balanced" => Some(1),
+        _ => return Err("Invalid YouTube audio quality."),
+    };
+    if let Some(desired) = desired {
+        let _ = YOUTUBE_QUALITY.fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+            (current & 1 != desired).then(|| (current.wrapping_add(2) & !1) | desired)
+        });
+    }
+    Ok(if youtube_quality_revision() & 1 == 1 { "balanced" } else { "best" })
+}
+
 pub(crate) fn session_revision() -> u64 { SESSION.load(Ordering::Acquire) }
 
 fn update_session(state: &AtomicU64, value: &str) -> Result<(&'static str, bool), &'static str> {
@@ -625,12 +650,12 @@ enum TransferOutput { Metadata, StorySearch, #[cfg(windows)] VaultPlaylist, Memo
 
 impl Transfer {
     pub(crate) fn start(value: &str) -> Result<Self, &'static str> {
-        Self::start_with(value, "bestaudio[protocol=https]", Duration::from_secs(120), TransferOutput::Playback, 0)
+        Self::start_with(value, playback_format(youtube_quality_revision()), Duration::from_secs(120), TransferOutput::Playback, 0)
     }
 
     #[cfg(all(windows, feature = "direct-music-experiment"))]
     fn start_same_session(value: &str, revision: u64) -> Result<Self, &'static str> {
-        Self::start_with_session(value, "bestaudio[protocol=https]", Duration::from_secs(120), TransferOutput::Playback, 0, Some(revision))
+        Self::start_with_session(value, playback_format(youtube_quality_revision()), Duration::from_secs(120), TransferOutput::Playback, 0, Some(revision))
     }
 
     #[cfg(windows)]
@@ -919,7 +944,7 @@ fn transport_command(resolver: &std::path::Path, runtime: &std::path::Path, valu
         // and translated subtitles cannot be selected. Keep DASH discovery:
         // yt-dlp may derive direct unfragmented HTTPS audio from a DASH manifest.
         // Leave export/metadata, client selection and authorization unchanged.
-        if playback && !metadata && format == "bestaudio[protocol=https]" {
+        if playback && !metadata && matches!(format, BEST_AUDIO | BALANCED_AUDIO) {
             // The input is already a validated canonical YouTube watch URL.
             command.args(["--use-extractors", "^youtube$"]);
             // Anonymous playback can use embedded watch metadata if present.
@@ -1547,4 +1572,13 @@ mod tests {
         assert_eq!(classify_error(b"WARNING: Earlier client returned 429\nERROR: Could not read https://example.test/audio-403?private=hidden", false, false),
             "The bundled music transport could not complete the audio transfer.");
     }
+}
+
+#[cfg(test)]
+#[test]
+fn youtube_quality_changes_bitrate_priority_not_playback_transport() {
+    assert_eq!(playback_format(0), "bestaudio[protocol=https]");
+    assert_eq!(playback_format(3), "bestaudio[protocol=https][abr<=128]/bestaudio[protocol=https]");
+    assert_eq!(playback_format(4), playback_format(0));
+    assert!(youtube_quality_request("anything else").is_err());
 }

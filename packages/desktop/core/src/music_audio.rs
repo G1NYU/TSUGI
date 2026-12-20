@@ -769,7 +769,20 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
     let mut tail: Option<FadeTail> = None;
     let silent: Emit = Arc::new(|_| {});
     let mut youtube_session = crate::music_resolver::session_revision();
+    let mut youtube_quality = crate::music_resolver::youtube_quality_revision();
+    let mut foreground_quality = youtube_quality;
     loop {
+        let current_quality = crate::music_resolver::youtube_quality_revision();
+        if youtube_quality != current_quality {
+            // Keep the current song, but don't play a buffer prepared under the old quality.
+            if prefetch.as_ref().is_some_and(|item| crate::music_resolver::is_target(&item.url)) {
+                prefetch = None;
+                standby = None;
+            }
+            if replay.as_ref().is_some_and(|item| crate::music_resolver::is_target(&item.url)) { replay = None; }
+            history.clear();
+            youtube_quality = current_quality;
+        }
         let current_cache = RECENT_AUDIO.load(Ordering::Acquire);
         if current_cache != cache_revision {
             history.clear();
@@ -813,6 +826,8 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                 fade_epoch,
             }) => {
                 let started = Instant::now();
+                foreground_quality = crate::music_resolver::youtube_quality_revision();
+                let same_quality = foreground_quality == youtube_quality || !crate::music_resolver::is_target(&url);
                 // A normal load still isolates queued EOF/property events. Only
                 // a matching native offer can adopt an already paused decoder.
                 pending.take();
@@ -829,7 +844,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                     let same_session = youtube_session == crate::music_resolver::session_revision();
                     // A session change can arrive while the actor waits for a
                     // command. Do not adopt a buffer prepared under the old authorization.
-                    let prepared = if same_session { prepared } else { None };
+                    let prepared = if same_session && same_quality { prepared } else { None };
                     // An automatic handoff may consume only the verified offer's
                     // buffer. If revocation cleared that offer, never resolve a
                     // fresh stream under a different authorization session.
@@ -845,7 +860,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                     }
                     let cache_allowed = cache_revision & 1 == 1
                         && cache_revision == RECENT_AUDIO.load(Ordering::Acquire)
-                        && same_session && crate::music_resolver::is_target(&url);
+                        && same_session && same_quality && crate::music_resolver::is_target(&url);
                     if !cache_allowed { history.clear(); }
                     if same_session && let Some(mut next) = candidate.take()
                         && next.offered && next.ready() && next.url == url
@@ -878,7 +893,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                     }
                     drop(candidate);
                     drop(outgoing);
-                    if (same_session || !crate::music_resolver::is_target(&url))
+                    if same_quality && (same_session || !crate::music_resolver::is_target(&url))
                         && replay.as_ref().is_some_and(|item| item.usable(&url, Instant::now())) {
                         let item = replay.take().expect("checked replay");
                         log::info!("native music: reused a validated audio buffer");
@@ -1162,6 +1177,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
             if (alive || player.finished) && player.timing_reported && !player.cache_recorded && player.failure.is_none()
                 && player.source.transfer_verified() && player.source.failure().is_none()
                 && let Some(url) = &player.cache_key
+                && (!crate::music_resolver::is_target(url) || foreground_quality == crate::music_resolver::youtube_quality_revision())
             {
                 replay = Some(Replay { url: url.clone(), source: player.source.clone(), stored: Instant::now() });
                 player.cache_recorded = true;

@@ -5,7 +5,7 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { requestYouTubeMusic } from '@/lib/hosts/shell/youtube-music';
 import { nativeYouTubeTarget } from '@/lib/music/youtube-music';
-import { recentAudioCache, youtubeSession, type YouTubeSessionMode } from '@/lib/music/youtube-session';
+import { recentAudioCache, youtubeSession, youtubeQuality, type YouTubeQuality, type YouTubeSessionMode } from '@/lib/music/youtube-session';
 
 export function YouTubeSessionSettings({ trackId, onChanged }: { trackId?: string; onChanged(): void }) {
   const [mode, setMode] = React.useState<YouTubeSessionMode | null>(null);
@@ -103,5 +103,45 @@ export function RecentAudioSettings() {
     </label>
     {busy && <p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Changing cache setting…</Trans></p>}
     {error && <div role="alert" className="text-sm text-red-300"><p>{error}</p><button type="button" className="tsugi-library-action mt-2" onClick={() => {setError('');setEnabled(null);setRevision(value => value + 1);}}><Trans>Check cache setting again</Trans></button></div>}
+  </section>;
+}
+
+export function YouTubeQualitySettings({onChanged}:{onChanged():void}) {
+  const [quality,setQuality]=React.useState<YouTubeQuality|null>(null);
+  const [busy,setBusy]=React.useState(false);
+  const [error,setError]=React.useState('');
+  const [retry,setRetry]=React.useState(0);
+  const mounted=React.useRef(false);
+  React.useEffect(()=>{
+    mounted.current=true;
+    const controller=new AbortController();
+    youtubeQuality(requestYouTubeMusic,'status',controller.signal).then(choice=>{
+      if(!controller.signal.aborted)setQuality(choice);
+    }).catch(()=>{
+      if(!controller.signal.aborted)setError(t`Could not read YouTube audio quality.`);
+    });
+    return()=>{mounted.current=false;controller.abort();};
+  },[retry]);
+  async function change(choice:YouTubeQuality) {
+    if(busy||quality===null||choice===quality)return;
+    setBusy(true);setError('');
+    try {
+      const confirmed=await youtubeQuality(requestYouTubeMusic,choice);
+      onChanged();
+      if(mounted.current)setQuality(confirmed);
+    } catch {
+      if(mounted.current){setQuality(null);setError(t`Could not change YouTube audio quality.`);}
+    } finally {if(mounted.current)setBusy(false);}
+  }
+  return <section aria-labelledby="youtube-quality-heading" className="tsugi-source-section">
+    <h3 className="tsugi-settings-section-header" id="youtube-quality-heading"><WatchIcon name="Disc" aria-hidden/><Trans>YouTube audio quality</Trans></h3>
+    <p id="youtube-quality-help" className="text-sm text-[--tsugi-muted]"><Trans>Balanced prefers audio up to 128 kbps when available. Applies from the next YouTube track this session. Downloads and other sources are unchanged.</Trans></p>
+    <div role="group" aria-labelledby="youtube-quality-heading" aria-describedby="youtube-quality-help" className="tsugi-source-tabs">
+      <button type="button" aria-pressed={quality==='best'} disabled={busy||quality===null} onClick={()=>void change('best')}><Trans>Best available</Trans></button>
+      <button type="button" aria-pressed={quality==='balanced'} disabled={busy||quality===null} onClick={()=>void change('balanced')}><Trans>Balanced</Trans></button>
+    </div>
+    {quality===null&&!error&&<p role="status" className="text-sm text-[--tsugi-muted]"><Trans>Checking audio quality…</Trans></p>}
+    {error&&<div role="alert" className="text-sm text-red-300">{error} <button type="button" className="tsugi-library-action"
+      onClick={()=>{setError('');setRetry(value=>value+1);}}><Trans>Check again</Trans></button></div>}
   </section>;
 }

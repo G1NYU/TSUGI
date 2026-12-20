@@ -59,7 +59,7 @@ import { artworkAccentVariables } from '@/lib/music/artwork-accent';
 import { musicBrainzSearchQuery } from '@/lib/music/musicbrainz';
 import { useMusicArtworkAccent } from './use-artwork-accent';
 import { observeMiniPlayerInset } from './mini-player-inset';
-import { RecentAudioSettings, YouTubeSessionSettings } from './youtube-session-settings';
+import { RecentAudioSettings, YouTubeQualitySettings, YouTubeSessionSettings } from './youtube-session-settings';
 import { moveUpcoming, removeUpcoming, clearUpcoming, queueTracks, enqueueTracks, nextQueueIndex, eclipseAutoMixNextIndex, withoutUpcomingAutoMix, withoutUpcomingSearch, consumeQueuePriority, type QueueEntry, type QueueMode } from '@/lib/music/queue';
 import { ImportedPlaylistMatches, pendingImportedQueue, importedCandidateOrder, firstPlayableImportedEntry,
   commitImportedSelection, importedLookahead, resolvedImportedEntry } from '@/lib/music/imported-playlist';
@@ -2869,6 +2869,8 @@ export function MusicPage({
                   setPaused(true);
                   setPlayError('');
                 }} />}
+              {supportsYouTubeMusic() && appBridge()?.platform === 'windows' && appBridge()?.youtubeMusicQuality === true &&
+                <YouTubeQualitySettings onChanged={revokeCrossfade} />}
               {supportsYouTubeMusic() && appBridge()?.platform === 'windows' && connections.some(source => source.id === YOUTUBE_MUSIC_ID) && <RecentAudioSettings />}
             </> : <section aria-labelledby="music-store-heading" className="tsugi-source-section">
               <div className="flex items-center justify-between gap-4">

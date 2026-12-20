@@ -46,3 +46,12 @@ export async function recentAudioCache(request: YouTubeMusicRequest, action: Rec
   }
   return (result as {enabled: boolean}).enabled;
 }
+
+export type YouTubeQuality = 'best' | 'balanced';
+
+export async function youtubeQuality(request:YouTubeMusicRequest, action:YouTubeQuality|'status', signal?:AbortSignal):Promise<YouTubeQuality> {
+  const result=await request('quality',action,signal);
+  const choice=result&&typeof result==='object'?(result as {quality?:unknown}).quality:undefined;
+  if(choice!=='best'&&choice!=='balanced')throw new Error('YouTube audio quality is unavailable in this build.');
+  return choice;
+}
