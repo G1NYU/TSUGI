@@ -19,11 +19,18 @@ pub(super) struct CommunityWindow {
 
 impl CommunityWindow {
     pub fn open(target: &EventLoopWindowTarget<UserEvent>, owner: &Window, html: String, profile: PathBuf) -> Result<Self, ()> {
+        let min_size = LogicalSize::new(430.0, 320.0);
+        let mut size = LogicalSize::new(940.0_f64, 760.0_f64);
+        if let Some((_, area)) = platform::work_area(owner) {
+            let area = area.to_logical::<f64>(owner.scale_factor());
+            size.width = size.width.min((area.width - 64.0).max(min_size.width));
+            size.height = size.height.min((area.height - 72.0).max(min_size.height));
+        }
         let window = WindowBuilder::new()
             .with_title("Tsugi • Community")
             .with_owner_window(owner.hwnd())
-            .with_inner_size(LogicalSize::new(790.0, 680.0))
-            .with_min_inner_size(LogicalSize::new(430.0, 320.0))
+            .with_inner_size(size)
+            .with_min_inner_size(min_size)
             .with_window_icon(platform::window_icon())
             .with_taskbar_icon(platform::window_icon())
             .with_visible(false)

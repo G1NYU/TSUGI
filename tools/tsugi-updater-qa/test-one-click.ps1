@@ -1,7 +1,12 @@
 if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted') { throw 'Use an isolated hosted runner only.' }
+$candidateVersion, $publicVersion, $publicCommit, $fixtureVersion, $fixtureCommit = switch -CaseSensitive ($env:GITHUB_REF) {
+  'refs/heads/research/tsugi-0.9.7-rc' { '0.9.7', '0.9.6', '3e6ac8f2e7f2dd42e6a910ab84fbbe28813c70b1', '0.9.5', '1331cac476ccb335c25bc12267b8c8881f838f6d' }
+  'refs/heads/research/tsugi-0.9.8-rc' { '0.9.8', '0.9.7', '0f4aab79afbe3e35b4ba8dbf51f1f20808dd5ba3', '0.9.6', '3e6ac8f2e7f2dd42e6a910ab84fbbe28813c70b1' }
+  default { throw 'Unexpected updater test branch.' }
+}
 $headers = @{ 'User-Agent' = 'TSUGI Windows release acceptance' }
 $latest = Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/releases/latest'
-if ($latest.tag_name -cne 'v0.9.6' -or $latest.target_commitish -cne '3e6ac8f2e7f2dd42e6a910ab84fbbe28813c70b1') { throw 'Unexpected public Latest release.' }
+if ($latest.tag_name -cne ('v'+$publicVersion) -or $latest.target_commitish -cne $publicCommit) { throw 'Unexpected public Latest release.' }
 $exe = (Resolve-Path 'installer-output/Tsugi-windows-x64-setup.exe').Path
 $accepted = Get-Content -LiteralPath 'installer-output/INSTALLER-INFO.json' -Raw | ConvertFrom-Json
 $expectedHash = ((Get-Content -LiteralPath 'installer-output/SHA256SUMS.txt' -Raw).Trim() -split '\s+')[0]
@@ -11,10 +16,10 @@ $install = Start-Process -FilePath $exe -ArgumentList ('/CURRENTUSER /VERYSILENT
 if ($install.ExitCode -ne 0) { throw "Candidate installation failed: $($install.ExitCode)" }
 $stamp = Join-Path $root 'BUILD-INFO.json'
 $info = Get-Content -LiteralPath $stamp -Raw | ConvertFrom-Json
-if ($info.releaseVersion -cne '0.9.7' -or $info.commit -cne $env:GITHUB_SHA) { throw 'Wrong candidate installed.' }
+if ($info.releaseVersion -cne $candidateVersion -or $info.commit -cne $env:GITHUB_SHA) { throw 'Wrong candidate installed.' }
 # Fixture stamp only; the candidate's installed renderer and executable are untouched.
-$info.releaseVersion = '0.9.5'
-$info.commit = '1331cac476ccb335c25bc12267b8c8881f838f6d'
+$info.releaseVersion = $fixtureVersion
+$info.commit = $fixtureCommit
 $info | ConvertTo-Json | Set-Content -LiteralPath $stamp -Encoding utf8
 $record = Join-Path $env:RUNNER_TEMP 'tsugi-one-click-visual'
 New-Item -ItemType Directory -Path $record -Force | Out-Null
@@ -122,7 +127,7 @@ do {
   }
   $currentInfo = Get-Content -LiteralPath $stamp -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json -ErrorAction SilentlyContinue
   $reopened = @(Get-Process -Name Tsugi -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $initial.Id -and $_.Path -ceq $app })
-  if ($currentInfo.releaseVersion -ceq '0.9.6' -and $currentInfo.commit -ceq '3e6ac8f2e7f2dd42e6a910ab84fbbe28813c70b1' -and $initial.HasExited -and $reopened.Count -gt 0) {
+  if ($currentInfo.releaseVersion -ceq $publicVersion -and $currentInfo.commit -ceq $publicCommit -and $initial.HasExited -and $reopened.Count -gt 0) {
     if (-not $seenInstaller -or -not $setupCaptured) { throw 'New build reopened without observing both Setup and a visible progress window.' }
     $nativeLogs = Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Tsugi/logs') -File -Filter '*.log' -ErrorAction Stop
     if (-not ($nativeLogs | Select-String -SimpleMatch 'TSUGI updater: handing off with a fresh release check')) {
@@ -132,7 +137,7 @@ do {
     $reopened[0].WaitForInputIdle(15000) | Out-Null
     Start-Sleep -Seconds 3
     Capture '03-automatically-reopened'
-    Write-Host ('PASS: exact public 0.9.6 reopened at the same path in {0:F2} seconds; no clicks after Download and install.' -f $downloadClock.Elapsed.TotalSeconds)
+    Write-Host ('PASS: exact public {0} reopened at the same path in {1:F2} seconds; no clicks after Download and install.' -f $publicVersion, $downloadClock.Elapsed.TotalSeconds)
     exit 0
   }
   if ($initial.HasExited) {

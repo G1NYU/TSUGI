@@ -465,10 +465,8 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
     const wavBadge=offcutBadges.getByText('WAV',{exact:true});
     await wavBadge.waitFor();
     assert.equal(await wavBadge.getAttribute('data-origin'),'provider','reported codec stays present and is not promoted to decoder-verified');
-    const originNote=offcutBadges.getByText('Provider-reported',{exact:true});
-    assert.deepEqual(await originNote.evaluate(node=>{
-      const style=getComputedStyle(node); return [style.position,style.clip,node.closest('[aria-hidden="true"]')!==null];
-    }),['absolute','rect(0px, 0px, 0px, 0px)',false],'badge origin is only visually hidden');
+    assert.equal(await offcutBadges.getByText('Provider-reported',{exact:true}).count(),0);
+    assert.equal(await offcutBadges.getAttribute('aria-label'),'Contains provider-reported audio details');
     const measure=()=>offcut.evaluate(node=>{
       const rect=selector=>node.querySelector(selector).getBoundingClientRect();
       const art=rect('.oto-reference-cover'),close=rect('.oto-lyrics-focus-actions .oto-reference-icon'),details=rect('.oto-lyric-details-toggle');

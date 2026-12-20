@@ -54,7 +54,7 @@ import { WindowControls } from './components/shell/window-controls';
 import { InputSetup } from './components/shell/input-setup';
 import { CrashReportDialog } from './components/shell/crash-report';
 import { SplashEnd } from './lib/splash';
-import { DesktopAreaContext, initialDesktopArea, moviesEntryArea, readStartupArea, readReaderFirst, saveReaderFirst, allowsMusicPlayback, readStreamingDestination, saveStreamingDestination, readRememberedWatchProfile, saveRememberedWatchProfile, rememberedHub, validWatchProfile, type StreamingDestination, type DesktopArea, type WatchEntryPane } from './lib/desktop-area';
+import { DesktopAreaContext, initialDesktopArea, moviesEntryArea, readStartupArea, readReaderFirst, saveReaderFirst, allowsMusicPlayback, readStreamingDestination, saveStreamingDestination, readRememberedWatchProfile, saveRememberedWatchProfile, rememberedHub, validWatchProfile, type StreamingDestination, type DesktopArea, type WatchEntryPane, type MusicWorkspaceIntent } from './lib/desktop-area';
 import type { ResumeRow, ResumeTarget } from './lib/up-next';
 import type { LibrarySearchRecord, LibraryTarget } from './lib/local-library-search';
 import { savedWatchRecord } from './lib/local-library-read';
@@ -206,12 +206,13 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
   const [musicResumeRows, setMusicResumeRows] = React.useState<ResumeRow[]>([]);
   const consumeResume = React.useCallback((target: ResumeTarget) => setResumeTarget(current => current === target ? null : current), []);
   const [libraryQuery,setLibraryQuery] = React.useState<string|null>(null);
+  const [libraryScope,setLibraryScope] = React.useState<LibraryTarget['kind']>();
   const [libraryProvider,setLibraryProvider] = React.useState<'music'|'read'|null>(null);
   const [libraryThemeSearch,setLibraryThemeSearch] = React.useState(false);
-  const closeLibrarySearch = React.useCallback(()=>{setLibraryQuery(null);setLibraryProvider(null);setLibraryThemeSearch(false);},[]);
+  const closeLibrarySearch = React.useCallback(()=>{setLibraryQuery(null);setLibraryScope(undefined);setLibraryProvider(null);setLibraryThemeSearch(false);},[]);
   const [libraryTarget,setLibraryTarget] = React.useState<LibraryTarget|null>(null);
   const consumeLibraryTarget = React.useCallback((target: LibraryTarget)=>setLibraryTarget(value=>value===target?null:value),[]);
-  const openLibrarySearch = React.useCallback((query = '')=>{setLibraryProvider(null);setLibraryThemeSearch(false);setLibraryQuery(query.slice(0,200));},[]);
+  const openLibrarySearch = React.useCallback((query = '', scope?: LibraryTarget['kind'])=>{setLibraryProvider(null);setLibraryThemeSearch(false);setLibraryQuery(query.slice(0,200));setLibraryScope(scope);},[]);
   const [globalSettings, setGlobalSettings] = React.useState(false);
   const [settingsTarget, setSettingsTarget] = React.useState<WorkspaceSettingTarget | null>(null);
   const [readerSettingsBlocked, setReaderSettingsBlocked] = React.useState(false);
@@ -287,6 +288,13 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
   const consumeAnimeMusicIntent = React.useCallback((intent: AnimeSeriesIntent) => setAnimeMusicIntent(value => value === intent ? null : value), []);
   const [musicLibraryRequest, setMusicLibraryRequest] = React.useState(0);
   const openMusic = React.useCallback(() => { setResumeTarget(null); setVaultComicTarget(null); setArea('music'); }, []);
+  const [musicSearchIntent,setMusicSearchIntent]=React.useState<MusicWorkspaceIntent|null>(null);
+  const consumeMusicSearch=React.useCallback((intent:MusicWorkspaceIntent)=>setMusicSearchIntent(current=>current===intent?null:current),[]);
+  const openMusicSearch=React.useCallback((query:string)=>{
+    const intent=normalizeSeriesIntent(query);
+    if(intent){openMusic();setMusicSearchIntent({query:intent.title});}
+  },[openMusic]);
+  const openMusicMix=React.useCallback((prompt?:string)=>{openMusic();setMusicSearchIntent({mix:true,prompt});},[openMusic]);
   // Do not navigate away from native video or an active reading/video session
   // just to reveal an otherwise available settings result.
   const canOpenWorkspaceSettings = (area === 'welcome' || area === 'read' && readPane === 'manga' || area === 'music')
@@ -325,6 +333,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
   const [initialWatchProfile,setInitialWatchProfile]=React.useState<number|undefined>(()=>desktop?readRememberedWatchProfile():undefined);
   const [watchAnimeSearch,setWatchAnimeSearch]=React.useState('');
   const [watchPane,setWatchPane]=React.useState<WatchEntryPane>(()=>rememberedHub(streamingDestination));
+  const [watchPlaying,setWatchPlaying]=React.useState(false);
   const [watchResumePane,setWatchResumePane]=React.useState<'hubs'|'home'|'anime'>(()=>rememberedHub(streamingDestination));
   const confirmWatchProfile=React.useCallback((id:number|undefined)=>{setInitialWatchProfile(id);saveRememberedWatchProfile(id);},[]);
   const confirmStreamingDestination=React.useCallback((destination:StreamingDestination)=>{
@@ -389,8 +398,8 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
     if(area!==destination)consumeLibraryTarget(libraryTarget);
   },[area,libraryTarget,consumeLibraryTarget]);
   const areaActions = React.useMemo(
-    () => ({ openWelcome, openMusic, openVideo, openMovies, openServerSearch, openAnimeMusicFor, openNovelSeriesSearch: books ? openNovelSeriesSearch : undefined, openMangaSeriesSearch: reading && readerReady ? openMangaSeriesSearch : undefined, openAnimeSearch: appBridge()?.stremioAddons ? openAnimeSearch : undefined, openWatchPane: appBridge()?.stremioAddons ? openWatchPane : undefined, openSettings, openUpdates, openResume, openLibrarySearch, libraryTarget, consumeLibraryTarget, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead: reading || books ? openRead : undefined, openBooks: books ? openBooks : undefined, openLightNovels: books ? openLightNovels : undefined, openStories: (reading || books) && storiesEnabled ? openStories : undefined, openManga: reading ? openManga : undefined, openVaultComic: reading ? openVaultComic : undefined }),
-    [openWelcome, openMusic, openVideo, openMovies, openServerSearch, openAnimeSearch, openAnimeMusicFor, openMangaSeriesSearch, openNovelSeriesSearch, openWatchPane, openSettings, openUpdates, openResume, openLibrarySearch, libraryTarget, consumeLibraryTarget, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead, reading, books, openBooks, openLightNovels, openManga, openVaultComic, storiesEnabled, openStories]
+    () => ({ openWelcome, openMusic, openVideo, openMovies, openMusicSearch, openMusicMix, openServerSearch, openAnimeMusicFor, openNovelSeriesSearch: books ? openNovelSeriesSearch : undefined, openMangaSeriesSearch: reading && readerReady ? openMangaSeriesSearch : undefined, openAnimeSearch: appBridge()?.stremioAddons ? openAnimeSearch : undefined, openWatchPane: appBridge()?.stremioAddons ? openWatchPane : undefined, openSettings, openUpdates, openResume, openLibrarySearch, libraryTarget, consumeLibraryTarget, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead: reading || books ? openRead : undefined, openBooks: books ? openBooks : undefined, openLightNovels: books ? openLightNovels : undefined, openStories: (reading || books) && storiesEnabled ? openStories : undefined, openManga: reading ? openManga : undefined, openVaultComic: reading ? openVaultComic : undefined }),
+    [openWelcome, openMusic, openVideo, openMovies, openMusicSearch, openMusicMix, openServerSearch, openAnimeSearch, openAnimeMusicFor, openMangaSeriesSearch, openNovelSeriesSearch, openWatchPane, openSettings, openUpdates, openResume, openLibrarySearch, libraryTarget, consumeLibraryTarget, resumeTarget, consumeResume, vaultComicTarget, consumeVaultComic, musicResumeRows, readerReady, openVault, openVaultMusic, openLocalMusic, openLocalAudio, openVideoDownloads, openRead, reading, books, openBooks, openLightNovels, openManga, openVaultComic, storiesEnabled, openStories]
   );
   // Who's watching, asked across the saved servers.
   const [picking, setPicking] = React.useState(() => {
@@ -488,7 +497,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
       <>
       <PageBackground router={webRouter} serverActive={!desktop || (area === 'video' && !!base && !picking)} />
       {desktop && <><RichPresenceSession /><GlobalAppearance /><DiscordShareHost /><GlobalSettingsDialog open={globalSettings} initialSection={settingsSection} onClose={() => setGlobalSettings(false)} hasReadSection={reading || books} workspaceSettings={workspaceSettings} onOpenWorkspaceSetting={openWorkspaceSetting} /></>}
-      {desktop && libraryQuery !== null && <LocalLibrarySearch initialQuery={libraryQuery} books={books} readerReady={readerReady} sourceActions={librarySourceActions} onClose={closeLibrarySearch} onOpen={openLibraryResult} />}
+      {desktop && libraryQuery !== null && <LocalLibrarySearch initialQuery={libraryQuery} initialScope={libraryScope} books={books} readerReady={readerReady} sourceActions={librarySourceActions} onClose={closeLibrarySearch} onOpen={openLibraryResult} />}
       <WorkspaceSwitch desktop={desktop} workspaceKey={desktop && area !== 'video' ? area : (picking && base ? 'picker' : (base ?? 'servers'))}>
           {desktop && area === 'welcome' ? (
             <ServerInfoProvider value={NO_SERVER_INFO}>
@@ -496,7 +505,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
               <SplashEnd />
             </ServerInfoProvider>
           ) : desktop && area === 'watch' ? (
-            <ServerInfoProvider value={NO_SERVER_INFO}><DirectWatchPage openWelcome={openWelcome} openVideo={openPreferredServer} initialPane={watchPane} initialAnimeSearch={watchAnimeSearch} initialProfileId={initialWatchProfile} onProfileSelected={confirmWatchProfile} onHubSelected={confirmHub} settingsOpen={globalSettings} /><SplashEnd /></ServerInfoProvider>
+            <ServerInfoProvider value={NO_SERVER_INFO}><DirectWatchPage openWelcome={openWelcome} openVideo={openPreferredServer} initialPane={watchPane} initialAnimeSearch={watchAnimeSearch} initialProfileId={initialWatchProfile} onProfileSelected={confirmWatchProfile} onHubSelected={confirmHub} onVideoActive={setWatchPlaying} settingsOpen={globalSettings} /><SplashEnd /></ServerInfoProvider>
           ) : desktop && area === 'read' && (reading || books) ? (
             <ServerInfoProvider value={NO_SERVER_INFO}>
               {readPane === 'stories' ? <StoriesPage /> : readPane === 'books' || readPane === 'novels' ? <BooksPage key={readPane} shelf={readPane} seriesSearch={readPane === 'novels' ? novelSeriesSearch : null} onSeriesSearchOpened={consumeNovelSeriesSearch} /> : !readerReady && <ReadSetupPage openBooks={books ? openBooks : undefined} openLightNovels={books ? openLightNovels : undefined} openWelcome={openWelcome} onReady={() => { setReaderReady(true); setReadVisited(true); }} />}
@@ -537,8 +546,11 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
         <ServerInfoProvider value={NO_SERVER_INFO}>
           <MusicPage
             visible={area === 'music'}
-            playbackAllowed={allowsMusicPlayback(area) && !(area === 'read' && readPane === 'stories')}
+            playbackAllowed={allowsMusicPlayback(area,watchPlaying) && !(area === 'read' && readPane === 'stories')}
             reading={area === 'read' || area === 'vault'}
+            watchCompanion={area === 'watch' && !watchPlaying}
+            searchIntent={musicSearchIntent}
+            onSearchIntentOpened={consumeMusicSearch}
             libraryRequest={musicLibraryRequest}
             settingsTarget={globalSettings ? null : settingsTarget}
             onSettingsTargetOpened={consumeSettingsTarget}

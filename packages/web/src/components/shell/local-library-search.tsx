@@ -8,8 +8,9 @@ import { searchLocalLibrary, type LibrarySearchRecord } from '@/lib/local-librar
 import { readLocalLibrary, type LibrarySnapshot } from '@/lib/local-library-read';
 import './local-library-search.css';
 
-export function LocalLibrarySearch({ initialQuery, books, readerReady, sourceActions, onClose, onOpen }: {
+export function LocalLibrarySearch({ initialQuery, initialScope='all', books, readerReady, sourceActions, onClose, onOpen }: {
   initialQuery: string;
+  initialScope?: LibrarySearchRecord['target']['kind']|'all';
   books: boolean;
   readerReady: boolean;
   sourceActions?: {id:string;label:string;open():void}[];
@@ -30,7 +31,7 @@ export function LocalLibrarySearch({ initialQuery, books, readerReady, sourceAct
   const openRequest=React.useRef<AbortController|null>(null);
   const [query,setQuery]=React.useState(initialQuery);
   const [snapshot,setSnapshot]=React.useState<LibrarySnapshot|null>(null);
-  const [scope,setScope]=React.useState<Scope>('all');
+  const [scope,setScope]=React.useState<Scope>(initialScope);
   const [opening,setOpening]=React.useState(false),[error,setError]=React.useState(false);
   React.useEffect(()=>{
     const node=dialog.current;
@@ -65,7 +66,7 @@ export function LocalLibrarySearch({ initialQuery, books, readerReady, sourceAct
   }
   return <dialog ref={dialog} className="tsugi-global-settings tsugi-library-search" data-command-palette={palette||undefined} aria-labelledby={title}
     onKeyDown={e=>{
-      if(palette&&e.key==='Escape'&&!e.nativeEvent.isComposing){e.preventDefault();e.stopPropagation();onClose();return;}
+      if(e.key==='Escape'&&!e.nativeEvent.isComposing){e.preventDefault();e.stopPropagation();onClose();return;}
       if(!navigates(e.nativeEvent))return;
       const rows=Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[data-library-navigation]:not(:disabled)'));
       if(!rows.length)return;

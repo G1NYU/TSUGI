@@ -206,11 +206,8 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
       await badge.getByText('128 kbps',{exact:true}).waitFor();
       assert.equal(await badge.getAttribute('data-audio-pack'),width===2048?'alloy':'original','the Discover hero honors the existing audio badge pack preference');
       assert.equal(await badge.locator('.oto-audio-origin').count(),0,'no visible provider note under the Discover badges');
-      const originNote=badge.getByText('Provider-reported',{exact:true});
-      assert.ok(await originNote.evaluate(node=>{
-        const style=getComputedStyle(node);
-        return style.position==='absolute' && style.clip==='rect(0px, 0px, 0px, 0px)' && node.getAttribute('aria-hidden')===null;
-      }),'provider attribution remains available to assistive technology');
+      assert.equal(await badge.getByText('Provider-reported',{exact:true}).count(),0);
+      assert.equal(await badge.getAttribute('aria-label'),'Contains provider-reported audio details');
       await hero.locator('.oto-discover-playing-cover img').evaluate(image=>image.decode());
       const measureHero=()=>hero.evaluate(node=>{
         const box=s=>node.querySelector(s)?.getBoundingClientRect();

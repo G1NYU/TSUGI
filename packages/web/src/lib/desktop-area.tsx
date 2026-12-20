@@ -9,6 +9,8 @@ export type DesktopArea = 'welcome' | 'video' | 'music' | 'read' | 'vault' | 'wa
 
 export type WatchEntryPane = 'hubs' | 'home' | 'addons' | 'anime' | 'stremio' | 'nuvio' | 'continue';
 
+export type MusicWorkspaceIntent = {query:string} | {mix:true;prompt?:string};
+
 export type DesktopAreaActions = {
   openWelcome(): void;
   openMusic(): void;
@@ -36,7 +38,9 @@ export type DesktopAreaActions = {
   openLocalAudio?: (file: File) => void;
   openVideoDownloads?: () => void;
   openResume?: (target: ResumeTarget) => void;
-  openLibrarySearch?: (query?: string) => void;
+  openMusicSearch?: (query: string) => void;
+  openMusicMix?: (prompt?: string) => void;
+  openLibrarySearch?: (query?: string, scope?: LibraryTarget['kind']) => void;
   libraryTarget?: LibraryTarget | null;
   consumeLibraryTarget?: (target: LibraryTarget) => void;
   resumeTarget?: ResumeTarget | null;
@@ -122,6 +126,6 @@ export function moviesEntryArea(hasSavedServer:boolean,supportsAddons:boolean,de
 }
 
 /** Music is intentionally exclusive with the native video environment. */
-export function allowsMusicPlayback(area: DesktopArea): boolean {
-  return area !== 'video' && area !== 'watch';
+export function allowsMusicPlayback(area: DesktopArea, watchPlaying = false): boolean {
+  return area !== 'video' && !(area === 'watch' && watchPlaying);
 }

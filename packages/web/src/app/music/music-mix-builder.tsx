@@ -22,8 +22,9 @@ function firstMixCandidates(rows: MixTrack[]) {
   }).slice(0, 60);
 }
 
-export function MusicMixBuilder({ library, sources, onAppend, onClose }: {
+export function MusicMixBuilder({ library, sources, onAppend, onClose, initialPrompt = '' }: {
   library: MixTrack[];
+  initialPrompt?: string;
   sources: MusicConnection[];
   onAppend(rows: MixTrack[]): boolean;
   onClose(): void;
@@ -33,7 +34,7 @@ export function MusicMixBuilder({ library, sources, onAppend, onClose }: {
   const titleId = React.useId();
   const promptId = React.useId();
   const seedId = React.useId();
-  const [prompt, setPrompt] = React.useState('');
+  const [prompt, setPrompt] = React.useState(initialPrompt);
   const [seed, setSeed] = React.useState('');
   const [pending, setPending] = React.useState(false);
   const [problem, setProblem] = React.useState('');

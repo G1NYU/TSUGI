@@ -157,7 +157,6 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,re
   // All native compositions read the same playback-scoped format metadata.
   const audioBadges = <AudioBadgeRow pack={badgePack} badges={p.audioBadges} sourceName={p.sourceName}
     quality={p.quality} ui={pane === 'lyrics' ? 'lyric-audio-badges' : 'audio-badges'}
-    originLabel={layout === 'offcut' ? 'screen-reader' : 'inline'}
     lightSurface={isLightAudioBadgeSurface(palette.canvas)}/>;
   const quality = <div className="oto-reference-quality">{audioBadges}</div>;
   const status = (p.loading || p.error) && <p role={p.error ? 'alert' : 'status'} className="oto-reference-status">{p.error || <Trans>Resolving audio…</Trans>}</p>;

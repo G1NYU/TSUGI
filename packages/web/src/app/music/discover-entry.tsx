@@ -76,7 +76,7 @@ export function DiscoverEditorialHero({featured,byline,providerLabel,slides,curr
     </div>}
     {playbackArt&&playback&&(playback.badges.length>0||playback.quality&&playback.quality!==playback.providerLabel)&&
       <div className="oto-discover-playing-badges">
-        <AudioBadgeRow pack={badgePack} badges={playback.badges} quality={playback.quality} originLabel="screen-reader" ui="discover-audio-badges"/>
+        <AudioBadgeRow pack={badgePack} badges={playback.badges} quality={playback.quality} ui="discover-audio-badges"/>
       </div>}
     {(slides.length>1||(hasPlayback&&slides.length>0))&&<div ref={dots} className="oto-discover-feature-dots" role="group" aria-label={t`Featured music slides`} onKeyDown={moveCinematicCarousel}>
       {hasPlayback&&<button type="button" data-focus="own" aria-label={t`Now playing slide`} aria-pressed={!!playback} onClick={onPlaying}><i aria-hidden/></button>}

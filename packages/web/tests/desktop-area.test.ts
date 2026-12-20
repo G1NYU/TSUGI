@@ -47,6 +47,8 @@ describe('cross-media audio policy', () => {
     expect(allowsMusicPlayback('welcome')).toBe(true);
     expect(allowsMusicPlayback('vault')).toBe(true);
     expect(allowsMusicPlayback('video')).toBe(false);
+    expect(allowsMusicPlayback('watch')).toBe(true);
+    expect(allowsMusicPlayback('watch', true)).toBe(false);
   });
 });
 

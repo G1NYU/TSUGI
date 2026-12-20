@@ -57,6 +57,7 @@ export async function verifyWatchDoubleFeatureBrowser({browser, origin, installD
     await hub.locator('[data-watch-destination="standalone"]').click();
     await hub.getByRole('button', {name: 'Continue', exact: true}).click();
     await watch.getByRole('navigation', {name: 'Watch navigation'}).getByRole('button', {name: 'Your Taste', exact: false}).click();
+    await watch.getByRole('group',{name:'Library views'}).getByRole('button',{name:'Taste Builder',exact:true}).press('Enter');
     const panel = watch.locator('[data-ui="watch-double-feature"]');
     await panel.locator(':scope > summary').press('Enter');
     const prompt = panel.getByRole('textbox', {name: 'What are you in the mood for?'});

@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { FiChevronDown, FiSliders } from 'react-icons/fi';
+import { SiGooglegemini, SiNvidia } from 'react-icons/si';
 import {
   type MediaPlannerProvider,
   setMediaPlannerPreference,
@@ -9,7 +10,7 @@ import {
   useMediaPlannerPreference,
 } from '@/lib/media-planner';
 
-export function MediaPlannerKeyMenu({ disabled }: { disabled?: boolean }) {
+export function MediaPlannerKeyMenu({ disabled, questions = false }: { disabled?: boolean; questions?: boolean }) {
   const preference = useMediaPlannerPreference();
   const [draft, setDraft] = useState('');
   const providerId = useId();
@@ -37,10 +38,15 @@ export function MediaPlannerKeyMenu({ disabled }: { disabled?: boolean }) {
       <FiChevronDown aria-hidden="true" className="shrink-0 text-[--tsugi-muted] group-open:rotate-180" />
     </summary>
     <div className="mt-2 grid max-w-xl gap-3 text-[--tsugi-ink]">
-      <p className="leading-relaxed text-[--tsugi-muted]"><Trans>Recommendations don’t need an AI key. Double Feature and Music Mix also work without one. A key only helps rank their results.</Trans></p>
+      <p className="leading-relaxed text-[--tsugi-muted]">{questions && available
+        ? <Trans>A key enables Ask AI for media questions. It can also help rank Double Feature and Music Mix previews; both work without a key.</Trans>
+        : <Trans>Recommendations don’t need an AI key. Double Feature and Music Mix also work without one. A key only helps rank their results.</Trans>}</p>
       {!available ? <p className="text-[--tsugi-muted]"><Trans>Cloud ranking is available only in Windows developer previews.</Trans></p> : <>
         <label className="grid gap-1.5" htmlFor={providerId}>
-          <span><Trans>AI provider</Trans></span>
+          <span className="flex items-center gap-2"><Trans>AI provider</Trans>
+            {preference.provider==='nvidia' && <SiNvidia aria-hidden="true"/>}
+            {preference.provider==='gemini' && <SiGooglegemini aria-hidden="true"/>}
+          </span>
           <select id={providerId} className="tsugi-read-input min-h-11 w-full min-w-0" value={preference.provider}
             disabled={disabled} onChange={event => {
               const provider = event.currentTarget.value;

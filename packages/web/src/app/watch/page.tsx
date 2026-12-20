@@ -46,7 +46,7 @@ function newViewingId(){
   return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
 }
 type Viewing={playback:WatchPlayback;viewingId:string};
-export function DirectWatchPage({openWelcome,openVideo,initialProfileId,initialPane='hubs',initialAnimeSearch,settingsOpen=false,onProfileSelected,onHubSelected}:{openWelcome:()=>void;openVideo:()=>void;initialProfileId?:number;initialPane?:WatchEntryPane;initialAnimeSearch?:string;settingsOpen?:boolean;onProfileSelected?:(id:number|undefined)=>void;onHubSelected?:(pane:'home'|'anime')=>void}){
+export function DirectWatchPage({openWelcome,openVideo,initialProfileId,initialPane='hubs',initialAnimeSearch,settingsOpen=false,onProfileSelected,onHubSelected,onVideoActive}:{openWelcome:()=>void;openVideo:()=>void;initialProfileId?:number;initialPane?:WatchEntryPane;initialAnimeSearch?:string;settingsOpen?:boolean;onProfileSelected?:(id:number|undefined)=>void;onHubSelected?:(pane:'home'|'anime')=>void;onVideoActive?:(active:boolean)=>void}){
   const [viewing,setViewing]=React.useState<Viewing|null>(null);
   const [historyError,setHistoryError]=React.useState(false);
   const [returnedPlayback,setReturnedPlayback]=React.useState<WatchPlayback|null>(null);
@@ -59,6 +59,11 @@ export function DirectWatchPage({openWelcome,openVideo,initialProfileId,initialP
   },[]);
   const playing=viewing?.playback;
   const trailerCovers=useTrailerCovers();
+  const videoActive=!!playing||trailerCovers;
+  React.useLayoutEffect(()=>{
+    onVideoActive?.(videoActive);
+    return ()=>onVideoActive?.(false);
+  },[onVideoActive,videoActive]);
   return <main ref={browseRef} data-page="direct-watch" className="tsugi-direct-watch" data-watch-layout={browseLayout} data-watch-playing={!!playing||undefined} data-trailer-cover={trailerCovers||undefined}>
     <div data-ui="watch-browse-layer" hidden={!!playing} inert={!!playing||trailerCovers}>
       <header className="flex flex-wrap gap-3 justify-between"><button type="button" className="tsugi-read-action" onClick={openWelcome}><Trans id="All media">All media</Trans></button></header>

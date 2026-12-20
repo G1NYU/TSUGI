@@ -67,7 +67,7 @@ export function AudioBadgeSettings({preferences,onChange,lightSurface}:{
       <p className="mb-2 text-xs text-[--tsugi-muted]"><Trans>Preview examples</Trans></p>
       <AudioBadgeRow pack={pack} badges={SAMPLE} ui="audio-badge-preview" lightSurface={lightSurface} preview/>
     </div>
-    <p className="mt-3 text-xs leading-5 text-[--tsugi-muted]"><Trans>Changes appearance only. Playback metadata and provider-reported labels stay the same. Saved on this device.</Trans></p>
+    <p className="mt-3 text-xs leading-5 text-[--tsugi-muted]"><Trans>Changes appearance only. Playback metadata stays the same. Saved on this device.</Trans></p>
     <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
       <button type="button" className="tsugi-read-action" disabled={busy||pack.id===ORIGINAL_AUDIO_BADGE_PACK.id}
         onClick={()=>change({...preferences,active:ORIGINAL_AUDIO_BADGE_PACK.id})}><Trans>Restore original</Trans></button>

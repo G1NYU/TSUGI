@@ -82,6 +82,41 @@ function askProvider(payload: object, signal: AbortSignal): Promise<unknown> {
   });
 }
 
+export type MediaQuestionDomain = 'movies' | 'series' | 'anime' | 'music' | 'manga' | 'books' | 'light-novels';
+export type MediaQuestionResult =
+  | { status: 'answered'; answer: string }
+  | { status: 'out-of-scope' }
+  | { status: 'unavailable' };
+
+export async function askMediaQuestion({domain, question, preference, signal}: {
+  domain: MediaQuestionDomain;
+  question: string;
+  preference: Preference;
+  signal: AbortSignal;
+}): Promise<MediaQuestionResult> {
+  signal.throwIfAborted();
+  const {provider, key} = preference;
+  const prompt = question.trim().replace(/\r\n?/g, '\n');
+  if (provider === 'none' || !key || !prompt || prompt.includes(key) || new TextEncoder().encode(prompt).length > 2000) {
+    return { status: 'unavailable' };
+  }
+
+  try {
+    const response = await askProvider({ provider, key, kind: 'media-question', domain, prompt }, signal);
+    const data = response as { status?: unknown; answer?: unknown } | null;
+    if (data?.status === 'out-of-scope') return { status: 'out-of-scope' };
+    if (data?.status === 'answered' && typeof data.answer === 'string') {
+      const answer = data.answer.trim();
+      if (answer && !answer.includes(key) && new TextEncoder().encode(answer).length <= 1600) {
+        return { status: 'answered', answer };
+      }
+    }
+  } catch {
+    signal.throwIfAborted();
+  }
+  return { status: 'unavailable' };
+}
+
 export async function planMedia({kind, prompt, candidates, eligiblePairs, preference, signal}: Options): Promise<MediaPlan> {
   signal.throwIfAborted();
   const unique = [...new Map(candidates.filter(candidate => candidate.id && candidate.title.trim()).map(candidate => [candidate.id, candidate])).values()];

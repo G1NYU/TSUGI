@@ -6,6 +6,7 @@ import { mkdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { assertMusicRailPlayerSeam } from './music-player-seam.mjs';
+import { installStremioFixture } from './stremio-addons-browser.mjs';
 
 // Keep one real playback session alive through all eleven transport layouts
 // on slow runners. Track metadata stays aligned with the separate radio
@@ -75,7 +76,15 @@ export async function verifyInkRadioBrowser(options) {
   return verifyMusicAudioBrowser({ ...options, inkRadioOnly: true });
 }
 
-export async function verifyMusicAudioBrowser({ interactionMotionOnly = false, transportChecksOnly = false, transportClearanceOnly = false, inkRadioOnly = false, listenOnly = false, browser, origin, installDesktopFixture, screenshotDir }) {
+export async function verifyProviderBadgeLayoutsBrowser(options) {
+  return verifyMusicAudioBrowser({ ...options, badgeLayoutsOnly:true });
+}
+
+export async function verifyWatchMusicContinuityBrowser(options) {
+  return verifyMusicAudioBrowser({ ...options, watchContinuityOnly:true });
+}
+
+export async function verifyMusicAudioBrowser({ badgeLayoutsOnly = false, watchContinuityOnly = false, interactionMotionOnly = false, transportChecksOnly = false, transportClearanceOnly = false, inkRadioOnly = false, listenOnly = false, browser, origin, installDesktopFixture, screenshotDir }) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', ...(transportClearanceOnly ? {deviceScaleFactor:1.25} : {}) });
   page.setDefaultTimeout(20_000);
   const errors = [], mediaRequests = [];
@@ -109,7 +118,7 @@ export async function verifyMusicAudioBrowser({ interactionMotionOnly = false, t
     response.end(wav);
   });
   const tracks = [
-    { id: 'cors', title: 'CORS audio fixture', artist: 'Tsugi', duration: 120, ...(listenOnly ? { artworkURL: addonOrigin+'/listen-cover.webp', album:'After Hours' } : {}) },
+    { id: 'cors', title: 'CORS audio fixture', artist: 'Tsugi', duration: 120, ...((listenOnly||badgeLayoutsOnly) ? { artworkURL: addonOrigin+'/listen-cover.webp', album:'After Hours' } : {}) },
     { id: 'opaque', title: 'Direct audio fixture', artist: 'Tsugi', duration: 120 },
   ];
   const relatedCover = addonOrigin + '/related-cover.png';
@@ -118,7 +127,7 @@ export async function verifyMusicAudioBrowser({ interactionMotionOnly = false, t
   try {
     await new Promise((resolve, reject) => { mediaServer.once('error', reject); mediaServer.listen(0, '127.0.0.1', resolve); });
     const mediaLoopback = 'http://127.0.0.1:' + mediaServer.address().port;
-    await page.addInitScript({ content: '(' + installDesktopFixture.toString() + ')(); if (window.top === window) { const bridge = window.aiostreamsApp; bridge.musicFloating = true; bridge.musicTaskbar = true; const send = bridge.send.bind(bridge); bridge.send = message => { if (message.type === "music-taskbar-state") window.__readerFixture.taskbarState = message.state; if (message.type === "music-browser-meter") { const state = window.__readerFixture; (state.browserMeterRequests ??= []).push(message.request); if (state.browserMeterRespond !== false) state.emitBrowserAudioMeter(message.request, .45); return; } send(message); }; }' });
+    await page.addInitScript({ content: '(' + installDesktopFixture.toString() + ')();' + (watchContinuityOnly ? '('+installStremioFixture.toString()+')(false);' : '') + ' if (window.top === window) { const bridge = window.aiostreamsApp; bridge.musicFloating = true; bridge.musicTaskbar = true; const send = bridge.send.bind(bridge); bridge.send = message => { if (message.type === "music-taskbar-state") window.__readerFixture.taskbarState = message.state; if (message.type === "music-browser-meter") { const state = window.__readerFixture; (state.browserMeterRequests ??= []).push(message.request); if (state.browserMeterRespond !== false) state.emitBrowserAudioMeter(message.request, .45); return; } send(message); }; }' });
     await page.addInitScript(inspectAudioGraphs);
     await page.route('**/*', async route => {
       const request = route.request(), url = new URL(request.url());
@@ -257,6 +266,78 @@ export async function verifyMusicAudioBrowser({ interactionMotionOnly = false, t
     await idleQueue.getByRole('button',{name:'Clear upcoming',exact:true}).click();
     await music.getByRole('button',{name:'Play queue',exact:true}).waitFor({state:'hidden'});
     const firstRequest = await play('CORS audio fixture');
+    if (badgeLayoutsOnly) {
+      await expand();
+      const settings=expanded.getByRole('dialog',{name:'Player settings',exact:true});
+      const layouts=settings.getByRole('group',{name:'Player layout',exact:true});
+      const verify=async (layout,width)=>{
+        const view=expanded.locator(`[data-layout="${layout}"]`);
+        await view.waitFor();
+        const row=view.locator(':is([data-ui="audio-badges"],[data-ui="lyric-audio-badges"]):visible');
+        const details=view.getByRole('button',{name:'Lyrics details',exact:true});
+        if(!await row.count() && await details.isVisible() && await details.getAttribute('aria-expanded')==='false') await details.click();
+        const codec=row.locator('[data-origin="provider"]').filter({hasText:/^WAV$/}).first();
+        await codec.waitFor();
+        assert.equal(await row.locator('.oto-audio-origin').count(),0,`${layout} at ${width}: no redundant origin row`);
+        assert.equal(await row.getByText('Provider-reported',{exact:true}).count(),0);
+        assert.equal(await row.getAttribute('aria-label'),'Contains provider-reported audio details');
+        const bounds=await codec.boundingBox();
+        assert.ok(bounds && bounds.x>=0 && bounds.x+bounds.width<=width);
+        assert.equal(await audio.getAttribute('data-audio-request'),firstRequest);
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,`music-codec-${layout}-${width}.png`),animations:'disabled'});
+      };
+      for(const width of [2048,440]){
+        await page.setViewportSize({width,height:width===2048?1124:900});
+        for(const layout of ['default','junction','nocturne','offcut']){
+          await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
+          await choosePlayerSetting(layouts,layout);
+          await settings.getByRole('button',{name:'Close',exact:true}).click();
+          await settings.waitFor({state:'hidden'});
+          await verify(layout,width);
+        }
+      }
+      console.log('PASS: Gallery, Junction, Nocturne and Offcut keep the WAV badge without the visible provider note at 2048 and 440 pixels.');
+      return;
+    }
+    if (watchContinuityOnly) {
+      await minimise();
+      await music.getByRole('button',{name:'Movies & TV',exact:true}).click();
+      const watch=page.locator('[data-page="direct-watch"]');
+      await watch.locator('[data-profile-id="1"]').click();
+      const hub=watch.locator('[data-ui="watch-hub-picker"]');
+      await hub.locator('[data-watch-destination="standalone"]').click();
+      await hub.getByRole('button',{name:'Continue',exact:true}).click();
+      await watch.getByRole('navigation',{name:'Watch navigation'}).getByRole('button',{name:'Your Taste',exact:true}).click();
+      const companion=page.locator('[data-ui="reading-music-controls"]');
+      await companion.getByText('CORS audio fixture',{exact:true}).waitFor();
+      const position=await audio.evaluate(el=>el.currentTime);
+      await page.waitForFunction(({position,request})=>{
+        const el=document.querySelector('[data-ui="tsugi-audio-engine"]');
+        return el && el.dataset.audioRequest===request && !el.paused && el.currentTime>position+.1;
+      },{position,request:firstRequest});
+      await companion.getByRole('button',{name:'Pause',exact:true}).click();
+      await page.waitForFunction(()=>document.querySelector('[data-ui="tsugi-audio-engine"]').paused);
+      await companion.getByRole('button',{name:'Play',exact:true}).click();
+      await page.waitForFunction(()=>!document.querySelector('[data-ui="tsugi-audio-engine"]').paused);
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-your-taste-playing.png'),animations:'disabled'});
+      for(const width of [1440,440]) {
+        await page.setViewportSize({width,height:900});
+        await watch.evaluate(el=>el.scrollTo({top:el.scrollHeight,behavior:'instant'}));
+        const panel=await watch.getByRole('button',{name:'Open TSUGI Command',exact:true}).boundingBox();
+        const dock=await companion.boundingBox();
+        assert.ok(panel.y+panel.height<=dock.y-6 && dock.x>=0 && dock.x+dock.width<=width,'music dock fits and does not cover the AI signal');
+        if(width===440){
+          await companion.getByRole('button',{name:'Pause',exact:true}).press('Enter');
+          await page.waitForFunction(()=>document.querySelector('[data-ui="tsugi-audio-engine"]').paused);
+          await companion.getByRole('button',{name:'Play',exact:true}).press('Enter');
+          await page.waitForFunction(()=>!document.querySelector('[data-ui="tsugi-audio-engine"]').paused);
+        }
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,`watch-your-taste-playing-footer-${width}.png`),animations:'disabled'});
+      }
+      assert.deepEqual(errors,[]);
+      console.log('PASS: Watch and Your Taste retain the same real audio playback session; the companion pauses and resumes it.');
+      return;
+    }
     assert.equal(await audio.getAttribute('crossorigin'), 'anonymous');
     const bottomSeek = music.getByRole('region',{name:'Music player',exact:true}).getByRole('slider',{name:'Seek position',exact:true});
     const timestamp = music.getByRole('region',{name:'Music player',exact:true}).locator('[data-ui="seek-time"]');

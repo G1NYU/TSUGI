@@ -81,7 +81,6 @@
 .oto-audio-badges svg {width:14px;height:14px;flex:none;color:color-mix(in srgb,var(--tsugi-ink) 45%,var(--badge-hue));}
 .oto-audio-badges > [data-kind='detail'] {border:0;padding:2px 3px;}
 .oto-audio-badges > .oto-audio-source {border:0;background:transparent;font-weight:400;}
-.oto-audio-badges > .oto-audio-origin {border:0;flex-basis:100%;font-size:10px;padding:0;}
 /* Keep the measured spectrum alive, but behind the sleeve, not the words. */
 .oto-reference-stage[data-lyrics-open='true'] .tsugi-matrix {mask-image:linear-gradient(to right,#000 0%,#000 38%,transparent 53%);}
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-lyrics-focus .oto-reference-desk-body {

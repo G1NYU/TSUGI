@@ -1,6 +1,6 @@
 # TSUGI Community
 
-Giscus comments open in a TSUGI-owned Windows window with an independent WebView2 profile. The GitHub sign-in redirect and Giscus callback stay there; the main window never loads a remote site or reads OAuth sessions. There is no editor for private drafts, no auto-posting, no external browser fallback, and no server scraping. Giscus owns public replies and reactions.
+Giscus comments open in a TSUGI-owned Windows window with an independent WebView2 profile. The GitHub sign-in redirect and Giscus callback stay there; the main window never loads a remote site or reads OAuth sessions. There is no editor for private drafts, no auto-posting, no external browser fallback, and no server scraping. Giscus owns public replies and reactions. TSUGI uses the managed widget as-is. It has no word-mask setting, so the app does not advertise an inline profanity filter or alter published replies. Moderation is handled in the discussion repository.
 
 ## Deployment prerequisites
 
@@ -25,7 +25,7 @@ The exporter uses the already-supported manga-progress backup format and exclude
 
 ## AI direction
 
-The developer-preview NVIDIA and Gemini integrations already rank a vetted Mix Builder shortlist and eligible Double Feature pairs after a user action. The no-key path ranks locally without a provider request. Automatic Taste is not a cloud AI feature and does not send viewing history. Giscus sign-in does not give TSUGI permission to export other people's comments to another AI service.
+The developer-preview NVIDIA and Gemini integrations already rank a vetted Mix Builder shortlist and eligible Double Feature pairs after a user action. The same preview also lets the user explicitly ask a question in a chosen media category. That request includes only the question and category, not viewing, reading or listening records. Answers are plain text and are not checked against the live library or catalogue. The no-key path ranks locally without a provider request. Automatic Taste is not a cloud AI feature and does not send viewing history. Giscus sign-in does not give TSUGI permission to export other people's comments to another AI service.
 
 Lead with provider-attributed [Trakt title sentiments](https://developer.trakt.tv/?section=reference) if a registered TSUGI app can access them on the rightful plan. Do not equate film/show sentiment with an exact episode brief. Pair any displayed sentiment with independently scoped comments only where the provider allows it. An in-app model-generated **What people disagreed on** brief should run only on a bounded set of expressly reusable evidence; hide flagged spoilers and reject any citation not in that evidence. Render “No sourced brief available” on missing access, thin or unverified material. MangaDex’s API supplies counts and forum IDs, not comment bodies. Refract's public member API does not expose a community feed. Trakt and public alpha AI integrations are separate acceptance work, not silently enabled.
 

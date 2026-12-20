@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const bridge = vi.hoisted(() => ({ value: undefined as unknown }));
 vi.mock('../src/lib/hosts/shell/bridge', () => ({ appBridge: () => bridge.value }));
-import { mediaPlannerPreference, planMedia, setMediaPlannerPreference, supportsMediaPlanner } from '../src/lib/media-planner';
+import { askMediaQuestion, mediaPlannerPreference, planMedia, setMediaPlannerPreference, supportsMediaPlanner } from '../src/lib/media-planner';
 
 const candidates = [
   { id: 'hidden:provider-x', title: 'The Shore', detail: 'Korean thriller' },
@@ -23,6 +23,57 @@ function fakeProvider(data: unknown, error: string | null = null) {
 }
 
 afterEach(() => { bridge.value = undefined; setMediaPlannerPreference('none'); });
+
+describe('media questions', () => {
+  const request = () => ({ domain: 'anime' as const, question: ' What are some early mecha anime? ', preference, signal: signal() });
+  it('sends only the explicit domain and question along the existing opt-in provider bridge', async () => {
+    const { send, unsubscribe } = fakeProvider({ status:'answered', answer:'Early examples include Mazinger Z.' });
+    expect(send).not.toHaveBeenCalled();
+    await expect(askMediaQuestion(request())).resolves.toEqual({
+      status:'answered', answer:'Early examples include Mazinger Z.',
+    });
+    expect(send.mock.calls[0][0].query).toEqual({
+      provider:'nvidia', key, kind:'media-question', domain:'anime', prompt:'What are some early mecha anime?',
+    });
+    expect(unsubscribe).toHaveBeenCalledOnce();
+  });
+
+  it('does not send disabled, blank, oversized, or key-containing requests', async () => {
+    const { send } = fakeProvider(null);
+    const questions = [
+      { ...request(), preference: {provider:'none', key:''} as const },
+      { ...request(), question:'  ' },
+      { ...request(), question:'é'.repeat(1001) },
+      { ...request(), question:'What is ' + key + '?' },
+    ];
+    for (const data of questions) {
+      await expect(askMediaQuestion(data)).resolves.toEqual({ status:'unavailable' });
+    }
+    expect(send).not.toHaveBeenCalled();
+    bridge.value = undefined;
+    await expect(askMediaQuestion(request())).resolves.toEqual({ status:'unavailable' });
+  });
+
+  it('separates an off-topic refusal from transport or malformed provider responses', async () => {
+    fakeProvider({ status:'out-of-scope' });
+    await expect(askMediaQuestion(request())).resolves.toEqual({ status:'out-of-scope' });
+    for (const bad of [null, {ids:[1]}, {status:'answered', answer:key}, {status:'answered', answer:'x'.repeat(1601)}]) {
+      fakeProvider(bad);
+      await expect(askMediaQuestion(request())).resolves.toEqual({ status:'unavailable' });
+    }
+    fakeProvider(null, 'unavailable');
+    await expect(askMediaQuestion(request())).resolves.toEqual({ status:'unavailable' });
+  });
+
+  it('releases the bridge listener after cancellation', async () => {
+    const { unsubscribe } = fakeProvider({ status:'answered', answer:'A title.' });
+    const controller = new AbortController();
+    const result = askMediaQuestion({...request(), signal:controller.signal});
+    controller.abort();
+    await expect(result).rejects.toMatchObject({name:'AbortError'});
+    expect(unsubscribe).toHaveBeenCalledOnce();
+  });
+});
 
 describe('media planner', () => {
   it('uses the selected Gemini provider only on a requested preview and clears a previous provider key', async () => {

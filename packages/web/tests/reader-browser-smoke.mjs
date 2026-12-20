@@ -23,7 +23,7 @@ import { verifyAppSeparatorsBrowser } from './app-separators-browser.mjs';
 import { verifyMoviesLayoutBrowser } from './movies-layout-browser.mjs';
 import { verifyWatchCataloguesOffBrowser } from './watch-catalogues-off-browser.mjs';
 import { verifyLiveTvWorkspaceBrowser } from './live-tv-workspace-browser.mjs';
-import { verifyInkRadioBrowser, verifyMusicAudioBrowser } from './music-audio-browser.mjs';
+import { verifyInkRadioBrowser, verifyMusicAudioBrowser, verifyWatchMusicContinuityBrowser, verifyProviderBadgeLayoutsBrowser } from './music-audio-browser.mjs';
 import { verifyEclipseContinuousBrowser } from './eclipse-continuous-browser.mjs';
 import { verifyEclipseHlsBrowser } from './eclipse-hls-browser.mjs';
 import { verifyAccentOptionsBrowser } from './accent-options-browser.mjs';
@@ -819,6 +819,8 @@ readerSmoke: try {
     ['verifyLiveTvWorkspaceBrowser', browser => verifyLiveTvWorkspaceBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyInkRadioBrowser', browser => verifyInkRadioBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicAudioBrowser', browser => verifyMusicAudioBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyWatchMusicContinuityBrowser', browser => verifyWatchMusicContinuityBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyProviderBadgeLayoutsBrowser', browser => verifyProviderBadgeLayoutsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySettingsBlueprintBrowser', browser => verifySettingsBlueprintBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyHubSettingsBlueprintBrowser', browser => verifyHubSettingsBlueprintBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyWatchSettingsOverlaysBrowser', browser => verifyWatchSettingsOverlaysBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

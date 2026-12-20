@@ -79,7 +79,7 @@ import {
 } from '@/lib/music/library';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
 import { BrushSearch, BrushDownload, BrushHeart, BrushLeft, BrushRight, BrushRefresh, BrushMinus, BrushExpand } from '@/components/tsugi-icons';
-import { useDesktopArea } from '@/lib/desktop-area';
+import { useDesktopArea, type MusicWorkspaceIntent } from '@/lib/desktop-area';
 import { MusicCollection, MusicDiscover, MusicRecommendations, type PlayCollection } from './browse';
 import { AnimeMusic } from './anime-music';
 import type { AnimeSeriesIntent } from '@/lib/anime-series-links';
@@ -106,6 +106,9 @@ export function MusicPage({
   visible,
   playbackAllowed,
   reading,
+  watchCompanion=false,
+  searchIntent,
+  onSearchIntentOpened,
   libraryRequest = 0,
   seriesIntent,
   onSeriesIntentOpened,
@@ -121,6 +124,9 @@ export function MusicPage({
   visible: boolean;
   playbackAllowed: boolean;
   reading: boolean;
+  watchCompanion?: boolean;
+  searchIntent?: MusicWorkspaceIntent|null;
+  onSearchIntentOpened?: (intent:MusicWorkspaceIntent)=>void;
   libraryRequest?: number;
   seriesIntent?: AnimeSeriesIntent | null;
   onSeriesIntentOpened?: (intent: AnimeSeriesIntent) => void;
@@ -397,9 +403,9 @@ export function MusicPage({
   playbackAllowedRef.current = playbackAllowed;
   const LOCAL_SOURCE = LOCAL_QUEUE_SOURCE;
   const [settingsOpen, setSettingsOpen] = React.useState(false);
-  const [mixRows, setMixRows] = React.useState<MixTrack[] | null>(null);
+  const [mixDraft, setMixDraft] = React.useState<{rows:MixTrack[];prompt?:string} | null>(null);
   React.useEffect(() => {
-    if (!visible || !playbackAllowed || tab !== 'discover' || selectedCollection) setMixRows(null);
+    if (!visible || !playbackAllowed || tab !== 'discover' || selectedCollection) setMixDraft(null);
   }, [visible, playbackAllowed, tab, selectedCollection]);
   const [sourcePane, setSourcePane] = React.useState<'connected' | 'store'>('connected');
   const [storeRevision, setStoreRevision] = React.useState(0);
@@ -1116,14 +1122,18 @@ export function MusicPage({
 
   function submitVisibleSearch(event: React.FormEvent) {
     event.preventDefault();
-    if (!searchSource || !query.trim() || searching) return;
+    if (!searching) submitMusicQuery(query,searchFilter);
+  }
+
+  function submitMusicQuery(term:string, filter:YouTubeSearchFilter) {
+    if (!searchSource || !term.trim()) return;
     if (connections.length > 1 && confirmedSearchSource.current !== searchSource.id) {
-      pendingSearchSource.current = { query, filter: searchFilter };
+      pendingSearchSource.current = { query:term, filter };
       setSourceChoiceNeeded(true);
       setSearchSourceOpen(true);
       return;
     }
-    void runCatalogueSearch(query, false, searchFilter, true);
+    void runCatalogueSearch(term, false, filter, true);
   }
 
   function changeSearchSourceMenu(open: boolean) {
@@ -1965,6 +1975,15 @@ export function MusicPage({
   }, [recent, connections, playing, playingSourceId, broadcast, resolving, playError, confirmedPlayback, onResumeRows]);
 
   const handledResume = React.useRef<unknown>(null);
+  const handledSearch = React.useRef<typeof searchIntent>(null);
+  React.useEffect(() => {
+    if (!visible || !searchIntent || handledSearch.current === searchIntent) return;
+    handledSearch.current = searchIntent;
+    onSearchIntentOpened?.(searchIntent);
+    if ('mix' in searchIntent) {setTab('discover');setMixDraft({rows:mixLibraryTracks(),prompt:searchIntent.prompt});return;}
+    setTab('search');setQuery(searchIntent.query);setSearchFilter('all');
+    submitMusicQuery(searchIntent.query,'all');
+  }, [visible,searchIntent,onSearchIntentOpened]);
   React.useEffect(() => {
     const target = desktopArea?.resumeTarget;
     if (!visible || !playbackAllowed || target?.kind !== 'music' || handledResume.current === target) return;
@@ -2409,7 +2428,7 @@ export function MusicPage({
 
   return (
     <>
-    {reading && playing && readingPlayerMode!=='closed' && <div className="tsugi-reading-music" data-ui="reading-music-controls" data-mode={readingPlayerMode}>
+    {(reading||watchCompanion) && playing && readingPlayerMode!=='closed' && <div className="tsugi-reading-music" data-ui="reading-music-controls" data-mode={readingPlayerMode}>
       <div className="tsugi-reading-track"><strong className="truncate" title={playing.title}>{playing.title}</strong>{playing.artist && readingPlayerMode==='full' && <small className="truncate">{playing.artist}</small>}</div>
       {readingPlayerMode==='full'&&<button type="button" disabled={resolving || !!broadcast} onClick={previous} aria-label={t({ id: "Previous track", message: "Previous track" })} className="tsugi-transport-button" data-transport-action="previous"><TransportGlyph action="previous" /></button>}
       <button type="button" disabled={resolving} onClick={toggle} aria-label={paused ? t({ id: "Play", message: "Play" }) : t({ id: "Pause", message: "Pause" })} className="tsugi-transport-button" data-transport-action="toggle"><TransportGlyph action="toggle" paused={paused} /></button>
@@ -2443,7 +2462,7 @@ export function MusicPage({
             {tab==='discover'||tab==='library'?<i className="oto-discover-crumb-dot" aria-hidden/>:<BrushRight aria-hidden />}
             <span className="oto-discover-crumb">{tab === 'discover' ? t`Discover` : tab === 'anime-music' ? t`Anime Music` : tab === 'listen' ? t`Listen` : tab === 'ink' ? t`Radio & Sets` : tab === 'search' ? t`Search` : t`Library`}</span>
           </nav>
-          {tab === 'discover' && <button className="tsugi-read-action" type="button" disabled={!playbackAllowed} onClick={() => setMixRows(mixLibraryTracks())}><Trans>Make me a mix</Trans></button>}
+          {tab === 'discover' && <button className="tsugi-read-action" type="button" disabled={!playbackAllowed} onClick={() => setMixDraft({rows:mixLibraryTracks()})}><Trans>Make me a mix</Trans></button>}
         </header>
         {tab === 'ink' && visible && playbackAllowed ?
           <InkVideoSearch onPlay={pauseMusicForTvVersion} onVideoSessionChange={changeThemeVideoSession}/> :
@@ -2452,8 +2471,8 @@ export function MusicPage({
           {tab === 'search' && desktopArea?.openLibrarySearch && <button className="tsugi-read-action" type="button" onClick={()=>desktopArea.openLibrarySearch?.(query)}><Trans>My Library</Trans></button>}
         </div>}
 
-        {visible && playbackAllowed && tab === 'discover' && !selectedCollection && mixRows &&
-          <MusicMixBuilder library={mixRows} sources={connections} onAppend={queueMixPicks} onClose={() => setMixRows(null)} />}
+        {visible && playbackAllowed && tab === 'discover' && !selectedCollection && mixDraft &&
+          <MusicMixBuilder library={mixDraft.rows} initialPrompt={mixDraft.prompt} sources={connections} onAppend={queueMixPicks} onClose={() => setMixDraft(null)} />}
 
         {tab === 'discover' && <MusicDiscover source={activeSource} onPlay={playCollection} saving={collectionSaving} onOpenCollection={openCollection} catalogueActionsFor={catalogueActionsFor}
           badgePack={badgePack} automix={automixControl}

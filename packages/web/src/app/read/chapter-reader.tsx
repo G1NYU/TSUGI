@@ -667,9 +667,9 @@ export function ChapterReader({ title, identity, visible, onMusic, onAppSettings
         <div className="flex items-center justify-between gap-2"><h3 className="font-semibold"><Trans id="Chapters">Chapters</Trans></h3><button type="button" className="tsugi-reader-icon" onClick={dismissReaderPanel} aria-label={t({ id: "Close chapter list", message: "Close chapter list" })}><FiX aria-hidden/></button></div>
         <p className="text-sm text-[--tsugi-muted]"><Trans id="Current chapter">Current chapter</Trans> · {chapter.name}{chapter.scanlator?' · '+chapter.scanlator:''}</p>
         {chapterCommunityKey && hasTsugiCommunity(chapterCommunityKey) && <div className="space-y-1">
-          <button type="button" className="tsugi-read-action" disabled={closing || communityStatus === 'opening'} onClick={openChapterDiscussion}><Trans>Chapter discussion</Trans></button>
-          <p className="text-xs text-[--tsugi-muted]"><Trans>Replies are public and may contain spoilers.</Trans></p>
-          {communityStatus === 'error' && <p className="text-xs text-[--tsugi-muted]" role="status"><Trans>Couldn’t open the discussion. Try again.</Trans></p>}
+          <button type="button" className="tsugi-read-action" disabled={closing || communityStatus === 'opening'} onClick={openChapterDiscussion}><Trans id="Chapter discussion">Chapter discussion</Trans></button>
+          <p className="text-xs text-[--tsugi-muted]"><Trans id="Replies are public and may contain spoilers.">Replies are public and may contain spoilers.</Trans></p>
+          {communityStatus === 'error' && <p className="text-xs text-[--tsugi-muted]" role="status"><Trans id="Couldn’t open the discussion. Try again.">Couldn’t open the discussion. Try again.</Trans></p>}
         </div>}
         <p className="text-xs tabular-nums text-[--tsugi-muted]">{chapterPosition>=0&&<>{chapterPosition+1} / </>}{allChapterGroups.length} <Trans id="chapters">chapters</Trans> · {index+1} / {count} <Trans id="pages">pages</Trans></p>
         <CompactSearch ref={chapterSearch} value={chapterQuery} onChange={(event) => setChapterQuery(event.target.value)} placeholder={t({ id: "Find a chapter", message: "Find a chapter" })} aria-label={t({ id: "Find a chapter", message: "Find a chapter" })} />

@@ -48,7 +48,7 @@ type Target={key:string;source:AddonSource;catalog:AddonSource['manifest']['cata
 type Row={page?:CatalogPage;error?:boolean;loading?:boolean;skip:number;pageSkip?:number;repeated?:boolean};
 type Props={
   profileId:number;posterPattern?:string;sources:AddonSource[];busy:boolean;active:boolean;paused:boolean;
-  scope?:Scope;includeHistory?:boolean;seriesDiscovery?:boolean;calendarOnly?:boolean;resumeOnly?:boolean;browseNavigation?:React.ReactNode;viewContinue?():void;initialQuery?:string;searchMount?:HTMLElement|null;homeLayoutMount?:HTMLElement|null;searchOnly?:boolean;run(work:()=>Promise<void>):Promise<void>;
+  scope?:Scope;includeHistory?:boolean;seriesDiscovery?:boolean;calendarOnly?:boolean;resumeOnly?:boolean;browseNavigation?:React.ReactNode;viewContinue?():void;initialQuery?:string;initialKind?:Kind;searchMount?:HTMLElement|null;homeLayoutMount?:HTMLElement|null;searchOnly?:boolean;run(work:()=>Promise<void>):Promise<void>;
   cardActions?(item:Item):CardContextAction[];
   openTitle(item:Item,sourceId?:number,opener?:HTMLElement):void;openHistory?(progress:WatchProgress,metadata?:AddonMetadata,mode?:WatchHistoryOpenMode,opener?:HTMLElement):void;historyMenuDestination?:WatchHistoryMenuDestination;openAddons():void;
 };
@@ -787,14 +787,14 @@ function ownsPaletteResultKey(event:KeyboardEvent,input:HTMLInputElement|null){
   return (event.key==='Home'||event.key==='End')&&event.target instanceof Element&&event.target.matches(paletteResultSelector);
 }
 
-export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDiscovery=false,calendarOnly=false,resumeOnly=false,browseNavigation,initialQuery='',searchMount,searchOnly=false,...props}:Props){
+export function WatchCatalogueBoard({scope='all',includeHistory=false,seriesDiscovery=false,calendarOnly=false,resumeOnly=false,browseNavigation,initialQuery='',initialKind,searchMount,searchOnly=false,...props}:Props){
   const [query,setQuery]=React.useState(initialQuery);
   const [submitted,setSubmitted]=React.useState(initialQuery);
   const [searchOpen,setSearchOpen]=React.useState(!!initialQuery);
   const [keyboardDraft,setKeyboardDraft]=React.useState<string|null>(null);
   const [controllerSearch,setControllerSearch]=React.useState(false);
   const keyboardOpen=keyboardDraft!==null;
-  const [kind,setKind]=React.useState<Kind>(seriesDiscovery?'series':scope!=='all'?'anime':'all');
+  const [kind,setKind]=React.useState<Kind>(initialKind??(seriesDiscovery?'series':scope!=='all'?'anime':'all'));
   const [revision,setRevision]=React.useState(0);
   const dialog=React.useRef<HTMLDialogElement>(null);
   const [menuContainer,setMenuContainer]=React.useState<HTMLDialogElement|null>(null);
