@@ -1,4 +1,4 @@
-name: TSUGI live updater acceptance
+name: TSUGI public 0.9.4 to 0.9.5 upgrade
 on:
   push:
     branches: [research/tsugi-0.9.5-rc]
@@ -12,45 +12,22 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 22
     steps:
-      - name: Wait for the exact 0.9.5 candidate
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $uri = "repos/$env:GITHUB_REPOSITORY/actions/runs/50595685288"
-          for ($poll = 0; $poll -lt 24; $poll++) {
-            $run = gh api $uri | ConvertFrom-Json
-            if ($LASTEXITCODE -ne 0 -or $run.head_sha -cne '1331cac476ccb335c25bc12267b8c8881f838f6d' -or
-                $run.workflow_id -ne 461112973 -or $run.run_attempt -ne 1) { throw 'Incorrect candidate source.' }
-            if ($run.status -ceq 'completed') { break }
-            Start-Sleep -Seconds 15
-          }
-          if ($run.conclusion -cne 'success') { throw 'Candidate did not pass.' }
-      - uses: actions/download-artifact@v5
-        with:
-          name: TSUGI-0.9.5-Windows-x64-candidate
-          github-token: ${{ github.token }}
-          run-id: 50595685288
-          path: candidate
       - name: Test real GitHub download, Setup and automatic reopen
         shell: pwsh
         run: |
           if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted') { throw 'Use an isolated hosted runner only.' }
-          $exe = (Resolve-Path 'candidate/Tsugi-windows-x64-setup.exe').Path
-          $want = ((Get-Content -LiteralPath 'candidate/SHA256SUMS.txt' -Raw).Trim() -split '\s+')[0]
-          if ($want -cnotmatch '^[0-9a-f]{64}$' -or (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant() -cne $want) {
-            throw 'Candidate checksum did not verify.'
-          }
+          $headers = @{ 'User-Agent' = 'TSUGI Windows release acceptance' }
+          $latest = Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/releases/latest'
+          if ($latest.tag_name -cne 'v0.9.5' -or $latest.target_commitish -cne '1331cac476ccb335c25bc12267b8c8881f838f6d') { throw 'Unexpected public Latest release.' }
+          $exe = Join-Path $env:RUNNER_TEMP 'TSUGI-public-v0.9.4.exe'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/G1NYU/TSUGI/releases/download/v0.9.4/Tsugi-windows-x64-setup.exe' -OutFile $exe
+          if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant() -cne '01ecd0b1c41fd341ef51bad889c8fa9946fe1bee4f64a0a31dbc87da95ec2554') { throw 'Public 0.9.4 checksum did not verify.' }
           $root = Join-Path $env:RUNNER_TEMP 'tsugi-live-acceptance'
           $install = Start-Process -FilePath $exe -ArgumentList ('/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="' + $root + '"') -WindowStyle Hidden -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Probe installation failed: $($install.ExitCode)" }
           $stamp = Join-Path $root 'BUILD-INFO.json'
           $info = Get-Content -LiteralPath $stamp -Raw | ConvertFrom-Json
-          if ($info.releaseVersion -cne '0.9.5' -or $info.commit -cne '1331cac476ccb335c25bc12267b8c8881f838f6d') { throw 'Unexpected probe binary.' }
-          # Only the disposable install reports the older build. Its updater binary remains the candidate.
-          $info.releaseVersion = '0.9.3'
-          $info.commit = 'b7527fce66ce880d6c2f8b5779656adedd56721e'
-          $info | ConvertTo-Json | Set-Content -LiteralPath $stamp -Encoding utf8
+          if ($info.releaseVersion -cne '0.9.4' -or $info.commit -cne '5f8f36b170154566d5be426b6b3bea1920f5f7d6') { throw 'Expected an unchanged public 0.9.4 install.' }
           Add-Type -AssemblyName WindowsBase
           Add-Type -AssemblyName UIAutomationTypes
           Add-Type -AssemblyName UIAutomationClient
@@ -115,15 +92,15 @@ jobs:
           Press-AppButton 'Download update' 30
           # This action is only shown by the app after the real installer checksum passes.
           Press-AppButton 'Install & reopen' 180
-          Write-Host 'PASS: TSUGI downloaded the official v0.9.4 installer and enabled Install & reopen.'
+          Write-Host 'PASS: TSUGI downloaded the official v0.9.5 installer and enabled Install & reopen.'
           $seenInstaller = $false
           $observed = @{}
           for ($poll = 0; $poll -lt 150; $poll++) {
             $currentInfo = Get-Content -LiteralPath $stamp -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json -ErrorAction SilentlyContinue
             $reopened = @(Get-Process -Name Tsugi -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $initial.Id -and $_.Path -ceq $app })
-            if ($currentInfo.commit -ceq '5f8f36b170154566d5be426b6b3bea1920f5f7d6' -and $reopened.Count -gt 0) {
+            if ($currentInfo.commit -ceq '1331cac476ccb335c25bc12267b8c8881f838f6d' -and $reopened.Count -gt 0) {
               if (-not $seenInstaller) { throw 'The real Setup wizard was not observed.' }
-              Write-Host 'PASS: app-driven Setup installed public v0.9.4 and TSUGI reopened itself at the expected exact commit.'
+              Write-Host 'PASS: app-driven Setup installed public v0.9.5 and TSUGI reopened itself at the expected exact commit.'
               exit 0
             }
             $windows = $desktop.FindAll($scope,[Windows.Automation.Condition]::TrueCondition)
