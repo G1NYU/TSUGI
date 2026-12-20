@@ -129,14 +129,16 @@ export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,instal
     const target=control(launchers[2]);
     await page.emulateMedia({reducedMotion:'no-preference'});
     const dragPastTarget=async()=>{
-      await target.scrollIntoViewIfNeeded();
-      await grip.scrollIntoViewIfNeeded();
-      const from=await grip.boundingBox(),to=await target.boundingBox();
-      assert.ok(from&&to);
-      await page.mouse.move(from.x+from.width/2,from.y+from.height/2);
+      // Keep the drop away from the dialog edge where native drag auto-scrolls.
+      await target.evaluate(row=>row.scrollIntoView({block:'center',behavior:'instant'}));
+      await grip.hover();
+      const bounds=await target.boundingBox();
+      assert.ok(bounds);
+      const x=bounds.x+bounds.width/3,y=bounds.y+bounds.height*.75;
+      assert.ok(await target.evaluate((row,point)=>row.contains(document.elementFromPoint(point.x,point.y)),{x,y}));
       await page.mouse.down();
-      await page.mouse.move(to.x+26,to.y+to.height-4,{steps:10});
-      await page.mouse.move(to.x+28,to.y+to.height-3);
+      await page.mouse.move(x,y,{steps:10});
+      await page.mouse.move(x+2,y);
       await target.locator('xpath=self::*[@data-drop-edge="after"]').waitFor();
     };
     await dragPastTarget();
