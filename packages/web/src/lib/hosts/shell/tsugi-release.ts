@@ -135,9 +135,9 @@ export async function downloadTsugiUpdate(){
     }
     const verified=proof&&typeof proof==='object'&&'stage' in proof&&proof.stage==='ready-to-restart'&&
       'tag' in proof&&proof.tag===release.latestTag&&'sha256' in proof&&proof.sha256===release.sha256&&matchesUpdate(lastRelease,{tag:release.latestTag,sha256:release.sha256});
-    setUpdate(verified
-      ?{phase:'ready-to-restart',tag:release.latestTag,sha256:release.sha256}
-      :{phase:'error',error:'update-integrity'});
+    if(!verified){setUpdate({phase:'error',error:'update-integrity'});return;}
+    setUpdate({phase:'ready-to-restart',tag:release.latestTag,sha256:release.sha256});
+    await installTsugiUpdate();
   } catch {
     setUpdate({phase:'error',error:'update-network'});
   } finally {stop();}

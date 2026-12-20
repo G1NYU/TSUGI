@@ -66,7 +66,9 @@ impl State {
                 let mut stage = this.stage.lock().map_err(|_| "update-setup-unavailable")?;
                 *stage = None;
                 drop(stage);
-                let release = release_check::check(&this.install_root)?;
+                let release = release_check::check(&this.install_root).inspect_err(|error| {
+                    log::warn!("TSUGI updater: release recheck failed ({error})");
+                })?;
                 let tag = release["latestTag"].as_str().ok_or("update-not-ready")?.to_owned();
                 let sha256 = release["sha256"].as_str().ok_or("update-integrity")?.to_owned();
                 let commit = release["latestCommit"].as_str().ok_or("update-integrity")?.to_owned();
@@ -76,7 +78,7 @@ impl State {
                         request: job.clone(), bytes_downloaded: event.bytes_downloaded,
                         total_bytes: event.total_bytes, speed: event.speed, phase,
                     })));
-                })?;
+                }).inspect_err(|error| log::warn!("TSUGI updater: download failed ({error})"))?;
                 let data = json!({"stage":"ready-to-restart","tag":tag,"sha256":sha256});
                 *this.stage.lock().map_err(|_| "update-setup-unavailable")? =
                     Some(Arc::new(Ready { file: installer, tag, sha256, commit }));

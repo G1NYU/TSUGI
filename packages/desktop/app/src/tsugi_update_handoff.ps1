@@ -89,7 +89,7 @@ try {
         if ($locked) { Start-Sleep -Milliseconds 250 }
     } while ($locked -and [DateTime]::UtcNow -lt $deadline)
     if ($locked) { throw 'A TSUGI file is still in use. Close the other window or player and try again.' }
-    $setup = Start-Process -FilePath $installer -ArgumentList @($scope, ('/DIR="' + $root + '"'), '/NORESTART', '/NOCLOSEAPPLICATIONS', '/TSUGIUPDATER=1') -Wait -PassThru
+    $setup = Start-Process -FilePath $installer -ArgumentList @($scope, ('/DIR="' + $root + '"'), '/SILENT', '/SUPPRESSMSGBOXES', '/SP-', '/NORESTART', '/NOCLOSEAPPLICATIONS', '/TSUGIUPDATER=1') -Wait -PassThru
     $after = (Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json).commit
     if ($setup.ExitCode -ne 0 -or $after -cne $config.commit) { throw 'Setup did not finish installing the selected update.' }
     Start-Process -FilePath $currentExe -WorkingDirectory (Split-Path -Parent $currentExe)

@@ -56,7 +56,7 @@ function updateTitle(update:TsugiUpdate){
     case 'downloading':return t`Downloading update`;
     case 'verifying-hash':return t`Verifying download`;
     case 'ready-to-restart':return t`Ready to install`;
-    case 'installing':return t`Opening installer`;
+    case 'installing':return t`Installing update`;
     case 'error':return t`Update couldn’t finish`;
     case 'idle':return t`Update`;
   }
@@ -82,7 +82,7 @@ function UpdateDialog({update,onClose}:{update:TsugiUpdate;onClose:()=>void}){
       <button type="button" className="tsugi-update-close" data-focus="own" aria-label={t`Close update progress`} onClick={onClose}><FiX aria-hidden/></button>
     </header>
     {progress&&<>
-      {progress.phase==='downloading'?<p><Trans>You can close this window. The download will continue.</Trans></p>:<p><Trans>Checking the installer against the published SHA-256 checksum.</Trans></p>}
+      {progress.phase==='downloading'?<p><Trans>You can close this window. TSUGI will restart automatically when the update is ready and it’s safe to close.</Trans></p>:<p><Trans>Checking the installer against the published SHA-256 checksum.</Trans></p>}
       <div className="tsugi-update-progress" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={progress.totalBytes} aria-valuenow={progress.bytesDownloaded}
         aria-valuetext={t`${downloaded} of ${total} MiB`}>
         <span style={{inlineSize:`${(progress.bytesDownloaded/progress.totalBytes)*100}%`}} />
@@ -99,8 +99,8 @@ function UpdateDialog({update,onClose}:{update:TsugiUpdate;onClose:()=>void}){
     </>}
     {update.phase==='installing'&&<p role="status"><Trans>Preparing to close TSUGI safely.</Trans></p>}
     {update.phase==='error'&&<p role="alert">{updateError(update.error)}</p>}
-    {(ready||(update.phase==='error'&&update.error!=='update-release-changed'))&&<footer>
-      {ready?<button type="button" className="tsugi-read-action tsugi-update-primary" data-focus="own" onClick={()=>void installTsugiUpdate()}><Trans>Install &amp; reopen</Trans></button>:
+    {(ready?.retryError||(update.phase==='error'&&update.error!=='update-release-changed'))&&<footer>
+      {ready?<button type="button" className="tsugi-read-action tsugi-update-primary" data-focus="own" onClick={()=>void installTsugiUpdate()}><Trans>Retry installation</Trans></button>:
         <button type="button" className="tsugi-read-action tsugi-update-primary" data-focus="own" onClick={()=>void downloadTsugiUpdate()}><Trans>Retry download</Trans></button>}
     </footer>}
   </dialog>;
@@ -112,6 +112,7 @@ export function TsugiReleaseSettings(){
   const [busy,setBusy]=React.useState(false),[error,setError]=React.useState<'unavailable'|'rate-limit'|null>(null),[popup,setPopup]=React.useState(false);
   const [automatic,setAutomatic]=React.useState(readTsugiAutoCheck),[preferenceError,setPreferenceError]=React.useState(false);
   const launcher=React.useRef<HTMLButtonElement>(null);
+  const installNote=React.useId();
   if(!supportsTsugiReleaseCheck())return null;
   const offered=release?.status==='newer-release';
   const latestTag=release?.latestTag??'';
@@ -142,10 +143,10 @@ export function TsugiReleaseSettings(){
       {currentLabel&&<p className="tsugi-release-version"><Trans>Installed {currentLabel}</Trans></p>}
     </div>
     <div className="tsugi-release-actions">
-      {downloadable&&<button ref={launcher} type="button" className="tsugi-read-action tsugi-update-primary" disabled={busy} onClick={()=>{
+      {downloadable&&<button ref={launcher} type="button" className="tsugi-read-action tsugi-update-primary" disabled={busy} aria-describedby={active?undefined:installNote} onClick={()=>{
         setPopup(true);
         if(!active)void downloadTsugiUpdate();
-      }}>{active?(update.phase==='ready-to-restart'?<Trans>View downloaded update</Trans>:<Trans>View update progress</Trans>):<Trans>Download update</Trans>}</button>}
+      }}>{active?(update.phase==='ready-to-restart'?<Trans>View downloaded update</Trans>:<Trans>View update progress</Trans>):<Trans>Download and install</Trans>}</button>}
       <button type="button" className="tsugi-read-action" disabled={busy||updating} onClick={()=>{
         setBusy(true);setError(null);
         void checkTsugiRelease().catch((reason:unknown)=>setError(
@@ -155,6 +156,7 @@ export function TsugiReleaseSettings(){
       {release&&<a href={tsugiReleasePage(release)} target="_blank" rel="noopener noreferrer" className="tsugi-release-link"><Trans>View release on GitHub</Trans></a>}
       {!release&&<a href={TSUGI_RELEASES} target="_blank" rel="noopener noreferrer" className="tsugi-release-link"><Trans>Browse GitHub releases</Trans></a>}
     </div>
+    {downloadable&&!active&&<p id={installNote}><Trans>TSUGI will close to install the verified update, then reopen automatically.</Trans></p>}
     {popup&&<UpdateDialog update={update} onClose={closePopup}/>}
     <label className="tsugi-reader-setting-toggle">
       <span><strong><Trans>Check for updates at startup</Trans></strong><small><Trans>Checks in the background. Nothing installs without your approval.</Trans></small></span>
