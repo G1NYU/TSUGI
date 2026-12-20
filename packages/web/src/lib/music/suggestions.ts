@@ -44,22 +44,25 @@ function sameRecording(a: RecordingIdentity, b: RecordingIdentity): boolean {
   const key = recordingKey(a);
   return (!!key && key === recordingKey(b)) || (!!a.isrc && !!b.isrc && a.isrc.toUpperCase() === b.isrc.toUpperCase());
 }
-const versionNote = /\b(?:cover|re-?master(?:ed)?|radio edit|live|instrumental|karaoke|acoustic|reproduct(?:ion)?|sped[ -]up|slowed|mix|remix|demo|rehearsal|broadcast|(?:album|single|original|tv|movie|music box|soundtrack) (?:version|ver\.?))\b|(?:^|[\s'’])\d{2,4}$/iu;
+const versionNote = /\b(?:cover|re-?master(?:ed)?|radio edit|live|instrumental|karaoke|acoustic|reproduct(?:ion)?|sped[ -]up|slowed|mix|remix|demo|rehearsal|broadcast|(?:album|single|original|anime|tv|movie|music box|soundtrack) (?:edit|size|version|ver\.?))\b|(?:^|[\s'’])\d{2,4}$/iu;
 function mixTitle(title:string):string {
   let name=artistKey(title).replace(/\s*[[(]\s*(?:from (?:the |an? )?|originally performed by)\b.*$/iu,'').trim();
   for(;;){
-    const qualifier=/\s*(?:[([【]([^()\[\]【】]+)[)\]】]|[-–]\s*((?:re-?master(?:ed)?|live|acoustic|radio edit|(?:tv|movie) ver\.?)\b.*))$/iu.exec(name);
-    if(!qualifier||!versionNote.test(qualifier[1]??qualifier[2]??''))return name;
+    const qualifier=/\s*(?:[([【]([^()\[\]【】]+)[)\]】]|[-–]\s*((?:re-?master(?:ed)?|live|acoustic|radio edit|(?:anime|tv|movie) (?:edit|size|version|ver\.?))\b.*))$/iu.exec(name);
+    if(!qualifier||!versionNote.test((qualifier[1]??qualifier[2]??'').trim()))return name;
     name=name.slice(0,qualifier.index).trimEnd();
   }
 }
 
-/** A different release or cover of the same song does not make a varied mix. */
+/** Automatically generated queues don't play another version of a title. */
 export function sameMixSong(a: RecordingIdentity, b: RecordingIdentity): boolean {
-  const title = mixTitle(a.title ?? '');
-  return sameRecording(a, b) || (!!title && title === mixTitle(b.title ?? '') &&
-    (artistKey(a.artist ?? '') === artistKey(b.artist ?? '') ||
-      title !== artistKey(a.title ?? '') || title !== artistKey(b.title ?? '')));
+  const title=mixTitle(a.title??'');
+  return sameRecording(a,b)||(!!title&&title===mixTitle(b.title??''));
+}
+function automaticAudio(track:Partial<Pick<EclipseTrack,'title'|'artist'|'album'|'recordingType'>>):boolean {
+  return track.recordingType!=='video' &&
+    !/(?:^|[([【]|\s[-–]\s)\s*(?:fan\s+cover|cover(?:ed by)?|karaoke|nightcore|sped[ -]up|slowed(?:\s*\+\s*reverb)?)\s*(?:[)\]】]|$|\s+(?:version|by|ver\.?|mix)\b)/iu.test(track.title??'') &&
+    !/\b(?:karaoke (?:club|series|version|collection)|(?:fan|piano|guitar) covers?|tribute to)\b/iu.test([track.album,track.artist].join(' '));
 }
 /** Catalogue copies can identify a theme, but only when both the song and
  * the credited original artist agree with the selected recording. */
@@ -78,10 +81,9 @@ export function eclipseSearchQueue(seed:EclipseTrack, results:readonly EclipseTr
   const exactTitle=[seed.title,seed.title+' '+seed.artist,seed.artist+' '+seed.title]
     .some(term=>artistKey(term)===search);
   const ids=new Set<string>(), recordings=new Set<string>(), codes=new Set<string>();
-  const songKey=(track:EclipseTrack)=>artistKey(track.artist)+'\u0000'+mixTitle(track.title);
   const add=(track:EclipseTrack)=>{
     ids.add(track.id);
-    recordings.add(songKey(track));
+    recordings.add(mixTitle(track.title));
     if(track.isrc)codes.add(track.isrc.toUpperCase());
   };
   if(!results.some(track=>track.id===seed.id))return [seed];
@@ -93,7 +95,7 @@ export function eclipseSearchQueue(seed:EclipseTrack, results:readonly EclipseTr
       selected=true;
       return true;
     }
-    if(ids.has(track.id)||recordings.has(songKey(track))||(track.isrc&&codes.has(track.isrc.toUpperCase()))||sameMixSong(seed,track))return false;
+    if(!automaticAudio(track)||ids.has(track.id)||recordings.has(mixTitle(track.title))||(track.isrc&&codes.has(track.isrc.toUpperCase()))||sameMixSong(seed,track))return false;
     if(context?!context.accepts(track):exactTitle&&artistKey(track.artist)!==artistKey(seed.artist))return false;
     add(track);
     return true;
@@ -180,9 +182,9 @@ async function soundtrackSuggestions(addon: SearchProvider, seed: EclipseTrack, 
     const before=tracks.length;
     for(const track of rows){
       if(tracks.length>=8)break;
-      if(!track.id||!track.title.trim()||track.id===seed.id||sameRecording(track,seed)||
+      if(!track.id||!track.title.trim()||!automaticAudio(track)||track.id===seed.id||sameMixSong(track,seed)||
         excluded(track)||!context.accepts(track,otherFilms)||(otherFilms&&context.accepts(track))||
-        tracks.some(item=>item.id===track.id||sameRecording(track,item)))continue;
+        tracks.some(item=>item.id===track.id||sameMixSong(track,item)))continue;
       tracks.push(track);
     }
     if(!signal?.aborted&&tracks.length>before)onMatch?.([...tracks],'soundtrack');
@@ -217,9 +219,9 @@ async function animeSuggestions(addon:SearchProvider,seed:EclipseTrack,signal:Ab
     catch { return; }
     const before=tracks.length;
     for(const track of rows){
-      if(!track.id||!track.title.trim()||!track.artist.trim()||track.id===seed.id||sameMixSong(track,seed)||
+      if(!track.id||!track.title.trim()||!track.artist.trim()||!automaticAudio(track)||track.id===seed.id||sameMixSong(track,seed)||
         (track.duration!==undefined&&track.duration<90)||excluded(track)||
-        /\b(?:karaoke|music box|orgel|instrumental|cover|remix|sped[ -]up|slowed|lofi|lullaby|anime openings)\b/iu.test(
+        /\b(?:karaoke|music box|orgel|instrumental|cover|remix|sped[ -]up|slowed|lofi|lullaby|anime openings?|anime beats)\b/iu.test(
           [track.title,track.artist,track.album].join(' '))||
         tracks.some(row=>row.id===track.id||sameMixSong(row,track)))continue;
       tracks.push(track);
@@ -267,7 +269,7 @@ export async function fetchEclipseRecommendations(addon: SearchProvider, seed: E
         const radio = await metadata.radio!(matchedSeed, inner);
         const candidates: EclipseTrack[] = [];
         for (const track of radio) {
-          if (!metadataQuery(track) || sameMixSong(track, seed) || excluded(track) ||
+          if (!metadataQuery(track) || !automaticAudio(track) || sameMixSong(track, seed) || excluded(track) ||
             candidates.some(item => sameMixSong(item, track))) continue;
           candidates.push(track);
         }
@@ -300,7 +302,7 @@ export async function fetchEclipseRecommendations(addon: SearchProvider, seed: E
                 return null;
               }, inner, ECLIPSE_SEARCH_BUDGET);
             } catch { continue; }
-            if (inner.aborted || !found || found.id === seed.id || sameMixSong(found, seed) || excluded(found) ||
+            if (inner.aborted || !found || !automaticAudio(found) || found.id === seed.id || sameMixSong(found, seed) || excluded(found) ||
               result.some(item => !!item && (item.id === found.id || sameMixSong(item, found)))) continue;
             result[index] = found;
             // Do not hold a confirmed recording behind an unrelated slow search.
@@ -353,12 +355,12 @@ export function radioContinuation<T extends { id: string } & RecordingIdentity>(
 
 /** Stage an Eclipse-only tail using the already-matched addon recordings.
  * Shuffle is a transport preference, not a reason to discard radio matches. */
-export function eclipseAutoMixTracks<T extends { id: string } & RecordingIdentity>(
+export function eclipseAutoMixTracks<T extends { id: string } & RecordingIdentity & Partial<Pick<EclipseTrack,'album'|'recordingType'>>>(
   queue: readonly QueueEntry<T>[], index: number, sourceId: string, seedId: string, suggestions: readonly T[],
   prefill = false,
 ): QueueEntry<T>[] {
-  return radioContinuation(queue, index, sourceId, seedId, suggestions.filter((item,index) => !queue.some(entry => sameMixSong(entry, item)) &&
-    !suggestions.slice(0,index).some(entry => sameMixSong(entry,item))), {
+  return radioContinuation(queue, index, sourceId, seedId, suggestions.filter((item,index) => automaticAudio(item) && !queue.some(entry => sameMixSong(entry, item)) &&
+    !suggestions.slice(0,index).some(entry => automaticAudio(entry)&&sameMixSong(entry,item))), {
     automatic: true, enabled: true, shuffle: false, repeat: 'off', distinctRecordings: true, prefill,
   }).map(item => ({ ...item, autoMix: true }));
 }

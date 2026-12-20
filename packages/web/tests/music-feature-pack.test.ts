@@ -495,7 +495,7 @@ describe('Same-source listening suggestions and opt-in radio continuation',()=>{
     for(const query of ['aiyou','aiyou eve','eve aiyou']){
       expect(eclipseSearchQueue(chosen,[earlier,chosen,cover,next],query)).toEqual([chosen,next]);
     }
-    expect(eclipseSearchQueue(chosen,[earlier,chosen,cover,next],'japanese rock')).toEqual([chosen,cover,next]);
+    expect(eclipseSearchQueue(chosen,[earlier,chosen,cover,next],'japanese rock')).toEqual([chosen,next]);
   });
   it('skips live takes, demos and alternate mixes of a song but keeps distinct sequels',()=>{
     const track={id:'studio',title:'Smells Like Teen Spirit',artist:'Nirvana'};
@@ -504,9 +504,16 @@ describe('Same-source listening suggestions and opt-in radio continuation',()=>{
     const next={...track,id:'next',title:'Breed (Live in Amsterdam)'};
     const anotherVersion={...next,id:'next-remaster',title:'Breed (Remastered)'};
     const sequel={...track,id:'sequel',title:'Breed (Part II)'};
-    const rows=[track,...variants,next,anotherVersion,sequel];
-    expect(eclipseSearchQueue(track,rows,'Nirvana Smells Like Teen Spirit')).toEqual([track,next,sequel]);
-    expect(eclipseAutoMixTracks(queueTracks('addon',[track]),0,'addon',track.id,rows).map(row=>row.id)).toEqual([next.id,sequel.id]);
+    const karaoke={...track,id:'karaoke',title:'Come As You Are (Karaoke)'};
+    const cover={...track,id:'fan-cover',title:'Come As You Are (Cover)',artist:'Fan account'};
+    const legitimate={...track,id:'legitimate',title:'Come As You Are'};
+    const rows=[track,...variants,next,anotherVersion,sequel,karaoke,cover,legitimate];
+    expect(eclipseSearchQueue(track,rows,'Nirvana Smells Like Teen Spirit')).toEqual([track,next,sequel,legitimate]);
+    expect(eclipseAutoMixTracks(queueTracks('addon',[track]),0,'addon',track.id,rows).map(row=>row.id)).toEqual([next.id,sequel.id,legitimate.id]);
+    const opening={id:'full',title:'KICK BACK',artist:'Kenshi Yonezu'};
+    const tv={...opening,id:'short',title:'KICK BACK -ANIME edit'};
+    const other={...opening,id:'different',title:'Peace Sign'};
+    expect(eclipseSearchQueue(opening,[opening,tv,other],'KICK BACK')).toEqual([opening,other]);
   });
   it('keeps Mulan on the same soundtrack with AutoMix off and picks other Disney films with it on', async()=>{
     const mulan={id:'mulan',title:"I'll Make a Man Out of You",artist:'Donny Osmond'};
