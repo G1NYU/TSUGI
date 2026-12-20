@@ -1,4 +1,4 @@
-name: TSUGI public 0.9.4 to 0.9.5 upgrade
+name: TSUGI 0.9.5 updater binary live handoff
 on:
   push:
     branches: [research/tsugi-0.9.5-rc]
@@ -19,15 +19,20 @@ jobs:
           $headers = @{ 'User-Agent' = 'TSUGI Windows release acceptance' }
           $latest = Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/releases/latest'
           if ($latest.tag_name -cne 'v0.9.5' -or $latest.target_commitish -cne '1331cac476ccb335c25bc12267b8c8881f838f6d') { throw 'Unexpected public Latest release.' }
-          $exe = Join-Path $env:RUNNER_TEMP 'TSUGI-public-v0.9.4.exe'
-          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/G1NYU/TSUGI/releases/download/v0.9.4/Tsugi-windows-x64-setup.exe' -OutFile $exe
-          if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant() -cne '01ecd0b1c41fd341ef51bad889c8fa9946fe1bee4f64a0a31dbc87da95ec2554') { throw 'Public 0.9.4 checksum did not verify.' }
+          $exe = Join-Path $env:RUNNER_TEMP 'TSUGI-public-v0.9.5.exe'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/G1NYU/TSUGI/releases/download/v0.9.5/Tsugi-windows-x64-setup.exe' -OutFile $exe
+          if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant() -cne '02f5cf80985987f1b331d8ef106326cfa1f241359e2e1fd585d9b935940e9e7e') { throw 'Public 0.9.5 checksum did not verify.' }
           $root = Join-Path $env:RUNNER_TEMP 'tsugi-live-acceptance'
           $install = Start-Process -FilePath $exe -ArgumentList ('/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="' + $root + '"') -WindowStyle Hidden -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Probe installation failed: $($install.ExitCode)" }
           $stamp = Join-Path $root 'BUILD-INFO.json'
           $info = Get-Content -LiteralPath $stamp -Raw | ConvertFrom-Json
-          if ($info.releaseVersion -cne '0.9.4' -or $info.commit -cne '5f8f36b170154566d5be426b6b3bea1920f5f7d6') { throw 'Expected an unchanged public 0.9.4 install.' }
+          if ($info.releaseVersion -cne '0.9.5' -or $info.commit -cne '1331cac476ccb335c25bc12267b8c8881f838f6d') { throw 'Expected the unchanged public 0.9.5 binary.' }
+          # The installed 0.9.5 executable is untouched. Only the disposable profile's build stamp is older
+          # so the shipping, unmodified updater can fetch the real public 0.9.5 release in this test.
+          $info.releaseVersion = '0.9.4'
+          $info.commit = '5f8f36b170154566d5be426b6b3bea1920f5f7d6'
+          $info | ConvertTo-Json | Set-Content -LiteralPath $stamp -Encoding utf8
           Add-Type -AssemblyName WindowsBase
           Add-Type -AssemblyName UIAutomationTypes
           Add-Type -AssemblyName UIAutomationClient
