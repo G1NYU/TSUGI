@@ -117,6 +117,7 @@ jobs:
           Press-AppButton 'Install & reopen' 180
           Write-Host 'PASS: TSUGI downloaded the official v0.9.4 installer and enabled Install & reopen.'
           $seenInstaller = $false
+          $observed = @{}
           for ($poll = 0; $poll -lt 150; $poll++) {
             $currentInfo = Get-Content -LiteralPath $stamp -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json -ErrorAction SilentlyContinue
             $reopened = @(Get-Process -Name Tsugi -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $initial.Id -and $_.Path -ceq $app })
@@ -128,7 +129,56 @@ jobs:
             $windows = $desktop.FindAll($scope,[Windows.Automation.Condition]::TrueCondition)
             foreach ($window in $windows) {
               try {
-                if ($window.Current.Name -cnotmatch '^Setup - TSUGI$') { continue }
+                $title = $window.Current.Name
+                if ($title -notmatch 'tsugi|setup') { continue }
+                $installerWindow = $title -match 'setup|wizard' -and $title -match 'tsugi'
+                $controls = @($window.FindAll($buttonScope,[Windows.Automation.Condition]::TrueCondition))
+                $names = @($controls | ForEach-Object { $_.Current.Name } | Where-Object { $_ })
+                if ($installerWindow -or $title -match '^TSUGI update
+                foreach ($button in $controls) {
+                  if ($button.Current.IsEnabled -and $button.Current.Name.Replace('&','') -match '^(Next|Install|Finish)(\s*>| >)?$') {
+                    $pattern = $null
+                    if ($button.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$pattern)) {
+                      $pattern.Invoke()
+                      break
+                    }
+                  }
+                }
+              } catch { if ($_.Exception.Message -like 'Updater error dialog:*') { throw } }
+            }
+            if ($poll -in @(10,40,90)) {
+              $initial.Refresh()
+              Write-Host "Handoff after ${poll}s: original exited=$($initial.HasExited); installed stamp=$($currentInfo.releaseVersion)"
+              if (-not $initial.HasExited) {
+                $rootWindow = [Windows.Automation.AutomationElement]::FromHandle($initial.MainWindowHandle)
+                $visible = $rootWindow.FindAll($buttonScope,[Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ -match 'update|reopen|restart|close safely|installer' }
+                Write-Host ('Updater controls: ' + ($visible -join ' | '))
+              }
+            }
+            Start-Sleep -Seconds 1
+          }
+          throw 'Verified download completed, but Setup did not reopen the expected build on this runner.'
+) {
+                  $view = "$title :: " + (($names | Select-Object -First 24) -join ' | ')
+                  if (-not $observed.ContainsKey($view)) { Write-Host $view; $observed[$view] = $true }
+                }
+                if ($title -match '^TSUGI update
+                foreach ($button in $window.FindAll($buttonScope,[Windows.Automation.Condition]::TrueCondition)) {
+                  if ($button.Current.IsEnabled -and $button.Current.Name -match '^(Next|Install|Finish)(\s*>| >)?$') {
+                    $pattern = $null
+                    if ($button.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$pattern)) {
+                      $pattern.Invoke()
+                      break
+                    }
+                  }
+                }
+              } catch {}
+            }
+            Start-Sleep -Seconds 1
+          }
+          throw 'Verified download completed, but Setup did not reopen the expected build on this runner.'
+) { throw ('Updater error dialog: ' + ($names -join ' | ')) }
+                if (-not $installerWindow) { continue }
                 $seenInstaller = $true
                 foreach ($button in $window.FindAll($buttonScope,[Windows.Automation.Condition]::TrueCondition)) {
                   if ($button.Current.IsEnabled -and $button.Current.Name -match '^(Next|Install|Finish)(\s*>| >)?$') {
