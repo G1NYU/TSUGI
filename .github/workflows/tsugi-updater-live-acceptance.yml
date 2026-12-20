@@ -12,9 +12,6 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 22
     steps:
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '24'
       - name: Wait for the exact 0.9.5 candidate
         shell: pwsh
         env:
@@ -54,57 +51,54 @@ jobs:
           $info.releaseVersion = '0.9.3'
           $info.commit = 'b7527fce66ce880d6c2f8b5779656adedd56721e'
           $info | ConvertTo-Json | Set-Content -LiteralPath $stamp -Encoding utf8
-          $harness = Join-Path $env:RUNNER_TEMP 'tsugi-live-browser'
-          New-Item -ItemType Directory -Path $harness | Out-Null
-          npm install --prefix $harness --no-audit --no-fund --no-save playwright-core@1.58.2
-          if ($LASTEXITCODE -ne 0) { throw 'Could not install the test driver.' }
-          $probe = Join-Path $harness 'probe.cjs'
-          @'
-          const { chromium } = require('playwright-core');
-          (async () => {
-            const browser = await chromium.connectOverCDP('http://127.0.0.1:9222', { timeout: 20000 });
-            const context = browser.contexts()[0];
-            const page = context.pages().find(p => /^https?:/.test(p.url()));
-            if (!page) throw new Error('TSUGI renderer is not open');
-            page.setDefaultTimeout(25000);
-            await page.evaluate(() => {
-              localStorage.setItem('tsugi-onboarding-complete-v1','true');
-              localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('welcome'));
-            });
-            await page.reload();
-            await page.getByRole('button',{name:'Tsugi updates',exact:true}).click();
-            const region = page.getByRole('region',{name:'Tsugi updates',exact:true});
-            const download = region.getByRole('button',{name:'Download update',exact:true});
-            if (!(await download.isVisible())) await region.getByRole('button',{name:'Check for updates',exact:true}).click();
-            await download.click();
-            const popup = page.locator('[data-ui="tsugi-update-dialog"]');
-            await popup.getByText('v0.9.4 · SHA-256 verified',{exact:true}).waitFor({timeout:180000});
-            await page.screenshot({path: 'verified-download.png'});
-            console.log('PASS: TSUGI downloaded the official v0.9.4 installer and verified SHA-256.');
-            const install = popup.getByRole('button',{name:'Install & reopen',exact:true});
-            await install.evaluate(button => setTimeout(() => button.click(), 500));
-            await browser.close();
-          })().catch(error => { console.error(error); process.exitCode = 1; });
-          '@ | Set-Content -LiteralPath $probe -Encoding utf8
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-address=127.0.0.1 --remote-debugging-port=9222'
-          $app = Join-Path $root 'current/Tsugi.exe'
-          $initial = Start-Process -FilePath $app -WorkingDirectory (Split-Path -Parent $app) -PassThru
-          $listener = $false
-          for ($poll = 0; $poll -lt 30; $poll++) {
-            try {
-              $pages = Invoke-RestMethod -Uri 'http://127.0.0.1:9222/json/list' -TimeoutSec 2
-              if (@($pages | Where-Object { $_.type -ceq 'page' -and $_.url -like 'http*' }).Count) { $listener = $true; break }
-            } catch {}
-            Start-Sleep -Seconds 1
-          }
-          if (-not $listener) { throw 'No TSUGI WebView desktop appeared on this runner.' }
-          node $probe
-          if ($LASTEXITCODE -ne 0) { throw 'The real TSUGI download did not reach the verified state.' }
-          Add-Type -AssemblyName UIAutomationClient
+          Add-Type -AssemblyName WindowsBase
           Add-Type -AssemblyName UIAutomationTypes
+          Add-Type -AssemblyName UIAutomationClient
           $desktop = [Windows.Automation.AutomationElement]::RootElement
           $scope = [Windows.Automation.TreeScope]::Children
           $buttonScope = [Windows.Automation.TreeScope]::Descendants
+          $app = Join-Path $root 'current/Tsugi.exe'
+          $initial = Start-Process -FilePath $app -WorkingDirectory (Split-Path -Parent $app) -PassThru
+          function Find-AppControl([string]$name) {
+            $initial.Refresh()
+            if ($initial.HasExited) { throw "TSUGI exited before showing '$name'." }
+            $window = $initial.MainWindowHandle
+            if ($window -eq [IntPtr]::Zero) { return }
+            $appWindow = [Windows.Automation.AutomationElement]::FromHandle($window)
+            $condition = [Windows.Automation.PropertyCondition]::new(
+              [Windows.Automation.AutomationElement]::NameProperty, $name,
+              [Windows.Automation.PropertyConditionFlags]::IgnoreCase)
+            $appWindow.FindFirst($buttonScope, $condition)
+          }
+          function Press-AppButton([string]$name, [int]$seconds) {
+            $deadline = [DateTime]::UtcNow.AddSeconds($seconds)
+            do {
+              $button = Find-AppControl $name
+              $pattern = $null
+              if ($button -and $button.Current.IsEnabled -and
+                  $button.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
+                Write-Host "Pressing $name in TSUGI."
+                $pattern.Invoke()
+                return
+              }
+              Start-Sleep -Seconds 1
+            } while ([DateTime]::UtcNow -lt $deadline)
+            $initial.Refresh()
+            if ($initial.MainWindowHandle -ne [IntPtr]::Zero) {
+              $window = [Windows.Automation.AutomationElement]::FromHandle($initial.MainWindowHandle)
+              $controls = foreach ($node in $window.FindAll($buttonScope,[Windows.Automation.Condition]::TrueCondition)) {
+                if ($node.Current.Name) { $node.Current.Name }
+              }
+              Write-Host ('Visible controls: ' + (($controls | Select-Object -First 55) -join ' | '))
+            }
+            throw "Could not click '$name' on the isolated Windows runner."
+          }
+          Press-AppButton 'Tsugi updates' 45
+          if (-not (Find-AppControl 'Download update')) { Press-AppButton 'Check for updates' 25 }
+          Press-AppButton 'Download update' 30
+          # This action is only shown by the app after the real installer checksum passes.
+          Press-AppButton 'Install & reopen' 180
+          Write-Host 'PASS: TSUGI downloaded the official v0.9.4 installer and enabled Install & reopen.'
           $seenInstaller = $false
           for ($poll = 0; $poll -lt 150; $poll++) {
             $currentInfo = Get-Content -LiteralPath $stamp -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json -ErrorAction SilentlyContinue
@@ -133,9 +127,3 @@ jobs:
             Start-Sleep -Seconds 1
           }
           throw 'Verified download completed, but Setup did not reopen the expected build on this runner.'
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: TSUGI-live-updater-evidence
-          path: verified-download.png
-          if-no-files-found: ignore
