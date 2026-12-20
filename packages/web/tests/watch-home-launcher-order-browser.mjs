@@ -128,15 +128,18 @@ export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,instal
     const grip=control(launchers[0]).locator('[data-ui="watch-home-reorder-grip"]');
     const target=control(launchers[2]);
     await page.emulateMedia({reducedMotion:'no-preference'});
-    await target.scrollIntoViewIfNeeded();
-    await grip.scrollIntoViewIfNeeded();
-    const from=await grip.boundingBox(),to=await target.boundingBox();
-    assert.ok(from&&to);
-    await page.mouse.move(from.x+from.width/2,from.y+from.height/2);
-    await page.mouse.down();
-    await page.mouse.move(to.x+26,to.y+to.height-4,{steps:10});
-    await page.mouse.move(to.x+28,to.y+to.height-3);
-    await target.locator('xpath=self::*[@data-drop-edge="after"]').waitFor();
+    const dragPastTarget=async()=>{
+      await target.scrollIntoViewIfNeeded();
+      await grip.scrollIntoViewIfNeeded();
+      const from=await grip.boundingBox(),to=await target.boundingBox();
+      assert.ok(from&&to);
+      await page.mouse.move(from.x+from.width/2,from.y+from.height/2);
+      await page.mouse.down();
+      await page.mouse.move(to.x+26,to.y+to.height-4,{steps:10});
+      await page.mouse.move(to.x+28,to.y+to.height-3);
+      await target.locator('xpath=self::*[@data-drop-edge="after"]').waitFor();
+    };
+    await dragPastTarget();
     assert.equal(await control(launchers[0]).getAttribute('data-dragging'),'true');
     assert.deepEqual(await controlSequence(),defaults,'hover only previews the insertion');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-home-row-drag-1440.png')});
@@ -149,7 +152,8 @@ export async function verifyWatchHomeLauncherOrderBrowser({browser,origin,instal
     // Confirm a cross-row drop; then use the existing keyboard control to
     // restore defaults without resetting any preferences.
     await page.emulateMedia({reducedMotion:'reduce'});
-    await grip.dragTo(target,{targetPosition:{x:28,y:to.height-3}});
+    await dragPastTarget();
+    await page.mouse.up();
     assert.deepEqual(await controlSequence(),['resume','streaming-services','next',launchers[2],launchers[0],'movie','series']);
     assert.deepEqual(await rowSequence(),visibleOrder(await controlSequence()));
     const putBack=control(launchers[0]).getByRole('button',{name:/Move .+ up/});

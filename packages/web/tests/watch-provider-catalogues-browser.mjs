@@ -386,7 +386,14 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
     const openNetflix=await card('Netflix').boundingBox();
     assert.ok(Math.abs(closedNetflix.width-openNetflix.width)<=.25&&Math.abs(closedNetflix.height-openNetflix.height)<=.25,
       'opening results cannot enlarge the service cards');
-    await netflixMovie.locator('img').first().waitFor({state:'attached'});
+    await netflixMovie.scrollIntoViewIfNeeded();
+    await page.waitForFunction(()=>{
+      const artwork=document.querySelector('[data-ui="watch-home-collection-panel"] button[aria-label="Fixture franchise sequel"] [data-ui="artwork"]');
+      if(!artwork||Number(getComputedStyle(artwork).opacity)===0)return false;
+      if(artwork instanceof HTMLImageElement)return artwork.complete&&artwork.naturalWidth>0;
+      if(artwork instanceof HTMLCanvasElement)return !!artwork.getContext('2d')?.getImageData(1,1,1,1).data[3];
+      return false;
+    });
     await capture('streaming-service-selected-desktop',services);
     await opened.getByRole('button',{name:'Spotlight series fixture',exact:true}).waitFor();
     assert.equal(await opened.locator('header small, .tsugi-home-collection-panel-header small').innerText(),'Availability by JustWatch via TMDB');
