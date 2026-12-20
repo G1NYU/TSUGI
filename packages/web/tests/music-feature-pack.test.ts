@@ -16,7 +16,7 @@ import { JUNCTION_STAGE } from '../src/lib/music/junction-stage';
 import { artworkCandidates, expandedArtwork, artworkAcceptable, artworkPixelTarget, ArtworkChoiceCache } from '../src/lib/music/artwork';
 import { nativeYouTubeTarget, nextNativeYouTubeTarget, parseYouTubeMusicResults } from '../src/lib/music/youtube-music';
 import {queueTracks,enqueueTracks,nextQueueIndex,eclipseAutoMixNextIndex,withoutUpcomingAutoMix,consumeQueuePriority,moveUpcoming,removeUpcoming,clearUpcoming} from '../src/lib/music/queue';
-import {eclipseAutoMixTracks,eclipseSearchQueue,fetchEclipseRecommendations,fetchMusicSuggestions,radioContinuation} from '../src/lib/music/suggestions';
+import {eclipseAutoMixTracks,eclipseSearchQueue,hasAnimeCredit,fetchEclipseRecommendations,fetchMusicSuggestions,radioContinuation} from '../src/lib/music/suggestions';
 import { LOCAL_QUEUE_SOURCE, musicQueueSnapshot, playlistFromMusicQueue } from '../src/lib/music/queue-persistence';
 import { playerShortcut } from '../src/lib/music/player-shortcuts';
 import { floatingArtwork, floatingPalette, floatingCommandAllowed, finiteRange } from '../src/lib/music/floating-player';
@@ -513,21 +513,34 @@ describe('Same-source listening suggestions and opt-in radio continuation',()=>{
       .resolves.toEqual({kind:'soundtrack',tracks:[aladdin]});
     expect(addon.search).not.toHaveBeenCalledWith('Mulan soundtrack',expect.any(AbortSignal));
   });
-  it('can extend an ordinary rock track from its own album before a slow radio lookup finishes',async()=>{
+  it('uses the mixed-artist radio before the seed album and filters variants and played songs',async()=>{
     const rock={...seed,album:'Feedback Hall'};
     const sameAlbum={...a,album:rock.album};
-    const wrongArtist={...sameAlbum,id:'wrong-artist',artist:'Another group'};
-    const addon={search:vi.fn(async()=>({...empty,tracks:[sameAlbum,wrongArtist,{...sameAlbum,id:'wrong-album',album:'Unplugged'}]}))};
-    let release!: () => void;
-    const slow=new Promise<void>(resolve=>{release=resolve;});
-    const metadata={search:vi.fn(async()=>{await slow;return {...empty,tracks:[]};}),radio:vi.fn(async()=>[])};
-    let publish!: (tracks:EclipseTrack[])=>void;
-    const first=new Promise<EclipseTrack[]>(resolve=>{publish=resolve;});
-    const result=fetchEclipseRecommendations(addon,rock,metadata,undefined,undefined,publish,'related');
-    try{ await expect(first).resolves.toEqual([sameAlbum]); }
-    finally{ release(); }
-    await expect(result).resolves.toEqual({kind:'related',tracks:[sameAlbum]});
-    expect(addon.search).toHaveBeenCalledWith('Fixture Artist Feedback Hall',expect.any(AbortSignal));
+    const variant={...seed,id:'live-seed',title:'Seed (Live)'};
+    const fresh={...b,id:'fresh',album:'Single',duration:178};
+    const heard={id:'played',title:'Already played',artist:'Another group'};
+    const metadata={search:vi.fn(async()=>({...empty,tracks:[{...rock,id:'radio-seed'}]})),
+      radio:vi.fn(async()=>[variant,heard,sameAlbum,{...fresh,id:'foreign',album:'Different release',duration:180}])};
+    const addon={search:vi.fn(async(query:string)=>({...empty,tracks:query.includes(b.title)?[fresh]:[sameAlbum]}))};
+    const publish=vi.fn();
+    const result=await fetchEclipseRecommendations(addon,rock,metadata,undefined,undefined,publish,'related',{excluded:track=>track.title===heard.title});
+    expect(result).toEqual({kind:'related',tracks:[fresh,sameAlbum]});
+    expect(publish.mock.calls[0]?.[0]).toEqual([fresh]);
+    expect(addon.search).not.toHaveBeenCalledWith('Fixture Artist Feedback Hall',expect.any(AbortSignal));
+    expect(addon.search).not.toHaveBeenCalledWith('Another group Already played',expect.any(AbortSignal));
+    const queue=queueTracks('addon',[rock,fresh]);
+    expect(eclipseAutoMixTracks(queue,1,'addon',fresh.id,[variant,{...fresh,id:'cover',title:'Second (Cover)'},sameAlbum]))
+      .toEqual([{...sameAlbum,queueSourceId:'addon',autoMix:true}]);
+  });
+  it('uses matching anime credits to find diverse tracks, not tagged covers of the selected song',async()=>{
+    const tagged={...seed,id:'cover',artist:'Cover artist',title:'Seed (Cover) [From the anime "Fixture"] [Originally Performed by Fixture Artist]'};
+    expect(hasAnimeCredit(seed,[tagged])).toBe(true);
+    expect(hasAnimeCredit(seed,[{...tagged,title:tagged.title.replace('Fixture Artist','Other artist')}])).toBe(false);
+    const song={...b,duration:185};
+    const addon={search:vi.fn(async(_query:string)=>({...empty,tracks:[seed,tagged,song]}))};
+    const result=await fetchEclipseRecommendations(addon,seed,undefined,undefined,undefined,undefined,'related',{anime:true});
+    expect(result).toEqual({kind:'related',tracks:[song]});
+    expect(addon.search.mock.calls.map(args=>args[0])).toEqual(['anime openings','anime songs']);
   });
   it('skips ambiguous or conflicting radio matches without guessing across providers',async()=>{
     const nativeSeed={...seed,id:'foreign-seed'};

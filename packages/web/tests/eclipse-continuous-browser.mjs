@@ -23,6 +23,9 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
   const encoreEve={id:'eve-avant',title:'Avant',artist:'Eve',album:'Kaizin',duration:12};
   const rock=[{id:'rock-1',title:'Empty Stage',artist:'Distant Shore',duration:12},
     {id:'rock-2',title:'Night Stage',artist:'Paper Walls',duration:12}];
+  const chainSeed={...aiyou,id:'chain-seed',title:'Radio test seed'};
+  const chain=[chainSeed,...Array.from({length:15},(_,i)=>({id:'chain-'+(i+1),title:'Fresh song '+(i+1),
+    artist:'Radio artist '+(i+1),album:'Radio album',duration:12}))];
   const wav = Buffer.alloc(44 + 16000 * 12);
   wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8);
   wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24);
@@ -59,11 +62,12 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
           const soundtrackAndRock=new Map([
             ['mulan',[mulan]], ['Mulan soundtrack',[mulan,rock[0],reflection]],
             ['Disney soundtrack',[mulan,rock[0],aladdin]], ['A Whole New World Aladdin',[aladdin]],
-            ['Part of Your World The Little Mermaid',[]], ['guitar rock',rock],
+            ['Part of Your World The Little Mermaid',[]], ['guitar rock',rock], ['radio test seed',[chainSeed]],
             ['aiyou',[aiyou,{...aiyou,id:'eve-duplicate'}, {...aiyou,id:'cover',artist:'Someone else',isrc:undefined}]],
             ['Eve AIYOU',[aiyou,{...aiyou,id:'eve-other'}]], ['Eve',[aiyou,encoreEve]],
           ]);
-          const tracks = i===0 ? (soundtrackAndRock.get(q) ?? (q==='Another artist New radio fixture' ? [related] : [seed]))
+          const radioMatch=chain.find(row=>q===row.artist+' '+row.title && row!==chainSeed);
+          const tracks = i===0 ? (radioMatch?[radioMatch]:soundtrackAndRock.get(q) ?? (q==='Another artist New radio fixture' ? [related] : [seed]))
             : q==='Another artist New radio fixture' ? [alt] : q==='Another artist' ? [alt,encore] : [];
           if(width===480&&i===0&&q==='Tail artist Slow unrelated match'){
             slowTailStarted=true;
@@ -345,6 +349,24 @@ export async function verifyEclipseContinuousBrowser({ browser, origin, installD
         await next.press('Enter');
         await playing(encoreEve.title);
         assert.equal(streams.includes('eve-duplicate')||streams.includes('cover'),false,'Next does not replay a duplicate ISRC or switch to a same-title cover');
+        // One click per actual playback, with multiple fresh radio batches.
+        await page.evaluate(rows=>{window.__readerFixture.eclipseRadioChain=rows;},chain);
+        await select('radio test seed',chainSeed.title);
+        const distinct=new Set([chainSeed.title]);
+        for(let i=1;i<=15;i++){
+          const request=await audio.getAttribute('data-audio-request');
+          await next.press('Enter');
+          await page.waitForFunction(([request,titles])=>{
+            const media=document.querySelector('[data-ui="tsugi-audio-engine"]');
+            const title=document.querySelector('.tsugi-mini-title')?.textContent;
+            return !media?.paused&&media?.currentTime>.1&&!media?.error&&media?.dataset.audioRequest!==request&&titles.includes(title);
+          },[request,chain.map(row=>row.title).filter(title=>!distinct.has(title))]);
+          distinct.add(await mini.locator('.tsugi-mini-title').textContent());
+        }
+        assert.equal(distinct.size,16);
+        assert.ok(await page.evaluate(()=>window.__readerFixture.musicMetadataRequests.filter(m=>m.operation==='radio'&&m.value.startsWith('chain')).length>=3),
+          'Up Next refills from successive metadata batches');
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,'eclipse-fifteen-skips-480.png'),animations:'disabled'});
         assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length),0);
       }
       assert.deepEqual(errors,[]);

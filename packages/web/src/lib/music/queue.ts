@@ -1,5 +1,5 @@
 /** Runtime-only ownership; a track ID is meaningful only within its source. */
-export type QueueEntry<T> = T & { queueSourceId: string; playNext?: true; pendingMatch?: true; autoMix?: true; eclipseOnly?: true };
+export type QueueEntry<T> = T & { queueSourceId: string; playNext?: true; pendingMatch?: true; autoMix?: true; eclipseOnly?: true; searchContinuation?: true };
 export type QueueMode = 'append' | 'next';
 export function queueTracks<T>(sourceId:string,tracks:readonly T[]):QueueEntry<T>[] {
   return tracks.map(track=>({...track,queueSourceId:sourceId}));
@@ -53,5 +53,12 @@ export function eclipseAutoMixNextIndex<T>(queue: readonly QueueEntry<T>[], curr
 export function withoutUpcomingAutoMix<T>(queue: QueueEntry<T>[], current: number): QueueEntry<T>[] {
   return queue.some((entry, index) => index > current && entry.autoMix)
     ? queue.filter((entry, index) => index <= current || !entry.autoMix)
+    : queue;
+}
+
+/** A single search click creates a provisional tail, not an explicit playlist. */
+export function withoutUpcomingSearch<T>(queue: QueueEntry<T>[], current: number): QueueEntry<T>[] {
+  return queue.some((entry,index) => index > current && entry.searchContinuation)
+    ? queue.filter((entry,index) => index <= current || !entry.searchContinuation)
     : queue;
 }

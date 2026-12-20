@@ -317,6 +317,26 @@ readerSmoke: try {
             emit({type:'youtube-music-result',request:message.request,data:{enabled:!!state.recentAudioEnabled},error:null});
             return;
           }
+          if (state.eclipseRadioChain && ['search','radio'].includes(message.operation)) {
+            const rows=state.eclipseRadioChain;
+            const key=at=>'chain'+String(at).padStart(6,'0');
+            const index=rows.findIndex((row,at)=>message.operation==='search'
+              ? row.artist+' '+row.title===message.value : key(at)===message.value);
+            if(index>=0){
+              const {title,artist}=rows[index];
+              const data=message.operation==='search'
+                ? [{musicResponsiveListItemRenderer:{playlistItemData:{videoId:key(index)},flexColumns:[title,artist].map(text=>({musicResponsiveListItemFlexColumnRenderer:{text:{runs:[{text}]}}}))}}]
+                : (() => {
+                  const panel=rows.slice(index+1,index+6).map(({title,artist},i)=>({playlistPanelVideoRenderer:{
+                    videoId:key(index+i+1),title:{runs:[{text:title}]},longBylineText:{runs:[{text:artist}]},lengthText:{runs:[{text:'0:12'}]},
+                  }}));
+                  return {contents:{singleColumnMusicWatchNextResultsRenderer:{tabbedRenderer:{watchNextTabbedResultsRenderer:{tabs:[
+                    {tabRenderer:{content:{musicQueueRenderer:{content:{playlistPanelRenderer:{contents:panel}}}}}},
+                  ]}}}}};
+                })();
+              emit({type:'youtube-music-result',request:message.request,data});return;
+            }
+          }
           if (state.eclipseRadioFixture && message.operation === 'search' && message.value === 'Tsugi CORS audio fixture') {
             const track={musicResponsiveListItemRenderer:{playlistItemData:{videoId:'eclSeed1234'},flexColumns:[
               {musicResponsiveListItemFlexColumnRenderer:{text:{runs:[{text:'CORS audio fixture'}]}}},

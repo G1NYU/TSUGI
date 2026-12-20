@@ -9,7 +9,7 @@ const MAX_ENTRIES = 1000;
 const MAX_SECONDS = 86400;
 export type PersistedQueueTrack = MusicCatalogueLinks & {
   queueSourceId: string; id: string; title: string; artist: string;
-  album?: string; duration?: number; isrc?: string; recordingType?: 'song' | 'video'; playNext?: true; pendingMatch?: true; eclipseOnly?: true;
+  album?: string; duration?: number; isrc?: string; recordingType?: 'song' | 'video'; playNext?: true; pendingMatch?: true; eclipseOnly?: true; searchContinuation?: true;
 };
 export type MusicQueueSnapshot = {
   version: 1 | 2; queue: PersistedQueueTrack[]; index: number; position: number;
@@ -48,6 +48,7 @@ function project(value: unknown, sources: ReadonlySet<string>, allowPending: boo
   if (row.recordingType === 'song' || row.recordingType === 'video') track.recordingType = row.recordingType;
   if (row.playNext === true) track.playNext = true;
   if (row.eclipseOnly === true && !track.pendingMatch && source !== LOCAL_QUEUE_SOURCE && !nativeMusicSourceId(source)) track.eclipseOnly = true;
+  if (row.searchContinuation === true && !track.pendingMatch && source !== LOCAL_QUEUE_SOURCE && !nativeMusicSourceId(source)) track.searchContinuation = true;
   // Never copy artwork, stream URLs, provider manifests, or extra fields.
   return track;
 }
@@ -83,10 +84,11 @@ export function playlistFromMusicQueue(name: string, rows: readonly unknown[], s
   for (const row of rows) {
     const safe = project(row, sources, true);
     if (!safe) return null;
-    const { queueSourceId, pendingMatch, playNext, eclipseOnly, ...track } = safe;
+    const { queueSourceId, pendingMatch, playNext, eclipseOnly, searchContinuation, ...track } = safe;
     // Priority and fallback policy belong to the live queue.
     void playNext;
     void eclipseOnly;
+    void searchContinuation;
     const sourceId = queueSourceId === LOCAL_QUEUE_SOURCE || pendingMatch ? undefined : queueSourceId;
     tracks.push({ ...track, sourceId });
   }

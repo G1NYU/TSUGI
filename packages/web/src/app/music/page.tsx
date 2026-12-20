@@ -59,7 +59,7 @@ import { musicBrainzSearchQuery } from '@/lib/music/musicbrainz';
 import { useMusicArtworkAccent } from './use-artwork-accent';
 import { observeMiniPlayerInset } from './mini-player-inset';
 import { RecentAudioSettings, YouTubeSessionSettings } from './youtube-session-settings';
-import { moveUpcoming, removeUpcoming, clearUpcoming, queueTracks, enqueueTracks, nextQueueIndex, eclipseAutoMixNextIndex, withoutUpcomingAutoMix, consumeQueuePriority, type QueueEntry, type QueueMode } from '@/lib/music/queue';
+import { moveUpcoming, removeUpcoming, clearUpcoming, queueTracks, enqueueTracks, nextQueueIndex, eclipseAutoMixNextIndex, withoutUpcomingAutoMix, withoutUpcomingSearch, consumeQueuePriority, type QueueEntry, type QueueMode } from '@/lib/music/queue';
 import { ImportedPlaylistMatches, pendingImportedQueue, importedCandidateOrder, firstPlayableImportedEntry,
   commitImportedSelection, importedLookahead, resolvedImportedEntry } from '@/lib/music/imported-playlist';
 import { MusicLibrary } from './library';
@@ -84,7 +84,7 @@ import { MusicCollection, MusicDiscover, MusicRecommendations, type PlayCollecti
 import { AnimeMusic } from './anime-music';
 import type { AnimeSeriesIntent } from '@/lib/anime-series-links';
 import { useMusicSuggestions } from './use-music-suggestions';
-import { eclipseAutoMixTracks, eclipseSearchQueue, radioContinuation } from '@/lib/music/suggestions';
+import { eclipseAutoMixTracks, eclipseSearchQueue, hasAnimeCredit, radioContinuation, sameMixSong } from '@/lib/music/suggestions';
 import { soundtrackContext } from '@/lib/music/soundtrack-context';
 import { recommendationArtistName, resolveRecommendationArtist } from '@/lib/music/recommendation-artist';
 import { rememberMusicSearch, suggestMusicSearches, type RecentMusicSearches } from '@/lib/music/search-recent';
@@ -558,17 +558,33 @@ export function MusicPage({
   }
   const [confirmedPlayback,setConfirmedPlayback] = React.useState<number|null>(null);
   const suggestionSource = playing ? playingSource : activeSource;
-  const suggestionSeed = playing ?? recent.find(entry=>entry.sourceId===suggestionSource?.id)?.track ?? null;
   const eclipsePlaying = !!playingSource && (playingSource.kind===undefined || playingSource.kind==='eclipse');
   const eclipseSearch = !!searchSource && (searchSource.kind===undefined || searchSource.kind==='eclipse');
   const canAutoMix = !!playingSource && (playingSource.kind==='youtube-music' || eclipsePlaying);
   const autoMix = canAutoMix && autoMixSource===playingSource?.id;
   const eclipseAutoMix = autoMix && eclipsePlaying && repeat === 'off';
   const sameCollection = !autoMix&&eclipsePlaying&&repeat==='off'&&queue.length===1&&!!playing&&!!(soundtrackContext(playing)||playing.album?.trim());
+  const animeSearchSeed=React.useRef<{sourceId:string;trackId:string}|null>(null);
+  const [mixAnchor,setMixAnchor]=React.useState<{sourceId:string;track:EclipseTrack}|null>(null);
+  const continuingMix=eclipseAutoMix&&!!queue[queueIndex]?.autoMix;
+  const anchorTrack=continuingMix&&mixAnchor?.sourceId===playingSource?.id?mixAnchor?.track:null;
+  const rootTrack=queue.slice(0,queueIndex+1).findLast(entry=>!entry.autoMix);
+  const animeMix=eclipseAutoMix&&rootTrack?.id===animeSearchSeed.current?.trackId&&
+    rootTrack?.queueSourceId===animeSearchSeed.current?.sourceId;
+  const suggestionSeed=anchorTrack??playing??recent.find(entry=>entry.sourceId===suggestionSource?.id)?.track??null;
   const prefetchRadio=(autoMix||sameCollection)&&(!shuffle||eclipsePlaying)&&repeat==='off'&&queueIndex===queue.length-1;
-  const suggestions = useMusicSuggestions(suggestionSource,suggestionSeed,playbackAllowed&&!resolving&&!playError&&
-    ((visible&&(tab==='discover'||tab==='listen'||eclipsePlaying))||prefetchRadio), playbackRequest.current,
-    eclipsePlaying&&autoMix?'related':sameCollection?'same':'artist');
+  const queuedMixSong=React.useCallback((track:EclipseTrack)=>queueRef.current.some(entry=>sameMixSong(entry,track)),[]);
+  const suggestions = useMusicSuggestions(suggestionSource,suggestionSeed,playbackAllowed&&
+    (eclipseAutoMix || (!resolving&&!playError&&((visible&&(tab==='discover'||tab==='listen'||eclipsePlaying))||prefetchRadio))),
+    eclipseAutoMix?undefined:playbackRequest.current,eclipsePlaying&&autoMix?'related':sameCollection?'same':'artist',queuedMixSong,animeMix);
+  React.useEffect(()=>{
+    if(!eclipseAutoMix||!playingSource||!playing){
+      setMixAnchor(null);return;
+    }
+    if(!continuingMix || !anchorTrack){
+      setMixAnchor(current=>current?.track===playing&&current.sourceId===playingSource.id?current:{sourceId:playingSource.id,track:playing});
+    }
+  },[eclipseAutoMix,continuingMix,anchorTrack,playingSource,playing]);
   const queueSuggestions = eclipsePlaying&&suggestions ? {
     ...suggestions, tracks:suggestions.tracks.filter(item=>!queue.some(entry=>entry.id===item.id&&entry.queueSourceId===suggestions.sourceId)),
   } : null;
@@ -576,6 +592,7 @@ export function MusicPage({
     enabled:autoMix, addon:eclipsePlaying, soundtrack:suggestions?.kind==='soundtrack', relatedMetadata:eclipsePlaying&&supportsYouTubeMusic(), suspended:(!eclipsePlaying&&shuffle)||repeat!=='off',
     onChange:(enabled:boolean)=>{
       setAutoMixSource(enabled?playingSource.id:null);
+      if(enabled && eclipsePlaying && repeat==='off')setQueue(items=>withoutUpcomingSearch(items,queueIndex));
       if(!enabled){setRadioEnd(null);setQueue(items=>withoutUpcomingAutoMix(items,queueIndex));}
     },
   } : undefined;
@@ -1485,8 +1502,12 @@ export function MusicPage({
 
   function playSearchTrack(track: EclipseTrack, at: number, source: MusicConnection) {
     if (source.kind === undefined || source.kind === 'eclipse') {
-      const results=eclipseSearchQueue(track,tracks,searchedQuery);
-      playCollection(source,results,results.findIndex(row=>row.id===track.id));
+      animeSearchSeed.current=hasAnimeCredit(track,tracks)?{sourceId:source.id,trackId:track.id}:null;
+      const mixing=autoMixSource===source.id&&repeat==='off';
+      const results=mixing?[track]:eclipseSearchQueue(track,tracks,searchedQuery);
+      const index=results.findIndex(row=>row.id===track.id);
+      setQueue(queueTracks(source.id,results).map((entry,i)=>i>index?{...entry,searchContinuation:true}:entry));
+      void play(track,index,source,true);
     } else void play(track, at, source);
   }
 
@@ -1816,6 +1837,7 @@ export function MusicPage({
     delete track.playNext;
     delete track.pendingMatch;
     delete track.autoMix;
+    delete track.searchContinuation;
     delete track.eclipseOnly;
     const resumeAt = at === queueIndex && playing?.id === entry.id && playingSourceId === queueSourceId ? resumeOnPlay.current ?? 0 : 0;
     if(queueSourceId===LOCAL_SOURCE){
@@ -2059,17 +2081,21 @@ export function MusicPage({
     return()=>{toast.dismiss(notice);};
   },[manualRadioPending]);
 
-  // Prefill the real queue during the last Eclipse song, without interrupting
-  // it. The source/seed identity and current queue guard reject stale results.
+  // Keep the same radio lookup alive while its tracks play. Refill before
+  // the queue runs out, and reseed only after a batch is spent.
   React.useEffect(()=>{
-    if(!eclipseAutoMix||radioEnd||!playingSource||!playing||resolving||playError||!playbackAllowed||
-      confirmedPlayback!==playbackRequest.current||themeVideoActiveRef.current||importedSelection.current||
-      !suggestions||suggestions.loading||suggestions.error||suggestions.sourceId!==playingSource.id||suggestions.seedId!==playing.id||
-      queueRef.current!==queue)return;
-    const extra=eclipseAutoMixTracks(queue,queueIndex,playingSource.id,playing.id,eclipseRadioCandidates(suggestions.tracks));
-    if(extra.length)setQueue([...queue,...extra]);
-  },[eclipseAutoMix,radioEnd,playingSource,playing,resolving,playError,playbackAllowed,confirmedPlayback,suggestions,queue,queueIndex,setQueue,unavailableRadio]);
-
+    if(!eclipseAutoMix||!playingSource||!playing||!playbackAllowed||
+      themeVideoActiveRef.current||importedSelection.current||queueRef.current!==queue||
+      !suggestions||suggestions.sourceId!==playingSource.id||suggestions.seedId!==suggestionSeed?.id||
+      queue.length-queueIndex-1>3)return;
+    const extra=eclipseAutoMixTracks(queue,queueIndex,playingSource.id,playing.id,eclipseRadioCandidates(suggestions.tracks),true);
+    if(extra.length){
+      if(!radioEnd&&!resolving&&!playError&&confirmedPlayback===playbackRequest.current)setQueue([...queue,...extra]);
+    }else if(!suggestions.loading&&anchorTrack&&anchorTrack!==playing){
+      setMixAnchor({sourceId:playingSource.id,track:playing});
+    }
+  },[eclipseAutoMix,radioEnd,playingSource,playing,resolving,playError,playbackAllowed,confirmedPlayback,suggestions,suggestionSeed,
+    anchorTrack,queue,queueIndex,setQueue,unavailableRadio]);
   // Consume the manual-next or natural-end intent after React has committed pending manual
   // queue edits. A manual addition in the same batch always wins over radio;
   // a new playback session or disabled opt-in invalidates the intent.
@@ -2090,9 +2116,9 @@ export function MusicPage({
       if(radioEnd.manual)toast.info(radioEnd.collection?t`No other tracks from this album or soundtrack were found on this source.`:t`AutoMix couldn’t find another track on this source.`,{id:'tsugi-automix-empty',style:autoMixToastStyle});
     };
     if(playError){noNextTrack();return;}
-    if(!suggestions||suggestions.sourceId!==playingSource.id||suggestions.seedId!==playing.id)return;
+    if(!suggestions||suggestions.sourceId!==playingSource.id||suggestions.seedId!==suggestionSeed?.id)return;
     if(playingSource.kind==='youtube-music'&&suggestions.kind!=='radio'){setRadioEnd(null);return;}
-    if(suggestions.error){noNextTrack();return;}
+    if(suggestions.error){if(!anchorTrack||anchorTrack===playing)noNextTrack();return;}
     if(radioEnd.collection&&suggestions.kind==='artist'&&!suggestions.loading){noNextTrack();return;}
     if((!eclipseContinuation||(!radioEnd.manual&&!radioEnd.collection))&&(suggestions.loading||suggestions.loadingMore))return;
     const extra=eclipseContinuation
@@ -2102,7 +2128,7 @@ export function MusicPage({
     if(!extra.length && suggestions.more && !suggestions.pageError && suggestions.loadMore){
       suggestions.loadMore();return;
     }
-    if(!extra.length){noNextTrack();return;}
+    if(!extra.length){if(!anchorTrack||anchorTrack===playing)noNextTrack();return;}
     if(eclipseContinuation&&(radioEnd.manual||radioEnd.collection)){
       if(radioProbe.current?.intent===radioEnd)return;
       // Resolve while the current song is still playing. A catalogue match alone
@@ -2146,7 +2172,7 @@ export function MusicPage({
     setRadioEnd(null);
     setQueue([...currentQueue,...extra]);
     playQueueAt(currentQueue.length);
-  },[radioEnd,suggestions,autoMix,playingSource,playing,resolving,playError,queue,queueIndex,shuffle,repeat,eclipsePlaying,eclipseAutoMix,themeVideoActive,unavailableRadio,fallbackEnabled]);
+  },[radioEnd,suggestions,suggestionSeed,anchorTrack,autoMix,playingSource,playing,resolving,playError,queue,queueIndex,shuffle,repeat,eclipsePlaying,eclipseAutoMix,themeVideoActive,unavailableRadio,fallbackEnabled]);
 
   function previous() {
     if (broadcast || themeVideoActiveRef.current) return;

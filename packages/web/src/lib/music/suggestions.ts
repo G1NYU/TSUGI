@@ -44,6 +44,26 @@ function sameRecording(a: RecordingIdentity, b: RecordingIdentity): boolean {
   const key = recordingKey(a);
   return (!!key && key === recordingKey(b)) || (!!a.isrc && !!b.isrc && a.isrc.toUpperCase() === b.isrc.toUpperCase());
 }
+const versionSuffix = /\s*(?:[([【]\s*(?:cover|remaster(?:ed)?|radio edit|live|instrumental|karaoke|acoustic|reproduct(?:ion)?|sped[ -]up|slowed|remix|(?:album|single|original|tv|movie|music box|soundtrack) (?:version|ver\.?))\b[^)\]】]*[)\]】]|[-–]\s*(?:remaster(?:ed)?|live|acoustic|radio edit|(?:tv|movie) ver\.?)\b.*)$/iu;
+const mixTitle = (title: string) => artistKey(title).replace(/\s*[[(]\s*(?:from (?:the |an? )?|originally performed by)\b.*$/iu, '')
+  .replace(versionSuffix, '').replace(versionSuffix, '').trim();
+
+/** A different release or cover of the same song does not make a varied mix. */
+export function sameMixSong(a: RecordingIdentity, b: RecordingIdentity): boolean {
+  const title = mixTitle(a.title ?? '');
+  return sameRecording(a, b) || (!!title && title === mixTitle(b.title ?? '') &&
+    (artistKey(a.artist ?? '') === artistKey(b.artist ?? '') ||
+      title !== artistKey(a.title ?? '') || title !== artistKey(b.title ?? '')));
+}
+/** Catalogue copies can identify a theme, but only when both the song and
+ * the credited original artist agree with the selected recording. */
+export function hasAnimeCredit(seed:EclipseTrack, results:readonly EclipseTrack[]):boolean {
+  const pattern=/\[From the anime\b[^\]]+\]\s*\[Originally Performed by ([^\]]+)\]/iu;
+  return results.some(track=>{
+    const credit=pattern.exec(track.title)?.[1];
+    return !!credit&&artistKey(credit)===artistKey(seed.artist)&&sameMixSong(seed,track);
+  });
+}
 /** Keep the selected source's result order without replaying duplicate recordings.
  * An exact song query is not permission to jump to a different artist's cover. */
 export function eclipseSearchQueue(seed:EclipseTrack, results:readonly EclipseTrack[], query:string):EclipseTrack[] {
@@ -67,7 +87,7 @@ export function eclipseSearchQueue(seed:EclipseTrack, results:readonly EclipseTr
       selected=true;
       return true;
     }
-    if(ids.has(track.id)||recordings.has(recordingKey(track))||(track.isrc&&codes.has(track.isrc.toUpperCase())))return false;
+    if(ids.has(track.id)||recordings.has(recordingKey(track))||(track.isrc&&codes.has(track.isrc.toUpperCase()))||sameMixSong(seed,track))return false;
     if(context?!context.accepts(track):exactTitle&&artistKey(track.artist)!==artistKey(seed.artist))return false;
     add(track);
     return true;
@@ -144,7 +164,7 @@ const ECLIPSE_SEARCH_BUDGET = 18_000;
 type SuggestionProgress = (tracks: EclipseTrack[], kind?: 'soundtrack') => void;
 
 async function soundtrackSuggestions(addon: SearchProvider, seed: EclipseTrack, mode: SoundtrackMode,
-  signal?: AbortSignal, onMatch?: SuggestionProgress): Promise<MusicSuggestions> {
+  signal?: AbortSignal, onMatch?: SuggestionProgress, excluded: (track:EclipseTrack)=>boolean = ()=>false): Promise<MusicSuggestions> {
   const context=soundtrackContext(seed), tracks:EclipseTrack[]=[];
   if(!context)return {kind:'soundtrack',tracks};
   const search=async(query:string,otherFilms:boolean)=>{
@@ -155,7 +175,7 @@ async function soundtrackSuggestions(addon: SearchProvider, seed: EclipseTrack, 
     for(const track of rows){
       if(tracks.length>=8)break;
       if(!track.id||!track.title.trim()||track.id===seed.id||sameRecording(track,seed)||
-        !context.accepts(track,otherFilms)||(otherFilms&&context.accepts(track))||
+        excluded(track)||!context.accepts(track,otherFilms)||(otherFilms&&context.accepts(track))||
         tracks.some(item=>item.id===track.id||sameRecording(track,item)))continue;
       tracks.push(track);
     }
@@ -181,6 +201,36 @@ async function albumSuggestions(addon: SearchProvider, seed: EclipseTrack, signa
   }
 }
 
+async function animeSuggestions(addon:SearchProvider,seed:EclipseTrack,signal:AbortSignal|undefined,
+  onMatch:SuggestionProgress|undefined,excluded:(track:EclipseTrack)=>boolean):Promise<EclipseTrack[]> {
+  const tracks:EclipseTrack[]=[];
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- Add-on queries, not UI copy.
+  await Promise.all(['anime openings','anime songs'].map(async query=>{
+    let rows:EclipseTrack[];
+    try { rows=(await bounded(attempt=>addon.search(query,attempt),signal,ECLIPSE_SEARCH_BUDGET)).tracks; }
+    catch { return; }
+    const before=tracks.length;
+    for(const track of rows){
+      if(!track.id||!track.title.trim()||!track.artist.trim()||track.id===seed.id||sameMixSong(track,seed)||
+        (track.duration!==undefined&&track.duration<90)||excluded(track)||
+        /\b(?:karaoke|music box|orgel|instrumental|cover|remix|sped[ -]up|slowed|lofi|lullaby|anime openings)\b/iu.test(
+          [track.title,track.artist,track.album].join(' '))||
+        tracks.some(row=>row.id===track.id||sameMixSong(row,track)))continue;
+      tracks.push(track);
+    }
+    const artistCounts=new Map<string,number>();
+    tracks.sort((a,b)=>Number(artistKey(a.artist)===artistKey(seed.artist))-Number(artistKey(b.artist)===artistKey(seed.artist)));
+    const varied=tracks.filter(track=>{
+      const key=artistKey(track.artist);
+      const n=(artistCounts.get(key)??0)+1;
+      artistCounts.set(key,n);
+      return n<=2;
+    });
+    if(!signal?.aborted&&tracks.length>before)onMatch?.(varied);
+  }));
+  signal?.throwIfAborted();
+  return tracks;
+}
 /** Eclipse itself generates radio outside the addon protocol. On explicit
  * Automix opt-in, use the existing metadata-only YouTube radio, then match
  * each identity back to the original addon. Never load a YouTube audio URL
@@ -188,34 +238,38 @@ async function albumSuggestions(addon: SearchProvider, seed: EclipseTrack, signa
  * Without metadata capability or matches, use honest same-artist results. */
 export async function fetchEclipseRecommendations(addon: SearchProvider, seed: EclipseTrack,
   metadata: MetadataRadio | undefined, signal?: AbortSignal, sourceId?: string,
-  onMatch?: SuggestionProgress, soundtracks?: SoundtrackMode): Promise<MusicSuggestions> {
+  onMatch?: SuggestionProgress, soundtracks?: SoundtrackMode,
+  context?: {excluded?: (track:EclipseTrack)=>boolean; anime?:boolean}): Promise<MusicSuggestions> {
+  const excluded=context?.excluded??(()=>false);
   const query = metadataQuery(seed);
   if(soundtracks){
-    const contextual=await soundtrackSuggestions(addon,seed,soundtracks,signal,onMatch);
+    const contextual=await soundtrackSuggestions(addon,seed,soundtracks,signal,onMatch,excluded);
     if(contextual.tracks.length)return contextual;
     if(soundtracks==='same')return soundtrackContext(seed)?contextual:{kind:'related',tracks:await albumSuggestions(addon,seed,signal)};
   }
-  // A directly confirmed album match can satisfy Next while the broader radio
-  // request is still in flight. Radio remains the final recommendation shelf.
-  const earlierAlbum=soundtracks==='related'
-    ? albumSuggestions(addon,seed,signal).then(tracks=>{
-      if(!signal?.aborted&&tracks.length)onMatch?.(tracks);
-      return tracks;
-    },()=>[])
-    : undefined;
+  if(soundtracks==='related'&&context?.anime){
+    const tracks=await animeSuggestions(addon,seed,signal,onMatch,excluded);
+    if(tracks.length)return {kind:'related',tracks};
+  }
   if (metadata?.radio && query) {
     const result: EclipseTrack[] = [];
     try {
       await bounded(async inner => {
-        const matchedSeed = exactDiscoveryTrack(seed, (await metadata.search(query, inner)).tracks);
+        const seeds = (await metadata.search(query, inner)).tracks;
+        const matchedSeed = exactDiscoveryTrack(seed, seeds) ?? exactDiscoveryTrack({...seed,album:undefined}, seeds);
         if (!matchedSeed || inner.aborted) return;
         const radio = await metadata.radio!(matchedSeed, inner);
         const candidates: EclipseTrack[] = [];
         for (const track of radio) {
-          if (!metadataQuery(track) || sameRecording(track, seed) || candidates.some(item => sameRecording(item, track))) continue;
+          if (!metadataQuery(track) || sameMixSong(track, seed) || excluded(track) ||
+            candidates.some(item => sameMixSong(item, track))) continue;
           candidates.push(track);
-          if (candidates.length === 8) break;
         }
+        // The metadata feed is ranked, but not every recording is available on
+        // this add-on. Try other artists first rather than draining one album.
+        if (soundtracks === 'related') candidates.sort((a,b) =>
+          Number(artistKey(a.artist) === artistKey(seed.artist)) - Number(artistKey(b.artist) === artistKey(seed.artist)));
+        candidates.length = Math.min(candidates.length, 16);
         let cursor = 0;
         async function match() {
           while (!inner.aborted && cursor < candidates.length) {
@@ -223,17 +277,31 @@ export async function fetchEclipseRecommendations(addon: SearchProvider, seed: E
             const track = candidates[index]!;
             let found: EclipseTrack | null;
             try {
-              found = await bounded(async attempt =>
-                exactDiscoveryTrack(track, (await addon.search(metadataQuery(track)!, attempt)).tracks), inner, ECLIPSE_SEARCH_BUDGET);
+              found = await bounded(async attempt => {
+                const variants = track.title.split(' - ');
+                for (const title of [track.title, ...variants.filter(part => part && part !== track.title)]) {
+                  const target = {...track,title};
+                  const rows = (await addon.search(metadataQuery(target)!, attempt)).tracks;
+                  // A single and its album release often have different album
+                  // labels in the two catalogues. Keep title/artist, duration,
+                  // recording type and ISRC checks, and reject ambiguous matches.
+                  const unique = rows.filter((row,index) => !row.isrc || !rows.slice(0,index).some(prior =>
+                    prior.isrc?.toUpperCase() === row.isrc!.toUpperCase() && recordingKey(prior) === recordingKey(row)));
+                  const match = exactDiscoveryTrack(target, rows) ??
+                    exactDiscoveryTrack({...target,album:undefined}, unique);
+                  if (match) return match;
+                }
+                return null;
+              }, inner, ECLIPSE_SEARCH_BUDGET);
             } catch { continue; }
-            if (inner.aborted || !found || found.id === seed.id || sameRecording(found, seed) ||
-              result.some(item => !!item && (item.id === found.id || sameRecording(item, found)))) continue;
+            if (inner.aborted || !found || found.id === seed.id || sameMixSong(found, seed) || excluded(found) ||
+              result.some(item => !!item && (item.id === found.id || sameMixSong(item, found)))) continue;
             result[index] = found;
             // Do not hold a confirmed recording behind an unrelated slow search.
-            onMatch?.(result.filter(Boolean));
+            if (soundtracks !== 'related' || artistKey(found.artist) !== artistKey(seed.artist)) onMatch?.(result.filter(Boolean));
           }
         }
-        await Promise.all([match(), match()]);
+        await Promise.all(Array.from({length:soundtracks === 'related' ? 4 : 2},match));
       }, signal, 30_000);
     } catch {
       if (signal?.aborted) throw new DOMException('', 'AbortError');
@@ -241,10 +309,14 @@ export async function fetchEclipseRecommendations(addon: SearchProvider, seed: E
     const tracks = result.filter(Boolean);
     if (tracks.length) return { kind: 'related', tracks };
   }
-  if(earlierAlbum){
-    const tracks=await earlierAlbum;
+  if (soundtracks === 'related') {
+    const [artist, album] = await Promise.all([
+      bounded(inner => fetchEclipseArtistSuggestions(addon, seed, inner, sourceId), signal, ECLIPSE_SEARCH_BUDGET)
+        .catch(():MusicSuggestions => ({kind:'artist',tracks:[]})),
+      albumSuggestions(addon,seed,signal),
+    ]);
     signal?.throwIfAborted();
-    if(tracks.length)return {kind:'related',tracks};
+    return {kind:'artist',tracks:[...artist.tracks,...album].filter(track=>!sameMixSong(seed,track)&&!excluded(track))};
   }
   return bounded(inner => fetchEclipseArtistSuggestions(addon, seed, inner, sourceId), signal, ECLIPSE_SEARCH_BUDGET);
 }
@@ -253,10 +325,10 @@ export async function fetchEclipseRecommendations(addon: SearchProvider, seed: E
  * Repeat, shuffle and manual skips retain their established behavior. */
 export function radioContinuation<T extends { id: string } & RecordingIdentity>(
   queue: readonly QueueEntry<T>[], index: number, sourceId: string, seedId: string,
-  suggestions: readonly T[], options: { automatic: boolean; enabled: boolean; shuffle: boolean; repeat: 'off'|'all'|'one'; distinctRecordings?: boolean }
+  suggestions: readonly T[], options: { automatic: boolean; enabled: boolean; shuffle: boolean; repeat: 'off'|'all'|'one'; distinctRecordings?: boolean; prefill?: boolean }
 ): QueueEntry<T>[] {
   if (!options.automatic || !options.enabled || options.shuffle || options.repeat !== 'off' ||
-    index < 0 || index !== queue.length - 1 || queue[index]?.queueSourceId !== sourceId || queue[index]?.id !== seedId) return [];
+    index < 0 || (!options.prefill && index !== queue.length - 1) || queue[index]?.queueSourceId !== sourceId || queue[index]?.id !== seedId) return [];
   const limit = Math.min(8, 1000 - queue.length);
   if (limit <= 0) return [];
   const previous = queue.filter(entry => entry.queueSourceId === sourceId);
@@ -277,8 +349,10 @@ export function radioContinuation<T extends { id: string } & RecordingIdentity>(
  * Shuffle is a transport preference, not a reason to discard radio matches. */
 export function eclipseAutoMixTracks<T extends { id: string } & RecordingIdentity>(
   queue: readonly QueueEntry<T>[], index: number, sourceId: string, seedId: string, suggestions: readonly T[],
+  prefill = false,
 ): QueueEntry<T>[] {
-  return radioContinuation(queue, index, sourceId, seedId, suggestions.filter(item => !queue.some(entry => sameRecording(entry, item))), {
-    automatic: true, enabled: true, shuffle: false, repeat: 'off', distinctRecordings: true,
+  return radioContinuation(queue, index, sourceId, seedId, suggestions.filter((item,index) => !queue.some(entry => sameMixSong(entry, item)) &&
+    !suggestions.slice(0,index).some(entry => sameMixSong(entry,item))), {
+    automatic: true, enabled: true, shuffle: false, repeat: 'off', distinctRecordings: true, prefill,
   }).map(item => ({ ...item, autoMix: true }));
 }
