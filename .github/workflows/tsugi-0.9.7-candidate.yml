@@ -62,38 +62,7 @@ jobs:
           $artifacts = gh api "repos/$repo/actions/runs/$origin/artifacts?per_page=50" | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0) { throw 'Could not list native artifacts.' }
           $asset = @($artifacts.artifacts | Where-Object { $_.name -ceq 'tsugi-updater-preview-native' -and -not $_.expired })
-          if ($asset.Count -ne 1 -or $asset[0].digest -cnotmatch '^sha256:[0-9a-f]{64}      - uses: actions/download-artifact@v5
-        with:
-          artifact-ids: 17296620720
-          github-token: ${{ github.token }}
-          run-id: 50449307753
-          path: ${{ runner.temp }}/tsugi-pinned-previous
-      - name: Parse the actual Windows updater helper
-        shell: powershell
-        run: |
-          $tokens = $null
-          $errors = $null
-          $null = [Management.Automation.Language.Parser]::ParseFile((Resolve-Path './packages/desktop/app/src/tsugi_update_handoff.ps1').Path, [ref]$tokens, [ref]$errors)
-          if ($errors.Count) { throw ($errors | Out-String) }
-      - name: Package exact candidate and verify supported installation paths
-        shell: pwsh
-        run: ./tools/tsugi-updater-qa/build-preview.ps1
-      - name: Drive the real one-click update and automatic reopen
-        shell: pwsh
-        run: ./tools/tsugi-updater-qa/test-one-click.ps1
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: tsugi-one-click-native-visual
-          path: ${{ runner.temp }}/tsugi-one-click-visual/
-          if-no-files-found: warn
-      - uses: actions/upload-artifact@v7
-        with:
-          name: TSUGI-0.9.7-Windows-x64-candidate
-          path: installer-output/
-          if-no-files-found: error
-          retention-days: 7
-) { throw 'Native artifact missing.' }
+          if ($asset.Count -ne 1 -or $asset[0].digest -cnotmatch '^sha256:[0-9a-f]{64}$') { throw 'Native artifact missing.' }
           $zip = Join-Path $env:RUNNER_TEMP 'exact-native.zip'
           gh api "repos/$repo/actions/artifacts/$($asset[0].id)/zip" > $zip
           if ($LASTEXITCODE -ne 0 -or ('sha256:' + (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()) -cne $asset[0].digest) { throw 'Wrong native bytes.' }
