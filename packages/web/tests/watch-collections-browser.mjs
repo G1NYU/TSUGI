@@ -98,6 +98,19 @@ export async function verifyWatchCollectionsBrowser({browser,origin,installDeskt
       assert.ok(Math.abs(p.height-p.width*1.5)<=2,'retain true 2:3 portrait art');
       assert.ok(await section.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'History grid does not overflow');
     };
+    const assertWorkspaceWidth=async(label,feature)=>{
+      const pane=watch.locator('[data-watch-layout="rail"]');
+      const [content,header,body]=await Promise.all([
+        pane.locator(':scope > .tsugi-watch-content').boundingBox(),
+        pane.locator(':scope > header').boundingBox(),
+        feature.boundingBox(),
+      ]);
+      assert.ok(content&&header&&body,'saved views and Watch content are visible');
+      for(const [part,box] of [['heading',header],['content',body]]){
+        assert.ok(Math.abs(box.x-content.x)<=1&&Math.abs(box.width-content.width)<=1,
+          label+' '+part+' fills the Watch workspace: '+JSON.stringify({content,box}));
+      }
+    };
     const select=name=>collections.getByRole('button',{name:'Preview '+name,exact:true});
     const options=name=>collections.getByRole('button',{name:'Options for '+name,exact:true});
     const open=collections.getByRole('button',{name:'Open title',exact:true});
@@ -110,6 +123,7 @@ export async function verifyWatchCollectionsBrowser({browser,origin,installDeskt
     for(const width of [2048,1366,820,440,360]){
       await page.setViewportSize({width,height:width===2048?1124:900});
       await page.emulateMedia({reducedMotion:'reduce'});
+      await assertWorkspaceWidth('Favorites at '+width,stage);
       await select('Fixture movie').press('Enter');
       await stage.getByRole('heading',{name:'Fixture movie',exact:true}).waitFor();
       const bounds=()=>collections.evaluate(section=>{
@@ -181,6 +195,7 @@ export async function verifyWatchCollectionsBrowser({browser,origin,installDeskt
     for(const width of [2048,1366,820,440,360]){
       await page.setViewportSize({width,height:width===2048?1124:900});
       await page.emulateMedia({reducedMotion:'reduce'});
+      await assertWorkspaceWidth('Queue at '+width,collections.locator('.tsugi-saved-board'));
       await select('Fixture movie').press('Enter');
       await stage.getByRole('heading',{name:'Fixture movie',exact:true}).waitFor();
       const bounds=()=>collections.evaluate(section=>{
@@ -205,6 +220,7 @@ export async function verifyWatchCollectionsBrowser({browser,origin,installDeskt
       assert.ok(long.noOverflow&&long.titleInset>=16&&long.buttonInset>=16,`Queue hero and actions stay inside the frame at ${width}px`);
       const menu=await options(neighbor).boundingBox();
       assert.ok(menu&&menu.width>=44&&menu.height>=44,'Queue options remain separately hit-testable');
+      if(screenshotDir&&width===440)await page.screenshot({path:join(screenshotDir,'watch-queue-cards-compact.png'),animations:'disabled'});
     }
     await page.emulateMedia({reducedMotion:'no-preference'});
     assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.profiles[0].collections.queue.map(row=>row.id)),['tt123','tt456'],'projection does not reorder the queue');
@@ -223,6 +239,15 @@ export async function verifyWatchCollectionsBrowser({browser,origin,installDeskt
     await page.setViewportSize({width:2048,height:1124});
     await select('Fixture movie').click();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-queue-cards.png'),animations:'disabled'});
+
+    // Following uses the existing full-width grid, not the saved-title stage.
+    await nav.getByRole('button',{name:'Following',exact:true}).click();
+    await verifyHeading('Followed movies & TV');
+    for(const width of [2048,440]){
+      await page.setViewportSize({width,height:width===2048?1124:900});
+      await assertWorkspaceWidth('Following at '+width,watch.locator('[data-ui="watch-following"]'));
+    }
+    await page.setViewportSize({width:2048,height:1124});
 
     // Populate real artwork IndexedDB through the same format as the client.
     // The test route never serves an uncached history poster.

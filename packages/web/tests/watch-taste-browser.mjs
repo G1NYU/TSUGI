@@ -199,7 +199,7 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     await filter('Movies').click();
     assert.equal(await builder.getByRole('button',{name:'A film still in progress',exact:true}).count(),0);
     assert.deepEqual((await page.evaluate(()=>window.__stremioFixture.tasteRequests)).sort(),['tt41','tt61']);
-    for(const width of [1440,440]){
+    for(const width of [2048,1440,440]){
       await page.setViewportSize({width,height:900});
       const gutters=await taste.evaluate(element=>{
         const hero=element.querySelector('.tsugi-taste-hero'), summary=element.querySelector('.tsugi-taste-summary');
@@ -212,6 +212,17 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
       assert.ok(gutters.overflow<=1&&gutters.inset>0,'Taste has a readable content gutter with no horizontal page overflow');
       assert.ok(gutters.inset>=16&&Math.abs(gutters.summary-gutters.activity)<=1&&Math.abs(gutters.summary-gutters.builder)<=1);
       const heading=watch.getByRole('heading',{name:'Your Taste',exact:true});
+      const pane=watch.locator('[data-watch-layout="rail"]');
+      const [content,header,journalBox]=await Promise.all([
+        pane.locator(':scope > .tsugi-watch-content').boundingBox(),
+        pane.locator(':scope > header').boundingBox(),
+        taste.boundingBox(),
+      ]);
+      assert.ok(content&&header&&journalBox,'Taste and Watch content are visible');
+      for(const [part,box] of [['heading',header],['content',journalBox]]){
+        assert.ok(Math.abs(box.x-content.x)<=1&&Math.abs(box.width-content.width)<=1,
+          'Taste '+part+' fills the Watch workspace at '+width+': '+JSON.stringify({content,box}));
+      }
       const heroArt=taste.locator('.tsugi-taste-hero-art img').first();
       await heroArt.evaluate(img=>img.decode());
       assert.equal(await heroArt.evaluate(el=>getComputedStyle(el).filter),'none');
@@ -230,7 +241,7 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
       const controls=await nativeControls.count()?await nativeControls.first().boundingBox():null;
       assert.ok(headingBox?.height,'Taste title remains visible');
       const type=await heading.evaluate(el=>({font:getComputedStyle(el).fontFamily,size:parseFloat(getComputedStyle(el).fontSize),loaded:document.fonts.check('700 36px Inter')}));
-      assert.ok(type.font.startsWith('Inter')&&type.loaded&&type.size>=(width===1440?56:34),'Taste uses the larger, loaded Inter display type');
+      assert.ok(type.font.startsWith('Inter')&&type.loaded&&type.size>=(width>=1440?56:34),'Taste uses the larger, loaded Inter display type');
       assert.ok(dailyBox&&Math.abs(headingBox.x-dailyBox.x)<=1,'Journal and shell share a text edge');
       if(controls)assert.ok(headingBox.y>=controls.y+controls.height-1||headingBox.x+headingBox.width<=controls.x,'Taste heading clears native controls');
       await taste.evaluate(el=>el.closest('main').scrollTo(0,0));

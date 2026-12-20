@@ -1,7 +1,5 @@
 .tsugi-taste {
   container: taste-journal / inline-size;
-  inline-size: min(100%, 1320px);
-  margin-inline: auto;
   min-inline-size: 0;
   color: var(--tsugi-ink);
   --taste-gutter: 0px;
@@ -153,7 +151,7 @@
 }
 
 :root[data-host=desktop] .tsugi-watch-hub[data-watch-pane=taste]:has(.tsugi-taste:not([hidden])) > .tsugi-watch-hub-header {
-  inline-size: min(100%,1320px); margin-inline:auto; margin-block-end:-8px;
+  margin-block-end:-8px;
 }
 :root[data-host=desktop] .tsugi-watch-hub[data-watch-pane=taste]:has(.tsugi-taste:not([hidden])) > .tsugi-watch-hub-header .tsugi-watch-heading-copy {
   margin-inline:0;

@@ -1,0 +1,125 @@
+name: TSUGI 0.9.6 Windows release candidate
+on:
+  push:
+    branches: [research/tsugi-0.9.6-rc]
+    paths:
+      - '.github/workflows/tsugi-0.9.6-candidate.yml'
+      - 'packages/web/src/components/shell/watch-saved.css'
+      - 'packages/web/src/components/shell/watch-taste.css'
+      - 'packages/web/tests/watch-collections-browser.mjs'
+      - 'packages/web/tests/watch-taste-browser.mjs'
+      - 'tools/tsugi-updater-qa/build-preview.ps1'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  web:
+    if: github.repository == 'G1NYU/TSUGI'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web typecheck && pnpm -F @aiostreams/web lint
+      - run: pnpm exec vitest run packages/web/tests/media-planner.test.ts packages/web/tests/music-feature-pack.test.ts packages/web/tests/watch-double-feature.test.ts packages/web/tests/watch-taste.test.ts packages/web/tests/taste-journal-media.test.ts
+      - run: pnpm -F @aiostreams/web build:standalone
+      - name: Exercise updater and media-planning flows in the production renderer
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tsugi-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/tsugi-browser/node_modules/.bin/playwright" install chromium
+          python3 -m http.server 4179 --bind 127.0.0.1 --directory packages/web/dist-standalone &
+          server=$!; trap 'kill "$server" 2>/dev/null || true' EXIT
+          TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/tsugi-browser/node_modules/playwright/index.mjs" TSUGI_BROWSER_VERIFIERS=verifyTsugiUpdaterBrowser,verifyWatchCollectionsBrowser,verifyMyAiringBrowser,verifyAsianDramaBrowser,verifyMusicMixBuilderBrowser,verifyWatchDoubleFeatureBrowser,verifyWatchTasteBrowser,verifyReaderPagedProgressBrowser,verifySourceFeedBrowser,verifyVaultBookImportsBrowser node packages/web/tests/reader-browser-smoke.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-0.9.6-candidate-renderer
+          path: packages/web/dist-standalone/
+          if-no-files-found: error
+          retention-days: 3
+  installer:
+    needs: web
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify the CSS-only source delta and reuse the exact 0.9.5 native binary
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $nativeSource = '4ed98dffea2a825f0eae2003d3e70ef1146307a2'
+          $stableSource = '1331cac476ccb335c25bc12267b8c8881f838f6d'
+          $runId = '50594928775'
+          $artifact = '17353816916'
+          $digest = '5827941a723fc964ec829d8684f25dac474ac4bc908b382d368c84bdc3829025'
+          $repo = $env:GITHUB_REPOSITORY
+          if ($repo -cne 'G1NYU/TSUGI') { throw 'Unexpected repository.' }
+
+          git merge-base --is-ancestor $stableSource HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Expected an exact descendant of released 0.9.5.' }
+          $stableChanges = @(git diff --name-only $nativeSource $stableSource)
+          if ($LASTEXITCODE -ne 0 -or $stableChanges.Count -ne 2 -or
+              '.github/workflows/tsugi-0.9.5-candidate.yml' -cnotin $stableChanges -or
+              'tools/tsugi-updater-qa/build-preview.ps1' -cnotin $stableChanges) {
+            throw 'The verified 0.9.5 native-source comparison changed.'
+          }
+          $allowed = @(
+            '.github/workflows/tsugi-0.9.6-candidate.yml',
+            'packages/web/src/components/shell/watch-saved.css',
+            'packages/web/src/components/shell/watch-taste.css',
+            'packages/web/tests/watch-collections-browser.mjs',
+            'packages/web/tests/watch-taste-browser.mjs',
+            'tools/tsugi-updater-qa/build-preview.ps1'
+          )
+          $changed = @(git diff --name-only $stableSource HEAD)
+          if ($LASTEXITCODE -ne 0 -or $changed.Count -ne $allowed.Count -or
+              @($changed | Where-Object { $_ -cnotin $allowed }).Count) {
+            throw 'Candidate contains missing or unexpected paths; the prior native binary cannot be reused.'
+          }
+          $run = gh api "repos/$repo/actions/runs/$runId" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.head_sha -cne $nativeSource -or
+              $run.workflow_id -ne 460282240 -or $run.run_attempt -ne 1 -or
+              $run.head_branch -cne 'research/tsugi-media-planners' -or
+              $run.conclusion -cne 'success') { throw 'Unexpected native workflow identity.' }
+          $jobs = gh api "repos/$repo/actions/runs/$runId/attempts/1/jobs" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or
+              @($jobs.jobs | Where-Object { $_.name -ceq 'native' -and $_.conclusion -ceq 'success' }).Count -ne 1) {
+            throw 'The exact native build and updater regression job did not pass.'
+          }
+          $archive = Join-Path $env:RUNNER_TEMP 'native.zip'
+          gh api "repos/$repo/actions/artifacts/$artifact/zip" > $archive
+          if ($LASTEXITCODE -ne 0 -or
+              (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $digest) {
+            throw 'Verified native artifact digest did not match.'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath native
+      - uses: actions/download-artifact@v5
+        with:
+          name: tsugi-0.9.6-candidate-renderer
+          path: renderer
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 17296620720
+          github-token: ${{ github.token }}
+          run-id: 50449307753
+          path: ${{ runner.temp }}/tsugi-pinned-previous
+      - name: Package 0.9.6 and verify in-place upgrades on Windows
+        shell: pwsh
+        run: ./tools/tsugi-updater-qa/build-preview.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: TSUGI-0.9.6-Windows-x64-candidate
+          path: installer-output/
+          if-no-files-found: error
+          retention-days: 7

@@ -1,8 +1,8 @@
-.tsugi-watch-saved{--saved-accent:#f1ddc6;--saved-stage:#17141b;--saved-ease:cubic-bezier(.2,.8,.2,1);min-inline-size:0;position:relative;max-inline-size:1512px;inline-size:100%;margin-inline:auto}
+.tsugi-watch-saved{--saved-accent:#f1ddc6;--saved-stage:#17141b;--saved-ease:cubic-bezier(.2,.8,.2,1);min-inline-size:0;position:relative}
 .tsugi-watch-saved[hidden]{display:none}
 .tsugi-watch-saved[data-saved-layout=queue]{--saved-accent:#c9f5e1;--saved-stage:#151b1e}
 .tsugi-watch-hub[data-watch-pane="favorites"]:has(.tsugi-watch-saved:not([hidden]))>header,
-.tsugi-watch-hub[data-watch-pane="queue"]:has(.tsugi-watch-saved:not([hidden]))>header{max-inline-size:1512px;inline-size:100%;margin-inline:auto;padding-block:4px 0}
+.tsugi-watch-hub[data-watch-pane="queue"]:has(.tsugi-watch-saved:not([hidden]))>header{padding-block:4px 0}
 .tsugi-watch-hub:has(.tsugi-watch-saved:not([hidden])) .tsugi-watch-heading-copy>p{font-size:11px;letter-spacing:.13em;text-transform:uppercase}
 .tsugi-watch-hub:has(.tsugi-watch-saved:not([hidden])) .tsugi-watch-heading-copy>h3{font-size:clamp(26px,3vw,34px);color:var(--tsugi-ink);letter-spacing:-.05em}
 .tsugi-saved-stage{position:relative;isolation:isolate;overflow:hidden;display:grid;align-items:center;min-block-size:clamp(448px,31vw,560px);min-inline-size:0;border:1px solid #ffffff24;border-radius:22px;background:var(--saved-stage);color:#fff8ef}
