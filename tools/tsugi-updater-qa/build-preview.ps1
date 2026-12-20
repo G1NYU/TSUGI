@@ -4,6 +4,7 @@ $ProgressPreference = 'SilentlyContinue'
 $version = switch -CaseSensitive ($env:GITHUB_REF) {
     'refs/heads/research/tsugi-updater-preview' { '0.9.3' }
     'refs/heads/research/tsugi-media-planners' { '0.9.4' }
+    'refs/heads/research/tsugi-0.9.5-rc' { '0.9.5' }
 }
 if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or
     -not $version -or
@@ -69,7 +70,9 @@ $process = Start-Process -FilePath $compilerInstaller -ArgumentList ('/VERYSILEN
 if ($process.ExitCode -ne 0) { throw 'Inno Setup bootstrap failed.' }
 & './packages/desktop/scripts/build-tsugi-installer.ps1' -PortableZip $zip -OutputDir installer-output -Compiler (Join-Path $compilerRoot 'ISCC.exe') -Version $version
 $setup = 'installer-output/Tsugi-windows-x64-setup.exe'
-$previousVersion, $previousHash = if ($version -ceq '0.9.4') {
+$previousVersion, $previousHash = if ($version -ceq '0.9.5') {
+    '0.9.4', '01ecd0b1c41fd341ef51bad889c8fa9946fe1bee4f64a0a31dbc87da95ec2554'
+} elseif ($version -ceq '0.9.4') {
     '0.9.3', '139ea8a20a70c15076c65fa48b581b53bf5183444098e5c9ea3d6f473f9de4ee'
 } else {
     '0.9.2', 'a3b1bf1f8d31523bc5aa8f496f166e36a52f883c359599a596697b1f3c04160b'
@@ -78,6 +81,12 @@ $previous = Join-Path $root "Tsugi-Public-$previousVersion-Upgrade.exe"
 Invoke-WebRequest -UseBasicParsing "https://github.com/G1NYU/TSUGI/releases/download/v$previousVersion/Tsugi-windows-x64-setup.exe" -OutFile $previous
 Assert-Hash $previous $previousHash
 & './packages/desktop/scripts/test-tsugi-installer.ps1' -Installer $setup -PortableZip $zip -Version $version -PreviousInstaller $previous -PreviousVersion $previousVersion
+if ($version -ceq '0.9.5') {
+    $from093 = Join-Path $root 'Tsugi-Public-0.9.3-Upgrade.exe'
+    Invoke-WebRequest -UseBasicParsing 'https://github.com/G1NYU/TSUGI/releases/download/v0.9.3/Tsugi-windows-x64-setup.exe' -OutFile $from093
+    Assert-Hash $from093 '139ea8a20a70c15076c65fa48b581b53bf5183444098e5c9ea3d6f473f9de4ee'
+    & './packages/desktop/scripts/test-tsugi-installer.ps1' -Installer $setup -PortableZip $zip -Version $version -PreviousInstaller $from093 -PreviousVersion '0.9.3'
+}
 $legacy = Join-Path $root 'Tsugi-Public-0.1.22-Upgrade.exe'
 Invoke-WebRequest -UseBasicParsing 'https://github.com/G1NYU/TSUGI/releases/download/v0.1.22/Tsugi-windows-x64-setup.exe' -OutFile $legacy
 Assert-Hash $legacy 'da9596203ce3dc8b5c5a89bfebdc3e020d62a27e54d64e77506d2026bf6ecde7'
