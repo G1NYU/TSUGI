@@ -1,0 +1,81 @@
+name: TSUGI 0.9.5 Windows release candidate
+on:
+  push:
+    branches: [research/tsugi-0.9.5-rc]
+    paths: [.github/workflows/tsugi-0.9.5-candidate.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  installer:
+    if: github.repository == 'G1NYU/TSUGI'
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - name: Verify and retrieve the exact compiled web and native inputs
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $source = '4ed98dffea2a825f0eae2003d3e70ef1146307a2'
+          $originRun = '50594928775'
+          $repo = $env:GITHUB_REPOSITORY
+          $changed = @(git diff --name-only $source HEAD)
+          if ($LASTEXITCODE -ne 0 -or $changed.Count -ne 2 -or
+              '.github/workflows/tsugi-0.9.5-candidate.yml' -cnotin $changed -or
+              'tools/tsugi-updater-qa/build-preview.ps1' -cnotin $changed) {
+            throw 'Runtime source differs from the verified compiled inputs.'
+          }
+          $run = gh api "repos/$repo/actions/runs/$originRun" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.head_sha -cne $source -or
+              $run.workflow_id -ne 460282240 -or $run.run_attempt -ne 1 -or
+              $run.head_branch -cne 'research/tsugi-media-planners') {
+            throw 'Unexpected source workflow identity.'
+          }
+          for ($poll = 0; $poll -lt 24; $poll++) {
+            $jobs = gh api "repos/$repo/actions/runs/$originRun/attempts/1/jobs" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0) { throw 'Could not read the pinned source jobs.' }
+            $inputs = @($jobs.jobs | Where-Object { $_.name -cin @('web','native') })
+            if ($inputs.Count -ne 2) { throw 'Expected the web and native jobs.' }
+            if (@($inputs | Where-Object { $_.conclusion -ceq 'success' }).Count -eq 2) { break }
+            if (@($inputs | Where-Object { $_.status -ceq 'completed' -and $_.conclusion -cne 'success' }).Count) {
+              throw 'The verified web/native build did not pass.'
+            }
+            Start-Sleep -Seconds 15
+          }
+          if (@($inputs | Where-Object { $_.conclusion -ceq 'success' }).Count -ne 2) {
+            throw 'Timed out waiting on the pinned build inputs.'
+          }
+          $artifacts = gh api "repos/$repo/actions/runs/$originRun/artifacts?per_page=50" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Could not list verified source artifacts.' }
+          foreach ($part in @('renderer','native')) {
+            $rows = @($artifacts.artifacts | Where-Object { $_.name -ceq "tsugi-updater-preview-$part" -and -not $_.expired })
+            if ($rows.Count -ne 1 -or $rows[0].digest -cnotmatch '^sha256:[0-9a-f]{64}$') {
+              throw "Missing pinned artifact or digest: $part."
+            }
+            $archive = Join-Path $env:RUNNER_TEMP "$part.zip"
+            gh api "repos/$repo/actions/artifacts/$($rows[0].id)/zip" > $archive
+            if ($LASTEXITCODE -ne 0 -or ('sha256:' + (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()) -cne $rows[0].digest) {
+              throw "Source artifact digest did not match: $part."
+            }
+            Expand-Archive -LiteralPath $archive -DestinationPath $part
+          }
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 17296620720
+          github-token: ${{ github.token }}
+          run-id: 50449307753
+          path: ${{ runner.temp }}/tsugi-pinned-previous
+      - name: Package 0.9.5 and verify in-place upgrades on Windows
+        shell: pwsh
+        run: ./tools/tsugi-updater-qa/build-preview.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: TSUGI-0.9.5-Windows-x64-candidate
+          path: installer-output/
+          if-no-files-found: error
+          retention-days: 7
