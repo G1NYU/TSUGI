@@ -5,11 +5,16 @@ $candidateVersion, $publicVersion, $publicCommit, $fixtureVersion, $fixtureCommi
   'refs/heads/research/tsugi-0.9.8-rc' { '0.9.8', '0.9.7', '0f4aab79afbe3e35b4ba8dbf51f1f20808dd5ba3', '0.9.6', '3e6ac8f2e7f2dd42e6a910ab84fbbe28813c70b1' }
   'refs/heads/research/tsugi-0.9.9-rc' { '0.9.9', '0.9.8', '77c691a045af4acdcd9bbfc42b9329196f0c4e8e', '0.9.7', '0f4aab79afbe3e35b4ba8dbf51f1f20808dd5ba3' }
   'refs/heads/research/tsugi-1.0.0-rc' { '1.0.0', '0.9.9', 'db75c5b387ed2688f5f205f3b0c57fd6c90b0aa4', '0.9.8', '77c691a045af4acdcd9bbfc42b9329196f0c4e8e' }
-  'refs/heads/research/tsugi-automix-refill' { '1.0.1', '1.0.0', '4d48a6a044cbb1a54f7b29eee29989eb881cd8f4', '0.9.9', 'db75c5b387ed2688f5f205f3b0c57fd6c90b0aa4' }
+  'refs/heads/research/tsugi-automix-refill' { '1.0.1', '1.0.1', '3b7e69a5185db4e3a8d0cab7701f44566a106668', '1.0.0', '4d48a6a044cbb1a54f7b29eee29989eb881cd8f4' }
   default { throw 'Unexpected updater test branch.' }
 }
 $headers = @{ 'User-Agent' = 'TSUGI Windows release acceptance' }
-$latest = Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/releases/latest'
+if ($env:TSUGI_QA_RELEASE_TOKEN) {
+  $headers.Authorization = 'Bearer ' + $env:TSUGI_QA_RELEASE_TOKEN
+  Remove-Item Env:TSUGI_QA_RELEASE_TOKEN
+}
+$latest = Invoke-RestMethod -Headers $headers -MaximumRedirection 0 -Uri 'https://api.github.com/repos/G1NYU/TSUGI/releases/latest'
+$headers.Remove('Authorization')
 if ($latest.tag_name -cne ('v'+$publicVersion) -or $latest.target_commitish -cne $publicCommit) { throw 'Unexpected public Latest release.' }
 $exe = (Resolve-Path 'installer-output/Tsugi-windows-x64-setup.exe').Path
 $accepted = Get-Content -LiteralPath 'installer-output/INSTALLER-INFO.json' -Raw | ConvertFrom-Json

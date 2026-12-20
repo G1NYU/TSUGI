@@ -125,6 +125,8 @@ jobs:
         run: ./tools/tsugi-updater-qa/build-preview.ps1
       - name: Verify the one-click updater handoff on Windows
         if: github.ref == 'refs/heads/research/tsugi-0.9.8-rc' || github.ref == 'refs/heads/research/tsugi-0.9.9-rc' || github.ref == 'refs/heads/research/tsugi-1.0.0-rc' || github.ref == 'refs/heads/research/tsugi-automix-refill'
+        env:
+          TSUGI_QA_RELEASE_TOKEN: ${{ github.token }}
         shell: pwsh
         run: ./tools/tsugi-updater-qa/test-one-click.ps1
       - uses: actions/upload-artifact@v7
