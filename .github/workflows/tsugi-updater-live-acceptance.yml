@@ -130,7 +130,7 @@ jobs:
                 $seenInstaller = $true
                 foreach ($button in $controls) {
                   if ($button.Current.IsEnabled -and $button.Current.Name.Replace('&','') -match '^(Next|Install|Finish)(\s*>| >)?$') {
-                    $point = [Windows.Point]::new()
+                    $point = [Windows.Point]::new(0.0,0.0)
                     if ($button.TryGetClickablePoint([ref]$point)) {
                       $null = [TsugiTestClick]::SetForegroundWindow([IntPtr]$window.Current.NativeWindowHandle)
                       if (-not [TsugiTestClick]::SetCursorPos([int]$point.X,[int]$point.Y)) { throw 'Could not position the test mouse.' }
