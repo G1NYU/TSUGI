@@ -1,4 +1,4 @@
-name: TSUGI 0.9.5 updater binary live handoff
+name: TSUGI public 0.9.5 to 0.9.6 upgrade
 on:
   push:
     branches: [research/tsugi-0.9.5-rc]
@@ -18,7 +18,7 @@ jobs:
           if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted') { throw 'Use an isolated hosted runner only.' }
           $headers = @{ 'User-Agent' = 'TSUGI Windows release acceptance' }
           $latest = Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/G1NYU/TSUGI/releases/latest'
-          if ($latest.tag_name -cne 'v0.9.5' -or $latest.target_commitish -cne '1331cac476ccb335c25bc12267b8c8881f838f6d') { throw 'Unexpected public Latest release.' }
+          if ($latest.tag_name -cne 'v0.9.6' -or $latest.target_commitish -cne '3e6ac8f2e7f2dd42e6a910ab84fbbe28813c70b1') { throw 'Unexpected public Latest release.' }
           $exe = Join-Path $env:RUNNER_TEMP 'TSUGI-public-v0.9.5.exe'
           Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/G1NYU/TSUGI/releases/download/v0.9.5/Tsugi-windows-x64-setup.exe' -OutFile $exe
           if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant() -cne '02f5cf80985987f1b331d8ef106326cfa1f241359e2e1fd585d9b935940e9e7e') { throw 'Public 0.9.5 checksum did not verify.' }
@@ -27,12 +27,7 @@ jobs:
           if ($install.ExitCode -ne 0) { throw "Probe installation failed: $($install.ExitCode)" }
           $stamp = Join-Path $root 'BUILD-INFO.json'
           $info = Get-Content -LiteralPath $stamp -Raw | ConvertFrom-Json
-          if ($info.releaseVersion -cne '0.9.5' -or $info.commit -cne '1331cac476ccb335c25bc12267b8c8881f838f6d') { throw 'Expected the unchanged public 0.9.5 binary.' }
-          # The installed 0.9.5 executable is untouched. Only the disposable profile's build stamp is older
-          # so the shipping, unmodified updater can fetch the real public 0.9.5 release in this test.
-          $info.releaseVersion = '0.9.4'
-          $info.commit = '5f8f36b170154566d5be426b6b3bea1920f5f7d6'
-          $info | ConvertTo-Json | Set-Content -LiteralPath $stamp -Encoding utf8
+          if ($info.releaseVersion -cne '0.9.5' -or $info.commit -cne '1331cac476ccb335c25bc12267b8c8881f838f6d') { throw 'Expected an unchanged public 0.9.5 install.' }
           Add-Type -AssemblyName WindowsBase
           Add-Type -AssemblyName UIAutomationTypes
           Add-Type -AssemblyName UIAutomationClient
@@ -97,7 +92,7 @@ jobs:
           Press-AppButton 'Download update' 30
           # This action is only shown by the app after the real installer checksum passes.
           Press-AppButton 'Install & reopen' 180
-          Write-Host 'PASS: TSUGI downloaded the official v0.9.5 installer and enabled Install & reopen.'
+          Write-Host 'PASS: TSUGI downloaded the official v0.9.6 installer and enabled Install & reopen.'
           Add-Type -TypeDefinition @'
           using System;
           using System.Runtime.InteropServices;
@@ -113,9 +108,9 @@ jobs:
           for ($poll = 0; $poll -lt 150; $poll++) {
             $currentInfo = Get-Content -LiteralPath $stamp -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json -ErrorAction SilentlyContinue
             $reopened = @(Get-Process -Name Tsugi -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $initial.Id -and $_.Path -ceq $app })
-            if ($currentInfo.commit -ceq '1331cac476ccb335c25bc12267b8c8881f838f6d' -and $reopened.Count -gt 0) {
+            if ($currentInfo.commit -ceq '3e6ac8f2e7f2dd42e6a910ab84fbbe28813c70b1' -and $reopened.Count -gt 0) {
               if (-not $seenInstaller) { throw 'The real Setup wizard was not observed.' }
-              Write-Host 'PASS: app-driven Setup installed public v0.9.5 and TSUGI reopened itself at the expected exact commit.'
+              Write-Host 'PASS: app-driven Setup installed public v0.9.6 and TSUGI reopened itself at the expected exact commit.'
               exit 0
             }
             $windows = $desktop.FindAll($scope,[Windows.Automation.Condition]::TrueCondition)
