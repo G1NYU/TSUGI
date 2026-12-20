@@ -186,7 +186,8 @@ fn check_release(agent:&ureq::Agent,cache:&ReleaseCache,api:&str,build:Option<&V
     if newer_version&&projected["status"]=="different-build"{
         let newer=match (projected["currentCommit"].as_str(),projected["latestCommit"].as_str()){
             (Some(current),Some(latest))=>{
-                let url=format!("{api}/compare/{current}...{latest}?per_page=1");
+                // GitHub only sends the changed-file patches on the first page.
+                let url=format!("{api}/compare/{current}...{latest}?per_page=1&page=2");
                 fetch(agent,cache,&url)?.is_some_and(|comparison|is_newer(&comparison,current))
             }
             _=>false,
@@ -377,7 +378,14 @@ mod tests{
             assert_eq!(result["packageName"],INSTALLER);
             assert_eq!(result["currentVersion"].as_str(),current.map(|v|v.trim_start_matches('v')).filter(|v|version(v).is_some()));
             assert_eq!(result["status"],if download{"newer-release"}else{"different-build"});
-            assert_eq!(requests.join().unwrap().len(),if query_ahead{3}else{2});
+            let requests=requests.join().unwrap();
+            assert_eq!(requests.len(),if query_ahead{3}else{2});
+            if query_ahead{
+                let target=reference["object"]["sha"].as_str().unwrap();
+                assert!(requests[2].starts_with(&format!(
+                    "get /compare/{base_commit}...{target}?per_page=1&page=2 http/1.1\r\n"
+                )));
+            }
         }
         let (legacy,_)=fixture();
         let info=json!({"commit":base_commit});
