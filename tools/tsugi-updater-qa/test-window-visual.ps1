@@ -17,13 +17,15 @@ Add-Type -AssemblyName WindowsBase
 Add-Type -AssemblyName UIAutomationTypes
 Add-Type -AssemblyName UIAutomationClient
 $path = Join-Path $PSScriptRoot '../../packages/desktop/app/src/tsugi_update_handoff.ps1'
-$script = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes([IO.File]::ReadAllText($path)))
+$bootstrap = Join-Path (Split-Path -Parent $path) 'tsugi_update_bootstrap.ps1'
+$script = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes([IO.File]::ReadAllText($bootstrap)))
 $start = [Diagnostics.ProcessStartInfo]::new(
     (Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'))
 $start.UseShellExecute = $false
 $start.CreateNoWindow = $true
 $start.RedirectStandardInput = $true
 $start.RedirectStandardOutput = $true
+$start.Environment['TSUGI_HANDOFF_SCRIPT'] = [Convert]::ToBase64String([IO.File]::ReadAllBytes($path))
 foreach ($arg in @('-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', $script)) {
     $start.ArgumentList.Add($arg)
 }

@@ -140,9 +140,12 @@ pub struct Handoff {
 
 impl Handoff {
     fn warm() -> Result<Child, &'static str> {
-        let encoded = STANDARD.encode(include_str!("tsugi_update_handoff.ps1")
+        let encoded = STANDARD.encode(include_str!("tsugi_update_bootstrap.ps1")
             .encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>());
+        // The small bootstrap is the only script on the Windows command line.
+        let script = STANDARD.encode(include_bytes!("tsugi_update_handoff.ps1"));
         Command::new(powershell().ok_or("update-setup-unavailable")?)
+            .env("TSUGI_HANDOFF_SCRIPT", script)
             .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", &encoded])
             .current_dir(std::env::temp_dir()).creation_flags(0x0800_0000)
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
