@@ -11,6 +11,7 @@ import { ProviderMark, ProviderRating, providerMarkId } from '@/components/provi
 import React from 'react';
 import { WatchPosterSettings } from './watch-poster-settings';
 import { WatchProfileAvatar,WatchProfilePicture } from './watch-profile-avatar';
+import { AccountAvatarCircles } from '@/components/account-avatar-circles';
 import { WatchHubChooser, type StreamingHubChoice } from './watch-hub-chooser';
 import { writeWatchAvatar } from '@/lib/watch-profile-avatar';
 import { writeWatchHomeLayout } from '@/lib/hosts/shell/watch-home-layout';
@@ -1199,7 +1200,11 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
     <p><Trans>Each local profile has its own addons, without an AIOStreams connection. Browse catalogues and select supported direct HTTPS streams in Watch.</Trans></p>
     <p><Trans>Configured links are protected by your Windows account and excluded from portable backups. Local profiles are not password-protected from other people using this Windows account. Only contact addon hosts you trust.</Trans></p>
     <div className="tsugi-watch-form-stack" data-ui="stremio-profile-management">
-      <h4><Trans>Addon profiles</Trans></h4>
+      <div className="tsugi-account-avatar-heading">
+        <h4><Trans>Addon profiles</Trans></h4>
+        {profileState&&activeProfile&&<AccountAvatarCircles entries={[activeProfile,...profileState.profiles.filter(profile=>profile.profileId!==profileId)]
+          .map(({profileId:id,name})=>({id,name,avatar:<WatchProfileAvatar profileId={id} name={name}/>}))}/>}
+      </div>
       {profileState&&activeProfile&&<>
         <label><Trans>Active addon profile</Trans><select data-ui="watch-active-profile-select" aria-label={t`Active addon profile`} className="tsugi-menu-select w-full" value={profileId} disabled={busy} onChange={e=>void changeProfile({kind:'profile-switch',profileId:Number(e.target.value)})}>
           {profileState.profiles.map(p=><option key={p.profileId} value={p.profileId}>{p.name}</option>)}

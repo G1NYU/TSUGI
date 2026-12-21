@@ -95,6 +95,7 @@ import { verifyMyAiringBrowser } from './my-airing-browser.mjs';
 import { verifyAnimeFeaturedBrowser } from './anime-featured-browser.mjs';
 import { verifyAnimeTvVersionBrowser, verifyAnimeThemeDiscoveryBrowser } from './anime-tv-version-browser.mjs';
 import { verifyWatchWindowChromeBrowser } from './watch-window-chrome-browser.mjs';
+import { verifyAccountAvatarsBrowser } from './account-avatars-browser.mjs';
 import { verifyWatchCustomPosterBrowser } from './watch-custom-poster-browser.mjs';
 import { verifyMusicPlaybackFallbackBrowser } from './music-playback-fallback-browser.mjs';
 import { verifyPortableCataloguesBrowser } from './portable-catalogues-browser.mjs';
@@ -833,6 +834,7 @@ readerSmoke: try {
     ['verifyMoviesLayoutBrowser', browser => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyCarouselMotionBrowser', browser => verifyCarouselMotionBrowser({ browser, origin, installDesktopFixture })],
     ['verifyWatchWindowChromeBrowser', browser => verifyWatchWindowChromeBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyAccountAvatarsBrowser', browser => verifyAccountAvatarsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyWatchHeroHandoffBrowser', browser => verifyWatchHeroHandoffBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyWatchHomeLauncherOrderBrowser', browser => verifyWatchHomeLauncherOrderBrowser({ browser, origin, installDesktopFixture })],
     ['verifyWatchCustomPosterBrowser', browser => verifyWatchCustomPosterBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
