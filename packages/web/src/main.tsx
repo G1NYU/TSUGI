@@ -3,6 +3,7 @@ import './design-system.css';
 import './tsugi-count-badge.css';
 import './tsugi-dropdowns.css';
 import './tsugi-search-controls.css';
+import './tsugi-liquid-glass.css';
 import './components/interaction-motion.css';
 import './components/media/card-context-menu.css';
 import './tsugi-field-focus.css';
@@ -26,6 +27,7 @@ import { persister } from './lib/cache';
 import { followReachable } from './lib/jellyfin/connection';
 import { activate, startI18n, systemLocale } from './lib/i18n';
 import { setupTv } from './lib/tv';
+import { installLiquidGlass } from './lib/liquid-glass';
 
 const createQueryClient = () => new QueryClient({
   defaultOptions: {
@@ -40,6 +42,7 @@ const createQueryClient = () => new QueryClient({
 });
 
 const container = document.getElementById('root')!;
+installLiquidGlass();
 // React listens at its root and at the body, where portals go, for every event
 // it knows, so the browser would build and send one as each CSS transition and
 // animation starts, which nothing uses. Their ends are used.

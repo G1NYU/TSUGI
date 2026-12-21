@@ -1,3 +1,4 @@
+import { verifyLiquidGlassBrowser } from './liquid-glass-browser.mjs';
 import { verifyWatchHeroHandoffBrowser } from './watch-hero-handoff-browser.mjs';
 import { verifyWatchPreparedReentryBrowser } from './watch-prepared-reentry-browser.mjs';
 import { verifyWatchHomeLauncherOrderBrowser } from './watch-home-launcher-order-browser.mjs';
@@ -844,6 +845,7 @@ readerSmoke: try {
     ['verifyWatchMusicContinuityBrowser', browser => verifyWatchMusicContinuityBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyProviderBadgeLayoutsBrowser', browser => verifyProviderBadgeLayoutsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySettingsBlueprintBrowser', browser => verifySettingsBlueprintBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyLiquidGlassBrowser', browser => verifyLiquidGlassBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyHubSettingsBlueprintBrowser', browser => verifyHubSettingsBlueprintBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyWatchSettingsOverlaysBrowser', browser => verifyWatchSettingsOverlaysBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySettingsInteractionMotionBrowser', browser => verifySettingsInteractionMotionBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
