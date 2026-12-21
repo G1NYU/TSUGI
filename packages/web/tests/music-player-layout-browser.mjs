@@ -972,7 +972,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     assert.ok(await layoutSettings.evaluate(node=>node.contains(document.activeElement)&&document.activeElement!==node.querySelector('button[aria-label="Close"]')),'reverse Tab stays inside player settings');
     await page.keyboard.press('Tab');
     assert.ok(await closeLayoutSettings.evaluate(node=>document.activeElement===node),'Tab wraps back to the first player settings control');
-    assert.deepEqual(await layoutSettings.getByRole('group', {name:'Player layout'}).getByRole('button').allTextContents(),['Gallery','Junction','Nocturne','Offcut'],'settings preserves the three existing native layouts and adds Offcut');
+    assert.deepEqual(await layoutSettings.getByRole('group', {name:'Player layout'}).getByRole('button').allTextContents(),['Gallery','Junction','Nocturne','Offcut','Tape Deck'],'settings retains all five shipped layouts with no duplicate selector');
     await layoutSettings.getByRole('button',{name:'Close',exact:true}).click();
     for (const layout of ['default', 'junction', 'nocturne']) {
       const positionBefore = await activeAudio.evaluate(media => media.currentTime);
