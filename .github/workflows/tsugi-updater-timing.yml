@@ -1,0 +1,55 @@
+name: Measure real TSUGI Windows update
+on:
+  push:
+    branches: [research/tsugi-updater-timing]
+    paths:
+      - '.github/workflows/tsugi-updater-timing.yml'
+      - 'packages/desktop/**'
+      - 'tools/tsugi-updater-qa/**'
+permissions:
+  contents: read
+jobs:
+  update:
+    name: ${{ matrix.lane }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [public-baseline, candidate-shell]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        if: matrix.lane == 'candidate-shell'
+      - uses: Swatinem/rust-cache@v2
+        if: matrix.lane == 'candidate-shell'
+        with:
+          workspaces: packages/desktop
+      - name: Compile the candidate shell and verify updater invariants
+        if: matrix.lane == 'candidate-shell'
+        working-directory: packages/desktop
+        shell: pwsh
+        run: |
+          cargo build --locked --release -p aiostreams-desktop
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked --release -p aiostreams-desktop-core --lib release_
+      - name: Start from public v1.0.1 and update once to public v1.0.2
+        shell: pwsh
+        env:
+          TSUGI_QA_RELEASE_TOKEN: ${{ github.token }}
+          TIMING_LANE: ${{ matrix.lane }}
+        run: |
+          if ($env:TIMING_LANE -eq 'candidate-shell') {
+            ./tools/tsugi-updater-qa/test-one-click.ps1 -MeasurePublicUpgrade -ReplacementShell packages/desktop/target/release/aiostreams-desktop.exe
+          } else {
+            ./tools/tsugi-updater-qa/test-one-click.ps1 -MeasurePublicUpgrade
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-updater-${{ matrix.lane }}
+          path: ${{ runner.temp }}/tsugi-one-click-visual/
+          retention-days: 7
+          if-no-files-found: warn

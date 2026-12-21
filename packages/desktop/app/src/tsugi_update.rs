@@ -119,11 +119,11 @@ impl State {
         } else {
             log::info!("TSUGI updater: handing off with a fresh release check");
         }
-        if ready.file.reverify().is_err() {
+        let handoff = Handoff::start(&self.install_root, &ready);
+        if matches!(handoff, Err("update-integrity")) {
             if let Ok(mut stage) = self.stage.lock() { *stage = None; }
-            return Err("update-integrity");
         }
-        Handoff::start(&self.install_root, &ready)
+        handoff
     }
 }
 
@@ -149,6 +149,9 @@ impl Handoff {
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
             .spawn().map_err(|_| "update-setup-unavailable")?;
         let permit = child.stdin.take().ok_or("update-setup-unavailable")?;
+        // The helper initializes while we verify. Dropping the pipe on failure
+        // leaves it without permission to run Setup or request app shutdown.
+        ready.file.reverify().map_err(|_| "update-integrity")?;
         if !await_ready(&mut child) { return Err("update-setup-unavailable"); }
         Ok(Self { permit })
     }

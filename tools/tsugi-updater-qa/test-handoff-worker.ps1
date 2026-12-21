@@ -91,6 +91,17 @@ $setup = Join-Path $root 'verified setup.exe'
 try {
     New-Item -ItemType Directory -Path $current | Out-Null
     New-Item -ItemType File -Path (Join-Path $current 'Tsugi.exe'), (Join-Path $root 'BUILD-INFO.json') | Out-Null
+    if ($IsWindows) {
+        # The real Restart Manager must accept more than the old 64-file batch.
+        [string[]]$paths = foreach ($i in 1..150) {
+            $path = Join-Path $current "asset-$i"
+            [IO.File]::WriteAllText($path, 'asset')
+            $path
+        }
+        if (-not [TsugiFileLocksCompileCheck]::WaitUntilClear($paths)) {
+            throw 'Restart Manager did not clear the complete unlocked fixture.'
+        }
+    }
     [IO.File]::WriteAllText($setup, 'fixture installer')
     $digest = (Get-FileHash -LiteralPath $setup).Hash.ToLowerInvariant()
     Invoke-Fixture $digest

@@ -304,14 +304,11 @@ fn report(progress: &mut impl FnMut(Progress), phase: &'static str, bytes_downlo
 }
 
 fn promote(part: &Path, marker: &Path, ready: VerifiedInstaller) -> Result<VerifiedInstaller> {
-    match verified_file(part, ready.size, &ready.digest) {
-        Ok(file) => drop(file),
-        Err(VERIFY) => { clear_partial(part, marker)?; return Err(VERIFY); }
-        Err(error) => return Err(error),
-    }
+    drop(read_file(part)?);
     if verify_shape(&ready.path)?.is_some() { return Err(STORAGE); }
     fs::rename(part, &ready.path).map_err(|_| STORAGE)?;
     discard(marker)?;
+    // Hash the final path once, before admitting it as a verified installer.
     ready.reverify()?;
     Ok(ready)
 }

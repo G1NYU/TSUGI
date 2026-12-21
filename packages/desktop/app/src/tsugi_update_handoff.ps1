@@ -103,12 +103,9 @@ public static class TsugiFileLocks {
         int code = RmStartSession(out session, 0, new StringBuilder(33));
         if (code != 0) throw new Win32Exception(code);
         try {
-            for (int i = 0; i < paths.Length; i += 64) {
-                var chunk = new string[Math.Min(64, paths.Length - i)];
-                Array.Copy(paths, i, chunk, 0, chunk.Length);
-                code = RmRegisterResources(session, (uint)chunk.Length, chunk, 0, IntPtr.Zero, 0, IntPtr.Zero);
-                if (code != 0) throw new Win32Exception(code);
-            }
+            // All TSUGI files belong to this one update. Avoid repeated registry writes.
+            code = RmRegisterResources(session, (uint)paths.Length, paths, 0, IntPtr.Zero, 0, IntPtr.Zero);
+            if (code != 0) throw new Win32Exception(code);
             do {
                 uint provided = 0, reasons = 0, need;
                 code = RmGetList(session, out need, ref provided, IntPtr.Zero, ref reasons);
