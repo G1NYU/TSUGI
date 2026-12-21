@@ -1,3 +1,6 @@
+import { motion } from 'motion/react';
+import { useAnimatedList } from '@/components/animated-list';
+import { MorphingText } from '@/components/morphing-text';
 import { ActionMorph } from '@/components/action-morph';
 import { WatchIcon } from '@/components/shell/watch-icons';
 import emptyFileRoom from '@/assets/design/resume/vault-empty-file-room.webp';
@@ -540,7 +543,8 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
     {id:'all',label:t`All downloads`,count:rows.length},{id:'active',label:t`Active`,count:active.length},
     {id:'queued',label:t`Pending & failed`,count:queued.length+paused.length+failed.length},{id:'done',label:t`Completed`,count:done.length}
   ];
-  function renderTransfer(row:Row){
+  const entrance=useAnimatedList();
+  function renderTransfer(row:Row,index:number){
     const shareActions=row.state==='done'&&row.vault_title&&(readingFile(row.vault_title)||vaultAudioType(row.vault_title))?discordShareActions({kind:'vault',title:''}):[];
     const localOnly = row.state==='done';
     const videoFile = isVaultVideo(row.vault_title);
@@ -556,7 +560,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
       const mib = (bytes / 1048576).toFixed(1);
       return t`${mib} MiB`;
     };
-    return <CardContextMenu key={row.id} title={t`Completed media`} actions={shareActions}><div className="tsugi-vault-file-row tsugi-vault-task tsugi-dashboard-transfer" data-vault-job-id={row.id} data-state={row.state} data-transfer-kind={videoFile?'video':undefined}>
+    return <CardContextMenu key={row.id} title={t`Completed media`} actions={shareActions}><motion.div {...entrance(index,!localOnly&&filter==='all'&&kind==='all'&&!search)} className="tsugi-vault-file-row tsugi-vault-task tsugi-dashboard-transfer" data-vault-job-id={row.id} data-state={row.state} data-transfer-kind={videoFile?'video':undefined}>
       <div className="tsugi-vault-task-main"><div className="kura-file-icon" data-kind={videoFile?'video':readingFile(row.vault_title||'')?'book':'audio'}>{videoFile?<WatchIcon name="Clapperboard"/>:readingFile(row.vault_title||'')?<BrushBook aria-hidden/>:<BrushDisc aria-hidden/>}</div><div className="tsugi-vault-task-text"><strong title={row.vault_title}>{row.vault_title}</strong><p className="kura-task-meta"><span className="tsugi-vault-task-state" data-state={row.state}>{localOnly&&<VaultCompletionCheck completion={row.completion} claim={claimCompletionDraw}/>}<span>{status(row)}</span></span>{(row.bytes>0||showTotal)&&<span>{byteText(row.bytes)}{showTotal&&<> / {byteText(totalBytes)}</>}</span>}{localOnly&&<span className="tsugi-dashboard-destination" title={row.vault_path||folder}><BrushFolder aria-hidden/><Trans>Local</Trans></span>}</p>
         {row.error&&<p role="alert">{youtubeAccessIssue(row)&&/^YouTube (?:requires|still requires) verification\b/u.test(row.error)
           ?<Trans>YouTube asked for verification. No file was saved.</Trans>:row.error}</p>}
@@ -589,7 +593,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         {row.state==='done'&&shellDownloads.folder?.open&&<button className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Show in folder`} title={t`Show in folder`} onClick={()=>shellDownloads.folder?.open?.(row.id)}><BrushFolder aria-hidden/></button>}
         {localOnly&&videoFile&&videoAvailable&&<button type="button" className="tsugi-read-action tsugi-vault-icon-action" aria-label={t`Remove from list`} title={t`Remove from list`} disabled={controlsDisabled} onClick={event=>{reviewTrigger.current=event.currentTarget;setClearIds([row.id]);}}><TsugiIcon name="close" aria-hidden/></button>}
       </div>
-    </div></CardContextMenu>;
+    </motion.div></CardContextMenu>;
   }
   return <section data-ui="tsugi-native-vault-queue" className="tsugi-vault-manager tsugi-vault-workspace">
     <TsugiRail area="vault" disabled={navigationDisabled} className="kura-rail" utilities={supported&&shellDownloads.folder?.open&&<nav className="tsugi-rail-local" aria-label={t`Vault tools`}><button type="button" title={t`Open folder`} aria-label={t`Open folder`} disabled={!ready||!folder||navigationDisabled} onClick={()=>shellDownloads.folder?.open?.()}><WatchIcon name="FolderOpen"/><span><Trans>Open folder</Trans></span></button></nav>}>
@@ -637,10 +641,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
                 aria-label={archiveOpen?t`Hide completed`:t`Show completed`}
                 onClick={()=>setArchiveView({scope:archiveScope,open:!archiveOpen,page:archivePage})}>
                 <TsugiIcon name={archiveOpen?'up':'down'} aria-hidden/>
-                <span className="kura-archive-label" aria-hidden="true">
-                  <span data-show><Trans>Show completed</Trans></span>
-                  <span data-hide><Trans>Hide completed</Trans></span>
-                </span>
+                <MorphingText className="kura-archive-label" text={archiveOpen?t`Hide completed`:t`Show completed`} reserve={t`Show completed`}/>
               </button>}
               <div className="kura-search-downloads">
                 <label data-tsugi-search="compact">

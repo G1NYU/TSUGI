@@ -148,13 +148,13 @@ export async function verifyDesktopDesignCraftBrowser({browser,origin,installDes
         await chosen.press('ArrowDown');
         const anime=hubs.locator('[data-watch-destination="anime"]');
         assert.equal(await anime.getAttribute('aria-pressed'),'true','arrow keys keep selecting the preview');
-        const feature=hubs.locator('article[data-destination="anime"]');
-        assert.equal(await feature.locator('.tsugi-streaming-kicker').textContent(),'Anime catalogue');
-        const animeArt=feature.locator('img[data-selected="true"]');
+        const feature=hubs.locator('article').filter({has:anime});
+        assert.equal(await feature.getByRole('heading').textContent(),'Anime Hub');
+        const animeArt=feature.locator('img');
         assert.equal(await animeArt.getAttribute('src'),'/design/watch/desk-anime.webp');
         await animeArt.evaluate(img=>img.decode());
         await page.waitForFunction(()=>{
-          const img=document.querySelector('[data-destination="anime"] img[data-selected="true"]');
+          const img=document.querySelector('article[data-selected="true"] img[data-preview-art="anime"]');
           const selected=document.querySelector('[data-watch-destination="anime"] .tsugi-watch-destination-check');
           return img&&selected&&getComputedStyle(img).opacity==='1'&&getComputedStyle(selected).backgroundColor==='rgb(124, 222, 181)';
         });
@@ -167,7 +167,6 @@ export async function verifyDesktopDesignCraftBrowser({browser,origin,installDes
             border:css('.tsugi-streaming-panel').borderColor,
             surface:css('.tsugi-streaming-feature').backgroundColor,
             check:css('[aria-pressed=true] .tsugi-watch-destination-check').backgroundColor,
-            kicker:css('.tsugi-streaming-feature .tsugi-streaming-kicker','::before').backgroundColor,
             continueAction:css('.tsugi-watch-chooser-continue').backgroundImage,
             onAccent:css('.tsugi-watch-chooser-continue').color,
           };
@@ -179,7 +178,6 @@ export async function verifyDesktopDesignCraftBrowser({browser,origin,installDes
         assert.equal(theme.border,'rgb(52, 81, 83)','panel uses the same base palette line');
         assert.equal(theme.surface,'rgb(24, 43, 44)','art fallback uses the same base palette surface');
         assert.equal(theme.check,'rgb(124, 222, 181)','selection uses Mint instead of fixed orange');
-        assert.equal(theme.kicker,theme.check,'the restored Anime subtitle uses the selected accent');
         assert.match(theme.continueAction,/rgb\(124, 222, 181\)/);
         assert.equal(theme.onAccent,'rgb(16, 18, 20)','the continue action uses shared on-accent ink');
         await shot('watch-hubs-anime-deep-tide');

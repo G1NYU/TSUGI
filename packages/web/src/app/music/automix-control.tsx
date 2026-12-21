@@ -1,3 +1,4 @@
+import { MorphingText } from '@/components/morphing-text';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import './automix-control.css';
@@ -19,12 +20,14 @@ export function AutoMixControl({state, variant='standard'}:{
         ? t({ id: "Related songs join Up Next. Audio stays on Eclipse.", message: "Related songs join Up Next. Audio stays on Eclipse." })
         : t({ id: "More from this artist joins Up next. Audio stays on Eclipse.", message: "More from this artist joins Up next. Audio stays on Eclipse." })
       : t`Continue with radio after the queue ends.`;
-  const status=standby?t`Standby`:state.enabled?t`On`:t`Off`;
+  const [on,off,waiting]=[t`On`,t`Off`,t`Standby`];
+  const status=standby?waiting:state.enabled?on:off;
+  const reserve=[on,off,waiting].reduce((longest,label)=>label.length>longest.length?label:longest);
   const toggle=<button type="button" className={variant==='header'?'oto-reference-automix':variant==='hero'?'oto-discover-secondary oto-discover-automix':'tsugi-read-action oto-automix-toggle'}
     data-surface-finish={variant==='hero'?'glass-pill':undefined}
     data-automix-state={standby?'standby':state.enabled?'on':'off'}
     aria-pressed={state.enabled} aria-label={t`Automix`} aria-description={description} title={description}
-    onClick={()=>state.onChange(!state.enabled)}><span className="oto-automix-caption"><Trans>Automix</Trans><span className="oto-automix-state" aria-hidden="true"> · {status}</span></span></button>;
+    onClick={()=>state.onChange(!state.enabled)}><span className="oto-automix-caption"><Trans>Automix</Trans><span className="oto-automix-state" aria-hidden="true"> · <MorphingText text={status} reserve={variant==='hero'?undefined:reserve}/></span></span></button>;
   if(variant==='header'||variant==='hero')return toggle;
   if(variant==='description')return <small className="text-[--tsugi-muted]">{description}</small>;
   return <div className="flex flex-wrap items-center gap-2">

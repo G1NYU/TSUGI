@@ -1,31 +1,81 @@
-import { useEffect, useRef, useState } from 'react';
+import { Dither } from '@/components/dither';
+import { MorphingText } from '@/components/morphing-text';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { t } from '@lingui/core/macro';
-import { LuBotMessageSquare } from 'react-icons/lu';
+import type { createTasteCore } from './watch-taste-core-3d';
+import { tasteSignalColor, type TasteSignal } from './watch-taste-signal';
 
-type SignalState = 'standby' | 'ready' | 'asking' | 'answer';
-const traces = Array.from({length:4}, (_, phase) => Array.from({length:15}, (_, index) => {
-  const i = index * 4 + phase;
-  const spread = Math.sin(i / 59 * Math.PI) ** 1.5;
-  const height = 1.4 + spread * (3 + 11 * Math.abs(Math.sin(i * .49) * Math.cos(i * .12)));
-  return ['M', i * 6 + 3, (18-height).toFixed(1), 'v', (2*height).toFixed(1)].join(' ');
-}).join(' '));
-
-export function WatchTasteWave({state, onOpen}: {state:SignalState; onOpen():void}) {
-  const ref = useRef<HTMLButtonElement>(null);
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    if (!ref.current || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
-    observer.observe(ref.current);
-    return () => observer.disconnect();
-  }, []);
-  const status = state === 'asking' ? t`Processing` : state === 'answer' ? t`Answer ready` : state === 'ready' ? t`Ready` : t`Standby`;
-  return <button ref={ref} type="button" className="tsugi-taste-wave" aria-label={t`Open TSUGI Command`}
-    data-signal-state={state} data-signal-visible={visible||undefined} onClick={onOpen}>
-    <span className="tsugi-taste-wave-id"><LuBotMessageSquare aria-hidden="true"/>{t`TSUGI AI`}</span>
-    <svg viewBox="0 0 360 36" preserveAspectRatio="none" aria-hidden="true">
-      {traces.map((d,i)=><path key={d} d={d} data-phase={i} vectorEffect="non-scaling-stroke"/>) }
-    </svg>
-    <span className="tsugi-taste-wave-status">{status}</span>
+export function WatchTasteWave({state, active, onOpen}: {state:TasteSignal; active:boolean; onOpen():void}) {
+  const root=useRef<HTMLButtonElement>(null);
+  const canvas=useRef<HTMLCanvasElement>(null);
+  const current=useRef(state);
+  const scene=useRef<ReturnType<typeof createTasteCore>>(null);
+  const [webgl,setWebgl]=useState(false);
+  useEffect(()=>{
+    current.current=state;
+    scene.current?.setState(state);
+  },[state]);
+  useEffect(()=>{
+    const button=root.current, target=canvas.current;
+    if(!button||!target||!active||typeof IntersectionObserver==='undefined') return;
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+    const forced=matchMedia('(forced-colors: active)');
+    let alive=true, onScreen=false, loading=false, failed=false;
+    const visible=()=>alive&&onScreen&&!document.hidden&&!reduced.matches&&!forced.matches;
+    async function update() {
+      if(!visible()){
+        scene.current?.setVisible(false);
+        if(reduced.matches||forced.matches) setWebgl(false);
+        return;
+      }
+      if(scene.current){scene.current.setVisible(true);setWebgl(true);return;}
+      if(loading||failed)return;
+      loading=true;
+      try{
+        const {createTasteCore}=await import('./watch-taste-core-3d');
+        if(!visible()||!target)return;
+        scene.current=createTasteCore(target,()=>{
+          failed=true;
+          scene.current?.dispose();scene.current=null;setWebgl(false);
+        });
+        scene.current.setState(current.current);
+        scene.current.setVisible(true);
+        setWebgl(true);
+      }catch{failed=true;setWebgl(false);}
+      finally{loading=false;}
+    }
+    const observer=new IntersectionObserver(([entry])=>{onScreen=entry.isIntersecting;void update();});
+    observer.observe(button);
+    document.addEventListener('visibilitychange',update);
+    reduced.addEventListener('change',update);
+    forced.addEventListener('change',update);
+    return ()=>{
+      alive=false;
+      observer.disconnect();
+      document.removeEventListener('visibilitychange',update);
+      reduced.removeEventListener('change',update);
+      forced.removeEventListener('change',update);
+      scene.current?.dispose();
+      scene.current=null;
+      setWebgl(false);
+    };
+  },[active]);
+  const status=state==='asking'?t`Asking…`:state==='answer'?t`Answer ready`:state==='ready'?t`Ready`:t`Standby`;
+  return <button ref={root} type="button" className="tsugi-taste-core" aria-label={t`Open TSUGI Command`}
+    aria-description={status}
+    style={{'--taste-core-tone':tasteSignalColor(state)} as CSSProperties}
+    data-signal-state={state} data-core-webgl={webgl||undefined} onClick={onOpen}>
+    <span className="tsugi-taste-core-stage" aria-hidden="true">
+      <Dither active={active} processing={state==='asking'}/>
+      <canvas ref={canvas}/>
+      <svg data-core-fallback viewBox="0 0 160 160" fill="none" stroke="currentColor">
+        <circle cx="80" cy="80" r="52" strokeWidth="1.5" opacity=".8"/>
+        <ellipse cx="80" cy="80" rx="43" ry="31" transform="rotate(-32 80 80)" strokeWidth="1.65"/>
+        <ellipse cx="80" cy="80" rx="29" ry="39" transform="rotate(-28 80 80)" strokeWidth="1.7" opacity=".68"/>
+        <circle cx="80" cy="80" r="14" strokeWidth="1.5"/>
+        <circle cx="80" cy="80" r="8" fill="currentColor" stroke="none"/>
+      </svg>
+    </span>
+    <span className="tsugi-taste-core-status" aria-hidden="true"><MorphingText text={status} reserve={t`Answer ready`}/></span>
   </button>;
 }

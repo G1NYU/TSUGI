@@ -1108,10 +1108,6 @@ export function MusicDiscover({
 
       {!recommendationsFirst&&recommendations}
 
-      {(source.kind === 'youtube-music' || canUseMetadata) && appBridge()?.youtubeMusicMoods &&
-        <MoodExplorer key={source.id} needsMatch={canUseMetadata} onOpen={item => onOpenCollection(item, canUseMetadata)}
-          onPlay={track => canUseMetadata ? onFindMetadataTrack(track) : onPlay(source, [track], 0)} />}
-
       {recentFromSource.length > 0 && (
         <section aria-label={t`Recently played`} className="oto-discover-recent">
           <DiscoverLane heading={<Trans>Recently played</Trans>} actions={()=>
@@ -1173,6 +1169,9 @@ export function MusicDiscover({
         </section>
       ))}
 
+      {(source.kind === 'youtube-music' || canUseMetadata) && appBridge()?.youtubeMusicMoods &&
+        <MoodExplorer key={source.id} needsMatch={canUseMetadata} onOpen={item => onOpenCollection(item, canUseMetadata)}
+          onPlay={track => canUseMetadata ? onFindMetadataTrack(track) : onPlay(source, [track], 0)} />}
     </section>
   );
 }

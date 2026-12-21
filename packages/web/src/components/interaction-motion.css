@@ -168,3 +168,32 @@ button[data-ui=download-button][data-measured] {
     transition:translate 165ms var(--tsugi-feedback-ease,ease-out),opacity 140ms ease-out,visibility 0s;
   }
 }
+
+[data-tsugi-morph-text] {
+  display:inline-grid;
+  position:relative;
+  min-inline-size:0;
+  max-inline-size:100%;
+}
+[data-tsugi-morph-text] > .tsugi-morph-value,
+[data-tsugi-morph-text][data-morph-reserve]::after {
+  grid-area:1/1;
+}
+[data-tsugi-morph-text][data-morph-reserve]::after {
+  content:attr(data-morph-reserve) / "";
+  visibility:hidden;
+}
+[data-tsugi-morph-text] > :is(svg,.tsugi-morph-visual) { position:absolute; pointer-events:none; }
+.tsugi-morph-visual { display:none; }
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  [data-tsugi-morph-text][data-morphing] > .tsugi-morph-value { opacity:0; }
+  [data-tsugi-morph-text][data-morphing] > .tsugi-morph-visual {
+    display:grid;
+    inset:0;
+    grid-template-columns:minmax(0,1fr);
+  }
+  .tsugi-morph-visual > span { grid-area:1/1; }
+}
+
+/* Keyboard access stays immediate even during a staggered row entrance. */
+[data-list-entrance]:focus-within { opacity:1!important;transform:none!important; }

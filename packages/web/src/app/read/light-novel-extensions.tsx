@@ -1,3 +1,4 @@
+import { MorphingText } from '@/components/morphing-text';
 import { magneticAction } from '@/components/interaction-motion';
 import { CompactSearch } from '@/components/shell/search-controls';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -1513,7 +1514,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
                 })}
               </div>
               {detail&&hasAnotherChapterPage&&<button type="button" className="tsugi-read-action" disabled={!!busy} onClick={()=>void loadMoreChapters(detail)}>
-                {busy==='chapter-page'?<Trans>Loading chapters…</Trans>:<Trans>Load more chapters</Trans>}</button>}
+                <MorphingText text={busy==='chapter-page'?t`Loading chapters…`:t`Load more chapters`} reserve={t`Load more chapters`}/></button>}
             </>}
             {deskTab==='marks'&&<>
               <div className="rd-side-heading"><span><Trans>Saved positions</Trans></span><span data-count-badge="compact">{visiblePositionMarks.length}</span></div>

@@ -781,9 +781,22 @@ export async function verifyMusicAudioBrowser({ badgeLayoutsOnly = false, watchC
       const crop=await bank.boundingBox();
       if(crop){
         const {height:vh}=page.viewportSize();
-        const x=Math.max(0,crop.x-13), y=Math.max(0,crop.y-11);
+        const annotated=width===2048||width===440;
+        const row=annotated?await expanded.locator('[data-ui="gallery-glass-transport"]').boundingBox():null;
+        const x=Math.max(0,(row?.x??crop.x)-13), y=Math.max(0,(row?.y??crop.y)-11);
         await page.screenshot({path:join(screenshotDir,`transport-actual-${theme}-${width}.png`),
-          animations:'disabled',clip:{x,y,width:Math.min(width-x,crop.width+26),height:Math.min(vh-y,crop.height+22)}});
+          animations:'disabled',clip:{x,y,width:Math.min(width-x,(row?.width??crop.width)+26),height:Math.min(vh-y,(row?.height??crop.height)+22)}});
+        if(annotated&&theme==='prism'&&width===2048){
+          const toggle=bank.getByRole('button',{name:'Pause',exact:true});
+          await toggle.hover();
+          await toggle.locator('xpath=self::*[@data-liquid-refracting]').waitFor();
+          assert.ok(await toggle.evaluate(el=>{
+            const box=el.getBoundingClientRect();
+            const top=document.elementFromPoint(box.x+box.width/2,box.y+box.height/2);
+            return el.contains(top)&&getComputedStyle(el).backdropFilter.includes('tsugi-liquid-control-refraction');
+          }),'Prism reuses the actual liquid refraction on an unobstructed button');
+          await page.mouse.move(1,1);
+        }
       }
       await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
       await playerSettings.waitFor();
@@ -858,9 +871,9 @@ export async function verifyMusicAudioBrowser({ badgeLayoutsOnly = false, watchC
       if(theme==='mercury')assert.equal(drawn.bankRadius,'999px','Mercury retains the single capsule');
       if(theme==='keys')assert.deepEqual(drawn.labels,['Shuffle','Back','Pause','Next','Repeat'],'Keys retains every exact key label');
       if(theme==='halo'){
-        assert.deepEqual(drawn.order,['previous','toggle','next','shuffle','repeat']);
-        assert.deepEqual(drawn.heights.slice(-2),[40,40],'Halo keeps both original mode hit areas');
-        assert.ok(Math.max(...drawn.y.slice(0,3))-Math.min(...drawn.y.slice(0,3))<=1&&drawn.y[3]>drawn.y[1]+24&&Math.abs(drawn.y[3]-drawn.y[4])<=1,'Halo retains its dial and lower modes row');
+        assert.deepEqual(drawn.order,['shuffle','previous','toggle','next','repeat']);
+        assert.ok(Math.max(...drawn.y)-Math.min(...drawn.y)<=1,'Gallery Halo keeps the mode keys aligned outside the dial');
+        assert.ok(drawn.heights[0]>=40&&drawn.heights[4]>=40,'both Halo mode keys keep a full hit area');
       }
       if(theme==='split'){
         assert.deepEqual(drawn.order,['toggle','previous','next','shuffle','repeat']);
@@ -877,6 +890,53 @@ export async function verifyMusicAudioBrowser({ badgeLayoutsOnly = false, watchC
       assert.equal(await audio.getAttribute('data-audio-request'),transportRequest,'transport style cannot reload playback');
       assert.equal(await preservedSeek.getAttribute('data-seek-style'),beforeTransportSeek,'transport choice leaves the current seek style alone');
     }
+    for (const [width,height] of [[2048,1124],[440,900]]) {
+      await page.setViewportSize({width,height});
+      for (const theme of ['split','prism','clutch','halo','inkline']) {
+        await choosePlayerSetting(transportPicker,theme);
+        const visuals=await transportBox.evaluate(node=>{
+          const bank=node.querySelector('.tsugi-themed-transport-bank');
+          const triplet=node.querySelector('.tsugi-transport-triplet');
+          const toggle=node.querySelector('[data-transport-action="toggle"]');
+          const seek=node.closest('[data-ui="gallery-glass-transport"]').querySelector('.oto-timeline');
+          const position=el=>el.getBoundingClientRect();
+          const keys=[...bank.querySelectorAll('button')];
+          const bounds=keys.map(position);
+          const paint=getComputedStyle(toggle);
+          const housing=triplet&&getComputedStyle(triplet);
+          const bankStyle=getComputedStyle(bank);
+          return {
+            clearance:position(bank).top-position(seek).bottom,
+            fits:bounds.every(box=>box.left>=0&&box.right<=innerWidth+1&&box.top>=0&&box.bottom<=innerHeight+1),
+            bounds:bounds.map(({left,right})=>({left,right})),
+            rules:[bankStyle.borderBlockStartWidth,bankStyle.borderBlockEndWidth],
+            buttonPaint:paint.backgroundColor+paint.backgroundImage,
+            housingPaint:housing?.backgroundImage,
+            buttonFilter:paint.backdropFilter,housingFilter:housing?.backdropFilter,
+            rim:getComputedStyle(toggle,'::before').maskComposite,
+            ink:keys.map(key=>key.querySelector('svg').getAttribute('stroke-width')),
+          };
+        });
+        assert.ok(visuals.fits,theme+' fits the photographed viewport at '+width);
+        if(theme==='split')assert.deepEqual(visuals.rules,['0px','0px'],'Split has no upper or lower decorative rule');
+        if(theme==='prism'){
+          assert.match(visuals.buttonFilter,/blur\(6px\)/,'the Prism lens filters the backdrop');
+          assert.match(visuals.buttonPaint,/rgba\(0, 0, 0, 0\).*rgba\(/,'the Prism face is clear, not a solid fill');
+          assert.match(visuals.rim,/exclude/,'the spectral rim does not paint across the lens center');
+        }
+        if(theme==='clutch'){
+          assert.match(visuals.housingPaint,/rgba\(/,'the dark Clutch housing transmits the backdrop');
+          assert.match(visuals.housingFilter,/blur\(16px\)/,'Clutch diffuses the backdrop');
+        }
+        if(theme==='halo'){
+          assert.ok(visuals.clearance>=12,JSON.stringify({width,clearance:visuals.clearance}));
+          assert.ok(visuals.bounds.every((box,i,keys)=>!i||box.left>=keys[i-1].right),'Halo enters each key from left to right without overlap');
+        }
+        if(theme==='inkline')assert.deepEqual(visuals.ink,Array(5).fill('1.65'),'Inkline uses one optical stroke weight');
+        await captureStudy(theme,width);
+      }
+    }
+    await page.setViewportSize({width:1440,height:900});
     await choosePlayerSetting(transportPicker, 'mercury');
     await playerSettings.getByRole('button', {name:'Coral', exact:true}).click();
     const accentPaint = transportBox.getByRole('button', {name:'Pause', exact:true});
@@ -899,7 +959,7 @@ export async function verifyMusicAudioBrowser({ badgeLayoutsOnly = false, watchC
       const bank=expanded.locator('[data-ui="tsugi-junction"] [data-transport-theme="halo"]');
       const drawn=await studyGeometry(bank);
       assert.equal(drawn.order.length,5,layout+' keeps all five study controls');
-      assert.ok(drawn.y[3]>drawn.y[1]+12,layout+' keeps the two-row Halo, even on a narrow window');
+      assert.ok(Math.max(...drawn.y)-Math.min(...drawn.y)<=1,layout+' keeps Halo modes outside the dial, even on a narrow window');
       assert.ok(await bank.evaluate(node=>{
         const controls=node.querySelector('.tsugi-themed-transport-bank');
         const r=controls.getBoundingClientRect();

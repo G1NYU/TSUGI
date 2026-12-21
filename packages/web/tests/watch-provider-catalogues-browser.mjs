@@ -171,16 +171,15 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
     };
     const getPaint=node=>{
       const image=node.querySelector('.tsugi-collection-cover');
-      const style=getComputedStyle(node,'::before');
+      const light=node.querySelector('.tsugi-magic-card-light');
+      const style=getComputedStyle(light), ring=getComputedStyle(light,'::after');
       const identity=node.querySelector('.tsugi-collection-cover-label strong');
       const art=image??node.querySelector('.tsugi-collection-service-mark');
-      const matrix=new DOMMatrixReadOnly(style.transform==='none'?undefined:style.transform);
       const rect=element=>{
         const {x,y,width,height}=element.getBoundingClientRect();return [x,y,width,height];
       };
       return {duration:Math.max(...style.transitionDuration.split(', ').map(Number.parseFloat)),
-        easing:style.transitionTimingFunction.split('),')[0].replace(/\)$/, ''),
-        x:matrix.e,y:matrix.f,sx:matrix.a,sy:matrix.d,opacity:style.content==='none'?0:Number(style.opacity),sheen:style.backgroundImage,
+        opacity:style.display==='none'?0:Number(style.opacity),spotlight:style.backgroundImage,ring:ring.backgroundImage,mask:ring.maskComposite,
         button:rect(node),identity:identity?rect(identity):null,art:art?rect(art):null};
     };
     // Sample horizontally above the carousel arrows so they cannot mask a tile.
@@ -219,21 +218,18 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
     const waitPaint=(id,x,y,animate=true)=>page.waitForFunction(([id,x,y,animate])=>{
       const node=document.querySelector('[data-collection-tile="'+id+'"]');
       if(!node)return false;
-      const style=getComputedStyle(node,'::before');
-      const matrix=new DOMMatrixReadOnly(style.transform==='none'?undefined:style.transform);
-      const axis=(value,expected)=>expected===0?Math.abs(value)<.26:value*Math.sign(expected)>2;
-      if(!axis(matrix.e,x)||!axis(matrix.f,y)||matrix.a!==1||matrix.d!==1||
-          (style.content!=='none'&&Math.abs(Number(style.opacity)-(animate?1:0))>.005))return false;
-      if(animate){
-        const target=node.style.getPropertyValue('--collection-parallax-transform').match(/translate3d\((-?[0-9.]+)px,(-?[0-9.]+)px,0\)/);
-        if(!target||Math.abs(matrix.e-Number(target[1]))>.16||Math.abs(matrix.f-Number(target[2]))>.16)return false;
-      }
-      return true;
+      const light=node.querySelector('.tsugi-magic-card-light'), style=getComputedStyle(light);
+      if(!animate)return style.display==='none'||Number(style.opacity)<.005;
+      if(Number(style.opacity)<.995)return false;
+      const coords=style.backgroundImage.match(/ at ([0-9.]+)px ([0-9.]+)px/);
+      if(!coords||!getComputedStyle(light,'::after').backgroundImage.includes(coords[0]))return false;
+      const {width,height}=node.getBoundingClientRect();
+      return Math.abs(Number(coords[1])-width*(.5+x*.34))<=1 &&
+        Math.abs(Number(coords[2])-height*(.5+y*.34))<=1;
     },[id,x,y,animate]);
     const verifyCardFeedback=async(width,mode='normal')=>{
       const animate=mode==='normal';
       const evidence=[];
-      let easing,sheen,referenceDirections;
       for(const id of ['new-movies','netflix','action',...(animate?['comedy','crime','documentary','drama']:[])]){
         const tile=board.locator('[data-collection-tile="'+id+'"]');
         await page.mouse.move(2,2);
@@ -243,12 +239,7 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
         const [left,top,w,h]=before.button;
         const clip={x:left,y:top,width:w,height:h};
         if(!animate)assert.equal(before.duration,0,id+' no transition in '+mode);
-        assert.ok(!animate||before.sheen.startsWith('radial-gradient'),id+' uses the shared hover sheen');
-        easing??=before.easing;
-        sheen??=before.sheen;
-        assert.equal(before.sheen,sheen,id+' uses the same intensity and shape as other collection families');
-        assert.equal(before.easing,easing,id+' shares easing with other collection families');
-        if(screenshotDir&&animate)await page.screenshot({clip,path:join(screenshotDir,'collection-parallax-'+width+'-'+id+'-rest.png'),animations:'disabled'});
+        if(screenshotDir&&animate)await page.screenshot({clip,path:join(screenshotDir,'magic-card-'+width+'-'+id+'-rest.png'),animations:'disabled'});
         const directions=[];
         for(const [name,x,y] of directionsToTest){
           const p=[left+w*(.5+x*.34),top+h*(.5+y*.34)];
@@ -259,9 +250,13 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
           const paint=await tile.evaluate(getPaint);
           equalGeometry(before,paint,id+' '+width+'px '+name);
           assert.equal(paint.duration,animate?.155:0,id+' appropriate motion duration while pointed ('+mode+')');
-          assert.ok(Math.abs(paint.x)<=10&&Math.abs(paint.y)<=7,id+' sheen displacement stays bounded');
-          directions.push({name,x:Math.round(paint.x*10)/10,y:Math.round(paint.y*10)/10,scale:paint.sx,opacity:paint.opacity});
-          if(screenshotDir&&animate&&['left','right'].includes(name))await page.screenshot({clip,path:join(screenshotDir,'collection-parallax-'+width+'-'+id+'-'+name+'.png'),animations:'disabled'});
+          if(animate){
+            assert.match(paint.spotlight,/^radial-gradient/);
+            assert.match(paint.ring,/^radial-gradient/);
+            assert.match(paint.mask,/exclude/,'the border gradient is clipped to the ring');
+          }
+          directions.push({name,opacity:paint.opacity,spotlight:paint.spotlight});
+          if(screenshotDir&&animate&&['left','right'].includes(name))await page.screenshot({clip,path:join(screenshotDir,'magic-card-'+width+'-'+id+'-'+name+'.png'),animations:'disabled'});
         }
         await page.mouse.down();
         await waitPaint(id,0,0,false);
@@ -278,22 +273,16 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
           equalGeometry(before,await tile.evaluate(getPaint),id+' keyboard focus has stationary artwork');
           await tile.evaluate(node=>node.blur());
         }
-        referenceDirections??=directions;
-        for(const [index,direction] of directions.entries()){
-          const reference=referenceDirections[index];
-          assert.ok(Math.abs(direction.x-reference.x)<=.3&&Math.abs(direction.y-reference.y)<=.3,id+' shares directional displacement with other card families');
-          assert.ok(Math.abs(direction.opacity-reference.opacity)<=.005,id+' shares sheen opacity with other card families');
-        }
         evidence.push({id,directions});
       }
       console.log('Collection pointer motion '+width+'px '+mode+': '+JSON.stringify(evidence));
-      if(screenshotDir)await writeFile(join(screenshotDir,'collection-parallax-'+width+'-'+mode+'.json'),JSON.stringify(evidence));
+      if(screenshotDir)await writeFile(join(screenshotDir,'magic-card-'+width+'-'+mode+'.json'),JSON.stringify(evidence));
     };
     const verifyDragAndCoalescing=async()=>{
       const tile=card('Netflix');
       await placement(tile);
       const before=await tile.boundingBox();
-      await page.mouse.move(before.x+before.width*.7,before.y+before.height*.52);
+      await page.mouse.move(before.x+before.width*.84,before.y+before.height*.5);
       await waitPaint('netflix',1,0);
       const writes=await tile.evaluate(async node=>{
         let writes=0;
@@ -306,7 +295,7 @@ export async function verifyWatchProviderCataloguesBrowser({browser,origin,insta
         observer.disconnect();
         return writes;
       });
-      assert.equal(writes,1,'60 queued pointer samples update tile art once');
+      assert.equal(writes,1,'60 queued pointer samples update the spotlight once');
       await page.mouse.down();
       await waitPaint('netflix',0,0,false);
       await page.mouse.move(before.x+before.width*.22,before.y+before.height*.52,{steps:10});

@@ -90,14 +90,34 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
     const heroTitle=hero.getByRole('heading',{name:'Mix programme 1',exact:true});
     await heroTitle.waitFor();
     await page.evaluate(()=>document.fonts.ready);
-    for(const width of [2048,480,390]) {
-      await page.setViewportSize({width,height:940});
+    assert.ok(await mood.evaluate(node=>node===node.parentElement.lastElementChild),'Moods & genres follows all shelves in both scroll and Tab order');
+    for(const [width,height] of [[2048,1124],[480,940],[440,900],[390,940]]) {
+      await page.setViewportSize({width,height});
       const [copyBox,...sections]=await Promise.all([
         hero.locator('.oto-discover-hero-copy').boundingBox(),
         mood.boundingBox(),recentSection.boundingBox(),mixes.boundingBox(),easy.boundingBox(),
       ]);
       assert.ok(copyBox&&sections.every(box=>box&&Math.abs(box.x-copyBox.x)<1),
         'moods, recent plays and both shelves align with the hero at '+width);
+      const featuredCover=await music.locator('.oto-discover-pick-target').first().boundingBox();
+      assert.ok(featuredCover&&featuredCover.height>=(width===2048?180:106),'Featured collection artwork is taller at '+width);
+      const minCover=width===2048?256:144;
+      for(const row of [mixes,easy]) {
+        const cover=await row.locator('.oto-discover-tile-cover').first().boundingBox();
+        const lane=await row.locator('[data-discover-scroll="covers"]').boundingBox();
+        assert.ok(cover&&lane&&cover.width>=minCover&&cover.width<=lane.width&&Math.abs(cover.width-cover.height)<2,
+          'Larger square covers fit within each independently scrollable lane at '+width+': '+JSON.stringify(cover));
+      }
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Larger covers do not introduce page overflow at '+width);
+      if(screenshotDir&&(width===2048||width===440)) {
+        await mixes.evaluate(node=>node.scrollIntoView({block:'center',behavior:'instant'}));
+        await mixes.locator('.oto-discover-tile-cover img').first().evaluate(img=>img.decode());
+        await page.screenshot({path:join(screenshotDir,'discover-bigger-covers-'+width+'.png')});
+        if(width===2048) {
+          await mood.evaluate(node=>node.scrollIntoView({block:'end',behavior:'instant'}));
+          await page.screenshot({path:join(screenshotDir,'discover-moods-at-bottom-2048.png')});
+        }
+      }
       const ink=await heroTitle.evaluate(node=>{
         // An empty inline block reports the real baseline; Canvas reports
         // the font's painted descender rather than the text selection box.

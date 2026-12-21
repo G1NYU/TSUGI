@@ -2,8 +2,10 @@ import React from 'react';
 import { UpNext } from './up-next';
 import { t } from '@lingui/core/macro';
 import { Plural, Trans } from '@lingui/react/macro';
-import { FiArrowRight, FiCheck, FiClock, FiLayers, FiPlay, FiPlayCircle, FiEdit2, FiUser } from 'react-icons/fi';
+import { FiArrowRight, FiCheck, FiClock, FiLayers, FiPlay, FiPlayCircle, FiUser } from 'react-icons/fi';
 import { TsugiBrand, TsugiMediaIcon } from '@/components/tsugi-brand';
+import { VideoText } from '@/components/video-text';
+import { HubDock, HubDockIcon } from '@/components/hub-dock';
 import { TsugiAppSettingsIcon } from '@/components/tsugi-icons';
 import { isStartupArea, readStartupArea, saveStartupArea, useDesktopArea } from '@/lib/desktop-area';
 import { storage } from '@/lib/storage';
@@ -47,7 +49,7 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
   const [preferences,setPreferences]=React.useState(readPreferences);
   const [startup,setStartup]=React.useState(readStartupArea);
   const [downloadCount,setDownloadCount]=React.useState<number>();
-  const hubsHeading=React.useRef<HTMLHeadingElement>(null);
+  const hubsNav=React.useRef<HTMLElement>(null);
   const library=useHomeResumeLibrary(!welcome||upNextOpen,introProfile);
   const openUpNext=()=>{library.refresh();setUpNextOpen(true);};
   React.useEffect(()=>{
@@ -111,22 +113,23 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
         <p>{welcome?<Trans>Start with the media you came for.</Trans>:displayName?<Trans>Welcome back, {displayName}.</Trans>:<Trans>Your library, right where you left it.</Trans>}</p></div></div>
       {welcome?<section className="firstrun tsugi-world-hero" data-ui="tsugi-world-hero" aria-labelledby="home-welcome-title">
         <img src={deskOceanArt} alt="" decoding="async" className="home-welcome-art"/>
-        <div><span className="kicker"><Trans>Welcome to Tsugi.</Trans></span><h2 id="home-welcome-title"><Trans>Make yourself at home.</Trans></h2>
+        <div><span className="kicker"><Trans>Welcome to Tsugi.</Trans></span><h2 id="home-welcome-title"><VideoText scene="welcome" still={preferences.stillArtwork}><Trans>Make yourself at home.</Trans></VideoText></h2>
           <p><Trans>Start in Movies &amp; TV, Music, Read or Vault. What you play or open will appear here next time.</Trans></p>
           <div className="actions"><button type="button" className="primary" onClick={personalize}><Trans>Make it yours</Trans><FiArrowRight aria-hidden/></button>
-            <button type="button" className="secondary" onClick={()=>{explore();hubsHeading.current?.focus();}}><Trans>Explore first</Trans></button></div></div>
-      </section>:<HomeMediaDesk library={library} onMovies={enterMovies} onOpen={desktopArea?.openResume} onUpNext={openUpNext}/>}
-      <section aria-labelledby="home-media-hubs">
-        <div className="hubs-head"><h2 id="home-media-hubs" ref={hubsHeading} tabIndex={-1}><Trans>Media hubs</Trans></h2>
-          {openVault&&!welcome&&<button type="button" className="textbtn" data-surface-finish="glass-pill" onClick={personalize}><FiEdit2 aria-hidden/><Trans>Make it yours</Trans></button>}</div>
-        <nav className="dock tsugi-desk-glass tsugi-world-grid" aria-label={t({id:'Media sections',message:'Media sections'})}>
-          {worlds.map(({id,label,detail,open})=><button key={id} type="button" className="hub tsugi-world-card" data-world={id} aria-label={label} onClick={()=>enter(open)}>
-            <span className="hub-icon tsugi-world-card-top"><TsugiMediaIcon area={id}/></span>
-            <span className="tsugi-world-card-copy"><strong className="tsugi-world-card-title">{label}</strong><small>{detail}</small></span>
-            <span className="tsugi-world-card-arrow"><FiArrowRight className="hub-arrow" aria-hidden/></span>
-          </button>)}
-        </nav>
-      </section>
+            <button type="button" className="secondary" onClick={()=>{explore();hubsNav.current?.querySelector('button')?.focus();}}><Trans>Explore first</Trans></button></div></div>
+      </section>:<HomeMediaDesk still={preferences.stillArtwork} library={library} onMovies={enterMovies} onOpen={desktopArea?.openResume} onUpNext={openUpNext}/>}
+      <nav ref={hubsNav} className="dock" aria-label={t({id:'Media sections',message:'Media sections'})}>
+        <HubDock still={preferences.stillArtwork}>
+          {worlds.flatMap(({id,label,detail,open},index)=>[
+            id==='vault'&&index>0&&index===worlds.length-1?<span key="vault-divider" className="tsugi-hub-dock-divider" aria-hidden/>:null,
+            <HubDockIcon key={id}>
+              <button type="button" className="tsugi-hub-dock-button tsugi-world-card" data-focus="own" data-world={id}
+                aria-label={label} aria-description={detail} title={label + '\n' + detail} onClick={()=>enter(open)}>
+                <span className="tsugi-hub-dock-glyph" aria-hidden><TsugiMediaIcon area={id}/></span>
+              </button>
+            </HubDockIcon>])}
+        </HubDock>
+      </nav>
       {!welcome&&openVault&&<section className="vault tsugi-world-discovery" style={{'--vault':"url('/design/launch/vault-archive.webp')"} as React.CSSProperties} aria-labelledby="home-vault-title">
         <div className="vault-copy"><span className="hub-icon"><TsugiMediaIcon area="vault" aria-hidden/></span><div><h2 id="home-vault-title"><Trans>Vault downloads</Trans></h2>
           <p>{downloadCount?<Plural value={downloadCount} one="# file saved locally. Open your download queue." other="# files saved locally. Open your download queue."/>:<Trans>Open your download queue and local files.</Trans>}</p></div></div>

@@ -81,6 +81,20 @@
 .oto-audio-badges svg {width:14px;height:14px;flex:none;color:color-mix(in srgb,var(--tsugi-ink) 45%,var(--badge-hue));}
 .oto-audio-badges > [data-kind='detail'] {border:0;padding:2px 3px;}
 .oto-audio-badges > .oto-audio-source {border:0;background:transparent;font-weight:400;}
+/* Original pack: distinct, readable accents on both dark and light players. */
+.oto-audio-badges:not([data-audio-pack-style]) > [data-kind] {
+  --badge-text-base:#f5f2ee;
+  --badge-text-amount:32%;
+  color:color-mix(in srgb,var(--badge-text-base) var(--badge-text-amount),var(--badge-hue));
+  background-color:color-mix(in srgb,var(--badge-hue) 11%,transparent);
+  border-color:color-mix(in srgb,var(--badge-hue) 53%,var(--tsugi-line));
+}
+.oto-audio-badges:not([data-audio-pack-style])[data-audio-light='true'] > [data-kind] {
+  --badge-text-base:#18212b;
+  --badge-text-amount:75%;
+}
+.oto-audio-badges:not([data-audio-pack-style]) > [data-kind] svg {color:currentColor;}
+
 /* Keep the measured spectrum alive, but behind the sleeve, not the words. */
 .oto-reference-stage[data-lyrics-open='true'] .tsugi-matrix {mask-image:linear-gradient(to right,#000 0%,#000 38%,transparent 53%);}
 :root[data-host='desktop'] .oto-player[data-stage] .oto-reference-stage .oto-lyrics-focus .oto-reference-desk-body {

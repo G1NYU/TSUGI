@@ -1,0 +1,68 @@
+.tsugi-hub-dock-slot {
+  display: grid;
+  place-items: center;
+  height: 74px;
+}
+
+.tsugi-hub-dock {
+  box-sizing: border-box;
+  width: max-content;
+  height: 58px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border: 1px solid rgb(255 255 255 / 27%);
+  border-radius: 17px;
+  background: linear-gradient(170deg, rgb(255 255 255 / 11%), rgb(255 255 255 / 2%) 78%), rgb(12 17 26 / 54%);
+  backdrop-filter: blur(16px) saturate(1.35);
+  box-shadow: inset 0 1px rgb(255 255 255 / 15%), 0 4px 14px rgb(0 0 0 / 14%);
+}
+
+.tsugi-hub-dock-divider {
+  flex: none;
+  width: 1px;
+  height: 37px;
+  background: rgb(255 255 255 / 24%);
+}
+
+.tsugi-hub-dock-icon { position: relative; flex: none; }
+
+.tsugi-hub-dock .tsugi-hub-dock-button {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+}
+
+.tsugi-hub-dock .tsugi-hub-dock-button:hover:not(:disabled),
+.tsugi-hub-dock .tsugi-hub-dock-button:active:not(:disabled) { background: none; scale: none; }
+
+.tsugi-hub-dock-button .tsugi-hub-dock-glyph {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 11px;
+  color: #fff;
+}
+
+.tsugi-hub-dock .tsugi-hub-dock-button .tsugi-hub-dock-glyph > svg { width: 37.5%; height: 37.5%; color: inherit; }
+
+.tsugi-hub-dock .tsugi-hub-dock-button[data-focus=own]:focus-visible { outline: none; }
+.tsugi-hub-dock-button:focus-visible .tsugi-hub-dock-glyph {
+  outline: 2px solid var(--tsugi-accent);
+  outline-offset: -5px;
+}
+
+@media (forced-colors: active) {
+  .tsugi-hub-dock { background: Canvas; border-color: ButtonText; backdrop-filter: none; }
+  .tsugi-hub-dock-divider { background: ButtonText; }
+  .tsugi-hub-dock-button .tsugi-hub-dock-glyph { color: ButtonText; }
+  .tsugi-hub-dock-button:focus-visible .tsugi-hub-dock-glyph { outline-color: Highlight; }
+}

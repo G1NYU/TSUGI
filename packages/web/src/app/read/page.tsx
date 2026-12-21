@@ -1,3 +1,5 @@
+import { motion } from 'motion/react';
+import { useAnimatedList } from '@/components/animated-list';
 import type { WorkspaceSettingTarget } from '@/lib/workspace-settings-search';
 import { WatchIcon, readerIcons } from '@/components/shell/watch-icons';
 import { HoldConfirm, magneticAction } from '@/components/interaction-motion';
@@ -266,6 +268,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [extensionCheck, setExtensionCheck] = React.useState<'checking' | 'done' | null>(null);
   const [selectedExtensions, setSelectedExtensions] = React.useState<string[]>([]);
   const [extensionUpdateNotices, setExtensionUpdateNotices] = React.useState<ExtensionUpdateNotice[]>([]);
+  const updateEntrance=useAnimatedList();
   const [updatingExtension, setUpdatingExtension] = React.useState('');
   const [stoppingExtensions, setStoppingExtensions] = React.useState(false);
   const stopExtensionUpdates = React.useRef(false);
@@ -1525,7 +1528,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
           </div>}
           {updatingExtension && <div className="mb-4 flex flex-wrap items-center gap-3" role="status"><span><Trans id="Reviewing or updating {updatingExtension}…">Reviewing or updating {updatingExtension}…</Trans></span><button className="tsugi-read-action" disabled={stoppingExtensions} onClick={() => { stopExtensionUpdates.current = true; setStoppingExtensions(true); }}>{stoppingExtensions ? t({ id: "Stopping after this update…", message: "Stopping after this update…" }) : t({ id: "Stop after current update", message: "Stop after current update" })}</button></div>}
           {extensionUpdateNotices.length > 0 && <section className="mb-4" aria-label={t({ id: "Extension update results", message: "Extension update results" })} aria-live="polite">
-            {extensionUpdateNotices.map(notice => <div key={notice.package} className="tsugi-read-row"><span><strong className="block">{notice.name}</strong><span className="block text-sm">{notice.status === 'rolled-back' && <Trans id="Previous state restored. ">Previous state restored. </Trans>}{notice.message}</span></span></div>)}
+            {extensionUpdateNotices.map((notice,index) => <motion.div {...updateEntrance(index)} key={notice.package} className="tsugi-read-row"><span><strong className="block">{notice.name}</strong><span className="block text-sm">{notice.status === 'rolled-back' && <Trans id="Previous state restored. ">Previous state restored. </Trans>}{notice.message}</span></span></motion.div>)}
           </section>}
           {!stores.length && !busy && <button className="tsugi-read-action" onClick={() => openSettings('repositories')}><Trans id="Add an extension repository">Add an extension repository</Trans></button>}
           {extensions && !extensions.nodes.length && !busy && <p className="py-6 text-[--tsugi-muted]"><Trans id="No matching extensions.">No matching extensions.</Trans></p>}

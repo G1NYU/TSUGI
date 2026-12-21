@@ -225,7 +225,7 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
       const paint=(selector,pseudo)=>getComputedStyle(selector?node.querySelector(selector):node,pseudo);
       return {
         canvas:paint().backgroundColor, atmospheric:paint(null,'::before').backgroundImage,
-        mast:paint('.mast').backgroundColor, dock:paint('.dock').backgroundImage,
+        mast:paint('.mast').backgroundColor, dock:paint('.tsugi-hub-dock').backgroundImage,
         ink:paint('.titlebar h1').color, accent:paint('.titlebar .dot').color,
         feature:paint('.feature').backgroundImage, queue:paint('.queue').backgroundImage, selected:paint('.queue-item[aria-pressed=true]').backgroundImage,
         primary:paint('.feature .primary').backgroundColor, onAccent:paint('.feature .primary').color,
@@ -246,7 +246,7 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
       assert.equal(actual.feature,actual.queue,`${label}: both Home cards use the same palette-derived glass`);
       assert.notEqual(actual.atmospheric,'none','the prototype keeps its atmospheric canvas wash');
       assert.notEqual(actual.dock,'none','the prototype keeps its glass-like dock');
-      if(previous)for(const key of ['atmospheric','mast','dock','feature','selected']){
+      if(previous)for(const key of ['atmospheric','mast','feature','selected']){
         assert.notEqual(actual[key],previous[key],`${label}: Home ${key} also follows the palette live`);
       }
       previous=actual;
@@ -283,12 +283,8 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
       });
       assert.ok(Math.abs(alignment.wordmark-alignment.crumb)<=1,'the wordmark sits on the Home label centerline');
       if(width>485)assert.ok(Math.abs(alignment.wordmark-alignment.controls)<=1,'the brand and utility controls share the header centerline');
-      assert.ok(await dock.locator('button').evaluateAll(nodes=>nodes.length===4&&nodes.every(button=>button.scrollWidth<=button.clientWidth+1&&getComputedStyle(button.querySelector('strong')).fontFamily.includes('Inter Display'))),'all four sans-serif hubs fit');
-      const quietIcons=await home.locator('.hub-icon').evaluateAll(nodes=>nodes.map(node=>{
-        const {backgroundColor,boxShadow}=getComputedStyle(node);
-        return {backgroundColor,boxShadow};
-      }));
-      assert.deepEqual(quietIcons,Array.from({length:5},()=>({backgroundColor:'rgba(0, 0, 0, 0)',boxShadow:'none'})),'hub and Vault glyphs have no separate box or shadow');
+      assert.ok(await dock.locator('button').evaluateAll(nodes=>nodes.length===4&&nodes.every(button=>button.scrollWidth<=button.clientWidth+1&&getComputedStyle(button.querySelector('.tsugi-hub-dock-glyph > svg')).color==='rgb(255, 255, 255)')),'all four white dock glyphs fit');
+      assert.equal(await home.locator('.vault-copy .hub-icon').evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(0, 0, 0, 0)','Vault summary keeps its plain glyph');
       assert.ok(await dock.locator('button').evaluateAll(nodes=>nodes.every(button=>button.getBoundingClientRect().height>=44)),'whole dock entries retain their hit area');
       const positions=await home.locator('.scene').evaluate(el=>{
         const art=el.querySelector('.feature').getBoundingClientRect(),queue=el.querySelector('.queue').getBoundingClientRect();

@@ -802,29 +802,18 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     }),'Streaming Hub uses its normal edge padding at 2560px');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-streaming-wide-insets.png'),animations:'disabled'});
     await page.setViewportSize({width:1600,height:900});
-    const preview=hubPicker.locator('.tsugi-streaming-feature');
+    const preview=hubPicker.locator('.tsugi-streaming-feature[data-selected="true"]');
     const featureHeading=preview.getByRole('heading');
     const choice=destination=>hubPicker.locator('[data-watch-destination="'+destination+'"]');
     for(const [destination,asset,title] of [['standalone','movies','Movies & TV'],['anime','anime','Anime Hub'],['aio','aio','AIOStreams']]){
       await choice(destination).click();
       assert.equal(await choice(destination).getAttribute('aria-pressed'),'true');
       assert.equal(await featureHeading.innerText(),title);
-      const img=preview.locator('img[data-selected="true"]');
+      const img=preview.locator('img');
       assert.equal(await img.getAttribute('src'),'/design/watch/desk-'+asset+'.webp');
       await img.evaluate(node=>node.decode());
       assert.ok(await img.evaluate(node=>node.naturalWidth===1817&&node.naturalHeight===866&&getComputedStyle(node).filter==='none'),'sharp bundled preview artwork');
-      await page.waitForFunction(key=>[...document.querySelectorAll('.tsugi-streaming-art img')].every(node=>
-        Number(getComputedStyle(node).opacity)===(node.dataset.previewArt===key?1:0)),destination);
-      if(destination==='anime'){
-        const kicker=preview.locator('.tsugi-streaming-kicker');
-        assert.equal(await kicker.textContent(),'Anime catalogue','Anime Hub has the requested catalogue eyebrow');
-        const colors=await kicker.evaluate(node=>({
-          marker:getComputedStyle(node,'::before').backgroundColor,
-          selected:getComputedStyle(node.closest('[data-ui="watch-hub-picker"]').querySelector('[data-watch-destination="anime"][aria-pressed="true"] .tsugi-watch-destination-check')).backgroundColor,
-        }));
-        assert.notEqual(colors.marker,'rgba(0, 0, 0, 0)','the Anime catalogue marker is visibly painted');
-        assert.equal(colors.marker,colors.selected,'the eyebrow marker matches the selected hub accent after the selection transition');
-      }
+      assert.equal(await img.getAttribute('data-preview-art'),destination);
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-streaming-'+asset+'.png')});
     }
     await choice('aio').press('ArrowUp');
@@ -833,7 +822,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     assert.equal(await featureHeading.innerText(),'Anime Hub');
     assert.ok(await hubPicker.isVisible(),'previewing a choice does not enter the hub');
     assert.equal(await hubPicker.locator('[data-watch-destination][aria-pressed="true"]').count(),1);
-    const chooserActions=hubPicker.locator('footer button,.tsugi-watch-chooser-settings button');
+    const chooserActions=hubPicker.locator('footer > button,.tsugi-watch-chooser-settings button');
     assert.equal(await chooserActions.count(),4,'Back, Continue, Watch settings and Updates remain available');
     for(const name of ['Back','Continue','Watch settings','Tsugi updates']){
       assert.equal(await hubPicker.getByRole('button',{name,exact:true}).count(),1,name+' is present');
@@ -863,17 +852,16 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
       const geometry=await hubPicker.evaluate(node=>{
         const mid=el=>{const b=el.getBoundingClientRect();return (b.top+b.bottom)/2;};
         const root=node.closest('.tsugi-direct-watch');
-        const list=node.querySelector('.tsugi-streaming-list').getBoundingClientRect();
-        const art=node.querySelector('.tsugi-streaming-feature').getBoundingClientRect();
+        const grid=node.querySelector('.tsugi-streaming-bento').getBoundingClientRect();
         const rect=node.querySelector('footer').getBoundingClientRect();
         return {fits:root.scrollWidth<=root.clientWidth+1,rows:[...node.querySelectorAll('[data-watch-destination]')].map(e=>e.getBoundingClientRect().toJSON()),
-          split:art.left>=list.right&&Math.abs(list.top-art.top)<2,stack:art.top>=list.bottom,footer:rect.bottom,
+          footerBelowGrid:rect.top>=grid.bottom,footer:rect.bottom,
           baseline:Math.abs(mid(node.querySelector('.tsugi-brand-wordmark'))-mid(node.querySelector('.tsugi-streaming-crumbs'))),
           mastY:node.querySelector('.tsugi-streaming-mast-inner').getBoundingClientRect().top};
       });
       assert.ok(geometry.fits&&geometry.baseline<=1&&geometry.mastY>=39,'chooser fits beneath native title strip: '+JSON.stringify(geometry));
-      assert.ok(geometry.rows.every((row,i)=>!i||geometry.rows[i-1].bottom<=row.top),'destination rows stack without overlap');
-      assert.ok(width>755?geometry.split:geometry.stack,'art stays beside the rows on desktop and below them on narrow views');
+      assert.ok(geometry.rows.every((a,i)=>geometry.rows.slice(i+1).every(b=>a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top)),'cards do not overlap');
+      assert.ok(geometry.footerBelowGrid,'actions stay below the Bento cards');
       if(width>755)assert.ok(geometry.footer<=height+1,'desktop actions fit in the first viewport');
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-streaming-fit-'+width+'.png'),animations:'disabled'});
     }

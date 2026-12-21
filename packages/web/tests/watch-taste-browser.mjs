@@ -149,7 +149,10 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     const clockTime=clock.locator('.sr-only');
     assert.match(await clock.innerText(),/Saturday,? 19 December/);
     assert.equal(await clockTime.textContent(),'21:32');
-    const stats=taste.getByRole('region',{name:'Technical stats'});
+    const weekRegion=taste.getByRole('region',{name:'This week',exact:true});
+    const timeline=weekRegion.getByRole('group',{name:'Activity by day'});
+    const showStats=weekRegion.locator('summary').filter({hasText:'Technical stats'});
+    const stats=weekRegion.getByRole('region',{name:'Technical stats'});
     const statsCounts=stats.locator('.tsugi-taste-technical-counts dd');
     const statsBreakdown=stats.locator('.tsugi-taste-technical-breakdown dd');
     const journalLink=nav.getByRole('button',{name:'Your Taste',exact:true});
@@ -165,21 +168,15 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     const wave=taste.getByRole('button',{name:'Open TSUGI Command',exact:true});
     assert.equal(await wave.getAttribute('data-signal-state'),'standby');
     await feature.getByRole('heading',{name:'A film still in progress',exact:true}).waitFor();
+    await showStats.press('Enter');
     assert.deepEqual(await statsCounts.allTextContents(),['11','10','1']);
     assert.deepEqual(await statsBreakdown.allTextContents(),['5','5','1']);
-    const featuredPanel=feature.locator('.tsugi-taste-stream');
-    assert.match(await featuredPanel.evaluate(el=>getComputedStyle(el).backdropFilter),/blur\(20px\)/);
-    assert.match(await featuredPanel.evaluate(el=>getComputedStyle(el).backgroundImage),/rgba\(/);
-    await page.emulateMedia({forcedColors:'active'});
-    assert.equal(await featuredPanel.evaluate(el=>getComputedStyle(el).backdropFilter),'none');
-    await page.emulateMedia({forcedColors:'none'});
-    for(const panel of [command,taste.getByRole('region',{name:'Library and activity'}),taste.getByRole('region',{name:'Activity',exact:true})]){
-      const style=await panel.getByRole('heading',{level:2}).evaluate(el=>({font:getComputedStyle(el).fontFamily,size:parseFloat(getComputedStyle(el).fontSize)}));
-      assert.ok(style.font.startsWith('ui-monospace')&&style.size<=16,'instrument headings have consistent compact monospace '+JSON.stringify(style));
-    }
+    await showStats.press('Enter');
+    const surfaces=await taste.evaluate(el=>['.tsugi-taste-command','.tsugi-taste-journal','.tsugi-taste-media']
+      .map(selector=>getComputedStyle(el.querySelector(selector)).backgroundImage));
+    assert.deepEqual(surfaces,['none','none','none'],'the three working areas do not gain panel wrappers');
     const progress=await feature.getByRole('progressbar',{name:'Watch progress'}).evaluate(el=>({value:el.value,max:el.max}));
     assert.ok(progress.value>0&&progress.value<progress.max,'featured progress comes from the actual saved playback record');
-    assert.equal(await feature.getByRole('heading',{name:'Featured activity'}).count(),1);
     assert.equal(await feature.getByText('Bitrate',{exact:true}).count(),0,'no inert diagnostics are advertised');
     const mission=taste.getByRole('region',{name:'Mission Brief',exact:true});
     const missionTitle=mission.getByLabel('Briefing title');
@@ -229,7 +226,7 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     await query.fill('Who directed Inception?');
     await command.getByRole('button',{name:'Ask AI',exact:true}).waitFor();
     await query.press('Enter');
-    await wave.getByText('Processing',{exact:true}).waitFor({state:'attached'});
+    await wave.locator('xpath=self::*[@data-signal-state="asking"]').waitFor();
     await page.evaluate(()=>window.__stremioFixture.finishQuestion());
     await command.getByRole('status').getByText('Christopher Nolan directed Inception.',{exact:true}).waitFor();
     assert.equal(await command.getByRole('button',{name:'Expand answer'}).count(),0,'a short answer has no disclosure');
@@ -237,7 +234,7 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     await scope.selectOption('movie');
     await query.fill('What is an original score?');
     await query.press('Enter');
-    await wave.getByText('Processing',{exact:true}).waitFor({state:'attached'});
+    await wave.locator('xpath=self::*[@data-signal-state="asking"]').waitFor();
     await page.evaluate(()=>window.__stremioFixture.finishQuestion());
     await command.getByRole('status').getByText('An original score is composed for the film.').waitFor();
     assert.equal(await wave.getAttribute('data-signal-state'),'answer');
@@ -255,7 +252,7 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
       await scope.selectOption(category);
       await query.fill('Can you explain the ending?');
       await query.press('Enter');
-      await wave.getByText('Processing',{exact:true}).waitFor({state:'attached'});
+      await wave.locator('xpath=self::*[@data-signal-state="asking"]').waitFor();
       await page.evaluate(answer=>window.__stremioFixture.finishQuestion(answer),longAnswer);
       await disclosure.waitFor();
       assert.equal(await answerBody.textContent(),summary,category+' starts with the short preview');
@@ -292,7 +289,7 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     const unbroken=grapheme.repeat(90);
     await query.fill('Can you explain this title?');
     await query.press('Enter');
-    await wave.getByText('Processing',{exact:true}).waitFor({state:'attached'});
+    await wave.locator('xpath=self::*[@data-signal-state="asking"]').waitFor();
     await page.evaluate(answer=>window.__stremioFixture.finishQuestion(answer),unbroken);
     await disclosure.waitFor();
     assert.equal(await answerBody.textContent(),grapheme.repeat(60)+'…','a long unbroken answer is not split inside a grapheme');
@@ -324,35 +321,16 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     assert.equal(await activity.getByText('To the Night Market',{exact:true}).count(),1);
     assert.equal(await activity.getByText('Night Platform',{exact:true}).count(),0);
     await activity.getByRole('button',{name:'All',exact:true}).click();
-    const metrics=taste.getByRole('region',{name:'Library and activity'});
-    const metric=metrics.locator('.tsugi-taste-flap').first();
-    const todayMetric=await metric.locator('.sr-only').textContent();
-    await page.emulateMedia({reducedMotion:'no-preference'});
-    await taste.getByRole('complementary',{name:'This week'}).getByRole('button').nth(5).press('Enter');
+    const todaySummary=await timeline.getByRole('button',{pressed:true}).getAttribute('aria-label');
+    await timeline.getByRole('button',{pressed:true}).press('ArrowLeft');
     await activity.getByText('The City After Dark',{exact:true}).waitFor();
     assert.match(await clock.innerText(),/Saturday,? 19 December/,'chart selection does not change the live date');
-    assert.notEqual(await metric.locator('.sr-only').textContent(),todayMetric,'the displayed final number comes from the chosen day');
-    const flapSample=async time=>metric.evaluate((element,at)=>{
-      const part=element.querySelector('[data-flap="old-top"]');
-      const tracks=element.getAnimations({subtree:true});
-      if(!part||!tracks.length)return null;
-      for(const animation of tracks){animation.pause();animation.currentTime=at;}
-      const box=element.getBoundingClientRect();
-      return {pose:getComputedStyle(part).transform,w:box.width,h:box.height};
-    },time);
-    const flapStart=await flapSample(0), flapMid=await flapSample(100), flapEnd=await flapSample(500);
-    assert.ok(flapStart&&flapMid&&flapEnd&&flapStart.pose!==flapMid.pose,'only the changed digit visibly flips');
-    assert.deepEqual([flapStart.w,flapStart.h],[flapEnd.w,flapEnd.h]);
-    if(screenshotDir){
-      await flapSample(100);
-      await metrics.screenshot({path:join(screenshotDir,'watch-taste-count-flip-mid.png'),animations:'allow'});
-      await flapSample(500);
-      await metrics.screenshot({path:join(screenshotDir,'watch-taste-count-flip-final.png'),animations:'allow'});
-    }
-    await page.emulateMedia({reducedMotion:'reduce'});
-    await taste.getByRole('button',{name:'Back to today'}).press('Enter');
+    assert.notEqual(await timeline.getByRole('button',{pressed:true}).getAttribute('aria-label'),todaySummary);
+    assert.deepEqual(await libraryMedia.locator('strong').allTextContents(),['The City After Dark']);
+    await timeline.getByRole('button',{pressed:true}).press('End');
     await activity.getByText('The Last Train Home',{exact:true}).waitFor();
-    await page.waitForFunction(()=>document.activeElement?.matches('.tsugi-taste-chart button[aria-pressed="true"]'));
+    await page.waitForFunction(()=>document.activeElement?.matches('.tsugi-taste-timeline-days button[aria-pressed="true"]'));
+    await mediaLibrary.getByRole('button',{name:'Show all days',exact:true}).press('Enter');
 
     await tabs.getByRole('button',{name:'Taste Builder',exact:true}).click();
     assert.equal(await tabs.getByRole('button',{name:'Taste Builder',exact:true}).evaluate(node=>document.activeElement===node),true);
@@ -395,30 +373,20 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
         const box=rail.getBoundingClientRect();
         return {left:stats(left),right:stats(right),leftEdge:box.left,rightEdge:box.right};
       });
-      assert.equal(boundsForRails.left.radius,boundsForRails.right.radius,'both groups use the same inset enclosure');
+      assert.equal(boundsForRails.left.radius,boundsForRails.right.radius,'both unboxed groups use the same geometry');
       assert.equal(boundsForRails.left.bg,boundsForRails.right.bg);
       assert.ok(boundsForRails.left.max<=1&&boundsForRails.right.max<=1);
       if(width>=1440)assert.ok(Math.abs(boundsForRails.left.y-boundsForRails.right.y)<2 && boundsForRails.right.left>=boundsForRails.left.right
         && Math.abs(boundsForRails.right.right-boundsForRails.rightEdge)<2 && Math.abs(boundsForRails.left.left-boundsForRails.leftEdge)<2);
       assert.ok(await taste.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'whole dashboard has no horizontal clipping');
       const shelf=await mediaLibrary.boundingBox();
-      const week=await taste.getByRole('complementary',{name:'This week',exact:true}).boundingBox();
-      const technical=await stats.boundingBox();
-      const digits=await metric.evaluate(el=>{
-        const css=getComputedStyle(el), title=getComputedStyle(el.closest('section').querySelector('h2'));
-        return {size:parseFloat(css.fontSize),title:parseFloat(title.fontSize),radius:parseFloat(css.borderRadius),mono:css.fontFamily.startsWith('ui-monospace')};
-      });
-      assert.ok(digits.mono && digits.radius===0 && digits.size>=24 && digits.title<=14);
-      assert.ok(technical.y>=week.y+week.height+10 && Math.abs(technical.x-week.x)<=1 && Math.abs(technical.width-week.width)<=1);
+      const journalBoxForLayout=await weekRegion.boundingBox();
+      const timelineBox=await timeline.boundingBox();
+      assert.ok(journalBoxForLayout&&timelineBox&&shelf.y>journalBoxForLayout.y&&timelineBox.width>0);
+      assert.ok(await timeline.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'the seven days fit the assigned area');
       const clockBox=await clock.boundingBox();
       assert.ok(clockBox.x>=0 && clockBox.x+clockBox.width<=width,'clock fits above the hero');
       assert.equal(await mediaLibrary.locator('.tsugi-taste-library-card:visible').count(),width===440?6:9);
-      if(width>=1440){
-        assert.ok(technical.y+technical.height>=shelf.y+shelf.height-1,'Technical stats cover the right rail down to the library baseline');
-        const lastCard=await mediaLibrary.locator('.tsugi-taste-library-card:visible').last().boundingBox();
-        assert.ok(shelf.y+shelf.height-lastCard.y-lastCard.height<=27,'library panel stops after its cards, not the taller activity rail');
-      }
-      else assert.ok(shelf.y+shelf.height<week.y,'Compact layout keeps the library in normal reading order');
       assert.equal(await taste.evaluate(el=>parseFloat(getComputedStyle(el).paddingBottom)),12,'no music dock means no reserved footer strip');
       const heading=greeting;
       const pane=watch.locator('[data-watch-layout="rail"]');
@@ -445,7 +413,7 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
       const controls=await nativeControls.count()?await nativeControls.first().boundingBox():null;
       assert.ok(headingBox?.height,'Taste title remains visible');
       const type=await heading.evaluate(el=>({font:getComputedStyle(el).fontFamily,size:parseFloat(getComputedStyle(el).fontSize),loaded:document.fonts.check('700 36px Inter')}));
-      assert.ok(type.font.startsWith('Inter')&&type.loaded&&type.size>=(width>=1440?56:34),'Taste uses the larger, loaded Inter display type');
+      assert.ok(type.font.startsWith('Inter')&&type.loaded&&type.size>=(width>=1440?42:25),'Taste uses the larger, loaded Inter display type');
       assert.ok(controls&&controls.x>=0&&controls.x+controls.width<=width&&headingBox.y>=controls.y+controls.height,JSON.stringify({headingBox,closeButton:controls,width}));
       const spacing = await command.evaluate(el=>{
         const title=el.querySelector('h2').getBoundingClientRect(), search=el.querySelector('input').getBoundingClientRect();
@@ -453,7 +421,7 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
         return { titleToSearch:Math.round(search.top-title.bottom), panelTitleInset:Math.round(title.left-panel.left),
           headerInset:Math.round(header.left-panel.left), controlGap:Math.round(el.querySelector('form').getBoundingClientRect().top-header.bottom) };
       });
-      assert.ok(spacing.panelTitleInset>=12&&spacing.panelTitleInset<=28&&spacing.panelTitleInset===spacing.headerInset);
+      assert.ok(spacing.panelTitleInset===0&&spacing.panelTitleInset===spacing.headerInset);
       assert.ok(spacing.controlGap>=5&&spacing.controlGap<=12&&spacing.titleToSearch>=spacing.controlGap&&spacing.titleToSearch<=(width<=440?120:32),JSON.stringify(spacing));
       console.log('Taste layout',width,{workspaceLeft:content.x,workspaceRight:width-content.x-content.width,closeClearance:controls ? Math.round(headingBox.y-controls.y-controls.height) : null,...spacing});
       await taste.evaluate(el=>el.closest('main').scrollTo(0,0));
@@ -461,8 +429,10 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
       if(screenshotDir){
         await page.screenshot({path:join(screenshotDir,'watch-your-taste-'+width+'.png'),animations:'disabled'});
         if([2560,2048,1707,440].includes(width)){
+          await showStats.press('Enter');
           await stats.scrollIntoViewIfNeeded();
           await page.screenshot({path:join(screenshotDir,'watch-taste-technical-'+width+'.png'),animations:'disabled'});
+          await showStats.press('Enter');
         }
         if([2560,2048,1707,440].includes(width)){
           const fullHeight=await taste.evaluate(el=>{
@@ -473,8 +443,8 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
           await taste.evaluate(el=>el.closest('main').scrollTo(0,0));
           await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
           const tail=await wave.boundingBox();
-          assert.ok(tail&&tail.y+tail.height<=fullHeight,'full-view capture includes the footer wave below Community');
-          assert.ok(fullHeight-tail.y-tail.height<=30,'no trailing blank gutter below the footer wave');
+          assert.ok(tail&&tail.y+tail.height<=fullHeight,'full-view capture includes the core in the command deck');
+          assert.ok(tail.y < (await timeline.boundingBox()).y,'core precedes the activity timeline');
           await page.screenshot({path:join(screenshotDir,'watch-your-taste-full-'+width+'.png'),fullPage:true,animations:'disabled'});
           await page.setViewportSize({width,height:width===2560?1440:width===1707?960:width===2048?1124:900});
         }
@@ -485,39 +455,30 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
         assert.equal(await libraryMedia.count(),1,'anime fixture leaves an incomplete shelf row');
         const grid=await mediaLibrary.locator('.tsugi-taste-library-grid').boundingBox();
         const card=await libraryMedia.first().boundingBox();
-        assert.ok(grid&&card&&Math.abs(grid.x-card.x)<=1&&Math.abs(grid.width-card.width)<=1,
-          'the partial artwork row fills the shelf at '+width);
+        assert.ok(grid&&card&&Math.abs(grid.x-card.x)<=1&&card.width<grid.width,
+          'a single result keeps its thumbnail column rather than stretching at '+width);
         await filters.getByRole('button',{name:'All',exact:true}).press('Enter');
       }
       if(width===2048){
         await page.emulateMedia({reducedMotion:'no-preference'});
         await wave.scrollIntoViewIfNeeded();
-        await page.waitForFunction(()=>document.querySelector('.tsugi-taste-wave')?.hasAttribute('data-signal-visible'));
-        await wave.evaluate(el=>el.querySelector('path').getAnimations()[0].pause());
-        if(screenshotDir) {
-          for (let frame=0; frame<10; frame++) {
-            await wave.evaluate((el,time)=>el.querySelectorAll('path').forEach(path=>{
-              const a=path.getAnimations()[0]; a.pause(); a.currentTime=time;
-            }),frame*240);
-            await wave.screenshot({path:join(screenshotDir,`taste-wave-frame-${frame}.png`)});
-          }
-        }
         await wave.press('Enter');
-        assert.equal(await query.evaluate(input=>document.activeElement===input),true,'the footer signal opens the real command field');
+        assert.equal(await query.evaluate(input=>document.activeElement===input),true,'the core opens the real command field');
         const a=feature.getByRole('button',{name:'A film still in progress',exact:true});
         await a.press('Enter');
         const title=feature.getByRole('heading',{name:'A film still in progress',exact:true});
         const motionSample=async time=>title.evaluate((element,at)=>{
-          const anim=element.getAnimations().find(animation=>'animationName' in animation&&animation.animationName==='tsugi-taste-headline-in');
+          const anim=element.getAnimations().find(animation=>'animationName' in animation&&animation.animationName==='desk-headline-in');
           if(!anim)return null;
           anim.pause();anim.currentTime=at;
-          const box=element.getBoundingClientRect();
-          return {clip:getComputedStyle(element).clipPath,size:[box.width,box.height]};
+          const {clipPath,opacity}=getComputedStyle(element);
+          return {clipPath,opacity:Number(opacity),size:[element.offsetWidth,element.offsetHeight]};
         },time);
-        const first=await motionSample(45),mid=await motionSample(155),end=await motionSample(450);
+        const first=await motionSample(45),mid=await motionSample(155),end=await motionSample(510);
         assert.ok(first&&mid&&end,'selected real title has a short reveal');
-        assert.deepEqual(first.size,end.size,'headline mask preserves the laid-out size');
-        assert.notEqual(first.clip,mid.clip);assert.notEqual(mid.clip,end.clip);
+        assert.deepEqual(first.size,end.size,'headline entrance preserves its laid-out size');
+        assert.ok([first,mid,end].every(sample=>sample.clipPath==='none'),'headline entrance never masks the glyphs');
+        assert.ok(first.opacity<mid.opacity&&mid.opacity<end.opacity&&end.opacity===1,'headline fades to full opacity');
         if(screenshotDir){
           await motionSample(155);
           await feature.screenshot({path:join(screenshotDir,'watch-taste-headline-mid.png'),animations:'allow'});
@@ -594,7 +555,7 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     }
     await page.emulateMedia({reducedMotion:'reduce'});
     await wave.scrollIntoViewIfNeeded();
-    assert.equal(await wave.locator('path').first().evaluate(el=>getComputedStyle(el).animationName),'none');
+    assert.equal(await wave.locator('[data-core-fallback] ellipse').first().evaluate(el=>getComputedStyle(el).animationName),'none');
     const chooseRecent=hype.getByRole('combobox',{name:'Recently finished title'});
     await chooseRecent.selectOption({label:'The City After Dark · Series'});
     await community.getByText(/cover the entire series/).waitFor();
@@ -610,7 +571,7 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.communityRequests),[],'Taste does not open Giscus, even when chapter reply counts are available');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-hype-chapter-440.png'),animations:'disabled'});
     assert.equal(await page.evaluate(()=>window.__stremioFixture.plannerRequests),0,'Hype never sends community or history data to AI');
-    await activity.getByRole('heading',{name:'Activity'}).scrollIntoViewIfNeeded();
+    await weekRegion.getByRole('heading',{name:'Activity'}).scrollIntoViewIfNeeded();
     await watch.getByRole('button',{name:'App settings',exact:true}).click();
     const app=page.getByRole('dialog',{name:'App settings',exact:true});
     const github=app.getByRole('region',{name:'GitHub',exact:true});
@@ -646,7 +607,7 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     await app.waitFor({state:'hidden'});
     const palette = await taste.evaluate(el=>{
       const root=document.documentElement, previous=root.dataset.tsugiTone;
-      const read=el.querySelector('.tsugi-taste-meter-grid [data-kind="read"]');
+      const read=el.querySelector('.tsugi-taste-timeline-labels [data-kind="read"]');
       const color=read=>getComputedStyle(read).getPropertyValue('--taste-blue').trim();
       const dark=color(read);
       root.dataset.tsugiTone='light';
@@ -709,17 +670,9 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
       const box=await mission.boundingBox(), title=await mission.getByRole('heading',{name:'Mission Brief'}).boundingBox(), field=await missionTitle.boundingBox();
       assert.ok(box&&title&&field&&box.x>=0&&box.x+box.width<=width&&Math.abs(field.x-title.x)<=1&&field.y>title.y+title.height);
       assert.ok(await mission.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Mission Brief fits its panel');
-      if(width>=1440){
-        const libraryBox=await taste.getByRole('region',{name:'Media library',exact:true}).boundingBox();
-        const statsBox=await taste.getByRole('region',{name:'Technical stats',exact:true}).boundingBox();
-        assert.ok(libraryBox&&statsBox&&box.y-libraryBox.y-libraryBox.height>=0
-          &&box.y-libraryBox.y-libraryBox.height<=20&&Math.abs(box.y+box.height-statsBox.y-statsBox.height)<=2,
-        'the Mission Brief closes the library-to-stats gap on desktop');
-        const art=await mission.locator('.tsugi-taste-mission-art').boundingBox();
-        assert.ok(art.height>=125&&box.y+box.height-field.y-field.height<=27,
-          'the artwork fills the Mission Brief instead of leaving a tall blank strip');
-        await wave.scrollIntoViewIfNeeded();
-      }else await mission.scrollIntoViewIfNeeded();
+      const libraryBox=await taste.getByRole('region',{name:'Media library',exact:true}).boundingBox();
+      assert.ok(libraryBox&&box.y>=libraryBox.y+libraryBox.height,'Mission Brief follows the active library without a parallel card rail');
+      await mission.scrollIntoViewIfNeeded();
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-taste-mission-'+width+'.png'),animations:'disabled'});
     }
     await moodButton.press('Enter');
@@ -745,6 +698,8 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     assert.equal(await feature.getByRole('group',{name:'Select a featured title'}).count(),0);
     await mediaLibrary.getByText('No watched titles in this view yet.').waitFor();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-your-taste-empty-440.png'),animations:'disabled'});
+    const statsDisclosure = weekRegion.locator(".tsugi-taste-stats-disclosure");
+    if ((await statsDisclosure.getAttribute("open")) === null) await statsDisclosure.locator("summary").click();
     await statsCounts.filter({hasText:/^0$/}).first().waitFor();
     assert.deepEqual(await statsCounts.allTextContents(),['0','0','0']);
     const setLocalTime=async iso=>{

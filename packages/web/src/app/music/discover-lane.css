@@ -59,7 +59,7 @@
   gap:5px; padding:4px 4px 6px;
 }
 .tsugi-discovery-workspace .oto-discover-lane-track > :is(.oto-discover-tile,.oto-discover-tile-group) {
-  flex:0 0 clamp(126px,12vw,188px); inline-size:clamp(126px,12vw,188px);
+  flex:0 0 clamp(148px,15vw,268px);
   display:block; min-inline-size:0; padding:0; border:0; border-radius:var(--tsugi-radius-small,6px);
   text-align:start; background:transparent;
 }

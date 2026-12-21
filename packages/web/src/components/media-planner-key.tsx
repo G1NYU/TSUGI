@@ -41,6 +41,7 @@ export function MediaPlannerKeyMenu({ disabled, questions = false }: { disabled?
       <p className="leading-relaxed text-[--tsugi-muted]">{questions && available
         ? <Trans>A key enables Ask AI for media questions. It can also help rank Double Feature and Music Mix previews; both work without a key.</Trans>
         : <Trans>Recommendations don’t need an AI key. Double Feature and Music Mix also work without one. A key only helps rank their results.</Trans>}</p>
+      {questions && available && <p className="leading-relaxed text-[--tsugi-muted]"><Trans>Questions go to your AI provider. Your library and activity stay on this device.</Trans></p>}
       {!available ? <p className="text-[--tsugi-muted]"><Trans>Cloud ranking is available only in Windows developer previews.</Trans></p> : <>
         <label className="grid gap-1.5" htmlFor={providerId}>
           <span className="flex items-center gap-2"><Trans>AI provider</Trans>

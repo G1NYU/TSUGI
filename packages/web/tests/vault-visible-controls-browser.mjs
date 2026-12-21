@@ -289,8 +289,30 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     await toggle.press('Space');
     await row('vault-book-done').waitFor();
     assert.equal(await toggle.evaluate(el=>document.activeElement===el),true);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await toggle.evaluate(element=>{
+      element.addEventListener('click',()=>{
+        const rect=element.getBoundingClientRect();
+        window.__vaultTapFeedback={animated:element.getAnimations().some(animation=>animation.id==='tsugi-click-feedback'),
+          bounds:{x:rect.x,width:rect.width,height:rect.height}};
+      },{once:true});
+      const label=element.querySelector('[data-tsugi-morph-text]');
+      const observer=new MutationObserver(entries=>{
+        if(entries.some(entry=>entry.attributeName==='data-morphing')){
+          window.__vaultLabelMorphed=true;
+          observer.disconnect();
+        }
+      });
+      observer.observe(label,{attributes:true});
+    });
     await toggle.click();
     await archive.waitFor({state:'hidden'});
+    assert.deepEqual(await page.evaluate(()=>window.__vaultTapFeedback),{animated:true,bounds:archiveSize},'the click effect does not move the hit area');
+    await page.waitForFunction(()=>window.__vaultLabelMorphed===true);
+    assert.equal(await toggle.getAttribute('aria-label'),'Show completed');
+    await toggle.locator('[data-tsugi-morph-text]:not([data-morphing])').waitFor();
+    assert.deepEqual(await geometry(toggle),archiveSize,'click and text motion restore the original hit area');
+    await page.emulateMedia({reducedMotion:'reduce'});
     await page.reload({waitUntil:'domcontentloaded'});
     await row('vault-book-done').waitFor();
 

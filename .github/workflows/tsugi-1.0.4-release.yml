@@ -1,0 +1,175 @@
+name: TSUGI 1.0.4 Windows Release
+on:
+  push:
+    branches: [research/tsugi-1.0.4-rc]
+permissions:
+  contents: read
+concurrency:
+  group: tsugi-1.0.4-release
+  cancel-in-progress: false
+
+jobs:
+  web:
+    if: github.repository == 'G1NYU/TSUGI' && startsWith(github.event.head_commit.message, 'Build and publish verified TSUGI v1.0.4 [package tsugi]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 16
+          persist-credentials: false
+      - name: Confirm exact reviewed renderer and unchanged native source
+        run: |
+          set -euo pipefail
+          base=ff05d8afe24fd3fd7397191ea27a4371838d05ee
+          git merge-base --is-ancestor "$base" HEAD^
+          git diff --exit-code HEAD^ HEAD
+          git diff --exit-code "$base" HEAD -- packages/desktop
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web lint
+      - run: pnpm -F @aiostreams/web typecheck
+      - run: pnpm exec vitest run packages/web/tests --exclude '**/lnreader-worker-runtime.test.mjs' --exclude '**/watch-standard-resize-benchmark.test.mjs' --maxWorkers=4
+      - run: pnpm -F @aiostreams/web build:standalone
+      - name: Exercise the exact bundled renderer at desktop and compact sizes
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/tsugi-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/tsugi-browser/node_modules/.bin/playwright" install chromium
+          python3 -m http.server 4179 --bind 127.0.0.1 --directory packages/web/dist-standalone > "$RUNNER_TEMP/tsugi-web.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/tsugi-browser/node_modules/playwright/index.mjs"
+          export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/tsugi-release-previews"
+          export TSUGI_BROWSER_VERIFIERS=verifyTasteDitherRelease,verifyHomeHubDockBrowser,verifyVideoTextBrowser,verifyAnimatedListBrowser,verifyExtensionUpdatesBrowser,verifyVaultVisibleControlsBrowser,verifyMusicPlayerLayoutBrowser
+          node packages/web/tests/reader-browser-smoke.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-1.0.4-validated-renderer
+          path: packages/web/dist-standalone/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-1.0.4-browser-evidence
+          path: ${{ runner.temp }}/tsugi-release-previews/
+          if-no-files-found: warn
+          retention-days: 14
+
+  windows:
+    needs: web
+    runs-on: windows-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      setup-id: ${{ steps.setup.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: tsugi-1.0.4-validated-renderer
+          path: renderer
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 17423546457
+          run-id: 50765131364
+          github-token: ${{ github.token }}
+          path: native
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 17414982851
+          run-id: 50745399161
+          github-token: ${{ github.token }}
+          path: base
+      - name: Build exact Windows installer and verify both installation scopes
+        shell: pwsh
+        run: ./tools/tsugi-updater-qa/build-motion-release.ps1 -PreviousPayload base/Tsugi-windows-x64-test.zip -NativeShell native/aiostreams-desktop.exe -WebRoot renderer
+      - name: Observe v1.0.3 update window and automatic reopen
+        shell: pwsh
+        run: ./tools/tsugi-updater-qa/test-window-visual.ps1 -CandidateSetup installer-output/Tsugi-windows-x64-setup.exe -FromPublic103
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-1.0.4-native-upgrade-evidence
+          path: ${{ runner.temp }}/tsugi-window-visual/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        id: setup
+        with:
+          name: Tsugi-1.0.4-Windows-x64-Setup
+          path: installer-output/
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ needs.windows.outputs.setup-id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          path: accepted
+      - name: Publish only the exact tested bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd accepted
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          installer = Path('Tsugi-windows-x64-setup.exe')
+          info = json.loads(Path('INSTALLER-INFO.json').read_text(encoding='utf-8-sig'))
+          assert info['tag'] == 'v1.0.4' and info['architecture'] == 'windows-x64'
+          assert info['repository'] == os.environ['GITHUB_REPOSITORY']
+          assert info['commit'] == os.environ['GITHUB_SHA'] and str(info['run_id']) == os.environ['GITHUB_RUN_ID']
+          with installer.open('rb') as exe:
+              assert exe.read(2) == b'MZ'
+              exe.seek(0)
+              digest = hashlib.file_digest(exe, 'sha256').hexdigest()
+          assert info['installer_sha256'] == digest
+          assert Path('SHA256SUMS.txt').read_text(encoding='utf-8-sig').strip() == digest + '  ' + installer.name
+          PY
+          tag=v1.0.4
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite." >&2; exit 1
+          fi
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag")
+          jq -e --arg tag "refs/tags/$tag" 'all(.[]; .ref != $tag)' <<<"$tags" >/dev/null
+          cp ../docs/releases/v1.0.4.md notes.md
+          printf '\n[Verified Windows build](https://github.com/%s/actions/runs/%s)\n' "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> notes.md
+          gh release create "$tag" Tsugi-windows-x64-setup.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "TSUGI $tag" --notes-file notes.md --draft
+          draft=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.tag_name == "v1.0.4")')
+          installer="sha256:$(sha256sum Tsugi-windows-x64-setup.exe | cut -d' ' -f1)"
+          checksums="sha256:$(sha256sum SHA256SUMS.txt | cut -d' ' -f1)"
+          jq -e --arg commit "$GITHUB_SHA" --arg exe "$installer" --arg sha "$checksums" '
+            .draft == true and .target_commitish == $commit and
+            ([.assets[].name]|sort) == ["SHA256SUMS.txt","Tsugi-windows-x64-setup.exe"] and
+            all(.assets[]; .state == "uploaded") and
+            any(.assets[]; .name == "Tsugi-windows-x64-setup.exe" and .digest == $exe) and
+            any(.assets[]; .name == "SHA256SUMS.txt" and .digest == $sha)
+          ' <<<"$draft" >/dev/null
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" | jq -e --arg commit "$GITHUB_SHA" '.object.type == "commit" and .object.sha == $commit' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --arg tag "$tag" '.tag_name == $tag and (.draft | not) and (.prerelease | not)' >/dev/null
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,isDraft,tagName

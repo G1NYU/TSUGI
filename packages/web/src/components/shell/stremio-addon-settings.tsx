@@ -1314,6 +1314,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
     {workspace&&onPlay&&pane==='taste'&&profileReady&&profileId!==undefined&&<WatchTaste key={profileId} profileId={profileId}
       active={historyActive} hidden={!!title} busy={busy} headingId={titleId} posterPattern={posterPattern}
       openTitle={(item,opener)=>void openTitle(item,undefined,false,opener)}
+      resumeTitle={(progress,opener)=>openHistory(progress,undefined,'default',opener)}
       favorites={collections?.favorites} changeFavorite={(item, enabled)=>changeCollection('favorites',item,enabled)}
       openFavorites={()=>void selectPane('favorites')} openContinue={()=>void selectPane('continue')}
       searchWatch={(kind,query)=>{

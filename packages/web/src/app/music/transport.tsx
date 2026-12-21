@@ -36,7 +36,8 @@ export function Transport({ p, palette, large = false, spectrum = false, visualC
   // OFFCUT's original three-button center remains a Classic-only choice.
   // Choosing one of the studies installs its complete five-button bank.
   const onlyClassicPrimary = primaryOnly && classic;
-  const actions: Action[] = theme === 'halo' ? ['previous', 'toggle', 'next', 'shuffle', 'repeat']
+  const roomyTransport = large || !classic && roomForStudy;
+  const actions: Action[] = theme === 'halo' && !roomyTransport ? ['previous', 'toggle', 'next', 'shuffle', 'repeat']
     : (theme === 'split' || theme === 'rocker') ? ['toggle', 'previous', 'next', 'shuffle', 'repeat']
     : ['shuffle', 'previous', 'toggle', 'next', 'repeat'];
   const labels = { shuffle: t`Shuffle`, previous: t`Previous track`, toggle: playText, next: t`Next track`, repeat: t`Repeat` };
@@ -75,7 +76,7 @@ export function Transport({ p, palette, large = false, spectrum = false, visualC
         ? [controls[0], <span key="transport-triplet" className="tsugi-transport-triplet">{controls.slice(1, 4)}</span>, controls[4]]
         : controls;
   return <div className={`oto-transport flex items-center justify-center ${large ? 'gap-3' : 'gap-1'}`}
-    data-transport-theme={theme} data-transport-density={large || !classic && roomForStudy ? 'large' : 'compact'} data-transport-primary={onlyClassicPrimary || undefined}
+    data-transport-theme={theme} data-transport-density={roomyTransport ? 'large' : 'compact'} data-transport-primary={onlyClassicPrimary || undefined}
     data-transport-light={!classic && seekColorInk(palette.canvas) === '#000000' || undefined}
     data-transport-live={p.live || undefined} data-transport-preview={preview || undefined}
     data-transport-spectrum={!preview && spectrum && !p.live ? 'on' : undefined}

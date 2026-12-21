@@ -123,7 +123,7 @@
   transition:translate 180ms var(--tsugi-feedback-ease),border-color 140ms var(--tsugi-feedback-ease);
 }
 .oto-discover-pick-target{
-  position:relative;display:flex;isolation:isolate;min-height:112px;width:100%;align-items:flex-end;gap:7px;text-align:left;
+  position:relative;display:flex;isolation:isolate;min-height:clamp(108px,9vw,188px);width:100%;align-items:flex-end;gap:7px;text-align:left;
   padding:12px;border:0;background:none;color:var(--music-cine-ink);
 }
 .oto-discover-pick-target::after{
@@ -152,7 +152,7 @@
   /* Keep room for the sleeve when switching between Discover slides. */
   .oto-discover-editorial{min-height:max(386px,calc(var(--discover-playing-side) + 148px))}
 }
-@media(max-width:1020px){.oto-discover-editorial{min-height:350px}.oto-discover-pick-target{min-height:98px}}
+@media(max-width:1020px){.oto-discover-editorial{min-height:350px}}
 @media(max-width:830px){
   .oto-discover-editorial{--discover-footer-inset:26px;padding-top:74px}
   .oto-discover-editorial[data-spotlight=playing] .oto-discover-hero-actions :is(.oto-discover-primary,.oto-discover-secondary){padding-inline:11px;font-size:12px}
@@ -182,7 +182,7 @@
   .oto-discover-hero-actions :is(.oto-discover-primary,.oto-discover-secondary){padding-inline:11px;font-size:12px}
   .oto-discover-top-actions button{width:34px;height:34px;min-height:34px;padding:0}
   .oto-discover-top-actions button span{display:none}
-  .oto-discover-pick-target{min-height:88px;padding:8px}
+  .oto-discover-pick-target{padding:8px}
 }
 @media(prefers-reduced-motion:reduce){.oto-discover-feature-dots i,.oto-discover-pick,.oto-discover-top-actions button{transition:none}.oto-discover-banner-img{animation:none}}
 @media(prefers-reduced-transparency:reduce){:is(.oto-discover-top-actions button,.oto-discover-hero-actions .oto-discover-secondary){backdrop-filter:none;background:var(--music-cine-panel)}}

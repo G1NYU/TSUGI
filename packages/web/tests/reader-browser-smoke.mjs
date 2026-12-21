@@ -5,6 +5,8 @@ import { verifyWatchHomeLauncherOrderBrowser } from './watch-home-launcher-order
 import { verifyCarouselMotionBrowser } from './carousel-motion-browser.mjs';
 import { verifyWatchCollectionResultArrowsBrowser } from './watch-collection-result-arrows-browser.mjs';
 import { verifyWatchAioHomeLifecycleBrowser } from './watch-aio-home-lifecycle-browser.mjs';
+import { verifyVideoTextBrowser } from './video-text-browser.mjs';
+import { verifyWatchTasteInstrument } from './watch-taste-instrument-browser.mjs';
 import { verifyWatchProviderCataloguesBrowser } from './watch-provider-catalogues-browser.mjs';
 import { verifySharedSearchControlsBrowser } from './shared-search-controls-browser.mjs';
 import { verifyPlayerSettingsDrawer } from './player-settings-browser.mjs';
@@ -30,6 +32,8 @@ import { verifyEclipseHlsBrowser } from './eclipse-hls-browser.mjs';
 import { verifyAccentOptionsBrowser } from './accent-options-browser.mjs';
 import { verifyMediaControlGlideBrowser } from './media-control-glide-browser.mjs';
 import { verifyHomeDeskBrowser } from './home-desk-browser.mjs';
+import { verifyHomeHubDockBrowser } from './home-hub-dock-browser.mjs';
+import { verifyAnimatedListBrowser } from './animated-list-browser.mjs';
 import { verifyUpNextBrowser } from './up-next-browser.mjs';
 import { verifyExactUpNextBrowser } from './exact-up-next-browser.mjs';
 import { verifyEpubNotebookBrowser } from './epub-notebook-browser.mjs';
@@ -790,6 +794,11 @@ readerSmoke: try {
   const independentFailures = [];
   const attemptedVerifiers = new Set();
   const independentVerifiers = [
+    ['verifyHomeHubDockBrowser', browser => verifyHomeHubDockBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
+    ['verifyAnimatedListBrowser', browser => verifyAnimatedListBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
+    ['verifyVideoTextBrowser', browser => verifyVideoTextBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
+    ['verifyTasteDitherRelease', browser => verifyWatchTasteInstrument({ browser,origin,installDesktopFixture,screenshotDir,deliver:route=>route.fallback(),variant:'dither-release' })],
+
     ['verifyAsianDramaBrowser', browser => verifyAsianDramaBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyWatchCollectionsBrowser', browser => verifyWatchCollectionsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMyAiringBrowser', browser => verifyMyAiringBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -1135,6 +1144,8 @@ readerSmoke: try {
   await verifyMusicReleaseFeedbackBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyWorkspacePolishBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyHomeDeskBrowser({browser,origin,installDesktopFixture,screenshotDir});
+  await verifyHomeHubDockBrowser({browser,origin,installDesktopFixture});
+  await verifyAnimatedListBrowser({browser,origin,installDesktopFixture});
   await verifyWorkspaceCraftBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyWatchPreparedReentryBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifySharedSidebarCorrectionsBrowser({ browser, origin, installDesktopFixture, screenshotDir });

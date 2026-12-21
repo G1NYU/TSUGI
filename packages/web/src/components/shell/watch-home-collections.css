@@ -19,25 +19,8 @@
 .tsugi-home-collection-track {display:flex;gap:var(--collection-gap);margin:0!important;padding:0!important}
 .tsugi-home-collection-track .tsugi-home-collection-slide {flex:0 0 calc((100% - var(--collection-gap)*5)/6);min-width:0;margin:0!important;padding:0!important}
 .tsugi-home-collection-tile {position:relative;display:block;width:100%;aspect-ratio:290/164;overflow:hidden;border:0;border-radius:12px;isolation:isolate}
-/* Use one sheen on every collection card. Photographs otherwise appear to move
-   much more than abstract gradients at the same scale. Inset rings, labels,
-   marks and the entire pointer target stay stationary. */
 .tsugi-home-collection-tile {container-type:inline-size;background:var(--collection-art,var(--tsugi-surface))}
 .tsugi-collection-cover {display:block;width:100%;height:100%;object-fit:cover}
-@media (any-hover:hover) and (any-pointer:fine) and (prefers-reduced-motion:no-preference) {
-  @media not (forced-colors:active) {
-    .tsugi-home-collection-tile::before {
-      content:"";position:absolute;inset:0;z-index:1;pointer-events:none;opacity:0;
-      background:radial-gradient(ellipse closest-side,#e3ecff1e,transparent);
-      transition:transform 155ms cubic-bezier(.2,.8,.2,1), opacity 155ms ease-out;
-    }
-    .tsugi-home-collection-tile[data-collection-parallax='tracking']:hover:not(:active,:focus-visible)::before {
-      transform:var(--collection-parallax-transform);
-      opacity:1;
-    }
-    .tsugi-home-collection-tile:is(:active,:focus-visible,[data-collection-parallax='paused'])::before {transition:none}
-  }
-}
 .tsugi-home-collection-tile[data-collection-art='discover'] {
   --collection-upper:#273c53;--collection-lower:#10192a;
   --collection-art:radial-gradient(ellipse at 92% -18%,var(--collection-upper),transparent 74%),

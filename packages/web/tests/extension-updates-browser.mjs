@@ -68,8 +68,8 @@ function installExtensionUpdateFixture() {
   };
 }
 
-export async function verifyExtensionUpdatesBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: 'en-GB', reducedMotion: 'reduce' });
+export async function verifyExtensionUpdatesBrowser({ browser, origin, installDesktopFixture, screenshotDir, reducedMotion = 'reduce' }) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: 'en-GB', reducedMotion });
   page.setDefaultTimeout(20_000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -120,6 +120,9 @@ export async function verifyExtensionUpdatesBrowser({ browser, origin, installDe
     assert.deepEqual(await requests(), [pkg(1), pkg(2), pkg(3)], 'selected updates run in display order and exclude obsolete packages');
     assert.equal(await page.evaluate(() => window.__extensionUpdateFixture.maxActive), 1, 'native updates never overlap');
     assert.equal(await results.getByText('Updated to 1.6.2.', { exact: true }).count(), 3);
+    assert.deepEqual(await results.locator('.tsugi-read-row').evaluateAll(rows=>rows.map(row=>row.getAttribute('data-list-entrance'))),
+      reducedMotion === 'reduce' ? [null,null,null] : ['0','45','90'], 'result rows stagger without gating native update feedback');
+
 
     await fresh();
     await page.evaluate(packageName => { window.__extensionUpdateFixture.outcomes[packageName] = 'rolled-back'; }, pkg(2));

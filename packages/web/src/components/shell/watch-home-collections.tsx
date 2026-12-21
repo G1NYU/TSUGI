@@ -1,3 +1,4 @@
+import { MagicCardLight, useMagicCardSpotlight } from '@/components/magic-card';
 import { ActionMorph } from '@/components/action-morph';
 import React from 'react';
 import { t } from '@lingui/core/macro';
@@ -67,82 +68,12 @@ function CollectionArrows(){
     <CarouselNext data-dir="next" aria-label={t`Next collections`}/>
   </div>;
 }
-const collectionParallaxMedia='(any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference)';
-const parallaxTransform='--collection-parallax-transform';
-type HoverSample={tile:HTMLButtonElement;x:number;y:number};
-
-function useCollectionParallax(){
-  const hover=React.useRef<{tile:HTMLButtonElement|null;sample:HoverSample|null;frame:number}>({tile:null,sample:null,frame:0});
-  const clear=React.useCallback((immediately=false)=>{
-    const current=hover.current;
-    if(current.frame)cancelAnimationFrame(current.frame);
-    current.frame=0;current.sample=null;
-    if(!current.tile)return;
-    if(immediately)current.tile.dataset.collectionParallax='paused';
-    else delete current.tile.dataset.collectionParallax;
-    current.tile.style.removeProperty(parallaxTransform);
-    current.tile=null;
-  },[]);
-  React.useEffect(()=>{
-    const motion=window.matchMedia(collectionParallaxMedia),colors=window.matchMedia('(forced-colors: active)');
-    const reset=()=>clear(true);
-    motion.addEventListener('change',reset);
-    colors.addEventListener('change',reset);
-    window.addEventListener('blur',reset);
-    return ()=>{
-      motion.removeEventListener('change',reset);
-      colors.removeEventListener('change',reset);
-      window.removeEventListener('blur',reset);
-      reset();
-    };
-  },[clear]);
-
-  function track(event:React.PointerEvent<HTMLElement>){
-    if(event.pointerType!=='mouse'||!event.isPrimary||event.buttons!==0){clear(true);return;}
-    const target=event.target;
-    const tile=target instanceof Element?target.closest<HTMLButtonElement>('.tsugi-home-collection-tile'):null;
-    if(!tile){clear();return;}
-    if(tile.matches(':focus-visible')||tile.hasPointerCapture(event.pointerId)){clear(true);return;}
-    const current=hover.current;
-    if(current.tile!==tile){clear();current.tile=tile;}
-    current.sample={tile,x:event.clientX,y:event.clientY};
-    if(current.frame)return;
-    // At most one geometry read / artwork write per pointer frame, with no
-    // React state or drag/click changes. No polling and no idle animation loop.
-    current.frame=requestAnimationFrame(()=>{
-      current.frame=0;
-      const sample=current.sample;current.sample=null;
-      if(!sample?.tile.isConnected||!matchMedia(collectionParallaxMedia).matches||
-          matchMedia('(forced-colors: active)').matches){clear(true);return;}
-      const rect=sample.tile.getBoundingClientRect();
-      if(!rect.width||!rect.height)return;
-      const x=(sample.x-rect.left)/rect.width*2-1;
-      const y=(sample.y-rect.top)/rect.height*2-1;
-      const clamp=(n:number)=>Math.max(-1,Math.min(1,n));
-      // Drift the shared sheen a few pixels without moving or scaling the art.
-      const offsetX=(clamp(x)*Math.min(10,rect.width*.045)).toFixed(1);
-      const offsetY=(clamp(y)*Math.min(7,rect.height*.045)).toFixed(1);
-      const transform=`translate3d(${offsetX}px,${offsetY}px,0)`;
-      if(sample.tile.style.getPropertyValue(parallaxTransform)!==transform)sample.tile.style.setProperty(parallaxTransform,transform);
-      if(sample.tile.dataset.collectionParallax!=='tracking')sample.tile.dataset.collectionParallax='tracking';
-    });
-  }
-  return {
-    onPointerMove:track,
-    onPointerLeave:()=>clear(),
-    onPointerDownCapture:()=>clear(true),
-    onPointerCancel:()=>clear(true),
-    onGotPointerCapture:()=>clear(true),
-    onLostPointerCapture:()=>clear(true),
-    onKeyDownCapture:()=>clear(true),
-  };
-}
 export function HomeCollectionRow({group,pinned,busy,onTogglePin,selection,select,children}:{
   group:HomeCollectionGroup;pinned:boolean;busy:boolean;onTogglePin():void;selection:HomeCollectionSelection|null;select(selection:HomeCollectionSelection):void;children?:React.ReactNode;
 }){
   const heading=React.useId(),panel=React.useId();
-  const label=homeCollectionGroupLabel(group),parallax=useCollectionParallax();
-  return <section {...parallax} className="tsugi-home-collections" aria-labelledby={heading} data-ui="watch-home-collections" data-collection-group={group}>
+  const label=homeCollectionGroupLabel(group),spotlight=useMagicCardSpotlight();
+  return <section {...spotlight} className="tsugi-home-collections" aria-labelledby={heading} data-ui="watch-home-collections" data-collection-group={group}>
     <header className="tsugi-home-collection-heading">
       <h3 id={heading}>{label}</h3>
       <button type="button" className="tsugi-home-collection-pin" aria-label={t`Pin ${label}`} aria-pressed={pinned}
@@ -155,9 +86,10 @@ export function HomeCollectionRow({group,pinned,busy,onTogglePin,selection,selec
         {collectionTiles(group).map(tile=>{
           const open=selection?.tile.id===tile.id;
           return <CarouselItem key={tile.id} className="tsugi-home-collection-slide">
-            <button type="button" className="tsugi-home-collection-tile" data-collection-tile={tile.id} data-collection-art={tile.kind==='provider'?'service':tile.type===undefined?'genre':'discover'} aria-label={tile.label}
+            <button type="button" className="tsugi-home-collection-tile" data-magic-card="" data-collection-tile={tile.id} data-collection-art={tile.kind==='provider'?'service':tile.type===undefined?'genre':'discover'} aria-label={tile.label}
               aria-expanded={open} aria-controls={open?panel:undefined} onClick={event=>select({group,tile,opener:event.currentTarget})}>
               <CollectionTileArt tile={tile}/>
+              <MagicCardLight/>
             </button>
           </CarouselItem>;
         })}

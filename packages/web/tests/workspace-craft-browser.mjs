@@ -319,8 +319,6 @@ export async function verifyWorkspaceCraftBrowser({browser,origin,installDesktop
       await watch.locator('[data-ui="watch-profile-picker"]').getByRole('button',{name:/^Default 1 addon/}).click();
       const hub=watch.locator('[data-ui="watch-hub-picker"]');
       const standalone=hub.locator('[data-watch-destination="standalone"]');
-      const alternate=hub.locator('button[data-watch-destination]:not([aria-pressed="true"]):enabled').first();
-      await verifyButtonFeedback(page,alternate,'watch-hub-card',motion,{scale:false});
       const anime=hub.locator('[data-watch-destination="anime"]');
       await standalone.click();
       await anime.click();

@@ -74,6 +74,34 @@ function originalTone() {
   return wav;
 }
 
+// Compare compositor output inside the transformed overlap, not just CSS opacity.
+export async function galleryOverlapPixels(page,flow,frontSelector,backSelector) {
+  const point=await flow.evaluate((node,[frontSelector,backSelector])=>{
+    const front=node.querySelector(frontSelector),back=node.querySelector(backSelector);
+    const a=front.getBoundingClientRect(),b=back.getBoundingClientRect();
+    for(let y=Math.ceil(Math.max(a.top,b.top))+14;y<Math.min(a.bottom,b.bottom)-14;y+=8){
+      for(let x=Math.ceil(Math.max(a.left,b.left))+14;x<Math.min(a.right,b.right)-14;x+=8){
+        const hit=(dx,dy)=>{
+          const layers=document.elementsFromPoint(x+dx,y+dy);
+          const f=layers.findIndex(el=>front.contains(el)), r=layers.findIndex(el=>back.contains(el));
+          return f>=0&&r>f;
+        };
+        if([[0,0],[-5,0],[5,0],[0,-5],[0,5]].every(([dx,dy])=>hit(dx,dy)))return {x,y};
+      }
+    }
+    return null;
+  },[frontSelector,backSelector]);
+  assert.ok(point,'fixture covers must overlap in front-to-back order');
+  const clip={x:point.x-4,y:point.y-4,width:8,height:8};
+  const shown=await page.screenshot({clip,animations:'disabled',scale:'css'});
+  const back=flow.locator(backSelector);
+  const old=await back.evaluate(el=>{const previous=el.style.visibility;el.style.visibility='hidden';return previous;});
+  let hidden;
+  try { hidden=await page.screenshot({clip,animations:'disabled',scale:'css'}); }
+  finally { await back.evaluate((el,previous)=>{el.style.visibility=previous;},old); }
+  return shown.equals(hidden);
+}
+
 export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
   const page = await browser.newPage({ viewport: { width: 2048, height: 1124 }, locale: 'en-GB' });
   page.setDefaultTimeout(20_000);
@@ -231,7 +259,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       await deck.waitFor();
       assert.deepEqual(await inkline.evaluateAll(glyphs=>glyphs.map(glyph=>[
         glyph.dataset.prototypeGlyph,glyph.getAttribute('stroke-width'),glyph.getAttribute('fill'),
-      ])),[['previous','1.45','none'],['pause','1.45','none'],['next','1.45','none']]);
+      ])),[['previous','1.65','none'],['pause','1.65','none'],['next','1.65','none']]);
       assert.equal(await deck.getByText('Tape Deck',{exact:true}).count(),0,'no duplicate title printed on the case');
       assert.equal(await deck.locator('.sk-case').getAttribute('data-color'),'graphite');
       const monitor=deck.locator('[data-ui="tape-liquid-monitor"]');
@@ -371,7 +399,10 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
             const rect=el=>el.getBoundingClientRect();
             const r=rect(node),l=rect(source),sr=rect(slider),svg=rect(node.querySelector('svg'));
             const center=r=>(r.left+r.right)/2;
+            const badge=node.closest('.oto-audio-badges')?.querySelector('[data-kind="codec"],[data-kind="quality"]');
+            const b=badge&&rect(badge);
             return {source:source.textContent, level:Number(stage.style.getPropertyValue('--tsugi-audio-energy')),
+              badgeOffset:b?Math.abs((b.top+b.bottom-l.top-l.bottom)/2):null,
               centerDelta:Math.abs(center(svg)-center(l)),sourceGap:r.top-l.bottom, needleWidth:svg.width,
               noPanel:!stage.querySelector('.oto-gallery-output')&&!node.contains(slider),
               clear:sr.right<=r.left||sr.left>=r.right||sr.top>=r.bottom||sr.bottom<=r.top,
@@ -380,6 +411,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
           console.log('Source meter',layout,width,height,readings);
           assert.equal(readings.source,'Original music source');
           assert.ok(readings.centerDelta<=1&&readings.sourceGap>=3&&readings.needleWidth>=59,'needle is centered directly below the source');
+          assert.ok(readings.badgeOffset!==null&&readings.badgeOffset<=.5,'source and audio badge share a center line');
           assert.ok(readings.noPanel&&readings.clear&&readings.fits,'meter is separate from the slider and safely fits');
           await capture('unboxed-meter-'+layout+'-'+width+'x'+height);
         }
@@ -782,7 +814,11 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         if(pack.id==='cutline')assert.ok(metrics[0].clip.startsWith('polygon('));
         if(pack.id==='capsule')assert.equal(metrics[0].radius,'13px');
         if(pack.id==='reference')assert.equal(metrics[0].radius,'0px');
-      }else assert.equal(await preview.locator('.audio-pack-badge').count(),0,'original markup remains native');
+      }else{
+        assert.equal(await preview.locator('.audio-pack-badge').count(),0,'original markup remains native');
+        const colors=await preview.locator('[data-kind]').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).color));
+        assert.equal(new Set(colors).size,colors.length,'each Original preview badge has a distinct text color');
+      }
     }
     const customPack={...bundledPacks.find(p=>p.id==='alloy'),id:'fixture-alloy',name:'Fixture Alloy'};
     const jsonFile=accentSettings.getByLabel('Import audio badge JSON',{exact:true});
@@ -971,8 +1007,11 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         assert.equal(await flow.locator('button[data-offset]').count(),2,'actual queue has two following sleeves, no invented previous covers');
         assert.deepEqual(await flow.locator('button[data-offset]').evaluateAll(nodes=>nodes.map(node=>Number(node.dataset.queueIndex))),[1,2]);
         assert.ok(await flow.locator('button[data-offset="1"]').evaluate(node=>{
-          const style=getComputedStyle(node);return style.transform!=='none'&&style.opacity!=='1';
-        }),'adjacent sleeve has a real perspective transform');
+          const style=getComputedStyle(node);
+          return style.transform!=='none'&&style.opacity==='1'&&getComputedStyle(node.querySelector('.oto-gallery-side-art')).filter.includes('brightness');
+        }),'adjacent sleeve uses perspective and shading without being see-through');
+        assert.ok(await galleryOverlapPixels(page,flow,'button[data-offset="1"]','button[data-offset="2"]'),
+          'the rear cover has no effect on foreground overlap pixels');
         assert.ok(await stage.locator('[data-ui="gallery-glass-transport"]').evaluate(node=>{
           const style=getComputedStyle(node);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.backgroundImage==='none'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none';
         }),'Gallery transport is unframed in reduced transparency');

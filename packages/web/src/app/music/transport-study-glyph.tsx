@@ -18,20 +18,20 @@ const prismFaces = {
 };
 
 const inklineFaces = {
-  play: 'M6.5 4.7a.85.85 0 0 1 1.28-.74l12.95 7.3a.85.85 0 0 1 0 1.48l-12.95 7.3a.85.85 0 0 1-1.28-.74z',
-  previous: 'M4 5.3h1.7v13.4H4zM18.5 5.5v13L6.5 12z',
-  next: 'M18.3 5.3H20v13.4h-1.7zM5.5 5.5v13l12-6.5z',
-  shuffle: 'M3.3 6.7h2.85c4.4 0 5.55 10.6 10 10.6h4.4m-3.1-3.05 3.2 3.05-3.2 3.05M3.3 17.3h2.85c4.4 0 5.55-10.6 10-10.6h4.4m-3.1-3.05 3.2 3.05-3.2 3.05',
-  repeat: 'M20.2 6.8H8.25A4.45 4.45 0 0 0 3.8 11.25M17.3 3.9l2.9 2.9-2.9 2.9M3.8 17.2h11.95a4.45 4.45 0 0 0 4.45-4.45M6.7 14.3l-2.9 2.9 2.9 2.9',
+  play: 'M7 5.8a1 1 0 0 1 1.5-.86l11 6.2a1 1 0 0 1 0 1.72l-11 6.2A1 1 0 0 1 7 18.2z',
+  previous: 'M5 5.5v13M18.5 5.8v12.4L8 12z',
+  next: 'M19 5.5v13M5.5 5.8v12.4L16 12z',
+  shuffle: 'M3.5 6.5H6c4.5 0 6 11 10.5 11H21m-3-3 3 3-3 3M3.5 17.5H6c4.5 0 6-11 10.5-11H21m-3-3 3 3-3 3',
+  repeat: 'M20.5 7H8a4.5 4.5 0 0 0-4.5 4.5M17.5 4l3 3-3 3M3.5 17H16a4.5 4.5 0 0 0 4.5-4.5M6.5 14l-3 3 3 3',
 };
 /* eslint-enable lingui/no-unlocalized-strings */
 export function TransportStudyGlyph({ action, paused, style }: { action: TransportAction; paused: boolean; style?: 'modern'|'prism'|'inkline' }) {
   const symbol=action==='toggle'?(paused?'play':'pause'):action;
   if (style==='inkline') {
-    return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round"
+    return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"
       aria-hidden="true" focusable="false" className="tsugi-transport-study-glyph" data-prototype-glyph={symbol}>
       {symbol==='pause'
-        ? <><rect x="7.5" y="4.65" width="2.85" height="14.7" rx=".7"/><rect x="13.65" y="4.65" width="2.85" height="14.7" rx=".7"/></>
+        ? <><rect x="7" y="4.75" width="3" height="14.5" rx=".8"/><rect x="14" y="4.75" width="3" height="14.5" rx=".8"/></>
         : <path d={inklineFaces[symbol]}/>}
     </svg>;
   }

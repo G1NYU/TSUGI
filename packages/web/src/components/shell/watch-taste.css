@@ -467,36 +467,6 @@ body:has([data-ui='reading-music-controls']) .tsugi-taste {
 }
 @media (forced-colors:active) { .tsugi-hype-scene { display:none; } }
 
-.tsugi-taste-wave {
-  display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:clamp(10px,2cqi,26px);
-  inline-size:100%; min-block-size:44px; padding-inline:var(--taste-inset);
-  border-radius:var(--tsugi-radius-control,8px); color:var(--taste-muted); font-size:12px;
-  background:radial-gradient(ellipse at center,color-mix(in srgb,var(--taste-accent) 7%,transparent),transparent 68%);
-}
-.tsugi-taste-wave:hover,.tsugi-taste-wave:focus-visible { color:var(--tsugi-ink); }
-.tsugi-taste-wave-id { display:flex; align-items:center; gap:7px; color:var(--tsugi-ink); font-weight:690; }
-.tsugi-taste-wave-id svg { inline-size:17px; block-size:17px; color:var(--taste-accent); }
-.tsugi-taste-wave > svg { justify-self:center; inline-size:min(100%,760px); block-size:36px; overflow:visible; }
-.tsugi-taste-wave path {
-  fill:none; stroke:var(--taste-accent); stroke-width:1.75; stroke-linecap:round;
-  transform-origin:center; transform-box:view-box; opacity:.72;
-}
-.tsugi-taste-wave[data-signal-state='asking'] { background-color:color-mix(in srgb,var(--taste-accent) 5%,transparent); }
-.tsugi-taste-wave[data-signal-state='asking'] path { opacity:1; }
-.tsugi-taste-wave-status { min-inline-size:8ch; text-align:end; }
-@media (prefers-reduced-motion:no-preference) {
-  .tsugi-taste-wave[data-signal-visible] path { animation:tsugi-taste-wave-breathe 2.4s ease-in-out infinite alternate; }
-  .tsugi-taste-wave[data-signal-visible] path[data-phase='1'] { animation-delay:-.4s; }
-  .tsugi-taste-wave[data-signal-visible] path[data-phase='2'] { animation-delay:-.8s; }
-  .tsugi-taste-wave[data-signal-visible] path[data-phase='3'] { animation-delay:-1.2s; }
-  .tsugi-taste-wave[data-signal-state='asking'] path { animation-duration:.85s; }
-  @keyframes tsugi-taste-wave-breathe {
-    from { transform:scaleY(.55); }
-    to { transform:scaleY(1.13); }
-  }
-}
-@media (forced-colors:active) { .tsugi-taste-wave path { stroke:ButtonText; } }
-
 .tsugi-taste-mission { container-type:inline-size; display:flex; flex-direction:column; }
 .tsugi-taste-mission-deck {
   display:grid; grid-template-columns:minmax(0,.8fr) minmax(0,1.35fr);
