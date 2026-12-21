@@ -11,6 +11,7 @@ $version = switch -CaseSensitive ($env:GITHUB_REF) {
     'refs/heads/research/tsugi-0.9.9-rc' { '0.9.9' }
     'refs/heads/research/tsugi-1.0.0-rc' { '1.0.0' }
     'refs/heads/research/tsugi-automix-refill' { '1.0.1' }
+    'refs/heads/research/tsugi-1.0.2-rc' { '1.0.2' }
 }
 if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or
     -not $version -or
@@ -76,7 +77,9 @@ $process = Start-Process -FilePath $compilerInstaller -ArgumentList ('/VERYSILEN
 if ($process.ExitCode -ne 0) { throw 'Inno Setup bootstrap failed.' }
 & './packages/desktop/scripts/build-tsugi-installer.ps1' -PortableZip $zip -OutputDir installer-output -Compiler (Join-Path $compilerRoot 'ISCC.exe') -Version $version
 $setup = 'installer-output/Tsugi-windows-x64-setup.exe'
-$previousVersion, $previousHash = if ($version -ceq '1.0.1') {
+$previousVersion, $previousHash = if ($version -ceq '1.0.2') {
+    '1.0.1', '8f651bbc8a4df213f0559be1a35ce6a0828182454e128b79885fba12ab000c9e'
+} elseif ($version -ceq '1.0.1') {
     '1.0.0', '2dc40ecf28b5f6e866e6371bd31f7d46e52bb1642f75a2de2b460a187e6a6136'
 } elseif ($version -ceq '1.0.0') {
     '0.9.9', 'a174e29f9ec5946f456997ce5c6681da1c94e175eca120dacb557913556d689a'
