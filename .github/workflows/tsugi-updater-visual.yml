@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
       - name: Verify the native dialog is visible before allowing any install
         shell: pwsh
-        run: ./tools/tsugi-updater-qa/test-window-visual.ps1
+        run: ./tools/tsugi-updater-qa/test-window-visual.ps1 -UseFixtureOwner
       - uses: actions/upload-artifact@v7
         if: always()
         with:

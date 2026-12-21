@@ -1,4 +1,4 @@
-param([string]$CandidateSetup)
+param([string]$CandidateSetup, [switch]$UseFixtureOwner)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted') {
@@ -44,15 +44,29 @@ Add-Type -AssemblyName WindowsBase
 Add-Type -AssemblyName UIAutomationTypes
 Add-Type -AssemblyName UIAutomationClient
 $appFile = Join-Path $root 'current/Tsugi.exe'
-$app = Start-Process -FilePath $appFile -WorkingDirectory (Split-Path -Parent $appFile) -PassThru
-$deadline = [DateTime]::UtcNow.AddSeconds(25)
-do {
-    $app.Refresh()
-    if ($app.HasExited) { throw 'The starting TSUGI app closed early.' }
-    if ($app.MainWindowHandle -ne [IntPtr]::Zero) { break }
-    Start-Sleep -Milliseconds 100
-} while ([DateTime]::UtcNow -lt $deadline)
-if ($app.MainWindowHandle -eq [IntPtr]::Zero) { throw 'Could not open the starting TSUGI version.' }
+if ($UseFixtureOwner) {
+    # The owned fixture process exits naturally on EOF. This checks the
+    # real Setup and window after exit, not the live app's close handler.
+    $ownerStart = [Diagnostics.ProcessStartInfo]::new(
+      (Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'))
+    $ownerStart.UseShellExecute = $false
+    $ownerStart.RedirectStandardInput = $true
+    $ownerStart.CreateNoWindow = $true
+    foreach ($arg in @('-NoLogo', '-NoProfile', '-NonInteractive', '-Command', '[void][Console]::OpenStandardInput().ReadByte()')) {
+        $ownerStart.ArgumentList.Add($arg)
+    }
+    $app = [Diagnostics.Process]::Start($ownerStart)
+} else {
+    $app = Start-Process -FilePath $appFile -WorkingDirectory (Split-Path -Parent $appFile) -PassThru
+    $deadline = [DateTime]::UtcNow.AddSeconds(25)
+    do {
+        $app.Refresh()
+        if ($app.HasExited) { throw 'The starting TSUGI app closed early.' }
+        if ($app.MainWindowHandle -ne [IntPtr]::Zero) { break }
+        Start-Sleep -Milliseconds 100
+    } while ([DateTime]::UtcNow -lt $deadline)
+    if ($app.MainWindowHandle -eq [IntPtr]::Zero) { throw 'Could not open the starting TSUGI version.' }
+}
 
 $data = Join-Path $env:LOCALAPPDATA 'TSUGI'
 $probe = Join-Path $data 'visual-upgrade-probe.txt'
@@ -80,30 +94,32 @@ $scope = [Windows.Automation.TreeScope]::Descendants
 $desktop = [Windows.Automation.AutomationElement]::RootElement
 $closeName = [Windows.Automation.PropertyCondition]::new(
     [Windows.Automation.AutomationElement]::NameProperty, 'Close')
-$oldProcess = [Windows.Automation.PropertyCondition]::new(
-    [Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$app.Id)
-$closeDeadline = [DateTime]::UtcNow.AddSeconds(35)
-$close = $null
-do {
-    # The first HWND can be the startup splash rather than the live app.
-    foreach ($oldWindow in $desktop.FindAll([Windows.Automation.TreeScope]::Children, $oldProcess)) {
-        foreach ($control in $oldWindow.FindAll($scope, $closeName)) {
-            if ($control.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and
-                $control.Current.IsEnabled -and -not $control.Current.IsOffscreen -and
-                $control.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$close)) { break }
+if (-not $UseFixtureOwner) {
+    $oldProcess = [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$app.Id)
+    $closeDeadline = [DateTime]::UtcNow.AddSeconds(35)
+    $close = $null
+    do {
+        # The first HWND can be the startup splash rather than the live app.
+        foreach ($oldWindow in $desktop.FindAll([Windows.Automation.TreeScope]::Children, $oldProcess)) {
+            foreach ($control in $oldWindow.FindAll($scope, $closeName)) {
+                if ($control.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and
+                    $control.Current.IsEnabled -and -not $control.Current.IsOffscreen -and
+                    $control.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$close)) { break }
+            }
+            if ($close) { break }
         }
         if ($close) { break }
+        Start-Sleep -Milliseconds 100
+    } while ([DateTime]::UtcNow -lt $closeDeadline)
+    if (-not $close) {
+        $labels = foreach ($oldWindow in $desktop.FindAll([Windows.Automation.TreeScope]::Children, $oldProcess)) {
+            $oldWindow.FindAll($scope, [Windows.Automation.Condition]::TrueCondition) |
+                ForEach-Object { if ($_.Current.Name) { $_.Current.Name } }
+        }
+        Write-Host ('Original TSUGI labels: ' + (($labels | Select-Object -First 35) -join ' | '))
+        throw 'The original TSUGI close control did not become available.'
     }
-    if ($close) { break }
-    Start-Sleep -Milliseconds 100
-} while ([DateTime]::UtcNow -lt $closeDeadline)
-if (-not $close) {
-    $labels = foreach ($oldWindow in $desktop.FindAll([Windows.Automation.TreeScope]::Children, $oldProcess)) {
-        $oldWindow.FindAll($scope, [Windows.Automation.Condition]::TrueCondition) |
-            ForEach-Object { if ($_.Current.Name) { $_.Current.Name } }
-    }
-    Write-Host ('Original TSUGI labels: ' + (($labels | Select-Object -First 35) -join ' | '))
-    throw 'The original TSUGI close control did not become available.'
 }
 
 function Find-Label($window, [string]$name) {
@@ -143,7 +159,7 @@ try {
     $pipe.Flush()
     # Handoff::commit owns and immediately drops its stdin handle.
     $pipe.Dispose()
-    $close.Invoke()
+    if ($UseFixtureOwner) { $app.StandardInput.Close() } else { $close.Invoke() }
     $deadline = [DateTime]::UtcNow.AddSeconds(50)
     $captured = $false
     $afterCloseCaptured = $false
