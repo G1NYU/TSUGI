@@ -238,8 +238,8 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,re
             <div className="oto-reference-desk-body" {...deskViewport}>{queuePanel}</div>
           </section>
         </> : layout === 'tape' ? <TapeDeck p={p} artwork={art} metadata={metadata} source={quality} status={status}
-          timeline={<Timeline p={p} palette={palette} ruler />} transport={<Transport p={p} palette={palette} appearance="classic" />}
-          tools={tools} volume={<VolumeControl compact value={p.volume} onChange={p.onVolume} />} /> : layout === 'offcut' ? <>
+          queueOpen={pane === 'queue'} queueRef={queueTrigger} lyricRef={lyricTrigger} onQueue={()=>selectPane('queue')} onLyrics={()=>selectPane('lyrics')}
+          volume={<VolumeControl compact value={p.volume} onChange={p.onVolume} />} /> : layout === 'offcut' ? <>
           <figure className="oto-offcut-sleeve">
             {art}
             <figcaption className="oto-offcut-caption"><span>{song.artworkURL ? <Trans>Album artwork</Trans> : <Trans>No album artwork</Trans>}</span><span><CatalogueByline track={song} kind={song.album?'album':'artist'} open={openCurrent}/></span></figcaption>

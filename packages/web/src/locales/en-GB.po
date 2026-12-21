@@ -6902,3 +6902,11 @@ msgstr "Relative"
 #: src/app/music/gallery-signal.tsx
 msgid "Static"
 msgstr "Static"
+
+#: src/app/music/wave-seeker.tsx
+msgid "{elapsed} of {total}"
+msgstr "{elapsed} of {total}"
+
+#: src/app/music/tape-deck.tsx
+msgid "One"
+msgstr "One"

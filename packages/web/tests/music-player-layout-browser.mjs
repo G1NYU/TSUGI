@@ -227,8 +227,20 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       const play = deck.locator('[data-transport-action="toggle"]');
       const reel = deck.locator('.oto-tape-reel').first();
       await deck.waitFor();
-      assert.ok(await deck.locator('.oto-transport button').evaluateAll(nodes=>nodes.length===5&&nodes.every(button=>
-        getComputedStyle(button.querySelector('svg')).color==='rgb(40, 30, 22)')));
+      for(const klass of ['sk-case','sk-button','sk-pad','sk-ribbon','sk-slide','sk-lamp','sk-grille','sk-print','sk-screwpart']) {
+        assert.ok(await deck.locator('.'+klass).count()>0,klass+' is rendered from the registry');
+      }
+      const repeat=deck.getByRole('slider',{name:'Repeat',exact:true});
+      await repeat.press('ArrowRight');
+      assert.equal(await repeat.getAttribute('aria-valuetext'),'All');
+      await repeat.press('ArrowRight');
+      assert.equal(await repeat.getAttribute('aria-valuetext'),'One');
+      await repeat.press('Home');
+      const shuffle=deck.getByRole('button',{name:'Shuffle',exact:true});
+      await shuffle.press('Space');
+      assert.equal(await shuffle.getAttribute('aria-pressed'),'true');
+      await shuffle.click();
+      assert.equal(await shuffle.getAttribute('aria-pressed'),'false');
       await page.waitForFunction(()=>document.querySelector('[data-ui="tape-progress"]'));
       assert.equal(await reel.evaluate(node=>getComputedStyle(node).animationPlayState),'running');
       await play.click();
@@ -250,19 +262,23 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       await page.keyboard.press('Shift+Tab');
       assert.ok(await play.evaluate(node=>node.matches(':focus-visible') && getComputedStyle(node).outlineStyle==='solid'));
       await play.hover();
-      assert.match(await play.evaluate(node=>getComputedStyle(node).filter),/brightness/);
+      assert.ok(await play.evaluate(node=>node.matches(':hover')));
       await play.click();
       await page.waitForFunction(()=>document.querySelector('[data-ui="tape-deck"]')?.dataset.playing==='true');
       for (const [width,height] of [[2560,1440],[440,900]]) {
         await page.setViewportSize({width,height});
+        await page.mouse.move(2,2);
         const geometry = await deck.evaluate(node=>{
           const rect=node.getBoundingClientRect();
           const stage=node.closest('.oto-player');
           const consoleBox=node.firstElementChild.getBoundingClientRect();
           const hud=stage.querySelector('.oto-reference-hud').getBoundingClientRect();
-          return {left:rect.left,right:innerWidth-rect.right, overflow:stage.scrollWidth-innerWidth, clearance:consoleBox.top-hud.bottom};
+          const box=sel=>node.querySelector(sel).getBoundingClientRect();
+          const trim=box('.oto-tape-case'), monitor=box('.oto-tape-monitor'), cassette=box('.oto-tape-cassette-well');
+          const internalDelta=Math.abs(trim.right-monitor.right-(cassette.left-trim.left));
+          return {internalDelta,left:rect.left,right:innerWidth-rect.right, overflow:stage.scrollWidth-innerWidth, clearance:consoleBox.top-hud.bottom};
         });
-        assert.ok(geometry.left>=12&&geometry.right>=12&&Math.abs(geometry.left-geometry.right)<=2&&geometry.overflow<=1&&geometry.clearance>=8,JSON.stringify(geometry));
+        assert.ok(geometry.left>=12&&geometry.right>=12&&Math.abs(geometry.left-geometry.right)<=2&&geometry.overflow<=1&&geometry.clearance>=8&&geometry.internalDelta<=2,JSON.stringify(geometry));
         await capture('tape-deck-'+width+'x'+height);
       }
       await page.emulateMedia({reducedMotion:'reduce'});
@@ -272,9 +288,11 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       const queue=dialog.getByRole('region',{name:'Queue controls',exact:true});
       await queue.waitFor();
       await queue.getByRole('button',{name:'Close queue',exact:true}).click();
+      assert.ok(await deck.getByRole('button',{name:'Queue',exact:true}).evaluate(node=>document.activeElement===node));
       await deck.getByRole('button',{name:'Lyrics',exact:true}).click();
       await dialog.getByRole('button',{name:'Close lyrics',exact:true}).click();
       await deck.waitFor();
+      assert.ok(await deck.getByRole('button',{name:'Lyrics',exact:true}).evaluate(node=>document.activeElement===node));
       assert.equal(await collectionAudio.getAttribute('data-audio-request'),collectionRequest);
       assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').count(),1);
       await pick('default');

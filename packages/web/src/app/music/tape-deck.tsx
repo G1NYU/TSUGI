@@ -1,7 +1,29 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
+import { t } from '@lingui/core/macro';
+import { SynthKit } from './synthkit/synthkit';
+import { Case } from './synthkit/case';
+import { Print } from './synthkit/print';
+import { Lamp } from './synthkit/lamp';
+import { Ribbon } from './synthkit/ribbon';
+import { SlideSwitch } from './synthkit/slide-switch';
+import { Button } from './synthkit/button';
+import { Pad } from './synthkit/pad';
+import { Grille } from './synthkit/grille';
+import { Screw } from './synthkit/screw';
+import { TransportGlyph } from './transport-glyph';
 import { Trans } from '@lingui/react/macro';
 import { musicTime } from '@/lib/music/player-visuals';
 import type { MusicPlayerProps } from './player';
+import './synthkit/synthkit.css';
+import './synthkit/case.css';
+import './synthkit/print.css';
+import './synthkit/lamp.css';
+import './synthkit/ribbon.css';
+import './synthkit/slide-switch.css';
+import './synthkit/button.css';
+import './synthkit/pad.css';
+import './synthkit/grille.css';
+import './synthkit/screw.css';
 import './tape-deck.css';
 
 // VFD transport drawing adapted from SynthKit (Cory Williams, MIT).
@@ -22,41 +44,84 @@ function Reel({ center }: { center:number }) {
   </g>;
 }
 
-export function TapeDeck({ p, artwork, metadata, source, timeline, transport, tools, volume, status }: {
-  p: Pick<MusicPlayerProps,'position'|'duration'|'paused'|'loading'|'error'|'visible'>;
-  artwork:ReactNode; metadata:ReactNode; source:ReactNode; timeline:ReactNode;
-  transport:ReactNode; tools:ReactNode; volume:ReactNode; status:ReactNode;
+
+export function TapeDeck({ p, artwork, metadata, source, volume, status, queueOpen, queueRef, lyricRef, onQueue, onLyrics }: {
+  p: MusicPlayerProps;
+  artwork:ReactNode; metadata:ReactNode; source:ReactNode; volume:ReactNode; status:ReactNode;
+  queueOpen:boolean; queueRef:Ref<HTMLButtonElement>; lyricRef:Ref<HTMLButtonElement>;
+  onQueue():void; onLyrics():void;
 }) {
   const hasDuration = Number.isFinite(p.duration) && p.duration > 0;
-  const position = Number.isFinite(p.position) ? Math.max(0, p.position) : 0;
-  const percent = hasDuration ? Math.min(100, 100 * position / p.duration) : 0;
+  const rawTime = Number.isFinite(p.position) ? Math.max(0, p.position) : 0;
+  const position = hasDuration ? Math.min(rawTime, p.duration) : rawTime;
+  const percent = hasDuration ? 100 * position / p.duration : 0;
+  const elapsed = musicTime(position), total = musicTime(p.duration);
   const active = !p.paused && !p.loading && !p.error && p.visible !== false;
+  const state = p.error ? t`Unavailable` : p.loading ? t`Loading` : active ? t`Playing` : t`Paused`;
+  const modes = {off:t`Off`,all:t`All`,one:t`One`};
   return <section className="oto-tape" data-ui="tape-deck" data-playing={active}>
-    <div className="oto-tape-deck">
-      <div className="oto-tape-name"><span><Trans>Tape Deck</Trans></span><span><Trans>TSUGI / MUSIC</Trans></span></div>
-      <div className="oto-tape-glass">
-        <div className="oto-tape-display-head"><span className="oto-tape-lamp">{p.error ? <Trans>Unavailable</Trans> : p.loading ? <Trans>Loading</Trans> : active ? <Trans>Playing</Trans> : <Trans>Paused</Trans>}</span><span aria-hidden="true">VFD</span></div>
-        <svg className="oto-tape-cassette" data-ui="tape-reels" viewBox="0 0 240 118" aria-hidden="true">
-          <rect x="2" y="3" width="236" height="112" rx="8" className="oto-tape-outline" />
-          <path d="M92 101h56l11 12H81z M76 91h88 M56 91Q46 91 46 81 M184 91Q194 91 194 81" className="oto-tape-outline"/>
-          <path d="M106 42h28v18h-28z" className="oto-tape-outline"/>
-          <Reel center={73} /><Reel center={167} />
-        </svg>
-        <div className="oto-tape-readout">
-          <div className="oto-tape-counter"><span><Trans>Elapsed</Trans></span><strong>{musicTime(position)}</strong><small>{hasDuration ? musicTime(p.duration) : '—'}</small></div>
-          {hasDuration && <div className="oto-tape-progress" data-ui="tape-progress" aria-hidden="true">
-            <svg viewBox="0 0 72 72"><circle cx="36" cy="36" r="31"/><circle cx="36" cy="36" r="31" pathLength="100" strokeDasharray="100" style={{strokeDashoffset:100-percent}}/></svg>
-            <span>{Math.floor(percent)}%</span>
-          </div>}
+    <SynthKit className="tsugi-tape-console sk-kit" silent sun="top-left">
+      <Case className="oto-tape-case" finish="brushed" color="cream" bed="none">
+        <div className="oto-tape-layout">
+          <div className="oto-tape-mast">
+            <Print text={t`Tape Deck`} subtitle={t`TSUGI / MUSIC`} size="name" span="6x1" />
+            <Lamp on={active || p.loading || !!p.error} tone={p.error ? 'alert' : 'active'} label={state} span="2x0.5" />
+          </div>
+          <div className="oto-tape-cassette-well">
+            <div className="oto-tape-cartridge">
+              <div className="oto-tape-cartridge-label">
+                {artwork}<div className="oto-tape-track">{metadata}</div>
+              </div>
+              <svg className="oto-tape-cassette" data-ui="tape-reels" viewBox="0 0 240 103" aria-hidden="true">
+                <rect x="36" y="12" width="168" height="77" rx="33" className="oto-tape-window" />
+                <path d="M92 90h56l11 12H81z M76 86h88 M106 42h28v18h-28z" className="oto-tape-outline" />
+                <path d="M110 46h20v10h-20z" fill="#b65c39"/>
+                <Reel center={73} /><Reel center={167} />
+              </svg>
+              <Screw drive="cross" className="oto-tape-fastener" style={{insetInlineStart:6}} />
+              <Screw drive="cross" className="oto-tape-fastener" style={{insetInlineEnd:6}} />
+            </div>
+          </div>
+          <div className="oto-tape-monitor">
+            <div className="oto-tape-readout">
+              <div className="oto-tape-counter"><span><Trans>Elapsed</Trans></span><strong>{elapsed}</strong><small>{hasDuration ? total : '—'}</small></div>
+              {hasDuration && <div className="oto-tape-progress" data-ui="tape-progress" aria-hidden="true">
+                <svg viewBox="0 0 72 72"><circle cx="36" cy="36" r="31"/><circle cx="36" cy="36" r="31" pathLength="100" strokeDasharray="100" style={{strokeDashoffset:100-percent}}/></svg>
+                <span>{Math.floor(percent)}%</span>
+              </div>}
+            </div>
+            <div className="oto-tape-source">{source}</div>
+            {status}
+          </div>
+          <div className="oto-tape-ribbon">
+            <Ribbon flush span="5x0.5" value={hasDuration ? position : 0} max={hasDuration ? p.duration : 1}
+              disabled={!hasDuration || p.loading} aria-label={t`Seek position`}
+              aria-valuetext={hasDuration ? t`${elapsed} of ${total}` : undefined} onValueChange={p.onSeek} />
+          </div>
+          <div className="oto-tape-controls">
+            <div className="oto-tape-transport">
+              <Button color="putty" aria-label={t`Previous track`} data-transport-action="previous" onClick={p.onPrevious}><TransportGlyph action="previous" /></Button>
+              <Button color="tangerine" aria-label={p.paused ? t`Play` : t`Pause`} data-transport-action="toggle"
+                disabled={p.loading} onClick={p.onToggle}><TransportGlyph action="toggle" paused={p.paused} /></Button>
+              <Button color="putty" aria-label={t`Next track`} data-transport-action="next" onClick={()=>p.onNext()}><TransportGlyph action="next" /></Button>
+            </div>
+            <div className="oto-tape-pads">
+              <Pad legend={t`Shuffle`} aria-label={t`Shuffle`} aria-pressed={p.shuffle} lit={p.shuffle} indicator="ring" onClick={()=>p.onShuffle(!p.shuffle)} />
+              <Pad legend={t`Save`} aria-label={t`Favorite`} aria-pressed={p.isFavorite} lit={p.isFavorite} disabled={!p.canFavorite} indicator="ring" onClick={p.onFavorite} />
+              <Pad legend={t`Lyrics`} controlRef={lyricRef} indicator="ring" onClick={onLyrics} />
+              <Pad legend={t`Queue`} controlRef={queueRef} aria-expanded={queueOpen} lit={queueOpen} indicator="ring" onClick={onQueue} />
+            </div>
+          </div>
+          <div className="oto-tape-output">
+            <div className="oto-tape-repeat"><span><Trans>Repeat</Trans></span>
+              <SlideSwitch color="graphite" cap="tangerine" options={Object.values(modes)} value={modes[p.repeat]}
+                aria-label={t`Repeat`} onValueChange={value=>p.onRepeat(value === modes.all ? 'all' : value === modes.one ? 'one' : 'off')} />
+            </div>
+            <div className="oto-tape-output-level">{volume}</div>
+            <Grille pattern="louvres" color="carbon" span="2x1" screws />
+          </div>
         </div>
-      </div>
-      <div className="oto-tape-seek">{timeline}</div>
-      <div className="oto-tape-keybank">{transport}{volume}</div>
-      <div className="oto-tape-actions">{tools}</div>
-      {status}
-    </div>
-    <aside className="oto-tape-sleeve">
-      {artwork}{metadata}{source}
-    </aside>
+      </Case>
+    </SynthKit>
   </section>;
 }
