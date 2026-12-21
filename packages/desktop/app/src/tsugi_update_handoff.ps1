@@ -8,6 +8,19 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
+public static class TsugiHandoffWindow {
+    public static Task<int> ReadPermit() {
+        return Task.Factory.StartNew(() => Console.In.Read(), CancellationToken.None,
+            TaskCreationOptions.None, TaskScheduler.Default);
+    }
+    [DllImport("user32.dll")]
+    static extern bool SystemParametersInfo(uint action, uint param, out int value, uint flags);
+    public static bool AllowAnimation() {
+        int value;
+        return SystemParametersInfo(0x1042, 0, out value, 0) && value != 0;
+    }
+}
 public static class TsugiFileLocks {
     [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
     static extern int RmStartSession(out uint session, int flags, StringBuilder key);
@@ -41,20 +54,79 @@ public static class TsugiFileLocks {
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
     $progress = New-Object Windows.Forms.Form
     $progress.Text = 'Updating TSUGI'
-    $progress.ClientSize = [Drawing.Size]::new(380, 106)
-    $progress.StartPosition = 'CenterScreen'
+    $progress.ClientSize = [Drawing.Size]::new(440, 196)
+    $progress.StartPosition = 'Manual'
     $progress.FormBorderStyle = 'FixedDialog'
     $progress.ControlBox = $false
-    $progress.AutoScaleMode = 'Font'
+    $progress.AutoScaleDimensions = [Drawing.SizeF]::new(96, 96)
+    $progress.AutoScaleMode = 'Dpi'
+    $progress.Font = [Drawing.SystemFonts]::MessageBoxFont
+    $progress.TopMost = $true
+
+    $contrast = [Windows.Forms.SystemInformation]::HighContrast
+    if ($contrast) {
+        $progress.BackColor = [Drawing.SystemColors]::Window
+        $progress.ForeColor = [Drawing.SystemColors]::WindowText
+        $muted = [Drawing.SystemColors]::WindowText
+        $accent = [Drawing.SystemColors]::Highlight
+        $track = [Drawing.SystemColors]::Control
+    } else {
+        $progress.BackColor = [Drawing.ColorTranslator]::FromHtml('#111219')
+        $progress.ForeColor = [Drawing.ColorTranslator]::FromHtml('#F5E7CF')
+        $muted = [Drawing.ColorTranslator]::FromHtml('#C1B9B0')
+        $accent = [Drawing.ColorTranslator]::FromHtml('#FF6B5E')
+        $track = [Drawing.ColorTranslator]::FromHtml('#34343F')
+    }
+
+    $art = New-Object Windows.Forms.PictureBox
+    $art.Location = [Drawing.Point]::new(24, 21)
+    $art.Size = [Drawing.Size]::new(32, 32)
+    $art.SizeMode = 'Zoom'
+    $art.TabStop = $false
+
+    $brand = New-Object Windows.Forms.Label
+    $brand.Text = 'TSUGI  /  DESKTOP UPDATE'
+    $brand.AutoSize = $true
+    $brand.Location = [Drawing.Point]::new(65, 28)
+    $brand.ForeColor = $muted
+
+    $version = New-Object Windows.Forms.Label
+    $version.Location = [Drawing.Point]::new(320, 28)
+    $version.Size = [Drawing.Size]::new(96, 20)
+    $version.TextAlign = 'TopRight'
+    $version.ForeColor = $muted
+
     $message = New-Object Windows.Forms.Label
-    $message.Text = 'Closing TSUGI safely…'
     $message.AutoSize = $true
-    $message.Location = [Drawing.Point]::new(20, 20)
-    $bar = New-Object Windows.Forms.ProgressBar
-    $bar.Style = 'Marquee'
-    $bar.Location = [Drawing.Point]::new(20, 56)
-    $bar.Size = [Drawing.Size]::new(340, 12)
-    $progress.Controls.AddRange(@($message, $bar))
+    $message.Location = [Drawing.Point]::new(24, 68)
+    $titleFont = [Drawing.Font]::new($progress.Font.FontFamily, 18, [Drawing.FontStyle]::Bold)
+    $message.Font = $titleFont
+    $message.Text = 'Preparing the update'
+
+    $detail = New-Object Windows.Forms.Label
+    $detail.Location = [Drawing.Point]::new(25, 112)
+    $detail.Size = [Drawing.Size]::new(390, 34)
+    $detail.ForeColor = $muted
+    $detail.Text = 'Getting ready to close TSUGI safely.'
+
+    $bar = New-Object Windows.Forms.Panel
+    $bar.Location = [Drawing.Point]::new(24, 162)
+    $bar.Size = [Drawing.Size]::new(392, 6)
+    $bar.BackColor = $track
+    $segment = New-Object Windows.Forms.Panel
+    $segment.Size = [Drawing.Size]::new(86, $bar.Height)
+    $segment.BackColor = $accent
+    $bar.Controls.Add($segment)
+    $progress.Controls.AddRange(@($art, $brand, $version, $message, $detail, $bar))
+
+    $pulse = New-Object Windows.Forms.Timer
+    $pulse.Interval = 30
+    $pulseClock = [Diagnostics.Stopwatch]::new()
+    $pulse.Add_Tick({
+        $travel = [Math]::Max(0, $bar.ClientSize.Width - $segment.Width)
+        $cycle = ($pulseClock.Elapsed.TotalSeconds % 2.4) / 2.4
+        $segment.Left = [int]($travel * (0.5 - 0.5 * [Math]::Cos(2 * [Math]::PI * $cycle)))
+    })
 } catch { exit 1 }
 function InstalledScope {
     $matches = @()
@@ -75,6 +147,16 @@ function InstalledScope {
     return '/ALLUSERS'
 }
 
+function Set-UpdatePhase([string]$phase) {
+    switch ($phase) {
+        'closing' { $message.Text = 'Closing TSUGI'; $detail.Text = 'Finishing up safely before Setup starts.' }
+        'verifying' { $message.Text = 'Checking the installer'; $detail.Text = 'Verifying the downloaded update before opening it.' }
+        'checking-locks' { $message.Text = 'Getting Windows ready'; $detail.Text = 'Making sure no TSUGI files are still in use.' }
+        'installing' { $message.Text = 'Installing the update'; $detail.Text = 'Leave this window open. TSUGI will reopen on its own.' }
+        'reopening' { $message.Text = 'Reopening TSUGI'; $detail.Text = 'The update is installed. Starting TSUGI again.' }
+    }
+}
+
 $payload = [Console]::In.ReadLine()
 if ([string]::IsNullOrEmpty($payload)) { $progress.Dispose(); exit 0 }
 try {
@@ -89,24 +171,43 @@ try {
     $scope = InstalledScope
     $before = (Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json).commit
     if ($before -cnotmatch '^[0-9a-f]{40}$') { throw 'The installed build could not be verified.' }
-} catch { $progress.Dispose(); exit 1 }
-[Console]::WriteLine('READY')
-[Console]::Out.Flush()
-if ([Console]::In.Read() -ne 1) { $progress.Dispose(); exit 0 }
-$originalExited = $false
-try {
+    $version.Text = [string]$config.tag
+    try {
+        $badgeIcon = [Drawing.Icon]::ExtractAssociatedIcon($currentExe)
+        if ($badgeIcon) { $art.Image = $badgeIcon.ToBitmap(); $badgeIcon.Dispose() }
+    } catch { }
+    $workArea = [Windows.Forms.Screen]::FromHandle($parentProcess.MainWindowHandle).WorkingArea
+    $progress.Location = [Drawing.Point]::new(
+        ($workArea.X + [Math]::Max(0, ($workArea.Width - $progress.Width) / 2)),
+        ($workArea.Y + [Math]::Max(0, ($workArea.Height - $progress.Height) / 2)))
     $progress.Show()
-    $progress.Activate()
+    $progress.Refresh()
+    [Windows.Forms.Application]::DoEvents()
+    if (-not $contrast -and [TsugiHandoffWindow]::AllowAnimation()) {
+        $pulseClock.Start()
+        $pulse.Start()
+    }
+    # Paint the native window before telling TSUGI it is safe to hand off.
+    [Console]::WriteLine('READY')
+    [Console]::Out.Flush()
+    $permission = [TsugiHandoffWindow]::ReadPermit()
+    while (-not $permission.Wait(30)) { [Windows.Forms.Application]::DoEvents() }
+    if ($permission.Result -ne 1) { $progress.Dispose(); exit 0 }
+} catch { $progress.Dispose(); exit 1 }
+$originalExited = $false
+$installed = $false
+try {
+    Set-UpdatePhase 'closing'
     $deadline = [DateTime]::UtcNow.AddSeconds(45)
     do {
         [Windows.Forms.Application]::DoEvents()
-        $originalExited = $parentProcess.WaitForExit(100)
+        $originalExited = $parentProcess.WaitForExit(30)
     } while (-not $originalExited -and [DateTime]::UtcNow -lt $deadline)
     if (-not $originalExited) { throw 'TSUGI did not close in time. No installer was started.' }
     if ((InstalledScope) -ne $scope) { throw 'The installation scope changed.' }
     $setupArguments = @($scope, ('/DIR="' + $root + '"'), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/SP-', '/NORESTART', '/NOCLOSEAPPLICATIONS', '/TSUGIUPDATER=1')
     $phases = [Collections.Concurrent.ConcurrentQueue[string]]::new()
-    $message.Text = 'Verifying the installer…'
+    Set-UpdatePhase 'verifying'
     [Windows.Forms.Application]::DoEvents()
     $operation = [PowerShell]::Create()
     try {
@@ -121,20 +222,20 @@ try {
                 try { $actual = ([BitConverter]::ToString($sha.ComputeHash($handle))).Replace('-', '').ToLowerInvariant() }
                 finally { $sha.Dispose() }
                 if ($actual -cne $expectedHash) { throw 'The downloaded installer no longer matches its checksum.' }
-                $phases.Enqueue('Checking for files still in use…')
+                $phases.Enqueue('checking-locks')
                 $files = @([IO.Directory]::EnumerateFiles((Join-Path $root 'current'), '*', 'AllDirectories'))
                 $files += @('BUILD-INFO.json','.tsugi-installed','README-INSTALL.txt','LICENSE') | ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
                 if (-not [TsugiFileLocks]::WaitUntilClear([string[]]$files)) {
                     throw 'A TSUGI file is still in use. Close the other window or player and try again.'
                 }
-                $phases.Enqueue('Installing the update. TSUGI will reopen automatically.')
+                $phases.Enqueue('installing')
                 (Start-Process -FilePath $installer -ArgumentList $setupArgs -Wait -PassThru).ExitCode
             } finally { $handle.Dispose() }
         }.ToString()).AddArgument($installer).AddArgument($root).AddArgument([string]$config.sha256).AddArgument($setupArguments).AddArgument($phases)
         $pending = $operation.BeginInvoke()
         [string]$phase = ''
-        while (-not $pending.AsyncWaitHandle.WaitOne(100)) {
-            while ($phases.TryDequeue([ref]$phase)) { $message.Text = $phase }
+        while (-not $pending.AsyncWaitHandle.WaitOne(30)) {
+            while ($phases.TryDequeue([ref]$phase)) { Set-UpdatePhase $phase }
             [Windows.Forms.Application]::DoEvents()
         }
         $exitCode = $operation.EndInvoke($pending)
@@ -144,23 +245,33 @@ try {
     } finally { $operation.Dispose() }
     $after = (Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json).commit
     if ($after -cne $config.commit) { throw 'Setup did not finish installing the selected update.' }
-    $message.Text = 'Reopening TSUGI…'
+    $installed = $true
+    Set-UpdatePhase 'reopening'
     [Windows.Forms.Application]::DoEvents()
     $reopened = Start-Process -FilePath $currentExe -WorkingDirectory (Split-Path -Parent $currentExe) -PassThru
-    $deadline = [DateTime]::UtcNow.AddSeconds(5)
+    $deadline = [DateTime]::UtcNow.AddSeconds(15)
     do {
         [Windows.Forms.Application]::DoEvents()
         $reopened.Refresh()
-        if ($reopened.HasExited -or $reopened.MainWindowHandle -ne [IntPtr]::Zero) { break }
-        Start-Sleep -Milliseconds 100
+        if ($reopened.HasExited) { throw 'TSUGI closed before its new window appeared. Open TSUGI again from Start.' }
+        if ($reopened.MainWindowHandle -ne [IntPtr]::Zero) { break }
+        Start-Sleep -Milliseconds 30
     } while ([DateTime]::UtcNow -lt $deadline)
+    if ($reopened.MainWindowHandle -eq [IntPtr]::Zero) {
+        throw 'Setup finished, but the new TSUGI window has not appeared yet.'
+    }
 } catch {
-    $progress.Hide()
-    [void][Windows.Forms.MessageBox]::Show("Update not installed. $($_.Exception.Message)", 'TSUGI update')
+    $pulse.Stop()
+    $message.Text = $(if ($installed) { 'Update installed' } else { 'Update interrupted' })
+    $detail.Text = $(if ($installed) { 'TSUGI could not reopen automatically.' } else { 'Setup could not finish this update.' })
+    [void][Windows.Forms.MessageBox]::Show($progress, $_.Exception.Message, 'TSUGI update')
     $restored = try { (Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json).commit } catch { '' }
     if ($originalExited -and $restored -ceq $before -and (Test-Path -LiteralPath $currentExe -PathType Leaf)) {
         Start-Process -FilePath $currentExe -WorkingDirectory (Split-Path -Parent $currentExe)
     }
 } finally {
+    $pulse.Dispose()
+    if ($art.Image) { $art.Image.Dispose() }
+    $titleFont.Dispose()
     $progress.Dispose()
 }

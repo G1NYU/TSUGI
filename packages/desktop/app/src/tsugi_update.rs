@@ -154,7 +154,7 @@ impl Handoff {
         let installer = ready.file.path().to_str().ok_or("update-setup-unavailable")?;
         let install_root = root.to_str().ok_or("update-setup-unavailable")?;
         let payload = json!({"parent":std::process::id(),"installer":installer,
-            "root":install_root,"sha256":ready.sha256,"commit":ready.commit});
+            "root":install_root,"sha256":ready.sha256,"commit":ready.commit,"tag":ready.tag});
         let payload = STANDARD.encode(payload.to_string());
         let warm = ready.helper.lock().map_err(|_| "update-setup-unavailable")?.take();
         let (mut child, prewarmed) = match warm {

@@ -73,10 +73,10 @@ $scope = [Windows.Automation.TreeScope]::Children
 $buttonScope = [Windows.Automation.TreeScope]::Descendants
 $app = Join-Path $root 'current/Tsugi.exe'
 $initial = Start-Process -FilePath $app -WorkingDirectory (Split-Path -Parent $app) -PassThru
-function Find-AppControl([string]$name) {
-  $initial.Refresh()
-  if ($initial.HasExited) { throw "TSUGI exited before showing '$name'." }
-  $window = $initial.MainWindowHandle
+function Find-AppControl([string]$name, [Diagnostics.Process]$process = $initial) {
+  $process.Refresh()
+  if ($process.HasExited) { throw "TSUGI exited before showing '$name'." }
+  $window = $process.MainWindowHandle
   if ($window -eq [IntPtr]::Zero) { return }
   $appWindow = [Windows.Automation.AutomationElement]::FromHandle($window)
   $condition = [Windows.Automation.PropertyCondition]::new(
@@ -123,8 +123,24 @@ if (-not (Find-AppControl 'Tsugi updates')) {
   } while ([DateTime]::UtcNow -lt $deadline)
   if ($purpose -and $purpose.Current.ControlType -eq [Windows.Automation.ControlType]::ComboBox) {
     Add-Type -AssemblyName System.Windows.Forms
-    $purpose.SetFocus()
-    [Windows.Forms.SendKeys]::SendWait('%{DOWN}{END}{ENTER}')
+    $shell = New-Object -ComObject WScript.Shell
+    $choiceName = [Windows.Automation.PropertyCondition]::new(
+      [Windows.Automation.AutomationElement]::NameProperty, 'Manga & Books')
+    for ($attempt = 0; $attempt -lt 3 -and -not (Find-AppControl 'Enter Manga & Books'); $attempt++) {
+      $purpose = Find-AppControl 'Use Tsugi for'
+      $select = $null
+      $choice = $purpose.FindFirst($buttonScope, $choiceName)
+      if ($choice -and $choice.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$select)) {
+        try { $select.Select() } catch { Write-Host 'Reader selection requires the keyboard fallback.' }
+      }
+      if (-not (Find-AppControl 'Enter Manga & Books') -and $shell.AppActivate($initial.Id)) {
+        $purpose.SetFocus()
+        Start-Sleep -Milliseconds 180
+        if ($attempt -eq 1) { [Windows.Forms.SendKeys]::SendWait('%{DOWN}{END}{ENTER}') }
+        else { [Windows.Forms.SendKeys]::SendWait('{END}') }
+      }
+      Start-Sleep -Milliseconds 500
+    }
     Press-AppButton 'Enter Manga & Books' 30
   }
 }
@@ -173,6 +189,17 @@ do {
   if ($initial.HasExited -and -not $setupCaptured) {
     $visibleStatus = $desktop.FindFirst($scope, $progressCondition)
     if ($visibleStatus -and -not $visibleStatus.Current.IsOffscreen) {
+      if ($env:GITHUB_REF -ceq 'refs/heads/research/tsugi-updater-window') {
+        $bounds = $visibleStatus.Current.BoundingRectangle
+        $screen = [Windows.Forms.Screen]::FromPoint([Drawing.Point]::new(
+          [int]($bounds.Left + $bounds.Width / 2), [int]($bounds.Top + $bounds.Height / 2))).WorkingArea
+        if ($bounds.Width -lt 420 -or $bounds.Height -lt 180 -or
+            $bounds.Left -lt $screen.Left - 8 -or $bounds.Top -lt $screen.Top - 8 -or
+            $bounds.Right -gt $screen.Right + 8 -or $bounds.Bottom -gt $screen.Bottom + 8) {
+          throw 'Native update window is missing or clipped.'
+        }
+        Write-Host "PASS: native update window is visible within the monitor bounds ($($bounds.Width)x$($bounds.Height))."
+      }
       Capture '02-visible-install-progress'
       $setupCaptured = $true
       Write-Host ('PASS: update progress was visible after TSUGI closed, at {0:F2} seconds from the download click.' -f $downloadClock.Elapsed.TotalSeconds)
@@ -189,7 +216,6 @@ do {
       }
       Write-Host 'PASS: fresh release proof reused during the real Windows handoff.'
     }
-    $reopened[0].WaitForInputIdle(15000) | Out-Null
     $visibleDeadline = [DateTime]::UtcNow.AddSeconds(15)
     do {
       $reopened[0].Refresh()
@@ -201,6 +227,32 @@ do {
     $reopenAt = $downloadClock.Elapsed.TotalSeconds
     if ($MeasurePublicUpgrade) {
       if ($null -eq $downloadAt) { throw 'Download completion was not observed.' }
+      # Measure a usable WebView separately from a native HWND appearing.
+      $readyDeadline = [DateTime]::UtcNow.AddSeconds(15)
+      $readyAt = $null
+      do {
+        $readyControl = Find-AppControl 'Tsugi updates' -process $reopened[0]
+        if ($readyControl -and $readyControl.Current.IsEnabled -and -not $readyControl.Current.IsOffscreen) {
+          $onReady = $null
+          if ($readyControl.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$onReady)) {
+            $readyAt = $downloadClock.Elapsed.TotalSeconds
+            $onReady.Invoke()
+            break
+          }
+        }
+        Start-Sleep -Milliseconds 100
+      } while ([DateTime]::UtcNow -lt $readyDeadline)
+      if ($null -eq $readyAt) { throw 'The reopened WebView never exposed an enabled Updates control.' }
+      $readyDeadline = [DateTime]::UtcNow.AddSeconds(5)
+      do {
+        $checkControl = Find-AppControl 'Check for updates' -process $reopened[0]
+        if ($checkControl -and $checkControl.Current.IsEnabled -and -not $checkControl.Current.IsOffscreen) { break }
+        Start-Sleep -Milliseconds 100
+      } while ([DateTime]::UtcNow -lt $readyDeadline)
+      if (-not $checkControl -or -not $checkControl.Current.IsEnabled -or $checkControl.Current.IsOffscreen) {
+        throw 'The reopened WebView did not respond to the Updates control.'
+      }
+
       if ($ReplacementShell) {
         $logs = Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Tsugi/logs') -File -Filter '*.log'
         $phases = @($logs | Select-String -SimpleMatch 'TSUGI updater handoff:')
@@ -218,6 +270,8 @@ do {
         exit_to_setup_seconds = [Math]::Round($setupAt - $exitAt, 2)
         setup_to_window_seconds = [Math]::Round($reopenAt - $setupAt, 2)
         total_seconds = [Math]::Round($reopenAt, 2)
+        download_to_usable_seconds = [Math]::Round($readyAt - $downloadAt, 2)
+        window_to_usable_seconds = [Math]::Round($readyAt - $reopenAt, 2)
       }
       $timings | ConvertTo-Json -Compress | Tee-Object -FilePath (Join-Path $record 'timings.json')
     }
