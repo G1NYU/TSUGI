@@ -501,7 +501,7 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
             </div>
             <button type="button" className={`${buttonClass} oto-mini-settings`} aria-label={t`Player settings`} title={t`Player settings`} data-player-expand-origin="mini-settings" onClick={() => { changeExpanded(true, 'mini-settings'); setSettingsOpen(true); }}><TsugiWorkspaceSettingsIcon aria-hidden /></button>
             <button type="button" data-player-expand-origin="mini-expand" onClick={() => changeExpanded(true, 'mini-expand')}
-              aria-haspopup="dialog" title={t`Expand player`} aria-label={t`Expand player`} className="oto-mini-expand">
+              aria-haspopup="dialog" title={t`Expand player`} aria-label={t`Expand player`} className="oto-mini-expand" data-no-liquid-glass>
               <FiMaximize2 aria-hidden /><span><Trans>Expand player</Trans></span>
             </button>
           </div>

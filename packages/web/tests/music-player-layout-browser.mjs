@@ -490,7 +490,14 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await expandEntry.hover();
     const expandElement = await expandEntry.elementHandle();
     await page.waitForFunction(button=>getComputedStyle(button).backgroundColor!=='rgba(0, 0, 0, 0)',expandElement);
-    assert.ok(await expandEntry.evaluate(button=>getComputedStyle(button).boxShadow==='none'&&getComputedStyle(button).backdropFilter==='none'),'hover fills the flat action without adding a second glass surface');
+    // The global refraction layer arms after pointer-over. Assert the settled
+    // hover, not an earlier frame before that separate effect can appear.
+    const flatHover = await expandEntry.evaluate(async button=>{
+      await Promise.allSettled(button.getAnimations().map(animation=>animation.finished));
+      const style=getComputedStyle(button);
+      return {shadow:style.boxShadow,backdrop:style.backdropFilter,refracting:button.hasAttribute('data-liquid-refracting')};
+    });
+    assert.deepEqual(flatHover,{shadow:'none',backdrop:'none',refracting:false},'settled hover fills the flat action without adding a second glass surface');
     await page.mouse.down();
     await page.waitForFunction(button=>getComputedStyle(button).scale==='0.96',expandElement);
     await page.mouse.move(8,100);
