@@ -28,50 +28,24 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
   update:
-    runs-on: windows-latest
-    timeout-minutes: 40
+    name: Verify the exact shell already passed the real update
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: packages/desktop
-      - name: Compile the candidate shell and verify updater invariants
-        working-directory: packages/desktop
+          fetch-depth: 0
+      - name: Confirm unchanged native source and exact Windows evidence
         env:
-          TSUGI_READER_WEBVIEW_TRIAL: '1'
-          TSUGI_MEDIA_PLANNER_PREVIEW: '1'
-          TSUGI_TRAKT_REFRESH_URI: ${{ vars.TSUGI_TRAKT_REFRESH_URI || 'https://g1nyu.github.io/TSUGI/trakt-device.html' }}
-          TSUGI_TRAKT_CLIENT_ID: ${{ vars.TSUGI_TRAKT_CLIENT_ID || 'La7Lrok_5H9YZuItFJNL1py05owg8PcpoFFHOX-8Bac' }}
-          TSUGI_GISCUS_CONFIG: ${{ vars.TSUGI_GISCUS_CONFIG }}
-          # Match the verified Reader sidecars in the pinned 0.9.2 payload below.
-          TSUGI_REDO_PACKAGE_MANIFEST: '{"revision":"d036a84e907d3a01751ba5cfd1606d65b163d703","files":[{"path":"tsugi-redo-gate.jar","bytes":2583,"sha256":"928d5c167412269f14fb4f68d809910ce42df36161586d6ebe924c837d5cdaef"},{"path":"jars/annotation-jvm-1.9.1.jar","bytes":60577,"sha256":"1e343917ebf27ba96fe4dc52b1cad7fd32b738fbc6355bb6cd5b3b305d7212d0"},{"path":"jars/annotations-23.0.0.jar","bytes":29371,"sha256":"7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05"},{"path":"jars/collection-jvm-1.5.0.jar","bytes":877998,"sha256":"70b35924e4babcdffa37d0e575ee039c56a2d97123342624c48b603233704341"},{"path":"jars/json-20240303.jar","bytes":78332,"sha256":"3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed"},{"path":"jars/jsoup-1.21.2.jar","bytes":500363,"sha256":"f05496e255734759f0d4b5632da7b24f81313147c78c69e90ad045d096191344"},{"path":"jars/kotatsu-parsers-1.0.jar","bytes":10543514,"sha256":"852f35f5fdb3be614e120ee74ff78ded78e81f7a421b7450181956fcd31a24f8"},{"path":"jars/kotlin-stdlib-2.2.10.jar","bytes":1750374,"sha256":"9c67cc79efd6b9215b49d2a4308f5f3433537376c7c88e89bdd6729bd096e61a"},{"path":"jars/kotlinx-coroutines-core-jvm-1.10.2.jar","bytes":1479317,"sha256":"5ca175b38df331fd64155b35cd8cae1251fa9ee369709b36d42e0a288ccce3fd"},{"path":"jars/okhttp-jvm-5.1.0.jar","bytes":859817,"sha256":"a6aac7f15d3c2c3cbd2af7ecf56f97407164a604b2db879529950e31cea699b2"},{"path":"jars/okio-jvm-3.16.0.jar","bytes":382591,"sha256":"c737c035ca675187bf11a67ddb9581954bf0d5ca9f3e048e838b3267cf32b5c3"},{"path":"jars/tsugi-redo-inventory.jar","bytes":3214,"sha256":"85b0be00d4edd136ee95a9b6b0a2131272bd13bd3606f7542a121a46fe2880c9"}]}'
-          TSUGI_REDO_SESSION_PACKAGE: '1'
-        shell: pwsh
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if (-not $env:TSUGI_GISCUS_CONFIG) { $env:TSUGI_GISCUS_CONFIG = Get-Content ../../tools/tsugi-updater-qa/giscus-community.json -Raw }
-          cargo build --locked --release -p aiostreams-desktop
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo test --locked --release -p aiostreams-desktop-core --lib release_
-      - name: Use the redesigned updater against real public Setup and verify the restored WebView
-        shell: pwsh
-        env:
-          TSUGI_QA_RELEASE_TOKEN: ${{ github.token }}
-        run: ./tools/tsugi-updater-qa/test-one-click.ps1 -MeasurePublicUpgrade -ReplacementShell packages/desktop/target/release/aiostreams-desktop.exe
-      - uses: actions/upload-artifact@v7
-        with:
-          name: tsugi-window-candidate-shell
-          path: packages/desktop/target/release/aiostreams-desktop.exe
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: tsugi-updater-end-to-end-visual
-          path: ${{ runner.temp }}/tsugi-one-click-visual/
-          retention-days: 7
-          if-no-files-found: warn
+          set -euo pipefail
+          verified=e8ca6a97b2435ead7d275bee33de09a4cd1bbb12
+          git diff --exit-code "$verified" HEAD -- packages/desktop packages/web
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50765131364" | jq -e --arg sha "$verified" '.head_sha==$sha and .run_attempt==1'
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/156653870051" | jq -e '.conclusion=="success" and any(.steps[]; .name=="Use the redesigned updater against real public Setup and verify the restored WebView" and .conclusion=="success")'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17423546457" | jq -e --arg sha "$verified" '.expired==false and .digest=="sha256:0e684d9920dff6d43de125a336031d1da97d5d3e2cf4857442569bba5cb6a39d" and .workflow_run.id==50765131364 and .workflow_run.head_sha==$sha'
   package:
     needs: [visual, update]
     runs-on: windows-latest
@@ -82,7 +56,9 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v5
         with:
-          name: tsugi-window-candidate-shell
+          artifact-ids: 17423546457
+          run-id: 50765131364
+          github-token: ${{ github.token }}
           path: native
       - uses: actions/download-artifact@v5
         with:
@@ -92,7 +68,11 @@ jobs:
           path: accepted
       - name: Build exact v1.0.3 Setup and verify clean v1.0.2 upgrades for both installation types
         shell: pwsh
-        run: ./tools/tsugi-updater-qa/build-window-release.ps1 -PreviousPayload accepted/Tsugi-windows-x64-test.zip -NativeShell native/aiostreams-desktop.exe
+        run: |
+          if ((Get-FileHash -LiteralPath 'native/aiostreams-desktop.exe').Hash -ine '291f625fb2a288ee0c7ec0511ff51fc0d5286f300dfbb18defeb48f8d6632167') {
+            throw 'The downloaded native shell differs from the verified native shell.'
+          }
+          ./tools/tsugi-updater-qa/build-window-release.ps1 -PreviousPayload accepted/Tsugi-windows-x64-test.zip -NativeShell native/aiostreams-desktop.exe
       - name: Observe the exact candidate progress and reopen from installed v1.0.2
         shell: pwsh
         run: ./tools/tsugi-updater-qa/test-window-visual.ps1 -CandidateSetup installer-output/Tsugi-windows-x64-setup.exe

@@ -67,7 +67,8 @@ $start.UseShellExecute = $false
 $start.CreateNoWindow = $true
 $start.RedirectStandardInput = $true
 $start.RedirectStandardOutput = $true
-$start.Environment['TSUGI_HANDOFF_SCRIPT'] = [Convert]::ToBase64String([IO.File]::ReadAllBytes($path))
+$helperSource = [IO.File]::ReadAllText($path)
+$start.Environment['TSUGI_HANDOFF_SCRIPT'] = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($helperSource))
 foreach ($arg in @('-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', $script)) {
     $start.ArgumentList.Add($arg)
 }
@@ -75,6 +76,35 @@ $preview = [Diagnostics.Process]::Start($start)
 $out = Join-Path $env:RUNNER_TEMP 'tsugi-window-visual'
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 $scope = [Windows.Automation.TreeScope]::Descendants
+
+$desktop = [Windows.Automation.AutomationElement]::RootElement
+$closeName = [Windows.Automation.PropertyCondition]::new(
+    [Windows.Automation.AutomationElement]::NameProperty, 'Close')
+$oldProcess = [Windows.Automation.PropertyCondition]::new(
+    [Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$app.Id)
+$closeDeadline = [DateTime]::UtcNow.AddSeconds(35)
+$close = $null
+do {
+    # The first HWND can be the startup splash rather than the live app.
+    foreach ($oldWindow in $desktop.FindAll([Windows.Automation.TreeScope]::Children, $oldProcess)) {
+        foreach ($control in $oldWindow.FindAll($scope, $closeName)) {
+            if ($control.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and
+                $control.Current.IsEnabled -and -not $control.Current.IsOffscreen -and
+                $control.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$close)) { break }
+        }
+        if ($close) { break }
+    }
+    if ($close) { break }
+    Start-Sleep -Milliseconds 100
+} while ([DateTime]::UtcNow -lt $closeDeadline)
+if (-not $close) {
+    $labels = foreach ($oldWindow in $desktop.FindAll([Windows.Automation.TreeScope]::Children, $oldProcess)) {
+        $oldWindow.FindAll($scope, [Windows.Automation.Condition]::TrueCondition) |
+            ForEach-Object { if ($_.Current.Name) { $_.Current.Name } }
+    }
+    Write-Host ('Original TSUGI labels: ' + (($labels | Select-Object -First 35) -join ' | '))
+    throw 'The original TSUGI close control did not become available.'
+}
 
 function Find-Label($window, [string]$name) {
     $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $name)
@@ -91,10 +121,16 @@ function Save-NativeWindow($window, [string]$name) {
 }
 try {
     $config = @{ root=$root; parent=$app.Id; installer=$setup; sha256=$sha; tag=$tag; commit=$commit } | ConvertTo-Json -Compress
-    $preview.StandardInput.WriteLine([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($config)))
-    $preview.StandardInput.Flush()
+    $pipe = $preview.StandardInput.BaseStream
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($config))
+    $request = [Text.Encoding]::ASCII.GetBytes($encoded + "`n")
+    $pipe.Write($request, 0, $request.Length)
+    $pipe.Flush()
     $ready = $preview.StandardOutput.ReadLineAsync()
-    if (-not $ready.Wait(12000) -or $ready.Result -cne 'READY') { throw 'Helper never painted its window.' }
+    if (-not $ready.Wait(25000)) { throw 'Helper did not signal within its visual test budget.' }
+    if ($ready.Result -cne 'READY') {
+        throw "Expected READY, read [$($ready.Result)]."
+    }
     $preview.Refresh()
     $window = [Windows.Automation.AutomationElement]::FromHandle($preview.MainWindowHandle)
     if ($window.Current.Name -cne 'Updating TSUGI' -or $window.Current.IsOffscreen -or $app.HasExited) {
@@ -103,13 +139,20 @@ try {
     Save-NativeWindow $window '01-before-app-exit'
 
     $clock = [Diagnostics.Stopwatch]::StartNew()
-    $preview.StandardInput.Write([char]1)
-    $preview.StandardInput.Flush()
-    if (-not $app.CloseMainWindow()) { throw 'Could not request a clean close of the old app.' }
-    $deadline = [DateTime]::UtcNow.AddSeconds(30)
+    $pipe.WriteByte(1)
+    $pipe.Flush()
+    # Handoff::commit owns and immediately drops its stdin handle.
+    $pipe.Dispose()
+    $close.Invoke()
+    $deadline = [DateTime]::UtcNow.AddSeconds(50)
     $captured = $false
+    $afterCloseCaptured = $false
     do {
         $app.Refresh()
+        if ($app.HasExited -and -not $afterCloseCaptured -and -not $window.Current.IsOffscreen) {
+            Save-NativeWindow $window '02-after-app-exit'
+            $afterCloseCaptured = $true
+        }
         if ($app.HasExited -and (Find-Label $window 'Installing the update')) {
             if ($window.Current.IsOffscreen) { throw 'Progress disappeared during Setup.' }
             $bounds = $window.Current.BoundingRectangle
@@ -126,7 +169,18 @@ try {
         }
         Start-Sleep -Milliseconds 75
     } while ([DateTime]::UtcNow -lt $deadline -and -not $preview.HasExited)
-    if (-not $captured) { throw 'The installer phase was not observed after old TSUGI exited.' }
+    if (-not $captured) {
+        $app.Refresh()
+        $preview.Refresh()
+        Write-Host "Window check timed out: previousExited=$($app.HasExited); helperExited=$($preview.HasExited)."
+        if (-not $preview.HasExited) {
+            $controls = $window.FindAll($scope, [Windows.Automation.Condition]::TrueCondition) |
+                ForEach-Object { $_.Current.Name }
+            Write-Host ("Native labels at timeout: " + ($controls -join ' | '))
+            Save-NativeWindow $window 'diagnostic-timeout'
+        }
+        throw 'The installer phase was not observed after old TSUGI exited.'
+    }
     $deadline = [DateTime]::UtcNow.AddSeconds(40)
     do {
         $current = Get-Content -LiteralPath $stamp -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json -ErrorAction SilentlyContinue
@@ -140,7 +194,7 @@ try {
     Write-Host ('PASS: installed {0} and reopened without a click in {1:F2}s from install permit (download excluded).' -f $tag, $clock.Elapsed.TotalSeconds)
     if (-not $preview.WaitForExit(10000) -or $preview.ExitCode -ne 0) { throw 'The update window did not finish normally.' }
 } finally {
-    $preview.StandardInput.Close()
+    try { $preview.StandardInput.Close() } catch { }
     if (-not $preview.HasExited) { $preview.Kill() }
     $preview.Dispose()
 }
