@@ -77,21 +77,34 @@ $out = Join-Path $env:RUNNER_TEMP 'tsugi-window-visual'
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 $scope = [Windows.Automation.TreeScope]::Descendants
 
-$oldWindow = [Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+$desktop = [Windows.Automation.AutomationElement]::RootElement
 $closeName = [Windows.Automation.PropertyCondition]::new(
     [Windows.Automation.AutomationElement]::NameProperty, 'Close')
-$closeDeadline = [DateTime]::UtcNow.AddSeconds(20)
+$oldProcess = [Windows.Automation.PropertyCondition]::new(
+    [Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$app.Id)
+$closeDeadline = [DateTime]::UtcNow.AddSeconds(35)
 $close = $null
 do {
-    foreach ($control in $oldWindow.FindAll($scope, $closeName)) {
-        if ($control.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and
-            $control.Current.IsEnabled -and -not $control.Current.IsOffscreen -and
-            $control.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$close)) { break }
+    # The first HWND can be the startup splash rather than the live app.
+    foreach ($oldWindow in $desktop.FindAll([Windows.Automation.TreeScope]::Children, $oldProcess)) {
+        foreach ($control in $oldWindow.FindAll($scope, $closeName)) {
+            if ($control.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and
+                $control.Current.IsEnabled -and -not $control.Current.IsOffscreen -and
+                $control.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$close)) { break }
+        }
+        if ($close) { break }
     }
     if ($close) { break }
     Start-Sleep -Milliseconds 100
 } while ([DateTime]::UtcNow -lt $closeDeadline)
-if (-not $close) { throw 'The original TSUGI close control did not become available.' }
+if (-not $close) {
+    $labels = foreach ($oldWindow in $desktop.FindAll([Windows.Automation.TreeScope]::Children, $oldProcess)) {
+        $oldWindow.FindAll($scope, [Windows.Automation.Condition]::TrueCondition) |
+            ForEach-Object { if ($_.Current.Name) { $_.Current.Name } }
+    }
+    Write-Host ('Original TSUGI labels: ' + (($labels | Select-Object -First 35) -join ' | '))
+    throw 'The original TSUGI close control did not become available.'
+}
 
 function Find-Label($window, [string]$name) {
     $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $name)
