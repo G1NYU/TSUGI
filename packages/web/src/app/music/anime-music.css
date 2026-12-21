@@ -93,11 +93,11 @@
 .oto-anime-music .under-screen{background:#1b1b1e;padding:4px 13px 8px}
 .oto-anime-music .seekline{display:grid;grid-template-columns:46px minmax(0,1fr) 46px;align-items:center;min-height:34px;gap:8px}
 .oto-anime-music .time{color:var(--muted);font-size:12px;text-align:center;white-space:nowrap}
-.oto-anime-music input[type=range]{--filled:0%;height:26px;min-width:0;appearance:none;background:transparent;cursor:pointer;margin:0}
-.oto-anime-music input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:8px;background:linear-gradient(to right,var(--accent) 0 var(--filled),#606063 var(--filled) 100%)}
-.oto-anime-music input[type=range]::-moz-range-track{height:3px;border-radius:8px;background:#606063}.oto-anime-music input[type=range]::-moz-range-progress{height:3px;background:var(--accent)}
-.oto-anime-music input[type=range]::-webkit-slider-thumb{appearance:none;width:10px;height:10px;background:#ffd4c3;border-radius:50%;margin-top:-3.5px}
-.oto-anime-music input[type=range]::-moz-range-thumb{width:10px;height:10px;background:#ffd4c3;border-radius:50%;border:0}
+.oto-anime-music input[type=range]:not(.tsugi-music-fader){--filled:0%;height:26px;min-width:0;appearance:none;background:transparent;cursor:pointer;margin:0}
+.oto-anime-music input[type=range]:not(.tsugi-music-fader)::-webkit-slider-runnable-track{height:3px;border-radius:8px;background:linear-gradient(to right,var(--accent) 0 var(--filled),#606063 var(--filled) 100%)}
+.oto-anime-music input[type=range]:not(.tsugi-music-fader)::-moz-range-track{height:3px;border-radius:8px;background:#606063}.oto-anime-music input[type=range]:not(.tsugi-music-fader)::-moz-range-progress{height:3px;background:var(--accent)}
+.oto-anime-music input[type=range]:not(.tsugi-music-fader)::-webkit-slider-thumb{appearance:none;width:10px;height:10px;background:#ffd4c3;border-radius:50%;margin-top:-3.5px}
+.oto-anime-music input[type=range]:not(.tsugi-music-fader)::-moz-range-thumb{width:10px;height:10px;background:#ffd4c3;border-radius:50%;border:0}
 .oto-anime-music input[type=range]:disabled{opacity:.43;cursor:default}
 .oto-anime-music .transport{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:47px;flex-wrap:wrap}
 .oto-anime-music .transport>div{display:flex;align-items:center;gap:4px}
@@ -294,8 +294,8 @@
 .oto-anime-music .button.primary{color:var(--tsugi-on-accent,#111214)}
 
 .oto-anime-music .button.primary svg{stroke:currentColor}
-.oto-anime-music input[type=range]::-webkit-slider-thumb{background:color-mix(in srgb,var(--accent) 58%,white)}
-.oto-anime-music input[type=range]::-moz-range-thumb{background:color-mix(in srgb,var(--accent) 58%,white)}
+.oto-anime-music input[type=range]:not(.tsugi-music-fader)::-webkit-slider-thumb{background:color-mix(in srgb,var(--accent) 58%,white)}
+.oto-anime-music input[type=range]:not(.tsugi-music-fader)::-moz-range-thumb{background:color-mix(in srgb,var(--accent) 58%,white)}
 @media(max-width:520px){
   .oto-anime-music .hero-art>img{mask-image:none;inset-inline-start:-12%;width:130%;object-position:var(--compact-position,50% 50%)}
   .oto-anime-music .hero-art::after{background:linear-gradient(0deg,var(--bg) 0%,color-mix(in srgb,var(--bg) 92%,transparent) 17%,#0007 53%,#0002 72%,#000b 100%),linear-gradient(90deg,#0003,transparent 70%)}
@@ -388,8 +388,8 @@ html:has(.screening[data-native-full=true]) :is(.tsugi-workspace-titlebar,[data-
   .oto-anime-music :is(.line-button,.wide-link,.tabs button):hover:not(:disabled){color:var(--ink)}
   .oto-anime-music .stage-play:hover{background-color:#fff}
   .oto-anime-music details summary:hover{color:var(--ink)}
-  .oto-anime-music input[type=range]:hover:not(:disabled)::-webkit-slider-thumb{box-shadow:0 0 0 3px #ffffff18}
-  .oto-anime-music input[type=range]:hover:not(:disabled)::-moz-range-thumb{box-shadow:0 0 0 3px #ffffff18}
+  .oto-anime-music input[type=range]:not(.tsugi-music-fader):hover:not(:disabled)::-webkit-slider-thumb{box-shadow:0 0 0 3px #ffffff18}
+  .oto-anime-music input[type=range]:not(.tsugi-music-fader):hover:not(:disabled)::-moz-range-thumb{box-shadow:0 0 0 3px #ffffff18}
   .oto-anime-music .button.primary:hover:not(:disabled){background-color:color-mix(in srgb,var(--accent) 87%,white)}
   .oto-anime-music .feature-actions .feature-secondary:hover,.oto-discover-hero-actions .oto-discover-secondary:hover{background-color:var(--music-cine-glaze)}
   .oto-discover-hero-actions .oto-discover-primary:hover{background-color:color-mix(in srgb,var(--music-cine-ink) 87%,var(--music-cine-accent))}

@@ -1,0 +1,43 @@
+/* One SynthKit-inspired fader treatment for every Music volume surface.
+ * Keep the native range's keyboard steps, touch and accessibility. */
+input.tsugi-music-fader {
+  appearance:none;
+  -webkit-appearance:none;
+  block-size:36px;
+  height:36px;
+  border-radius:4px;
+  background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--tsugi-ink) 35%,transparent) 0 1px,transparent 1px 10%) center 6px / calc(100% - 14px) 4px no-repeat;
+  accent-color:var(--music-fader-accent,var(--tsugi-accent));
+}
+input.tsugi-music-fader::-webkit-slider-runnable-track {
+  height:4px;
+  border-radius:2px;
+  background:linear-gradient(to right,var(--music-fader-accent,var(--tsugi-accent)) var(--tsugi-level),var(--tsugi-canvas) var(--tsugi-level));
+  box-shadow:inset 0 1px 2px #0009,0 1px 0 color-mix(in srgb,var(--tsugi-ink) 32%,transparent);
+}
+input.tsugi-music-fader:dir(rtl)::-webkit-slider-runnable-track {
+  background:linear-gradient(to left,var(--music-fader-accent,var(--tsugi-accent)) var(--tsugi-level),var(--tsugi-canvas) var(--tsugi-level));
+}
+input.tsugi-music-fader::-moz-range-track {height:4px;border-radius:2px;background:var(--tsugi-canvas);}
+input.tsugi-music-fader::-moz-range-progress {height:4px;border-radius:2px;background:var(--music-fader-accent,var(--tsugi-accent));}
+input.tsugi-music-fader::-webkit-slider-thumb {
+  appearance:none;
+  width:16px;
+  height:22px;
+  margin-top:-9px;
+  border:1px solid color-mix(in srgb,var(--tsugi-muted) 50%,var(--tsugi-canvas));
+  border-radius:3px;
+  background:linear-gradient(var(--music-fader-accent,var(--tsugi-accent)),var(--music-fader-accent,var(--tsugi-accent))) center / 10px 1px no-repeat,repeating-linear-gradient(0deg,#292b31 0 2px,#4a4b53 2px 3px);
+  box-shadow:0 2px 4px #0006;
+}
+input.tsugi-music-fader::-moz-range-thumb {
+  width:14px;
+  height:20px;
+  border:1px solid color-mix(in srgb,var(--tsugi-muted) 50%,var(--tsugi-canvas));
+  border-radius:3px;
+  background:linear-gradient(var(--music-fader-accent,var(--tsugi-accent)),var(--music-fader-accent,var(--tsugi-accent))) center / 10px 1px no-repeat,repeating-linear-gradient(0deg,#292b31 0 2px,#4a4b53 2px 3px);
+  box-shadow:0 2px 4px #0006;
+}
+@media (forced-colors:active) {
+  input.tsugi-music-fader {appearance:auto;background:none;}
+}

@@ -5,10 +5,11 @@ import { type AudioBadgePack, type AudioBadgeTone } from '@/lib/music/audio-badg
 import { AudioBadgeMark, audioBadgeTone } from './audio-badge-mark';
 import './audio-badge-packs.css';
 
-export function AudioBadgeRow({pack,badges,sourceName,quality,ui,lightSurface=false,preview=false}:{
+export function AudioBadgeRow({pack,badges,sourceName,sourceDetail,quality,ui,lightSurface=false,preview=false}:{
   pack:AudioBadgePack;
   badges?:readonly AudioBadge[];
   sourceName?:string;
+  sourceDetail?:React.ReactNode;
   quality?:string;
   ui?:string;
   lightSurface?:boolean;
@@ -19,7 +20,9 @@ export function AudioBadgeRow({pack,badges,sourceName,quality,ui,lightSurface=fa
   return <div className="oto-audio-badges" role={providerReported?'group':undefined}
     aria-label={providerReported?t`Contains provider-reported audio details`:undefined} data-ui={ui} data-audio-badges={preview?undefined:'true'}
     data-audio-pack={pack.id} data-audio-pack-style={original?undefined:pack.style} data-audio-light={lightSurface?'true':undefined}>
-    {sourceName&&<span className="oto-audio-source">{sourceName}</span>}
+    {sourceDetail ? <div className="oto-audio-source-stack">
+      {sourceName && <span className="oto-audio-source">{sourceName}</span>}{sourceDetail}
+    </div> : sourceName && <span className="oto-audio-source">{sourceName}</span>}
     {badges?.length ? <>
       {badges.map(badge=>{
         const tone=audioBadgeTone(badge.label) as AudioBadgeTone;

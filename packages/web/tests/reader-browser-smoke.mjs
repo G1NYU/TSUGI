@@ -44,6 +44,7 @@ import { verifyVaultYouTubeSessionBrowser } from './vault-youtube-session-browse
 import { verifyMusicReactivityBrowser } from './music-reactivity-browser.mjs';
 import { verifyMusicArtworkBrowser } from './music-artwork-browser.mjs';
 import { verifyMusicPlayerLayoutBrowser } from './music-player-layout-browser.mjs';
+import { verifyMusicVolumeFaderBrowser } from './music-volume-fader-browser.mjs';
 import { verifyMusicReferenceBrowser } from './music-reference-browser.mjs';
 import { verifyMusicLyricsBrowser } from './music-lyrics-browser.mjs';
 import { verifyBrushHeadingsBrowser } from './brush-headings-browser.mjs';
@@ -871,6 +872,7 @@ readerSmoke: try {
     ['verifyVaultYouTubeSessionBrowser', browser => verifyVaultYouTubeSessionBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicArtworkBrowser', browser => verifyMusicArtworkBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicPlayerLayoutBrowser', browser => verifyMusicPlayerLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyMusicVolumeFaderBrowser', browser => verifyMusicVolumeFaderBrowser({ browser, origin, screenshotDir })],
     ['verifyMusicReferenceBrowser', browser => verifyMusicReferenceBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicLyricsBrowser', browser => verifyMusicLyricsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyBrushHeadingsBrowser', browser => verifyBrushHeadingsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

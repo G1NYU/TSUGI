@@ -519,7 +519,8 @@
   :root[data-host='desktop'] .oto-mini-player .tsugi-mini-player-grid { padding-inline:12px; gap:10px 8px; }
   :root[data-host='desktop'] .oto-mini-player .tsugi-mini-tools { gap:0; }
   :root[data-host='desktop'] .oto-mini-player .tsugi-mini-tools .tsugi-control { width:29px; height:30px; }
-  :root[data-host='desktop'] .oto-mini-player .tsugi-mini-volume { display:none; }
+  :root[data-host='desktop'] .oto-mini-player .tsugi-mini-volume .tsugi-volume { gap:3px; }
+  :root[data-host='desktop'] .oto-mini-player .tsugi-mini-volume .tsugi-volume-range { width:52px; }
   :root[data-host='desktop'] .oto-mini-player .tsugi-mini-track > :is(img,span:first-child) { width:38px; height:38px; }
   :root[data-host='desktop'] .oto-mini-player .tsugi-mini-title { font-size:11px; }
   :root[data-host='desktop'] .oto-mini-player .tsugi-mini-artist { font-size:9px; }

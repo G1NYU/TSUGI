@@ -1,3 +1,4 @@
+import { MusicVolumeSlider } from './volume-control';
 import { BrushHeart } from '@/components/tsugi-icons';
 import React from 'react';
 import { PlaybackQueue } from './playback-queue';
@@ -105,9 +106,8 @@ export function EclipseStudioStage({
       case 'volumeKnob':
         return <label className="flex w-full items-center gap-1" aria-label={t`Volume`}>
           <BiVolumeFull aria-hidden className="shrink-0 text-lg" />
-          <input type="range" min={0} max={1} step={0.02} value={p.volume}
-            onChange={(event) => p.onVolume(Number(event.target.value))}
-            aria-label={t`Volume`} className="min-w-0 flex-1" style={{ accentColor: palette.accent }} />
+          <MusicVolumeSlider value={p.volume} onChange={p.onVolume} label={t`Volume`}
+            step={0.02} className="min-w-0 flex-1" accent={palette.accent} />
         </label>;
       case 'favorite':
         return <button type="button" aria-label={t`Favorite`} aria-pressed={favorite}

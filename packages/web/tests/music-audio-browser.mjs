@@ -204,6 +204,21 @@ export async function verifyMusicAudioBrowser({ badgeLayoutsOnly = false, watchC
         assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').count(),1);
       }
       assert.deepEqual([...new Set(stationRequests)],replacementStations.map(station=>station.url),'the station buttons reach their exact public feed URLs');
+      const dock=music.getByRole('region',{name:'Music player',exact:true});
+      const volume=dock.getByRole('slider',{name:'Volume',exact:true});
+      for(const size of [{width:2560,height:1440},{width:440,height:900}]){
+        await page.setViewportSize(size);
+        await volume.waitFor();
+        const paint=await volume.evaluate(node=>{
+          const rect=node.getBoundingClientRect();
+          return {inBounds:rect.width>=44&&rect.height>=36&&rect.left>=0&&rect.right<=innerWidth,style:node.dataset.ui,bg:getComputedStyle(node).backgroundImage};
+        });
+        assert.ok(paint.inBounds);
+        assert.equal(paint.style,'music-volume-fader');
+        assert.match(paint.bg,/repeating-linear-gradient/);
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-hub-fader-'+size.width+'.png'),animations:'disabled'});
+      }
+
       await ink.getByRole('button',{name:'Stop Phonkio Radio',exact:true}).click();
       await page.locator('[data-ui="tsugi-audio-engine"]').waitFor({state:'detached'});
       await ink.getByRole('button',{name:'Listen to Phonkio Radio',exact:true}).waitFor();

@@ -121,13 +121,13 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await new Promise((resolve, reject) => { mediaServer.once('error', reject); mediaServer.listen(0, '127.0.0.1', resolve); });
     const mediaLoopback = 'http://127.0.0.1:' + mediaServer.address().port;
     await page.addInitScript(installDesktopFixture);
-    await page.addInitScript(() => {
+    await page.addInitScript(prototype => {
       const put = (key, value) => localStorage.setItem(key, JSON.stringify(value));
       put('tsugi-startup-area-v1', 'music');
       put('tsugi-onboarding-complete-v1', true);
-      put('tsugi-matrix-mode-v1', 'wave');
+      put('tsugi-matrix-mode-v1', prototype ? 'off' : 'wave');
       // This suite specifically exercises the original Classic glyphs and three-button OFFCUT.
-      put('tsugi-player-visuals-v1', {transportTheme:'classic',seekTheme:'wave'});
+      put('tsugi-player-visuals-v1', {transportTheme:'classic',seekTheme:'wave',...(prototype ? {seekMotion:false} : {})});
       put('tsugi-desktop-player-stage-v1', { id: 'default', imported: null });
       window.__playerLayoutAnalysers = [];
       const original = AudioContext.prototype.createAnalyser;
@@ -136,7 +136,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         window.__playerLayoutAnalysers.push(analyser);
         return analyser;
       };
-    });
+    }, Boolean(process.env.TSUGI_SYNTH_PROTOTYPE));
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
       const headers = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' };
@@ -171,7 +171,8 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     });
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     const music = page.locator('[data-page="music"]');
-    await music.getByRole('button', { name: 'Music sources', exact: true }).click();
+    const sourceButton = process.env.TSUGI_SYNTH_PROTOTYPE ? 'Connect a music source' : 'Music sources';
+    await music.getByRole('button', { name: sourceButton, exact: true }).click();
     const sources = music.getByRole('dialog', { name: 'Music sources', exact: true });
     await sources.getByRole('textbox', { name: 'Eclipse addon manifest URL' }).fill(source + '/manifest.json');
     await sources.getByRole('button', { name: 'Connect', exact: true }).click();
@@ -202,6 +203,97 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     const mini = music.locator('.oto-mini-player');
     const expandEntry = mini.getByRole('button', { name:'Expand player', exact:true });
     const coverEntry = mini.getByRole('button', { name:'Open current track player', exact:true });
+    if (process.env.TSUGI_SYNTH_PROTOTYPE) {
+      const dialog=music.getByRole('dialog',{name:'Now playing',exact:true});
+      const meter=dialog.locator('[data-ui="expanded-audio-level"]');
+      const fader=dialog.getByRole('slider',{name:'Volume',exact:true});
+      const pickLayout=async layout=>{
+        await dialog.getByRole('button',{name:'Player settings',exact:true}).click();
+        const settings=dialog.getByRole('dialog',{name:'Player settings'});
+        await choosePlayerSetting(settings.getByRole('group',{name:'Player layout'}),layout);
+        await settings.getByRole('button',{name:'Close',exact:true}).click();
+        await dialog.locator('[data-ui="tsugi-junction"][data-layout='+JSON.stringify(layout)+']').waitFor();
+      };
+      await page.setViewportSize({width:2560,height:1440});
+      await expandEntry.click();
+      for (const [width,height] of [[2560,1440],[440,900]]) {
+        await page.setViewportSize({width,height});
+        for (const layout of ['default','junction','nocturne','offcut']) {
+          if (layout!=='default'||width===440) await pickLayout(layout);
+          await meter.waitFor();
+          await page.waitForFunction(()=>document.querySelector('[data-expanded-audio-signal]')&&
+            Number(document.querySelector('[data-expanded-audio-signal]').style.getPropertyValue('--tsugi-audio-energy'))>.1);
+          await dialog.locator('.tsugi-junction-art').first().evaluate(image=>image.decode());
+          assert.equal(await meter.count(),1,'each layout renders one shared meter');
+          const readings=await meter.evaluate(node=>{
+            const source=node.parentElement.querySelector('.oto-audio-source');
+            const stage=node.closest('.oto-player');
+            const slider=stage.querySelector('[data-ui="music-volume-fader"]');
+            const rect=el=>el.getBoundingClientRect();
+            const r=rect(node),l=rect(source),sr=rect(slider),svg=rect(node.querySelector('svg'));
+            const center=r=>(r.left+r.right)/2;
+            return {source:source.textContent, level:Number(stage.style.getPropertyValue('--tsugi-audio-energy')),
+              centerDelta:Math.abs(center(svg)-center(l)),sourceGap:r.top-l.bottom, needleWidth:svg.width,
+              noPanel:!stage.querySelector('.oto-gallery-output')&&!node.contains(slider),
+              clear:sr.right<=r.left||sr.left>=r.right||sr.top>=r.bottom||sr.bottom<=r.top,
+              fits:r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&stage.scrollWidth<=innerWidth+1};
+          });
+          console.log('Source meter',layout,width,height,readings);
+          assert.equal(readings.source,'Original music source');
+          assert.ok(readings.centerDelta<=1&&readings.sourceGap>=3&&readings.needleWidth>=59,'needle is centered directly below the source');
+          assert.ok(readings.noPanel&&readings.clear&&readings.fits,'meter is separate from the slider and safely fits');
+          await capture('unboxed-meter-'+layout+'-'+width+'x'+height);
+        }
+      }
+      await pickLayout('default');
+      const artContact=await page.locator('.oto-gallery-meter svg .oto-meter-needle').evaluate(node=>getComputedStyle(node).transform);
+      assert.notEqual(artContact,'none');
+      await fader.focus();
+      const savedVol = Number(await fader.inputValue());
+      await fader.press('ArrowLeft');
+      assert.ok(Number(await fader.inputValue())<savedVol,'native keyboard changes real master volume');
+      await fader.press('ArrowRight');
+      assert.equal(Number(await fader.inputValue()),savedVol);
+      const volume=dialog.locator('[data-ui="tsugi-volume"]');
+      await volume.getByRole('button',{name:'Mute',exact:true}).click();
+      assert.equal(await fader.inputValue(),'0');
+      await volume.getByRole('button',{name:'Unmute',exact:true}).click();
+      assert.equal(Number(await fader.inputValue()),savedVol);
+      await page.emulateMedia({reducedMotion:'reduce'});
+      await meter.getByText('Static',{exact:true}).waitFor();
+      assert.equal(await meter.locator('.oto-meter-needle').evaluate(node=>getComputedStyle(node).transitionDuration),'0s');
+      await capture('gallery-synthkit-440-reduced');
+      await page.emulateMedia({reducedMotion:'no-preference'});
+      await page.locator('.oto-gallery-controls [data-transport-action="toggle"]').click();
+      await meter.getByText('Paused',{exact:true}).waitFor();
+      await page.waitForFunction(()=>!document.querySelector('[data-expanded-audio-signal]'));
+      await capture('gallery-synthkit-440-paused');
+      await page.locator('.oto-gallery-controls [data-transport-action="toggle"]').click();
+      await dialog.getByRole('button',{name:'Lyrics',exact:true}).click();
+      await dialog.locator('[data-ui="lyric-audio-badges"]').locator('[data-ui="expanded-audio-level"]').waitFor();
+      await dialog.getByRole('button',{name:'Close lyrics',exact:true}).click();
+      await dialog.getByRole('button',{name:'Player settings',exact:true}).click();
+      const studioSettings=dialog.getByRole('dialog',{name:'Player settings'});
+      const template={schemaVersion:4,formFactor:'desktop',name:'Original signal test',layers:[
+        {id:'title',kind:'songTitle',visible:true,transform:{x:.5,y:.12,width:.7,height:.1}},
+        {id:'art',kind:'albumArt',visible:true,transform:{x:.5,y:.44,width:.27,height:.48}},
+        {id:'volume',kind:'volumeKnob',visible:true,transform:{x:.5,y:.84,width:.27,height:.1}},
+      ]};
+      await studioSettings.locator('input[accept=".eclipseplayer,application/json"]').setInputFiles({
+        name:'original-signal.eclipseplayer',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(template)),
+      });
+      const studio=dialog.locator('[data-ui="tsugi-studio-viewport"]');
+      await studio.waitFor();
+      await page.waitForFunction(()=>document.querySelector('[data-expanded-audio-signal][data-stage="imported"]'));
+      assert.equal(await meter.count(),1,'imported Studio keeps the source needle outside the custom canvas');
+      assert.ok(await meter.evaluate(node=>!node.closest('[data-ui="tsugi-studio-viewport"]')&&node.previousElementSibling.textContent==='Original music source'));
+      await dialog.getByRole('button',{name:'Minimise player',exact:true}).click();
+      assert.equal(await mini.locator('[data-ui="expanded-audio-level"]').count(),0,'the meter is limited to expanded layouts');
+      assert.ok(await collectionAudio.evaluate((media,request)=>media===document.querySelector('[data-ui="tsugi-audio-engine"]')&&media.dataset.audioRequest===request,collectionRequest),'no new audio session');
+      assert.deepEqual(errors,[]);
+      console.log('PASS: all four layouts center real measured WAV level beneath the source, with unboxed keyboard volume, mute/recovery, pause and reduced motion.');
+      return;
+    }
     const entryStreamRequests = streamRequests;
     for (const width of [2048, 1440, 1301, 1001, 768, 480, 390]) {
       await page.setViewportSize({ width, height:width >= 1440 ? 900 : 850 });

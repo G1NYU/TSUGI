@@ -1,3 +1,4 @@
+import { MusicVolumeSlider } from './volume-control';
 import { useSeekTilt } from '@/components/interaction-motion';
 import React from 'react';
 import { t } from '@lingui/core/macro';
@@ -229,8 +230,7 @@ export function AnimeScreening({row,visible,enabled,choice,changeChoice,searchTe
         <button type="button" className="icon-button jump-five" disabled={!Number.isFinite(duration)} aria-label={t`Back 5 seconds`} onClick={()=>seek(time-5)}><FiRotateCcw aria-hidden/><span aria-hidden>5</span></button>
         <button type="button" className="icon-button jump-five" disabled={!Number.isFinite(duration)} aria-label={t`Forward 5 seconds`} onClick={()=>seek(time+5)}><FiRotateCw aria-hidden/><span aria-hidden>5</span></button>
         <button type="button" className="icon-button" aria-label={muted?t`Unmute video`:t`Mute video`} onClick={mute}><CinematicSwitchGlyph active={muted} idle={FiVolume2} engaged={FiVolumeX}/></button>
-        <input type="range" min={0} max={1} step=".01" aria-label={t`Video volume`} value={muted?0:volume} onChange={event=>changeVolume(Number(event.currentTarget.value))}
-          style={{'--filled':(muted?0:100*volume)+'%'} as React.CSSProperties}/>
+        <MusicVolumeSlider value={muted?0:volume} onChange={changeVolume} label={t`Video volume`} />
       </div><div>
         {ownsAudio&&<button type="button" className="icon-button stop-video" aria-label={t`Stop video`} title={t`Stop video`} onClick={stop}><FiSquare aria-hidden/></button>}
         <button type="button" className="icon-button" aria-pressed={theater} aria-label={t`Theater mode`} onClick={onTheater}><FiMonitor aria-hidden/></button>
