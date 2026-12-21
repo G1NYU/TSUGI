@@ -11,7 +11,7 @@ using System.Threading;
 using System.Threading.Tasks;
 public static class TsugiHandoffWindow {
     public static Task<int> ReadPermit() {
-        return Task.Factory.StartNew(() => Console.In.Read(), CancellationToken.None,
+        return Task.Factory.StartNew(() => Console.OpenStandardInput().ReadByte(), CancellationToken.None,
             TaskCreationOptions.None, TaskScheduler.Default);
     }
     [DllImport("user32.dll")]

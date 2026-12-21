@@ -133,7 +133,18 @@ try {
         }
         Start-Sleep -Milliseconds 75
     } while ([DateTime]::UtcNow -lt $deadline -and -not $preview.HasExited)
-    if (-not $captured) { throw 'The installer phase was not observed after old TSUGI exited.' }
+    if (-not $captured) {
+        $app.Refresh()
+        $preview.Refresh()
+        Write-Host "Window check timed out: previousExited=$($app.HasExited); helperExited=$($preview.HasExited)."
+        if (-not $preview.HasExited) {
+            $controls = $window.FindAll($scope, [Windows.Automation.Condition]::TrueCondition) |
+                ForEach-Object { $_.Current.Name }
+            Write-Host ("Native labels at timeout: " + ($controls -join ' | '))
+            Save-NativeWindow $window 'diagnostic-timeout'
+        }
+        throw 'The installer phase was not observed after old TSUGI exited.'
+    }
     $deadline = [DateTime]::UtcNow.AddSeconds(40)
     do {
         $current = Get-Content -LiteralPath $stamp -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json -ErrorAction SilentlyContinue

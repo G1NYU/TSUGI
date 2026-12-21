@@ -20,8 +20,9 @@ jobs:
         shell: pwsh
         run: ./tools/tsugi-updater-qa/test-window-visual.ps1
       - uses: actions/upload-artifact@v7
+        if: always()
         with:
           name: tsugi-native-updater-visual
           path: ${{ runner.temp }}/tsugi-window-visual/
           retention-days: 7
-          if-no-files-found: error
+          if-no-files-found: warn
