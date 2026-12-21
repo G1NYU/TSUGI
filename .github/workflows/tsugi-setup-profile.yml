@@ -1,0 +1,20 @@
+name: Profile published TSUGI Setup file work
+on:
+  push:
+    branches: [research/tsugi-setup-profile]
+    paths:
+      - '.github/workflows/tsugi-setup-profile.yml'
+      - 'tools/tsugi-updater-qa/profile-published-setup.ps1'
+permissions:
+  contents: read
+jobs:
+  setup:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Measure exact public Setup and count unchanged file writes
+        shell: pwsh
+        run: ./tools/tsugi-updater-qa/profile-published-setup.ps1
