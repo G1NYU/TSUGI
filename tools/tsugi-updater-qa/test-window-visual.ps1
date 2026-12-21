@@ -67,11 +67,15 @@ $start.UseShellExecute = $false
 $start.CreateNoWindow = $true
 $start.RedirectStandardInput = $true
 $start.RedirectStandardOutput = $true
-$start.Environment['TSUGI_HANDOFF_SCRIPT'] = [Convert]::ToBase64String([IO.File]::ReadAllBytes($path))
+$start.RedirectStandardError = $true
+$helperSource = [IO.File]::ReadAllText($path).Replace('catch { $progress.Dispose(); exit 1 }',
+    'catch { [Console]::Error.WriteLine($_.Exception.ToString()); [Console]::Error.WriteLine($_.ScriptStackTrace); $progress.Dispose(); exit 1 }')
+$start.Environment['TSUGI_HANDOFF_SCRIPT'] = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($helperSource))
 foreach ($arg in @('-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', $script)) {
     $start.ArgumentList.Add($arg)
 }
 $preview = [Diagnostics.Process]::Start($start)
+$diagnostics = $preview.StandardError.ReadToEndAsync()
 $out = Join-Path $env:RUNNER_TEMP 'tsugi-window-visual'
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 $scope = [Windows.Automation.TreeScope]::Descendants
@@ -94,7 +98,11 @@ try {
     $preview.StandardInput.WriteLine([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($config)))
     $preview.StandardInput.Flush()
     $ready = $preview.StandardOutput.ReadLineAsync()
-    if (-not $ready.Wait(12000) -or $ready.Result -cne 'READY') { throw 'Helper never painted its window.' }
+    if (-not $ready.Wait(12000)) { throw 'Helper did not signal within its visual test budget.' }
+    if ($ready.Result -cne 'READY') {
+        $reason = if ($diagnostics.Wait(1500)) { $diagnostics.Result } else { 'No preflight details were returned.' }
+        throw "Expected READY, read [$($ready.Result)]: $reason"
+    }
     $preview.Refresh()
     $window = [Windows.Automation.AutomationElement]::FromHandle($preview.MainWindowHandle)
     if ($window.Current.Name -cne 'Updating TSUGI' -or $window.Current.IsOffscreen -or $app.HasExited) {
