@@ -1,0 +1,27 @@
+name: Capture the real TSUGI updater progress window
+on:
+  push:
+    branches: [research/tsugi-updater-visual]
+    paths:
+      - '.github/workflows/tsugi-updater-visual.yml'
+      - 'tools/tsugi-updater-qa/test-window-visual.ps1'
+      - 'packages/desktop/app/src/tsugi_update_handoff.ps1'
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify the native dialog is visible before allowing any install
+        shell: pwsh
+        run: ./tools/tsugi-updater-qa/test-window-visual.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-native-updater-visual
+          path: ${{ runner.temp }}/tsugi-window-visual/
+          retention-days: 7
+          if-no-files-found: error
