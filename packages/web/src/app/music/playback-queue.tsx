@@ -38,15 +38,22 @@ export function PlaybackQueue({ p, onSelect, onClose, grouped = false, compact =
     if (!edit) return;
     pendingEdit.current = null;
     if (edit.oldOffsets&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      // The queue was already changed; only visible surviving rows translate
-      // into the vacated slot. Timing never holds up persistence or keyboard use.
-      for (const [entry, from] of edit.oldOffsets) {
+      const rows = [...edit.oldOffsets].flatMap(([entry, top]) => {
         const row = rowNodes.current.get(entry);
-        if (!row) continue;
-        const to = row.getBoundingClientRect().top;
-        if (Math.abs(from-to) < 1) continue;
+        return row ? [{ row, top }] : [];
+      });
+      // Keep the old painted positions, then cancel old shifts to measure the
+      // new layout. Read every destination before applying any translations.
+      for (const { row } of rows) {
+        for (const animation of row.getAnimations()) {
+          if (animation.id === 'music-queue-collapse') animation.cancel();
+        }
+      }
+      const shifts = rows.map(({ row, top }) => ({ row, delta: top - row.getBoundingClientRect().top }));
+      for (const { row, delta } of shifts) {
+        if (Math.abs(delta) < 1) continue;
         // eslint-disable-next-line lingui/no-unlocalized-strings -- CSS animation coordinates, not user-facing text.
-        row.animate([{ translate: `0 ${from-to}px` }, { translate: 'none' }], {
+        row.animate([{ translate: `0 ${delta}px` }, { translate: 'none' }], {
           duration: 140, easing: 'ease-out', id: 'music-queue-collapse',
         });
       }
@@ -62,7 +69,6 @@ export function PlaybackQueue({ p, onSelect, onClose, grouped = false, compact =
         if (item===entry) return [];
         const row=rowNodes.current.get(item);
         if (!row) return [];
-        row.getAnimations().filter(animation=>animation.id==='music-queue-collapse').forEach(animation=>animation.cancel());
         const rect = row.getBoundingClientRect();
         return rect.bottom>0&&rect.top<innerHeight ? [[item,rect.top] as const] : [];
       }))

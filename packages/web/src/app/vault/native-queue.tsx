@@ -546,6 +546,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
     const videoFile = isVaultVideo(row.vault_title);
     const totalBytes = row.total??0;
     const showTotal = !localOnly&&totalBytes>0;
+    const title = row.vault_title;
     const byteText = (bytes: number) => {
       if (bytes < 1024) return t`${bytes} B`;
       if (bytes < 1048576) {
@@ -565,7 +566,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
       </div></div>
       {row.state!=='done'&&<div className="tsugi-dashboard-progress">
         <div className="kura-progress-meta"><span className="tsugi-dashboard-destination" title={row.vault_path||folder}><BrushFolder aria-hidden/><Trans>Local</Trans></span>{row.total!==null&&row.total>0&&<span>{Math.min(100,Math.max(0,Math.round(row.bytes/row.total*100)))}%</span>}</div>
-        {(row.state==='downloading'||row.total!==null&&row.total>0)&&<progress aria-label={t`Download progress`} max={row.total||undefined} value={row.total?Math.min(row.bytes,row.total):undefined}/>}
+        {(row.state==='downloading'||row.total!==null&&row.total>0)&&<progress aria-label={title?t`Download progress for ${title}`:t`Download progress`} max={row.total||undefined} value={row.total?Math.min(row.bytes,row.total):undefined}/>}
         {row.state==='downloading'&&<p className="tsugi-vault-task-rate">{row.speed?<>{vaultTransferRate(row.speed)}{vaultEta(row.bytes,row.total,row.speed)!==null&&<> · {vaultEta(row.bytes,row.total,row.speed)} <Trans>sec remaining</Trans></>}</>:<Trans>Preparing or waiting for data…</Trans>}</p>}
       </div>}
       <div className="tsugi-vault-actions">
@@ -668,7 +669,18 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
         {importing&&<p role="status" className="kura-notice"><Trans>Importing completed file…</Trans></p>}
         {queueNotice&&<p role="status" className="kura-notice">{queueNotice}</p>}
         {error&&<p role="alert" className="kura-notice">{error}</p>}
-        {ready&&!persistenceError&&visible.length===0&&<div className="tsugi-vault-empty"><VaultEmptyIcon empty={rows.length===0}/><h3>{rows.length===0?<Trans>No downloads yet</Trans>:<Trans>No matching downloads</Trans>}</h3>{rows.length>0&&<p role="status">{search?<Trans>No downloads match your search in this view.</Trans>:<Trans>No downloads in this view.</Trans>}</p>}{rows.length===0?<><p className="tsugi-vault-hint" role="status"><Trans>Add a file or track link above. Your transfers and completed files will appear here.</Trans></p><button type="button" className="tsugi-read-action" data-surface-finish="glass-pill" onClick={focusCapture}><BrushPlus aria-hidden/><Trans>Add your first link</Trans></button></>:<button type="button" className="tsugi-read-action" onClick={()=>{setFilter('all');setKind('all');setDownloadSearch('');}}><Trans>Show all downloads</Trans></button>}</div>}
+        {ready&&!persistenceError&&visible.length===0&&<div className="tsugi-vault-empty">
+          <VaultEmptyIcon empty={rows.length===0}/>
+          <h3>{rows.length===0?<Trans>No downloads yet</Trans>:<Trans>No matching downloads</Trans>}</h3>
+          {rows.length===0?<><p className="tsugi-vault-hint" role="status"><Trans>Add a file or track link above. Your transfers and completed files will appear here.</Trans></p>
+            <button type="button" className="tsugi-read-action" data-surface-finish="glass-pill" onClick={focusCapture}><BrushPlus aria-hidden/><Trans>Add your first link</Trans></button></>:
+            <><p role="status">{search?<Trans>No downloads match your search in this view.</Trans>:<Trans>No downloads in this view.</Trans>}</p>
+            <button type="button" className="tsugi-read-action" onClick={()=>{
+              setDownloadSearch('');
+              if(!search){setFilter('all');setKind('all');}
+              searchInput.current?.focus();
+            }}>{search?<Trans>Clear search</Trans>:<Trans>Show all downloads</Trans>}</button></>}
+        </div>}
 
         {([{id:'active',title:t`Active downloads`,items:visible.filter(row=>row.state==='downloading')},{id:'queued',title:t`Queued`,items:visible.filter(row=>row.state==='queued')},{id:'paused',title:t`Paused`,items:visible.filter(row=>row.state==='paused')},{id:'failed',title:t`Failed`,items:visible.filter(row=>row.state==='failed')},{id:'done',title:t`Completed`,items:completedMatches}]).filter(section=>section.items.length>0).map(section=><section key={section.id} className="tsugi-dashboard-list">
           <header><h3>{section.title}</h3><span data-count-badge="compact">{section.items.length}</span></header>

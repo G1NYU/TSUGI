@@ -229,14 +229,34 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
 
     await search.fill('nIGHT signal');
     await row('vault-audio-running').waitFor();
+    await row('vault-audio-running').getByRole('progressbar',{name:'Download progress for Night Signal.m4a',exact:true}).waitFor();
     assert.equal(await row('vault-audio-waiting').count(),0);
     assert.equal(await row('vault-book-done').count(),0);
     assert.ok((await search.boundingBox()).width>=80,'filtering out the completed archive keeps the query input usable');
-    await search.fill('nobody has this');
-    await vault.getByText('No downloads match your search in this view.',{exact:true}).waitFor();
-    assert.equal(await vault.locator('[data-ui="vault-empty-art"]').count(),0,'filters do not make a populated queue look empty');
-    await vault.getByRole('button',{name:'Show all downloads',exact:true}).click();
-    assert.equal(await search.inputValue(),'');
+    const kinds=vault.getByRole('group',{name:'Download type',exact:true});
+    const musicFilter=kinds.getByRole('button',{name:'Music',exact:true});
+    await musicFilter.click();
+    for(const width of [2560,440]){
+      await page.setViewportSize({width,height:width===2560?1440:900});
+      // Three domains: extreme input, real no-match state, and focus recovery.
+      await search.fill('x'.repeat(200));
+      await vault.getByText('No downloads match your search in this view.',{exact:true}).waitFor();
+      assert.equal(await vault.locator('[data-ui="vault-empty-art"]').count(),0,'filters do not make a populated queue look empty');
+      const clear=vault.getByRole('button',{name:'Clear search',exact:true});
+      await clear.scrollIntoViewIfNeeded();
+      const bounds=await clear.boundingBox(), field=await search.boundingBox();
+      assert.ok(bounds?.height>=44&&bounds.x>=0&&bounds.x+bounds.width<=width,'recovery action fits and preserves its target size');
+      assert.ok(field?.width>=80&&field.x>=0&&field.x+field.width<=width,'the long query stays inside the search control');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'vault-search-recovery-'+width+'.png'),animations:'disabled'});
+      await clear.press('Enter');
+      assert.equal(await search.inputValue(),'');
+      await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Search downloads');
+      assert.equal(await musicFilter.getAttribute('aria-pressed'),'true','clearing the query keeps the current media filter');
+      assert.equal(await row('vault-book-done').count(),0);
+      await row('vault-audio-running').waitFor();
+    }
+    await page.setViewportSize({width:1440,height:950});
+    await kinds.getByRole('button',{name:'All',exact:true}).click();
     await row('vault-book-done').waitFor();
     // Enable only the existing share action after entering Vault. Do not start
     // Watch profile onboarding or send to an actual Discord destination.

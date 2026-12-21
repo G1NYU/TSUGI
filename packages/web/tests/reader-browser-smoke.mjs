@@ -69,6 +69,7 @@ import { verifySourceFeedBrowser } from './source-feed-browser.mjs';
 import { verifyMusicMixBuilderBrowser } from './music-mix-builder-browser.mjs';
 import { verifyWatchDoubleFeatureBrowser } from './watch-double-feature-browser.mjs';
 import { verifyWatchTasteBrowser } from './watch-taste-browser.mjs';
+import { verifyWatchTasteAnswerBreakBrowser } from './watch-taste-answer-break-browser.mjs';
 import { verifyPreinstallHealthBrowser, verifySourceLanguageGroupsBrowser, verifySourceMetadataBrowser } from './source-metadata-browser.mjs';
 import { verifySourceSettingsBrowser } from './source-settings-browser.mjs';
 import { verifyReaderGlobalSearchBrowser } from './reader-global-search-browser.mjs';
@@ -893,6 +894,7 @@ readerSmoke: try {
     ['verifyMusicMixBuilderBrowser', browser => verifyMusicMixBuilderBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyWatchDoubleFeatureBrowser', browser => verifyWatchDoubleFeatureBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyWatchTasteBrowser', browser => verifyWatchTasteBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifyWatchTasteAnswerBreakBrowser', browser => verifyWatchTasteAnswerBreakBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySourceLanguageGroupsBrowser', browser => verifySourceLanguageGroupsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySourceMetadataBrowser', browser => verifySourceMetadataBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyPreinstallHealthBrowser', browser => verifyPreinstallHealthBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

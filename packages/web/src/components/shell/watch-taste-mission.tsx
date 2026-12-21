@@ -11,6 +11,10 @@ const tasteAnswerPreviewLimit = 120;
 
 export function TasteAnswer({ answer }: { answer: string }) {
   const [expanded, setExpanded] = React.useState(false);
+  const disclosure = React.useRef<HTMLButtonElement>(null);
+  React.useLayoutEffect(() => {
+    if (expanded) disclosure.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }, [expanded]);
   const id = React.useId();
   const compact = answer.replace(/\s+/gu, ' ').trim();
   const segments = new Intl.Segmenter().segment(compact);
@@ -28,9 +32,9 @@ export function TasteAnswer({ answer }: { answer: string }) {
   return <div className="tsugi-taste-answer">
     <div role="status">
       <small><Trans>AI answer · Not checked against your library or catalogue</Trans></small>
-      <p id={id} dir="auto">{expanded || !canExpand ? answer : preview}</p>
+      <p id={id} dir="auto" data-expanded={expanded || undefined} tabIndex={expanded ? 0 : undefined} data-focus="own">{expanded || !canExpand ? answer : preview}</p>
     </div>
-    {canExpand && <button type="button" className="tsugi-taste-link" data-focus="own" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(value => !value)}>
+    {canExpand && <button type="button" ref={disclosure} className="tsugi-taste-link" data-focus="own" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(value => !value)}>
       {expanded ? t`Collapse answer` : t`Expand answer`}
     </button>}
   </div>;

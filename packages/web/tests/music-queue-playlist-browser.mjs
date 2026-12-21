@@ -76,8 +76,17 @@ export async function verifyQueuePlaylistBrowser({ browser, origin, installDeskt
       const animate=Element.prototype.animate;
       window.__musicQueueCollapses=0;
       Element.prototype.animate=function(frames, options){
-        if (typeof options==='object'&&options?.id==='music-queue-collapse') window.__musicQueueCollapses++;
-        return animate.call(this,frames,options);
+        if (options?.id!=='music-queue-collapse') return animate.call(this,frames,options);
+        window.__musicQueueCollapses++;
+        if (this.dataset.current==='true') {
+          window.__musicQueueStartTop=this.getBoundingClientRect().top+parseFloat(frames[0].translate.split(' ')[1]);
+        }
+        const animation=animate.call(this,frames,options);
+        if (window.__holdMusicQueueCollapse) {
+          animation.pause();
+          animation.currentTime=45;
+        }
+        return animation;
       };
     });
     const readQueue=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue);
@@ -85,7 +94,27 @@ export async function verifyQueuePlaylistBrowser({ browser, origin, installDeskt
     const undo=queue.getByRole('button',{name:'Undo',exact:true});
     const initialRequest=await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(message=>message.type==='music-audio-load').length);
     assert.ok(before[1].playNext&&before[1].id===before[2].id,'fixture has exact duplicate occurrences with different queue priority');
+    await queue.locator('summary').click();
+    await searchTrack.getByRole('button', { name: 'Queue actions', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Add to queue', exact: true }).click();
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue.length===4);
+    await queue.locator('summary').click();
+    await page.evaluate(()=>{window.__holdMusicQueueCollapse=true;});
+    await removeQueueEntry.last().click();
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue.length===3);
+    const currentRow=queue.locator('li[data-current="true"]');
+    const interruptedTop=await currentRow.evaluate(row=>{
+      const animation=row.getAnimations().find(animation=>animation.id==='music-queue-collapse');
+      if (animation?.currentTime!==45) throw new Error('Current row must be partway through its first shift');
+      return row.getBoundingClientRect().top;
+    });
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-queue-mid-shift-2048.png')});
+    await page.evaluate(()=>{window.__holdMusicQueueCollapse=false;window.__musicQueueStartTop=null;});
     await removeQueueEntry.first().click();
+    const restartedTop=await page.evaluate(()=>window.__musicQueueStartTop);
+    assert.ok(typeof restartedTop==='number'&&Math.abs(interruptedTop-restartedTop)<1,
+      `a second removal starts from the painted position: ${interruptedTop}px before, ${restartedTop}px after`);
+    console.log(`Queue interrupted at ${interruptedTop.toFixed(2)}px; restarted at ${restartedTop.toFixed(2)}px.`);
     await undo.waitFor();
     await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue.length===2);
     assert.deepEqual(await readQueue(),[before[0],before[2]],'remove commits exactly the chosen upcoming occurrence');
@@ -97,6 +126,11 @@ export async function verifyQueuePlaylistBrowser({ browser, origin, installDeskt
     await page.setViewportSize({width:440,height:900});
     await page.emulateMedia({reducedMotion:'reduce'});
     const priorMotion=await page.evaluate(()=>window.__musicQueueCollapses);
+    await removeQueueEntry.first().click();
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue.length===2);
+    assert.equal(await page.evaluate(()=>window.__musicQueueCollapses),priorMotion,'reduced-motion pointer removal does not animate');
+    await undo.click();
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue.length===3);
     await removeQueueEntry.first().focus();
     await page.keyboard.press('Enter');
     await undo.waitFor();
