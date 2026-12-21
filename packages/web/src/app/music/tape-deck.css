@@ -21,32 +21,43 @@
 .oto-tape-mast .sk-lamp{justify-content:end}
 .oto-tape-cassette-well{container-type:inline-size;display:grid;place-items:center;min-width:0;padding:clamp(16px,3vw,53px);background:#17171b;border-radius:11px;box-shadow:inset 0 3px 10px #000b,0 1px #fff5}
 .oto-tape-cartridge{position:relative;width:min(100%,615px);border-radius:8px;padding:clamp(9px,2vw,20px) clamp(12px,3vw,44px) 7px;background:linear-gradient(175deg,#3b3b40,#222226);box-shadow:0 12px 24px #0008,inset 0 0 0 1px #606068,inset 0 -7px #121216}
-.oto-tape-cartridge-label{display:grid;min-width:0;grid-template-columns:minmax(38px,16%) minmax(0,1fr);align-items:center;gap:clamp(8px,2vw,22px);padding:7px 10px 8px;background:#eddab6;border-block-end:4px solid #bd512e;border-radius:4px;color:#2a1a14}
+.oto-tape-cartridge-label{display:grid;min-width:0;grid-template-columns:minmax(38px,16%) minmax(0,1fr);align-items:center;gap:clamp(8px,2vw,22px);padding:7px 10px 8px;background:#242429;border-block-end:4px solid #565660;border-radius:4px;color:#fff}
 .oto-tape-track{min-inline-size:0}
 .oto-tape-track .oto-reference-meta{text-align:start;margin:0}
-:root[data-host="desktop"] .oto-player[data-stage="tape"] .oto-tape-track .tsugi-track-title{color:#2a1a14;font-size:clamp(12px,6.4cqi,34px);line-height:1.04;margin:0 0 3px}
-:root[data-host="desktop"] .oto-player[data-stage="tape"] .oto-tape-track :is(.oto-reference-artist,.oto-reference-album,.oto-reference-artist button,.oto-reference-album button){color:#513829;font-size:clamp(10px,2.9cqi,14px);margin:0}
+:root[data-host="desktop"] .oto-player[data-stage="tape"] .oto-tape-track .tsugi-track-title{color:#fff;font-size:clamp(12px,6.4cqi,34px);line-height:1.04;margin:0 0 3px}
+:root[data-host="desktop"] .oto-player[data-stage="tape"] .oto-tape-track :is(.oto-reference-artist,.oto-reference-album,.oto-reference-artist button,.oto-reference-album button){color:#fff;font-size:clamp(10px,2.9cqi,14px);margin:0}
 .oto-tape-track .oto-reference-album{display:none}
 .oto-tape .oto-tape-cartridge-label .oto-reference-art{width:100%;margin:0}
 :root[data-host="desktop"] .oto-player[data-stage="tape"] .oto-tape-cartridge-label .tsugi-junction-art{border-radius:2px;box-shadow:none}
-.oto-tape-cassette{display:block;width:min(100%,510px);margin:6px auto 0;color:#ffae72;fill:currentColor}
-.oto-tape-window{fill:#271d19;stroke:#84664f;stroke-width:3}
+.oto-tape-cassette{display:block;width:min(100%,510px);margin:6px auto 0;color:#a7a7b0;fill:currentColor}
+.oto-tape-window{fill:#18181c;stroke:#55555d;stroke-width:3}
 .oto-tape-outline{fill:none;stroke:#77777e;stroke-width:2}
 .oto-tape-reel{animation:tape-reel-turn 2.2s steps(32,end) infinite paused}
 .oto-tape[data-playing="true"] .oto-tape-reel{animation-play-state:running}
 @keyframes tape-reel-turn{to{transform:rotate(360deg)}}
 .oto-tape-fastener{position:absolute;inset-block-end:6px}
-.oto-tape-monitor{min-inline-size:0;display:flex;flex-direction:column;justify-content:center;gap:16px;padding:clamp(14px,2vw,30px);color:#ffd3ac;background:#281a15;border-radius:10px;box-shadow:inset 0 2px 6px #000a,0 1px #fff7}
+.oto-tape-monitor{min-inline-size:0;display:flex;flex-direction:column;justify-content:center;gap:16px;padding:clamp(14px,2vw,30px);color:#fff;background:#222227;border-radius:10px;box-shadow:inset 0 1px #ffffff42,inset 0 -1px #ffffff1a,0 2px 8px #0008;position:relative;isolation:isolate;overflow:hidden}
+.oto-tape-monitor-art{position:absolute;inset:0;pointer-events:none;z-index:-2;overflow:hidden}
+.oto-tape-monitor-art .oto-tape-monitor-image{display:block;width:100%;height:100%;object-fit:cover;opacity:.76;filter:blur(19px) var(--tape-refraction,brightness(1));transform:scale(1.13)}
+.oto-tape-monitor::before,.oto-tape-monitor::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none}
+.oto-tape-monitor::before{z-index:-1;background:linear-gradient(151deg,#13131755,#131317c9 55%,#111115df),linear-gradient(170deg,#ffffff33,transparent 28%)}
+.oto-tape-monitor::after{box-shadow:inset 0 1px 2px #ffffff82,inset 0 -1px 1px #ffffff28,inset 1px 0 2px #ffffff3d,inset -1px 0 2px #ffffff29}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) and (prefers-reduced-transparency:no-preference) and (forced-colors:none){
+  .oto-tape-monitor:hover::after{background:radial-gradient(ellipse at var(--tape-glint-x,50%) var(--tape-glint-y,15%),#ffffff30,transparent 57%)}
+}
+@media (prefers-reduced-transparency:reduce),(forced-colors:active){
+  .oto-tape-monitor-art,.oto-tape-monitor::before,.oto-tape-monitor::after{display:none}
+}
 .oto-tape-readout{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .oto-tape-counter{display:grid;justify-items:start;gap:3px}
 .oto-tape-counter>span,.oto-tape-counter>small{font:650 .7rem/1.35 ui-monospace,monospace;letter-spacing:.1em}
-.oto-tape-counter>strong{font:600 clamp(2.35rem,5vw,5.6rem)/.93 ui-monospace,monospace;letter-spacing:-.08em;font-variant-numeric:tabular-nums;color:#ffad75}
+.oto-tape-counter>strong{font:600 clamp(2.35rem,5vw,5.6rem)/.93 ui-monospace,monospace;letter-spacing:-.08em;font-variant-numeric:tabular-nums;color:#fff}
 .oto-tape-progress{position:relative;display:grid;place-items:center;flex:none;width:clamp(46px,6vw,93px);aspect-ratio:1;font:650 clamp(.72rem,1.3vw,1.1rem) ui-monospace,monospace}
 .oto-tape-progress>svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);fill:none;stroke-width:4}
 .oto-tape-progress circle:first-child{stroke:currentColor;opacity:.29}
-.oto-tape-progress circle:last-child{stroke:#ff864a;stroke-linecap:round;transition:stroke-dashoffset 240ms linear}
-.oto-tape-source .oto-audio-source{color:#f3cab1}
-.oto-tape-source .oto-gallery-meter{color:#ffcca7}
+.oto-tape-progress circle:last-child{stroke:#dedee6;stroke-linecap:round;transition:stroke-dashoffset 240ms linear}
+.oto-tape-source .oto-audio-source{color:#fff}
+.oto-tape-source .oto-gallery-meter{color:#fff}
 .oto-tape-ribbon{grid-column:1/-1}
 .oto-tape-ribbon .sk-ribbon,.oto-tape-ribbon .sk-well{width:100%}
 .oto-tape-ribbon .sk-ribbon-strip{min-height:44px}

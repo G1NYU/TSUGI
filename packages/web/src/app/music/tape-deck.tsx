@@ -11,6 +11,7 @@ import { Pad } from './synthkit/pad';
 import { Grille } from './synthkit/grille';
 import { Screw } from './synthkit/screw';
 import { TransportGlyph } from './transport-glyph';
+import { TapeMonitorGlass } from './tape-monitor-glass';
 import { Trans } from '@lingui/react/macro';
 import { musicTime } from '@/lib/music/player-visuals';
 import type { MusicPlayerProps } from './player';
@@ -75,14 +76,14 @@ export function TapeDeck({ p, artwork, metadata, source, volume, status, queueOp
               <svg className="oto-tape-cassette" data-ui="tape-reels" viewBox="0 0 240 103" aria-hidden="true">
                 <rect x="36" y="12" width="168" height="77" rx="33" className="oto-tape-window" />
                 <path d="M92 90h56l11 12H81z M76 86h88 M106 42h28v18h-28z" className="oto-tape-outline" />
-                <path d="M110 46h20v10h-20z" fill="#b65c39"/>
+                <path d="M110 46h20v10h-20z" fill="#55555d"/>
                 <Reel center={73} /><Reel center={167} />
               </svg>
               <Screw drive="cross" className="oto-tape-fastener" style={{insetInlineStart:6}} />
               <Screw drive="cross" className="oto-tape-fastener" style={{insetInlineEnd:6}} />
             </div>
           </div>
-          <div className="oto-tape-monitor">
+          <TapeMonitorGlass artworkURL={p.track?.artworkURL}>
             <div className="oto-tape-readout">
               <div className="oto-tape-counter"><span><Trans>Elapsed</Trans></span><strong>{elapsed}</strong><small>{hasDuration ? total : '—'}</small></div>
               {hasDuration && <div className="oto-tape-progress" data-ui="tape-progress" aria-hidden="true">
@@ -92,7 +93,7 @@ export function TapeDeck({ p, artwork, metadata, source, volume, status, queueOp
             </div>
             <div className="oto-tape-source">{source}</div>
             {status}
-          </div>
+          </TapeMonitorGlass>
           <div className="oto-tape-ribbon">
             <Ribbon flush span="5x0.5" value={hasDuration ? position : 0} max={hasDuration ? p.duration : 1}
               disabled={!hasDuration || p.loading} aria-label={t`Seek position`}

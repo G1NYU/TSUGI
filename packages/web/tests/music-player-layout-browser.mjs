@@ -35,14 +35,15 @@ async function assertTransportIdentity(surface, label, expectedActions = ['shuff
 }
 
 // Compare compositor output, not merely image decoding and computed opacity.
-async function assertPaintedProjection(page, image, label) {
+async function assertPaintedProjection(page, image, label, surface) {
   await image.waitFor({state:'visible'});
   await image.evaluate(img=>img.decode());
   await page.waitForFunction(()=>!document.querySelector('[data-ui="music-artwork-retained"]:not([hidden])'));
-  const shown = await page.screenshot({animations:'disabled',scale:'css'});
+  const clip = surface ? await surface.boundingBox() : undefined;
+  const shown = await page.screenshot({animations:'disabled',scale:'css',clip});
   const old = await image.evaluate(img=>{const before=img.style.visibility;img.style.visibility='hidden';return before;});
   let hidden;
-  try { hidden = await page.screenshot({animations:'disabled',scale:'css'}); }
+  try { hidden = await page.screenshot({animations:'disabled',scale:'css',clip}); }
   finally { await image.evaluate((img,before)=>{img.style.visibility=before;},old); }
   const changed = await page.evaluate(async ([a,b])=>{
     const sample=async encoded=>{
@@ -229,6 +230,21 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       await deck.waitFor();
       assert.equal(await deck.getByText('Tape Deck',{exact:true}).count(),0,'no duplicate title printed on the case');
       assert.equal(await deck.locator('.sk-case').getAttribute('data-color'),'graphite');
+      const monitor=deck.locator('[data-ui="tape-liquid-monitor"]');
+      await monitor.locator('feDisplacementMap').waitFor({state:'attached'});
+      await monitor.locator('.oto-tape-monitor-image').evaluate(img=>img.decode());
+      assert.ok(await monitor.locator('.oto-tape-monitor-image').evaluate(img=>getComputedStyle(img).filter.includes('tsugi-tape-lens-')));
+      const white=await deck.locator('.oto-tape-track .tsugi-track-title,.oto-tape-track .oto-reference-artist,.oto-tape-counter strong,.oto-tape-progress span').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).color));
+      assert.deepEqual(white,Array(4).fill('rgb(255, 255, 255)'));
+      const label=await deck.locator('.oto-tape-cartridge-label').evaluate(node=>getComputedStyle(node).backgroundColor);
+      assert.equal(label,'rgb(36, 36, 41)');
+      assert.equal(await reel.evaluate(node=>getComputedStyle(node).fill),'rgb(167, 167, 176)');
+      await monitor.hover({position:{x:30,y:30}});
+      assert.ok(await monitor.evaluate(node=>node.style.getPropertyValue('--tape-glint-x').endsWith('%') && getComputedStyle(node,'::after').backgroundImage.startsWith('radial-gradient')));
+      await page.emulateMedia({reducedMotion:'reduce'});
+      assert.equal(await monitor.evaluate(node=>getComputedStyle(node,'::after').backgroundImage),'none');
+      await page.emulateMedia({reducedMotion:'no-preference'});
+      await assertPaintedProjection(page,monitor.locator('.oto-tape-monitor-image'),'Liquid monitor paints refracted album art',monitor);
       const projection=dialog.locator('[data-ui="tsugi-album-backdrop"] img');
       await assertPaintedProjection(page,projection,'Tape Deck: the frosted backdrop actually paints artwork');
       for(const klass of ['sk-case','sk-button','sk-pad','sk-ribbon','sk-slide','sk-lamp','sk-grille','sk-print','sk-screwpart']) {
@@ -307,6 +323,8 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         await projection.evaluate(img=>img.decode());
         await page.waitForFunction(url=>document.querySelector('[data-ui="tsugi-album-backdrop"] img:not([data-ui="music-artwork-retained"])')?.currentSrc===url,restrictedArt);
         await assertPaintedProjection(page,projection,'Tape Deck: the second album repaints the frosted backdrop');
+        await page.waitForFunction(url=>document.querySelector('[data-ui="tape-liquid-monitor"] .oto-tape-monitor-image')?.currentSrc===url,restrictedArt);
+        await assertPaintedProjection(page,monitor.locator('.oto-tape-monitor-image'),'Liquid monitor repaints the new album art',monitor);
         await capture('tape-deck-second-album-2560x1440');
       }
       await pick('default');
