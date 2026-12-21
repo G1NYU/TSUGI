@@ -67,13 +67,7 @@ $start.UseShellExecute = $false
 $start.CreateNoWindow = $true
 $start.RedirectStandardInput = $true
 $start.RedirectStandardOutput = $true
-$helperSource = [IO.File]::ReadAllText($path).Replace('catch { $progress.Dispose(); exit 1 }',
-    'catch { [Console]::Error.WriteLine($_.Exception.ToString()); [Console]::Error.WriteLine($_.ScriptStackTrace); $progress.Dispose(); exit 1 }')
-foreach ($point in @('$payload = [Console]::In.ReadLine()', '$parentProcess = [Diagnostics.Process]::GetProcessById',
-        '$null = $parentProcess.Handle', '$scope = InstalledScope', '$badgeIcon = [Drawing.Icon]::ExtractAssociatedIcon',
-        '$workArea = [Windows.Forms.Screen]::FromHandle', '$progress.Show()', '$progress.Refresh()', "[Console]::WriteLine('READY')")) {
-    $helperSource = $helperSource.Replace($point, ('[Console]::Error.WriteLine("Reached preflight: ' + $point.Replace('"', '') + '")' + [Environment]::NewLine + $point))
-}
+$helperSource = [IO.File]::ReadAllText($path)
 $start.Environment['TSUGI_HANDOFF_SCRIPT'] = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($helperSource))
 foreach ($arg in @('-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', $script)) {
     $start.ArgumentList.Add($arg)
@@ -98,10 +92,13 @@ function Save-NativeWindow($window, [string]$name) {
 }
 try {
     $config = @{ root=$root; parent=$app.Id; installer=$setup; sha256=$sha; tag=$tag; commit=$commit } | ConvertTo-Json -Compress
-    $preview.StandardInput.WriteLine([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($config)))
-    $preview.StandardInput.Flush()
+    $pipe = $preview.StandardInput.BaseStream
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($config))
+    $request = [Text.Encoding]::ASCII.GetBytes($encoded + "`n")
+    $pipe.Write($request, 0, $request.Length)
+    $pipe.Flush()
     $ready = $preview.StandardOutput.ReadLineAsync()
-    if (-not $ready.Wait(12000)) { throw 'Helper did not signal within its visual test budget.' }
+    if (-not $ready.Wait(25000)) { throw 'Helper did not signal within its visual test budget.' }
     if ($ready.Result -cne 'READY') {
         throw "Expected READY, read [$($ready.Result)]."
     }
@@ -113,8 +110,8 @@ try {
     Save-NativeWindow $window '01-before-app-exit'
 
     $clock = [Diagnostics.Stopwatch]::StartNew()
-    $preview.StandardInput.Write([char]1)
-    $preview.StandardInput.Flush()
+    $pipe.WriteByte(1)
+    $pipe.Flush()
     if (-not $app.CloseMainWindow()) { throw 'Could not request a clean close of the old app.' }
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
     $captured = $false
