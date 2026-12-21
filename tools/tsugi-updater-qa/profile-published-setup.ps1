@@ -119,8 +119,8 @@ $fastSeconds = $clock.Elapsed.TotalSeconds
 if ($fast.ExitCode -ne 0 -or (Get-Content -LiteralPath $info -Raw | ConvertFrom-Json).releaseVersion -cne '1.0.2') {
     throw 'Optimized installer did not complete.'
 }
-$kept = @(Get-Content -LiteralPath $fastLog | Select-String -SimpleMatch 'Kept verified unchanged tool:')
-if ($kept.Count -ne 3) { throw "Expected three unchanged tools retained; saw $($kept.Count)." }
+$kept = @(Get-Content -LiteralPath $fastLog | Select-String -SimpleMatch 'Kept verified unchanged bundle:')
+if ($kept.Count -ne 4) { throw "Expected four unchanged tool bundles retained; saw $($kept.Count)." }
 Assert-PayloadParity
 
 # A modified executable must never be treated as an unchanged tool.
@@ -128,7 +128,7 @@ $repairTool = Join-Path $root 'current/music-tools/deno.exe'
 [IO.File]::WriteAllText($repairTool, 'untrusted fixture bytes')
 $repairLog = Join-Path $env:RUNNER_TEMP 'tsugi-repair-setup.log'
 $repair = Start-Process -FilePath $optimized -ArgumentList ($setupArgs + ' /LOG="' + $repairLog + '"') -WindowStyle Hidden -Wait -PassThru
-if ($repair.ExitCode -ne 0 -or (Get-Content -LiteralPath $repairLog | Select-String -SimpleMatch 'Kept verified unchanged tool: music-tools\deno.exe')) {
+if ($repair.ExitCode -ne 0 -or (Get-Content -LiteralPath $repairLog | Select-String -SimpleMatch 'Kept verified unchanged bundle: music-tools')) {
     throw 'Modified executable was not repaired.'
 }
 Assert-PayloadParity
@@ -137,6 +137,6 @@ Assert-PayloadParity
     optimized_seconds=[Math]::Round($fastSeconds, 3)
     saved_seconds=[Math]::Round($setupSeconds - $fastSeconds, 3)
     files_verified=$after.Count
-    unchanged_tools_retained=$kept.Count
+    unchanged_tool_bundles_retained=$kept.Count
     tampered_tool_repaired=$true
 } | ConvertTo-Json -Compress
