@@ -203,6 +203,86 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     const mini = music.locator('.oto-mini-player');
     const expandEntry = mini.getByRole('button', { name:'Expand player', exact:true });
     const coverEntry = mini.getByRole('button', { name:'Open current track player', exact:true });
+    {
+      const dialog = music.getByRole('dialog',{name:'Now playing',exact:true});
+      const pick = async layout => {
+        await dialog.getByRole('button',{name:'Player settings',exact:true}).click();
+        const settings = dialog.getByRole('dialog',{name:'Player settings'});
+        const header = await settings.locator('.tsugi-player-settings-head').evaluate(node=>{
+          const outer=node.closest('[role=dialog]').getBoundingClientRect();
+          const title=node.querySelector('h2').getBoundingClientRect();
+          const search=node.querySelector('input[type="search"]').getBoundingClientRect();
+          const close=node.querySelector('button').getBoundingClientRect();
+          return {left:title.left-outer.left,right:outer.right-close.right,gap:search.top-title.bottom,aligned:Math.abs(close.top+close.height/2-title.top-title.height/2)};
+        });
+        assert.ok(header.left>=8&&header.right>=8&&header.gap>=4&&header.aligned<=8,JSON.stringify(header));
+        await choosePlayerSetting(settings.getByRole('group',{name:'Player layout'}),layout);
+        await settings.getByRole('button',{name:'Close',exact:true}).click();
+      };
+      await page.setViewportSize({width:2560,height:1440});
+      await expandEntry.click();
+      await pick('tape');
+      const deck = dialog.locator('[data-ui="tape-deck"]');
+      const seek = deck.getByRole('slider',{name:'Seek position',exact:true});
+      const play = deck.locator('[data-transport-action="toggle"]');
+      const reel = deck.locator('.oto-tape-reel').first();
+      await deck.waitFor();
+      assert.ok(await deck.locator('.oto-transport button').evaluateAll(nodes=>nodes.length===5&&nodes.every(button=>
+        getComputedStyle(button.querySelector('svg')).color==='rgb(40, 30, 22)')));
+      await page.waitForFunction(()=>document.querySelector('[data-ui="tape-progress"]'));
+      assert.equal(await reel.evaluate(node=>getComputedStyle(node).animationPlayState),'running');
+      await play.click();
+      await page.waitForFunction(()=>document.querySelector('[data-ui="tape-deck"]')?.dataset.playing==='false');
+      assert.equal(await reel.evaluate(node=>getComputedStyle(node).animationPlayState),'paused');
+      await seek.press('Home');
+      await page.waitForFunction(()=>document.querySelector('[data-ui="tsugi-audio-engine"]')?.currentTime<.5);
+      await seek.press('ArrowRight');
+      await page.waitForFunction(()=>document.querySelector('[data-ui="tsugi-audio-engine"]')?.currentTime>0);
+      const seekBox=await seek.boundingBox();
+      await seek.click({position:{x:Math.floor(seekBox.width*.34),y:Math.floor(seekBox.height/2)}});
+      await page.waitForFunction(()=>{
+        const readout=document.querySelector('[data-ui="tape-progress"] span');
+        return readout && parseInt(readout.textContent,10)>25;
+      });
+      assert.equal(await deck.getByRole('slider',{name:'Volume',exact:true}).count(),1);
+      await play.focus();
+      await play.press('Tab');
+      await page.keyboard.press('Shift+Tab');
+      assert.ok(await play.evaluate(node=>node.matches(':focus-visible') && getComputedStyle(node).outlineStyle==='solid'));
+      await play.hover();
+      assert.match(await play.evaluate(node=>getComputedStyle(node).filter),/brightness/);
+      await play.click();
+      await page.waitForFunction(()=>document.querySelector('[data-ui="tape-deck"]')?.dataset.playing==='true');
+      for (const [width,height] of [[2560,1440],[440,900]]) {
+        await page.setViewportSize({width,height});
+        const geometry = await deck.evaluate(node=>{
+          const rect=node.getBoundingClientRect();
+          const stage=node.closest('.oto-player');
+          const consoleBox=node.firstElementChild.getBoundingClientRect();
+          const hud=stage.querySelector('.oto-reference-hud').getBoundingClientRect();
+          return {left:rect.left,right:innerWidth-rect.right, overflow:stage.scrollWidth-innerWidth, clearance:consoleBox.top-hud.bottom};
+        });
+        assert.ok(geometry.left>=12&&geometry.right>=12&&Math.abs(geometry.left-geometry.right)<=2&&geometry.overflow<=1&&geometry.clearance>=8,JSON.stringify(geometry));
+        await capture('tape-deck-'+width+'x'+height);
+      }
+      await page.emulateMedia({reducedMotion:'reduce'});
+      assert.equal(await reel.evaluate(node=>getComputedStyle(node).animationName),'none');
+      await page.emulateMedia({reducedMotion:'no-preference'});
+      await deck.getByRole('button',{name:'Queue',exact:true}).click();
+      const queue=dialog.getByRole('region',{name:'Queue controls',exact:true});
+      await queue.waitFor();
+      await queue.getByRole('button',{name:'Close queue',exact:true}).click();
+      await deck.getByRole('button',{name:'Lyrics',exact:true}).click();
+      await dialog.getByRole('button',{name:'Close lyrics',exact:true}).click();
+      await deck.waitFor();
+      assert.equal(await collectionAudio.getAttribute('data-audio-request'),collectionRequest);
+      assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').count(),1);
+      await pick('default');
+      await dialog.getByRole('button',{name:'Minimise player',exact:true}).click();
+      await page.setViewportSize({width:2048,height:1124});
+      console.log('PASS: Tape Deck uses real audio progress, pauses its reels, preserves queue/lyrics, and fits both viewports.');
+    }
+    if (process.env.TSUGI_TAPE_ONLY) return;
     if (process.env.TSUGI_SYNTH_PROTOTYPE) {
       const dialog=music.getByRole('dialog',{name:'Now playing',exact:true});
       const meter=dialog.locator('[data-ui="expanded-audio-level"]');
@@ -276,7 +356,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       const studioSettings=dialog.getByRole('dialog',{name:'Player settings'});
       const template={schemaVersion:4,formFactor:'desktop',name:'Original signal test',layers:[
         {id:'title',kind:'songTitle',visible:true,transform:{x:.5,y:.12,width:.7,height:.1}},
-        {id:'art',kind:'albumArt',visible:true,transform:{x:.5,y:.44,width:.27,height:.48}},
+        {id:'art',kind:'artwork',visible:true,transform:{x:.5,y:.44,width:.27,height:.48}},
         {id:'volume',kind:'volumeKnob',visible:true,transform:{x:.5,y:.84,width:.27,height:.1}},
       ]};
       await studioSettings.locator('input[accept=".eclipseplayer,application/json"]').setInputFiles({

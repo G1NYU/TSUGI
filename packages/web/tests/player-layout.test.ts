@@ -38,7 +38,7 @@ describe('Tsugi visualizer preferences', () => {
 describe('Tsugi Studio player persistence', () => {
   it('defaults to Gallery and preserves all explicitly chosen native layouts', () => {
     expect(readPlayerStage()).toEqual({id:'default', imported:null, template:null});
-    for (const id of ['default','junction','nocturne','offcut'] as const) {
+    for (const id of ['default','junction','nocturne','offcut','tape'] as const) {
       savePlayerStage(id, null);
       expect(readPlayerStage().id).toBe(id);
     }

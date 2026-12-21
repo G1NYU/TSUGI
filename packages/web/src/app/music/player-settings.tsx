@@ -175,7 +175,7 @@ export function PlayerSettings({
 
         <section className="tsugi-player-setting-group" aria-label={t`Layout`}>
           <PlayerSettingHeading icon={LuPanelsTopLeft} title={t`Layout`}
-            description={stage === 'default' ? t`Large artwork and full-window listening controls.` : stage === 'junction' ? t`Split workspace for artwork, lyrics and queue.` : stage === 'nocturne' ? t`Full-bleed album backdrop and large cover.` : stage === 'offcut' ? t`Record sleeve, running order and a full-width timeline.` : t`Custom imported Studio layout.`}
+            description={stage === 'default' ? t`Large artwork and full-window listening controls.` : stage === 'junction' ? t`Split workspace for artwork, lyrics and queue.` : stage === 'nocturne' ? t`Full-bleed album backdrop and large cover.` : stage === 'offcut' ? t`Record sleeve, running order and a full-width timeline.` : stage === 'tape' ? t`Cassette display, tactile keys and a circular playback gauge.` : t`Custom imported Studio layout.`}
             action={<label><Trans>Show player header</Trans>
               <input type="checkbox" checked={showHeader} onChange={event=>onShowHeader(event.target.checked)} />
             </label>} />
@@ -183,7 +183,7 @@ export function PlayerSettings({
             <div className="tsugi-player-layout-switcher" role="group" aria-label={t`Player layout`}
               data-ui="player-layout-switcher" data-value={stage} data-selection-glide="pill">
               {([
-                ['default',t`Gallery`], ['junction',t`Junction`], ['nocturne',t`Nocturne`], ['offcut',t`Offcut`],
+                ['default',t`Gallery`], ['junction',t`Junction`], ['nocturne',t`Nocturne`], ['offcut',t`Offcut`], ['tape',t`Tape Deck`],
                 ...(importedName ? [['imported', importedName] as const] : []),
               ] as const).map(([id,label])=><button type="button" key={id} data-value={id} title={label}
                 aria-pressed={stage===id} tabIndex={stage===id?0:-1} onClick={()=>onStage(id)}>{label}</button>)}

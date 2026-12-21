@@ -5,11 +5,11 @@ import { parsePlayerTemplate, type EclipsePlayerTemplate } from './player-templa
 
 /** Save validated Studio JSON; never execute imported markup or remote scripts. */
 const KEY = 'tsugi-desktop-player-stage-v1';
-export type PlayerStageId = 'default' | 'junction' | 'nocturne' | 'offcut' | 'imported';
+export type PlayerStageId = 'default' | 'junction' | 'nocturne' | 'offcut' | 'tape' | 'imported';
 type StoredStage = { id: PlayerStageId; imported: unknown };
 export type PlayerStageState = StoredStage & { template: EclipsePlayerTemplate | null };
 const DEFAULT_STAGE: PlayerStageId = 'default'; // Gallery
-const valid: readonly string[] = ['default', 'junction', 'nocturne', 'offcut', 'imported'];
+const valid: readonly string[] = ['default', 'junction', 'nocturne', 'offcut', 'tape', 'imported'];
 
 export function readPlayerStage(): PlayerStageState {
   const value = storage.get<unknown>(KEY);

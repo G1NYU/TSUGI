@@ -33,7 +33,7 @@ function exact(value: Record<string,unknown>, fields: string[]) {
   return Object.keys(value).length === fields.length && fields.every(key=>Object.prototype.hasOwnProperty.call(value,key));
 }
 function builtIn(value: unknown): value is BuiltInLayout {
-  return value === 'default' || value === 'junction' || value === 'nocturne' || value === 'offcut';
+  return value === 'default' || value === 'junction' || value === 'nocturne' || value === 'offcut' || value === 'tape';
 }
 export function parsePreferencesBackup(text: string): PreferencesBackup {
   if (new TextEncoder().encode(text).length > MAX_PREFERENCES_BACKUP_BYTES) throw new Error('size');

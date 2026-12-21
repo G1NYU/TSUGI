@@ -6857,3 +6857,48 @@ msgstr "Undo"
 #: src/components/shell/watch-saved.tsx
 msgid "Up first"
 msgstr "Up first"
+
+#: src/app/music/player-settings.tsx
+#: src/app/music/tape-deck.tsx
+#: src/components/shell/global-settings.tsx
+msgid "Tape Deck"
+msgstr "Tape Deck"
+
+#: src/app/music/tape-deck.tsx
+msgid "TSUGI / MUSIC"
+msgstr "TSUGI / MUSIC"
+
+#: src/app/music/tape-deck.tsx
+msgid "Elapsed"
+msgstr "Elapsed"
+
+#: src/app/music/player-settings.tsx
+msgid "Cassette display, tactile keys and a circular playback gauge."
+msgstr "Cassette display, tactile keys and a circular playback gauge."
+
+#: src/app/music/anime-music.tsx
+#: src/app/music/gallery-signal.tsx
+#: src/app/music/ink-workspace.tsx
+#: src/app/music/smart-playlists.tsx
+#: src/app/music/tape-deck.tsx
+#: src/app/vault/native-queue.tsx
+#: src/app/vault/providers.tsx
+#: src/features/player/addon-subtitle-selector.tsx
+msgid "Unavailable"
+msgstr "Unavailable"
+
+#: src/app/music/gallery-signal.tsx
+msgid "Audio level"
+msgstr "Audio level"
+
+#: src/app/music/gallery-signal.tsx
+msgid "No signal"
+msgstr "No signal"
+
+#: src/app/music/gallery-signal.tsx
+msgid "Relative"
+msgstr "Relative"
+
+#: src/app/music/gallery-signal.tsx
+msgid "Static"
+msgstr "Static"

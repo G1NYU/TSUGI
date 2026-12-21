@@ -43,7 +43,7 @@ describe('Tsugi preferences backup',()=>{
     expect(initial.settings.layout).toBe('default');
     expect(initial.settings.matrix).toBe('ribbon');
     expect(parsePreferencesBackup(JSON.stringify(initial))).toEqual(initial);
-    for(const layout of ['default','junction','nocturne','offcut'] as const){
+    for(const layout of ['default','junction','nocturne','offcut','tape'] as const){
       for(const matrix of ['off','minimal','immersive','wave','columns','rings','terrain','frequency','ribbon','spectrum-blocks','flow','pulse-field','halo',...SPECTRUM_SHAPES] as const){
         const file=capturePreferencesBackup();
         file.settings.layout=layout;file.settings.matrix=matrix;

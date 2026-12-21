@@ -370,6 +370,7 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
           <option value="junction">{t`Junction`}</option>
           <option value="nocturne">{t`Nocturne`}</option>
           <option value="offcut">{t`Offcut`}</option>
+          <option value="tape">{t`Tape Deck`}</option>
           {readPlayerStage().template && <option value="imported">{t`Imported Studio layout`}</option>}
         </select>
       </label>

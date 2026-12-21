@@ -23,12 +23,13 @@ type Props = {
   primaryOnly?: boolean;
   roomForStudy?: boolean;
   previewTheme?: TransportTheme;
+  appearance?: TransportTheme;
 };
 
-export function Transport({ p, palette, large = false, spectrum = false, visualColors, primaryOnly = false, roomForStudy = false, previewTheme }: Props) {
+export function Transport({ p, palette, large = false, spectrum = false, visualColors, primaryOnly = false, roomForStudy = false, previewTheme, appearance }: Props) {
   const visual = useVisuals();
   const preview = previewTheme !== undefined;
-  const theme = previewTheme ?? parseTransportTheme(visual.prefs.transportTheme);
+  const theme = previewTheme ?? appearance ?? parseTransportTheme(visual.prefs.transportTheme);
   const classic = theme === 'classic';
   const baseAccent = (preview ? palette : visual.transportAccent) ?? palette;
   const playText = p.live ? (p.paused && !p.loading ? t`Tune in` : t`Stop broadcast`) : p.paused ? t`Play` : t`Pause`;
