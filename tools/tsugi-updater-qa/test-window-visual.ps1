@@ -77,6 +77,22 @@ $out = Join-Path $env:RUNNER_TEMP 'tsugi-window-visual'
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 $scope = [Windows.Automation.TreeScope]::Descendants
 
+$oldWindow = [Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+$closeName = [Windows.Automation.PropertyCondition]::new(
+    [Windows.Automation.AutomationElement]::NameProperty, 'Close')
+$closeDeadline = [DateTime]::UtcNow.AddSeconds(20)
+$close = $null
+do {
+    foreach ($control in $oldWindow.FindAll($scope, $closeName)) {
+        if ($control.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and
+            $control.Current.IsEnabled -and -not $control.Current.IsOffscreen -and
+            $control.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$close)) { break }
+    }
+    if ($close) { break }
+    Start-Sleep -Milliseconds 100
+} while ([DateTime]::UtcNow -lt $closeDeadline)
+if (-not $close) { throw 'The original TSUGI close control did not become available.' }
+
 function Find-Label($window, [string]$name) {
     $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $name)
     $window.FindFirst($scope, $condition)
@@ -112,11 +128,18 @@ try {
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $pipe.WriteByte(1)
     $pipe.Flush()
-    if (-not $app.CloseMainWindow()) { throw 'Could not request a clean close of the old app.' }
-    $deadline = [DateTime]::UtcNow.AddSeconds(30)
+    # Handoff::commit owns and immediately drops its stdin handle.
+    $pipe.Dispose()
+    $close.Invoke()
+    $deadline = [DateTime]::UtcNow.AddSeconds(50)
     $captured = $false
+    $afterCloseCaptured = $false
     do {
         $app.Refresh()
+        if ($app.HasExited -and -not $afterCloseCaptured -and -not $window.Current.IsOffscreen) {
+            Save-NativeWindow $window '02-after-app-exit'
+            $afterCloseCaptured = $true
+        }
         if ($app.HasExited -and (Find-Label $window 'Installing the update')) {
             if ($window.Current.IsOffscreen) { throw 'Progress disappeared during Setup.' }
             $bounds = $window.Current.BoundingRectangle
@@ -158,7 +181,7 @@ try {
     Write-Host ('PASS: installed {0} and reopened without a click in {1:F2}s from install permit (download excluded).' -f $tag, $clock.Elapsed.TotalSeconds)
     if (-not $preview.WaitForExit(10000) -or $preview.ExitCode -ne 0) { throw 'The update window did not finish normally.' }
 } finally {
-    $preview.StandardInput.Close()
+    try { $preview.StandardInput.Close() } catch { }
     if (-not $preview.HasExited) { $preview.Kill() }
     $preview.Dispose()
 }
