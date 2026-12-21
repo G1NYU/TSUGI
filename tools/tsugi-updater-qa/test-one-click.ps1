@@ -201,6 +201,15 @@ do {
     $reopenAt = $downloadClock.Elapsed.TotalSeconds
     if ($MeasurePublicUpgrade) {
       if ($null -eq $downloadAt) { throw 'Download completion was not observed.' }
+      if ($ReplacementShell) {
+        $logs = Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Tsugi/logs') -File -Filter '*.log'
+        $phases = @($logs | Select-String -SimpleMatch 'TSUGI updater handoff:')
+        if (-not ($phases | Where-Object Line -Match 'helper_prewarmed=true')) {
+          throw 'The patched update did not use the prewarmed helper.'
+        }
+        $phases | ForEach-Object { Write-Host $_.Line }
+      }
+
       if ([IO.File]::ReadAllText($profileProbe) -cne $profileMarker) { throw 'Upgrade did not preserve the disposable profile marker.' }
       $timings = [ordered]@{
         lane = $(if ($ReplacementShell) { 'candidate-shell' } else { 'public-baseline' })

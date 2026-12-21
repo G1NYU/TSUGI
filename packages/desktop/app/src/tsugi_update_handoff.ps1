@@ -1,87 +1,7 @@
 $ErrorActionPreference = 'Stop'
-$config = ConvertFrom-Json ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($payload)))
-$parentProcess = [Diagnostics.Process]::GetProcessById([int]$config.parent)
-# Acquire the real process handle while the parent is still waiting for READY.
-$null = $parentProcess.Handle
-$root = [IO.Path]::GetFullPath([string]$config.root).TrimEnd('\')
-$currentExe = Join-Path $root 'current\Tsugi.exe'
-$installer = [string]$config.installer
-$key = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
-
-function InstalledScope {
-    $matches = @()
-    foreach ($hive in @([Microsoft.Win32.RegistryHive]::CurrentUser, [Microsoft.Win32.RegistryHive]::LocalMachine)) {
-        $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey($hive, [Microsoft.Win32.RegistryView]::Registry64)
-        try {
-            $entry = $base.OpenSubKey($key)
-            if ($null -eq $entry) { continue }
-            try {
-                $location = [string]$entry.GetValue('InstallLocation', '')
-                if ($location -and [IO.Path]::GetFullPath($location).TrimEnd('\') -eq $root) { $matches += $hive }
-                else { throw 'The existing TSUGI installation scope or folder could not be verified.' }
-            } finally { $entry.Dispose() }
-        } finally { $base.Dispose() }
-    }
-    if ($matches.Count -ne 1) { throw 'The existing installation scope could not be verified.' }
-    if ($matches[0] -eq [Microsoft.Win32.RegistryHive]::CurrentUser) { return '/CURRENTUSER' }
-    return '/ALLUSERS'
-}
-
+# Load the Windows UI and compile the lock probe before the installer is supplied.
 try {
-    $scope = InstalledScope
-    $before = (Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json).commit
-    if ($before -cnotmatch '^[0-9a-f]{40}$') { exit 1 }
-    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-    $progress = New-Object Windows.Forms.Form
-    $progress.Text = 'Updating TSUGI'
-    $progress.ClientSize = [Drawing.Size]::new(380, 106)
-    $progress.StartPosition = 'CenterScreen'
-    $progress.FormBorderStyle = 'FixedDialog'
-    $progress.ControlBox = $false
-    $progress.AutoScaleMode = 'Font'
-    $message = New-Object Windows.Forms.Label
-    $message.Text = 'Closing TSUGI safely…'
-    $message.AutoSize = $true
-    $message.Location = [Drawing.Point]::new(20, 20)
-    $bar = New-Object Windows.Forms.ProgressBar
-    $bar.Style = 'Marquee'
-    $bar.Location = [Drawing.Point]::new(20, 56)
-    $bar.Size = [Drawing.Size]::new(340, 12)
-    $progress.Controls.AddRange(@($message, $bar))
-} catch { exit 1 }
-[Console]::WriteLine('READY')
-[Console]::Out.Flush()
-if ([Console]::OpenStandardInput().ReadByte() -ne 1) { $progress.Dispose(); exit 0 }
-$originalExited = $false
-try {
-    $progress.Show()
-    $progress.Activate()
-    $deadline = [DateTime]::UtcNow.AddSeconds(45)
-    do {
-        [Windows.Forms.Application]::DoEvents()
-        $originalExited = $parentProcess.WaitForExit(100)
-    } while (-not $originalExited -and [DateTime]::UtcNow -lt $deadline)
-    if (-not $originalExited) { throw 'TSUGI did not close in time. No installer was started.' }
-    if ((InstalledScope) -ne $scope) { throw 'The installation scope changed.' }
-    $setupArguments = @($scope, ('/DIR="' + $root + '"'), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/SP-', '/NORESTART', '/NOCLOSEAPPLICATIONS', '/TSUGIUPDATER=1')
-    $phases = [Collections.Concurrent.ConcurrentQueue[string]]::new()
-    $message.Text = 'Verifying the installer…'
-    [Windows.Forms.Application]::DoEvents()
-    $operation = [PowerShell]::Create()
-    try {
-        # Keep the progress form responsive during checksum, lock checks and Setup.
-        [void]$operation.AddScript({
-            param($installer, $root, $expectedHash, $setupArgs, $phases)
-            $ErrorActionPreference = 'Stop'
-            # Keep the verified file open without write or delete sharing through Setup.
-            $handle = [IO.File]::Open($installer, 'Open', 'Read', 'Read')
-            try {
-                $sha = [Security.Cryptography.SHA256]::Create()
-                try { $actual = ([BitConverter]::ToString($sha.ComputeHash($handle))).Replace('-', '').ToLowerInvariant() }
-                finally { $sha.Dispose() }
-                if ($actual -cne $expectedHash) { throw 'The downloaded installer no longer matches its checksum.' }
-                $phases.Enqueue('Checking for files still in use…')
-                Add-Type -TypeDefinition @'
+    Add-Type -TypeDefinition @'
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -118,6 +38,90 @@ public static class TsugiFileLocks {
     }
 }
 '@
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $progress = New-Object Windows.Forms.Form
+    $progress.Text = 'Updating TSUGI'
+    $progress.ClientSize = [Drawing.Size]::new(380, 106)
+    $progress.StartPosition = 'CenterScreen'
+    $progress.FormBorderStyle = 'FixedDialog'
+    $progress.ControlBox = $false
+    $progress.AutoScaleMode = 'Font'
+    $message = New-Object Windows.Forms.Label
+    $message.Text = 'Closing TSUGI safely…'
+    $message.AutoSize = $true
+    $message.Location = [Drawing.Point]::new(20, 20)
+    $bar = New-Object Windows.Forms.ProgressBar
+    $bar.Style = 'Marquee'
+    $bar.Location = [Drawing.Point]::new(20, 56)
+    $bar.Size = [Drawing.Size]::new(340, 12)
+    $progress.Controls.AddRange(@($message, $bar))
+} catch { exit 1 }
+function InstalledScope {
+    $matches = @()
+    foreach ($hive in @([Microsoft.Win32.RegistryHive]::CurrentUser, [Microsoft.Win32.RegistryHive]::LocalMachine)) {
+        $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey($hive, [Microsoft.Win32.RegistryView]::Registry64)
+        try {
+            $entry = $base.OpenSubKey($key)
+            if ($null -eq $entry) { continue }
+            try {
+                $location = [string]$entry.GetValue('InstallLocation', '')
+                if ($location -and [IO.Path]::GetFullPath($location).TrimEnd('\') -eq $root) { $matches += $hive }
+                else { throw 'The existing TSUGI installation scope or folder could not be verified.' }
+            } finally { $entry.Dispose() }
+        } finally { $base.Dispose() }
+    }
+    if ($matches.Count -ne 1) { throw 'The existing installation scope could not be verified.' }
+    if ($matches[0] -eq [Microsoft.Win32.RegistryHive]::CurrentUser) { return '/CURRENTUSER' }
+    return '/ALLUSERS'
+}
+
+$payload = [Console]::In.ReadLine()
+if ([string]::IsNullOrEmpty($payload)) { $progress.Dispose(); exit 0 }
+try {
+    $config = ConvertFrom-Json ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($payload)))
+    $parentProcess = [Diagnostics.Process]::GetProcessById([int]$config.parent)
+    # Acquire the real process handle while the parent is still waiting for READY.
+    $null = $parentProcess.Handle
+    $root = [IO.Path]::GetFullPath([string]$config.root).TrimEnd('\')
+    $currentExe = Join-Path $root 'current\Tsugi.exe'
+    $installer = [string]$config.installer
+    $key = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\G1NYU.TSUGI.Windows_is1'
+    $scope = InstalledScope
+    $before = (Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json).commit
+    if ($before -cnotmatch '^[0-9a-f]{40}$') { throw 'The installed build could not be verified.' }
+} catch { $progress.Dispose(); exit 1 }
+[Console]::WriteLine('READY')
+[Console]::Out.Flush()
+if ([Console]::In.Read() -ne 1) { $progress.Dispose(); exit 0 }
+$originalExited = $false
+try {
+    $progress.Show()
+    $progress.Activate()
+    $deadline = [DateTime]::UtcNow.AddSeconds(45)
+    do {
+        [Windows.Forms.Application]::DoEvents()
+        $originalExited = $parentProcess.WaitForExit(100)
+    } while (-not $originalExited -and [DateTime]::UtcNow -lt $deadline)
+    if (-not $originalExited) { throw 'TSUGI did not close in time. No installer was started.' }
+    if ((InstalledScope) -ne $scope) { throw 'The installation scope changed.' }
+    $setupArguments = @($scope, ('/DIR="' + $root + '"'), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/SP-', '/NORESTART', '/NOCLOSEAPPLICATIONS', '/TSUGIUPDATER=1')
+    $phases = [Collections.Concurrent.ConcurrentQueue[string]]::new()
+    $message.Text = 'Verifying the installer…'
+    [Windows.Forms.Application]::DoEvents()
+    $operation = [PowerShell]::Create()
+    try {
+        # Keep the progress form responsive during checksum, lock checks and Setup.
+        [void]$operation.AddScript({
+            param($installer, $root, $expectedHash, $setupArgs, $phases)
+            $ErrorActionPreference = 'Stop'
+            # Keep the verified file open without write or delete sharing through Setup.
+            $handle = [IO.File]::Open($installer, 'Open', 'Read', 'Read')
+            try {
+                $sha = [Security.Cryptography.SHA256]::Create()
+                try { $actual = ([BitConverter]::ToString($sha.ComputeHash($handle))).Replace('-', '').ToLowerInvariant() }
+                finally { $sha.Dispose() }
+                if ($actual -cne $expectedHash) { throw 'The downloaded installer no longer matches its checksum.' }
+                $phases.Enqueue('Checking for files still in use…')
                 $files = @([IO.Directory]::EnumerateFiles((Join-Path $root 'current'), '*', 'AllDirectories'))
                 $files += @('BUILD-INFO.json','.tsugi-installed','README-INSTALL.txt','LICENSE') | ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
                 if (-not [TsugiFileLocks]::WaitUntilClear([string[]]$files)) {

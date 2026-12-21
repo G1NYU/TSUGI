@@ -40,6 +40,7 @@ struct Ready {
     sha256: String,
     commit: String,
     checked_at: Instant,
+    helper: Mutex<Option<Child>>,
 }
 
 struct DownloadLease(Arc<AtomicBool>);
@@ -76,6 +77,9 @@ impl State {
                 let tag = release["latestTag"].as_str().ok_or("update-not-ready")?.to_owned();
                 let sha256 = release["sha256"].as_str().ok_or("update-integrity")?.to_owned();
                 let commit = release["latestCommit"].as_str().ok_or("update-integrity")?.to_owned();
+                // Warm the trusted helper while the package is on the wire. It has
+                // no installer path or permission to act yet.
+                let helper = Handoff::warm().ok();
                 let installer = release_download::download(&release, &this.cache, |event| {
                     let phase = if event.phase == "downloading" { "downloading" } else { "verifying-hash" };
                     let _ = reply.send_event(UserEvent::Emit(receive_script(&Outbound::TsugiUpdateProgress {
@@ -85,7 +89,7 @@ impl State {
                 }).inspect_err(|error| log::warn!("TSUGI updater: download failed ({error})"))?;
                 let data = json!({"stage":"ready-to-restart","tag":tag,"sha256":sha256});
                 *this.stage.lock().map_err(|_| "update-setup-unavailable")? =
-                    Some(Arc::new(Ready { file: installer, tag, sha256, commit, checked_at }));
+                    Some(Arc::new(Ready { file: installer, tag, sha256, commit, checked_at, helper: Mutex::new(helper) }));
                 Ok(data)
             })();
             drop(lease);
@@ -135,24 +139,38 @@ pub struct Handoff {
 }
 
 impl Handoff {
+    fn warm() -> Result<Child, &'static str> {
+        let encoded = STANDARD.encode(include_str!("tsugi_update_handoff.ps1")
+            .encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>());
+        Command::new(powershell().ok_or("update-setup-unavailable")?)
+            .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", &encoded])
+            .current_dir(std::env::temp_dir()).creation_flags(0x0800_0000)
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
+            .spawn().map_err(|_| "update-setup-unavailable")
+    }
+
     fn start(root: &Path, ready: &Ready) -> Result<Self, &'static str> {
+        let started = Instant::now();
         let installer = ready.file.path().to_str().ok_or("update-setup-unavailable")?;
         let install_root = root.to_str().ok_or("update-setup-unavailable")?;
         let payload = json!({"parent":std::process::id(),"installer":installer,
             "root":install_root,"sha256":ready.sha256,"commit":ready.commit});
         let payload = STANDARD.encode(payload.to_string());
-        let script = format!("$payload='{}'\n{}", payload, include_str!("tsugi_update_handoff.ps1"));
-        let encoded = STANDARD.encode(script.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>());
-        let mut child = Command::new(powershell().ok_or("update-setup-unavailable")?)
-            .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", &encoded])
-            .current_dir(std::env::temp_dir()).creation_flags(0x0800_0000)
-            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
-            .spawn().map_err(|_| "update-setup-unavailable")?;
-        let permit = child.stdin.take().ok_or("update-setup-unavailable")?;
-        // The helper initializes while we verify. Dropping the pipe on failure
-        // leaves it without permission to run Setup or request app shutdown.
+        let warm = ready.helper.lock().map_err(|_| "update-setup-unavailable")?.take();
+        let (mut child, prewarmed) = match warm {
+            Some(mut child) => match child.try_wait() {
+                Ok(None) => (child, true),
+                _ => (Self::warm()?, false),
+            },
+            None => (Self::warm()?, false),
+        };
+        let mut permit = child.stdin.take().ok_or("update-setup-unavailable")?;
+        writeln!(permit, "{payload}").map_err(|_| "update-setup-unavailable")?;
+        // Closing the pipe on failure leaves the helper without the permit byte.
         ready.file.reverify().map_err(|_| "update-integrity")?;
+        let verified_ms = started.elapsed().as_millis();
         if !await_ready(&mut child) { return Err("update-setup-unavailable"); }
+        log::info!("TSUGI updater handoff: helper_prewarmed={prewarmed} verified_ms={verified_ms} ready_ms={}", started.elapsed().as_millis());
         Ok(Self { permit })
     }
 

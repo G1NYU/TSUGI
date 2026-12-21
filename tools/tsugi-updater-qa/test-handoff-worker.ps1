@@ -11,32 +11,35 @@ $worker = $ast.Find({
 }, $true)
 if (-not $worker) { throw 'The handoff worker could not be found.' }
 $workerText = $worker.Extent.Text.Substring(1, $worker.Extent.Text.Length - 2)
-$lockType = $worker.Find({
+$lockType = $ast.Find({
     param($node)
     $node -is [System.Management.Automation.Language.StringConstantExpressionAst] -and $node.Value.Contains('public static class TsugiFileLocks')
 }, $true)
 if (-not $lockType) { throw 'The handoff lock checker could not be found.' }
 Add-Type -TypeDefinition ($lockType.Value.Replace('class TsugiFileLocks', 'class TsugiFileLocksCompileCheck'))
 
-# Replace only the Windows-only lock scan and process launch.
-$mocks = @'
-function Add-Type($TypeDefinition) {
-    Microsoft.PowerShell.Utility\Add-Type -TypeDefinition "using System; using System.IO; using System.Threading;
-public static class TsugiFileLocks {
+Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+using System.Threading;
+public static class TsugiFileLocksFixture {
     public static bool WaitUntilClear(string[] paths) {
-        if (!Array.Exists(paths, p => Path.GetFileName(p) == `"Tsugi.exe`")) throw new Exception(`"Missing app file`");
-        var stamp = Array.Find(paths, p => Path.GetFileName(p) == `"BUILD-INFO.json`");
-        if (stamp == null) throw new Exception(`"Missing build stamp`");
-        var gate = Path.Combine(Path.GetDirectoryName(stamp), `"fixture-go`");
+        if (!Array.Exists(paths, p => Path.GetFileName(p) == "Tsugi.exe")) throw new Exception("Missing app file");
+        var stamp = Array.Find(paths, p => Path.GetFileName(p) == "BUILD-INFO.json");
+        if (stamp == null) throw new Exception("Missing build stamp");
+        var gate = Path.Combine(Path.GetDirectoryName(stamp), "fixture-go");
         var time = System.Diagnostics.Stopwatch.StartNew();
         while (!File.Exists(gate)) {
-            if (time.ElapsedMilliseconds > 10000) throw new Exception(`"The caller did not receive the lock phase`");
+            if (time.ElapsedMilliseconds > 10000) throw new Exception("The caller did not receive the lock phase");
             Thread.Sleep(20);
         }
-        return !Array.Exists(paths, p => Path.GetFileName(p) == `"locked`");
+        return !Array.Exists(paths, p => Path.GetFileName(p) == "locked");
     }
-}"
 }
+'@
+
+# Replace only the Windows-only lock scan and process launch.
+$mocks = @'
 function Start-Process($FilePath, $ArgumentList, [switch]$Wait, [switch]$PassThru) {
     if ((Split-Path -Leaf $FilePath) -cne 'verified setup.exe' -or
         ($ArgumentList -join ';') -cne '/CURRENTUSER;/NOCLOSEAPPLICATIONS;/TSUGIUPDATER=1' -or
@@ -54,7 +57,7 @@ function Invoke-Fixture([string]$digest, [string]$expectedError = '') {
     $operation = [PowerShell]::Create()
     try {
         # The worker must receive its param block first, then the test-only overrides.
-        $fixture = $workerText.Insert($worker.ScriptBlock.ParamBlock.Extent.EndOffset - $worker.Extent.StartOffset - 1, "`n$mocks`n")
+        $fixture = $workerText.Insert($worker.ScriptBlock.ParamBlock.Extent.EndOffset - $worker.Extent.StartOffset - 1, "`n$mocks`n").Replace('[TsugiFileLocks]', '[TsugiFileLocksFixture]')
         [void]$operation.AddScript($fixture).AddArgument($setup).AddArgument($root).AddArgument($digest).AddArgument(@('/CURRENTUSER','/NOCLOSEAPPLICATIONS','/TSUGIUPDATER=1')).AddArgument($phases)
         $pending = $operation.BeginInvoke()
         $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -92,6 +95,26 @@ try {
     New-Item -ItemType Directory -Path $current | Out-Null
     New-Item -ItemType File -Path (Join-Path $current 'Tsugi.exe'), (Join-Path $root 'BUILD-INFO.json') | Out-Null
     if ($IsWindows) {
+        $start = [Diagnostics.ProcessStartInfo]::new(
+            (Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'))
+        $start.UseShellExecute = $false
+        $start.CreateNoWindow = $true
+        $start.RedirectStandardInput = $true
+        $start.RedirectStandardOutput = $true
+        foreach ($arg in @('-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand',
+            [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes([IO.File]::ReadAllText($file))))) {
+            $start.ArgumentList.Add($arg)
+        }
+        $warm = [Diagnostics.Process]::Start($start)
+        try {
+            $warm.StandardInput.Close()
+            if (-not $warm.WaitForExit(20000) -or $warm.ExitCode -ne 0 -or $warm.StandardOutput.ReadToEnd()) {
+                throw 'Prewarmed helper did not exit quietly without an installer or permit.'
+            }
+        } finally {
+            if (-not $warm.HasExited) { $warm.Kill() }
+            $warm.Dispose()
+        }
         # The real Restart Manager must accept more than the old 64-file batch.
         [string[]]$paths = foreach ($i in 1..150) {
             $path = Join-Path $current "asset-$i"

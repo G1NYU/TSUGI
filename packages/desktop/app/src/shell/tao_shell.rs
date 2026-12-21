@@ -1265,9 +1265,11 @@ pub fn run(app: App) {
                             }
                         };
                         if let Some(reader) = reader {
+                            let started = Instant::now();
                             let replied = target.clone();
                             let complete = job.clone();
                             if let Err(error) = reader.prepare_update(move |guard| {
+                                log::info!("TSUGI updater handoff: reader_ms={}", started.elapsed().as_millis());
                                 let _ = replied.send_event(UserEvent::TsugiInstallPrepared(complete, guard.map(|g| (handoff, Some(g)))));
                             }) {
                                 let _ = target.send_event(UserEvent::TsugiInstallPrepared(job, Err(error)));
