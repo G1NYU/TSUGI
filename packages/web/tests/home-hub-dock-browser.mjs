@@ -2,6 +2,20 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 
+// The route and the hover both animate; compare settled painted geometry.
+const settleGeometry = (node) => new Promise(resolve => {
+  let previous, stable=0;
+  function read() {
+    const {x,y,width,height}=node.getBoundingClientRect();
+    const next=[x,y,width,height];
+    stable=next.every((value,index)=>Math.abs(value-(previous?.[index]??Infinity))<.01)?stable+1:0;
+    previous=next;
+    if(stable>=5)resolve();
+    else requestAnimationFrame(read);
+  }
+  read();
+});
+
 export async function verifyHomeHubDockBrowser({ browser, origin, installDesktopFixture, screenshotDir, baseline = false }) {
   for (const width of [2560, 2048, 1440, 440, 320]) {
     const page = await browser.newPage({ viewport: { width, height: width === 2560 ? 1440 : width === 2048 ? 1152 : 900 }, locale: 'en-GB' });
@@ -104,8 +118,9 @@ export async function verifyHomeHubDockBrowser({ browser, origin, installDesktop
       if (!baseline && width === 2560) {
         for (const [label, target] of [['Music', 'music'], ['Read', 'read'], ['Vault', 'vault']]) {
           await nav.getByRole('button', { name: label, exact: true }).click();
-          await page.locator('[data-page="' + target + '"]:visible').waitFor();
-          await page.reload();
+          const destination=page.locator('[data-page="' + target + '"]:visible');
+          await destination.waitFor();
+          await destination.getByRole('button',{name:'All media',exact:true}).click();
           await nav.waitFor();
         }
       }
@@ -123,6 +138,10 @@ export async function verifyHomeHubDockBrowser({ browser, origin, installDesktop
         const grid=watch.getByRole('group',{name:'Streaming hubs'});
         const cards=grid.locator('.tsugi-streaming-bento-card');
         assert.equal(await cards.count(),3);
+        await page.mouse.move(8,45);
+        await page.evaluate(()=>document.fonts.ready);
+        await cards.first().locator('.tsugi-bento-icon').evaluate(settleGeometry);
+        await cards.nth(1).locator('.tsugi-bento-icon').evaluate(settleGeometry);
         const iconMetrics=await cards.evaluateAll(tiles=>{
           const ctx=document.createElement('canvas').getContext('2d');
           return tiles.map(tile=>{
@@ -176,18 +195,7 @@ export async function verifyHomeHubDockBrowser({ browser, origin, installDesktop
         }
         await anime.click();
         const animeCard=cards.nth(1);
-        await anime.evaluate(node=>new Promise(resolve=>{
-          let last, stable=0;
-          function read(){
-            const {x,y,width,height}=node.getBoundingClientRect();
-            const next=[x,y,width,height];
-            stable=next.every((value,index)=>Math.abs(value-(last?.[index]??Infinity))<.01)?stable+1:0;
-            last=next;
-            if(stable>=5)resolve();
-            else requestAnimationFrame(read);
-          }
-          read();
-        }));
+        await anime.evaluate(settleGeometry);
         const box=await anime.boundingBox();
         const light=animeCard.locator('.tsugi-magic-card-light');
         for(const [name,x] of [['left',.17],['right',.83]]){
@@ -216,7 +224,10 @@ export async function verifyHomeHubDockBrowser({ browser, origin, installDesktop
         if(!await aio.isEnabled())assert.equal(await cards.last().getAttribute('data-magic-card'),null);
 
       }
-      await watch.getByRole('button', { name: 'Continue', exact: true }).press('Enter');
+      const proceed=watch.getByRole('button',{name:'Continue',exact:true});
+      await proceed.focus();
+      assert.ok(await proceed.evaluate(button=>button===document.activeElement),'Continue can be focused');
+      await page.keyboard.press('Enter');
       await watch.waitFor({state:'hidden'});
       assert.deepEqual(errors, []);
     } finally { await page.close(); }
