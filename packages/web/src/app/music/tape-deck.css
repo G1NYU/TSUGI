@@ -1,17 +1,26 @@
-.oto-reference-stage[data-layout="tape"]{min-block-size:100%;background:#151312}
+.oto-reference-stage[data-layout="tape"]{min-block-size:100%;--tsugi-canvas:#141417;background:var(--tsugi-canvas)}
+/* Use the shared album projection and reflection behind the opaque hardware. */
+.oto-reference-stage[data-layout="tape"] .tsugi-album-backdrop{--oto-album-frost-radius:60px;--oto-frost-saturation:1.15;--oto-album-frost-tone:brightness(.63)}
+.oto-reference-stage[data-layout="tape"] .tsugi-album-backdrop::after{
+  position:absolute;inset:0;content:"";
+  background:linear-gradient(180deg,#14141766,#14141716 25%,#14141729 63%,#141417de)
+}
+@media (prefers-reduced-transparency:reduce){
+  .oto-reference-stage[data-layout="tape"] .tsugi-album-backdrop{visibility:hidden}
+}
 .oto-reference-stage[data-layout="tape"] > .oto-reference-body{display:grid;align-content:center;min-block-size:inherit;padding:clamp(54px,7vh,100px) clamp(18px,5vw,120px) clamp(30px,5vh,74px)}
 .oto-reference-composition[data-composition="tape"]:not([data-lyrics-focus]){display:block;width:100%;max-inline-size:1480px;margin-inline:auto}
 .oto-tape{min-inline-size:0}
-.oto-tape .tsugi-tape-console{--sk-u:58px;--sk-active:#ff793d;--sk-ok:#ff9a54;--sk-mode:#f0bb83;--sk-canvas:#261b17;--sk-cream:#d5c19e;--sk-radius:7px;--sk-frame:clamp(12px,2.1vw,30px);--sk-font:var(--tsugi-font,system-ui);--sk-font-print:var(--sk-font)}
+.oto-tape .tsugi-tape-console{--sk-u:58px;--sk-active:#ff793d;--sk-ok:#ff9a54;--sk-mode:#f0bb83;--sk-canvas:#212126;--sk-graphite:#252529;--sk-cream:#d5c19e;--sk-radius:7px;--sk-frame:clamp(12px,2.1vw,30px);--sk-font:var(--tsugi-font,system-ui);--sk-font-print:var(--sk-font)}
 .oto-tape .oto-tape-case{display:block;min-inline-size:0}
 .oto-tape-case > .sk-bed{display:block;padding:0;inline-size:100%}
 .oto-tape-layout{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);align-items:stretch;inline-size:100%;gap:12px clamp(14px,2.9vw,40px);min-width:0}
 .oto-tape-mast{grid-column:1/-1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:10px;padding-block-end:6px}
-.oto-tape-mast .sk-pr{color:#2c1a12;inline-size:auto;min-inline-size:0}
+.oto-tape-mast .sk-pr{inline-size:auto;min-inline-size:0;justify-content:start;padding-inline:0}
 .oto-tape-mast .sk-pr .sk-print-text{flex-wrap:wrap;white-space:normal}
 .oto-tape-mast .sk-lamp{justify-content:end}
-.oto-tape-cassette-well{container-type:inline-size;display:grid;place-items:center;min-width:0;padding:clamp(16px,3vw,53px);background:#201c1a;border-radius:11px;box-shadow:inset 0 3px 10px #000b,0 1px #fff5}
-.oto-tape-cartridge{position:relative;width:min(100%,615px);border-radius:8px;padding:clamp(9px,2vw,20px) clamp(12px,3vw,44px) 7px;background:linear-gradient(175deg,#efdfc3,#ba9b79);box-shadow:0 12px 24px #0008,inset 0 0 0 1px #f4dfb6,inset 0 -7px #684633}
+.oto-tape-cassette-well{container-type:inline-size;display:grid;place-items:center;min-width:0;padding:clamp(16px,3vw,53px);background:#17171b;border-radius:11px;box-shadow:inset 0 3px 10px #000b,0 1px #fff5}
+.oto-tape-cartridge{position:relative;width:min(100%,615px);border-radius:8px;padding:clamp(9px,2vw,20px) clamp(12px,3vw,44px) 7px;background:linear-gradient(175deg,#3b3b40,#222226);box-shadow:0 12px 24px #0008,inset 0 0 0 1px #606068,inset 0 -7px #121216}
 .oto-tape-cartridge-label{display:grid;min-width:0;grid-template-columns:minmax(38px,16%) minmax(0,1fr);align-items:center;gap:clamp(8px,2vw,22px);padding:7px 10px 8px;background:#eddab6;border-block-end:4px solid #bd512e;border-radius:4px;color:#2a1a14}
 .oto-tape-track{min-inline-size:0}
 .oto-tape-track .oto-reference-meta{text-align:start;margin:0}
@@ -22,7 +31,7 @@
 :root[data-host="desktop"] .oto-player[data-stage="tape"] .oto-tape-cartridge-label .tsugi-junction-art{border-radius:2px;box-shadow:none}
 .oto-tape-cassette{display:block;width:min(100%,510px);margin:6px auto 0;color:#ffae72;fill:currentColor}
 .oto-tape-window{fill:#271d19;stroke:#84664f;stroke-width:3}
-.oto-tape-outline{fill:none;stroke:#754e38;stroke-width:2}
+.oto-tape-outline{fill:none;stroke:#77777e;stroke-width:2}
 .oto-tape-reel{animation:tape-reel-turn 2.2s steps(32,end) infinite paused}
 .oto-tape[data-playing="true"] .oto-tape-reel{animation-play-state:running}
 @keyframes tape-reel-turn{to{transform:rotate(360deg)}}
@@ -48,10 +57,10 @@
 .oto-tape-transport .sk-body{min-width:46px;padding-inline:10px}
 .oto-tape-transport svg{width:24px;height:24px}
 .oto-tape-pads .sk-pad{--_W:72px;--_H:48px}
-.oto-tape-repeat{display:grid;position:relative;justify-items:center;gap:3px;color:#2c1a12;font-size:.7rem;font-weight:750}
+.oto-tape-repeat{display:grid;position:relative;justify-items:center;gap:3px;color:#e0d1b8;font-size:.7rem;font-weight:750}
 .oto-tape-repeat .sk-slide{--_W:84px;--_H:50px}
 .oto-tape-output{justify-content:space-between;gap:10px}
-.oto-tape-output-level{--tsugi-muted:#453127;--tsugi-ink:#2a1a14}
+.oto-tape-output-level{--tsugi-muted:#d4c8b7;--tsugi-ink:#f2e7d6}
 .oto-tape-output .sk-grille{margin-inline-start:auto;--_W:clamp(56px,8vw,130px);--_H:51px}
 .oto-tape :is(.sk-body,.sk-ribbon-strip):focus-visible{outline:2px solid #a8421c;outline-offset:3px}
 @media (max-width:900px){

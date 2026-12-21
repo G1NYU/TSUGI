@@ -61,10 +61,10 @@ export function TapeDeck({ p, artwork, metadata, source, volume, status, queueOp
   const modes = {off:t`Off`,all:t`All`,one:t`One`};
   return <section className="oto-tape" data-ui="tape-deck" data-playing={active}>
     <SynthKit className="tsugi-tape-console sk-kit" silent sun="top-left">
-      <Case className="oto-tape-case" finish="brushed" color="cream" bed="none">
+      <Case className="oto-tape-case" finish="brushed" color="graphite" bed="none">
         <div className="oto-tape-layout">
           <div className="oto-tape-mast">
-            <Print text={t`Tape Deck`} subtitle={t`TSUGI / MUSIC`} size="name" span="6x1" />
+            <Print text={t`TSUGI / MUSIC`} ink="cream" span="4x0.5" />
             <Lamp on={active || p.loading || !!p.error} tone={p.error ? 'alert' : 'active'} label={state} span="2x0.5" />
           </div>
           <div className="oto-tape-cassette-well">

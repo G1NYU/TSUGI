@@ -156,7 +156,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         // Model the denied readable fetch explicitly: route.fulfill can bypass CORS enforcement.
         const requestHeaders = await route.request().allHeaders();
         if (requestHeaders.origin || requestHeaders['sec-fetch-mode'] === 'cors') return route.abort('failed');
-        return route.fulfill({ headers: { 'cache-control': 'no-store' }, contentType: 'image/svg+xml', body: cover });
+        return route.fulfill({ headers: { 'cache-control': 'no-store' }, contentType: 'image/svg+xml', body: process.env.TSUGI_TAPE_ONLY ? cover.replace('#4b5968','#7d423a').replace('#243d48','#6e2d38').replace('#152b34','#432026') : cover });
       }
       if (url.origin === mediaOrigin && url.pathname === '/tone.wav') return route.fulfill({ status:302, headers:{ ...headers, location:mediaLoopback + '/tone.wav' } });
       if (url.hostname === 'lrclib.net') {
@@ -227,6 +227,10 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       const play = deck.locator('[data-transport-action="toggle"]');
       const reel = deck.locator('.oto-tape-reel').first();
       await deck.waitFor();
+      assert.equal(await deck.getByText('Tape Deck',{exact:true}).count(),0,'no duplicate title printed on the case');
+      assert.equal(await deck.locator('.sk-case').getAttribute('data-color'),'graphite');
+      const projection=dialog.locator('[data-ui="tsugi-album-backdrop"] img');
+      await assertPaintedProjection(page,projection,'Tape Deck: the frosted backdrop actually paints artwork');
       for(const klass of ['sk-case','sk-button','sk-pad','sk-ribbon','sk-slide','sk-lamp','sk-grille','sk-print','sk-screwpart']) {
         assert.ok(await deck.locator('.'+klass).count()>0,klass+' is rendered from the registry');
       }
@@ -265,7 +269,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       assert.ok(await play.evaluate(node=>node.matches(':hover')));
       await play.click();
       await page.waitForFunction(()=>document.querySelector('[data-ui="tape-deck"]')?.dataset.playing==='true');
-      for (const [width,height] of [[2560,1440],[440,900]]) {
+      for (const [width,height] of [[2560,1440],[2048,1152],[440,900]]) {
         await page.setViewportSize({width,height});
         await page.mouse.move(2,2);
         const geometry = await deck.evaluate(node=>{
@@ -276,9 +280,10 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
           const box=sel=>node.querySelector(sel).getBoundingClientRect();
           const trim=box('.oto-tape-case'), monitor=box('.oto-tape-monitor'), cassette=box('.oto-tape-cassette-well');
           const internalDelta=Math.abs(trim.right-monitor.right-(cassette.left-trim.left));
-          return {internalDelta,left:rect.left,right:innerWidth-rect.right, overflow:stage.scrollWidth-innerWidth, clearance:consoleBox.top-hud.bottom};
+          const nameplateDelta=Math.abs(box('.oto-tape-mast .sk-print-text').left-cassette.left);
+          return {internalDelta,nameplateDelta,left:rect.left,right:innerWidth-rect.right, overflow:stage.scrollWidth-innerWidth, clearance:consoleBox.top-hud.bottom};
         });
-        assert.ok(geometry.left>=12&&geometry.right>=12&&Math.abs(geometry.left-geometry.right)<=2&&geometry.overflow<=1&&geometry.clearance>=8&&geometry.internalDelta<=2,JSON.stringify(geometry));
+        assert.ok(geometry.left>=12&&geometry.right>=12&&Math.abs(geometry.left-geometry.right)<=2&&geometry.overflow<=1&&geometry.clearance>=8&&geometry.internalDelta<=2&&geometry.nameplateDelta<=1,JSON.stringify(geometry));
         await capture('tape-deck-'+width+'x'+height);
       }
       await page.emulateMedia({reducedMotion:'reduce'});
@@ -295,10 +300,19 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       assert.ok(await deck.getByRole('button',{name:'Lyrics',exact:true}).evaluate(node=>document.activeElement===node));
       assert.equal(await collectionAudio.getAttribute('data-audio-request'),collectionRequest);
       assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').count(),1);
+      if(process.env.TSUGI_TAPE_ONLY){
+        await page.setViewportSize({width:2560,height:1440});
+        await deck.getByRole('button',{name:'Next track',exact:true}).click();
+        await deck.getByRole('heading',{name:'Without Me',exact:true}).waitFor();
+        await projection.evaluate(img=>img.decode());
+        await page.waitForFunction(url=>document.querySelector('[data-ui="tsugi-album-backdrop"] img:not([data-ui="music-artwork-retained"])')?.currentSrc===url,restrictedArt);
+        await assertPaintedProjection(page,projection,'Tape Deck: the second album repaints the frosted backdrop');
+        await capture('tape-deck-second-album-2560x1440');
+      }
       await pick('default');
       await dialog.getByRole('button',{name:'Minimise player',exact:true}).click();
       await page.setViewportSize({width:2048,height:1124});
-      console.log('PASS: Tape Deck uses real audio progress, pauses its reels, preserves queue/lyrics, and fits both viewports.');
+      console.log('PASS: Tape Deck uses real audio progress, graphite and aligned print with album glass, and fits both viewports.');
     }
     if (process.env.TSUGI_TAPE_ONLY) return;
     if (process.env.TSUGI_SYNTH_PROTOTYPE) {
