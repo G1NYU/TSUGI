@@ -1,3 +1,4 @@
+param([switch]$CompareOptimized)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted') {
@@ -78,3 +79,64 @@ $groups = foreach ($group in ($rows | Group-Object group)) {
     install_start_to_last_file_seconds=[Math]::Round(($lastInstall-$startInstall).TotalSeconds, 3)
     groups=@($groups | Sort-Object unchanged_write_seconds -Descending)
 } | ConvertTo-Json -Depth 4
+
+if (-not $CompareOptimized) { exit 0 }
+$payload = Join-Path $env:RUNNER_TEMP 'profile-verified-payload/Tsugi-windows-x64-test.zip'
+if ((Get-FileHash -LiteralPath $payload).Hash -ine 'baaacd34a8ecac8c2ab15afbbede6903c4cc63f198f4075a51e508982db38177') {
+    throw 'Wrong immutable application payload.'
+}
+$compiler = Join-Path $env:RUNNER_TEMP 'inno-profile-compiler'
+$compilerSetup = "$compiler.exe"
+Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -OutFile $compilerSetup
+if ((Get-FileHash -LiteralPath $compilerSetup).Hash -ine 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c') {
+    throw 'Compiler checksum mismatch.'
+}
+$bootstrap = Start-Process -FilePath $compilerSetup -ArgumentList ('/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="' + $compiler + '"') -WindowStyle Hidden -Wait -PassThru
+if ($bootstrap.ExitCode -ne 0) { throw 'Compiler installation failed.' }
+
+# The app payload was built and accepted by the exact published Windows run.
+$env:GITHUB_SHA = 'c92883c260e20a66d1b13810f15db9df3a369b2f'
+$env:GITHUB_REF = 'refs/heads/research/tsugi-1.0.2-rc'
+$env:GITHUB_RUN_ID = '50745399161'
+$env:GITHUB_RUN_ATTEMPT = '1'
+$output = Join-Path $env:RUNNER_TEMP 'tsugi-optimized-setup'
+& ./packages/desktop/scripts/build-tsugi-installer.ps1 -PortableZip $payload -OutputDir $output -Compiler (Join-Path $compiler 'ISCC.exe') -Version 1.0.2
+$optimized = Join-Path $output 'Tsugi-windows-x64-setup.exe'
+$old = Start-Process -FilePath $from -ArgumentList $setupArgs -WindowStyle Hidden -Wait -PassThru
+if ($old.ExitCode -ne 0 -or (Get-Content -LiteralPath $info -Raw | ConvertFrom-Json).releaseVersion -cne '1.0.1') { throw 'Failed to restore the baseline install.' }
+
+function Assert-PayloadParity {
+    $actual = Get-BundledInventory
+    if ($actual.Count -ne $after.Count) { throw 'Optimized Setup left a different installed file count.' }
+    foreach ($path in $after.Keys) {
+        if (-not $actual.ContainsKey($path) -or $actual[$path].sha -cne $after[$path].sha) { throw "Payload parity failed: $path" }
+    }
+}
+$fastLog = Join-Path $env:RUNNER_TEMP 'tsugi-fast-setup.log'
+$clock.Restart()
+$fast = Start-Process -FilePath $optimized -ArgumentList ($setupArgs + ' /LOG="' + $fastLog + '"') -WindowStyle Hidden -Wait -PassThru
+$fastSeconds = $clock.Elapsed.TotalSeconds
+if ($fast.ExitCode -ne 0 -or (Get-Content -LiteralPath $info -Raw | ConvertFrom-Json).releaseVersion -cne '1.0.2') {
+    throw 'Optimized installer did not complete.'
+}
+$kept = @(Get-Content -LiteralPath $fastLog | Select-String -SimpleMatch 'Kept verified unchanged tool:')
+if ($kept.Count -ne 3) { throw "Expected three unchanged tools retained; saw $($kept.Count)." }
+Assert-PayloadParity
+
+# A modified executable must never be treated as an unchanged tool.
+$repairTool = Join-Path $root 'current/music-tools/deno.exe'
+[IO.File]::WriteAllText($repairTool, 'untrusted fixture bytes')
+$repairLog = Join-Path $env:RUNNER_TEMP 'tsugi-repair-setup.log'
+$repair = Start-Process -FilePath $optimized -ArgumentList ($setupArgs + ' /LOG="' + $repairLog + '"') -WindowStyle Hidden -Wait -PassThru
+if ($repair.ExitCode -ne 0 -or (Get-Content -LiteralPath $repairLog | Select-String -SimpleMatch 'Kept verified unchanged tool: music-tools\deno.exe')) {
+    throw 'Modified executable was not repaired.'
+}
+Assert-PayloadParity
+[ordered]@{
+    baseline_seconds=[Math]::Round($setupSeconds, 3)
+    optimized_seconds=[Math]::Round($fastSeconds, 3)
+    saved_seconds=[Math]::Round($setupSeconds - $fastSeconds, 3)
+    files_verified=$after.Count
+    unchanged_tools_retained=$kept.Count
+    tampered_tool_repaired=$true
+} | ConvertTo-Json -Compress

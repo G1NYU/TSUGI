@@ -5,16 +5,24 @@ on:
     paths:
       - '.github/workflows/tsugi-setup-profile.yml'
       - 'tools/tsugi-updater-qa/profile-published-setup.ps1'
+      - 'packages/desktop/installer/tsugi.iss'
 permissions:
   contents: read
+  actions: read
 jobs:
   setup:
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Measure exact public Setup and count unchanged file writes
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 17414982851
+          run-id: 50745399161
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/profile-verified-payload
+      - name: Compare stock and optimized Setup on the same installed bytes
         shell: pwsh
-        run: ./tools/tsugi-updater-qa/profile-published-setup.ps1
+        run: ./tools/tsugi-updater-qa/profile-published-setup.ps1 -CompareOptimized

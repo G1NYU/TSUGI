@@ -9,6 +9,10 @@
   #error AppVersion must be specified
 #endif
 
+#define DenoHash GetSHA256OfFile(AddBackslash(StageDir) + "current\music-tools\deno.exe")
+#define AriaHash GetSHA256OfFile(AddBackslash(StageDir) + "current\vault-tools\aria2-next.exe")
+#define FfmpegHash GetSHA256OfFile(AddBackslash(StageDir) + "current\media-tools\ffmpeg.exe")
+
 [Setup]
 #ifdef WindowsVersion
 VersionInfoVersion={#WindowsVersion}
@@ -50,11 +54,14 @@ SetupLogging=yes
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
 [Files]
-Source: "{#StageDir}\current\*"; DestDir: "{app}\current"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#StageDir}\current\*"; DestDir: "{app}\current"; Excludes: "\music-tools\deno.exe,\vault-tools\aria2-next.exe,\media-tools\ffmpeg.exe"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#StageDir}\BUILD-INFO.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\.tsugi-installed"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\README-INSTALL.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#StageDir}\current\music-tools\deno.exe"; DestDir: "{app}\current\music-tools"; Flags: ignoreversion solidbreak; Check: InstallBundledTool(0, 'music-tools\deno.exe', '{#DenoHash}')
+Source: "{#StageDir}\current\vault-tools\aria2-next.exe"; DestDir: "{app}\current\vault-tools"; Flags: ignoreversion solidbreak; Check: InstallBundledTool(1, 'vault-tools\aria2-next.exe', '{#AriaHash}')
+Source: "{#StageDir}\current\media-tools\ffmpeg.exe"; DestDir: "{app}\current\media-tools"; Flags: ignoreversion solidbreak; Check: InstallBundledTool(2, 'media-tools\ffmpeg.exe', '{#FfmpegHash}')
 
 [Icons]
 Name: "{autoprograms}\TSUGI\TSUGI"; Filename: "{app}\current\Tsugi.exe"; WorkingDir: "{app}\current"; IconFilename: "{app}\current\Tsugi.exe"; IconIndex: 0; AppUserModelID: "G1NYU.TSUGI.Windows"
@@ -68,6 +75,20 @@ Filename: "{app}\current\Tsugi.exe"; Description: "Launch TSUGI"; Flags: nowait 
 ; outside the application folder. Do not recursively delete user data.
 
 [Code]
+type
+  TBundleFileInfo = record
+    Attributes, CreateLow, CreateHigh, AccessLow, AccessHigh, WriteLow, WriteHigh,
+    Serial, SizeHigh, SizeLow, Links, IndexHigh, IndexLow: Cardinal;
+  end;
+
+var
+  LockedBundleTool: array[0..2] of TFileStream;
+
+function WinFileAttributes(const Path: String): Cardinal;
+  external 'GetFileAttributesW@kernel32.dll stdcall';
+function WinFileInfo(Handle: THandle; var Info: TBundleFileInfo): Integer;
+  external 'GetFileInformationByHandle@kernel32.dll stdcall';
+
 function LaunchedManually: Boolean;
 begin
   Result := ExpandConstant('{param:TSUGIUPDATER|0}') <> '1';
@@ -100,6 +121,65 @@ begin
     FileExists(AddBackslash(Directory) + 'BUILD-INFO.json') and
     FileExists(AddBackslash(Directory) + 'current\Tsugi.exe') and
     not FileExists(AddBackslash(Directory) + '.portable');
+end;
+
+function OrdinaryFilePath(Path: String): Boolean;
+var
+  Attributes: Cardinal;
+  Parent: String;
+begin
+  Result := False;
+  repeat
+    Attributes := WinFileAttributes(Path);
+    if (Attributes = $FFFFFFFF) or ((Attributes and $400) <> 0) then Exit;
+    Parent := ExtractFileDir(Path);
+    if (Parent = '') or (Parent = Path) then Break;
+    Path := Parent;
+  until False;
+  Result := True;
+end;
+
+function InstallBundledTool(Slot: Integer; RelativePath, ExpectedHash: String): Boolean;
+var
+  Path: String;
+  Stream: TFileStream;
+  Info: TBundleFileInfo;
+begin
+  Result := True;
+  { The fast path is limited to per-user, verified in-place updates. }
+  if LaunchedManually or IsAdminInstallMode or not IsTsugiInstall(ExpandConstant('{app}')) then Exit;
+  if Assigned(LockedBundleTool[Slot]) then begin
+    Result := False;
+    Exit;
+  end;
+  Path := ExpandConstant('{app}\current\') + RelativePath;
+  if not OrdinaryFilePath(Path) then Exit;
+  try
+    { Deny writes and deletion while hashing and through the rest of Setup. }
+    Stream := TFileStream.Create(Path, $20);
+    try
+      if WinFileInfo(Stream.Handle, Info) = 0 then Exit;
+      if (Info.Links <> 1) or ((Info.Attributes and $410) <> 0) then Exit;
+      if CompareText(GetSHA256OfStream(Stream), ExpectedHash) <> 0 then Exit;
+      if not OrdinaryFilePath(Path) then Exit;
+      Log('Kept verified unchanged tool: ' + RelativePath);
+      LockedBundleTool[Slot] := Stream;
+      Stream := nil;
+      Result := False;
+    finally
+      if Assigned(Stream) then Stream.Free;
+    end;
+  except
+    Log('Could not reuse tool; installing packaged copy: ' + RelativePath);
+  end;
+end;
+
+procedure DeinitializeSetup;
+var
+  Slot: Integer;
+begin
+  for Slot := 0 to 2 do
+    if Assigned(LockedBundleTool[Slot]) then LockedBundleTool[Slot].Free;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
