@@ -10,7 +10,7 @@ import { Button } from './synthkit/button';
 import { Pad } from './synthkit/pad';
 import { Grille } from './synthkit/grille';
 import { Screw } from './synthkit/screw';
-import { TransportGlyph } from './transport-glyph';
+import { TransportStudyGlyph } from './transport-study-glyph';
 import { TapeMonitorGlass } from './tape-monitor-glass';
 import { Trans } from '@lingui/react/macro';
 import { musicTime } from '@/lib/music/player-visuals';
@@ -101,10 +101,10 @@ export function TapeDeck({ p, artwork, metadata, source, volume, status, queueOp
           </div>
           <div className="oto-tape-controls">
             <div className="oto-tape-transport">
-              <Button color="putty" aria-label={t`Previous track`} data-transport-action="previous" onClick={p.onPrevious}><TransportGlyph action="previous" /></Button>
+              <Button color="putty" aria-label={t`Previous track`} data-transport-action="previous" onClick={p.onPrevious}><TransportStudyGlyph action="previous" paused={p.paused} style="inkline" /></Button>
               <Button color="tangerine" aria-label={p.paused ? t`Play` : t`Pause`} data-transport-action="toggle"
-                disabled={p.loading} onClick={p.onToggle}><TransportGlyph action="toggle" paused={p.paused} /></Button>
-              <Button color="putty" aria-label={t`Next track`} data-transport-action="next" onClick={()=>p.onNext()}><TransportGlyph action="next" /></Button>
+                disabled={p.loading} onClick={p.onToggle}><TransportStudyGlyph action="toggle" paused={p.paused} style="inkline" /></Button>
+              <Button color="putty" aria-label={t`Next track`} data-transport-action="next" onClick={()=>p.onNext()}><TransportStudyGlyph action="next" paused={p.paused} style="inkline" /></Button>
             </div>
             <div className="oto-tape-pads">
               <Pad legend={t`Shuffle`} aria-label={t`Shuffle`} aria-pressed={p.shuffle} lit={p.shuffle} indicator="ring" onClick={()=>p.onShuffle(!p.shuffle)} />

@@ -226,8 +226,12 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       const deck = dialog.locator('[data-ui="tape-deck"]');
       const seek = deck.getByRole('slider',{name:'Seek position',exact:true});
       const play = deck.locator('[data-transport-action="toggle"]');
+      const inkline = deck.locator('.oto-tape-transport button > span > svg.tsugi-transport-study-glyph');
       const reel = deck.locator('.oto-tape-reel').first();
       await deck.waitFor();
+      assert.deepEqual(await inkline.evaluateAll(glyphs=>glyphs.map(glyph=>[
+        glyph.dataset.prototypeGlyph,glyph.getAttribute('stroke-width'),glyph.getAttribute('fill'),
+      ])),[['previous','1.45','none'],['pause','1.45','none'],['next','1.45','none']]);
       assert.equal(await deck.getByText('Tape Deck',{exact:true}).count(),0,'no duplicate title printed on the case');
       assert.equal(await deck.locator('.sk-case').getAttribute('data-color'),'graphite');
       const monitor=deck.locator('[data-ui="tape-liquid-monitor"]');
@@ -266,6 +270,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       await play.click();
       await page.waitForFunction(()=>document.querySelector('[data-ui="tape-deck"]')?.dataset.playing==='false');
       assert.equal(await reel.evaluate(node=>getComputedStyle(node).animationPlayState),'paused');
+      assert.equal(await play.locator('svg').getAttribute('data-prototype-glyph'),'play');
       await seek.press('Home');
       await page.waitForFunction(()=>document.querySelector('[data-ui="tsugi-audio-engine"]')?.currentTime<.5);
       await seek.press('ArrowRight');
@@ -300,6 +305,10 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
           return {internalDelta,nameplateDelta,left:rect.left,right:innerWidth-rect.right, overflow:stage.scrollWidth-innerWidth, clearance:consoleBox.top-hud.bottom};
         });
         assert.ok(geometry.left>=12&&geometry.right>=12&&Math.abs(geometry.left-geometry.right)<=2&&geometry.overflow<=1&&geometry.clearance>=8&&geometry.internalDelta<=2&&geometry.nameplateDelta<=1,JSON.stringify(geometry));
+        assert.ok(await inkline.evaluateAll(glyphs=>glyphs.length===3&&glyphs.every(glyph=>{
+          const box=glyph.getBoundingClientRect();
+          return box.width===24&&box.height===24;
+        })), 'Inkline icons have a painted 24 px viewport, including the playing-state pause glyph');
         await capture('tape-deck-'+width+'x'+height);
       }
       await page.emulateMedia({reducedMotion:'reduce'});
