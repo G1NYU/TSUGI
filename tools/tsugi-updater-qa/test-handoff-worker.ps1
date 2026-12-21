@@ -101,8 +101,10 @@ try {
         $start.CreateNoWindow = $true
         $start.RedirectStandardInput = $true
         $start.RedirectStandardOutput = $true
+        $bootstrap = Join-Path (Split-Path -Parent $file) 'tsugi_update_bootstrap.ps1'
+        $start.Environment['TSUGI_HANDOFF_SCRIPT'] = [Convert]::ToBase64String([IO.File]::ReadAllBytes($file))
         foreach ($arg in @('-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand',
-            [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes([IO.File]::ReadAllText($file))))) {
+            [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes([IO.File]::ReadAllText($bootstrap))))) {
             $start.ArgumentList.Add($arg)
         }
         $warm = [Diagnostics.Process]::Start($start)
