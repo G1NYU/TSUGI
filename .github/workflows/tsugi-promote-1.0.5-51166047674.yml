@@ -1,0 +1,116 @@
+name: Publish verified TSUGI v1.0.5
+on:
+  push:
+    branches: [ops/publish-tsugi-1.0.5-51166047674]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tsugi-1.0.5-publication
+  cancel-in-progress: false
+
+env:
+  BUILD_RUN: '51166047674'
+  BUILD_SHA: '34242f93336967d44eac98c2a37f564086b07b39'
+  BUILD_BRANCH: research/tsugi-1.0.5-production
+  BASE_SHA: '284efabb12cde28320be6862c03e1d8e3cab7520'
+  TAG: v1.0.5
+
+jobs:
+  verify:
+    if: ${{ github.repository == 'G1NYU/TSUGI' && github.event.head_commit.message == 'Publish verified TSUGI v1.0.5 [promote]' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 125
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      attempt: ${{ steps.accepted.outputs.attempt }}
+    steps:
+      - name: Wait for the exact production run and all verification jobs
+        id: accepted
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for ((poll=0; poll<160; poll++)); do
+            run=$(gh api --hostname github.com "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN")
+            jq -e --arg sha "$BUILD_SHA" --arg branch "$BUILD_BRANCH" '
+              .name=="TSUGI 1.0.5 Windows production draft" and .event=="push"
+              and .head_branch==$branch and .head_sha==$sha
+            ' <<<"$run" >/dev/null
+            if jq -e '.status=="completed"' <<<"$run" >/dev/null; then break; fi
+            sleep 45
+          done
+          attempt=$(jq -er 'select(.status=="completed" and .conclusion=="success") | .run_attempt' <<<"$run")
+          gh api --hostname github.com "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN/attempts/$attempt/jobs?per_page=100" |
+            jq -e '
+              [ .jobs[]|select(.conclusion=="success")|.name ]|sort==["gate","native","stage-draft","web","windows"]
+            ' >/dev/null
+          echo "attempt=$attempt" >>"$GITHUB_OUTPUT"
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Verify the tested assets and make the matching draft public
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACCEPTED_ATTEMPT: ${{ needs.verify.outputs.attempt }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          api() { gh api --hostname github.com "repos/$GITHUB_REPOSITORY/$1" "${@:2}"; }
+          api "actions/runs/$BUILD_RUN" | jq -e --arg sha "$BUILD_SHA" --arg attempt "$ACCEPTED_ATTEMPT" '
+            .head_sha==$sha and .status=="completed" and .conclusion=="success" and (.run_attempt|tostring)==$attempt
+          ' >/dev/null
+          api releases/latest | jq -e --arg base "$BASE_SHA" '.tag_name=="v1.0.4" and .target_commitish==$base' >/dev/null
+          api "git/matching-refs/tags/$TAG" | jq -e --arg ref "refs/tags/$TAG" 'all(.[]; .ref!=$ref)' >/dev/null
+          gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name Tsugi-1.0.5-Windows-x64-Setup --dir accepted
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          folder = Path("accepted")
+          exe = folder / "Tsugi-windows-x64-setup.exe"
+          info = json.loads((folder / "INSTALLER-INFO.json").read_text(encoding="utf-8-sig"))
+          assert info["repository"] == os.environ["GITHUB_REPOSITORY"]
+          assert info["commit"] == os.environ["BUILD_SHA"]
+          assert str(info["run_id"]) == os.environ["BUILD_RUN"]
+          assert str(info["run_attempt"]) == os.environ["ACCEPTED_ATTEMPT"]
+          assert info["tag"] == os.environ["TAG"] and info["architecture"] == "windows-x64"
+          with exe.open("rb") as file:
+              assert file.read(2) == b"MZ"
+              file.seek(0)
+              digest = hashlib.file_digest(file, "sha256").hexdigest()
+          assert info["installer_sha256"] == digest
+          assert (folder / "SHA256SUMS.txt").read_text(encoding="utf-8-sig").strip() == f"{digest}  {exe.name}"
+          PY
+          api "contents/docs/releases/v1.0.5.md?ref=$BUILD_SHA" --jq .content | base64 --decode > notes.md
+          exe="sha256:$(sha256sum accepted/Tsugi-windows-x64-setup.exe | cut -d' ' -f1)"
+          sums="sha256:$(sha256sum accepted/SHA256SUMS.txt | cut -d' ' -f1)"
+          release=$(gh api --hostname github.com --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -ce --arg tag "$TAG" '[.[][]|select(.tag_name==$tag)] | if length==1 then .[0] else error("Expected one matching draft") end')
+          verify_release() {
+            jq -e --arg sha "$BUILD_SHA" --arg tag "$TAG" --arg exe "$exe" --arg sums "$sums" --rawfile notes notes.md '
+              .tag_name==$tag and .target_commitish==$sha and (.prerelease|not) and
+              (.body|sub("[[:space:]]+$";""))==($notes|sub("[[:space:]]+$";"")) and
+              (.assets|length)==2 and all(.assets[];.state=="uploaded") and
+              any(.assets[];.name=="Tsugi-windows-x64-setup.exe" and .digest==$exe) and
+              any(.assets[];.name=="SHA256SUMS.txt" and .digest==$sums)
+            ' >/dev/null
+          }
+          jq -e '.draft and .published_at==null' <<<"$release" >/dev/null
+          verify_release <<<"$release"
+          release_id=$(jq -er '.id' <<<"$release")
+          api "releases/$release_id" --method PATCH -F draft=false -f make_latest=true |
+            jq -e '(.draft|not) and .published_at!=null' >/dev/null
+          api "git/ref/tags/$TAG" | jq -e --arg sha "$BUILD_SHA" '.object.type=="commit" and .object.sha==$sha' >/dev/null
+          api releases/latest > published.json
+          verify_release < published.json
+          jq -er 'select((.draft|not) and .published_at!=null) | .html_url' published.json
