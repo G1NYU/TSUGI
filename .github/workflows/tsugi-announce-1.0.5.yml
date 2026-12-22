@@ -1,0 +1,15 @@
+name: Announce verified TSUGI v1.0.5
+on:
+  push:
+    branches: [ops/announce-tsugi-1.0.5-51181254153]
+permissions:
+  contents: read
+jobs:
+  announce:
+    if: github.repository == 'G1NYU/TSUGI' && github.event.head_commit.message == 'Announce verified TSUGI v1.0.5 [announce only]' && github.run_attempt == 1
+    uses: ./.github/workflows/tsugi-discord-release.yml
+    with:
+      tag: v1.0.5
+      commit: '85347b553f573b4786c0d35fa61707d74a1a2601'
+    secrets:
+      TSUGI_DISCORD_RELEASE_WEBHOOK: ${{ secrets.TSUGI_DISCORD_RELEASE_WEBHOOK }}
