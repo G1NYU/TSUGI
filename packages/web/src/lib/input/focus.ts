@@ -25,7 +25,7 @@ const TEXT_FIELD = `input${NOT_TYPED}, textarea, [contenteditable=""], [contente
 
 /** Popup lists whose own keys move through them and close them. */
 const KEYED_LIST =
-  '[role=menu], [role=menubar], [role=listbox], [role=tree], [role=grid]';
+  '[role=menu], [role=menubar], [role=listbox], [role=tree], [role=grid], :is(select:open)';
 
 const OPEN_DIALOG =
   '[role=dialog][data-state=open], [role=alertdialog][data-state=open]';

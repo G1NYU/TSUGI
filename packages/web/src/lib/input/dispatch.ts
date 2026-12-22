@@ -240,7 +240,7 @@ function takesHold(e: KeyboardEvent, input: string): boolean {
     holding = null;
   }
   const target = e.target instanceof Element ? e.target : null;
-  if (!holdable(input) || isTextField(target) || inKeyedList(target))
+  if (!holdable(input) || isTextField(target) || target?.matches('select') || inKeyedList(target))
     return false;
   swallow(e);
   holding = {

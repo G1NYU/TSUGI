@@ -141,7 +141,7 @@ export async function verifySourceSettingsBrowser({ browser, origin, installDesk
     const controlSurfaces = await settings.locator('[data-control-id]').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundColor));
     assert.ok(controlSurfaces.length >= 5 && controlSurfaces.every(color => ['transparent', 'rgba(0, 0, 0, 0)'].includes(color)), 'source setting controls have no permanent alternating row bands');
     const choiceStyle=await control('Image quality').evaluate(node=>{const s=getComputedStyle(node),dialog=getComputedStyle(node.closest('dialog'));return {appearance:s.appearance,image:s.backgroundImage,size:s.backgroundSize,border:parseFloat(s.borderTopWidth),background:s.backgroundColor,dialog:dialog.backgroundColor,height:node.getBoundingClientRect().height,font:s.fontFamily};});
-    assert.ok(choiceStyle.appearance==='none'&&(choiceStyle.image.match(/radial-gradient/g)||[]).length===3&&choiceStyle.image.includes('linear-gradient')&&choiceStyle.border>=1&&choiceStyle.background!==choiceStyle.dialog&&choiceStyle.height>=44&&/^Interface(?:,|$)/.test(choiceStyle.font),'the native source control shares the Player Settings choice material and dots: '+JSON.stringify(choiceStyle));
+    assert.ok(['base-select','none'].includes(choiceStyle.appearance)&&(choiceStyle.image.match(/radial-gradient/g)||[]).length===3&&choiceStyle.image.includes('linear-gradient')&&choiceStyle.border>=1&&choiceStyle.background!==choiceStyle.dialog&&choiceStyle.height>=44&&/^Interface(?:,|$)/.test(choiceStyle.font),'the native source control shares the Player Settings choice material and dots: '+JSON.stringify(choiceStyle));
     const unsupported = settings.locator('[data-control-id]').filter({ hasText: 'Text entry unavailable' });
     await unsupported.waitFor();
     assert.equal(await unsupported.locator('input,select,textarea').count(), 0, 'unsupported text settings cannot expose an editable credential field');
@@ -161,6 +161,10 @@ export async function verifySourceSettingsBrowser({ browser, origin, installDesk
     await control('Confirm original option').uncheck(); await review(); await apply(); await reload();
     assert.equal(await control('Confirm original option').isChecked(), false);
     await control('Image quality').focus(); await page.keyboard.press('ArrowDown');
+    if(await control('Image quality').evaluate(el=>el.matches(':open'))){
+      await page.keyboard.press('End');
+      await page.keyboard.press('Enter');
+    }
     assert.equal(await control('Image quality').inputValue(), '2');
     await review(); await apply(); await reload();
     assert.equal(await control('Image quality').inputValue(), '2');

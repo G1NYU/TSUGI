@@ -1,3 +1,5 @@
+import { useReducedMotionPreference as useCinematicReducedMotion } from '@/lib/reduced-motion';
+export { useCinematicReducedMotion };
 import React from 'react';
 import { motion } from 'motion/react';
 import type { IconType } from 'react-icons';
@@ -26,19 +28,6 @@ export function moveCinematicCarousel(event: React.KeyboardEvent<HTMLDivElement>
     : (index + buttons.length + (event.key === 'ArrowRight' ? 1 : -1)) % buttons.length;
   buttons[next]?.focus({ preventScroll: true });
   buttons[next]?.click();
-}
-
-const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
-const readReducedMotion = () => window.matchMedia(reducedMotionQuery).matches;
-const serverReducedMotion = () => true;
-function watchReducedMotion(update: () => void) {
-  const preference = window.matchMedia(reducedMotionQuery);
-  preference.addEventListener('change', update);
-  return () => preference.removeEventListener('change', update);
-}
-
-export function useCinematicReducedMotion() {
-  return React.useSyncExternalStore(watchReducedMotion, readReducedMotion, serverReducedMotion);
 }
 
 /** Both glyphs stay mounted; visible text/accessible labels change immediately. */

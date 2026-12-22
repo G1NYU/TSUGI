@@ -3,6 +3,7 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import type { AddonOptions, AddonStreamGroup } from '@/lib/hosts/shell/stremio';
 import { VersionFrame } from './version-frame';
+import { DynamicActionLabel } from '@/components/dynamic-action-label';
 import { AddonLogo } from '@/components/addon-logo';
 import { Artwork } from '@/components/media/cards';
 import { streamSelectionMatches,type StreamSelection } from '@/lib/hosts/shell/watch-stream-progress';
@@ -221,7 +222,7 @@ export function StreamTitleStrip({title,episodeTitle,season,number,artwork,descr
       <h2>{episodeTitle??title}</h2>
       {resumeMs>0&&<div className="tsugi-stream-resume-line">{progress!==null&&<span className="tsugi-stream-progress" aria-hidden><i style={{width:progress+'%'}}/></span>}<span>{switching?<Trans>Continue at {resumeTime}</Trans>:<Trans>Resume at {resumeTime}</Trans>}</span></div>}
     </div>
-    {description&&<div className="tsugi-stream-synopsis" data-expanded={expanded}><p id={synopsisId}>{description}</p><button type="button" aria-controls={synopsisId} aria-expanded={expanded} onClick={()=>setExpanded(value=>!value)}>{expanded?<Trans>Close synopsis</Trans>:<Trans>Read synopsis</Trans>}<FiChevronDown aria-hidden/></button></div>}
+    {description&&<div className="tsugi-stream-synopsis" data-expanded={expanded}><p id={synopsisId}>{description}</p><button type="button" aria-controls={synopsisId} aria-expanded={expanded} aria-label={expanded?t`Close synopsis`:t`Read synopsis`} className="relative max-w-full" onClick={()=>setExpanded(value=>!value)}><DynamicActionLabel label={expanded?t`Close synopsis`:t`Read synopsis`} className="block"/><FiChevronDown aria-hidden/></button></div>}
   </section>;
 }
 

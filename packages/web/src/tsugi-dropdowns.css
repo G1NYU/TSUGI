@@ -46,3 +46,118 @@
   }
   :root[data-host='desktop'] :is([data-ui-dropdown-indicator], .tsugi-dropdown-marker) { opacity:1; }
 }
+
+/* The option, not the chrome, carries the emphasis. Keep the existing popup
+   size, positioning, labels and keyboard behavior of each kind of picker. */
+:root[data-host='desktop'] {
+  --tsugi-picker-row:color-mix(in srgb,var(--tsugi-ink,currentColor) 8%,transparent);
+  --tsugi-picker-selected:color-mix(in srgb,var(--tsugi-accent,currentColor) 15%,transparent);
+}
+:root[data-host='desktop'] :is(.UI-Select__item,.UI-Combobox__popover [cmdk-item],.UI-DropdownMenu__item,.tsugi-stream-provider-options button) {
+  border-radius:var(--tsugi-radius-control,8px);
+}
+:root[data-host='desktop'] :is(.UI-Select__item,.UI-DropdownMenu__item)[data-highlighted],
+:root[data-host='desktop'] :is(.UI-Combobox__popover [cmdk-item][data-selected='true'],.tsugi-stream-provider-options button:hover) {
+  background:var(--tsugi-picker-row);
+}
+:root[data-host='desktop'] :is(.UI-Select__item,.UI-DropdownMenu__item)[data-state='checked'],
+:root[data-host='desktop'] .UI-DropdownMenu__item[aria-checked='true'],
+:root[data-host='desktop'] .tsugi-stream-provider-options button[aria-pressed='true'] {
+  background:var(--tsugi-picker-selected);
+}
+
+:root[data-host='desktop'] :is(.UI-Select__content,.UI-Combobox__popover,.UI-DropdownMenu__root,.UI-DropdownMenu__subContent) {
+  transform-origin:var(--radix-select-content-transform-origin,var(--radix-popover-content-transform-origin,var(--radix-dropdown-menu-content-transform-origin,center top)));
+}
+:root[data-host='desktop'] :is(.tsugi-stream-provider-popover,.tsugi-reader-chapter-menu,.watch-hero-menu) { transform-origin:top; }
+
+@keyframes tsugi-picker-open {
+  from { opacity:0; scale:.985; }
+  to { opacity:1; scale:1; }
+}
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  :root[data-host='desktop'] :is(.UI-Select__content,.UI-Combobox__popover,.UI-DropdownMenu__root,.UI-DropdownMenu__subContent)[data-state='open'],
+  :root[data-host='desktop'] :is(.tsugi-stream-provider-popover,.tsugi-reader-chapter-menu,.watch-hero-menu:popover-open) {
+    animation:tsugi-picker-open 150ms var(--tsugi-feedback-ease,ease-out) both;
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  :root[data-host='desktop'] :is(.UI-Select__content,.UI-Combobox__popover,.UI-DropdownMenu__root,.UI-DropdownMenu__subContent,.tsugi-stream-provider-popover,.tsugi-reader-chapter-menu,.watch-hero-menu) {
+    animation:none;
+  }
+}
+
+/* Enhance real single selects when Chromium supports styling their picker.
+   Browser placement, keyboard/typeahead and form values stay native. */
+@supports selector(::picker(select)) {
+  @media (pointer:fine) and (forced-colors:none) {
+    :root[data-host='desktop'] select:not([aria-hidden='true'],[multiple],[size]:not([size='1'])) {
+      appearance:base-select !important;
+    }
+    :root[data-host='desktop'] select:not([aria-hidden='true'],[multiple],[size]:not([size='1']))::picker-icon {
+      display:none;
+    }
+    :root[data-host='desktop'] select:not([aria-hidden='true'],[multiple],[size]:not([size='1']))::picker(select) {
+      appearance:base-select;
+      margin-block:5px;
+      padding:4px;
+      max-inline-size:calc(100vw - 16px);
+      max-block-size:min(380px,60dvh);
+      overflow:auto;
+      overscroll-behavior:contain;
+      border:1px solid var(--tsugi-line,ButtonBorder);
+      border-radius:var(--tsugi-radius-control,8px);
+      background:var(--tsugi-panel,Canvas);
+      color:var(--tsugi-ink,CanvasText);
+      box-shadow:0 12px 32px #0005;
+      font:inherit;
+    }
+    :root[data-host='desktop'] select:not([aria-hidden='true'],[multiple],[size]:not([size='1'])) option {
+      min-block-size:32px;
+      padding:6px 9px;
+      border-radius:var(--tsugi-radius-control,8px);
+      white-space:normal;
+      background:transparent;
+    }
+    :root[data-host='desktop'] select:not([aria-hidden='true'],[multiple],[size]:not([size='1'])) option:checked {
+      background:var(--tsugi-picker-selected);
+    }
+    :root[data-host='desktop'] select:not([aria-hidden='true'],[multiple],[size]:not([size='1'])) option:is(:hover,:focus-visible):not(:disabled) {
+      background:var(--tsugi-picker-row);
+    }
+    @media (prefers-reduced-motion:no-preference) {
+      :root[data-host='desktop'] select:open::picker(select) {
+        animation:tsugi-picker-open 150ms var(--tsugi-feedback-ease,ease-out) both;
+      }
+    }
+  }
+}
+
+/* Inactive timelines (short lists) keep both edges fully opaque. Only mask
+   the scroll contents; fixed search boxes, footers and windows stay crisp. */
+@property --tsugi-fade-start { syntax:'<length>'; inherits:false; initial-value:0px; }
+@property --tsugi-fade-end { syntax:'<length>'; inherits:false; initial-value:0px; }
+@keyframes tsugi-scroll-start { to { --tsugi-fade-start:14px; } }
+@keyframes tsugi-scroll-end { from { --tsugi-fade-end:14px; } }
+
+@supports (animation-timeline:scroll(self block)) {
+  @media (forced-colors:none) and (prefers-reduced-motion:no-preference) {
+    :root[data-host='desktop'] :is(.UI-Select__viewport,.UI-Combobox__popover [cmdk-list],.tsugi-stream-provider-options,.tsugi-subtitle-results,.yomi-source-language-options,.tsugi-ebook-chapters,.tsugi-listening-dock[data-mode='queue'] .tsugi-dock-body) {
+      --tsugi-scrollbar-edge:right;
+      scroll-padding-block:14px;
+      animation:tsugi-scroll-start linear both,tsugi-scroll-end linear both;
+      /* Keep the scroll duration explicit: the production minifier assumes 0s. */
+      animation-duration:auto;
+      animation-timeline:scroll(self block);
+      animation-range:0px 14px,calc(100% - 14px) 100%;
+      mask:linear-gradient(to bottom,transparent,#000 var(--tsugi-fade-start),#000 calc(100% - var(--tsugi-fade-end)),transparent),
+        linear-gradient(#000,#000) var(--tsugi-scrollbar-edge) / 10px 100% no-repeat;
+    }
+    :root[data-host='desktop'] :is(.UI-Select__viewport,.UI-Combobox__popover [cmdk-list],.tsugi-stream-provider-options,.tsugi-subtitle-results,.yomi-source-language-options,.tsugi-ebook-chapters,.tsugi-listening-dock[data-mode='queue'] .tsugi-dock-body):dir(rtl) {
+      --tsugi-scrollbar-edge:left;
+    }
+    :root[data-host='desktop']:not([data-pointer-focus]) :is(.UI-Select__viewport,.UI-Combobox__popover [cmdk-list],.tsugi-stream-provider-options,.tsugi-subtitle-results,.yomi-source-language-options,.tsugi-ebook-chapters,.tsugi-listening-dock[data-mode='queue'] .tsugi-dock-body):focus-within {
+      mask:none;
+    }
+  }
+}

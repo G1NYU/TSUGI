@@ -10,9 +10,10 @@ function installVaultControlsFixture(){
   localStorage.setItem('tsugi.vault.intro','seen');
   localStorage.setItem('tsugi.landscape.local-only','true');
   const app=window.aiostreamsApp,native=window.__readerFixture;
-  const fixture=window.__vaultControlsFixture={clipboard:'',reads:0,clipboardDenied:false,commands:[]};
+  const fixture=window.__vaultControlsFixture={clipboard:'',reads:0,clipboardDenied:false,clipboardHold:false,commands:[]};
   Object.defineProperty(navigator,'clipboard',{value:{readText:async()=>{
     fixture.reads++;
+    if(fixture.clipboardHold) await new Promise(resolve=>{fixture.releaseClipboard=resolve;});
     if(fixture.clipboardDenied)throw new DOMException('Denied','NotAllowedError');
     return fixture.clipboard;
   }},configurable:true});
@@ -239,8 +240,17 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     assert.equal(await batchMode.getAttribute('aria-label'),'Batch links');
     assert.deepEqual(await dimensions(),size);
 
-    await page.evaluate(()=>{window.__vaultControlsFixture.clipboard='https://youtu.be/abcdefghijk https://example.test/quiet.epub';});
-    await controls.getByRole('button',{name:'Paste links',exact:true}).click();
+    await page.evaluate(()=>Object.assign(window.__vaultControlsFixture,{
+      clipboard:'https://youtu.be/abcdefghijk https://example.test/quiet.epub',clipboardHold:true,
+    }));
+    const paste=controls.locator('[data-ui="vault-paste-links"]');
+    await paste.press('Enter');
+    assert.equal(await paste.getAttribute('aria-busy'),'true');
+    assert.equal(await paste.getAttribute('aria-label'),'Loading…');
+    assert.ok(await paste.evaluate(button=>document.activeElement===button),'clipboard feedback keeps keyboard focus');
+    await paste.press('Enter');
+    assert.equal((await counts()).reads,1,'repeated Enter does not read the clipboard twice');
+    await page.evaluate(()=>{window.__vaultControlsFixture.clipboardHold=false;window.__vaultControlsFixture.releaseClipboard();});
     const batch=intake.getByRole('textbox',{name:'Download links (one per line)',exact:true});
     await batch.waitFor();
     assert.equal(await batch.inputValue(),'https://youtu.be/abcdefghijk\nhttps://example.test/quiet.epub');

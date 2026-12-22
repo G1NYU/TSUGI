@@ -1967,7 +1967,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     const filterWidths=await groups.locator('[data-ui="watch-version-filters"] > label > select:visible').evaluateAll(nodes=>nodes.map(node=>({width:node.getBoundingClientRect().width,available:node.closest('[data-ui="watch-version-filters"]').clientWidth})));
     assert.ok(filterWidths.length>=4&&filterWidths.every(({width,available})=>width>=Math.min(192,available)-1),'desktop stream filters reserve enough room for the option label');
     assert.ok(Math.max(...filterWidths.map(f=>f.width))-Math.min(...filterWidths.map(f=>f.width))<=1,'stream filter columns retain equal widths on the final row');
-    assert.ok(await groups.locator('[data-ui="watch-version-filters"] > label > select:visible').evaluateAll(nodes=>nodes.every(node=>{const s=getComputedStyle(node);return s.appearance==='none'&&s.backgroundImage.startsWith('radial-gradient')&&s.backgroundPositionX==='calc(100% - 13px)'&&parseFloat(s.borderTopWidth)>=1&&node.getBoundingClientRect().height>=42;})),'stream filters retain native selectors with inset dots and control boundaries');
+    assert.ok(await groups.locator('[data-ui="watch-version-filters"] > label > select:visible').evaluateAll(nodes=>nodes.every(node=>{const s=getComputedStyle(node);return ['base-select','none'].includes(s.appearance)&&s.backgroundImage.startsWith('radial-gradient')&&s.backgroundPositionX==='calc(100% - 13px)'&&parseFloat(s.borderTopWidth)>=1&&node.getBoundingClientRect().height>=42;})),'stream filters retain native selectors with inset dots and control boundaries');
     assert.equal(await streamPage.locator('[data-ui="watch-stream-context"]').count(),0,'movie selector does not repeat the movie title as an eyebrow');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-stream-selector.png'),animations:'disabled'});
     await groups.getByText('This addon could not return streams. Other sources remain available.',{exact:true}).waitFor();
@@ -2630,7 +2630,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     assert.deepEqual(await item.locator('[data-video-id]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-video-id'))),episodeIds,'viewport changes preserve exact episode identity and selection');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-redesign-episodes-narrow.png'),animations:'disabled'});
     await page.setViewportSize({width:1600,height:900});
-    assert.ok(await season.evaluate(el=>{const s=getComputedStyle(el);return s.appearance==='none'&&s.backgroundImage.startsWith('radial-gradient')&&s.backgroundPositionX==='calc(100% - 13px)';}),'season selector uses the inset dot without changing the native select');
+    assert.ok(await season.evaluate(el=>{const s=getComputedStyle(el);return ['base-select','none'].includes(s.appearance)&&s.backgroundImage.startsWith('radial-gradient')&&s.backgroundPositionX==='calc(100% - 13px)';}),'season selector uses the inset dot without changing the native select');
     await season.focus();
     assert.equal(await season.evaluate(el=>el===document.activeElement),true,'season selector remains keyboard focusable');
     await season.selectOption('0');
@@ -2821,7 +2821,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
       return {native:el instanceof HTMLSelectElement,appearance:s.appearance,
         dots:(s.backgroundImage.match(/radial-gradient/g)??[]).length,x:s.backgroundPositionX};
     });
-    assert.ok(profileCue.native&&profileCue.appearance==='none'&&profileCue.dots===3
+    assert.ok(profileCue.native&&['base-select','none'].includes(profileCue.appearance)&&profileCue.dots===3
       &&profileCue.x==='calc(100% - 12px), calc(100% - 17px), calc(100% - 22px), 50%',
     'active profile keeps its native select and the shared three-dot cue: '+JSON.stringify(profileCue));
     await activeProfileField.focus();

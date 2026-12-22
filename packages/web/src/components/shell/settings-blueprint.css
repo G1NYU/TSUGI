@@ -141,11 +141,6 @@
     from {opacity:.6;clip-path:inset(0 0 0 26% round 999px)}
     to {opacity:1;clip-path:inset(0 0 0 0 round 999px)}
   }
-  .tsugi-player-choice-popup[data-state='open'] {
-    transform-origin:var(--radix-select-content-transform-origin,center);
-    animation:tsugi-settings-menu-arrive 145ms var(--tsugi-feedback-ease,ease-out);
-  }
-  @keyframes tsugi-settings-menu-arrive {from{opacity:.5;scale:.98}to{opacity:1;scale:1}}
   .tsugi-settings-skeleton > i {animation:tsugi-settings-skeleton-breathe 1.25s ease-in-out infinite alternate;}
   @keyframes tsugi-settings-skeleton-breathe {from{opacity:.57}to{opacity:1}}
   [data-settings-handoff='ready'] {animation:tsugi-settings-content-arrive 175ms var(--tsugi-feedback-ease,ease-out);}

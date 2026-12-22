@@ -1,6 +1,7 @@
 import { motion } from 'motion/react';
 import { useAnimatedList } from '@/components/animated-list';
 import { MorphingText } from '@/components/morphing-text';
+import { DynamicActionLabel } from '@/components/dynamic-action-label';
 import { ActionMorph } from '@/components/action-morph';
 import { WatchIcon } from '@/components/shell/watch-icons';
 import emptyFileRoom from '@/assets/design/resume/vault-empty-file-room.webp';
@@ -595,6 +596,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
       </div>
     </motion.div></CardContextMenu>;
   }
+  const pasteLabel=clipboardBusy?t`Loading…`:t`Paste links`;
   return <section data-ui="tsugi-native-vault-queue" className="tsugi-vault-manager tsugi-vault-workspace">
     <TsugiRail area="vault" disabled={navigationDisabled} className="kura-rail" utilities={supported&&shellDownloads.folder?.open&&<nav className="tsugi-rail-local" aria-label={t`Vault tools`}><button type="button" title={t`Open folder`} aria-label={t`Open folder`} disabled={!ready||!folder||navigationDisabled} onClick={()=>shellDownloads.folder?.open?.()}><WatchIcon name="FolderOpen"/><span><Trans>Open folder</Trans></span></button></nav>}>
       <div className="kura-rail-content">
@@ -615,7 +617,7 @@ export function NativeVaultQueue({track=null,captureRef,transfersRef,navigationD
       <div className="kura-controls" role="group" aria-label={t`Vault controls`}>
         <div className="kura-control-group kura-add-controls" role="group" aria-label={t`Add downloads`}>
           <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!!pendingCount} onClick={()=>showIntake()}><BrushPlus aria-hidden/><span><Trans>New download</Trans></span></button>
-          <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!!pendingCount||clipboardBusy} onClick={()=>void pasteLinks()}><BrushFile aria-hidden/><span><Trans>Paste links</Trans></span></button>
+          <button type="button" data-ui="vault-paste-links" className="tsugi-read-action relative max-w-full" aria-label={pasteLabel} aria-busy={clipboardBusy||undefined} aria-disabled={clipboardBusy||undefined} disabled={controlsDisabled||!!pendingCount} onClick={()=>void pasteLinks()}><BrushFile aria-hidden/><DynamicActionLabel label={pasteLabel} className="block"/></button>
           <button type="button" className="tsugi-read-action" disabled={controlsDisabled||!!pendingCount} onClick={()=>showIntake(true)}><BrushList aria-hidden/><span><Trans>Batch download</Trans></span></button>
         </div>
         <div className="kura-control-group kura-queue-controls" role="group" aria-label={t`Local download queue`}>

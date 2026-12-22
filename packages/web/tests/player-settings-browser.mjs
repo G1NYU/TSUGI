@@ -159,10 +159,10 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     const transport = settings.getByRole('combobox', { name: 'Transport theme', exact: true });
     const nativeRequests = () => page.evaluate(() => window.__readerFixture.nativeMessages.filter(msg => msg.type === 'music-audio-load').length);
     const originalRequests = await nativeRequests();
-    const shot = async name => {
+    const shot = async (name, animations = 'disabled') => {
       if (!screenshotDir) return;
       await page.evaluate(() => document.fonts.ready);
-      await page.screenshot({ path: join(screenshotDir, name + '.png'), animations: 'disabled' });
+      await page.screenshot({ path: join(screenshotDir, name + '.png'), animations });
     };
     const assertDefaults = async () => {
       assert.equal(await layout.getByRole('button',{name:'Gallery',exact:true}).getAttribute('aria-pressed'),'true');
@@ -340,10 +340,31 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
       assert.ok(await visualMenu.evaluate(node=>{
         const css=getComputedStyle(node);
         return node.hasAttribute('data-side') && !!css.getPropertyValue('--radix-select-content-transform-origin').trim() &&
-          (matchMedia('(prefers-reduced-motion: reduce)').matches || css.animationName==='tsugi-settings-menu-arrive');
+          (matchMedia('(prefers-reduced-motion: reduce)').matches || css.animationName==='tsugi-picker-open');
       }), 'the select uses the actual anchor origin, not viewport center');
       await viewport.waitFor();
-      await viewport.evaluate(el => { el.scrollTop = 0; });
+      await visualMenu.evaluate(async node=>{
+        await Promise.allSettled(node.getAnimations().map(animation=>animation.finished));
+      });
+      const topBox=await viewport.boundingBox();
+      await page.mouse.move(topBox.x+topBox.width/2,topBox.y+topBox.height/2);
+      await page.mouse.wheel(0,-100000);
+      await page.waitForFunction(()=>document.querySelector('[data-radix-select-viewport]').scrollTop===0);
+      const reduced=await page.evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches);
+      const fade=async (start,end)=>{
+        await viewport.evaluate((el,{start,end,reduced})=>new Promise((resolve,reject)=>{
+          const deadline=performance.now()+2000;
+          function read(){
+            const css=getComputedStyle(el);
+            const edges=['start','end'].map(edge=>parseFloat(css.getPropertyValue('--tsugi-fade-'+edge)));
+            if(reduced ? css.maskImage==='none' : edges[0]===start && edges[1]===end && css.maskImage!=='none') return resolve();
+            if(performance.now()>deadline) return reject(new Error('Scroll fade expected '+[start,end]+'; painted '+edges+' / '+css.maskImage+' at '+el.scrollTop+'; '+css.animationRange));
+            requestAnimationFrame(read);
+          }
+          read();
+        }),{start,end,reduced});
+      };
+      await fade(0,14);
       const before = await viewport.evaluate(el => ({
         height:el.clientHeight, max:el.scrollHeight-el.clientHeight, scroll:el.scrollTop,
         contained:getComputedStyle(el).overscrollBehaviorY, scrollbar:getComputedStyle(el).scrollbarWidth,
@@ -361,11 +382,13 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
       await page.mouse.wheel(0,120);
       await page.waitForFunction(()=>document.querySelector('[data-radix-select-viewport]').scrollTop>=100);
       assert.equal(await viewport.evaluate(el=>el.clientHeight),before.height,'wheel cannot resize the scroll viewport');
+      await fade(14,14);
       await page.mouse.wheel(0,before.max*2);
       await page.waitForFunction(()=>{
         const el=document.querySelector('[data-radix-select-viewport]');
         return el.scrollTop+el.clientHeight>=el.scrollHeight-1;
       });
+      await fade(14,0);
       assert.equal(await drawer.evaluate(el=>el.scrollTop),drawerScroll,'wheel cannot move the drawer below the popup');
       await page.mouse.wheel(0,-120);
       await page.waitForFunction(()=>{
@@ -373,10 +396,11 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
         return el.scrollTop+el.clientHeight<el.scrollHeight-80;
       });
       assert.equal(await viewport.evaluate(el=>el.clientHeight),before.height,'wheel in either direction keeps the viewport steady');
-      await shot('TSUGI Player settings - visualizer scroll '+page.viewportSize().width);
+      await shot('TSUGI Player settings - visualizer scroll '+page.viewportSize().width+(reduced?' reduced':''),'allow');
       await page.keyboard.press('End');
       const last = await visualMenu.getByRole('option',{name:'Off',exact:true}).elementHandle();
       await page.waitForFunction(el=>el===document.activeElement,last);
+      assert.equal(await viewport.evaluate(el=>getComputedStyle(el).maskImage),'none','keyboard focus stays fully legible at the scroll edge');
       await page.keyboard.press('Escape');
       await visualMenu.waitFor({state:'hidden'});
       assert.ok(await visuals.evaluate(el=>el===document.activeElement),'keyboard leaves the trigger focused');
@@ -437,6 +461,7 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
       await choosePlayerSetting(badge,oldBadge);
       await find.fill('');
     };
+    await page.setViewportSize({width:2560,height:1440});
     await checkWheel();
     await checkDrawerSwitches();
     await settings.evaluate(node=>{node.scrollTop=0;});
@@ -463,6 +488,7 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     const menu = page.locator('[id=' + JSON.stringify(menuId) + ']');
     const mercury = menu.getByRole('option', { name: 'Mercury', exact: true });
     await mercury.waitFor();
+    assert.equal(await menu.locator('.UI-Select__viewport').evaluate(el=>getComputedStyle(el).getPropertyValue('--tsugi-fade-end').trim()),'0px','a short dropdown does not get a bottom fade');
     const material = await menu.evaluate(node=>{
       const css=getComputedStyle(node), idle=[...node.querySelectorAll('[role="option"]:not([data-highlighted],[data-state="checked"])')];
       return { frost:css.backdropFilter, background:css.backgroundImage, idle:[...new Set(idle.map(el=>getComputedStyle(el).backgroundColor))] };
@@ -489,7 +515,8 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     assert.equal(await playerChoiceValue(transport), 'mercury');
     assert.equal(await nativeRequests(), originalRequests, 'theme and search changes do not reload audio');
 
-    await page.setViewportSize({ width: 480, height: 820 });
+    await page.setViewportSize({ width: 440, height: 820 });
+    await checkWheel();
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await checkWheel();
     await checkDrawerSwitches();

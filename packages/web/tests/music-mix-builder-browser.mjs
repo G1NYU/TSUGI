@@ -100,7 +100,7 @@ export async function verifyMusicMixBuilderBrowser({browser,origin,installDeskto
     async function settledLabel() {
       await page.waitForFunction(() => {
         const button=document.querySelector('[data-ui="mix-preview-button"]');
-        const visual=button?.querySelector('[data-ui="mix-preview-button-label"]');
+        const visual=button?.querySelector('[data-dynamic-action-label]');
         if(!visual) return !!button;
         return visual.childElementCount===1
           && Math.abs(visual.getBoundingClientRect().width-Math.ceil(button.lastElementChild.getBoundingClientRect().width))<1;
@@ -110,17 +110,17 @@ export async function verifyMusicMixBuilderBrowser({browser,origin,installDeskto
       await page.setViewportSize({width,height:width===2560?1440:800});
       await page.emulateMedia({reducedMotion:reduced?'reduce':'no-preference'});
       await dialog.getByRole('button',{name:'Preview mix',exact:true}).waitFor();
-      await submit.locator('[data-ui="mix-preview-button-label"]').waitFor({state:reduced?'hidden':'visible'});
+      await submit.locator('[data-dynamic-action-label]').waitFor({state:reduced?'hidden':'visible'});
       await settledLabel();
       await submit.focus();
       const before = await submit.evaluate(button => {
         const rect=button.getBoundingClientRect();
         const form=button.form.getBoundingClientRect();
-        if (button.querySelector('[data-ui="mix-preview-button-label"]')) {
+        if (button.querySelector('[data-dynamic-action-label]')) {
           const samples=window.__mixButtonMotion=[];
           const start=performance.now();
           function sample(now) {
-            samples.push({width:button.getBoundingClientRect().width, layers:button.querySelectorAll('[data-ui="mix-preview-button-label"] > span').length});
+            samples.push({width:button.getBoundingClientRect().width, layers:button.querySelectorAll('[data-dynamic-action-label] > span').length});
             if (now-start<600) requestAnimationFrame(sample);
           }
           requestAnimationFrame(sample);
@@ -141,7 +141,7 @@ export async function verifyMusicMixBuilderBrowser({browser,origin,installDeskto
         await settledLabel();
         const after=await submit.evaluate(button=>({
           left:button.getBoundingClientRect().left, right:button.getBoundingClientRect().right, width:button.getBoundingClientRect().width,
-          icon:button.querySelector('svg')?.innerHTML, motionLayers:button.querySelectorAll('[data-ui="mix-preview-button-label"]').length,
+          icon:button.querySelector('svg')?.innerHTML, motionLayers:button.querySelectorAll('[data-dynamic-action-label]').length,
           samples:window.__mixButtonMotion,
         }));
         assert.notEqual(after.icon,before.icon,'the state shows a different icon as well as a different label');

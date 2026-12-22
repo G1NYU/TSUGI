@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 
-const screens = [{width:2048,height:1124},{width:440,height:800}];
+const screens = [{width:2560,height:1440},{width:440,height:800}];
 const firstFrame = page => page.evaluate(async () => {
   await document.fonts.ready;
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
@@ -291,7 +291,30 @@ export async function verifyHubSettingsBlueprintBrowser({browser,origin,installD
         await assertField(choice,'Vault concurrent downloads');
         await choice.focus();
         const value=await choice.inputValue();
-        await choice.press(value==='1'?'ArrowDown':'ArrowUp');
+        const styledPicker=await choice.evaluate(el=>getComputedStyle(el).appearance==='base-select');
+        if(styledPicker) {
+          await choice.click();
+          await choice.evaluate(el=>new Promise((resolve,reject)=>{
+            const deadline=performance.now()+2000;
+            function read(){
+              const picker=getComputedStyle(el,'::picker(select)');
+              if(el.matches(':open')&&picker.appearance==='base-select'&&parseFloat(picker.borderTopWidth)===1&&parseFloat(picker.borderRadius)>=8) return resolve();
+              if(performance.now()>deadline) return reject(new Error('Native picker did not open with shared finish'));
+              requestAnimationFrame(read);
+            }
+            read();
+          }));
+          if(screenshotDir) await vault.screenshot({path:join(screenshotDir,'vault-native-picker-'+size.width+'.png'),animations:'disabled'});
+          await vault.keyboard.press('Escape');
+          assert.ok(await choice.evaluate(el=>!el.matches(':open')&&document.activeElement===el),'Escape restores native trigger focus');
+          assert.equal(await choice.inputValue(),value,'Escape does not commit a change');
+        }
+        if(styledPicker){
+          await choice.press('Space');
+          await vault.waitForFunction(()=>document.querySelector('.tsugi-vault-transfer-settings select:open'));
+          await vault.keyboard.press(value==='1'?'End':'Home');
+          await vault.keyboard.press('Enter');
+        }else await choice.press(value==='1'?'ArrowDown':'ArrowUp');
         assert.notEqual(await choice.inputValue(),value,'Vault choice still works with the keyboard');
       }
       await capture(vault,screenshotDir,'vault-transfer-settings',baseline);

@@ -208,7 +208,7 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
         return {width:b.width,height:b.height,radius:s.borderRadius,color,label:node.getAttribute('aria-label')||node.title||node.textContent};
       });
       assert.ok(tile.color!=='rgba(0, 0, 0, 0)'&&tile.radius==='10px'&&
-        (!compact||(Math.abs(tile.width-48)<1&&Math.abs(tile.height-44)<1)),area+' selected tile keeps the shared fill and compact dimensions: '+JSON.stringify(tile));
+        (!compact||(Math.abs(tile.width-48)<=1&&Math.abs(tile.height-44)<=1)),area+' selected tile keeps the shared fill and compact dimensions: '+JSON.stringify(tile));
       if(width===1440){
         const idle=routes.locator('button:not([data-rail-primary],[aria-current="page"],[aria-pressed="true"],:disabled):visible').filter({has:page.locator('svg')}).first();
         const icon=idle.locator(':scope > svg').first();
@@ -294,8 +294,11 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
         const [header,button]=await Promise.all([brand.boundingBox(),collapse.boundingBox()]);
         assert.ok(header&&button&&button.y>header.y+header.height&&Math.abs(button.width-32)<=.5&&Math.abs(button.height-32)<=.5,
           'expanded Watch keeps the wordmark at the top and the smaller toggle at the bottom');
-        assert.ok(await collapse.evaluate(node=>node.closest('[data-ui="tsugi-shared-rail-footer"]')?.lastElementChild===node&&node.querySelector('svg').getBoundingClientRect().width===15),
-          'the final rail control is the frameless 15px toggle glyph');
+        assert.ok(await collapse.evaluate(node=>{
+          const footer=node.closest('[data-ui="tsugi-shared-rail-footer"]');
+          const width=button=>button.querySelector('svg').getBoundingClientRect().width;
+          return footer?.lastElementChild===node&&Math.abs(width(node)-width(footer.querySelector('.tsugi-rail-global')))<.5;
+        }),'the frameless toggle matches the neighboring Settings glyph');
         assert.ok(await collapse.evaluate(node=>node===document.activeElement&&getComputedStyle(node).borderStyle==='none'),'keyboard collapse keeps focus and no square frame');
         await checkRailTravel(rail,'Home','Discover','Watch expanded');
         await collapse.evaluate(node=>node.blur());
@@ -366,7 +369,7 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
     await music.keyboard.press('Enter');
     const sourcePopup=music.locator('.tsugi-library-source-popup[role="listbox"]');
     await sourcePopup.waitFor();
-    assert.ok(await sourcePopup.evaluate(node=>getComputedStyle(node).animationName==='tsugi-settings-menu-arrive'&&
+    assert.ok(await sourcePopup.evaluate(node=>getComputedStyle(node).animationName==='tsugi-picker-open'&&
       !!getComputedStyle(node).getPropertyValue('--radix-select-content-transform-origin').trim()),
       'the source combobox uses the shared origin-aware menu entrance');
     const focusedChoice=sourcePopup.getByRole('option').filter({hasText:'All sources'});

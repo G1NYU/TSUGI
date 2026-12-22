@@ -502,11 +502,15 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     const settings = page.getByRole('dialog', { name: 'App settings', exact: true });
     await assertSettingsPanels(settings.locator(':scope > .tsugi-intro-content > :is(.tsugi-app-general,.tsugi-global-appearance,.tsugi-app-about)'), 'App Settings sections',3);
     const selectStyles=await settings.locator('.tsugi-app-general select:not([multiple],[size])').evaluateAll(nodes=>nodes.map(node=>{const s=getComputedStyle(node);return {appearance:s.appearance,image:s.backgroundImage,size:s.backgroundSize,position:s.backgroundPositionX,padding:s.paddingInlineEnd,border:parseFloat(s.borderTopWidth),height:node.getBoundingClientRect().height,font:s.fontFamily};}));
-    assert.ok(selectStyles.length>=3&&selectStyles.every(s=>s.appearance==='none'&&(s.image.match(/radial-gradient/g)??[]).length===3&&s.size==='3px 4px, 3px 4px, 3px 4px, 100% 100%'&&s.position==='calc(100% - 12px), calc(100% - 17px), calc(100% - 22px), 50%'&&s.padding==='35px'&&s.border===1&&s.height>=44&&/^Interface(?:,|$)/.test(s.font)),'global settings selects have the shared three-dot cue without losing their field treatment: '+JSON.stringify(selectStyles));
-    const startupSelect = settings.locator('.tsugi-app-general select').first();
+    assert.ok(selectStyles.length>=3&&selectStyles.every(s=>['base-select','none'].includes(s.appearance)&&(s.image.match(/radial-gradient/g)??[]).length===3&&s.size==='3px 4px, 3px 4px, 3px 4px, 100% 100%'&&s.position==='calc(100% - 12px), calc(100% - 17px), calc(100% - 22px), 50%'&&s.padding==='35px'&&s.border===1&&s.height>=44&&/^Interface(?:,|$)/.test(s.font)),'global settings selects have the shared three-dot cue without losing their field treatment: '+JSON.stringify(selectStyles));
+    const startupSelect = settings.getByRole('combobox', {name:'Open on startup', exact:true});
     const startupValue = await startupSelect.inputValue();
     const nextKey = await startupSelect.evaluate(node => node.selectedIndex === node.options.length - 1 ? 'ArrowUp' : 'ArrowDown');
     await startupSelect.press(nextKey);
+    if(await startupSelect.evaluate(el=>el.matches(':open'))){
+      await page.keyboard.press(nextKey==='ArrowDown'?'End':'Home');
+      await page.keyboard.press('Enter');
+    }
     assert.notEqual(await startupSelect.inputValue(), startupValue, 'keyboard arrow keys still select the native option');
     await startupSelect.selectOption(startupValue);
     await startupSelect.evaluate(node => node.setAttribute('dir','rtl'));

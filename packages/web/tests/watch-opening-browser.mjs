@@ -50,6 +50,22 @@ async function verifyStreamToolbar(page,groups,viewport,screenshotDir){
   assert.equal(paint.selected[2],'true','selected row keeps its accessible marker');
   if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-stream-toolbar-'+viewport.width+'.png'),animations:'disabled'});
   await search.evaluate(field=>field.blur());
+  const provider=groups.getByRole('button',{name:'Source provider',exact:true});
+  await provider.press('Enter');
+  const picker=groups.getByRole('group',{name:'Source providers',exact:true});
+  const providerSearch=picker.getByRole('searchbox',{name:'Search providers',exact:true});
+  await providerSearch.waitFor();
+  assert.ok(await providerSearch.evaluate(el=>document.activeElement===el),'searchable picker focuses its filter');
+  assert.match(await picker.evaluate(el=>getComputedStyle(el).animationName),/tsugi-picker-open/);
+  const selectedProvider=picker.getByRole('button',{pressed:true});
+  assert.equal(await selectedProvider.count(),1,'one selected provider is marked');
+  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-provider-picker-'+viewport.width+'.png'),animations:'disabled'});
+  await providerSearch.fill('not a provider');
+  await picker.getByText('No matching providers.').waitFor();
+  await providerSearch.press('Escape');
+  await picker.waitFor({state:'hidden'});
+  assert.ok(await provider.evaluate(el=>document.activeElement===el),'Escape restores provider trigger focus');
+
 }
 
 export async function verifyWatchOpeningBrowser({browser,origin,installDesktopFixture,screenshotDir}){

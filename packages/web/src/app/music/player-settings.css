@@ -142,7 +142,7 @@
   background:transparent;
 }
 :root[data-host='desktop'] .tsugi-player-choice-popup .tsugi-player-choice-item:is([data-highlighted],[data-state='checked']){
-  background:color-mix(in srgb,var(--player-glass-neutral-ink) 12%,transparent);color:var(--tsugi-ink);
+  color:var(--tsugi-ink);
 }
 :root[data-host='desktop']:not([data-pointer-focus]) .tsugi-player-choice-popup .tsugi-player-choice-item:focus-visible {
   outline:1px solid var(--tsugi-accent)!important;
@@ -152,10 +152,6 @@
   :root .tsugi-player-choice-popup.UI-Select__content[role='listbox'][data-state='open']{
     background:var(--player-glass-neutral);backdrop-filter:none;
   }
-}
-@media(prefers-reduced-motion:no-preference){
-  .tsugi-player-choice-popup{animation:tsugi-player-choice-in 140ms var(--tsugi-feedback-ease,cubic-bezier(.2,0,0,1)) both}
-  @keyframes tsugi-player-choice-in{from{opacity:0;translate:0 -3px}to{opacity:1;translate:0 0}}
 }
 @media(prefers-reduced-motion:reduce){
   :is(.tsugi-player-preferences,.tsugi-music-settings-content,.tsugi-library-source-filter,.tsugi-search-source-filter) button.tsugi-player-choice-trigger{transition:none}
