@@ -254,46 +254,29 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       const deck = dialog.locator('[data-ui="tape-deck"]');
       const seek = deck.getByRole('slider',{name:'Seek position',exact:true});
       const play = deck.locator('[data-transport-action="toggle"]');
-      const inkline = deck.locator('.oto-tape-transport button > span > svg.tsugi-transport-study-glyph');
       const reel = deck.locator('.oto-tape-reel').first();
       await deck.waitFor();
-      assert.deepEqual(await inkline.evaluateAll(glyphs=>glyphs.map(glyph=>[
-        glyph.dataset.prototypeGlyph,glyph.getAttribute('stroke-width'),glyph.getAttribute('fill'),
-      ])),[['previous','1.65','none'],['pause','1.65','none'],['next','1.65','none']]);
-      assert.equal(await deck.getByText('Tape Deck',{exact:true}).count(),0,'no duplicate title printed on the case');
-      assert.equal(await deck.locator('.sk-case').getAttribute('data-color'),'graphite');
-      const monitor=deck.locator('[data-ui="tape-liquid-monitor"]');
-      await monitor.locator('feDisplacementMap').waitFor({state:'attached'});
-      await monitor.locator('.oto-tape-monitor-image').evaluate(img=>img.decode());
-      assert.ok(await monitor.locator('.oto-tape-monitor-image').evaluate(img=>getComputedStyle(img).filter.includes('tsugi-tape-lens-')));
-      const white=await deck.locator('.oto-tape-track .tsugi-track-title,.oto-tape-track .oto-reference-artist,.oto-tape-counter strong,.oto-tape-progress span').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).color));
-      assert.deepEqual(white,Array(4).fill('rgb(255, 255, 255)'));
-      const label=await deck.locator('.oto-tape-cartridge-label').evaluate(node=>getComputedStyle(node).backgroundColor);
-      assert.equal(label,'rgb(36, 36, 41)');
-      assert.equal(await reel.evaluate(node=>getComputedStyle(node).fill),'rgb(167, 167, 176)');
-      await monitor.hover({position:{x:30,y:30}});
-      assert.ok(await monitor.evaluate(node=>node.style.getPropertyValue('--tape-glint-x').endsWith('%') && getComputedStyle(node,'::after').backgroundImage.startsWith('radial-gradient')));
-      await page.emulateMedia({reducedMotion:'reduce'});
-      assert.equal(await monitor.evaluate(node=>getComputedStyle(node,'::after').backgroundImage),'none');
-      await page.emulateMedia({reducedMotion:'no-preference'});
-      await assertPaintedProjection(page,monitor.locator('.oto-tape-monitor-image'),'Liquid monitor paints refracted album art',monitor);
+      const label = deck.locator('.oto-tape-cartridge-label');
+      const reelWindow = deck.locator('[data-ui="tape-reels"]');
       const projection=dialog.locator('[data-ui="tsugi-album-backdrop"] img');
-      await assertPaintedProjection(page,projection,'Tape Deck: the frosted backdrop actually paints artwork');
-      for(const klass of ['sk-case','sk-button','sk-pad','sk-ribbon','sk-slide','sk-lamp','sk-grille','sk-print','sk-screwpart']) {
-        assert.ok(await deck.locator('.'+klass).count()>0,klass+' is rendered from the registry');
-      }
-      const repeat=deck.getByRole('slider',{name:'Repeat',exact:true});
-      await repeat.press('ArrowRight');
-      assert.equal(await repeat.getAttribute('aria-valuetext'),'All');
-      await repeat.press('ArrowRight');
-      assert.equal(await repeat.getAttribute('aria-valuetext'),'One');
-      await repeat.press('Home');
+      assert.equal(await deck.locator('.oto-tape-fastener').count(),4);
+      assert.equal(await deck.locator('.oto-tape-reel').count(),2);
+      assert.equal(await label.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(247, 247, 245)');
+      assert.ok(await label.locator('.oto-tape-stripes').evaluate(node=>getComputedStyle(node,'::before').backgroundImage.includes('linear-gradient')));
+      await assertPaintedProjection(page,projection,'Cassette: frosted stage paints album artwork');
+      const repeat=deck.getByRole('button',{name:'Repeat',exact:true});
+      await repeat.press('Space');
+      assert.equal(await repeat.getAttribute('aria-description'),'Repeat all');
+      await repeat.click();
+      assert.equal(await repeat.getAttribute('aria-description'),'Repeat one');
+      await repeat.click();
+      assert.equal(await repeat.getAttribute('aria-pressed'),'false');
       const shuffle=deck.getByRole('button',{name:'Shuffle',exact:true});
       await shuffle.press('Space');
       assert.equal(await shuffle.getAttribute('aria-pressed'),'true');
       await shuffle.click();
       assert.equal(await shuffle.getAttribute('aria-pressed'),'false');
-      await page.waitForFunction(()=>document.querySelector('[data-ui="tape-progress"]'));
+      await page.waitForFunction(()=>!document.querySelector('.oto-tape-ribbon input')?.disabled);
       assert.equal(await reel.evaluate(node=>getComputedStyle(node).animationPlayState),'running');
       await play.click();
       await page.waitForFunction(()=>document.querySelector('[data-ui="tape-deck"]')?.dataset.playing==='false');
@@ -306,8 +289,8 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       const seekBox=await seek.boundingBox();
       await seek.click({position:{x:Math.floor(seekBox.width*.34),y:Math.floor(seekBox.height/2)}});
       await page.waitForFunction(()=>{
-        const readout=document.querySelector('[data-ui="tape-progress"] span');
-        return readout && parseInt(readout.textContent,10)>25;
+        const media=document.querySelector('[data-ui="tsugi-audio-engine"]');
+        return media?.duration > 0 && media.currentTime / media.duration > .25;
       });
       assert.equal(await deck.getByRole('slider',{name:'Volume',exact:true}).count(),1);
       await play.focus();
@@ -327,16 +310,17 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
           const consoleBox=node.firstElementChild.getBoundingClientRect();
           const hud=stage.querySelector('.oto-reference-hud').getBoundingClientRect();
           const box=sel=>node.querySelector(sel).getBoundingClientRect();
-          const trim=box('.oto-tape-case'), monitor=box('.oto-tape-monitor'), cassette=box('.oto-tape-cassette-well');
-          const internalDelta=Math.abs(trim.right-monitor.right-(cassette.left-trim.left));
-          const nameplateDelta=Math.abs(box('.oto-tape-mast .sk-print-text').left-cassette.left);
-          return {internalDelta,nameplateDelta,left:rect.left,right:innerWidth-rect.right, overflow:stage.scrollWidth-innerWidth, clearance:consoleBox.top-hud.bottom};
+          const cassette=box('.oto-tape-case'), label=box('.oto-tape-cartridge-label'), window=box('[data-ui="tape-reels"]');
+          const internalDelta=Math.abs(cassette.right-label.right-(label.left-cassette.left));
+          const reelDelta=Math.abs(label.left+label.width/2-(window.left+window.width/2));
+          return {internalDelta,reelDelta,left:rect.left,right:innerWidth-rect.right, overflow:stage.scrollWidth-innerWidth, clearance:consoleBox.top-hud.bottom};
         });
-        assert.ok(geometry.left>=12&&geometry.right>=12&&Math.abs(geometry.left-geometry.right)<=2&&geometry.overflow<=1&&geometry.clearance>=8&&geometry.internalDelta<=2&&geometry.nameplateDelta<=1,JSON.stringify(geometry));
-        assert.ok(await inkline.evaluateAll(glyphs=>glyphs.length===3&&glyphs.every(glyph=>{
-          const box=glyph.getBoundingClientRect();
-          return box.width===24&&box.height===24;
-        })), 'Inkline icons have a painted 24 px viewport, including the playing-state pause glyph');
+        assert.ok(geometry.left>=12&&geometry.right>=12&&Math.abs(geometry.left-geometry.right)<=2&&geometry.overflow<=1&&geometry.clearance>=8&&geometry.internalDelta<=2&&geometry.reelDelta<=1,JSON.stringify(geometry));
+        assert.ok(await reelWindow.isVisible());
+        assert.ok(await label.getByRole('heading').evaluate(node=>parseFloat(getComputedStyle(node).fontSize)<=25));
+        assert.equal(await play.locator('svg').evaluate(node=>node.getBoundingClientRect().width),18);
+        assert.equal(await label.getByText('Side A',{exact:true}).count(),1);
+        assert.ok(await play.evaluate(node=>node.getBoundingClientRect().height>=44));
         await capture('tape-deck-'+width+'x'+height);
       }
       await page.emulateMedia({reducedMotion:'reduce'});
@@ -360,14 +344,13 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         await projection.evaluate(img=>img.decode());
         await page.waitForFunction(url=>document.querySelector('[data-ui="tsugi-album-backdrop"] img:not([data-ui="music-artwork-retained"])')?.currentSrc===url,restrictedArt);
         await assertPaintedProjection(page,projection,'Tape Deck: the second album repaints the frosted backdrop');
-        await page.waitForFunction(url=>document.querySelector('[data-ui="tape-liquid-monitor"] .oto-tape-monitor-image')?.currentSrc===url,restrictedArt);
-        await assertPaintedProjection(page,monitor.locator('.oto-tape-monitor-image'),'Liquid monitor repaints the new album art',monitor);
+        await page.waitForFunction(url=>document.querySelector('.oto-tape-source img:not([data-ui="music-artwork-retained"])')?.currentSrc===url,restrictedArt);
         await capture('tape-deck-second-album-2560x1440');
       }
       await pick('default');
       await dialog.getByRole('button',{name:'Minimise player',exact:true}).click();
       await page.setViewportSize({width:2048,height:1124});
-      console.log('PASS: Tape Deck uses real audio progress, graphite and aligned print with album glass, and fits both viewports.');
+      console.log('PASS: Cassette fits desktop and compact and operates the same audio engine.');
     }
     if (process.env.TSUGI_TAPE_ONLY) return;
     if (process.env.TSUGI_SYNTH_PROTOTYPE) {
