@@ -25,7 +25,7 @@ import {
 import { floatingBridge } from './lib/music/floating-player';
 import { persister } from './lib/cache';
 import { followReachable } from './lib/jellyfin/connection';
-import { activate, startI18n, systemLocale } from './lib/i18n';
+import { startI18n } from './lib/i18n';
 import { setupTv } from './lib/tv';
 import { installLiquidGlass } from './lib/liquid-glass';
 import { installClickFeedback } from './lib/click-feedback';
@@ -64,7 +64,7 @@ for (const el of [container, document.body]) {
 if (floatingBridge()) {
   document.getElementById('splash')?.remove();
   document.documentElement.dataset.tsugiFloating = 'true';
-  void Promise.all([activate(systemLocale()), import('./app/music/floating-player')]).then(([, { FloatingPlayer }]) =>
+  void Promise.all([startI18n(true), import('./app/music/floating-player')]).then(([, { FloatingPlayer }]) =>
     ReactDOM.createRoot(container).render(
       <React.StrictMode><I18nProvider i18n={i18n}><FloatingPlayer /></I18nProvider></React.StrictMode>
     )

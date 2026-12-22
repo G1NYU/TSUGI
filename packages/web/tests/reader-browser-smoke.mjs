@@ -1,3 +1,4 @@
+import { verifyTsugiAppLanguagesBrowser } from './tsugi-app-languages-browser.mjs';
 import { verifyLiquidGlassBrowser } from './liquid-glass-browser.mjs';
 import { verifyWatchHeroHandoffBrowser } from './watch-hero-handoff-browser.mjs';
 import { verifyWatchPreparedReentryBrowser } from './watch-prepared-reentry-browser.mjs';
@@ -794,6 +795,7 @@ readerSmoke: try {
   const independentFailures = [];
   const attemptedVerifiers = new Set();
   const independentVerifiers = [
+    ['verifyTsugiAppLanguagesBrowser', browser => verifyTsugiAppLanguagesBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyHomeHubDockBrowser', browser => verifyHomeHubDockBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyAnimatedListBrowser', browser => verifyAnimatedListBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyVideoTextBrowser', browser => verifyVideoTextBrowser({ browser,origin,installDesktopFixture,screenshotDir })],

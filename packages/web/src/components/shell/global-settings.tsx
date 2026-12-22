@@ -3,6 +3,7 @@ import { ProviderMark } from '@/components/provider-mark';
 import { TsugiBrand } from '@/components/tsugi-brand';
 import React from 'react';
 import { t } from '@lingui/core/macro';
+import { useLingui } from '@lingui/react';
 import { Plural, Trans } from '@lingui/react/macro';
 import { themeVariables } from '@aiostreams/ui/utils/palette';
 import { PLAYER_PALETTES, readPlayerTheme, savePlayerTheme, isPlayerTheme, type PlayerThemeId, PLAYER_ACCENTS, readPlayerAccent, savePlayerAccent, withPlayerAccent, type PlayerPalette, type PlayerAccentId } from '@/lib/music/player-theme';
@@ -12,6 +13,7 @@ import { VisualizerOptions } from '@/app/music/visualizer-options';
 import type { MatrixMode } from '@/app/music/pixel-matrix';
 import { notifyEclipseAppearance } from '@/lib/music/eclipse-appearance';
 import { storage } from '@/lib/storage';
+import { desktopLanguage, HIDDEN_LOCALES, localeName, LOCALES, setDesktopLanguage, systemLocale } from '@/lib/i18n';
 import { readStartupArea, saveStartupArea, type StartupArea } from '@/lib/desktop-area';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { setAmvsEnabled, useAmvsEnabled } from '@/lib/amv-preferences';
@@ -204,6 +206,8 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
   onOpenWorkspaceSetting(target: WorkspaceSettingTarget): void;
 }) {
   const desktop = useDesktopArea();
+  const { i18n } = useLingui();
+  const system = localeName(systemLocale());
   const [archive,setArchive]=React.useState<PortableArchive|null>(null);
   const [licensesOpen,setLicensesOpen]=React.useState(false);
   const [addonManager,setAddonManager]=React.useState(false);
@@ -221,6 +225,7 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
   ] as const;
   const archived=(kind:ArchiveKind)=>archive?.entries.find(entry=>entry.kind===kind)?.payload;
   const [startup,setStartup] = React.useState(readStartupArea);
+  const [language,setLanguage] = React.useState(desktopLanguage);
   const [layout,setLayout] = React.useState(() => readPlayerStage().id);
   const [matrix,setMatrix] = React.useState<MatrixMode>(readMatrixMode);
   const bridge = appBridge();
@@ -242,7 +247,7 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
       const names=Array.from(section.querySelectorAll('h3,h4,label,button,option,summary,a')).map(node=>node.getAttribute('aria-label')||node.textContent||'').join(' ').toLocaleLowerCase();
       return label&&words.every(word=>(label.toLocaleLowerCase()+' '+names).includes(word))?[{label,section}]:[];
     }));
-  },[open,addonManager,controllerGuide,settingsQuery]);
+  },[open,addonManager,controllerGuide,settingsQuery,i18n.locale]);
   function jumpToSetting(section:HTMLElement,anchor=section){
     if(!section.isConnected)return;
     let marker:Element|null=anchor;
@@ -334,6 +339,17 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
     {groupHeading('preferences')}
     <section className="tsugi-app-general" aria-label={t`General preferences`}>
       <h3><FiSettings aria-hidden/><Trans>General</Trans></h3>
+      <label><Trans>App language</Trans>
+        <select className="tsugi-menu-select w-full" value={language} onChange={event => {
+          const value=event.currentTarget.value;
+          setLanguage(value);
+          void setDesktopLanguage(value);
+        }}>
+          <option value="auto"><Trans>System ({system})</Trans></option>
+          {LOCALES.filter(locale=>!HIDDEN_LOCALES.includes(locale)).map(locale=>({locale,name:localeName(locale)}))
+            .sort((a,b)=>a.name.localeCompare(b.name)).map(({locale,name})=><option key={locale} value={locale}>{name}</option>)}
+        </select>
+      </label>
       <label><Trans>Open on startup</Trans>
         <select className="tsugi-menu-select w-full" value={startup === 'read' && !hasReadSection ? 'auto' : startup} onChange={event => {
           const value = event.target.value as StartupArea;
