@@ -465,12 +465,31 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     const bookJacket=shelfHero.locator('.tsugi-spotlight-source-cover img');
     await pageArt.waitFor();
     await bookJacket.waitFor();
-    for(const width of [2048,390]) {
-      await page.setViewportSize({width,height:width===2048?1124:650});
+    const readerViewport=page.viewportSize();
+    for(const width of [2560,440]) {
+      await page.setViewportSize({width,height:width===2560?1440:820});
       assert.equal(await pageArt.evaluate(img=>getComputedStyle(img).filter),'brightness(0.75) blur(4px)','the oversized source-cover backdrop is softened on the Light Novel shelf');
       assert.equal(await bookJacket.evaluate(img=>getComputedStyle(img).filter),'none','the source jacket stays sharp');
+      const geometry=await shelfHero.evaluate(node=>{
+        const art=node.querySelector('.tsugi-spotlight-backdrop').getBoundingClientRect();
+        const content=node.closest('.tsugi-reading-content');
+        const surface=content.getBoundingClientRect();
+        const nav=node.querySelector('.tsugi-novel-destinations');
+        const bounds=nav.getBoundingClientRect(),title=node.querySelector('h1').getBoundingClientRect();
+        const native=document.querySelector('[data-ui="window-controls"]').getBoundingClientRect();
+        const buttons=[...nav.querySelectorAll('button')].map(button=>{const box=button.getBoundingClientRect();return {size:box.height,right:box.right,fit:box.left>=bounds.left&&box.right<=bounds.right+1&&box.top>=bounds.top&&box.bottom<=bounds.bottom+1};});
+        return {top:art.top,edgeGap:[art.left-surface.left,surface.right-art.right],titleGap:bounds.top-title.bottom,
+          clearance:title.top-native.bottom,tint:getComputedStyle(nav).backgroundColor,buttons,unusedEnd:bounds.right-Math.max(...buttons.map(button=>button.right)),overflow:content.scrollWidth-content.clientWidth};
+      });
+      assert.ok(Math.abs(geometry.top)<=1&&geometry.edgeGap.every(gap=>Math.abs(gap)<=1)&&geometry.overflow<=1,
+        'light novel artwork fills the canvas under the titlebar: '+JSON.stringify(geometry));
+      assert.ok(geometry.buttons.length>=4&&geometry.buttons.every(button=>button.size>=44&&button.fit)
+        &&geometry.titleGap>=8&&geometry.clearance>=8&&geometry.tint!=='rgba(0, 0, 0, 0)',
+        'the dark controls bar stays readable, clickable and clear of titlebar: '+JSON.stringify(geometry));
+      if(width>760)assert.ok(geometry.unusedEnd>=0&&geometry.unusedEnd<=6,'desktop bar ends just after the last control: '+JSON.stringify(geometry));
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-light-novel-shelf-art-'+width+'.png'),animations:'disabled'});
     }
+    if(readerViewport)await page.setViewportSize(readerViewport);
     await shelf.getByRole('button',{name:'Resume reading Pride and Prejudice',exact:true}).click();
     await picker.getByRole('heading',{name:'Chapter 2',exact:true}).waitFor();
     assert.equal(await copy.getAttribute('data-novel-paper'),'dark');
@@ -568,8 +587,12 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
         };
       };
     }));
-    await enter();
+    await page.locator('[data-page="desktop-landing"] .tsugi-world-card[data-world="read"]').click();
+    await shelf.waitFor();
+    assert.equal(await picker.locator('.tsugi-reader-desk:visible').count(),0,'returning through All media opens the shelf, not a stale reader');
     await novelNav.getByRole('button',{name:'Sources',exact:true}).click();
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tsugi-lnreader-shelf-links-v1'))[0][1]),exitLink,
+      'opening sources after re-entry leaves the saved chapter and paragraph intact');
     const sourceList=picker.getByRole('list',{name:'Installed novel sources'});
     const filterBox=picker.getByRole('searchbox',{name:'Filter installed sources'});
     await filterBox.waitFor();

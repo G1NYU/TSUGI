@@ -189,10 +189,7 @@ export function BooksPage({shelf='books',seriesSearch,onSeriesSearchOpened}:{she
         }}/>
         <BookReader key={active.entry.id} {...active} onClose={library} fromNovels={shelf === 'novels'} onOpenFile={()=>readerPicker.current?.click()}/>
       </> : shelf === 'novels' ? <>
-        <header className="tsugi-reading-header"><div><p className="yomi-eyebrow"><Trans>Your reading space</Trans></p><h1><Trans>Light Novels</Trans></h1></div></header>
-        {busy && <p role="status"><Trans>Working with local files…</Trans></p>}
-        {error && <p role="alert" className="tsugi-read-error">{error}</p>}
-        <LightNovels view={novelView} setView={setNovelView} seriesSearch={seriesSearch} onSeriesSearchOpened={onSeriesSearchOpened} books={books} booksLoading={loading} busy={busy} onOpenBook={entry => { void open(entry); }} onBookImported={entry => setBooks(current => [entry, ...current])}/>
+        <LightNovels view={novelView} setView={setNovelView} seriesSearch={seriesSearch} onSeriesSearchOpened={onSeriesSearchOpened} books={books} booksLoading={loading} busy={busy} localError={error} onOpenBook={entry => { void open(entry); }} onBookImported={entry => setBooks(current => [entry, ...current])}/>
       </> : <>
         <header className="tsugi-reading-header">
           <div><p className="yomi-eyebrow"><Trans>Your reading space</Trans></p><h1><Trans>Books</Trans></h1>{loaded && <p className="tsugi-library-summary"><Trans>Saved titles</Trans> <strong data-count-badge="compact">{books.length}</strong><span aria-hidden="true"> · </span><Trans>EPUB & PDF</Trans></p>}</div>

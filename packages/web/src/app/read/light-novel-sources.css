@@ -175,8 +175,7 @@
 .tsugi-novel-destinations{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-block-end:20px}
 .tsugi-novel-destinations button{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding-inline:12px}
 .tsugi-novel-destinations svg{width:15px;height:15px;flex:none}
-.tsugi-novel-view:has(>.tsugi-novel-workspace[data-screen='reader']:not([hidden])) > .tsugi-novel-destinations,
-.tsugi-books-content:has(.tsugi-novel-workspace[data-screen='reader']:not([hidden])) > .tsugi-reading-header{display:none}
+.tsugi-novel-view:has(>.tsugi-novel-workspace[data-screen='reader']:not([hidden])) > .tsugi-novel-header{display:none}
 .tsugi-novel-workspace{min-width:0}
 .tsugi-novel-workspace-heading{flex-wrap:wrap;gap:12px;margin-block-end:16px}
 .tsugi-novel-workspace-heading h2{flex:1;min-width:8ch;margin:0;font:700 clamp(23px,3.8cqi,34px)/1.15 var(--offcut-reference-font,var(--tsugi-font));letter-spacing:-.025em;overflow-wrap:anywhere}

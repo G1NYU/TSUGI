@@ -9,6 +9,9 @@ import { BrushBookmark, BrushCheck, BrushGrid, BrushList, BrushPlay, BrushRefres
 import { STORY_CATEGORIES, storySearchQuery, storyVideoId, filterStoryRows, type Story, type StoryCategory, type StoryCheckpoint, type StorySnapshot, type StoryDurationFilter, type StorySort } from './story-state';
 import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import { StoryPartsDialog } from './story-parts-dialog';
+import { SearchAction } from '@/components/shell/search-controls';
+import { WatchIcon } from '@/components/shell/watch-icons';
+import '@/components/shell/watch-appearance.css';
 import './stories-hub.css';
 
 const categoryLabel = (category: StoryCategory) => {
@@ -73,6 +76,11 @@ function ResumeCard({ story, disabled, onPlay, actions }: {story: StoryCheckpoin
 export function StoriesHub({state, history, saved, pending, failed, historyFailed, libraryFailed, onRefresh, onSearch, onImport, onLoadMore, onCancelDiscovery, onCancelPlayback, onPlay, onSave, onRemoveHistory, onOpenSettings}: Props) {
   const [view, setView] = React.useState<View>('overview');
   const [query, setQuery] = React.useState('');
+  const [quickMode,setQuickMode] = React.useState<'search'|'import'|null>(null);
+  const searchInput = React.useRef<HTMLInputElement>(null);
+  const opener = React.useRef<HTMLButtonElement>(null);
+  const inputId = React.useId();
+  React.useLayoutEffect(()=>{if(quickMode)searchInput.current?.focus({preventScroll:true});},[quickMode]);
   const [inputError, setInputError] = React.useState<'link' | 'query' | null>(null);
   const [layout, setLayout] = React.useState<Layout>('cards');
   const [duration, setDuration] = React.useState<StoryDurationFilter>('all');
@@ -85,29 +93,40 @@ export function StoriesHub({state, history, saved, pending, failed, historyFaile
   const resumes = history.filter(isResume);
   const byId = new Map(history.map(row => [row.id,row]));
   const savedIds = new Set(saved.map(row => row.id));
+  function closeQuick(focus = false) {
+    setQuickMode(null);setInputError(null);
+    if(focus)opener.current?.focus({preventScroll:true});
+  }
+  function openQuick(mode:'search'|'import',from:HTMLButtonElement) {
+    if(disabled)return;
+    const active=document.activeElement;
+    opener.current=active instanceof HTMLButtonElement&&active.matches('[data-rail-primary=search]')?active:from;
+    setInputError(null);setQuickMode(mode);
+    if(quickMode===mode)searchInput.current?.focus({preventScroll:true});
+  }
   function navigate(next: View) {
     if (next !== 'discover') onCancelDiscovery();
-    setView(next); setQuery(''); setInputError(null);
+    setView(next); setQuery(''); closeQuick();
     if(next!=='discover')resetFilters();
     else if(state.status==='idle'&&state.rows.length===0)onRefresh('all-stories');
   }
-  function discover(category: StoryCategory) { setView('discover'); setQuery(''); setInputError(null); setLoadedFilter(''); onRefresh(category); }
+  function discover(category: StoryCategory) { setView('discover'); setQuery(''); closeQuick(); setLoadedFilter(''); onRefresh(category); }
   function importLink() {
     if (disabled) return;
     const id = storyVideoId(query);
     if (!id) { setInputError('link'); return; }
-    setInputError(null); setQuery(''); setView('discover'); resetFilters(); onImport(id);
+    closeQuick(true); setQuery(''); setView('discover'); resetFilters(); onImport(id);
   }
   function searchYouTube(event: React.FormEvent) {
     event.preventDefault();
     if (disabled) return;
-    if (storyVideoId(query) || /^(?:[a-z][a-z0-9+.-]*:\/\/|(?:www\.|m\.)?youtube\.com\/|youtu\.be\/)/i.test(query.trim())) { importLink(); return; }
+    if (quickMode==='import' || storyVideoId(query) || /^(?:[a-z][a-z0-9+.-]*:\/\/|(?:www\.|m\.)?youtube\.com\/|youtu\.be\/)/i.test(query.trim())) { importLink(); return; }
     const value = storySearchQuery(query);
     if (!value) { setInputError('query'); return; }
-    setInputError(null); setView('discover'); setLoadedFilter(''); onSearch(value);
+    closeQuick(true); setView('discover'); setLoadedFilter(''); onSearch(value);
   }
   function refreshCurrent() {
-    setInputError(null); setView('discover');
+    closeQuick(); setView('discover');
     if (state.request.startsWith('search:')) { setQuery(state.request.slice(7)); onSearch(state.request.slice(7)); }
     else if (state.request.startsWith('import:')) { setQuery(''); onImport(state.request.slice(7)); }
     else { setQuery(''); onRefresh(state.category); }
@@ -128,7 +147,7 @@ export function StoriesHub({state, history, saved, pending, failed, historyFaile
     return result;
   }
   const base = view === 'library' ? saved : view === 'history' ? history : state.rows;
-  const term = view === 'library' || view === 'history' ? query : loadedFilter;
+  const term = loadedFilter;
   const filtersActive=!!term.trim()||duration!=='all'||sort!=='source';
   const explicitSearch = state.request.startsWith('search:');
   const importing = state.request.startsWith('import:');
@@ -147,23 +166,43 @@ export function StoriesHub({state, history, saved, pending, failed, historyFaile
   return <div className="tsugi-stories-hub" data-story-view={view}>
     {parts&&<StoryPartsDialog key={parts.id} story={parts} loaded={[...state.rows,...saved,...history]}
       onClose={()=>setParts(null)} onPlay={onPlay} onPlayUpload={play}/>}
-    <header className="tsugi-reading-header tsugi-story-top"><div className="tsugi-story-heading"><h1><Trans id="AI Slop Stories">AI Slop Stories</Trans></h1></div>
-      <form className="tsugi-story-top-actions" onSubmit={searchYouTube}><label className="tsugi-reading-global" data-tsugi-search="compact"><BrushSearch aria-hidden/><input type="search" value={query} maxLength={2048} disabled={disabled} onChange={event=>{setQuery(event.target.value);setInputError(null);}} placeholder={view==='library'||view==='history'?t({id:'Filter or search YouTube',message:'Filter or search YouTube'}):t({id:'Search YouTube or paste a link',message:'Search YouTube or paste a link'})} aria-label={t({id:'Search YouTube stories',message:'Search YouTube stories'})}/></label>
-      <button type="submit" className="tsugi-read-action tsugi-series-primary" disabled={disabled||!query.trim()} aria-label={t({id:'Search YouTube',message:'Search YouTube'})}><Trans id="Search">Search</Trans></button>
-      <button type="button" className="tsugi-read-action" disabled={disabled} onClick={importLink}><Trans id="Import video">Import video</Trans></button>
-      <button type="button" className="tsugi-read-action" disabled={disabled} onClick={refreshCurrent}><BrushRefresh aria-hidden/><Trans id="Refresh">Refresh</Trans></button></form>
+    <div className="tsugi-story-stage" data-ui={view==='overview'?'story-overview-hero':undefined} style={view==='overview'?{'--story-overview-art':'url(/design/stories/night-train.webp)'} as React.CSSProperties:undefined}>
+    <header className="tsugi-reading-header tsugi-story-top">
+      <div className="tsugi-story-heading"><h1><Trans id="AI Slop Stories">AI Slop Stories</Trans></h1></div>
+      <nav className="tsugi-story-tabs" data-selection-glide="border" aria-label={t({ id: 'Story sections', message: 'Story sections' })}>{tabs.map(tab=><button type="button" key={tab.id} aria-current={view===tab.id?'page':undefined} disabled={disabled} onClick={()=>navigate(tab.id)}>{tab.label}</button>)}<button type="button" data-glide-action="" disabled={disabled} onClick={onOpenSettings}><Trans id="Settings">Settings</Trans></button><SelectionGlide kind="border" selection={view} keyboard/></nav>
+      <div className="tsugi-story-top-actions">
+        <form className="watch-quick tsugi-story-quick" data-open={!!quickMode} onSubmit={searchYouTube} onKeyDown={event=>{if(quickMode&&event.key==='Escape'){event.preventDefault();closeQuick(true);}}}>
+          <button type="button" className="tsugi-story-quick-trigger" data-ui="story-search-trigger" aria-expanded={quickMode==='search'} aria-controls={inputId} title={t({id:'Search YouTube stories',message:'Search YouTube stories'})} aria-label={t({id:'Search YouTube stories',message:'Search YouTube stories'})} disabled={disabled}
+            onClick={event=>quickMode==='search'?closeQuick(true):openQuick('search',event.currentTarget)}><WatchIcon name="Search"/></button>
+          <div id={inputId} className="tsugi-story-quick-field" inert={!quickMode} aria-hidden={!quickMode}>
+            <input ref={searchInput} type="search" value={query} maxLength={2048} disabled={disabled} onChange={event=>{setQuery(event.target.value);setInputError(null);}} placeholder={quickMode==='import'?t({id:'Paste a YouTube video link',message:'Paste a YouTube video link'}):t({id:'Title or YouTube link',message:'Title or YouTube link'})}
+              aria-label={quickMode==='import'?t({id:'YouTube video link',message:'YouTube video link'}):t({id:'Search YouTube stories',message:'Search YouTube stories'})} aria-invalid={!!inputError} aria-describedby={inputError?inputId+'-error':undefined}/>
+            {quickMode&&<SearchAction label={quickMode==='import'?t({id:'Confirm video link',message:'Confirm video link'}):t({id:'Search YouTube',message:'Search YouTube'})} disabled={disabled||!query.trim()}/>}
+          </div>
+        </form>
+        <button type="button" className="tsugi-read-action" data-ui="story-import-trigger" disabled={disabled} aria-expanded={quickMode==='import'} aria-controls={inputId} onClick={event=>{if(quickMode&&query.trim())importLink();else openQuick('import',event.currentTarget);}}><Trans id="Import video">Import video</Trans></button>
+        <button type="button" className="tsugi-read-action" disabled={disabled} onClick={refreshCurrent}><BrushRefresh aria-hidden/><Trans id="Refresh">Refresh</Trans></button>
+      </div>
     </header>
-    <nav className="tsugi-story-tabs" data-selection-glide="border" aria-label={t({ id: 'Story sections', message: 'Story sections' })}>{tabs.map(tab=><button type="button" key={tab.id} aria-current={view===tab.id?'page':undefined} disabled={disabled} onClick={()=>navigate(tab.id)}>{tab.label}</button>)}<button type="button" data-glide-action="" disabled={disabled} onClick={onOpenSettings}><Trans id="Settings">Settings</Trans></button><span><Trans id="YouTube">YouTube</Trans> · <Trans id="1–14 hours">1–14 hours</Trans></span><SelectionGlide kind="border" selection={view} keyboard/></nav>
-    {inputError && <p role="alert" className="tsugi-read-error">{inputError==='link'?<Trans id="Paste a valid HTTPS YouTube video link.">Paste a valid HTTPS YouTube video link.</Trans>:<Trans id="Enter a story title or creator (up to 240 characters).">Enter a story title or creator (up to 240 characters).</Trans>}</p>}
+    {inputError && <p id={inputId+'-error'} role="alert" className="tsugi-read-error">{inputError==='link'?<Trans id="Paste a valid HTTPS YouTube video link.">Paste a valid HTTPS YouTube video link.</Trans>:<Trans id="Enter a story title or creator (up to 240 characters).">Enter a story title or creator (up to 240 characters).</Trans>}</p>}
     {historyFailed && <p role="alert" className="tsugi-read-error"><Trans id="Story history could not be confirmed. Existing saved data has not been replaced.">Story history could not be confirmed. Existing saved data has not been replaced.</Trans></p>}
     {libraryFailed && <p role="alert" className="tsugi-read-error"><Trans id="Story library could not be confirmed. Try again.">Story library could not be confirmed. Try again.</Trans></p>}
     {pending && <div className="tsugi-story-notice" role="status"><Trans id="Opening story…">Opening story…</Trans> <strong>{pending.title}</strong><button type="button" className="tsugi-read-action" onClick={onCancelPlayback}><Trans id="Cancel">Cancel</Trans></button></div>}
     {failed && <div className="tsugi-story-notice" role="alert"><p><Trans id="A playable video with picture and sound was not available.">A playable video with picture and sound was not available.</Trans> {failed.title}</p><button type="button" className="tsugi-read-action" onClick={()=>window.open('https://www.youtube.com/watch?v='+failed.id,'_blank','noopener')}><Trans id="Open on YouTube">Open on YouTube</Trans></button></div>}
-    {view==='overview' ? <>
-      <div className="tsugi-story-hero-grid" data-ui="story-overview-hero" style={{'--story-overview-art':'url(/design/stories/night-train.webp)'} as React.CSSProperties}>
-        <section className="tsugi-story-hero"><span className="tsugi-story-art-kicker"><Trans id="The story collection">The story collection</Trans></span><div className="tsugi-story-hero-copy"><h2><Trans id="One more chapter.">One more chapter.</Trans></h2><p><Trans id="Long-form illustrated stories, recaps and animated adventures from YouTube.">Long-form illustrated stories, recaps and animated adventures from YouTube.</Trans></p><div className="tsugi-story-actions">{resumes[0] && <button type="button" className="tsugi-read-action tsugi-series-primary" disabled={disabled} onClick={()=>play(resumes[0])}><BrushPlay aria-hidden/><Trans id="Resume story">Resume story</Trans></button>}<button type="button" className={'tsugi-read-action'+(!resumes.length?' tsugi-series-primary':'')} disabled={disabled} onClick={()=>navigate('discover')}><Trans id="Explore stories">Explore stories</Trans></button></div></div></section>
-        <aside className="tsugi-story-library-feature" style={{backgroundImage: 'url("/design/stories/saved-stories.webp")'}}><span className="tsugi-story-art-kicker"><Trans id="Your collection">Your collection</Trans></span><div><strong>{saved.length}</strong><h2><Trans id="Saved stories">Saved stories</Trans></h2><p><Trans id="Keep your favorite long-form videos together.">Keep your favorite long-form videos together.</Trans></p><button type="button" className="tsugi-read-action tsugi-series-primary" disabled={disabled} onClick={()=>navigate('library')}><Trans id="Open library">Open library</Trans></button></div></aside>
+    {view==='overview'&&<section className="tsugi-story-hero">
+      <div className="tsugi-story-hero-copy">
+        <span className="tsugi-story-art-kicker"><Trans id="The story collection">The story collection</Trans></span>
+        <h2><Trans id="One more chapter.">One more chapter.</Trans></h2>
+        <p><Trans id="Long-form illustrated stories, recaps and animated adventures from YouTube.">Long-form illustrated stories, recaps and animated adventures from YouTube.</Trans></p>
+        <div className="tsugi-story-actions">
+          {resumes[0]&&<button type="button" className="tsugi-read-action tsugi-series-primary" disabled={disabled} onClick={()=>play(resumes[0])}><BrushPlay aria-hidden/><Trans id="Resume story">Resume story</Trans></button>}
+          <button type="button" className={'tsugi-read-action'+(!resumes.length?' tsugi-series-primary':'')} disabled={disabled} onClick={()=>navigate('discover')}><Trans id="Explore stories">Explore stories</Trans></button>
+          <button type="button" className="tsugi-read-action" data-ui="story-saved-shortcut" disabled={disabled} onClick={()=>navigate('library')}><BrushBookmark aria-hidden/><Trans id="Saved stories">Saved stories</Trans><span data-count-badge="compact" aria-hidden="true">{saved.length}</span></button>
+        </div>
       </div>
+    </section>}
+    </div>
+    {view==='overview' ? <>
       <section className="tsugi-story-section" data-ui="story-continue"><header><div><h2><Trans id="Continue watching">Continue watching</Trans></h2><p><Trans id="Pick up where you left off.">Pick up where you left off.</Trans></p></div><button type="button" className="tsugi-read-action" disabled={disabled} onClick={()=>navigate('history')}><Trans id="View history">View history</Trans></button></header>{resumes.length ? <div className="tsugi-story-resume-grid" data-ui="story-resume">{resumes.slice(0,3).map(story=><ResumeCard key={story.id} story={story} disabled={disabled} actions={storyActions(story)} onPlay={()=>play(story)}/>)}</div> : <p className="tsugi-story-empty"><Trans id="No stories in progress.">No stories in progress.</Trans></p>}</section>
       <section className="tsugi-story-section">
         <header><div><h2><Trans id="Discover by theme">Discover by theme</Trans></h2>
@@ -183,7 +222,7 @@ export function StoriesHub({state, history, saved, pending, failed, historyFaile
     </> : <section className="tsugi-story-section tsugi-story-results" data-ui={view==='discover'?'story-discover':view==='library'?'story-library':'story-history'}>
       <header><div><h2>{tabs.find(tab=>tab.id===view)?.label}</h2><p>{view==='discover'?<Trans id="Long-form YouTube videos. Theme matches are suggestions, not verified AI authorship.">Long-form YouTube videos. Theme matches are suggestions, not verified AI authorship.</Trans>:view==='library'?<Trans id="Stories saved to your local library.">Stories saved to your local library.</Trans>:<Trans id="Your measured video playback history.">Your measured video playback history.</Trans>}</p></div></header>
       {view==='discover' && <nav className="tsugi-story-themes" data-selection-glide="border" aria-label={t({ id: 'Story themes', message: 'Story themes' })}>{STORY_CATEGORIES.map(category=><button type="button" key={category} aria-current={!explicitSearch&&!importing&&state.category===category?'page':undefined} disabled={disabled} onClick={()=>discover(category)}>{categoryLabel(category)}</button>)}<SelectionGlide kind="border" selection={state.category} keyboard/></nav>}
-      <div className="tsugi-story-toolbar">{view==='discover'&&<label className="tsugi-story-loaded-filter" data-tsugi-search="compact"><BrushSearch aria-hidden/><input className="tsugi-read-input" type="text" aria-label={t({id:'Filter loaded stories',message:'Filter loaded stories'})} placeholder={t({id:'Filter loaded stories',message:'Filter loaded stories'})} value={loadedFilter} maxLength={240} disabled={disabled} onChange={event=>setLoadedFilter(event.target.value)}/></label>}<select className="tsugi-read-input" disabled={disabled} aria-label={t({ id: 'Duration', message: 'Duration' })} value={duration} onChange={event=>setDuration(event.target.value as typeof duration)}><option value="all"><Trans id="All durations">All durations</Trans></option><option value="short"><Trans id="1–3 hours">1–3 hours</Trans></option><option value="medium"><Trans id="3–6 hours">3–6 hours</Trans></option><option value="long"><Trans id="6–14 hours">6–14 hours</Trans></option></select><select className="tsugi-read-input" disabled={disabled} aria-label={t({ id: 'Sort stories', message: 'Sort stories' })} value={sort} onChange={event=>setSort(event.target.value as typeof sort)}><option value="source"><Trans id="Original order">Original order</Trans></option><option value="title"><Trans id="Title">Title</Trans></option><option value="duration"><Trans id="Longest first">Longest first</Trans></option><option value="shortest"><Trans id="Shortest first">Shortest first</Trans></option><option value="creator"><Trans id="Creator A–Z">Creator A–Z</Trans></option></select>{filtersActive&&<button type="button" className="tsugi-read-action" disabled={disabled} onClick={()=>{resetFilters();if(view!=='discover')setQuery('');}}><Trans id="Clear filters">Clear filters</Trans></button>}<div className="tsugi-story-layout" data-selection-glide="pill" role="group" aria-label={t({ id: 'Story layout', message: 'Story layout' })}><button type="button" disabled={disabled} aria-pressed={layout==='cards'} onClick={()=>setLayout('cards')}><BrushGrid aria-hidden/><Trans id="Cards">Cards</Trans></button><button type="button" disabled={disabled} aria-pressed={layout==='list'} onClick={()=>setLayout('list')}><BrushList aria-hidden/><Trans id="List">List</Trans></button><button type="button" disabled={disabled} aria-pressed={layout==='compact'} onClick={()=>setLayout('compact')}><Trans id="Compact">Compact</Trans></button><SelectionGlide kind="pill" selection={layout} keyboard/></div></div>
+      <div className="tsugi-story-toolbar"><label className="tsugi-story-loaded-filter" data-tsugi-search="compact"><BrushSearch aria-hidden/><input className="tsugi-read-input" type="text" aria-label={t({id:'Filter loaded stories',message:'Filter loaded stories'})} placeholder={t({id:'Filter loaded stories',message:'Filter loaded stories'})} value={loadedFilter} maxLength={240} disabled={disabled} onChange={event=>setLoadedFilter(event.target.value)}/></label><select className="tsugi-read-input" disabled={disabled} aria-label={t({ id: 'Duration', message: 'Duration' })} value={duration} onChange={event=>setDuration(event.target.value as typeof duration)}><option value="all"><Trans id="All durations">All durations</Trans></option><option value="short"><Trans id="1–3 hours">1–3 hours</Trans></option><option value="medium"><Trans id="3–6 hours">3–6 hours</Trans></option><option value="long"><Trans id="6–14 hours">6–14 hours</Trans></option></select><select className="tsugi-read-input" disabled={disabled} aria-label={t({ id: 'Sort stories', message: 'Sort stories' })} value={sort} onChange={event=>setSort(event.target.value as typeof sort)}><option value="source"><Trans id="Original order">Original order</Trans></option><option value="title"><Trans id="Title">Title</Trans></option><option value="duration"><Trans id="Longest first">Longest first</Trans></option><option value="shortest"><Trans id="Shortest first">Shortest first</Trans></option><option value="creator"><Trans id="Creator A–Z">Creator A–Z</Trans></option></select>{filtersActive&&<button type="button" className="tsugi-read-action" disabled={disabled} onClick={resetFilters}><Trans id="Clear filters">Clear filters</Trans></button>}<div className="tsugi-story-layout" data-selection-glide="pill" role="group" aria-label={t({ id: 'Story layout', message: 'Story layout' })}><button type="button" disabled={disabled} aria-pressed={layout==='cards'} onClick={()=>setLayout('cards')}><BrushGrid aria-hidden/><Trans id="Cards">Cards</Trans></button><button type="button" disabled={disabled} aria-pressed={layout==='list'} onClick={()=>setLayout('list')}><BrushList aria-hidden/><Trans id="List">List</Trans></button><button type="button" disabled={disabled} aria-pressed={layout==='compact'} onClick={()=>setLayout('compact')}><Trans id="Compact">Compact</Trans></button><SelectionGlide kind="pill" selection={layout} keyboard/></div></div>
       {(view!=='discover'||state.page>0)&&<p className="tsugi-story-query" role="status" data-ui="story-result-count"><Trans id="{shown} shown · {loaded} loaded">{shown} shown · {loaded} loaded</Trans></p>}
       {view==='discover' && explicitSearch && <p className="tsugi-story-query"><Trans id="YouTube search: {searchedTitle}">YouTube search: {searchedTitle}</Trans></p>}
       {view==='discover' && importing && state.status==='ready' && state.rows[0] && savedIds.has(state.rows[0].id) && <p role="status" className="tsugi-story-query"><Trans id="Video added to your library.">Video added to your library.</Trans></p>}

@@ -55,9 +55,9 @@ export const PLAYER_PALETTES = {
   },
   // The retired Moss key keeps existing settings and backups on this preset.
   moss: {
-    foreground: '#F6F3ED', surface: '#3A2220', canvas: '#2A1A1B',
-    panel: '#4E2824', border: '#705642', accent: '#FFC783',
-    accentText: '#2A1A1B', muted: '#D8C1AC',
+    foreground: '#F3E6D0', surface: '#3D2F21', canvas: '#2D2419',
+    panel: '#403020', border: '#715840', accent: '#D6B784',
+    accentText: '#2D2419', muted: '#CBB99D',
   },
   'deep-tide': {
     foreground: '#E7F1EC', surface: '#182B2C', canvas: '#102021',

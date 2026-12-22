@@ -2241,6 +2241,7 @@ readerSmoke: try {
   await page.setViewportSize({ width: 1440, height: 900 });
   // The header and dedicated search use the same discovery path.
   await rail.getByRole('button', { name: 'Library', exact: true }).click();
+  await page.locator('[data-page="read"]').getByRole('button',{name:'Search all installed sources',exact:true}).click();
   const headerSearch = page.locator('[data-page="read"] .tsugi-manga-global-search');
   for (const width of [1440, 440]) {
     await page.setViewportSize({ width, height: 900 });

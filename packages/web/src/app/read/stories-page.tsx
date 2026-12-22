@@ -72,6 +72,12 @@ export function StoriesPage() {
   }
   function cancelPlayback() {generation.current++;resolving.current?.abort();resolving.current=null;setPending(null);}
   function closePlayer() {setPlaying(null);}
+  function openStorySearch() {
+    const trigger=contentRef.current?.querySelector<HTMLButtonElement>('[data-ui="story-search-trigger"]');
+    if(trigger?.getAttribute('aria-expanded')==='true'){
+      trigger.form?.querySelector<HTMLInputElement>('input')?.focus({preventScroll:true});
+    }else trigger?.click();
+  }
   function saveStory(story:Story,saved:boolean) {
     if (!storiesEnabledNow()) return;
     try { setLibrary({rows:setStorySaved(localStorage,story,saved),failed:false}); }
@@ -94,7 +100,7 @@ export function StoriesPage() {
   return <main data-page="stories" data-read-view="stories" className="tsugi-read-root tsugi-read-workspace yomi-workspace">
     <TsugiRail area="read" className="tsugi-reading-rail" mediaClassName="tsugi-read-media-header">
       <nav className="tsugi-rail-local" aria-label={t({ id: "Reading sections", message: "Reading sections" })}>
-        <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" title={t({ id: "Search YouTube stories", message: "Search YouTube stories" })} aria-label={t({ id: "Search YouTube stories", message: "Search YouTube stories" })} disabled={!!pending} onClick={()=>contentRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus()}><WatchIcon name="Search"/><span><Trans id="Search">Search</Trans></span><kbd aria-hidden="true"><Trans id="Ctrl K">Ctrl K</Trans></kbd></button>
+        <button type="button" data-rail-primary="search" aria-keyshortcuts="Control+k Meta+k" title={t({ id: "Search YouTube stories", message: "Search YouTube stories" })} aria-label={t({ id: "Search YouTube stories", message: "Search YouTube stories" })} disabled={!!pending} onClick={openStorySearch}><WatchIcon name="Search"/><span><Trans id="Search">Search</Trans></span><kbd aria-hidden="true"><Trans id="Ctrl K">Ctrl K</Trans></kbd></button>
         <span className="tsugi-rail-label"><Trans id="Read">Read</Trans></span>
         {actions?.openManga && <button type="button" onClick={actions.openManga}><WatchIcon name="Manga"/><Trans id="Manga">Manga</Trans></button>}
         {actions?.openBooks && <button type="button" onClick={actions.openBooks}><WatchIcon name="BookOpen"/><Trans id="Books">Books</Trans></button>}

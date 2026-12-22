@@ -9,7 +9,7 @@ import { discordShareActions } from '@/components/media/discord-share';
 import { mangaShare } from '@/lib/discord-share-model';
 import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
 import { ProviderMark } from '@/components/provider-mark';
-import { BrushBack as FiArrowLeft, BrushBook as FiBookOpen, BrushRight as FiChevronRight, BrushCompass as FiCompass, BrushGrid as FiGrid, BrushSearch as FiSearch, BrushHistory as FiClock, BrushRefresh as FiRefreshCw, BrushBookmark as FiBookmark, BrushFolder as FiFolder, BrushBell as FiBell, BrushPlus as FiPlus, BrushCheck as FiCheck } from '@/components/tsugi-icons';
+import { BrushBack as FiArrowLeft, BrushBook as FiBookOpen, BrushRight as FiChevronRight, BrushCompass as FiCompass, BrushGrid as FiGrid, BrushSearch as FiSearch, BrushHistory as FiClock, BrushRefresh as FiRefreshCw, BrushBookmark as FiBookmark, BrushFolder as FiFolder, BrushBell as FiBell, BrushPlus as FiPlus, BrushCheck as FiCheck, BrushClose as FiX } from '@/components/tsugi-icons';
 import mangaEmptyArt from '@/assets/design/resume/manga-volume.webp';
 import React from 'react';
 import { toast } from 'sonner';
@@ -153,6 +153,14 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
   const [transferTarget,setTransferTarget]=React.useState<ReaderTransferTarget|null>(null);
   const [transferBusy,setTransferBusy]=React.useState(false);
   const [globalQuery, setGlobalQuery] = React.useState('');
+  const [librarySearchOpen,setLibrarySearchOpen]=React.useState(false);
+  const librarySearchButton=React.useRef<HTMLButtonElement>(null);
+  const librarySearchField=React.useRef<HTMLInputElement>(null);
+
+  function showLibrarySearch(open:boolean){
+    setLibrarySearchOpen(open);
+    requestAnimationFrame(()=>(open?librarySearchField.current:librarySearchButton.current)?.focus({preventScroll:true}));
+  }
   const railSearchInput = React.useRef<HTMLInputElement>(null);
   const [globalTerm, setGlobalTerm] = React.useState('');
   const [globalResults, setGlobalResults] = React.useState<SearchGroup[]>([]);
@@ -1184,6 +1192,39 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     setDetails({...details,manga:{...details.manga,inLibrary}});
   })}>{details.manga.inLibrary?<Trans id="Remove from library">Remove from library</Trans>:<Trans id="Add to library">Add to library</Trans>}</button>;
 
+  const libraryHero=visible&&!details&&!previewManga&&!importedEntry&&!reader&&tab==='library';
+  const readingHeader=<header className="tsugi-reading-header">
+        <div><p className="yomi-eyebrow"><Trans id="Your reading space">Your reading space</Trans></p><h1 tabIndex={-1}>{details || previewManga || importedEntry ? t({ id: "Series", message: "Series" }) : tabs.find(item => item.id === tab)?.label ?? (tab === 'settings' ? t({ id: "Settings", message: "Settings" }) : browseTab === 'search' ? t({ id: "Global search", message: "Global search" }) : browseTab === 'extensions' ? t({ id: "Extensions", message: "Extensions" }) : browseTab === 'feed' ? t({ id: "Feed", message: "Feed" }) : t({ id: "Browse", message: "Browse" }))}</h1>
+          {!details && tab === 'settings' && settingsPage === null && <p className="yomi-settings-summary"><Trans id="Set up your sources, reading layout and connected trackers.">Set up your sources, reading layout and connected trackers.</Trans></p>}
+          {!details && !importedEntry && tab === 'library' && (library || collectionItems.length>0) && <p className="tsugi-library-summary"><Trans id="Saved titles">Saved titles</Trans> <strong data-count-badge="compact">{collectionItems.length}</strong><span aria-hidden="true"> · </span><Trans id="Unread chapters">Unread chapters</Trans> <strong data-count-badge="compact">{allLibrary.reduce((sum, manga) => sum + (manga.unreadCount || 0), 0)}</strong></p>}
+        </div>
+        {tab === 'settings' ? settingsPage === null && <form className="tsugi-manga-global-search" data-tsugi-search="bar" onSubmit={(event) => {
+          event.preventDefault();
+          const query = settingsQuery.trim();
+          if (!query || busy || transferBusy) return;
+          if (matchesTransferSettings(query)) openSettings('transfer');
+          else openSettings('reader', query);
+        }}>
+          <label data-tsugi-search-entry>
+            <FiSearch aria-hidden />
+            <input type="text" role="searchbox" value={settingsQuery} onChange={(event) => setSettingsQuery(event.target.value)} maxLength={120} disabled={busy || transferBusy} placeholder={t({ id: 'Search reader settings', message: 'Search reader settings' })} aria-label={t({ id: 'Search reader settings', message: 'Search reader settings' })} />
+          </label>
+          <SearchAction disabled={busy || transferBusy || !settingsQuery.trim()} label={t({ id: 'Search', message: 'Search' })} />
+        </form> : !(tab === 'browse' && browseTab === 'search' && !details && !previewManga) && (libraryHero&&!librarySearchOpen ?
+          <button type="button" ref={librarySearchButton} className="tsugi-watch-search-trigger tsugi-reading-hero-search-trigger" aria-expanded={false} disabled={busy} onClick={()=>showLibrarySearch(true)}>
+            <FiSearch aria-hidden/><span><Trans id="Search all installed sources">Search all installed sources</Trans></span>
+          </button> :
+          <form className="tsugi-manga-global-search" data-tsugi-search="bar"
+            onKeyDown={event=>{if(libraryHero&&event.key==='Escape'&&!event.nativeEvent.isComposing){event.preventDefault();showLibrarySearch(false);}}}
+            onSubmit={(event) => { event.preventDefault(); if (!globalQuery.trim() || busy) return; setLibrarySearchOpen(false); setDetails(null); setImportedTitleKey(null); setTab('browse'); setBrowseTab('search'); void searchAll(); }}>
+            <label data-tsugi-search-entry>
+              <FiSearch aria-hidden />
+              <input ref={libraryHero?librarySearchField:undefined} value={globalQuery} onChange={(event) => setGlobalQuery(event.target.value)} maxLength={200} placeholder={t({ id: "Search all installed sources", message: "Search all installed sources" })} aria-label={t({ id: "Global manga search", message: "Global manga search" })} />
+            </label>
+            <SearchAction disabled={busy || !globalQuery.trim()} label={t({ id: "Search", message: "Search" })} />
+            {libraryHero&&<button type="button" className="tsugi-reading-hero-search-close" aria-label={t({id:'Close search',message:'Close search'})} onClick={()=>showLibrarySearch(false)}><FiX aria-hidden/></button>}
+          </form>)}
+      </header>;
   return <main data-page="read" data-read-view={details || previewManga || importedEntry ? 'series' : tab === 'browse' ? browseTab : tab} className="tsugi-read-root tsugi-read-workspace yomi-workspace">
     <TsugiRail area="read" disabled={busy || transferBusy} workspaceSettings={{ label: t({ id: 'Open Reader settings', message: 'Open Reader settings' }), open: () => switchTab('settings') }} className="tsugi-reading-rail" mediaClassName="tsugi-read-media-header" utilities={<nav className="tsugi-rail-local" aria-label={t({ id: "Reading tools", message: "Reading tools" })}><button title={t({ id: "Import local comic", message: "Import local comic" })} aria-label={t({ id: "Import local comic", message: "Import local comic" })} disabled={busy || transferBusy} onClick={() => { setVaultImportId(undefined); setLocalImportOpen(true); void localImport.controller.begin(); }}><WatchIcon name="Plus"/><Trans id="Import local comic">Import local comic</Trans></button><button title={t({ id: "Settings", message: "Settings" })} aria-current={tab === 'settings' ? 'page' : undefined} disabled={busy || transferBusy} onClick={() => switchTab('settings')}><WatchIcon name="SlidersHorizontal" data-settings-scope="workspace"/><Trans id="Settings">Settings</Trans></button></nav>}>
       <nav className="tsugi-rail-local" aria-label={t({ id: "Reading sections", message: "Reading sections" })}>
@@ -1202,32 +1243,9 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
       </nav>
     </TsugiRail>
     <div className="tsugi-reading-content" ref={content}>
-      <header className="tsugi-reading-header">
-        <div><p className="yomi-eyebrow"><Trans id="Your reading space">Your reading space</Trans></p><h1 tabIndex={-1}>{details || previewManga || importedEntry ? t({ id: "Series", message: "Series" }) : tabs.find(item => item.id === tab)?.label ?? (tab === 'settings' ? t({ id: "Settings", message: "Settings" }) : browseTab === 'search' ? t({ id: "Global search", message: "Global search" }) : browseTab === 'extensions' ? t({ id: "Extensions", message: "Extensions" }) : browseTab === 'feed' ? t({ id: "Feed", message: "Feed" }) : t({ id: "Browse", message: "Browse" }))}</h1>
-          {!details && tab === 'settings' && settingsPage === null && <p className="yomi-settings-summary"><Trans id="Set up your sources, reading layout and connected trackers.">Set up your sources, reading layout and connected trackers.</Trans></p>}
-          {!details && !importedEntry && tab === 'library' && (library || collectionItems.length>0) && <p className="tsugi-library-summary"><Trans id="Saved titles">Saved titles</Trans> <strong data-count-badge="compact">{collectionItems.length}</strong><span aria-hidden="true"> · </span><Trans id="Unread chapters">Unread chapters</Trans> <strong data-count-badge="compact">{allLibrary.reduce((sum, manga) => sum + (manga.unreadCount || 0), 0)}</strong></p>}
-        </div>
-        {tab === 'settings' ? settingsPage === null && <form className="tsugi-manga-global-search" data-tsugi-search="bar" onSubmit={(event) => {
-          event.preventDefault();
-          const query = settingsQuery.trim();
-          if (!query || busy || transferBusy) return;
-          if (matchesTransferSettings(query)) openSettings('transfer');
-          else openSettings('reader', query);
-        }}>
-          <label data-tsugi-search-entry>
-            <FiSearch aria-hidden />
-            <input type="text" role="searchbox" value={settingsQuery} onChange={(event) => setSettingsQuery(event.target.value)} maxLength={120} disabled={busy || transferBusy} placeholder={t({ id: 'Search reader settings', message: 'Search reader settings' })} aria-label={t({ id: 'Search reader settings', message: 'Search reader settings' })} />
-          </label>
-          <SearchAction disabled={busy || transferBusy || !settingsQuery.trim()} label={t({ id: 'Search', message: 'Search' })} />
-        </form> : !(tab === 'browse' && browseTab === 'search' && !details && !previewManga) && <form className="tsugi-manga-global-search" data-tsugi-search="bar" onSubmit={(event) => { event.preventDefault(); if (!globalQuery.trim() || busy) return; setDetails(null); setImportedTitleKey(null); setTab('browse'); setBrowseTab('search'); void searchAll(); }}>
-          <label data-tsugi-search-entry>
-            <FiSearch aria-hidden />
-            <input value={globalQuery} onChange={(event) => setGlobalQuery(event.target.value)} maxLength={200} placeholder={t({ id: "Search all installed sources", message: "Search all installed sources" })} aria-label={t({ id: "Global manga search", message: "Global manga search" })} />
-          </label>
-          <SearchAction disabled={busy || !globalQuery.trim()} label={t({ id: "Search", message: "Search" })} />
-        </form>}
-      </header>
-    {visible && !details && !importedEntry && !reader && (tab === 'library' || (tab === 'browse' && browseTab === 'sources')) && <LandscapeSpotlight
+      {!libraryHero&&readingHeader}
+    {(libraryHero || (visible&&!details&&!previewManga&&!importedEntry&&!reader&&tab==='browse'&&browseTab==='sources')) && <LandscapeSpotlight
+      readingHeader={libraryHero?{area:'library',content:readingHeader}:undefined}
       designArea="read" localArtwork={tab === 'browse' ? '/design/shared/hero-neon.webp' : '/design/yomi/hero-torii.webp'}
       title={featured?.title || (tab === 'browse' ? t({ id: 'Find your next story.', message: 'Find your next story.' }) : t({ id: 'A world between pages.', message: 'A world between pages.' }))}
       eyebrow={featured ? t({ id: 'Continue reading', message: 'Continue reading' }) : t({ id: 'Reading room', message: 'Reading room' })}

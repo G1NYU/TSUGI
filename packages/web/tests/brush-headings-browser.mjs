@@ -185,8 +185,9 @@ export async function verifyBrushHeadingsBrowser({ browser, origin, installDeskt
       if(width===390){
         const spacing=await books.evaluate(root=>{
           const box=el=>el.getBoundingClientRect();
-          const credit=box(root.querySelector('.tsugi-spotlight .tsugi-landscape-credit'));
-          const importButton=box(root.querySelector('.tsugi-spotlight-copy button'));
+          const hero=root.querySelector('.tsugi-spotlight');
+          const credit=hero.querySelector('.tsugi-landscape-credit');
+          const importButton=box(hero.querySelector('.tsugi-spotlight-copy button'));
           const fields=[...root.querySelectorAll('.tsugi-reading-filters select')];
           const ctx=document.createElement('canvas').getContext('2d');
           const widths=fields.map(el=>{
@@ -194,7 +195,7 @@ export async function verifyBrushHeadingsBrowser({ browser, origin, installDeskt
             ctx.font=style.fontSize+' '+style.fontFamily;
             return box(el).width-ctx.measureText(el.selectedOptions[0].textContent).width-30;
           });
-          return {creditGap:credit.top-importButton.bottom,widths};
+          return {creditGap:(credit?box(credit).top:box(hero).bottom)-importButton.bottom,widths};
         });
         assert.ok(spacing.creditGap>=8&&spacing.widths.every(width=>width>=0),'book filters and attribution leave readable breathing room '+JSON.stringify(spacing));
       }
@@ -203,10 +204,10 @@ export async function verifyBrushHeadingsBrowser({ browser, origin, installDeskt
     await page.setViewportSize({width:1440,height:900});
     await books.getByLabel('Choose ebook files').setInputFiles({ name: title + '.pdf', mimeType: 'application/pdf', buffer: pdfFixture() });
     await books.locator('.tsugi-manga-card').filter({ hasText: title }).click();
-    await check('[data-page="books"] .yomi-series-hero h2');
+    await check('[data-page="books"] #book-detail-title');
     await capture('66-books-brush-title-desktop');
     await page.setViewportSize({ width: 440, height: 900 });
-    await check('[data-page="books"] .yomi-series-hero h2');
+    await check('[data-page="books"] #book-detail-title');
     await capture('67-books-brush-title-narrow');
 
     await page.goto(origin + '/?readerSetup=1', { waitUntil: 'domcontentloaded' });

@@ -36,12 +36,12 @@ describe('Tsugi music theme pack', () => {
     expect(isPlayerTheme('https://elsewhere.test/skin.css')).toBe(false);
   });
 
-  it('keeps saved Moss profiles on the Cassette Brown replacement', () => {
+  it('keeps saved Moss profiles on the Leather Brown replacement', () => {
     const key = 'aiokai-desktop-player-theme-v1';
     const setItem = vi.fn();
     vi.stubGlobal('localStorage', { getItem: (at: string) => at === key ? JSON.stringify('moss') : null, setItem });
     expect(readPlayerTheme()).toBe('moss');
-    expect(PLAYER_PALETTES[readPlayerTheme()].canvas).toBe('#2A1A1B');
+    expect(PLAYER_PALETTES[readPlayerTheme()].canvas).toBe('#2D2419');
     expect(setItem).not.toHaveBeenCalled();
   });
 

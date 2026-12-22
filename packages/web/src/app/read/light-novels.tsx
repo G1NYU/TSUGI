@@ -71,10 +71,10 @@ function NovelShelfArtwork({row,source,link,local}:{row:LightNovel;source?:Insta
 
 export type NovelView='shelf'|'catalogue'|'sources'|'extensions'|'downloads'|'settings';
 
-export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBook, onBookImported, seriesSearch, onSeriesSearchOpened }: {
+export function LightNovels({ view, setView, books, booksLoading, busy, localError, onOpenBook, onBookImported, seriesSearch, onSeriesSearchOpened }: {
   view:NovelView;setView(view:NovelView):void;
   seriesSearch?:{title:string}|null;onSeriesSearchOpened?:(intent:{title:string})=>void;
-  books: BookEntry[]; booksLoading: boolean; busy: boolean; onOpenBook(entry: BookEntry): void; onBookImported(entry: BookEntry): void;
+  books: BookEntry[]; booksLoading: boolean; busy: boolean; localError:string; onOpenBook(entry: BookEntry): void; onBookImported(entry: BookEntry): void;
 }) {
   const desktop = useDesktopArea();
   const [readerPreferences, setReaderPreferences] = useState(() => readNovelReaderPreferences(localStorage));
@@ -301,7 +301,8 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
   const featuredLink=featured?sourceLinks.get(featured.id):undefined;
   const featuredSource=installedSources.find(source=>source.sourceKey===featuredLink?.sourceKey);
   const featuredBook=featured?.bookId?bookIndex.get(featured.bookId):undefined;
-  return <section data-ui="tsugi-light-novels" aria-label={t`Light novel shelf`} className="tsugi-novel-view space-y-5">
+  const novelHeader=<div className="tsugi-novel-header">
+      <header className="tsugi-reading-header"><div><p className="yomi-eyebrow"><Trans>Your reading space</Trans></p><h1><Trans>Light Novels</Trans></h1></div></header>
       <nav className="tsugi-library-shelves tsugi-novel-destinations" aria-label={t`Light Novels views`} data-selection-glide="border">
         <button type="button" aria-current={view==='shelf'?'page':undefined} onClick={() => show('shelf')}><BrushBookmark aria-hidden/><Trans>Your shelf</Trans></button>
         <button type="button" aria-current={view==='sources'?'page':undefined} disabled={!!draft} onClick={() => show('sources')}><BrushCompass aria-hidden/><Trans>Sources</Trans></button>
@@ -311,6 +312,22 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
         {extensionSources&&<button type="button" aria-current={view==='settings'?'page':undefined} disabled={!!draft} onClick={() => show('settings')}><BrushSliders aria-hidden/><Trans>Reading settings</Trans></button>}
         <SelectionGlide kind="border" selection={view} keyboard/>
       </nav>
+    </div>;
+  const novelHero=view==='shelf'&&!draft&&!query.trim()&&filter==='all'&&featured;
+  return <section data-ui="tsugi-light-novels" aria-label={t`Light novel shelf`} className="tsugi-novel-view space-y-5">
+    {novelHero?<LandscapeSpotlight
+        designArea="read" readingHeader={{area:'novels',content:novelHeader}} featuredKey={featured.id}
+        title={featured.title} eyebrow={featuredLink?.chapter?t`Continue reading`:t`From your shelf`}
+        description={featuredLink?.chapterName||featured.edition||statusLabel(featured.status)}
+        actionLabel={featuredLink?.chapter?t`Resume reading`:featuredBook?t`Open local edition`:extensionSources?t`Find sources`:t`Edit light novel`}
+        disabled={busy}
+        onAction={()=>{if(featuredLink&&extensionSources)openSources(featured,!!featuredLink.chapter);else if(featuredBook)onOpenBook(featuredBook);else if(extensionSources)openSources(featured);else edit(featured);}}
+        onNextFeatured={rows.length>1?()=>setFeaturedId(rows[(rows.indexOf(featured)+1)%rows.length].id):undefined}
+        featuredPresentation={deferredArtwork.has(featured.id)?<div className="tsugi-spotlight-source-cover"><NovelCover/></div>:
+          <NovelShelfArtwork key={featured.id+':'+(featuredBook?.id??'')+':'+(featuredSource?.digest??'')} row={featured} link={featuredLink} source={featuredSource} local={featuredBook?.cover}/>}
+      />:novelHeader}
+    {busy&&<p role="status"><Trans>Working with local files…</Trans></p>}
+    {localError&&<p role="alert" className="tsugi-read-error">{localError}</p>}
     {notice && <p role="status" className="text-sm text-[--tsugi-muted]">{notice}</p>}
     {error && <div className="flex flex-wrap items-center gap-3"><p role="alert" className="tsugi-read-error">{error}</p><button className="tsugi-read-action" type="button" onClick={() => reload()}><Trans>Reload shelf</Trans></button></div>}
     <LightNovelDiscovery activate={view === 'catalogue'} seriesSearch={seriesSearch} onSeriesSearchOpened={onSeriesSearchOpened} canSave={!!snapshot && !busy && !draft}
@@ -324,17 +341,7 @@ export function LightNovels({ view, setView, books, booksLoading, busy, onOpenBo
       <NovelReaderSettings value={readerPreferences} onChange={changeReaderPreferences} preview/>
     </section>}
     <div hidden={view !== 'shelf'} className="space-y-5 tsugi-novel-shelf">
-      {view==='shelf'&&!draft&&!query.trim()&&filter==='all'&&featured&&<LandscapeSpotlight
-        designArea="read" featuredKey={featured.id}
-        title={featured.title} eyebrow={featuredLink?.chapter?t`Continue reading`:t`From your shelf`}
-        description={featuredLink?.chapterName||featured.edition||statusLabel(featured.status)}
-        actionLabel={featuredLink?.chapter?t`Resume reading`:featuredBook?t`Open local edition`:extensionSources?t`Find sources`:t`Edit light novel`}
-        disabled={busy}
-        onAction={()=>{if(featuredLink&&extensionSources)openSources(featured,!!featuredLink.chapter);else if(featuredBook)onOpenBook(featuredBook);else if(extensionSources)openSources(featured);else edit(featured);}}
-        onNextFeatured={rows.length>1?()=>setFeaturedId(rows[(rows.indexOf(featured)+1)%rows.length].id):undefined}
-        featuredPresentation={deferredArtwork.has(featured.id)?<div className="tsugi-spotlight-source-cover"><NovelCover/></div>:
-          <NovelShelfArtwork key={featured.id+':'+(featuredBook?.id??'')+':'+(featuredSource?.digest??'')} row={featured} link={featuredLink} source={featuredSource} local={featuredBook?.cover}/>}
-      />}
+
       {!draft&&!!continuing.length&&!query.trim()&&filter==='all'&&<section className="tsugi-reading-resume" aria-label={t`Continue reading`}>
         <div className="yomi-section-heading"><h2><Trans>Continue reading</Trans></h2></div>
         <div className="tsugi-reading-resume-list">{continuing.map(({row,link,source})=>{const title=row.title;return <button type="button" className="tsugi-reading-resume-card tsugi-novel-resume-card" key={row.id} disabled={busy}

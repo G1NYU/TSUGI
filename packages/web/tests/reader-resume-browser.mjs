@@ -164,12 +164,12 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
     await sourceArt.waitFor();
     const sourceCover = hero.locator('.tsugi-spotlight-source-cover img');
     await sourceCover.waitFor();
-    for(const width of [2048,390]) {
-      await page.setViewportSize({width,height:1124});
+    for(const width of [2560,440]) {
+      await page.setViewportSize({width,height:width===2560?1440:820});
       const strip=read.locator('.tsugi-workspace-titlebar');
       assert.equal(await strip.evaluate(el=>getComputedStyle(el).boxShadow),'none','Reader shares the divider-free titlebar');
       assert.equal((await strip.textContent()).trim(),'','Reader shares the label-free titlebar');
-      assert.match(await hero.getByRole('heading').first().evaluate(el=>getComputedStyle(el).fontFamily),/^(?:Interface|"Inter Display"),/,'Reader spotlight uses interface typography at '+width);
+      assert.match(await hero.locator('.tsugi-spotlight-copy h2').evaluate(el=>getComputedStyle(el).fontFamily),/^(?:Interface|"Inter Display"),/,'Reader spotlight uses interface typography at '+width);
       const backdrop = await sourceArt.evaluate(node=>({filter:getComputedStyle(node).filter,scale:getComputedStyle(node).scale}));
       assert.deepEqual(backdrop,{filter:'brightness(0.75) blur(4px)',scale:'1.04'},'only the enlarged source cover is slightly softened');
       assert.equal(await sourceCover.evaluate(node=>getComputedStyle(node).filter),'none','jacket stays sharp');
@@ -180,14 +180,34 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
         const cover=node.querySelector('.tsugi-spotlight-source-cover').getBoundingClientRect();
         const heading=node.querySelector('.tsugi-spotlight-copy').getBoundingClientRect();
         return {
-          leading:art.left-rect.left,trailing:rect.right-art.right,
+          leading:art.left-rect.left,trailing:rect.right-art.right,artTop:art.top,
           coverTrailing:rect.right-cover.right,titleLeading:heading.left-rect.left,
           overflow:surface.scrollWidth-surface.clientWidth,
         };
       });
       assert.ok(Math.abs(edges.leading)<=1&&Math.abs(edges.trailing)<=1&&edges.overflow<=1,'Manga artwork fills the content canvas: '+JSON.stringify(edges));
-      assert.ok(edges.coverTrailing>12&&edges.titleLeading>12,'Title and cover retain their own safe gutters');
+      assert.ok(edges.coverTrailing>=12&&edges.titleLeading>=12,'Title and cover retain their own safe gutters at '+width+': '+JSON.stringify(edges));
+      assert.ok(Math.abs(edges.artTop)<=1,'library artwork continues into the native titlebar');
+      const trigger=hero.getByRole('button',{name:'Search all installed sources',exact:true});
+      const field=hero.getByRole('textbox',{name:'Global manga search',exact:true});
+      assert.equal(await field.count(),0,'Library initially shows the Movies-style search trigger, not a live input');
       if(screenshotDir)await page.screenshot({path:screenshotDir+'/reader-manga-shelf-art-'+width+'.png',animations:'disabled'});
+      await trigger.press('Enter');
+      await field.and(page.locator(':focus')).waitFor();
+      const bounds=await field.evaluate(input=>{
+        const form=input.closest('form'),header=input.closest('header');
+        const rect=form.getBoundingClientRect(),outer=header.getBoundingClientRect();
+        const chrome=document.querySelector('[data-ui="window-controls"]').getBoundingClientRect();
+        const title=header.querySelector('h1').getBoundingClientRect();
+        return {height:rect.height,right:rect.right,outerRight:outer.right,chromeClear:rect.top-chrome.bottom,
+          titleGap:innerWidth<=760?rect.top-title.bottom:rect.left-title.right};
+      });
+      assert.ok(bounds.height>=48&&bounds.right<=bounds.outerRight+1&&bounds.chromeClear>=8&&bounds.titleGap>=8,
+        'inline search clears the title and native controls at both sizes: '+JSON.stringify(bounds));
+      if(screenshotDir)await page.screenshot({path:screenshotDir+'/reader-library-search-open-'+width+'.png',animations:'disabled'});
+      await field.press('Escape');
+      await trigger.and(page.locator(':focus')).waitFor();
+      assert.equal(await field.count(),0,'Escape returns to the collapsed trigger');
     }
     await page.setViewportSize({width:1440,height:1000});
     assert.ok(!queried.includes('Tsugi Original Fixture'),'a working jacket is projected without public lookup');

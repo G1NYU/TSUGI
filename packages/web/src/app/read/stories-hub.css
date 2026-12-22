@@ -4,30 +4,76 @@
    centred width cap that floats the whole hub away from the rail. */
 .tsugi-stories-hub { min-width:0; width:100%; }
 .tsugi-story-heading { min-width:0; }
-:root[data-host='desktop'] .yomi-workspace .tsugi-story-top .tsugi-story-heading h1 { font-family:var(--offcut-reference-font,var(--tsugi-font)); font-weight:700; }
-.tsugi-story-top-actions,.tsugi-story-actions { display:flex; align-items:center; flex-wrap:wrap; gap:9px; min-width:0; }
-:root[data-host='desktop'] .yomi-workspace .tsugi-story-top-actions .tsugi-reading-global { width:clamp(200px,25vw,360px); min-width:0; }
+:root[data-host='desktop'] .yomi-workspace .tsugi-story-top .tsugi-story-heading h1 {
+  font-family:var(--offcut-reference-font,var(--tsugi-font));font-weight:700;font-size:clamp(23px,2vw,30px);
+}
+:root[data-host='desktop'] .yomi-workspace .tsugi-story-top {
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px 20px;align-items:center;
+  min-height:0;margin:0;padding:0;
+}
+.tsugi-story-top-actions,.tsugi-story-actions { display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0; }
+.tsugi-story-top-actions {justify-content:flex-end}
+.tsugi-story-top .tsugi-story-tabs {margin:0;min-width:0}
+.tsugi-story-top .tsugi-story-tabs>button {min-height:44px}
+:root[data-host='desktop'] .yomi-workspace :is(.tsugi-story-top-actions,.tsugi-story-actions)>.tsugi-read-action {min-height:44px}
+.tsugi-story-quick {--ease:var(--tsugi-feedback-ease,ease);min-width:0}
+.tsugi-story-quick-field {display:flex;align-items:center;min-width:0;inline-size:0;overflow:hidden;transition:inline-size .35s var(--ease)}
+.tsugi-story-quick[data-open=true] .tsugi-story-quick-field {inline-size:min(24vw,286px)}
+.tsugi-story-quick[data-open=true] .tsugi-story-quick-field input {flex:1;inline-size:100%;padding-inline:0 6px;font-size:14px}
+.tsugi-story-quick button {display:grid;place-items:center;flex:none;inline-size:44px;block-size:44px;border-radius:var(--tsugi-radius-control,8px);color:var(--tsugi-ink)}
+.tsugi-story-quick button svg {inline-size:20px;block-size:20px}
+.tsugi-story-quick button:hover:not(:disabled) {background:var(--tsugi-row-hover)}
+.tsugi-story-quick:focus-within[data-open=true] {outline:1px solid var(--tsugi-focus)}
+@media(max-width:1100px){
+  :root[data-host='desktop'] .yomi-workspace .tsugi-story-top {grid-template-columns:minmax(0,1fr) auto}
+  .tsugi-story-top .tsugi-story-tabs {grid-column:1 / -1;grid-row:2}
+}
+@media(max-width:650px){
+  :root[data-host='desktop'] .yomi-workspace .tsugi-story-top {grid-template-columns:minmax(0,1fr);gap:8px}
+  .tsugi-story-top .tsugi-story-tabs {grid-column:auto;grid-row:auto}
+  .tsugi-story-top-actions {justify-content:flex-start}
+  .tsugi-story-quick[data-open=true] {flex:1 0 100%}
+  .tsugi-story-quick[data-open=true] .tsugi-story-quick-field {flex:1;inline-size:auto}
+}
+@media(prefers-reduced-motion:reduce){.tsugi-story-quick-field{transition:none}}
 .tsugi-story-query { color:var(--tsugi-muted); font-size:13px; margin:0 0 12px; overflow-wrap:anywhere; }
 .tsugi-story-tabs,.tsugi-story-themes { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:16px; }
-.tsugi-story-tabs>span { margin-inline-start:auto; font-size:11px; color:var(--tsugi-muted); padding:8px; }
 .tsugi-story-tabs>button,.tsugi-story-themes>button,.tsugi-story-layout>button { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:38px; padding:9px 14px; border:0; border-radius:var(--tsugi-radius-control,8px); background:transparent; color:var(--tsugi-muted); font-size:13px; font-weight:600; }
 .tsugi-story-tabs>button[aria-current='page'],.tsugi-story-themes>button[aria-current='page'],.tsugi-story-layout>button[aria-pressed='true'] { background:var(--tsugi-row-active); color:var(--tsugi-accent); }
 .tsugi-story-tabs>button:hover:not(:disabled),.tsugi-story-themes>button:hover:not(:disabled),.tsugi-story-layout>button:hover:not(:disabled) { background:var(--tsugi-row-hover); color:var(--tsugi-ink); }
-.tsugi-story-hero-grid { --story-kicker-inset:24px; display:grid; grid-template-columns:minmax(0,2.25fr) minmax(0,1fr); gap:14px; }
-.tsugi-story-hero,.tsugi-story-library-feature,.tsugi-story-moods>button { position:relative; min-width:0; overflow:hidden; isolation:isolate; background-size:cover; background-position:center; border-radius:11px; color:#f1eee8; }
-.tsugi-story-hero,.tsugi-story-library-feature { min-height:clamp(330px,29vw,400px); }
-.tsugi-story-hero { --story-hero-inset:clamp(22px,3vw,38px); display:flex; flex-direction:column; align-items:flex-start; justify-content:space-between; gap:8px; padding:var(--story-kicker-inset) var(--story-hero-inset) var(--story-hero-inset); background-color:#181a2b; background-image:var(--story-overview-art); background-position:center 49%; }
-.tsugi-story-hero::before,.tsugi-story-library-feature::before,.tsugi-story-moods>button::before { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; }
-.tsugi-story-hero::before { background:linear-gradient(90deg,#121215f7 0%,#121215dc 25%,#12121555 70%,#12121512),linear-gradient(0deg,#101012b3,transparent 65%); }
-.tsugi-story-hero-copy { max-width:min(100%,calc(550px - var(--story-hero-inset) - var(--story-hero-inset))); }
-.tsugi-story-art-kicker { color:#ead3b9; font-size:var(--tsugi-meta-size,12px); font-weight:500; line-height:1.5; letter-spacing:0; text-transform:none; }
-.tsugi-story-hero h2 { margin:12px 0; font-size:clamp(38px,4.2vw,64px); font-weight:700; line-height:1.1; letter-spacing:-.045em; max-width:8.5em; overflow-wrap:anywhere; }
-.tsugi-story-hero p,.tsugi-story-library-feature p { color:#ded8d3; font-size:13px; line-height:1.55; margin:12px 0 23px; max-width:390px; }
-.tsugi-story-library-feature { display:flex; flex-direction:column; justify-content:space-between; gap:20px; padding:var(--story-kicker-inset); background-color:#202126; background-position:65% top; }
-.tsugi-story-library-feature::before { background:linear-gradient(0deg,#17171af5 4%,#17171ad9 28%,#17171a0a 74%,#17171a30); }
-.tsugi-story-library-feature strong { display:block; font-variant-numeric:tabular-nums; font-size:clamp(32px,4vw,48px); line-height:1; letter-spacing:-.045em; font-weight:700; }
-.tsugi-story-library-feature h2 { margin:8px 0 0; font-size:clamp(22px,2.5vw,32px); font-weight:650; line-height:1.15; overflow-wrap:anywhere; }
-.tsugi-story-library-feature p { margin:9px 0 18px; }
+.tsugi-story-stage[data-ui='story-overview-hero'] {position:relative;isolation:isolate}
+.tsugi-story-stage[data-ui='story-overview-hero']::before {
+  content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:
+    linear-gradient(180deg,color-mix(in srgb,var(--tsugi-canvas) 66%,transparent),transparent 30%),
+    linear-gradient(var(--story-art-shade,90deg),color-mix(in srgb,var(--tsugi-canvas) 91%,transparent),color-mix(in srgb,var(--tsugi-canvas) 42%,transparent) 45%,transparent 90%),
+    linear-gradient(0deg,var(--tsugi-canvas),transparent 44%),
+    var(--story-overview-art) center 49% / cover no-repeat;
+  mask-image:linear-gradient(to bottom,#000 79%,transparent);
+}
+.tsugi-story-stage:dir(rtl) {--story-art-shade:270deg}
+:root[data-host='desktop'] .yomi-workspace[data-page='stories']:has(.tsugi-stories-hub[data-story-view='overview']) {
+  inset-block-start:0;--tsugi-workspace-chrome-fill:var(--tsugi-artwork-chrome-fill);
+  --stories-chrome-inset:calc(var(--tsugi-window-strip,36px) + 10px);
+}
+:root[data-host='desktop'] .yomi-workspace[data-page='stories']:has(.tsugi-stories-hub[data-story-view='overview']) > .tsugi-reading-content {
+  padding-block-start:var(--stories-chrome-inset);
+}
+:root[data-host='desktop'] .tsugi-story-stage[data-ui='story-overview-hero']::before {
+  inset-block-start:calc(-1 * var(--stories-chrome-inset));
+  inset-inline:calc(-1 * var(--yomi-reading-gutter));
+}
+.tsugi-story-hero {display:grid;align-items:end;min-height:clamp(310px,39vh,470px);padding-block:26px 36px;color:#f1eee8}
+.tsugi-story-hero-copy {max-width:min(100%,560px)}
+.tsugi-story-art-kicker {color:#ead3b9;font-size:var(--tsugi-meta-size,12px);font-weight:500;line-height:1.5}
+.tsugi-story-hero h2 {margin:10px 0;font-size:clamp(38px,4.2vw,64px);font-weight:700;line-height:1.1;letter-spacing:-.045em;max-width:9em;overflow-wrap:anywhere}
+.tsugi-story-hero p {color:#ded8d3;font-size:13px;line-height:1.55;margin:10px 0 18px;max-width:390px}
+.tsugi-story-moods>button {position:relative;min-width:0;overflow:hidden;isolation:isolate;border-radius:11px;color:#f1eee8}
+.tsugi-story-moods>button::before {content:'';position:absolute;inset:0;z-index:-1;pointer-events:none}
+@media(max-width:650px){
+  .tsugi-story-stage[data-ui='story-overview-hero']::before {background-position:center,center,center,73% center}
+  .tsugi-story-hero {min-height:270px;padding-block:22px 24px}
+}
 .tsugi-story-section { min-width:0; margin-top:32px; }
 .tsugi-story-section>header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:15px; }
 .tsugi-story-section>header h2 { font-size:clamp(20px,2vw,25px); font-weight:650; line-height:1.2; letter-spacing:-.025em; margin:0; }
@@ -92,10 +138,10 @@
   .tsugi-story-moods>button:hover:not(:disabled) .tsugi-story-mood-art { transform:scale(1.06); }
 }
 @media (forced-colors:active) {
-  .tsugi-story-hero,.tsugi-story-library-feature,.tsugi-story-moods>button {
+  .tsugi-story-moods>button {
     background-image:none!important; border:1px solid CanvasText;
   }
-  .tsugi-story-hero::before,.tsugi-story-library-feature::before,.tsugi-story-moods>button::before,.tsugi-story-moods>button::after,
+  .tsugi-story-stage[data-ui='story-overview-hero']::before,.tsugi-story-moods>button::before,.tsugi-story-moods>button::after,
   .tsugi-story-mood-art { display:none; }
   .tsugi-story-moods>button:focus-visible,.tsugi-story-save:focus-visible { outline-color:Highlight; }
 }
@@ -162,17 +208,9 @@
 .tsugi-story-empty,.tsugi-story-notice { margin:0 0 16px; padding:16px; background:var(--tsugi-surface); border-radius:8px; color:var(--tsugi-muted); font-size:13px; overflow-wrap:anywhere; }
 .tsugi-story-notice { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
 .tsugi-stories-hub button:disabled { opacity:.5; cursor:not-allowed; }
-@media(max-width:1150px) { .tsugi-story-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } .tsugi-story-grid[data-layout='compact'] { grid-template-columns:repeat(4,minmax(0,1fr)); } .tsugi-story-resume-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .tsugi-story-hero-grid { grid-template-columns:minmax(0,1.8fr) minmax(0,1fr); } }
-@media(max-width:1150px) {
-  .tsugi-story-top { flex-wrap:wrap; }
-  .tsugi-story-top-actions { width:100%; }
-  :root[data-host='desktop'] .yomi-workspace .tsugi-story-top-actions .tsugi-reading-global { flex:1 1 300px; width:auto; }
-}
-@media(max-width:900px) { .tsugi-story-moods { grid-template-columns:repeat(2,minmax(0,1fr)); } .tsugi-story-hero-grid { grid-template-columns:minmax(0,1fr); } .tsugi-story-library-feature { min-height:190px; background-position:65% 18%; } .tsugi-story-library-feature::before { background:linear-gradient(0deg,#17171a80,#17171a40 44%,transparent 68%),linear-gradient(90deg,#17171af5 5%,#17171ad4 43%,#17171a38 78%); } .tsugi-story-resume-grid { grid-template-columns:minmax(0,1fr); } .tsugi-story-resume-card>.tsugi-story-art { flex-basis:min(30%,145px); } }
-/* In the stacked layout, keep the caption next to the hero copy rather
-   than aligning it with a card that now sits below it. */
-@media(max-width:900px) { .tsugi-story-hero { justify-content:flex-end; gap:0; background-position:74% center; } }
-@media(max-width:650px) { .tsugi-story-top-actions { width:100%; } :root[data-host='desktop'] .yomi-workspace .tsugi-story-top-actions .tsugi-reading-global { flex:1 1 100%; width:100%; } .tsugi-story-tabs>button,.tsugi-story-themes>button { padding:8px 10px; font-size:12px; } .tsugi-story-tabs>span { display:none; } .tsugi-story-hero { --story-hero-inset:22px; min-height:310px; } .tsugi-story-moods>button { min-height:120px; padding:12px; } .tsugi-story-grid,.tsugi-story-grid[data-layout='compact'],.tsugi-story-grid[data-layout='editorial'] { grid-template-columns:repeat(2,minmax(0,1fr)); } .tsugi-story-grid[data-layout='editorial'] .tsugi-story-card:first-child { grid-column:1/-1; } .tsugi-story-grid[data-layout='list'] { grid-template-columns:minmax(0,1fr); } .tsugi-story-layout { margin-inline-start:0; } .tsugi-story-poster-play { min-height:85px; } }
+@media(max-width:1150px) { .tsugi-story-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } .tsugi-story-grid[data-layout='compact'] { grid-template-columns:repeat(4,minmax(0,1fr)); } .tsugi-story-resume-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:900px) { .tsugi-story-moods { grid-template-columns:repeat(2,minmax(0,1fr)); } .tsugi-story-resume-grid { grid-template-columns:minmax(0,1fr); } .tsugi-story-resume-card>.tsugi-story-art { flex-basis:min(30%,145px); } }
+@media(max-width:650px) { .tsugi-story-tabs>button,.tsugi-story-themes>button { padding:8px 10px; font-size:12px; } .tsugi-story-moods>button { min-height:120px; padding:12px; } .tsugi-story-grid,.tsugi-story-grid[data-layout='compact'],.tsugi-story-grid[data-layout='editorial'] { grid-template-columns:repeat(2,minmax(0,1fr)); } .tsugi-story-grid[data-layout='editorial'] .tsugi-story-card:first-child { grid-column:1/-1; } .tsugi-story-grid[data-layout='list'] { grid-template-columns:minmax(0,1fr); } .tsugi-story-layout { margin-inline-start:0; } .tsugi-story-poster-play { min-height:85px; } }
 
 /* Keep the catalogue compact without hiding the full accessible title. List
    view retains the complete wrapping title for detailed browsing. */
@@ -243,29 +281,4 @@
 
 @media (forced-colors:none) {
   :root[data-host='desktop'] .tsugi-story-layout:has(> .tsugi-selection-glide[data-ready]:not([hidden])) > button[aria-pressed='true']:not(:hover) { background:transparent; }
-}
-
-/* Paint the Overview landscape across row one. Saved Stories still owns its
-   own art and card hit area; on compact it stays on the following row. */
-:root[data-host='desktop'] .yomi-workspace .tsugi-story-hero-grid {
-  position:relative;
-  isolation:isolate;
-}
-:root[data-host='desktop'] .yomi-workspace .tsugi-story-hero-grid::before {
-  content:'';
-  position:absolute;
-  grid-row:1 / 2;
-  grid-column:1 / -1;
-  inset-block:0;
-  inset-inline:calc(-1 * var(--yomi-reading-gutter));
-  z-index:-1;
-  pointer-events:none;
-  background:linear-gradient(90deg,#121215f7 0%,#121215dc 25%,#12121555 70%,#12121512),
-    linear-gradient(0deg,#101012b3,transparent 65%),var(--story-overview-art) center 49% / cover no-repeat;
-  mask-image:linear-gradient(to bottom,#000 74%,transparent);
-}
-:root[data-host='desktop'] .yomi-workspace .tsugi-story-hero { background:none; }
-:root[data-host='desktop'] .yomi-workspace .tsugi-story-hero::before { content:none; }
-@media (max-width:900px) {
-  :root[data-host='desktop'] .yomi-workspace .tsugi-story-hero-grid::before { background-position:74% center; }
 }

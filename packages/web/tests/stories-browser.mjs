@@ -84,7 +84,7 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     const countCards=async(scope,count)=>{await page.waitForFunction(({ui,count})=>document.querySelectorAll('[data-ui="'+ui+'"] [data-ui="story-result"]').length===count,{ui:await scope.getAttribute('data-ui'),count});};
     const assertContained=async()=>{
       assert.ok(await stories.locator('.tsugi-reading-content').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'hub must not horizontally overflow');
-      assert.ok(await stories.locator('[data-ui="story-result"],.tsugi-story-hero,.tsugi-story-library-feature,.tsugi-story-moods > button,.tsugi-story-resume-card').evaluateAll(rows=>rows.every(row=>row.scrollWidth<=row.clientWidth+1)),'story surfaces must stay contained');
+      assert.ok(await stories.locator('[data-ui="story-result"],.tsugi-story-hero,.tsugi-story-moods > button,.tsugi-story-resume-card').evaluateAll(rows=>rows.every(row=>row.scrollWidth<=row.clientWidth+1)),'story surfaces must stay contained');
     };
     await manga.waitFor({state:'visible'});
     assert.equal(await entry(manga).count(),0);
@@ -110,38 +110,52 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     assert.ok(titleStyle.fontFamily.includes('Inter Display')&&titleStyle.fontWeight==='700'&&titleStyle.loaded,'Stories uses the actual bundled Inter Display Bold face');
     assert.equal(await storyHeader.getByText('Your reading space',{exact:true}).count(),0,'Stories no longer shows the generic Reader eyebrow');
     assert.equal(await storyHeader.getByText(/^Reader\s*\//).count(),0,'no breadcrumb before the Stories title');
-    await storyHeader.getByRole('searchbox',{name:'Search YouTube stories',exact:true}).waitFor();
-    assert.equal(await searchCount(),0,'opening the enabled hub does not perform a request');
+    const searchTrigger=storyHeader.locator('[data-ui="story-search-trigger"]');
+    const importTrigger=storyHeader.locator('[data-ui="story-import-trigger"]');
+    const search=storyHeader.getByRole('searchbox',{name:'Search YouTube stories',exact:true});
+    const importField=storyHeader.getByRole('searchbox',{name:'YouTube video link',exact:true});
+    const openSearch=async()=>{await searchTrigger.click();await search.waitFor();};
+    const openImport=async()=>{await importTrigger.click();await importField.waitFor();};
+    assert.equal(await search.count(),0,'page starts with a compact search button, not an exposed input');
+    await openSearch();
+    assert.equal(await searchTrigger.getAttribute('aria-expanded'),'true');
+    assert.equal(await search.evaluate(el=>document.activeElement===el),true);
+    assert.equal(await stories.getByRole('dialog').count(),0,'Stories expands its search inline, not in a modal');
+    await search.press('Escape');
+    assert.equal(await search.count(),0);
+    assert.equal(await searchTrigger.evaluate(el=>document.activeElement===el),true,'Escape returns focus to the compact button');
+    assert.equal(await searchCount(),0,'opening the enabled hub and expanding search do not perform a request');
     const overviewHero=stories.locator('[data-ui="story-overview-hero"]');
     await overviewHero.waitFor();
-    const heroArt=await overviewHero.evaluate(async grid=>{
-      const background=getComputedStyle(grid,'::before').backgroundImage;
+    const heroArt=await overviewHero.evaluate(async stage=>{
+      const background=getComputedStyle(stage,'::before').backgroundImage;
       const image=new Image();image.src='/design/stories/night-train.webp';await image.decode();
       return {background,width:image.naturalWidth,height:image.naturalHeight};
     });
-    assert.ok(heroArt.background.includes('/design/stories/night-train.webp'),'the main banner uses the new image, independent of the Saved stories art');
+    assert.ok(heroArt.background.includes('/design/stories/night-train.webp'),'the full-bleed hero keeps its existing artwork');
     assert.deepEqual([heroArt.width,heroArt.height],[2172,724],'the replacement panoramic story art decodes at its full bundled resolution');
-    const assertEyebrows=async stacked=>{
-      const geometry=await overviewHero.evaluate(node=>{
-        const [left,right]=node.children;
-        const [a,b]=[left,right].map(card=>card.getBoundingClientRect());
-        const [k,l]=[left,right].map(card=>card.querySelector('.tsugi-story-art-kicker').getBoundingClientRect());
-        const copy=left.querySelector('.tsugi-story-hero-copy').getBoundingClientRect();
-        const grid=node.getBoundingClientRect(),surface=node.closest('.tsugi-reading-content').getBoundingClientRect();
-        const paint=getComputedStyle(node,'::before');
-        const artLeading=grid.left+parseFloat(paint.left)-surface.left;
-        const artTrailing=surface.right-grid.right+parseFloat(paint.right);
-        return {tops:k.top-l.top,insets:[k.top-a.top,l.top-b.top],copyGap:copy.top-k.bottom,copyStart:k.left-copy.left,
-          stacked:a.bottom<=b.top,artLeading,artTrailing,heroFont:getComputedStyle(left.querySelector('h2')).fontFamily};
+    const savedShortcut=overviewHero.locator('[data-ui="story-saved-shortcut"]');
+    const assertHeroLayout=async()=>{
+      const geometry=await overviewHero.evaluate(stage=>{
+        const content=stage.closest('.tsugi-reading-content');
+        content.scrollTop=0;
+        const art=getComputedStyle(stage,'::before'),frame=stage.getBoundingClientRect();
+        const surface=content.getBoundingClientRect();
+        const title=stage.querySelector('h1').getBoundingClientRect(),nav=stage.querySelector('.tsugi-story-tabs').getBoundingClientRect();
+        const close=document.querySelector('[data-ui="window-controls"] button[data-name="close"]');
+        const native=close.getBoundingClientRect();
+        const copy=stage.querySelector('.tsugi-story-hero-copy').getBoundingClientRect();
+        const book=stage.querySelector('[data-ui="story-saved-shortcut"]').getBoundingClientRect();
+        return {top:frame.top+parseFloat(art.top),left:frame.left+parseFloat(art.left),right:frame.right-parseFloat(art.right),
+          surface:surface.left,width:innerWidth,titleTop:title.top,navTop:nav.top,nativeBottom:native.bottom,
+          closeHit:close.contains(document.elementFromPoint(native.x+native.width/2,native.y+native.height/2)),
+          titleToHero:copy.top-Math.max(title.bottom,nav.bottom),savedHeight:book.height};
       });
-      assert.equal(geometry.stacked,stacked);
-      assert.ok(Math.abs(geometry.artLeading)<=1&&Math.abs(geometry.artTrailing)<=1,'Stories art bleeds to both edges without moving either card');
-      assert.ok(Math.abs(geometry.insets[1]-24)<1.5&&geometry.copyGap>=0&&Math.abs(geometry.copyStart)<1.5,JSON.stringify(geometry));
-      if(stacked)assert.ok(geometry.copyGap<=1,'the compact caption stays with the story headline');
-      else assert.ok(Math.abs(geometry.insets[0]-24)<1.5&&Math.abs(geometry.tops)<1.5,'the desktop hero eyebrows align: '+JSON.stringify(geometry));
-      assert.notEqual(geometry.heroFont,titleStyle.fontFamily,'the illustrated headline retains its independent typography');
+      assert.ok(Math.abs(geometry.top)<=1&&Math.abs(geometry.left-geometry.surface)<=1&&Math.abs(geometry.right-geometry.width)<=1,'story artwork reaches the top, right and rail edge '+JSON.stringify(geometry));
+      assert.ok(geometry.closeHit&&Math.min(geometry.titleTop,geometry.navTop)>=geometry.nativeBottom&&geometry.titleToHero>=0,'toolbar, hero and native Close remain usable '+JSON.stringify(geometry));
+      assert.ok(geometry.savedHeight>=44,'Saved Stories is a compact, actionable hero button');
     };
-    await assertEyebrows(false);
+    await assertHeroLayout();
     const tiles=stories.locator('[data-ui="story-theme-tiles"]');
     const artSet=await tiles.locator('button').evaluateAll(async buttons=>Promise.all(buttons.map(async button=>{
       const image=button.querySelector('.tsugi-story-mood-art');
@@ -186,17 +200,17 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     assert.ok(forced.every(x=>x.image==='none'&&x.rim==='none'),'forced-colors hides decorative art and the decorative rim');
     assert.ok(forced.some(x=>x.active&&x.focus==='solid'),'a keyboard-visible focus ring survives high contrast');
     await page.emulateMedia({reducedMotion:'reduce',forcedColors:'none'});
-    await storyHeader.evaluate(node=>node.scrollIntoView({block:'start'}));
+    await storyHeader.evaluate(node=>{node.closest('.tsugi-reading-content').scrollTop=0;});
     const originalViewport=page.viewportSize();
     for (const width of [2048,2560]) {
-      await page.setViewportSize({width,height:1124});
+      await page.setViewportSize({width,height:width===2560?1440:1124});
       const bounds=await stories.locator('.tsugi-reading-content').evaluate(el=>{
         const inner=el.querySelector('.tsugi-stories-hub');
         const w=el.getBoundingClientRect(), h=inner.getBoundingClientRect(), style=getComputedStyle(el);
         return {extraStart:h.left-w.left-parseFloat(style.paddingLeft),extraEnd:w.left+el.clientWidth-h.right-parseFloat(style.paddingRight)};
       });
       assert.ok(Math.abs(bounds.extraStart)<2&&Math.abs(bounds.extraEnd)<2,'Stories fills the desktop shell without a second gutter');
-      await assertEyebrows(false);
+      await assertHeroLayout();
       await assertContained();
     }
     if(screenshotDir){
@@ -205,21 +219,13 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
       await tiles.locator('..').screenshot({path:join(screenshotDir,'reader-stories-theme-art-2048.png'),animations:'disabled'});
     }
     await page.setViewportSize(originalViewport);
-    await storyHeader.evaluate(node=>node.scrollIntoView({block:'start'}));
+    await storyHeader.evaluate(node=>{node.closest('.tsugi-reading-content').scrollTop=0;});
     assert.equal(await tiles.locator('button').count(),6);
     const art=await page.evaluate(async()=>{
       const names=['reader','red-moon','archive','shrine','blue-night','library','autumn','landscape'];
       return await Promise.all(names.map(async name=>{const img=new Image();img.src='/design/stories/'+name+'.jpg';await img.decode();return [img.naturalWidth,img.naturalHeight];}));
     });
     assert.deepEqual(art,Array.from({length:8},()=>[1450,816]),'exact bundled reference illustrations decode');
-    const collection=stories.locator('.tsugi-story-library-feature');
-    const collectionArt=await collection.evaluate(async card=>{
-      const background=getComputedStyle(card).backgroundImage;
-      const image=new Image();image.src='/design/stories/saved-stories.webp';await image.decode();
-      return {background,width:image.naturalWidth,height:image.naturalHeight};
-    });
-    assert.ok(collectionArt.background.includes('/design/stories/saved-stories.webp'),'the Saved stories card uses its own bundled illustration');
-    assert.ok(collectionArt.width>=900&&collectionArt.height>=600&&collectionArt.width>collectionArt.height,'the cinema artwork supports the wide card and compact crop');
     await assertContained();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-overview-empty.png'),animations:'disabled'});
     await tiles.getByRole('button',{name:'Reincarnation',exact:true}).click();
@@ -268,9 +274,10 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     assert.equal(await longTitle.getAttribute('title'),originalTitle,'title attribute retains full original title');
     assert.equal(await longTitle.textContent(),originalTitle,'clamped heading retains full original DOM text');
     assert.equal(await longTitle.evaluate(el=>getComputedStyle(el).webkitLineClamp),'3');
-    const search=stories.getByRole('searchbox',{name:'Search YouTube stories',exact:true});
     await page.keyboard.press('Control+k');
+    await search.waitFor();
     assert.equal(await search.evaluate(el=>document.activeElement===el),true);
+    await search.press('Escape');
     // Continue a sparse theme beyond the first batch. Keep duration filters
     // and existing cards, deduplicate results, retry errors and skip empty pages.
     const extraDuration=stories.getByRole('combobox',{name:'Duration',exact:true});
@@ -302,12 +309,14 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     assert.equal(await loadMore.count(),0);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-paginated.png'),animations:'disabled'});
     const beforeQuery=await searchCount();
+    await openSearch();
     await search.fill('The Wandering Emperor Chapter 37');
     assert.equal(await searchCount(),beforeQuery,'typing does not start a network request');
     await search.press('Enter');
     await page.waitForFunction(count=>window.__storyFixture.searches.length===count+1,beforeQuery);
     assert.equal(await page.evaluate(()=>window.__storyFixture.searches.at(-1).category),'search:The Wandering Emperor Chapter 37');
     const titleRequest=await request();
+    await openSearch();
     await search.fill('The Wandering Emperor Chapter 38');await search.press('Enter');
     await page.waitForFunction(count=>window.__storyFixture.searches.length===count+2,beforeQuery);
     assert.ok(await page.evaluate(id=>window.__storyFixture.cancellations.includes(id),titleRequest));
@@ -317,12 +326,13 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     assert.equal(await cards(discover).first().getAttribute('data-story-id'),'abcdefghijt');
     assert.equal(await stories.getByText('Stale chapter',{exact:true}).count(),0);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-youtube-search.png'),animations:'disabled'});
-    await search.fill('https://youtube.com.evil.test/watch?v=abcdefghijk');
-    await stories.getByRole('button',{name:'Import video',exact:true}).click();
+    await openImport();
+    await importField.fill('https://youtube.com.evil.test/watch?v=abcdefghijk');
+    await importField.press('Enter');
     await stories.getByText('Paste a valid HTTPS YouTube video link.',{exact:true}).waitFor();
     assert.equal(await searchCount(),beforeQuery+2);
-    await search.fill('https://youtu.be/abcdefghijt?si=tracking&list=discard');
-    await stories.getByRole('button',{name:'Import video',exact:true}).click();
+    await importField.fill('https://youtu.be/abcdefghijt?si=tracking&list=discard');
+    await importField.press('Enter');
     await page.waitForFunction(count=>window.__storyFixture.searches.length===count+3,beforeQuery);
     assert.equal(await page.evaluate(()=>window.__storyFixture.searches.at(-1).category),'import:abcdefghijt');
     await page.evaluate(id=>window.__storyFixture.completeSingle(id,'abcdefghijt','The Wandering Emperor Chapter 38'),await request());
@@ -363,10 +373,10 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await tab('Discover');await countCards(discover,6);
     await save.click();
     await tab('Overview');await stories.locator('[data-ui="story-overview-hero"]').waitFor();
-    assert.equal(await stories.locator('.tsugi-story-library-feature strong').innerText(),'1');
+    assert.equal(await savedShortcut.locator('[data-count-badge]').innerText(),'1');
     await assertContained();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-overview-populated.png'),animations:'disabled'});
-    await collection.getByRole('button',{name:'Open library',exact:true}).click();
+    await savedShortcut.click();
     await countCards(libraryPage,1);
     await tab('Discover');await countCards(discover,6);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-wide.png'),animations:'disabled'});
@@ -380,21 +390,17 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
         });
         assert.ok(saveTarget.width>=44&&saveTarget.height>=44,'compact save target is at least 44px per side: '+JSON.stringify(saveTarget));
         assert.equal(await themeButtons.first().locator('..').evaluate(el=>getComputedStyle(el).overflowX),'auto');
-        const searchGeometry=await search.evaluate(input=>{
-          const field=input.closest('label');
-          const form=field.closest('form');
-          const r=field.getBoundingClientRect(),f=form.getBoundingClientRect();
-          return {fieldWidth:r.width,formWidth:f.width,fieldBottom:r.bottom,buttonTops:[...form.querySelectorAll('button')].map(button=>button.getBoundingClientRect().top)};
-        });
-        assert.ok(searchGeometry.fieldWidth>=searchGeometry.formWidth-2,'compact Stories search uses the full available width');
-        assert.ok(searchGeometry.buttonTops.every(top=>top>=searchGeometry.fieldBottom),'all action buttons sit below the compact search field');
       }
+      await openSearch();
       const readableSearch=await search.evaluate(input=>{
         const style=getComputedStyle(input),canvas=document.createElement('canvas'),context=canvas.getContext('2d');
         context.font=[style.fontWeight,style.fontSize,style.fontFamily].join(' ');
-        return input.clientWidth>=context.measureText(input.placeholder).width+4;
+        const close=input.form.querySelector('[data-tsugi-search-action]');
+        return input.clientWidth>=context.measureText(input.placeholder).width+4&&close.getBoundingClientRect().height>=44;
       });
-      assert.ok(readableSearch,'empty Stories search hint fits at each compact width');
+      assert.ok(readableSearch,'expanded inline search fits the compact toolbar with an accessible submit target');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-inline-search-'+width+'.png'),animations:'disabled'});
+      await search.press('Escape');
       for(const layout of ['List','Compact','Cards']){
         await discover.getByRole('button',{name:layout,exact:true}).click();
         assert.equal(await discover.locator('.tsugi-story-grid').getAttribute('data-layout'),layout.toLowerCase());
@@ -402,7 +408,7 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
         await assertContained();
       }
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-'+width+'.png'),animations:'disabled'});
-      await tab('Overview');await assertContained();await assertEyebrows(true);
+      await tab('Overview');await assertContained();await assertHeroLayout();
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,`reader-stories-overview-${width}.png`),animations:'disabled'});
       if(width===440){
         const decoded=await tiles.locator('img').evaluateAll(async art=>Promise.all(art.map(async image=>{
@@ -413,7 +419,7 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
           'all six compact tiles use the right-weighted art crop and maintain their tap area');
         if(screenshotDir)await tiles.screenshot({path:join(screenshotDir,'reader-stories-theme-art-440.png'),animations:'disabled'});
       }
-      if(screenshotDir)await collection.screenshot({path:join(screenshotDir,'reader-stories-collection-'+width+'.png'),animations:'disabled'});
+      if(screenshotDir)await savedShortcut.screenshot({path:join(screenshotDir,'reader-stories-saved-shortcut-'+width+'.png'),animations:'disabled'});
       await tab('Discover');await countCards(discover,6);
     }
     await page.setViewportSize({width:1440,height:900});
@@ -520,8 +526,9 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     // provider-supplied chapter inside a 13h52m fixture without an extra save.
     const example={id:'jYj9zEDDuuw',title:'Illustrated sky islands and the missing hourglass',creator:'Fixture studio',
       channelId:'UCq0dmizYYTl_QcBuHTPOLMQ',duration:49926,chapters:[{title:'Opening',startMs:0},{title:'Second island',startMs:3663000}]};
-    await search.fill('https://www.youtube.com/watch?v='+example.id);
-    await stories.getByRole('button',{name:'Import video',exact:true}).click();
+    await openImport();
+    await importField.fill('https://www.youtube.com/watch?v='+example.id);
+    await importField.press('Enter');
     await page.waitForFunction(id=>window.__storyFixture.searches.at(-1)?.category==='import:'+id,example.id);
     await page.evaluate(({id,example})=>window.__storyFixture.completeExact(id,example),{id:await request(),example});
     const exampleCard=discover.locator('[data-story-id="'+example.id+'"]');

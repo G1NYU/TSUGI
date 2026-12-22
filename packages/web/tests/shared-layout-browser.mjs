@@ -324,12 +324,12 @@ const paletteAuditCases = [
   ['carbon', 'Carbon', '#0b0e0f', 'amber', 'Amber', '#e4ba87'],
   ['redwood', 'Redwood', '#201411', 'iris', 'Iris', '#b395fb'],
   ['mulberry', 'Mulberry', '#1d121c', 'citrus', 'Citrus', '#f0d36e'],
-  ['moss', 'Cassette Brown', '#2a1a1b', 'chartreuse', 'Emerald', '#0f7657'],
+  ['moss', 'Leather Brown', '#2d2419', 'chartreuse', 'Emerald', '#0f7657'],
   ['deep-tide', 'Deep Tide', '#102021', 'mint', 'Mint', '#7cdeb5'],
   ['blue-hour', 'Blue Hour', '#151d33', 'cyan', 'Cyan', '#77d8ea'],
   ['dune', 'Custard cream', '#fff5d9', 'apricot', 'White', '#ffffff'],
   ['matte', 'Matte black', '#08090b', 'crimson', 'Crimson', '#ae1627'],
-  ['moss', 'Cassette Brown', '#2a1a1b', 'graphite', 'Graphite', '#28292e'],
+  ['moss', 'Leather Brown', '#2d2419', 'graphite', 'Graphite', '#28292e'],
 ];
 const rgbPaletteColor = hex => 'rgb(' + [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(', ') + ')';
 
@@ -371,7 +371,7 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
     assert.equal(await accentButton.locator('i').evaluate(dot=>getComputedStyle(dot).backgroundColor), rgbPaletteColor(accentColor), theme + ': swatch matches fill');
     if(accent==='graphite') {
       assert.notEqual(actual.accent, actual.fill, theme + ': graphite foreground is lifted on dark surfaces');
-      assert.notEqual(actual.accent, '#f6f3ed', theme + ': graphite foreground retains a silver tone');
+      assert.notEqual(actual.accent, '#f3e6d0', theme + ': graphite foreground retains a silver tone');
     } else if (accent === 'crimson') {
       const [red, green, blue] = actual.accent.slice(1).match(/.{2}/g).map(x => parseInt(x, 16));
       assert.ok(red > green + 100 && green > blue, theme + ': readable crimson stays red rather than pink');
@@ -394,6 +394,14 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
     const period=await page.locator('.tsugi-rail-signature .tsugi-brand-wordmark').first().evaluate(node=>getComputedStyle(node,'::before').backgroundImage);
     assert.ok(period.includes(rgbPaletteColor(actual.accent)),theme+': shared wordmark period uses the active accent');
     assert.equal(actual.background, rgbPaletteColor(canvas), theme + ': actual settings material');
+    const railPaint = await rail.evaluate(node=>{
+      const root=getComputedStyle(document.documentElement);
+      const style=getComputedStyle(node);
+      return {color:style.backgroundColor,image:style.backgroundImage,surface:root.getPropertyValue('--tsugi-surface').trim()};
+    });
+    const expectedRail = theme==='nightfall' ? '#110f16' : railPaint.surface;
+    assert.equal(railPaint.color,rgbPaletteColor(expectedRail),theme+': sidebar paints the theme surface');
+    assert.equal(railPaint.image,'none',theme+': no overlay replaces the sidebar color');
     assert.match(actual.family, /^Interface(?:,|$)/, theme + ': consistent settings typography');
     await assertSettingsPanels(settings.locator(':scope > .tsugi-intro-content > :is(.tsugi-app-general,.tsugi-global-appearance,.tsugi-app-about)'), theme+': settings panels',3);
     await assertFitsViewport(page, theme + ': settings');
@@ -407,15 +415,18 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
   await openSettings(rail);
   const saved = await page.evaluate(() => ({ theme: document.documentElement.dataset.tsugiTheme, accent: document.documentElement.dataset.tsugiAccent }));
   let sampleIndex = 0;
+  const sidebarColors = new Map();
   for (const entry of paletteAuditCases) {
     await choose(entry);
+    sidebarColors.set(entry[0],await rail.evaluate(node=>getComputedStyle(node).backgroundColor));
     await appearance.scrollIntoViewIfNeeded();
     if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'appearance-' + entry[0] + (sampleIndex++ >= 12 ? '-' + entry[3] : '') + '.png'), animations: 'disabled' });
   }
+  assert.equal(new Set(sidebarColors.values()).size,sidebarColors.size,'each theme has its own painted sidebar color');
   // Keep a non-default palette through real media transitions. The same
   // global dialog and equivalent rail controls must not acquire local styles.
   const cassette = paletteAuditCases.find(entry => entry[0] === 'moss');
-  assert.ok(cassette, 'Cassette Brown palette is available');
+  assert.ok(cassette, 'Leather Brown palette is available');
   const alternate = [...cassette.slice(0, 3), ...paletteAuditCases[0].slice(3)];
   await choose(alternate);
   const reference = await signature();
@@ -460,7 +471,7 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
   assert.ok(savedTheme && savedAccent, 'fixture has supported saved palette and accent');
   await choose([...savedTheme.slice(0, 3), ...savedAccent.slice(3)]);
   await closeSettings();
-  console.log('PASS: twelve real palettes and fourteen accents; shared rail and settings styling survive Read, Vault and Music navigation; loaded Interface face and narrow settings fit verified.');
+  console.log('PASS: all twelve palettes paint their sidebar color; fourteen accents, shared rail across Read, Vault and Music, loaded Interface and narrow settings verified.');
 }
 
 export async function verifySharedLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
