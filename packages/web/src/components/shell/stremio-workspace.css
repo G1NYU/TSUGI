@@ -658,7 +658,7 @@
 .tsugi-stream-sort select{width:100%;max-width:100%;min-height:44px;padding-block:8px;font-size:13px;background:var(--tsugi-surface);color:var(--tsugi-ink);border:1px solid var(--tsugi-line);border-radius:8px;appearance:auto}
 .tsugi-stream-result-status{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0 12px;font-size:12px;color:var(--tsugi-muted);font-variant-numeric:tabular-nums}
 .tsugi-stream-result-status strong{font-weight:550;color:var(--tsugi-ink)}
-.tsugi-stream-selector .tsugi-stream-results [data-stream-source]{padding:var(--tsugi-settings-inset);margin-block-end:12px;background:var(--tsugi-settings-panel);border:1px solid var(--tsugi-settings-rim);border-radius:var(--tsugi-settings-radius);box-shadow:var(--tsugi-settings-lip)}
+.tsugi-stream-selector .tsugi-stream-results [data-stream-source]{padding:var(--tsugi-settings-inset);margin-block-end:12px}
 .tsugi-stream-provider-header{padding:0 4px;min-height:36px;color:var(--tsugi-ink);border:0;background:transparent}
 .tsugi-stream-provider-header h5{margin:0;min-width:0;overflow-wrap:anywhere;font-size:16px;font-weight:650}
 .tsugi-stream-provider-header .tsugi-addon-logo{width:24px;height:24px;flex:0 0 24px}
@@ -667,7 +667,7 @@
 .tsugi-stream-results [data-stream-source] ul>li{margin:0;min-width:0}
 .tsugi-stream-selector .tsugi-stream-row-frame{display:flex;min-width:0;border:0;border-radius:8px;background:transparent;content-visibility:visible}
 .tsugi-stream-selector .tsugi-stream-row-frame:is(:hover,:focus-within){background:var(--cue-band)}
-.tsugi-stream-selector .tsugi-stream-row-frame[data-featured]{background:var(--cue-selection);box-shadow:inset 1px 0 var(--tsugi-accent)}
+.tsugi-stream-selector .tsugi-stream-row-frame[data-featured]{background:var(--cue-selection)}
 .tsugi-stream-selector .tsugi-addon-version-row{display:grid;grid-template-columns:minmax(0,.44fr) minmax(0,1.45fr) minmax(128px,144px);align-items:start;gap:16px;width:100%;min-width:0;padding:12px}
 .tsugi-stream-selector .tsugi-addon-version-row[data-structured]{grid-template-columns:minmax(0,.52fr) minmax(0,1.1fr) minmax(100px,.7fr) minmax(128px,144px)}
 .tsugi-stream-select-row{display:flex;align-items:flex-start;gap:16px;min-width:0;width:100%;padding:0;text-align:start;color:var(--tsugi-muted);border:0;background:transparent;overflow-wrap:anywhere}

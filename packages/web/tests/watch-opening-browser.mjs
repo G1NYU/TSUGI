@@ -32,6 +32,22 @@ async function verifyStreamToolbar(page,groups,viewport,screenshotDir){
   assert.ok(layout.gutters.every(gutter=>gutter>=16)&&Math.abs(layout.gutters[0]-layout.gutters[1])<=1
     &&layout.gap>=12&&layout.windowClearance>=8&&!layout.overflow,'stream controls clear the adjacent layout and window chrome: '+evidence);
   assert.ok(layout.focused&&layout.focusRing==='solid','the search shortcut shows keyboard focus: '+evidence);
+  const paint=await groups.evaluate(root=>{
+    const selected=root.querySelector('.tsugi-stream-row-frame[data-featured]');
+    const style=getComputedStyle(selected);
+    return {
+      sources:[...root.querySelectorAll('[data-stream-source]')].map(source=>{
+        const group=getComputedStyle(source);
+        return [group.backgroundColor,group.backgroundImage,group.boxShadow,group.backdropFilter,group.borderInlineStartWidth];
+      }),
+      selected:[style.boxShadow,style.backgroundColor,selected.querySelector('[data-ui="stream-select-row"]').getAttribute('aria-pressed')],
+    };
+  });
+  assert.ok(paint.sources.length>0&&paint.sources.every(group=>group.join('|')==='rgba(0, 0, 0, 0)|none|none|none|0px'),
+    'stream providers sit directly on the page without frosted panels');
+  assert.equal(paint.selected[0],'none','selected row has no orange side stripe');
+  assert.notEqual(paint.selected[1],'rgba(0, 0, 0, 0)','selected row keeps its tint');
+  assert.equal(paint.selected[2],'true','selected row keeps its accessible marker');
   if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-stream-toolbar-'+viewport.width+'.png'),animations:'disabled'});
   await search.evaluate(field=>field.blur());
 }
