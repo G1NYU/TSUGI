@@ -92,7 +92,7 @@ export function PlayerSettings({
   onArtworkAccentEnabled(value: boolean): void;
 }) {
   const closeRef = React.useRef<HTMLButtonElement>(null);
-  const sheetRef = React.useRef<HTMLElement>(null);
+  const controlsRef = React.useRef<HTMLDivElement>(null);
   const emptyRef = React.useRef<HTMLParagraphElement>(null);
   const [query, setQuery] = React.useState('');
   const [showVisualPreviews,setShowVisualPreviews] = React.useState(false);
@@ -104,11 +104,11 @@ export function PlayerSettings({
   </div>;
 
   React.useLayoutEffect(() => {
-    const sheet = sheetRef.current;
-    if (!sheet) return;
+    const controls = controlsRef.current;
+    if (!controls) return;
     const words = searchWords(query);
     const filter = () => {
-      const groups = sheet.querySelectorAll<HTMLElement>(':scope > :is(section,details,label.tsugi-primary-action)');
+      const groups = controls.querySelectorAll<HTMLElement>(':scope > :is(section,details,label.tsugi-primary-action)');
       let match = false;
       for (const group of groups) {
         if (!words.length) { group.hidden = false; continue; }
@@ -125,12 +125,12 @@ export function PlayerSettings({
     // Preference-dependent controls can appear while filtering. Ignore
     // attribute mutations from filtering, focus, and the audio animation.
     const observer = new MutationObserver(filter);
-    observer.observe(sheet, {subtree:true, childList:true, characterData:true});
+    observer.observe(controls, {subtree:true, childList:true, characterData:true});
     return () => observer.disconnect();
   }, [query]);
   const updateQuery = (value: string) => {
     setQuery(value);
-    if (sheetRef.current) sheetRef.current.scrollTop = 0;
+    if (controlsRef.current) controlsRef.current.scrollTop = 0;
   };
 
   React.useEffect(() => {
@@ -157,9 +157,8 @@ export function PlayerSettings({
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}>
-      <aside ref={sheetRef} role="dialog" aria-modal="true" aria-label={t`Player settings`}
-        onScroll={event=>event.currentTarget.toggleAttribute('data-settings-scrolled', event.currentTarget.scrollTop > 1)}
-        className="tsugi-settings-sheet h-full w-full max-w-[440px] tsugi-player-preferences tsugi-settings-surface overflow-y-auto">
+      <aside role="dialog" aria-modal="true" aria-label={t`Player settings`}
+        className="tsugi-settings-sheet h-full w-full max-w-[440px] tsugi-player-preferences tsugi-settings-surface">
         <div className="tsugi-player-settings-head">
           <h2><Trans>Player settings</Trans></h2>
           <button ref={closeRef} type="button" className="tsugi-icon-action" data-focus="own"
@@ -172,6 +171,7 @@ export function PlayerSettings({
               onKeyDown={event=>{if(event.key==='Escape'&&query&&!event.nativeEvent.isComposing){event.preventDefault();updateQuery('');}}} />
           </div>
         </div>
+        <div ref={controlsRef} className="tsugi-player-settings-controls">
         <p ref={emptyRef} hidden role="status" className="tsugi-player-setting-empty"><Trans>No setting matches.</Trans></p>
 
         <section className="tsugi-player-setting-group" aria-label={t`Layout`}>
@@ -307,6 +307,7 @@ export function PlayerSettings({
             onChange={onImport} />
         </label>
         {importError && <p role="alert" className="mt-3 text-xs text-amber-200">{importError}</p>}
+        </div>
       </aside>
     </div>
   );

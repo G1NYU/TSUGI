@@ -1402,16 +1402,15 @@
   :root[data-host='desktop'] .tsugi-oto .tsugi-search-track-line [data-ui='music-track-row'] > .tsugi-track-duration {flex-basis:44px}
 }
 
-/* Physical-device P5c: keep Settings controls on the same baseline as Watch.
-   The title stays reachable when scrolling a long player preference sheet. */
+/* Keep the title and search outside the scrolling settings controls. */
 :root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-player-preferences {
   --player-sheet-strip:var(--tsugi-window-strip,36px);
+  --player-sheet-gutter:clamp(20px,1.2vw,24px);
   --player-sheet-rim:color-mix(in srgb,var(--tsugi-ink) 15%,transparent);
   inline-size:min(calc(100% - 12px),clamp(390px,24.7vw,505px));
   block-size:calc(100% - var(--player-sheet-strip) - 12px);
   margin:var(--player-sheet-strip) 6px 12px;
-  padding:0 clamp(20px,1.2vw,24px) 18px;
-  scroll-padding-block:144px 18px;
+  padding:0 var(--player-sheet-gutter) 18px;
   border:1px solid var(--player-sheet-rim);border-radius:24px;
   background:linear-gradient(145deg,color-mix(in srgb,var(--tsugi-ink) 8%,transparent),transparent 40%),
     color-mix(in srgb,var(--tsugi-canvas) 78%,transparent);
@@ -1419,35 +1418,27 @@
   backdrop-filter:blur(19px) saturate(125%);
 }
 :root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-player-preferences > .tsugi-player-settings-head {
-  position:sticky;top:0;z-index:3;min-height:56px;
-  padding:9px 6px 11px;margin:0 -6px 2px;
-  background:transparent;border-radius:20px 20px 0 0;border-bottom:1px solid transparent;
+  min-height:56px;padding:9px 6px 11px;margin:0 -6px 2px;
 }
-:root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-player-preferences[data-settings-scrolled] > .tsugi-player-settings-head{
-  background:color-mix(in srgb,var(--player-glass-neutral) 85%,transparent);backdrop-filter:blur(16px);
-  border-color:var(--player-sheet-rim);
-}
+:root[data-host='desktop'] .tsugi-player-settings-controls {scrollbar-width:none}
 :root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-player-preferences > .tsugi-player-settings-head > button {
   flex:none;width:34px;height:34px;min-width:34px;min-height:34px;border-radius:50%;
   border:1px solid var(--player-sheet-rim);background:color-mix(in srgb,var(--tsugi-ink) 6%,transparent);
 }
-:root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-player-preferences > :is(section,details).tsugi-player-setting-group {
+:root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-player-settings-controls > :is(section,details).tsugi-player-setting-group {
   min-width:0;padding:10px clamp(11px,1vw,15px);margin:10px 0 0;
   border:1px solid color-mix(in srgb,var(--tsugi-ink) 9%,transparent);border-radius:17px;
   background:linear-gradient(145deg,color-mix(in srgb,var(--tsugi-ink) 8%,transparent),color-mix(in srgb,var(--tsugi-ink) 4%,transparent));
   box-shadow:inset 0 1px 0 color-mix(in srgb,var(--tsugi-ink) 4%,transparent);
 }
-:root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-player-preferences > label.tsugi-primary-action {
+:root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-player-settings-controls > label.tsugi-primary-action {
   min-block-size:42px;width:auto;padding:8px 14px;margin:10px 0 0;border-radius:999px;
   border:1px solid var(--player-sheet-rim);background:var(--tsugi-panel);
 }
-:root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-player-preferences > .tsugi-player-appearance > .tsugi-global-appearance {padding:0;}
+:root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-player-settings-controls > .tsugi-player-appearance > .tsugi-global-appearance {padding:0;}
 @media (prefers-reduced-transparency:reduce),(forced-colors:active){
   :root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-player-preferences{
     background:var(--tsugi-canvas);backdrop-filter:none;
-  }
-  :root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-player-preferences[data-settings-scrolled] > .tsugi-player-settings-head{
-    background:var(--player-glass-neutral);backdrop-filter:none;
   }
 }
 @media (pointer:coarse){
@@ -1722,7 +1713,7 @@
 
 .oto-detail-search-pill {width:min(100%,264px);}
 
-/* Give the sticky header real breathing room from the drawer rim.
+/* Give the header real breathing room from the drawer rim.
    Its title, search, and card edges still share the same gutter. */
 :root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-settings-sheet.tsugi-player-preferences > .tsugi-player-settings-head {
   padding-block:15px 14px;
@@ -1732,7 +1723,7 @@
   font-size:clamp(20px,4.7vw,22px);
   line-height:1.18;
 }
-:root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-settings-sheet.tsugi-player-preferences > :is(section,details).tsugi-player-setting-group {
+:root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-settings-sheet .tsugi-player-settings-controls > :is(section,details).tsugi-player-setting-group {
   background:var(--tsugi-settings-panel);
   border-color:var(--tsugi-settings-rim);
   border-radius:var(--tsugi-settings-radius);

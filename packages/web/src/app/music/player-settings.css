@@ -1,7 +1,15 @@
 /* Player settings use a flat, scrollable set of tasks. Keep the approved
    Gallery/Junction/Nocturne playback surfaces outside this styling. */
-.tsugi-player-preferences{padding-inline:clamp(18px,4vw,32px);padding-block:12px 32px;scroll-padding-block:124px 12px}
-.tsugi-player-preferences > .tsugi-player-settings-head{min-height:56px;padding-block:8px;margin-block-end:6px}
+.tsugi-player-preferences{
+  --player-sheet-gutter:clamp(18px,4vw,32px);
+  display:flex;flex-direction:column;overflow:clip;
+  padding-inline:var(--player-sheet-gutter);padding-block:12px 32px;
+}
+.tsugi-player-settings-controls{
+  min-block-size:0;flex:1;overflow-y:auto;overscroll-behavior-y:contain;scroll-padding-block:12px;
+  margin-inline:calc(-1 * var(--player-sheet-gutter));padding-inline:var(--player-sheet-gutter);
+}
+.tsugi-player-preferences > .tsugi-player-settings-head{flex:none;min-height:56px;padding-block:8px;margin-block-end:6px}
 .tsugi-player-preferences .tsugi-player-settings-head h2{font-size:clamp(21px,4vw,26px);font-weight:600;line-height:1.2}
 .tsugi-player-preferences .tsugi-player-settings-head > button{min-width:40px;min-height:40px;flex:none}
 .tsugi-player-setting-group{min-width:0;padding:16px 0 18px;margin:0;border-bottom:1px solid var(--tsugi-line);font-size:14px}
@@ -59,12 +67,10 @@
 }
 .tsugi-player-settings-search{grid-column:1/-1;min-width:0}
 .tsugi-player-preferences{
-  --player-glass-neutral:var(--tsugi-canvas);
   --player-glass-neutral-ink:var(--tsugi-ink);
 }
 @supports (color:oklch(from black l 0 h)){
   .tsugi-player-preferences{
-    --player-glass-neutral:oklch(from var(--tsugi-canvas) l 0 h);
     --player-glass-neutral-ink:oklch(from var(--tsugi-ink) l 0 h);
   }
 }
@@ -78,7 +84,7 @@
 }
 .tsugi-player-preferences .tsugi-player-settings-search input::placeholder{color:var(--tsugi-muted);opacity:1}
 .tsugi-player-preferences .tsugi-player-settings-search :is(.UI-Input__inputContainer,.UI-BasicField__field){margin:0}
-.tsugi-player-preferences > [hidden]{display:none!important}
+.tsugi-player-settings-controls > [hidden]{display:none!important}
 .tsugi-player-setting-empty{margin:0;padding:24px 0;color:var(--tsugi-muted);font-size:14px}
 .tsugi-player-preferences .tsugi-player-transport-preview{
   min-block-size:66px;padding-block:5px;

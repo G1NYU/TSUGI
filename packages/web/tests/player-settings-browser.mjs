@@ -35,6 +35,50 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     const mini = music.getByRole('region', { name: 'Music player', exact: true });
     await hero.getByRole('button', { name: 'Play', exact: true }).click();
     await mini.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+    const settingsControls=sheet=>sheet.locator('.tsugi-player-settings-controls');
+    const checkFixedHeader=async(sheet,label)=>{
+      const header=sheet.locator('.tsugi-player-settings-head');
+      const before=await header.boundingBox();
+      const controls=await settingsControls(sheet).count()?settingsControls(sheet):sheet;
+      const bounds=await controls.boundingBox();
+      assert.ok(before&&bounds&&bounds.y>=before.y+before.height-1,'controls have a clipped viewport below the header');
+      await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
+      await page.mouse.wheel(0,502);
+      await controls.evaluate(async el=>{
+        const deadline=performance.now()+2000;
+        while(el.scrollTop<24&&performance.now()<deadline)await new Promise(resolve=>requestAnimationFrame(resolve));
+      });
+      assert.ok(await controls.evaluate(el=>el.scrollTop>=24),'the wheel scrolls only the controls');
+      assert.deepEqual(await header.boundingBox(),before,'title, search and close stay in place');
+      const headerFit=await header.evaluate(el=>{
+        const title=el.querySelector('h2').getBoundingClientRect();
+        const search=el.querySelector('[data-tsugi-search]').getBoundingClientRect();
+        const close=el.querySelector('button').getBoundingClientRect();
+        return Math.abs(title.left-search.left)<=1&&search.top-title.bottom>=12&&close.left-title.right>=10;
+      });
+      assert.ok(headerFit,'header gutters, search spacing and Close clearance remain aligned');
+      assert.ok(await header.evaluate(el=>{
+        const style=getComputedStyle(el);
+        return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.backdropFilter==='none';
+      }),'scrolling does not paint a second layer over the drawer');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,label+'-'+page.viewportSize().width+'.png')});
+    };
+    await music.getByRole('button',{name:'Radio & Sets',exact:true}).click();
+    const openSettings=music.getByRole('button',{name:'Open player settings',exact:true});
+    for(const [width,height] of [[2048,1124],[440,820]]){
+      await page.setViewportSize({width,height});
+      await openSettings.click();
+      const sheet=page.getByRole('dialog',{name:'Player settings',exact:true});
+      await checkFixedHeader(sheet,'radio-player-settings-scrolled');
+      await sheet.getByRole('searchbox',{name:'Search settings',exact:true}).fill('visualizer');
+      assert.equal(await settingsControls(sheet).evaluate(el=>el.scrollTop),0,'search resets the controls, not the header');
+      await sheet.getByRole('button',{name:'Close',exact:true}).click();
+      await sheet.waitFor({state:'hidden'});
+      assert.ok(await openSettings.evaluate(node=>node===document.activeElement),'Close returns focus to the workspace opener');
+    }
+    await page.setViewportSize({width:2048,height:1124});
+    await music.getByRole('button',{name:'Discover',exact:true}).click();
+    assert.equal(await mini.getByRole('button',{name:'Pause',exact:true}).count(),1,'settings does not interrupt playback');
     if (glassOnly) {
       const frost=mini.locator('[data-ui="mini-frost-art"]');
       await frost.locator('img').evaluate(img=>img.decode());
@@ -185,7 +229,7 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     await shot('TSUGI Player defaults - compact');
     await settings.getByRole('combobox',{name:'Listening mascot',exact:true}).scrollIntoViewIfNeeded();
     await shot('TSUGI Player defaults - compact lower');
-    await settings.evaluate(node=>{node.scrollTop=0;});
+    await settingsControls(settings).evaluate(node=>{node.scrollTop=0;});
     await page.setViewportSize({width:2048,height:1124});
     await choosePlayerSetting(layout, 'nocturne');
     const previewTrace=settings.locator('[data-transport-preview][data-transport-theme="trace"] [data-transport-action="toggle"]');
@@ -299,7 +343,7 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     await selectedPill.waitFor({state:'visible'});
     assert.match(await selectedPill.evaluate(el=>getComputedStyle(el).backgroundImage),/^linear-gradient\(168deg,/, 'the travelling layout pill uses the shared finish');
 
-    await settings.evaluate(node => { node.scrollTop = 0; });
+    await settingsControls(settings).evaluate(node => { node.scrollTop = 0; });
     await page.mouse.move(110, 150);
     await layout.getByRole('button',{name:'Nocturne',exact:true}).blur();
     const neutral = await settings.evaluate(el => {
@@ -376,7 +420,7 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
       assert.notEqual(before.scrollbar,'none','native draggable scrollbar remains available');
       // Radix hides its surroundings from assistive technology while the
       // listbox is open, but the same drawer must not scroll underneath it.
-      const drawer=page.locator('.tsugi-player-preferences');
+      const drawer=page.locator('.tsugi-player-settings-controls');
       const drawerScroll=await drawer.evaluate(el=>el.scrollTop);
       const box = await viewport.boundingBox();
       await page.mouse.move(box.x+box.width/2, box.y+box.height/2);
@@ -465,12 +509,9 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     await page.setViewportSize({width:2560,height:1440});
     await checkWheel();
     await checkDrawerSwitches();
-    await settings.evaluate(node=>{node.scrollTop=0;});
+    await settingsControls(settings).evaluate(node=>{node.scrollTop=0;});
     await shot('TSUGI Player settings - centered switches');
-    await settings.evaluate(node=>{node.scrollTop=180;});
-    await page.waitForFunction(()=>document.querySelector('.tsugi-player-preferences')?.hasAttribute('data-settings-scrolled'));
-    assert.ok(await settings.locator('.tsugi-player-settings-head').evaluate(head=>getComputedStyle(head).backdropFilter.includes('blur')),
-      'the sticky header stays legible above content while scrolling');
+    await checkFixedHeader(settings,'expanded-player-settings-scrolled');
 
     assert.ok(await transport.evaluate(node => {
       const indicator = node.querySelector('[data-ui-dropdown-indicator]');

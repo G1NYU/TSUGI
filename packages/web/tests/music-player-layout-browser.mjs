@@ -773,13 +773,13 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       const style=getComputedStyle(node);
       return style.fontFamily.includes('Inter Display')&&style.fontWeight==='600'&&style.fontSize==='22px'&&style.fontStretch==='100%';
     }),'settings use the approved playlist family and real Semibold panel scale');
-    assert.equal(await accentSettings.locator('.tsugi-player-settings-head').evaluate(node=>getComputedStyle(node).position),'sticky');
-    assert.equal(await accentSettings.locator('.tsugi-player-settings-head').evaluate(node=>getComputedStyle(node).top),'0px','the sheet itself already clears the native strip');
     assert.ok(await accentSettings.evaluate(node=>{
-      node.scrollTop=0;
-      const head=node.querySelector('.tsugi-player-settings-head').getBoundingClientRect(), first=node.querySelector(':scope > .tsugi-player-setting-group').getBoundingClientRect();
-      return first.top>=head.bottom-1;
-    }),'the first settings row is not hidden under the header');
+      const controls=node.querySelector('.tsugi-player-settings-controls');
+      controls.scrollTop=0;
+      const head=node.querySelector('.tsugi-player-settings-head').getBoundingClientRect();
+      const first=controls.querySelector('.tsugi-player-setting-group').getBoundingClientRect();
+      return first.top>=head.bottom-1&&controls.getBoundingClientRect().top>=head.bottom-1;
+    }),'the first settings row and its scrolling viewport start below the fixed header');
     // All ten audio badge styles use the same live labels and audio request.
     const packPicker=accentSettings.getByRole('combobox',{name:'Audio badge pack',exact:true});
     const liveBadges=stage.locator('[data-audio-badges="true"]').first();
