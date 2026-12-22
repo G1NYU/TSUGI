@@ -79,6 +79,7 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     for(const heading of [dramaTitle,japanHeading])assert.ok(await heading.evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].replace(/["']/g,'')==='Amanojaku'&&document.fonts.check('400 28px Amanojaku')),'annotated headings use the loaded Amanojaku face');
     assert.equal(await collection.getByText(/Featured screening|Five screening rooms|The program|Your screening room/).count(),0,'catalogue does not label its visual treatment');
     assert.equal(await collection.locator('.tsugi-drama-mast p').count(),0);
+    if(screenshotDir)await page.waitForFunction(()=>{const art=document.querySelector('.tsugi-drama-hero-art img');return art?.complete&&art.naturalWidth>0&&Number(getComputedStyle(art).opacity)>.98;});
     await verifyWatchBrowseHero({page,artSelector:'.tsugi-drama-hero-art',screenshotDir,tag:'asian-drama'});
     await page.setViewportSize({width:1440,height:900});
     const stage = collection.locator('.tsugi-drama-premiere');
@@ -183,10 +184,38 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     await countryJump.selectOption('IN');
     await page.waitForFunction(()=>document.activeElement?.id==='tsugi-drama-IN');
     assert.ok((await page.evaluate(()=>window.__stremioFixture.dramaCalls)).every(call=>call.profileId===1));
-    for(const width of [2048,1440,1024,768,390,360]){
-      await page.setViewportSize({width,height:900});
+    for(const width of [2560,2048,1440,1024,768,440,390,360]){
+      await page.setViewportSize({width,height:width===2560?1440:900});
       await sectionNav.getByRole('button',{name:'Featured',exact:true}).click();
       const stageBox = await stage.boundingBox();
+      const featuredLayout=await collection.evaluate(el=>{
+        const box=selector=>el.querySelector(selector).getBoundingClientRect();
+        const stage=el.querySelector('.tsugi-drama-premiere');
+        const panel=box('.tsugi-drama-hero');
+        const copy=box('.tsugi-drama-hero h2');
+        const nav=el.querySelector('.tsugi-drama-jump');
+        const resume=stage.nextElementSibling;
+        const firstCountry=resume.nextElementSibling;
+        return {
+          navInside:nav.getBoundingClientRect().bottom<=copy.top&&nav.getBoundingClientRect().top>=panel.top,
+          navPaint:getComputedStyle(nav).backgroundColor,
+          resumeGap:resume.getBoundingClientRect().top-stage.getBoundingClientRect().bottom,
+          firstCountryGap:firstCountry.getBoundingClientRect().top-resume.getBoundingClientRect().bottom,
+          countryAlign:Math.abs(box('.tsugi-drama-program').left-copy.left),
+          height:[...el.querySelectorAll('.tsugi-drama-actions>button,.tsugi-drama-jump :is(button,select)')].map(button=>button.getBoundingClientRect().height)
+        };
+      });
+      assert.ok(featuredLayout.navInside&&featuredLayout.navPaint==='rgba(0, 0, 0, 0)','shortcuts sit inside Featured without an opaque horizontal bar '+width);
+      assert.ok(featuredLayout.resumeGap<=22&&featuredLayout.firstCountryGap<=26&&featuredLayout.countryAlign<=1,'the hero, resume and first shelf share tight aligned spacing at '+width+' '+JSON.stringify(featuredLayout));
+      assert.ok(featuredLayout.height.every(height=>height===44),'Featured actions and shortcuts use equal 44px targets at '+width);
+
+      const singleResume=await collection.locator('.tsugi-drama-resume').evaluate(button=>{
+        const art=button.querySelector('.tsugi-drama-resume-art').getBoundingClientRect();
+        const text=button.children[1].getBoundingClientRect();
+        return {height:button.getBoundingClientRect().height,art:art.height,text:text.height};
+      });
+      assert.ok(singleResume.art<=54.5&&singleResume.height<=Math.max(64,singleResume.art+8,singleResume.text+8)+1,
+        'single resume keeps a compact thumbnail without clipping wrapped labels at '+width+' '+JSON.stringify(singleResume));
       const bounds = await region.getByRole('button').evaluateAll(buttons=>buttons.map(button=>button.getBoundingClientRect().toJSON()));
       assert.ok(bounds.every(({height,width,x,y})=>height>=44&&width>=44&&x>=stageBox.x&&y>=stageBox.y),'country controls keep useful hit targets at '+width);
       assert.ok(new Set(bounds.map(({y})=>Math.round(y))).size===(width<=440?2:1),'country controls use the intended full-width rows at '+width);
@@ -291,8 +320,15 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     await link.waitFor();
     assert.equal(await link.getAttribute('href'),'https://www.youtube.com/watch?v=abcdefghijk');
     assert.ok(await amv.evaluate(el=>el.clientWidth+1>=el.scrollWidth),'AMV fits the compact Watch workspace');
+    await page.evaluate(()=>{window.__stremioFixture.profiles[0].history=[];});
     await nav.getByRole('button',{name:'Asian Drama',exact:true}).click();
     await collection.waitFor();
+    await collection.locator('.tsugi-drama-hero-art img').waitFor();
+    const emptyResume=collection.locator('section[aria-labelledby="tsugi-drama-continue"]');
+    assert.equal(await emptyResume.locator(':scope > *').count(),1,'empty resume leaves only the header, not a placeholder row');
+    assert.ok((await emptyResume.boundingBox()).height<=44,'the empty Continue Watching section uses one row');
+    await emptyResume.getByRole('button',{name:'Viewing history'}).click();
+    assert.equal(await library.locator('#tsugi-drama-library').evaluate(el=>document.activeElement===el),true);
     await nav.getByRole('button',{name:'AMVs',exact:true}).click();
     await link.waitFor();
     assert.deepEqual(externalVideoRequests, [], 'browsing/saving AMVs does not contact YouTube');

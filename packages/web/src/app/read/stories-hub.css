@@ -16,7 +16,7 @@
 .tsugi-story-hero-grid { --story-kicker-inset:24px; display:grid; grid-template-columns:minmax(0,2.25fr) minmax(0,1fr); gap:14px; }
 .tsugi-story-hero,.tsugi-story-library-feature,.tsugi-story-moods>button { position:relative; min-width:0; overflow:hidden; isolation:isolate; background-size:cover; background-position:center; border-radius:11px; color:#f1eee8; }
 .tsugi-story-hero,.tsugi-story-library-feature { min-height:clamp(330px,29vw,400px); }
-.tsugi-story-hero { --story-hero-inset:clamp(22px,3vw,38px); display:flex; flex-direction:column; align-items:flex-start; justify-content:space-between; gap:8px; padding:var(--story-kicker-inset) var(--story-hero-inset) var(--story-hero-inset); background-color:#181a2b; background-position:center 49%; }
+.tsugi-story-hero { --story-hero-inset:clamp(22px,3vw,38px); display:flex; flex-direction:column; align-items:flex-start; justify-content:space-between; gap:8px; padding:var(--story-kicker-inset) var(--story-hero-inset) var(--story-hero-inset); background-color:#181a2b; background-image:var(--story-overview-art); background-position:center 49%; }
 .tsugi-story-hero::before,.tsugi-story-library-feature::before,.tsugi-story-moods>button::before { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; }
 .tsugi-story-hero::before { background:linear-gradient(90deg,#121215f7 0%,#121215dc 25%,#12121555 70%,#12121512),linear-gradient(0deg,#101012b3,transparent 65%); }
 .tsugi-story-hero-copy { max-width:min(100%,calc(550px - var(--story-hero-inset) - var(--story-hero-inset))); }
@@ -243,4 +243,29 @@
 
 @media (forced-colors:none) {
   :root[data-host='desktop'] .tsugi-story-layout:has(> .tsugi-selection-glide[data-ready]:not([hidden])) > button[aria-pressed='true']:not(:hover) { background:transparent; }
+}
+
+/* Paint the Overview landscape across row one. Saved Stories still owns its
+   own art and card hit area; on compact it stays on the following row. */
+:root[data-host='desktop'] .yomi-workspace .tsugi-story-hero-grid {
+  position:relative;
+  isolation:isolate;
+}
+:root[data-host='desktop'] .yomi-workspace .tsugi-story-hero-grid::before {
+  content:'';
+  position:absolute;
+  grid-row:1 / 2;
+  grid-column:1 / -1;
+  inset-block:0;
+  inset-inline:calc(-1 * var(--yomi-reading-gutter));
+  z-index:-1;
+  pointer-events:none;
+  background:linear-gradient(90deg,#121215f7 0%,#121215dc 25%,#12121555 70%,#12121512),
+    linear-gradient(0deg,#101012b3,transparent 65%),var(--story-overview-art) center 49% / cover no-repeat;
+  mask-image:linear-gradient(to bottom,#000 74%,transparent);
+}
+:root[data-host='desktop'] .yomi-workspace .tsugi-story-hero { background:none; }
+:root[data-host='desktop'] .yomi-workspace .tsugi-story-hero::before { content:none; }
+@media (max-width:900px) {
+  :root[data-host='desktop'] .yomi-workspace .tsugi-story-hero-grid::before { background-position:74% center; }
 }

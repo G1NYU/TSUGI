@@ -114,8 +114,8 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     assert.equal(await searchCount(),0,'opening the enabled hub does not perform a request');
     const overviewHero=stories.locator('[data-ui="story-overview-hero"]');
     await overviewHero.waitFor();
-    const heroArt=await overviewHero.locator('.tsugi-story-hero').evaluate(async card=>{
-      const background=getComputedStyle(card).backgroundImage;
+    const heroArt=await overviewHero.evaluate(async grid=>{
+      const background=getComputedStyle(grid,'::before').backgroundImage;
       const image=new Image();image.src='/design/stories/night-train.webp';await image.decode();
       return {background,width:image.naturalWidth,height:image.naturalHeight};
     });
@@ -127,10 +127,15 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
         const [a,b]=[left,right].map(card=>card.getBoundingClientRect());
         const [k,l]=[left,right].map(card=>card.querySelector('.tsugi-story-art-kicker').getBoundingClientRect());
         const copy=left.querySelector('.tsugi-story-hero-copy').getBoundingClientRect();
+        const grid=node.getBoundingClientRect(),surface=node.closest('.tsugi-reading-content').getBoundingClientRect();
+        const paint=getComputedStyle(node,'::before');
+        const artLeading=grid.left+parseFloat(paint.left)-surface.left;
+        const artTrailing=surface.right-grid.right+parseFloat(paint.right);
         return {tops:k.top-l.top,insets:[k.top-a.top,l.top-b.top],copyGap:copy.top-k.bottom,copyStart:k.left-copy.left,
-          stacked:a.bottom<=b.top,heroFont:getComputedStyle(left.querySelector('h2')).fontFamily};
+          stacked:a.bottom<=b.top,artLeading,artTrailing,heroFont:getComputedStyle(left.querySelector('h2')).fontFamily};
       });
       assert.equal(geometry.stacked,stacked);
+      assert.ok(Math.abs(geometry.artLeading)<=1&&Math.abs(geometry.artTrailing)<=1,'Stories art bleeds to both edges without moving either card');
       assert.ok(Math.abs(geometry.insets[1]-24)<1.5&&geometry.copyGap>=0&&Math.abs(geometry.copyStart)<1.5,JSON.stringify(geometry));
       if(stacked)assert.ok(geometry.copyGap<=1,'the compact caption stays with the story headline');
       else assert.ok(Math.abs(geometry.insets[0]-24)<1.5&&Math.abs(geometry.tops)<1.5,'the desktop hero eyebrows align: '+JSON.stringify(geometry));

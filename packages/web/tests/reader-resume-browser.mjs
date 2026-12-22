@@ -169,6 +169,20 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
       const backdrop = await sourceArt.evaluate(node=>({filter:getComputedStyle(node).filter,scale:getComputedStyle(node).scale}));
       assert.deepEqual(backdrop,{filter:'brightness(0.75) blur(4px)',scale:'1.04'},'only the enlarged source cover is slightly softened');
       assert.equal(await sourceCover.evaluate(node=>getComputedStyle(node).filter),'none','jacket stays sharp');
+      const edges=await hero.evaluate(node=>{
+        const art=node.querySelector('[data-ui="series-backdrop"]').getBoundingClientRect();
+        const surface=node.closest('.tsugi-reading-content');
+        const rect=surface.getBoundingClientRect();
+        const cover=node.querySelector('.tsugi-spotlight-source-cover').getBoundingClientRect();
+        const heading=node.querySelector('.tsugi-spotlight-copy').getBoundingClientRect();
+        return {
+          leading:art.left-rect.left,trailing:rect.right-art.right,
+          coverTrailing:rect.right-cover.right,titleLeading:heading.left-rect.left,
+          overflow:surface.scrollWidth-surface.clientWidth,
+        };
+      });
+      assert.ok(Math.abs(edges.leading)<=1&&Math.abs(edges.trailing)<=1&&edges.overflow<=1,'Manga artwork fills the content canvas: '+JSON.stringify(edges));
+      assert.ok(edges.coverTrailing>12&&edges.titleLeading>12,'Title and cover retain their own safe gutters');
       if(screenshotDir)await page.screenshot({path:screenshotDir+'/reader-manga-shelf-art-'+width+'.png',animations:'disabled'});
     }
     await page.setViewportSize({width:1440,height:1000});

@@ -287,7 +287,7 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
     </div>
 
     <section className="tsugi-drama-section" aria-labelledby={guideKey('continue')}>
-      <header className="tsugi-drama-section-head"><h2 id={guideKey('continue')} tabIndex={-1}><Trans>Continue watching</Trans></h2>
+      <header className="tsugi-drama-section-head"><h2 id={guideKey('continue')} tabIndex={-1} className={!resumable.length&&!historyError?'sr-only':undefined}><Trans>Continue watching</Trans></h2>
         <button type="button" className="tsugi-drama-text" onClick={() => showLibrary('history')}><Trans>Viewing history</Trans><span aria-hidden="true">›</span></button>
       </header>
       {resumable.length ? <div className="tsugi-drama-resume-grid">{resumable.map(({item, progress}) => {
@@ -296,7 +296,7 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
           <span className="tsugi-drama-resume-art"><Artwork src={item.background ?? item.poster ?? ''} alt=""/><span style={{width: percentage + '%'}}/></span>
           <span><strong>{item.name}</strong><small>{progress.episodeTitle || regionName(item.originCountry)}</small><small><Trans>{percentage}% watched</Trans></small></span>
         </button>;
-      })}</div> : <p className="tsugi-drama-empty">{historyError ? <Trans>Watch history is unavailable.</Trans> : <Trans>No dramas in progress.</Trans>}</p>}
+      })}</div> : historyError && <p className="tsugi-drama-empty" role="status"><Trans>Watch history is unavailable.</Trans></p>}
     </section>
 
     {screeningRooms.map(({code, language, local}, i) => {

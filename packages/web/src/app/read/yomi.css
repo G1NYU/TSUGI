@@ -6,7 +6,8 @@
   --tsugi-feature-font:var(--tsugi-font);
 }
 :root[data-host='desktop'] .yomi-workspace .tsugi-reading-content {
-  padding:28px var(--tsugi-page-gap,32px) 64px;
+  --yomi-reading-gutter:var(--tsugi-page-gap,32px);
+  padding:28px var(--yomi-reading-gutter) 64px;
   min-width:0;
 }
 /* Series uses the available width on the trailing edge while keeping its
@@ -603,7 +604,7 @@
   .yomi-workspace .tsugi-series-actions { margin-top:18px; }
 }
 @media(max-width:1000px) {
-  :root[data-host='desktop'] .yomi-workspace .tsugi-reading-content { padding-inline:22px; }
+  :root[data-host='desktop'] .yomi-workspace .tsugi-reading-content { --yomi-reading-gutter:22px; }
   :root[data-host='desktop'] .yomi-workspace .tsugi-reading-header { flex-wrap:wrap; gap:18px; }
   :root[data-host='desktop'] .yomi-workspace :is(.tsugi-reading-global,.tsugi-manga-global-search) { width:min(360px,100%); }
   :root[data-host='desktop'] .yomi-workspace .tsugi-spotlight-copy { max-width:78%; padding:28px; }
@@ -618,7 +619,7 @@
   .yomi-chapter-reader .tsugi-reader-chapter-label { max-width:90px; }
 }
 @media(max-width:760px) {
-  :root[data-host='desktop'] .yomi-workspace .tsugi-reading-content { padding:20px 16px 48px; }
+  :root[data-host='desktop'] .yomi-workspace .tsugi-reading-content { --yomi-reading-gutter:16px; padding-block:20px 48px; }
   :root[data-host='desktop'] .yomi-workspace .tsugi-reading-header { min-height:0; margin-bottom:22px; gap:16px; }
   :root[data-host='desktop'] .yomi-workspace .tsugi-reading-header h1 { font-size:29px; }
   :root[data-host='desktop'] .yomi-workspace :is(.tsugi-reading-global,.tsugi-manga-global-search) { width:100%; }
@@ -662,7 +663,7 @@
 @media(max-width:480px) {
   .yomi-repository-row { grid-template-columns:minmax(0,1fr); gap:12px; }
   .yomi-repository-row > button { justify-self:start; }
-  :root[data-host='desktop'] .yomi-workspace .tsugi-reading-content { padding-inline:12px; }
+  :root[data-host='desktop'] .yomi-workspace .tsugi-reading-content { --yomi-reading-gutter:12px; }
   :root[data-host='desktop'] .yomi-workspace .tsugi-manga-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:22px 12px; }
   :root[data-host='desktop'] .yomi-workspace .yomi-series-hero { grid-template-columns:minmax(0,1fr); padding:20px; }
   :root[data-host='desktop'] .yomi-workspace .yomi-series-hero > .tsugi-manga-cover { width:120px; }
@@ -1350,3 +1351,37 @@
 .yomi-language-mark { inline-size:21px; block-size:15px; flex:none; display:block; object-fit:contain; }
 .yomi-source-language-menu .UI-DropdownMenu__item > .yomi-language-mark { margin-inline-end:0; }
 .yomi-language-mark-globe { color:var(--tsugi-accent); padding-inline:3px; }
+
+/* The landing artwork can bleed through the reading gutter without shifting
+   the title, cover, actions or the library that follows. Plain panels stay put. */
+:root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight[data-design-area='read'] {
+  --yomi-art-bleed:var(--yomi-reading-gutter);
+}
+:root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight[data-design-area='read']:has(> .tsugi-spotlight-backdrop > :is(img,svg)) {
+  overflow:visible;
+  background:transparent;
+  border-color:transparent;
+  border-radius:0;
+}
+:root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight[data-design-area='read'][data-artwork-mode='featured'] {
+  --yomi-art-bleed:calc(var(--yomi-reading-gutter) + 1px); /* retain the featured grid's 1px box */
+}
+:root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight[data-design-area='read'] > .tsugi-spotlight-backdrop:has(> :is(img,svg)) {
+  inset-inline:calc(-1 * var(--yomi-art-bleed));
+  inline-size:auto;
+  mask-image:linear-gradient(to bottom,#000 74%,transparent);
+}
+@media (prefers-reduced-transparency:no-preference) and (forced-colors:none) {
+  :root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight[data-design-area='read']:has(> img.book-detail-ambience) {
+    overflow:visible;
+    background:transparent;
+    border-color:transparent;
+    border-radius:0;
+  }
+  :root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight[data-design-area='read'] > img.book-detail-ambience {
+    inset-inline:calc(-1 * var(--yomi-art-bleed));
+    inline-size:calc(100% + 2 * var(--yomi-art-bleed));
+    max-inline-size:none;
+    mask-image:linear-gradient(to bottom,transparent,#000 22%,#000 72%,transparent);
+  }
+}
