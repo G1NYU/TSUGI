@@ -71,8 +71,8 @@ for contour in [[70,63,105,66,107],[336,296,334,293,300]]:
     trace(contour,.52)
 trace([61,78,191,80,81,82,13,312,311,310,415,308,291],.43)
 
-# A swept, closed cranium behind the face rim. Deliberately no portrait hair
-# texture: the material is formed by grains, silhouettes and silver highlights.
+# A rounded cranium loft starts at the face rim and closes behind the head.
+# The crown broadens evenly above both temples without shifting the face.
 for _ in range(2350):
     index=random.randrange(len(outline))
     a,b=(vertices[outline[i%len(outline)]] for i in (index,index+1))
@@ -81,10 +81,8 @@ for _ in range(2350):
     inflate=math.sin(math.pi*u)**.7
     taper=math.cos(u*math.pi/2)
     crown=max(0,(oy-2.6)/5.7)
-    x=ox*taper*(1+.14*inflate)-2.15*crown*inflate
-    y=(oy+1.6*(max(0,oy)/8.3)**2*inflate)*taper
-    y+=3.8*inflate*max(0,oy/8.3)
-    y+=.70*inflate
+    x=ox*taper*(1+(.14+.60*crown*(1-crown))*inflate)
+    y=oy*taper+(.70+5.0*crown**1.25)*inflate
     z=mix(oz,-8.8,u)-.88*inflate
     add(x,y,z,.10+.48*crown+.19*max(0,x/7.7)-.24*u+random.uniform(-.045,.085))
 
