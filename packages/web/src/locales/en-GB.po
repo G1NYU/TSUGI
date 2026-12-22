@@ -6910,3 +6910,39 @@ msgstr "{elapsed} of {total}"
 #: src/app/music/tape-deck.tsx
 msgid "One"
 msgstr "One"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose a JPG, PNG or WebP up to {HOME_BACKGROUND_MB} MB and {HOME_BACKGROUND_EDGE} pixels on either side. The image stays on this device and only changes Home."
+msgstr "Choose a JPG, PNG or WebP up to {HOME_BACKGROUND_MB} MB and {HOME_BACKGROUND_EDGE} pixels on either side. The image stays on this device and only changes Home."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose a valid JPG, PNG or WebP no larger than {HOME_BACKGROUND_EDGE} pixels on either side."
+msgstr "Choose a valid JPG, PNG or WebP no larger than {HOME_BACKGROUND_EDGE} pixels on either side."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose an image no larger than {HOME_BACKGROUND_MB} MB."
+msgstr "Choose an image no larger than {HOME_BACKGROUND_MB} MB."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose image"
+msgstr "Choose image"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Couldn’t save the Home background. Your previous choice was kept."
+msgstr "Couldn’t save the Home background. Your previous choice was kept."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Default Home background restored."
+msgstr "Default Home background restored."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Home background"
+msgstr "Home background"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Home background updated."
+msgstr "Home background updated."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Restore default background"
+msgstr "Restore default background"

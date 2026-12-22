@@ -6856,3 +6856,39 @@ msgstr ""
 #: src/components/shell/watch-saved.tsx
 msgid "Up first"
 msgstr ""
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose a JPG, PNG or WebP up to {HOME_BACKGROUND_MB} MB and {HOME_BACKGROUND_EDGE} pixels on either side. The image stays on this device and only changes Home."
+msgstr ""
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose a valid JPG, PNG or WebP no larger than {HOME_BACKGROUND_EDGE} pixels on either side."
+msgstr ""
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose an image no larger than {HOME_BACKGROUND_MB} MB."
+msgstr ""
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose image"
+msgstr ""
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Couldn’t save the Home background. Your previous choice was kept."
+msgstr ""
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Default Home background restored."
+msgstr ""
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Home background"
+msgstr ""
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Home background updated."
+msgstr ""
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Restore default background"
+msgstr ""

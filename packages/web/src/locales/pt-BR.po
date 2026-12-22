@@ -5803,3 +5803,39 @@ msgstr "Sua avaliação"
 #: src/app/settings/cache.tsx
 msgid "Your watch history and totals."
 msgstr "Seu histórico de exibição e totais."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose a JPG, PNG or WebP up to {HOME_BACKGROUND_MB} MB and {HOME_BACKGROUND_EDGE} pixels on either side. The image stays on this device and only changes Home."
+msgstr "Escolha um JPG, PNG ou WebP de até {HOME_BACKGROUND_MB} MB e {HOME_BACKGROUND_EDGE} pixels por lado. A imagem fica neste dispositivo e só altera a tela inicial."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose a valid JPG, PNG or WebP no larger than {HOME_BACKGROUND_EDGE} pixels on either side."
+msgstr "Escolha um JPG, PNG ou WebP válido de até {HOME_BACKGROUND_EDGE} pixels por lado."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose an image no larger than {HOME_BACKGROUND_MB} MB."
+msgstr "Escolha uma imagem de até {HOME_BACKGROUND_MB} MB."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose image"
+msgstr "Escolher imagem"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Couldn’t save the Home background. Your previous choice was kept."
+msgstr "Não foi possível salvar o fundo da tela inicial. A escolha anterior foi mantida."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Default Home background restored."
+msgstr "Fundo padrão da tela inicial restaurado."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Home background"
+msgstr "Fundo da tela inicial"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Home background updated."
+msgstr "Fundo da tela inicial atualizado."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Restore default background"
+msgstr "Restaurar fundo padrão"

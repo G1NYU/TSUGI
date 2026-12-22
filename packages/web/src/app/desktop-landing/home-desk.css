@@ -181,3 +181,9 @@
   .tsugi-home-desk .queue-item[aria-pressed=true]{border-color:Highlight}
   .tsugi-home-desk :is(.mast,.shell) button:focus-visible{outline-color:Highlight}
 }
+
+.tsugi-home-desk[data-desk-wallpaper='custom']::before {
+  --desk-ocean-position:center;
+  --desk-ocean-size:cover;
+  --desk-ocean-title-scrim:linear-gradient(to bottom,color-mix(in srgb,var(--bg) 78%,transparent),color-mix(in srgb,var(--bg) 69%,transparent) 25%,color-mix(in srgb,var(--bg) 25%,transparent) 55%);
+}

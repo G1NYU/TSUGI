@@ -74,8 +74,8 @@ const ascii = (bytes: Uint8Array, at: number, value: string) =>
   at >= 0 && at + value.length <= bytes.length && [...value].every((char, i) => bytes[at+i] === char.charCodeAt(0));
 /** Inspect bounded raster dimensions before invoking a browser decoder. The
  * decoder still has to validate the full image; extensions/MIME are not trust. */
-export function mascotImageInfo(bytes: Uint8Array, maxEdge = MAX_MASCOT_EDGE): MascotImageInfo | null {
-  if (bytes.length < 10 || bytes.length > MAX_MASCOT_BYTES) return null;
+export function mascotImageInfo(bytes: Uint8Array, maxEdge = MAX_MASCOT_EDGE, maxBytes = MAX_MASCOT_BYTES): MascotImageInfo | null {
+  if (bytes.length < 10 || bytes.length > maxBytes) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let result: MascotImageInfo | null = null;
   if (bytes.length >= 33 && bytes[0] === 137 && ascii(bytes,1,'PNG') &&

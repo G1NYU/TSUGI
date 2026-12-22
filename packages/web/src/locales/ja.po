@@ -22313,3 +22313,39 @@ msgstr "Zoom で"
 #. js-lingui-explicit-id
 msgid "Zoom out"
 msgstr "Zoom 出る"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose a JPG, PNG or WebP up to {HOME_BACKGROUND_MB} MB and {HOME_BACKGROUND_EDGE} pixels on either side. The image stays on this device and only changes Home."
+msgstr "{HOME_BACKGROUND_MB} MB以内で縦横ともに{HOME_BACKGROUND_EDGE}ピクセル以下のJPG、PNG、WebPを選択してください。画像はこのデバイスに保存され、ホーム画面にだけ適用されます。"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose a valid JPG, PNG or WebP no larger than {HOME_BACKGROUND_EDGE} pixels on either side."
+msgstr "縦横ともに{HOME_BACKGROUND_EDGE}ピクセル以下の有効なJPG、PNG、WebPを選択してください。"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose an image no larger than {HOME_BACKGROUND_MB} MB."
+msgstr "{HOME_BACKGROUND_MB} MB以下の画像を選択してください。"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose image"
+msgstr "画像を選ぶ"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Couldn’t save the Home background. Your previous choice was kept."
+msgstr "ホーム画面の背景を保存できませんでした。以前の設定はそのままです。"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Default Home background restored."
+msgstr "ホーム画面の背景を既定に戻しました。"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Home background"
+msgstr "ホーム画面の背景"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Home background updated."
+msgstr "ホーム画面の背景を更新しました。"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Restore default background"
+msgstr "既定の背景に戻す"

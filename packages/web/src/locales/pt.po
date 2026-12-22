@@ -23769,3 +23769,39 @@ msgstr "Ampliar"
 #. js-lingui-explicit-id
 msgid "Zoom out"
 msgstr "Reduzir"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose a JPG, PNG or WebP up to {HOME_BACKGROUND_MB} MB and {HOME_BACKGROUND_EDGE} pixels on either side. The image stays on this device and only changes Home."
+msgstr "Escolhe um JPG, PNG ou WebP até {HOME_BACKGROUND_MB} MB e {HOME_BACKGROUND_EDGE} píxeis de cada lado. A imagem fica neste dispositivo e só altera o ecrã inicial."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose a valid JPG, PNG or WebP no larger than {HOME_BACKGROUND_EDGE} pixels on either side."
+msgstr "Escolhe um JPG, PNG ou WebP válido com até {HOME_BACKGROUND_EDGE} píxeis de cada lado."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose an image no larger than {HOME_BACKGROUND_MB} MB."
+msgstr "Escolhe uma imagem com até {HOME_BACKGROUND_MB} MB."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose image"
+msgstr "Escolher imagem"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Couldn’t save the Home background. Your previous choice was kept."
+msgstr "Não foi possível guardar o fundo do ecrã inicial. A escolha anterior foi mantida."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Default Home background restored."
+msgstr "Fundo predefinido do ecrã inicial reposto."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Home background"
+msgstr "Fundo do ecrã inicial"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Home background updated."
+msgstr "Fundo do ecrã inicial atualizado."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Restore default background"
+msgstr "Repor o fundo predefinido"

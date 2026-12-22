@@ -23764,3 +23764,39 @@ msgstr "Perbesar"
 #. js-lingui-explicit-id
 msgid "Zoom out"
 msgstr "Perkecil"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose a JPG, PNG or WebP up to {HOME_BACKGROUND_MB} MB and {HOME_BACKGROUND_EDGE} pixels on either side. The image stays on this device and only changes Home."
+msgstr "Pilih JPG, PNG, atau WebP hingga {HOME_BACKGROUND_MB} MB dan {HOME_BACKGROUND_EDGE} piksel di setiap sisi. Gambar tersimpan di perangkat ini dan hanya mengubah Beranda."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose a valid JPG, PNG or WebP no larger than {HOME_BACKGROUND_EDGE} pixels on either side."
+msgstr "Pilih JPG, PNG, atau WebP yang valid dengan ukuran maksimal {HOME_BACKGROUND_EDGE} piksel di setiap sisi."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose an image no larger than {HOME_BACKGROUND_MB} MB."
+msgstr "Pilih gambar berukuran maksimal {HOME_BACKGROUND_MB} MB."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose image"
+msgstr "Pilih gambar"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Couldn’t save the Home background. Your previous choice was kept."
+msgstr "Latar Beranda tidak dapat disimpan. Pilihan sebelumnya tetap digunakan."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Default Home background restored."
+msgstr "Latar bawaan Beranda dipulihkan."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Home background"
+msgstr "Latar Beranda"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Home background updated."
+msgstr "Latar Beranda diperbarui."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Restore default background"
+msgstr "Pulihkan latar bawaan"

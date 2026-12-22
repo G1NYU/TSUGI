@@ -34,6 +34,7 @@ import { verifyAccentOptionsBrowser } from './accent-options-browser.mjs';
 import { verifyMediaControlGlideBrowser } from './media-control-glide-browser.mjs';
 import { verifyHomeDeskBrowser } from './home-desk-browser.mjs';
 import { verifyHomeHubDockBrowser } from './home-hub-dock-browser.mjs';
+import { verifyHomeBackgroundBrowser } from './home-background-browser.mjs';
 import { verifyAnimatedListBrowser } from './animated-list-browser.mjs';
 import { verifyUpNextBrowser } from './up-next-browser.mjs';
 import { verifyExactUpNextBrowser } from './exact-up-next-browser.mjs';
@@ -797,6 +798,7 @@ readerSmoke: try {
   const independentVerifiers = [
     ['verifyTsugiAppLanguagesBrowser', browser => verifyTsugiAppLanguagesBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyHomeHubDockBrowser', browser => verifyHomeHubDockBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
+    ['verifyHomeBackgroundBrowser', browser => verifyHomeBackgroundBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyAnimatedListBrowser', browser => verifyAnimatedListBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyVideoTextBrowser', browser => verifyVideoTextBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyTasteDitherRelease', browser => verifyWatchTasteInstrument({ browser,origin,installDesktopFixture,screenshotDir,deliver:route=>route.fallback(),variant:'dither-release' })],

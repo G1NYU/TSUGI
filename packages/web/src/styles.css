@@ -3937,3 +3937,8 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
   }
 }
 
+
+.tsugi-home-background-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.tsugi-home-background-actions .tsugi-read-action { min-height:44px; }
+.tsugi-home-background-actions button[aria-disabled=true] { opacity:.55; cursor:wait; }
+.tsugi-home-background-status:empty { position:absolute; }

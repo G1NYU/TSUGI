@@ -23886,3 +23886,39 @@ msgstr "Взбейте."
 #. js-lingui-explicit-id
 msgid "Zoom out"
 msgstr "Забудь."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose a JPG, PNG or WebP up to {HOME_BACKGROUND_MB} MB and {HOME_BACKGROUND_EDGE} pixels on either side. The image stays on this device and only changes Home."
+msgstr "Выберите JPG, PNG или WebP размером до {HOME_BACKGROUND_MB} МБ и не более {HOME_BACKGROUND_EDGE} пикселей по каждой стороне. Изображение остаётся на этом устройстве и меняет только главный экран."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose a valid JPG, PNG or WebP no larger than {HOME_BACKGROUND_EDGE} pixels on either side."
+msgstr "Выберите корректный файл JPG, PNG или WebP не более {HOME_BACKGROUND_EDGE} пикселей по каждой стороне."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose an image no larger than {HOME_BACKGROUND_MB} MB."
+msgstr "Выберите изображение размером не более {HOME_BACKGROUND_MB} МБ."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose image"
+msgstr "Выбрать изображение"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Couldn’t save the Home background. Your previous choice was kept."
+msgstr "Не удалось сохранить фон главного экрана. Предыдущий выбор сохранён."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Default Home background restored."
+msgstr "Стандартный фон главного экрана восстановлен."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Home background"
+msgstr "Фон главного экрана"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Home background updated."
+msgstr "Фон главного экрана обновлён."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Restore default background"
+msgstr "Восстановить стандартный фон"

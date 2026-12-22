@@ -2,6 +2,7 @@ import { FiMonitor, FiDroplet, FiSettings, FiPlayCircle, FiHeadphones, FiLink2, 
 import { ProviderMark } from '@/components/provider-mark';
 import { TsugiBrand } from '@/components/tsugi-brand';
 import React from 'react';
+import { HomeBackgroundSetting } from './home-background-setting';
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Plural, Trans } from '@lingui/react/macro';
@@ -405,6 +406,7 @@ export function GlobalSettingsDialog({open,onClose,hasReadSection=false,initialS
     {bridge?.stremioAddons&&<AmvOptInSettings/>}
     {hasReadSection && bridge?.storyCatalogue && <StoryOptInSettings />}
     <GlobalAppearanceSettings />
+    {desktop&&open&&<HomeBackgroundSetting />}
     {groupHeading('connections')}
     {open && <SourceHealthSettings actions={{
       manga: desktop?.openManga ? () => { onClose(); desktop.openManga?.(); } : undefined,

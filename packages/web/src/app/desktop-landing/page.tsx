@@ -1,4 +1,5 @@
 import React from 'react';
+import { useHomeBackground } from '@/lib/home-background';
 import { UpNext } from './up-next';
 import { t } from '@lingui/core/macro';
 import { Plural, Trans } from '@lingui/react/macro';
@@ -46,6 +47,7 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
   const [introRevisit,setIntroRevisit]=React.useState(0);
   const [introProfile,setIntroProfile]=React.useState<number>();
   const [welcome,setWelcome]=React.useState(()=>!!openVault&&!hasCompletedIntroduction());
+  const background = useHomeBackground(!welcome);
   const [preferences,setPreferences]=React.useState(readPreferences);
   const [startup,setStartup]=React.useState(readStartupArea);
   const [downloadCount,setDownloadCount]=React.useState<number>();
@@ -96,7 +98,8 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
   </section>;
   const enterMovies=()=>enter(()=>openWatch?openWatch(introProfile):openVideo());
   return <main data-page="desktop-landing" data-view={welcome?'welcome':'home'} data-motion={preferences.stillArtwork?'still':undefined} className="tsugi-home-desk tsugi-ocean-desk"
-    data-desk-wallpaper={welcome?undefined:"ocean"} style={welcome?undefined:deskOceanStyle}>
+    data-desk-wallpaper={welcome?undefined:background?'custom':'ocean'}
+    style={welcome?undefined:background?{'--home-ocean-art':`url("${background}")`} as React.CSSProperties:deskOceanStyle}>
     {openVault&&<FirstBootAppearance manual revisit={introRevisit} onProfileSelected={setIntroProfile} onFinished={()=>setWelcome(false)} appearanceExtra={personalization} stillArtwork={preferences.stillArtwork}/>}
     {desktopArea?.openResume&&<UpNext open={upNextOpen} onClose={()=>setUpNextOpen(false)} library={library}/>}
     <header className="mast"><div className="mast-inner tsugi-world-topbar">

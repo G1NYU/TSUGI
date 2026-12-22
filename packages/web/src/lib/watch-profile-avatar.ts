@@ -19,9 +19,9 @@ export function writeWatchAvatar(profileId:number,value:string|null):void{
 }
 
 // JPEG dimensions live in a bounded SOF segment; inspect them before decoding.
-export function avatarImageInfo(bytes:Uint8Array):{type:string;width:number;height:number}|null{
-  if(bytes.length<10||bytes.length>MAX_BYTES)return null;
-  const raster=mascotImageInfo(bytes,MAX_EDGE);
+export function avatarImageInfo(bytes:Uint8Array,maxBytes=MAX_BYTES,maxEdge=MAX_EDGE):{type:string;width:number;height:number}|null{
+  if(bytes.length<10||bytes.length>maxBytes)return null;
+  const raster=mascotImageInfo(bytes,maxEdge,maxBytes);
   if(raster)return raster.type==='image/gif'?null:raster;
   if(bytes[0]!==0xff||bytes[1]!==0xd8)return null;
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
@@ -37,7 +37,7 @@ export function avatarImageInfo(bytes:Uint8Array):{type:string;width:number;heig
     if([0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf].includes(marker)){
       if(length<8)return null;
       const height=view.getUint16(at+3),width=view.getUint16(at+5);
-      return width>0&&height>0&&width<=MAX_EDGE&&height<=MAX_EDGE?{type:'image/jpeg',width,height}:null;
+      return width>0&&height>0&&width<=maxEdge&&height<=maxEdge?{type:'image/jpeg',width,height}:null;
     }
     at+=length;
   }

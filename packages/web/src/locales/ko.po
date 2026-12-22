@@ -22313,3 +22313,39 @@ msgstr "ZOOM 에"
 #. js-lingui-explicit-id
 msgid "Zoom out"
 msgstr "Zoom 밖으로"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose a JPG, PNG or WebP up to {HOME_BACKGROUND_MB} MB and {HOME_BACKGROUND_EDGE} pixels on either side. The image stays on this device and only changes Home."
+msgstr "{HOME_BACKGROUND_MB}MB 이하, 가로와 세로가 각각 {HOME_BACKGROUND_EDGE}픽셀 이하인 JPG, PNG 또는 WebP를 선택하세요. 이미지는 이 기기에만 저장되며 홈 화면에만 적용됩니다."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose a valid JPG, PNG or WebP no larger than {HOME_BACKGROUND_EDGE} pixels on either side."
+msgstr "가로와 세로가 각각 {HOME_BACKGROUND_EDGE}픽셀 이하인 올바른 JPG, PNG 또는 WebP 파일을 선택하세요."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose an image no larger than {HOME_BACKGROUND_MB} MB."
+msgstr "{HOME_BACKGROUND_MB}MB 이하의 이미지를 선택하세요."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Choose image"
+msgstr "이미지 선택"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Couldn’t save the Home background. Your previous choice was kept."
+msgstr "홈 배경을 저장하지 못했습니다. 이전 설정이 유지됩니다."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Default Home background restored."
+msgstr "기본 홈 배경으로 복원했습니다."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Home background"
+msgstr "홈 배경"
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Home background updated."
+msgstr "홈 배경을 변경했습니다."
+
+#: src/components/shell/home-background-setting.tsx
+msgid "Restore default background"
+msgstr "기본 배경 복원"
