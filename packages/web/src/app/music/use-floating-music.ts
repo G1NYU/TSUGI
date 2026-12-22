@@ -30,13 +30,18 @@ export function useFloatingMusic(p: MusicPlayerProps, palette: PlayerPalette, pr
     ...(transportTheme !== 'classic' ? { transportAccent: floatingPalette(globalPalette).accent } : {}),
     volume: finiteRange(p.volume, 1), seekTheme: prefs.seekTheme, seekColor: prefs.seekColor, shuffle: p.shuffle, repeat: p.repeat, palette: floatingPalette(palette),
   };
-  // No playhead ticks, metadata or credentials in the thumbnail state.
+  // Publish only elapsed seconds and integer volume; no titles or artwork enter the taskbar bridge.
   const epoch=snapshot.epoch, loading=p.loading, paused=p.paused;
   const canNext=nextQueueIndex(p.queue,p.index,p.shuffle,p.repeat,()=>0)>=0;
+  const elapsed = Math.floor(snapshot.position);
+  const knownDuration = finiteRange(p.mediaDuration, 864000);
+  const progress = !loading && knownDuration > 0
+    ? Math.min(10_000, Math.round(10_000 * elapsed / knownDuration)) : null;
+  const volumePercent = Math.round(snapshot.volume * 100);
   React.useEffect(()=>{
     if(!taskbarAvailable)return;
-    appBridge()?.send({type:'music-taskbar-state',state:active?{epoch,loading,paused,next:canNext}:null});
-  },[taskbarAvailable,active,epoch,loading,paused,canNext]);
+    appBridge()?.send({type:'music-taskbar-state',state:active?{epoch,loading,paused,next:canNext,progress,volumePercent}:null});
+  },[taskbarAvailable,active,epoch,loading,paused,canNext,progress,volumePercent]);
   React.useEffect(()=>{
     if(!taskbarAvailable)return;
     return()=>appBridge()?.send({type:'music-taskbar-state',state:null});

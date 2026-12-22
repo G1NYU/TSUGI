@@ -9,7 +9,7 @@ export type TrackLyrics = {
   /** Metadata agreement is not an acoustic verification of provider timings. */
   timingReason: LyricTimingReason | null;
   identity: string;
-  provider?: 'youtube-music' | 'unison';
+  provider?: 'youtube-music' | 'unison' | 'local';
   unisonCredit?: { songURL: string; contributorURL: string; contributor: string };
   attribution?: string;
 };

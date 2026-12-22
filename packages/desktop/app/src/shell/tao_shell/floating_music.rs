@@ -4,7 +4,7 @@ use aiostreams_desktop_core::bridge::{origin, MusicFloatingAction, MusicFloating
 use tao::{dpi::{LogicalSize, PhysicalSize}, event_loop::{EventLoopProxy, EventLoopWindowTarget}, window::{Window, WindowBuilder}};
 use tao::platform::windows::{WindowBuilderExtWindows, WindowExtWindows};
 use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
-use wry::{WebView, WebViewBuilder, WebContext, NewWindowResponse};
+use wry::{WebView, WebViewBuilder, WebContext, NewWindowResponse, WebViewBuilderExtWindows};
 use wry::http::{Request, Response};
 use crate::{UserEvent, platform};
 use super::page_bounds;
@@ -42,7 +42,7 @@ pub(super) struct FloatingMusic {
 }
 
 impl FloatingMusic {
-    pub fn open(target: &EventLoopWindowTarget<UserEvent>, proxy: EventLoopProxy<UserEvent>, root: PathBuf, profile: PathBuf, generation: u64) -> Result<Self, String> {
+    pub fn open(target: &EventLoopWindowTarget<UserEvent>, proxy: EventLoopProxy<UserEvent>, root: PathBuf, profile: PathBuf, generation: u64, hardware_acceleration: bool) -> Result<Self, String> {
         let window = WindowBuilder::new()
             .with_title("Tsugi - Music")
             .with_window_icon(platform::window_icon())
@@ -69,9 +69,14 @@ impl FloatingMusic {
         // A Program Files install cannot write beside the executable. Keep the
         // restricted control surface separate from the primary WebView2 profile.
         let mut context = WebContext::new(Some(profile));
-        let webview = WebViewBuilder::new_with_web_context(&mut context)
-            .with_bounds(page_bounds(window.inner_size()))
-            .with_initialization_script(SCRIPT)
+        let builder = WebViewBuilder::new_with_web_context(&mut context)
+            .with_bounds(page_bounds(window.inner_size()));
+        let builder = if hardware_acceleration {
+            builder
+        } else {
+            builder.with_additional_browser_args("--disable-gpu".to_owned())
+        };
+        let webview = builder.with_initialization_script(SCRIPT)
             .with_custom_protocol("tsugi-float".into(), move |_, req: Request<Vec<u8>>| {
                 let path = req.uri().path();
                 // Only bundled frontend files, no main-window RPC, reader, download or thumbnail endpoints.

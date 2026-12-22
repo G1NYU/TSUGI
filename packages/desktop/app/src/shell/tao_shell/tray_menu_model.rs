@@ -9,6 +9,8 @@ pub(super) enum Choice {
     PlayPause = 3,
     Next = 4,
     Exit = 5,
+    VolumeDown = 6,
+    VolumeUp = 7,
 }
 
 impl Choice {
@@ -19,6 +21,8 @@ impl Choice {
             3 => Some(Self::PlayPause),
             4 => Some(Self::Next),
             5 => Some(Self::Exit),
+            6 => Some(Self::VolumeDown),
+            7 => Some(Self::VolumeUp),
             _ => None,
         }
     }
@@ -70,6 +74,10 @@ pub(super) fn menu(state: Option<MusicTaskbarState>) -> Vec<Item> {
         ] {
             items.push(command(choice, label, state.allows(&action)));
         }
+        if let Some(percent) = state.volume_percent {
+            items.push(command(Choice::VolumeDown, "Volume &down 5%", !state.loading && percent > 0));
+            items.push(command(Choice::VolumeUp, "Volume &up 5%", !state.loading && percent < 100));
+        }
     }
     items.push(Item::Separator);
     items.push(command(Choice::Exit, "E&xit TSUGI", true));
@@ -83,13 +91,23 @@ pub(super) fn dispatch(
     shown: Option<MusicTaskbarState>,
     current: Option<MusicTaskbarState>,
 ) -> Option<(u64, MusicFloatingAction)> {
-    let action = choice.media_action()?;
     let (shown, current) = (shown?, current?);
-    if shown.epoch != current.epoch
-        || !shown.allows(&action)
-        || !current.allows(&action)
-        || (choice == Choice::PlayPause && shown.paused != current.paused)
-    {
+    if !shown.valid() || !current.valid() || shown.loading || current.loading || shown.epoch != current.epoch {
+        return None;
+    }
+    if matches!(choice, Choice::VolumeDown | Choice::VolumeUp) {
+        let volume = current.volume_percent?;
+        if shown.volume_percent != Some(volume) { return None; }
+        let next = match choice {
+            Choice::VolumeDown => volume.saturating_sub(5),
+            Choice::VolumeUp => volume.saturating_add(5).min(100),
+            _ => unreachable!(),
+        };
+        return (next != volume)
+            .then_some((current.epoch, MusicFloatingAction::Volume { value: f64::from(next) / 100.0 }));
+    }
+    let action = choice.media_action()?;
+    if !shown.allows(&action) || !current.allows(&action) || (choice == Choice::PlayPause && shown.paused != current.paused) {
         return None;
     }
     Some((current.epoch, action))
@@ -104,6 +122,8 @@ mod tests {
             paused: false,
             loading: false,
             next: true,
+            progress: None,
+            volume_percent: Some(60),
         }
     }
     #[test]
@@ -143,6 +163,20 @@ mod tests {
         };
         assert!(menu(Some(loading)).contains(&command(Choice::Previous, "&Previous track", false)));
         assert!(dispatch(Choice::Previous, Some(loading), Some(playing())).is_none());
+    }
+    #[test]
+    fn volume_uses_the_current_owner_and_stops_at_bounds() {
+        let active = Some(playing());
+        assert!(matches!(dispatch(Choice::VolumeUp, active, active),
+            Some((7, MusicFloatingAction::Volume { value })) if value == 0.65));
+        let near_max = Some(MusicTaskbarState { volume_percent: Some(98), ..playing() });
+        assert!(matches!(dispatch(Choice::VolumeUp, near_max, near_max),
+            Some((7, MusicFloatingAction::Volume { value })) if value == 1.0));
+        assert!(dispatch(Choice::VolumeUp, active, near_max).is_none());
+        let muted = Some(MusicTaskbarState { volume_percent: Some(0), ..playing() });
+        assert!(dispatch(Choice::VolumeDown, muted, muted).is_none());
+        assert!(menu(muted).contains(&command(Choice::VolumeDown, "Volume &down 5%", false)));
+        assert!(matches!(Choice::from_id(7), Some(Choice::VolumeUp)));
     }
     #[test]
     fn old_menus_cannot_toggle_a_new_track_or_the_opposite_play_state() {

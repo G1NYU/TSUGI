@@ -34,6 +34,7 @@ dependencies = [
  "block2",
  "dirs",
  "dispatch2",
+ "getrandom 0.4.3",
  "gtk4",
  "libc",
  "libloading",

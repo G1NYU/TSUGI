@@ -718,7 +718,7 @@ impl Player {
         { search.cancel(request); }
     }
 
-    pub fn load_music_audio(&self, request: String, url: String, volume: f64, fade_from: Option<String>, fade_epoch: u32) {
+    pub fn load_music_audio(&self, request: String, url: String, volume: f64, replay_gain: crate::music_audio::ReplayGain, fade_from: Option<String>, fade_epoch: u32) {
         use crate::music_audio::{Command, MusicAudio};
         if request.len() > 100 || url.len() > 16384 || fade_from.as_ref().is_some_and(|owner| owner.len() > 100 || owner == &request) {
             return;
@@ -732,6 +732,7 @@ impl Player {
                     request: request.clone(),
                     url,
                     volume,
+                    replay_gain,
                     fade_from,
                     fade_epoch,
                 })

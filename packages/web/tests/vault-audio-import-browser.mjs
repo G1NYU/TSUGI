@@ -98,3 +98,50 @@ export async function verifyVaultAudioImportsBrowser({browser,origin,installDesk
     console.log('Vault saved audio: review, deduplication, retry, rollback, persistence, playback and copy removal passed.');
   }finally{await page.close();}
 }
+
+export async function verifyExplorerAudioBrowser({browser,origin,installDesktopFixture}) {
+  const page=await browser.newPage({viewport:{width:1440,height:940},locale:'en-GB',reducedMotion:'reduce'});
+  page.setDefaultTimeout(13_000);
+  const bytes=wav(350);
+  const seed={token:'a'.repeat(32),name:'Cold Explorer fixture.wav'};
+  const second={token:'b'.repeat(32),name:'Warm Explorer fixture.wav'};
+  const requested=[];
+  try {
+    await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+    await page.route('**/__tsugi_music/open/*',route=>{
+      assert.equal(route.request().headers()['x-tsugi-music-open'],'1');
+      const token=new URL(route.request().url()).pathname.split('/').at(-1);
+      requested.push(token);
+      assert.ok(token===seed.token||token===second.token,'only an opaque token crosses the WebView boundary');
+      return route.fulfill({contentType:'audio/wav',body:bytes});
+    });
+    await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+function(file){
+      const host=window.aiostreamsApp,send=host.send.bind(host);
+      localStorage.setItem('tsugi-onboarding-complete-v1','true');
+      let launched=false;
+      host.send=message=>{
+        if(message.type==='links-ready'&&!launched){
+          launched=true;
+          window.__readerFixture.emitOpenedAudio(file);
+        }
+        send(message);
+      };
+    }.toString()+')('+JSON.stringify(seed)+');'});
+    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    const music=page.locator('[data-page="music"]:visible');
+    await music.getByText('Cold Explorer fixture',{exact:true}).first().waitFor();
+    await page.evaluate(({second})=>{
+      const fixture=window.__readerFixture;
+      fixture.emitOpenedAudio({token:'c'.repeat(32),name:'C:/private/cannot-open.wav'});
+      fixture.emitOpenedAudio({token:'https://fixture.invalid',name:'invalid.wav'});
+      fixture.emitOpenedAudio(second);
+    },{second});
+    await music.getByText('Warm Explorer fixture',{exact:true}).first().waitFor();
+    assert.deepEqual(requested,[seed.token,second.token]);
+    await page.waitForFunction(()=>{
+      const audio=document.querySelector('[data-ui="tsugi-audio-engine"]');
+      return audio&&!audio.paused&&audio.currentTime>0;
+    });
+    console.log('Explorer audio: cold and warm file events reach Music; only a validated opaque token crosses the native boundary.');
+  }finally{await page.close();}
+}

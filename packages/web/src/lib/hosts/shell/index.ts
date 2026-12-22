@@ -129,13 +129,17 @@ export function useShellInfo(): ShellInfo | null {
 }
 
 /** The `aiostreams://` links the app is opened with, including the one that started it. */
-export function useShellLinks(onLink: (url: string) => void): void {
-  const latest = useLatest(onLink);
+export function useShellLinks(
+  onLink: (url: string) => void,
+  onAudio?: (file: ShellAnswer<'music-opened-file'>) => void
+): void {
+  const latest = useLatest({ onLink, onAudio });
   React.useEffect(() => {
     const shell = appBridge();
     if (!shell) return;
     const unsubscribe = shell.subscribe((m) => {
-      if (m.type === 'link') latest.current(m.url);
+      if (m.type === 'link') latest.current.onLink(m.url);
+      if (m.type === 'music-opened-file') latest.current.onAudio?.(m);
     });
     shell.send({ type: 'links-ready' });
     return unsubscribe;

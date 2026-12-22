@@ -549,6 +549,7 @@ fn selected_track_normal_cold_start() {
     let start = Instant::now();
     assert!(actor.send(Command::Load {
         request: "music-audio-1".into(), url, volume: 0.5,
+        replay_gain: crate::music_audio::ReplayGain::Off,
         fade_from: None, fade_epoch: 0,
     }));
     let deadline = start + Duration::from_secs(90);

@@ -151,6 +151,23 @@ export async function verifyQueuePlaylistBrowser({ browser, origin, installDeskt
     assert.deepEqual(await readQueue(),before);
     assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(message=>message.type==='music-audio-load').length),initialRequest,
       'remove and Undo never restart playback');
+    await queue.getByRole('button', {name:'Clear upcoming',exact:true}).click();
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue.length===1);
+    await undo.click();
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('tsugi-music-queue-v1')).queue.length===3);
+    assert.deepEqual(await readQueue(),before,'Undo clear restores the exact upcoming queue');
+    const stopAfter=queue.getByRole('button',{name:'Stop after this track',exact:true});
+    await stopAfter.click();
+    assert.equal(await stopAfter.getAttribute('aria-pressed'),'true');
+    await page.evaluate(()=>{
+      const fixture=window.__readerFixture;
+      const request=fixture.nativeMessages.filter(message=>message.type==='music-audio-load').at(-1).request;
+      fixture.emitNativeMusicEnd(request);
+    });
+    await page.waitForFunction(()=>[...document.querySelectorAll('[data-ui="mini-queue"] button[aria-pressed="false"]')].some(button=>button.textContent?.includes('Stop after this track')));
+    assert.equal(await stopAfter.getAttribute('aria-pressed'),'false');
+    assert.deepEqual(await readQueue(),before,'natural end stops without clearing Up Next');
+    assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(message=>message.type==='music-audio-load').length),initialRequest,'natural end does not load the next track');
     await page.emulateMedia({reducedMotion:'no-preference'});
     await queue.locator('summary').click();
     await page.setViewportSize({ width: 900, height: 900 });

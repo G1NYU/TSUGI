@@ -20,7 +20,7 @@ export function createTrackLyricsSession(): TrackLyricsSession {
   return { lookup: null, browsing: null, browseScroll: { current: null } };
 }
 
-export function useTrackLyrics(track: EclipseTrack | null, source: string, duration: number, enabled: boolean, sharedSession?: TrackLyricsSession) {
+export function useTrackLyrics(track: EclipseTrack | null, source: string, duration: number, enabled: boolean, sharedSession?: TrackLyricsSession, localLyrics?: TrackLyrics|null) {
   const [localSession] = React.useState(createTrackLyricsSession);
   const session = sharedSession ?? localSession;
   const requestKey = JSON.stringify([source, track?.id, track?.title, track?.artist, track?.album, track?.isrc, track?.recordingType, track ? isVideoRecording(track) : false, duration]);
@@ -30,7 +30,7 @@ export function useTrackLyrics(track: EclipseTrack | null, source: string, durat
   const [, update] = React.useState(0);
   const [alignmentError, setAlignmentError] = React.useState<{ key: string; text: string } | null>(null);
   React.useEffect(() => {
-    if (!enabled || !track) return;
+    if (!enabled || !track || localLyrics!==undefined) return;
     if (session.lookup?.key === requestKey) {
       setResult(session.lookup);
       return;
@@ -50,8 +50,8 @@ export function useTrackLyrics(track: EclipseTrack | null, source: string, durat
       if (!controller.signal.aborted) setResult({ key: requestKey, lyrics: null, busy: false, error: t`Lyrics are temporarily unavailable.` });
     });
     return () => controller.abort();
-  }, [track, source, duration, enabled, requestKey, session]);
-  const current = enabled ? (session.lookup?.key === requestKey ? session.lookup : result?.key === requestKey ? result : null) : null;
+  }, [track, source, duration, enabled, requestKey, session, localLyrics]);
+  const current = enabled ? (localLyrics!==undefined ? {key:requestKey,lyrics:localLyrics,busy:false,error:''} : session.lookup?.key === requestKey ? session.lookup : result?.key === requestKey ? result : null) : null;
   const lyrics = current?.lyrics ?? null;
   const key = React.useMemo(() => track && lyrics ? lyricRecordingKey(source, track, duration, lyrics) : '', [track, source, duration, lyrics]);
   const correction = key ? corrections.get(key) : undefined;

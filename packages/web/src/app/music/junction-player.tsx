@@ -61,7 +61,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,re
 }) {
   const song = p.track;
   const [pane, setPane] = React.useState<'lyrics' | 'queue' | null>(layout === 'junction' ? 'lyrics' : null);
-  const lyrics = useTrackLyrics(song, p.sourceId ?? p.sourceName, p.mediaDuration, pane === 'lyrics', lyricSession);
+  const lyrics = useTrackLyrics(song, p.sourceId ?? p.sourceName, p.mediaDuration, pane === 'lyrics', lyricSession,p.localLyrics);
   const [lyricControlsTarget, setLyricControlsTarget] = React.useState<HTMLDivElement | null>(null);
   const [lyricDetailsOpen, setLyricDetailsOpen] = React.useState(false);
   const lyricDetailsId = React.useId();

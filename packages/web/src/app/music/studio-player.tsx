@@ -47,7 +47,7 @@ export function EclipseStudioStage({
   const [timingPanel, setTimingPanel] = React.useState(false);
   const queueViewport = usePanelViewport<HTMLElement>(queueOpen ? 'queue' : null);
   const timingViewport = usePanelViewport<HTMLElement>(lyricsOpen && timingPanel ? 'timing' : null);
-  const lyricsState = useTrackLyrics(song, p.sourceId ?? p.sourceName, p.mediaDuration, lyricsOpen, lyricSession);
+  const lyricsState = useTrackLyrics(song, p.sourceId ?? p.sourceName, p.mediaDuration, lyricsOpen, lyricSession,p.localLyrics);
   const { lyrics, busy: lyricsBusy, error: lyricsError } = lyricsState;
   const [favorite, setFavorite] = React.useState(false);
   const favoriteKey = p.sourceName + ':' + (song?.id ?? '');

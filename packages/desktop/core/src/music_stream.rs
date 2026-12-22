@@ -3,7 +3,7 @@
 //! Authentication errors remain terminal.
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::io::Read;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}};
 use std::time::Duration;
 
 use crate::mpv::{Handle, Mpv};
@@ -14,11 +14,14 @@ const MAX_SIZE: u64 = 1024 * 1024 * 1024;
 const URI: &CStr = c"tsugi-audio://track";
 const LOAD_FAILED: c_int = -13;
 
+struct NetworkSession { body: String, active: Arc<AtomicBool> }
+
 pub(crate) struct Source {
     url: String,
     headers: crate::music_resolver::MediaHeaders,
     agent: ureq::Agent,
     failure: Mutex<Option<&'static str>>,
+    network: Option<NetworkSession>,
     buffered: Option<Vec<u8>>,
     progressive: Option<Arc<crate::music_resolver::ProgressiveAudio>>,
 }
@@ -26,6 +29,14 @@ pub(crate) struct Source {
 impl Source {
     pub(crate) fn new(url: &str, headers: crate::music_resolver::MediaHeaders) -> Arc<Self> {
         Self::with_buffer(url, headers, None)
+    }
+
+    pub(crate) fn network(url: &str, body: String, active: Arc<AtomicBool>, agent: ureq::Agent) -> Arc<Self> {
+        Arc::new(Self {
+            url: url.to_owned(), headers: Vec::new(), agent,
+            failure: Mutex::new(None), network: Some(NetworkSession { body, active }),
+            buffered: None, progressive: None,
+        })
     }
 
     pub(crate) fn from_bytes(bytes: Vec<u8>) -> Result<Arc<Self>, &'static str> {
@@ -57,6 +68,7 @@ impl Source {
                 .build()
                 .into(),
             failure: Mutex::new(None),
+            network: None,
             buffered,
             progressive: None,
         })
@@ -69,6 +81,9 @@ impl Source {
     }
 
     pub(crate) fn failure(&self) -> Option<&'static str> {
+        if self.network.as_ref().is_some_and(|session| !session.active.load(Ordering::Acquire)) {
+            return Some("Network music was disconnected.");
+        }
         self.failure.lock().ok().and_then(|value| *value)
             .or_else(|| self.progressive.as_ref().and_then(|audio| audio.failure()))
     }
@@ -105,19 +120,23 @@ impl Source {
             });
         }
         let end = (start + CHUNK - 1).min(total.unwrap_or(MAX_SIZE) - 1);
-        let request = self
-            .agent
-            .get(&self.url)
-            .header("Range", format!("bytes={start}-{end}"))
-            .header("Accept-Encoding", "identity")
-            // Each bounded request must work even when a server closes TLS.
-            .header("Connection", "close");
-        let request = self.headers.iter().fold(request, |req, (name, value)| {
-            req.header(name.as_str(), value.as_str())
-        });
-        let mut response = request
-            .call()
-            .map_err(|_| "Music HTTPS transport could not connect.")?;
+        let range = format!("bytes={start}-{end}");
+        let mut response = if let Some(session) = &self.network {
+            self.agent.post(&self.url)
+                .header("Range", &range)
+                .header("Accept-Encoding", "identity")
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .send(session.body.as_bytes())
+        } else {
+            let request = self.agent.get(&self.url)
+                .header("Range", &range)
+                .header("Accept-Encoding", "identity")
+                // Each bounded request must work even when a server closes TLS.
+                .header("Connection", "close");
+            self.headers.iter().fold(request, |req, (name, value)| {
+                req.header(name.as_str(), value.as_str())
+            }).call()
+        }.map_err(|_| "Music HTTPS transport could not connect.")?;
         let status = response.status().as_u16();
         if status != 206 {
             return Err(match status {
@@ -185,6 +204,8 @@ fn media_header(bytes: &[u8]) -> bool {
     bytes.starts_with(&[0x1a, 0x45, 0xdf, 0xa3])
         || bytes.get(4..8).is_some_and(|kind| kind == b"ftyp")
         || bytes.starts_with(b"OggS\0")
+        || bytes.starts_with(b"fLaC")
+        || (bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WAVE"))
         || (bytes.starts_with(b"ID3") && bytes.get(3).is_some_and(|v|(2..=4).contains(v))
             && bytes.get(6..10).is_some_and(|v|v.iter().all(|b|b&0x80==0)))
         || bytes.get(..4).is_some_and(|h|h[0]==0xff && h[1]&0xe0==0xe0
@@ -437,6 +458,25 @@ mod tests {
         let mut header = [0; 8];
         assert_eq!(reader.read(&mut header), Ok(8));
         assert_eq!(&header, &bytes[..8]);
+    }
+
+    #[test]
+    fn open_subsonic_posts_ranges_without_a_key_in_the_url_and_rejects_non_audio() {
+        let (url, wire) = crate::test_http::response_with_headers(206, "audio/flac", b"fLaCfixture".to_vec(),
+            "Content-Range: bytes 0-10/11\r\n".into(), || {});
+        let source = Source::network(&url, "v=1.16.1&apiKey=fixture-secret&id=one".into(), Arc::new(AtomicBool::new(true)), ureq::Agent::new_with_defaults());
+        assert_eq!(source.fetch(0, None).unwrap().bytes, b"fLaCfixture");
+        let wire = wire.join().unwrap();
+        assert!(wire.starts_with("POST / HTTP/1.1"));
+        assert!(wire.to_ascii_lowercase().contains("range: bytes=0-524287"));
+        assert!(wire.ends_with("apiKey=fixture-secret&id=one"));
+
+        let body = b"<error/>".to_vec();
+        let (url, wire) = crate::test_http::response_with_headers(206, "application/xml", body,
+            "Content-Range: bytes 0-7/8\r\n".into(), || {});
+        let source = Source::network(&url, "v=1.16.1".into(), Arc::new(AtomicBool::new(true)), ureq::Agent::new_with_defaults());
+        assert!(source.fetch(0, None).is_err());
+        wire.join().unwrap();
     }
 
     #[test]

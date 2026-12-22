@@ -1,9 +1,11 @@
 fn main() {
     println!("cargo:rerun-if-changed=icons/tsugi.ico");
+    println!("cargo:rerun-if-changed=tsugi.exe.manifest");
     match std::env::var("CARGO_CFG_TARGET_OS").as_deref() {
         Ok("windows") => {
             winresource::WindowsResource::new()
                 .set_icon("icons/tsugi.ico")
+                .set_manifest_file("tsugi.exe.manifest")
                 .set("ProductName", "Tsugi")
                 .set("FileDescription", "Tsugi — Movies, Music & Reading")
                 .set("OriginalFilename", "Tsugi.exe")

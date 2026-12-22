@@ -111,7 +111,7 @@ impl MusicFloatingSnapshot {
     }
 }
 
-/// Transport-only state for the Windows thumbnail, owned by the Music page.
+/// Metadata-free state for the Windows thumbnail and notification area, owned by Music.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MusicTaskbarState {
@@ -119,15 +119,56 @@ pub struct MusicTaskbarState {
     pub paused: bool,
     pub loading: bool,
     pub next: bool,
+    /// Elapsed track progress in 1/100ths of a percent; absent on unknown durations.
+    #[serde(default)]
+    pub progress: Option<u16>,
+    #[serde(default)]
+    pub volume_percent: Option<u8>,
 }
 impl MusicTaskbarState {
-    pub fn valid(&self) -> bool { self.epoch <= 9_007_199_254_740_991 }
+    pub fn valid(&self) -> bool {
+        self.epoch <= 9_007_199_254_740_991
+            && self.progress.is_none_or(|value| value <= 10_000)
+            && self.volume_percent.is_none_or(|value| value <= 100)
+    }
     pub fn allows(&self, action: &MusicFloatingAction) -> bool {
         self.valid() && !self.loading && match action {
             MusicFloatingAction::Toggle | MusicFloatingAction::Previous => true,
             MusicFloatingAction::Next => self.next,
             _ => false,
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub struct MusicDesktopPreferences {
+    pub close_to_tray: bool,
+    pub minimize_to_tray: bool,
+    pub prevent_sleep: bool,
+    pub hardware_acceleration: bool,
+    pub previous_key: Option<char>,
+    pub play_pause_key: Option<char>,
+    pub next_key: Option<char>,
+}
+impl Default for MusicDesktopPreferences {
+    fn default() -> Self {
+        Self {
+            close_to_tray: false, minimize_to_tray: false, prevent_sleep: false,
+            hardware_acceleration: true, previous_key: None, play_pause_key: None, next_key: None,
+        }
+    }
+}
+impl MusicDesktopPreferences {
+    pub fn keys(self) -> [Option<char>; 3] {
+        [self.previous_key, self.play_pause_key, self.next_key]
+    }
+
+    pub fn valid(self) -> bool {
+        let keys = self.keys();
+        keys.iter().enumerate().all(|(index, key)| {
+            key.is_none_or(|key| key.is_ascii_uppercase() && !keys[..index].contains(&Some(key)))
+        })
     }
 }
 
@@ -513,6 +554,10 @@ pub enum Inbound {
     MusicFloating { value: bool },
     MusicFloatingState { snapshot: MusicFloatingSnapshot },
     MusicTaskbarState { state: Option<MusicTaskbarState> },
+    #[cfg(windows)]
+    GetMusicDesktopPreferences {},
+    #[cfg(windows)]
+    SetMusicDesktopPreferences { preferences: MusicDesktopPreferences },
     // Request a single bounded level sample from the owning WebView process group.
     MusicBrowserMeter { request: String },
     /// `external` messages go to the player started with `external-open`.
@@ -605,6 +650,8 @@ pub enum Inbound {
     MusicBrainzCatalogueLookup { request: String, lookup: crate::musicbrainz::Lookup },
     #[serde(rename = "music-brainz-cancel")]
     MusicBrainzCancel { request: String },
+    #[serde(rename = "music-network")]
+    MusicNetwork { request: String, #[serde(rename = "profileId")] profile_id: u32, action: crate::music_network::Action },
     DeezerMetadataLookup { request: String, lookup: crate::deezer_metadata::Lookup },
     SoundcloudSearch { request: String, query: String },
     SoundcloudCancel { request: String },
@@ -623,6 +670,8 @@ pub enum Inbound {
         request: String,
         url: String,
         volume: f64,
+        #[serde(default)]
+        replay_gain: crate::music_audio::ReplayGain,
         #[serde(default)]
         fade_from: Option<String>,
         #[serde(default)]
@@ -905,6 +954,13 @@ pub enum Outbound {
     MediaPlannerResult { request: String, data: Option<Value>, error: Option<String> },
     MusicFloating { value: bool },
     MusicFloatingCommand { epoch: u64, command: MusicFloatingAction },
+    #[cfg(windows)]
+    MusicDesktopPreferences {
+        preferences: MusicDesktopPreferences,
+        #[serde(rename = "hardwareAccelerationActive")]
+        hardware_acceleration_active: bool,
+        error: Option<&'static str>,
+    },
     YoutubeResolved {
         request: String,
         url: Option<String>,
@@ -920,6 +976,8 @@ pub enum Outbound {
     MusicBrainzCatalogueResult { request: String, data: Option<Value>, error: Option<String> },
     #[serde(rename = "music-brainz-album-result")]
     MusicBrainzAlbumResult { request: String, data: Option<Value>, error: Option<String> },
+    #[serde(rename = "music-network-result")]
+    MusicNetworkResult { request: String, data: Option<Value>, error: Option<String> },
     DeezerMetadataResult { request: String, data: Option<Value>, error: Option<String> },
     SoundcloudSearchResult { request: String, tracks: Vec<Value>, complete: bool, error: Option<String> },
     TorboxResult { request: String, data: Option<Value>, error: Option<String> },
@@ -1103,6 +1161,7 @@ pub enum Outbound {
     Link {
         url: String,
     },
+    MusicOpenedFile { token: String, name: String },
     MediaKey {
         key: MediaKey,
     },
@@ -1190,8 +1249,20 @@ mod floating_music_tests {
     }
 
     #[test]
+    fn desktop_preferences_are_opt_in_and_reject_duplicate_or_non_ascii_keys() {
+        let defaults = MusicDesktopPreferences::default();
+        assert!(defaults.hardware_acceleration);
+        assert!(!defaults.close_to_tray && !defaults.minimize_to_tray && !defaults.prevent_sleep);
+        assert_eq!(defaults.keys(), [None; 3]);
+        assert!(MusicDesktopPreferences { previous_key: Some('J'), ..defaults }.valid());
+        assert!(!MusicDesktopPreferences { previous_key: Some('J'), next_key: Some('J'), ..defaults }.valid());
+        assert!(!MusicDesktopPreferences { previous_key: Some('é'), ..defaults }.valid());
+        assert_eq!(serde_json::from_str::<MusicDesktopPreferences>(r#"{}"#).unwrap(), defaults);
+        assert!(serde_json::from_str::<MusicDesktopPreferences>(r#"{"unknown":true}"#).is_err());
+    }
+    #[test]
     fn taskbar_commands_are_epoch_bounded_and_transport_only(){
-        let mut state=MusicTaskbarState{epoch:9,paused:true,loading:false,next:false};
+        let mut state=MusicTaskbarState{epoch:9,paused:true,loading:false,next:false,progress:Some(7500),volume_percent:Some(70)};
         assert!(state.allows(&MusicFloatingAction::Toggle));
         assert!(state.allows(&MusicFloatingAction::Previous));
         assert!(!state.allows(&MusicFloatingAction::Next));
@@ -1203,6 +1274,17 @@ mod floating_music_tests {
         state.loading=false;state.epoch=u64::MAX;
         assert!(!state.valid());
         assert!(!state.allows(&MusicFloatingAction::Next));
+        state.epoch = 9;
+        state.progress = Some(10_001);
+        assert!(!state.valid());
+        state.progress = None;
+        state.volume_percent = Some(101);
+        assert!(!state.valid());
+        let old = serde_json::from_str::<MusicTaskbarState>(
+            r#"{"epoch":9,"paused":true,"loading":false,"next":false}"#,
+        ).unwrap();
+        assert!(old.valid());
+        assert_eq!((old.progress, old.volume_percent), (None, None));
     }
     #[test]
     fn browser_meter_protocol_has_no_capture_or_provider_parameters() {

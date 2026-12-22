@@ -24,6 +24,7 @@ import { MusicLibrarySearch } from './library-search';
 import type { SmartActivity, SmartTrack } from '@/lib/music/smart-playlists';
 import { EditPlaylistDetails } from './edit-playlist-details';
 import { SelectPlaylistTracks, type PlaylistOccurrence } from './select-playlist-tracks';
+import { exportRelativePlaylist } from '@/lib/music/relative-playlist';
 import { LOCAL_QUEUE_SOURCE } from '@/lib/music/queue-persistence';
 import { QueueTrackMenu, CatalogueByline, type CatalogueOpener } from './queue-track-menu';
 import { CardContextMenu, type CardContextAction } from '@/components/media/card-context-menu';
@@ -234,6 +235,9 @@ export function MusicLibrary({
     }
   }
 
+  const [matchFolderPlaylist, setMatchFolderPlaylist] = React.useState(true);
+  const playlistFolderReady = !folder.busy && folder.status === 'ready' && !!folder.handle;
+
   async function importFile(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -246,12 +250,13 @@ export function MusicLibrary({
     setError('');
     setNotice('');
     try {
-      const result = importMusicPlaylists(file.name, await file.text(), t`Unknown artist`);
+      const result = importMusicPlaylists(file.name, await file.text(), t`Unknown artist`,
+        matchFolderPlaylist && playlistFolderReady ? folder.entries : undefined);
       const latest=latestLibrary.current;
       if (!latest.onChange([...latest.playlists,...result.playlists])) return;
       choose(result.playlists[0].id);
       const count=result.playlists.length, skipped=result.skipped;
-      setNotice(result.spotify?t`Imported ${count} Spotify playlists. Skipped ${skipped} unsupported entries. Tracks are matched against your music sources when played.`:result.transfer?t`Playlist imported. Skipped ${skipped} unsupported entries. Tracks are matched against your music sources when played.`:t`Playlist imported. Unmatched tracks will be searched in the active music source when played.`);
+      setNotice(result.relative ? t`Imported local playlist. Skipped ${skipped} entries that didn’t match your music folder.` : result.spotify?t`Imported ${count} Spotify playlists. Skipped ${skipped} unsupported entries. Tracks are matched against your music sources when played.`:result.transfer?t`Playlist imported. Skipped ${skipped} unsupported entries. Tracks are matched against your music sources when played.`:t`Playlist imported. Unmatched tracks will be searched in the active music source when played.`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t`Could not import playlist.`);
     } finally {
@@ -259,17 +264,28 @@ export function MusicLibrary({
     }
   }
 
-  function download(list=current) {
+  function download(list=current, portable=false) {
     if (!list) return;
-    const blob = new Blob([exportMusicPlaylist(list)], { type:'application/json' });
+    const relative = portable ? exportRelativePlaylist(list.tracks, folder.entries) : undefined;
+    if (relative && !relative.count) {
+      setError(t`No tracks belong to the remembered music folder. Export TSUGI JSON instead.`);
+      return;
+    }
+    const blob = new Blob([relative?.text ?? exportMusicPlaylist(list)], {
+      type:relative ? 'audio/x-mpegurl;charset=utf-8' : 'application/json',
+    });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = (list.name.replace(/[^\w\d _-]/g,'').slice(0,60) || 'playlist') + '.json';
+    anchor.download = (list.name.replace(/[^\w\d _-]/g,'').slice(0,60) || 'playlist') + (relative ? '.m3u8' : '.json');
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (relative?.skipped) {
+      const skipped = relative.skipped;
+      setNotice(t`Exported M3U8. Skipped ${skipped} tracks outside your music folder.`);
+    }
   }
 
   function removePlaylist(list=current) {
@@ -316,7 +332,9 @@ export function MusicLibrary({
     if(onQueueSavedCollection)actions.push({id:'next',label:t`Play next`,icon:'next',disabled:!tracks.length,run:()=>onQueueSavedCollection(tracks,'next')},{id:'queue',label:t`Add to queue`,icon:'list',disabled:!tracks.length,run:()=>onQueueSavedCollection(tracks,'append')});
     if(list){
       const group=t`Library`;
-      actions.push({id:'export',label:t`Export playlist`,icon:'download',group,run:()=>download(list)});
+      actions.push({id:'export',label:t`Export TSUGI JSON`,icon:'download',group,run:()=>download(list)});
+      if (playlistFolderReady && list.tracks.some(track => !track.sourceId && track.id.startsWith('folder:')))
+        actions.push({id:'export-m3u',label:t`Export relative M3U8`,icon:'download',group,run:()=>download(list,true)});
       if (!list.collection && list.id !== 'tsugi-saved-tracks')
         actions.push({ id: 'edit-playlist', label: t`Edit playlist details`, icon: 'file', group, run: () => setEditingPlaylist(list) });
       if(list.id!=='tsugi-saved-tracks')actions.push({id:'remove-collection',label:list.collection?t`Remove saved collection`:t`Delete playlist`,icon:'trash',group,destructive:true,confirmLabel:t`Confirm deletion`,run:()=>removePlaylist(list)});
@@ -548,6 +566,8 @@ export function MusicLibrary({
                 {current && playing && <CollectionTool label={t`Add playing track`} onClick={addCurrent}><FiPlus aria-hidden/></CollectionTool>}
                 {current && <>
                   <CollectionTool label={t`Export`} onClick={() => download()}><FiDownload aria-hidden/></CollectionTool>
+                  {playlistFolderReady && current.tracks.some(track => !track.sourceId && track.id.startsWith('folder:')) &&
+                    <CollectionTool label={t`Export relative M3U8`} onClick={() => download(current,true)}><FiList aria-hidden/></CollectionTool>}
                   <CollectionTool label={current.collection ? t`Remove saved collection` : t`Delete playlist`}
                     aria-expanded={confirmDelete} aria-controls={confirmDelete ? removeConfirmationId : undefined}
                     onClick={() => setConfirmDelete(value => !value)}><FiTrash2 aria-hidden/></CollectionTool>
@@ -604,7 +624,11 @@ export function MusicLibrary({
     </div>
     <dialog ref={importDialog} className="tsugi-global-settings" aria-label={t`Import playlist`}>
       <header><h2><Trans>Import playlist</Trans></h2></header>
-      <p className="text-sm text-[--tsugi-muted]"><Trans>Import TSUGI JSON, M3U, Spotify Playlist JSON or playlist CSV and converted JSON. Music metadata only.</Trans></p>
+      <p className="text-sm text-[--tsugi-muted]"><Trans>Import TSUGI JSON, M3U/M3U8, Spotify Playlist JSON or playlist CSV and converted JSON. TSUGI never opens addresses from a playlist.</Trans></p>
+      {playlistFolderReady && <label className="mt-3 flex items-start gap-3 text-sm">
+        <input type="checkbox" checked={matchFolderPlaylist} onChange={event => setMatchFolderPlaylist(event.target.checked)} />
+        <span><Trans>Match M3U/M3U8 paths relative to my remembered music folder</Trans></span>
+      </label>}
       <input ref={inputRef} type="file" className="sr-only" accept=".json,.csv,.m3u,.m3u8,application/json,text/csv,audio/x-mpegurl" aria-label={t`Import playlist`} onChange={event=>{if(event.target.files?.length)importDialog.current?.close();void importFile(event);}}/>
       <div className="tsugi-collection-actions">
         <button type="button" className="tsugi-read-action" onClick={()=>importDialog.current?.close()}><Trans>Cancel</Trans></button>

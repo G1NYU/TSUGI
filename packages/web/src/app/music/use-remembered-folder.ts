@@ -1,8 +1,9 @@
 import React from 'react';
 import {
   chooseMusicFolder, folderAccessSupported, readMusicFolder,
-  rememberMusicFolder, scanMusicFolder, type FolderAudio, type MusicFolderHandle,
+  rememberMusicFolder, scanMusicFolder, observeMusicFolder, type FolderAudio, type MusicFolderHandle,
 } from '@/lib/music/remembered-folder';
+import { MusicFolderIndex } from '@/lib/music/folder-index';
 
 type FolderStatus = 'empty' | 'ready' | 'permission' | 'error' | 'unsupported';
 type FolderState = {
@@ -34,6 +35,45 @@ export function useRememberedMusicFolder() {
   const [busy, setBusy] = React.useState(supported);
   const alive = React.useRef(false);
   const running = React.useRef(false);
+  const operation = React.useRef(0);
+  const [index] = React.useState(() => new MusicFolderIndex());
+  const [indexed, setIndexed] = React.useState<{ handle: MusicFolderHandle; entries: FolderAudio[] }>();
+  const { handle, entries: discovered, status } = state;
+
+  React.useEffect(() => () => index.clear(), [index, handle]);
+  React.useEffect(() => {
+    if (!handle || status !== 'ready') { index.clear(); return; }
+    const active = new AbortController();
+    void index.read(discovered, active.signal).then(entries => {
+      if (!active.signal.aborted) setIndexed(previous =>
+        previous?.handle === handle && previous.entries.length === entries.length && previous.entries.every((entry, i) => entry === entries[i])
+          ? previous : { handle, entries });
+    }).catch(() => { /* Keep filename-based rows if optional tag loading fails. */ });
+    return () => active.abort();
+  }, [discovered, handle, index, status]);
+
+  const entries = React.useMemo(() => {
+    if (!indexed || indexed.handle !== handle || status !== 'ready') return discovered;
+    const prior = new Map(indexed.entries.map(entry => [entry.id, entry]));
+    const merged = discovered.map(entry => prior.get(entry.id) ?? entry);
+    return merged.length === indexed.entries.length && merged.every((entry, i) => entry === indexed.entries[i]) ? indexed.entries : merged;
+  }, [discovered, handle, indexed, status]);
+
+  React.useEffect(() => {
+    if (!handle || status !== 'ready') return;
+    let active = true;
+    let refreshing = false;
+    const disconnect = observeMusicFolder(handle, () => {
+      if (!active || running.current || refreshing) return;
+      const request = operation.current;
+      refreshing = true;
+      void loadFolder(handle).then(next => {
+        // A temporary drive/scan failure must not blank an already loaded library.
+        if (active && request === operation.current && next.status !== 'error') setState(next);
+      }).finally(() => { refreshing = false; });
+    });
+    return () => { active = false; disconnect(); };
+  }, [handle, status]);
 
   React.useEffect(() => {
     alive.current = true;
@@ -59,6 +99,7 @@ export function useRememberedMusicFolder() {
 
   function begin(): boolean {
     if (!supported || running.current) return false;
+    operation.current++;
     running.current = true;
     setBusy(true);
     return true;
@@ -103,5 +144,5 @@ export function useRememberedMusicFolder() {
       finish();
     }
   }
-  return { ...state, supported, busy, choose, rescan, forget };
+  return { ...state, entries, supported, busy, choose, rescan, forget };
 }

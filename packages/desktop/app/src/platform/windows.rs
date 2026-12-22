@@ -1,6 +1,6 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::OsString;
-use std::os::windows::ffi::OsStringExt;
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -41,10 +41,10 @@ use windows_sys::Win32::UI::Shell::{
     SetCurrentProcessExplicitAppUserModelID, SetWindowSubclass, ShellExecuteW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, FindWindowExW, FindWindowW, GetClientRect, GetCursorPos,
-    GetParent, GetWindowRect, HWND_BOTTOM, HWND_MESSAGE, HWND_TOP, IsIconic, KillTimer,
-    MB_ICONERROR, MB_OK, MessageBoxW, RegisterClassW, SMTO_ABORTIFHUNG, SW_RESTORE, SW_SHOWNORMAL,
-    SWP_NOACTIVATE, SWP_NOSIZE, SendMessageTimeoutW, SetForegroundWindow, SetTimer, SetWindowPos,
+    AllowSetForegroundWindow, CreateWindowExW, DefWindowProcW, FindWindowExW, GetClientRect, GetCursorPos,
+    GetParent, GetWindowRect, GetWindowThreadProcessId, HWND_BOTTOM, HWND_MESSAGE, HWND_TOP, KillTimer,
+    MB_ICONERROR, MB_OK, MessageBoxW, RegisterClassW, SMTO_ABORTIFHUNG, SW_SHOWNORMAL,
+    SWP_NOACTIVATE, SWP_NOSIZE, SendMessageTimeoutW, SetTimer, SetWindowPos,
     ShowWindow, WM_CAPTURECHANGED, WM_COPYDATA, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
     WM_SIZING, WM_TIMER, WMSZ_BOTTOM, WMSZ_TOP, WMSZ_TOPLEFT, WMSZ_TOPRIGHT, WNDCLASSW, WS_CHILD,
     WS_VISIBLE,
@@ -102,7 +102,13 @@ fn wide(s: &str) -> Vec<u16> {
 }
 
 /// Held for as long as the app runs.
-pub struct SingleInstance(#[allow(dead_code)] HANDLE);
+pub struct SingleInstance(HANDLE);
+
+impl Drop for SingleInstance {
+    fn drop(&mut self) {
+        unsafe { CloseHandle(self.0) };
+    }
+}
 
 fn instance_key(data_dir: &Path) -> String {
     let key = data_dir.to_string_lossy().to_lowercase();
@@ -113,35 +119,45 @@ fn instance_key(data_dir: &Path) -> String {
     format!("AIOStreamsDesktop-{hash:016x}")
 }
 
-/// One copy per data folder, whose WebView2 profile two copies cannot share: a
-/// second launch hands its link over, brings the first window forward and gets None.
-pub fn claim_instance(data_dir: &Path, link: Option<&str>) -> Option<SingleInstance> {
+#[derive(Debug)]
+pub enum Launch {
+    Activate,
+    Link(String),
+    Music(PathBuf),
+}
+
+/// Keep the profile isolated and target that profile's listener rather than
+/// whichever TSUGI window happens to be first (installed and portable can coexist).
+pub fn claim_instance(data_dir: &Path, link: Option<&str>, music: Option<&Path>) -> Option<SingleInstance> {
     let key = instance_key(data_dir);
-    let name = wide(&format!("Local\\{key}"));
+    let name = wide(&format!(r"Local\{key}"));
     let handle = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
-    if handle.is_null() || unsafe { GetLastError() } != ERROR_ALREADY_EXISTS {
-        return Some(SingleInstance(handle));
+    if handle.is_null() {
+        fatal("Could not lock this TSUGI profile. No data was opened.");
     }
-    if let Some(link) = link {
-        hand_over(&key, link);
+    let instance = SingleInstance(handle);
+    if unsafe { GetLastError() } != ERROR_ALREADY_EXISTS {
+        return Some(instance);
     }
-    unsafe {
-        CloseHandle(handle);
-        let window = FindWindowW(wide(WINDOW_CLASS).as_ptr(), std::ptr::null());
-        if !window.is_null() {
-            if IsIconic(window) != 0 {
-                ShowWindow(window, SW_RESTORE);
-            }
-            SetForegroundWindow(window);
-        }
-    }
+    let (mark, units) = if let Some(path) = music {
+        (MUSIC_MARK, path.as_os_str().encode_wide().collect())
+    } else if let Some(url) = link {
+        (LINK_MARK, url.encode_utf16().collect())
+    } else {
+        (ACTIVATE_MARK, Vec::new())
+    };
+    hand_over(&key, mark, &units);
     None
 }
 
-/// Any program can send a WM_COPYDATA, so a link carries this mark.
+// Distinct message tags are framing, not authentication. Every value is validated
+// again in the existing process before it may touch a local file or the page.
 const LINK_MARK: usize = 0x4149_4f53;
+const MUSIC_MARK: usize = 0x5453_554d;
+const ACTIVATE_MARK: usize = 0x5453_5541;
+const MAX_COPY_UNITS: usize = 32_767;
 
-type Deliver = Box<dyn Fn(String) + Send>;
+type Deliver = Box<dyn Fn(Launch) + Send>;
 static DELIVER: OnceLock<Mutex<Deliver>> = OnceLock::new();
 
 fn links_class(key: &str) -> Vec<u16> {
@@ -155,26 +171,39 @@ unsafe extern "system" fn links_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     if msg == WM_COPYDATA {
+        if lparam == 0 { return 0; }
         let data = unsafe { &*(lparam as *const COPYDATASTRUCT) };
-        if data.dwData != LINK_MARK || data.lpData.is_null() {
-            return 0;
-        }
-        let units = unsafe {
-            std::slice::from_raw_parts(data.lpData as *const u16, data.cbData as usize / 2)
+        let byte_count = data.cbData as usize;
+        let launch = match data.dwData {
+            ACTIVATE_MARK if byte_count == 0 => Some(Launch::Activate),
+            LINK_MARK | MUSIC_MARK if byte_count > 0 && byte_count % 2 == 0 &&
+                byte_count / 2 <= MAX_COPY_UNITS && !data.lpData.is_null() => {
+                let units = unsafe {
+                    std::slice::from_raw_parts(data.lpData.cast::<u16>(), byte_count / 2)
+                };
+                if units.contains(&0) { return 0; }
+                if data.dwData == LINK_MARK {
+                    crate::links::accept(&String::from_utf16_lossy(units)).map(Launch::Link)
+                } else {
+                    let path = PathBuf::from(OsString::from_wide(units));
+                    crate::music_launch::is_audio_argument(&path).then_some(Launch::Music(path))
+                }
+            }
+            _ => None,
         };
-        let link = crate::links::accept(&String::from_utf16_lossy(units));
-        if let (Some(link), Some(deliver)) = (link, DELIVER.get())
+        if let (Some(launch), Some(deliver)) = (launch, DELIVER.get())
             && let Ok(deliver) = deliver.lock()
         {
-            deliver(link);
+            deliver(launch);
+            return 1;
         }
-        return 1;
+        return 0;
     }
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
 }
 
-/// Takes the links a second launch hands over, on the thread that runs the event loop.
-pub fn listen_links(data_dir: &Path, deliver: impl Fn(String) + Send + 'static) {
+/// Takes requests a second launch hands over, on the event-loop thread.
+pub fn listen_links(data_dir: &Path, deliver: impl Fn(Launch) + Send + 'static) {
     let _ = DELIVER.set(Mutex::new(Box::new(deliver)));
     let class = links_class(&instance_key(data_dir));
     unsafe {
@@ -187,53 +216,41 @@ pub fn listen_links(data_dir: &Path, deliver: impl Fn(String) + Send + 'static) 
         };
         RegisterClassW(&wc);
         let window = CreateWindowExW(
-            0,
-            class.as_ptr(),
-            std::ptr::null(),
-            0,
-            0,
-            0,
-            0,
-            0,
-            HWND_MESSAGE,
-            std::ptr::null_mut(),
-            instance,
-            std::ptr::null(),
+            0, class.as_ptr(), std::ptr::null(), 0, 0, 0, 0, 0, HWND_MESSAGE,
+            std::ptr::null_mut(), instance, std::ptr::null(),
         );
         if window.is_null() {
-            log::warn!("links: could not create the window that receives them");
+            log::warn!("Could not open the TSUGI launch listener");
         }
     }
 }
 
-fn hand_over(key: &str, link: &str) {
+fn hand_over(key: &str, mark: usize, units: &[u16]) {
+    if units.len() > MAX_COPY_UNITS { return; }
     let class = links_class(key);
-    let units: Vec<u16> = link.encode_utf16().collect();
     let data = COPYDATASTRUCT {
-        dwData: LINK_MARK,
+        dwData: mark,
         cbData: (units.len() * 2) as u32,
-        lpData: units.as_ptr() as *mut _,
+        lpData: if units.is_empty() { std::ptr::null_mut() } else { units.as_ptr() as *mut _ },
     };
-    unsafe {
-        let window = FindWindowExW(
-            HWND_MESSAGE,
-            std::ptr::null_mut(),
-            class.as_ptr(),
-            std::ptr::null(),
-        );
-        if window.is_null() {
-            return log::warn!("links: the running copy takes none");
+    // Two Explorer opens can race the first app's WebView startup.
+    for _ in 0..40 {
+        unsafe {
+            let window = FindWindowExW(HWND_MESSAGE, std::ptr::null_mut(), class.as_ptr(), std::ptr::null());
+            if !window.is_null() {
+                let mut process = 0;
+                GetWindowThreadProcessId(window, &mut process);
+                if process != 0 { AllowSetForegroundWindow(process); }
+                let mut accepted = 0;
+                let sent = SendMessageTimeoutW(window, WM_COPYDATA, 0, &data as *const COPYDATASTRUCT as LPARAM,
+                    SMTO_ABORTIFHUNG, 5000, &mut accepted);
+                if sent == 0 || accepted == 0 { log::warn!("Running TSUGI did not accept the launch request"); }
+                return;
+            }
         }
-        SendMessageTimeoutW(
-            window,
-            WM_COPYDATA,
-            0,
-            &data as *const COPYDATASTRUCT as LPARAM,
-            SMTO_ABORTIFHUNG,
-            5000,
-            std::ptr::null_mut(),
-        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
     }
+    log::warn!("Could not reach the running TSUGI profile");
 }
 
 fn scheme_key() -> String {

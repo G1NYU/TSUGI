@@ -12,6 +12,9 @@ import { verifyVideoTextBrowser } from './video-text-browser.mjs';
 import { verifyWatchTasteInstrument } from './watch-taste-instrument-browser.mjs';
 import { verifyWatchProviderCataloguesBrowser } from './watch-provider-catalogues-browser.mjs';
 import { verifySharedSearchControlsBrowser } from './shared-search-controls-browser.mjs';
+import { verifyMusicPortableResumeBrowser } from './music-portable-resume-browser.mjs';
+import { verifyMusicNetworkBrowser } from './music-network-browser.mjs';
+import { verifyWindowsMusicSettingsBrowser } from './windows-music-settings-browser.mjs';
 import { verifyPlayerSettingsDrawer } from './player-settings-browser.mjs';
 import { verifySettingsBlueprintBrowser } from './settings-blueprint-browser.mjs';
 import { verifyHubSettingsBlueprintBrowser } from './hub-settings-blueprint-browser.mjs';
@@ -109,7 +112,7 @@ import { verifyMusicPlaybackFallbackBrowser } from './music-playback-fallback-br
 import { verifyPortableCataloguesBrowser } from './portable-catalogues-browser.mjs';
 import { verifyAsianDramaBrowser } from './watch-asian-drama-browser.mjs';
 import { verifyWatchAmvArchiveBrowser } from './watch-amv-archive-browser.mjs';
-import { verifyVaultAudioImportsBrowser } from './vault-audio-import-browser.mjs';
+import { verifyExplorerAudioBrowser, verifyVaultAudioImportsBrowser } from './vault-audio-import-browser.mjs';
 import { verifyVaultBookImportsBrowser } from './vault-book-import-browser.mjs';
 import { verifyNovelReadingBrowser } from './novel-reading-browser.mjs';
 import { verifyNovelReadingWorkspaceBrowser } from './novel-reading-workspace-browser.mjs';
@@ -241,6 +244,8 @@ readerSmoke: try {
     };
     const emit = (message) => queueMicrotask(() => { for (const listener of listeners) listener(message); });
     state.emitLink = url => emit({ type: 'link', url });
+    state.emitOpenedAudio = file => emit({ type: 'music-opened-file', ...file });
+    state.emitNativeMusicEnd = request => emit({ type: 'music-audio-state', request, status: 'ended', position: 180, duration: 180, error: null });
     state.emitMusicControl = (epoch, action) => emit({ type: 'music-floating-command', epoch, command: { action } });
     state.emitBrowserAudioMeter = (request, level) => emit({ type: 'music-browser-meter', request, level });
     window.aiostreamsApp = {
@@ -824,7 +829,7 @@ readerSmoke: try {
     ['verifyReaderHeroBrowser', browser => verifyReaderHeroBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderResumeBrowser', browser => verifyReaderResumeBrowser({ browser, origin, installDesktopFixture })],
     ['verifyReaderReturnScrollBrowser', browser => verifyReaderReturnScrollBrowser({ browser, origin, installDesktopFixture })],
-    ['verifyQueuePlaylistBrowser', browser => verifyQueuePlaylistBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyQueuePlaylistBrowser', browser => verifyQueuePlaylistBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicLibraryHistoryBrowser', browser => verifyMusicLibraryHistoryBrowser({ browser, origin, installDesktopFixture })],
     ['verifyMusicLibraryLayoutBrowser', browser => verifyMusicLibraryLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicLibraryDetailToolsBrowser', browser => verifyMusicLibraryDetailToolsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -872,6 +877,9 @@ readerSmoke: try {
     ['verifyWatchSettingsOverlaysBrowser', browser => verifyWatchSettingsOverlaysBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySettingsInteractionMotionBrowser', browser => verifySettingsInteractionMotionBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyConnectedSettingsBlueprintBrowser', browser => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir, settingsGallery:true })],
+    ['verifyMusicPortableResumeBrowser', browser => verifyMusicPortableResumeBrowser({browser,origin,installDesktopFixture})],
+    ['verifyMusicNetworkBrowser', browser => verifyMusicNetworkBrowser({browser,origin,installDesktopFixture})],
+    ['verifyWindowsMusicSettingsBrowser', browser => verifyWindowsMusicSettingsBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyPlayerSettingsDrawer', browser => verifyPlayerSettingsDrawer({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyEclipseContinuousBrowser', browser => verifyEclipseContinuousBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyEclipseHlsBrowser', browser => verifyEclipseHlsBrowser({ browser, origin, installDesktopFixture })],
@@ -939,6 +947,7 @@ readerSmoke: try {
     ['verifyNovelDownloadsBrowser', browser => verifyNovelDownloadsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyLightNovelShelfTransferBrowser', browser => verifyLightNovelShelfTransferBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyVaultAudioImportsBrowser', browser => verifyVaultAudioImportsBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyExplorerAudioBrowser', browser => verifyExplorerAudioBrowser({ browser, origin, installDesktopFixture })],
     ['verifySupportSummaryBrowser', browser => verifySupportSummaryBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMangaChapterBandsBrowser', browser => verifyMangaChapterBandsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderDownloadsBrowser', browser => verifyReaderDownloadsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

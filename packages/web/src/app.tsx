@@ -324,9 +324,36 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
     setAnimeMusicIntent(intent);
   }, [openMusic]);
   const openLocalMusic = React.useCallback(() => { setResumeTarget(null); setVaultComicTarget(null); setMusicLibraryRequest(value => value + 1); setArea('music'); }, []);
-  const [vaultAudio, setVaultAudio] = React.useState<File | null>(null);
-  const openLocalAudio = React.useCallback((file: File) => { setResumeTarget(null); setVaultComicTarget(null); setVaultAudio(file); setMusicLibraryRequest(value => value + 1); setArea('music'); }, []);
-  const clearVaultAudio = React.useCallback(() => setVaultAudio(null), []);
+  const [openedAudio, setOpenedAudio] = React.useState<{file: File; playNow: boolean} | null>(null);
+  const openLocalAudio = React.useCallback((file: File, playNow = false) => {
+    setResumeTarget(null); setVaultComicTarget(null); setOpenedAudio({file,playNow});
+    setMusicLibraryRequest(value => value + 1); setArea('music');
+  }, []);
+  const clearVaultAudio = React.useCallback(() => setOpenedAudio(null), []);
+  const [explorerAudio, setExplorerAudio] = React.useState<{token:string;name:string}[]>([]);
+  const openingExplorer = React.useRef<string | null>(null);
+  const acceptExplorerAudio = ({token,name}: {token:string;name:string}) => {
+    if (!/^[0-9a-f]{32}$/.test(token) || !name || name.length>255 || /[/\\:\x00-\x1f]/.test(name)) return;
+    setExplorerAudio(pending => pending.length<8 && !pending.some(file=>file.token===token)
+      ? [...pending,{token,name}] : pending);
+  };
+  React.useEffect(() => {
+    const next = explorerAudio[0];
+    if (!next || openedAudio || openingExplorer.current) return;
+    openingExplorer.current = next.token;
+    void fetch('/__tsugi_music/open/'+next.token, {
+      headers: {'X-Tsugi-Music-Open':'1'}, cache: 'no-store', credentials: 'same-origin',
+    }).then(async response => {
+      if (!response.ok) throw new Error('Audio unavailable');
+      const blob = await response.blob();
+      if (!blob.type.startsWith('audio/') || !blob.size || blob.size>128*1024*1024) throw new Error('Audio unavailable');
+      openLocalAudio(new File([blob],next.name,{type:blob.type}),true);
+    }).catch(() => toast.error(t`Could not open that audio file.`))
+      .finally(() => {
+        openingExplorer.current = null;
+        setExplorerAudio(files => files.filter(file=>file.token!==next.token));
+      });
+  }, [explorerAudio,openedAudio,openLocalAudio]);
   const [vaultTrack, setVaultTrack] = React.useState<{id:string;title:string} | null>(null);
   const openVault = React.useCallback(() => { setResumeTarget(null); setVaultComicTarget(null); setVaultTrack(null); setArea('vault'); }, []);
   const openVaultMusic = React.useCallback((track: {id:string;title:string}) => { setResumeTarget(null); setVaultComicTarget(null); setVaultTrack(track); setArea('vault'); }, []);
@@ -494,7 +521,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
     if (!base) return setLinked(link.address);
     setAsking(link.address);
     openConfirm();
-  });
+  }, acceptExplorerAudio);
 
   return (
     <DesktopAreaContext.Provider value={desktop ? areaActions : null}>
@@ -563,7 +590,9 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
             onSettingsNavigationBlocked={globalSettings ? setMusicSettingsBlocked : undefined}
             seriesIntent={animeMusicIntent}
             onSeriesIntentOpened={consumeAnimeMusicIntent}
-            vaultAudio={vaultAudio}
+            vaultAudio={openedAudio?.file ?? null}
+            playOpenedAudio={openedAudio?.playNow ?? false}
+            musicNetworkProfile={initialWatchProfile ?? 1}
             onVaultAudioImported={clearVaultAudio}
             onResumeRows={setMusicResumeRows}
             openVideo={openVideo}

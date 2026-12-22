@@ -38,6 +38,7 @@ export type ShellMessage =
   | { type: 'refract-status-changed'; profileId: number; data: unknown; error: string | null }
   | { type: 'music-brainz-catalogue-result'; request: string; data: unknown; error: string | null }
   | { type: 'music-brainz-album-result'; request: string; data: unknown; error: string | null }
+  | { type: 'music-network-result'; request: string; data: unknown; error: string | null }
   | { type: 'deezer-metadata-result'; request: string; data: unknown; error: string | null }
   | { type: 'soundcloud-search-result'; request: string; tracks: unknown[]; complete: boolean; error: string | null }
   | {
@@ -129,6 +130,8 @@ export type ShellMessage =
   | { type: 'pip'; value: boolean }
   | { type: 'music-floating'; value: boolean }
   | { type: 'music-floating-command'; epoch: number; command: FloatingAction }
+  | { type: 'music-desktop-preferences'; preferences: MusicDesktopPreferences; hardwareAccelerationActive: boolean;
+      error: 'invalid-shortcuts' | 'shortcut-conflict' | 'tray-unavailable' | 'write-failed' | null }
   /** A tap on the small video, a drag of it starting, where it is as it drags, or where it let go, in the page's pixels. */
   | { type: 'player-frame'; event: 'tap' | 'grabbed' }
   | { type: 'player-frame'; event: 'moving' | 'moved'; x: number; y: number }
@@ -200,6 +203,7 @@ export type ShellMessage =
       error: string | null;
     }
   | { type: 'link'; url: string }
+  | { type: 'music-opened-file'; token: string; name: string }
   | { type: 'voice-hearing'; level?: number; text: string | null }
   | {
       type: 'voice-result';
@@ -271,6 +275,7 @@ interface ShellBridge {
   musicBrainzEditions?: boolean;
   musicBrainzAppearances?: boolean;
   musicTaskbar?: boolean;
+  musicDesktopPreferences?: boolean;
   browserAudioMeter?: boolean;
   youtubeMusic?: boolean;
   youtubeMusicQuality?: boolean;
@@ -286,6 +291,7 @@ interface ShellBridge {
   storyCatalogue?: boolean;
   amvCatalogue?: boolean;
   soundcloudMusic?: boolean;
+  musicNetwork?: boolean;
   nativeMusicAudio?: boolean;
   nativeMusicCrossfade?: boolean;
   torbox?: boolean;
@@ -383,3 +389,15 @@ export function bridgeStore<T extends ShellMessage['type']>(type: T) {
   });
   return { get: last.get, use: () => useLive(last) };
 }
+
+
+/** App-local Windows preferences. Global Ctrl+Alt chords are off unless explicitly assigned. */
+export type MusicDesktopPreferences = {
+  closeToTray: boolean;
+  minimizeToTray: boolean;
+  preventSleep: boolean;
+  hardwareAcceleration: boolean;
+  previousKey: string | null;
+  playPauseKey: string | null;
+  nextKey: string | null;
+};

@@ -1,9 +1,11 @@
+import { matchRelativePlaylistPath, playlistFolderLookup } from './relative-playlist';
+import type { FolderAudio } from './remembered-folder';
 import { storage } from '../storage';
 import { safeCatalogueLinks, type EclipseTrack, type MusicCatalogueLinks } from './eclipse';
 import { YOUTUBE_MUSIC_ID } from './connections';
 import { readPlaylistCsv, readPlaylistRows } from './playlist-transfer';
 
-/** User-owned metadata. Never store resolved audio URLs, local paths or bearer-token addon URLs. */
+/** User-owned metadata. Never store resolved or bearer-token addon URLs. Folder IDs are scoped relative paths, never absolute. */
 export type SavedMusicTrack = MusicCatalogueLinks & Pick<EclipseTrack, 'id' | 'title' | 'artist' | 'album' | 'artworkURL' | 'duration' | 'recordingType' | 'isrc'> & {
   sourceId?: string;
 };
@@ -206,16 +208,28 @@ export function saveMusicTracks(lists: MusicPlaylist[], listId: string, name: st
   return existing ? lists.map(list => list.id === listId ? next : list) : [...lists, next];
 }
 
-function fromM3U(text: string, unknownArtist: string): SavedMusicTrack[] {
+function fromM3U(text: string, unknownArtist: string, folder?: readonly FolderAudio[]) {
+  const lookup = folder && playlistFolderLookup(folder);
+  let skipped = 0;
   const tracks: SavedMusicTrack[] = [];
   let ext = '';
-  for (const rawLine of text.split(/\r?\n/).slice(0, 5000)) {
+  let count = 0;
+  for (const rawLine of text.split(/\r\n?|\n/).slice(0, 5000)) {
     const line = rawLine.trim();
     if (line.startsWith('#EXTINF:')) {
       ext = line.slice(line.indexOf(',') + 1).trim();
       continue;
     }
     if (!line || line.startsWith('#')) continue;
+    if (++count > MAX_TRACKS) break;
+    if (lookup) {
+      const entry = matchRelativePlaylistPath(lookup, line);
+      const title = entry?.file.name.replace(/\.[^.]+$/, '');
+      if (entry && title) tracks.push(savedTrack({ id: entry.id, title, artist: unknownArtist }));
+      else skipped++;
+      ext = '';
+      continue;
+    }
     // An M3U without EXTINF must never persist remote URL paths or tokens as track titles.
     if (!ext && (/^[a-z][a-z0-9+.-]*:\/\//i.test(line) ||
       /^(?:blob:|data:|magnet:|\/\/)/i.test(line))) continue;
@@ -232,7 +246,7 @@ function fromM3U(text: string, unknownArtist: string): SavedMusicTrack[] {
     if (title) tracks.push(savedTrack({ id: 'm3u:' + tracks.length + ':' + title, title, artist }));
     if (tracks.length >= MAX_TRACKS) break;
   }
-  return tracks;
+  return { tracks, skipped };
 }
 
 export function importMusicPlaylist(
@@ -242,7 +256,7 @@ export function importMusicPlaylist(
   const name = clean(filename.replace(/\.(json|m3u8?|csv)$/i, ''), 80);
   if (!name) throw new Error('Invalid playlist filename.');
   const base = createMusicPlaylist(name);
-  if (/\.m3u8?$/i.test(filename)) return { ...base, tracks: fromM3U(text, unknownArtist) };
+  if (/\.m3u8?$/i.test(filename)) return { ...base, tracks: fromM3U(text, unknownArtist).tracks };
   if (/\.json$/i.test(filename)) {
     let source: unknown;
     try { source = JSON.parse(text); } catch { throw new Error('Invalid playlist JSON.'); }
@@ -262,7 +276,7 @@ export function importMusicPlaylist(
 
 /** Personal Spotify playlist exports contain multiple ordered collections.
  * Only music metadata and a validated track identity are retained. */
-export type PlaylistImport = { playlists: MusicPlaylist[]; skipped: number; spotify: boolean; transfer?: boolean };
+export type PlaylistImport = { playlists: MusicPlaylist[]; skipped: number; spotify: boolean; transfer?: boolean; relative?: boolean };
 const SPOTIFY_TRACK = /^spotify:track:([a-zA-Z0-9]{22})$/;
 const objectRecord = (value:unknown): Record<string,unknown>|null =>
   value && typeof value==='object' && !Array.isArray(value) ? value as Record<string,unknown> : null;
@@ -313,8 +327,14 @@ function importTransferredPlaylist(filename: string, value: unknown): PlaylistIm
     spotify:tracks.every(track=>!!spotifyTrackUrl(track)),transfer:true};
 }
 
-export function importMusicPlaylists(filename: string,text:string,unknownArtist='—'):PlaylistImport {
+export function importMusicPlaylists(filename: string,text:string,unknownArtist='—', folder?: readonly FolderAudio[]):PlaylistImport {
   if(text.length>10*1024*1024) throw new Error('Playlist files must be smaller than 10 MB.');
+  if (/\.m3u8?$/i.test(filename) && folder) {
+    if (text.length > 1024 * 1024) throw new Error('Playlist files must be smaller than 1 MB.');
+    const { tracks, skipped } = fromM3U(text, unknownArtist, folder);
+    if (!tracks.length) throw new Error('No playlist files matched your music folder. Choose the folder the playlist paths are relative to.');
+    return { playlists:[{...createMusicPlaylist(filename.replace(/\.m3u8?$/i, '')),tracks}], skipped, spotify:false, relative:true };
+  }
   if(/\.csv$/i.test(filename))return importTransferredPlaylist(filename,readPlaylistCsv(text,MAX_TRACKS));
   if(/\.json$/i.test(filename)){
     text=text.replace(/^\uFEFF/,'');
@@ -339,15 +359,18 @@ export function findImportedTrackMatch(entry: SavedMusicTrack,candidates:Eclipse
 }
 
 export function exportMusicPlaylist(list: MusicPlaylist): string {
+  const tracks = list.tracks.map((track, index) => {
+    const owned = savedTrack(track, track.sourceId);
+    // Only the explicit relative M3U8 export shares a folder path.
+    if (!track.sourceId && owned.id.startsWith('folder:')) owned.id = 'm3u:' + index;
+    if (owned.artistLinks?.some(link => link.provider === 'eclipse')) delete owned.artistLinks;
+    if (owned.albumLink?.provider === 'eclipse') delete owned.albumLink;
+    return owned;
+  });
   return JSON.stringify({
     format: 'tsugi-playlist', version: 1, name: list.name,
-    ...playlistPresentation(list, list.tracks),
-    tracks: list.tracks.map(track => {
-      const owned = savedTrack(track, track.sourceId);
-      if (owned.artistLinks?.some(link => link.provider === 'eclipse')) delete owned.artistLinks;
-      if (owned.albumLink?.provider === 'eclipse') delete owned.albumLink;
-      return owned;
-    }),
+    ...playlistPresentation(list, tracks),
+    tracks,
   }, null, 2);
 }
 

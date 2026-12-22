@@ -686,11 +686,11 @@ export async function verifyMusicAudioBrowser({ badgeLayoutsOnly = false, watchC
     await setShuffle(true);
     // Eclipse AutoMix now stays active with Shuffle; only conflicting repeat
     // modes suspend it. Shuffle must not restart this real audio session.
-    await headerAutomix.getByText('On',{exact:false}).waitFor();
+    await headerAutomix.and(expanded.locator('[data-automix-state="on"]')).waitFor();
     assert.equal(await headerAutomix.getAttribute('aria-pressed'),'true');
     assert.equal(await audio.getAttribute('data-audio-request'),firstRequest);
     await setShuffle(false);
-    await headerAutomix.getByText('On',{exact:false}).waitFor();
+    await headerAutomix.and(expanded.locator('[data-automix-state="on"]')).waitFor();
     await headerAutomix.click();
     assert.equal(await headerAutomix.getAttribute('aria-pressed'),'false');
     assert.equal(await audio.getAttribute('data-audio-request'),firstRequest,'Automix controls preserve the playing audio');
@@ -707,10 +707,15 @@ export async function verifyMusicAudioBrowser({ badgeLayoutsOnly = false, watchC
     await page.waitForFunction(() => Math.abs(document.querySelector('[data-ui="tsugi-audio-engine"]').currentTime - 12) < .1);
     const volumeSlider = expanded.getByRole('slider', { name: 'Volume', exact: true });
     const volumeBefore = Number(await volumeSlider.inputValue());
+    const gainFor=level=>Math.expm1(level*3)/Math.expm1(3);
+    const volumeDown=Math.max(0,volumeBefore-.05);
+    const volumeUp=Math.min(1,volumeDown+.05);
     await page.keyboard.press('ArrowDown');
-    await page.waitForFunction(value => Math.abs(document.querySelector('[data-ui="tsugi-audio-engine"]').volume - value) < .011, Math.max(0, volumeBefore - .05));
+    await page.waitForFunction(gain => Math.abs(document.querySelector('[data-ui="tsugi-audio-engine"]').volume-gain)<.011,gainFor(volumeDown));
+    assert.ok(Math.abs(Number(await volumeSlider.inputValue())-volumeDown)<.011,'visible volume moves by five points');
     await page.keyboard.press('ArrowUp');
-    await page.waitForFunction(value => Math.abs(document.querySelector('[data-ui="tsugi-audio-engine"]').volume - value) < .011, Math.min(1, Math.max(0, volumeBefore - .05) + .05));
+    await page.waitForFunction(gain => Math.abs(document.querySelector('[data-ui="tsugi-audio-engine"]').volume-gain)<.011,gainFor(volumeUp));
+    assert.ok(Math.abs(Number(await volumeSlider.inputValue())-volumeUp)<.011,'visible volume returns by five points');
     const seekSlider = expanded.getByRole('slider', { name: 'Seek position', exact: true });
     await seekSlider.focus();
     await page.keyboard.press('ArrowRight');
@@ -1341,6 +1346,11 @@ export async function verifyMusicAudioBrowser({ badgeLayoutsOnly = false, watchC
       const state=window.__readerFixture.taskbarState;
       return media&&media.dataset.audioRequest!==previous&&!media.paused&&media.currentTime>.1&&state&&!state.loading&&!state.paused&&state.next;
     },beforeImportPlay);
+    await page.waitForFunction(()=>{
+      const state=window.__readerFixture.taskbarState;
+      return state?.progress > 0 && state.progress <= 10000 &&
+        Number.isInteger(state.volumePercent) && state.volumePercent >= 0 && state.volumePercent <= 100;
+    });
     const transportEpoch=await page.evaluate(()=>window.__readerFixture.taskbarState.epoch);
     const importedRequest=await audio.getAttribute('data-audio-request');
     await page.evaluate(epoch=>window.__readerFixture.emitMusicControl(epoch+1,'toggle'),transportEpoch);

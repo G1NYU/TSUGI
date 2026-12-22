@@ -3,6 +3,8 @@
 mod links;
 mod logging;
 mod media;
+#[cfg(windows)]
+mod music_launch;
 mod placement;
 mod platform;
 mod shell;
@@ -45,6 +47,8 @@ pub enum UserEvent {
     #[cfg(windows)]
     MusicTaskbarState(Option<aiostreams_desktop_core::bridge::MusicTaskbarState>),
     #[cfg(windows)]
+    MusicDesktopPreferences(Option<aiostreams_desktop_core::bridge::MusicDesktopPreferences>),
+    #[cfg(windows)]
     ShowTrayMenu,
     #[cfg(windows)]
     RestoreFromTray,
@@ -63,6 +67,11 @@ pub enum UserEvent {
     VideoFrame(Option<VideoFrame>),
     Minimize,
     Close,
+    /// Explicit notification-area Exit never follows the window-close preference.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    ForceClose,
+    #[cfg(windows)]
+    RestoreIfTrayUnavailable,
     /// The player closed after the window did.
     Closed,
     Sync,
@@ -83,6 +92,8 @@ pub enum UserEvent {
     FullscreenLeft,
     Link(String),
     LinksReady,
+    #[cfg(windows)]
+    WindowsLaunch(platform::Launch),
     ChoosePlayer(external::Kind),
     ChooseDownloadFolder,
 }
@@ -101,6 +112,8 @@ pub struct Args {
     devtools: bool,
     debug_port: Option<u16>,
     link: Option<String>,
+    #[cfg(windows)]
+    music_file: Option<PathBuf>,
     check_reading_setup: bool,
 }
 
@@ -111,21 +124,31 @@ fn args() -> Args {
         devtools: cfg!(debug_assertions),
         debug_port: None,
         link: None,
+        #[cfg(windows)]
+        music_file: None,
         check_reading_setup: false,
     };
-    let mut it = std::env::args().skip(1);
+    let mut it = std::env::args_os().skip(1);
     while let Some(arg) = it.next() {
-        match arg.as_str() {
-            "--web" => args.web = it.next(),
+        match arg.to_str().unwrap_or("") {
+            "--web" => args.web = it.next().and_then(|value| value.into_string().ok()),
             "--web-dir" => args.web_dir = it.next().map(PathBuf::from),
             "--devtools" => args.devtools = true,
             "--check-reading-setup" => args.check_reading_setup = true,
             "--prepare-reading" => {},
-            "--remote-debugging-port" => args.debug_port = it.next().and_then(|p| p.parse().ok()),
-            _ => match links::accept(&arg) {
-                Some(link) => args.link = Some(link),
-                None => log::warn!("unknown argument {arg}"),
-            },
+            "--remote-debugging-port" => args.debug_port = it.next().and_then(|p| p.to_str()?.parse().ok()),
+            _ => {
+                if let Some(link) = arg.to_str().and_then(links::accept) {
+                    args.link = Some(link);
+                    continue;
+                }
+                #[cfg(windows)]
+                if args.music_file.is_none() && music_launch::is_audio_argument(Path::new(&arg)) {
+                    args.music_file = Some(arg.into());
+                    continue;
+                }
+                log::warn!("ignored an unsupported launch argument");
+            }
         }
     }
     args
@@ -140,7 +163,9 @@ fn app_dir(base: Option<PathBuf>) -> PathBuf {
 /// which each update replaces, and marks a portable root with `.portable`.
 fn portable_root() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    let root = exe.parent()?.parent()?;
+    let payload = exe.parent()?;
+    if cfg!(windows) && !payload.file_name().is_some_and(|name| name == "current") { return None; }
+    let root = payload.parent()?;
     root.join(".portable").is_file().then(|| root.to_path_buf())
 }
 
@@ -374,31 +399,31 @@ fn main() {
     // changing user data, acquiring a lock or starting an updater.
     #[cfg(windows)]
     {
-        let mut probe_args = std::env::args().skip(1);
+        let mut probe_args = std::env::args_os().skip(1);
         if probe_args.by_ref().any(|arg| arg == "--check-windows-app-id") {
             let matches = probe_args.next().is_some_and(|expected| {
-                platform::claim_app_id() && platform::current_app_id_matches(&expected)
+                expected.to_str().is_some_and(|id| platform::claim_app_id() && platform::current_app_id_matches(id))
             });
             std::process::exit(if matches { 0 } else { 2 });
         }
     }
     #[cfg(windows)]
-    if std::env::args().any(|arg| arg == "--check-tsugi-installation") {
+    if std::env::args_os().any(|arg| arg == "--check-tsugi-installation") {
         std::process::exit(if installed_root().is_some() && dirs::data_local_dir().is_some() { 0 } else { 2 });
     }
     #[cfg(windows)]
-    if std::env::args().any(|arg| arg == "--check-media-tools") {
+    if std::env::args_os().any(|arg| arg == "--check-media-tools") {
         std::process::exit(if aiostreams_desktop_core::media_tools::installed_ready() { 0 } else { 2 });
     }
     #[cfg(windows)]
-    if std::env::args().any(|arg| arg == "--check-vault-engine") {
+    if std::env::args_os().any(|arg| arg == "--check-vault-engine") {
         std::process::exit(if aiostreams_desktop_core::vault_engine::installed_binary().is_some() { 0 } else { 2 });
     }
     // Diagnostic used by the portable launcher and CI. It uses the same
     // eligibility and path checks as the real shell, without starting a JVM
     // or acquiring a data-directory lock.
     #[cfg(windows)]
-    if std::env::args().any(|arg| arg == "--check-reading-setup") {
+    if std::env::args_os().any(|arg| arg == "--check-reading-setup") {
         let args = args();
         let web = args.web.is_none().then(|| web_dir(&args));
         let code = if reading::bundled_runtime(&args, web.as_deref()).is_some() {
@@ -413,14 +438,14 @@ fn main() {
     // Assert the same capability the desktop bridge advertises, before
     // opening any window or reading a profile.
     #[cfg(windows)]
-    if std::env::args().any(|arg| arg == "--check-reader-webview") {
+    if std::env::args_os().any(|arg| arg == "--check-reader-webview") {
         std::process::exit(if reader_webview_supported() { 0 } else { 2 });
     }
     // Validate the embedded Kotatsu registry using the actual executable's
     // adjacent JARs and the same pinned Java setup as the Reader. Do not
     // start a source session, read any profile, or accept a data path.
     #[cfg(windows)]
-    if std::env::args().any(|arg| arg == "--check-kotatsu-read-setup") {
+    if std::env::args_os().any(|arg| arg == "--check-kotatsu-read-setup") {
         let args = args();
         let web = args.web.is_none().then(|| web_dir(&args));
         let code = if let Some(runtime) = reading::bundled_runtime(&args, web.as_deref()) {
@@ -452,7 +477,7 @@ fn main() {
     // CI exercises the same hidden native preparation operation used by the
     // Read setup button. This never runs arbitrary arguments as commands.
     #[cfg(windows)]
-    if std::env::args().any(|arg| arg == "--prepare-reading") {
+    if std::env::args_os().any(|arg| arg == "--prepare-reading") {
         let args = args();
         let web = args.web.is_none().then(|| web_dir(&args));
         let result = reading::bundled_runtime_path(&args, web.as_deref())
@@ -495,7 +520,11 @@ fn main() {
     }
     log::info!("starting {}", about());
     let args = args();
-    let Some(_instance) = platform::claim_instance(&data_dir, args.link.as_deref()) else {
+    #[cfg(windows)]
+    let instance = platform::claim_instance(&data_dir, args.link.as_deref(), args.music_file.as_deref());
+    #[cfg(not(windows))]
+    let instance = platform::claim_instance(&data_dir, args.link.as_deref());
+    let Some(_instance) = instance else {
         log::info!("already running; brought its window forward");
         return;
     };
@@ -1012,16 +1041,20 @@ pub fn handle(
                 error: Some("Reading is unavailable in this desktop session.".into()),
             });
         }
+        Inbound::MusicNetwork { request, .. } => emit(Outbound::MusicNetworkResult {
+            request, data: None, error: Some("Network music is unavailable in this session.".into()),
+        }),
         Inbound::MusicBrowserMeter { .. } => {}, // The bundled Windows WebView shell handles this narrow query.
         Inbound::MusicAudioLoad {
             request,
             url,
             volume,
+            replay_gain,
             fade_from,
             fade_epoch,
         } => {
             if let Some(p) = player.as_ref() {
-                p.load_music_audio(request, url, volume, fade_from, fade_epoch);
+                p.load_music_audio(request, url, volume, replay_gain, fade_from, fade_epoch);
             } else {
                 emit(Outbound::MusicAudioState {
                     request,
@@ -1089,6 +1122,11 @@ pub fn handle(
             #[cfg(not(windows))]
             let _=state;
         }
+        #[cfg(windows)]
+        Inbound::GetMusicDesktopPreferences {} => send(UserEvent::MusicDesktopPreferences(None)),
+        #[cfg(windows)]
+        Inbound::SetMusicDesktopPreferences { preferences } =>
+            send(UserEvent::MusicDesktopPreferences(Some(preferences))),
         Inbound::PlayerFrame { frame } => {
             if let Some(p) = player.as_ref() {
                 let shown = frame.is_none_or(|frame| frame.subtitles);

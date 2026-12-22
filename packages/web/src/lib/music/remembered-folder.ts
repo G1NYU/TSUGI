@@ -1,5 +1,7 @@
+import type { LocalFolderMetadata } from './local-audio-metadata';
+
 /** Read-only directory handles, persisted via IndexedDB, never raw filesystem paths.
- * No network requests or audio bytes are read during scanning. */
+ * Directory traversal only reads entry names; metadata enrichment is separate. */
 export type MusicFileHandle = {
   kind: 'file';
   name: string;
@@ -12,7 +14,14 @@ export type MusicFolderHandle = {
   queryPermission(options: { mode: 'read' }): Promise<PermissionState>;
   requestPermission(options: { mode: 'read' }): Promise<PermissionState>;
 };
-export type FolderAudio = { id: string; path: string; file: MusicFileHandle };
+export type FolderAudio = {
+  id: string;
+  path: string;
+  file: MusicFileHandle;
+  cover?: MusicFileHandle;
+  lyrics?: MusicFileHandle;
+  metadata?: LocalFolderMetadata;
+};
 type FolderPickerWindow = Window & {
   showDirectoryPicker?(options: { mode: 'read' }): Promise<MusicFolderHandle>;
 };
@@ -93,24 +102,74 @@ Promise<{ entries: FolderAudio[]; truncated: boolean }> {
       truncated = true;
       return;
     }
+    const localAudio: FolderAudio[] = [];
+    const sidecars = new Map<string, MusicFileHandle>();
     for await (const child of directory.values()) {
       if (++visited > MAX_ENTRIES || entries.length >= limit) {
         truncated = true;
-        return;
+        break;
       }
       const path = prefix ? prefix + '/' + child.name : child.name;
       if (child.kind === 'directory') await visit(child, path, depth + 1);
       else if (/\.(mp3|m4a|flac|wav|ogg|opus|aac|webm)$/i.test(child.name)) {
-        entries.push({ id: 'folder:' + path, path, file: child });
+        const entry = { id: 'folder:' + path, path, file: child };
+        localAudio.push(entry);
+        entries.push(entry);
+      } else if (/(?:\.lrc$|^(?:cover|folder)\.jpe?g$)/i.test(child.name)) {
+        sidecars.set(child.name.toLowerCase(), child);
       }
       if (visited > MAX_ENTRIES || entries.length >= limit) {
         // Report the cap conservatively even if the last entry was the final file.
         truncated = true;
-        return;
+        break;
       }
+    }
+    const cover = ['cover.jpg', 'folder.jpg', 'cover.jpeg', 'folder.jpeg']
+      .map(name => sidecars.get(name)).find(Boolean);
+    for (const entry of localAudio) {
+      entry.cover = cover;
+      entry.lyrics = sidecars.get(entry.file.name.replace(/\.[^.]+$/, '.lrc').toLowerCase());
     }
   }
   await visit(root, '', 0);
   entries.sort((a, b) => a.path.localeCompare(b.path));
   return { entries, truncated };
+}
+
+type DirectoryObserver = {
+  observe(handle: MusicFolderHandle, options: { recursive: true }): Promise<void>;
+  disconnect(): void;
+};
+type WatchWindow = Window & { FileSystemObserver?: new (changed: () => void) => DirectoryObserver };
+
+/** Watch when the WebView supports it; rescan quietly on focus and on older runtimes. */
+export function observeMusicFolder(handle: MusicFolderHandle, changed: () => void): () => void {
+  let stopped = false;
+  let debounce: number | undefined;
+  let observer: DirectoryObserver | undefined;
+  const schedule = () => {
+    if (stopped || document.hidden) return;
+    if (debounce !== undefined) window.clearTimeout(debounce);
+    debounce = window.setTimeout(() => { if (!document.hidden) changed(); }, 400);
+  };
+  const Observer = (window as WatchWindow).FileSystemObserver;
+  if (Observer) {
+    try {
+      observer = new Observer(schedule);
+      void observer.observe(handle, { recursive: true }).then(() => {
+        if (stopped) observer?.disconnect();
+      }).catch(() => observer?.disconnect());
+    } catch { /* Focus and polling retain the same refresh path. */ }
+  }
+  const timer = window.setInterval(schedule, 30_000);
+  window.addEventListener('focus', schedule);
+  document.addEventListener('visibilitychange', schedule);
+  return () => {
+    stopped = true;
+    window.clearInterval(timer);
+    if (debounce !== undefined) window.clearTimeout(debounce);
+    window.removeEventListener('focus', schedule);
+    document.removeEventListener('visibilitychange', schedule);
+    observer?.disconnect();
+  };
 }

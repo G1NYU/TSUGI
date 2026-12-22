@@ -117,12 +117,16 @@ export function PlaybackQueue({ p, onSelect, onClose, grouped = false, compact =
       <div><h2 className={compact ? "sr-only" : undefined}><Trans>Playback queue</Trans></h2><small className="text-[--tsugi-muted]">{p.queue.length} <Trans>tracks</Trans></small></div>
       <div className="flex flex-wrap items-center justify-end gap-2">
         {p.queueRemoval && <>
-          <span className="sr-only" role="status"><Trans>{removedTitle} removed from queue.</Trans></span>
+          <span className="sr-only" role="status">{removedTitle ? t`${removedTitle} removed from queue.` : p.queueRemoval.replaced ? t`Upcoming queue replaced.` : t`Upcoming queue cleared.`}</span>
           <button type="button" className="tsugi-queue-clear" data-queue-undo="" disabled={p.loading}
             onClick={()=>{ if(p.queueRemoval?.undo()) pendingEdit.current={focus:true,at:p.index+1}; }}>
             <Trans>Undo</Trans>
           </button>
         </>}
+        {p.track && !p.live && <button type="button" className="tsugi-queue-clear" aria-pressed={p.stopAfterCurrent}
+          data-surface-finish="glass-pill" disabled={p.loading} onClick={()=>p.onStopAfter(!p.stopAfterCurrent)}>
+          <Trans>Stop after this track</Trans>
+        </button>}
         <ClearUpcoming p={p} />
         {!!p.queue.length && p.onSaveQueue && !p.live && <button type="button" ref={saveButton}
           className="tsugi-icon-action size-8" aria-expanded={saveOpen} aria-controls={saveOpen ? saveFormId : undefined}

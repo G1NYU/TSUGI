@@ -38,6 +38,17 @@ import { mountAddonHls } from '@/lib/music/eclipse-hls';
 import { storage } from '@/lib/storage';
 import { LOCAL_QUEUE_SOURCE, MUSIC_QUEUE_KEY, musicQueueSnapshot, playlistFromMusicQueue } from '@/lib/music/queue-persistence';
 import { isVideoRecording, stableMediaDuration } from '@/lib/music/lyrics';
+import { useMusicTrackResume } from './use-music-track-resume';
+import { droppedMusicFiles,isMusicAudioFile } from '@/lib/music/audio-drop';
+import { bindMusicOutput } from '@/lib/music/browser-output';
+import { WindowsMusicSettings } from './windows-music-settings';
+import { MusicNetworkSource } from './music-network-source';
+import { disconnectMusicNetwork, MUSIC_NETWORK_SOURCE_ID, prepareMusicNetworkTrack, supportsMusicNetwork } from '@/lib/hosts/shell/music-network';
+import { readLocalAudioMetadata,readLocalLyrics } from '@/lib/music/local-audio-metadata';
+import type { TrackLyrics } from '@/lib/music/lyrics';
+import { PlayerSettingChoice } from './player-setting-choice';
+import { BrowserMusicOutputSettings } from './audio-output-settings';
+import { musicPlaybackGain } from '@/lib/music/perceptual-volume';
 import { recordingAlbumCover, nativeYouTubeTarget, nextNativeYouTubeTarget, shouldPrefetchNativeTrack, nativeCrossfadeIndex, nativeCrossfadeSeconds, matchesNativeCrossfadeOffer, YOUTUBE_SEARCH_FILTERS, type NativeCrossfadeIntent, type NativeCrossfadeSeconds, type YouTubeSearchFilter } from '@/lib/music/youtube-music';
 import { requestYouTubeMusic, supportsYouTubeMusic } from '@/lib/hosts/shell/youtube-music';
 import { supportsDeezerMetadata } from '@/lib/hosts/shell/deezer-metadata';
@@ -117,6 +128,8 @@ export function MusicPage({
   seriesIntent,
   onSeriesIntentOpened,
   vaultAudio = null,
+  playOpenedAudio = false,
+  musicNetworkProfile = 1,
   onVaultAudioImported,
   onResumeRows,
   settingsTarget,
@@ -137,6 +150,8 @@ export function MusicPage({
   seriesIntent?: AnimeSeriesIntent | null;
   onSeriesIntentOpened?: (intent: AnimeSeriesIntent) => void;
   vaultAudio?: File | null;
+  playOpenedAudio?: boolean;
+  musicNetworkProfile?: number;
   onVaultAudioImported?: () => void;
   onResumeRows?: (rows: ResumeRow[]) => void;
   settingsTarget?: WorkspaceSettingTarget | null;
@@ -381,8 +396,11 @@ export function MusicPage({
   const [localLibraryRequest,setLocalLibraryRequest]=React.useState(0);
   const folder = useRememberedMusicFolder();
   const folderTracks = React.useMemo<EclipseTrack[]>(() => folder.entries.map(entry => ({
-    id: entry.id, title: entry.file.name.replace(/\.[^.]+$/, ''),
-    artist: t`Local file`, album: folder.handle?.name,
+    id: entry.id, title: entry.metadata?.title || entry.file.name.replace(/\.[^.]+$/, ''),
+    artist: entry.metadata?.artists.join('; ') || t`Local file`,
+    album: entry.metadata?.album || folder.handle?.name,
+    duration: entry.metadata?.duration,
+    artworkURL: entry.metadata?.artworkURL,
   })), [folder.entries, folder.handle]);
   const folderFiles = React.useMemo(() =>
     new Map(folder.entries.map(entry => [entry.id, entry.file])), [folder.entries]);
@@ -414,7 +432,7 @@ export function MusicPage({
   React.useEffect(() => {
     if (!visible || !playbackAllowed || tab !== 'discover' || selectedCollection) setMixDraft(null);
   }, [visible, playbackAllowed, tab, selectedCollection]);
-  const [sourcePane, setSourcePane] = React.useState<'connected' | 'store'>('connected');
+  const [sourcePane, setSourcePane] = React.useState<'connected' | 'store' | 'playback'>('connected');
   const [storeRevision, setStoreRevision] = React.useState(0);
   React.useEffect(() => { if (libraryRequest) { setTab('library','local'); setSettingsOpen(false);setLocalLibraryRequest(v=>v+1); } }, [libraryRequest]);
 
@@ -434,6 +452,7 @@ export function MusicPage({
   function recordLibraryPlayback(sourceId: string, track: EclipseTrack) {
     const now = Date.now();
     const played = makeRecentPlay(sourceId, track, now);
+    if (sourceId === MUSIC_NETWORK_SOURCE_ID) return;
     if (sourceId !== LOCAL_SOURCE) setRecent(previous => mergeRecentPlays(previous, played));
     if (rememberSources) setSmartActivity(previous => updateSmartActivity(previous, smartTracks, [played], now));
   }
@@ -445,6 +464,7 @@ export function MusicPage({
   const openSourceSettings = React.useCallback((event?: React.MouseEvent<HTMLButtonElement>) => {
     const opener=event?.currentTarget??document.activeElement;
     settingsReturnFocus.current=opener instanceof HTMLElement&&opener.closest('[data-page="music"]')?opener:null;
+    setSourcePane('connected');
     setSettingsOpen(true);
   }, []);
   const [selectedTrack, setPlaying] = React.useState<EclipseTrack | null>(restoredQueue.queue[restoredQueue.index] ?? null);
@@ -454,6 +474,16 @@ export function MusicPage({
   const playing = React.useMemo(() => selectedTrack && activeCover
     ? { ...selectedTrack, artworkURL: activeCover, recordingType: isVideoRecording(selectedTrack) ? 'video' as const : selectedTrack.recordingType } : selectedTrack, [selectedTrack, activeCover]);
   const broadcast = playingSourceId === INK_RADIO_SOURCE ? inkStation(playing?.id) : undefined;
+  const lyricFile = playingSourceId === LOCAL_SOURCE ? folder.entries.find(entry=>entry.id===playing?.id)?.lyrics : undefined;
+  const [sidecar,setSidecar] = React.useState<{file:typeof lyricFile; lyrics:TrackLyrics|null}>();
+  React.useEffect(() => {
+    if (!lyricFile) return;
+    let active=true;
+    void readLocalLyrics(lyricFile,playing?.id).then(lyrics=>{if(active)setSidecar({file:lyricFile,lyrics});},()=>{});
+    return ()=>{active=false;};
+  }, [lyricFile,playing?.id]);
+  const localLyrics = playingSourceId===LOCAL_SOURCE || playingSourceId===MUSIC_NETWORK_SOURCE_ID
+    ? (lyricFile && sidecar?.file===lyricFile ? sidecar.lyrics : null) : undefined;
   const [streamUrl, setStreamUrl] = React.useState('');
   const [playError, setPlayError] = React.useState('');
   const [resolving, setResolving] = React.useState(false);
@@ -470,9 +500,11 @@ export function MusicPage({
   const [queueRemoval, setQueueRemoval] = React.useState<{
     before: QueueEntry<EclipseTrack>[];
     after: QueueEntry<EclipseTrack>[];
-    entry: QueueEntry<EclipseTrack>;
+    entry?: QueueEntry<EclipseTrack>;
     request: number;
-    wasDismissed: boolean;
+    wasDismissed?: boolean;
+    restoreAutoMix?: string | null;
+    replaced?: boolean;
   } | null>(null);
   const [paused, setPaused] = React.useState(true);
   const [themeVideoActive,setThemeVideoActive]=React.useState(false);
@@ -505,9 +537,31 @@ export function MusicPage({
     position: position * 1000, duration: duration > 0 ? duration * 1000 : null, paused, browsing: false,
   } : null);
   const [volume, setVolume] = React.useState(0.85);
+  const [outputId,setOutputId] = React.useState('');
+  const selectedOutput = React.useRef('');
+  const openedOutput = React.useRef<{ element:HTMLAudioElement; id:string }|null>(null);
+
   const [audioProfile, setAudioProfile] = React.useState<AudioProfile>(readAudioProfile);
   const [eqEnabled, setEqEnabled] = React.useState(false);
   const [crossfadeSeconds, setCrossfadeSeconds] = React.useState<NativeCrossfadeSeconds>(0);
+  const [nativeFade,setNativeFade] = React.useState(() => storage.get<boolean>('tsugi-music-native-pause-fade-v1')===true);
+  const [replayGain,setReplayGain] = React.useState<'off'|'track'|'album'>(() => {
+    const saved=storage.get<string>('tsugi-music-replay-gain-v1');
+    return saved==='track'||saved==='album'?saved:'off';
+  });
+  const networkSource:MusicConnection = { id:MUSIC_NETWORK_SOURCE_ID,url:'',
+    manifest:{id:MUSIC_NETWORK_SOURCE_ID,name:t`Network music`,version:'1',resources:['search','stream']} };
+  const lastNetworkProfile=React.useRef(musicNetworkProfile);
+  React.useEffect(()=>{
+    const previous=lastNetworkProfile.current;
+    lastNetworkProfile.current=musicNetworkProfile;
+    if (previous===musicNetworkProfile) return;
+    if (playingSourceId===MUSIC_NETWORK_SOURCE_ID) {
+      advancePlaybackRequest();stopNativeAudio();clearBrowserAudio();
+      setQueue([]);setQueueIndex(-1);setPlaying(null);setPlayingSourceId('');setResolving(false);setPaused(true);
+    }
+    void disconnectMusicNetwork(previous).catch(()=>{});
+  },[musicNetworkProfile]);
   const crossfadeAvailable = appBridge()?.platform === 'windows' && !!appBridge()?.nativeMusicCrossfade;
   const [eqError, setEqError] = React.useState('');
   const eqGraph = React.useRef<BrowserAudioGraph | null>(null);
@@ -545,6 +599,17 @@ export function MusicPage({
   const [autoMixSource, setAutoMixSource] = React.useState<string | null>(null);
   const [radioEnd,setRadioEnd]=React.useState<{request:number;sourceId:string;seedId:string;manual:boolean;collection:boolean}|null>(null);
   const playbackRequest = React.useRef(0);
+  const stopAfterRequest = React.useRef<number | null>(null);
+  const [stopAfterCurrent, setStopAfterCurrent] = React.useState(false);
+  function setStopAfter(value: boolean) {
+    stopAfterRequest.current = value ? playbackRequest.current : null;
+    setStopAfterCurrent(value);
+    if (value) {
+      revokeCrossfade();
+      radioProbe.current?.controller.abort();
+      setRadioEnd(null);
+    }
+  }
   const radioProbe = React.useRef<{ controller: AbortController; intent: NonNullable<typeof radioEnd> } | null>(null);
   const [unavailableRadio,setUnavailableRadio] = React.useState<{ request: number; ids: string[] }>();
   const dismissedRadio = React.useRef<{ request: number; tracks: Set<string> }>({request:-1,tracks:new Set()});
@@ -559,9 +624,14 @@ export function MusicPage({
   function advancePlaybackRequest() {
     streamResolution.current?.abort();
     streamResolution.current = null;
+    if (stopAfterRequest.current !== null) setStopAfter(false);
     return ++playbackRequest.current;
   }
   const [confirmedPlayback,setConfirmedPlayback] = React.useState<number|null>(null);
+  const trackResume = useMusicTrackResume(rememberSources,
+    playing && playingSourceId!==MUSIC_NETWORK_SOURCE_ID && !broadcast && !resolving && !playError && confirmedPlayback === playbackRequest.current
+      ? { sourceId:playingSourceId, trackId:playing.id, duration:mediaDuration, position } : null,
+    folder.handle);
   const suggestionSource = playing ? playingSource : activeSource;
   const eclipsePlaying = !!playingSource && (playingSource.kind===undefined || playingSource.kind==='eclipse');
   const eclipseSearch = !!searchSource && (searchSource.kind===undefined || searchSource.kind==='eclipse');
@@ -612,6 +682,10 @@ export function MusicPage({
   const nativeEvent = React.useRef<(message: Extract<ShellMessage, { type: 'music-audio-state' }>) => void>(() => {});
   const volumeRef = React.useRef(volume);
   volumeRef.current = volume;
+  const attachMusicAudio = React.useCallback((audio:HTMLAudioElement|null)=>{
+    audioRef.current=audio;
+    if (audio) audio.volume=musicPlaybackGain(volumeRef.current);
+  },[]);
   const generation = React.useRef(0);
   const connectingRequest = React.useRef<number | null>(null);
   const searchAbort = React.useRef<AbortController | null>(null);
@@ -764,6 +838,59 @@ export function MusicPage({
     } catch { fail(); }
   }
 
+  function pauseForOutputChange() {
+    const element = audioRef.current;
+    const session = element && currentBrowserSession(element);
+    if (session) session.shouldPlay = false;
+    if (element) element.pause();
+    if (nativeAudio.current) nativeControl('pause',1);
+    if (playing && !broadcast) resumeOnPlay.current = queuePosition.current;
+    setPaused(true);
+    setRadioEnd(null);
+  }
+
+  function selectBrowserOutput(id:string) {
+    if (id===selectedOutput.current) return;
+    pauseForOutputChange();
+    selectedOutput.current=id;
+    setOutputId(id);
+    setPlayError('');
+  }
+
+  const outputChanged = React.useRef(pauseForOutputChange);
+  outputChanged.current=pauseForOutputChange;
+  React.useEffect(() => {
+    if (!outputId) return;
+    const change=()=>outputChanged.current();
+    navigator.mediaDevices?.addEventListener('devicechange', change);
+    return ()=>navigator.mediaDevices?.removeEventListener('devicechange', change);
+  },[outputId]);
+
+  async function beginBrowserPlayback(audio: HTMLAudioElement) {
+    const session=currentBrowserSession(audio);
+    if (!session?.shouldPlay || !playbackAllowedRef.current) return;
+    const output=selectedOutput.current;
+    if (output && (openedOutput.current?.element!==audio || openedOutput.current.id!==output)) {
+      if (!await bindMusicOutput(audio,output)) {
+        if (currentBrowserSession(audio)===session && selectedOutput.current===output) {
+          session.shouldPlay=false;
+          setPlayError(t`The selected audio output is unavailable. Reconnect it or choose System default in Music settings.`);
+          setPaused(true);
+          setResolving(false);
+        }
+        return;
+      }
+      if (currentBrowserSession(audio)!==session || !session.shouldPlay || output!==selectedOutput.current) return;
+      openedOutput.current={element:audio,id:output};
+    }
+    if (!playbackAllowedRef.current) return;
+    try { await audio.play(); }
+    catch {
+      if (currentBrowserSession(audio)===session)
+        setPlayError(t`The browser audio engine could not play this stream.`);
+    }
+  }
+
   function restoreBrowserPosition(element: HTMLAudioElement, session: BrowserSession) {
     if (session.resumeAt === null) return;
     const at = Number.isFinite(element.duration) ? Math.min(session.resumeAt, element.duration) : session.resumeAt;
@@ -785,8 +912,8 @@ export function MusicPage({
     setCrossfadeSeconds(nativeCrossfadeSeconds(value));
   }
 
-  function nativeControl(action: 'stop' | 'pause' | 'seek' | 'volume' | 'dsp' | 'fade-off', value = 0) {
-    if (action === 'pause' || action === 'seek' || action === 'stop') revokeCrossfade();
+  function nativeControl(action: 'stop' | 'pause' | 'pause-fade' | 'seek' | 'volume' | 'dsp' | 'fade-off', value = 0) {
+    if (action === 'pause' || action === 'pause-fade' || action === 'seek' || action === 'stop') revokeCrossfade();
     const current = nativeAudio.current;
     if (current) appBridge()?.send({ type: 'music-audio-control', request: current.request, action, value });
   }
@@ -838,7 +965,7 @@ export function MusicPage({
     // Compute the wanted intent before deduplication: pausing, seeking back,
     // buffering, shuffling or changing the queue must invalidate a previous target.
     // The native worker defers any network work until the current spool verifies.
-    const url = !resolving && shouldPrefetchNativeTrack(position, mediaDuration, paused)
+    const url = !stopAfterCurrent && !resolving && shouldPrefetchNativeTrack(position, mediaDuration, paused)
       ? nextNativeYouTubeTarget(queue, queueIndex, shuffle, repeat, current.sourceId) : null;
     const index = nativeCrossfadeIndex(queue, queueIndex, shuffle, repeat, current.sourceId, current.track.id);
     const seconds = crossfadeAvailable && url && index >= 0 ? crossfadeSeconds : 0;
@@ -848,7 +975,7 @@ export function MusicPage({
     const epoch = seconds ? (fadeEpoch.current = fadeEpoch.current % 0xffffffff + 1) : 0;
     prefetchSent.current = { request: current.request, url, seconds, epoch };
     bridge.send({ type: 'music-audio-prefetch', request: current.request, url, crossfadeSeconds: seconds, fadeEpoch: epoch });
-  }, [queue, queueIndex, shuffle, repeat, paused, position, mediaDuration, resolving, playbackAllowed, crossfadeSeconds, crossfadeAvailable]);
+  }, [queue, queueIndex, shuffle, repeat, paused, position, mediaDuration, resolving, playbackAllowed, crossfadeSeconds, crossfadeAvailable, stopAfterCurrent]);
 
   React.useEffect(() => {
     saveMusicSources(rememberSources, connections);
@@ -946,11 +1073,11 @@ export function MusicPage({
   React.useEffect(() => {
     const element = audioRef.current;
     const active = eqGraph.current;
-    if (active && (active.element !== element || bypassBrowserGraph(browserPlayback?.mode))) {
+    if (active && (outputId || active.element !== element || bypassBrowserGraph(browserPlayback?.mode))) {
       disposeBrowserGraph();
       setMatrixAnalyser(null);
     }
-    if (!element || !streamUrl || !browserPlayback?.ready || bypassBrowserGraph(browserPlayback.mode)) return;
+    if (outputId || !element || !streamUrl || !browserPlayback?.ready || bypassBrowserGraph(browserPlayback.mode)) return;
     const local = browserPlayback.mode === 'local';
     if (!(local && eqEnabled) && !matrixWanted && !eqGraph.current) return;
     try {
@@ -964,7 +1091,7 @@ export function MusicPage({
       if (local) setEqEnabled(false);
       fallbackBrowserAudio(element);
     }
-  }, [streamUrl, browserPlayback, eqEnabled, audioProfile, matrixWanted]);
+  }, [streamUrl, browserPlayback, eqEnabled, audioProfile, matrixWanted, outputId]);
 
   React.useEffect(() => {
     return () => {
@@ -999,7 +1126,6 @@ export function MusicPage({
   React.useEffect(() => {
     if (!settingsOpen || !visible) return;
     settingsCloseRef.current?.focus({ preventScroll: true });
-    setSourcePane('connected');
     const sheet = settingsCloseRef.current?.closest<HTMLElement>('[role="dialog"]');
     const dismiss = (event: KeyboardEvent) => {
       if (!sheet || event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
@@ -1260,6 +1386,7 @@ export function MusicPage({
 
   function resolveMusicStream(source: MusicConnection, track: EclipseTrack, signal: AbortSignal): Promise<EclipseStream> {
     signal.throwIfAborted();
+    if (source.id===MUSIC_NETWORK_SOURCE_ID) return prepareMusicNetworkTrack(musicNetworkProfile,track.id,signal);
     if (source.kind === 'soundcloud' && !supportsSoundCloudMusic()) throw new Error(t`Native music playback is unavailable in this build.`);
     // Windows resolves the public watch target natively; keep its hot path.
     if (source.kind === 'youtube-music' && appBridge()?.platform === 'windows') return Promise.resolve({ url: nativeYouTubeTarget(track.id) });
@@ -1383,9 +1510,10 @@ export function MusicPage({
     else playBroadcast(station);
   }
 
-  async function play(track: EclipseTrack, at: number, source: MusicConnection, fromQueue = false, resumeAt = 0,
+  async function play(track: EclipseTrack, at: number, source: MusicConnection, fromQueue = false, resumeAt?: number,
     fade?: { from: string; epoch: number }, preparedStream?: EclipseStream, eclipseOnly = false) {
     eclipseOnly ||= fromQueue && queueRef.current[at]?.eclipseOnly === true;
+    resumeAt ??= source.id===MUSIC_NETWORK_SOURCE_ID ? 0 : trackResume.positionFor(source.id,track.id,track.duration);
     resumeOnPlay.current = null;
     const request = advancePlaybackRequest();
     const controller = new AbortController();
@@ -1460,7 +1588,8 @@ export function MusicPage({
       }
       setQuality(stream.quality ?? stream.format ?? '');
       setAudioBadges(providerAudioBadges(stream.format, stream.quality));
-      if (nativeMusicKind(playbackSource.kind)) {
+      if (nativeMusicKind(playbackSource.kind) || playbackSource.id===MUSIC_NETWORK_SOURCE_ID) {
+        if (selectedOutput.current) throw new Error(t`This source uses native audio. Choose System default in Music settings to play it.`);
         const bridge = appBridge();
         if (!bridge?.nativeMusicAudio) throw new Error(t`Native music playback is unavailable in this build.`);
         const id = 'music-audio-' + request;
@@ -1476,7 +1605,7 @@ export function MusicPage({
         }, playbackSource.kind === 'soundcloud' ? 125_000 : bridge.platform === 'windows' ? 95_000 : 50_000);
         nativeAudio.current = { request: id, sourceId: playbackSource.id, track: playbackTrack, recorded: false, timer,
           ...(resumeAt > 0 ? { resumeAt } : {}) };
-        bridge.send({ type: 'music-audio-load', request: id, url: stream.url, volume: volumeRef.current,
+        bridge.send({ type: 'music-audio-load', request: id, url: stream.url, volume: musicPlaybackGain(volumeRef.current), replayGain,
           ...(adopt && fade ? { fadeFrom: fade.from, fadeEpoch: fade.epoch } : {}) });
       } else {
         const mode = stream.manifest === 'hls' ? 'hls' : 'cors';
@@ -1505,28 +1634,36 @@ export function MusicPage({
     }
   }
 
+  function replaceMusicQueue(after: QueueEntry<EclipseTrack>[]) {
+    const before = queueRef.current.slice(Math.max(0,queueIndex+1));
+    setQueue(after);
+    if (before.length)
+      setQueueRemoval({before,after,request:playbackRequest.current+1,replaced:true});
+  }
   function playSearchTrack(track: EclipseTrack, at: number, source: MusicConnection) {
     if (source.kind === undefined || source.kind === 'eclipse') {
       animeSearchSeed.current=hasAnimeCredit(track,tracks)?{sourceId:source.id,trackId:track.id}:null;
       const mixing=autoMixSource===source.id&&repeat==='off';
       const results=mixing?[track]:eclipseSearchQueue(track,tracks,searchedQuery);
       const index=results.findIndex(row=>row.id===track.id);
-      setQueue(queueTracks(source.id,results).map((entry,i)=>i>index?{...entry,searchContinuation:true}:entry));
+      replaceMusicQueue(queueTracks(source.id,results).map((entry,i)=>i>index?{...entry,searchContinuation:true}:entry));
       void play(track,index,source,true);
-    } else void play(track, at, source);
+    } else {
+      replaceMusicQueue(queueTracks(source.id,tracks));
+      void play(track,at,source,true);
+    }
   }
 
   const playCollection: PlayCollection = (source, songs, at) => {
     if (!songs[at]) return;
-    setQueue(queueTracks(source.id,songs));
+    replaceMusicQueue(queueTracks(source.id,songs));
     void play(songs[at], at, source, true);
   };
 
   const importLocalFiles = React.useCallback((files: File[]) => {
-    const supported = files.filter(file =>
-      /^audio\//.test(file.type) || /\.(mp3|m4a|flac|wav|ogg)$/i.test(file.name))
+    const supported = files.filter(isMusicAudioFile)
       .slice(0, Math.max(0, 250 - localURLs.current.size));
-    const tracks = supported.map(file => {
+    const tracks = supported.map<EclipseTrack>(file => {
       const id = 'local:' + crypto.randomUUID();
       localURLs.current.set(id, URL.createObjectURL(file));
       return {
@@ -1541,17 +1678,47 @@ export function MusicPage({
       setLibraryView('local');
       setLocalLibraryRequest(v=>v+1);
       setLibraryError('');
+      // Present the drop immediately, then enrich a bounded number in order.
+      void (async () => {
+        for (let i=0;i<Math.min(tracks.length,30);i++) {
+          const track=tracks[i];
+          if (!localURLs.current.has(track.id)) continue;
+          const metadata = await readLocalAudioMetadata(supported[i]).catch(()=>null);
+          if (!metadata || !localURLs.current.has(track.id)) continue;
+          const enriched={...track,title:metadata.title||track.title,
+            artist:metadata.artists.join('; ')||track.artist,album:metadata.album||track.album,
+            duration:metadata.duration||track.duration};
+          setSessionTracks(rows=>rows.map(row=>row.id===track.id?enriched:row));
+          setPlaying(row=>row?.id===track.id?{...row,...enriched}:row);
+          setQueue(rows=>rows.map(row=>row.id===track.id&&row.queueSourceId===LOCAL_SOURCE?{...row,...enriched}:row));
+        }
+      })();
     } else {
       setLibraryError(t`No supported audio files were selected.`);
     }
-  }, []);
+    return tracks;
+  }, [setQueue]);
+  async function queueDroppedMusic(transfer:DataTransfer) {
+    const files=await droppedMusicFiles(transfer);
+    if (!files.length) {toast.info(t`No supported audio files were dropped.`);return;}
+    const added=importLocalFiles(files.slice(0,Math.max(0,1000-queueRef.current.length)));
+    if (!added.length) {toast.info(t`No more audio files fit in the current session or queue.`);return;}
+    revokeCrossfade();
+    setQueue(items=>enqueueTracks(items,Math.min(queueIndex,items.length-1),queueTracks(LOCAL_SOURCE,added),'append'));
+    toast.success(t`Local audio added to Up Next.`);
+  }
+
   React.useEffect(() => {
     if (!vaultAudio) { lastVaultAudio.current = null; return; }
-    if (lastVaultAudio.current === vaultAudio) return;
+    if (lastVaultAudio.current === vaultAudio || (playOpenedAudio && !playbackAllowed)) return;
     lastVaultAudio.current = vaultAudio;
-    importLocalFiles([vaultAudio]);
+    const [opened]=importLocalFiles([vaultAudio]);
+    if (opened && playOpenedAudio && playbackAllowedRef.current) {
+      setQueue(queueTracks(LOCAL_SOURCE,[opened]));
+      void playLocalTrack(opened,0,true);
+    }
     onVaultAudioImported?.();
-  }, [vaultAudio, importLocalFiles, onVaultAudioImported]);
+  }, [vaultAudio, playOpenedAudio, playbackAllowed, importLocalFiles, onVaultAudioImported]);
 
   function releaseFolderURL() {
     if (folderURL.current) URL.revokeObjectURL(folderURL.current);
@@ -1573,7 +1740,8 @@ export function MusicPage({
     setExpanded(false);
   }
 
-  async function playLocalTrack(track: EclipseTrack, at: number, fromQueue = false, resumeAt = 0) {
+  async function playLocalTrack(track: EclipseTrack, at: number, fromQueue = false, resumeAt?: number) {
+    resumeAt ??= trackResume.positionFor(LOCAL_SOURCE,track.id,track.duration);
     const sessionUrl = localURLs.current.get(track.id);
     const file = folderFiles.get(track.id);
     const saved=savedAudio.find(entry=>entry.id===track.id);
@@ -1847,14 +2015,14 @@ export function MusicPage({
     delete track.autoMix;
     delete track.searchContinuation;
     delete track.eclipseOnly;
-    const resumeAt = at === queueIndex && playing?.id === entry.id && playingSourceId === queueSourceId ? resumeOnPlay.current ?? 0 : 0;
+    const resumeAt = at === queueIndex && playing?.id === entry.id && playingSourceId === queueSourceId ? resumeOnPlay.current ?? undefined : undefined;
     if(queueSourceId===LOCAL_SOURCE){
       if(!localTracks.some(item=>item.id===track.id)||(folder.busy&&folderFiles.has(track.id))){toast.error(t`This local file is no longer available. Reopen it from your device.`);return;}
       setQueue(items=>consumeQueuePriority(items,at));
       void playLocalTrack(track,at,true,resumeAt);
       return;
     }
-    const source=connections.find(item=>item.id===queueSourceId);
+    const source=queueSourceId===MUSIC_NETWORK_SOURCE_ID?networkSource:connections.find(item=>item.id===queueSourceId);
     if(!source || (entry.eclipseOnly && !eclipseSource(source))){toast.error(t`Connect the original music source to play this track.`);return;}
     setQueue(items=>consumeQueuePriority(items,at));
     void play(track,at,source,true,resumeAt,fade,undefined,entry.autoMix===true);
@@ -1976,7 +2144,7 @@ export function MusicPage({
     setRadioEnd(null);
     if (resumeOnPlay.current !== null && playing && queueIndex >= 0) { playQueueAt(queueIndex); return; }
     if (nativeAudio.current) {
-      if (!resolving) nativeControl('pause', paused ? 0 : 1);
+      if (!resolving) nativeControl(nativeFade ? 'pause-fade' : 'pause', paused ? 0 : 1);
       return;
     }
     const source = connections.find(item => item.id === playingSourceId);
@@ -1984,8 +2152,8 @@ export function MusicPage({
       void play(playing, queueIndex, source, true, position);
       return;
     }
-    if (playing && nativeMusicKind(source?.kind) && source && !resolving) {
-      void play(playing, queueIndex, source, true);
+    if (playing && (playingSourceId===MUSIC_NETWORK_SOURCE_ID || (source && nativeMusicKind(source.kind))) && !resolving) {
+      void play(playing,queueIndex,playingSourceId===MUSIC_NETWORK_SOURCE_ID?networkSource:source!,true);
       return;
     }
     const audio = audioRef.current;
@@ -1994,9 +2162,7 @@ export function MusicPage({
     if (audio.paused) {
       if (session) session.shouldPlay = true;
       setPlayError('');
-      void audio.play().catch(() => {
-        if (currentBrowserSession(audio)) setPlayError(t`The browser audio engine could not play this stream.`);
-      });
+      void beginBrowserPlayback(audio);
     } else {
       if (session) session.shouldPlay = false;
       audio.pause();
@@ -2046,11 +2212,27 @@ export function MusicPage({
 
   function next(auto = false) {
     if (broadcast || themeVideoActiveRef.current) return;
+    if (auto && playing && playingSourceId!==MUSIC_NETWORK_SOURCE_ID) trackResume.finish(playingSourceId,playing.id);
+    if (auto && stopAfterRequest.current === playbackRequest.current) {
+      setStopAfter(false);
+      setRadioEnd(null);
+      resumeOnPlay.current = 0;
+      const audio = audioRef.current;
+      if (audio) {
+        const session = currentBrowserSession(audio);
+        if (session) session.shouldPlay = false;
+        audio.pause();
+      }
+      setPaused(true);
+      setPosition(0);
+      return;
+    }
     // A natural end must not steal an explicit imported-playlist selection.
     if (auto && importedSelection.current) { setPaused(true); return; }
     const source = connections.find((item) => item.id === playingSourceId);
     if (!queue.length) return;
     if (auto && repeat === 'one' && playing) {
+      if (playingSourceId===MUSIC_NETWORK_SOURCE_ID) {void play(playing,queueIndex,networkSource,true,0);return;}
       if (source && nativeMusicKind(source.kind) && playing) {
         void play(playing, queueIndex, source, true);
         return;
@@ -2060,9 +2242,7 @@ export function MusicPage({
       if (audio) {
         const session = currentBrowserSession(audio);
         if (session) session.shouldPlay = true;
-        void audio.play().catch(() => {
-          if (currentBrowserSession(audio)) setPlayError(t`The browser audio engine could not play this stream.`);
-        });
+        void beginBrowserPlayback(audio);
       }
       return;
     }
@@ -2184,11 +2364,12 @@ export function MusicPage({
   }
 
   function changeVolume(value: number) {
-    const safe = Math.min(1, Math.max(0, value));
+    const safe = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
     setVolume(safe);
     volumeRef.current = safe;
-    nativeControl('volume', safe);
-    if (audioRef.current) audioRef.current.volume = safe;
+    const gain = musicPlaybackGain(safe);
+    nativeControl('volume', gain);
+    if (audioRef.current) audioRef.current.volume = gain;
   }
 
   function switchSource(id: string) {
@@ -2274,7 +2455,7 @@ export function MusicPage({
   crossfadeReady.current = message => {
     const current = nativeAudio.current;
     const intent = prefetchSent.current;
-    if (!crossfadeAvailable || !crossfadeSeconds || !current || current.request !== message.request
+    if (stopAfterRequest.current === playbackRequest.current || !crossfadeAvailable || !crossfadeSeconds || !current || current.request !== message.request
       || current.sourceId !== YOUTUBE_MUSIC_ID || playingSourceId !== current.sourceId
       || paused || resolving || playError || !playbackAllowedRef.current || !matchesNativeCrossfadeOffer(intent, message)
       || message.seconds !== crossfadeSeconds || !connections.some(source => source.id === current.sourceId)) return;
@@ -2540,6 +2721,16 @@ export function MusicPage({
         onAppend={queueMixPicks} onPlay={rows => queueMixPicks(rows, true)} onClose={onMoodMixClosed} />}
     <main ref={musicRoot} data-page="music" data-music-view={tab} data-music-artwork-accent={!expanded && !!artworkAppearance.accent || undefined} style={{ display: visible ? 'block' : 'none', ...artworkAccentVariables(expanded ? null : artworkAppearance.accent), '--oto-player-cover-accent': artworkAppearance.ambient ?? 'var(--tsugi-accent)' } as React.CSSProperties & { '--oto-player-cover-accent': string }}
       className="tsugi-music-root tsugi-oto min-h-screen px-6 pb-36 pt-14 sm:px-[3vw]"
+      onDragOver={event=>{
+        if (!event.dataTransfer.types.includes('Files')) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect=playbackAllowed?'copy':'none';
+      }}
+      onDrop={event=>{
+        if (!event.dataTransfer.types.includes('Files')) return;
+        event.preventDefault();
+        if (playbackAllowed) void queueDroppedMusic(event.dataTransfer);
+      }}
       onKeyDown={event => {
         if (!navigationAvailable() || event.defaultPrevented || event.nativeEvent.isComposing || event.repeat ||
           !event.altKey || event.ctrlKey || event.shiftKey || event.metaKey ||
@@ -2549,7 +2740,8 @@ export function MusicPage({
       }}
       onMouseDown={event=>{if(navigationAvailable()&&(event.button===3||event.button===4))event.preventDefault();}}
       onMouseUp={event=>{if(!navigationAvailable())return;if(event.button===3){event.preventDefault();musicBack();}else if(event.button===4){event.preventDefault();musicForward();}}}>
-      <TsugiRail area="music" utilities={<nav className="tsugi-rail-local" aria-label={t`Music tools`}><button ref={settingsTriggerRef} type="button" className="tsugi-music-source-trigger" title={t`Music sources`} onClick={openSourceSettings}><WatchIcon name="Plug"/><Trans>Music sources</Trans></button></nav>}>{musicNavigation}</TsugiRail>
+      <TsugiRail area="music" utilities={<nav className="tsugi-rail-local" aria-label={t`Music tools`}><button ref={settingsTriggerRef} type="button" className="tsugi-music-source-trigger" title={t`Music sources`} onClick={openSourceSettings}><WatchIcon name="Plug"/><Trans>Music sources</Trans></button>
+        <button type="button" title={t`Music settings`} onClick={event=>{openSourceSettings(event);setSourcePane('playback');}}><WatchIcon name="Settings"/><Trans>Music settings</Trans></button></nav>}>{musicNavigation}</TsugiRail>
       {visible && playbackAllowed && !expanded && tab!=='anime-music' && playing?.artworkURL && <div data-ui="music-workspace-backdrop" aria-hidden="true" className="oto-workspace-backdrop">
         <PlayingArtwork source={playing.artworkURL} target={544} projection readable={artworkAppearance.readable} className="oto-workspace-art" />
       </div>}
@@ -2682,7 +2874,7 @@ export function MusicPage({
               folderTracks={folderTracks}
               folder={folder}
               onChooseFolder={() => { stopFolderPlayback(); void folder.choose(); }}
-              onRescanFolder={() => { stopFolderPlayback(); void folder.rescan(); }}
+              onRescanFolder={() => { void folder.rescan(); }}
               onForgetFolder={() => { stopFolderPlayback(); void folder.forget(); }}
               onImportLocal={importLocalFiles}
               onPlayLocal={(track) => { void playLocalTrack(track, 0); }}
@@ -2801,10 +2993,11 @@ export function MusicPage({
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setSettingsOpen(false);
           }}>
-          <aside role="dialog" aria-modal="true" aria-label={t`Music sources`}
+          <aside role="dialog" aria-modal="true" aria-label={sourcePane==='playback'?t`Music settings`:t`Music sources`}
+            data-music-settings-page={sourcePane==='playback'||undefined}
             className="tsugi-settings-sheet tsugi-source-sheet tsugi-settings-surface h-full w-full overflow-y-auto px-6 pb-14 pt-10 sm:px-9">
             <div className="tsugi-source-title flex items-center justify-between gap-4">
-              <h2><Trans>Music sources</Trans></h2>
+              <h2>{sourcePane==='playback'?<Trans>Music settings</Trans>:<Trans>Music sources</Trans>}</h2>
               <button ref={settingsCloseRef} type="button" className="tsugi-icon-action" data-focus="own"
                 onClick={() => setSettingsOpen(false)} aria-label={t`Close`}>
                 <FiX aria-hidden className="text-xl" />
@@ -2813,9 +3006,41 @@ export function MusicPage({
             <div role="group" aria-label={t`Music source views`} className="tsugi-source-tabs" data-selection-glide="pill">
               <button type="button" aria-pressed={sourcePane === 'connected'} onClick={() => setSourcePane('connected')}><Trans>Installed sources</Trans> <span data-count-badge="compact">{connections.length}</span></button>
               <button type="button" aria-pressed={sourcePane === 'store'} onClick={() => setSourcePane('store')}><Trans>Addon store</Trans></button>
+              <button type="button" aria-pressed={sourcePane==='playback'} onClick={()=>setSourcePane('playback')}><Trans>Playback & desktop</Trans></button>
               <SelectionGlide kind="pill" selection={sourcePane} keyboard/>
             </div>
-            {sourcePane === 'connected' ? <>
+            {sourcePane==='playback' ? <div className="tsugi-music-settings-content">
+              <BrowserMusicOutputSettings value={outputId} onChange={selectBrowserOutput}/>
+              {appBridge()?.nativeMusicAudio && <section className="tsugi-source-section" aria-label={t`Native audio playback`}>
+                <h3 className="tsugi-settings-section-header"><Trans>Native audio playback</Trans></h3>
+                <PlayerSettingChoice name={t`ReplayGain`} label={t`ReplayGain`} value={replayGain}
+                  onValueChange={value=>{
+                    const next=value==='track'||value==='album'?value:'off';
+                    setReplayGain(next);storage.set('tsugi-music-replay-gain-v1',next);
+                  }}>
+                  <option value="off">{t`Off`}</option><option value="track">{t`Track`}</option><option value="album">{t`Album`}</option>
+                </PlayerSettingChoice>
+                <p className="text-sm text-[--tsugi-muted]"><Trans>Normalizes tracks with ReplayGain tags on the next native playback. Untagged tracks and browser audio are unchanged.</Trans></p>
+                <label className="tsugi-settings-row flex items-center justify-between gap-4">
+                  <Trans>Fade on manual pause</Trans><input type="checkbox" className="tsugi-settings-switch" checked={nativeFade}
+                    onChange={event=>{const next=event.target.checked;setNativeFade(next);storage.set('tsugi-music-native-pause-fade-v1',next);}} />
+                </label>
+              </section>}
+              <WindowsMusicSettings />
+              <MusicNetworkSource key={musicNetworkProfile} profileId={musicNetworkProfile} onPlay={(track,results)=>{
+                if (!supportsMusicNetwork()||!playbackAllowedRef.current) return;
+                const at=results.findIndex(row=>row.id===track.id);
+                if (at<0) return;
+                replaceMusicQueue(queueTracks(MUSIC_NETWORK_SOURCE_ID,results));
+                setSettingsOpen(false);
+                void play(track,at,networkSource,true,0);
+              }}/>
+              {folder.supported && <section className="tsugi-source-section">
+                <h3 className="tsugi-settings-section-header"><Trans>Music folder or mapped NAS share</Trans></h3>
+                <p className="text-sm text-[--tsugi-muted]"><Trans>Mount an SMB or NAS share in Windows, then choose its Music folder. TSUGI uses your existing access and never asks for your network password.</Trans></p>
+                <button type="button" className="tsugi-read-action" disabled={folder.busy} onClick={()=>void folder.choose()}><Trans>Choose Music folder</Trans></button>
+              </section>}
+            </div> : sourcePane === 'connected' ? <>
               <section aria-label={t`Connected music sources`} className="tsugi-source-section tsugi-source-section-installed">
                 <h3 className="tsugi-settings-section-header"><WatchIcon name="Layers" aria-hidden/><Trans>Your sources</Trans></h3>
                 {connections.length === 0 && <p className="text-sm text-[--tsugi-muted]"><Trans>No sources connected yet.</Trans></p>}
@@ -2946,12 +3171,12 @@ export function MusicPage({
           return true;
         } : undefined,
         live: !!broadcast,
-        sourceId: playingSourceId,
-        sourceName: broadcast ? t`Live radio` : playingSourceId === LOCAL_SOURCE ? t`Local audio` :
+        sourceId: playingSourceId, localLyrics,
+        sourceName: broadcast ? t`Live radio` : playingSourceId === LOCAL_SOURCE ? t`Local audio` : playingSourceId===MUSIC_NETWORK_SOURCE_ID ? networkSource.manifest.name :
           connections.find((item) => item.id === playingSourceId)?.manifest.name ?? '',
         queue, queueSourceName:id=>id===LOCAL_SOURCE?t`Local audio`:connections.find(source=>source.id===id)?.manifest.name??t`Disconnected source`, index: queueIndex, paused, loading: resolving, error: playError,
         position, duration, mediaDuration, volume, quality, audioBadges, expanded, shuffle: !broadcast && shuffle, repeat: broadcast ? 'off' : repeat,
-        audioProfile, eqEnabled, eqAvailable: (playingSourceId === LOCAL_SOURCE && browserPlayback?.mode !== 'direct') || (nativeMusicSourceId(playingSourceId) && appBridge()?.platform === 'windows' && !!appBridge()?.nativeMusicAudio), eqError,
+        audioProfile, eqEnabled, eqAvailable: (playingSourceId === LOCAL_SOURCE && !outputId && browserPlayback?.mode !== 'direct') || (nativeMusicSourceId(playingSourceId) && appBridge()?.platform === 'windows' && !!appBridge()?.nativeMusicAudio), eqError,
         analyser: eqGraph.current?.element === audioRef.current ? matrixAnalyser : null,
         visualizerUnavailable: browserFallback && !browserMeterSupported,
         browserMeterUnavailable: browserFallback && browserMeter.unavailable,
@@ -2964,7 +3189,7 @@ export function MusicPage({
         canDownload: playingSourceId === YOUTUBE_MUSIC_ID && appBridge()?.platform === 'windows',
         onFavorite: togglePlayingFavorite,
         onAudioProfile: setAudioProfile, onEqEnabled: setEqEnabled,
-        onExpanded: setExpanded, onToggle: toggle, onNext: next,
+        onExpanded: setExpanded, onToggle: toggle, onNext: next, stopAfterCurrent, onStopAfter: setStopAfter,
         onPrevious: previous, onSeek: seek, onVolume: changeVolume,
         crossfadeSeconds, crossfadeAvailable: !broadcast && crossfadeAvailable, onCrossfadeSeconds: changeCrossfade,
         onShuffle: value => { if (!broadcast) { revokeCrossfade(); setShuffle(value); } }, onRepeat: value => { if (!broadcast) { revokeCrossfade(); setRepeat(value); if(value!=='off'){setRadioEnd(null);setQueue(items=>withoutUpcomingAutoMix(items,queueIndex));} } }, automix:automixControl,
@@ -2988,18 +3213,28 @@ export function MusicPage({
           return true;
         },
         queueRemoval: queueRemoval&&queueRemoval.after===queue&&queueRemoval.request===playbackRequest.current ? {
-          title:queueRemoval.entry.title,
+          title:queueRemoval.entry?.title, replaced:queueRemoval.replaced,
           undo() {
             if (resolving || queueRef.current!==queueRemoval.after || playbackRequest.current!==queueRemoval.request) return false;
-            if (queueRemoval.entry.autoMix&&!queueRemoval.wasDismissed&&dismissedRadio.current.request===queueRemoval.request)
+            if (queueRemoval.entry?.autoMix&&!queueRemoval.wasDismissed&&dismissedRadio.current.request===queueRemoval.request)
               dismissedRadio.current.tracks.delete(queueRemoval.entry.id);
             revokeCrossfade();
             setQueueRemoval(null);
-            setQueue(queueRemoval.before);
+            setQueue(queueRemoval.replaced ? [...queueRef.current.slice(0,queueIndex+1),...queueRemoval.before] : queueRemoval.before);
+            if (queueRemoval.restoreAutoMix !== undefined && autoMixSource === null) setAutoMixSource(queueRemoval.restoreAutoMix);
             return true;
           },
         } : undefined,
-        onClearUpcoming: () => { if (!resolving) { revokeCrossfade(); setQueue(items => clearUpcoming(items,queueIndex)); setAutoMixSource(null); } },
+        onClearUpcoming: () => {
+          const before=queueRef.current;
+          if (resolving || before.length<=queueIndex+1) return;
+          const after=clearUpcoming(before,queueIndex);
+          revokeCrossfade();
+          setQueueRemoval({before,after,request:playbackRequest.current,restoreAutoMix:autoMixSource});
+          setRadioEnd(null);
+          setQueue(after);
+          setAutoMixSource(null);
+        },
         onSaveQueue: name => {
           const playlist = playlistFromMusicQueue(name, queueRef.current, new Set(connections.map(source => source.id)));
           if (!playlist) {
@@ -3018,19 +3253,20 @@ export function MusicPage({
     </main>
       {playing && streamUrl && browserPlayback && (
         <audio data-ui="tsugi-audio-engine" data-audio-mode={browserPlayback.mode} data-audio-request={browserPlayback.request}
-          ref={audioRef} key={browserPlayback.request + ':' + browserPlayback.mode}
+          ref={attachMusicAudio} key={browserPlayback.request + ':' + browserPlayback.mode}
           crossOrigin={browserPlayback.mode === 'cors' ? 'anonymous' : undefined}
-          autoPlay={browserPlayback.autoPlay} preload="metadata" src={isHlsAudioMode(browserPlayback.mode) ? undefined : streamUrl}
+          autoPlay={browserPlayback.autoPlay && !outputId} preload="metadata" src={isHlsAudioMode(browserPlayback.mode) ? undefined : streamUrl}
           onLoadedMetadata={(event) => {
             const audio = event.currentTarget;
             const session = currentBrowserSession(audio);
             if (!session) return;
-            audio.volume = volumeRef.current;
+            audio.volume = musicPlaybackGain(volumeRef.current);
             if (!broadcast && Number.isFinite(audio.duration) && audio.duration > 0) {
               setDuration(audio.duration);
               setMediaDuration(previous => stableMediaDuration(previous, audio.duration));
             }
             if (!broadcast) restoreBrowserPosition(audio, session);
+            if (selectedOutput.current && browserPlayback.autoPlay) void beginBrowserPlayback(audio);
           }}
           onDurationChange={(event) => {
             const audio = event.currentTarget;
@@ -3057,7 +3293,8 @@ export function MusicPage({
             const audio = event.currentTarget;
             const session = currentBrowserSession(audio);
             if (!session) return;
-            if (!session.shouldPlay || !playbackAllowedRef.current) { audio.pause(); return; }
+            if (!session.shouldPlay || !playbackAllowedRef.current ||
+              (selectedOutput.current && (openedOutput.current?.element!==audio || openedOutput.current.id!==selectedOutput.current))) { audio.pause(); return; }
             setPaused(false);
             if (eqGraph.current?.element === audio) resumeBrowserGraph(eqGraph.current);
           }}

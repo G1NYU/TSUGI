@@ -1,3 +1,10 @@
+## December 22 — Music desktop feature batch
+
+Added the full Music playback settings, queue safety, better local folder support,
+relative playlists, playback memory, and Windows desktop controls. The
+[checklist](docs/tsugi-music-desktop-checklist.md) separates implemented work,
+existing features and native/audio protocols still open. No installer was queued.
+
 ## December 20 — TSUGI 1.0.0 candidate preparation
 
 Scope: continuous music search and album playback, contextual AutoMix, and a shared button-motion pass. The Windows workflow retains independent browser, native, installer and in-place-upgrade gates. Do not mark the candidate public until the exact artifact passes and its published bytes match.

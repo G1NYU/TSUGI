@@ -53,6 +53,7 @@ fn wide(text: &str) -> Vec<u16> {
 pub(super) enum Activation {
     Open,
     Menu,
+    Unavailable,
 }
 
 pub(super) enum Command {
@@ -361,6 +362,10 @@ impl TrayMenu {
         })
     }
 
+    pub(super) fn is_registered(&self) -> bool {
+        self.inner.borrow().registered
+    }
+
     pub(super) fn publish(&self, state: Option<MusicTaskbarState>) {
         self.inner.borrow_mut().state = state;
     }
@@ -467,6 +472,7 @@ unsafe extern "system" fn callback(
             inner.pending_menu = None;
             inner.registered = false;
             inner.register();
+            if !inner.registered { (inner.activate)(Activation::Unavailable); }
         } else if message == WM_NCDESTROY {
             inner.unregister();
             inner.owner = null_mut();

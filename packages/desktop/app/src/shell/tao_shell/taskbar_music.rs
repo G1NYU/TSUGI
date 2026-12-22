@@ -5,16 +5,37 @@ use windows::Win32::{
     Foundation::HWND as ComHwnd,
     System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER},
     UI::{Shell::{ITaskbarList3, TaskbarList, THUMBBUTTON, THBN_CLICKED, THB_FLAGS, THB_ICON,
-        THB_TOOLTIP, THBF_ENABLED, THBF_DISABLED, THBF_HIDDEN}, WindowsAndMessaging::HICON},
+        THB_TOOLTIP, THBF_ENABLED, THBF_DISABLED, THBF_HIDDEN, TBPF_NORMAL, TBPF_NOPROGRESS, TBPF_PAUSED}, WindowsAndMessaging::HICON},
 };
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
     UI::{Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
-        WindowsAndMessaging::{CreateIcon, DestroyIcon, RegisterWindowMessageW, WM_COMMAND, WM_NCDESTROY}},
+        Input::KeyboardAndMouse::{MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey},
+        WindowsAndMessaging::{CreateIcon, DestroyIcon, RegisterWindowMessageW, WM_COMMAND, WM_HOTKEY, WM_NCDESTROY}},
 };
 
 const SUBCLASS: usize = 0x54535547;
 const IDS: [u32; 3] = [0x7a10, 0x7a11, 0x7a12];
+const HOTKEY_IDS: [i32; 3] = [0x7a20, 0x7a21, 0x7a22];
+
+fn clear_hotkeys(hwnd: HWND, keys: [Option<char>; 3]) {
+    for (id, key) in HOTKEY_IDS.into_iter().zip(keys) {
+        if key.is_some() { unsafe { UnregisterHotKey(hwnd, id); } }
+    }
+}
+
+fn install_hotkeys(hwnd: HWND, keys: [Option<char>; 3]) -> bool {
+    let mut installed = [None; 3];
+    for (index, key) in keys.into_iter().enumerate() {
+        let Some(key) = key else { continue; };
+        if unsafe { RegisterHotKey(hwnd, HOTKEY_IDS[index], MOD_ALT | MOD_CONTROL | MOD_NOREPEAT, key as u32) } == 0 {
+            clear_hotkeys(hwnd, installed);
+            return false;
+        }
+        installed[index] = Some(key);
+    }
+    true
+}
 
 // Monochrome inverse glyphs preserve the OS surface and contrast in either theme.
 fn icon(kind: usize) -> HICON {
@@ -42,6 +63,7 @@ struct Inner {
     list: Option<ITaskbarList3>,
     state: Option<MusicTaskbarState>,
     icons: [HICON;4],
+    hotkeys: [Option<char>; 3],
     command: Box<dyn Fn(u64,Action)>,
 }
 impl Inner {
@@ -69,7 +91,24 @@ impl Inner {
                 self.list=Some(list);
             }
         }
-        Ok(())
+        self.paint_progress()
+    }
+
+    fn paint_progress(&self) -> windows::core::Result<()> {
+        let Some(list) = self.list.as_ref() else { return Ok(()); };
+        let hwnd = ComHwnd(self.hwnd as _);
+        let progress = self.state
+            .filter(|value| !value.loading)
+            .and_then(|value| Some((value.progress?, value.paused)));
+        unsafe {
+            match progress {
+                Some((value, paused)) => {
+                    list.SetProgressState(hwnd, if paused { TBPF_PAUSED } else { TBPF_NORMAL })?;
+                    list.SetProgressValue(hwnd, u64::from(value), 10_000)
+                }
+                None => list.SetProgressState(hwnd, TBPF_NOPROGRESS),
+            }
+        }
     }
 }
 impl Drop for Inner {
@@ -81,21 +120,53 @@ impl TaskbarMusic{
         let created=unsafe{RegisterWindowMessageW("TaskbarButtonCreated\0".encode_utf16().collect::<Vec<_>>().as_ptr())};
         if created==0{return None;}
         let hwnd=hwnd as HWND;
-        let inner=Box::new(RefCell::new(Inner{hwnd,created,ready:false,list:None,state:None,icons:[icon(0),icon(1),icon(2),icon(3)],command:Box::new(command)}));
+        let inner=Box::new(RefCell::new(Inner{hwnd,created,ready:false,list:None,state:None,icons:[icon(0),icon(1),icon(2),icon(3)],hotkeys:[None;3],command:Box::new(command)}));
         let data=inner.as_ref() as *const RefCell<Inner> as usize;
         if unsafe{SetWindowSubclass(hwnd,Some(proc),SUBCLASS,data)}==0{return None;}
         Some(Self{inner})
     }
+    pub(super) fn set_hotkeys(&self, desired: [Option<char>; 3]) -> bool {
+        let Ok(mut inner) = self.inner.try_borrow_mut() else { return false; };
+        let old = inner.hotkeys;
+        if old == desired { return true; }
+        if inner.hwnd.is_null() { return false; }
+        clear_hotkeys(inner.hwnd, old);
+        if install_hotkeys(inner.hwnd, desired) {
+            inner.hotkeys = desired;
+            true
+        } else {
+            // A conflict must not partially apply the attempted replacement.
+            inner.hotkeys = if install_hotkeys(inner.hwnd, old) { old } else { [None; 3] };
+            false
+        }
+    }
+
     pub fn publish(&self,state:Option<MusicTaskbarState>){
         if let Ok(mut inner)=self.inner.try_borrow_mut(){
-            if inner.state==state&&inner.list.is_some(){return;}
-            inner.state=state;
-            if let Err(error)=inner.refresh(){log::warn!("taskbar thumbnail controls: {error}");}
+            if inner.list.is_some() && inner.state == state { return; }
+            let flags = |state: Option<MusicTaskbarState>| state.map(|s| (s.paused, s.loading, s.next));
+            let timeline = |state: Option<MusicTaskbarState>| state.map(|s| (s.progress, s.paused, s.loading));
+            let before = inner.state;
+            inner.state = state;
+            let result = if inner.list.is_none() || flags(before) != flags(state) {
+                inner.refresh()
+            } else if timeline(before) != timeline(state) {
+                inner.paint_progress()
+            } else {
+                Ok(())
+            };
+            if let Err(error) = result { log::warn!("taskbar music: {error}"); }
         }
     }
 }
 impl Drop for TaskbarMusic{
-    fn drop(&mut self){let hwnd=self.inner.get_mut().hwnd;if !hwnd.is_null(){unsafe{RemoveWindowSubclass(hwnd,Some(proc),SUBCLASS);}}}
+    fn drop(&mut self) {
+        let inner = self.inner.get_mut();
+        if !inner.hwnd.is_null() {
+            clear_hotkeys(inner.hwnd, inner.hotkeys);
+            unsafe { RemoveWindowSubclass(inner.hwnd, Some(proc), SUBCLASS); }
+        }
+    }
 }
 unsafe extern "system" fn proc(hwnd:HWND,msg:u32,wparam:WPARAM,lparam:LPARAM,_id:usize,data:usize)->LRESULT{
     // Stable heap allocation; all callbacks and updates are on the window thread.
@@ -113,7 +184,19 @@ unsafe extern "system" fn proc(hwnd:HWND,msg:u32,wparam:WPARAM,lparam:LPARAM,_id
                 if let Some(state)=inner.state.filter(|s|s.allows(&action)){(inner.command)(state.epoch,action);}
                 return 0;
             }
+        } else if msg == WM_HOTKEY {
+            if let Some(index) = HOTKEY_IDS.iter().position(|&id| id as usize == wparam) {
+                let key = ((lparam as usize >> 16) & 0xFFFF) as u32;
+                let action = [Action::Previous, Action::Toggle, Action::Next][index].clone();
+                if inner.hotkeys[index].is_some_and(|expected| key == expected as u32)
+                    && let Some(state) = inner.state.filter(|state| state.allows(&action))
+                {
+                    (inner.command)(state.epoch, action);
+                }
+                return 0;
+            }
         }else if msg==WM_NCDESTROY{
+            clear_hotkeys(hwnd, inner.hotkeys);
             inner.hwnd=null_mut();inner.list=None;
             unsafe{RemoveWindowSubclass(hwnd,Some(proc),SUBCLASS);}
         }

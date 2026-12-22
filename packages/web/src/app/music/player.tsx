@@ -12,6 +12,7 @@ import { BrushClose, BrushDownload, TsugiWorkspaceSettingsIcon, BrushLeft, Brush
 import { TrackDownload } from './track-download';
 import { LyricsPanel } from './lyrics-panel';
 import { createTrackLyricsSession, useTrackLyrics } from './use-track-lyrics';
+import type { TrackLyrics } from '@/lib/music/lyrics';
 import { usePanelViewport } from './panel-motion';
 import type { EclipseTrack, EclipseCatalogItem } from '@/lib/music/eclipse';
 import { CatalogueByline, type CatalogueOpener } from './queue-track-menu';
@@ -53,6 +54,7 @@ export type MusicPlayerProps = {
   /** Live radio has no recording duration, seek or track-repeat controls. */
   live?: boolean;
   sourceId?: string;
+  localLyrics?: TrackLyrics|null;
   catalogueOpener?:CatalogueOpener;
   openFloatingCatalogue?: (item: EclipseCatalogItem) => boolean;
   sourceName: string;
@@ -108,7 +110,9 @@ export type MusicPlayerProps = {
   onQueue(index: number): void;
   onMoveQueue(index: number, direction: -1 | 1): void;
   onRemoveQueue(index: number, entry: QueueEntry<EclipseTrack>): boolean;
-  queueRemoval?: { title: string; undo(): boolean };
+  queueRemoval?: { title?: string; replaced?: boolean; undo(): boolean };
+  stopAfterCurrent: boolean;
+  onStopAfter(value: boolean): void;
   onClearUpcoming(): void;
   onSaveQueue?(name: string): boolean;
 };
@@ -213,7 +217,7 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
   const dockNow = dockVisible && dockMode === 'now';
   const dockViewport = usePanelViewport<HTMLDivElement>(dockVisible ? dockMode : null, !dockNow);
   const [lyricSession] = React.useState(createTrackLyricsSession);
-  const dockLyrics = useTrackLyrics(p.live ? null : p.track, p.sourceId ?? p.sourceName, p.mediaDuration, !p.live && dockVisible && dockMode !== 'queue', lyricSession);
+  const dockLyrics = useTrackLyrics(p.live ? null : p.track, p.sourceId ?? p.sourceName, p.mediaDuration, !p.live && dockVisible && dockMode !== 'queue', lyricSession,p.localLyrics);
   React.useEffect(() => { if (p.live && dockMode === 'lyrics') setDockMode('now'); }, [p.live, dockMode]);
   const presentation = !visible ? 'hidden' : p.expanded ? 'expanded:' + stageId : dockNow ? 'dock' : 'mini';
   const trackIdentity = JSON.stringify([p.sourceId, p.track?.id, p.track?.artworkURL]);

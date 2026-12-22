@@ -24,6 +24,7 @@ tao.workspace = true
 wry.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+getrandom = "0.4"
 png = "0.17"
 windows = { version = "0.62", features = [
   "Foundation",
@@ -52,9 +53,11 @@ windows-sys = { workspace = true, features = [
   "Win32_Graphics_Dwm",
   "Win32_Graphics_Gdi",
   "Win32_Security",
+  "Win32_Storage_FileSystem",
   "Win32_System_DataExchange",
   "Win32_System_LibraryLoader",
   "Win32_System_Registry",
+  "Win32_System_Power",
   "Win32_System_SystemInformation",
   "Win32_System_Threading",
   "Win32_UI_Controls_Dialogs",

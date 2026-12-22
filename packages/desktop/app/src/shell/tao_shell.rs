@@ -14,6 +14,8 @@ mod tray_menu_model;
 #[cfg(windows)]
 mod browser_meter;
 #[cfg(windows)]
+mod desktop_music;
+#[cfg(windows)]
 mod webview_window;
 #[cfg(windows)]
 mod window_frame_guard;
@@ -190,10 +192,12 @@ pub fn run(app: App) {
         inbox.borrow_mut().receive(link);
     }
     #[cfg(windows)]
+    let music_inbox = Rc::new(RefCell::new(crate::music_launch::Inbox::default()));
+    #[cfg(windows)]
     platform::listen_links(&data_dir, {
         let proxy = proxy.clone();
-        move |link| {
-            let _ = proxy.send_event(UserEvent::Link(link));
+        move |launch| {
+            let _ = proxy.send_event(UserEvent::WindowsLaunch(launch));
         }
     });
     #[cfg(target_os = "macos")]
@@ -305,6 +309,15 @@ pub fn run(app: App) {
     #[cfg(windows)]
     let backup_root = crate::reading::bundled_directory(&args, web.as_deref()).map(|_| data_dir.clone());
     #[cfg(windows)]
+    let mut desktop_music = desktop_music::DesktopMusic::open(data_dir.join("music-desktop.json"));
+    #[cfg(windows)]
+    let music_open_allowed = backup_root.is_some();
+    #[cfg(windows)]
+    if music_open_allowed && let Some(file) = args.music_file.as_deref() {
+        music_inbox.borrow_mut().receive(file);
+    }
+
+    #[cfg(windows)]
     let pocket = backup_root.as_deref().map(aiostreams_desktop_core::reader_pocket::Desk::new);
     #[cfg(windows)]
     let backup_busy = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -367,8 +380,27 @@ pub fn run(app: App) {
         .with_custom_protocol("aiostreams".into(), {
             let vault_downloads = downloads.as_ref().clone();
             #[cfg(windows)]
-            let reading = reading.clone();
+            let (reading,music_inbox) = (reading.clone(),music_inbox.clone());
             move |_, req: Request<Vec<u8>>| {
+            #[cfg(windows)]
+            if let Some(token) = req.uri().path().strip_prefix("/__tsugi_music/open/") {
+                if music_open_allowed && req.method() == wry::http::Method::GET && req.uri().query().is_none()
+                    && req.headers().get("X-Tsugi-Music-Open").and_then(|v| v.to_str().ok()) == Some("1")
+                    && token.len() == 32 && token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                    let grant = music_inbox.borrow_mut().take(token);
+                    if let Some((mime, body)) = grant.and_then(|(mime, file)| crate::music_launch::read_grant(mime, file)) {
+                        return Response::builder()
+                            .status(200)
+                            .header("Content-Type", mime)
+                            .header("Content-Disposition", "attachment")
+                            .header("Cache-Control", "no-store")
+                            .header("X-Content-Type-Options", "nosniff")
+                            .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                            .body(Cow::Owned(body)).unwrap();
+                    }
+                }
+                return Response::builder().status(404).body(Cow::Owned(Vec::new())).unwrap();
+            }
             #[cfg(windows)]
             if req.uri().path().starts_with("/__tsugi_read/page/") {
                 if let Some((mime, body)) = reading.as_ref().and_then(|worker| worker.image(req.uri().path())) {
@@ -825,6 +857,23 @@ pub fn run(app: App) {
                             }
                             return;
                         }
+                        bridge::Inbound::MusicNetwork { request, profile_id, action } => {
+                            #[cfg(windows)]
+                            if request.len() <= 100 && backup_root.is_some() {
+                                let proxy = proxy.clone();
+                                aiostreams_desktop_core::music_network::request(profile_id, action, move |result| {
+                                    let (data, error) = match result {
+                                        Ok(data) => (Some(data), None),
+                                        Err(error) => (None, Some(error.to_owned())),
+                                    };
+                                    let _ = proxy.send_event(UserEvent::Emit(receive_script(
+                                        &Outbound::MusicNetworkResult { request, data, error })));
+                                });
+                            }
+                            #[cfg(not(windows))]
+                            let _ = (request, profile_id, action);
+                            return;
+                        }
                         bridge::Inbound::MusicBrainzCancel { request } => {
                             if backup_root.is_some() && aiostreams_desktop_core::musicbrainz::valid_request(&request) {
                                 musicbrainz_lookup.borrow_mut().cancel_exact(&request);
@@ -874,11 +923,13 @@ pub fn run(app: App) {
         .with_on_page_load_handler({
             let (player, external, inbox) = (player.clone(), external.clone(), inbox.clone());
             #[cfg(windows)]
-            let pocket = pocket.clone();
+            let (pocket, music_inbox) = (pocket.clone(),music_inbox.clone());
             let proxy = proxy.clone();
             move |event, _| {
                 if let PageLoadEvent::Started = event {
                     inbox.borrow_mut().page_loading();
+                    #[cfg(windows)]
+                    music_inbox.borrow_mut().page_loading();
                     #[cfg(windows)]
                     if let Some(desk) = &pocket { desk.cancel_all(); }
                     let _ = proxy.send_event(UserEvent::Pip(Some(false)));
@@ -898,6 +949,9 @@ pub fn run(app: App) {
     let webview = {
         let mut browser_args =
             "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection".to_string();
+        if !desktop_music.hardware_acceleration_active {
+            browser_args.push_str(" --disable-gpu");
+        }
         if let Some(port) = args.debug_port {
             browser_args.push_str(&format!(" --remote-debugging-port={port}"));
         }
@@ -923,6 +977,7 @@ pub fn run(app: App) {
             let event = match activation {
                 tray_menu::Activation::Open => UserEvent::RestoreFromTray,
                 tray_menu::Activation::Menu => UserEvent::ShowTrayMenu,
+                tray_menu::Activation::Unavailable => UserEvent::RestoreIfTrayUnavailable,
             };
             let _ = proxy.send_event(event);
         })
@@ -931,6 +986,14 @@ pub fn run(app: App) {
     };
     #[cfg(windows)]
     let mut webview_window = webview_window::WindowWebview::attach(&window, &webview);
+    #[cfg(windows)]
+    let mut tray_hidden = false;
+    #[cfg(windows)]
+    let set_music_keys = |toolbar: Option<&taskbar_music::TaskbarMusic>, desired| {
+        toolbar.map_or(desired == [None; 3], |toolbar| toolbar.set_hotkeys(desired))
+    };
+    #[cfg(windows)]
+    desktop_music.restore_shortcuts(|keys| set_music_keys(taskbar.as_ref(), keys));
     #[cfg(windows)]
     {
         window.set_visible(true);
@@ -1030,6 +1093,9 @@ pub fn run(app: App) {
                         WindowEvent::Resized(size) => {
                             if let Some(view) = &floating { view.resize(size); }
                         }
+                        WindowEvent::ScaleFactorChanged { new_inner_size, .. } => {
+                            if let Some(view) = &floating { view.resize(*new_inner_size); }
+                        }
                         WindowEvent::Focused(true) => {
                             if let Some(view) = &floating { view.focus(); }
                         }
@@ -1065,7 +1131,7 @@ pub fn run(app: App) {
                     if let Some(view) = &floating { view.focus(); }
                     else if let Some(root) = &floating_web {
                         floating_generation = floating_generation.wrapping_add(1);
-                        match floating_music::FloatingMusic::open(_target, proxy.clone(), root.clone(), data_dir.join("webview-music-floating"), floating_generation) {
+                        match floating_music::FloatingMusic::open(_target, proxy.clone(), root.clone(), data_dir.join("webview-music-floating"), floating_generation, desktop_music.hardware_acceleration_active) {
                             Ok(view) => floating = Some(view),
                             Err(error) => log::warn!("floating music window: {error}"),
                         }
@@ -1090,6 +1156,21 @@ pub fn run(app: App) {
             Event::UserEvent(UserEvent::MusicTaskbarState(state)) => {
                 if let Some(toolbar)=&taskbar { toolbar.publish(state); }
                 if let Some(tray) = &tray { tray.publish(state); }
+                desktop_music.playback(state.is_some_and(|state| !state.loading && !state.paused));
+            }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::MusicDesktopPreferences(next)) => {
+                if backup_root.is_none() { return; }
+                let error = next.and_then(|next| desktop_music.configure(
+                    next,
+                    tray.as_ref().is_some_and(tray_menu::TrayMenu::is_registered),
+                    |keys| set_music_keys(taskbar.as_ref(), keys),
+                ).err());
+                emit(Outbound::MusicDesktopPreferences {
+                    preferences: desktop_music.preferences,
+                    hardware_acceleration_active: desktop_music.hardware_acceleration_active,
+                    error: error.or_else(|| desktop_music.shortcut_error()),
+                });
             }
             #[cfg(windows)]
             Event::UserEvent(UserEvent::ShowTrayMenu) => {
@@ -1098,7 +1179,7 @@ pub fn run(app: App) {
                         let _ = proxy.send_event(UserEvent::RestoreFromTray);
                     }
                     Some(tray_menu::Command::Exit) => {
-                        let _ = proxy.send_event(UserEvent::Close);
+                        let _ = proxy.send_event(UserEvent::ForceClose);
                     }
                     Some(tray_menu::Command::Media(epoch, command)) => {
                         emit(Outbound::MusicFloatingCommand { epoch, command });
@@ -1107,7 +1188,13 @@ pub fn run(app: App) {
                 }
             }
             #[cfg(windows)]
+            Event::UserEvent(UserEvent::RestoreIfTrayUnavailable) if tray_hidden => {
+                let _ = proxy.send_event(UserEvent::RestoreFromTray);
+            }
+            #[cfg(windows)]
             Event::UserEvent(UserEvent::RestoreFromTray) => {
+                tray_hidden = false;
+                window.set_visible(true);
                 if window.is_minimized() {
                     window.set_minimized(false);
                 }
@@ -1160,6 +1247,16 @@ pub fn run(app: App) {
                 ..
             } => {
                 #[cfg(windows)]
+                if window.is_minimized()
+                    && desktop_music.preferences.minimize_to_tray
+                    && tray.as_ref().is_some_and(tray_menu::TrayMenu::is_registered)
+                {
+                    if !tray_hidden { window.set_visible(false); }
+                    tray_hidden = true;
+                    settle_window(&mut save_at, flow);
+                    return;
+                }
+                #[cfg(windows)]
                 if sync_window(&mut webview_window, &window, &webview, &video).is_none() {
                     // This includes taskbar and system-menu minimize, not just TSUGI's button.
                     settle_window(&mut save_at, flow);
@@ -1188,6 +1285,7 @@ pub fn run(app: App) {
             }
             #[cfg(windows)]
             Event::WindowEvent { event: WindowEvent::ScaleFactorChanged { .. }, .. } => {
+                webview_window.parent_moved(&webview);
                 settle_window(&mut save_at, flow);
             }
             // Keys go to the page, which a window brought back does not focus.
@@ -1199,11 +1297,21 @@ pub fn run(app: App) {
                 let _ = sync_window(&mut webview_window, &window, &webview, &video);
                 let _ = webview.focus();
             }
+            #[cfg(windows)]
+            Event::WindowEvent { event: WindowEvent::CloseRequested, .. }
+            | Event::UserEvent(UserEvent::Close)
+                if desktop_music.preferences.close_to_tray
+                    && !tsugi_installing.load(std::sync::atomic::Ordering::Acquire)
+                    && tray.as_ref().is_some_and(tray_menu::TrayMenu::is_registered) =>
+            {
+                if !tray_hidden { window.set_visible(false); }
+                tray_hidden = true;
+            }
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
             }
-            | Event::UserEvent(UserEvent::Close) => {
+            | Event::UserEvent(UserEvent::Close | UserEvent::ForceClose) => {
                 #[cfg(windows)]
                 if let Some(desk) = &pocket { desk.cancel_all(); }
                 #[cfg(target_os = "macos")]
@@ -1436,9 +1544,34 @@ pub fn run(app: App) {
                     emit(Outbound::Link { url: link });
                 }
             }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::WindowsLaunch(launch)) => {
+                tray_hidden = false;
+                window.set_visible(true);
+                if window.is_minimized() { window.set_minimized(false); }
+                window.set_focus();
+                match launch {
+                    platform::Launch::Activate => {}
+                    platform::Launch::Link(link) => {
+                        if let Some(link) = inbox.borrow_mut().receive(link) {
+                            emit(Outbound::Link { url: link });
+                        }
+                    }
+                    platform::Launch::Music(path) if music_open_allowed => {
+                        let message = music_inbox.borrow_mut().receive(&path);
+                        if let Some(message) = message { emit(message); }
+                    }
+                    platform::Launch::Music(_) => {}
+                }
+            }
             Event::UserEvent(UserEvent::LinksReady) => {
                 for link in inbox.borrow_mut().ready() {
                     emit(Outbound::Link { url: link });
+                }
+                #[cfg(windows)]
+                {
+                    let messages = music_inbox.borrow_mut().ready();
+                    for message in messages { emit(message); }
                 }
             }
             Event::UserEvent(UserEvent::ChoosePlayer(kind)) => {

@@ -1,3 +1,10 @@
+## December 22 — Music desktop candidate (release held)
+
+The [Music desktop checklist](docs/tsugi-music-desktop-checklist.md) is the
+source of truth for the combined batch and the outstanding native-device gates.
+Keep this source work separate from the held installer workflow. Do not treat
+browser bridge fixtures as confirmation of Windows device or shell behavior.
+
 ## December 19 — Trakt for Hype and Watch
 
 [Trakt setup, privacy and acceptance](docs/design/tsugi-trakt.md): the Standard development app is registered. Direct public movie/show briefs and device code issuance returned HTTP 200. Trakt granted production access; the public privacy and non-endorsement notices are live. Native account tracking is opt-in and separate; Windows OAuth, rotating refresh and writes are not verified. Do not queue an installer yet.

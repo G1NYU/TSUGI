@@ -12,11 +12,37 @@ use crate::music_resolver::{PlaybackTransport, PlaybackTransfer};
 use crate::music_stream::{self, Source};
 use crate::player::Emit;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReplayGain {
+    #[default]
+    Off,
+    Track,
+    Album,
+}
+
+impl ReplayGain {
+    fn option(self) -> &'static str {
+        match self {
+            Self::Off => "no",
+            Self::Track => "track",
+            Self::Album => "album",
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct AudioOptions {
+    volume: f64,
+    replay_gain: ReplayGain,
+}
+
 pub enum Command {
     Load {
         request: String,
         url: String,
         volume: f64,
+        replay_gain: ReplayGain,
         fade_from: Option<String>,
         fade_epoch: u32,
     },
@@ -223,6 +249,20 @@ pub(crate) fn prepare_direct_test_decoder(library: &Path) -> Result<Mpv, String>
     Session::prepare_decoder(library)
 }
 
+const PAUSE_FADE: Duration = Duration::from_millis(150);
+
+struct PauseFade {
+    started: Instant,
+    volume: f64,
+}
+
+impl PauseFade {
+    fn gain(&self, now: Instant) -> f64 {
+        let progress = now.duration_since(self.started).as_secs_f64() / PAUSE_FADE.as_secs_f64();
+        self.volume * (1.0 - progress.min(1.0))
+    }
+}
+
 struct Session {
     // Field order matters: destroy mpv before the registered callback context.
     mpv: Mpv,
@@ -243,6 +283,8 @@ struct Session {
     timing_reported: bool,
     cache_key: Option<String>,
     cache_recorded: bool,
+    replay_gain: ReplayGain,
+    pause_fade: Option<PauseFade>,
     dsp: u8,
     last_meter: Instant,
 }
@@ -281,20 +323,20 @@ impl Session {
         library: &Path,
         request: String,
         source: Arc<Source>,
-        volume: f64,
+        options: AudioOptions,
         request_started: Instant,
         start_paused: bool,
     ) -> Result<Self, String> {
         let decoder_started = Instant::now();
         let mpv = Self::prepare_decoder(library)?;
-        Self::open_decoder(mpv, request, source, volume, request_started, decoder_started, start_paused)
+        Self::open_decoder(mpv, request, source, options, request_started, decoder_started, start_paused)
     }
 
     fn open_decoder(
         mpv: Mpv,
         request: String,
         source: Arc<Source>,
-        volume: f64,
+        options: AudioOptions,
         request_started: Instant,
         decoder_started: Instant,
         start_paused: bool,
@@ -303,7 +345,10 @@ impl Session {
         // decoder in a local declared after source, so an error destroys it
         // before the callback context is dropped.
         let mpv = mpv;
-        mpv.set_property("volume", &(volume.clamp(0.0, 1.0) * 100.0).to_string())?;
+        mpv.set_property("volume", &(options.volume.clamp(0.0, 1.0) * 100.0).to_string())?;
+        if options.replay_gain != ReplayGain::Off {
+            mpv.set_property("replaygain", options.replay_gain.option())?;
+        }
         if start_paused { mpv.set_property("pause", "yes")?; }
         // SAFETY: source is created before mpv and lives after it in Session.
         unsafe { music_stream::register(&mpv, &source)? };
@@ -328,6 +373,8 @@ impl Session {
             timing_reported: false,
             cache_key: None,
             cache_recorded: false,
+            replay_gain: options.replay_gain,
+            pause_fade: None,
             dsp: 0,
             last_meter: now,
         })
@@ -336,6 +383,10 @@ impl Session {
     fn update(&mut self, emit: &Emit) -> bool {
         if let Some(message) = self.source.failure() {
             fail(emit, &self.request, message);
+            return false;
+        }
+        if self.update_pause_fade(Instant::now()).is_err() {
+            fail(emit, &self.request, "Native audio control failed.");
             return false;
         }
         if self.drained {
@@ -417,7 +468,7 @@ impl Session {
             };
             self.position = number("time-pos").unwrap_or(self.position);
             self.duration = number("duration").unwrap_or(self.duration);
-            let status = if flag("pause") {
+            let status = if self.pause_fade.is_some() || flag("pause") {
                 "paused"
             } else if flag("paused-for-cache") {
                 "loading"
@@ -461,7 +512,7 @@ impl Session {
     }
 
     fn crossfade_remaining(&self) -> Option<f64> {
-        if !self.loaded || !self.first_audio_reported || self.finished || self.drained
+        if !self.loaded || !self.first_audio_reported || self.finished || self.drained || self.pause_fade.is_some()
             || self.failure.is_some() || !self.source.transfer_verified() || self.source.failure().is_some()
             || self.flag("pause") != Some(false) || self.flag("paused-for-cache") == Some(true)
             || !self.cache_key.as_deref().is_some_and(crate::music_resolver::is_target)
@@ -487,6 +538,60 @@ impl Session {
         }
     }
 
+    fn update_pause_fade(&mut self, now: Instant) -> Result<(), String> {
+        if let Some(fade) = &self.pause_fade {
+            let gain = fade.gain(now);
+            self.control("volume", gain)?;
+            if gain == 0.0 {
+                self.finish_pause(true)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn finish_pause(&mut self, paused: bool) -> Result<(), String> {
+        if paused {
+            self.control("pause", 1.0)?;
+        }
+        if let Some(fade) = self.pause_fade.take() {
+            self.control("volume", fade.volume)?;
+        }
+        if !paused {
+            self.control("pause", 0.0)?;
+        }
+        Ok(())
+    }
+
+    fn manual_control(&mut self, action: &str, value: f64, emit: &Emit) -> Result<(), String> {
+        match action {
+            "pause-fade" if value > 0.0 && self.pause_fade.is_some() => Ok(()),
+            "pause-fade" if value > 0.0 && self.loaded && self.flag("pause") == Some(false)
+                && self.flag("paused-for-cache") != Some(true) =>
+            {
+                let volume = self.number("volume").unwrap_or(0.0) / 100.0;
+                let near_end = self.number("duration").zip(self.number("time-pos"))
+                    .is_some_and(|(duration, position)| duration - position <= PAUSE_FADE.as_secs_f64());
+                if volume == 0.0 || near_end {
+                    return self.finish_pause(true);
+                }
+                self.pause_fade = Some(PauseFade { started: Instant::now(), volume });
+                report(emit, &self.request, "paused", self.position, self.duration, None);
+                self.last_report = Instant::now();
+                Ok(())
+            }
+            "pause" | "pause-fade" => self.finish_pause(value > 0.0),
+            "volume" => {
+                if let Some(fade) = &mut self.pause_fade {
+                    fade.volume = value.clamp(0.0, 1.0);
+                    Ok(())
+                } else {
+                    self.control(action, value)
+                }
+            }
+            _ => self.control(action, value),
+        }
+    }
+
     fn control(&self, action: &str, value: f64) -> Result<(), String> {
         match action {
             "pause" => self
@@ -509,7 +614,7 @@ impl Session {
 struct Pending {
     request: String,
     url: String,
-    volume: f64,
+    options: AudioOptions,
     transfer: PlaybackTransfer,
     started: Instant,
     decoding: bool,
@@ -723,10 +828,10 @@ fn start_session(
     emit: &Emit,
     request: String,
     source: Arc<Source>,
-    volume: f64,
+    options: AudioOptions,
     request_started: Instant,
 ) -> Option<Session> {
-    start_session_prepared(library, emit, request, source, volume, request_started, None)
+    start_session_prepared(library, emit, request, source, options, request_started, None)
 }
 
 fn start_session_prepared(
@@ -734,15 +839,15 @@ fn start_session_prepared(
     emit: &Emit,
     request: String,
     source: Arc<Source>,
-    volume: f64,
+    options: AudioOptions,
     request_started: Instant,
     prepared: Option<Mpv>,
 ) -> Option<Session> {
     let result = if let Some(mpv) = prepared {
         log::info!("native music: opening prepared decoder");
-        Session::open_decoder(mpv, request.clone(), source, volume, request_started, Instant::now(), false)
+        Session::open_decoder(mpv, request.clone(), source, options, request_started, Instant::now(), false)
     } else {
-        Session::new(library, request.clone(), source, volume, request_started, false)
+        Session::new(library, request.clone(), source, options, request_started, false)
     };
     match result {
         Ok(player) => Some(player),
@@ -817,11 +922,13 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
         if replay.as_ref().is_some_and(|item| !item.usable(&item.url, Instant::now())) {
             replay = None;
         }
-        match inbox.recv_timeout(Duration::from_millis(50)) {
+        let tick_ms = if session.as_ref().is_some_and(|player| player.pause_fade.is_some()) { 10 } else { 50 };
+        match inbox.recv_timeout(Duration::from_millis(tick_ms)) {
             Ok(Command::Load {
                 request,
                 url,
                 volume,
+                replay_gain,
                 fade_from,
                 fade_epoch,
             }) => {
@@ -839,7 +946,19 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                     fail(emit, &request, "Invalid native music stream.");
                     continue;
                 }
+                let options = AudioOptions { volume, replay_gain };
                 report(emit, &request, "loading", 0.0, 0.0, None);
+                if crate::music_network::supports_target(&url) {
+                    drop(candidate);
+                    drop(outgoing);
+                    replay = None;
+                    history.clear();
+                    match crate::music_network::source(&url) {
+                        Ok(source) => session = start_session(library, emit, request, source, options, started),
+                        Err(error) => fail(emit, &request, error),
+                    }
+                    continue;
+                }
                 if cfg!(windows) {
                     let same_session = youtube_session == crate::music_resolver::session_revision();
                     // A session change can arrive while the actor waits for a
@@ -863,7 +982,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                         && same_session && same_quality && crate::music_resolver::is_target(&url);
                     if !cache_allowed { history.clear(); }
                     if same_session && let Some(mut next) = candidate.take()
-                        && next.offered && next.ready() && next.url == url
+                        && next.offered && next.ready() && next.url == url && next.player.replay_gain == replay_gain
                         && fade_from.as_deref() == Some(next.owner.as_str()) && fade_epoch != 0 && fade_epoch == next.epoch
                         && prepared.as_ref().is_some_and(|item| next.matches(item))
                         && let Some(previous) = outgoing.as_ref()
@@ -897,7 +1016,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                         && replay.as_ref().is_some_and(|item| item.usable(&url, Instant::now())) {
                         let item = replay.take().expect("checked replay");
                         log::info!("native music: reused a validated audio buffer");
-                        session = start_session(library, emit, request, item.source, volume, started);
+                        session = start_session(library, emit, request, item.source, options, started);
                         if let Some(player) = &mut session {
                             player.cache_key = Some(url);
                         }
@@ -912,14 +1031,14 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                     if let Some(item) = recent {
                         drop(prepared);
                         log::info!("native music: reused recent verified audio");
-                        session = start_session(library, emit, request, item.source, volume, started);
+                        session = start_session(library, emit, request, item.source, options, started);
                         if let Some(player) = &mut session { player.cache_key = Some(url); }
                         continue;
                     }
                     let mut prepared = prepared;
                     if let Some(source) = prepared.as_mut().and_then(|item| item.source.take()) {
                         log::info!("native music: used prefetched audio");
-                        session = start_session(library, emit, request, source, volume, started);
+                        session = start_session(library, emit, request, source, options, started);
                         if let Some(player) = &mut session { player.cache_key = Some(url); }
                         continue;
                     }
@@ -944,7 +1063,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                             pending = Some(Pending {
                                 request,
                                 url,
-                                volume,
+                                options,
                                 transfer,
                                 started,
                                 decoding: false,
@@ -963,7 +1082,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                         emit,
                         request,
                         Source::new(&url, Vec::new()),
-                        volume,
+                        options,
                         started,
                     );
                 } else {
@@ -1014,14 +1133,14 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                         && value.is_finite()
                         && let Some(item) = &mut pending
                     {
-                        item.volume = value;
+                        item.options.volume = value;
                     }
                 }
                 if session
                     .as_ref()
                     .is_some_and(|player| player.request == request)
                 {
-                    if matches!(action.as_str(), "pause" | "seek" | "fade-off" | "stop" | "advance") {
+                    if matches!(action.as_str(), "pause" | "pause-fade" | "seek" | "fade-off" | "stop" | "advance") {
                         standby = None;
                         if let Some(item) = &mut prefetch && item.owner == request {
                             item.crossfade_seconds = 0;
@@ -1046,8 +1165,8 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                     } else if action == "volume" && value.is_finite() && tail.is_some() {
                         if let Some(fade) = &mut tail { fade.volume = value.clamp(0.0, 1.0); }
                     } else if value.is_finite()
-                        && let Some(player) = &session
-                        && player.control(&action, value).is_err()
+                        && let Some(player) = &mut session
+                        && player.manual_control(&action, value, emit).is_err()
                     {
                         fail(emit, &request, "Native audio control failed.");
                         if pending.as_ref().is_some_and(|item| item.request == request) { pending.take(); }
@@ -1109,7 +1228,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
             // The downloader continues producing in parallel. Decoding is no
             // longer gated on the end of the track's transfer.
             log::info!("native music: first audio buffer ready in {} ms", item.started.elapsed().as_millis());
-            session = start_session_prepared(library, emit, item.request.clone(), Source::from_progressive(audio), item.volume, item.started, item.prepared_decoder.take());
+            session = start_session_prepared(library, emit, item.request.clone(), Source::from_progressive(audio), item.options, item.started, item.prepared_decoder.take());
             if let Some(player) = &mut session { player.cache_key = Some(item.url.clone()); }
             item.decoding = session.is_some();
             failed_start = session.is_none();
@@ -1131,7 +1250,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                         };
                         match source {
                             Ok(source) => {
-                                session = start_session_prepared(library, emit, item.request, source, item.volume, item.started, item.prepared_decoder.take());
+                                session = start_session_prepared(library, emit, item.request, source, item.options, item.started, item.prepared_decoder.take());
                                 if let Some(player) = &mut session { player.cache_key = Some(item.url); }
                             }
                             Err(message) => fail(emit, &item.request, message),
@@ -1155,7 +1274,7 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                             Ok(transfer) => {
                                 log::info!("native music: retrying transient initial network failure");
                                 pending = Some(Pending {
-                                    request: item.request, url: item.url, volume: item.volume,
+                                    request: item.request, url: item.url, options: item.options,
                                     transfer, started: item.started, decoding: false, first_byte_reported: false, startup_retries: 1,
                                     prepared_decoder: item.prepared_decoder.take(),
                                 });
@@ -1217,7 +1336,8 @@ fn run(library: &Path, emit: &Emit, inbox: &Receiver<Command>) {
                     && source.transfer_verified() && source.failure().is_none()
                 {
                     item.standby_attempted = true;
-                    if let Ok(player) = Session::new(library, item.owner.clone(), source.clone(), 0.0, Instant::now(), true) {
+                    let options = AudioOptions { volume: 0.0, replay_gain: active.replay_gain };
+                    if let Ok(player) = Session::new(library, item.owner.clone(), source.clone(), options, Instant::now(), true) {
                         standby = Some(Standby { owner: item.owner.clone(), url: item.url.clone(),
                             seconds: item.crossfade_seconds, epoch: item.fade_epoch, player, offered: false });
                     }
@@ -1350,6 +1470,79 @@ mod tests {
     }
 
     #[test]
+    fn native_replay_gain_bridge_defaults_to_off_and_rejects_unknown_mode() {
+        use crate::bridge::Inbound;
+        let mut message = serde_json::json!({
+            "type": "music-audio-load", "request": "fixture",
+            "url": "https://example.test/fixture", "volume": 0.6
+        });
+        for (setting, expected) in [(None, ReplayGain::Off), (Some("track"), ReplayGain::Track), (Some("album"), ReplayGain::Album)] {
+            if let Some(mode) = setting {
+                message["replayGain"] = serde_json::json!(mode);
+            }
+            assert!(matches!(serde_json::from_value::<Inbound>(message.clone()),
+                Ok(Inbound::MusicAudioLoad { replay_gain, .. }) if replay_gain == expected));
+        }
+        message["replayGain"] = serde_json::json!("unsupported");
+        assert!(serde_json::from_value::<Inbound>(message).is_err());
+    }
+
+    fn verify_manual_pause_and_replay_gain(library: &Path) {
+        let silent: Emit = Arc::new(|_| {});
+        let source = Source::from_bytes(include_bytes!("../tests/fixtures/progressive-tone.m4a").to_vec()).unwrap();
+        let options = AudioOptions { volume: 0.6, replay_gain: ReplayGain::Album };
+        let mut player = Session::new(library, "fixture".into(), source, options, Instant::now(), false).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(8);
+        while Instant::now() < deadline {
+            assert!(player.update(&silent));
+            if player.first_audio_reported { break; }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(player.first_audio_reported);
+        assert_eq!(player.mpv.get_property("replaygain", Kind::String).unwrap().as_str(), Some("album"));
+
+        player.manual_control("pause-fade", 1.0, &silent).unwrap();
+        let start = player.pause_fade.as_ref().unwrap().started;
+        player.update_pause_fade(start + Duration::from_millis(75)).unwrap();
+        assert_eq!(player.flag("pause"), Some(false));
+        assert_eq!(player.number("volume"), Some(30.0));
+
+        player.manual_control("volume", 0.4, &silent).unwrap();
+        player.update_pause_fade(start + Duration::from_millis(150)).unwrap();
+        assert_eq!(player.flag("pause"), Some(true));
+        assert_eq!(player.number("volume"), Some(40.0));
+
+        player.manual_control("pause-fade", 0.0, &silent).unwrap();
+        player.manual_control("pause-fade", 1.0, &silent).unwrap();
+        let second_start = player.pause_fade.as_ref().unwrap().started;
+        player.manual_control("pause-fade", 0.0, &silent).unwrap();
+        player.update_pause_fade(second_start + Duration::from_millis(200)).unwrap();
+        assert_eq!(player.flag("pause"), Some(false));
+        assert_eq!(player.number("volume"), Some(40.0));
+    }
+
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    #[test]
+    fn native_manual_pause_and_replay_gain_on_pinned_mpv() {
+        let library = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../vendor/x86_64/libmpv-2.dll");
+        if !library.is_file() {
+            assert!(std::env::var_os("CI").is_none(), "CI did not stage the pinned mpv DLL");
+            return;
+        }
+        let library = library.canonicalize().expect("resolve pinned mpv");
+        let _vulkan = unsafe { libloading::Library::new(library.with_file_name("vulkan").join("vulkan-1.dll")) }.ok();
+        verify_manual_pause_and_replay_gain(&library);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    #[ignore = "requires an explicitly supplied local libmpv test runtime"]
+    fn local_native_manual_pause_and_replay_gain() {
+        let library = PathBuf::from(std::env::var_os("TSUGI_MPV_TEST_LIBRARY").expect("set local libmpv test runtime"));
+        verify_manual_pause_and_replay_gain(&library);
+    }
+
+    #[test]
     fn native_crossfade_choices_window_and_equal_power_are_bounded() {
         for value in [0, 1, 2, 4, 6, 9, 255] { assert_eq!(crossfade_seconds(value), 0); }
         for seconds in [3, 5, 8] {
@@ -1379,8 +1572,8 @@ mod tests {
         let silent: Emit = Arc::new(|_| {});
         let first = Source::from_bytes(include_bytes!("../tests/fixtures/progressive-tone.webm").to_vec()).unwrap();
         let second = Source::from_bytes(include_bytes!("../tests/fixtures/progressive-tone.m4a").to_vec()).unwrap();
-        let mut old = Session::new(&library, "old".into(), first, 0.8, Instant::now(), false).unwrap();
-        let mut next = Session::new(&library, "new".into(), second, 0.0, Instant::now(), true).unwrap();
+        let mut old = Session::new(&library, "old".into(), first, AudioOptions { volume: 0.8, replay_gain: ReplayGain::Off }, Instant::now(), false).unwrap();
+        let mut next = Session::new(&library, "new".into(), second, AudioOptions { volume: 0.0, replay_gain: ReplayGain::Off }, Instant::now(), true).unwrap();
         let deadline = Instant::now() + Duration::from_secs(8);
         while Instant::now() < deadline {
             assert!(old.update(&silent) && next.update(&silent));

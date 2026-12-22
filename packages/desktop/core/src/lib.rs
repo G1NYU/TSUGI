@@ -21,6 +21,7 @@ pub mod licenses;
 pub mod logs;
 pub mod mpv;
 pub mod music_audio;
+pub mod music_network;
 mod music_resolver;
 #[cfg(any(windows, test))]
 mod vault_playlist;
