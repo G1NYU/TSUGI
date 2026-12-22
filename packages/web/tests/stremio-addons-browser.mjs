@@ -853,15 +853,30 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
         const mid=el=>{const b=el.getBoundingClientRect();return (b.top+b.bottom)/2;};
         const root=node.closest('.tsugi-direct-watch');
         const grid=node.querySelector('.tsugi-streaming-bento').getBoundingClientRect();
-        const rect=node.querySelector('footer').getBoundingClientRect();
+        const footer=node.querySelector('footer');
+        const rect=footer.getBoundingClientRect();
         return {fits:root.scrollWidth<=root.clientWidth+1,rows:[...node.querySelectorAll('[data-watch-destination]')].map(e=>e.getBoundingClientRect().toJSON()),
-          footerBelowGrid:rect.top>=grid.bottom,footer:rect.bottom,
+          footerBelowGrid:rect.top>=grid.bottom-1,footer:rect.bottom,sticky:getComputedStyle(footer).position==='sticky',
           baseline:Math.abs(mid(node.querySelector('.tsugi-brand-wordmark'))-mid(node.querySelector('.tsugi-streaming-crumbs'))),
           mastY:node.querySelector('.tsugi-streaming-mast-inner').getBoundingClientRect().top};
       });
       assert.ok(geometry.fits&&geometry.baseline<=1&&geometry.mastY>=39,'chooser fits beneath native title strip: '+JSON.stringify(geometry));
       assert.ok(geometry.rows.every((a,i)=>geometry.rows.slice(i+1).every(b=>a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top)),'cards do not overlap');
-      assert.ok(geometry.footerBelowGrid,'actions stay below the Bento cards');
+      if(width<=755&&height<=850){
+        assert.ok(geometry.sticky&&geometry.footer<=height+1,'compact actions stay reachable below the viewport content');
+        const lastCard=choice('aio');
+        const continueButton=hubPicker.getByRole('button',{name:'Continue',exact:true});
+        await lastCard.evaluate(button=>button.scrollIntoView({block:'center',behavior:'instant'}));
+        assert.ok(await lastCard.evaluate(button=>{
+          const card=button.getBoundingClientRect();
+          const footer=button.closest('.tsugi-streaming-panel').querySelector('footer').getBoundingClientRect();
+          const center=document.elementFromPoint(card.left+card.width/2,card.top+card.height/2);
+          return button.contains(center)&&card.bottom<=footer.top+1;
+        }),'the last Bento card can scroll entirely above the compact footer');
+        await continueButton.click({trial:true});
+      }else{
+        assert.ok(geometry.footerBelowGrid,'actions stay below the Bento cards');
+      }
       if(width>755)assert.ok(geometry.footer<=height+1,'desktop actions fit in the first viewport');
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-streaming-fit-'+width+'.png'),animations:'disabled'});
     }

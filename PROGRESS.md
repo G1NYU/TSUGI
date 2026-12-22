@@ -1,3 +1,7 @@
+## December 22 — v1.0.5 production draft preparation
+
+See the [combined visual and release checks](docs/tsugi-visual-audit.md#december-22--v105-combined-production-candidate). Build from the reviewed combined branch, not the earlier test installer. The production workflow stages exact Windows bytes in a draft only; public v1.0.4 remains current until publication.
+
 ## December 22 — Music desktop follow-up
 
 Native Windows output, Stop fade, compatible native gapless, network-aware

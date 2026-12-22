@@ -1,3 +1,10 @@
+## December 22 — v1.0.5 combined production candidate
+
+- The accepted app tree is [7efc36db](https://github.com/G1NYU/TSUGI/commit/7efc36dbc4203dcfa8c9f998012fbebe9bdda229), including the fix that lets the Asian Drama navigation scroll away with its hero, the Discover toolbar, Music preferences, the category artwork refresh and related-track fallback. The branch includes the public v1.0.4 commit.
+- Review priorities: cinematic heroes and unobscured actions on Home/Watch/Taste, album and cassette presentation without changing playback, readable tools and reachable settings in Music/Reader/Vault, and a consistent shared rail, control focus and menu behavior. Used Impeccable's Experience, Operate and Read modes with UI/UX Pro Max's responsive and keyboard checks; no general restyling.
+- Two browser assertions now measure what actually renders: Streaming Hubs' compact sticky footer keeps Continue clickable and lets the last card scroll completely above it; Vault measures visible text inside the animated label and checks the 390px rail with motion both on and off.
+- Standalone renderer, lint, typecheck and 1,170 unit tests passed. Desktop and compact browser evidence uses fixtures; real provider accounts, physical Windows DPI and native audio hardware were not inferred from those runs. The production draft workflow independently validates the renderer, builds the exact native executable, tests Windows install scopes and the v1.0.4 upgrade, and verifies the draft assets before handoff.
+
 ## December 17 — Whole-app spacing and interaction audit
 
 See the [screen-by-screen coverage and repair ledger](design/2026-12-17-screen-by-screen-audit.md) for precise fixture evidence and the open native Windows gate.

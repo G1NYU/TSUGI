@@ -4,7 +4,7 @@ import { installStremioFixture } from './stremio-addons-browser.mjs';
 
 /** Verify the desktop controls on all four actual routes, not a component mock. */
 export async function verifySharedSidebarCorrectionsBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
-  for (const [width,height,reducedMotion] of [[2048,1124,'no-preference'],[390,844,'reduce']]) {
+  for (const [width,height,reducedMotion] of [[2048,1124,'no-preference'],[390,844,'reduce'],[390,844,'no-preference']]) {
     const page=await browser.newPage({viewport:{width,height},locale:'en-GB',reducedMotion});
     page.setDefaultTimeout(15000);
     try {
@@ -22,7 +22,7 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
       const railFor=key=>screen(key).locator('[data-ui="tsugi-desktop-rail"]:visible').first();
       const navigate=async (rail,name)=>rail.getByRole('navigation',{name:'Media sections'}).getByRole('button',{name,exact:true}).click();
       const screenshot=async (key,state)=>{
-        if(screenshotDir)await page.screenshot({path:join(screenshotDir,`sidebar-${key}-${state}-${width}.png`),animations:'disabled'});
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,`sidebar-${key}-${state}-${width}-${reducedMotion}.png`),animations:'disabled'});
       };
       await screen('desktop-landing').getByRole('button',{name:'Music',exact:true}).first().click();
       let dockInset;
@@ -127,15 +127,23 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
             return label.scrollWidth<=label.clientWidth+1&&label.scrollHeight<=label.clientHeight+1;
           }),'the pending/failed label fits without ellipsis while retaining its count');
           if(width===390) {
-            const labels=await screen(key).locator('.kura-add-controls button > span').evaluateAll(nodes=>nodes.map(el=>{
-              const text=el.firstChild, label=el.textContent;
-              return [...label.matchAll(/\S+/g)].every(word=>{
+            const labels=await screen(key).locator('.kura-add-controls button > span:first-of-type').evaluateAll(nodes=>nodes.map(el=>{
+              const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT,{
+                acceptNode:node=>node.textContent.trim()&&getComputedStyle(node.parentElement).visibility==='visible'
+                  ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT,
+              });
+              const text=walker.nextNode();
+              if(!text)return null;
+              const bounds=el.getBoundingClientRect();
+              const fits=[...text.textContent.matchAll(/\S+/g)].every(word=>{
                 const range=document.createRange();
                 range.setStart(text,word.index); range.setEnd(text,word.index+word[0].length);
-                return range.getClientRects().length===1;
+                const [rect,wrapped]=range.getClientRects();
+                return rect&&!wrapped&&rect.left>=bounds.left-1&&rect.right<=bounds.right+1;
               });
+              return {label:text.textContent,fits};
             }));
-            assert.deepEqual(labels,[true,true,true],'with the compact rail expanded, Vault wraps between words, not through them');
+            assert.equal(labels.filter(label=>label?.fits).length,3,'with the compact rail expanded, Vault labels remain intact: '+JSON.stringify(labels));
           }
         }
         assert.ok(expanded.markAligned&&expanded.labelAligned&&!expanded.hasPictorial&&expanded.last,JSON.stringify({key,width,expanded}));
