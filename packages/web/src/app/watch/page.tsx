@@ -397,7 +397,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
   const nextItem:BaseItemDto|null=next?{Id:next.id,Name:next.name,Type:'Episode',SeriesName:playback.title,ParentIndexNumber:next.season??undefined,IndexNumber:next.episode??undefined}:null;
   return <section ref={playerSurface} className="fixed inset-0 text-white" data-page="player" data-ui="direct-watch-player" style={{'--watch-player-title':appearance.player+'px'} as React.CSSProperties} aria-label={playback.title}>
     {!state.started&&!failure&&!leaving&&!ended&&<WatchStartup title={playback.title} titleLogo={playback.titleLogo??openingMetadata?.logo} titlePoster={playback.titlePoster??openingMetadata?.poster}/>}
-    {!failure&&!leaving&&!ended&&<WatchContentAdvisory profileId={profileId} titleKey={mediaType+':'+itemId} certifications={playback.certifications??openingMetadata?.certifications??[]} started={state.started}/>}
+    {!failure&&!leaving&&!ended&&<WatchContentAdvisory profileId={profileId} key={mediaType+':'+itemId} certifications={playback.certifications??openingMetadata?.certifications??[]} started={state.started}/>}
     <PageSubtitle text={player.subtitleText} lift={player.subtitleLift} style={subtitleStyle}/>
     {player.stats&&<PlayerStats rows={player.stats.rows}/>}
     {asking&&nextItem?<StillWatching next={nextItem} title={nextItem.Name??''} loading={busy} onContinue={()=>{setAsking(false);openVersions(next!,'autoplay');}} onBack={()=>void leave()}/>:leaving||ended||failure?<div className="fixed inset-0 z-20 grid place-items-center bg-black/70 p-6">

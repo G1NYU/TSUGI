@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 
 export async function verifyWatchAutoplayBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
-  const page = await browser.newPage({ viewport: { width: 2560, height: 1440 }, locale: 'en-GB' });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB', reducedMotion:'reduce' });
   page.setDefaultTimeout(13_000);
   try {
     await page.route('**/*', route =>
@@ -23,6 +23,37 @@ export async function verifyWatchAutoplayBrowser({ browser, origin, installDeskt
       localStorage.setItem('tsugi.landscape.local-only','true');
     }.toString()+')();' });
     await page.goto(origin);
+    const welcome=page.getByRole('button',{name:'App settings',exact:true}).first();
+    const appSettings=page.locator('.tsugi-app-settings-dialog');
+    await welcome.click();
+    await appSettings.waitFor();
+    const plainSwitch=appSettings.getByRole('checkbox',{name:/Show AMVs/});
+    const sharedSwitch=appSettings.getByRole('switch',{name:'Auto-play the first version',exact:true});
+    const material=field=>field.evaluate(el=>{
+      const css=getComputedStyle(el);
+      return [css.backgroundColor,css.backgroundImage,css.borderTopColor];
+    });
+    for(const width of [2560,440]){
+      await page.setViewportSize({width,height:width===2560?1440:820});
+      await page.evaluate(()=>document.activeElement?.blur());
+      await plainSwitch.scrollIntoViewIfNeeded();
+      assert.equal(await plainSwitch.isChecked(),false);
+      assert.equal(await sharedSwitch.getAttribute('aria-checked'),'false');
+      assert.deepEqual(await material(plainSwitch),await material(sharedSwitch),'native AMV and shared autoplay switches match the off-state reference');
+      assert.match((await material(plainSwitch))[1],/^linear-gradient\(168deg,/);
+      if(screenshotDir)await plainSwitch.screenshot({path:join(screenshotDir,'switch-material-native-'+width+'.png')});
+      await sharedSwitch.scrollIntoViewIfNeeded();
+      if(screenshotDir)await sharedSwitch.screenshot({path:join(screenshotDir,'switch-material-shared-'+width+'.png')});
+      await plainSwitch.press('Space');
+      await sharedSwitch.press('Space');
+      assert.equal(await plainSwitch.isChecked(),true);
+      assert.equal(await sharedSwitch.getAttribute('aria-checked'),'true');
+      assert.deepEqual(await material(plainSwitch),await material(sharedSwitch),'native and shared switches match when on');
+      await plainSwitch.press('Space');
+      await sharedSwitch.press('Space');
+    }
+    await appSettings.getByRole('button',{name:'Close',exact:true}).click();
+    await page.setViewportSize({width:1440,height:900});
     await page.getByRole('button',{name:'Movies & TV',exact:true}).first().click();
     const watch=page.locator('[data-page="direct-watch"]');
     await watch.locator('[data-ui="watch-profile-picker"]').getByRole('button',{name:'Default 1 addons',exact:true}).click();
@@ -140,7 +171,6 @@ export async function verifyWatchAutoplayBrowser({ browser, origin, installDeskt
       await checkEndpoints();
       await page.evaluate(()=>document.documentElement.removeAttribute('dir'));
     };
-    await page.emulateMedia({reducedMotion:'reduce'});
     await openSettings();
     assert.equal((await resolution.textContent()).trim(),'Any resolution');
     assert.equal((await size.textContent()).trim(),'No size limit');
@@ -195,7 +225,7 @@ export async function verifyWatchAutoplayBrowser({ browser, origin, installDeskt
     assert.deepEqual(await prepared(),[0,1],'manual choice remains available and retains the original native index');
     console.log('PASS: Watch autoplay caps, keyboard focus, geometry, saved settings and manual override');
   } catch(error) {
-    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-autoplay-failure.png')});
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-autoplay-failure.png')}).catch(()=>undefined);
     throw error;
   } finally { await page.close(); }
 }

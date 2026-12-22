@@ -49,8 +49,8 @@
 .kura-hero-description { max-width:48ch; color:var(--tsugi-ink); font-size:14px; line-height:1.55; }
 .kura-hero-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:17px; }
 .kura-page .kura-hero-actions .tsugi-read-action { min-height:44px; padding-inline:15px; border:1px solid var(--tsugi-line); border-radius:999px; font-size:13px; font-weight:650; }
-.kura-page .kura-hero-actions .tsugi-series-primary { color:var(--tsugi-canvas); background:var(--tsugi-ink); border-color:transparent; }
-.kura-page .kura-hero-actions .tsugi-series-primary:hover:not(:disabled) { color:var(--tsugi-canvas); background:color-mix(in srgb,var(--tsugi-ink) 88%,var(--tsugi-accent)); }
+.kura-page .kura-hero-actions .tsugi-series-primary { color:var(--tsugi-canvas); background-color:var(--tsugi-ink); border-color:transparent; }
+.kura-page .kura-hero-actions .tsugi-series-primary:hover:not(:disabled) { color:var(--tsugi-canvas); background-color:color-mix(in srgb,var(--tsugi-ink) 88%,var(--tsugi-accent)); }
 .kura-page .kura-hero-actions .kura-hero-secondary { color:var(--tsugi-ink); }
 
 .kura-page .tsugi-vault-manager.tsugi-vault-workspace { grid-template-columns:minmax(0,1fr) 264px; align-items:stretch; gap:24px; max-width:none; margin:0; }

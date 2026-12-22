@@ -500,7 +500,7 @@
   [data-page='direct-watch'] .tsugi-watch-board[data-watch-home] button[data-surface-finish='glass-pill'] {
     border-radius:999px;
     backdrop-filter:none;
-    background:linear-gradient(175deg,color-mix(in srgb,var(--pill-ink) var(--pill-reflection),transparent),transparent 60%),
+    background:var(--tsugi-pill-finish),
       color-mix(in srgb,var(--pill-tint) 88%,var(--tsugi-canvas)) !important;
   }
   @media (prefers-reduced-transparency:reduce) {

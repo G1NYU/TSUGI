@@ -179,7 +179,11 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
     assert.deepEqual(coverQueries,[],'library cover recovery stays opt-in');
     await read.getByRole('button',{name:'Settings',exact:true}).click();
     await read.getByRole('button',{name:/Reader Set the default reading layout/}).click();
-    await read.getByRole('checkbox',{name:/Find missing library covers/}).check();
+    const coverSwitch=read.getByRole('checkbox',{name:/Find missing library covers/});
+    const coverSwitchFinish=()=>coverSwitch.evaluate(node=>getComputedStyle(node).backgroundImage);
+    assert.match(await coverSwitchFinish(),/^linear-gradient\(168deg,/, 'Reader uses the same pill finish while off');
+    await coverSwitch.check();
+    assert.match(await coverSwitchFinish(),/^linear-gradient\(168deg,/, 'Reader retains the same finish while on');
     await read.getByRole('button',{name:'Library',exact:true}).click();
     await hero.getByRole('heading',{name:'ZZ Missing Fixture',exact:true}).waitFor();
     const heroJacket=hero.locator('.tsugi-spotlight-source-cover img[data-cover-origin="metadata"]');

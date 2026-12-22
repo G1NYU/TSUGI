@@ -1450,15 +1450,15 @@
 }
 :root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-player-preferences input[type='checkbox'] {
   appearance:none;position:relative;display:inline-block;flex:none;
-  inline-size:34px;block-size:20px;margin:0;padding:2px;border-radius:12px;border:1px solid var(--tsugi-line);
-  background:var(--tsugi-panel);color:var(--tsugi-muted);
+  inline-size:34px;block-size:20px;margin:0;padding:2px;border-radius:12px;border:1px solid var(--tsugi-switch-rim);
+  color:var(--tsugi-switch-thumb-off);
 }
 :root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-player-preferences input[type='checkbox']::before {
   content:'';position:absolute;inset-block:0;margin-block:auto;inset-inline-start:2px;
   inline-size:14px;block-size:14px;border:0;border-radius:50%;background:currentColor;transform:none;
 }
 :root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-player-preferences input[type='checkbox']:checked {
-  background:var(--tsugi-accent);color:#fff;border-color:transparent;
+  color:#fff;border-color:transparent;
 }
 :root[data-host='desktop'] :is(.oto-player,.oto-workspace-player-settings) .tsugi-player-preferences input[type='checkbox']:checked::before {
   inset-inline: auto 2px;

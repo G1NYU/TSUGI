@@ -90,7 +90,9 @@ export async function verifyWatchOpeningBrowser({browser,origin,installDesktopFi
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-title-loader-compact.png'),animations:'disabled'});
     await page.evaluate(()=>window.__stremioFixture.finishOpening(true));
     assert.equal(await rating.count(),0,'loading media is not the first frame');
-    await page.clock.install();
+    const clockStart=Date.now();
+    await page.clock.install({time:new Date(clockStart)});
+    await page.clock.pauseAt(new Date(clockStart+1000));
     await page.evaluate(()=>window.__stremioFixture.emitPlayer({type:'player-event',name:'restart'}));
     await rating.waitFor();
     await rating.getByText('12A',{exact:true}).waitFor();
@@ -98,30 +100,60 @@ export async function verifyWatchOpeningBrowser({browser,origin,installDesktopFi
     const violence=rating.getByRole('listitem').filter({hasText:'Violence & Gore'});
     await violence.getByText('Moderate',{exact:true}).waitFor();
     await rating.getByRole('listitem').filter({hasText:'Profanity'}).getByText('Mild',{exact:true}).waitFor();
-    assert.equal(await rating.locator('li svg').count(),2);
+    assert.equal(await rating.locator('button,svg').count(),0,'only text is shown over the video');
     await loader.waitFor({state:'hidden'});
+    const stagger=await rating.evaluate(node=>{
+      const lines=[...node.querySelectorAll('.tsugi-watch-advisory-title,li')];
+      const animations=lines.map(line=>line.getAnimations()[0]);
+      const inspect=time=>{
+        animations.forEach(animation=>{animation.pause();animation.currentTime=time;});
+        return lines.map(line=>{
+          const style=getComputedStyle(line),{top,height}=line.getBoundingClientRect();
+          return {opacity:Number(style.opacity),offset:style.transform==='none'?0:new DOMMatrixReadOnly(style.transform).m41,top,height};
+        });
+      };
+      return {delays:animations.map(animation=>animation.effect.getTiming().delay),early:inspect(40),next:inspect(112),end:inspect(510)};
+    });
+    assert.deepEqual(stagger.delays,[0,76,152]);
+    assert.ok(stagger.early[0].opacity>0&&stagger.early[0].opacity<1&&stagger.early[0].offset<0
+      &&stagger.early[1].opacity===0&&stagger.early[2].opacity===0);
+    assert.ok(stagger.next[0].opacity>stagger.early[0].opacity&&stagger.next[0].offset>stagger.early[0].offset
+      &&stagger.next[1].opacity>0&&stagger.next[1].opacity<1&&stagger.next[1].offset<0&&stagger.next[2].opacity===0);
+    assert.ok(stagger.end.every((line,index)=>line.opacity===1&&line.offset===0
+      &&line.top===stagger.early[index].top&&line.height===stagger.early[index].height),
+      'title, then each advisory line fade and slide in without reflow');
     const captureAdvisory=async (width,height,name)=>{
       await page.setViewportSize({width,height});
       const box=await rating.evaluate(node=>{
-        const rect=node.getBoundingClientRect();
+        const {x,y,right}=node.getBoundingClientRect();
         const style=getComputedStyle(node);
-        return {x:rect.x,y:node.offsetTop,width:rect.width,radius:style.borderRadius,background:style.backgroundColor,padding:style.padding};
+        return {x,y,right,background:style.backgroundColor,backgroundImage:style.backgroundImage,shadow:style.textShadow,pointer:style.pointerEvents};
       });
-      assert.deepEqual(box,{x:24,y:80,width:280,radius:'4px',background:'rgba(0, 0, 0, 0.7)',padding:'10px 12px'});
-      assert.ok(box.x+box.width<=width-24);
+      assert.equal(box.x,24);
+      assert.equal(box.y,80);
+      assert.ok(box.right<=width-24);
+      assert.equal(box.background,'rgba(0, 0, 0, 0)');
+      assert.equal(box.backgroundImage,'none');
+      assert.notEqual(box.shadow,'none');
+      assert.equal(box.pointer,'none');
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,name),animations:'disabled'});
     };
+    if(screenshotDir)for(const [index,time] of [0,76,152,510].entries()){
+      await rating.evaluate((node,time)=>node.getAnimations({subtree:true})
+        .forEach(animation=>{animation.currentTime=time;}),time);
+      await page.screenshot({path:join(screenshotDir,'watch-advisory-motion-'+index+'.png'),animations:'allow'});
+    }
+    await captureAdvisory(440,820,'watch-text-advisory-compact.png');
+    await captureAdvisory(2560,1440,'watch-text-advisory-desktop.png');
+    if(screenshotDir)await rating.screenshot({path:join(screenshotDir,'watch-text-advisory-detail.png'),animations:'disabled'});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.deepEqual(await rating.evaluate(node=>[...node.querySelectorAll('.tsugi-watch-advisory-title,li')]
+      .map(line=>({motion:getComputedStyle(line).animationName,opacity:Number(getComputedStyle(line).opacity)}))),
+      [{motion:'none',opacity:1},{motion:'none',opacity:1},{motion:'none',opacity:1}]);
+    await page.clock.runFor(7800);
+    assert.equal(await rating.getAttribute('data-phase'),'holding','advisory remains readable before its eight-second timeout');
     await page.clock.runFor(250);
-    await captureAdvisory(440,820,'watch-harbor-advisory-compact.png');
-    await captureAdvisory(2560,1440,'watch-harbor-advisory-desktop.png');
-    if(screenshotDir)await rating.screenshot({path:join(screenshotDir,'watch-harbor-advisory-detail.png'),animations:'disabled'});
-    await rating.getByRole('button',{name:'Dismiss'}).focus();
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Shift+Tab');
-    assert.equal(await rating.getByRole('button',{name:'Dismiss'}).evaluate(el=>el.matches(':focus-visible')),true);
-    await page.clock.runFor(8500);
-    assert.ok(await rating.isVisible(),'does not dismiss while a keyboard user is on its controls');
-    await rating.getByRole('button',{name:'Dismiss'}).press('Enter');
+    await rating.and(page.locator('[data-phase="collapsing"]')).waitFor();
     await page.clock.runFor(180);
     await rating.waitFor({state:'hidden'});
     console.log('PASS: filtered failure recovery, title loader and region-certified first-frame advisory');

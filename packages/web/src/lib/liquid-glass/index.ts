@@ -4,7 +4,7 @@ const controls = 'button, a[href][role="button"], [role="tab"], [role="switch"],
 const namespace = 'http://www.w3.org/2000/svg';
 const filterId = 'tsugi-liquid-control-refraction';
 const disabled = ':disabled, [aria-disabled="true"], [aria-busy="true"], [data-disabled]:not([data-disabled="false"])';
-const protectedSurface = '[data-no-liquid-glass], [role="menu"], [role="listbox"], [role="grid"], iframe, [data-drag-region]';
+const protectedSurface = '[role="switch"], [data-no-liquid-glass], [role="menu"], [role="listbox"], [role="grid"], iframe, [data-drag-region]';
 
 // At most one refracting control. Reuse its map until the target changes; no
 // per-control renderer, DOM snapshots, frame loop, or document-wide observer.

@@ -1,3 +1,12 @@
+:root {
+  --tsugi-pill-finish:linear-gradient(168deg,#ffffff25,transparent 56%,#ffffff08);
+  --tsugi-switch-off:#101114;
+  --tsugi-switch-rim:#2b2d34;
+  --tsugi-switch-thumb-off:#ffffff80;
+}
+@media (forced-colors:active) {
+  :root { --tsugi-pill-finish:none; }
+}
 .tsugi-liquid-filter {
   position: fixed;
   inline-size: 0;
@@ -10,11 +19,30 @@
 @media (forced-colors: none) {
   :where(.jellyfin-web, [data-tsugi-floating]) :is(
     button[data-intent]:not([data-intent='ghost'], [data-intent='unstyled'], [data-intent='link']),
-    [role='switch'],
     [role='checkbox'][data-state],
-    [role='tab'][aria-selected='true']
+    [role='tab'][aria-selected='true'],
+    [data-surface-finish='glass-pill']
   ):not(:disabled, [aria-disabled='true'], [data-no-liquid-glass], [data-no-liquid-glass] *) {
-    background-image: linear-gradient(168deg, #ffffff25, transparent 56%, #ffffff08);
+    background-image:var(--tsugi-pill-finish);
+  }
+
+  /* The Playback reference uses this material on both semantic switch
+   * implementations, including the native switches in the Music drawer. */
+  :root:is([data-host='desktop'],[data-tsugi-floating]) :is(
+    .UI-Switch__root,input.tsugi-settings-switch,.tsugi-player-preferences input[type='checkbox']
+  ) {
+    background-color:var(--tsugi-switch-off);
+    background-image:var(--tsugi-pill-finish);
+    border-color:var(--tsugi-switch-rim);
+  }
+  :root:is([data-host='desktop'],[data-tsugi-floating]) :is(
+    .UI-Switch__root[data-state='checked'],input.tsugi-settings-switch:checked,.tsugi-player-preferences input[type='checkbox']:checked
+  ) {
+    background-color:var(--tsugi-accent, #f07960);
+    border-color:transparent;
+  }
+  :root:is([data-host='desktop'],[data-tsugi-floating]) .UI-Switch__thumb[data-state='unchecked'] {
+    background-color:var(--tsugi-switch-thumb-off);
   }
 
   :where(.jellyfin-web, [data-tsugi-floating]) input[type='range']:not(:disabled, [data-no-liquid-glass], [data-no-liquid-glass] *)::-webkit-slider-thumb {

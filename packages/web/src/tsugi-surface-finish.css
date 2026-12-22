@@ -16,13 +16,12 @@
   [data-page] :is(button, span)[data-surface-finish="glass-pill"] {
     --pill-ink: var(--tsugi-ink, #edf0f7);
     --pill-base: var(--tsugi-surface, #171c26);
-    --pill-reflection: 17%;
     --pill-rim: color-mix(in srgb, var(--pill-ink) 23%, transparent);
     --pill-tint: color-mix(in srgb, var(--pill-base) 90%, var(--pill-ink));
     /* Existing action hover rules use background shorthands. Keep this
      * deliberate, opted-in material together across their hover states. */
     background:
-      linear-gradient(175deg, color-mix(in srgb, var(--pill-ink) var(--pill-reflection), transparent), transparent 60%),
+      var(--tsugi-pill-finish),
       color-mix(in srgb, var(--pill-tint) 62%, transparent) !important;
     color: var(--pill-ink);
     border: 1px solid var(--pill-rim);
@@ -48,12 +47,8 @@
   }
   @media (hover: hover) {
     button[data-surface-finish="glass-pill"]:hover:not(:disabled) {
-      --pill-reflection: 24%;
       --pill-rim: color-mix(in srgb, var(--pill-ink) 32%, transparent);
     }
-  }
-  button[data-surface-finish="glass-pill"]:active:not(:disabled) {
-    --pill-reflection: 11%;
   }
   @media (prefers-reduced-transparency: reduce) {
     [data-page] :is(button, span)[data-surface-finish="glass-pill"] {
@@ -104,15 +99,9 @@
 }
 
 /* Feedback stays on the control. The layout, focus, and hit target stay put. */
-@property --pill-reflection {
-  syntax: "<percentage>";
-  inherits: false;
-  initial-value: 17%;
-}
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   :root[data-host='desktop'] button[data-surface-finish="glass-pill"]:not(:disabled, :focus-visible) {
     transition:
-      --pill-reflection 160ms var(--tsugi-feedback-ease),
       border-color 140ms var(--tsugi-feedback-ease),
       color 140ms var(--tsugi-feedback-ease),
       scale var(--tsugi-feedback-scale-duration, var(--tsugi-feedback-release)) var(--tsugi-feedback-ease);

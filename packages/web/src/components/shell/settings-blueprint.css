@@ -85,7 +85,7 @@
 }
 /* Only semantic binary preferences use the switch treatment; language and
    multi-select checkboxes stay checkboxes visually as well as semantically. */
-:root[data-host='desktop'] .tsugi-settings-surface input.tsugi-settings-switch[type='checkbox'] {
+:root[data-host='desktop'] input.tsugi-settings-switch[type='checkbox'] {
   appearance:none;
   display:inline-block;
   position:relative;
@@ -93,15 +93,13 @@
   inline-size:36px;
   block-size:21px;
   margin:0;
-  border:1px solid var(--tsugi-settings-rim);
+  border:1px solid var(--tsugi-switch-rim);
   border-radius:999px;
-  background:color-mix(in srgb,var(--tsugi-ink) 15%,var(--tsugi-settings-canvas));
-  color:var(--tsugi-ink);
+  color:var(--tsugi-switch-thumb-off);
   cursor:pointer;
 }
-:root[data-host='desktop'] .tsugi-settings-surface input.tsugi-settings-switch[type='checkbox']:checked {
-  background:var(--tsugi-accent);
-  color:var(--tsugi-on-accent);
+:root[data-host='desktop'] input.tsugi-settings-switch[type='checkbox']:checked {
+  color:white;
   border-color:transparent;
 }
 .tsugi-settings-switch::before {
@@ -113,7 +111,6 @@
   inset-inline-start:2px;
   border-radius:50%;
   background:currentColor;
-  box-shadow:0 1px 2px #0003;
 }
 .tsugi-settings-switch:checked::before {translate:15px 0}
 [dir='rtl'] .tsugi-settings-switch:checked::before {translate:-15px 0}
@@ -159,7 +156,7 @@
     border-color:CanvasText; background:Canvas; box-shadow:none;
   }
   :root[data-host='desktop'] .tsugi-settings-surface select.tsugi-menu-select,
-  :root[data-host='desktop'] .tsugi-settings-surface input.tsugi-settings-switch[type='checkbox'] {
+  :root[data-host='desktop'] input.tsugi-settings-switch[type='checkbox'] {
     appearance:auto; forced-color-adjust:auto;
   }
   .tsugi-settings-switch::before {content:none}

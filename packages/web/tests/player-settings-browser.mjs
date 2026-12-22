@@ -388,13 +388,14 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
           start:parseFloat(track.borderLeftWidth)+parseFloat(knob.left),
           end:parseFloat(track.borderRightWidth)+parseFloat(knob.right),
           border:parseFloat(knob.borderRightWidth)+parseFloat(knob.borderBottomWidth),
-          transform:knob.transform,
+          transform:knob.transform, material:track.backgroundImage,
         };
       });
       await field.scrollIntoViewIfNeeded();
       await field.focus();
       for (let i=0;i<2;i++) {
         const mark=await sample();
+        assert.match(mark.material,/^linear-gradient\(168deg,/, 'Music player uses the common pill finish');
         assert.equal(mark.transform,'none','switch dot must not inherit the checkmark rotation and offset');
         assert.equal(mark.border,0,'switch dot must not inherit the checkmark border');
         assert.ok(Math.abs((mark.top+mark.knobHeight/2)-mark.height/2)<.1,

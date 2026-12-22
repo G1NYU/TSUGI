@@ -91,6 +91,9 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     const railAdd=vault.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button',{name:'Add links',exact:true});
     const heroAdd=vault.locator('[data-ui="kura-hero"]').getByRole('button',{name:'Add links',exact:true});
     assert.equal(await railAdd.getAttribute('data-surface-finish'),'glass-pill','persistent shortcut uses the quiet surface');
+    for (const pill of [railAdd,heroAdd]) {
+      assert.match(await pill.evaluate(el=>getComputedStyle(el).backgroundImage),/^linear-gradient\(168deg,/, 'Vault shortcut and primary action both use the shared pill finish');
+    }
     assert.match(await heroAdd.getAttribute('class'),/\btsugi-series-primary\b/,'hero action keeps the primary treatment');
     const hero=vault.locator('[data-ui="kura-hero"]');
     const title=vault.getByRole('heading',{name:'Vault',exact:true,level:1});
