@@ -3673,20 +3673,17 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 .tsugi-workspace-titlebar { display:none; }
 :root[data-host='desktop'] .tsugi-workspace-titlebar {
   position:fixed; z-index:40; inset:0 0 auto; height:var(--tsugi-window-strip,36px);
-  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  display:flex; align-items:center; justify-content:flex-end; gap:8px;
   padding:4px 156px 0 16px; min-width:0; pointer-events:none;
-  /* Ordinary workspace chrome must not reveal scrolled text under its title. */
+  /* Ordinary workspace chrome must not reveal scrolled text behind the controls. */
   background:var(--tsugi-workspace-chrome-fill,var(--tsugi-canvas));
 }
 :root[data-host='desktop'][data-platform='macos'] .tsugi-workspace-titlebar { padding-right:12px; padding-left:84px; }
-.tsugi-workspace-titlebar-left,.tsugi-workspace-shortcuts {
+.tsugi-workspace-shortcuts {
   display:flex; align-items:center; gap:4px; min-width:0;
 }
 .tsugi-workspace-shortcuts { flex:none; }
-.tsugi-workspace-titlebar-left > span {
-  color:var(--oto-reference-secondary,var(--tsugi-muted)); font-size:11px; line-height:1;
-  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-inline-start:8px;
-}
+.tsugi-workspace-back { margin-inline-end:auto; }
 :root[data-host='desktop'] .tsugi-workspace-titlebar .tsugi-workspace-shortcut {
   display:grid; place-items:center; flex:none; pointer-events:auto;
   width:32px; height:32px; min-width:0; min-height:0; padding:0;
@@ -3701,7 +3698,6 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 :root[data-host='desktop'] .tsugi-workspace-titlebar .tsugi-workspace-shortcut:disabled { opacity:.35; cursor:default; }
 @media(max-width:540px) {
   :root[data-host='desktop'] .tsugi-workspace-titlebar { padding-right:152px; padding-left:8px; gap:4px; }
-  .tsugi-workspace-titlebar-left > span { display:none; }
   .tsugi-workspace-shortcuts { gap:2px; }
   :root[data-host='desktop'] .tsugi-workspace-titlebar .tsugi-workspace-shortcut { width:28px; }
 }
@@ -3718,9 +3714,7 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
   :root[data-host='desktop'] .tsugi-workspace-titlebar .tsugi-workspace-shortcut { width:24px; }
 }
 @media(max-width:389px) {
-  .tsugi-workspace-titlebar-left { display:none; }
-  /* With only one flex child, space-between would put shortcuts over the rail. */
-  :root[data-host='desktop'] .tsugi-workspace-titlebar { justify-content:flex-end; }
+  :root[data-host='desktop'] .tsugi-workspace-titlebar .tsugi-workspace-back { display:none; }
 }
 @media(max-width:365px) {
   :root[data-host='desktop'] .tsugi-workspace-titlebar .tsugi-workspace-shortcut { width:24px; }

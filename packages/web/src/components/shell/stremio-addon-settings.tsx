@@ -1180,7 +1180,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
     </header>}
     {hubChooser&&<WatchHubChooser titleId={titleId} profile={activeProfile} choice={hubChoice} canOpenServer={!!openServer} busy={busy}
       onChoose={setHubChoice} onConfirm={confirmHub} onBack={()=>void backToProfiles()} onSettings={()=>void selectPane('addons')} onHome={desktopArea?.openWelcome}/>}
-    {workspace&&onPlay&&layout==='rail'&&<TsugiRail area="video" disabled={busy} workspaceTitle={pane === 'anime' ? t`Anime Hub` : undefined} workspaceSettings={{ label: t`Open workspace settings`, open: () => void selectPane('addons') }} className="tsugi-watch-shared-rail"
+    {workspace&&onPlay&&layout==='rail'&&<TsugiRail area="video" disabled={busy} workspaceSettings={{ label: t`Open workspace settings`, open: () => void selectPane('addons') }} className="tsugi-watch-shared-rail"
       utilities={<nav className="tsugi-watch-nav tsugi-rail-local tsugi-watch-rail-actions" data-ui="watch-rail-actions">
         <button type="button" className="tsugi-watch-nav-item" title={t`Streaming hubs`} aria-label={t`Streaming hubs`} disabled={busy} onClick={()=>void selectPane('hubs')}><WatchIcon name="Layers" rail="grid"/><span><Trans>Streaming hubs</Trans></span></button>
         <button type="button" className="tsugi-watch-nav-item" title={t`Settings`} aria-label={t`Settings`} aria-current={inSettings?'page':undefined} aria-pressed={inSettings} disabled={busy} onClick={()=>void selectPane('addons')}><WatchIcon name="SlidersHorizontal" rail="settings" data-settings-scope="workspace"/><span><Trans>Settings</Trans></span></button>

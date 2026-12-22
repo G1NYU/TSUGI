@@ -123,7 +123,7 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
         });
         const commandSizes=['.kura-archive-toggle','.kura-search-downloads label','.kura-search-downloads > button'].map(selector=>measure(selector).height);
         return {destinationLine:getComputedStyle(destination).borderBlockStartWidth,groups,commandSizes,pageWidth:innerWidth,scrollWidth:document.documentElement.scrollWidth,
-          artTop:art.getBoundingClientRect().top,artEnd:art.getBoundingClientRect().right,titlebarDivider:getComputedStyle(titlebar).boxShadow,
+          artTop:art.getBoundingClientRect().top,artEnd:art.getBoundingClientRect().right,titlebarDivider:getComputedStyle(titlebar).boxShadow,titlebarText:titlebar.textContent.trim(),
           closeHit:close.contains(document.elementFromPoint(closeBox.x+closeBox.width/2,closeBox.y+closeBox.height/2)),
           x:measure('#kura-hero-title').left,controlsX:measure('.kura-controls').left,
           heroHeight:hero.clientHeight,mask:getComputedStyle(art).maskImage,
@@ -140,6 +140,7 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
       }
       assert.ok(Math.abs(measured.artTop)<=1&&measured.artEnd>=width-1&&measured.closeHit,JSON.stringify(measured));
       assert.equal(measured.titlebarDivider,'none','Vault has no caption separator');
+      assert.equal(measured.titlebarText,'','Vault has no duplicate titlebar label');
       assert.equal(await title.count(),1,'one Vault title names the workspace');
       assert.equal(await hero.getByRole('heading',{name:'Vault'}).count(),1);
       assert.ok(Math.abs(measured.x-measured.controlsX)<=1&&measured.scrollWidth<=width+1,JSON.stringify(measured));

@@ -397,10 +397,7 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
   // Distinct accessible labels preserve the existing mini/dock control entry points.
   const workspaceToolbar = p.visible !== false && dockAvailable && !p.expanded && (
     <header data-ui="music-workspace-topbar" className="oto-workspace-titlebar tsugi-workspace-titlebar">
-      <div className="oto-workspace-titlebar-left tsugi-workspace-titlebar-left">
-        {onBack && <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" aria-label={t`Back in Music`} title={t`Back`} onClick={onBack}><BrushLeft aria-hidden /></button>}
-        <span><Trans>TSUGI · Music</Trans></span>
-      </div>
+      {onBack && <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut tsugi-workspace-back" aria-label={t`Back in Music`} title={t`Back`} onClick={onBack}><BrushLeft aria-hidden /></button>}
       {!suppressTransport&&<nav className="oto-workspace-shortcuts tsugi-workspace-shortcuts" aria-label={t`Music player shortcuts`}>
         <button ref={toolbarDockTrigger} type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Toggle listening panel`} aria-label={t`Toggle listening panel`} aria-expanded={dockVisible} disabled={!p.track} onClick={() => changeDock(dockVisible ? 'closed' : 'now')}><TsugiIcon name="panel" /></button>
         <button type="button" className="oto-workspace-shortcut tsugi-workspace-shortcut" title={t`Show lyrics`} aria-label={t`Show lyrics`} aria-pressed={dockVisible && dockMode === 'lyrics'} disabled={!p.track || p.live} onClick={() => changeDock(dockVisible && dockMode === 'lyrics' ? 'closed' : 'lyrics')}><BrushLyrics aria-hidden /></button>

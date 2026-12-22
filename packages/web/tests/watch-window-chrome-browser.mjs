@@ -54,6 +54,7 @@ export async function verifyWatchWindowChromeBrowser({ browser, origin, installD
       await hero.waitFor();
       await page.setViewportSize({ width: 1361, height: 921 });
       if (pane !== 'discover') assert.equal(await watch.locator('[data-ui="tsugi-workspace-titlebar"]').isVisible(), false, `${label}: preserve the full-bleed hero, not an opaque titlebar`);
+      else assert.deepEqual(await watch.locator('[data-ui="tsugi-workspace-titlebar"]').evaluate(el=>[el.textContent.trim(),getComputedStyle(el).boxShadow]),['','none'],'plain Movies chrome has no repeated label or divider');
       await check(`${label}: restored window buttons are all visible and hit-testable`);
       if (screenshotDir) await page.screenshot({ path: join(screenshotDir, `watch-window-buttons-${pane}-wide.png`), animations: 'disabled' });
       if (pane === 'home') {

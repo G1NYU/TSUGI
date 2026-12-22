@@ -2,7 +2,6 @@ import { createPortal } from 'react-dom';
 import { WatchIcon } from './watch-icons';
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
-import { Trans } from '@lingui/react/macro';
 import { TsugiBrand } from '@/components/tsugi-brand';
 import { TsugiAppSettingsIcon, TsugiWorkspaceSettingsIcon } from '@/components/tsugi-icons';
 import { useDesktopArea } from '@/lib/desktop-area';
@@ -13,7 +12,7 @@ import { useTsugiRailPreference } from './tsugi-rail-preference';
 
 /** Shared desktop navigation. One scrollable body keeps the actual
  * destinations and bottom utilities reachable in short windows. */
-export function TsugiRail({ area, disabled = false, children, utilities, footer, className = '', mediaClassName = '', globalSettings = true, onVideoOpen, titleStrip = true, workspaceTitle, workspaceSettings }: {
+export function TsugiRail({ area, disabled = false, children, utilities, footer, className = '', mediaClassName = '', globalSettings = true, onVideoOpen, titleStrip = true, workspaceSettings }: {
   area: 'home' | 'video' | 'music' | 'read' | 'vault';
   disabled?: boolean;
   children?: ReactNode;
@@ -24,7 +23,6 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
   globalSettings?: boolean;
   onVideoOpen?: () => void;
   titleStrip?: boolean;
-  workspaceTitle?: string;
   workspaceSettings?: { label: string; open: () => void };
 }) {
   const [expanded, toggle] = useTsugiRailPreference();
@@ -62,7 +60,6 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
   const settings = t({ id: 'App settings', message: 'App settings' });
   const sectionLabel = area === 'home' ? t({ id: 'Home', message: 'Home' }) : area === 'read' ? t({ id: 'Read', message: 'Read' }) : area === 'music' ? t({ id: 'Music', message: 'Music' }) : area === 'vault' ? t({ id: 'Vault', message: 'Vault' }) : t({ id: 'Movies & TV', message: 'Movies & TV' });
   const stripSettings = workspaceSettings ?? { label: t`Open app settings`, open: actions.openSettings };
-  const stripTitle = workspaceTitle ?? sectionLabel;
   const StripSettingsIcon = workspaceSettings ? TsugiWorkspaceSettingsIcon : TsugiAppSettingsIcon;
   const brand = <button type="button" className="tsugi-rail-brand" disabled={disabled} onClick={actions.openWelcome} title={allMedia} aria-label={allMedia}>
     <span className="tsugi-rail-brand-copy" aria-hidden="true">
@@ -91,9 +88,6 @@ export function TsugiRail({ area, disabled = false, children, utilities, footer,
   </aside>
     {tip&&!expanded&&createPortal(<div aria-hidden="true" className="tsugi-rail-tip" style={{top:tip.top,left:tip.left}}>{tip.label}</div>,document.body)}
     {titleStrip && area !== 'music' && area !== 'home' && <div data-ui="tsugi-workspace-titlebar" className="tsugi-workspace-titlebar">
-      <div className="tsugi-workspace-titlebar-left">
-        <span><Trans>TSUGI · {stripTitle}</Trans></span>
-      </div>
       <nav className="tsugi-workspace-shortcuts" aria-label={t`Workspace shortcuts`}>
         <button type="button" className="tsugi-workspace-shortcut" disabled={disabled} title={stripSettings.label} aria-label={stripSettings.label} onClick={stripSettings.open}><StripSettingsIcon /></button>
       </nav>

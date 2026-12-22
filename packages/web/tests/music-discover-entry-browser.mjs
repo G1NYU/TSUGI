@@ -37,16 +37,20 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
         const art=node.querySelector('.oto-discover-hero-art').getBoundingClientRect();
         const header=node.querySelector('.oto-workspace-titlebar');
         const bar=header.getBoundingClientRect();
+        const back=header.querySelector('.tsugi-workspace-back');
         const breadcrumb=node.querySelector('.oto-breadcrumb').getBoundingClientRect();
         const close=document.querySelector('[data-ui="window-controls"] button[data-name="close"]');
         const box=close.getBoundingClientRect();
         return {artTop:art.top,artEnd:art.right,barEnd:bar.bottom,crumb:breadcrumb.top,closeEnd:box.right,
           hit:close.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)),
-          fill:getComputedStyle(header).backgroundImage,shadow:getComputedStyle(header).boxShadow};
+          fill:getComputedStyle(header).backgroundImage,shadow:getComputedStyle(header).boxShadow,
+          text:header.textContent.trim(),backVisible:!!back?.getClientRects().length};
       });
       assert.ok(Math.abs(chrome.artTop)<=1&&chrome.artEnd>=width-1,JSON.stringify(chrome));
       assert.ok(chrome.crumb>=chrome.barEnd&&chrome.hit&&chrome.closeEnd<width,JSON.stringify(chrome));
       assert.equal(chrome.shadow,'none','no shared titlebar separator');
+      assert.equal(chrome.text,'','no duplicate Music label');
+      assert.equal(chrome.backVisible,true,'the existing Music Back button remains');
       assert.match(chrome.fill,/linear-gradient/,'art remains visible beneath caption controls');
       if(screenshotDir) await page.screenshot({path:join(screenshotDir,'titlebar-music-discover-'+width+'.png'),animations:'disabled'});
     }
