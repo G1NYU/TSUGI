@@ -14,7 +14,7 @@ import type { CatalogPage } from '@/lib/hosts/shell/stremio';
 
 type Item=CatalogPage['items'][number];
 const feeds:SeriesFeed[]=['streaming-today','streaming-tomorrow','broadcast-us','broadcast-gb','broadcast-ca','broadcast-au'];
-export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle,profileId,calendarOnly=false}:{profileId:number;active:boolean;busy:boolean;posterPattern?:string;cardActions?(item:Item):CardContextAction[];openTitle(item:Item):void;calendarOnly?:boolean}){
+export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle,profileId,refresh,notice,calendarOnly=false}:{refresh?:React.ReactNode;notice?:React.ReactNode;profileId:number;active:boolean;busy:boolean;posterPattern?:string;cardActions?(item:Item):CardContextAction[];openTitle(item:Item):void;calendarOnly?:boolean}){
   const [rows,setRows]=React.useState<Partial<Record<SeriesFeed,Item[]>>>({});
   const [errors,setErrors]=React.useState<SeriesFeed[]>([]);
   const [retry,setRetry]=React.useState(0);
@@ -72,16 +72,20 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
   const moods=moodGenres.map(key=>({genre:key,item:categories?.[key].find(item=>!!item.poster)??categories?.[key][0]}));
   const reset=()=>{setGenre('all');setStatus('all');setSort('provider');};
   const chooseMood=(key:SeriesCategory)=>{focusCatalogue.current=true;setGenre(key);setStatus('all');};
+  const hasHero=editorial&&features.length>0;
   const resultTitle=genre==='all'?t`Discover series`:categoryLabels[genre];
   const shared={busy,posterPattern,cardActions,openTitle};
-  return <section className="min-w-0 max-w-full space-y-6" data-ui="series-discovery" data-provider="tvmaze" data-calendar={calendarOnly||undefined}>
+  return <section className="min-w-0 max-w-full space-y-6" data-ui="series-discovery" data-provider="tvmaze" data-discover-hero={!calendarOnly&&hasHero||undefined} data-calendar={calendarOnly||undefined}>
     {!calendarOnly&&<>
-      <header className="tsugi-discover-intro" data-ui="watch-discover-intro"><div>
-        <h1>{resultTitle}</h1>
-      </div><div className="tsugi-discover-actions">
-        <button type="button" className="tsugi-discover-button" disabled={busy||!resultCount} onClick={()=>{const item=results[Math.floor(Math.random()*results.length)];if(item)openTitle(item);}}><MovieGlyph name="discover"/><Trans>Surprise me</Trans></button>
-      </div></header>
-      <DiscoverEditorial features={features} info={genreInfo} profileId={profileId} active={active&&editorial} showEditorial={editorial&&!!categories} moods={moods} onMood={chooseMood} controls={
+      <DiscoverEditorial features={features} info={genreInfo} profileId={profileId} active={active&&editorial} showEditorial={editorial&&!!categories} moods={moods} onMood={chooseMood} notice={notice} intro={
+        <header className="tsugi-discover-intro" data-ui="watch-discover-intro">
+          <h1 className={hasHero?'sr-only':undefined}>{resultTitle}</h1>
+          <div className="tsugi-discover-actions">
+            {refresh}
+            <button type="button" className="tsugi-discover-button" disabled={busy||!resultCount} onClick={()=>{const item=results[Math.floor(Math.random()*results.length)];if(item)openTitle(item);}}><MovieGlyph name="discover"/><Trans>Surprise me</Trans></button>
+          </div>
+        </header>
+      } controls={
         <div className="tsugi-discover-catalogue-actions" data-ui="watch-discover-controls">
               <div className="tsugi-watch-filter-controls" role="group" aria-label={t`Filter and sort series`}>
                 <select aria-label={t`Series status`} className="tsugi-menu-select" value={status} onChange={event=>setStatus(event.target.value as typeof status)}>
@@ -97,7 +101,7 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
                 <button type="button" aria-pressed={layout==='shelves'} onClick={()=>setLayout('shelves')}><Trans>Genre shelves</Trans></button>
               <SelectionGlide kind="border" selection={layout} keyboard/></div>
             </div>
-      } {...shared}/>
+      } {...shared}>
       <section ref={catalogue} tabIndex={-1} className="tsugi-discover-catalogue" data-ui="watch-discover-catalogue" aria-label={t`Series catalogue`}>
         <div className="tsugi-watch-discover-tools">
           <header className="tsugi-discover-section-head" data-ui="watch-catalogue-heading">
@@ -122,7 +126,7 @@ export function SeriesDiscovery({active,busy,posterPattern,cardActions,openTitle
       </div>
       {visibleCount<results.length&&<button type="button" className="tsugi-discover-button tsugi-discover-more" onClick={()=>setVisibleCount(count=>count+24)}><Trans>Load more series</Trans><MovieGlyph name="forward"/></button>}
     </>}
-    </section></>}
+    </section></DiscoverEditorial></>}
     {!calendarOnly&&showShelves&&categories&&seriesCategories.filter(category=>categories[category].length>0).map(category=><section key={category} className="tsugi-watch-shelf" data-ui="series-discovery-category" data-category={category}>
       <MediaRow contained shape="poster" title={categoryLabels[category]}>
         {categories[category].map(item=><WatchPosterCard ratingItem={item} key={item.id} title={item.name} image={watchPosterSources(item,posterPattern)} itemType={t`Series`} disabled={busy} contextActions={cardActions?.(item)} onClick={()=>openTitle(item)}/>)}

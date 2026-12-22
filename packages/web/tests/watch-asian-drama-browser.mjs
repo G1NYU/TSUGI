@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
+import { verifyWatchBrowseHero } from './watch-browse-hero-check.mjs';
 
 export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixture,screenshotDir}){
   const page=await browser.newPage({viewport:{width:1440,height:900},locale:'en-GB'});
@@ -78,6 +79,8 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     for(const heading of [dramaTitle,japanHeading])assert.ok(await heading.evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].replace(/["']/g,'')==='Amanojaku'&&document.fonts.check('400 28px Amanojaku')),'annotated headings use the loaded Amanojaku face');
     assert.equal(await collection.getByText(/Featured screening|Five screening rooms|The program|Your screening room/).count(),0,'catalogue does not label its visual treatment');
     assert.equal(await collection.locator('.tsugi-drama-mast p').count(),0);
+    await verifyWatchBrowseHero({page,artSelector:'.tsugi-drama-hero-art',screenshotDir,tag:'asian-drama'});
+    await page.setViewportSize({width:1440,height:900});
     const stage = collection.locator('.tsugi-drama-premiere');
     const stageHeight = (await stage.boundingBox()).height;
     assert.equal(await stage.locator('.tsugi-selection-glide').count(),1,'the featured country uses the shared selection marker');
@@ -214,7 +217,9 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
       }
       const pinned=await collection.evaluate(el=>{
         const scroll=el.closest('[data-page="direct-watch"]'),navigation=el.querySelector('.tsugi-drama-jump');
-        const previous=scroll.scrollTop, top=scroll.getBoundingClientRect().top+parseFloat(getComputedStyle(scroll).borderTopWidth);
+        const previous=scroll.scrollTop;
+        const close=document.querySelector('[data-ui="window-controls"] button[data-name="close"]').getBoundingClientRect();
+        const top=Math.max(40,close.bottom);
         scroll.scrollTop=850;const first=navigation.getBoundingClientRect().top;
         scroll.scrollTop=1250;const second=navigation.getBoundingClientRect().top;
         scroll.scrollTop=previous;
@@ -231,8 +236,12 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
         const textWidth=measure.measureText(el.selectedOptions[0].textContent).width;
         return textWidth<=el.clientWidth-parseFloat(style.paddingInlineStart)-parseFloat(style.paddingInlineEnd)+1;
       }),'country jump label fits beside its chevron at '+width);
-      const dimensions=await collection.evaluate(node=>({actual:node.scrollWidth,expected:node.clientWidth}));
-      assert.ok(dimensions.actual<=dimensions.expected+1,'whole Asian Drama page fits at '+width+' ('+JSON.stringify(dimensions)+')');
+      const dimensions=await collection.evaluate(node=>{
+        const area=node.closest('[data-page="direct-watch"]');
+        const fits=element=>element.scrollWidth<=element.clientWidth+1;
+        return {viewport:fits(area),sections:[...node.querySelectorAll('.tsugi-drama-section,.tsugi-drama-program')].every(fits)};
+      });
+      assert.ok(dimensions.viewport&&dimensions.sections,'Asian Drama viewport and body sections have no horizontal overflow at '+width+' ('+JSON.stringify(dimensions)+')');
       assert.ok(await region.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'screening-room programme fits at '+width);
     }
     await region.getByRole('button',{name:'China',exact:true}).click();

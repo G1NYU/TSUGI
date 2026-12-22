@@ -174,29 +174,27 @@
 :root[data-host='desktop'] .tsugi-direct-watch[data-watch-layout='hubs']>div>header:first-child{display:none}
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub[data-watch-pane='hubs']{display:block;min-width:0}
 
-/* Anime Overview artwork also fills the native drag strip, with all
- * interactive chrome reserved below it. Other Anime views retain their
- * original opaque strip and normal tab flow. */
-:root[data-host='desktop'] .tsugi-direct-watch:has(.tsugi-anime-hub[data-anime-overview]:not([hidden])) {
+/* Reuse one native-strip and breadcrumb overlay for cinematic browse pages. */
+:root[data-host='desktop'] .tsugi-direct-watch:has(>div:not([hidden])>.tsugi-watch-hub>.tsugi-watch-content:not([hidden])>:is(.tsugi-anime-hub[data-anime-overview],.tsugi-asian-drama):not([hidden])) {
   --tsugi-hero-strip:max(40px,var(--tsugi-window-strip,40px));
+  --tsugi-watch-browse-crumb:60px;
   border-block-start:0;padding-block-start:0;scroll-padding-block-start:var(--tsugi-hero-strip);
 }
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub[data-watch-pane='anime']:has(>.tsugi-watch-content>.tsugi-anime-hub[data-anime-overview]:not([hidden])) {
-  --anime-crumb-height:56px;
   --anime-nav-height:66px;
   --anime-edge-inset:32px;
   --anime-feature-height:clamp(420px,42vw,620px);
 }
-:root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub[data-watch-pane='anime']:has(>.tsugi-watch-content>.tsugi-anime-hub[data-anime-overview]:not([hidden]))>header {
-  grid-row:1;align-self:start;z-index:12;height:var(--anime-crumb-height);box-sizing:border-box;margin-block-start:var(--tsugi-hero-strip);margin-block-end:0;
+:root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub:has(>.tsugi-watch-content:not([hidden])>:is(.tsugi-anime-hub[data-anime-overview],.tsugi-asian-drama):not([hidden]))>header.tsugi-discover-topbar {
+  grid-row:1;align-self:start;z-index:12;height:var(--tsugi-watch-browse-crumb);box-sizing:border-box;margin-block-start:var(--tsugi-hero-strip);margin-block-end:0;
   background:transparent;
 }
-:root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub[data-watch-pane='anime']:has(>.tsugi-watch-content>.tsugi-anime-hub[data-anime-overview]:not([hidden]))>.tsugi-watch-content {
+:root[data-host='desktop'] .tsugi-direct-watch .tsugi-watch-hub:has(>.tsugi-watch-content:not([hidden])>:is(.tsugi-anime-hub[data-anime-overview],.tsugi-asian-drama):not([hidden]))>.tsugi-watch-content {
   grid-row:1;
 }
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-anime-hub[data-anime-overview]:not([hidden]) {
-  --anime-chrome-height:calc(var(--tsugi-hero-strip) + var(--anime-crumb-height) + var(--anime-nav-measured-height,var(--anime-nav-height)));
-  position:relative;min-width:0;padding-block-start:calc(var(--tsugi-hero-strip) + var(--anime-crumb-height));
+  --anime-chrome-height:calc(var(--tsugi-hero-strip) + var(--tsugi-watch-browse-crumb) + var(--anime-nav-measured-height,var(--anime-nav-height)));
+  position:relative;min-width:0;padding-block-start:calc(var(--tsugi-hero-strip) + var(--tsugi-watch-browse-crumb));
 }
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-anime-hub[data-anime-overview]:not([hidden])>.tsugi-anime-nav {
   /* Scroll with the cinematic composition, not across the title/poster. */
@@ -228,7 +226,7 @@
 
 /* A translucent, noninteractive scrim protects the actual window buttons
  * on bright or scrolling artwork, without reintroducing an opaque strip. */
-:root[data-host='desktop'] .tsugi-direct-watch:not([data-watch-playing]):is([data-watch-layout='hubs'],:has(.tsugi-anime-hub[data-anime-overview]:not([hidden])))::after{
+:root[data-host='desktop'] .tsugi-direct-watch:not([data-watch-playing]):is([data-watch-layout='hubs'],:has(>div:not([hidden])>.tsugi-watch-hub>.tsugi-watch-content:not([hidden])>:is(.tsugi-anime-hub[data-anime-overview],.tsugi-asian-drama):not([hidden])))::after{
   content:'';position:fixed;inset:0 0 auto;height:var(--tsugi-hero-strip);z-index:20;
   pointer-events:none;background:linear-gradient(180deg,#1013197a,transparent);
 }
@@ -259,9 +257,21 @@
     pointer-events:none;background:linear-gradient(180deg,#1013197a,transparent);
   }
 }
-/* Anime Overview already extends the artwork to the actual window edge.
- * Do not cover it with the generic title-strip exception added later. */
-:root[data-host='desktop'] .tsugi-direct-watch:has(>div:not([hidden])>.tsugi-watch-hub[data-watch-pane='anime']>.tsugi-watch-content:not([hidden])>.tsugi-anime-hub[data-anime-overview]:not([hidden])) .tsugi-workspace-titlebar{display:none}
+/* The native buttons stay; the opaque workspace titlebar must not span the art. */
+:root[data-host='desktop'] .tsugi-direct-watch:has(>div:not([hidden])>.tsugi-watch-hub>.tsugi-watch-content:not([hidden])>:is(.tsugi-anime-hub[data-anime-overview],.tsugi-asian-drama):not([hidden])) .tsugi-workspace-titlebar{display:none}
+
+:root[data-host='desktop'] .tsugi-direct-watch .tsugi-discover-topbar .tsugi-discover-icon[data-focus='own'] {
+  inline-size:44px;min-block-size:44px;background:transparent;
+}
+:root[data-host='desktop'] .tsugi-direct-watch .tsugi-discover-topbar .tsugi-discover-icon[data-focus='own']:not(:disabled):hover {
+  background:color-mix(in srgb,var(--tsugi-canvas) 75%,transparent);
+}
+:root[data-host='desktop'] .tsugi-direct-watch .tsugi-discover-topbar .tsugi-discover-icon[data-focus='own']:focus-visible {
+  outline:2px solid var(--tsugi-accent);outline-offset:-3px;
+}
+@media(forced-colors:active){
+  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-discover-topbar .tsugi-discover-icon[data-focus='own']:focus-visible {outline-color:Highlight}
+}
 
 /* A full native trailer is portaled to body. Keep its owning Watch title
  * mounted (and its scroll position intact), but never paint the browse UI

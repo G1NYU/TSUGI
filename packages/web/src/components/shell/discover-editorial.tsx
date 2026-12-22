@@ -27,7 +27,7 @@ function QueueButton({item,cardActions}:{item:Item;cardActions?:Shared['cardActi
   if(!action)return null;
   return <button type="button" className="tsugi-discover-icon tsugi-discover-save" aria-pressed={action.selected} disabled={action.disabled} onClick={action.run} aria-label={action.label} title={action.label}><MovieGlyph name={action.selected?'list':'add'}/></button>;
 }
-export function DiscoverEditorial({features,info,profileId,active,busy,posterPattern,cardActions,openTitle,moods,onMood,showEditorial,controls}:{features:TvmazeHighlight[];info:Record<string,TvmazeGenreInfo>;profileId:number;active:boolean;showEditorial:boolean;controls:React.ReactNode;moods:{genre:SeriesCategory;item?:Item}[];onMood(genre:SeriesCategory):void}&Shared){
+export function DiscoverEditorial({features,info,profileId,active,busy,posterPattern,cardActions,openTitle,moods,onMood,showEditorial,controls,intro,notice,children}:{children:React.ReactNode;intro:React.ReactNode;notice?:React.ReactNode;features:TvmazeHighlight[];info:Record<string,TvmazeGenreInfo>;profileId:number;active:boolean;showEditorial:boolean;controls:React.ReactNode;moods:{genre:SeriesCategory;item?:Item}[];onMood(genre:SeriesCategory):void}&Shared){
   const [metadata,setMetadata]=React.useState<Record<string,TmdbTitle>>({});
   React.useEffect(()=>{
     if(!active)return;
@@ -46,24 +46,28 @@ export function DiscoverEditorial({features,info,profileId,active,busy,posterPat
     drama:{title:t`A quiet moment`,subtitle:t`Drama`},
     fantasy:{title:t`Other worlds`,subtitle:t`Fantasy`}
   };
+  const renderFeature=({kind,item}:TvmazeHighlight,lead=false)=>{
+    const details=metadata[item.id],name=item.name;
+    return <article key={item.id} className="tsugi-discover-feature" data-lead={lead||undefined}>
+      <div className="tsugi-discover-art"><Artwork eager src={[details?.background,item.background,watchImdbBackdrop(item.id),...watchPosterSources(item,posterPattern,details?.poster)].filter((value):value is string=>!!value)} alt=""/></div>
+      <CardContextMenu title={name} actions={cardActions?.(item)} disabled={busy}><button type="button" className="tsugi-discover-feature-hit" aria-label={t`Explore ${name}`} disabled={busy} onClick={()=>openTitle(item)}/></CardContextMenu>
+      {!lead&&<span className="tsugi-discover-edition">{labels[kind]}</span>}
+      <div className="tsugi-discover-feature-copy">
+        {lead&&<span className="tsugi-discover-edition">{labels[kind]}</span>}
+        <DiscoverMeta item={item} info={info[item.id]}/><h2>{name}</h2>
+        {lead&&<>{(details?.description||item.description)&&<p>{details?.description??item.description}</p>}<div className="tsugi-discover-actions">
+          <button type="button" className="tsugi-discover-button tsugi-discover-primary" disabled={busy} onClick={()=>openTitle(item)}><MovieGlyph name="tv"/><Trans>Explore series</Trans></button>
+          <QueueButton item={item} cardActions={cardActions}/>
+        </div></>}
+      </div>
+    </article>;
+  };
   return <>
-    {showEditorial&&!!features.length&&<section className="tsugi-discover-bento" data-ui="watch-discover-bento" data-count={features.length} aria-label={t`Featured discoveries`}>
-      {features.map(({kind,item},index)=>{
-        const details=metadata[item.id],name=item.name;
-        return <article key={item.id} className="tsugi-discover-feature" data-lead={index===0||undefined}>
-          <div className="tsugi-discover-art"><Artwork eager src={[details?.background,item.background,watchImdbBackdrop(item.id),...watchPosterSources(item,posterPattern,details?.poster)].filter((value):value is string=>!!value)} alt=""/></div>
-          <CardContextMenu title={name} actions={cardActions?.(item)} disabled={busy}><button type="button" className="tsugi-discover-feature-hit" aria-label={t`Explore ${name}`} disabled={busy} onClick={()=>openTitle(item)}/></CardContextMenu>
-          <span className="tsugi-discover-edition">{labels[kind]}</span>
-          <div className="tsugi-discover-feature-copy">
-            <DiscoverMeta item={item} info={info[item.id]}/><h2>{name}</h2>
-            {index===0&&<>{(details?.description||item.description)&&<p>{details?.description??item.description}</p>}<div className="tsugi-discover-actions">
-              <button type="button" className="tsugi-discover-button tsugi-discover-primary" disabled={busy} onClick={()=>openTitle(item)}><MovieGlyph name="tv"/><Trans>Explore series</Trans></button>
-              <QueueButton item={item} cardActions={cardActions}/>
-            </div></>}
-          </div>
-        </article>;
-      })}
-    </section>}
+    {showEditorial&&features.length>0?<section className="tsugi-discover-hero" data-ui="watch-discover-hero" aria-label={labels.spotlight}>
+      {intro}
+      {renderFeature(features[0],true)}
+    </section>:intro}
+    {notice}
     <section className="tsugi-discover-moods" data-has-moods={showEditorial||undefined}>
       <header className="tsugi-discover-section-head tsugi-discover-browse-head">{showEditorial&&<h2><Trans>Browse by mood</Trans></h2>}{controls}</header>
       {showEditorial&&<div className="tsugi-discover-mood-grid" data-ui="watch-discover-moods">
@@ -76,6 +80,10 @@ export function DiscoverEditorial({features,info,profileId,active,busy,posterPat
         })}
       </div>}
     </section>
+    {children}
+    {showEditorial&&features.length>1&&<section className="tsugi-discover-highlights" data-ui="watch-discover-bento" aria-label={t`Featured discoveries`}>
+      {features.slice(1).map(feature=>renderFeature(feature))}
+    </section>}
   </>;
 }
 export function DiscoverTile({item,info,rank,busy,posterPattern,cardActions,openTitle}:{item:Item;info?:TvmazeGenreInfo;rank?:number}&Shared){

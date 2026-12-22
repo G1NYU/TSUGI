@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+
+export async function verifyWatchBrowseHero({page,artSelector,screenshotDir,tag}){
+  const toolbar=page.locator('.tsugi-discover-topbar');
+  const controls=toolbar.getByRole('button');
+  assert.equal(await controls.count(),2,'browse chrome retains Back and Settings');
+  for(const [width,height] of [[2560,1440],[440,900]]){
+    await page.setViewportSize({width,height});
+    await page.mouse.move(0,0);
+    await page.locator(artSelector).filter({visible:true}).first().waitFor();
+    const geometry=await page.evaluate(selector=>{
+      const area=document.querySelector('[data-page="direct-watch"]');
+      area.scrollTop=0;
+      const rect=element=>element.getBoundingClientRect();
+      const art=rect(document.querySelector(selector));
+      const rail=rect(document.querySelector('.tsugi-watch-shared-rail'));
+      const header=document.querySelector('.tsugi-discover-topbar');
+      const close=document.querySelector('[data-ui="window-controls"] button[data-name="close"]');
+      const closeBox=rect(close);
+      const measuredControls=[...header.querySelectorAll('button')].map(button=>{
+        const {height,width,top,bottom}=rect(button);
+        return {height,width,top,bottom,background:getComputedStyle(button).backgroundColor};
+      });
+      return {right:art.right,top:art.top,left:art.left,railRight:rail.right,headerBottom:rect(header).bottom,
+        closeBottom:closeBox.bottom,closeRight:closeBox.right,
+        closeHit:close.contains(document.elementFromPoint(closeBox.x+closeBox.width/2,closeBox.y+closeBox.height/2)),
+        controls:measuredControls};
+    },artSelector);
+    assert.ok(Math.abs(geometry.right-width)<=1&&Math.abs(geometry.top)<=1&&Math.abs(geometry.left-geometry.railRight)<=1,JSON.stringify(geometry));
+    assert.ok(geometry.closeHit&&geometry.closeRight<width,JSON.stringify(geometry));
+    assert.ok(geometry.controls.every(control=>control.width>=44&&control.height>=44&&control.top>=geometry.closeBottom&&control.background==='rgba(0, 0, 0, 0)'),JSON.stringify(geometry));
+    for(const button of await controls.all()){
+      await button.hover();
+      assert.notEqual(await button.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)','hover restores a visible affordance');
+    }
+    await page.mouse.move(0,0);
+    await controls.first().focus();
+    await page.keyboard.press('Tab');
+    const hasFocusCue=button=>button.evaluate(el=>el.matches(':focus-visible')&&getComputedStyle(el).outlineWidth==='2px');
+    assert.ok(await hasFocusCue(controls.last()),'Tab exposes the focus cue on Settings');
+    await page.keyboard.press('Shift+Tab');
+    assert.ok(await hasFocusCue(controls.first()),'Shift+Tab exposes the focus cue on Back');
+    await controls.first().blur();
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,`${tag}-edge-${width}.png`),animations:'disabled'});
+    console.log(`PASS: ${tag} ${width}×${height}, art ends at ${geometry.right}, starts at ${geometry.top}, clear Close and 44px transparent Back/Settings.`);
+  }
+}

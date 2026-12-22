@@ -235,3 +235,39 @@
   .tsugi-drama-jump button[aria-current],.tsugi-drama-program-row[aria-pressed=true],
   .tsugi-drama-program .tsugi-selection-glide{border-color:Highlight}
 }
+
+/* The first picture sits under the crumb, masthead and shortcuts. The
+ * shared grid rows reserve their real height without duplicating spacing. */
+:root[data-host='desktop'] .tsugi-direct-watch .tsugi-asian-drama:not([hidden]) {
+  --drama-bleed-start:calc(var(--tsugi-watch-side-inset) + var(--tsugi-page-gap,24px));
+  grid-template-rows:auto auto minmax(clamp(270px,28vw,455px),auto) auto;
+}
+:root[data-host='desktop'] .tsugi-direct-watch .tsugi-asian-drama>.tsugi-drama-mast {
+  grid-area:1 / 1;position:relative;z-index:9;
+  padding-block-start:calc(var(--tsugi-hero-strip) + var(--tsugi-watch-browse-crumb));
+}
+:root[data-host='desktop'] .tsugi-direct-watch .tsugi-asian-drama>.tsugi-drama-jump {
+  grid-area:2 / 1;inset-block-start:var(--tsugi-hero-strip);
+  background:color-mix(in srgb,var(--tsugi-canvas) 86%,transparent);
+}
+:root[data-host='desktop'] .tsugi-direct-watch .tsugi-asian-drama>.tsugi-drama-premiere {
+  grid-area:1 / 1 / 5;grid-template-rows:subgrid;
+  margin-inline:calc(-1 * var(--drama-bleed-start)) calc(-1 * var(--tsugi-watch-side-inset));
+  border-radius:0;
+}
+:root[data-host='desktop'] .tsugi-direct-watch .tsugi-drama-premiere>.tsugi-drama-hero {
+  grid-row:1 / 4;grid-template-rows:subgrid;min-block-size:0;
+}
+:root[data-host='desktop'] .tsugi-direct-watch .tsugi-drama-hero-copy {
+  grid-row:3;padding-inline-start:var(--drama-bleed-start);
+  padding-inline-end:var(--tsugi-watch-side-inset);
+}
+:root[data-host='desktop'] .tsugi-direct-watch .tsugi-drama-premiere>.tsugi-drama-program {
+  grid-row:4;margin-inline:var(--drama-bleed-start) var(--tsugi-watch-side-inset);
+}
+@media(max-width:560px){
+  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-drama-hero-copy {padding-block-start:12px}
+  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-drama-hero:has(.tsugi-drama-hero-art)::after {
+    content:'';background:linear-gradient(180deg,#141718cc,transparent 150px);
+  }
+}

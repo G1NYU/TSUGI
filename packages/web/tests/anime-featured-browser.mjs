@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
+import { verifyWatchBrowseHero } from './watch-browse-hero-check.mjs';
 
 export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
   const page=await browser.newPage({viewport:{width:1440,height:940},locale:'en-GB',reducedMotion:'no-preference'});
@@ -74,6 +75,8 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     const artworkFilter=()=>hero.locator('.tsugi-anime-title-art').evaluate(el=>getComputedStyle(el).filter);
     const poster=hero.locator('.tsugi-anime-feature-poster img[src]');
     await poster.waitFor();
+    await verifyWatchBrowseHero({page,artSelector:'.tsugi-anime-hero',screenshotDir,tag:'anime'});
+    await page.setViewportSize({width:1440,height:940});
     const posterBefore=await poster.getAttribute('src');
     await blurTrigger.waitFor();
     assert.equal(await heroBlur.count(),0,'the slider is closed at rest');

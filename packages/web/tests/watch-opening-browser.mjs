@@ -2,6 +2,40 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 
+async function verifyStreamToolbar(page,groups,viewport,screenshotDir){
+  await page.setViewportSize(viewport);
+  const search=groups.getByRole('searchbox',{name:'Search returned streams',exact:true});
+  await groups.getByRole('button',{name:'Source provider',exact:true}).focus();
+  await page.keyboard.press('/');
+  const layout=await groups.evaluate(root=>{
+    const box=selector=>root.querySelector(selector).getBoundingClientRect();
+    const source=box('.tsugi-stream-provider-picker > button');
+    const search=box('.tsugi-stream-search');
+    const sort=box('.tsugi-stream-sort select');
+    const title=box('.tsugi-stream-heading');
+    const body=box('.tsugi-stream-body');
+    const field=root.querySelector('.tsugi-stream-search input');
+    const dialog=root.closest('.tsugi-watch-stream-page');
+    const command=dialog.querySelector('.tsugi-watch-stream-header').getBoundingClientRect();
+    const chrome=document.querySelector('[data-ui="window-controls"]').getBoundingClientRect();
+    return {
+      heights:[source.height,search.height,sort.height],topEdges:[source.top,search.top,sort.top],
+      gutters:[body.left,innerWidth-body.right],gap:search.top-title.bottom,windowClearance:command.top-chrome.bottom,
+      overflow:dialog.scrollWidth>dialog.clientWidth+1, focused:field===document.activeElement,
+      focusRing:getComputedStyle(field.parentElement).outlineStyle,
+    };
+  });
+  const evidence=JSON.stringify(layout);
+  assert.deepEqual(layout.heights,[44,44,44],'source, search and sort use the same height: '+evidence);
+  assert.ok(Math.abs(layout.topEdges[0]-layout.topEdges[2])<=1
+    &&(viewport.width<=640||Math.abs(layout.topEdges[0]-layout.topEdges[1])<=1),'toolbar controls align within each row: '+evidence);
+  assert.ok(layout.gutters.every(gutter=>gutter>=16)&&Math.abs(layout.gutters[0]-layout.gutters[1])<=1
+    &&layout.gap>=12&&layout.windowClearance>=8&&!layout.overflow,'stream controls clear the adjacent layout and window chrome: '+evidence);
+  assert.ok(layout.focused&&layout.focusRing==='solid','the search shortcut shows keyboard focus: '+evidence);
+  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-stream-toolbar-'+viewport.width+'.png'),animations:'disabled'});
+  await search.evaluate(field=>field.blur());
+}
+
 export async function verifyWatchOpeningBrowser({browser,origin,installDesktopFixture,screenshotDir}){
   const page=await browser.newPage({viewport:{width:2048,height:1124},locale:'en-GB'});
   page.setDefaultTimeout(13_000);
@@ -63,6 +97,7 @@ export async function verifyWatchOpeningBrowser({browser,origin,installDesktopFi
     const filter=async()=>{if(!await transport.isVisible())await groups.getByRole('button',{name:/More filters/}).click();};
     await filter();
     await transport.selectOption('direct');
+    await verifyStreamToolbar(page,groups,{width:2560,height:1440},screenshotDir);
     const lookupCount=()=>page.evaluate(()=>window.__stremioFixture.calls.filter(call=>call.action?.kind==='begin-stream-options').length);
     const before=await lookupCount();
     const player=watch.locator('[data-ui="direct-watch-player"]');
@@ -84,7 +119,7 @@ export async function verifyWatchOpeningBrowser({browser,origin,installDesktopFi
     await page.waitForFunction(count=>window.__stremioFixture.calls.filter(call=>call.action?.kind==='begin-stream-options').length===count+1,before);
     assert.equal(await transport.inputValue(),'direct','the fresh native review does not reset filters');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-retained-transport-filter.png'),animations:'disabled'});
-    await page.setViewportSize({width:440,height:820});
+    await verifyStreamToolbar(page,groups,{width:440,height:820},screenshotDir);
     await play();
     await loader.locator('img.tsugi-watch-startup-logo.opacity-100').waitFor();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-title-loader-compact.png'),animations:'disabled'});
