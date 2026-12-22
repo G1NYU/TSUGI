@@ -18,6 +18,28 @@
   padding:clamp(15px,2.4cqi,55px); border-radius:0;
   background:var(--tsugi-canvas); color:var(--tsugi-ink);
 }
+:root[data-host=desktop] .tsugi-direct-watch:has(.tsugi-taste-desk:not([hidden]) [data-taste-bleed]) {
+  --tsugi-watch-top-inset:0px;
+}
+:root[data-host=desktop] .tsugi-watch-hub[data-watch-layout=rail][data-watch-pane=taste]:has(.tsugi-taste-desk:not([hidden]) [data-taste-bleed]) > .tsugi-watch-content {
+  grid-row:1;
+  --taste-rail-gap:var(--tsugi-page-gap,24px);
+}
+.tsugi-taste-desk .tsugi-taste-hero[data-taste-bleed] {
+  --taste-bleed-start:calc(var(--tsugi-watch-side-inset,0px) + var(--taste-rail-gap,0px));
+  margin-inline:calc(-1 * var(--taste-bleed-start)) calc(-1 * var(--tsugi-watch-side-inset,0px));
+  padding-inline:max(16px,var(--taste-bleed-start)) max(16px,var(--tsugi-watch-side-inset,0px));
+  padding-block:clamp(20px,1.8cqi,40px) clamp(24px,2.4cqi,50px);
+}
+.tsugi-taste-hero-masthead {
+  grid-column:1/-1; display:flex; flex-wrap:wrap; justify-content:space-between;
+  align-items:center; gap:8px 24px; min-inline-size:0;
+}
+:root .tsugi-taste-hero-masthead h3 {
+  font:700 clamp(25px,3vw,48px)/1.14 var(--desk-display);
+  letter-spacing:-.05em; overflow-wrap:anywhere; min-inline-size:0;
+}
+.tsugi-taste-hero[data-has-feature] .tsugi-taste-hero-masthead :is(h3,time) { color:inherit; }
 .tsugi-taste-desk .tsugi-taste-hero[data-has-feature] {
   --desk-hero-ink:#151218; color:#f6f3ed;
 }
@@ -28,6 +50,11 @@
 .tsugi-taste-desk .tsugi-taste-hero-art::after {
   background:linear-gradient(var(--desk-hero-angle,90deg),var(--desk-hero-ink),color-mix(in srgb,var(--desk-hero-ink) 82%,transparent) 25%,transparent 86%),
     linear-gradient(to top,#151218,transparent 58%);
+}
+.tsugi-taste-desk .tsugi-taste-hero[data-taste-bleed] .tsugi-taste-hero-art::after {
+  background:linear-gradient(to bottom,#0b0d12ed,#0b0d12b8 24%,transparent 55%),
+    linear-gradient(var(--desk-hero-angle,90deg),#141219,#141219e8 43%,#14121925 82%),
+    linear-gradient(to top,#141219,transparent 52%);
 }
 [dir=rtl] .tsugi-taste-desk { --desk-hero-angle:270deg; }
 .tsugi-taste-desk .tsugi-taste-hero::after { display:none; }
@@ -42,13 +69,13 @@
 .tsugi-taste-desk .tsugi-taste-hero-queue button { padding:2px; min-block-size:44px; }
 .tsugi-taste-desk .tsugi-taste-hero .tsugi-taste-signal { max-inline-size:230px; inline-size:100%; }
 .tsugi-taste-desk .tsugi-taste-command-deck {
-  --taste-core-stage-height:clamp(168px,12.4cqi,240px);
+  --taste-core-stage-height:clamp(128px,8cqi,164px);
   display:grid; grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);
-  align-items:start; column-gap:clamp(18px,3cqi,72px); margin-block:var(--desk-section-gap);
+  align-items:start; column-gap:clamp(18px,3cqi,72px); margin-block:clamp(12px,1.15cqi,24px) clamp(20px,1.35cqi,32px);
 }
 .tsugi-taste-desk .tsugi-taste-command { display:grid; align-content:start; margin:0; gap:10px; min-inline-size:0; }
 .tsugi-taste-desk .tsugi-taste-command-controls {
-  display:grid; align-content:end; gap:10px; min-block-size:var(--taste-core-stage-height);
+  display:grid; align-content:center; gap:6px; min-block-size:var(--taste-core-stage-height);
 }
 .tsugi-taste-desk .tsugi-taste-command-head { justify-content:flex-end; padding-block-end:0; }
 .tsugi-taste-desk .tsugi-taste-command :is(h2,h3) { font-family:var(--desk-display); }
@@ -105,7 +132,7 @@
 .tsugi-taste-timeline-total { color:var(--desk-muted); font:580 13px/1.4 var(--taste-instrument-font); }
 .tsugi-taste-timeline { display:grid; grid-template-columns:auto minmax(0,1fr); gap:clamp(7px,1.1cqi,21px); min-inline-size:0; }
 .tsugi-taste-timeline-labels,
-.tsugi-taste-timeline-days > button { display:grid; grid-template-rows:32px repeat(3,30px); gap:3px; }
+.tsugi-taste-timeline-days > button { display:grid; grid-template-rows:34px repeat(3,clamp(34px,2.3cqi,47px)); gap:4px; }
 .tsugi-taste-timeline-labels > span {
   display:flex; align-items:center; gap:7px; padding-inline-end:5px; font-size:12px; color:var(--desk-muted);
 }
@@ -125,11 +152,11 @@
   min-inline-size:0; color:var(--desk-muted); overflow:hidden; border-block-end:1px solid var(--desk-lane);
 }
 .tsugi-taste-timeline-cell i {
-  position:absolute; z-index:-1; inset-block:6px; inset-inline-start:0; block-size:auto;
+  position:absolute; z-index:-1; inset-block:4px; inset-inline-start:0; block-size:auto;
   border-inline-start:2px solid var(--taste-series-color);
   background:color-mix(in srgb,var(--taste-series-color) 19%,transparent);
 }
-.tsugi-taste-timeline-cell span { font:600 11px/1.1 var(--taste-instrument-font); }
+.tsugi-taste-timeline-cell span { font:650 clamp(11px,.73cqi,14px)/1.1 var(--taste-instrument-font); }
 .tsugi-taste-timeline-cell:has(i) span { color:var(--tsugi-ink); }
 .tsugi-taste-timeline-days > button:is(:hover,[aria-pressed=true]) .tsugi-taste-timeline-cell {
   background:color-mix(in srgb,var(--desk-accent) 7%,transparent);
@@ -171,8 +198,13 @@
 @container taste-journal (max-width:760px) {
   .tsugi-taste-desk .tsugi-taste-hero { grid-template-columns:minmax(0,1fr); padding:15px; gap:12px; }
   .tsugi-taste-desk .tsugi-taste-hero-art::after { background:linear-gradient(to top,var(--tsugi-canvas),#10141a96 77%,#10141a61); }
+  .tsugi-taste-desk .tsugi-taste-hero[data-taste-bleed] .tsugi-taste-hero-art::after {
+    background:linear-gradient(to bottom,#0b0d12ee,#0b0d12bd 33%,#10141ae8 95%);
+  }
+  .tsugi-taste-hero-masthead { align-items:flex-start; flex-direction:column; }
+  .tsugi-taste-hero-masthead .tsugi-taste-clock { flex:none; margin-inline-start:0; }
   .tsugi-taste-desk .tsugi-taste-hero-queue { justify-self:start; max-inline-size:265px; }
-  .tsugi-taste-desk .tsugi-taste-command-deck { --taste-core-stage-height:172px; grid-template-columns:minmax(0,1fr); gap:10px; }
+  .tsugi-taste-desk .tsugi-taste-command-deck { --taste-core-stage-height:138px; grid-template-columns:minmax(0,1fr); gap:10px; }
   .tsugi-taste-desk .tsugi-taste-command-controls { min-block-size:0; }
   .tsugi-taste-desk .tsugi-taste-command-form { grid-template-columns:minmax(0,1fr) auto; }
   .tsugi-taste-timeline-date { display:grid; justify-items:center; align-content:center; gap:0; font-size:10px; white-space:normal; }

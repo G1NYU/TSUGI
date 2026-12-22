@@ -21,7 +21,7 @@ import { WatchHype } from './watch-hype';
 import { SelectionGlide } from './selection-glide';
 import { WatchTasteWave } from './watch-taste-wave';
 import { TasteAnswer, TasteMission } from './watch-taste-mission';
-import { TasteWatchStats } from './watch-taste-instruments';
+import { TasteClock, TasteGreeting, TasteWatchStats } from './watch-taste-instruments';
 import { parseTasteCommand, type TasteCommandScope } from './watch-taste-command';
 import { TasteTimeline, tasteMedia as media, tasteMediumLabel as mediumLabel, type TasteMedium as Medium } from './watch-taste-timeline';
 import './watch-taste.css';
@@ -62,13 +62,14 @@ function JournalFilters({ value, choose, group }: { value: Filter; choose(value:
   </div>;
 }
 
-export function WatchTaste({ profileId, active, hidden, busy, headingId, posterPattern, openTitle, resumeTitle, favorites, changeFavorite, openFavorites, openContinue, searchWatch, actions }: {
+export function WatchTaste({ profileId, active, hidden, busy, headingId, posterPattern, masthead, openTitle, resumeTitle, favorites, changeFavorite, openFavorites, openContinue, searchWatch, actions }: {
   profileId: number;
   active: boolean;
   hidden: boolean;
   busy: boolean;
   headingId: string;
   posterPattern?: string;
+  masthead?: {name?: string};
   openTitle(item: TasteTitle, opener?: HTMLElement): void;
   resumeTitle(progress: WatchHistoryEntry['progress'], opener: HTMLElement): void;
   favorites?: WatchCollectionItem[];
@@ -375,11 +376,15 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
   }
 
   return <section className="tsugi-taste tsugi-taste-desk" data-ui="watch-taste" aria-labelledby={headingId} hidden={hidden} inert={hidden}>
-    <section className="tsugi-taste-hero" aria-label={t`Daily watch journal`} data-has-feature={!!featured||undefined}>
+    <section className="tsugi-taste-hero" aria-label={t`Daily watch journal`} data-has-feature={!!featured||undefined} data-taste-bleed={!!masthead||undefined}>
       {featured && <div className="tsugi-taste-hero-art" aria-hidden="true">
         <img src="/design/watch/watch-taste-waterfront.webp" alt="" draggable={false}/>
         {!!featuredArt.length && <Artwork key={featured?.key} src={featuredArt} alt="" eager highPriority className="tsugi-taste-featured-backdrop"/>}
       </div>}
+      {masthead && <header className="tsugi-taste-hero-masthead">
+        <h3 id={headingId}><TasteGreeting name={masthead.name} active={active}/></h3>
+        <TasteClock active={active}/>
+      </header>}
       <div className="tsugi-taste-hero-copy" key={featured?.key ?? 'empty'} data-taste-stage>
         <p className="tsugi-taste-eyebrow"><Trans>Featured from your history</Trans></p>
         <h2 data-long-title={((featured?.item.name.length ?? 0) > 46)||undefined}>{featured?.item.name ?? t`Your viewing journal`}</h2>

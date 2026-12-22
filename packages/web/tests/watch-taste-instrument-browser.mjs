@@ -169,18 +169,51 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
     await nav.getByRole('button',{name:'Your Taste',exact:true}).press('Enter');
     const taste=watch.locator('[data-ui="watch-taste"]');
     if(variant==='dither-release') {
-      const header=watch.locator('.tsugi-watch-hub-header');
+      const hero=taste.locator('.tsugi-taste-hero[data-taste-bleed]');
+      const header=hero.locator('.tsugi-taste-hero-masthead');
       const clock=header.locator('time.tsugi-taste-clock');
-      const hero=taste.locator('.tsugi-taste-hero');
-      await hero.waitFor();
-      for(const width of [2048,440]) {
-        await page.setViewportSize({width,height:width===2048?1124:900});
-        const [date,art,greeting]=await Promise.all([clock.boundingBox(),hero.boundingBox(),header.getByRole('heading').boundingBox()]);
-        assert.ok(date&&art&&greeting&&date.y+date.height<=art.y&&date.x>=art.x&&date.x+date.width<=art.x+art.width+1,
-          'Taste clock stays above artwork and inside the content gutters at '+width+': '+JSON.stringify({date,art}));
+      const artwork=hero.locator('.tsugi-taste-hero-art');
+      await artwork.waitFor();
+      for(const [width,height] of [[2560,1440],[2048,1124],[440,900]]) {
+        await page.setViewportSize({width,height});
+        const [date,heroBox,art,greeting]=await Promise.all([
+          clock.boundingBox(),hero.boundingBox(),artwork.boundingBox(),header.getByRole('heading').boundingBox(),
+        ]);
+        assert.ok(date&&heroBox&&art&&greeting,'the masthead and artwork are present at '+width);
+        const hostBounds=await watch.evaluate(el=>({
+          strip:parseFloat(getComputedStyle(el).borderTopWidth),
+          client:el.clientWidth,
+          rail:el.querySelector('.tsugi-watch-shared-rail')?.getBoundingClientRect().right ?? 0,
+        }));
+        assert.ok(Math.abs(art.y-hostBounds.strip)<=1&&Math.abs(art.x-hostBounds.rail)<=2&&
+          Math.abs(art.x+art.width-hostBounds.client)<=2,'artwork reaches the strip, rail and right edge '+JSON.stringify({width,art,hostBounds}));
+        assert.ok(date.y>=art.y&&date.y+date.height<=art.y+art.height&&
+          greeting.x>=art.x+12&&date.x+date.width<=art.x+art.width-12,'masthead stays clear of the bleed edges '+width);
         assert.ok(date.x>=greeting.x+greeting.width||date.y>=greeting.y+greeting.height,
           'Taste clock does not overlap the greeting at '+width);
-        await page.screenshot({path:join(screenshotDir,'Taste-clock-'+width+'.png'),animations:'disabled'});
+        const headline=await hero.locator('.tsugi-taste-hero-copy h2').boundingBox();
+        assert.ok(headline&&headline.x>=art.x+12&&headline.x+headline.width<=art.x+art.width-12,'headline has clear edges');
+        await page.screenshot({path:join(screenshotDir,'TSUGI-Taste-Bleed-'+width+'.png'),animations:'disabled'});
+        const whiteArtwork=await page.addStyleTag({content:`
+          .tsugi-taste-hero-art { background:white; }
+          .tsugi-taste-hero-art img, .tsugi-taste-hero-masthead, .tsugi-taste-hero-copy { visibility:hidden; }
+        `});
+        const whiteShot=await page.screenshot();
+        await whiteArtwork.evaluate(el=>el.remove());
+        const contrast=await page.evaluate(async ({png,boxes})=>{
+          const img=new Image(); img.src='data:image/png;base64,'+png; await img.decode();
+          const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
+          const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+          const luminance=rgb=>[.2126,.7152,.0722].reduce((sum,w,i)=>{
+            const s=rgb[i]/255;
+            return sum+w*(s<=.04045?s/12.92:((s+.055)/1.055)**2.4);
+          },0);
+          return boxes.map(({x,y,width,height})=>Math.min(...[.15,.5,.85].map(part=>{
+            const bg=ctx.getImageData(Math.round(x+width*part),Math.round(y+height/2),1,1).data;
+            return (luminance([246,243,237])+.05)/(luminance(bg)+.05);
+          })));
+        },{png:whiteShot.toString('base64'),boxes:[greeting,date,headline]});
+        assert.ok(contrast.every(value=>value>=4.5),'hero text contrast on white artwork '+JSON.stringify({width,contrast}));
       }
       await page.setViewportSize({width:2560,height:1440});
     }
@@ -217,7 +250,7 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
           const library=root.querySelector('.tsugi-taste-collection');
           const artwork=hero.querySelector('.tsugi-taste-hero-art');
           const input=command.querySelector('.tsugi-taste-command-form');
-          const title=command.querySelector('h2');
+          const settings=command.querySelector('.tsugi-taste-command-head');
           const frame=rect(hero), type=rect(el);
           const range=document.createRange();
           range.selectNodeContents(el);
@@ -229,14 +262,14 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
             libraryGap:rect(library).top-rect(journal).bottom,
             eyebrowGap:type.top-rect(copy.querySelector('.tsugi-taste-eyebrow')).bottom,
             typeInside:lines.every(line=>line.left>=frame.left+8 && line.right<=frame.right-8 && line.top>=frame.top+8 && line.bottom<=frame.bottom-8),
-            headingToSearch:rect(input).top-rect(title).bottom,
-            leftEdges:[frame.left,rect(title).left,rect(journal).left,rect(library).left],
+            settingsToSearch:rect(input).top-rect(settings).bottom,
+            leftEdges:[rect(hero.querySelector('.tsugi-taste-hero-masthead h3')).left,rect(input).left,rect(journal).left,rect(library).left],
             fullWidth:document.documentElement.scrollWidth,
             hasArt:!!artwork,
           };
         });
         console.log('Taste typography',width,layout);
-        for(const name of ['TSUGI Command','Activity','Media library']) {
+        for(const name of ['Activity','Media library']) {
           const label=taste.getByRole('heading',{name,level:2,exact:true});
           const style=await label.evaluate(el=>{
             const {fontFamily,fontSize}=getComputedStyle(el);
@@ -248,10 +281,10 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
         assert.equal(layout.mask,'none','headline animation must not leave the glyphs masked');
         assert.ok(layout.typeInside && layout.hasArt && layout.fullWidth<=width+1,JSON.stringify(layout));
         assert.ok(layout.font>=(width===440?35:85),'preserve oversized display type');
-        assert.ok(layout.eyebrowGap>=8 && layout.headingToSearch>=9,'keep breathing room around titles');
+        assert.ok(layout.eyebrowGap>=8 && layout.settingsToSearch>=5,'keep breathing room around titles');
         assert.ok(Math.max(...layout.leftEdges)-Math.min(...layout.leftEdges)<=1,'section headings share a left edge');
-        const gaps=[layout.heroGap,layout.activityGap,layout.libraryGap];
-        assert.ok(Math.min(...gaps)>=22 && Math.max(...gaps)-Math.min(...gaps)<=2,'main sections share a vertical rhythm');
+        assert.ok(layout.heroGap>=12 && layout.heroGap<=24 && layout.activityGap>=20 && layout.libraryGap>=22,
+          'the command deck is tight without crowding adjacent sections');
         await hero.locator('.tsugi-taste-hero-queue button').nth(1).hover();
         await hero.getByRole('button',{name:'Resume watching',exact:true}).focus();
         assert.ok(await hero.getByRole('button',{name:'Resume watching',exact:true}).evaluate(el=>el===document.activeElement));
@@ -327,8 +360,10 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
         assert.ok(form&&stage&&settings,'Taste controls remain present');
         assert.ok(settings.y+settings.height<=form.y&&settings.x+settings.width<=form.x+form.width+1,
           'AI settings clears and right-aligns with the form at '+width);
-        if(width>440) assert.ok(Math.abs(form.y+form.height-stage.y-stage.height)<=1,
-          'Search and avatar stage share a baseline at '+width);
+        const activityBar=await taste.locator('.tsugi-taste-timeline-cell i').first().boundingBox();
+        assert.ok(activityBar&&activityBar.height>=(width>440?34:24),'activity fill has more usable height at '+width);
+        if(width>440) assert.ok(form.y+form.height<stage.y+stage.height-8&&form.y-stage.y<100,
+          'Search is raised toward the top of the command deck at '+width);
         else assert.ok(form.y+form.height<=stage.y,'Search stays above the avatar in the compact layout');
       }
       await page.setViewportSize({width:2560,height:1440});
