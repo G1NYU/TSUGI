@@ -13,8 +13,10 @@ import { verifyWatchTasteInstrument } from './watch-taste-instrument-browser.mjs
 import { verifyWatchProviderCataloguesBrowser } from './watch-provider-catalogues-browser.mjs';
 import { verifySharedSearchControlsBrowser } from './shared-search-controls-browser.mjs';
 import { verifyMusicPortableResumeBrowser } from './music-portable-resume-browser.mjs';
-import { verifyMusicNetworkBrowser } from './music-network-browser.mjs';
+import { verifyMusicNetworkBrowser, verifyMusicWebDavBrowser } from './music-network-browser.mjs';
 import { verifyWindowsMusicSettingsBrowser } from './windows-music-settings-browser.mjs';
+import { verifyNativeMusicOutputBrowser } from './music-native-output-browser.mjs';
+import { verifyDlnaMusicSettingsBrowser } from './dlna-music-settings-browser.mjs';
 import { verifyPlayerSettingsDrawer } from './player-settings-browser.mjs';
 import { verifySettingsBlueprintBrowser } from './settings-blueprint-browser.mjs';
 import { verifyHubSettingsBlueprintBrowser } from './hub-settings-blueprint-browser.mjs';
@@ -879,7 +881,10 @@ readerSmoke: try {
     ['verifyConnectedSettingsBlueprintBrowser', browser => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir, settingsGallery:true })],
     ['verifyMusicPortableResumeBrowser', browser => verifyMusicPortableResumeBrowser({browser,origin,installDesktopFixture})],
     ['verifyMusicNetworkBrowser', browser => verifyMusicNetworkBrowser({browser,origin,installDesktopFixture})],
+    ['verifyMusicWebDavBrowser', browser => verifyMusicWebDavBrowser({browser,origin,installDesktopFixture})],
     ['verifyWindowsMusicSettingsBrowser', browser => verifyWindowsMusicSettingsBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyNativeMusicOutputBrowser', browser => verifyNativeMusicOutputBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyDlnaMusicSettingsBrowser', browser => verifyDlnaMusicSettingsBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyPlayerSettingsDrawer', browser => verifyPlayerSettingsDrawer({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyEclipseContinuousBrowser', browser => verifyEclipseContinuousBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyEclipseHlsBrowser', browser => verifyEclipseHlsBrowser({ browser, origin, installDesktopFixture })],
@@ -947,7 +952,7 @@ readerSmoke: try {
     ['verifyNovelDownloadsBrowser', browser => verifyNovelDownloadsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyLightNovelShelfTransferBrowser', browser => verifyLightNovelShelfTransferBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyVaultAudioImportsBrowser', browser => verifyVaultAudioImportsBrowser({ browser, origin, installDesktopFixture })],
-    ['verifyExplorerAudioBrowser', browser => verifyExplorerAudioBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyExplorerAudioBrowser', browser => verifyExplorerAudioBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifySupportSummaryBrowser', browser => verifySupportSummaryBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMangaChapterBandsBrowser', browser => verifyMangaChapterBandsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyReaderDownloadsBrowser', browser => verifyReaderDownloadsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

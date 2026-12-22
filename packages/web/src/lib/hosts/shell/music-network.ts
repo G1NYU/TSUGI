@@ -1,8 +1,11 @@
 import { t } from '@lingui/core/macro';
 import { appBridge } from './bridge';
 import type { EclipseTrack } from '../../music/eclipse';
+import type { WebDavAction } from './music-webdav';
 
 export const MUSIC_NETWORK_SOURCE_ID = 'subsonic-network';
+export const WEBDAV_MUSIC_SOURCE_ID = 'webdav-network';
+export function isNetworkMusicSource(id: string): boolean { return id === MUSIC_NETWORK_SOURCE_ID || id === WEBDAV_MUSIC_SOURCE_ID; }
 type NetworkAction = { kind: 'status' | 'disconnect' } | { kind: 'connect'; url: string; apiKey: string } |
   { kind: 'search'; query: string } | { kind: 'prepare'; id: string };
 
@@ -12,7 +15,7 @@ export function supportsMusicNetwork(): boolean {
 }
 
 let sequence = 0;
-function request(profileId: number, action: NetworkAction, signal?: AbortSignal): Promise<unknown> {
+export function requestNetworkMusic(profileId: number, action: NetworkAction | WebDavAction, signal?: AbortSignal): Promise<unknown> {
   const bridge = typeof window !== 'undefined' ? appBridge() : undefined;
   if (!bridge || !supportsMusicNetwork()) return Promise.reject(new Error(t`Network music is unavailable in this build.`));
   if (signal?.aborted) return Promise.reject(signal.reason);
@@ -43,19 +46,19 @@ function object(value: unknown): Record<string, unknown> {
 }
 
 export async function musicNetworkStatus(profileId: number, signal?: AbortSignal): Promise<boolean> {
-  return object(await request(profileId, { kind: 'status' }, signal)).connected === true;
+  return object(await requestNetworkMusic(profileId, { kind: 'status' }, signal)).connected === true;
 }
 
 export async function connectMusicNetwork(profileId: number, url: string, apiKey: string): Promise<void> {
-  await request(profileId, { kind: 'connect', url, apiKey });
+  await requestNetworkMusic(profileId, { kind: 'connect', url, apiKey });
 }
 
 export async function disconnectMusicNetwork(profileId: number): Promise<void> {
-  await request(profileId, { kind: 'disconnect' });
+  await requestNetworkMusic(profileId, { kind: 'disconnect' });
 }
 
 export async function searchMusicNetwork(profileId: number, query: string, signal?: AbortSignal): Promise<EclipseTrack[]> {
-  const { tracks } = object(await request(profileId, { kind: 'search', query }, signal));
+  const { tracks } = object(await requestNetworkMusic(profileId, { kind: 'search', query }, signal));
   if (!Array.isArray(tracks)) throw new Error(t`The music server sent an invalid track list.`);
   const seen = new Set<string>();
   const out: EclipseTrack[] = [];
@@ -70,8 +73,8 @@ export async function searchMusicNetwork(profileId: number, query: string, signa
   return out;
 }
 
-export async function prepareMusicNetworkTrack(profileId: number, id: string, signal?: AbortSignal): Promise<{ url: string }> {
-  const { url } = object(await request(profileId, { kind: 'prepare', id }, signal));
+export async function prepareMusicNetworkTrack(profileId: number, id: string, signal?: AbortSignal, kind: 'prepare' | 'webdav-prepare' = 'prepare'): Promise<{ url: string }> {
+  const { url } = object(await requestNetworkMusic(profileId, { kind, id }, signal));
   if (typeof url !== 'string' || !/^tsugi-network:\/\/[0-9a-f]{32}$/.test(url))
     throw new Error(t`Could not prepare network playback.`);
   return { url };

@@ -324,9 +324,9 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
     setAnimeMusicIntent(intent);
   }, [openMusic]);
   const openLocalMusic = React.useCallback(() => { setResumeTarget(null); setVaultComicTarget(null); setMusicLibraryRequest(value => value + 1); setArea('music'); }, []);
-  const [openedAudio, setOpenedAudio] = React.useState<{file: File; playNow: boolean} | null>(null);
-  const openLocalAudio = React.useCallback((file: File, playNow = false) => {
-    setResumeTarget(null); setVaultComicTarget(null); setOpenedAudio({file,playNow});
+  const [openedAudio, setOpenedAudio] = React.useState<{file: File; playNow: boolean; original?: string} | null>(null);
+  const openLocalAudio = React.useCallback((file: File, playNow = false, original?: string) => {
+    setResumeTarget(null); setVaultComicTarget(null); setOpenedAudio({file,playNow,original});
     setMusicLibraryRequest(value => value + 1); setArea('music');
   }, []);
   const clearVaultAudio = React.useCallback(() => setOpenedAudio(null), []);
@@ -347,13 +347,18 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
       if (!response.ok) throw new Error('Audio unavailable');
       const blob = await response.blob();
       if (!blob.type.startsWith('audio/') || !blob.size || blob.size>128*1024*1024) throw new Error('Audio unavailable');
-      openLocalAudio(new File([blob],next.name,{type:blob.type}),true);
+      const original = response.headers.get('x-tsugi-music-original');
+      openLocalAudio(new File([blob],next.name,{type:blob.type}),true,
+        original && /^[0-9a-f]{32}$/.test(original) ? original : undefined);
     }).catch(() => toast.error(t`Could not open that audio file.`))
       .finally(() => {
         openingExplorer.current = null;
         setExplorerAudio(files => files.filter(file=>file.token!==next.token));
       });
   }, [explorerAudio,openedAudio,openLocalAudio]);
+  React.useEffect(() => appBridge()?.subscribe(message => {
+    if (message.type === 'music-original-unavailable') toast.error(t`The original audio file could not be opened in Explorer.`);
+  }), []);
   const [vaultTrack, setVaultTrack] = React.useState<{id:string;title:string} | null>(null);
   const openVault = React.useCallback(() => { setResumeTarget(null); setVaultComicTarget(null); setVaultTrack(null); setArea('vault'); }, []);
   const openVaultMusic = React.useCallback((track: {id:string;title:string}) => { setResumeTarget(null); setVaultComicTarget(null); setVaultTrack(track); setArea('vault'); }, []);
@@ -592,6 +597,7 @@ function StandaloneContent({initialArea}:{initialArea?:DesktopArea}) {
             onSeriesIntentOpened={consumeAnimeMusicIntent}
             vaultAudio={openedAudio?.file ?? null}
             playOpenedAudio={openedAudio?.playNow ?? false}
+            openedAudioOriginal={openedAudio?.original}
             musicNetworkProfile={initialWatchProfile ?? 1}
             onVaultAudioImported={clearVaultAudio}
             onResumeRows={setMusicResumeRows}

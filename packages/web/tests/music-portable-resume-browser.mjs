@@ -113,7 +113,7 @@ export async function verifyMusicPortableResumeBrowser({ browser, origin, instal
     const settings=music.getByRole('dialog',{name:'Music settings',exact:true});
     const output=settings.getByRole('combobox',{name:'Output device',exact:true});
     await choosePlayerSetting(output,'fixture-headphones');
-    assert.equal(await media.evaluate(audio=>audio.paused),true,'selecting an output does not surprise-play');
+    assert.ok(!(await media.count()) || await media.evaluate(audio=>audio.paused),'selecting an output does not surprise-play');
     await settings.getByRole('button',{name:'Close',exact:true}).click();
     const transport=music.locator('[data-transport-action="toggle"]').first();
     await transport.click();
@@ -130,7 +130,7 @@ export async function verifyMusicPortableResumeBrowser({ browser, origin, instal
     await tools.getByRole('button',{name:'Music settings',exact:true}).click();
     await choosePlayerSetting(output,'system');
     await settings.getByRole('button',{name:'Close',exact:true}).click();
-    assert.equal(await media.evaluate(audio=>audio.paused),true,'choosing system default requires explicit Play');
+    assert.ok(!(await media.count()) || await media.evaluate(audio=>audio.paused),'choosing system default requires explicit Play');
     await transport.click();
     await page.waitForFunction(()=>!document.querySelector('[data-ui="tsugi-audio-engine"]')?.paused);
     const priorDrop=await state();

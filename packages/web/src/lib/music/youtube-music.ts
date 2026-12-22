@@ -48,6 +48,12 @@ export function matchesNativeCrossfadeOffer(intent: NativeCrossfadeIntent | null
     && intent.request === offer.request && intent.url === offer.url
     && intent.seconds === offer.seconds && intent.epoch === offer.epoch;
 }
+/** Unlike crossfade, the native transition already happened; reject an old offer. */
+export function matchesNativeGaplessTransition(intent: (NativeCrossfadeIntent & { gaplessEpoch: number }) | null,
+  offer: { request: string; epoch: number }, url: string | null): boolean {
+  return !!url && !!intent && intent.request === offer.request && intent.url === url &&
+    intent.gaplessEpoch !== 0 && intent.gaplessEpoch === offer.epoch;
+}
 /** Prepare the deterministic next item early for ordinary songs, not only
  * in their final minute. Keep the intent inside the native ten-minute TTL;
  * the worker still waits for verified foreground audio before transferring. */

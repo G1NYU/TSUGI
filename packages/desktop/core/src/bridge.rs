@@ -172,6 +172,11 @@ impl MusicDesktopPreferences {
     }
 }
 
+/// Only an opaque session grant accompanies these actions, never a path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum MusicOriginalAction { Drag, Reveal }
+
 /// No URLs, queue contents, credentials or arbitrary native commands cross this bridge.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "kebab-case", deny_unknown_fields)]
@@ -652,6 +657,8 @@ pub enum Inbound {
     MusicBrainzCancel { request: String },
     #[serde(rename = "music-network")]
     MusicNetwork { request: String, #[serde(rename = "profileId")] profile_id: u32, action: crate::music_network::Action },
+    #[serde(rename = "music-dlna")]
+    MusicDlna { request: String, action: crate::dlna::Action },
     DeezerMetadataLookup { request: String, lookup: crate::deezer_metadata::Lookup },
     SoundcloudSearch { request: String, query: String },
     SoundcloudCancel { request: String },
@@ -673,10 +680,13 @@ pub enum Inbound {
         #[serde(default)]
         replay_gain: crate::music_audio::ReplayGain,
         #[serde(default)]
+        output: crate::music_audio::AudioOutput,
+        #[serde(default)]
         fade_from: Option<String>,
         #[serde(default)]
         fade_epoch: u32,
     },
+    MusicAudioOutputs { request: String },
     MusicAudioPrefetch {
         request: String,
         url: Option<String>,
@@ -684,6 +694,8 @@ pub enum Inbound {
         crossfade_seconds: u8,
         #[serde(default)]
         fade_epoch: u32,
+        #[serde(default)]
+        gapless_epoch: u32,
     },
     MusicAudioControl {
         request: String,
@@ -801,6 +813,7 @@ pub enum Inbound {
     },
     /// The page can take `link` messages, and any that arrived before it loaded.
     LinksReady,
+    MusicOriginal { token: String, action: MusicOriginalAction },
     /// Downloads to fetch; one already known keeps its state.
     DownloadAdd {
         jobs: Vec<DownloadJob>,
@@ -978,6 +991,8 @@ pub enum Outbound {
     MusicBrainzAlbumResult { request: String, data: Option<Value>, error: Option<String> },
     #[serde(rename = "music-network-result")]
     MusicNetworkResult { request: String, data: Option<Value>, error: Option<String> },
+    #[serde(rename = "music-dlna-result")]
+    MusicDlnaResult { request: String, data: Option<crate::dlna::Status>, error: Option<String> },
     DeezerMetadataResult { request: String, data: Option<Value>, error: Option<String> },
     SoundcloudSearchResult { request: String, tracks: Vec<Value>, complete: bool, error: Option<String> },
     TorboxResult { request: String, data: Option<Value>, error: Option<String> },
@@ -1021,6 +1036,12 @@ pub enum Outbound {
     },
     MusicAudioDsp {
         request: String,
+        error: Option<String>,
+    },
+    MusicAudioGaplessTransition { request: String, epoch: u32 },
+    MusicAudioOutputs {
+        request: String,
+        devices: Vec<crate::music_audio::AudioOutputDevice>,
         error: Option<String>,
     },
     MusicAudioState {
@@ -1162,6 +1183,7 @@ pub enum Outbound {
         url: String,
     },
     MusicOpenedFile { token: String, name: String },
+    MusicOriginalUnavailable,
     MediaKey {
         key: MediaKey,
     },

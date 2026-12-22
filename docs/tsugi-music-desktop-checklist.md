@@ -71,3 +71,37 @@ Reference: [BitChord-PC at 36bc8d4](https://github.com/TeamBitChord/BitChord-PC/
 - Measured the rendered settings at 2560×1440 and 440×850: one row of tabs,
   centered 44px Close control, no dropdown label/value overlap, no horizontal
   overflow while the active pill moves, and Escape returns keyboard focus.
+
+## Follow-up batch (source only)
+
+| Item | Implementation and acceptance boundary |
+|---|---|
+| WASAPI routing | **Music settings → Playback & desktop → Native audio playback** lists exact native render endpoints. Choosing one is session-only and pauses the old route. Shared/exclusive require the chosen device; native loss preserves position and never implicitly switches to system speakers. Browser-output routing remains separate. Only sources already using the native engine can use WASAPI here. |
+| Stop now | The queue's **Stop playback** keeps Up Next. The native engine fades for up to 150 ms and reports stopped at zero; browser sources stop immediately. Internal teardown/revocation remains immediate. |
+| Gapless | Opt in under **Native audio playback**, with system output and crossfade off. The Windows native YouTube Music path appends an already verified, fully buffered, decoded-format-compatible next track to the same mpv handle. Cancel/invalidation must not let a stale worker own the queue. Other sources, unverified data and format changes use ordinary Next. |
+| Prefetch | The existing single-track native YouTube warmup revokes on explicit offline, Data Saver, or 3G and slower. Unknown hints preserve behavior. This is not a two-track or Wi-Fi-only global cache; manual Next remains independent. |
+| Explorer drag-out | **Local Music** can copy-drag an original opened by Explorer, or reveal it with Enter/click. The native process rechecks the exact original file; picked browser files, disc replacements and remote entries do not receive a drag grant. |
+| WebDAV | **Playback & desktop → WebDAV music folder** uses read-only HTTPS browsing and native byte-range playback. Supports anonymous or Basic authentication and nested folders. Credentials are native and session-local. No redirects, writes, library sync, unrelated URL fetches or public-link sharing. |
+| DLNA | **Playback & desktop → DLNA speakers** scans on request and casts only the selected public INK station. Does not export files, provider URLs or secrets. Real speaker codec/HTTPS support varies; no general-purpose cast or receiver is enabled. |
+| Still open | ASIO and DirectSound are not available through the bundled mpv backend; physical WASAPI/DAC output, unplug behavior, real Windows Explorer drag and live NAS/speaker testing are not replaced by fixtures. Universal gapless, other-provider/two-track buffering, arbitrary-file casting and a DLNA renderer remain outside this implementation. |
+
+### Follow-up proof
+
+- The full desktop-core test binary captured real decoded PCM through virtual PulseAudio with Linux libmpv 0.40: compatible same-format tracks opened the output twice and had 646 intervening silent samples without gapless, versus one output open and zero intervening samples with gapless in that run. Format mismatch, duplicate arm and canceled handoffs were exercised; no candidate PCM was emitted after either cancellation scenario. This is not physical WASAPI proof.
+- Native playback fixture checks include explicit unavailable output returning without starting a decoder and the 150 ms Stop ramp ending silently without a natural-EOF event. Endpoint parsing and Explorer shell types cross-type-checked for Windows; the native OS still must demonstrate actual device loss and dropping to Explorer.
+- WebDAV loopback exercised successful authenticated PROPFIND, nested listing and real fixture M4A byte ranges, plus redirects, traversal and invalid listings. DLNA loopback exercised restricted discovery/parser rules and actual wire Cast/Stop requests; the production renderer fixture verifies control and discovery intent, not actual speakers.
+
+### Follow-up references
+
+- [Pinned mpv WASAPI output](https://github.com/mpv-player/mpv/blob/aeb726b441fd36b1ad4c2d34699e9e2ac0bb8a5f/audio/out/ao_wasapi.c) and [gapless options](https://github.com/mpv-player/mpv/blob/aeb726b441fd36b1ad4c2d34699e9e2ac0bb8a5f/DOCS/man/options.rst): exact device identity and compatible weak output retention; no separate ASIO driver or bit-perfect claim.
+- [BitChord playback store](https://github.com/TeamBitChord/BitChord-PC/blob/36bc8d4d158772dfaee53840d02e828d2913e8a2/app/src/state/player.ts): independent output settings and next-item checks. TSUGI uses its own one-owner, fail-closed transport.
+- [Windows Shell drag-and-drop](https://learn.microsoft.com/en-us/windows/win32/shell/datascenarios) and [drag-rs Windows implementation](https://github.com/crabnebula-dev/drag-rs/blob/e87be7c32a57fbe35d174d2e05d22d4f077cc3a9/crates/drag/src/platform_impl/windows/mod.rs): copy-only Shell file data rather than serializing native paths to JavaScript.
+- [RFC 4918](https://www.rfc-editor.org/rfc/rfc4918.html) and the [DLNA flow notes](music-dlna.md): direct children, listing status, same-device control and explicitly scoped URL sharing.
+- Combined production renderer passed the browser checks for exact Windows output
+  selection, simulated output loss and explicit resume at 34 seconds, Stop without
+  auto-advance, queue-only gapless handoff, WebDAV folder/credentials/Next, DLNA
+  discovery/Cast/Stop, Explorer original-only trusted keyboard and drag gestures,
+  and existing queue and local playback. The wider YouTube fixture also confirmed
+  Data Saver cancels warmup without disabling manual Next.
+- Web lint, typecheck and all 1,160 web tests were green. Screenshots use the actual
+  renderer at 2560×1440 and 440px widths with synthetic Windows bridge devices.

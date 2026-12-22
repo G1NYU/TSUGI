@@ -123,6 +123,8 @@ export function PlaybackQueue({ p, onSelect, onClose, grouped = false, compact =
             <Trans>Undo</Trans>
           </button>
         </>}
+        {p.track && !p.live && p.onStop && <button type="button" className="tsugi-queue-clear" disabled={p.loading}
+          onClick={p.onStop}><Trans>Stop playback</Trans></button>}
         {p.track && !p.live && <button type="button" className="tsugi-queue-clear" aria-pressed={p.stopAfterCurrent}
           data-surface-finish="glass-pill" disabled={p.loading} onClick={()=>p.onStopAfter(!p.stopAfterCurrent)}>
           <Trans>Stop after this track</Trans>

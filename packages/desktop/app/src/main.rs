@@ -5,6 +5,8 @@ mod logging;
 mod media;
 #[cfg(windows)]
 mod music_launch;
+#[cfg(windows)]
+mod music_drag;
 mod placement;
 mod platform;
 mod shell;
@@ -94,6 +96,8 @@ pub enum UserEvent {
     LinksReady,
     #[cfg(windows)]
     WindowsLaunch(platform::Launch),
+    #[cfg(windows)]
+    MusicOriginal(String, aiostreams_desktop_core::bridge::MusicOriginalAction),
     ChoosePlayer(external::Kind),
     ChooseDownloadFolder,
 }
@@ -1041,6 +1045,9 @@ pub fn handle(
                 error: Some("Reading is unavailable in this desktop session.".into()),
             });
         }
+        Inbound::MusicDlna { request, .. } => emit(Outbound::MusicDlnaResult {
+            request, data: None, error: Some("unavailable".into()),
+        }),
         Inbound::MusicNetwork { request, .. } => emit(Outbound::MusicNetworkResult {
             request, data: None, error: Some("Network music is unavailable in this session.".into()),
         }),
@@ -1050,11 +1057,12 @@ pub fn handle(
             url,
             volume,
             replay_gain,
+            output,
             fade_from,
             fade_epoch,
         } => {
             if let Some(p) = player.as_ref() {
-                p.load_music_audio(request, url, volume, replay_gain, fade_from, fade_epoch);
+                p.load_music_audio(request, url, volume, replay_gain, output, fade_from, fade_epoch);
             } else {
                 emit(Outbound::MusicAudioState {
                     request,
@@ -1065,9 +1073,16 @@ pub fn handle(
                 });
             }
         }
-        Inbound::MusicAudioPrefetch { request, url, crossfade_seconds, fade_epoch } => {
+        Inbound::MusicAudioOutputs { request } => {
             if let Some(p) = player.as_ref() {
-                p.prefetch_music_audio(request, url, crossfade_seconds, fade_epoch);
+                p.music_audio_outputs(request);
+            } else {
+                emit(Outbound::MusicAudioOutputs { request, devices: vec![], error: Some("Native music engine is unavailable.".into()) });
+            }
+        }
+        Inbound::MusicAudioPrefetch { request, url, crossfade_seconds, fade_epoch, gapless_epoch } => {
+            if let Some(p) = player.as_ref() {
+                p.prefetch_music_audio(request, url, crossfade_seconds, fade_epoch, gapless_epoch);
             }
         }
         Inbound::MusicAudioControl {
@@ -1224,6 +1239,14 @@ pub fn handle(
         Inbound::DiscordAccount { .. } => emit(Outbound::DiscordAccount { state: "unavailable", account: None, error: None }),
         Inbound::DiscordConfigure { config } => discord::configure(config),
         Inbound::LinksReady => send(UserEvent::LinksReady),
+        Inbound::MusicOriginal { token, action } => {
+            #[cfg(windows)]
+            if token.len() == 32 && token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                send(UserEvent::MusicOriginal(token, action));
+            }
+            #[cfg(not(windows))]
+            let _ = (token, action);
+        }
         Inbound::DownloadAdd { jobs } => downloads.send(downloads::Command::Add(jobs)),
         Inbound::DownloadControl { id, action } => match action.as_str() {
             "pause" => downloads.send(downloads::Command::Pause(id)),

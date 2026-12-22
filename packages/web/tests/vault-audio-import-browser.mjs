@@ -99,13 +99,14 @@ export async function verifyVaultAudioImportsBrowser({browser,origin,installDesk
   }finally{await page.close();}
 }
 
-export async function verifyExplorerAudioBrowser({browser,origin,installDesktopFixture}) {
+export async function verifyExplorerAudioBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
   const page=await browser.newPage({viewport:{width:1440,height:940},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(13_000);
   const bytes=wav(350);
   const seed={token:'a'.repeat(32),name:'Cold Explorer fixture.wav'};
   const second={token:'b'.repeat(32),name:'Warm Explorer fixture.wav'};
   const requested=[];
+  const original='d'.repeat(32);
   try {
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     await page.route('**/__tsugi_music/open/*',route=>{
@@ -113,13 +114,16 @@ export async function verifyExplorerAudioBrowser({browser,origin,installDesktopF
       const token=new URL(route.request().url()).pathname.split('/').at(-1);
       requested.push(token);
       assert.ok(token===seed.token||token===second.token,'only an opaque token crosses the WebView boundary');
-      return route.fulfill({contentType:'audio/wav',body:bytes});
+      return route.fulfill({contentType:'audio/wav',body:bytes,
+        headers:token===seed.token?{'x-tsugi-music-original':original}:undefined});
     });
     await page.addInitScript({content:'('+installDesktopFixture.toString()+')();('+function(file){
       const host=window.aiostreamsApp,send=host.send.bind(host);
       localStorage.setItem('tsugi-onboarding-complete-v1','true');
       let launched=false;
+      window.__readerFixture.originalActions=[];
       host.send=message=>{
+        if(message.type==='music-original')window.__readerFixture.originalActions.push(message);
         if(message.type==='links-ready'&&!launched){
           launched=true;
           window.__readerFixture.emitOpenedAudio(file);
@@ -142,6 +146,54 @@ export async function verifyExplorerAudioBrowser({browser,origin,installDesktopF
       const audio=document.querySelector('[data-ui="tsugi-audio-engine"]');
       return audio&&!audio.paused&&audio.currentTime>0;
     });
-    console.log('Explorer audio: cold and warm file events reach Music; only a validated opaque token crosses the native boundary.');
+    const drag=music.getByRole('button',{name:'Show original in Explorer',exact:true});
+    await drag.waitFor();
+    assert.equal(await drag.count(),1,'audio without the native original grant cannot be dragged out');
+    const actions=()=>page.evaluate(()=>window.__readerFixture.originalActions);
+    await drag.evaluate(node=>node.click());
+    assert.deepEqual(await actions(),[],'scripted click is not an OS gesture');
+    const ordinary=music.getByRole('button',{name:'Cold Explorer fixture',exact:true});
+    await ordinary.focus();
+    await page.keyboard.down('Enter');
+    const standardMenu=page.getByRole('menu');
+    await standardMenu.waitFor({state:'visible'});
+    await page.keyboard.up('Enter');
+    await page.keyboard.press('Escape');
+    await standardMenu.waitFor({state:'hidden'});
+    assert.deepEqual(await actions(),[],'an ordinary focused row retains Hold+Enter menu behavior');
+
+    await drag.focus();
+    assert.ok(await drag.evaluate(node=>document.activeElement===node),'Explorer row tool receives real keyboard focus');
+    const reveal={type:'music-original',token:original,action:'reveal'};
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Space');
+    assert.deepEqual(await actions(),[reveal,reveal],'both native activation keys reveal exactly once');
+    await page.keyboard.down('Enter');
+    await page.keyboard.down('Enter'); // Playwright's second keydown is an auto-repeat.
+    await page.keyboard.up('Enter');
+    assert.deepEqual(await actions(),[reveal,reveal,reveal],'holding Enter does not repeat the OS action');
+    for (const [width,height] of [[2560,1440],[440,850]]) {
+      await page.setViewportSize({width,height});
+      await drag.scrollIntoViewIfNeeded();
+      const bounds=await drag.evaluate(node=>{
+        const tool=node.getBoundingClientRect(),row=node.closest('.tsugi-collection-row').getBoundingClientRect();
+        return {width:tool.width,height:tool.height,inside:tool.left>=row.left&&tool.right<=row.right&&tool.top>=row.top&&tool.bottom<=row.bottom};
+      });
+      assert.ok(bounds.inside&&bounds.width>=36&&bounds.height>=40, 'Explorer action sits inside its Library row: '+JSON.stringify(bounds));
+      if(screenshotDir)await page.screenshot({path:screenshotDir+'/explorer-audio-drag-'+width+'.png',animations:'disabled'});
+    }
+    const rect=await drag.boundingBox();
+    assert.ok(rect);
+    const x=rect.x+rect.width/2,y=rect.y+rect.height/2;
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x+8,y);
+    await page.mouse.move(x+10,y);
+    await page.mouse.up();
+    assert.deepEqual(await actions(),[
+      reveal,reveal,reveal,
+      {type:'music-original',token:original,action:'drag'},
+    ],'a trusted pointer drag requests exactly one native copy and never reveals or plays on release');
+    console.log('Explorer audio: cold and warm file events reach Music; only a validated opaque token crosses the native boundary, and authorized drag and keyboard actions work.');
   }finally{await page.close();}
 }

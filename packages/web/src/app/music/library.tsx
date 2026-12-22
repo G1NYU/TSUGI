@@ -11,6 +11,7 @@ import { Select } from '@aiostreams/ui/select';
 import { FiFolderPlus, FiMoreHorizontal } from 'react-icons/fi';
 import { ProviderMark } from '@/components/provider-mark';
 import { MusicArtwork } from './music-artwork';
+import { ExplorerOriginal } from './explorer-original';
 import './library-layout.css';
 import './player-settings.css';
 import type { RecentMusicPlay } from '@/lib/music/history';
@@ -74,7 +75,7 @@ function ArtistGrid({ count, children }: { count: number; children: React.ReactN
 
 export function MusicLibrary({
   playlists, smartTracks, smartActivity, rememberHistory, onChange, onPlay, playing, localTracks, onImportLocal, onPlayLocal,
-  folder, folderTracks, onRemoveVaultAudio, onChooseFolder, onRescanFolder, onForgetFolder, recent, onPlayRecent, activeTrackId, activeSourceId, navigation, onPlayLocalCollection, localRequest=0, sources=[], onManageSources, onDiscover, onSearch, onPlaySavedCollection, view, onViewChange, historyState, historyCapture, followedArtists = [], onUnfollowArtist, onFollowedReleases, onQueueTrack, onQueueSavedCollection, catalogueActions, catalogueOpener,
+  folder, folderTracks, explorerOriginal, onRemoveVaultAudio, onChooseFolder, onRescanFolder, onForgetFolder, recent, onPlayRecent, activeTrackId, activeSourceId, navigation, onPlayLocalCollection, localRequest=0, sources=[], onManageSources, onDiscover, onSearch, onPlaySavedCollection, view, onViewChange, historyState, historyCapture, followedArtists = [], onUnfollowArtist, onFollowedReleases, onQueueTrack, onQueueSavedCollection, catalogueActions, catalogueOpener,
 }: {
   view?: string;
   onViewChange?(view: string): void;
@@ -106,6 +107,7 @@ export function MusicLibrary({
   onQueueSavedCollection?(tracks:SavedMusicTrack[],mode:QueueMode):void;
   playing: SavedMusicTrack | null;
   localTracks: SavedMusicTrack[];
+  explorerOriginal?: (id: string) => string | undefined;
   folderTracks: SavedMusicTrack[];
   onRemoveVaultAudio?: (id:string)=>Promise<boolean>;
   folder: ReturnType<typeof useRememberedMusicFolder>;
@@ -368,6 +370,7 @@ export function MusicLibrary({
 
   function trackRow(track: SavedMusicTrack, key: string, play: () => void, remove?: () => void, disabled = false, index=0, moveEarlier?: () => void, moveLater?: () => void) {
     const spotify=spotifyTrackUrl(track);
+    const original = localView && !disabled ? explorerOriginal?.(track.id) : undefined;
     return <li key={key} className="tsugi-collection-row" data-active={isActiveTrack(track) ? 'true' : 'false'}>
       <CardContextMenu title={track.title} disabled={disabled} actions={trackActions(track,play,remove,moveEarlier,moveLater)}>
       <div className="tsugi-collection-play tsugi-track-link-row" data-disabled={disabled} aria-current={isActiveTrack(track) ? 'true' : undefined}>
@@ -383,6 +386,7 @@ export function MusicLibrary({
         <FiPlay aria-hidden className="tsugi-collection-play-icon" />
       </div></CardContextMenu>
       {spotify&&<a href={spotify} target="_blank" rel="noopener noreferrer" className="tsugi-icon-action oto-library-spotify" title={t`Open original track on Spotify`} aria-label={t`Open original track on Spotify`}><ProviderMark provider="spotify"/></a>}
+      {original && <ExplorerOriginal token={original} />}
       {onQueueTrack&&<QueueTrackMenu navigation={catalogueActions?.(track)} share={shareTrack(track)} className="oto-library-queue" disabled={disabled} onQueue={mode=>onQueueTrack(track,mode)}/>}
       {!remove&&localView&&track.id.startsWith('vault-audio:')&&onRemoveVaultAudio&&<button type="button" className="tsugi-icon-action oto-library-remove" aria-label={t`Remove saved audio copy`} title={t`Remove saved audio copy`} disabled={activeTrackId===track.id||busy} onClick={()=>{setRemoveError(false);setRemoveAudio(track);}}><FiTrash2 aria-hidden/></button>}
       {remove && <button type="button" className="tsugi-icon-action oto-library-remove" onClick={remove} aria-label={t`Remove track from playlist`}><FiTrash2 aria-hidden /></button>}

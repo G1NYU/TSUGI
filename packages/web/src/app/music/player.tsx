@@ -113,6 +113,7 @@ export type MusicPlayerProps = {
   queueRemoval?: { title?: string; replaced?: boolean; undo(): boolean };
   stopAfterCurrent: boolean;
   onStopAfter(value: boolean): void;
+  onStop?(): void;
   onClearUpcoming(): void;
   onSaveQueue?(name: string): boolean;
 };

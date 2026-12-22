@@ -19,6 +19,12 @@ function installYouTubeSessionFixture() {
   const scopes = new Map();
   fixture.pageRequests = [];
   fixture.crossfadeMessages = [];
+  const network = new EventTarget();
+  Object.defineProperty(navigator, 'connection', { configurable: true, value: network });
+  fixture.setNetworkHints = hints => {
+    Object.assign(network, hints);
+    network.dispatchEvent(new Event('change'));
+  };
   fixture.emit = message => { for (const listener of listeners) listener(message); };
   fixture.progress = (position,status='playing') => fixture.emit({type:'music-audio-state',request:window.__readerFixture.nativeRequest,status,position,duration:180,error:null});
   const send = host.send.bind(host), subscribe = host.subscribe.bind(host);
@@ -418,6 +424,27 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     await page.evaluate(()=>window.__youtubeSessionFixture.progress(3));
     await page.waitForFunction(()=>window.__youtubeSessionFixture.crossfadeMessages.some(m=>m.url==='https://www.youtube.com/watch?v=abcdefghij1'&&m.crossfadeSeconds===0));
     console.log('PASS: deterministic native YouTube next-track intent is sent after three seconds, not only in the final minute.');
+    const prefetchCount=()=>page.evaluate(()=>window.__youtubeSessionFixture.crossfadeMessages.length);
+    let count=await prefetchCount();
+    await page.evaluate(()=>window.__youtubeSessionFixture.setNetworkHints({saveData:true}));
+    await page.waitForFunction(count=>{
+      const messages=window.__youtubeSessionFixture.crossfadeMessages;
+      return messages.length===count+1&&messages.at(-1).url===null;
+    },count);
+    const beforeConstrainedNext=await loads();
+    await music.locator('.tsugi-mini-player').getByRole('button',{name:'Next track',exact:true}).click();
+    await page.waitForFunction(n=>window.__readerFixture.nativeMessages.filter(m=>m.type==='music-audio-load').length===n,beforeConstrainedNext.length+1);
+    assert.equal((await loads()).at(-1),'https://www.youtube.com/watch?v=abcdefghij1','manual Next does not require network lookahead');
+    await collection.locator('.tsugi-remote-track-play .tsugi-track-play-target').first().click({position:{x:10,y:15}});
+    await music.locator('.tsugi-mini-player').getByRole('button',{name:'Pause',exact:true}).waitFor();
+    await page.evaluate(()=>window.__youtubeSessionFixture.progress(3));
+    count=await prefetchCount();
+    await page.evaluate(()=>window.__youtubeSessionFixture.setNetworkHints({saveData:false,effectiveType:'4g'}));
+    await page.waitForFunction(count=>{
+      const messages=window.__youtubeSessionFixture.crossfadeMessages;
+      return messages.length===count+1&&messages.at(-1).url==='https://www.youtube.com/watch?v=abcdefghij1';
+    },count);
+    console.log('PASS: data saver revokes active prefetch, manual Next still starts, and normal data mode rearms the exact queue target.');
     const crossfadeSettings=music.getByRole('dialog',{name:'Player settings',exact:true});
     const openCrossfade=async()=>{
       await music.getByRole('button',{name:'Open player settings',exact:true}).click();

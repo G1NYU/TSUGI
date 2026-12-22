@@ -718,7 +718,7 @@ impl Player {
         { search.cancel(request); }
     }
 
-    pub fn load_music_audio(&self, request: String, url: String, volume: f64, replay_gain: crate::music_audio::ReplayGain, fade_from: Option<String>, fade_epoch: u32) {
+    pub fn load_music_audio(&self, request: String, url: String, volume: f64, replay_gain: crate::music_audio::ReplayGain, output: crate::music_audio::AudioOutput, fade_from: Option<String>, fade_epoch: u32) {
         use crate::music_audio::{Command, MusicAudio};
         if request.len() > 100 || url.len() > 16384 || fade_from.as_ref().is_some_and(|owner| owner.len() > 100 || owner == &request) {
             return;
@@ -733,6 +733,7 @@ impl Player {
                     url,
                     volume,
                     replay_gain,
+                    output,
                     fade_from,
                     fade_epoch,
                 })
@@ -749,12 +750,28 @@ impl Player {
         });
     }
 
-    pub fn prefetch_music_audio(&self, request: String, url: Option<String>, crossfade_seconds: u8, fade_epoch: u32) {
+    pub fn music_audio_outputs(&self, request: String) {
+        use crate::music_audio::{Command, MusicAudio};
+        if request.len() > 100 { return; }
+        if let Ok(mut audio) = self.music_audio.lock() {
+            if audio.is_none() {
+                *audio = MusicAudio::new(self.music_library.clone(), self.emit.clone()).ok();
+            }
+            if let Some(audio) = &*audio && audio.send(Command::Outputs { request: request.clone() }) {
+                return;
+            }
+        }
+        (self.emit)(Outbound::MusicAudioOutputs {
+            request, devices: vec![], error: Some("Native music engine is unavailable.".into()),
+        });
+    }
+
+    pub fn prefetch_music_audio(&self, request: String, url: Option<String>, crossfade_seconds: u8, fade_epoch: u32, gapless_epoch: u32) {
         if request.len() <= 100 && url.as_ref().is_none_or(|target| crate::music_resolver::is_target(target))
             && let Ok(audio) = self.music_audio.lock()
             && let Some(audio) = &*audio
         {
-            audio.send(crate::music_audio::Command::Prefetch { request, url, crossfade_seconds, fade_epoch });
+            audio.send(crate::music_audio::Command::Prefetch { request, url, crossfade_seconds, fade_epoch, gapless_epoch });
         }
     }
 

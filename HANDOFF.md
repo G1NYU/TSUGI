@@ -1,3 +1,11 @@
+## December 22 — Music desktop follow-up
+
+Native Windows output, Stop fade, compatible native gapless, network-aware
+prefetch, WebDAV, Explorer copy-drag and public DLNA radio casting are tracked in
+the [Music checklist](docs/tsugi-music-desktop-checklist.md#follow-up-batch-source-only).
+This is a source candidate: keep the installer and release held. The Windows
+branch workflow only checks and tests the source; it does not package.
+
 ## December 22 — Music desktop candidate (release held)
 
 The [Music desktop checklist](docs/tsugi-music-desktop-checklist.md) is the

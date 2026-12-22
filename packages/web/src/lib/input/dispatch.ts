@@ -354,6 +354,18 @@ function onKey(e: KeyboardEvent, early: boolean): void {
       repeats.add(e);
     if (e.isTrusted) down.set(e.key, e.timeStamp);
   }
+  const target = e.target instanceof Element ? e.target : null;
+  // Some OS actions require the browser's real button activation, not a held
+  // shortcut replay. Only a trusted, unmodified activation on that focused
+  // button bypasses the shortcuts; recorder, arrows and other controls stay.
+  if (!recorder && e.isTrusted && (input === 'Enter' || input === 'Space')
+    && target === document.activeElement && target?.matches('button[data-nav-native-activation]')) {
+    if (early && holding?.key === e.key) {
+      holding.release(true);
+      holding = null;
+    }
+    return;
+  }
   if (early && takesHold(e, input)) return;
   if (recorder) {
     if (!early) return;
@@ -362,7 +374,6 @@ function onKey(e: KeyboardEvent, early: boolean): void {
     recorder(input);
     return;
   }
-  const target = e.target instanceof Element ? e.target : null;
   if (movesFocus(input) !== early) return;
   const ids = actionsFor(input);
   // A list closes on Esc itself, but not on a remote's Back.

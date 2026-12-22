@@ -1,5 +1,6 @@
 import { t } from '@lingui/core/macro';
 import type { FloatingAction } from '@/lib/music/floating-player';
+import type { DlnaStatus } from './music-dlna';
 import type { HostEvent } from '@/lib/downloads/types';
 import type { LicenseList } from '@/lib/licenses';
 import type { TimeRange } from '@/lib/playback/playhead';
@@ -39,6 +40,7 @@ export type ShellMessage =
   | { type: 'music-brainz-catalogue-result'; request: string; data: unknown; error: string | null }
   | { type: 'music-brainz-album-result'; request: string; data: unknown; error: string | null }
   | { type: 'music-network-result'; request: string; data: unknown; error: string | null }
+  | { type: 'music-dlna-result'; request: string; data: DlnaStatus | null; error: string | null }
   | { type: 'deezer-metadata-result'; request: string; data: unknown; error: string | null }
   | { type: 'soundcloud-search-result'; request: string; tracks: unknown[]; complete: boolean; error: string | null }
   | {
@@ -47,15 +49,17 @@ export type ShellMessage =
       url: string | null;
       originalLanguage?: string;
     }
+  | { type: 'music-audio-gapless-transition'; request: string; epoch: number }
   | { type: 'music-audio-crossfade-ready'; request: string; url: string; seconds: number; epoch: number }
   | { type: 'music-audio-meter'; request: string; level: number }
   | { type: 'music-audio-format'; request: string; codec: string | null; sampleRate: number | null; bitrate: number | null; channels: number | null }
   | { type: 'music-browser-meter'; request: string; level: number | null }
   | { type: 'music-audio-dsp'; request: string; error: string | null }
+  | { type: 'music-audio-outputs'; request: string; devices: { id: string; label: string }[]; error: string | null }
   | {
       type: 'music-audio-state';
       request: string;
-      status: 'loading' | 'playing' | 'paused' | 'ended' | 'error';
+      status: 'loading' | 'playing' | 'paused' | 'ended' | 'stopped' | 'output-unavailable' | 'error';
       position: number;
       duration: number;
       error: string | null;
@@ -204,6 +208,7 @@ export type ShellMessage =
     }
   | { type: 'link'; url: string }
   | { type: 'music-opened-file'; token: string; name: string }
+  | { type: 'music-original-unavailable' }
   | { type: 'voice-hearing'; level?: number; text: string | null }
   | {
       type: 'voice-result';
@@ -276,6 +281,7 @@ interface ShellBridge {
   musicBrainzAppearances?: boolean;
   musicTaskbar?: boolean;
   musicDesktopPreferences?: boolean;
+  musicDlna?: boolean;
   browserAudioMeter?: boolean;
   youtubeMusic?: boolean;
   youtubeMusicQuality?: boolean;
@@ -293,6 +299,8 @@ interface ShellBridge {
   soundcloudMusic?: boolean;
   musicNetwork?: boolean;
   nativeMusicAudio?: boolean;
+  nativeMusicOutputs?: boolean;
+  nativeMusicGapless?: boolean;
   nativeMusicCrossfade?: boolean;
   torbox?: boolean;
   /** Session-only direct addon registry in the trusted bundled Windows app. */

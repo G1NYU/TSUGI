@@ -388,15 +388,19 @@ pub fn run(app: App) {
                     && req.headers().get("X-Tsugi-Music-Open").and_then(|v| v.to_str().ok()) == Some("1")
                     && token.len() == 32 && token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
                     let grant = music_inbox.borrow_mut().take(token);
-                    if let Some((mime, body)) = grant.and_then(|(mime, file)| crate::music_launch::read_grant(mime, file)) {
-                        return Response::builder()
+                    if let Some(((mime, body), original)) = grant.and_then(|(mime, file, original)|
+                        crate::music_launch::read_grant(mime, file).map(|audio| (audio, original))) {
+                        let mut response = Response::builder()
                             .status(200)
                             .header("Content-Type", mime)
                             .header("Content-Disposition", "attachment")
                             .header("Cache-Control", "no-store")
                             .header("X-Content-Type-Options", "nosniff")
-                            .header("Content-Security-Policy", "default-src 'none'; sandbox")
-                            .body(Cow::Owned(body)).unwrap();
+                            .header("Content-Security-Policy", "default-src 'none'; sandbox");
+                        if let Some(drag) = original.and_then(|file| music_inbox.borrow_mut().remember_original(file)) {
+                            response = response.header("X-Tsugi-Music-Original", drag);
+                        }
+                        return response.body(Cow::Owned(body)).unwrap();
                     }
                 }
                 return Response::builder().status(404).body(Cow::Owned(Vec::new())).unwrap();
@@ -872,6 +876,23 @@ pub fn run(app: App) {
                             }
                             #[cfg(not(windows))]
                             let _ = (request, profile_id, action);
+                            return;
+                        }
+                        bridge::Inbound::MusicDlna { request, action } => {
+                            #[cfg(windows)]
+                            if request.len() <= 100 && backup_root.is_some() {
+                                let proxy = proxy.clone();
+                                aiostreams_desktop_core::dlna::request(action, move |result| {
+                                    let (data, error) = match result {
+                                        Ok(data) => (Some(data), None),
+                                        Err(error) => (None, Some(error.to_owned())),
+                                    };
+                                    let _ = proxy.send_event(UserEvent::Emit(receive_script(
+                                        &Outbound::MusicDlnaResult { request, data, error })));
+                                });
+                            }
+                            #[cfg(not(windows))]
+                            let _ = (request, action);
                             return;
                         }
                         bridge::Inbound::MusicBrainzCancel { request } => {
@@ -1542,6 +1563,16 @@ pub fn run(app: App) {
             Event::UserEvent(UserEvent::Link(link)) => {
                 if let Some(link) = inbox.borrow_mut().receive(link) {
                     emit(Outbound::Link { url: link });
+                }
+            }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::MusicOriginal(token, action)) => {
+                if music_open_allowed {
+                    let original = music_inbox.borrow().original(&token);
+                    let owner = ::windows::Win32::Foundation::HWND(window.hwnd() as _);
+                    if matches!(crate::music_drag::perform(owner, original, action), crate::music_drag::Outcome::Unavailable) {
+                        emit(Outbound::MusicOriginalUnavailable);
+                    }
                 }
             }
             #[cfg(windows)]

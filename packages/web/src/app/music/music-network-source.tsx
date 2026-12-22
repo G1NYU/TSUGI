@@ -7,9 +7,10 @@ import {
 } from '@/lib/hosts/shell/music-network';
 import type { EclipseTrack } from '@/lib/music/eclipse';
 
-export function MusicNetworkSource({ profileId, onPlay }: {
+export function MusicNetworkSource({ profileId, onPlay, onDisconnect }: {
   profileId: number;
   onPlay(track: EclipseTrack, results: EclipseTrack[]): void;
+  onDisconnect?(): void;
 }) {
   const heading = React.useId();
   const status = React.useId();
@@ -61,6 +62,7 @@ export function MusicNetworkSource({ profileId, onPlay }: {
   function disconnect() {
     void run(async () => {
       await disconnectMusicNetwork(profileId);
+      onDisconnect?.();
       if (mounted.current) { setConnected(false); setTracks(null); }
       requestAnimationFrame(() => endpoint.current?.focus());
     });

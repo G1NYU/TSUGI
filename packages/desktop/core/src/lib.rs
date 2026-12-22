@@ -16,11 +16,13 @@ pub mod discord;
 pub mod discord_account;
 pub mod downloads;
 pub mod deezer_metadata;
+pub mod dlna;
 pub mod external;
 pub mod licenses;
 pub mod logs;
 pub mod mpv;
 pub mod music_audio;
+mod music_gapless;
 pub mod music_network;
 mod music_resolver;
 #[cfg(any(windows, test))]

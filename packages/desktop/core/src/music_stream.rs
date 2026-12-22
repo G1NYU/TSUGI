@@ -14,7 +14,8 @@ const MAX_SIZE: u64 = 1024 * 1024 * 1024;
 const URI: &CStr = c"tsugi-audio://track";
 const LOAD_FAILED: c_int = -13;
 
-struct NetworkSession { body: String, active: Arc<AtomicBool> }
+enum NetworkRequest { Form(String), Get(Option<ureq::http::HeaderValue>) }
+struct NetworkSession { request: NetworkRequest, active: Arc<AtomicBool> }
 
 pub(crate) struct Source {
     url: String,
@@ -32,9 +33,17 @@ impl Source {
     }
 
     pub(crate) fn network(url: &str, body: String, active: Arc<AtomicBool>, agent: ureq::Agent) -> Arc<Self> {
+        Self::with_network(url, NetworkRequest::Form(body), active, agent)
+    }
+
+    pub(crate) fn network_get(url: &str, auth: Option<ureq::http::HeaderValue>, active: Arc<AtomicBool>, agent: ureq::Agent) -> Arc<Self> {
+        Self::with_network(url, NetworkRequest::Get(auth), active, agent)
+    }
+
+    fn with_network(url: &str, request: NetworkRequest, active: Arc<AtomicBool>, agent: ureq::Agent) -> Arc<Self> {
         Arc::new(Self {
             url: url.to_owned(), headers: Vec::new(), agent,
-            failure: Mutex::new(None), network: Some(NetworkSession { body, active }),
+            failure: Mutex::new(None), network: Some(NetworkSession { request, active }),
             buffered: None, progressive: None,
         })
     }
@@ -98,6 +107,11 @@ impl Source {
         self.buffered.as_ref().map(Vec::capacity)
     }
 
+    #[cfg(test)]
+    pub(crate) fn initial_network_bytes(&self) -> Result<Vec<u8>, &'static str> {
+        self.fetch(0, None).map(|chunk| chunk.bytes)
+    }
+
     fn fetch(&self, start: u64, total: Option<u64>) -> Result<Chunk, &'static str> {
         if self.failure().is_some() {
             return Err("The media reader has stopped.");
@@ -121,18 +135,23 @@ impl Source {
         }
         let end = (start + CHUNK - 1).min(total.unwrap_or(MAX_SIZE) - 1);
         let range = format!("bytes={start}-{end}");
-        let mut response = if let Some(session) = &self.network {
+        let mut response = if let Some(NetworkSession { request: NetworkRequest::Form(body), .. }) = &self.network {
             self.agent.post(&self.url)
                 .header("Range", &range)
                 .header("Accept-Encoding", "identity")
                 .header("Content-Type", "application/x-www-form-urlencoded")
-                .send(session.body.as_bytes())
+                .send(body.as_bytes())
         } else {
             let request = self.agent.get(&self.url)
                 .header("Range", &range)
-                .header("Accept-Encoding", "identity")
-                // Each bounded request must work even when a server closes TLS.
-                .header("Connection", "close");
+                .header("Accept-Encoding", "identity");
+            let request = match &self.network {
+                Some(NetworkSession { request: NetworkRequest::Get(Some(auth)), .. }) =>
+                    request.header("Authorization", auth.clone()),
+                Some(_) => request,
+                // Preserve the established provider transport behavior.
+                None => request.header("Connection", "close"),
+            };
             self.headers.iter().fold(request, |req, (name, value)| {
                 req.header(name.as_str(), value.as_str())
             }).call()
@@ -280,6 +299,27 @@ pub(crate) unsafe fn register(mpv: &Mpv, source: &Arc<Source>) -> Result<(), Str
     }
 }
 
+/// # Safety
+/// Keep the slots alive until mpv has been destroyed.
+pub(crate) unsafe fn register_gapless(
+    mpv: &Mpv, slots: &Arc<crate::music_gapless::StreamSlots>,
+) -> Result<(), String> {
+    let register: Register = unsafe { mpv.symbol("mpv_stream_cb_add_ro")? };
+    let code = unsafe {
+        register(mpv.handle(), c"tsugi-gapless".as_ptr(), Arc::as_ptr(slots).cast_mut().cast(), open_gapless)
+    };
+    if code < 0 { Err("Could not register the native gapless media reader.".into()) }
+    else { Ok(()) }
+}
+
+unsafe extern "C" fn open_gapless(context: *mut c_void, uri: *mut c_char, info: *mut StreamInfo) -> c_int {
+    if context.is_null() || uri.is_null() || info.is_null() { return LOAD_FAILED; }
+    // SAFETY: the decoder owner retains the registered slots and mpv owns uri/info.
+    let slots = unsafe { &*context.cast::<crate::music_gapless::StreamSlots>() };
+    let Some(source) = slots.source(unsafe { CStr::from_ptr(uri) }) else { return LOAD_FAILED; };
+    unsafe { open_source(source, info) }
+}
+
 unsafe extern "C" fn open(context: *mut c_void, uri: *mut c_char, info: *mut StreamInfo) -> c_int {
     if context.is_null() || uri.is_null() || info.is_null() {
         return LOAD_FAILED;
@@ -295,6 +335,10 @@ unsafe extern "C" fn open(context: *mut c_void, uri: *mut c_char, info: *mut Str
         Arc::increment_strong_count(source);
         Arc::from_raw(source)
     };
+    unsafe { open_source(source, info) }
+}
+
+unsafe fn open_source(source: Arc<Source>, info: *mut StreamInfo) -> c_int {
     let chunk = match source.fetch(0, None) {
         Ok(chunk) => chunk,
         Err(message) => {
