@@ -520,6 +520,24 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
     if(variant==='dither-release') {
       await captureSignal('ready');
       const stage=core.locator('.tsugi-taste-core-stage');
+      const tint=stage.locator('.tsugi-taste-dither[data-tint-ready][data-tint-running]');
+      await tint.waitFor();
+      const colors=await tint.evaluate(node=>{
+        const animation=node.getAnimations({subtree:true}).find(item=>item.animationName==='taste-dither-tint');
+        if(!animation)return null;
+        const bitmap=()=>node.querySelector('canvas').toDataURL();
+        const original=bitmap();
+        const sample=time=>{
+          animation.currentTime=time;
+          return getComputedStyle(node,'::after').backgroundPosition;
+        };
+        animation.pause();
+        const start=sample(0), midpoint=sample(5500);
+        animation.play();
+        return {start,midpoint,sameBitmap:original===bitmap(),mask:getComputedStyle(node,'::after').maskImage};
+      });
+      assert.ok(colors&&colors.start!==colors.midpoint&&colors.sameBitmap&&colors.mask.startsWith('url("data:image/png'),
+        'the rear tint travels over the unchanged particle pattern');
       for(const width of [2560,440]){
         await page.setViewportSize({width,height:width===2560?1440:900});
         await stage.scrollIntoViewIfNeeded();
@@ -597,6 +615,7 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
       await page.screenshot({path:join(screenshotDir,'TSUGI-Taste-Dither-Compact.png')});
       await page.emulateMedia({reducedMotion:'reduce'});
       assert.equal(await field.isVisible(),false,'reduced motion hides the decorative field');
+      assert.equal(await core.locator('[data-tint-running]').count(),0,'reduced motion also stops the color drift');
       const reducedDraws=await page.evaluate(()=>window.__tasteDraws);
       await core.hover();
       await core.click();

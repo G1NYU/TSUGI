@@ -17,7 +17,8 @@ export function Dither({ active, processing }: { active: boolean; processing: bo
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext('2d');
-    if (!active || !canvas || !ctx) return;
+    const field = canvas?.parentElement;
+    if (!active || !canvas || !ctx || !field) return;
     let visible = false, frame = 0, start = 0, last = -Infinity;
     const media = matchMedia('(prefers-reduced-motion: no-preference) and (forced-colors: none)');
     let color = '';
@@ -48,10 +49,12 @@ export function Dither({ active, processing }: { active: boolean; processing: bo
     }
 
     function sync() {
-      if (!canvas) return;
+      if (!canvas || !field) return;
       cancelAnimationFrame(frame);
       frame = 0;
-      if (!visible || document.hidden || !media.matches) return;
+      const show = visible && !document.hidden && media.matches;
+      field.toggleAttribute('data-tint-running', show && !processing);
+      if (!show) return;
       const width = Math.min(160, Math.round(canvas.clientWidth / 3));
       const height = Math.min(76, Math.round(canvas.clientHeight / 3));
       if (!width || !height) return;
@@ -59,6 +62,11 @@ export function Dither({ active, processing }: { active: boolean; processing: bo
       if (canvas.height !== height) canvas.height = height;
       color = getComputedStyle(canvas).color;
       draw(start && processing ? Math.min(1.25, (performance.now() - start) / 1000) : 0);
+      // A static alpha mask lets CSS move the color without redrawing the particles.
+      if (!processing) {
+        field.style.setProperty('--taste-dither-mask', `url("${canvas.toDataURL()}")`);
+        field.setAttribute('data-tint-ready', '');
+      }
       if (processing && (!start || performance.now() - start < 1250)) frame = requestAnimationFrame(tick);
     }
 
@@ -70,6 +78,9 @@ export function Dither({ active, processing }: { active: boolean; processing: bo
     document.addEventListener('visibilitychange', sync);
     return () => {
       cancelAnimationFrame(frame);
+      field.removeAttribute('data-tint-running');
+      field.removeAttribute('data-tint-ready');
+      field.style.removeProperty('--taste-dither-mask');
       observer.disconnect();
       resize.disconnect();
       media.removeEventListener('change', sync);
@@ -77,5 +88,5 @@ export function Dither({ active, processing }: { active: boolean; processing: bo
     };
   }, [active, processing]);
 
-  return <span className="tsugi-taste-dither" aria-hidden="true"><canvas ref={ref} data-taste-dither/></span>;
+  return <span className="tsugi-taste-dither" data-processing={processing||undefined} aria-hidden="true"><canvas ref={ref} data-taste-dither/></span>;
 }

@@ -133,6 +133,16 @@
 :root[data-tsugi-tone="light"] .tsugi-taste-core-stage > svg { color:#263a54; }
 .tsugi-taste-dither {position:absolute;inset:0;z-index:-1;pointer-events:none;color:var(--taste-core-tone);opacity:.08}
 .tsugi-taste-dither canvas {display:block;inline-size:100%;block-size:100%;image-rendering:pixelated}
+.tsugi-taste-dither:not([data-processing])::after {
+  content:""; position:absolute; inset:0;
+  mask:var(--taste-dither-mask,linear-gradient(transparent,transparent)) center / 100% 100% no-repeat;
+  background:linear-gradient(105deg,#637c9b 8%,#86aacf 26%,#b0d1ee 45%,#748dab 62%,#8baed1 81%,#9fbad7 96%) 0 0 / 220% 100%;
+  animation:taste-dither-tint 11s ease-in-out infinite alternate paused;
+}
+.tsugi-taste-dither[data-tint-running]::after { animation-play-state:running; }
+.tsugi-taste-dither:not([data-processing])[data-tint-ready] canvas { opacity:0; }
+@keyframes taste-dither-tint { to { background-position:100% 0; } }
+
 .tsugi-taste-core[data-signal-state=asking] .tsugi-taste-dither {opacity:.34}
 .tsugi-taste-core-status {
   justify-self:center;color:var(--desk-muted);text-align:center;
