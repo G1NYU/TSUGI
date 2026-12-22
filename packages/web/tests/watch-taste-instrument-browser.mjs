@@ -55,6 +55,22 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
         if(mode===this.POINTS&&this.canvas.closest('.tsugi-taste-core')) window.__tasteDraws++;
         return draw.call(this,mode,...args);
       };
+      if(variant==='dither-release') {
+        const proto=WebGL2RenderingContext.prototype;
+        const locate=proto.getUniformLocation, write=proto.uniform1f;
+        const motionUniforms=new WeakMap();
+        window.__tasteMotion={pulse:1,pull:0};
+        proto.getUniformLocation=function(program,name){
+          const location=locate.call(this,program,name);
+          if(location&&['pulse','pull'].includes(name)&&this.canvas.closest('.tsugi-taste-core'))motionUniforms.set(location,name);
+          return location;
+        };
+        proto.uniform1f=function(location,value){
+          const name=location&&motionUniforms.get(location);
+          if(name)window.__tasteMotion[name]=value;
+          return write.call(this,location,value);
+        };
+      }
       host.communityThreads=['welcome'];
       host.communityMediaThreads=true;
       host.traktHype=true;
@@ -486,7 +502,33 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
 
     await page.emulateMedia({reducedMotion:'no-preference'});
     await core.scrollIntoViewIfNeeded();
-    if(variant==='dither-release') await captureSignal('ready');
+    if(variant==='dither-release') {
+      await captureSignal('ready');
+      const stage=core.locator('.tsugi-taste-core-stage');
+      for(const width of [2560,440]){
+        await page.setViewportSize({width,height:width===2560?1440:900});
+        await stage.scrollIntoViewIfNeeded();
+        const box=await stage.boundingBox();
+        assert.ok(box);
+        const x=box.x+box.width/2+box.height*.12,y=box.y+box.height*.42;
+        await page.mouse.move(x,y);
+        await page.waitForFunction(()=>window.__tasteMotion.pull>.85);
+        await page.mouse.click(x,y);
+        assert.ok(await query.evaluate(el=>el===document.activeElement),'mascot click still focuses search');
+        await page.waitForFunction(()=>window.__tasteMotion.pulse>0&&window.__tasteMotion.pulse<.9);
+        if(width===2560){
+          await page.clock.runFor(140);
+          await stage.screenshot({path:join(screenshotDir,'TSUGI-Taste-Click-Ripple.png')});
+        }
+        await page.mouse.move(2,2);
+        await page.waitForFunction(()=>window.__tasteMotion.pulse===1&&window.__tasteMotion.pull===0);
+        const draws=await page.evaluate(()=>window.__tasteDraws);
+        await page.clock.runFor(220);
+        assert.equal(await page.evaluate(()=>window.__tasteDraws),draws,'pointer motion does not introduce an idle loop');
+      }
+      await page.setViewportSize({width:2560,height:1440});
+      console.log('PASS real avatar hover and click ripple, focus, and idle at desktop and compact widths');
+    }
     if(variant!=='shared-motion'&&variant!=='dither-release') {
       await core.locator('.tsugi-taste-core-stage > canvas').waitFor();
       await page.waitForFunction(()=>document.querySelector('.tsugi-taste-core')?.hasAttribute('data-core-webgl'));
@@ -540,6 +582,11 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
       await page.screenshot({path:join(screenshotDir,'TSUGI-Taste-Dither-Compact.png')});
       await page.emulateMedia({reducedMotion:'reduce'});
       assert.equal(await field.isVisible(),false,'reduced motion hides the decorative field');
+      const reducedDraws=await page.evaluate(()=>window.__tasteDraws);
+      await core.hover();
+      await core.click();
+      await page.clock.runFor(250);
+      assert.equal(await page.evaluate(()=>window.__tasteDraws),reducedDraws,'reduced motion prevents pointer and click animation');
       await core.press('Enter');
       assert.ok(await query.evaluate(el=>document.activeElement===el),'the instrument remains keyboard-operable');
       console.log('PASS Taste Dither motion and bounded render lifetime, status morph, compact layout and reduced motion');

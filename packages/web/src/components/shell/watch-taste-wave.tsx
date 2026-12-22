@@ -65,7 +65,13 @@ export function WatchTasteWave({state, active, onOpen}: {state:TasteSignal; acti
   return <button ref={root} type="button" className="tsugi-taste-core" aria-label={t`Open TSUGI Command`}
     aria-description={status}
     style={{'--taste-core-tone':tasteSignalColor(state)} as CSSProperties}
-    data-signal-state={state} data-core-webgl={webgl||undefined} onClick={onOpen}>
+    data-signal-state={state} data-core-webgl={webgl||undefined}
+    onPointerMove={event=>{if(webgl&&event.pointerType!=='touch')scene.current?.trackPointer(event.clientX,event.clientY);}}
+    onPointerLeave={()=>scene.current?.trackPointer()}
+    onClick={event=>{
+      if(webgl&&event.detail>0)scene.current?.ripple(event.clientX,event.clientY);
+      onOpen();
+    }}>
     <span className="tsugi-taste-core-stage" aria-hidden="true">
       <Dither active={active} processing={state==='asking'}/>
       <canvas ref={canvas}/>
