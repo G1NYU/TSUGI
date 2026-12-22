@@ -250,6 +250,10 @@
   margin-inline:calc(-1 * var(--oto-gap,32px));width:auto;min-width:0;
   margin-block-start:calc(var(--tsugi-window-strip,36px) - 52px);
 }
+:root[data-host='desktop'] .tsugi-oto .oto-anime-music[data-mode=music] .hero-art {
+  inset-block-start:calc(-1 * var(--oto-titlebar-overlap));
+  height:calc(var(--hero-height) + var(--oto-titlebar-overlap));
+}
 .oto-anime-music{margin:0;min-height:80dvh}
 .oto-anime-music .tabs:has(#oto-tab-video[aria-selected=true])::before{transform:translateX(100%)}
 .oto-anime-music .hero-art>img{

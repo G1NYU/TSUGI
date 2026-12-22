@@ -31,6 +31,26 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     assert.ok(artRequests.some(url=>url.includes('tsugi-fixture')),'the catalogue artwork reached the image loader');
     assert.ok(await page.evaluate(()=>window.__readerFixture.musicMetadataRequests.some(message=>message.operation==='home')),'the connected provider was called for Home');
     await verifyCinematicThemeMaterials({page,music,nav,screenshotDir});
+    for (const [width,height] of [[2048,1124],[440,850]]) {
+      await page.setViewportSize({width,height});
+      const chrome=await music.evaluate(node=>{
+        const art=node.querySelector('.oto-discover-hero-art').getBoundingClientRect();
+        const header=node.querySelector('.oto-workspace-titlebar');
+        const bar=header.getBoundingClientRect();
+        const breadcrumb=node.querySelector('.oto-breadcrumb').getBoundingClientRect();
+        const close=document.querySelector('[data-ui="window-controls"] button[data-name="close"]');
+        const box=close.getBoundingClientRect();
+        return {artTop:art.top,artEnd:art.right,barEnd:bar.bottom,crumb:breadcrumb.top,closeEnd:box.right,
+          hit:close.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)),
+          fill:getComputedStyle(header).backgroundImage,shadow:getComputedStyle(header).boxShadow};
+      });
+      assert.ok(Math.abs(chrome.artTop)<=1&&chrome.artEnd>=width-1,JSON.stringify(chrome));
+      assert.ok(chrome.crumb>=chrome.barEnd&&chrome.hit&&chrome.closeEnd<width,JSON.stringify(chrome));
+      assert.equal(chrome.shadow,'none','no shared titlebar separator');
+      assert.match(chrome.fill,/linear-gradient/,'art remains visible beneath caption controls');
+      if(screenshotDir) await page.screenshot({path:join(screenshotDir,'titlebar-music-discover-'+width+'.png'),animations:'disabled'});
+    }
+    await page.setViewportSize({width:1440,height:940});
     const header=music.locator('.oto-topbar[data-discover-available]');
     assert.equal(await header.getByRole('button',{name:/Search|Discover|Library/}).count(),0,'the sidebar owns Search, Discover and Library');
     assert.equal(await header.getByRole('button',{name:'Open saved tracks',exact:true}).count(),0,'Discover does not duplicate the Saved tracks route');
@@ -39,6 +59,16 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     assert.equal(await music.getAttribute('data-music-view'),'library');
     assert.equal(await header.getByRole('button',{name:'Open saved tracks',exact:true}).count(),0,'Library also leaves Saved tracks in its sidebar');
     await music.getByRole('heading',{name:'Saved tracks',exact:true}).waitFor();
+    const libraryChrome=await music.evaluate(node=>{
+      const art=node.querySelector('.oto-workspace-backdrop img');
+      const css=getComputedStyle(node.querySelector('.oto-workspace-titlebar'));
+      return {hasArt:!!art,artTop:art?.parentElement.getBoundingClientRect().top,fill:css.backgroundImage,shadow:css.boxShadow};
+    });
+    assert.equal(libraryChrome.shadow,'none','the library also has no titlebar line');
+    if(libraryChrome.hasArt) {
+      assert.ok(Math.abs(libraryChrome.artTop)<=1,'the active album wash continues to the top outside Discover');
+      assert.match(libraryChrome.fill,/linear-gradient/);
+    } else assert.equal(libraryChrome.fill,'none','no art means ordinary solid chrome');
     if(screenshotDir) await page.screenshot({path:join(screenshotDir,'music-library-saved-no-shortcut.png'),animations:'disabled'});
     await nav.getByRole('button',{name:'Discover',exact:true}).press('Enter');
     await feature.getByRole('heading',{name:trackTitle,exact:true}).waitFor();

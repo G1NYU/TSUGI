@@ -106,6 +106,9 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
       const measured=await vault.evaluate(el=>{
         const measure=(selector)=>el.querySelector(selector).getBoundingClientRect();
         const art=el.querySelector('.kura-hero-art');
+        const titlebar=el.querySelector('.tsugi-workspace-titlebar');
+        const close=document.querySelector('[data-ui="window-controls"] button[data-name="close"]');
+        const closeBox=close.getBoundingClientRect();
         const hero=el.querySelector('.kura-hero');
         const row=el.querySelector('[data-vault-job-id]');
         const lists=[...el.querySelectorAll('.tsugi-dashboard-list')];
@@ -120,6 +123,8 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
         });
         const commandSizes=['.kura-archive-toggle','.kura-search-downloads label','.kura-search-downloads > button'].map(selector=>measure(selector).height);
         return {destinationLine:getComputedStyle(destination).borderBlockStartWidth,groups,commandSizes,pageWidth:innerWidth,scrollWidth:document.documentElement.scrollWidth,
+          artTop:art.getBoundingClientRect().top,artEnd:art.getBoundingClientRect().right,titlebarDivider:getComputedStyle(titlebar).boxShadow,
+          closeHit:close.contains(document.elementFromPoint(closeBox.x+closeBox.width/2,closeBox.y+closeBox.height/2)),
           x:measure('#kura-hero-title').left,controlsX:measure('.kura-controls').left,
           heroHeight:hero.clientHeight,mask:getComputedStyle(art).maskImage,
           queueBeforeComposer:measure("#kura-transfers").top<measure("#kura-link-capture").top,
@@ -133,6 +138,8 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
           await live.screenshot({path:join(screenshotDir,'vault-transfer-after.png'),animations:'disabled'});
         }
       }
+      assert.ok(Math.abs(measured.artTop)<=1&&measured.artEnd>=width-1&&measured.closeHit,JSON.stringify(measured));
+      assert.equal(measured.titlebarDivider,'none','Vault has no caption separator');
       assert.equal(await title.count(),1,'one Vault title names the workspace');
       assert.equal(await hero.getByRole('heading',{name:'Vault'}).count(),1);
       assert.ok(Math.abs(measured.x-measured.controlsX)<=1&&measured.scrollWidth<=width+1,JSON.stringify(measured));

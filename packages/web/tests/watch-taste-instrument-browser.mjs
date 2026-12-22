@@ -201,8 +201,8 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
           client:el.clientWidth,
           rail:el.querySelector('.tsugi-watch-shared-rail')?.getBoundingClientRect().right ?? 0,
         }));
-        assert.ok(Math.abs(art.y-hostBounds.strip)<=1&&Math.abs(art.x-hostBounds.rail)<=2&&
-          Math.abs(art.x+art.width-hostBounds.client)<=2,'artwork reaches the strip, rail and right edge '+JSON.stringify({width,art,hostBounds}));
+        assert.ok(Math.abs(art.y)<=1&&hostBounds.strip===0&&Math.abs(art.x-hostBounds.rail)<=2&&
+          Math.abs(art.x+art.width-hostBounds.client)<=2,'artwork reaches the window top, rail and right edge '+JSON.stringify({width,art,hostBounds}));
         assert.ok(date.y>=art.y&&date.y+date.height<=art.y+art.height&&
           greeting.x>=art.x+12&&date.x+date.width<=art.x+art.width-12,'masthead stays clear of the bleed edges '+width);
         assert.ok(date.x>=greeting.x+greeting.width||date.y>=greeting.y+greeting.height,

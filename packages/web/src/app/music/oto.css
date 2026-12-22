@@ -5,7 +5,9 @@
   --oto-player-lift:20px;
   --tsugi-player-height:calc(var(--oto-measured-player-height,96px) + var(--oto-player-lift));
   --oto-gap:32px;
-  padding:52px var(--oto-gap) 48px calc(var(--tsugi-rail-width,208px) + var(--oto-gap));
+  --oto-workspace-top:52px;
+  --oto-titlebar-overlap:calc(var(--tsugi-window-strip) + var(--oto-workspace-top) - 52px);
+  padding:var(--oto-workspace-top) var(--oto-gap) 48px calc(var(--tsugi-rail-width,208px) + var(--oto-gap));
   color:var(--tsugi-ink);
   background:var(--tsugi-canvas);
   font-family:var(--tsugi-font);
@@ -412,7 +414,7 @@
   :root[data-host='desktop'] .oto-player .oto-transport { gap:12px; }
 }
 @media(max-width:760px) {
-  :root[data-host='desktop'] .tsugi-oto[data-page='music'] { --oto-gap:18px; padding-top:48px; }
+  :root[data-host='desktop'] .tsugi-oto[data-page='music'] { --oto-gap:18px; --oto-workspace-top:48px; }
   .tsugi-oto .oto-topbar { gap:14px; margin-bottom:20px; }
   .tsugi-oto .oto-breadcrumb { gap:8px; font-size:10px; }
   .tsugi-oto .oto-search-shortcut { inline-size:44px; min-height:44px; justify-content:center; padding:0; }
@@ -720,7 +722,12 @@
 /* Exact artwork atmosphere from the approved browsing preview, using only
    the current recording's already supported artwork loader. */
 .oto-workspace-backdrop { position:fixed; inset:var(--tsugi-window-strip,36px) 0 0 0; z-index:0; pointer-events:none; overflow:hidden; background:var(--tsugi-canvas); }
-:root[data-host='desktop'] .oto-workspace-backdrop { inset-inline-start:var(--tsugi-rail-width); }
+:root[data-host='desktop'] .oto-workspace-backdrop { inset-block-start:0; inset-inline-start:var(--tsugi-rail-width); }
+:root[data-host='desktop'] .tsugi-oto:has(> .oto-workspace-backdrop img),
+:root[data-host='desktop'] .tsugi-oto[data-music-view='discover']:has(.tsugi-music-workspace:not([hidden]) .oto-discover-editorial[data-artwork=true]),
+:root[data-host='desktop'] .tsugi-oto[data-music-view='anime-music']:has(.oto-anime-music[data-mode=music]) {
+  --tsugi-workspace-chrome-fill:var(--tsugi-artwork-chrome-fill);
+}
 .oto-workspace-backdrop > .oto-workspace-art { display:block; width:100%; height:100%; object-fit:cover; filter:blur(44px) saturate(.8); transform:scale(1.12); opacity:.82; }
 .oto-workspace-backdrop > span.oto-workspace-art { display:none; }
 .oto-workspace-backdrop::after { content:''; position:absolute; inset:0; background:linear-gradient(100deg,color-mix(in srgb,var(--tsugi-canvas) 82%,transparent),color-mix(in srgb,var(--tsugi-canvas) 69%,transparent) 46%,color-mix(in srgb,var(--tsugi-canvas) 85%,transparent) 100%); }

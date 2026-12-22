@@ -1,6 +1,9 @@
 /* Vault's live download workspace uses the shared palette and original artwork. */
 :root[data-host='desktop'] .tsugi-vault-root.kura-page {
-  padding:58px var(--tsugi-page-gap,32px) 116px calc(var(--tsugi-rail-width) + var(--tsugi-page-gap,32px));
+  --kura-top-space:58px;
+  --kura-side-space:var(--tsugi-page-gap,32px);
+  --tsugi-workspace-chrome-fill:var(--tsugi-artwork-chrome-fill);
+  padding:0 var(--kura-side-space) 116px calc(var(--tsugi-rail-width) + var(--kura-side-space));
   min-width:0;
   font-family:var(--tsugi-font);
   color:var(--tsugi-ink);
@@ -20,13 +23,18 @@
 .kura-page button:disabled { cursor:not-allowed; opacity:.45; }
 /* Use Music's typographic hierarchy and art treatment, not its carousel.
    Vault has one title, one art fade and a queue immediately beneath it. */
-.kura-page .tsugi-vault-page-header { min-height:44px; margin:0 0 8px; padding:0; border:0; gap:8px 16px; }
+.kura-page .tsugi-vault-page-header { max-width:none; min-height:44px; margin:0 0 8px; padding:0; border:0; gap:8px 16px; }
 .kura-location { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:0; color:var(--tsugi-muted); font-size:12px; }
 .kura-location > span { opacity:.64; }
 .kura-page .kura-library-links { gap:8px; }
 .kura-page .kura-library-links .tsugi-read-action { background:transparent; color:var(--tsugi-muted); }
 .kura-page .kura-library-links .tsugi-read-action:hover:not(:disabled) { color:var(--tsugi-ink); background:var(--tsugi-row-hover); }
 .kura-page .kura-eyebrow { color:var(--tsugi-muted); font-size:var(--tsugi-meta-size,12px); font-weight:500; line-height:var(--tsugi-meta-leading,1.5); margin:0; }
+:root[data-host='desktop'] .kura-masthead {
+  position:relative; isolation:isolate; padding-block-start:var(--kura-top-space);
+}
+:root[data-host='desktop'] .kura-masthead .kura-hero { position:static; isolation:auto; }
+:root[data-host='desktop'] .kura-masthead .kura-hero-art { inset-inline:calc(-1 * var(--kura-side-space)); }
 .kura-hero {
   --kura-hero-direction:to right;
   position:relative; isolation:isolate; display:grid; align-items:end;
@@ -282,7 +290,7 @@
   .kura-page .tsugi-dashboard-right .tsugi-dashboard-panel { padding:22px; }
 }
 @media(max-width:1300px) {
-  :root[data-host='desktop'] .tsugi-vault-root.kura-page { padding-inline:calc(var(--tsugi-rail-width) + 24px) 24px; }
+  :root[data-host='desktop'] .tsugi-vault-root.kura-page { --kura-side-space:24px; }
   .kura-page .tsugi-vault-manager.tsugi-vault-workspace { grid-template-columns:minmax(0,1fr) 236px; gap:18px; }
   .kura-page .tsugi-dashboard-right .tsugi-dashboard-panel { padding:16px; }
   .kura-page .tsugi-dashboard-center .tsugi-vault-composer { padding:19px; }
@@ -309,7 +317,7 @@
   .kura-page .kura-library-links .tsugi-read-action { font-size:10px; padding-inline:8px; }
 }
 @media(max-width:760px) {
-  :root[data-host='desktop'] .tsugi-vault-root.kura-page { padding:52px 16px 112px calc(var(--tsugi-rail-width) + 16px); }
+  :root[data-host='desktop'] .tsugi-vault-root.kura-page { --kura-top-space:52px; --kura-side-space:16px; padding-block-end:112px; }
   .kura-page .tsugi-vault-page-header { margin-bottom:17px; gap:11px; }
   .kura-page .kura-library-links { gap:5px; }
   .kura-page .kura-library-links .tsugi-read-action { min-height:31px; padding:7px 8px; background:var(--tsugi-surface); }
@@ -330,7 +338,7 @@
   .kura-footer { font-size:8px; }
 }
 @media(max-width:560px) {
-  :root[data-host='desktop'] .tsugi-vault-root.kura-page { padding-inline:calc(var(--tsugi-rail-width) + 12px) 12px; }
+  :root[data-host='desktop'] .tsugi-vault-root.kura-page { --kura-side-space:12px; }
   .kura-page .kura-library-links { width:100%; }
   .kura-page .kura-library-links .tsugi-read-action { flex:1; min-width:0; gap:5px; font-size:9px; padding:8px 6px; }
   .kura-page .kura-library-links .tsugi-read-action svg { width:13px; height:13px; }
@@ -582,6 +590,7 @@
 }
 @media(forced-colors:active) {
   .kura-page .kura-hero .kura-hero-art { visibility:hidden; }
+  :root[data-host='desktop'] .tsugi-vault-root.kura-page { --tsugi-workspace-chrome-fill:Canvas; }
   .kura-page .kura-hero-actions .tsugi-read-action { border-color:ButtonText; }
   .kura-page .kura-search-downloads label:focus-within { outline-color:Highlight; }
 }

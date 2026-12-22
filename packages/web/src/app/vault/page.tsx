@@ -58,27 +58,29 @@ export function VaultPage({ track = null }: { track?: { id: string; title: strin
     requestAnimationFrame(() => videoTrigger.current?.focus({ preventScroll: true }));
   }
   return <><main className="tsugi-vault-root kura-page" data-page="vault" hidden={!!video} inert={!!video}>
-    <header className="tsugi-vault-page-header">
-      <p className="kura-location"><Trans>Your space</Trans><span aria-hidden="true"> / </span><Trans>Vault</Trans></p>
-      <div className="tsugi-vault-actions kura-library-links">
-        {actions?.openBooks && <button className="tsugi-read-action" onClick={actions.openBooks} disabled={busy}><BrushBook aria-hidden/><Trans>Local books</Trans></button>}
-        <button className="tsugi-read-action" onClick={actions?.openLocalMusic} disabled={busy || !actions?.openLocalMusic}><BrushDisc aria-hidden/><Trans>Local music</Trans></button>
-        <button className="tsugi-read-action" onClick={actions?.openVideoDownloads} disabled={busy || !actions?.openVideoDownloads}><BrushDownload aria-hidden/><Trans>Video downloads</Trans></button>
-      </div>
-    </header>
-
-    <section className="kura-hero" aria-labelledby="kura-hero-title" data-ui="kura-hero">
-      <LandscapeDecoration className="kura-hero-art" fallback="/design/kura/hero-kura.webp"/>
-      <div className="kura-hero-copy">
-        <p className="kura-eyebrow"><Trans>Download center</Trans></p>
-        <h1 id="kura-hero-title"><Trans>Vault</Trans></h1>
-        <p className="kura-hero-description"><Trans>Save files to your library and manage your transfers.</Trans></p>
-        <div className="kura-hero-actions">
-          <button type="button" {...magneticAction} className="tsugi-read-action tsugi-series-primary" disabled={!nativeSupported || busy} onClick={() => focusPanel(capture, true)}><BrushPlus aria-hidden/><span><Trans>Add links</Trans></span></button>
-          <button type="button" className="tsugi-read-action kura-hero-secondary" data-surface-finish="glass-pill" disabled={!nativeSupported || busy} onClick={() => focusPanel(transfers)}><Trans>View transfers</Trans><BrushRight aria-hidden/></button>
+    <div className="kura-masthead">
+      <header className="tsugi-vault-page-header">
+        <p className="kura-location"><Trans>Your space</Trans><span aria-hidden="true"> / </span><Trans>Vault</Trans></p>
+        <div className="tsugi-vault-actions kura-library-links">
+          {actions?.openBooks && <button className="tsugi-read-action" onClick={actions.openBooks} disabled={busy}><BrushBook aria-hidden/><Trans>Local books</Trans></button>}
+          <button className="tsugi-read-action" onClick={actions?.openLocalMusic} disabled={busy || !actions?.openLocalMusic}><BrushDisc aria-hidden/><Trans>Local music</Trans></button>
+          <button className="tsugi-read-action" onClick={actions?.openVideoDownloads} disabled={busy || !actions?.openVideoDownloads}><BrushDownload aria-hidden/><Trans>Video downloads</Trans></button>
         </div>
-      </div>
-    </section>
+      </header>
+
+      <section className="kura-hero" aria-labelledby="kura-hero-title" data-ui="kura-hero">
+        <LandscapeDecoration className="kura-hero-art" fallback="/design/kura/hero-kura.webp"/>
+        <div className="kura-hero-copy">
+          <p className="kura-eyebrow"><Trans>Download center</Trans></p>
+          <h1 id="kura-hero-title"><Trans>Vault</Trans></h1>
+          <p className="kura-hero-description"><Trans>Save files to your library and manage your transfers.</Trans></p>
+          <div className="kura-hero-actions">
+            <button type="button" {...magneticAction} className="tsugi-read-action tsugi-series-primary" disabled={!nativeSupported || busy} onClick={() => focusPanel(capture, true)}><BrushPlus aria-hidden/><span><Trans>Add links</Trans></span></button>
+            <button type="button" className="tsugi-read-action kura-hero-secondary" data-surface-finish="glass-pill" disabled={!nativeSupported || busy} onClick={() => focusPanel(transfers)}><Trans>View transfers</Trans><BrushRight aria-hidden/></button>
+          </div>
+        </div>
+      </section>
+    </div>
 
     <NativeVaultQueue track={track} captureRef={capture} transfersRef={transfers} navigationDisabled={busy}
       onPlayVideo={(file, trigger) => { videoTrigger.current = trigger; setVideo(file); }}/>

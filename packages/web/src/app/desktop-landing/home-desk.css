@@ -30,7 +30,7 @@
 .tsugi-home-desk :where(.mast,.shell) h1,.tsugi-home-desk :where(.mast,.shell) h2,.tsugi-home-desk :where(.mast,.shell) h3{text-wrap:balance}
 .tsugi-home-desk :where(.mast,.shell) p{text-wrap:pretty}
 .tsugi-home-desk .num{font-variant-numeric:tabular-nums}
-.tsugi-home-desk .mast{border-bottom:1px solid var(--rule);background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(24px) saturate(125%);position:sticky;top:var(--tsugi-window-strip,36px);z-index:5}
+.tsugi-home-desk .mast{background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(24px) saturate(125%);position:sticky;top:var(--tsugi-window-strip,36px);z-index:5}
 .tsugi-home-desk[data-view='home']{padding-block-start:0}
 .tsugi-home-desk[data-view='home'] .mast{
   /* The same surface starts at the real window edge. Keep its controls below

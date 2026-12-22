@@ -81,6 +81,7 @@ export async function verifyHomeBackgroundBrowser({ browser, origin, installDesk
         return canvas.toDataURL('image/jpeg',.89).split(',')[1];
       },[w,h])), 'base64');
       await waitWallpaper('ocean');
+      assert.equal(await home.locator('.mast').evaluate(el=>getComputedStyle(el).borderBottomWidth),'0px','the Home masthead has no separator');
       await photo('default');
       const baseline = await geometry();
       await openSetting();

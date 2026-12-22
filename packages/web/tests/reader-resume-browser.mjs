@@ -162,6 +162,8 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
     await sourceCover.waitFor();
     for(const width of [2048,390]) {
       await page.setViewportSize({width,height:1124});
+      const strip=read.locator('.tsugi-workspace-titlebar');
+      assert.equal(await strip.evaluate(el=>getComputedStyle(el).boxShadow),'none','Reader shares the divider-free titlebar');
       assert.match(await hero.getByRole('heading').first().evaluate(el=>getComputedStyle(el).fontFamily),/^(?:Interface|"Inter Display"),/,'Reader spotlight uses interface typography at '+width);
       const backdrop = await sourceArt.evaluate(node=>({filter:getComputedStyle(node).filter,scale:getComputedStyle(node).scale}));
       assert.deepEqual(backdrop,{filter:'brightness(0.75) blur(4px)',scale:'1.04'},'only the enlarged source cover is slightly softened');

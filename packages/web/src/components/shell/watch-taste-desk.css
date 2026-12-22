@@ -21,6 +21,12 @@
 :root[data-host=desktop] .tsugi-direct-watch:has(.tsugi-taste-desk:not([hidden]) [data-taste-bleed]) {
   --tsugi-watch-top-inset:0px;
 }
+:root[data-host=desktop] .tsugi-direct-watch:has(.tsugi-watch-hub[data-watch-pane=taste] > .tsugi-watch-content:not([hidden]) .tsugi-taste-desk:not([hidden]) [data-taste-bleed][data-has-feature]) {
+  --taste-chrome-overlap:max(40px,var(--tsugi-window-strip));
+  --tsugi-workspace-chrome-fill:var(--tsugi-artwork-chrome-fill);
+  border-block-start:0;
+  padding-block-start:var(--taste-chrome-overlap);
+}
 :root[data-host=desktop] .tsugi-watch-hub[data-watch-layout=rail][data-watch-pane=taste]:has(.tsugi-taste-desk:not([hidden]) [data-taste-bleed]) > .tsugi-watch-content {
   grid-row:1;
   --taste-rail-gap:var(--tsugi-page-gap,24px);
@@ -56,6 +62,12 @@
   --desk-hero-ink:#151218; color:#f6f3ed;
 }
 .tsugi-taste-desk .tsugi-taste-hero:not([data-has-feature]) .tsugi-taste-hero-copy > p:not(.tsugi-taste-eyebrow) { color:var(--desk-muted); }
+.tsugi-taste-desk .tsugi-taste-hero[data-taste-bleed][data-has-feature] {
+  overflow:visible;
+}
+.tsugi-taste-desk .tsugi-taste-hero[data-taste-bleed] .tsugi-taste-hero-art {
+  inset-block-start:calc(-1 * var(--taste-chrome-overlap,0px));
+}
 .tsugi-taste-desk .tsugi-taste-hero-art {
   mask-image:linear-gradient(to bottom,#000 76%,transparent);
 }
