@@ -30,23 +30,27 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
       host.send=message=>{
         const scoped=message.action,action=scoped?.action;
         if(message.type!=='stremio-request'||scoped?.kind!=='profile-request'||action?.kind!=='tmdb-asian-drama')return send(message);
-        const {originCountry,page}=action,profileId=scoped.profileId;
-        f.dramaCalls.push({profileId,originCountry,page});
+        const {originCountry,page,featured}=action,profileId=scoped.profileId;
+        f.dramaCalls.push({profileId,originCountry,page,featured});
         const entry=(id,name,originalName,originalLanguage,country=originCountry,year='2026',genreIds=[18,35])=>({id:'tmdb:tv:'+id,mediaType:'series',originCountry:country,name,originalName,originalLanguage,genreIds,description:'A family mystery unfolds across three generations after a quiet town loses one of its own.',poster:'https://image.tmdb.org/t/p/w500/drama-fixture-'+id+'.webp',background:'https://image.tmdb.org/t/p/w1280/drama-fixture-'+id+'.webp',releaseInfo:year+'-03-15'});
         const titles=(base,language,names)=>names.map((name,index)=>entry(base+index,name,undefined,language,originCountry,String(2026-index),[18,[35,9648,80,10765][index%4]]));
-        const data=(items,nextPage=null)=>({profileId,originCountry,page,items,nextPage});
+        const data=(items,nextPage=null)=>({profileId,originCountry,page,items:featured?items.slice(0,1):items,nextPage:featured?null:nextPage});
         const respond=(data,error=null)=>queueMicrotask(()=>f.emitPlayer({type:'stremio-result',request:message.request,data,error}));
         if(originCountry==='JP'){
           const sendJapan=()=>respond(data(titles(778,'ja',['Late Japanese drama','Silent Town','Last Train','Still Water','Blue Hour'])));
           if(f.japanReleased)return sendJapan();
-          f.releaseDrama=()=>{f.japanReleased=true;sendJapan();};
+          const releaseEarlier=f.releaseDrama;
+          f.releaseDrama=()=>{f.japanReleased=true;releaseEarlier?.();sendJapan();};
           return;
         }
         if(originCountry==='TH'&&!f.allowThai)return respond(null,'tmdb-auth');
         if(originCountry==='TH')return respond(data(titles(350,'th',['A Summer in Bangkok','Night Garden','The Old House','Our Season','After the Rain'])));
         if(originCountry==='IN')return respond(data([entry(90021,'An Indian drama','தமிழ் நாடகம்','ta','IN','2024',[18,9648]),...titles(850,'hi',['The Village','A Second Story','Delhi Letters','A Clear Day'])]));
         if(originCountry==='HK')return respond(data([entry(770,'Hong Kong drama','原題','zh')]));
-        if(originCountry==='CN')return respond(data(titles(650,'zh',['The Long Season','In the Valley','Hidden Valley','Meet Me Here','Winter Light']).map(item=>({...item,poster:undefined,background:undefined}))));
+        if(originCountry==='CN'){
+          const current=titles(650,'zh',['The Long Season','In the Valley','Hidden Valley','Meet Me Here','Winter Light']).map(item=>({...item,poster:undefined,background:undefined}));
+          return respond(data(featured?current:[entry(642,'Archive favourite',undefined,'zh','CN','2002'),...current]));
+        }
         if(originCountry==='KR'&&page===1)return respond(data([
           entry(90062,'Spotlight series three','드라마','ko'),
           entry(177,'Spotlight series three','原題','ja'),
@@ -76,7 +80,8 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     const dramaTitle=collection.getByRole('heading',{name:'Asian Drama',exact:true});
     const japanHeading=collection.locator('#tsugi-drama-JP');
     await page.evaluate(()=>document.fonts.ready);
-    for(const heading of [dramaTitle,japanHeading])assert.ok(await heading.evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].replace(/["']/g,'')==='Amanojaku'&&document.fonts.check('400 28px Amanojaku')),'annotated headings use the loaded Amanojaku face');
+    assert.ok(await dramaTitle.evaluate(el=>el.classList.contains('sr-only')&&el.getBoundingClientRect().width<=1),'the duplicate visible hero heading is removed without losing the accessible name');
+    assert.ok(await japanHeading.evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].replace(/["']/g,'')==='Amanojaku'&&document.fonts.check('400 28px Amanojaku')),'country headings keep the loaded Amanojaku face');
     assert.equal(await collection.getByText(/Featured screening|Five screening rooms|The program|Your screening room/).count(),0,'catalogue does not label its visual treatment');
     assert.equal(await collection.locator('.tsugi-drama-mast p').count(),0);
     if(screenshotDir)await page.waitForFunction(()=>{const art=document.querySelector('.tsugi-drama-hero-art img');return art?.complete&&art.naturalWidth>0&&Number(getComputedStyle(art).opacity)>.98;});
@@ -87,6 +92,9 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     assert.equal(await stage.locator('.tsugi-selection-glide').count(),1,'the featured country uses the shared selection marker');
     await region.getByRole('button',{name:'South Korea',exact:true}).press('ArrowRight');
     await hero.getByRole('heading',{name:'The Long Season'}).waitFor();
+    await collection.locator('section[aria-labelledby="tsugi-drama-CN"]').getByRole('button',{name:'Details for Archive favourite'}).waitFor();
+    assert.ok(await page.evaluate(()=>window.__stremioFixture.dramaCalls.some(call=>call.originCountry==='CN'&&call.featured&&call.page===1)),
+      'the current lead comes from the separate recent-popularity feed, not the top archive card');
     assert.equal(await region.getByRole('button',{name:'China',pressed:true}).evaluate(el=>el===document.activeElement),true);
 
     await region.getByRole('button',{name:'Japan',exact:true}).click();
@@ -186,6 +194,7 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     assert.ok((await page.evaluate(()=>window.__stremioFixture.dramaCalls)).every(call=>call.profileId===1));
     for(const width of [2560,2048,1440,1024,768,440,390,360]){
       await page.setViewportSize({width,height:width===2560?1440:900});
+      await watch.evaluate(el=>el.scrollTo({top:0,behavior:'instant'}));
       await sectionNav.getByRole('button',{name:'Featured',exact:true}).click();
       const stageBox = await stage.boundingBox();
       const featuredLayout=await collection.evaluate(el=>{
@@ -194,17 +203,21 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
         const panel=box('.tsugi-drama-hero');
         const copy=box('.tsugi-drama-hero h2');
         const nav=el.querySelector('.tsugi-drama-jump');
+        const featured=box('.tsugi-drama-jump button');
+        const list=box('.tsugi-drama-mast > .tsugi-drama-button');
         const resume=stage.nextElementSibling;
         const firstCountry=resume.nextElementSibling;
         return {
           navInside:nav.getBoundingClientRect().bottom<=copy.top&&nav.getBoundingClientRect().top>=panel.top,
           navPaint:getComputedStyle(nav).backgroundColor,
+          listAligned:Math.abs((featured.top+featured.bottom-list.top-list.bottom)/2)<=1&&featured.right<list.left&&list.right<=innerWidth,
           resumeGap:resume.getBoundingClientRect().top-stage.getBoundingClientRect().bottom,
           firstCountryGap:firstCountry.getBoundingClientRect().top-resume.getBoundingClientRect().bottom,
           countryAlign:Math.abs(box('.tsugi-drama-program').left-copy.left),
-          height:[...el.querySelectorAll('.tsugi-drama-actions>button,.tsugi-drama-jump :is(button,select)')].map(button=>button.getBoundingClientRect().height)
+          height:[...el.querySelectorAll('.tsugi-drama-actions>button,.tsugi-drama-mast :is(button,select)')].map(button=>button.getBoundingClientRect().height)
         };
       });
+      assert.ok(featuredLayout.listAligned,'My drama list aligns with the hero shortcuts at '+width);
       assert.ok(featuredLayout.navInside&&featuredLayout.navPaint==='rgba(0, 0, 0, 0)','shortcuts sit inside Featured without an opaque horizontal bar '+width);
       assert.ok(featuredLayout.resumeGap<=22&&featuredLayout.firstCountryGap<=26&&featuredLayout.countryAlign<=1,'the hero, resume and first shelf share tight aligned spacing at '+width+' '+JSON.stringify(featuredLayout));
       assert.ok(featuredLayout.height.every(height=>height===44),'Featured actions and shortcuts use equal 44px targets at '+width);
@@ -244,18 +257,18 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
         });
         await bounds.screenshot({path:join(screenshotDir,'watch-asian-drama-screenings-'+width+'.png'),animations:'disabled'});
       }
-      const pinned=await collection.evaluate(el=>{
+      const anchored=await collection.evaluate(el=>{
         const scroll=el.closest('[data-page="direct-watch"]'),navigation=el.querySelector('.tsugi-drama-jump');
-        const previous=scroll.scrollTop;
-        const close=document.querySelector('[data-ui="window-controls"] button[data-name="close"]').getBoundingClientRect();
-        const top=Math.max(40,close.bottom);
-        scroll.scrollTop=850;const first=navigation.getBoundingClientRect().top;
-        scroll.scrollTop=1250;const second=navigation.getBoundingClientRect().top;
+        const stage=el.querySelector('.tsugi-drama-premiere');
+        const previous=scroll.scrollTop, offset=()=>navigation.getBoundingClientRect().top-stage.getBoundingClientRect().top;
+        const initial=offset();
+        scroll.scrollTop=850;
+        const after=offset(), offscreen=navigation.getBoundingClientRect().bottom<0;
         scroll.scrollTop=previous;
-        return {first,second,top,width:el.clientWidth,available:el.parentElement.clientWidth};
+        return {initial,after,offscreen,width:el.clientWidth,available:el.parentElement.clientWidth};
       });
-      assert.ok(Math.abs(pinned.first-pinned.second)<2&&Math.abs(pinned.first-pinned.top)<2,'country tabs stay pinned below the window controls at '+width+' '+JSON.stringify(pinned));
-      if(width>=1440)assert.ok(pinned.width>=pinned.available-2,'catalogue uses the available Watch width at '+width);
+      assert.ok(Math.abs(anchored.initial-anchored.after)<2&&anchored.offscreen,'hero shortcuts scroll away with the featured artwork at '+width+' '+JSON.stringify(anchored));
+      if(width>=1440)assert.ok(anchored.width>=anchored.available-2,'catalogue uses the available Watch width at '+width);
       const navFits=await sectionNav.evaluate(el=>el.clientWidth+1>=el.scrollWidth);
       assert.ok(navFits, 'all page shortcuts visible without horizontal scrolling at '+width);
       assert.ok(await sectionNav.getByRole('combobox',{name:'Jump to country shelf'}).evaluate(el=>{
@@ -283,6 +296,7 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     assert.ok(await activeCountry.evaluate(el=>el===document.activeElement&&getComputedStyle(el).borderTopWidth==='1px'),'forced colors keeps a visible region selection and keyboard focus');
     await page.emulateMedia({reducedMotion:'no-preference',forcedColors:'none'});
     await page.setViewportSize({width:390,height:900});
+    await watch.evaluate(el=>el.scrollTo({top:0,behavior:'instant'}));
     await sectionNav.getByRole('button',{name:'Explore all',exact:true}).click();
     const exploreHeading=collection.locator('#tsugi-drama-explore');
     assert.equal(await exploreHeading.evaluate(el=>document.activeElement===el),true);

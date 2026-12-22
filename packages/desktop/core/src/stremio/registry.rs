@@ -136,7 +136,7 @@ pub enum Action {
     TmdbPopular { media_type:String },
     TmdbProviderCatalog { media_type:String, provider:String, region:String },
     TmdbDiscoveryCatalog { media_type:String, collection:String },
-    TmdbAsianDrama { origin_country:String, page:u32 },
+    TmdbAsianDrama { origin_country:String, page:u32, #[serde(default)] featured:bool },
     TmdbFilmCatalog { genre:Option<u32>, origin_country:Option<String> },
     TmdbTitle { media_type:String,item_id:String },
     TmdbReviews { media_type:String,item_id:String },
@@ -811,7 +811,7 @@ impl Worker {
                 Action::TmdbProviderCatalog{media_type,provider,region}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbProviderCatalog{media_type,provider,region}})).is_ok(),
                 Action::TmdbDiscoveryCatalog{media_type,collection}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbDiscoveryCatalog{media_type,collection}})).is_ok(),
                 Action::TmdbFilmCatalog{genre,origin_country}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbFilmCatalog{genre,origin_country}})).is_ok(),
-                Action::TmdbAsianDrama{origin_country,page}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbAsianDrama{origin_country,page}})).is_ok(),
+                Action::TmdbAsianDrama{origin_country,page,featured}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbAsianDrama{origin_country,page,featured}})).is_ok(),
                 Action::TmdbIdentity{media_type,item_id}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbIdentity{media_type,item_id}})).is_ok(),
                 Action::TmdbTitle{media_type,item_id}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbTitle{media_type,item_id}})).is_ok(),
                 Action::TmdbReviews{media_type,item_id}=>return self.3.try_send((request,browse::BrowseRequest{profile_id,kind:browse::ReadKind::TmdbReviews{media_type,item_id}})).is_ok(),
@@ -896,10 +896,10 @@ mod tests {
         assert!(worker.request("passive-title".into(),Action::ProfileRequest{profile_id:1,action:Box::new(Action::BrowseMetadata{source_id:0,media_type:"movie".into(),item_id:"tt123".into()})}));
         assert!(matches!(metadata_rx.try_recv().unwrap().1.kind,browse::ReadKind::TmdbPopular{..}));
         assert!(matches!(metadata_rx.try_recv().unwrap().1.kind,browse::ReadKind::Metadata{..}));
-        assert!(worker.request("regional-feed".into(),Action::ProfileRequest{profile_id:1,action:Box::new(Action::TmdbAsianDrama{origin_country:"IN".into(),page:2})}));
+        assert!(worker.request("regional-feed".into(),Action::ProfileRequest{profile_id:1,action:Box::new(Action::TmdbAsianDrama{origin_country:"IN".into(),page:2,featured:false})}));
         let (request_id,request)=metadata_rx.try_recv().unwrap();
         assert_eq!((request_id.as_str(),request.profile_id),("regional-feed",1));
-        assert!(matches!(request.kind,browse::ReadKind::TmdbAsianDrama{origin_country,page:2} if origin_country=="IN"));
+        assert!(matches!(request.kind,browse::ReadKind::TmdbAsianDrama{origin_country,page:2,featured:false} if origin_country=="IN"));
         let provider_action=serde_json::from_value::<Action>(json!({"kind":"profile-request","profileId":1,
             "action":{"kind":"tmdb-provider-catalog","mediaType":"series","provider":"hbo-max","region":"BE"}})).unwrap();
         assert!(worker.request("provider-feed".into(),provider_action));

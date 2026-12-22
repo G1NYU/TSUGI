@@ -16,17 +16,15 @@
   font-family:var(--offcut-reference-font);font-weight:700;font-optical-sizing:none;font-synthesis:none
 }
 :root[data-host='desktop'] .tsugi-watch-workspace .tsugi-asian-drama .tsugi-drama-hero h2{font-weight:850}
-:root[data-host='desktop'] .tsugi-watch-workspace .tsugi-asian-drama :is(.tsugi-drama-mast h1,.tsugi-drama-country h2){font-family:var(--tsugi-feature-font);font-weight:400;letter-spacing:0;font-synthesis:none}
+:root[data-host='desktop'] .tsugi-watch-workspace .tsugi-asian-drama .tsugi-drama-country h2{font-family:var(--tsugi-feature-font);font-weight:400;letter-spacing:0;font-synthesis:none}
 .tsugi-drama-country h2 span{font-family:var(--tsugi-font,system-ui,sans-serif)}
-.tsugi-asian-drama h1{font-size:clamp(30px,3.4vw,49px)}
 .tsugi-asian-drama h2{font-size:clamp(22px,2.2vw,32px)}
 .tsugi-asian-drama :is(p,small){line-height:1.5}
-.tsugi-asian-drama [tabindex="-1"]{scroll-margin-block-start:var(--drama-jump-offset,64px)}
+.tsugi-asian-drama [tabindex="-1"]{scroll-margin-block-start:calc(var(--tsugi-hero-strip,40px) + 16px)}
 .tsugi-asian-drama [tabindex="-1"]:focus-visible{outline:2px solid var(--tsugi-focus);outline-offset:3px}
 .tsugi-asian-drama button:disabled{opacity:.54;cursor:default}
 .tsugi-drama-mast,.tsugi-drama-section-head{display:flex;align-items:end;justify-content:space-between;gap:12px;min-width:0}
 .tsugi-drama-mast{align-items:center;margin-block:0 12px}
-.tsugi-drama-mast>div{min-width:0;overflow-wrap:anywhere}
 .tsugi-drama-mast .tsugi-drama-button{flex:none;max-width:45%;white-space:normal;text-align:center}
 .tsugi-drama-section-head p{color:var(--tsugi-muted);font-size:13px;margin-block-start:5px}
 .tsugi-drama-button,.tsugi-drama-bookmark,.tsugi-drama-text,.tsugi-drama-jump button{
@@ -40,13 +38,9 @@
 .tsugi-drama-text{border:0;background:transparent;color:var(--tsugi-muted);font-size:13px;padding:0 2px}
 .tsugi-drama-text:hover,.tsugi-drama-bookmark[aria-pressed=true]{color:var(--tsugi-accent)}
 .tsugi-drama-button:not(:disabled):hover,.tsugi-drama-bookmark:not(:disabled):hover{background:var(--tsugi-raised,var(--tsugi-surface));border-color:var(--tsugi-accent)}
-/* Keep the jump links below native chrome without letting content show through. */
 .tsugi-drama-jump{
-  position:sticky;inset-block-start:0;z-index:8;align-self:start;min-width:0;
-  display:flex;align-items:center;gap:clamp(4px,1vw,12px);padding-block:3px 8px;
-  margin-block-end:var(--drama-gap);background:var(--tsugi-canvas)
+  min-width:0;display:flex;align-items:center;gap:clamp(4px,1vw,12px);
 }
-:root[data-host='desktop'] .tsugi-direct-watch .tsugi-drama-jump{inset-block-start:calc(-1 * var(--tsugi-watch-top-inset,0px))}
 .tsugi-drama-jump :is(button,select){
   border:1px solid transparent;border-radius:var(--drama-radius);background:transparent;
   min-height:44px;padding-inline:12px;color:var(--tsugi-muted);font:inherit;font-size:13px;
@@ -199,10 +193,9 @@
   .tsugi-drama-section-head{align-items:start}
   .tsugi-drama-section-head p{font-size:13px}
   .tsugi-drama-mast{gap:7px}
-  .tsugi-drama-mast h1{font-size:clamp(28px,7vw,38px)}
   .tsugi-drama-mast .tsugi-drama-button{width:44px;padding:0}
   .tsugi-drama-mast .tsugi-drama-button span{display:none}
-  .tsugi-drama-jump{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.14fr) minmax(0,.84fr) minmax(0,1.02fr);gap:2px}
+  .tsugi-drama-jump{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.24fr) minmax(0,.78fr) minmax(0,1.02fr);gap:2px}
   .tsugi-drama-jump :is(button,select){width:100%;max-inline-size:none;min-height:44px;padding-inline:3px;font-size:11px;white-space:normal}
   .tsugi-drama-hero{min-height:393px}
   .tsugi-drama-country-jump select{--tsugi-select-inline-end:13px}
@@ -229,6 +222,12 @@
 
 @media(max-width:440px){
   .tsugi-drama-program{grid-template-columns:repeat(3,minmax(44px,1fr))}
+  /* Keep the native breadcrumb and Settings on one row above the hero toolbar. */
+  .tsugi-watch-hub[data-watch-pane='asian-drama'] > .tsugi-discover-topbar .tsugi-discover-crumb > span{display:none}
+}
+@media(max-width:380px){
+  .tsugi-drama-mast{align-items:flex-start}
+  .tsugi-drama-jump{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(forced-colors:active){
   .tsugi-drama-country-jump svg{display:none}
@@ -236,37 +235,27 @@
   .tsugi-drama-program .tsugi-selection-glide{border-color:Highlight}
 }
 
-/* The Featured picture sits under the crumb, masthead and shortcuts.
- * Shared grid rows reserve their real height without duplicating spacing. */
+/* The single hero toolbar scrolls with the Featured picture. */
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-asian-drama:not([hidden]) {
   --drama-bleed-start:calc(var(--tsugi-watch-side-inset) + var(--tsugi-page-gap,24px));
-  grid-template-rows:auto auto minmax(clamp(235px,26vw,390px),auto) auto;
+  grid-template-rows:auto minmax(clamp(235px,26vw,390px),auto) auto;
 }
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-asian-drama>.tsugi-drama-mast {
   grid-area:1 / 1;position:relative;z-index:9;
   padding-block-start:calc(var(--tsugi-hero-strip) + var(--tsugi-watch-browse-crumb));
-}
-:root[data-host='desktop'] .tsugi-direct-watch .tsugi-asian-drama>.tsugi-drama-jump {
-  grid-area:2 / 1;inset-block-start:var(--tsugi-hero-strip);justify-self:start;max-inline-size:100%;
-  margin-block-end:0;background:transparent;isolation:isolate;
-}
-:root[data-host='desktop'] .tsugi-direct-watch .tsugi-drama-jump::before {
-  /* Protect the sticky labels without drawing a bar across the picture. */
-  content:'';position:absolute;inset:-6px 0;z-index:-1;pointer-events:none;
-  background:color-mix(in srgb,var(--tsugi-canvas) 91%,transparent);
-  mask-image:radial-gradient(ellipse at center,#000 36%,transparent 75%);
+  margin-block-end:0;
 }
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-drama-jump :is(button,select) {
   color:var(--tsugi-ink);text-shadow:0 1px 5px #000;
 }
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-asian-drama>.tsugi-drama-premiere {
-  grid-area:1 / 1 / 5;grid-template-rows:subgrid;
+  grid-area:1 / 1 / 4;grid-template-rows:subgrid;
   margin-inline:calc(-1 * var(--drama-bleed-start)) calc(-1 * var(--tsugi-watch-side-inset));
   border-radius:0;background:var(--tsugi-canvas);
 }
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-drama-premiere>.tsugi-drama-hero {
   --drama-shade-direction:90deg;
-  grid-row:1 / 4;grid-template-rows:subgrid;min-block-size:0;
+  grid-row:1 / 3;grid-template-rows:subgrid;min-block-size:0;
 }
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-drama-hero:dir(rtl) {--drama-shade-direction:270deg}
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-drama-hero:has(.tsugi-drama-hero-art)::after {
@@ -283,7 +272,7 @@
   }
 }
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-drama-hero-copy {
-  grid-row:3;padding-block:18px 12px;
+  grid-row:2;padding-block:18px 12px;
   padding-inline:var(--drama-bleed-start) var(--tsugi-watch-side-inset);
 }
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-drama-actions>button {
@@ -296,7 +285,7 @@
   background:color-mix(in srgb,var(--tsugi-accent) 87%,var(--tsugi-ink));
 }
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-drama-premiere>.tsugi-drama-program {
-  grid-row:4;margin-inline:var(--drama-bleed-start) var(--tsugi-watch-side-inset);
+  grid-row:3;margin-inline:var(--drama-bleed-start) var(--tsugi-watch-side-inset);
   padding-inline:0;background:transparent;
 }
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-drama-premiere+.tsugi-drama-section {
@@ -318,7 +307,6 @@
   margin-block-start:clamp(16px,1.3vw,26px);
 }
 @media(max-width:560px){
-  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-asian-drama>.tsugi-drama-jump {justify-self:stretch}
   :root[data-host='desktop'] .tsugi-direct-watch .tsugi-drama-hero-copy {padding-block-start:12px}
   :root[data-host='desktop'] .tsugi-direct-watch .tsugi-drama-hero:has(.tsugi-drama-hero-art)::after {
     background:
@@ -328,8 +316,4 @@
   :root[data-host='desktop'] .tsugi-direct-watch .tsugi-drama-hero-art {
     aspect-ratio:auto;block-size:85%;mask-image:linear-gradient(#000 43%,#000c 63%,transparent);
   }
-}
-@media(forced-colors:active){
-  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-asian-drama>.tsugi-drama-jump {background:Canvas}
-  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-drama-jump::before {content:none}
 }

@@ -9,10 +9,11 @@ import { CachedImage } from '@/components/cached-image';
 import type { CardContextAction } from '@/components/media/card-context-menu';
 import { RailGlyph } from '@/components/movie-icons';
 import {
-  AddonError, ASIAN_DRAMA_REGIONS, listWatchHistory, loadAsianDrama, type AsianDramaItem,
+  AddonError, ASIAN_DRAMA_REGIONS, listWatchHistory, loadAsianDrama, loadAsianDramaFeatured, type AsianDramaItem,
   type AsianDramaPage, type AsianDramaRegion, type WatchCollectionItem, type WatchHistoryEntry, type WatchProgress,
 } from '@/lib/hosts/shell/stremio';
 import { watchPosterSources } from '@/lib/watch-poster-pattern';
+import { chooseDramaFeature } from '@/lib/watch-drama-feature';
 import './watch-asian-drama.css';
 
 type Props = {
@@ -105,6 +106,8 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
   const titleId = React.useId();
   const [activeSection, setActiveSection] = React.useState('featured');
   const [featured, setFeatured] = React.useState<AsianDramaRegion>('KR');
+  const [featureResult, setFeatureResult] = React.useState<{ region:AsianDramaRegion; items:AsianDramaItem[]; error?:string }>();
+  const [featureRetry, retryFeatured] = React.useReducer((revision:number)=>revision+1,0);
   const [states, setStates] = React.useState<Partial<Record<AsianDramaRegion, RegionState>>>({});
   const [country, setCountry] = React.useState<AsianDramaRegion | ''>('');
   const [genre, setGenre] = React.useState('');
@@ -139,6 +142,17 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
     });
   }, [profileId]);
 
+  React.useEffect(() => {
+    if (busy || detailOpen) return;
+    let live=true;
+    void loadAsianDramaFeatured(profileId,featured).then(items=>{
+      if(live)setFeatureResult({region:featured,items});
+    },reason=>{
+      if(live)setFeatureResult({region:featured,items:[],error:reason instanceof AddonError?reason.code:'request'});
+    });
+    return ()=>{live=false;};
+  }, [busy,detailOpen,featured,featureRetry,profileId]);
+
   const catalogueReady = Object.values(states).some(state => state?.result);
   React.useEffect(() => {
     if (detailOpen || busy) return;
@@ -162,11 +176,13 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
     const items = regionItems(region);
     return items.find(item => item.background) ?? items.find(item => item.poster) ?? items[0];
   };
-  const lead = leadFor(featured);
+  const currentFeature = featureResult?.region === featured ? featureResult : undefined;
+  const lead = currentFeature && chooseDramaFeature(currentFeature.items,regionItems(featured));
   const allItems = new Map<string, AsianDramaItem>();
   for (const region of ASIAN_DRAMA_REGIONS) {
     for (const item of regionItems(region)) if (!allItems.has(item.id)) allItems.set(item.id, item);
   }
+  if(lead&&!allItems.has(lead.id))allItems.set(lead.id,lead);
   const dramaHistory = [...(history ?? [])].sort((a, b) => b.updatedAt - a.updatedAt).flatMap(({progress}) => {
     const item = progress.mediaType === 'series' ? allItems.get(progress.itemId) : undefined;
     return item ? [{item, progress}] : [];
@@ -217,17 +233,20 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
     const board = root.current;
     if (!heading || !board?.contains(heading)) return;
     setActiveSection(section);
-    const navigation = board.querySelector('.tsugi-drama-jump');
-    board.style.setProperty('--drama-jump-offset', (Math.ceil(navigation?.getBoundingClientRect().height ?? 0) + 16) + 'px');
     heading.focus({ preventScroll: true });
-    heading.scrollIntoView({ block: 'start', behavior: 'instant' });
+    const workspace = section === 'featured' ? board.closest('.tsugi-direct-watch') : null;
+    if (workspace) workspace.scrollTo({ top: 0, behavior: 'instant' });
+    else heading.scrollIntoView({ block: 'start', behavior: 'instant' });
   }
   function browse(region: AsianDramaRegion | '', genre = '') {
     setCountry(region); setGenre(genre); setYear(''); setQuery(''); setLimit(morePerClick);
     jump('explore');
   }
   function showLibrary(tab: LibraryTab) { setLibraryTab(tab); jump('library'); }
-  function retry(region: AsianDramaRegion) { fetchRegion(region, states[region]?.attempted ?? 1); }
+  function retry(region: AsianDramaRegion) {
+    fetchRegion(region, states[region]?.attempted ?? 1);
+    if(region===featured)retryFeatured();
+  }
   const status = (state: RegionState | undefined, region: AsianDramaRegion) =>
     state?.error === 'tmdb-auth' ? <div className="tsugi-drama-status">
       <p role="status"><Trans>Connect TMDB in Watch settings to browse Asian Drama.</Trans></p>
@@ -238,24 +257,24 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
     </div> : <p role="status" className="tsugi-drama-status">{state?.result && !state.pending ? <Trans>No dramas on this page.</Trans> : <Trans>Loading dramas…</Trans>}</p>;
 
   return <section ref={root} className="tsugi-watch-board tsugi-asian-drama" data-ui="watch-asian-drama" data-origin-country={featured} aria-labelledby={titleId} hidden={detailOpen} inert={detailOpen}>
-    <header className="tsugi-drama-mast">
-      <div id={guideKey('featured')} tabIndex={-1}><BrushHeading id={titleId} minLineHeight={1.18}><Trans>Asian Drama</Trans></BrushHeading></div>
+    <header className="tsugi-drama-mast" id={guideKey('featured')} tabIndex={-1}>
+      <h1 id={titleId} className="sr-only"><Trans>Asian Drama</Trans></h1>
+      <nav className="tsugi-drama-jump" aria-label={t`Drama page sections`}>
+        <button type="button" aria-current={activeSection === 'featured' ? 'location' : undefined} onClick={() => jump('featured')}><Trans>Featured</Trans></button>
+        <div className="tsugi-drama-country-jump">
+          <select aria-label={t`Jump to country shelf`} value={screeningRooms.some(({code}) => code === activeSection) ? activeSection : ''}
+            onChange={event => jump(event.currentTarget.value === 'all' ? initialRegions[0] : event.currentTarget.value)}>
+            <option value="" disabled><Trans>Countries</Trans></option>
+            <option value="all"><Trans>All countries</Trans></option>
+            {screeningRooms.map(({code}) => <option key={code} value={code}>{regionName(code)}</option>)}
+          </select>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+        </div>
+        <button type="button" aria-current={activeSection === 'genres' ? 'location' : undefined} onClick={() => jump('genres')}><Trans>Genres</Trans></button>
+        <button type="button" aria-current={activeSection === 'explore' ? 'location' : undefined} onClick={() => jump('explore')}><Trans>Explore all</Trans></button>
+      </nav>
       <button type="button" className="tsugi-drama-button" aria-label={t`My drama list`} title={t`My drama list`} onClick={() => showLibrary('saved')}><RailGlyph name="list"/><span><Trans>My drama list</Trans></span></button>
     </header>
-    <nav className="tsugi-drama-jump" aria-label={t`Drama page sections`}>
-      <button type="button" aria-current={activeSection === 'featured' ? 'location' : undefined} onClick={() => jump('featured')}><Trans>Featured</Trans></button>
-      <div className="tsugi-drama-country-jump">
-        <select aria-label={t`Jump to country shelf`} value={screeningRooms.some(({code}) => code === activeSection) ? activeSection : ''}
-          onChange={event => jump(event.currentTarget.value === 'all' ? initialRegions[0] : event.currentTarget.value)}>
-          <option value="" disabled><Trans>Countries</Trans></option>
-          <option value="all"><Trans>All countries</Trans></option>
-          {screeningRooms.map(({code}) => <option key={code} value={code}>{regionName(code)}</option>)}
-        </select>
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
-      </div>
-      <button type="button" aria-current={activeSection === 'genres' ? 'location' : undefined} onClick={() => jump('genres')}><Trans>Genres</Trans></button>
-      <button type="button" aria-current={activeSection === 'explore' ? 'location' : undefined} onClick={() => jump('explore')}><Trans>Explore all</Trans></button>
-    </nav>
 
     <div className="tsugi-drama-premiere">
       <article className="tsugi-drama-hero" data-region={featured}>
@@ -273,7 +292,9 @@ export function WatchAsianDrama({profileId, busy, detailOpen, posterPattern, que
               {resumeLead && <button type="button" className="tsugi-drama-button" disabled={busy} onClick={() => openTitle(lead)}><Trans>Details</Trans></button>}
               <DramaBookmark item={lead} action={cardActions(lead).find(action => action.id === 'queue')}/>
             </div>
-          </> : <><h2>{regionName(featured)}</h2>{status(active, featured)}</>}
+          </> : <><h2>{regionName(featured)}</h2>{active?.error ? status(active, featured) : currentFeature?.error && active?.result ?
+            status({ error:currentFeature.error,pending:false,attempted:1 },featured) :
+            <p role="status" className="tsugi-drama-status">{currentFeature && active?.result ? <Trans>No recent dramas to feature.</Trans> : <Trans>Loading dramas…</Trans>}</p>}</>}
         </div>
       </article>
       <div className="tsugi-drama-program" role="group" aria-label={t`Production region`}

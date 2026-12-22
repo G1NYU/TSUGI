@@ -479,14 +479,26 @@ impl Connection{
         let items=shelf_items(&raw,"movie",|row|genre.is_none_or(|id|has_genre(row,id)))?;
         Ok(json!({"mediaType":"movie","items":items}))
     }
-    pub(super) fn asian_drama(&self,country:&str,page:u32)->Result<Value>{
+    pub(super) fn asian_drama(&self,country:&str,page:u32,featured:bool)->Result<Value>{
+        self.asian_drama_with(country,page,featured.then(||time::OffsetDateTime::now_utc().date()),|path,query|self.request(path,query))
+    }
+    fn asian_drama_with(&self,country:&str,page:u32,featured_on:Option<time::Date>,fetch:impl FnOnce(&str,&[(&str,String)])->Result<Value>)->Result<Value>{
         asian_drama_scope(country,page)?;
-        let raw=self.request("discover/tv",&[
+        let mut query=vec![
             ("with_origin_country",country.into()),("with_genres","18".into()),
             ("without_genres","16".into()),("include_adult","false".into()),
             ("sort_by","popularity.desc".into()),("page",page.to_string()),
-        ])?;
-        asian_drama_items(&raw,country,page)
+        ];
+        if let Some(today)=featured_on{
+            if page!=1{return Err("invalid-resource");}
+            query.extend([
+                ("air_date.gte",(today-time::Duration::days(90)).to_string()),
+                ("air_date.lte",today.to_string()),("first_air_date.lte",today.to_string()),
+            ]);
+        }
+        let mut result=asian_drama_items(&fetch("discover/tv",&query)?,country,page)?;
+        if featured_on.is_some(){result["nextPage"]=Value::Null;}
+        Ok(result)
     }
     pub(super) fn search(&self,query:&str)->Result<Value>{
         let query=query.trim();
@@ -792,6 +804,26 @@ mod tests{
                 "adult":false,"poster_path":"/film.jpg"}]}))
         }).unwrap();
         assert_eq!(film["items"][0]["id"],"tmdb:movie:21");
+    }
+    #[test]
+    fn asian_drama_featured_uses_recent_episode_popularity_without_changing_catalogue(){
+        let connection=Connection::default();
+        let today=time::Date::from_calendar_date(2026,time::Month::December,22).unwrap();
+        let raw=json!({"page":1,"total_pages":4,"results":[]});
+        for featured in [None,Some(today)]{
+            let result=connection.asian_drama_with("KR",1,featured,|path,query|{
+                assert_eq!(path,"discover/tv");
+                for (key,value) in [("with_origin_country","KR"),("with_genres","18"),("without_genres","16"),("sort_by","popularity.desc")]{
+                    assert!(query.contains(&(key,value.into())));
+                }
+                for (key,date) in [("air_date.gte","2026-09-23"),("air_date.lte","2026-12-22"),("first_air_date.lte","2026-12-22")]{
+                    assert_eq!(query.iter().find(|(k,_)|*k==key).map(|(_,value)|value.as_str()),featured.map(|_|date));
+                }
+                Ok(raw.clone())
+            }).unwrap();
+            assert_eq!(result["nextPage"],if featured.is_some(){Value::Null}else{json!(2)});
+        }
+        assert!(connection.asian_drama_with("KR",2,Some(today),|_,_|panic!("featured must not paginate")).is_err());
     }
     #[test]
     fn asian_drama_is_bounded_and_checks_exact_country_separately_from_language(){

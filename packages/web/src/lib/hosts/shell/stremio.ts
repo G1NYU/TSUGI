@@ -54,7 +54,7 @@ type WatchCollectionAction={kind:'watch-collections'}|{kind:'watch-collection-se
 type WatchHistoryAction={kind:'watch-history'}|{kind:'watch-record';progress:WatchProgress;viewingId?:string;refractHint?:RefractWatchHint}|({kind:'watch-remove'}&Pick<WatchProgress,'mediaType'|'itemId'|'videoId'>);
 type RefractAction={kind:'refract-server-status';scope:string}|{kind:'refract-server-link';scope:string;enabled:boolean}|{kind:'refract-server-record';scope:string;bindingId:string;progress:WatchProgress;viewingId:string}|{kind:'refract-threshold';percent:number|null}|{kind:'watch-complete';mediaType:string;itemId:string;videoId:string;updatedAt:number}|{kind:'refract-status'}|{kind:'refract-connect';key:string}|{kind:'refract-enable';enabled:boolean}|{kind:'refract-disconnect';discardPending:boolean}|{kind:'refract-sync'}|{kind:'refract-watchlist';mediaType:string;itemId:string;add:boolean};
 type MalAnimeAction={kind:'mal-anime-list'}|{kind:'mal-anime-import';entries:MalEntry[]}|{kind:'mal-anime-remove';malId:number}|{kind:'mal-anime-match';malId:number;sourceId:number;mediaType:string;itemId:string}|{kind:'mal-anime-unmatch';malId:number};
-type TmdbAction={kind:'tmdb-search';query:string}|{kind:'tmdb-popular';mediaType:'movie'|'series'}|{kind:'tmdb-discovery-catalog';mediaType:'movie'|'series';collection:HomeDiscovery}|{kind:'tmdb-provider-catalog';mediaType:'movie'|'series';provider:HomeProvider;region:string}|{kind:'tmdb-asian-drama';originCountry:AsianDramaRegion;page:number}|{kind:'tmdb-film-catalog';genre?:number;originCountry?:string}|{kind:'tmdb-title'|'tmdb-identity'|'tmdb-reviews'|'trakt-themes';mediaType:string;itemId:string}|{kind:'tmdb-season';tmdbId:number;season:number}|{kind:'tmdb-watch-providers';mediaType:string;tmdbId:number}|{kind:'tmdb-collection';collectionId:number;tmdbId:number};
+type TmdbAction={kind:'tmdb-search';query:string}|{kind:'tmdb-popular';mediaType:'movie'|'series'}|{kind:'tmdb-discovery-catalog';mediaType:'movie'|'series';collection:HomeDiscovery}|{kind:'tmdb-provider-catalog';mediaType:'movie'|'series';provider:HomeProvider;region:string}|{kind:'tmdb-asian-drama';originCountry:AsianDramaRegion;page:number;featured?:true}|{kind:'tmdb-film-catalog';genre?:number;originCountry?:string}|{kind:'tmdb-title'|'tmdb-identity'|'tmdb-reviews'|'trakt-themes';mediaType:string;itemId:string}|{kind:'tmdb-season';tmdbId:number;season:number}|{kind:'tmdb-watch-providers';mediaType:string;tmdbId:number}|{kind:'tmdb-collection';collectionId:number;tmdbId:number};
 type SetupAction={kind:'watch-setup-status'}|{kind:'tmdb-connect';key:string}|{kind:'tmdb-disconnect'}|{kind:'poster-pattern-status'}|{kind:'poster-pattern-save';pattern:string|null};
 export type DiscordWebhookDestination={destinationId:number;label:string;enabled:boolean;configured:true};
 export type DiscordWebhookStatus={privateMode:boolean;destinations:DiscordWebhookDestination[]};
@@ -415,13 +415,20 @@ const asianDramaReads=new Map<string,TmdbRead<AsianDramaPage>>();
 const titleReads=new Map<string,TmdbRead<TmdbTitle>>();
 const identityReads=new Map<string,TmdbRead<string|undefined>>();
 const TMDB_READ_TTL=120_000,TMDB_READ_LIMIT=96;
-function memoTmdbRead<T>(cache:Map<string,TmdbRead<T>>,key:string,read:()=>Promise<T>):Promise<T>{
+function memoTmdbRead<T>(cache:Map<string,TmdbRead<T>>,key:string,read:()=>Promise<T>,staleFor=0):Promise<T>{
   const previous=cache.get(key);
   if(previous&&previous.expires>Date.now())return previous.promise;
   if(previous)cache.delete(key);
-  const entry:TmdbRead<T>={promise:read(),expires:Infinity};
+  const fresh=read();
+  const canRetain=(reason:unknown)=>!!previous&&staleFor>0&&Date.now()-previous.expires<staleFor&&
+    !(reason instanceof AddonError&&reason.code==='tmdb-auth');
+  const promise=staleFor?fresh.catch(reason=>{
+    if(canRetain(reason)&&cache.get(key)===entry)return previous!.promise;
+    throw reason;
+  }):fresh;
+  const entry:TmdbRead<T>={promise,expires:Infinity};
   cache.set(key,entry);
-  void entry.promise.then(()=>{
+  void fresh.then(()=>{
     if(cache.get(key)!==entry)return;
     entry.expires=Date.now()+TMDB_READ_TTL;
     while(cache.size>TMDB_READ_LIMIT){
@@ -429,7 +436,10 @@ function memoTmdbRead<T>(cache:Map<string,TmdbRead<T>>,key:string,read:()=>Promi
       if(!oldest)break;
       cache.delete(oldest[0]);
     }
-  },()=>{if(cache.get(key)===entry)cache.delete(key);});
+  },reason=>{
+    if(cache.get(key)!==entry)return;
+    if(canRetain(reason))cache.set(key,previous!);else cache.delete(key);
+  });
   return entry.promise;
 }
 function clearTmdbReads(){popularReads.clear();providerReads.clear();discoveryReads.clear();asianDramaReads.clear();titleReads.clear();identityReads.clear();}
@@ -456,6 +466,12 @@ export function loadTmdbPopular(profileId:number,mediaType:'movie'|'series'){
 }
 export function loadAsianDrama(profileId:number,originCountry:AsianDramaRegion,page=1){
   return memoTmdbRead(asianDramaReads,JSON.stringify([profileId,originCountry,page]),async()=>parseAsianDramaPage(await scoped(profileId,{kind:'tmdb-asian-drama',originCountry,page}),originCountry,page));
+}
+export async function loadAsianDramaFeatured(profileId:number,originCountry:AsianDramaRegion){
+  const featured=await memoTmdbRead(asianDramaReads,JSON.stringify([profileId,originCountry,'featured']),async()=>{
+    return parseAsianDramaPage(await scoped(profileId,{kind:'tmdb-asian-drama',originCountry,page:1,featured:true}),originCountry,1);
+  },86_400_000);
+  return featured.items;
 }
 export type TmdbCastMember={id:number;name:string;character?:string;portrait?:string};
 const tmdbCrewRoles=['director','writer','producer','cinematography','music','editor','creator'] as const;
