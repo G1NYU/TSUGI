@@ -22,7 +22,7 @@ jobs:
         run: |
           set -euo pipefail
           base=284efabb12cde28320be6862c03e1d8e3cab7520
-          approved=09a8608a162e516400ecc72b59a41b75ee207fd4
+          approved=51826dcd73de37b08f3f99847749fba24f877c07
           [[ "$approved" =~ ^[0-9a-f]{40}$ ]]
           git merge-base --is-ancestor "$base" "$approved"
           git merge-base --is-ancestor "$approved" HEAD^
@@ -63,7 +63,7 @@ jobs:
           trap 'kill "$server" 2>/dev/null || true' EXIT
           export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/tsugi-browser/node_modules/playwright/index.mjs"
           export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/tsugi-release-previews"
-          export TSUGI_BROWSER_VERIFIERS=verifyStartupSplashBrowser,verifyLandscapeDecorationBrowser,verifyWatchHeroHandoffBrowser,verifyAppSeparatorsBrowser,verifyBooksReaderDeskBrowser,verifyLightNovelShelfBrowser,verifyLightNovelExtensionsBrowser,verifyStoriesBrowser,verifyTasteDitherRelease,verifyHomeBackgroundBrowser,verifySharedSidebarCorrectionsBrowser,verifyTsugiAppLanguagesBrowser,verifyMusicDiscoverEntryBrowser,verifyMusicDiscoverLowerBrowser,verifyEclipseCatalogueBrowser,verifyDiscoverSuggestionFallbackBrowser,verifyMusicVolumeFaderBrowser,verifyProviderBadgeLayoutsBrowser,verifyMusicPlayerLayoutBrowser,verifyWatchOpeningBrowser,verifyDiscoverToolbar,verifyAsianDramaBrowser,verifyReaderHeroBrowser,verifyReaderResumeBrowser,verifySourceLanguageGroupsBrowser,verifyPlayerSettingsDrawer,verifyConnectedSettingsBlueprintBrowser,verifyHubSettingsBlueprintBrowser,verifyMusicMixBuilderBrowser,verifyMalMangaBrowser,verifyYouTubeSessionBrowser,verifyVaultVisibleControlsBrowser,verifyTsugiUpdaterBrowser
+          export TSUGI_BROWSER_VERIFIERS=verifyStartupSplashBrowser,verifyLandscapeDecorationBrowser,verifyWatchHeroHandoffBrowser,verifyAppSeparatorsBrowser,verifyBooksReaderDeskBrowser,verifyLightNovelShelfBrowser,verifyLightNovelExtensionsBrowser,verifyStoriesBrowser,verifyTasteDitherRelease,verifyHomeBackgroundBrowser,verifySharedSidebarCorrectionsBrowser,verifyTsugiAppLanguagesBrowser,verifyMusicDiscoverEntryBrowser,verifyMusicDiscoverLowerBrowser,verifyEclipseCatalogueBrowser,verifyDiscoverSuggestionFallbackBrowser,verifyMusicVolumeFaderBrowser,verifyProviderBadgeLayoutsBrowser,verifyMusicPlayerLayoutBrowser,verifyWatchOpeningBrowser,verifyWatchSettingsOverlaysBrowser,verifyDiscoverToolbar,verifyAsianDramaBrowser,verifyReaderHeroBrowser,verifyReaderResumeBrowser,verifySourceLanguageGroupsBrowser,verifyPlayerSettingsDrawer,verifyConnectedSettingsBlueprintBrowser,verifyHubSettingsBlueprintBrowser,verifyMusicMixBuilderBrowser,verifyMalMangaBrowser,verifyYouTubeSessionBrowser,verifyVaultVisibleControlsBrowser,verifyTsugiUpdaterBrowser
           node packages/web/tests/reader-browser-smoke.mjs
       - uses: actions/upload-artifact@v7
         with:
@@ -112,7 +112,7 @@ jobs:
           if (-not $env:TSUGI_GISCUS_CONFIG) { $env:TSUGI_GISCUS_CONFIG = Get-Content ../../tools/tsugi-updater-qa/giscus-community.json -Raw }
           cargo build --locked --release -p aiostreams-desktop
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($filter in @('release_', 'floating_music_tests', 'asian_drama')) {
+          foreach ($filter in @('release_', 'floating_music_tests', 'asian_drama', 'stream_progress')) {
             cargo test --locked --release -p aiostreams-desktop-core --lib $filter
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
