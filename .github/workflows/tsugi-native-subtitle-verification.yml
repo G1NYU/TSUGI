@@ -1,0 +1,26 @@
+name: TSUGI native subtitle verification
+on:
+  push:
+    branches: [ops/tsugi-native-subtitle-check]
+permissions:
+  contents: read
+jobs:
+  subtitles:
+    if: github.repository == 'G1NYU/TSUGI' && github.event.head_commit.message == 'Verify TSUGI progressive subtitles on Windows'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Fetch pinned libmpv for x64
+        shell: pwsh
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Exercise progressive stream and subtitle grants
+        shell: pwsh
+        working-directory: packages/desktop
+        run: cargo test --locked --release -p aiostreams-desktop-core --lib stream_progress::tests
