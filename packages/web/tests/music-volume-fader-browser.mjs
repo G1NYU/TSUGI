@@ -42,7 +42,7 @@ export async function verifyMusicVolumeFaderBrowser({browser,origin,screenshotDi
     const header=panel.locator('.tsugi-floating-header');
     const close=panel.getByRole('button',{name:'Close floating player',exact:true});
     const pin=panel.getByRole('button',{name:'Always on top',exact:true});
-    const photo=async name=>screenshotDir && page.screenshot({path:join(screenshotDir,'floating-music-'+name+'.png'),animations:'disabled'});
+    const photo=async name=>screenshotDir && page.screenshot({path:join(screenshotDir,'floating-music-'+name+'.png'),animations:'disabled',omitBackground:true});
     await panel.getByRole('heading',{name:title,exact:true}).waitFor();
     await panel.locator('img').evaluate(img=>img.decode());
     for(const [width,height] of [[440,234],[340,228]]){
@@ -59,6 +59,20 @@ export async function verifyMusicVolumeFaderBrowser({browser,origin,screenshotDi
       assert.ok(geometry.titleLeft>geometry.artLeft&&geometry.titleRight<=geometry.controlsLeft-4);
       assert.ok(geometry.closeWidth>=34&&geometry.closeHeight>=36&&geometry.volumeBottom<=height-5&&!geometry.scrolls,JSON.stringify(geometry));
       console.log('Floating window at '+width+'px:',geometry);
+      const png=await page.screenshot({omitBackground:true});
+      const cornerPixels=await page.evaluate(async data=>{
+        const img=new Image();
+        img.src='data:image/png;base64,'+data;
+        await img.decode();
+        const canvas=document.createElement('canvas');
+        canvas.width=img.width;canvas.height=img.height;
+        const ctx=canvas.getContext('2d');
+        ctx.drawImage(img,0,0);
+        const w=img.width-1,h=img.height-1;
+        return [[0,0],[w,0],[0,h],[w,h],[Math.floor(w/2),Math.floor(h/2)]]
+          .map(([x,y])=>ctx.getImageData(x,y,1,1).data[3]);
+      },png.toString('base64'));
+      assert.deepEqual(cornerPixels,[0,0,0,0,255],'the renderer has four genuinely clipped corners at '+width);
       await photo('playing-'+width);
     }
     await close.focus();

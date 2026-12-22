@@ -2,7 +2,8 @@
 use std::{borrow::Cow, path::PathBuf};
 use aiostreams_desktop_core::bridge::{origin, MusicFloatingAction, MusicFloatingRequest, MusicFloatingSnapshot};
 use tao::{dpi::{LogicalSize, PhysicalSize}, event_loop::{EventLoopProxy, EventLoopWindowTarget}, window::{Window, WindowBuilder}};
-use tao::platform::windows::WindowBuilderExtWindows;
+use tao::platform::windows::{WindowBuilderExtWindows, WindowExtWindows};
+use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
 use wry::{WebView, WebViewBuilder, WebContext, NewWindowResponse};
 use wry::http::{Request, Response};
 use crate::{UserEvent, platform};
@@ -54,6 +55,17 @@ impl FloatingMusic {
             .with_always_on_top(true)
             .with_visible(false)
             .build(target).map_err(|error| error.to_string())?;
+        // SAFETY: this is our live top-level HWND and the attribute takes one enum value.
+        // Older compositors can ignore the preference without blocking the player.
+        let preference = DWMWCP_ROUND;
+        let _ = unsafe {
+            DwmSetWindowAttribute(
+                window.hwnd() as _,
+                DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+                (&preference as *const i32).cast(),
+                std::mem::size_of_val(&preference) as u32,
+            )
+        };
         // A Program Files install cannot write beside the executable. Keep the
         // restricted control surface separate from the primary WebView2 profile.
         let mut context = WebContext::new(Some(profile));

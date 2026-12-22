@@ -1,5 +1,5 @@
 html[data-tsugi-floating="true"], html[data-tsugi-floating="true"] body, html[data-tsugi-floating="true"] #root {
-  width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden;
+  width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; background: transparent;
 }
 html[data-tsugi-floating="true"] { scrollbar-gutter: auto; scrollbar-width: none; }
 /* One inset surface, with track identity in place of a separate caption. */
@@ -8,6 +8,7 @@ html[data-tsugi-floating="true"] { scrollbar-gutter: auto; scrollbar-width: none
   padding: 11px 15px 9px; gap: 8px; box-sizing: border-box; overflow: auto;
   font: inherit; font-size: 13px;
   background: color-mix(in srgb,var(--tsugi-bg) 80%,#546080);
+  border-radius: 8px;
   border: 1px solid color-mix(in srgb,var(--tsugi-ink) 18%,var(--tsugi-line));
 }
 .tsugi-floating-resize { position: fixed; inset: 0 0 auto; height: 4px; z-index: 1; cursor: ns-resize; display: flex; justify-content: space-between; }
