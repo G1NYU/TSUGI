@@ -17,7 +17,7 @@
 .oto-audio-badges[data-audio-pack-style="split"] > .audio-pack-badge[data-kind=detail]{padding:0 7px;background:#202426;color:#c5cdcf;border-color:#414748}
 .oto-audio-badges[data-audio-pack-style="vfd"] > .audio-pack-badge{font-family:ui-monospace,Consolas,monospace;font-weight:600;font-size:11px;letter-spacing:.025em;background:var(--dark);border:1px solid #3d6652;border-radius:2px;color:var(--c);padding:3px 6px;gap:4px}
 .oto-audio-badges[data-audio-pack-style="vfd"] > .audio-pack-badge[data-tone=resolution]{border-color:#70613e}
-.oto-audio-badges[data-audio-pack-style="vfd"] > .audio-pack-badge[data-kind=detail]{border:0;border-bottom:1px solid #466a57;background:transparent;color:var(--c)}
+.oto-audio-badges[data-audio-pack-style="vfd"] > .audio-pack-badge[data-kind=detail]{border:0;background:transparent;color:var(--c)}
 .oto-audio-badges[data-audio-pack-style="vfd"] > .audio-pack-badge svg{width:12px;height:12px}
 .oto-audio-badges[data-audio-pack-style="tape"] > .audio-pack-badge{border-radius:2px;background:#dfdacf;color:#222623;border:1px solid #c9c4b8;padding:3px 7px 3px 5px;font-weight:700;gap:4px;box-shadow:inset 3px 0 0 var(--ink)}
 .oto-audio-badges[data-audio-pack-style="tape"] .audio-pack-mark{color:var(--ink);margin-left:2px}
@@ -37,37 +37,36 @@
 .oto-audio-badges[data-audio-pack-style="nocturne"] > .audio-pack-badge[data-tone=dolby]{background:#30303e;border-color:#4c435a}
 .oto-audio-badges[data-audio-pack-style="reference"]{gap:6px 12px;}
 .oto-audio-badges[data-audio-pack-style="reference"][data-audio-light="true"] .audio-pack-mark{color:var(--ink);}
-.oto-audio-badges[data-audio-pack-style="paper"]:not([data-audio-light="true"]) > .audio-pack-badge[data-kind="detail"]{color:var(--tsugi-muted);}
-.oto-audio-badges:is([data-audio-pack-style="reference"],[data-audio-pack-style="vfd"],[data-audio-pack-style="cutline"],[data-audio-pack-style="paper"],[data-audio-pack-style="nocturne"])[data-audio-light="true"] > .audio-pack-badge[data-kind="detail"]{color:var(--tsugi-muted);}
 .tsugi-audio-pack-preview{min-width:0;padding:12px;border:1px solid var(--tsugi-line);border-radius:8px;background:var(--tsugi-surface);}
 .tsugi-audio-pack-preview .oto-audio-badges{margin:0;justify-content:flex-start;}
-
-/* Stock packs keep their own materials, with the same format key on every badge. */
-.oto-audio-badges[data-audio-pack-style] > .audio-pack-badge[data-badge-swatch] {
-  --badge-key:color-mix(in srgb,var(--badge-swatch) 65%,#fffdf7);
-  position:relative;
-}
-.oto-audio-badges:is([data-audio-pack-style="tape"],[data-audio-pack-style="capsule"]) > .audio-pack-badge[data-badge-swatch]:not([data-kind=detail]),
-.oto-audio-badges[data-audio-pack-style="paper"] > .audio-pack-badge[data-badge-swatch]:not([data-kind=detail]),
-.oto-audio-badges:is([data-audio-pack-style="reference"],[data-audio-pack-style="paper"])[data-audio-light="true"] > .audio-pack-badge[data-badge-swatch] {
-  --badge-key:var(--badge-swatch);
-}
-.oto-audio-badges[data-audio-pack-style] > .audio-pack-badge[data-badge-swatch]::after {
-  content:""; position:absolute; inset:auto 5px 0; height:2px; border-radius:1px;
-  pointer-events:none; background:var(--badge-key);
-}
 
 /* Color Press covers the whole face in a matte enamel color. */
 .oto-audio-badges[data-audio-pack-style="color-press"] > .audio-pack-badge {
   background:var(--c); color:var(--badge-ink); border:1px solid rgb(255 253 247 / 22%); border-radius:4px;
-  box-shadow:inset 0 -2px rgb(0 0 0 / 20%); padding-inline:7px; font-weight:700;
+  padding-inline:7px; font-weight:700;
 }
 .oto-audio-badges[data-audio-pack-style="color-press"] > .audio-pack-badge[data-kind=detail] {
   font:600 11px/1.15 ui-monospace,Consolas,monospace;
 }
+/* Technical readouts use a quiet gradient, not another stroke or edge accent. */
+.oto-audio-badges {
+  --badge-detail-base:#1a1e25;
+  --badge-detail-ink:#fffdf7;
+}
+.oto-audio-badges[data-audio-light="true"] {
+  --badge-detail-base:#eeeae2;
+  --badge-detail-ink:#11151a;
+}
+.oto-audio-badges[data-audio-pack] > [data-kind=detail]:is(.audio-pack-badge,[data-tone]) {
+  color:var(--badge-detail-ink);
+  background:linear-gradient(110deg,
+    color-mix(in srgb,var(--badge-hue) 27%,var(--badge-detail-base)),
+    color-mix(in srgb,var(--badge-hue) 8%,var(--badge-detail-base)));
+  border-color:transparent;
+}
 @media (forced-colors:active) {
-  .oto-audio-badges[data-audio-pack-style] > .audio-pack-badge[data-badge-swatch]::after {display:none}
+  .oto-audio-badges[data-audio-pack] > [data-kind=detail]:is(.audio-pack-badge,[data-tone]),
   .oto-audio-badges[data-audio-pack-style="color-press"] > .audio-pack-badge {
-    background:Canvas; color:CanvasText; border-color:CanvasText; box-shadow:none;
+    background:Canvas; color:CanvasText; border-color:CanvasText;
   }
 }

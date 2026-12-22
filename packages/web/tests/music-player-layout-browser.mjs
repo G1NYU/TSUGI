@@ -806,17 +806,26 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         await page.setViewportSize({width,height:width===2560?1440:900});
         const swatches=await preview.locator('[data-kind]').evaluateAll((nodes,id)=>nodes.map(node=>{
           const css=getComputedStyle(node), box=node.getBoundingClientRect();
-          const lum=color=>color.match(/[\d.]+/g).slice(0,3).map(n=>Number(n)/255)
+          const detail=node.dataset.kind==='detail';
+          const lum=color=>color.match(/[\d.]+/g).slice(0,3).map(n=>Number(n)/(color.startsWith('color(srgb')?1:255))
             .map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4)
             .reduce((sum,n,i)=>sum+n*[.2126,.7152,.0722][i],0);
-          const surface=id==='original'||id==='color-press';
-          const painted=surface?css.backgroundColor:getComputedStyle(node,'::after').backgroundColor;
-          const opaqueColor=value=>value.startsWith('color(srgb')?'rgb('+value.match(/[\d.]+/g).slice(0,3).map(n=>Number(n)*255).join(',')+')':value;
-          const a=lum(opaqueColor(css.color)), b=lum(opaqueColor(painted));
-          return {painted,contrast:surface?(Math.max(a,b)+.05)/(Math.min(a,b)+.05):null,fits:box.left>=0&&box.right<=innerWidth};
+          const fills=detail?css.backgroundImage.match(/(?:color\(srgb [^)]+\)|rgb\([^)]+\))/g)??[]:[css.backgroundColor];
+          const ink=lum(css.color);
+          return {
+            detail,fill:css.backgroundImage,
+            contrast:detail||id==='original'||id==='color-press'?fills.map(value=>{
+              const l=lum(value);
+              return (Math.max(ink,l)+.05)/(Math.min(ink,l)+.05);
+            }):[],
+            line:!['none','normal'].includes(getComputedStyle(node,'::after').content)||/0px -[\d.]+px .*inset/.test(css.boxShadow),
+            fits:box.left>=0&&box.right<=innerWidth
+          };
         }),pack.id);
-        assert.equal(new Set(swatches.map(swatch=>swatch.painted)).size,8,pack.id+': all eight rendered color keys differ');
-        assert.ok(swatches.every(swatch=>swatch.fits&&(swatch.contrast===null||swatch.contrast>=4.5)),pack.id+': text contrast and compact bounds at '+width);
+        const details=swatches.filter(swatch=>swatch.detail);
+        assert.equal(new Set(details.map(swatch=>swatch.fill)).size,details.length,pack.id+': numeric colors still differ');
+        assert.ok(details.every(swatch=>swatch.fill.startsWith('linear-gradient(')&&swatch.contrast.length===2),pack.id+': numeric readouts use a gradient');
+        assert.ok(swatches.every(swatch=>swatch.fits&&!swatch.line&&swatch.contrast.every(ratio=>ratio>=4.5)),pack.id+': no lines, readable contrast and compact bounds at '+width);
         if(screenshotDir)await preview.screenshot({path:join(screenshotDir,'audio-badge-'+pack.id+'-'+width+'.png')});
       }
       await page.setViewportSize({width:2048,height:1124});
@@ -843,7 +852,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     assert.equal(await playerChoiceValue(packPicker),'original');
     assert.equal(await liveBadges.innerText(),originalBadgeText);
     assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request'),accentRequest);
-    console.log('PASS: eleven audio badge styles, distinct rendered color keys, unchanged playback/provenance, safe imports and restore original.');
+    console.log('PASS: eleven audio badge styles, underlines removed, distinct readable detail gradients, unchanged playback/provenance, safe imports and restore original.');
     if(process.env.TSUGI_AUDIO_BADGE_STYLE_ONLY==='1')return;
     const artworkToggle=accentSettings.getByRole('checkbox',{name:/Artwork accent/});
     const waveToggle=accentSettings.getByRole('checkbox',{name:/Reactive seek bar/});

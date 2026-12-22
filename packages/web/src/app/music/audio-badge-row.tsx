@@ -29,9 +29,10 @@ export function AudioBadgeRow({pack,badges,sourceName,quality,ui,lightSurface=fa
         const style: React.CSSProperties & Partial<Record<`--${string}`, string>> = original
           ? { '--badge-hue': swatch }
           : { '--c': pressed ?? (swatch?`color-mix(in srgb,${swatch} 44%,#fffdf7)`:colors.accent), '--dark': colors.dark,
-            '--light': swatch?`color-mix(in srgb,${swatch} 20%,#fffdf7)`:colors.light, '--ink': colors.ink,
-            '--badge-swatch': pressed?undefined:swatch, '--badge-ink': pressed?audioBadgeInk(pressed):undefined };
-        return <span key={badge.label} className={original?undefined:'audio-pack-badge'} style={style} data-kind={badge.kind} data-origin={badge.origin} data-tone={tone} data-badge-swatch={!original&&!pressed&&swatch?true:undefined}>
+            '--light': swatch?`color-mix(in srgb,${swatch} 20%,#fffdf7)`:colors.light,
+            '--ink': swatch?`color-mix(in srgb,${swatch} 65%,#0d0f15)`:colors.ink,
+            '--badge-hue': pressed ?? swatch ?? colors.accent, '--badge-ink': pressed?audioBadgeInk(pressed):undefined };
+        return <span key={badge.label} className={original?undefined:'audio-pack-badge'} style={style} data-kind={badge.kind} data-origin={badge.origin} data-tone={tone}>
           {badge.kind!=='detail'&&(original?<AudioBadgeMark label={badge.label}/>:<span className="audio-pack-mark"><AudioBadgeMark label={badge.label}/></span>)}{badge.label}
         </span>;
       })}
