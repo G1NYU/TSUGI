@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { t } from '@lingui/core/macro';
 import type { createTasteCore } from './watch-taste-core-3d';
 import { tasteSignalColor, type TasteSignal } from './watch-taste-signal';
+import still from './watch-taste-portrait-still.json';
 
 export function WatchTasteWave({state, active, onOpen}: {state:TasteSignal; active:boolean; onOpen():void}) {
   const root=useRef<HTMLButtonElement>(null);
@@ -68,12 +69,8 @@ export function WatchTasteWave({state, active, onOpen}: {state:TasteSignal; acti
     <span className="tsugi-taste-core-stage" aria-hidden="true">
       <Dither active={active} processing={state==='asking'}/>
       <canvas ref={canvas}/>
-      <svg data-core-fallback viewBox="0 0 160 160" fill="none" stroke="currentColor">
-        <circle cx="80" cy="80" r="52" strokeWidth="1.5" opacity=".8"/>
-        <ellipse cx="80" cy="80" rx="43" ry="31" transform="rotate(-32 80 80)" strokeWidth="1.65"/>
-        <ellipse cx="80" cy="80" rx="29" ry="39" transform="rotate(-28 80 80)" strokeWidth="1.7" opacity=".68"/>
-        <circle cx="80" cy="80" r="14" strokeWidth="1.5"/>
-        <circle cx="80" cy="80" r="8" fill="currentColor" stroke="none"/>
+      <svg data-core-fallback viewBox="0 0 160 174" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth=".87">
+        {still.map((path,index)=><path key={index} d={path} opacity={[.94,.56,.27][index]}/>)}
       </svg>
     </span>
     <span className="tsugi-taste-core-status" aria-hidden="true"><MorphingText text={status} reserve={t`Answer ready`}/></span>

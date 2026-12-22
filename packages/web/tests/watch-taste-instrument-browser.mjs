@@ -50,10 +50,10 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
         itemId,mediaType,title,videoId:itemId,episodeTitle:null,positionMs:completed?120000:1000,durationMs:120000,completed}});
       host.mediaPlanner=true;
       window.__tasteDraws=0;
-      const draw=WebGL2RenderingContext.prototype.drawElements;
-      WebGL2RenderingContext.prototype.drawElements=function(...args){
-        if(this.canvas.closest('.tsugi-taste-core')) window.__tasteDraws++;
-        return draw.apply(this,args);
+      const draw=WebGL2RenderingContext.prototype.drawArrays;
+      WebGL2RenderingContext.prototype.drawArrays=function(mode,...args){
+        if(mode===this.POINTS&&this.canvas.closest('.tsugi-taste-core')) window.__tasteDraws++;
+        return draw.call(this,mode,...args);
       };
       host.communityThreads=['welcome'];
       host.communityMediaThreads=true;
@@ -319,12 +319,12 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
     assert.equal(await command.getByText('Example commands',{exact:true}).count(),0);
     assert.equal(await taste.locator('.tsugi-taste-core-caption').count(),0);
     assert.equal(await command.getByText(/^Questions go to your AI provider/).isVisible(),false);
-    assert.equal(await core.locator('[data-core-fallback] ellipse').count(),2,'reduced or unavailable graphics retain the circular design');
+    assert.equal(await core.locator('[data-core-fallback] path').count(),3,'reduced or unavailable graphics retain the point-cloud portrait');
     const timeline=taste.getByRole('group',{name:'Activity by day'});
     const journal=taste.getByRole('region',{name:'This week',exact:true});
     const library=taste.getByRole('region',{name:'Media library',exact:true});
     const getState=async value=>await page.waitForFunction(v=>document.querySelector('.tsugi-taste-core')?.dataset.signalState===v,value);
-    const captureSignal=async (state,expected)=>{
+    const captureSignal=async (state,suffix=state)=>{
       await getState(state);
       await core.scrollIntoViewIfNeeded();
       await core.locator('xpath=self::*[@data-core-webgl]').waitFor();
@@ -335,7 +335,7 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
         decoration:getComputedStyle(el,'::before').content,
       }));
       assert.deepEqual(surface,{background:'none',shadow:'none',decoration:'none'});
-      const shot=await stage.screenshot({path:join(screenshotDir,'Taste-Signal-'+state+'.png')});
+      const shot=await stage.screenshot({path:join(screenshotDir,'Taste-Signal-'+suffix+'.png')});
       const colors=await page.evaluate(async data=>{
         const image=new Image();image.src='data:image/png;base64,'+data;await image.decode();
         const canvas=document.createElement('canvas');
@@ -343,16 +343,16 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
         const ctx=canvas.getContext('2d');
         ctx.drawImage(image,0,0);
         const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data;
-        let red=0,green=0;
+        let cool=0,other=0;
         for(let i=0;i<rgba.length;i+=4) {
           const r=rgba[i],g=rgba[i+1],b=rgba[i+2];
-          if(r>g+18&&r>b+14)red++;
-          if(g>r+15&&g>b+14)green++;
+          if (b>r+16&&b>=g+5&&b>89) cool++;
+          if (r>g+18&&r>b+14 || g>r+15&&g>b+14) other++;
         }
-        return {red,green};
+        return {cool,other};
       },shot.toString('base64'));
-      assert.ok(colors[expected]>100 && colors[expected]>colors[expected==='red'?'green':'red']*4,JSON.stringify(colors));
-      console.log('Taste Core visible',state,colors);
+      assert.ok(colors.cool>130 && colors.cool>colors.other*4,JSON.stringify(colors));
+      console.log('Taste particle portrait',state,colors);
     };
 
 
@@ -370,7 +370,7 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
     if(variant==='signal-colors') {
       await page.setViewportSize({width:2048,height:1152});
       await page.emulateMedia({reducedMotion:'no-preference'});
-      await captureSignal('standby','red');
+      await captureSignal('standby');
       assert.equal(await core.getAttribute('aria-description'),'Standby');
     }
     assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.mediaQuestions),[]);
@@ -384,13 +384,29 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
     await settings.getByRole('button',{name:'Clear key',exact:true}).waitFor();
     await settings.locator('summary').press('Enter');
     if(variant==='signal-colors') {
-      await captureSignal('ready','green');
+      await captureSignal('ready');
       assert.equal(await core.getAttribute('aria-description'),'Ready');
+      const closeUp=await page.addStyleTag({content:'.tsugi-taste-desk .tsugi-taste-core-stage{block-size:390px}'});
+      await captureSignal('ready','detail');
+      await closeUp.evaluate(el=>el.remove());
+
       await page.setViewportSize({width:440,height:900});
-      await page.emulateMedia({reducedMotion:'reduce'});
+      await captureSignal('ready','ready-440');
+      assert.ok(await page.evaluate(()=>window.__tasteDraws>0),'the avatar renders WebGL points');
+      await page.waitForTimeout(800); // Let the bounded seat/resize transition settle before testing idle.
+      const stillDraws=await page.evaluate(()=>window.__tasteDraws);
+      await page.waitForTimeout(300);
+      assert.equal(await page.evaluate(()=>window.__tasteDraws),stillDraws,'idle avatar has no render loop');
+      await core.locator('.tsugi-taste-core-stage > canvas').evaluate(el=>el.dispatchEvent(new Event('webglcontextlost',{cancelable:true})));
       const fallback=core.locator('[data-core-fallback]');
       await fallback.waitFor();
-      assert.equal(await fallback.evaluate(el=>getComputedStyle(el).color),'rgb(131, 215, 164)');
+      await page.emulateMedia({reducedMotion:'reduce'});
+      await fallback.waitFor();
+      assert.equal(await fallback.evaluate(el=>getComputedStyle(el).color),'rgb(173, 200, 235)');
+      assert.equal(await core.locator('.tsugi-taste-core-stage > canvas').isVisible(),false);
+      const bounds=await fallback.boundingBox();
+      assert.ok(bounds.width<=440&&bounds.height>=100);
+      await fallback.screenshot({path:join(screenshotDir,'Taste-Portrait-Reduced-440.png')});
       await page.emulateMedia({forcedColors:'active'});
       assert.ok(await fallback.evaluate(el=>{
         const probe=document.createElement('span');
@@ -400,7 +416,7 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
         probe.remove();
         return matches;
       }),'forced colors use the system button foreground');
-      console.log('PASS circular red/green WebGL states, no stage shadow and compact fallback');
+      console.log('PASS silver-blue WebGL portrait states, no stage shadow and compact static portrait');
       return;
     }
     await query.fill('Inception');
@@ -415,6 +431,7 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
 
     await page.emulateMedia({reducedMotion:'no-preference'});
     await core.scrollIntoViewIfNeeded();
+    if(variant==='dither-release') await captureSignal('ready');
     if(variant!=='shared-motion'&&variant!=='dither-release') {
       await core.locator('.tsugi-taste-core-stage > canvas').waitFor();
       await page.waitForFunction(()=>document.querySelector('.tsugi-taste-core')?.hasAttribute('data-core-webgl'));

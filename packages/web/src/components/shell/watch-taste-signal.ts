@@ -1,5 +1,5 @@
 export type TasteSignal = 'standby' | 'ready' | 'asking' | 'answer';
 
 export function tasteSignalColor(signal: TasteSignal) {
-  return signal === 'standby' ? '#ef6a76' : '#83d7a4';
+  return {standby:'#8ea5c6',ready:'#adc8eb',asking:'#7db6ff',answer:'#d5e5fc'}[signal];
 }
