@@ -2,7 +2,7 @@ import React from 'react';
 import { t } from '@lingui/core/macro';
 import type { AudioBadge } from '@/lib/music/audio-format';
 import { originalAudioBadgeHue } from '@/lib/music/audio-badge-color';
-import { type AudioBadgePack, type AudioBadgeTone } from '@/lib/music/audio-badge-pack';
+import { colorPressAccent, type AudioBadgePack, type AudioBadgeTone } from '@/lib/music/audio-badge-pack';
 import { AudioBadgeMark, audioBadgeTone } from './audio-badge-mark';
 import './audio-badge-packs.css';
 
@@ -27,7 +27,7 @@ export function AudioBadgeRow({pack,badges,sourceName,quality,ui,lightSurface=fa
         const colors=pack.colors[badge.kind==='detail'?'detail':tone];
         const style: React.CSSProperties & Partial<Record<`--${string}`, string>> = original
           ? { '--badge-hue': originalAudioBadgeHue(badge) }
-          : { '--c': colors.accent, '--dark': colors.dark, '--light': colors.light, '--ink': colors.ink };
+          : { '--c': pack.style==='color-press'?colorPressAccent(pack,badge.label):colors.accent, '--dark': colors.dark, '--light': colors.light, '--ink': colors.ink };
         return <span key={badge.label} className={original?undefined:'audio-pack-badge'} style={style} data-kind={badge.kind} data-origin={badge.origin} data-tone={tone}>
           {badge.kind!=='detail'&&(original?<AudioBadgeMark label={badge.label}/>:<span className="audio-pack-mark"><AudioBadgeMark label={badge.label}/></span>)}{badge.label}
         </span>;

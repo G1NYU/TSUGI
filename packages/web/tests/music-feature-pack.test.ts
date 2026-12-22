@@ -6,7 +6,7 @@ import { INK_RADIO_SOURCE, INK_STATIONS, inkRecordedTracks, inkStation, inkStati
 import { galleryQueueWindow } from '../src/lib/music/gallery';
 import { listenSpectrum, LISTEN_COLUMNS } from '../src/lib/music/listen-signal';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BUNDLED_AUDIO_BADGE_PACKS, ORIGINAL_AUDIO_BADGE_PACK, MAX_AUDIO_BADGE_PACK_BYTES, parseAudioBadgePack, decodeAudioBadgePack, publicAudioBadgePackUrl, fetchAudioBadgePack, normalizeAudioBadgePreferences, addAudioBadgePack, activeAudioBadgePack, removeAudioBadgePack, isLightAudioBadgeSurface } from '../src/lib/music/audio-badge-pack';
+import { BUNDLED_AUDIO_BADGE_PACKS, ORIGINAL_AUDIO_BADGE_PACK, MAX_AUDIO_BADGE_PACK_BYTES, parseAudioBadgePack, decodeAudioBadgePack, publicAudioBadgePackUrl, fetchAudioBadgePack, colorPressAccent, normalizeAudioBadgePreferences, addAudioBadgePack, activeAudioBadgePack, removeAudioBadgePack, isLightAudioBadgeSurface } from '../src/lib/music/audio-badge-pack';
 import { fetchTrendingRecordings, parseTrendingRecordings } from '../src/lib/music/discovery';
 import { loadDiscoveryShelves, exactDiscoveryTrack, matchDiscoveryTracks, metadataSnapshotItem } from '../src/lib/music/metadata-discovery';
 import type { EclipseCatalogDefinition, EclipseCatalogItem, EclipseTrack } from '../src/lib/music/eclipse';
@@ -981,9 +981,23 @@ describe('Offcut transport spectrum',()=>{
 
 describe('Community audio badge themes',()=>{
   const alloy=()=>structuredClone(BUNDLED_AUDIO_BADGE_PACKS.find(p=>p.id==='alloy')!);
+  it('keeps every Color Press example distinct and gives each unlisted detail a stable tint',()=>{
+    const pack=BUNDLED_AUDIO_BADGE_PACKS.find(item=>item.id==='color-press')!;
+    const named=Object.entries(pack.badgeColors!);
+    expect(named).toHaveLength(35);
+    expect(new Set(named.map(([label])=>colorPressAccent(pack,label))).size).toBe(35);
+    const details=['24-bit','123.7 kHz','912 kbps','11 ch'];
+    expect(new Set(details.map(label=>colorPressAccent(pack,label))).size).toBe(details.length);
+    expect(colorPressAccent(pack,'123.7 kHz')).toBe(colorPressAccent(pack,'123.7 kHz'));
+    expect(parseAudioBadgePack({...pack,badgeColors:{ABC:'#ffffff',DEF:'#FFFFFF'}})).toBeNull();
+    expect(parseAudioBadgePack({...pack,badgeColors:{AAC:'#191919'}})).toBeNull();
+    expect(parseAudioBadgePack({...pack,badgeColors:{'style<script>':'#ffffff'}})).toBeNull();
+    expect(parseAudioBadgePack({...alloy(),badgeColors:pack.badgeColors})).toBeNull();
+  });
+
   const custom=()=>({...alloy(),id:'fixture-alloy',name:'Fixture Alloy'});
   it('ships the ten approved styles and preserves the original default',()=>{
-    expect(BUNDLED_AUDIO_BADGE_PACKS.map(p=>p.id)).toEqual(['original','reference','alloy','split','vfd','tape','capsule','cutline','paper','nocturne']);
+    expect(BUNDLED_AUDIO_BADGE_PACKS.map(p=>p.id)).toEqual(['original','reference','alloy','split','vfd','tape','capsule','cutline','paper','nocturne','color-press']);
     for(const pack of BUNDLED_AUDIO_BADGE_PACKS)expect(parseAudioBadgePack(pack)).toEqual(pack);
     expect(activeAudioBadgePack(normalizeAudioBadgePreferences(null))).toEqual(ORIGINAL_AUDIO_BADGE_PACK);
     expect(isLightAudioBadgeSurface('#eeeeee')).toBe(true);

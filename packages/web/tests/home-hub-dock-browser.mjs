@@ -48,12 +48,14 @@ export async function verifyHomeHubDockBrowser({ browser, origin, installDesktop
         const icons = dock.locator('.tsugi-hub-dock-icon');
         const widths = () => icons.evaluateAll(list => list.map(el => el.getBoundingClientRect().width));
         const resting = await widths();
+        const minimum = width<=380?48:52;
+        assert.ok(resting.every(value=>Math.abs(value-minimum)<.2),'larger resting targets at '+width+': '+resting);
         const layout = () => dock.evaluate(el => {
           const box = el.getBoundingClientRect(), panel = el.closest('.dock').getBoundingClientRect();
           return { width: box.width, height: box.height, center: (box.left + box.right) / 2, top: box.top,
             inBounds: Array.from(el.querySelectorAll('button')).every(b => {
               const r = b.getBoundingClientRect();
-              return r.left >= panel.left && r.right <= panel.right && r.width >= 44 && r.height >= 44;
+              return r.left >= panel.left && r.right <= panel.right && r.width >= (window.innerWidth<=380?48:52) && r.height >= (window.innerWidth<=380?48:52);
             }),
             noHorizontalScroll: document.documentElement.scrollWidth <= window.innerWidth };
         });
@@ -91,9 +93,9 @@ export async function verifyHomeHubDockBrowser({ browser, origin, installDesktop
           'the expanding dock stays horizontally and vertically centered within its slot');
         if(width!==320)await photo(name + '-hover');
         await page.mouse.move(2, 45);
-        await page.waitForFunction(() => [...document.querySelectorAll('.tsugi-hub-dock-icon')].every(el => {
-          const w=el.getBoundingClientRect().width; return Math.abs(w-44)<.2;
-        }));
+        await page.waitForFunction(size => [...document.querySelectorAll('.tsugi-hub-dock-icon')].every(el => {
+          const w=el.getBoundingClientRect().width; return Math.abs(w-size)<.2;
+        }),minimum);
         await page.emulateMedia({reducedMotion:'reduce'});
         await hover();
         await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));

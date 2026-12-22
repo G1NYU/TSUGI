@@ -458,5 +458,88 @@
         "ink": "#424847"
       }
     }
+  },
+  {
+    "schemaVersion": 1,
+    "id": "color-press",
+    "name": "Color Press",
+    "description": "Printed color chips with a distinct tint for each format and detail.",
+    "author": "G1NYU",
+    "style": "color-press",
+    "colors": {
+      "codec": {
+        "accent": "#a4cfeb",
+        "dark": "#20303b",
+        "light": "#dbe8f0",
+        "ink": "#183f59"
+      },
+      "lossless": {
+        "accent": "#9bdbc2",
+        "dark": "#20392f",
+        "light": "#d6e9de",
+        "ink": "#28523e"
+      },
+      "resolution": {
+        "accent": "#e4c47d",
+        "dark": "#3b3321",
+        "light": "#f4e3ba",
+        "ink": "#704815"
+      },
+      "dolby": {
+        "accent": "#d4b8e4",
+        "dark": "#372b42",
+        "light": "#e9ddf2",
+        "ink": "#623876"
+      },
+      "dts": {
+        "accent": "#edb282",
+        "dark": "#402e24",
+        "light": "#f2dac8",
+        "ink": "#713c1e"
+      },
+      "detail": {
+        "accent": "#c5ccce",
+        "dark": "#2c3034",
+        "light": "#e4e6e5",
+        "ink": "#424847"
+      }
+    },
+    "badgeColors": {
+      "FLAC": "#7fcbdc",
+      "Opus": "#b8a0f4",
+      "Dolby Atmos": "#f77aa9",
+      "Hi-Res": "#f1ca72",
+      "AAC": "#7fb5ff",
+      "ALAC": "#a3d8fb",
+      "DTS": "#f5a466",
+      "Dolby TrueHD": "#caa7ff",
+      "24-bit": "#b3bffb",
+      "96 kHz": "#81dcf8",
+      "320 kbps": "#f0a3b8",
+      "Stereo": "#e9d8b8",
+      "MP3": "#f9a0a8",
+      "Vorbis": "#eea0d5",
+      "PCM": "#a3acf7",
+      "WAV": "#76cbf7",
+      "AIFF": "#f4ba9f",
+      "DSD": "#d7a7f2",
+      "Lossless": "#d2c6ef",
+      "Dolby Digital": "#fbb08f",
+      "Dolby Digital Plus": "#eb86bf",
+      "16-bit": "#d5cff9",
+      "32-bit": "#9f9af4",
+      "44.1 kHz": "#a3d7ee",
+      "48 kHz": "#f4a79a",
+      "88.2 kHz": "#ecce80",
+      "176.4 kHz": "#c7a6eb",
+      "192 kHz": "#97b4e1",
+      "384 kHz": "#ffd0a2",
+      "128 kbps": "#edb6c5",
+      "256 kbps": "#ed90ae",
+      "1411 kbps": "#a4bae9",
+      "Mono": "#f5ead5",
+      "6 ch": "#edc0aa",
+      "8 ch": "#f1d0a6"
+    }
   }
 ]

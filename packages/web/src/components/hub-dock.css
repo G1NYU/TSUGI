@@ -1,13 +1,13 @@
 .tsugi-hub-dock-slot {
   display: grid;
   place-items: center;
-  height: 74px;
+  height: 82px;
 }
 
 .tsugi-hub-dock {
   box-sizing: border-box;
   width: max-content;
-  height: 58px;
+  height: 66px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -22,7 +22,7 @@
 .tsugi-hub-dock-divider {
   flex: none;
   width: 1px;
-  height: 37px;
+  height: 41px;
   background: rgb(255 255 255 / 24%);
 }
 
@@ -52,12 +52,18 @@
   color: #fff;
 }
 
-.tsugi-hub-dock .tsugi-hub-dock-button .tsugi-hub-dock-glyph > svg { width: 37.5%; height: 37.5%; color: inherit; }
+.tsugi-hub-dock .tsugi-hub-dock-button .tsugi-hub-dock-glyph > svg { width: 40%; height: 40%; color: inherit; }
 
 .tsugi-hub-dock .tsugi-hub-dock-button[data-focus=own]:focus-visible { outline: none; }
 .tsugi-hub-dock-button:focus-visible .tsugi-hub-dock-glyph {
   outline: 2px solid var(--tsugi-accent);
   outline-offset: -5px;
+}
+
+@media (max-width: 380px) {
+  .tsugi-hub-dock-slot { height: 76px; }
+  .tsugi-hub-dock { height: 62px; gap: 6px; padding-inline: 7px; }
+  .tsugi-hub-dock-divider { height: 36px; }
 }
 
 @media (forced-colors: active) {

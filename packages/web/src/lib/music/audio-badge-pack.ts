@@ -2,7 +2,7 @@
 import bundled from './audio-badge-packs.json';
 import { storage } from '../storage';
 
-export const AUDIO_BADGE_PACK_STYLES = ['original','reference','alloy','split','vfd','tape','capsule','cutline','paper','nocturne'] as const;
+export const AUDIO_BADGE_PACK_STYLES = ['original','reference','alloy','split','vfd','tape','capsule','cutline','paper','nocturne','color-press'] as const;
 export type AudioBadgeStyle = typeof AUDIO_BADGE_PACK_STYLES[number];
 const TONES = ['codec','lossless','resolution','dolby','dts','detail'] as const;
 const FIELDS = ['accent','dark','light','ink'] as const;
@@ -16,6 +16,7 @@ export type AudioBadgePack = {
   author: string;
   style: AudioBadgeStyle;
   colors: Record<AudioBadgeTone,AudioBadgeColors>;
+  badgeColors?: Record<string,string>;
 };
 export type AudioBadgePreferences = { active: string; custom: AudioBadgePack[] };
 export const AUDIO_BADGE_PACK_KEY = 'tsugi-audio-badge-packs-v1';
@@ -23,6 +24,7 @@ export const AUDIO_BADGE_COLLECTION = 'https://github.com/G1NYU/TSUGI-Audio-Badg
 export const MAX_AUDIO_BADGE_PACK_BYTES = 32 * 1024;
 const MAX_CUSTOM = 24;
 const HEX = /^#[a-f0-9]{6}$/i;
+const BADGE_LABEL = /^[a-z0-9][a-z0-9 .-]{0,47}$/i;
 const object = (v:unknown): Record<string,unknown>|null => v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string,unknown> : null;
 function exactKeys(v:Record<string,unknown>,keys:readonly string[]) {
   return Object.keys(v).length === keys.length && keys.every(key => Object.prototype.hasOwnProperty.call(v,key));
@@ -34,7 +36,8 @@ function safeText(value:unknown,max:number,empty=false): value is string {
 /** Packs may style real metadata; they cannot supply labels, HTML, CSS, SVG or URLs. */
 export function parseAudioBadgePack(input:unknown): AudioBadgePack|null {
   const v=object(input);
-  if(!v || !exactKeys(v,['schemaVersion','id','name','description','author','style','colors']) ||
+  if(!v || !exactKeys(v,v.style==='color-press' ? ['schemaVersion','id','name','description','author','style','colors','badgeColors'] :
+    ['schemaVersion','id','name','description','author','style','colors']) ||
     v.schemaVersion!==1 || typeof v.id!=='string' || !/^[a-z0-9][a-z0-9-]{0,47}$/.test(v.id) ||
     !safeText(v.name,80) || !safeText(v.description,240,true) || !safeText(v.author,80) ||
     typeof v.style!=='string' || !(AUDIO_BADGE_PACK_STYLES as readonly string[]).includes(v.style)) return null;
@@ -48,7 +51,22 @@ export function parseAudioBadgePack(input:unknown): AudioBadgePack|null {
     for(const key of FIELDS){const color=row[key];if(typeof color!=='string'||!HEX.test(color))return null;safe[key]=color.toLowerCase();}
     safeColors[tone]=safe;
   }
-  return {schemaVersion:1,id:v.id,name:v.name.trim(),description:v.description.trim(),author:v.author.trim(),style:v.style as AudioBadgeStyle,colors:safeColors};
+  const pack:AudioBadgePack = {schemaVersion:1,id:v.id,name:v.name.trim(),description:v.description.trim(),author:v.author.trim(),style:v.style as AudioBadgeStyle,colors:safeColors};
+  if(pack.style==='color-press'){
+    const labelColors=object(v.badgeColors);
+    const entries=Object.entries(labelColors??{});
+    if(!entries.length||entries.length>96)return null;
+    const used=new Set<string>(), safeEntries:[string,string][]=[];
+    for(const [label,color] of entries){
+      if(!BADGE_LABEL.test(label)||label.trim()!==label||typeof color!=='string'||!HEX.test(color))return null;
+      const hex=color.toLowerCase();
+      if(used.has(hex)||badgeLuminance(hex)<.30)return null;
+      used.add(hex);
+      safeEntries.push([label,hex]);
+    }
+    pack.badgeColors=Object.fromEntries(safeEntries);
+  }
+  return pack;
 }
 export function decodeAudioBadgePack(payload:string):AudioBadgePack|null {
   if(new TextEncoder().encode(payload).length>MAX_AUDIO_BADGE_PACK_BYTES)return null;
@@ -124,10 +142,25 @@ export async function fetchAudioBadgePack(raw:string,signal:AbortSignal):Promise
     return pack;
   }finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
 }
-export function isLightAudioBadgeSurface(value:string):boolean{
+function badgeLuminance(value:string):number{
   const hex=/^#([0-9a-f]{6})$/i.exec(value),rgb=/^rgb\(\s*(\d{1,3})[ ,]+(\d{1,3})[ ,]+(\d{1,3})\s*\)$/.exec(value);
   const c=hex?[0,2,4].map(i=>parseInt(hex[1].slice(i,i+2),16)):rgb?rgb.slice(1).map(Number):null;
-  if(!c||c.some(n=>n>255))return false;
+  if(!c||c.some(n=>n>255))return 0;
   const l=c.map(n=>{const x=n/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;});
-  return l[0]*.2126+l[1]*.7152+l[2]*.0722>.45;
+  return l[0]*.2126+l[1]*.7152+l[2]*.0722;
+}
+
+export function isLightAudioBadgeSurface(value:string):boolean{
+  return badgeLuminance(value)>.45;
+}
+
+/** One color per label. Unlisted playback measurements use separate
+ * hue bands, so bit depth, sample rate, bitrate and channels don't collide. */
+export function colorPressAccent(pack:AudioBadgePack,label:string):string{
+  const colors=pack.badgeColors;
+  if(colors&&Object.hasOwn(colors,label))return colors[label];
+  let hash=0;
+  for(const char of label)hash=(Math.imul(hash,31)+char.charCodeAt(0))>>>0;
+  const band=label.endsWith('-bit')?31:label.endsWith(' kHz')?193:label.endsWith(' kbps')?318:label.endsWith(' ch')?263:0;
+  return 'hsl('+(band+hash%18)+' '+(54+hash%14)+'% '+(75+hash%9)+'%)';
 }

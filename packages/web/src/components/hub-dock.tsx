@@ -4,8 +4,10 @@ import { useMediaQuery } from '@aiostreams/ui/hooks/media-query';
 import { motion, useMotionValue, useSpring, useTransform, type MotionValue } from 'motion/react';
 import './hub-dock.css';
 
-const SIZE = 44;
-const MAGNIFICATION = 64;
+const SIZE = 52;
+const MAGNIFICATION = 72;
+const COMPACT_SIZE = 48;
+const COMPACT_MAGNIFICATION = 58;
 const DISTANCE = 140;
 const SPRING = { mass: 0.1, stiffness: 150, damping: 12 };
 
@@ -19,13 +21,15 @@ type DockIconProps = {
 export function HubDock({ children, still = false }: { children: React.ReactNode; still?: boolean }) {
   const mouseX = useMotionValue(Infinity);
   const pointer = useMediaQuery('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
-  const magnification = still || !pointer ? SIZE : MAGNIFICATION;
+  const compact = useMediaQuery('(max-width: 380px)');
+  const size = compact ? COMPACT_SIZE : SIZE;
+  const magnification = still || !pointer ? size : compact ? COMPACT_MAGNIFICATION : MAGNIFICATION;
   React.useEffect(() => { mouseX.set(Infinity); }, [mouseX, magnification]);
   return <div className="tsugi-hub-dock-slot"><motion.div className="tsugi-hub-dock"
-    onMouseMove={SIZE !== magnification ? event => mouseX.set(event.clientX) : undefined}
+    onMouseMove={size !== magnification ? event => mouseX.set(event.clientX) : undefined}
     onMouseLeave={() => mouseX.set(Infinity)}>
     {React.Children.map(children, child => React.isValidElement<DockIconProps>(child) && child.type === HubDockIcon
-      ? React.cloneElement(child, { mouseX, size: SIZE, magnification })
+      ? React.cloneElement(child, { mouseX, size, magnification })
       : child)}
   </motion.div></div>;
 }

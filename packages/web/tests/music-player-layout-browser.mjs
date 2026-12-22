@@ -800,6 +800,19 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         if(pack.id==='cutline')assert.ok(metrics[0].clip.startsWith('polygon('));
         if(pack.id==='capsule')assert.equal(metrics[0].radius,'13px');
         if(pack.id==='reference')assert.equal(metrics[0].radius,'0px');
+        if(pack.id==='color-press'){
+          for(const width of [2048,440]){
+            await page.setViewportSize({width,height:width===2048?1124:900});
+            const colors=await preview.locator('.audio-pack-badge').evaluateAll(nodes=>nodes.map(node=>{
+              const css=getComputedStyle(node), box=node.getBoundingClientRect();
+              return [css.backgroundColor,box.left>=0&&box.right<=innerWidth];
+            }));
+            assert.equal(new Set(colors.map(([color])=>color)).size,8,'shared Color Press preview uses distinct computed fills');
+            assert.ok(colors.every(([,fits])=>fits),'badges fit at '+width);
+            if(screenshotDir)await preview.screenshot({path:join(screenshotDir,'Color-Press-preview-'+width+'.png')});
+          }
+          await page.setViewportSize({width:2048,height:1124});
+        }
       }else{
         assert.equal(await preview.locator('.audio-pack-badge').count(),0,'original markup remains native');
         const colors=await preview.locator('[data-kind]').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).color));
@@ -828,7 +841,8 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     assert.equal(await playerChoiceValue(packPicker),'original');
     assert.equal(await liveBadges.innerText(),originalBadgeText);
     assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request'),accentRequest);
-    console.log('PASS: ten audio badge styles, unchanged playback/provenance, local and public URL imports, invalid pack rejection and restore original.');
+    console.log('PASS: eleven audio badge styles, distinct Color Press fills, unchanged playback/provenance, safe imports and restore original.');
+    if(process.env.TSUGI_AUDIO_BADGE_STYLE_ONLY==='1')return;
     const artworkToggle=accentSettings.getByRole('checkbox',{name:/Artwork accent/});
     const waveToggle=accentSettings.getByRole('checkbox',{name:/Reactive seek bar/});
     if(!await waveToggle.isChecked())await waveToggle.check();
