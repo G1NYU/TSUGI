@@ -53,6 +53,31 @@ fn hype_review_links_require_matching_title_and_never_return_review_text(){
     assert_eq!(rows[0],json!({"id":"511111111111111111111111","author":"A viewer","rating":8.0,"createdAt":null}));
 }
 
+fn content_certifications(row:&Value,kind:&str)->Vec<Value>{
+    fn code(value:&Value)->Option<&str>{
+        let value=value.as_str()?.trim();
+        if value.is_empty()||value.len()>20||!value.bytes().any(|b|b.is_ascii_alphanumeric())
+            ||!value.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b' '|b'-'|b'+'|b'/'))
+            ||["NR","UR","Unrated","Not Rated"].iter().any(|tag|value.eq_ignore_ascii_case(tag)){return None;}
+        Some(value)
+    }
+    let movie=kind=="movie";
+    let key=if movie{"release_dates"}else{"content_ratings"};
+    let mut seen=std::collections::BTreeSet::new();
+    row[key]["results"].as_array().into_iter().flatten().take(250).filter_map(|entry|{
+        let region=entry["iso_3166_1"].as_str().filter(|s|s.len()==2&&s.bytes().all(|b|b.is_ascii_uppercase()))?;
+        let (rating,source)=if movie{
+            entry["release_dates"].as_array().into_iter().flatten().take(40).filter_map(|release|{
+                let rank=match release["type"].as_u64(){Some(3)=>0,Some(2)=>1,Some(4)=>2,_=>3};
+                Some((rank,code(&release["certification"])?,release))
+            }).min_by_key(|(rank,_,_)|*rank).map(|(_,rating,release)|(rating,release))?
+        }else{(code(&entry["rating"])?,entry)};
+        let descriptors:Vec<_>=source["descriptors"].as_array().into_iter().flatten().take(16)
+            .filter_map(|value|clean(value,48)).filter(|value|!value.contains("://")).take(4).collect();
+        seen.insert(region).then(||json!({"region":region,"rating":rating,"descriptors":descriptors}))
+    }).collect()
+}
+
 impl Connection{
     pub(super) fn restored(key:Option<String>)->Result<Self>{
         if key.as_deref().is_some_and(|k|!valid_key(k)){return Err("profile-store");}
@@ -492,12 +517,14 @@ impl Connection{
     }
     pub(super) fn title(&self,media_type:&str,item_id:&str)->Result<Value>{
         let kind=kind(media_type)?;let id=self.resolve(kind,item_id)?;
-        let row=self.request(&format!("{kind}/{id}"),&[("append_to_response","external_ids,images,credits,recommendations,similar,videos".into()),("include_image_language","en,null".into())])?;
+        let ratings=if kind=="movie"{"release_dates"}else{"content_ratings"};
+        let row=self.request(&format!("{kind}/{id}"),&[("append_to_response",format!("external_ids,images,credits,recommendations,similar,videos,{ratings}")),("include_image_language","en,null".into())])?;
         if number(&row["id"])!=Some(id){return Err("tmdb-response");}
         let mut item=summary(&row,kind).ok_or("tmdb-response")?;
         let imdb=external_imdb(&row["external_ids"]);
         if let Some(imdb)=imdb{item["imdbId"]=json!(imdb);item["identities"]=json!([tmdb_id(kind,id),imdb]);}
         item["tmdbId"]=json!(id);
+        item["certifications"]=json!(content_certifications(&row,kind));
         if kind=="movie"{item["collectionId"]=json!(number(&row["belongs_to_collection"]["id"]));}
         item["logo"]=json!(row["images"]["logos"].as_array().and_then(|rows|rows.iter().find_map(|r|image(&r["file_path"],"w500"))));
         item["genres"]=json!(row["genres"].as_array().into_iter().flatten().filter_map(|r|clean(&r["name"],80)).take(16).collect::<Vec<_>>());
@@ -546,6 +573,18 @@ impl Connection{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn playback_certifications_prefer_theatrical_and_reject_invalid_values(){
+        let movie=json!({"release_dates":{"results":[
+            {"iso_3166_1":"US","release_dates":[{"type":4,"certification":"R"},{"type":3,"certification":"PG-13","descriptors":["Violence","Strong language"]}]},
+            {"iso_3166_1":"GB","release_dates":[{"type":3,"certification":"NR"},{"type":4,"certification":"12"}]},
+            {"iso_3166_1":"ZZ","release_dates":[{"type":3,"certification":"http://bad"}]},
+            {"iso_3166_1":"bad","release_dates":[{"type":3,"certification":"PG"}]}
+        ]}});
+        assert_eq!(json!(content_certifications(&movie,"movie")),json!([{"region":"US","rating":"PG-13","descriptors":["Violence","Strong language"]},{"region":"GB","rating":"12","descriptors":[]}]));
+        let tv=json!({"content_ratings":{"results":[{"iso_3166_1":"BE","rating":"16+"},{"iso_3166_1":"US","rating":"TV-14"},{"iso_3166_1":"GB","rating":""}]}});
+        assert_eq!(json!(content_certifications(&tv,"tv")),json!([{"region":"BE","rating":"16+","descriptors":[]},{"region":"US","rating":"TV-14","descriptors":[]}]));
+    }
     #[test]
     fn double_feature_discovery_admits_only_safe_movie_catalogue_arguments(){
         let connection=Connection::default();

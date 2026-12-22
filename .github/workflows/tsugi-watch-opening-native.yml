@@ -1,0 +1,27 @@
+name: TSUGI Watch opening native checks
+on:
+  push:
+    branches: [research/tsugi-watch-opening-check]
+permissions:
+  contents: read
+jobs:
+  watch:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Fetch pinned libmpv for x64
+        shell: pwsh
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Parse movie and series age ratings
+        run: cargo test --locked -p aiostreams-desktop-core --lib playback_certifications_prefer_theatrical_and_reject_invalid_values
+        working-directory: packages/desktop
+      - name: Check desktop bridge and native player compile
+        run: cargo check --locked -p aiostreams-desktop
+        working-directory: packages/desktop
