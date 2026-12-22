@@ -810,10 +810,13 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
           const lum=color=>color.match(/[\d.]+/g).slice(0,3).map(n=>Number(n)/(color.startsWith('color(srgb')?1:255))
             .map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4)
             .reduce((sum,n,i)=>sum+n*[.2126,.7152,.0722][i],0);
-          const fills=detail?css.backgroundImage.match(/(?:color\(srgb [^)]+\)|rgb\([^)]+\))/g)??[]:[css.backgroundColor];
+          // The capsule can add a sheen above the numeric color; other packs serialize that layer as none.
+          const gradientStart=css.backgroundImage.lastIndexOf('linear-gradient(');
+          const detailFill=detail&&gradientStart>=0?css.backgroundImage.slice(gradientStart):'';
+          const fills=detail?detailFill.match(/(?:color\(srgb [^)]+\)|rgb\([^)]+\))/g)??[]:[css.backgroundColor];
           const ink=lum(css.color);
           return {
-            detail,fill:css.backgroundImage,
+            detail,fill:detailFill,
             contrast:detail||id==='original'||id==='color-press'?fills.map(value=>{
               const l=lum(value);
               return (Math.max(ink,l)+.05)/(Math.min(ink,l)+.05);
@@ -824,7 +827,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         }),pack.id);
         const details=swatches.filter(swatch=>swatch.detail);
         assert.equal(new Set(details.map(swatch=>swatch.fill)).size,details.length,pack.id+': numeric colors still differ');
-        assert.ok(details.every(swatch=>swatch.fill.startsWith('linear-gradient(')&&swatch.contrast.length===2),pack.id+': numeric readouts use a gradient');
+        assert.ok(details.every(swatch=>swatch.fill.startsWith('linear-gradient(')&&swatch.contrast.length===2),pack.id+': numeric readouts use a two-color base gradient: '+JSON.stringify(details));
         assert.ok(swatches.every(swatch=>swatch.fits&&!swatch.line&&swatch.contrast.every(ratio=>ratio>=4.5)),pack.id+': no lines, readable contrast and compact bounds at '+width);
         if(screenshotDir)await preview.screenshot({path:join(screenshotDir,'audio-badge-'+pack.id+'-'+width+'.png')});
       }

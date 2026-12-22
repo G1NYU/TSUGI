@@ -655,16 +655,26 @@ export async function verifyStoriesFloatingGlassBrowser({browser,origin,installD
     await panel.getByRole('heading',{name:'Floating fixture title',exact:true}).waitFor();
     const paint=()=>panel.evaluate(node=>{
       const style=getComputedStyle(node);
-      return {gradient:style.backgroundImage,shadow:style.boxShadow,border:style.borderTopWidth,fit:node.scrollWidth<=node.clientWidth+1};
+      const header=node.querySelector('.tsugi-floating-header'), close=header.querySelector('[data-window-action=close]');
+      const closeBox=close.getBoundingClientRect();
+      return {gradient:style.backgroundImage,shadow:style.boxShadow,border:style.borderTopWidth,
+        fill:style.backgroundColor,radius:parseFloat(style.borderRadius),
+        headerLine:getComputedStyle(header).borderBlockEndWidth,fit:node.scrollWidth<=node.clientWidth+1,
+        closeHit:close.contains(document.elementFromPoint(closeBox.x+closeBox.width/2,closeBox.y+closeBox.height/2))};
     });
-    assert.match((await paint()).gradient,/linear-gradient/);
-    assert.ok((await paint()).fit);
+    const panelSkin=await paint();
+    assert.equal(panelSkin.gradient,'none','the approved detached player uses a single tinted surface, not the old glass gradient');
+    assert.equal(panelSkin.shadow,'none');
+    assert.equal(panelSkin.border,'1px');
+    assert.equal(panelSkin.headerLine,'0px','track identity replaces a separate titlebar');
+    assert.notEqual(panelSkin.fill,'rgba(0, 0, 0, 0)');
+    assert.ok(panelSkin.fit&&panelSkin.radius>0&&panelSkin.closeHit,'rounded compact window keeps Close reachable');
     const doc=await floating.context().newCDPSession(floating);
     await doc.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-transparency',value:'reduce'}]});
-    assert.deepEqual(await paint(),{gradient:'none',shadow:'none',border:'1px',fit:true});
+    assert.deepEqual(await paint(),panelSkin,'the opaque detached surface already respects reduced transparency');
     await doc.detach();
     assert.equal(await floating.locator('audio,video').count(),0,'detached controls still do not start a second player');
     if(screenshotDir)await floating.screenshot({path:join(screenshotDir,'detached-music-glass.png'),animations:'disabled'});
   }finally{await floating.close();}
-  console.log('PASS: Reader/Stories and detached floating Music chrome retain crisp borders, reduced-transparency fallback, and unchanged playback ownership.');
+  console.log('PASS: Reader/Stories glass, detached floating Music surface, reduced transparency, and unchanged playback ownership.');
 }

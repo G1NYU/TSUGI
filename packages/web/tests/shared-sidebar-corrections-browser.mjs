@@ -115,6 +115,17 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
             const label=button.querySelector('span');
             return label.scrollWidth<=label.clientWidth+1&&label.scrollHeight<=label.clientHeight+1;
           }),'the pending/failed label fits without ellipsis while retaining its count');
+          if(width===390) {
+            const labels=await screen(key).locator('.kura-add-controls button > span').evaluateAll(nodes=>nodes.map(el=>{
+              const text=el.firstChild, label=el.textContent;
+              return [...label.matchAll(/\S+/g)].every(word=>{
+                const range=document.createRange();
+                range.setStart(text,word.index); range.setEnd(text,word.index+word[0].length);
+                return range.getClientRects().length===1;
+              });
+            }));
+            assert.deepEqual(labels,[true,true,true],'with the compact rail expanded, Vault wraps between words, not through them');
+          }
         }
         assert.ok(expanded.markAligned&&expanded.labelAligned&&!expanded.hasPictorial&&expanded.last,JSON.stringify({key,width,expanded}));
         await screenshot(key,'expanded');

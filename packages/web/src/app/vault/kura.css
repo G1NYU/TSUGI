@@ -195,6 +195,13 @@
 .kura-page .tsugi-vault-transfer-settings summary::after { content:'+'; margin-inline-start:auto; font-size:15px; color:var(--tsugi-muted); }
 .kura-page .tsugi-vault-transfer-settings[open] summary::after { content:'−'; }
 .kura-page .tsugi-vault-transfer-settings summary svg { width:14px; height:14px; margin:0; }
+:root[data-host='desktop'] .kura-page .tsugi-vault-transfer-settings > summary[data-focus='own'] { padding-inline:8px; }
+:root[data-host='desktop'] .kura-page .tsugi-vault-transfer-settings > summary[data-focus='own']:focus-visible {
+  outline:2px solid var(--tsugi-accent); outline-offset:-2px;
+}
+@media (forced-colors:active) {
+  :root[data-host='desktop'] .kura-page .tsugi-vault-transfer-settings > summary[data-focus='own']:focus-visible { outline-color:Highlight; }
+}
 .kura-page .tsugi-dashboard-panel .tsugi-vault-queue-tools { gap:14px; margin-top:15px; }
 .kura-page .tsugi-vault-queue-tools label { display:grid; grid-template-columns:minmax(0,1fr) clamp(96px,45%,112px); align-items:center; column-gap:12px; row-gap:4px; width:100%; min-width:0; font-size:var(--tsugi-meta-size,12px); line-height:1.5; }
 .kura-page .tsugi-vault-queue-tools select { width:100%; max-width:100%; min-width:0; min-height:40px; padding:8px 10px; background:var(--tsugi-canvas); color:var(--tsugi-ink); border:0; border-radius:7px; font-size:12px; }
@@ -455,6 +462,7 @@
 }
 
 .kura-page .kura-controls {
+  container-type:inline-size;
   display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
   gap:9px 16px; padding-block:4px 11px; border-bottom:1px solid var(--tsugi-line);
 }
@@ -502,6 +510,14 @@
   }
   :root[data-host="desktop"] .kura-page .tsugi-vault-workspace .kura-control-group > button > svg { width:14px; height:14px; }
   .kura-page .kura-search-downloads { width:100%; }
+}
+
+/* The open rail can make this toolbar much narrower than the window. */
+@container (max-width:224px) {
+  .kura-page .kura-add-controls { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@container (max-width:145px) {
+  .kura-page :is(.kura-add-controls,.kura-queue-controls) { grid-template-columns:minmax(0,1fr); }
 }
 
 .kura-page .kura-download-command-actions {

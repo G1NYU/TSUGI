@@ -379,6 +379,15 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
       await settings.press('Enter');
       await settingsPanel.locator('summary').waitFor();
       assert.equal(await settingsPanel.evaluate(el=>el.open&&el.querySelector('summary')===document.activeElement),true);
+      const focus=await settingsPanel.locator('summary').evaluate(node=>{
+        const style=getComputedStyle(node),probe=document.createElement('span');
+        probe.style.color='var(--tsugi-accent)'; node.append(probe);
+        const accent=getComputedStyle(probe).color;
+        probe.remove();
+        const frame=node.getBoundingClientRect(),icon=node.querySelector('svg').getBoundingClientRect();
+        return [node.matches(':focus-visible'),style.outlineColor===accent,style.outlineWidth,style.outlineOffset,icon.left-frame.left>=6];
+      });
+      assert.deepEqual(focus,[true,true,'2px','-2px',true],'Transfer settings uses the accent inset keyboard ring at '+width);
       const measured=await settingsPanel.evaluate(node=>{
         const boxes=[...node.querySelectorAll('select')].map(select=>select.getBoundingClientRect().toJSON());
         return {boxes,unclipped:node.scrollWidth<=node.clientWidth+1};
