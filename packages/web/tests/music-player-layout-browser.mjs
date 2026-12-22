@@ -800,24 +800,26 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         if(pack.id==='cutline')assert.ok(metrics[0].clip.startsWith('polygon('));
         if(pack.id==='capsule')assert.equal(metrics[0].radius,'13px');
         if(pack.id==='reference')assert.equal(metrics[0].radius,'0px');
-        if(pack.id==='color-press'){
-          for(const width of [2048,440]){
-            await page.setViewportSize({width,height:width===2048?1124:900});
-            const colors=await preview.locator('.audio-pack-badge').evaluateAll(nodes=>nodes.map(node=>{
-              const css=getComputedStyle(node), box=node.getBoundingClientRect();
-              return [css.backgroundColor,box.left>=0&&box.right<=innerWidth];
-            }));
-            assert.equal(new Set(colors.map(([color])=>color)).size,8,'shared Color Press preview uses distinct computed fills');
-            assert.ok(colors.every(([,fits])=>fits),'badges fit at '+width);
-            if(screenshotDir)await preview.screenshot({path:join(screenshotDir,'Color-Press-preview-'+width+'.png')});
-          }
-          await page.setViewportSize({width:2048,height:1124});
-        }
-      }else{
-        assert.equal(await preview.locator('.audio-pack-badge').count(),0,'original markup remains native');
-        const colors=await preview.locator('[data-kind]').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).color));
-        assert.equal(new Set(colors).size,colors.length,'each Original preview badge has a distinct text color');
+      }else assert.equal(await preview.locator('.audio-pack-badge').count(),0,'original markup remains native');
+
+      for(const width of ((pack.id==='original'||pack.id==='color-press')?[2560,440]:[2560])){
+        await page.setViewportSize({width,height:width===2560?1440:900});
+        const swatches=await preview.locator('[data-kind]').evaluateAll((nodes,id)=>nodes.map(node=>{
+          const css=getComputedStyle(node), box=node.getBoundingClientRect();
+          const lum=color=>color.match(/[\d.]+/g).slice(0,3).map(n=>Number(n)/255)
+            .map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4)
+            .reduce((sum,n,i)=>sum+n*[.2126,.7152,.0722][i],0);
+          const surface=id==='original'||id==='color-press';
+          const painted=surface?css.backgroundColor:getComputedStyle(node,'::after').backgroundColor;
+          const opaqueColor=value=>value.startsWith('color(srgb')?'rgb('+value.match(/[\d.]+/g).slice(0,3).map(n=>Number(n)*255).join(',')+')':value;
+          const a=lum(opaqueColor(css.color)), b=lum(opaqueColor(painted));
+          return {painted,contrast:surface?(Math.max(a,b)+.05)/(Math.min(a,b)+.05):null,fits:box.left>=0&&box.right<=innerWidth};
+        }),pack.id);
+        assert.equal(new Set(swatches.map(swatch=>swatch.painted)).size,8,pack.id+': all eight rendered color keys differ');
+        assert.ok(swatches.every(swatch=>swatch.fits&&(swatch.contrast===null||swatch.contrast>=4.5)),pack.id+': text contrast and compact bounds at '+width);
+        if(screenshotDir)await preview.screenshot({path:join(screenshotDir,'audio-badge-'+pack.id+'-'+width+'.png')});
       }
+      await page.setViewportSize({width:2048,height:1124});
     }
     const customPack={...bundledPacks.find(p=>p.id==='alloy'),id:'fixture-alloy',name:'Fixture Alloy'};
     const jsonFile=accentSettings.getByLabel('Import audio badge JSON',{exact:true});
@@ -841,7 +843,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     assert.equal(await playerChoiceValue(packPicker),'original');
     assert.equal(await liveBadges.innerText(),originalBadgeText);
     assert.equal(await page.locator('[data-ui="tsugi-audio-engine"]').getAttribute('data-audio-request'),accentRequest);
-    console.log('PASS: eleven audio badge styles, distinct Color Press fills, unchanged playback/provenance, safe imports and restore original.');
+    console.log('PASS: eleven audio badge styles, distinct rendered color keys, unchanged playback/provenance, safe imports and restore original.');
     if(process.env.TSUGI_AUDIO_BADGE_STYLE_ONLY==='1')return;
     const artworkToggle=accentSettings.getByRole('checkbox',{name:/Artwork accent/});
     const waveToggle=accentSettings.getByRole('checkbox',{name:/Reactive seek bar/});

@@ -81,19 +81,26 @@
 .oto-audio-badges svg {width:14px;height:14px;flex:none;color:color-mix(in srgb,var(--tsugi-ink) 45%,var(--badge-hue));}
 .oto-audio-badges > [data-kind='detail'] {border:0;padding:2px 3px;}
 .oto-audio-badges > .oto-audio-source {border:0;background:transparent;font-weight:400;}
-/* Original pack: distinct, readable accents on both dark and light players. */
+/* Original geometry, with a more legible color key than the old translucent wash. */
 .oto-audio-badges:not([data-audio-pack-style]) > [data-kind] {
-  --badge-text-base:#f5f2ee;
-  --badge-text-amount:32%;
-  color:color-mix(in srgb,var(--badge-text-base) var(--badge-text-amount),var(--badge-hue));
-  background-color:color-mix(in srgb,var(--badge-hue) 11%,transparent);
-  border-color:color-mix(in srgb,var(--badge-hue) 53%,var(--tsugi-line));
+  --badge-key:color-mix(in srgb,var(--badge-hue) 65%,#fffdf7);
+  color:#fffdf7;
+  background-color:color-mix(in srgb,var(--badge-hue) 50%,#141820);
+  border:1px solid color-mix(in srgb,var(--badge-key) 48%,transparent);
+  box-shadow:inset 0 -2px var(--badge-key);
+  padding-block-end:4px;
 }
 .oto-audio-badges:not([data-audio-pack-style])[data-audio-light='true'] > [data-kind] {
-  --badge-text-base:#18212b;
-  --badge-text-amount:75%;
+  --badge-key:var(--badge-hue);
+  color:#11151a;
+  background-color:color-mix(in srgb,var(--badge-hue) 20%,#fffdf7);
 }
 .oto-audio-badges:not([data-audio-pack-style]) > [data-kind] svg {color:currentColor;}
+@media (forced-colors:active) {
+  .oto-audio-badges:not([data-audio-pack-style]) > [data-kind] {
+    color:CanvasText;background:Canvas;border-color:CanvasText;box-shadow:none;
+  }
+}
 
 /* Keep the measured spectrum alive, but behind the sleeve, not the words. */
 .oto-reference-stage[data-lyrics-open='true'] .tsugi-matrix {mask-image:linear-gradient(to right,#000 0%,#000 38%,transparent 53%);}

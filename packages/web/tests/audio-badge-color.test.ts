@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { decoderAudioBadges, providerAudioBadges } from '../src/lib/music/audio-format';
-import { originalAudioBadgeHue } from '../src/lib/music/audio-badge-color';
+import { BUNDLED_AUDIO_BADGE_PACKS, stockAudioBadgeAccent } from '../src/lib/music/audio-badge-pack';
 
-describe('Original audio badge colors', () => {
+describe('Stock audio badge colors', () => {
   it('distinguishes coexisting format and detail labels', () => {
     const rows = [
       decoderAudioBadges({ codec: 'pcm_s24le', sampleRate: 96000, bitrate: 4608000, channels: 2 }),
@@ -12,14 +12,21 @@ describe('Original audio badge colors', () => {
     ];
     for (const row of rows) {
       expect(row.length).toBeGreaterThan(1);
-      expect(new Set(row.map(originalAudioBadgeHue)).size).toBe(row.length);
+      for (const pack of BUNDLED_AUDIO_BADGE_PACKS) {
+        expect(new Set(row.map(badge=>stockAudioBadgeAccent(pack,badge.label))).size).toBe(row.length);
+      }
     }
   });
 
-  it('keeps color stable when metadata is filtered or its origin changes', () => {
-    const bag = decoderAudioBadges({ codec: 'flac', sampleRate: 96000, channels: 2 });
-    for (const badge of bag) expect(originalAudioBadgeHue(badge)).toBe(originalAudioBadgeHue({ ...badge, origin: 'provider' }));
-    expect(originalAudioBadgeHue({ label:'48 kHz', kind:'detail', origin:'decoder' }))
-      .toBe(originalAudioBadgeHue({ label:'96 kHz', kind:'detail', origin:'provider' }));
+  it('ties color to the displayed value, not decoder or provider order', () => {
+    const real = decoderAudioBadges({ codec: 'flac', sampleRate: 96000, channels: 2 });
+    const reported = providerAudioBadges('FLAC', '96 kHz');
+    for (const pack of BUNDLED_AUDIO_BADGE_PACKS) {
+      const byLabel=real.map(({label})=>[label,stockAudioBadgeAccent(pack,label)]);
+      const colors=new Map(byLabel);
+      for (const badge of reported) expect(stockAudioBadgeAccent(pack,badge.label)).toBe(colors.get(badge.label));
+      expect(stockAudioBadgeAccent(pack,'48 kHz')).not.toBe(stockAudioBadgeAccent(pack,'96 kHz'));
+      expect(stockAudioBadgeAccent(pack,'123.7 kHz')).toBe(stockAudioBadgeAccent(pack,'123.7 kHz'));
+    }
   });
 });

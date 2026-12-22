@@ -60,7 +60,7 @@ export function parseAudioBadgePack(input:unknown): AudioBadgePack|null {
     for(const [label,color] of entries){
       if(!BADGE_LABEL.test(label)||label.trim()!==label||typeof color!=='string'||!HEX.test(color))return null;
       const hex=color.toLowerCase();
-      if(used.has(hex)||badgeLuminance(hex)<.30)return null;
+      if(used.has(hex))return null;
       used.add(hex);
       safeEntries.push([label,hex]);
     }
@@ -154,6 +154,11 @@ export function isLightAudioBadgeSurface(value:string):boolean{
   return badgeLuminance(value)>.45;
 }
 
+// Both inks meet 4.5:1 at the crossover, including older light manifests.
+export function audioBadgeInk(color:string):string{
+  return badgeLuminance(color)>.175?'#000000':'#fffdf7';
+}
+
 /** One color per label. Unlisted playback measurements use separate
  * hue bands, so bit depth, sample rate, bitrate and channels don't collide. */
 export function colorPressAccent(pack:AudioBadgePack,label:string):string{
@@ -161,6 +166,12 @@ export function colorPressAccent(pack:AudioBadgePack,label:string):string{
   if(colors&&Object.hasOwn(colors,label))return colors[label];
   let hash=0;
   for(const char of label)hash=(Math.imul(hash,31)+char.charCodeAt(0))>>>0;
-  const band=label.endsWith('-bit')?31:label.endsWith(' kHz')?193:label.endsWith(' kbps')?318:label.endsWith(' ch')?263:0;
-  return 'hsl('+(band+hash%18)+' '+(54+hash%14)+'% '+(75+hash%9)+'%)';
+  const band=label.endsWith('-bit')?45:label.endsWith(' kHz')?197:label.endsWith(' kbps')?4:label.endsWith(' ch')?257:222;
+  return 'hsl('+(band+hash%20)+' '+(35+hash%27)+'% '+(23+hash%7)+'%)';
+}
+
+const stockPalette=BUNDLED_AUDIO_BADGE_PACKS.find(pack=>pack.style==='color-press')!;
+
+export function stockAudioBadgeAccent(pack:AudioBadgePack,label:string):string|undefined{
+  return builtIn(pack.id) ? colorPressAccent(stockPalette,label) : undefined;
 }

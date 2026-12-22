@@ -6,7 +6,7 @@ import { INK_RADIO_SOURCE, INK_STATIONS, inkRecordedTracks, inkStation, inkStati
 import { galleryQueueWindow } from '../src/lib/music/gallery';
 import { listenSpectrum, LISTEN_COLUMNS } from '../src/lib/music/listen-signal';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BUNDLED_AUDIO_BADGE_PACKS, ORIGINAL_AUDIO_BADGE_PACK, MAX_AUDIO_BADGE_PACK_BYTES, parseAudioBadgePack, decodeAudioBadgePack, publicAudioBadgePackUrl, fetchAudioBadgePack, colorPressAccent, normalizeAudioBadgePreferences, addAudioBadgePack, activeAudioBadgePack, removeAudioBadgePack, isLightAudioBadgeSurface } from '../src/lib/music/audio-badge-pack';
+import { BUNDLED_AUDIO_BADGE_PACKS, ORIGINAL_AUDIO_BADGE_PACK, MAX_AUDIO_BADGE_PACK_BYTES, parseAudioBadgePack, decodeAudioBadgePack, publicAudioBadgePackUrl, fetchAudioBadgePack, audioBadgeInk, colorPressAccent, stockAudioBadgeAccent, normalizeAudioBadgePreferences, addAudioBadgePack, activeAudioBadgePack, removeAudioBadgePack, isLightAudioBadgeSurface } from '../src/lib/music/audio-badge-pack';
 import { fetchTrendingRecordings, parseTrendingRecordings } from '../src/lib/music/discovery';
 import { loadDiscoveryShelves, exactDiscoveryTrack, matchDiscoveryTracks, metadataSnapshotItem } from '../src/lib/music/metadata-discovery';
 import type { EclipseCatalogDefinition, EclipseCatalogItem, EclipseTrack } from '../src/lib/music/eclipse';
@@ -990,7 +990,13 @@ describe('Community audio badge themes',()=>{
     expect(new Set(details.map(label=>colorPressAccent(pack,label))).size).toBe(details.length);
     expect(colorPressAccent(pack,'123.7 kHz')).toBe(colorPressAccent(pack,'123.7 kHz'));
     expect(parseAudioBadgePack({...pack,badgeColors:{ABC:'#ffffff',DEF:'#FFFFFF'}})).toBeNull();
-    expect(parseAudioBadgePack({...pack,badgeColors:{AAC:'#191919'}})).toBeNull();
+    expect(parseAudioBadgePack({...pack,badgeColors:{AAC:'#191919'}})).not.toBeNull();
+    expect(audioBadgeInk('#191919')).toBe('#fffdf7');
+    expect(audioBadgeInk('#dac29e')).toBe('#000000');
+    for (const stock of BUNDLED_AUDIO_BADGE_PACKS) {
+      expect(new Set(named.map(([label])=>stockAudioBadgeAccent(stock,label))).size).toBe(35);
+    }
+    expect(stockAudioBadgeAccent({...alloy(),id:'custom-alloy'},'AAC')).toBeUndefined();
     expect(parseAudioBadgePack({...pack,badgeColors:{'style<script>':'#ffffff'}})).toBeNull();
     expect(parseAudioBadgePack({...alloy(),badgeColors:pack.badgeColors})).toBeNull();
   });
