@@ -48,6 +48,10 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
     const chapterTwo=()=>reader.locator('[data-ui=book-chapter]').getByText('Chapter two',{exact:true}).waitFor();
     await nav.getByRole('button',{name:'Chapter one',exact:true}).waitFor();
     assert.equal(await desk.getAttribute('data-nav'),'true');
+    assert.deepEqual(await desk.evaluate(node=>['.rd-topbar','.rd-sidebar','.rd-inspector'].map(selector=>{
+      const css=getComputedStyle(node.querySelector(selector));
+      return [css.borderBlockEndWidth,css.borderInlineStartWidth,css.borderInlineEndWidth];
+    })),Array.from({length:3},()=>['0px','0px','0px']),'the opened Reader desk also separates surfaces without rules');
     assert.equal(await desk.getAttribute('data-settings'),'true');
     const appearancePanel=()=>prefs.locator('.rd-book-setting-panel').first();
     const assertInspectorSelectFits=async name=>{

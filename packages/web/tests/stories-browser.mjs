@@ -91,7 +91,7 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     assert.equal(await searchCount(),0);
     await menu(manga).getByRole('button',{name:'Books',exact:true}).click();
     await books.waitFor({state:'visible'});assert.equal(await entry(books).count(),0);
-    assert.equal(await menu(books).evaluate(node=>getComputedStyle(node).borderInlineEndWidth),'1px','Books keeps the shared rail divider');
+    assert.equal(await menu(books).evaluate(node=>getComputedStyle(node).borderInlineEndWidth),'0px','Books has no rail divider');
     await openSettings(books);assert.equal(await toggle.isChecked(),false);
     await toggle.check();await closeSettings();
     await entry(books).click();await stories.waitFor({state:'visible'});
@@ -99,7 +99,7 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await sectionGlide.waitFor();
     assert.equal(await sectionGlide.evaluate(node=>getComputedStyle(node).transitionDuration),'0s','story navigation honors reduced motion');
 
-    assert.equal(await menu(stories).evaluate(node=>getComputedStyle(node).borderInlineEndWidth),'1px','Stories keeps the shared rail divider');
+    assert.equal(await menu(stories).evaluate(node=>getComputedStyle(node).borderInlineEndWidth),'0px','Stories has no rail divider');
     const storyHeader=stories.locator('.tsugi-reading-header');
     const title=storyHeader.getByRole('heading',{name:'AI Slop Stories',level:1,exact:true});
     const titleStyle=await title.evaluate(async node=>{

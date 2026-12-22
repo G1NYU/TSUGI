@@ -8,7 +8,7 @@
 }
 :root[data-host=desktop] .tsugi-direct-watch .tsugi-watch-shared-rail[data-expanded] {
   width:var(--tsugi-rail-width); min-width:0; padding:max(17px,var(--tsugi-window-strip,0px)) 12px 20px;
-  background:#101116;border-right:1px solid #ffffff16;gap:12px;
+  background:#101116;gap:12px;
   transition:width .34s var(--watch-ease);
   & .tsugi-rail-body {padding:0 0 3px;gap:16px;min-height:0;overflow-y:auto;scrollbar-width:none;width:100%}
   & .tsugi-watch-nav {gap:4px}

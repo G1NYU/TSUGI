@@ -39,7 +39,7 @@
   isolation:isolate;
   padding:calc(var(--tsugi-window-strip) + 20px) 24px 20px;
   gap:16px; align-items:stretch;
-  --tsugi-rail-panel:color-mix(in srgb,var(--tsugi-canvas) 82%,var(--tsugi-panel));
+  --tsugi-rail-panel:var(--tsugi-surface);
   --tsugi-rail-search:var(--tsugi-surface);
   --tsugi-rail-avatar:color-mix(in srgb,var(--tsugi-accent) 22%,var(--tsugi-surface));
   background:var(--tsugi-rail-panel);

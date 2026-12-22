@@ -3660,13 +3660,9 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 /* Shared desktop chrome — reference Music geometry, with full-bleed heroes
    and full-screen media left untouched. */
 :root[data-host='desktop'] {
-  --tsugi-workspace-divider:color-mix(in srgb,var(--tsugi-ink) 10%,transparent);
   --tsugi-artwork-chrome-fill:linear-gradient(to bottom,
     color-mix(in srgb,var(--tsugi-canvas) 88%,transparent),
     color-mix(in srgb,var(--tsugi-canvas) 60%,transparent) 65%,transparent);
-}
-:root[data-host='desktop'] .tsugi-desktop-rail:not([data-area='home']) {
-  border-inline-end:1px solid var(--tsugi-workspace-divider);
 }
 /* Shared title-strip shortcuts from the approved Music HTML, not a second toolbar row.
    Retain the native 36px desktop strip and its real Windows resize/buttons. */
@@ -3675,8 +3671,16 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
   position:fixed; z-index:40; inset:0 0 auto; height:var(--tsugi-window-strip,36px);
   display:flex; align-items:center; justify-content:flex-end; gap:8px;
   padding:4px 156px 0 16px; min-width:0; pointer-events:none;
-  /* Ordinary workspace chrome must not reveal scrolled text behind the controls. */
+}
+:root[data-host='desktop'] .tsugi-workspace-titlebar::before {
+  /* Paint only the workspace. The solid rail underneath reaches the window edge. */
+  content:''; position:absolute; inset:0 0 0 var(--tsugi-rail-width); z-index:-1;
   background:var(--tsugi-workspace-chrome-fill,var(--tsugi-canvas));
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-workspace-titlebar::before {
+    transition:left .34s var(--watch-ease,ease);
+  }
 }
 :root[data-host='desktop'][data-platform='macos'] .tsugi-workspace-titlebar { padding-right:12px; padding-left:84px; }
 .tsugi-workspace-shortcuts {
@@ -3724,9 +3728,6 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
    that edge-to-edge presentation; normal inset artwork stays in the shell. */
 :root[data-host='desktop'] .tsugi-video-shell:has([data-ui='hero']:is([data-nav-top],[data-follow]):not([inert] *,[hidden] *)) .tsugi-workspace-titlebar {
   display:none;
-}
-:root[data-host='desktop'] .tsugi-video-shell:has([data-ui='hero']:is([data-nav-top],[data-follow]):not([inert] *,[hidden] *)) .tsugi-desktop-rail {
-  border-inline-end:0;
 }
 
 /* The same compact appearance controls in every settings surface. */

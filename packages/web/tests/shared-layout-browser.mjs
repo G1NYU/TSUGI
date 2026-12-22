@@ -192,7 +192,7 @@ async function assertRailGeometry(page, scope, area) {
   assert.ok(await rail.evaluate(node=>{const s=getComputedStyle(node),p=getComputedStyle(node,'::before'),b=node.getBoundingClientRect();return s.borderRadius==='0px'&&p.content==='none'&&(node.dataset.expanded==='false'?Math.abs(b.width-(innerWidth<=760?58:72))<=1:Math.abs(b.width-(innerWidth<=760?Math.min(221,innerWidth*.52):innerWidth<=1300?232:270))<=1);}),`${area}: a single square edge-to-edge sidebar and responsive rail width`);
   assert.ok(geometry.bottom <= geometry.height + 1, `${area}: rail remains within the viewport`);
 
-  assert.equal(await rail.evaluate(node=>getComputedStyle(node).borderInlineEndWidth),'1px',area+': shared vertical break line');
+  assert.deepEqual(await rail.evaluate(node=>{const css=getComputedStyle(node);return [css.borderInlineEndWidth,css.boxShadow];}),['0px','none'],area+': the solid rail does not draw an edge line');
   const strip = scope.locator('[data-ui="tsugi-workspace-titlebar"],[data-ui="music-workspace-topbar"]');
   await strip.waitFor({state:'visible'});
   assert.ok(await strip.evaluate(node=>{
@@ -200,19 +200,15 @@ async function assertRailGeometry(page, scope, area) {
     const shortcuts=node.querySelector('.tsugi-workspace-shortcuts');
     const native=document.querySelector('[data-ui="window-controls"]')?.getBoundingClientRect();
     const tools=shortcuts?.getBoundingClientRect();
-    return rect.y===0&&Math.abs(rect.height-36)<=1&&style.boxShadow!=='none'&&style.pointerEvents==='none'&&tools&&(!native||tools.right<=native.left+1);
-  }),area+': shared title-strip line, drag area and native control clearance');
-  if (await strip.getAttribute('data-ui') === 'tsugi-workspace-titlebar') {
-    // The host may paint html differently from the active workspace. Compare
-    // the real strip with the palette token, not with html's background.
-    const paint = await strip.evaluate(node => {
-      const style = getComputedStyle(node);
-      return { background: style.backgroundColor, canvas: getComputedStyle(document.documentElement).getPropertyValue('--tsugi-canvas').trim(), opacity: style.opacity, root: getComputedStyle(document.documentElement).backgroundColor };
-    });
-    assert.match(paint.canvas, /^#[0-9a-f]{6}$/i, area + ': active canvas is a supported opaque palette colour');
-    assert.equal(paint.background, rgbPaletteColor(paint.canvas), area + ': ordinary title strip masks scrolling content with the active canvas colour: ' + JSON.stringify(paint));
-    assert.equal(paint.opacity, '1', area + ': ordinary title strip is fully opaque');
-  }
+    return rect.y===0&&Math.abs(rect.height-36)<=1&&style.boxShadow==='none'&&style.pointerEvents==='none'&&tools&&(!native||tools.right<=native.left+1);
+  }),area+': divider-free title strip, drag area and native control clearance');
+  const paint=await strip.evaluate(node=>{
+    const css=getComputedStyle(node,'::before');
+    return {start:parseFloat(css.left),fill:css.backgroundColor,image:css.backgroundImage,canvas:getComputedStyle(document.documentElement).getPropertyValue('--tsugi-canvas').trim()};
+  });
+  assert.ok(Math.abs(paint.start-geometry.right)<=1,area+': titlebar paint meets the rail without covering its top: '+JSON.stringify(paint));
+  if(paint.image==='none')assert.equal(paint.fill,rgbPaletteColor(paint.canvas),area+': solid chrome uses the active canvas colour');
+  else assert.match(paint.image,/linear-gradient/,area+': artwork uses the caption scrim');
 
   const local = rail.locator('.tsugi-rail-local > button:not([data-rail-primary]):visible,.tsugi-rail-footer > button:visible');
   await page.mouse.move(Math.max(100, (page.viewportSize()?.width??1000)-12), 21);

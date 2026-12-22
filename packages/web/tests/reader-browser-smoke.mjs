@@ -854,6 +854,7 @@ readerSmoke: try {
     ['verifyStoriesBrowser', browser => verifyStoriesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyStoriesFloatingGlassBrowser', browser => verifyStoriesFloatingGlassBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyStoryResumeLayoutBrowser', browser => verifyStoryResumeLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
+    ['verifySharedSidebarCorrectionsBrowser', browser => verifySharedSidebarCorrectionsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAppSeparatorsBrowser', browser => verifyAppSeparatorsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAioSharedSidebarBrowser', browser => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir, sidebarOnly:true })],
     ['verifyMoviesLayoutBrowser', browser => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -1898,7 +1899,7 @@ readerSmoke: try {
   await assertReferenceWordmark(rail);
   const readRailGeometry = await railGeometry(rail);
   assert.equal(readRailGeometry.width, 270,'expanded Reader keeps the approved labelled rail width');
-  assert.equal(readRailGeometry.border, '1px','ordinary Reader workspace retains the shared sidebar hairline');
+  assert.equal(readRailGeometry.border, '0px','Reader uses colour instead of a sidebar hairline');
   assert.ok(readRailGeometry.font.startsWith('Interface'));
   assert.equal(readRailGeometry.separatorsHidden, true, 'navigation groups use spacing without separator lines');
   assert.equal(await rail.locator('.tsugi-rail-context').textContent(),'Read');
@@ -2468,7 +2469,7 @@ readerSmoke: try {
   assert.equal(musicRailGeometry.width,readRailGeometry.width,'Music and Reader share the labelled desktop rail width');
   assert.equal(musicRailGeometry.top,readRailGeometry.top,'Music retains the shared top edge');
   assert.equal(musicRailGeometry.font,readRailGeometry.font,'Music retains shared Interface typography');
-  assert.equal(musicRailGeometry.border,'1px','approved Music workspace has the reference hairline');
+  assert.equal(musicRailGeometry.border,'0px','Music uses colour instead of a sidebar hairline');
   assert.ok(musicRailGeometry.controls.length===4&&musicRailGeometry.controls.every(([x,width,height],i,controls)=>x>=0&&x+width<=musicRailGeometry.width&&width>0&&Math.abs(width-controls[0][1])<=1&&Math.abs(height-34)<=1&&(i===0||x>=controls[i-1][0]+controls[i-1][1])),'Music uses four equal, non-overlapping shared media controls: '+JSON.stringify(musicRailGeometry.controls));
   assert.deepEqual(musicRailGeometry.controls,readRailGeometry.controls,'Music and Reader share the same desktop media-switcher geometry');
   const musicSettings = music.getByRole('dialog', { name: 'Music sources' });

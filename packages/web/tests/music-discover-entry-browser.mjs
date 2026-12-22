@@ -43,7 +43,7 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
         const box=close.getBoundingClientRect();
         return {artTop:art.top,artEnd:art.right,barEnd:bar.bottom,crumb:breadcrumb.top,closeEnd:box.right,
           hit:close.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)),
-          fill:getComputedStyle(header).backgroundImage,shadow:getComputedStyle(header).boxShadow,
+          fill:getComputedStyle(header,'::before').backgroundImage,shadow:getComputedStyle(header).boxShadow,
           text:header.textContent.trim(),backVisible:!!back?.getClientRects().length};
       });
       assert.ok(Math.abs(chrome.artTop)<=1&&chrome.artEnd>=width-1,JSON.stringify(chrome));
@@ -65,8 +65,8 @@ export async function verifyMusicDiscoverEntryBrowser({browser,origin,installDes
     await music.getByRole('heading',{name:'Saved tracks',exact:true}).waitFor();
     const libraryChrome=await music.evaluate(node=>{
       const art=node.querySelector('.oto-workspace-backdrop img');
-      const css=getComputedStyle(node.querySelector('.oto-workspace-titlebar'));
-      return {hasArt:!!art,artTop:art?.parentElement.getBoundingClientRect().top,fill:css.backgroundImage,shadow:css.boxShadow};
+      const bar=node.querySelector('.oto-workspace-titlebar');
+      return {hasArt:!!art,artTop:art?.parentElement.getBoundingClientRect().top,fill:getComputedStyle(bar,'::before').backgroundImage,shadow:getComputedStyle(bar).boxShadow};
     });
     assert.equal(libraryChrome.shadow,'none','the library also has no titlebar line');
     if(libraryChrome.hasArt) {

@@ -45,8 +45,8 @@
 .tsugi-reader-desk .rd-divider{height:1px;background:var(--line);margin:16px 0}
 .tsugi-reader-desk .rd-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .tsugi-reader-desk{height:100%;display:grid;grid-template-rows:64px minmax(0,1fr) 68px;background:var(--ink);position:relative;overflow:hidden;border-bottom:1px solid var(--line)}
-.tsugi-reader-desk .rd-topbar{display:flex;align-items:center;padding:0 20px;gap:12px;border-bottom:1px solid var(--line);min-width:0;background:var(--ink);z-index:6}
-.tsugi-reader-desk .rd-brand{display:flex;align-items:center;padding-inline-end:16px;border-inline-end:1px solid var(--line);flex:none}
+.tsugi-reader-desk .rd-topbar{display:flex;align-items:center;padding:0 20px;gap:12px;min-width:0;background:var(--panel);z-index:6}
+.tsugi-reader-desk .rd-brand{display:flex;align-items:center;padding-inline-end:16px;flex:none}
 :root[data-host=desktop] .tsugi-reader-desk .rd-brand .tsugi-brand-wordmark{width:53px}
 .tsugi-reader-desk .rd-home-link{min-block-size:44px;padding-inline:4px;margin-inline:-4px;display:inline-flex;align-items:center}
 .tsugi-reader-desk .rd-top-title{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
@@ -56,8 +56,6 @@
 .tsugi-reader-desk .rd-top-actions .rd-open-label{margin-right:6px}
 .tsugi-reader-desk .rd-workbench{display:grid;grid-template-columns:258px minmax(0,1fr) 320px;min-height:0;position:relative;overflow:hidden}
 .tsugi-reader-desk .rd-sidebar,.tsugi-reader-desk .rd-inspector{min-width:0;background:var(--panel);display:flex;flex-direction:column;min-height:0;position:relative;z-index:4}
-.tsugi-reader-desk .rd-sidebar{border-right:1px solid var(--line)}
-.tsugi-reader-desk .rd-inspector{border-left:1px solid var(--line)}
 .tsugi-reader-desk .rd-side-top{padding:18px 16px 16px;border-bottom:1px solid var(--line)}
 .tsugi-reader-desk .rd-book{display:flex;align-items:center;gap:12px}
 .tsugi-reader-desk .rd-book-cover{width:56px;height:76px;flex:none;border-radius:3px;overflow:hidden;box-shadow:0 0 0 1px var(--line);position:relative;background:var(--raised)}

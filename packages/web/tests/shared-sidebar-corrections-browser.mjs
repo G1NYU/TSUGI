@@ -52,6 +52,9 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
           } while(node.isConnected);
         });
         const metrics=()=>rail.evaluate(node=>{
+          const box=node.getBoundingClientRect(), css=getComputedStyle(node);
+          const topbar=node.parentElement.querySelector('.tsugi-workspace-titlebar');
+          const paint=topbar?.getClientRects().length?getComputedStyle(topbar,'::before'):null;
           const center=el=>{const r=el.getBoundingClientRect();return r.left+r.width/2;};
           const footer=node.querySelector('[data-ui=tsugi-shared-rail-footer]');
           const toggle=footer.querySelector('[data-ui=tsugi-rail-toggle]');
@@ -59,6 +62,8 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
           const mark=node.querySelector('.tsugi-brand-wordmark');
           const context=node.querySelector('.tsugi-rail-context');
           return {
+            edge:[css.borderRightWidth,css.borderLeftWidth,css.boxShadow],
+            capAligned:!paint||(Math.abs(parseFloat(paint.left)-box.right)<=1&&getComputedStyle(topbar).boxShadow==='none'),
             width:node.offsetWidth,dockInset:innerHeight-dock.getBoundingClientRect().bottom,
             toggleWidth:toggle.offsetWidth,toggleHeight:toggle.offsetHeight,iconWidth:toggle.querySelector('svg').getBoundingClientRect().width,
             footerAligned:Math.abs(center(footer.querySelector('[data-settings-scope=app]'))-center(toggle.querySelector('svg')))<=1,
@@ -70,6 +75,18 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
         });
         await settleRailWidth();
         const compact=await metrics();
+        assert.deepEqual(compact.edge,['0px','0px','none'],key+' does not draw either edge');
+        assert.equal(compact.capAligned,true,key+' does not cap the rail');
+        if(key==='read') {
+          const png=await page.screenshot({clip:{x:4,y:12,width:1,height:30}});
+          const colours=await page.evaluate(async data=>{
+            const image=new Image();image.src='data:image/png;base64,'+data;await image.decode();
+            const canvas=document.createElement('canvas');canvas.width=1;canvas.height=30;
+            const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
+            return [0,27].map(y=>Array.from(ctx.getImageData(0,y,1,1).data));
+          },png.toString('base64'));
+          assert.deepEqual(colours[0],colours[1],'the painted Reader sidebar colour is continuous across the former 36px cap');
+        }
         assert.ok(compact.markAligned&&compact.footerAligned&&compact.last&&!compact.hasPictorial,JSON.stringify({key,width,compact}));
         assert.deepEqual([compact.width,compact.toggleWidth,compact.toggleHeight,compact.iconWidth],[width<=760&&key!=='direct-watch'?58:72,32,32,15],key+' collapsed dimensions at '+width+'px');
         if(dockInset===undefined)dockInset=compact.dockInset;
@@ -90,6 +107,8 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
         await page.waitForFunction(key=>[...document.querySelectorAll(`[data-page="${key}"] [data-ui=tsugi-desktop-rail]`)].some(node=>node.getBoundingClientRect().width>Math.min(220,innerWidth*.52-2)),key);
         await settleRailWidth();
         const expanded=await metrics();
+        assert.deepEqual(expanded.edge,['0px','0px','none'],key+' expanded rail does not draw either edge');
+        assert.equal(expanded.capAligned,true,key+' expanded rail reaches the top');
         if(key==='vault') {
           const pending=rail.getByRole('button',{name:'Pending & failed',exact:true});
           assert.ok(await pending.evaluate(button=>{
