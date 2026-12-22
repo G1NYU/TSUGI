@@ -1,0 +1,29 @@
+name: Stop TSUGI Windows build and publication
+on:
+  push:
+    branches: [ops/cancel-tsugi-51166047674]
+permissions:
+  actions: write
+jobs:
+  cancel:
+    if: github.repository == 'G1NYU/TSUGI'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Stop exact publication and build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          stop_run() {
+            local endpoint="repos/G1NYU/TSUGI/actions/runs/$1" sha="$2" state
+            state=$(gh api "$endpoint")
+            jq -e --arg sha "$sha" '.head_sha == $sha and .event == "push"' <<<"$state" >/dev/null || return 1
+            if ! jq -e '.status == "completed"' <<<"$state" >/dev/null; then
+              gh api -X POST "$endpoint/cancel" || return 1
+            fi
+          }
+          result=0
+          stop_run 51166621619 ea92f756eb88161d242124502d472c765d363268 || result=1
+          stop_run 51166047674 34242f93336967d44eac98c2a37f564086b07b39 || result=1
+          exit "$result"
