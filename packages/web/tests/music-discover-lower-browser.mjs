@@ -203,8 +203,12 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
         await card.scrollIntoViewIfNeeded();
         const image=cover.locator('img');
         assert.ok((await image.getAttribute('src')).endsWith('/'+art),'category selects its thematic cover');
+        // The lazy request can still be queued after the carousel scroll settles.
+        const imageHandle=await image.elementHandle();
+        await page.waitForFunction(img=>img.complete&&img.currentSrc,imageHandle)
+          .catch(error=>{throw new Error(art+' did not finish loading at '+width,{cause:error});});
         const resolution=await image.evaluate(async img=>{
-          await img.decode();
+          await img.decode().catch(error=>{throw new Error(img.currentSrc+' could not be decoded',{cause:error});});
           const box=img.getBoundingClientRect();
           return {pixels:Math.min(img.naturalWidth,img.naturalHeight),tile:Math.max(box.width,box.height),
             filter:getComputedStyle(img).filter};
