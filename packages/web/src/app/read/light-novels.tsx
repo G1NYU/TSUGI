@@ -1,5 +1,5 @@
 import paperbackArt from '@/assets/design/resume/light-novel-paperback.webp';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { SelectionGlide } from '@/components/shell/selection-glide';
 import { useDesktopArea } from '@/lib/desktop-area';
@@ -113,8 +113,9 @@ export function LightNovels({ view, setView, books, booksLoading, busy, localErr
     }
   }
 
+  // Resolve the local shelf before painting a header without its saved hero.
+  useLayoutEffect(() => { reload(); }, []);
   useEffect(() => {
-    reload();
     const update = (event: StorageEvent) => {
       if (event.key === LIGHT_NOVEL_STORAGE || event.key === null) {
         setError(t`The shelf changed in another view. Reload it before making changes.`);

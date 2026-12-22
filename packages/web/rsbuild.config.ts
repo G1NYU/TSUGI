@@ -176,7 +176,10 @@ export default defineConfig(async ({ envMode }) => {
       tools,
       html: {
         template: './index.html',
-        templateParameters: { root: './', icons: pageIcons, splash: true },
+        templateParameters: {
+          root: './', icons: pageIcons, splash: true,
+          splashMark: readFileSync(new URL('./src/assets/design/tsugi-pictorial-mark.svg', import.meta.url), 'utf8'),
+        },
       },
       output: {
         distPath: { root: 'dist-standalone' },

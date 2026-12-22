@@ -324,12 +324,12 @@ const paletteAuditCases = [
   ['carbon', 'Carbon', '#0b0e0f', 'amber', 'Amber', '#e4ba87'],
   ['redwood', 'Redwood', '#201411', 'iris', 'Iris', '#b395fb'],
   ['mulberry', 'Mulberry', '#1d121c', 'citrus', 'Citrus', '#f0d36e'],
-  ['moss', 'Leather Brown', '#120f0c', 'chartreuse', 'Emerald', '#0f7657'],
+  ['moss', 'Leather Brown', '#0b0500', 'chartreuse', 'Emerald', '#0f7657'],
   ['deep-tide', 'Deep Tide', '#102021', 'mint', 'Mint', '#7cdeb5'],
   ['blue-hour', 'Blue Hour', '#151d33', 'cyan', 'Cyan', '#77d8ea'],
   ['dune', 'Custard cream', '#fff5d9', 'apricot', 'White', '#ffffff'],
   ['matte', 'Matte black', '#08090b', 'crimson', 'Crimson', '#ae1627'],
-  ['moss', 'Leather Brown', '#120f0c', 'graphite', 'Graphite', '#28292e'],
+  ['moss', 'Leather Brown', '#0b0500', 'graphite', 'Graphite', '#28292e'],
 ];
 const rgbPaletteColor = hex => 'rgb(' + [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(', ') + ')';
 

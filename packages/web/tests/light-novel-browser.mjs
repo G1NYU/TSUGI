@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pdfFixture } from './ebook-fixtures.mjs';
+import { assertPendingReaderArt } from './reader-resume-browser.mjs';
 
 export async function novelCardMenu(page,card){
   const button=card.getByRole('button',{name:/^More actions for /});
@@ -100,8 +101,32 @@ export async function verifyLightNovelShelfBrowser({ browser, origin, installDes
     await save();
     await card('Zeta Novel').getByText('Chapters read: 20', { exact: true }).waitFor();
     await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript(()=>{
+      if(window.top!==window)return;
+      window.__novelShelfFrames=[];
+      const sample=()=>{
+        const view=document.querySelector('[data-ui="tsugi-light-novels"]');
+        if(view?.getClientRects().length&&view.querySelector('.tsugi-novel-header')){
+          window.__novelShelfFrames.push(!!view.querySelector('[data-read-hero="novels"]'));
+          if(window.__novelShelfFrames.length>=6)return;
+        }
+        requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
     await page.reload({ waitUntil: 'domcontentloaded' });
     await openShelf();
+    await page.waitForFunction(()=>window.__novelShelfFrames.length>=6);
+    assert.ok(await page.evaluate(()=>window.__novelShelfFrames.every(Boolean)),
+      'a saved novel shelf is never painted with a detached header before its hero');
+    const pending=shelf.locator('[data-read-hero="novels"] [data-ui="series-backdrop"][data-artwork-kind="fallback"]');
+    await pending.waitFor();
+    for(const width of [2560,440]){
+      await page.setViewportSize({width,height:width===2560?1440:820});
+      await assertPendingReaderArt(pending,width);
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-light-novels-before-art-'+width+'.png')});
+    }
+    await page.setViewportSize({width:1440,height:900});
     await card('Zeta Novel').getByText('Volumes read: 3', { exact: true }).waitFor();
     await card('Zeta Novel').getByText('Chapters read: 20', { exact: true }).waitFor();
 

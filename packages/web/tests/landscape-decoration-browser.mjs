@@ -162,9 +162,10 @@ async function verifyLandscapeRotation({ browser, origin, installDesktopFixture 
     await page.clock.install();
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     await page.bringToFront();
-    await page.locator('[data-page="read"] [data-ui="tsugi-desktop-rail"]').getByRole('button', { name: 'Books', exact: true }).click();
-    const books = page.locator('[data-page="books"]');
-    const hero = books.locator('[data-ui="landscape-spotlight"]');
+    const read = page.locator('[data-page="read"]');
+    const rail = read.locator('[data-ui="tsugi-desktop-rail"]');
+    await rail.getByRole('button', { name: 'Browse', exact: true }).click();
+    const hero = read.locator('[data-ui="landscape-spotlight"]');
     const decoded = async () => {
       await hero.locator('[data-artwork-provider]').evaluate(image => new Promise((resolve, reject) => {
         if (image.complete && image.naturalWidth) return resolve();
@@ -172,7 +173,7 @@ async function verifyLandscapeRotation({ browser, origin, installDesktopFixture 
         image.addEventListener('error', reject, { once: true });
       }));
       await page.waitForFunction(() => {
-        const image = document.querySelector('[data-page="books"] [data-artwork-provider]');
+        const image = document.querySelector('[data-page="read"] [data-ui="landscape-spotlight"] [data-artwork-provider]');
         return image?.complete && image.naturalWidth > 0 && getComputedStyle(image).opacity === '1';
       });
       return hero.locator('[data-artwork-provider]').getAttribute('src');
@@ -184,7 +185,7 @@ async function verifyLandscapeRotation({ browser, origin, installDesktopFixture 
     assert.notEqual(second, first, 'manual rotation leaves the first cover');
     await page.clock.runFor(12_100);
     const third = await decoded();
-    assert.notEqual(third, second, 'visible Books artwork advances after twelve seconds');
+    assert.notEqual(third, second, 'visible source-browse artwork advances after twelve seconds');
     assert.equal(requests.filter(value => value === 'candidates').length, 1, 'rotating does not refetch the catalogue');
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -193,8 +194,8 @@ async function verifyLandscapeRotation({ browser, origin, installDesktopFixture 
     await hero.getByRole('button', { name: 'Next illustration', exact: true }).click();
     assert.notEqual(await decoded(), third, 'manual rotation still works with reduced motion');
 
-    await books.locator('[data-ui="tsugi-desktop-rail"]').getByRole('button', { name: 'Manga', exact: true }).click();
-    const readHero = page.locator('[data-page="read"] [data-ui="landscape-spotlight"]');
+    await rail.getByRole('button', { name: 'Categories', exact: true }).click();
+    const readHero = read.locator('[data-ui="yomi-editorial-banner"]');
     await readHero.getByRole('button', { name: 'Next illustration', exact: true }).waitFor();
     assert.equal(requests.filter(value => value === 'candidates').length, 1, 'another reading hero reuses the shared candidate pool');
     const remounted = await readHero.locator('[data-artwork-provider]').getAttribute('src');
@@ -206,7 +207,7 @@ async function verifyLandscapeRotation({ browser, origin, installDesktopFixture 
     assert.deepEqual(requests, localRequests, 'opting out stops external artwork rotation and requests');
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
-  console.log('PASS: Books rotates every twelve visible seconds, shares a non-repeating candidate pool across heroes, respects reduced motion and keeps the shared local-artwork opt-out.');
+  console.log('PASS: Reader Browse rotates every twelve visible seconds, shares a non-repeating candidate pool across heroes, respects reduced motion and keeps the shared local-artwork opt-out.');
 }
 
 function installMusicContextFixture(connected) {

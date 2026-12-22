@@ -723,7 +723,7 @@
    the current recording's already supported artwork loader. */
 .oto-workspace-backdrop { position:fixed; inset:var(--tsugi-window-strip,36px) 0 0 0; z-index:0; pointer-events:none; overflow:hidden; background:var(--tsugi-canvas); }
 :root[data-host='desktop'] .oto-workspace-backdrop { inset-block-start:0; inset-inline-start:var(--tsugi-rail-width); }
-:root[data-host='desktop'] .tsugi-oto:has(> .oto-workspace-backdrop img),
+:root[data-host='desktop'] .tsugi-oto:has(> .oto-workspace-backdrop),
 :root[data-host='desktop'] .tsugi-oto[data-music-view='discover']:has(.tsugi-music-workspace:not([hidden]) .oto-discover-editorial[data-artwork=true]),
 :root[data-host='desktop'] .tsugi-oto[data-music-view='anime-music']:has(.oto-anime-music[data-mode=music]) {
   --tsugi-workspace-chrome-fill:var(--tsugi-artwork-chrome-fill);

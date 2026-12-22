@@ -216,6 +216,12 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
     assert.equal(await desk.getAttribute('data-focus'),'false');
     await reader.getByRole('button',{name:'Back to books',exact:true}).click();
     await land();
+    const resumeHero=books.locator('.tsugi-landscape-spotlight[data-artwork-mode="featured"]');
+    await resumeHero.waitFor();
+    assert.deepEqual(await resumeHero.evaluate(node=>{
+      const style=getComputedStyle(node);
+      return [style.overflow,style.borderTopColor,style.borderTopLeftRadius];
+    }),['visible','rgba(0, 0, 0, 0)','0px'],'the Books resume hero does not pick up a frame without artwork');
     const coverMeter=books.locator('.tsugi-reading-resume-card .tsugi-manga-cover progress');
     await coverMeter.waitFor();
     assert.ok(await coverMeter.evaluate(node=>{

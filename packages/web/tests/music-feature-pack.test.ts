@@ -41,7 +41,7 @@ describe('Tsugi music theme pack', () => {
     const setItem = vi.fn();
     vi.stubGlobal('localStorage', { getItem: (at: string) => at === key ? JSON.stringify('moss') : null, setItem });
     expect(readPlayerTheme()).toBe('moss');
-    expect(PLAYER_PALETTES[readPlayerTheme()].canvas).toBe('#120F0C');
+    expect(PLAYER_PALETTES[readPlayerTheme()].canvas).toBe('#0B0500');
     expect(setItem).not.toHaveBeenCalled();
   });
 

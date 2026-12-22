@@ -121,6 +121,7 @@ import { verifyNovelReadingBrowser } from './novel-reading-browser.mjs';
 import { verifyNovelReadingWorkspaceBrowser } from './novel-reading-workspace-browser.mjs';
 import { verifyBooksReaderDeskBrowser } from './books-reader-desk-browser.mjs';
 import { verifyNarrationFollowBrowser } from './reader-pocket-browser.mjs';
+import { verifyStartupSplashBrowser } from './startup-splash-browser.mjs';
 import { verifyLightNovelShelfBrowser } from './light-novel-browser.mjs';
 import { verifyLightNovelExtensionsBrowser } from './light-novel-extensions-browser.mjs';
 import { verifyEpubReadingWidthBrowser } from './epub-reading-width-browser.mjs';
@@ -812,6 +813,7 @@ readerSmoke: try {
     ['verifyWatchAutoplayNextBrowser', browser => verifyWatchAutoplayNextBrowser({ browser,origin,installDesktopFixture })],
     ['verifyTsugiAppLanguagesBrowser', browser => verifyTsugiAppLanguagesBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyHomeHubDockBrowser', browser => verifyHomeHubDockBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
+    ['verifyStartupSplashBrowser', browser => verifyStartupSplashBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyHomeBackgroundBrowser', browser => verifyHomeBackgroundBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyAnimatedListBrowser', browser => verifyAnimatedListBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyVideoTextBrowser', browser => verifyVideoTextBrowser({ browser,origin,installDesktopFixture,screenshotDir })],

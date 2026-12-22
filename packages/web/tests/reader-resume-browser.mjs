@@ -127,17 +127,20 @@ export async function verifyReaderReturnScrollBrowser({ browser, origin, install
 }
 
 export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
-  const page=await browser.newPage({viewport:{width:1440,height:1000},locale:'en-GB'});
+  const page=await browser.newPage({viewport:{width:1440,height:1000},locale:'en-GB',reducedMotion:'reduce'});
   const art='https://s4.anilist.co/file/anilistcdn/media/manga/banner/8111.jpg';
   const queried=[],coverQueries=[];
   const jacket='https://cdn.myanimelist.net/images/manga/1/2.jpg';
+  let releaseCover;
+  const coverGate=new Promise(resolve=>{releaseCover=resolve;});
   try {
     await page.addInitScript({content:
       `(${installDesktopFixture.toString()})();window.__readerFixture.heroFeatured=true;localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('read'));localStorage.setItem('tsugi-onboarding-complete-v1','true');`});
-    await page.route('**/*',route=>{
+    await page.route('**/*',async route=>{
       const url=route.request().url();
       const svg='<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="600"><rect width="1000" height="600" fill="#62463b"/><circle cx="755" cy="320" r="205" fill="#c59d7c"/></svg>';
       if(url===art)return route.fulfill({contentType:'image/svg+xml',body:svg});
+      if(url.startsWith(origin+'/__tsugi_read/page/')) await coverGate;
       if(url===jacket||url.startsWith(origin+'/__tsugi_read/page/'))return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=','base64')});
       if(url.startsWith(origin+'/'))return route.continue();
       if(url.startsWith('https://api.tenrai.org/v1/manga?')){
@@ -160,6 +163,14 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     const read=page.locator('[data-page="read"]');
     const hero=read.locator('.tsugi-landscape-spotlight[data-artwork-mode="featured"]');
+    const pending=hero.locator('[data-ui="series-backdrop"][data-artwork-kind="fallback"]');
+    await pending.waitFor();
+    for(const width of [2560,440]){
+      await page.setViewportSize({width,height:width===2560?1440:820});
+      await assertPendingReaderArt(pending,width);
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-manga-before-art-'+width+'.png')});
+    }
+    releaseCover();
     const sourceArt = hero.locator('[data-ui="series-backdrop"][data-artwork-provider="source"] img');
     await sourceArt.waitFor();
     const sourceCover = hero.locator('.tsugi-spotlight-source-cover img');
@@ -326,4 +337,17 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
     await page.waitForFunction(expected=>window.__readerFixture.requests.some(action=>action.kind==='enqueue-downloads'&&action.ids.length===1&&action.ids[0]===expected),id);
     console.log('PASS: unchanged Library and edition flow; source artwork, exact catalogue fallback, opt-out, responsive hero and single-chapter download.');
   }finally{await page.close();}
+}
+
+export async function assertPendingReaderArt(backdrop,width){
+  const edge=await backdrop.evaluate(node=>{
+    const art=node.getBoundingClientRect(),hero=node.parentElement;
+    const surface=hero.closest('.tsugi-reading-content').getBoundingClientRect(),style=getComputedStyle(hero);
+    return {start:art.left-surface.left,end:surface.right-art.right,top:art.top,
+      border:style.borderTopWidth,radius:style.borderTopLeftRadius,
+      hasHeader:!!hero.querySelector('.tsugi-reading-hero-header')};
+  });
+  assert.ok(Math.abs(edge.start)<1&&Math.abs(edge.end)<1&&Math.abs(edge.top)<1
+    &&edge.border==='0px'&&edge.radius==='0px'&&edge.hasHeader,
+    'the loading hero is full bleed, unframed and contains its header at '+width+': '+JSON.stringify(edge));
 }
