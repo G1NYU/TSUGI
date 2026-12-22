@@ -387,38 +387,17 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         await page.setViewportSize({width,height});
         for (const layout of ['default','junction','nocturne','offcut']) {
           if (layout!=='default'||width===440) await pickLayout(layout);
-          await meter.waitFor();
-          await page.waitForFunction(()=>document.querySelector('[data-expanded-audio-signal]')&&
-            Number(document.querySelector('[data-expanded-audio-signal]').style.getPropertyValue('--tsugi-audio-energy'))>.1);
           await dialog.locator('.tsugi-junction-art').first().evaluate(image=>image.decode());
-          assert.equal(await meter.count(),1,'each layout renders one shared meter');
-          const readings=await meter.evaluate(node=>{
-            const source=node.parentElement.querySelector('.oto-audio-source');
-            const stage=node.closest('.oto-player');
-            const slider=stage.querySelector('[data-ui="music-volume-fader"]');
-            const rect=el=>el.getBoundingClientRect();
-            const r=rect(node),l=rect(source),sr=rect(slider),svg=rect(node.querySelector('svg'));
-            const center=r=>(r.left+r.right)/2;
-            const badge=node.closest('.oto-audio-badges')?.querySelector('[data-kind="codec"],[data-kind="quality"]');
-            const b=badge&&rect(badge);
-            return {source:source.textContent, level:Number(stage.style.getPropertyValue('--tsugi-audio-energy')),
-              badgeOffset:b?Math.abs((b.top+b.bottom-l.top-l.bottom)/2):null,
-              centerDelta:Math.abs(center(svg)-center(l)),sourceGap:r.top-l.bottom, needleWidth:svg.width,
-              noPanel:!stage.querySelector('.oto-gallery-output')&&!node.contains(slider),
-              clear:sr.right<=r.left||sr.left>=r.right||sr.top>=r.bottom||sr.bottom<=r.top,
-              fits:r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&stage.scrollWidth<=innerWidth+1};
-          });
-          console.log('Source meter',layout,width,height,readings);
-          assert.equal(readings.source,'Original music source');
-          assert.ok(readings.centerDelta<=1&&readings.sourceGap>=3&&readings.needleWidth>=59,'needle is centered directly below the source');
-          assert.ok(readings.badgeOffset!==null&&readings.badgeOffset<=.5,'source and audio badge share a center line');
-          assert.ok(readings.noPanel&&readings.clear&&readings.fits,'meter is separate from the slider and safely fits');
-          await capture('unboxed-meter-'+layout+'-'+width+'x'+height);
+          assert.equal(await meter.count(),0,'the small audio level display is removed');
+          const source=dialog.locator('.oto-audio-source:visible').first();
+          assert.equal(await source.textContent(),'Original music source');
+          const box=await source.boundingBox();
+          assert.ok(box&&box.x>=0&&box.x+box.width<=width&&box.y>=0&&box.y+box.height<=height);
+          await fader.waitFor();
+          await capture('player-no-meter-'+layout+'-'+width+'x'+height);
         }
       }
       await pickLayout('default');
-      const artContact=await page.locator('.oto-gallery-meter svg .oto-meter-needle').evaluate(node=>getComputedStyle(node).transform);
-      assert.notEqual(artContact,'none');
       await fader.focus();
       const savedVol = Number(await fader.inputValue());
       await fader.press('ArrowLeft');
@@ -431,17 +410,16 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       await volume.getByRole('button',{name:'Unmute',exact:true}).click();
       assert.equal(Number(await fader.inputValue()),savedVol);
       await page.emulateMedia({reducedMotion:'reduce'});
-      await meter.getByText('Static',{exact:true}).waitFor();
-      assert.equal(await meter.locator('.oto-meter-needle').evaluate(node=>getComputedStyle(node).transitionDuration),'0s');
+      assert.equal(await meter.count(),0);
       await capture('gallery-synthkit-440-reduced');
       await page.emulateMedia({reducedMotion:'no-preference'});
       await page.locator('.oto-gallery-controls [data-transport-action="toggle"]').click();
-      await meter.getByText('Paused',{exact:true}).waitFor();
-      await page.waitForFunction(()=>!document.querySelector('[data-expanded-audio-signal]'));
+      await page.waitForFunction(()=>document.querySelector('[data-ui=tsugi-audio-engine]')?.paused);
       await capture('gallery-synthkit-440-paused');
       await page.locator('.oto-gallery-controls [data-transport-action="toggle"]').click();
       await dialog.getByRole('button',{name:'Lyrics',exact:true}).click();
-      await dialog.locator('[data-ui="lyric-audio-badges"]').locator('[data-ui="expanded-audio-level"]').waitFor();
+      await dialog.locator('[data-ui="lyric-audio-badges"] .oto-audio-source').waitFor();
+      assert.equal(await meter.count(),0);
       await dialog.getByRole('button',{name:'Close lyrics',exact:true}).click();
       await dialog.getByRole('button',{name:'Player settings',exact:true}).click();
       const studioSettings=dialog.getByRole('dialog',{name:'Player settings'});
@@ -455,14 +433,15 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       });
       const studio=dialog.locator('[data-ui="tsugi-studio-viewport"]');
       await studio.waitFor();
-      await page.waitForFunction(()=>document.querySelector('[data-expanded-audio-signal][data-stage="imported"]'));
-      assert.equal(await meter.count(),1,'imported Studio keeps the source needle outside the custom canvas');
-      assert.ok(await meter.evaluate(node=>!node.closest('[data-ui="tsugi-studio-viewport"]')&&node.previousElementSibling.textContent==='Original music source'));
+      assert.equal(await meter.count(),0,'Studio does not add an extra meter');
+      const source=dialog.locator('.oto-audio-source:visible');
+      await source.waitFor();
+      assert.equal(await source.textContent(),'Original music source');
       await dialog.getByRole('button',{name:'Minimise player',exact:true}).click();
-      assert.equal(await mini.locator('[data-ui="expanded-audio-level"]').count(),0,'the meter is limited to expanded layouts');
+      assert.equal(await mini.locator('[data-ui="expanded-audio-level"]').count(),0,'the mini player has no audio-level display');
       assert.ok(await collectionAudio.evaluate((media,request)=>media===document.querySelector('[data-ui="tsugi-audio-engine"]')&&media.dataset.audioRequest===request,collectionRequest),'no new audio session');
       assert.deepEqual(errors,[]);
-      console.log('PASS: all four layouts center real measured WAV level beneath the source, with unboxed keyboard volume, mute/recovery, pause and reduced motion.');
+      console.log('PASS: expanded players retain their source and volume controls without the extra meter.');
       return;
     }
     const entryStreamRequests = streamRequests;

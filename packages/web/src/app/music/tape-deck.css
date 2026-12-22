@@ -57,7 +57,6 @@
 .oto-tape-progress circle:first-child{stroke:currentColor;opacity:.29}
 .oto-tape-progress circle:last-child{stroke:#dedee6;stroke-linecap:round;transition:stroke-dashoffset 240ms linear}
 .oto-tape-source .oto-audio-source{color:#fff}
-.oto-tape-source .oto-gallery-meter{color:#fff}
 .oto-tape-ribbon{grid-column:1/-1}
 .oto-tape-ribbon .sk-ribbon,.oto-tape-ribbon .sk-well{width:100%}
 .oto-tape-ribbon .sk-ribbon-strip{min-height:44px}

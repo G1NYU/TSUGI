@@ -141,8 +141,14 @@ export async function verifyMusicAudioBrowser({ badgeLayoutsOnly = false, watchC
         if (url.href === relatedCover) return route.fulfill({ headers, contentType: 'image/png',
           body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAHUlEQVR4nGOsqF3FQApgIkn1qIZRDaMaRjWQrAEA4jkBz8UryC4AAAAASUVORK5CYII=', 'base64') });
         if (url.pathname === '/manifest.json') return route.fulfill({ headers, json: { id: 'tsugi.audio-fixture', name: 'Tsugi audio fixture', version: '1', resources: ['search', 'stream'] } });
+        if (badgeLayoutsOnly && url.pathname === '/artist/artist-fixture') {
+          return route.fulfill({headers,json:{id:'artist-fixture',title:'Tsugi',tracks:[],albums:[]}});
+        }
         if (url.pathname === '/search') {
           const query = url.searchParams.get('q');
+          if (badgeLayoutsOnly && query === 'Tsugi') return route.fulfill({headers,json:{
+            tracks,artists:[{id:'artist-fixture',title:'Tsugi',type:'artist'}],
+          }});
           if (blockMetadataPreviewMatches && query?.startsWith('Tsugi ')) return route.fulfill({ headers,json:{tracks:[]} });
           if (query === 'CORS audio fixture') return route.fulfill({headers,json:{tracks:[tracks[0]]}});
           if (query === 'Unplayable fixture') return route.fulfill({headers,json:{tracks:[{id:'broken',title:'Unplayable fixture',artist:'Tsugi',duration:120}]}});
@@ -297,22 +303,37 @@ export async function verifyMusicAudioBrowser({ badgeLayoutsOnly = false, watchC
         assert.equal(await row.locator('.oto-audio-origin').count(),0,`${layout} at ${width}: no redundant origin row`);
         assert.equal(await row.getByText('Provider-reported',{exact:true}).count(),0);
         assert.equal(await row.getAttribute('aria-label'),'Contains provider-reported audio details');
+        assert.equal(await view.locator('[data-ui=expanded-audio-level]').count(),0,layout+' no longer shows the extra meter');
         const bounds=await codec.boundingBox();
         assert.ok(bounds && bounds.x>=0 && bounds.x+bounds.width<=width);
         assert.equal(await audio.getAttribute('data-audio-request'),firstRequest);
-        if(screenshotDir)await page.screenshot({path:join(screenshotDir,`music-codec-${layout}-${width}.png`),animations:'disabled'});
-      };
-      for(const width of [2048,440]){
-        await page.setViewportSize({width,height:width===2048?1124:900});
-        for(const layout of ['default','junction','nocturne','offcut']){
-          await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
-          await choosePlayerSetting(layouts,layout);
-          await settings.getByRole('button',{name:'Close',exact:true}).click();
-          await settings.waitFor({state:'hidden'});
-          await verify(layout,width);
+        if(screenshotDir) {
+          await page.locator('[data-sonner-toast]').first().waitFor({state:'hidden'});
+          await page.screenshot({path:join(screenshotDir,`music-codec-${layout}-${width}.png`),animations:'disabled'});
         }
+      };
+      for(const layout of ['default','junction','nocturne','offcut']){
+        await page.setViewportSize({width:2048,height:1124});
+        await expanded.getByRole('button',{name:'Player settings',exact:true}).click();
+        await choosePlayerSetting(layouts,layout);
+        await settings.getByRole('button',{name:'Close',exact:true}).click();
+        await settings.waitFor({state:'hidden'});
+        await verify(layout,2048);
+        await page.setViewportSize({width:440,height:900});
+        await verify(layout,440);
       }
-      console.log('PASS: Gallery, Junction, Nocturne and Offcut keep the WAV badge without the visible provider note at 2048 and 440 pixels.');
+      await minimise();
+      await music.getByRole('button',{name:'Discover',exact:true}).click();
+      const shelf=music.getByRole('region',{name:'Listening suggestions'});
+      await shelf.getByRole('heading',{name:'More from this artist',exact:true}).waitFor();
+      await shelf.getByText('Direct audio fixture',{exact:true}).waitFor();
+      assert.equal(await shelf.getByText('CORS audio fixture',{exact:true}).count(),0,'the seed is not offered again');
+      assert.equal(await audio.getAttribute('data-audio-request'),firstRequest,'the shelf does not start or replace playback');
+      if(screenshotDir) {
+        await shelf.evaluate(node=>node.scrollIntoView({block:'center',behavior:'instant'}));
+        await page.screenshot({path:join(screenshotDir,'Discover-artist-fallback-440.png'),animations:'disabled'});
+      }
+      console.log('PASS: Four player layouts keep source badges but not the extra meter. Discover shows a verified track from an incomplete artist page without restarting playback.');
       return;
     }
     if (watchContinuityOnly) {

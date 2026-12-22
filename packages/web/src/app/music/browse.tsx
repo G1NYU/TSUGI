@@ -799,7 +799,7 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,c
     className={compact?'mt-4 border-t border-[--tsugi-line] pt-4':isRadio?'oto-radio':undefined}>
     <div className="mb-5 flex flex-wrap items-center justify-between gap-4 oto-suggestions-head">
       <div className="min-w-0">
-        <h3 className={compact?'text-base font-semibold':'text-2xl font-semibold'}>{state.kind==='radio'?<Trans>Track radio</Trans>:state.kind==='soundtrack'?<Trans>Soundtrack picks</Trans>:state.kind==='related'?<Trans>Related tracks</Trans>:<Trans>More from this artist</Trans>}</h3>
+        <h3 className={compact?'text-base font-semibold':state.kind==='artist'?'oto-discover-section-title':'text-2xl font-semibold'}>{state.kind==='radio'?<Trans>Track radio</Trans>:state.kind==='soundtrack'?<Trans>Soundtrack picks</Trans>:state.kind==='related'?<Trans>Related tracks</Trans>:<Trans>More from this artist</Trans>}</h3>
         <p className="mt-1 truncate text-sm text-[--tsugi-muted]"><Trans>Based on {seedTitle}</Trans> · {sourceName}</p>
       </div>
       {automix&&<AutoMixControl state={automix}/>}
@@ -852,7 +852,7 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,c
 export function MusicDiscover({
   source, onPlay, recent, onPlayRecent, onConfigure, onLibrary, onSearch, saving, recommendations, onOpenCollection, catalogueActionsFor,
   metadataAvailable, onFindMetadataTrack, nowPlaying, onOpenPlayer, recommendationsFirst,
-  collectionPlayAvailable, captureCollectionPlay, badgePack, automix,
+  collectionPlayAvailable, captureCollectionPlay, badgePack, automix, onBuildMix,
 }: {
   source: MusicConnection | undefined;
   collectionPlayAvailable: boolean;
@@ -874,6 +874,7 @@ export function MusicDiscover({
   onSearch(): void;
   recommendations?: React.ReactNode;
   recommendationsFirst?: boolean;
+  onBuildMix?(): void;
 }) {
   const [shelves, setShelves] = React.useState<Shelf[]>([]);
   const [loading, setLoading] = React.useState(false);
@@ -1078,12 +1079,15 @@ export function MusicDiscover({
       ? <QueueTrackMenu cinematic navigation={featuredRow?shelfNavigation(featuredRow,featured):[]} share={musicShare(catalogTrack(featured),source.id)}
           onQueue={mode=>saving.onQueue(source,[catalogTrack(featured)],mode)}/>:undefined}/>;
 
-  const browsingStatus=source?<header className="tsugi-discovery-source oto-source-status flex flex-wrap items-center justify-between gap-3">
-        <span><Trans>Browsing</Trans> <strong>{source.manifest.name}</strong></span>
-        {(source.kind === 'youtube-music' || canUseMetadata) && <button type="button" className="tsugi-read-action" disabled={loading}
-          onClick={() => { refreshHome.current = source; setHomeRevision(value => value + 1); }}>
-          <BrushRefresh aria-hidden /><Trans>Refresh music</Trans>
-        </button>}
+  const browsingStatus=(source||onBuildMix)?<header className="tsugi-discovery-source oto-source-status flex flex-wrap items-center justify-between gap-3">
+        {source&&<span><Trans>Browsing</Trans> <strong>{source.manifest.name}</strong></span>}
+        <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
+          {onBuildMix&&<button type="button" className="tsugi-read-action" onClick={onBuildMix}><Trans>Make me a mix</Trans></button>}
+          {source&&(source.kind === 'youtube-music' || canUseMetadata) && <button type="button" className="tsugi-read-action" disabled={loading}
+            onClick={() => { refreshHome.current = source; setHomeRevision(value => value + 1); }}>
+            <BrushRefresh aria-hidden /><Trans>Refresh music</Trans>
+          </button>}
+        </div>
       </header>:null;
 
   if (!source) return (
@@ -1094,6 +1098,7 @@ export function MusicDiscover({
         <section className="oto-start-card"><FiMusic aria-hidden /><div><h3><Trans>Music sources</Trans></h3><p><Trans>Connect a music source to browse albums, playlists and tracks.</Trans></p></div><button type="button" className="tsugi-read-action" onClick={onConfigure}><BrushPlug aria-hidden /><Trans>Manage music sources</Trans><FiArrowRight aria-hidden /></button></section>
         <section className="oto-start-card"><FiFolder aria-hidden /><div><h3><Trans>Local library</Trans></h3><p><Trans>Open local audio, import playlists and keep your favourite music close.</Trans></p></div><button type="button" className="tsugi-read-action" onClick={onLibrary}><Trans id="Open local library">Open local library</Trans><FiArrowRight aria-hidden /></button></section>
       </div>
+      {browsingStatus}
     </section>
   );
 

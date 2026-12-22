@@ -21,7 +21,7 @@ import { WatchHype } from './watch-hype';
 import { SelectionGlide } from './selection-glide';
 import { WatchTasteWave } from './watch-taste-wave';
 import { TasteAnswer, TasteMission } from './watch-taste-mission';
-import { TasteClock, TasteWatchStats } from './watch-taste-instruments';
+import { TasteWatchStats } from './watch-taste-instruments';
 import { parseTasteCommand, type TasteCommandScope } from './watch-taste-command';
 import { TasteTimeline, tasteMedia as media, tasteMediumLabel as mediumLabel, type TasteMedium as Medium } from './watch-taste-timeline';
 import './watch-taste.css';
@@ -380,7 +380,6 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
         <img src="/design/watch/watch-taste-waterfront.webp" alt="" draggable={false}/>
         {!!featuredArt.length && <Artwork key={featured?.key} src={featuredArt} alt="" eager highPriority className="tsugi-taste-featured-backdrop"/>}
       </div>}
-      <div className="tsugi-taste-desk-clock"><TasteClock locale={language} active={active && !hidden}/></div>
       <div className="tsugi-taste-hero-copy" key={featured?.key ?? 'empty'} data-taste-stage>
         <p className="tsugi-taste-eyebrow"><Trans>Featured from your history</Trans></p>
         <h2 data-long-title={((featured?.item.name.length ?? 0) > 46)||undefined}>{featured?.item.name ?? t`Your viewing journal`}</h2>

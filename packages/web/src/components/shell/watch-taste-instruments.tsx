@@ -1,3 +1,4 @@
+import { useLingui } from '@lingui/react';
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
 import { t } from '@lingui/core/macro';
@@ -59,7 +60,8 @@ export function TasteGreeting({name,active}: {name?: string; active: boolean}) {
   return named ? <Trans>Good evening, {profile}</Trans> : <Trans>Good evening</Trans>;
 }
 
-export function TasteClock({locale,active}: {locale: string; active: boolean}) {
+export function TasteClock({active}: {active: boolean}) {
+  const { i18n: { locale } } = useLingui();
   const now = useTasteTime(active);
   return <time className="tsugi-taste-clock" dateTime={now.toISOString()}>
     <span>{now.toLocaleDateString(locale,{day:'numeric',month:'long',weekday:'long'})}</span>

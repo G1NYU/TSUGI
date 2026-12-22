@@ -37,11 +37,12 @@ body:has([data-ui='reading-music-controls']) .tsugi-taste {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px; color: var(--tsugi-ink); font-size: 14px; font-weight: 650;
 }
 .tsugi-taste-clock {
+  margin-inline-start:auto;
   display:flex; align-items:center; flex-wrap:wrap; justify-content:flex-end;
   gap:4px 12px; min-inline-size:0; color:var(--tsugi-ink);
 }
-.tsugi-taste-clock > span { text-align:end; font-size:clamp(14px,1.3cqi,20px); font-weight:650; }
-.tsugi-taste-clock .tsugi-taste-flap { font-size:clamp(24px,2.1cqi,34px); direction:ltr; unicode-bidi:isolate; }
+.tsugi-taste-clock > span { text-align:end; font-size:clamp(12px,1vw,17px); font-weight:650; }
+.tsugi-taste-clock .tsugi-taste-flap { font-size:clamp(20px,1.7vw,32px); direction:ltr; unicode-bidi:isolate; }
 .tsugi-taste-topline svg, .tsugi-taste-link svg, .tsugi-taste-actions svg { flex: none; inline-size: 16px; block-size: 16px; }
 .tsugi-taste-hero {
   isolation:isolate; overflow:hidden; position:relative; display:grid;

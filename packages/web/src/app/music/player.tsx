@@ -21,7 +21,6 @@ import type { ArtVisualPalette } from '@/lib/music/art-visual-palette';
 import { readPlayerStage, savePlayerStage, readMatrixMode, saveMatrixMode, type PlayerStageId } from '@/lib/music/player-layout';
 import { EclipseStudioStage } from './studio-player';
 import { JunctionPlayer } from './junction-player';
-import { GallerySignal } from './gallery-signal';
 import { MusicArtwork, PlayingArtwork } from './music-artwork';
 import { PlaybackQueue } from './playback-queue';
 import { AutoMixControl, type AutoMixState } from './automix-control';
@@ -262,12 +261,10 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
   const matrixActive = visible && !p.live && nativeLayout && matrixMode !== 'off' && (p.expanded || matrixMode === 'frequency');
   const mascotVisible = visualSettings.prefs.mascot === 'builtin' ||
     (visualSettings.prefs.mascot === 'custom' && !!visualSettings.urls);
-  const expandedSignal = p.expanded;
-  const motionActive = visible && (nativeLayout || expandedSignal) && motionAllowed && !p.paused && !p.loading && !p.error &&
-    !p.visualizerUnavailable && (visualSettings.prefs.seekMotion || mascotVisible || expandedSignal);
-  usePlayerMotion(motionRoot,motionActive,JSON.stringify([p.sourceId,p.track?.id,stageId,dockNow]),p.expanded,p.analyser,p.nativeMeter,expandedSignal);
-  const standaloneSourceMeter = p.expanded && (p.live || template) ?
-    <div className="oto-audio-source-stack"><span className="oto-audio-source">{p.sourceName}</span><GallerySignal paused={p.paused} unavailable={!!(p.browserMeterUnavailable || p.visualizerUnavailable || p.error)} /></div> : null;
+  const motionActive = visible && (nativeLayout || p.expanded) && motionAllowed && !p.paused && !p.loading && !p.error &&
+    !p.visualizerUnavailable && (visualSettings.prefs.seekMotion || mascotVisible || p.expanded);
+  usePlayerMotion(motionRoot,motionActive,JSON.stringify([p.sourceId,p.track?.id,stageId,dockNow]),p.expanded,p.analyser,p.nativeMeter);
+  const standaloneSource = p.sourceName && <span className="oto-audio-source">{p.sourceName}</span>;
   const analysisWanted = matrixActive || motionActive;
   const onMatrixActive = p.onMatrixActive;
   React.useEffect(() => {
@@ -601,13 +598,13 @@ export function MusicPlayer({ p, dockAvailable = true, suppressTransport = false
               <h1>{track.title}</h1><p>{track.artist}</p>
               <Transport p={p} palette={palette} large />
               <VolumeControl compact value={p.volume} onChange={p.onVolume} />
-              {standaloneSourceMeter}
+              {standaloneSource}
               {p.error && <p role="alert">{p.error}</p>}
             </section> : template ? (
               <div className="flex min-h-0 flex-1 flex-col items-center justify-center py-4">
                 <EclipseStudioStage p={cataloguePlayer} template={template} palette={palette} lyricSession={lyricSession}
                   contained={studioContained} />
-                {standaloneSourceMeter}
+                {standaloneSource}
                 {(p.loading || p.error) && (
                   <p role={p.error ? 'alert' : 'status'} className="mt-3 text-sm text-amber-200">
                     {p.error || <Trans>Resolving audio…</Trans>}

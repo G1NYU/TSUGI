@@ -131,17 +131,25 @@ async function fetchEclipseArtistSuggestions(addon: SearchProvider, seed: Eclips
   const name = artistKey(seed.artist);
   const known = seed.artistLinks?.filter(link => link.provider === 'eclipse' && link.sourceId === sourceId &&
     link.kind === 'artist' && artistKey(link.title) === name && isEclipseCatalogueId(link.id)) ?? [];
+  const otherTracks = (tracks: EclipseTrack[]) => uniqueSuggestions(
+    tracks.filter(track => automaticAudio(track) && !sameMixSong(track, seed)), seed, name);
   if (addon.detail && known.length === 1) {
     const link = known[0];
-    const detail = await addon.detail({ id: link.id, title: link.title, type: 'artist' }, signal);
-    return fallback(detail.id === link.id ? uniqueSuggestions(detail.tracks, seed, name) : []);
+    try {
+      const detail = await addon.detail({ id: link.id, title: link.title, type: 'artist' }, signal);
+      const tracks = detail.id === link.id ? otherTracks(detail.tracks) : [];
+      if (tracks.length) return fallback(tracks);
+    } catch { signal.throwIfAborted(); }
   }
 
   const result = await addon.search(seed.artist.trim(), signal);
   const candidates = [...new Map(result.artists.filter(item => item.type === 'artist' &&
     artistKey(item.title) === name && isEclipseCatalogueId(item.id)).map(item => [item.id, item])).values()];
   // Track-only add-ons have no artist catalogue. Keep their existing suggestions.
-  if (!candidates.length) return fallback(uniqueSuggestions(result.tracks, seed, name));
+  if (!candidates.length) {
+    const tracks = otherTracks(result.tracks);
+    return fallback(tracks.length ? tracks : otherTracks(await albumSuggestions(addon,seed,signal)));
+  }
   // An artist label is not an identity. Verify the catalogue contains the
   // actual seed recording before choosing between same-name artists.
   if (!addon.detail) return fallback([]);
@@ -163,7 +171,17 @@ async function fetchEclipseArtistSuggestions(addon: SearchProvider, seed: Eclips
     new Set(matched.map(item => artistLabel(item.title))).size === matched.length &&
     matched.every(item => trackIds(item.tracks) === trackIds(exact.tracks));
   const owner = matched.length === 1 ? matched[0] : alias ? exact : undefined;
-  return fallback(owner ? uniqueSuggestions(owner.tracks.filter(track => !acceptsSeed(track)), seed, name) : []);
+  if (owner) {
+    const tracks = otherTracks(owner.tracks);
+    if (tracks.length) return fallback(tracks);
+  }
+  // Some artist pages only expose a preview, but the same source indexes more
+  // recordings. Require the exact seed and no competing same-name artist page.
+  if (candidates.length === 1 && result.tracks.some(acceptsSeed)) {
+    const tracks = otherTracks(result.tracks);
+    if (tracks.length) return fallback(tracks);
+  }
+  return fallback(otherTracks(await albumSuggestions(addon,seed,signal)));
 }
 
 type SoundtrackMode = 'same' | 'related';

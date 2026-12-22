@@ -8,10 +8,28 @@ import { BiDisc } from 'react-icons/bi';
 import { MusicArtwork } from './music-artwork';
 import { DiscoverLane, DiscoverCoverTile } from './discover-lane';
 
-function toggleGroup(groups: Set<string>, key: string) {
-  const next = new Set(groups);
-  if (next.has(key)) next.delete(key); else next.add(key);
-  return next;
+const coverArt = [
+  ['sad', /\b(sad|heartbreak|melanchol\w*|blues)\b/i],
+  ['chill', /\b(chill|relax\w*|unwind|ambient|lo.fi|acoustic|easy|meditation)\b/i],
+  ['energy', /\b(energ\w*|workout|fitness|train\w*|running)\b/i],
+  ['focus', /\b(focus|study|work|productivity)\b/i],
+  ['feel-good', /\b(feel.good|happy|happiness|commute|morning|upbeat)\b/i],
+  ['romance', /\b(romance|romantic|love|r\s*(?:&|and)\s*b|soul)\b/i],
+  ['party', /\b(party|dance|disco|celebrat\w*)\b/i],
+  ['sleep', /\b(sleep|night|bedtime|dream\w*)\b/i],
+  ['hip-hop', /\b(hip.hop|rap)\b/i],
+  ['rock', /\b(rock|metal|punk|alternative|grunge|indie)\b/i],
+  ['jazz', /\bjazz\b/i],
+  ['classical', /\b(classical|piano|opera|orchestra\w*|soundtracks?)\b/i],
+  ['electronic', /\b(electronic|edm|house|techno|dubstep|gaming)\b/i],
+  ['country', /\b(country|folk|bluegrass|americana)\b/i],
+  ['pop', /\b(pop|hits|k.pop|j.pop)\b/i],
+] as const;
+
+function topicCover(title: string, genre: boolean) {
+  const name=title.normalize('NFKC');
+  const cover=coverArt.find(([,pattern])=>pattern.test(name))?.[0]??(genre?'world':'chill');
+  return '/design/oto/categories/' + cover + '.webp';
 }
 
 export function MoodExplorer({ onOpen, onPlay, needsMatch = false }: {
@@ -24,16 +42,11 @@ export function MoodExplorer({ onOpen, onPlay, needsMatch = false }: {
   const browseButton = React.useRef<HTMLButtonElement>(null);
   const browseFocus = React.useRef<HTMLButtonElement | null>(null);
   const topicButtons = React.useRef(new Map<string, HTMLButtonElement>());
-  const groupToggles = React.useRef(new Map<string, HTMLButtonElement>());
-  const groupDisclosures = React.useRef(new Map<string, HTMLButtonElement>());
   const resultTitle = React.useRef<HTMLHeadingElement>(null);
   const [groups, setGroups] = React.useState<MusicMoodGroup[]>();
-  const [expanded, setExpanded] = React.useState(new Set<string>());
-  const [collapsed, setCollapsed] = React.useState(new Set<string>());
   const [selected, setSelected] = React.useState<MusicMood>();
   const [shelves, setShelves] = React.useState<ReturnType<typeof musicMoodShelves>>([]);
   const [status, setStatus] = React.useState<'idle' | 'pending' | 'error'>('idle');
-  React.useLayoutEffect(() => () => controller.current?.abort(), []);
   React.useLayoutEffect(() => {
     const launcher = browseFocus.current;
     browseFocus.current = null;
@@ -51,16 +64,10 @@ export function MoodExplorer({ onOpen, onPlay, needsMatch = false }: {
     setShelves([]);
     const previous = selected?.token;
     if (previous) {
-      const index = groups?.findIndex(group => group.items.some(topic => topic.token === previous)) ?? -1;
-      const key = index >= 0 ? groups?.[index]?.title + ':' + index : '';
-      requestAnimationFrame(() => {
-        const target = collapsed.has(key) ? groupDisclosures.current.get(key) :
-          topicButtons.current.get(previous) ?? groupToggles.current.get(key) ?? groupDisclosures.current.get(key);
-        target?.focus();
-      });
+      requestAnimationFrame(() => topicButtons.current.get(previous)?.focus());
     }
   }
-  async function load(topic?: MusicMood) {
+  const load = React.useCallback(async (topic?: MusicMood) => {
     if (controller.current && !topic) return;
     controller.current?.abort();
     const active = new AbortController();
@@ -82,15 +89,23 @@ export function MoodExplorer({ onOpen, onPlay, needsMatch = false }: {
       }
       setStatus('idle');
     } catch {
-      if (!active.signal.aborted) setStatus('error');
+      if (!active.signal.aborted) {
+        if (!topic) setGroups([]);
+        setStatus('error');
+      }
     } finally {
       if (controller.current === active) controller.current = null;
     }
-  }
+  }, []);
+  React.useEffect(() => {
+    void load();
+    return () => { controller.current?.abort(); controller.current = null; };
+  }, [load]);
+
   return <section aria-labelledby={titleId} className="oto-mood-explorer">
     <div className="oto-discover-lane-header">
       <h3 id={titleId} className="text-xl font-semibold"><Trans>Moods &amp; genres</Trans></h3>
-      {!groups?.length && <button ref={browseButton} type="button" className="oto-discover-text-action" aria-disabled={status === 'pending'} onClick={() => void load()}><Trans>Browse moods &amp; genres</Trans></button>}
+      {!groups?.length && (status==='error'||groups!==undefined) && <button ref={browseButton} type="button" className="oto-discover-text-action" aria-disabled={status === 'pending'} onClick={() => void load()}><Trans>Try again</Trans></button>}
       {selected && <button type="button" className="oto-discover-text-action" onClick={back}><Trans>Back to moods &amp; genres</Trans></button>}
     </div>
     <p className="text-sm text-[--tsugi-muted]"><Trans>Categories from YouTube Music. Browsing won’t change what’s playing.</Trans></p>
@@ -100,26 +115,19 @@ export function MoodExplorer({ onOpen, onPlay, needsMatch = false }: {
     </p>}
     {groups && (groups.length ? groups.map((group, index) => {
       const key = group.title + ':' + index;
-      const additional = group.items.length > 8, all = expanded.has(key), open = !collapsed.has(key);
-      const activeIndex = group.items.findIndex(topic => topic.token === selected?.token);
-      // Showing fewer options does not hide the selected topic. Folding the
-      // entire group leaves its active results and playback alone.
-      const items = all ? group.items : group.items.filter((_, at) => at < 8 || at === activeIndex);
-      // The desktop metadata bridge requests the provider's English directory.
       const genre = /^genres?$/i.test(group.title);
-      return <section key={key} aria-label={group.title} data-topic-style={genre ? 'genre' : 'mood'} className="oto-mood-group">
-        <DiscoverLane heading={group.title} level="h4" kind="topics" disclosure={{
-          open, toggle: () => setCollapsed(current => toggleGroup(current, key)),
-          buttonRef: node => { if (node) groupDisclosures.current.set(key, node); else groupDisclosures.current.delete(key); },
-        }} actions={additional ? id =>
-          <button type="button" className="oto-discover-text-action" aria-controls={id} aria-expanded={all}
-            ref={node => { if (node) groupToggles.current.set(key, node); else groupToggles.current.delete(key); }}
-            onClick={() => setExpanded(current => toggleGroup(current, key))}>{all ? <Trans>Show less</Trans> : <Trans>Show more</Trans>}</button> : undefined}>
-          {items.map(topic => <button key={topic.token} type="button" title={topic.title}
+      return <section key={key} aria-label={group.title} className="oto-mood-group">
+        <DiscoverLane heading={group.title} level="h4">
+          {group.items.map(topic => <button key={topic.token} type="button" title={topic.title}
             data-music-nav-key={'mood-topic:' + topic.token}
             ref={node => { if (node) topicButtons.current.set(topic.token, node); else topicButtons.current.delete(topic.token); }}
-            className="oto-mood-topic" aria-pressed={selected?.token === topic.token}
-            onClick={() => { if (selected?.token !== topic.token || status === 'error') void load(topic); }}>{topic.title}</button>)}
+            className="oto-discover-tile oto-mood-topic" aria-pressed={selected?.token === topic.token}
+            onClick={() => { if (selected?.token !== topic.token || status === 'error') void load(topic); }}>
+            <DiscoverCoverTile playable={false}>
+              <img src={topicCover(topic.title,genre)} alt="" loading="lazy" decoding="async" draggable={false}/>
+            </DiscoverCoverTile>
+            <strong className="oto-discover-tile-caption">{topic.title}</strong>
+          </button>)}
         </DiscoverLane>
       </section>;
     }) : status === 'idle' && <p className="text-sm text-[--tsugi-muted]"><Trans>No categories are available right now.</Trans></p>)}

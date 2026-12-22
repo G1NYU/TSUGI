@@ -44,17 +44,16 @@ export function useMotionAllowed() {
  * animate an invented signal. Update the decorative elements, not React's
  * playback tree or the accessible range input. */
 export function usePlayerMotion(ref: React.RefObject<HTMLElement|null>, enabled: boolean, identity: string,
-  expanded: boolean, analyser?: AnalyserNode|null, nativeMeter?: React.RefObject<NativeMotionSample|null>, expandedSignal = false) {
+  expanded: boolean, analyser?: AnalyserNode|null, nativeMeter?: React.RefObject<NativeMotionSample|null>) {
   React.useLayoutEffect(() => {
     const root = ref.current;
     if (!root) return;
     const samples = analyser ? new Uint8Array(analyser.fftSize) : null;
     let frame = 0, last = -Infinity;
-    const paint = (level: number, measured = false) => {
+    const paint = (level: number) => {
       const moving = level > .012;
       root.style.setProperty('--tsugi-audio-energy',moving ? level.toFixed(4) : '0');
       root.dataset.audioMotion = moving ? 'reactive' : 'still';
-      if (expandedSignal) root.toggleAttribute('data-expanded-audio-signal', measured);
       for (const cat of root.querySelectorAll<SVGSVGElement>('svg.tsugi-ink-cat')) {
         paintInkCat(cat, moving ? level : 0, performance.now());
       }
@@ -67,26 +66,24 @@ export function usePlayerMotion(ref: React.RefObject<HTMLElement|null>, enabled:
     const tick = (now: number) => {
       if (!root.isConnected) return;
       if (now-last >= 1000/24) {
-        let level = 0, measured = false;
+        let level = 0;
         if (!document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches && root.getClientRects().length) {
           if (analyser && samples && analyser.context.state === 'running') {
             analyser.getByteTimeDomainData(samples);
             level = pcmMotionLevel(samples);
-            measured = true;
           } else if (nativeMeter?.current) {
             const sample = nativeMeter.current, sampleReadAt = performance.now();
             level = nativeMotionLevel(sample,sampleReadAt);
-            measured = Number.isFinite(sample.level) && sampleReadAt >= sample.at && sampleReadAt - sample.at < 650;
           }
         }
-        paint(level, measured);
+        paint(level);
         last = now;
       }
       frame = requestAnimationFrame(tick);
     };
     if (enabled && (analyser || nativeMeter)) frame = requestAnimationFrame(tick);
     return () => { cancelAnimationFrame(frame); paint(0); };
-  },[ref,enabled,identity,expanded,analyser,nativeMeter,expandedSignal]);
+  },[ref,enabled,identity,expanded,analyser,nativeMeter]);
 }
 
 export function usePlayerVisualSettings() {

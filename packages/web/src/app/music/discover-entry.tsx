@@ -93,7 +93,7 @@ export function DiscoverEditorialEntry({picks,onCatalogue}:{
     :picks.every(pick=>pick.item.type==='track')?t`Featured tracks`:t`Featured collections`;
   return <section className="oto-discover-entry" aria-labelledby="oto-discover-entry-title">
     <div className="oto-discover-row-head">
-      <h3 id="oto-discover-entry-title">{title}</h3>
+      <h3 id="oto-discover-entry-title" className="oto-discover-section-title">{title}</h3>
       <button type="button" className="oto-discover-row-link" onClick={onCatalogue}><Trans>Browse catalogue</Trans><FiArrowRight aria-hidden/></button>
     </div>
     {picks.length>0&&<>

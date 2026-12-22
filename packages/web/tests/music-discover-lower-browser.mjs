@@ -42,12 +42,14 @@ export function installLowerDiscoverFixture() {
       if(message.type !== 'youtube-music-request' || !['home','mood-list','mood-page'].includes(message.operation)) return bridge.send(message);
       const { operation,value,request } = message;
       if(operation!=='home') window.__tsugiLowerMoodRequests.push({ operation,value });
-      const moodGroup = { title:'Genres', items:Array.from({ length:14 }, (_,i) => ({
-        title:'Genre selection ' + (i+1), token:'SAMPLEGENRE' + String(i+1).padStart(3,'0'),
-      })) };
+      const genreNames=['Hip-hop','Rock','Pop','Electronic','Classical','Country','Latin','Dance','Indie','K-pop','Blues','Folk','Metal','Jazz'];
+      const moodNames=['Chill music','Sad','Party','Energize','Focus','Feel good','Romance','Sleep'];
+      const moodGroup={title:'Genres',items:genreNames.map((title,i)=>({
+        title,token:'SAMPLEGENRE'+String(i+1).padStart(3,'0'),
+      }))};
       const data = operation==='home' ? [shelf('Song mixes',Array.from({ length:12 },(_,i)=>playlist(i+1))),
         shelf('Take it easy',Array.from({ length:13 },(_,i)=>track(i+1)))] :
-        operation==='mood-list' ? { groups:[{title:'Moods & moments',items:[{title:'Chill music',token:'SAMPLECHILL'}]},moodGroup] } :
+        operation==='mood-list' ? { groups:[{title:'Moods & moments',items:moodNames.map((title,i)=>({title,token:'SAMPLEMOOD'+i}))},moodGroup] } :
         { contents:{ singleColumnBrowseResultsRenderer:{ tabs:[{ tabRenderer:{ content:{ sectionListRenderer:{
           contents:[shelf('Selected genre playlists',[playlist(1),playlist(2)])],
         } } } }] } } };
@@ -56,9 +58,9 @@ export function installLowerDiscoverFixture() {
           data:outcome === 'empty' ? { groups:[] } : data,
           error:outcome === 'error' ? 'Fixture catalogue unavailable' : null });
       };
-      if (operation === 'mood-list' && window.__tsugiHoldMoodList) {
-        window.__tsugiReleaseMoodList = outcome => { delete window.__tsugiReleaseMoodList; deliver(outcome); };
-      } else setTimeout(deliver,20);
+      const directoryAttempt = window.__tsugiLowerMoodRequests.filter(entry=>entry.operation==='mood-list').length;
+      setTimeout(()=>deliver(operation==='mood-list'&&directoryAttempt===1?'error':
+        operation==='mood-list'&&directoryAttempt===2?'empty':'success'),20);
     },
   };
 }
@@ -89,6 +91,15 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
     const hero=music.getByRole('region',{name:'Featured music',exact:true});
     const heroTitle=hero.getByRole('heading',{name:'Mix programme 1',exact:true});
     await heroTitle.waitFor();
+    await mood.getByText('YouTube Music couldn’t load this view.',{exact:true}).waitFor();
+    const retry=mood.getByRole('button',{name:'Try again',exact:true});
+    await retry.press('Enter');
+    await mood.getByText('No categories are available right now.',{exact:true}).waitFor();
+    assert.ok(await retry.evaluate(node=>document.activeElement===node),'empty directory leaves Retry focused');
+    await retry.press('Enter');
+    await mood.getByRole('button',{name:'Chill music',exact:true}).waitFor();
+    await page.waitForFunction(()=>document.activeElement?.textContent?.trim()==='Chill music');
+    const directoryRequests=Array.from({length:3},()=>({operation:'mood-list',value:''}));
     await page.evaluate(()=>document.fonts.ready);
     assert.ok(await mood.evaluate(node=>node===node.parentElement.lastElementChild),'Moods & genres follows all shelves in both scroll and Tab order');
     for(const [width,height] of [[2048,1124],[480,940],[440,900],[390,940]]) {
@@ -99,6 +110,23 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
       ]);
       assert.ok(copyBox&&sections.every(box=>box&&Math.abs(box.x-copyBox.x)<1),
         'moods, recent plays and both shelves align with the hero at '+width);
+      const actionRow=music.locator('.oto-source-status');
+      const mix=actionRow.getByRole('button',{name:'Make me a mix',exact:true});
+      const refresh=actionRow.getByRole('button',{name:'Refresh music',exact:true});
+      const [mixBox,refreshBox]=await Promise.all([mix.boundingBox(),refresh.boundingBox()]);
+      assert.ok(mixBox&&refreshBox&&Math.abs(mixBox.y-refreshBox.y)<1&&
+        refreshBox.x-(mixBox.x+mixBox.width)>=6&&refreshBox.x-(mixBox.x+mixBox.width)<=12,
+        'Mix and Refresh sit side by side at '+width);
+      assert.equal(await music.locator('.oto-topbar').getByRole('button',{name:'Make me a mix'}).count(),0);
+      if(screenshotDir&&(width===2048||width===440)) {
+        await actionRow.evaluate(node=>node.scrollIntoView({block:'center',behavior:'instant'}));
+        await page.screenshot({path:join(screenshotDir,'Discover-Mix-Refresh-'+width+'.png')});
+        await mix.press('Enter');
+        const dialog=page.getByRole('dialog',{name:'Make me a mix',exact:true});
+        await dialog.waitFor();
+        await dialog.getByRole('button',{name:'Close',exact:true}).click();
+        await dialog.waitFor({state:'hidden'});
+      }
       const featuredCover=await music.locator('.oto-discover-pick-target').first().boundingBox();
       assert.ok(featuredCover&&featuredCover.height>=(width===2048?180:106),'Featured collection artwork is taller at '+width);
       const minCover=width===2048?256:144;
@@ -141,97 +169,48 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
     await page.setViewportSize({width:1440,height:940});
     const loads=()=>page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length);
     assert.equal(await loads(),0,'Discovery must not start playback');
-    assert.deepEqual(await page.evaluate(()=>window.__tsugiLowerMoodRequests),[]);
-    const browse=mood.getByRole('button',{name:'Browse moods & genres',exact:true});
-    await page.setViewportSize({width:480,height:940});
-    await page.evaluate(()=>window.__tsugiHoldMoodList=true);
-    for (const [outcome,message] of [['error','YouTube Music couldn’t load this view.'],['empty','No categories are available right now.']]) {
-      await browse.focus();
-      await page.keyboard.press('Enter');
-      await page.waitForFunction(()=>typeof window.__tsugiReleaseMoodList==='function');
-      await page.evaluate(outcome=>window.__tsugiReleaseMoodList(outcome),outcome);
-      await mood.getByText(message,{exact:true}).waitFor();
-      assert.equal(await browse.evaluate(button=>document.activeElement===button),true,`The ${outcome} reply leaves Browse focused for retry`);
-    }
-    await page.keyboard.press('Enter');
-    await page.waitForFunction(()=>typeof window.__tsugiReleaseMoodList==='function');
-    await page.keyboard.press('Tab');
-    const other=await page.evaluateHandle(()=>document.activeElement);
-    assert.equal(await browse.evaluate(button=>document.activeElement===button),false);
-    await page.evaluate(()=>window.__tsugiReleaseMoodList('success'));
-    await mood.getByRole('button',{name:'Chill music',exact:true}).waitFor();
-    assert.equal(await other.evaluate(node=>document.activeElement===node),true,'A late reply does not steal focus after Tab');
-    await other.dispose();
-    assert.equal(await loads(),0,'Browsing or retrying the catalogue never starts audio');
-    await page.setViewportSize({width:1440,height:940});
-    await page.reload({waitUntil:'domcontentloaded'});
-    await mixes.waitFor();
-    await browse.focus();
-    await page.keyboard.press('Enter');
-    const first=mood.getByRole('button',{name:'Chill music',exact:true});
-    await first.waitFor();
-    assert.equal(await first.evaluate(button=>document.activeElement===button),true,'Browse hands keyboard focus to the first loaded category');
     const moods=mood.getByRole('region',{name:'Moods & moments',exact:true});
     const genres=mood.getByRole('region',{name:'Genres',exact:true});
-    const moodToggle=moods.getByRole('button',{name:'Moods & moments',exact:true});
-    const genreToggle=genres.getByRole('button',{name:'Genres',exact:true});
+    const first=moods.getByRole('button',{name:'Chill music',exact:true});
+    const sad=moods.getByRole('button',{name:'Sad',exact:true});
     const genreViewport=genres.locator('[data-discover-scroll]');
-    assert.equal(await moodToggle.getAttribute('aria-expanded'),'true');
-    assert.equal(await genreToggle.getAttribute('aria-expanded'),'true');
-    assert.equal(await genreToggle.getAttribute('aria-controls'),await genreViewport.getAttribute('id'));
-    await moodToggle.press('Enter');
-    assert.equal(await moodToggle.getAttribute('aria-expanded'),'false');
-    await first.waitFor({state:'hidden'});
-    assert.ok(await genreViewport.isVisible(),'Each group can be folded independently');
-    await moodToggle.press('Space');
+    const jazz=genres.getByRole('button',{name:'Jazz',exact:true});
     await first.waitFor();
-    assert.equal(await moodToggle.getAttribute('aria-expanded'),'true');
-    assert.ok(await first.evaluate(node=>parseFloat(getComputedStyle(node).borderRadius)>=node.offsetHeight/2),'Mood chips keep the softer capsules');
-    assert.ok(await first.evaluate(node=>{
-      const dot=getComputedStyle(node,'::before');
-      return dot.inlineSize==='4px'&&dot.blockSize==='4px'&&dot.borderRadius==='50%'&&
-        Math.abs(parseFloat(dot.insetBlockStart)-node.clientHeight/2)<=1&&
-        new DOMMatrix(getComputedStyle(node,'::before').transform).m42===-2;
-    }),'Mood chips use a centered dot rather than a vertical stroke');
-    if(screenshotDir) {
-      await page.setViewportSize({width:2048,height:1124});
-      await mood.evaluate(node=>node.scrollIntoView({block:'center'}));
-      await page.screenshot({path:join(screenshotDir,'discover-compact-topics-2048.png')});
-      await page.setViewportSize({width:1440,height:940});
+    assert.equal(await genres.locator('.oto-mood-topic').count(),14,'all provider genres are available without expanding');
+    assert.equal(await mood.getByRole('button',{name:/Show more|Show less|Browse moods & genres/}).count(),0);
+    assert.deepEqual(await page.evaluate(()=>window.__tsugiLowerMoodRequests),directoryRequests);
+    for(const width of [2048,440]) {
+      await page.setViewportSize({width,height:width===2048?1124:900});
+      const regular=easy.locator('.oto-discover-tile-cover').first();
+      for(const [card,art] of [[first,'chill.webp'],[sad,'sad.webp'],[jazz,'jazz.webp']]) {
+        const cover=card.locator('.oto-discover-tile-cover');
+        const [box,standard]=await Promise.all([cover.boundingBox(),regular.boundingBox()]);
+        assert.ok(box&&standard&&Math.abs(box.width-standard.width)<1&&Math.abs(box.height-standard.height)<1,
+          'category artwork matches album-cover size at '+width);
+        await card.scrollIntoViewIfNeeded();
+        const image=cover.locator('img');
+        assert.ok((await image.getAttribute('src')).endsWith('/'+art),'category selects its thematic cover');
+        await page.waitForFunction(name=>[...document.querySelectorAll('.oto-mood-topic img')].some(img=>
+          img.getAttribute('src')?.endsWith('/'+name)&&img.complete&&img.naturalWidth>=380),art);
+      }
+      await genreViewport.evaluate(node=>{ node.scrollLeft=0; });
+      await moods.locator('[data-discover-scroll]').evaluate(node=>{ node.scrollLeft=0; });
+      if(screenshotDir) {
+        await moods.evaluate(node=>node.scrollIntoView({block:'center',behavior:'instant'}));
+        await page.screenshot({path:join(screenshotDir,'Discover-category-cards-'+width+'.png')});
+      }
     }
-    const showMore=genres.getByRole('button',{name:'Show more',exact:true});
-    await showMore.click();
-    assert.equal(await genres.locator('.oto-mood-topic').count(),14);
-    const capsule=genres.getByRole('button',{name:'Genre selection 14',exact:true});
-    await capsule.click();
-    assert.equal(await capsule.getAttribute('aria-pressed'),'true');
-    assert.ok(await capsule.evaluate(node=>parseFloat(getComputedStyle(node).borderRadius)<node.offsetHeight/2&&node.offsetHeight<=32),'Genre tags are shorter and use tighter corners than mood capsules');
-    assert.equal(await capsule.evaluate(node=>getComputedStyle(node,'::before').content),'none','Genre tags stay unmarked');
+    await jazz.press('Enter');
+    assert.equal(await jazz.getAttribute('aria-pressed'),'true');
     await mood.getByRole('heading',{name:'Selected genre playlists',exact:true}).waitFor();
-    await genres.getByRole('button',{name:'Show less',exact:true}).click();
-    assert.equal(await genres.locator('.oto-mood-topic').count(),9,'Collapsed single lane retains the selected category');
-    assert.equal(await genres.getByRole('button',{name:'Genre selection 14',exact:true}).getAttribute('aria-pressed'),'true');
-    await genreToggle.press('Space');
-    await genreViewport.waitFor({state:'hidden'});
-    await showMore.waitFor({state:'hidden'});
-    assert.ok(await first.isVisible(),'Folding Genres does not fold Moods & moments');
-    assert.ok(await mood.getByRole('heading',{name:'Selected genre playlists',exact:true}).isVisible(),'Folding controls leaves active results in view');
-    if(screenshotDir) {
-      await page.setViewportSize({width:480,height:940});
-      await mood.evaluate(node=>node.scrollIntoView({block:'center'}));
-      await page.screenshot({path:join(screenshotDir,'discover-folded-genres-480.png')});
-      await page.setViewportSize({width:1440,height:940});
-    }
-    await genreToggle.press('Enter');
-    await genreViewport.waitFor();
-    assert.equal(await capsule.getAttribute('aria-pressed'),'true','Reopening preserves the active tag');
+    await page.waitForFunction(()=>document.activeElement?.textContent?.trim()==='Jazz');
     await mood.getByRole('button',{name:'Back to moods & genres',exact:true}).click();
-    assert.equal(await genres.locator('.oto-mood-topic').count(),8);
-    await page.waitForFunction(()=>document.activeElement?.textContent?.trim()==='Show more');
+    await page.waitForFunction(()=>document.activeElement?.closest('.oto-mood-topic')?.textContent?.trim()==='Jazz');
     assert.deepEqual(await page.evaluate(()=>window.__tsugiLowerMoodRequests),[
-      { operation:'mood-list',value:'' },{ operation:'mood-page',value:'SAMPLEGENRE014' },
+      ...directoryRequests,{operation:'mood-page',value:'SAMPLEGENRE014'},
     ]);
-    assert.equal(await loads(),0);
+    assert.equal(await loads(),0,'Automatically loading and browsing categories does not start music');
+    await page.setViewportSize({width:1440,height:940});
 
     const lane=easy.locator('[data-discover-scroll]');
     const forward=easy.getByRole('button',{name:'Scroll forward',exact:true});
@@ -343,10 +322,9 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
     await page.mouse.wheel(250,0);
     await page.waitForFunction(({id,before})=>document.getElementById(id)?.scrollLeft>before+2,{id:mixesId,before:wheelStart});
     await page.emulateMedia({reducedMotion:'no-preference'});
-    assert.ok(await capsule.or(genres.getByRole('button',{name:'Genre selection 1',exact:true})).first().evaluate(node=>
-      getComputedStyle(node).transitionTimingFunction.includes('0.23, 1, 0.32, 1')),'Genre feedback uses the desktop Apple glide curve');
     await page.emulateMedia({reducedMotion:'reduce'});
-    assert.equal(await genres.getByRole('button',{name:'Genre selection 1',exact:true}).evaluate(node=>getComputedStyle(node).transitionDuration),'0s','Reduced motion disables genre transitions');
+    await first.hover();
+    assert.equal(await first.locator('.oto-discover-tile-cover').evaluate(node=>getComputedStyle(node).transform),'none','Reduced motion disables category lift');
     const easyTrack=easy.getByRole('button',{name:/Easy track 1 Fixture artist/});
     await easyTrack.hover();
     assert.equal(await overlay.evaluate(node=>getComputedStyle(node).opacity),'1','Track overlay visible on pointer hover');
@@ -379,6 +357,6 @@ export async function verifyMusicDiscoverLowerBrowser({ browser,origin,installDe
     await page.waitForFunction(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length===3);
     assert.equal(await recentSection.getByRole('button',{name:/Recently heard/}).getAttribute('data-playing'),'true');
     assert.deepEqual(errorMessages,[]);
-    console.log('PASS: lower Discover independent collapsible groups, compact genre tags, native and keyboard scroll without bars, and playback/navigation at wide and compact widths.');
+    console.log('PASS: lower Discover automatically loads themed, album-sized category cards, native and keyboard scroll without bars, and playback/navigation at wide and compact widths.');
   } finally { await page.close(); }
 }

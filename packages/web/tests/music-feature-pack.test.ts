@@ -612,6 +612,24 @@ describe('Same-source listening suggestions and opt-in radio continuation',()=>{
     detail.mockImplementation(async item=>({id:item.id,title:item.title,albums:[],tracks:item.id==='upper'?[seed,otherCase]:[seed,exact]}));
     await expect(fetchEclipseRecommendations({search,detail},seed,undefined)).resolves.toEqual({kind:'artist',tracks:[]});
   });
+  it('uses verified same-source search when an artist page only has a preview',async()=>{
+    const track={id:'a-lot',title:'a lot',artist:'21 Savage'};
+    const other={id:'redrum',title:'redrum',artist:'21 Savage'};
+    const artists=[{id:'artist-21',title:'21 Savage',type:'artist' as const}];
+    const search=vi.fn(async()=>({...empty,tracks:[track,{...track,id:'duplicate'},other,
+      {...other,id:'cover',title:'redrum (karaoke)'},{...other,id:'impostor',artist:'Another artist'}],artists}));
+    const detail=vi.fn(async()=>({id:'artist-21',title:'21 Savage',tracks:[],albums:[]}));
+    await expect(fetchEclipseRecommendations({search,detail},track,undefined)).resolves.toEqual({kind:'artist',tracks:[other]});
+    await expect(fetchEclipseRecommendations({search,detail},{...track,id:'unproven'},undefined))
+      .resolves.toEqual({kind:'artist',tracks:[]});
+  });
+  it('falls back to other tracks from the verified artist and exact album',async()=>{
+    const track={...seed,album:'Record'};
+    const other={...a,album:'Record'};
+    const search=vi.fn(async(query:string)=>({...empty,tracks:query===seed.artist
+      ? [track] : [track,other,{...other,id:'different',album:'Another record'},{...other,id:'wrong',artist:b.artist}]}));
+    await expect(fetchEclipseRecommendations({search},track,undefined)).resolves.toEqual({kind:'artist',tracks:[other]});
+  });
   it('avoids replaying the same recording under different addon IDs without changing manual queues',()=>{
     const first={...a,isrc:'AB1234567890'};
     const repeatTitle={...first,id:'alternate-title-id',artist:'Fixture Artist'};

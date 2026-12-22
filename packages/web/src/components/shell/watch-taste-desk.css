@@ -8,8 +8,6 @@
 }
 .tsugi-taste-desk [data-kind=listen] { --taste-series-color: #dfa489; }
 .tsugi-taste-desk [data-kind=movie] { --taste-series-color: #d7bd9a; }
-.tsugi-taste-desk-clock { position:absolute; inset-block-start:18px; inset-inline-end:clamp(15px,2.4cqi,55px); }
-.tsugi-taste-desk-clock .tsugi-taste-clock > span { font-size:clamp(12px,1cqi,17px); }
 .tsugi-taste-command-head > details[open] { flex-basis:100%; }
 :root[data-host=desktop] .tsugi-watch-hub[data-watch-pane=taste]:has(.tsugi-taste-desk:not([hidden])) > .tsugi-watch-hub-header h3 {
   color:var(--tsugi-ink); font-size:clamp(25px,3vw,48px);
@@ -23,7 +21,6 @@
 .tsugi-taste-desk .tsugi-taste-hero[data-has-feature] {
   --desk-hero-ink:#151218; color:#f6f3ed;
 }
-.tsugi-taste-desk .tsugi-taste-hero[data-has-feature] .tsugi-taste-clock { color:#f6f3ed; }
 .tsugi-taste-desk .tsugi-taste-hero:not([data-has-feature]) .tsugi-taste-hero-copy > p:not(.tsugi-taste-eyebrow) { color:var(--desk-muted); }
 .tsugi-taste-desk .tsugi-taste-hero-art {
   mask-image:linear-gradient(to bottom,#000 76%,transparent);
@@ -167,8 +164,6 @@
 }
 @container taste-journal (max-width:760px) {
   .tsugi-taste-desk .tsugi-taste-hero { grid-template-columns:minmax(0,1fr); padding:15px; gap:12px; }
-  .tsugi-taste-desk-clock { position:static; justify-self:start; }
-  .tsugi-taste-desk-clock .tsugi-taste-clock { justify-content:flex-start; }
   .tsugi-taste-desk .tsugi-taste-hero-art::after { background:linear-gradient(to top,var(--tsugi-canvas),#10141a96 77%,#10141a61); }
   .tsugi-taste-desk .tsugi-taste-hero-queue { justify-self:start; max-inline-size:265px; }
   .tsugi-taste-desk .tsugi-taste-command-deck { grid-template-columns:minmax(0,1fr); gap:10px; }
@@ -181,8 +176,7 @@
 }
 @media (forced-colors:active) {
   .tsugi-taste-core-stage > svg { color:ButtonText; }
-  .tsugi-taste-desk .tsugi-taste-hero[data-has-feature],
-  .tsugi-taste-desk .tsugi-taste-hero[data-has-feature] .tsugi-taste-clock { color:CanvasText; }
+  .tsugi-taste-desk .tsugi-taste-hero[data-has-feature] { color:CanvasText; }
   .tsugi-taste-timeline-days > button[aria-pressed=true] { outline:2px solid Highlight; }
   .tsugi-taste-timeline-cell i { background:ButtonText; opacity:.2; }
 }

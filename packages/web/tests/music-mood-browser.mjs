@@ -42,6 +42,7 @@ export async function verifyMusicMoodBrowser({ browser, origin, installDesktopFi
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     const music = page.locator('[data-page="music"]');
     const sections = music.getByRole('navigation', { name: 'Music sections' });
+    await music.getByRole('button', { name: 'Chill fixture', exact: true }).waitFor();
     await sections.getByRole('button', { name: 'Search', exact: true }).click();
     await music.getByRole('textbox', { name: 'Search music', exact: true }).fill('Native fixture track');
     await music.getByRole('button', { name: 'Search', exact: true }).last().click();
@@ -50,13 +51,14 @@ export async function verifyMusicMoodBrowser({ browser, origin, installDesktopFi
     await sections.getByRole('button', { name: 'Discover', exact: true }).click();
     const mood = music.getByRole('region', { name: 'Moods & genres', exact: true });
     const requests = () => page.evaluate(() => window.__tsugiMoodRequests);
-    assert.deepEqual(await requests(), [], 'opening Discover does not call the mood directory');
-    await mood.getByRole('button', { name: 'Browse moods & genres', exact: true }).click();
     const topic = mood.getByRole('button', { name: 'Chill fixture', exact: true });
+    await topic.waitFor();
+    assert.deepEqual(await requests(),Array.from({length:2},()=>({operation:'mood-list',value:''})),'each Discover visit loads the category directory once');
     await topic.click();
     const result = mood.getByRole('button', { name: 'Open Mood fixture playlist', exact: true });
     await result.waitFor();
     assert.deepEqual(await requests(), [
+      { operation: 'mood-list', value: '' },
       { operation: 'mood-list', value: '' },
       { operation: 'mood-page', value: 'ggMPOg1uXzVuc0dnZlhpV3Ba' },
     ]);
@@ -66,7 +68,7 @@ export async function verifyMusicMoodBrowser({ browser, origin, installDesktopFi
     await catalogue.getByRole('button', { name: 'Back to music', exact: true }).click();
     await result.waitFor();
     await page.waitForFunction(() => document.activeElement?.dataset.musicNavKey?.startsWith('mood-result:'));
-    assert.equal((await requests()).length, 2, 'collection Back restores the chosen mood without reloading it');
+    assert.equal((await requests()).length, 3, 'collection Back restores the chosen mood without reloading it');
     await mood.getByRole('button', { name: 'Back to moods & genres', exact: true }).click();
     await topic.waitFor();
     await page.waitForFunction(() => document.activeElement?.textContent === 'Chill fixture');

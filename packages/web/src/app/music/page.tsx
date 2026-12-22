@@ -2562,7 +2562,6 @@ export function MusicPage({
             {tab==='discover'||tab==='library'?<i className="oto-discover-crumb-dot" aria-hidden/>:<BrushRight aria-hidden />}
             <span className="oto-discover-crumb">{tab === 'discover' ? t`Discover` : tab === 'anime-music' ? t`Anime Music` : tab === 'listen' ? t`Listen` : tab === 'ink' ? t`Radio & Sets` : tab === 'search' ? t`Search` : t`Library`}</span>
           </nav>
-          {tab === 'discover' && <button className="tsugi-read-action" type="button" disabled={!playbackAllowed} onClick={() => setMixDraft({rows:mixLibraryTracks()})}><Trans>Make me a mix</Trans></button>}
         </header>
         {tab === 'ink' && visible && playbackAllowed ?
           <InkVideoSearch onPlay={pauseMusicForTvVersion} onVideoSessionChange={changeThemeVideoSession}/> :
@@ -2576,6 +2575,7 @@ export function MusicPage({
 
         {tab === 'discover' && <MusicDiscover source={activeSource} onPlay={playCollection} saving={collectionSaving} onOpenCollection={openCollection} catalogueActionsFor={catalogueActionsFor}
           badgePack={badgePack} automix={automixControl}
+          onBuildMix={playbackAllowed ? () => setMixDraft({rows:mixLibraryTracks()}) : undefined}
           collectionPlayAvailable={visible && playbackAllowed && !selectedCollection && !expanded && !settingsOpen}
           captureCollectionPlay={() => {
             const playback = playbackRequest.current, request = generation.current;

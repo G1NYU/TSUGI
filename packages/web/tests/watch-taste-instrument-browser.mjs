@@ -168,6 +168,22 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
     const nav=watch.getByRole('navigation',{name:'Watch navigation'});
     await nav.getByRole('button',{name:'Your Taste',exact:true}).press('Enter');
     const taste=watch.locator('[data-ui="watch-taste"]');
+    if(variant==='dither-release') {
+      const header=watch.locator('.tsugi-watch-hub-header');
+      const clock=header.locator('time.tsugi-taste-clock');
+      const hero=taste.locator('.tsugi-taste-hero');
+      await hero.waitFor();
+      for(const width of [2048,440]) {
+        await page.setViewportSize({width,height:width===2048?1124:900});
+        const [date,art,greeting]=await Promise.all([clock.boundingBox(),hero.boundingBox(),header.getByRole('heading').boundingBox()]);
+        assert.ok(date&&art&&greeting&&date.y+date.height<=art.y&&date.x>=art.x&&date.x+date.width<=art.x+art.width+1,
+          'Taste clock stays above artwork and inside the content gutters at '+width+': '+JSON.stringify({date,art}));
+        assert.ok(date.x>=greeting.x+greeting.width||date.y>=greeting.y+greeting.height,
+          'Taste clock does not overlap the greeting at '+width);
+        await page.screenshot({path:join(screenshotDir,'Taste-clock-'+width+'.png'),animations:'disabled'});
+      }
+      await page.setViewportSize({width:2560,height:1440});
+    }
     await taste.waitFor();
     if(variant==='hero-spacing') {
       const hero=taste.locator('.tsugi-taste-hero');

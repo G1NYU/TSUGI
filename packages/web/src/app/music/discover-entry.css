@@ -107,7 +107,7 @@
   container:discover-shelf / inline-size;
   margin-top:0;
 }
-:root[data-host='desktop'] .tsugi-oto .oto-discover-entry h3{margin:0;font:650 20px/1.2 var(--tsugi-font);letter-spacing:-.025em}
+:root[data-host='desktop'] .tsugi-oto .oto-discover-section-title{margin:0;font:650 20px/1.2 var(--tsugi-font);letter-spacing:-.025em}
 :root[data-host='desktop'] .tsugi-oto .tsugi-discovery-workspace > .oto-source-status {
   margin:-14px 0 -12px;
   padding-block-end:8px;

@@ -29,7 +29,6 @@ import { TransportGlyph } from './transport-glyph';
 import { TapeDeck } from './tape-deck';
 import './native-listening.css';
 import './gallery.css';
-import { GallerySignal } from './gallery-signal';
 import './junction-glass.css';
 import './nocturne.css';
 import './lyrics-focus.css';
@@ -157,7 +156,7 @@ export function JunctionPlayer({ p, palette, layout, matrixMode, visualColors,re
     {song.album && <p className="oto-reference-album"><CatalogueByline track={song} kind="album" open={openCurrent}/></p>}
   </div>;
   // All native compositions read the same playback-scoped format metadata.
-  const audioBadges = <AudioBadgeRow sourceDetail={<GallerySignal paused={p.paused} unavailable={!!(p.browserMeterUnavailable || p.visualizerUnavailable || p.error)} />} pack={badgePack} badges={p.audioBadges} sourceName={p.sourceName}
+  const audioBadges = <AudioBadgeRow pack={badgePack} badges={p.audioBadges} sourceName={p.sourceName}
     quality={p.quality} ui={pane === 'lyrics' ? 'lyric-audio-badges' : 'audio-badges'}
     lightSurface={isLightAudioBadgeSurface(palette.canvas)}/>;
   const quality = <div className="oto-reference-quality">{audioBadges}</div>;
