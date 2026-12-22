@@ -29,6 +29,8 @@ jobs:
       - name: Test Windows Music shell, including Explorer open and drag
         working-directory: packages/desktop
         run: cargo test --locked -p aiostreams-desktop music_
+      - name: Fetch pinned libmpv for native audio tests
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
       - name: Test Music core and DLNA
         working-directory: packages/desktop
         run: |
