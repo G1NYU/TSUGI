@@ -22,6 +22,11 @@ function track(row:Record<string,unknown>):EclipseTrack | null {
   };
 }
 
+export async function deezerSearchTracks(query:string,read:DeezerRead,signal:AbortSignal):Promise<EclipseTrack[]> {
+  if(!publicText(query)||new TextEncoder().encode(query).length>400)return [];
+  return rows(await read({kind:'search',query},signal)).map(track).filter((row):row is EclipseTrack=>row!==null);
+}
+
 /** Resolve the artist through the selected recording, never through an
  * artist-name search (different artists can both be named Eve). */
 export async function deezerRadio(seed:EclipseTrack,read:DeezerRead,signal:AbortSignal):Promise<EclipseTrack[]> {

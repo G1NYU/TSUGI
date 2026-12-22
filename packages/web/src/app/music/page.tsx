@@ -101,7 +101,7 @@ import { useDesktopArea, type MusicWorkspaceIntent } from '@/lib/desktop-area';
 import { MusicCollection, MusicDiscover, MusicRecommendations, type PlayCollection } from './browse';
 import { AnimeMusic } from './anime-music';
 import type { AnimeSeriesIntent } from '@/lib/anime-series-links';
-import { useMusicSuggestions } from './use-music-suggestions';
+import { useDiscoverSuggestions, useMusicSuggestions } from './use-music-suggestions';
 import { eclipseAutoMixTracks, eclipseSearchQueue, hasAnimeCredit, radioContinuation, sameMixSong } from '@/lib/music/suggestions';
 import { soundtrackContext } from '@/lib/music/soundtrack-context';
 import { recommendationArtistName, resolveRecommendationArtist } from '@/lib/music/recommendation-artist';
@@ -671,6 +671,7 @@ export function MusicPage({
   const suggestions = useMusicSuggestions(suggestionSource,suggestionSeed,playbackAllowed&&
     (eclipseAutoMix || (!resolving&&!playError&&((visible&&(tab==='discover'||tab==='listen'||eclipsePlaying))||prefetchRadio))),
     eclipseAutoMix?undefined:playbackRequest.current,eclipsePlaying&&autoMix?'related':sameCollection?'same':'artist',queuedMixSong,animeMix);
+  const discoverSuggestions=useDiscoverSuggestions(suggestionSource,suggestionSeed,suggestions,visible&&tab==='discover'&&!selectedCollection);
   React.useEffect(()=>{
     if(!eclipseAutoMix||!playingSource||!playing){
       setMixAnchor(null);return;
@@ -2944,8 +2945,9 @@ export function MusicPage({
             void play(entry.track, 0, source, true);
           }}
           onConfigure={openSourceSettings} onLibrary={() => setTab('library','overview')} onSearch={openMusicSearch}
-          recommendationsFirst={suggestions?.kind==='radio'}
-          recommendations={suggestionSource&&suggestionSeed&&suggestions&&<MusicRecommendations key={JSON.stringify([suggestionSource.id,suggestionSeed.id])} collapsibleRadio source={suggestionSource} seed={suggestionSeed} state={suggestions} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={recommendationCatalogueActionsFor}/>}/>}
+          recommendationsFirst={discoverSuggestions?.kind==='radio'}
+          recommendations={suggestionSource&&suggestionSeed&&discoverSuggestions&&<MusicRecommendations key={JSON.stringify([suggestionSource.id,suggestionSeed.id])} collapsibleRadio source={suggestionSource} seed={suggestionSeed} state={discoverSuggestions} onPlay={playCollection} onQueue={queueMusic} catalogueActionsFor={recommendationCatalogueActionsFor}
+            onFindMetadataTrack={track=>{void findMetadataTrack(track,track,suggestionSource);}}/>}/>}
 
         <div hidden={tab !== 'anime-music'}>
           <AnimeMusic active={visible && tab === 'anime-music'} canSearchSource={!!activeSource} savedMusicTracks={favorites?.tracks}

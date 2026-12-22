@@ -137,7 +137,7 @@ import { verifyMusicLibraryHistoryBrowser } from './music-library-history-browse
 import { verifyMusicLibraryLayoutBrowser } from './music-library-layout-browser.mjs';
 import { verifyMusicLibraryDetailToolsBrowser } from './music-library-detail-tools-browser.mjs';
 import { verifyMusicSavedOwnerBrowser } from './music-saved-owner-browser.mjs';
-import { verifyEclipseCatalogueBrowser } from './music-eclipse-catalogue-browser.mjs';
+import { verifyDiscoverSuggestionFallbackBrowser, verifyEclipseCatalogueBrowser } from './music-eclipse-catalogue-browser.mjs';
 import { verifyMusicSearchHistoryBrowser } from './music-search-history-browser.mjs';
 import { verifyMusicSearchSourceBrowser } from './music-search-source-browser.mjs';
 import { verifyMusicReleaseFeedbackBrowser } from './music-release-feedback-browser.mjs';
@@ -837,6 +837,7 @@ readerSmoke: try {
     ['verifyMusicLibraryDetailToolsBrowser', browser => verifyMusicLibraryDetailToolsBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicSavedOwnerBrowser', browser => verifyMusicSavedOwnerBrowser({ browser, origin, installDesktopFixture })],
     ['verifyEclipseCatalogueBrowser', browser => verifyEclipseCatalogueBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyDiscoverSuggestionFallbackBrowser', browser => verifyDiscoverSuggestionFallbackBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicSearchHistoryBrowser', browser => verifyMusicSearchHistoryBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicSearchSourceBrowser', browser => verifyMusicSearchSourceBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicFollowingBrowser', browser => verifyMusicFollowingBrowser({ browser, origin, installDesktopFixture })],

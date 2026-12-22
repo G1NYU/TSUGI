@@ -144,3 +144,95 @@ export async function verifyEclipseCatalogueBrowser({ browser, origin, installDe
     console.log('PASS: Eclipse links, follows, dated releases, floating navigation, and recommendation artist/discography actions preserve the owning addon and audio session.');
   } finally { await page.close(); }
 }
+
+export async function verifyDiscoverSuggestionFallbackBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
+  const page = await browser.newPage({ viewport:{width:2560,height:1440},locale:'en-GB' });
+  const seed={id:'hsm-seed',title:'Start of Something New',artist:'TRoy',album:'High School Musical'};
+  const sibling={id:'breaking-free',title:'Breaking Free',artist:'Troy',album:seed.album};
+  const source={id:'c41b1bb5-fb2c-4c28-9c2d-7fb87029d8f6',kind:'eclipse',url:'https://nullbeat.fixture.test/manifest.json',
+    manifest:{id:'fixture.eclipse',name:'NullBeat',version:'1',resources:['search','stream']}};
+  const metadata=[{...seed,id:81,artist:'Troy'},{...sibling,id:82},
+    {id:83,title:"We're All In This Together",artist:'High School Musical Cast',album:seed.album},
+    {id:84,title:'Bet On It',artist:'Troy',album:'High School Musical 2 (Original Soundtrack)'}];
+  const saved=[{id:'hsm-fixture',name:'Soundtrack check',tracks:[{...seed,sourceId:source.id}]}];
+  const streamRequests=[];
+  const wav=shortAudio();
+  let trackingExplicitMatch=false;
+  const nativeMetadata=function(rows){
+    const bridge=window.aiostreamsApp,subscribers=new Set();
+    window.__fixtureMetadataQueries=[];
+    window.aiostreamsApp={...bridge,deezerMetadata:true,subscribe(handler){
+      subscribers.add(handler);
+      const stop=bridge.subscribe(handler);
+      return ()=>{ subscribers.delete(handler);stop(); };
+    },send(msg){
+      if(msg.type!=='deezer-metadata-lookup')return bridge.send(msg);
+      window.__fixtureMetadataQueries.push(msg.lookup);
+      const data=msg.lookup.query==='album:"High School Musical"'?rows:[];
+      queueMicrotask(()=>subscribers.forEach(fn=>fn({type:'deezer-metadata-result',request:msg.request,data,error:null})));
+    }};
+  };
+  try{
+    await page.addInitScript({content:
+      `(${installDesktopFixture.toString()})(true);(${nativeMetadata.toString()})(${JSON.stringify(metadata)});
+      localStorage.setItem('tsugi-startup-area-v1','"music"');
+      localStorage.setItem('tsugi-onboarding-complete-v1','true');
+      localStorage.setItem('aiostreams-desktop-music-remember-v1','true');
+      localStorage.setItem('aiostreams-desktop-music-sources-v1',JSON.stringify(${JSON.stringify([source])}));
+      localStorage.setItem('tsugi-independent-playlists-v1',JSON.stringify(${JSON.stringify(saved)}));`});
+    await page.route('**/*',route=>{
+      const url=new URL(route.request().url());
+      if(url.origin===origin)return route.continue();
+      if(url.hostname!=='nullbeat.fixture.test')return route.abort();
+      const headers={'access-control-allow-origin':'*'};
+      if(url.pathname==='/manifest.json')return route.fulfill({headers,json:source.manifest});
+      if(url.pathname==='/search')return route.fulfill({headers,json:{tracks:trackingExplicitMatch?[sibling]:[seed]}});
+      if(url.pathname.startsWith('/stream/')){
+        streamRequests.push(decodeURIComponent(url.pathname));
+        return route.fulfill({headers,json:{url:url.origin+'/fixture.wav',format:'wav'}});
+      }
+      if(url.pathname==='/fixture.wav')return route.fulfill({headers,contentType:'audio/wav',body:wav});
+      return route.abort();
+    });
+    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    const music=page.locator('[data-page="music"]');
+    await music.getByRole('button',{name:'Open saved collection: Soundtrack check',exact:true}).click();
+    await music.locator('[data-ui="tsugi-library"]').getByRole('button',{name:seed.title,exact:true}).press('Enter');
+    const audio=page.locator('[data-ui="tsugi-audio-engine"]');
+    await page.waitForFunction(()=>{const a=document.querySelector('[data-ui="tsugi-audio-engine"]');return a?.readyState>=2&&!a.paused;});
+    const request=await audio.getAttribute('data-audio-request');
+    await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Discover',exact:true}).click();
+    const suggestions=music.locator('[data-ui="music-suggestions"]');
+    const play=suggestions.getByRole('button',{name:'Find playable match for Breaking Free',exact:true});
+    await play.waitFor();
+    assert.equal(await suggestions.getByRole('heading',{name:'Related tracks',exact:true}).count(),1);
+    assert.match(await suggestions.innerText(),/Deezer metadata/);
+    assert.match(await suggestions.innerText(),/We're All In This Together/);
+    assert.doesNotMatch(await suggestions.innerText(),/Bet On It|No other tracks/);
+    assert.equal(await audio.getAttribute('data-audio-request'),request,'browsing never changes playback');
+    assert.equal(streamRequests.length,1);
+    assert.ok(streamRequests[0].includes(seed.id));
+    assert.deepEqual(await page.evaluate(()=>window.__fixtureMetadataQueries),[{kind:'search',query:'album:"High School Musical"'}]);
+    if(screenshotDir) {
+      await suggestions.scrollIntoViewIfNeeded();
+      await page.screenshot({path:screenshotDir+'/discover-soundtrack-fallback-2560.png',animations:'disabled'});
+      await page.setViewportSize({width:440,height:900});
+      await suggestions.evaluate(node=>node.scrollIntoView({block:'center',behavior:'instant'}));
+      await play.focus();
+      assert.equal(await play.evaluate(node=>{
+        const {x,y,width,height}=node.getBoundingClientRect();
+        return document.activeElement===node&&node.contains(document.elementFromPoint(x+width/2,y+height/2));
+      }),true,'compact fallback is visible above the fixed transport, keyboard-focusable and clickable');
+      await page.screenshot({path:screenshotDir+'/discover-soundtrack-fallback-440.png',animations:'disabled'});
+    }
+    trackingExplicitMatch=true;
+    await play.press('Enter');
+    await page.waitForFunction(previous=>{
+      const a=document.querySelector('[data-ui="tsugi-audio-engine"]');
+      return a?.dataset.audioRequest&&a.dataset.audioRequest!==previous&&a.readyState>=2&&!a.paused;
+    },request);
+    assert.ok(streamRequests.some(row=>row.includes(sibling.id)),'explicit play resolves the connected source ID');
+    assert.ok(streamRequests.every(row=>!row.includes('deezer:')),'never plays a metadata ID');
+    console.log('PASS: Discover shows soundtrack metadata when the current Eclipse add-on has no related tracks; only an explicit click starts the matched add-on recording.');
+  }finally{ await page.close(); }
+}

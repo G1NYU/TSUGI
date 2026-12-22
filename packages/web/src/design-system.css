@@ -314,7 +314,7 @@
   color:var(--tsugi-detail-ink)
 }
 
-/* Desktop action capsules follow the illustrated Home toolbar. Inputs, tabs,
+/* Desktop workspace actions use capsules; Home utilities stay flat. Inputs, tabs,
  * palette choices, switches, icon buttons, episode rows and player/rail
  * chrome keep their own geometry. Preserve explicit primary and destructive intent colors. */
 :root[data-host='desktop']{
@@ -327,7 +327,7 @@
 :root[data-host='desktop'] :is(
   button.tsugi-read-action:not([aria-pressed],[aria-current],[role='tab'],[role='switch'],[role='checkbox'],.tsugi-icon-action),
   button.UI-Button__root:not(.UI-IconButton__root,[role='tab'],[role='switch'],[role='checkbox'],[aria-pressed],[aria-current],[data-intent$='-link'],[data-intent$='-basic']),
-  .tsugi-world-actions>button,.tsugi-world-toolbar>button,
+  .tsugi-world-actions>button,
   .tsugi-watch-title-actions>button,.tsugi-watch-featured-actions>button,
   .tsugi-watch-close-title
 ):not(:where(.tsugi-watch-episode,.tsugi-vault-icon-action,.tsugi-desktop-rail *,.tsugi-chapter-toolbar *,.tsugi-watch-featured-nav *,.tsugi-watch-text-tabs *,.tsugi-vault-tabs *,.tsugi-player-controls *)){

@@ -82,6 +82,22 @@ export async function verifyHomeBackgroundBrowser({ browser, origin, installDesk
       },[w,h])), 'base64');
       await waitWallpaper('ocean');
       assert.equal(await home.locator('.mast').evaluate(el=>getComputedStyle(el).borderBottomWidth),'0px','the Home masthead has no separator');
+      const tools = home.getByRole('navigation', { name: 'App utilities' }).getByRole('button');
+      assert.equal(await tools.count(), 4);
+      assert.ok(await tools.evaluateAll(buttons => buttons.every(button => {
+        const { backgroundImage, backgroundColor } = getComputedStyle(button);
+        const box = button.getBoundingClientRect();
+        const chrome = document.querySelector('[data-ui="window-controls"]').getBoundingClientRect();
+        return backgroundImage === 'none' && backgroundColor === 'rgba(0, 0, 0, 0)' &&
+          box.top >= chrome.bottom && box.height >= 44 && box.left >= 0 && box.right <= innerWidth;
+      })), 'Home utilities are flat at rest, comfortably sized and below the window controls');
+      await trigger.hover();
+      assert.notEqual(await trigger.evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
+      await page.mouse.move(0, 0);
+      await trigger.press('Shift+Tab');
+      await page.keyboard.press('Tab');
+      assert.ok(await trigger.evaluate(node => node.matches(':focus-visible') && getComputedStyle(node).outlineStyle === 'solid'));
+      await trigger.blur();
       await photo('default');
       const baseline = await geometry();
       await openSetting();

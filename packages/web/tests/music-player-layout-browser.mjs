@@ -258,12 +258,23 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       await deck.waitFor();
       const label = deck.locator('.oto-tape-cartridge-label');
       const reelWindow = deck.locator('[data-ui="tape-reels"]');
-      const projection=dialog.locator('[data-ui="tsugi-album-backdrop"] img');
+      const artwork=deck.locator('.oto-tape-source .oto-reference-art');
       assert.equal(await deck.locator('.oto-tape-fastener').count(),4);
       assert.equal(await deck.locator('.oto-tape-reel').count(),2);
       assert.equal(await label.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(247, 247, 245)');
       assert.ok(await label.locator('.oto-tape-stripes').evaluate(node=>getComputedStyle(node,'::before').backgroundImage.includes('linear-gradient')));
-      await assertPaintedProjection(page,projection,'Cassette: frosted stage paints album artwork');
+      const assertTapeCanvas = async () => {
+        assert.equal(await dialog.locator('[data-ui="tsugi-album-backdrop"]').count(),0);
+        const colors=await dialog.evaluate(node=>[
+          getComputedStyle(node).backgroundColor,
+          getComputedStyle(node.querySelector('.oto-reference-stage')).backgroundColor,
+        ]);
+        assert.equal(colors[1],'rgba(0, 0, 0, 0)','Cassette uses the player canvas with no separate fill');
+        assert.notEqual(colors[0],'rgba(0, 0, 0, 0)');
+        return colors[0];
+      };
+      const defaultCanvas=await assertTapeCanvas();
+      await artwork.locator('img').first().evaluate(img=>img.decode());
       const repeat=deck.getByRole('button',{name:'Repeat',exact:true});
       await repeat.press('Space');
       assert.equal(await repeat.getAttribute('aria-description'),'Repeat all');
@@ -317,6 +328,8 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         });
         assert.ok(geometry.left>=12&&geometry.right>=12&&Math.abs(geometry.left-geometry.right)<=2&&geometry.overflow<=1&&geometry.clearance>=8&&geometry.internalDelta<=2&&geometry.reelDelta<=1,JSON.stringify(geometry));
         assert.ok(await reelWindow.isVisible());
+        const coverBox=await artwork.boundingBox();
+        assert.ok(coverBox&&coverBox.width===40&&coverBox.height===40,'Cassette album art stays a readable 40px square at '+width);
         assert.ok(await label.getByRole('heading').evaluate(node=>parseFloat(getComputedStyle(node).fontSize)<=25));
         assert.equal(await play.locator('svg').evaluate(node=>node.getBoundingClientRect().width),18);
         assert.equal(await label.getByText('Side A',{exact:true}).count(),1);
@@ -341,11 +354,16 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         await page.setViewportSize({width:2560,height:1440});
         await deck.getByRole('button',{name:'Next track',exact:true}).click();
         await deck.getByRole('heading',{name:'Without Me',exact:true}).waitFor();
-        await projection.evaluate(img=>img.decode());
-        await page.waitForFunction(url=>document.querySelector('[data-ui="tsugi-album-backdrop"] img:not([data-ui="music-artwork-retained"])')?.currentSrc===url,restrictedArt);
-        await assertPaintedProjection(page,projection,'Tape Deck: the second album repaints the frosted backdrop');
+        assert.equal(await assertTapeCanvas(),defaultCanvas,'changing album art cannot tint the Cassette canvas');
         await page.waitForFunction(url=>document.querySelector('.oto-tape-source img:not([data-ui="music-artwork-retained"])')?.currentSrc===url,restrictedArt);
         await capture('tape-deck-second-album-2560x1440');
+        await dialog.getByRole('button',{name:'Player settings',exact:true}).click();
+        const settings=dialog.getByRole('dialog',{name:'Player settings'});
+        const palettes=settings.locator('.tsugi-global-palettes');
+        await palettes.getByRole('button',{name:'Mocha',exact:true}).click();
+        await settings.getByRole('button',{name:'Close',exact:true}).click();
+        assert.notEqual(await assertTapeCanvas(),defaultCanvas,'changing the app theme updates the Cassette canvas');
+        await capture('tape-deck-mocha-2560x1440');
       }
       await pick('default');
       await dialog.getByRole('button',{name:'Minimise player',exact:true}).click();

@@ -9,27 +9,43 @@ import { MusicArtwork } from './music-artwork';
 import { DiscoverLane, DiscoverCoverTile } from './discover-lane';
 
 const coverArt = [
-  ['sad', /\b(sad|heartbreak|melanchol\w*|blues)\b/i],
+  ['christmas', /\b(christmas|holiday)\b/i],
+  ['commute', /\bcommut\w*\b/i],
+  ['gaming', /\bgam(?:ing|es?)\b/i],
+  ['african', /\b(africa\w*|afrobeats?|amapiano)\b/i],
+  ['arabic', /\b(arab\w*|middle eastern)\b/i],
+  ['autumn', /\b(autumn|fall)\b/i],
+  ['blues', /\bblues\b/i],
+  ['indian', /\b(bollywood|indian|hindi)\b/i],
+  ['dance', /\b(dance|disco)\b/i],
+  ['decades', /\b(decades|throwback|oldies)\b/i],
+  ['latin', /\b(latin\w*|reggaeton|salsa|bachata)\b/i],
+  ['world', /\b(world|global)\b/i],
+  ['sad', /\b(sad|heartbreak|melanchol\w*)\b/i],
   ['chill', /\b(chill|relax\w*|unwind|ambient|lo.fi|acoustic|easy|meditation)\b/i],
   ['energy', /\b(energ\w*|workout|fitness|train\w*|running)\b/i],
   ['focus', /\b(focus|study|work|productivity)\b/i],
-  ['feel-good', /\b(feel.good|happy|happiness|commute|morning|upbeat)\b/i],
+  ['feel-good', /\b(feel.good|happy|happiness|morning|upbeat)\b/i],
   ['romance', /\b(romance|romantic|love|r\s*(?:&|and)\s*b|soul)\b/i],
-  ['party', /\b(party|dance|disco|celebrat\w*)\b/i],
+  ['party', /\b(party|celebrat\w*)\b/i],
   ['sleep', /\b(sleep|night|bedtime|dream\w*)\b/i],
   ['hip-hop', /\b(hip.hop|rap)\b/i],
   ['rock', /\b(rock|metal|punk|alternative|grunge|indie)\b/i],
   ['jazz', /\bjazz\b/i],
   ['classical', /\b(classical|piano|opera|orchestra\w*|soundtracks?)\b/i],
-  ['electronic', /\b(electronic|edm|house|techno|dubstep|gaming)\b/i],
+  ['electronic', /\b(electronic|edm|house|techno|dubstep)\b/i],
   ['country', /\b(country|folk|bluegrass|americana)\b/i],
   ['pop', /\b(pop|hits|k.pop|j.pop)\b/i],
 ] as const;
 
-function topicCover(title: string, genre: boolean) {
-  const name=title.normalize('NFKC');
-  const cover=coverArt.find(([,pattern])=>pattern.test(name))?.[0]??(genre?'world':'chill');
-  return '/design/oto/categories/' + cover + '.webp';
+function CategoryArtwork({ title, cover }: { title: string; cover?: string }) {
+  if (cover) return <img src={'/design/oto/categories/' + cover + '.webp'} alt="" loading="lazy" decoding="async" draggable={false}/>;
+  // Unmapped provider labels get original, resolution-independent artwork,
+  // not a repeated stock photo from an unrelated category.
+  const hue = Array.from(title).reduce((sum, char) => (sum * 31 + (char.codePointAt(0) ?? 0)) % 360, 0);
+  const words = title.match(/[\p{L}\p{N}]+/gu) ?? [];
+  const initials = (words.length > 1 ? words.slice(0, 2).map(word => Array.from(word)[0]) : Array.from(words[0] ?? title).slice(0, 2)).join('').toLocaleUpperCase();
+  return <span aria-hidden className="oto-category-label-art" style={{'--category-hue':hue} as React.CSSProperties}>{initials}</span>;
 }
 
 export function MoodExplorer({ onOpen, onPlay, needsMatch = false }: {
@@ -102,6 +118,7 @@ export function MoodExplorer({ onOpen, onPlay, needsMatch = false }: {
     return () => { controller.current?.abort(); controller.current = null; };
   }, [load]);
 
+  const usedCovers = new Set<string>();
   return <section aria-labelledby={titleId} className="oto-mood-explorer">
     <div className="oto-discover-lane-header">
       <h3 id={titleId} className="text-xl font-semibold"><Trans>Moods &amp; genres</Trans></h3>
@@ -115,19 +132,24 @@ export function MoodExplorer({ onOpen, onPlay, needsMatch = false }: {
     </p>}
     {groups && (groups.length ? groups.map((group, index) => {
       const key = group.title + ':' + index;
-      const genre = /^genres?$/i.test(group.title);
       return <section key={key} aria-label={group.title} className="oto-mood-group">
         <DiscoverLane heading={group.title} level="h4">
-          {group.items.map(topic => <button key={topic.token} type="button" title={topic.title}
-            data-music-nav-key={'mood-topic:' + topic.token}
-            ref={node => { if (node) topicButtons.current.set(topic.token, node); else topicButtons.current.delete(topic.token); }}
-            className="oto-discover-tile oto-mood-topic" aria-pressed={selected?.token === topic.token}
-            onClick={() => { if (selected?.token !== topic.token || status === 'error') void load(topic); }}>
-            <DiscoverCoverTile playable={false}>
-              <img src={topicCover(topic.title,genre)} alt="" loading="lazy" decoding="async" draggable={false}/>
-            </DiscoverCoverTile>
-            <strong className="oto-discover-tile-caption">{topic.title}</strong>
-          </button>)}
+          {group.items.map(topic => {
+            const name = topic.title.normalize('NFKC');
+            const cover = coverArt.find(([, pattern]) => pattern.test(name))?.[0];
+            const artwork = cover && !usedCovers.has(cover) ? cover : undefined;
+            if (artwork) usedCovers.add(artwork);
+            return <button key={topic.token} type="button" title={topic.title}
+              data-music-nav-key={'mood-topic:' + topic.token}
+              ref={node => { if (node) topicButtons.current.set(topic.token, node); else topicButtons.current.delete(topic.token); }}
+              className="oto-discover-tile oto-mood-topic" aria-pressed={selected?.token === topic.token}
+              onClick={() => { if (selected?.token !== topic.token || status === 'error') void load(topic); }}>
+              <DiscoverCoverTile playable={false}>
+                <CategoryArtwork title={topic.title} cover={artwork}/>
+              </DiscoverCoverTile>
+              <strong className="oto-discover-tile-caption">{topic.title}</strong>
+            </button>;
+          })}
         </DiscoverLane>
       </section>;
     }) : status === 'idle' && <p className="text-sm text-[--tsugi-muted]"><Trans>No categories are available right now.</Trans></p>)}

@@ -118,6 +118,14 @@
 .tsugi-discovery-workspace .oto-mood-group .oto-discover-lane-actions { margin-inline-start:0; }
 .tsugi-discovery-workspace .oto-mood-group h4 { font-size:14px; font-weight:650; color:var(--tsugi-ink); line-height:1.35; }
 .tsugi-discovery-workspace .oto-mood-group + .oto-mood-group { margin-block-start:12px; }
+.oto-category-label-art {
+  display:grid;place-items:center;inline-size:100%;block-size:100%;
+  color:#fff9ed;font:800 clamp(32px,5vw,76px)/1 var(--tsugi-display-font,Inter,sans-serif);
+  letter-spacing:-.08em;
+  background:
+    repeating-radial-gradient(circle at 73% 68%,#fff0 0 7px,#fff1 8px 9px,#fff0 10px 12px),
+    linear-gradient(140deg,hsl(var(--category-hue) 40% 24%),hsl(var(--category-hue) 32% 9%));
+}
 .tsugi-discovery-workspace .oto-mood-topic[aria-pressed='true'] .oto-discover-tile-cover {
   outline:2px solid var(--tsugi-accent); outline-offset:2px;
 }

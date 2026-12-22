@@ -358,6 +358,37 @@ export async function fetchEclipseRecommendations(addon: SearchProvider, seed: E
   return bounded(inner => fetchEclipseArtistSuggestions(addon, seed, inner, sourceId), signal, ECLIPSE_SEARCH_BUDGET);
 }
 
+type MetadataCatalogue = (query:string, signal:AbortSignal, field:'album'|'artist')=>Promise<EclipseTrack[]>;
+
+/** Display-only discovery: match the release or verified artist, not a provider ID.
+ * Keep these records separate from the AutoMix and next-track candidates. */
+export async function fetchDiscoverySuggestions(seed:EclipseTrack, search:MetadataCatalogue, signal:AbortSignal):Promise<EclipseTrack[]> {
+  if(!metadataQuery(seed))return [];
+  const album=seed.album?.trim();
+  const context=soundtrackContext(seed);
+  const artist=artistKey(seed.artist);
+  const usable=(track:EclipseTrack)=>automaticAudio(track)&&!sameMixSong(seed,track);
+  const distinct=(rows:EclipseTrack[])=>uniqueSuggestions(rows.filter(usable),seed)
+    .filter((track,index,tracks)=>!tracks.slice(0,index).some(prior=>sameMixSong(track,prior)))
+    .slice(0,8);
+  const lookup=(term:string,field:'album'|'artist')=>{
+    if(!metadataQuery({...seed,title:term}))return Promise.resolve([]);
+    return bounded(inner=>search(term,inner,field),signal,6500).catch(()=>{
+      signal.throwIfAborted();
+      return [];
+    });
+  };
+  if(album){
+    const sameAlbum=(track:EclipseTrack)=>context?.accepts(track) || artistKey(track.album??'')===artistKey(album);
+    const matches=(await lookup(album,'album')).filter(sameAlbum);
+    const verified=!!context||matches.some(track=>!!exactDiscoveryTrack({...seed,album:undefined},[track]));
+    const tracks=distinct(verified?matches:matches.filter(track=>artistKey(track.artist)===artist));
+    if(tracks.length)return tracks.map(track=>track.artworkURL||!seed.artworkURL?track:{...track,artworkURL:seed.artworkURL});
+  }
+  const matches=(await lookup(seed.artist.trim(),'artist')).filter(track=>artistKey(track.artist)===artist);
+  return matches.some(track=>!!exactDiscoveryTrack({...seed,album:undefined},[track]))?distinct(matches):[];
+}
+
 /** A natural end of the actual queue tail is the only continuation point.
  * Repeat, shuffle and manual skips retain their established behavior. */
 export function radioContinuation<T extends { id: string } & RecordingIdentity>(

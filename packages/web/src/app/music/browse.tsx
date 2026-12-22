@@ -10,7 +10,7 @@ import { DiscoverEditorialHero, DiscoverEditorialEntry, type LiveDiscoverPick } 
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { BiDisc, BiPlay } from 'react-icons/bi';
-import { FiPlay, FiPlus, FiArrowRight, FiChevronRight, FiFolder, FiMoreHorizontal, FiMusic } from 'react-icons/fi';
+import { FiPlay, FiPlus, FiArrowRight, FiChevronRight, FiFolder, FiMoreHorizontal, FiMusic, FiSearch } from 'react-icons/fi';
 import { BrushPlug, BrushRefresh, BrushHeart, BrushShuffle, BrushNext, BrushPlus } from '@/components/tsugi-icons';
 import {
   catalogTrack,
@@ -772,12 +772,14 @@ function radioDuration(seconds: number | undefined): string | undefined {
 }
 
 /** Radio gets transport rows; compact queue suggestions still mean Play next. */
-export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,catalogueActionsFor,compact=false,collapsibleRadio=false}:{
+export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,onFindMetadataTrack,catalogueActionsFor,compact=false,collapsibleRadio=false}:{
   source:MusicConnection;seed:EclipseTrack;state:SuggestionState;automix?:AutoMixState;compact?:boolean;collapsibleRadio?:boolean;
   onPlay:PlayCollection;onQueue:(sourceId:string,tracks:EclipseTrack[],mode:QueueMode)=>void;
+  onFindMetadataTrack?:(track:EclipseTrack)=>void;
   catalogueActionsFor?:(track:EclipseTrack,sourceId?:string)=>CardContextAction[];
 }){
-  const seedTitle=seed.title,sourceName=source.manifest.name;
+  const metadata=state.metadata;
+  const seedTitle=seed.title,sourceName=metadata==='deezer'?t`Deezer metadata`:metadata==='youtube-music'?t`YouTube Music metadata`:source.manifest.name;
   const identity = JSON.stringify([source.id, seed.id]);
   const isRadio = !compact && state.kind === 'radio';
   const canCollapse = isRadio && collapsibleRadio;
@@ -828,11 +830,17 @@ export function MusicRecommendations({source,seed,state,automix,onPlay,onQueue,c
         })}
       </ul>:
       <div className={compact?'grid gap-2':'tsugi-recent-music-grid'}>
-        {state.tracks.slice(0,shown).map((track,index)=><CardContextMenu key={track.id} title={track.title} actions={actionsFor(track)}><button type="button" className={compact?'flex w-full min-w-0 items-center gap-3 rounded-md px-2 py-2 text-start hover:bg-[--tsugi-row-hover]':'tsugi-recent-music-card'} onClick={()=>compact?onQueue(source.id,[track],'next'):onPlay(source,state.tracks,index)}>
-          <Cover src={track.artworkURL} size="small"/>
-          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{track.title}</span><span className="block truncate text-xs text-[--tsugi-muted]">{track.artist}</span></span>
-          {compact?<span className="flex shrink-0 items-center gap-1 text-xs text-[--tsugi-muted]"><BrushNext aria-hidden/><Trans>Play next</Trans></span>:<FiPlay aria-hidden/>}
-        </button></CardContextMenu>)}
+        {state.tracks.slice(0,shown).map((track,index)=>{
+          const name=track.title;
+          const row=<button type="button" className={compact?'flex w-full min-w-0 items-center gap-3 rounded-md px-2 py-2 text-start hover:bg-[--tsugi-row-hover]':'tsugi-recent-music-card'}
+            aria-label={metadata?t`Find playable match for ${name}`:undefined}
+            onClick={()=>metadata?onFindMetadataTrack?.(track):compact?onQueue(source.id,[track],'next'):onPlay(source,state.tracks,index)}>
+            <Cover src={track.artworkURL} size="small"/>
+            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{track.title}</span><span className="block truncate text-xs text-[--tsugi-muted]">{track.artist}</span></span>
+            {compact?<span className="flex shrink-0 items-center gap-1 text-xs text-[--tsugi-muted]"><BrushNext aria-hidden/><Trans>Play next</Trans></span>:metadata?<FiSearch aria-hidden/>:<FiPlay aria-hidden/>}
+          </button>;
+          return metadata?<React.Fragment key={track.id}>{row}</React.Fragment>:<CardContextMenu key={track.id} title={name} actions={actionsFor(track)}>{row}</CardContextMenu>;
+        })}
       </div>}
     {!state.loading && !state.error && canCollapse && state.tracks.length > radioPreviewCount && <button type="button" className="tsugi-collection-track-toggle"
       aria-controls={radioListId} aria-expanded={radioExpanded}
