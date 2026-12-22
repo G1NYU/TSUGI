@@ -2,6 +2,7 @@ import { verifyWatchAutoplayBrowser } from './watch-autoplay-browser.mjs';
 import { verifyWatchOpeningBrowser, verifyWatchAutoplayNextBrowser } from "./watch-opening-browser.mjs";
 import { verifyTsugiAppLanguagesBrowser } from './tsugi-app-languages-browser.mjs';
 import { verifyLiquidGlassBrowser } from './liquid-glass-browser.mjs';
+import { verifyDiscoverToolbar } from './watch-discover-toolbar-browser.mjs';
 import { verifyWatchHeroHandoffBrowser } from './watch-hero-handoff-browser.mjs';
 import { verifyWatchPreparedReentryBrowser } from './watch-prepared-reentry-browser.mjs';
 import { verifyWatchHomeLauncherOrderBrowser } from './watch-home-launcher-order-browser.mjs';
@@ -805,6 +806,7 @@ readerSmoke: try {
   const independentFailures = [];
   const attemptedVerifiers = new Set();
   const independentVerifiers = [
+    ["verifyDiscoverToolbar", browser => verifyDiscoverToolbar({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyWatchAutoplayBrowser', browser => verifyWatchAutoplayBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyWatchOpeningBrowser', browser => verifyWatchOpeningBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyWatchAutoplayNextBrowser', browser => verifyWatchAutoplayNextBrowser({ browser,origin,installDesktopFixture })],

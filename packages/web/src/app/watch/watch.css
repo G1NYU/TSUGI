@@ -261,16 +261,16 @@
 :root[data-host='desktop'] .tsugi-direct-watch:has(>div:not([hidden])>.tsugi-watch-hub>.tsugi-watch-content:not([hidden])>:is(.tsugi-anime-hub[data-anime-overview],.tsugi-asian-drama):not([hidden])) .tsugi-workspace-titlebar{display:none}
 
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-discover-topbar .tsugi-discover-icon[data-focus='own'] {
-  inline-size:44px;min-block-size:44px;background:transparent;
+  inline-size:44px;
 }
-:root[data-host='desktop'] .tsugi-direct-watch .tsugi-discover-topbar .tsugi-discover-icon[data-focus='own']:not(:disabled):hover {
-  background:color-mix(in srgb,var(--tsugi-canvas) 75%,transparent);
-}
-:root[data-host='desktop'] .tsugi-direct-watch .tsugi-discover-topbar .tsugi-discover-icon[data-focus='own']:focus-visible {
-  outline:2px solid var(--tsugi-accent);outline-offset:-3px;
-}
-@media(forced-colors:active){
-  :root[data-host='desktop'] .tsugi-direct-watch .tsugi-discover-topbar .tsugi-discover-icon[data-focus='own']:focus-visible {outline-color:Highlight}
+:root[data-host='desktop'] .tsugi-direct-watch :is(
+  .tsugi-discover-topbar .tsugi-discover-icon[data-focus='own'],
+  [data-watch-pane='discover'] .tsugi-discover-intro .tsugi-discover-actions > button
+) {
+  min-block-size:44px;background:transparent;
+  &:not(:disabled):hover {background:color-mix(in srgb,var(--tsugi-canvas) 75%,transparent);}
+  &:focus-visible {outline:2px solid var(--tsugi-accent);outline-offset:-3px;}
+  @media(forced-colors:active){&:focus-visible {outline-color:Highlight;}}
 }
 
 /* A full native trailer is portaled to body. Keep its owning Watch title
