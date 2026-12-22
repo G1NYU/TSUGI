@@ -3154,7 +3154,6 @@ export function MusicPage({
             if (event.target === event.currentTarget) setSettingsOpen(false);
           }}>
           <aside role="dialog" aria-modal="true" aria-label={sourcePane==='playback'?t`Music settings`:t`Music sources`}
-            data-music-settings-page={sourcePane==='playback'||undefined}
             className="tsugi-settings-sheet tsugi-source-sheet tsugi-settings-surface h-full w-full overflow-y-auto px-6 pb-14 pt-10 sm:px-9">
             <div className="tsugi-source-title flex items-center justify-between gap-4">
               <h2>{sourcePane==='playback'?<Trans>Music settings</Trans>:<Trans>Music sources</Trans>}</h2>

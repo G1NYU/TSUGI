@@ -199,3 +199,119 @@ export async function verifyMusicWebDavBrowser({ browser, origin, installDesktop
     console.log('PASS: WebDAV invalid credential recovery, folder/parent with keyboard focus, 2560/440 layout, Play/Next, disconnect and session-only state.');
   } finally { await page.close(); }
 }
+
+export async function verifyMusicSettingsDrawerDensityBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
+  const page = await browser.newPage({ viewport:{width:2048,height:1124},reducedMotion:'reduce',locale:'en-GB' });
+  page.setDefaultTimeout(13_000);
+  const sizes=[[2048,1124],[2560,1440],[440,880]];
+  const layouts=[];
+  try {
+    await page.addInitScript({content:'(' + installDesktopFixture.toString() + ')();(' + installNetworkFixture.toString() + ')();(' + (() => {
+      const bridge=window.aiostreamsApp;
+      bridge.nativeMusicGapless=true;
+      bridge.nativeMusicOutputs=true;
+      bridge.musicDesktopPreferences=true;
+      bridge.musicDlna=true;
+      const subscribers=new Set();
+      const subscribe=bridge.subscribe,send=bridge.send;
+      bridge.subscribe=handler=>{
+        subscribers.add(handler);
+        const release=subscribe(handler);
+        return ()=>{subscribers.delete(handler);release();};
+      };
+      bridge.send=message=>{
+        let result;
+        if(message.type==='get-music-desktop-preferences')result={type:'music-desktop-preferences',hardwareAccelerationActive:true,
+          preferences:{closeToTray:false,minimizeToTray:false,preventSleep:false,hardwareAcceleration:true,previousKey:null,playPauseKey:null,nextKey:null}};
+        if(message.type==='music-dlna')result={type:'music-dlna-result',request:message.request,data:{devices:[],active:null},error:null};
+        if(message.type==='music-audio-outputs')result={type:'music-audio-outputs',request:message.request,devices:[],error:null};
+        if(!result)return send(message);
+        queueMicrotask(()=>subscribers.forEach(handler=>handler(result)));
+      };
+    }).toString()+')();'});
+    await page.route('**/*',route=>{
+      const url=route.request().url();
+      if(url=== 'https://eclipsemusic.app/addonstore/registry.json')return route.fulfill({
+        headers:{'access-control-allow-origin':'*'},json:{addons:[{
+          id:'fixture.music.source',name:'Community Music',author:'Catalogue fixture',
+          description:'Browse, search and play from a connected music source.',
+          setupUrl:'https://example.test/music/setup',
+        }]},
+      });
+      return url.startsWith(origin+'/')?route.continue():route.abort();
+    });
+    await page.goto(origin,{waitUntil:'domcontentloaded'});
+    const music=page.locator('[data-page="music"]');
+    const opener=music.getByRole('button',{name:'Music sources',exact:true});
+    const dialog=music.locator('.tsugi-source-sheet');
+    const tab=(name)=>dialog.getByRole('button',{name,exact:name!=='Installed sources'});
+    const close=dialog.getByRole('button',{name:'Close',exact:true});
+    const measure=()=>dialog.evaluate(sheet=>{
+      const box=node=>node.getBoundingClientRect();
+      const panel=box(sheet),title=box(sheet.querySelector('.tsugi-source-title')),
+        close=box(sheet.querySelector('button[aria-label="Close"]')), tabs=sheet.querySelector('.tsugi-source-tabs'), nav=box(tabs);
+      const sections=[...sheet.querySelectorAll('.tsugi-music-settings-content > section')]
+        .map(el=>{const r=box(el);return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};});
+      return {width:panel.width,top:panel.top,right:innerWidth-panel.right,gutter:nav.left-panel.left,closeGutter:panel.right-close.right,
+        closeHeight:close.height,titleGap:nav.top-title.bottom,titleLeft:title.left-panel.left,titleInset:title.top-panel.top,
+        tabHeights:[...tabs.querySelectorAll(':scope>button')].map(button=>box(button).height),
+        scrollRoom:sheet.scrollHeight-sheet.clientHeight,horizontalOverflow:sheet.scrollWidth-sheet.clientWidth,sections};
+    });
+    for(const [width,height] of sizes){
+      await page.setViewportSize({width,height});
+      await opener.focus();
+      await opener.press('Enter');
+      await dialog.waitFor();
+      await close.focus();
+      await page.keyboard.press('Tab');
+      assert.ok(await tab('Installed sources').evaluate(node=>document.activeElement===node),'keyboard reaches installed sources from Close');
+      const installed=await measure();
+      await tab('Addon store').press('Enter');
+      await dialog.getByRole('heading',{name:'Community Music',exact:true}).waitFor();
+      await page.evaluate(()=>document.fonts.ready);
+      const store=await measure();
+      if(screenshotDir){
+        await tab('Addon store').blur();
+        await page.screenshot({path:screenshotDir+'/music-settings-store-'+width+'.png',animations:'disabled'});
+      }
+      await tab('Playback & desktop').press('Enter');
+      const fade=dialog.getByRole('checkbox',{name:'Fade on manual pause',exact:true});
+      const original=await fade.isChecked();
+      await dialog.getByRole('combobox',{name:'Windows output device',exact:true}).waitFor();
+      await dialog.getByRole('checkbox',{name:'Hardware acceleration',exact:true}).waitFor();
+      await dialog.getByRole('heading',{name:'DLNA speakers',exact:true}).waitFor();
+      await dialog.getByRole('heading',{name:'WebDAV music folder',exact:true}).waitFor();
+      const playback=await measure();
+      layouts.push({width,installed,store,playback});
+      if(screenshotDir){
+        await tab('Playback & desktop').blur();
+        await page.screenshot({path:screenshotDir+'/music-settings-playback-'+width+'.png',animations:'disabled'});
+      }
+      await fade.press('Space');
+      assert.notEqual(await fade.isChecked(),original,'keyboard setting remains operable');
+      await dialog.evaluate(node=>{node.scrollTop=0;});
+      await tab('Installed sources').press('Enter');
+      await dialog.getByRole('region',{name:'Connected music sources',exact:true}).waitFor();
+      await tab('Playback & desktop').press('Enter');
+      assert.notEqual(await fade.isChecked(),original,'setting survives switching tabs');
+      await fade.press('Space');
+      assert.equal(await fade.isChecked(),original);
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({state:'hidden'});
+      assert.ok(await opener.evaluate(node=>node===document.activeElement),'Escape returns focus to the opener');
+    }
+    const geometry=({width,top,right,gutter,closeGutter,titleLeft,titleInset,titleGap,tabHeights})=>
+      [width,top,right,gutter,closeGutter,titleLeft,titleInset,titleGap,tabHeights];
+    for(const {width,installed,store,playback} of layouts){
+      assert.deepEqual(geometry(store),geometry(installed),'Addon store and Installed sources align at '+width);
+      assert.deepEqual(geometry(playback),geometry(store),'Playback and Addon store align at '+width);
+      assert.ok(playback.width<=540&&playback.width<=width&&playback.top>=30&&playback.titleInset<=2&&playback.closeGutter>=12&&playback.closeHeight>=40);
+      assert.ok(playback.horizontalOverflow<=1&&playback.scrollRoom>0);
+      assert.ok(playback.tabHeights.every(height=>height>=42));
+      assert.ok(playback.sections.length>=6);
+      assert.ok(playback.sections.every(card=>card.left===playback.sections[0].left&&card.right===playback.sections[0].right));
+      assert.ok(playback.sections.slice(1).every((card,i)=>card.top-playback.sections[i].bottom>=0&&card.top-playback.sections[i].bottom<=16));
+    }
+    console.log('PASS: Music settings tabs share the 540px drawer, all playback sections stack without gaps at desktop and compact widths, keyboard changes settings and Escape restores focus.');
+  }finally{ await page.close(); }
+}

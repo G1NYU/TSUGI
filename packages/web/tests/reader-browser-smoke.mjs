@@ -13,7 +13,7 @@ import { verifyWatchTasteInstrument } from './watch-taste-instrument-browser.mjs
 import { verifyWatchProviderCataloguesBrowser } from './watch-provider-catalogues-browser.mjs';
 import { verifySharedSearchControlsBrowser } from './shared-search-controls-browser.mjs';
 import { verifyMusicPortableResumeBrowser } from './music-portable-resume-browser.mjs';
-import { verifyMusicNetworkBrowser, verifyMusicWebDavBrowser } from './music-network-browser.mjs';
+import { verifyMusicNetworkBrowser, verifyMusicSettingsDrawerDensityBrowser, verifyMusicWebDavBrowser } from './music-network-browser.mjs';
 import { verifyWindowsMusicSettingsBrowser } from './windows-music-settings-browser.mjs';
 import { verifyNativeMusicOutputBrowser } from './music-native-output-browser.mjs';
 import { verifyDlnaMusicSettingsBrowser } from './dlna-music-settings-browser.mjs';
@@ -883,6 +883,7 @@ readerSmoke: try {
     ['verifyConnectedSettingsBlueprintBrowser', browser => verifyMoviesLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir, settingsGallery:true })],
     ['verifyMusicPortableResumeBrowser', browser => verifyMusicPortableResumeBrowser({browser,origin,installDesktopFixture})],
     ['verifyMusicNetworkBrowser', browser => verifyMusicNetworkBrowser({browser,origin,installDesktopFixture})],
+    ['verifyMusicSettingsDrawerDensityBrowser', browser => verifyMusicSettingsDrawerDensityBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyMusicWebDavBrowser', browser => verifyMusicWebDavBrowser({browser,origin,installDesktopFixture})],
     ['verifyWindowsMusicSettingsBrowser', browser => verifyWindowsMusicSettingsBrowser({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyNativeMusicOutputBrowser', browser => verifyNativeMusicOutputBrowser({browser,origin,installDesktopFixture,screenshotDir})],
