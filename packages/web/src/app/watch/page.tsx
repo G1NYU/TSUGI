@@ -9,7 +9,7 @@ import type { WatchEntryPane } from '@/lib/desktop-area';
 import { StremioAddonSettings, type WatchBrowseLayout } from '@/components/shell/stremio-addon-settings';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { appEngine } from '@/lib/hosts/shell/player';
-import { consumeAddonMedia, beginAddonStreams, pollAddonStreams, cancelAddonStreams, retryAddonStreams, loadAllAddonSubtitles, prepareAddonMedia, loadTmdbTitle, saveWatchProgress, type AddonOptions, type AddonStreamGroup, type AddonVideo, type WatchPlayback, type WatchPlaybackReturn, type WatchProgress, type TmdbTitle } from '@/lib/hosts/shell/stremio';
+import { consumeAddonMedia, beginAddonStreams, pollAddonStreams, cancelAddonStreams, retryAddonStreams, beginAddonSubtitles, prepareAddonMedia, loadTmdbTitle, saveWatchProgress, type AddonOptions, type AddonStreamGroup, type AddonVideo, type WatchPlayback, type WatchPlaybackReturn, type WatchProgress, type TmdbTitle } from '@/lib/hosts/shell/stremio';
 import { useMediaPresence } from '@/lib/rich-presence';
 import { watchPresenceArtwork } from '@/lib/presence-artwork';
 import { usePlayerPage, PageSubtitle, PlayerStats } from '@/app/player/page';
@@ -33,7 +33,9 @@ import { leaveFullscreen } from '@/lib/playback/fullscreen';
 import { usePlayer } from '@/lib/playback/use-player';
 import { usePlayhead } from '@/lib/playback/playhead';
 import { settings, useSetting } from '@/lib/settings';
-import { usePlaybackPrefs } from '@/lib/jellyfin/user-config';
+import { subtitleLanguages, usePlaybackPrefs } from '@/lib/jellyfin/user-config';
+import { sameLanguage } from '@/lib/languages';
+import { preferredSubtitle, subtitleType } from '@/lib/subtitles/tracks';
 import type { BaseItemDto, SourceInfo } from '@/lib/jellyfin/types';
 import type { PlayerController } from '@/lib/playback/controller';
 import { useLatest } from '@/hooks/use-latest';
@@ -96,6 +98,8 @@ type Dialog='versions'|'subtitles'|'episodes';
 type VersionMode='choose'|'autoplay'|'direct-next';
 type StreamRequest={queryId?:number;cancelled:boolean;direct:boolean;timer?:number};
 const DIRECT_LOOKUP_MS=6000;
+// Native review handles expire after five minutes. Leave margin on reopen.
+const SUBTITLE_REVIEW_REUSE_MS=4*60_000;
 /** Provider adapter only. The native engine, state controller, track menus,
  * controls, styling, keyboard shortcuts and seek bar are the AIO player. */
 function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{playback:WatchPlayback;viewingId:string;close:(failed:boolean)=>void;switchPlayback:(next:WatchPlayback)=>void;onHistoryError:(failed:boolean)=>void}){
@@ -126,6 +130,9 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
   const [target,setTarget]=React.useState<AddonVideo|null>(null);
   const [subtitleGroups,setSubtitleGroups]=React.useState<AddonStreamGroup[]|null>(null);
   const [subtitleLoading,setSubtitleLoading]=React.useState(false);
+  const [subtitleError,setSubtitleError]=React.useState(false);
+  const subtitleLookup=React.useRef<{queryId?:number;cancel:boolean;started:number;automatic:boolean}|null>(null);
+  const triedSubtitleDefault=React.useRef(false);
   const [subtitleStyle]=useSetting(settings.subtitle.style);
   const {prefs}=usePlaybackPrefs();
   const picks=useShowPicks();
@@ -183,9 +190,10 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
     if(closing.current)return;
     completed.current=true;setEnded(true);void checkpoint(true);
   }
+  const playbackPrefs=withShowPick(prefs,picks.data,item);
   const rawPlayer=usePlayer([appEngine],{
     item,source,url:'tsugi-addon-grant:'+String(playback.grantId??playback.selection?.reviewId),
-    startMs:playback.startMs,openNative,thumbnails:false,prefs:withShowPick(prefs,picks.data,item),subtitleStyle,onEnded:finish
+    startMs:playback.startMs,openNative,thumbnails:false,prefs:playbackPrefs,subtitleStyle,onEnded:finish
   });
   const player=useShowTrackPicks(rawPlayer,item,source);
   current.current=player;
@@ -201,7 +209,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
 
   async function leave(){
     if(closing.current||flight.current)return;
-    closing.current=true;stopVersions();setLeaving(true);
+    closing.current=true;stopVersions();stopSubtitleLookup();setLeaving(true);
     if(current.current?.state.started)current.current.setPaused(true);
     await checkpoint(true);leaveFullscreen();
     if(mounted.current)close(!!current.current?.state.error||loadTimedOut);
@@ -219,7 +227,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
       else if(key.action==='seek'||key.action==='skip')p.seek(Math.max(0,Math.min(p.state.durationMs||604800000,key.action==='seek'?key.position:p.playhead.positionMs+key.offset)));
     });
     return ()=>{
-      mounted.current=false;clearInterval(timer);stop?.();stopVersions(!closing.current);
+      mounted.current=false;clearInterval(timer);stop?.();stopVersions(!closing.current);stopSubtitleLookup(!closing.current);
       if(!closing.current)void latestCheckpoint.current(true);
     };
   },[latestLeave,latestCheckpoint]);
@@ -268,7 +276,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
         versionReturnFocus.current=mode!=='autoplay'&&focused instanceof HTMLElement&&playerSurface.current?.contains(focused)?focused:null;
       }
     }
-    stopVersions();
+    stopVersions();stopSubtitleLookup();setSubtitleGroups(null);
     const request:StreamRequest={cancelled:false,direct:mode==='direct-next'};
     showDialog(request.direct?null:'versions');
     setTarget(video);setGroups(null);setStreamPending(-1);
@@ -348,33 +356,90 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
         selection:{reviewId:result.reviewId,optionIndex:index}
       });
   }
-  function fetchSubtitles(){
+  function stopSubtitleLookup(cancel=true){
+    const lookup=subtitleLookup.current;
+    subtitleLookup.current=null;
+    if(lookup){
+      lookup.cancel=cancel;
+      if(cancel&&lookup.queryId!==undefined)void cancelAddonStreams(playback.profileId,lookup.queryId).catch(()=>{});
+    }
+    if(mounted.current)setSubtitleLoading(false);
+  }
+  function fetchSubtitles(automatic=false){
     if(flight.current||closing.current)return;
-    setSubtitleGroups(null);setSubtitleLoading(true);
-    const sources=orderedSubtitleSources(playback.subtitleSources,readSubtitleSourcePolicy(playback.profileId));
-    void run(async()=>{
+    stopSubtitleLookup();
+    const lookup:{queryId?:number;cancel:boolean;started:number;automatic:boolean}={started:Date.now(),cancel:false,automatic};
+    subtitleLookup.current=lookup;
+    setSubtitleGroups(null);setSubtitleError(false);
+    const {profileId,mediaType,videoId,routes}=playback;
+    const sourceIds=orderedSubtitleSources(playback.subtitleSources,readSubtitleSourcePolicy(profileId)).map(s=>s.sourceId);
+    if(!sourceIds.length){setSubtitleGroups([]);return;}
+    setSubtitleLoading(true);
+    const active=()=>mounted.current&&!closing.current&&subtitleLookup.current===lookup;
+    void (async()=>{
       try{
-        const result=sources.length?await loadAllAddonSubtitles(playback.profileId,playback.mediaType,playback.videoId,sources.map(s=>s.sourceId),playback.routes):[];
-        if(mounted.current)setSubtitleGroups(result);
-      }finally{if(mounted.current)setSubtitleLoading(false);}
-    });
+        let snapshot=await beginAddonSubtitles(profileId,mediaType,videoId,sourceIds,routes);
+        const queryId=snapshot.queryId;lookup.queryId=queryId;
+        if(!active()&&lookup.cancel){void cancelAddonStreams(profileId,queryId).catch(()=>{});return;}
+        while(active()){
+          const {groups,pendingSourceIds,done}=snapshot;
+          const ids=[...groups.map(group=>group.sourceId),...pendingSourceIds];
+          if(ids.length!==sourceIds.length||ids.some(id=>!sourceIds.includes(id)))throw Error('invalid-response');
+          setSubtitleGroups(previous=>reconcileProgressiveStreamGroups(previous,groups));
+          if(lookup.automatic&&!dialogRef.current){
+            const languages=subtitleLanguages(playbackPrefs);
+            const embedded=current.current?.subtitleTracks.some(track=>languages.some(lang=>sameLanguage(lang,track.lang)));
+            const candidates=embedded?[]:groups.flatMap(({options:result,sourceId})=>result?result.rows.flatMap((row,index)=>{
+              const Title=[row.name,row.detail].filter(Boolean).join(' ');
+              return row.supported&&row.language&&subtitleType({title:Title})!=='commentary'
+                ?[{Language:row.language,Title,result,index,sourceId}]:[];
+            }):[]);
+            const chosen=preferredSubtitle(candidates,{...playbackPrefs,SubtitleLanguages:done?languages:languages.slice(0,1)});
+            if(chosen){await applySubtitle(chosen.result,chosen.index,chosen.sourceId,true);break;}
+          }
+          if(done)break;
+          await new Promise(resolve=>setTimeout(resolve,200));
+          if(!active())return;
+          snapshot=await pollAddonStreams(profileId,queryId,mediaType,videoId);
+        }
+      }catch{if(active())setSubtitleError(true);}
+      finally{if(active())setSubtitleLoading(false);}
+    })();
   }
   function openSubtitles(){
     if(flight.current||closing.current)return;
-    showDialog('subtitles');fetchSubtitles();
+    showDialog('subtitles');
+    if(subtitleLookup.current)subtitleLookup.current.automatic=false;
+    if(!subtitleLookup.current||subtitleError||Date.now()-subtitleLookup.current.started>=SUBTITLE_REVIEW_REUSE_MS)fetchSubtitles();
   }
-  async function applySubtitle(result:AddonOptions,index:number,sourceId:number){
-    if(!result.rows[index]?.supported)return;
+  async function applySubtitle(result:AddonOptions,index:number,sourceId:number,automatic=false){
+    if(flight.current||closing.current||!result.rows[index]?.supported)return;
+    // Preparing a native grant consumes the review and stops the fan-out. Stop
+    // renderer polls first so no other request invalidates the grant.
+    stopSubtitleLookup(false);
     await run(async()=>{
       const grant=await prepareAddonMedia(playback.profileId,result.reviewId,index,true);
       if(!mounted.current||closing.current)return;
       await consumeAddonMedia(grant,true);
-      if(mounted.current){
+      if(mounted.current&&!automatic){
         if(prefs.RememberSubtitleSelections!==false)rememberSubtitleProvider(playback.profileId,playback.itemId,sourceId);
-        setSubtitleGroups(null);showDialog(null);
+        showDialog(null);
       }
     });
   }
+  const startSubtitleDefault=useLatest(()=>{
+    const languages=subtitleLanguages(playbackPrefs);
+    if(triedSubtitleDefault.current||flight.current||closing.current||dialogRef.current||subtitleLookup.current
+      ||playbackPrefs.SubtitleMode!=='Always'||!languages.length||!playback.subtitleSources.length)return;
+    triedSubtitleDefault.current=true;
+    if(!current.current?.subtitleTracks.some(track=>languages.some(lang=>sameLanguage(lang,track.lang))))fetchSubtitles(true);
+  });
+  React.useEffect(()=>{
+    if(!state.loaded||!state.started)return;
+    // The engine reports its embedded track list around the load event.
+    const timer=setTimeout(()=>startSubtitleDefault.current(),200);
+    return()=>clearTimeout(timer);
+  },[state.loaded,state.started,startSubtitleDefault]);
   const next=isWatchMovie(playback.mediaType)?undefined:adjacentWatchVideo(playback.videos,playback.videoId,1);
   const previous=isWatchMovie(playback.mediaType)?undefined:adjacentWatchVideo(playback.videos,playback.videoId,-1);
   const manualNext=()=>{if(next)openVersions(next,directNext?'direct-next':'choose');};
@@ -411,7 +476,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
       </div>
     </div>:<PlayerControls item={item} player={player} displayTitle={appearance.series?playback.title:playback.episodeTitle||playback.title} caption={appearance.series?playback.episodeTitle??undefined:playback.episodeTitle?playback.title:undefined} onBack={()=>void leave()}
       showAtOpen skipping={skipping} offeringNext={shown} dialogOpen={!!dialog} onVersions={()=>openVersions()}
-      subtitleBrowser={{playback,open:dialog==='subtitles',groups:subtitleGroups,loading:subtitleLoading,busy,error,run,onOpen:openSubtitles,onRefresh:fetchSubtitles,onApply:applySubtitle,onClose:()=>{if(!flight.current)showDialog(null);}}}
+      subtitleBrowser={{playback,open:dialog==='subtitles',groups:subtitleGroups,loading:subtitleLoading,busy,error:error||subtitleError,run,onOpen:openSubtitles,onRefresh:fetchSubtitles,onApply:applySubtitle,onClose:()=>{if(!flight.current)showDialog(null);}}}
       onOpenEpisodes={playback.videos.length>1?()=>showDialog('episodes'):undefined}
       onPrevious={previous?()=>openVersions(previous):undefined} onNext={next?manualNext:undefined}/>}
     {shown&&nextItem&&<NextEpisodeCard next={nextItem} listed={false} image={null} heading={t`Next episode`} counting={counting} leftMs={leftMs} seconds={Math.max(1,Math.ceil(leftMs/1000))} countdown={countdown} autoplay={autoplay} onPlay={()=>{setDismissed(true);manualNext();}} onHide={()=>setDismissed(true)}/>}

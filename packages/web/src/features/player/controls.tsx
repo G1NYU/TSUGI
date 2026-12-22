@@ -493,6 +493,7 @@ export function PlayerControls({
     return (
       <div
         data-ui="player-controls"
+        data-no-liquid-glass=""
         data-loading
         className="fixed inset-0 z-10 select-none"
         onContextMenu={(e) => e.preventDefault()}
@@ -879,6 +880,7 @@ function ControlsLayer({
       <div
         ref={root}
         data-ui="player-controls"
+        data-no-liquid-glass=""
         data-visible={visible || undefined}
         data-paused={paused || undefined}
         data-waiting={waiting || undefined}

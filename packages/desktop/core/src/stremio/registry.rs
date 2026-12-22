@@ -106,6 +106,7 @@ pub enum Action {
     AllStreamOptions { media_type: String, video_id: String, #[serde(default)] alternatives:Vec<VideoRoute> },
     AllSubtitleOptions { media_type: String, video_id: String, source_ids: Vec<u32>, #[serde(default)] alternatives:Vec<VideoRoute> },
     InspectSubtitle { review_id: u32, option_index: usize },
+    BeginSubtitleOptions { media_type:String, video_id:String, source_ids:Vec<u32>, #[serde(default)] alternatives:Vec<VideoRoute> },
     BeginStreamOptions { media_type:String, video_id:String, #[serde(default)] alternatives:Vec<VideoRoute> },
     PollStreamOptions { query_id:u32 },
     CancelStreamOptions { query_id:u32 },
@@ -408,6 +409,7 @@ impl Registry {
         Ok(json!({"mediaType":kind,"videoId":video,"groups":groups}))
     }
     fn retry_stream(&mut self,source_id:u32,kind:&str,video:&str,fetcher:impl Fn(&Source,&str,&str,Duration)->Result<Vec<OptionSummary>>)->Result<Value>{
+        if self.progressive.as_ref().is_some_and(|p|p.resource==ItemResource::Subtitles){return Err("invalid-resource");}
         let query=self.stream_query.as_ref().filter(|query|query.created.elapsed()<REVIEW_TTL&&query.media_type==kind&&query.video_id==video).ok_or("expired-review")?;
         let mut routes=query.routes.get(&source_id).ok_or("unsupported-resource")?.clone();
         let created=query.created;
@@ -650,7 +652,8 @@ impl Registry {
                 self.review_all_subtitles(&media_type,&video_id,&source_ids,&alternatives,|source,kind,video,timeout|source.endpoint.item_options_with_timeout(&source.manifest,ItemResource::Subtitles,kind,video,timeout))
             }
             Action::InspectSubtitle{review_id,option_index}=>self.inspect_subtitle(review_id,option_index),
-            Action::BeginStreamOptions{media_type,video_id,alternatives}=>self.begin_streams(&media_type,&video_id,&alternatives),
+            Action::BeginSubtitleOptions{media_type,video_id,source_ids,alternatives}=>self.begin_item_options(&media_type,&video_id,&alternatives,Some(&source_ids)),
+            Action::BeginStreamOptions{media_type,video_id,alternatives}=>self.begin_item_options(&media_type,&video_id,&alternatives,None),
             Action::PollStreamOptions{query_id}=>self.stream_snapshot(query_id),
             Action::CancelStreamOptions{query_id}=>{
                 if self.progressive.as_ref().is_some_and(|p|p.id==query_id){self.progressive=None;self.stream_query=None;self.stream_reviews.clear();}

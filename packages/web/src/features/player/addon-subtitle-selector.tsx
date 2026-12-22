@@ -2,7 +2,7 @@ import { SelectionGlide } from '@/components/shell/selection-glide';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { LuLayers,LuDownload,LuSearch,LuFilter,LuCheck,LuEllipsis,LuRefreshCw,LuSlidersHorizontal,LuTimer,LuCaptions,LuFileText,LuHeadphones,LuPin,LuLanguages,LuShieldCheck,LuPlay,LuPause,LuChevronLeft,LuChevronRight } from 'react-icons/lu';
+import { LuLayers,LuDownload,LuSearch,LuFilter,LuEllipsis,LuRefreshCw,LuSlidersHorizontal,LuTimer,LuCaptions,LuFileText,LuHeadphones,LuPin,LuLanguages,LuShieldCheck,LuPlay,LuPause,LuChevronLeft,LuChevronRight } from 'react-icons/lu';
 import { Modal } from '@aiostreams/ui/modal';
 import { SubtitleAppearance } from './subtitle-appearance';
 import { inspectAddonSubtitle, type AddonOptions, type AddonStreamGroup, type WatchPlayback } from '@/lib/hosts/shell/stremio';
@@ -66,7 +66,7 @@ function CuePreview({cues,position,feed,style}:{cues:SubtitleCue[];position:numb
   const hasFrame=frame&&target!==null&&frame.positionMs<=target+1000&&target-frame.positionMs<=15000;
   return <div className="tsugi-subtitle-live-preview" data-ui="subtitle-live-preview">
     <div className="tsugi-subtitle-preview-label"><button type="button" className="tsugi-subtitle-preview-play" aria-label={playing?t`Pause subtitle preview`:t`Play subtitle preview`} disabled={cues.length<2} onClick={()=>{if(at===cues.length-1)setAt(0);setPlaying(v=>!v);}}>{playing?<LuPause aria-hidden/>:<LuPlay aria-hidden/>}</button><span><strong><Trans>Live Preview</Trans></strong><small><Trans>Selected subtitle</Trans></small></span></div>
-    <div className="tsugi-subtitle-cue-frame">{hasFrame&&<img src={frame.src} alt=""/>}{cue?.text?<span style={subtitleCss(style)}>{cue.text}</span>:<small>{cue?t`No readable dialogue at this cue`:t`Select a subtitle and check timing to preview`}</small>}</div>
+    <div className="tsugi-subtitle-cue-frame">{hasFrame&&<img src={frame.src} alt=""/>}{cue?.text?<span style={subtitleCss(style)}>{cue.text}</span>:<small>{cue?t`No readable dialogue at this cue`:t({id:"Choose Check timing from a subtitle’s actions to preview",message:"Choose Check timing from a subtitle’s actions to preview"})}</small>}</div>
     <div className="tsugi-subtitle-preview-nav"><time>{cue?timestamp(cue.startMs):t`--:--`}</time><button type="button" className="tsugi-subtitle-icon" aria-label={t`Previous subtitle cue`} disabled={!cue||at===0} onClick={()=>{setPlaying(false);setAt(v=>v-1);}}><LuChevronLeft aria-hidden/></button><button type="button" className="tsugi-subtitle-icon" aria-label={t`Next subtitle cue`} disabled={!cue||at>=cues.length-1} onClick={()=>{setPlaying(false);setAt(v=>v+1);}}><LuChevronRight aria-hidden/></button></div>
   </div>;
 }
@@ -84,17 +84,16 @@ export function SubtitleSelectorDialog({player,addon,onClose,onAddFile,onSyncByE
   const [style]=useSetting(settings.subtitle.style);
   const {prefs}=usePlaybackPrefs();
   const [checked,setChecked]=React.useState<Record<string,Inspection>>({});
-  const [selected,setSelected]=React.useState<string|null>(()=>player.state.subtitle?'track:'+player.state.subtitle:null);
-  const [expanded,setExpanded]=React.useState<string|null>(null),[off,setOff]=React.useState(false);
+  const [previewKey,setPreviewKey]=React.useState<string|null>(null);
+  const [expanded,setExpanded]=React.useState<string|null>(null);
   const [checking,setChecking]=React.useState<string|null>(null),[localBusy,setLocalBusy]=React.useState(false),[status,setStatus]=React.useState('');
   const [previewPosition,setPreviewPosition]=React.useState(()=>player.playhead.positionMs);
   const busy=localBusy||!!addon?.busy;
   const reference=React.useRef<Span[]|null|undefined>(undefined),alive=React.useRef(true),flight=React.useRef(false);
   React.useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
   const groups=addon?.groups;
-  const activeTrack=React.useRef(player.state.subtitle);
-  activeTrack.current=player.state.subtitle;
-  React.useEffect(()=>{setChecked({});setSelected(activeTrack.current?'track:'+activeTrack.current:null);setExpanded(null);setStatus('');reference.current=undefined;},[groups]);
+  const freshLookup=groups===null;
+  React.useEffect(()=>{if(freshLookup){setChecked({});setPreviewKey(null);setExpanded(null);setStatus('');reference.current=undefined;}},[freshLookup]);
   const preferred=subtitleLanguages(prefs);
   const preferredProvider=addon&&prefs.RememberSubtitleSelections!==false?rememberedSubtitleProvider(addon.playback.profileId,addon.playback.itemId):undefined;
   const loaded=player.subtitleTracks.map<Row>(track=>{
@@ -112,7 +111,7 @@ export function SubtitleSelectorDialog({player,addon,onClose,onAddFile,onSyncByE
   const order=subtitleTypes(prefs);
   const typeRank=(r:Row)=>{const i=order.findIndex(v=>v===r.kind);return i<0?order.length:i;};
   const visible=basis.filter(r=>(!lang||sameLanguage(lang,r.language))&&(!provider||r.providerId===provider)&&(!type||r.kind===type)&&(!filters.hi||isHI(r))&&(!filters.translated||isTranslated(r))&&(!filters.forced||isForced(r))&&(!filters.optimized||isOptimized(r))&&(!filters.verified||checked[r.key]?.match?.confident)&&(!query||[r.name,r.detail,r.provider,langLabel(r.language)].join(' ').toLowerCase().includes(query.trim().toLowerCase()))).sort((a,b)=>Number(b.supported)-Number(a.supported)||(sort==='best'?(checked[b.key]?.match?.percent??-1)-(checked[a.key]?.match?.percent??-1):sort==='name'?a.name.localeCompare(b.name):0)||languageRank(a)-languageRank(b)||typeRank(a)-typeRank(b)||Number(b.addon?.sourceId===preferredProvider)-Number(a.addon?.sourceId===preferredProvider));
-  const count=visible.length,picked=rows.find(r=>r.key===selected);
+  const count=visible.length,preview=rows.find(r=>r.key===previewKey);
   const reset=()=>{setLang('');setProvider('');setType('');setQuery('');setFilters({hi:false,translated:false,forced:false,optimized:false,verified:false});};
   const changeTab=(next:typeof tab)=>{setTab(next);setPanel('results');reset();};
   const readable=(row:Row)=>row.supported&&(!!row.addon||!!(row.trackId&&player.subtitleCues&&(player.canReadSubtitle?.(row.trackId)??true)));
@@ -149,12 +148,10 @@ export function SubtitleSelectorDialog({player,addon,onClose,onAddFile,onSyncByE
     }finally{flight.current=false;if(alive.current){setChecking(null);setLocalBusy(false);}}
     if(best&&alive.current)await apply(best);
   }
-  function select(row:Row){setSelected(row.key);setOff(false);setPreviewPosition(player.playhead.positionMs);if(readable(row)&&!checked[row.key]&&!busy)void compare([row]);}
   const comparable=visible.filter(r=>r.origin!=='embedded'&&readable(r)&&!checked[r.key]).slice(0,8);
-  const confirm=()=>{if(off){player.setSubtitle(null);onClose();}else if(picked)void apply(picked);};
   const canSync=!!player.state.subtitle&&!!player.setSubtitleDelay;
   const checkLabels=[{key:'hi' as const,label:t`Hearing-impaired (HI)`},{key:'translated' as const,label:t`Translated`},{key:'forced' as const,label:t`Forced only`},{key:'optimized' as const,label:t`4K / HDR optimized`},{key:'verified' as const,label:t`Verified`}];
-  return <Modal open onOpenChange={open=>{if(!open&&!busy)onClose();}} data-ui="subtitle-selector-modal" data-settings-view={panel}
+  return <Modal open data-no-liquid-glass="" onOpenChange={open=>{if(!open&&!busy)onClose();}} data-ui="subtitle-selector-modal" data-settings-view={panel}
     overlayClass="tsugi-subtitle-overlay" contentClass="tsugi-subtitle-modal tsugi-settings-surface"
     title={panel==='results'?t`Subtitle Selector`:t`Subtitle settings`}
     description={panel==='results'?t`Find, compare, and choose the best subtitles for this title.`:panel==='appearance'?t`Preview changes as you make them.`:t`Adjust when subtitles appear.`}
@@ -208,8 +205,8 @@ export function SubtitleSelectorDialog({player,addon,onClose,onAddFile,onSyncByE
           {!!groups?.some(g=>g.error)&&<p className="tsugi-subtitle-status"><Trans>Some providers did not return results.</Trans></p>}
           {!addon?.loading&&!visible.length&&<p className="tsugi-subtitle-status"><Trans>No matching subtitles. Change your filters or add a file.</Trans></p>}
           <div className="tsugi-subtitle-results" role="list" aria-label={t`Subtitle results`}>
-            {visible.map(row=>{const entry=checked[row.key],offset=entry?.match?.delayMs??0,signedOffset=offset>0?'+'+offset:String(offset);return <div role="listitem" className="tsugi-subtitle-result" data-ui="subtitle-result-row" data-selected={!off&&selected===row.key||undefined} key={row.key}>
-              <button type="button" className="tsugi-subtitle-result-main" aria-pressed={!off&&selected===row.key} disabled={busy||!row.supported} onClick={()=>select(row)}>
+            {visible.map(row=>{const active=!!row.trackId&&row.trackId===player.state.subtitle,entry=checked[row.key],offset=entry?.match?.delayMs??0,signedOffset=offset>0?'+'+offset:String(offset);return <div role="listitem" className="tsugi-subtitle-result" data-ui="subtitle-result-row" data-selected={active||undefined} key={row.key}>
+              <button type="button" className="tsugi-subtitle-result-main" aria-pressed={active} disabled={busy||!row.supported} onClick={()=>void apply(row)}>
                 <span className="tsugi-subtitle-radio" aria-hidden="true"/>
                 <span className="tsugi-subtitle-provider"><span className="tsugi-subtitle-provider-mark" aria-hidden="true">{row.origin==='embedded'?<LuCaptions/>:row.origin==='external'?<LuFileText/>:initials(row.provider)}</span><span className="tsugi-subtitle-provider-name" title={row.provider}>{row.provider}</span></span>
                 <span className="tsugi-subtitle-result-copy"><strong title={row.name}>{row.name}</strong><small title={row.detail}>{[langLabel(row.language),row.detail].filter(Boolean).join(' · ')}</small></span>
@@ -217,14 +214,14 @@ export function SubtitleSelectorDialog({player,addon,onClose,onAddFile,onSyncByE
                 {entry?.match?<MatchRing match={entry.match}/>:<span className="tsugi-subtitle-match"><small>{checking===row.key?t`Checking…`:!row.supported?t`Unsupported`:entry?.failed?t`Unavailable`:row.origin==='embedded'?t`Embedded`:entry?t`Not verified`:t`Unchecked`}</small></span>}
               </button>
               <button type="button" className="tsugi-subtitle-result-more" aria-label={t`Subtitle actions`} aria-expanded={expanded===row.key} disabled={busy} onClick={()=>setExpanded(v=>v===row.key?null:row.key)}><LuEllipsis aria-hidden/></button>
-              {expanded===row.key&&<div className="tsugi-subtitle-result-actions">{entry?.match&&Math.abs(offset)>150&&<span><Trans>{signedOffset} ms · Estimated correction</Trans></span>}{entry?.match&&Math.abs(entry.match.ratio-1)>=0.001&&<span><Trans>Speed mismatch</Trans></span>}{readable(row)&&<button type="button" disabled={busy} onClick={()=>{setSelected(row.key);setOff(false);setPreviewPosition(player.playhead.positionMs);void compare([row]);}}>{entry?t`Recheck`:t`Check timing`}</button>}{row.supported&&<button type="button" disabled={busy} onClick={()=>void apply(row)}><Trans>Use subtitle</Trans></button>}</div>}
+              {expanded===row.key&&<div className="tsugi-subtitle-result-actions">{entry?.match&&Math.abs(offset)>150&&<span><Trans>{signedOffset} ms · Estimated correction</Trans></span>}{entry?.match&&Math.abs(entry.match.ratio-1)>=0.001&&<span><Trans>Speed mismatch</Trans></span>}{readable(row)&&<button type="button" disabled={busy} onClick={()=>{setPreviewKey(row.key);setPreviewPosition(player.playhead.positionMs);void compare([row]);}}>{entry?t`Recheck`:t`Check timing`}</button>}</div>}
             </div>;})}
           </div>
           {status&&<p role="status" className="tsugi-subtitle-status">{status}</p>}
         </div>
-        <CuePreview key={picked?.key??'none'} cues={picked?checked[picked.key]?.cues??EMPTY_CUES:EMPTY_CUES} position={previewPosition} feed={player.thumbnails} style={style}/>
+        <CuePreview key={preview?.key??'none'} cues={preview?checked[preview.key]?.cues??EMPTY_CUES:EMPTY_CUES} position={previewPosition} feed={player.thumbnails} style={style}/>
       </>}
-      {panel==='results'?<div className="tsugi-subtitle-modal-footer"><label className="tsugi-subtitle-off"><input type="checkbox" checked={off} disabled={busy} onChange={e=>setOff(e.target.checked)}/><Trans>Disable subtitles</Trans></label><div className="tsugi-subtitle-footer-actions">{tab!=='downloaded'&&player.subtitleFiles&&<button type="button" className="tsugi-subtitle-text-button" disabled={busy} onClick={onAddFile}><Trans>Add a file…</Trans></button>}<button type="button" className="tsugi-subtitle-cancel" disabled={busy} onClick={onClose}><Trans>Cancel</Trans></button><button type="button" className="tsugi-subtitle-apply" disabled={busy||(!off&&!picked?.supported)} onClick={confirm}><LuCheck aria-hidden/><Trans>Use Selected Subtitle</Trans></button></div></div>:<div className="tsugi-subtitle-settings-footer"><button type="button" className="tsugi-subtitle-cancel" disabled={busy} onClick={onClose}><Trans>Done</Trans></button></div>}
+      {panel==='results'?<div className="tsugi-subtitle-modal-footer"><label className="tsugi-subtitle-off"><input type="checkbox" checked={!player.state.subtitle} disabled={busy||!player.state.subtitle} onChange={()=>{player.setSubtitle(null);onClose();}}/><Trans>Disable subtitles</Trans></label><div className="tsugi-subtitle-footer-actions">{tab!=='downloaded'&&player.subtitleFiles&&<button type="button" className="tsugi-subtitle-text-button" disabled={busy} onClick={onAddFile}><Trans>Add a file…</Trans></button>}<button type="button" className="tsugi-subtitle-cancel" disabled={busy} onClick={onClose}><Trans>Close</Trans></button></div></div>:<div className="tsugi-subtitle-settings-footer"><button type="button" className="tsugi-subtitle-cancel" disabled={busy} onClick={onClose}><Trans>Done</Trans></button></div>}
     </div>
   </Modal>;
 }

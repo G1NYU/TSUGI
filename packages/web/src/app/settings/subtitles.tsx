@@ -66,7 +66,7 @@ function Behavior(){
         <fieldset disabled={locked} className="contents">
           <LanguageList
             label={t`Subtitle languages`}
-            help={t`Tried in order for the subtitles the setting below shows.`}
+            help={localWatch?t({id:"Applies to Watch playback across the app. Languages are tried in this order.",message:"Applies to Watch playback across the app. Languages are tried in this order."}):t`Tried in order for the subtitles the setting below shows.`}
             options={languageOptions()}
             value={subtitleLanguages(prefs)}
             max={subtitleLists ? undefined : 1}
@@ -74,6 +74,7 @@ function Behavior(){
               update({
                 ...(subtitleLists && { SubtitleLanguages: next }),
                 SubtitleLanguagePreference: next[0] ?? '',
+                ...(localWatch && next.length && mode === 'Default' ? { SubtitleMode: 'Always' as const } : {}),
               })
             }
           />

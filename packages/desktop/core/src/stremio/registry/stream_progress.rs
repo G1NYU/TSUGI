@@ -1,34 +1,42 @@
 //! Bounded native provider fan-out. Completed providers become selectable
 //! immediately; stale responses cannot create reviews for a new query.
-use super::{Registry,VideoRoute,StreamQuery,MediaReview,Source,ItemResource,OptionSummary,Result,Declaration,json,Value,MAX_STREAM_ROUTES,REVIEW_TTL};
-use std::{collections::{BTreeMap,VecDeque},time::Instant};
+use super::{Registry,VideoRoute,StreamQuery,MediaReview,Source,ItemResource,OptionSummary,Result,Declaration,json,Value,MAX_SOURCES,MAX_STREAM_ROUTES,REVIEW_TTL};
+use std::{collections::{BTreeMap,BTreeSet,VecDeque},time::Instant};
 #[cfg(any(windows,test))]
 use std::{sync::atomic::{AtomicBool,Ordering},time::Duration};
 #[derive(Clone)]
 pub(super) struct Progress{
     pub(super) id:u32,
+    pub(super) resource:ItemResource,
     order:Vec<u32>,
     queued:VecDeque<u32>,
     groups:BTreeMap<u32,Value>,
 }
-pub(super) struct Job{profile_id:u32,query_id:u32,source:Source,routes:Vec<VideoRoute>}
+pub(super) struct Job{profile_id:u32,query_id:u32,resource:ItemResource,source:Source,routes:Vec<VideoRoute>}
 pub(super) struct JobResult{pub(super) profile_id:u32,query_id:u32,source_id:u32,selected:usize,result:Result<Vec<OptionSummary>>}
 impl Registry{
-    pub(super) fn begin_streams(&mut self,kind:&str,video:&str,alternatives:&[VideoRoute])->Result<Value>{
+    pub(super) fn begin_item_options(&mut self,kind:&str,video:&str,alternatives:&[VideoRoute],subtitle_sources:Option<&[u32]>)->Result<Value>{
         if !super::super::type_valid(kind)||!super::super::id_valid(video)||alternatives.len()>8||
+            subtitle_sources.is_some_and(|ids|ids.len()>MAX_SOURCES||ids.iter().copied().collect::<BTreeSet<_>>().len()!=ids.len())||
             alternatives.iter().any(|r|!super::super::type_valid(&r.media_type)||!super::super::id_valid(&r.video_id)){return Err("invalid-resource");}
         self.media_review=None;self.stream_reviews.clear();self.stream_query=None;self.progressive=None;
         self.sequence=self.sequence.checked_add(1).ok_or("source-limit")?;
         let id=self.sequence;
         let mut routes=vec![VideoRoute{media_type:kind.to_owned(),video_id:video.to_owned()}];
         for route in alternatives{if !routes.iter().any(|r|r.media_type==route.media_type&&r.video_id==route.video_id){routes.push(route.clone());}}
-        let mut progress=Progress{id,order:vec![],queued:VecDeque::new(),groups:BTreeMap::new()};
+        let resource=if subtitle_sources.is_some(){ItemResource::Subtitles}else{ItemResource::Stream};
+        let order=subtitle_sources.map_or_else(||self.sources.iter().filter(|source|
+            source.enabled&&source.manifest.resources.iter().any(|entry|match entry{
+                Declaration::Name(name)|Declaration::Detailed{name,..}=>name=="stream"
+            })).map(|source|source.id).collect(), |ids|ids.to_vec());
+        let mut progress=Progress{id,resource,order,queued:VecDeque::new(),groups:BTreeMap::new()};
         let mut compatible=BTreeMap::new();
-        for source in self.sources.iter().filter(|s|s.enabled&&s.manifest.resources.iter().any(|r|match r{Declaration::Name(name)|Declaration::Detailed{name,..}=>name=="stream"})){
-            progress.order.push(source.id);
-            let selected:Vec<_>=routes.iter().filter(|r|source.manifest.supports(ItemResource::Stream,&r.media_type,&r.video_id)).take(MAX_STREAM_ROUTES).cloned().collect();
-            if selected.is_empty(){progress.groups.insert(source.id,json!({"sourceId":source.id,"reviewId":null,"options":[],"error":"unsupported-resource"}));}
-            else{progress.queued.push_back(source.id);compatible.insert(source.id,selected);}
+        for &id in &progress.order{
+            let selected:Vec<_>=self.sources.iter().find(|source|source.id==id&&source.enabled)
+                .into_iter().flat_map(|source|routes.iter().filter(move |route|source.manifest.supports(resource,&route.media_type,&route.video_id)))
+                .take(MAX_STREAM_ROUTES).cloned().collect();
+            if selected.is_empty(){progress.groups.insert(id,json!({"sourceId":id,"reviewId":null,"options":[],"error":"unsupported-resource"}));}
+            else{progress.queued.push_back(id);compatible.insert(id,selected);}
         }
         self.stream_query=Some(StreamQuery{media_type:kind.to_owned(),video_id:video.to_owned(),routes:compatible,created:Instant::now()});
         self.progressive=Some(progress);
@@ -47,7 +55,7 @@ impl Registry{
         let q=self.stream_query.as_ref()?;
         let id=progress.queued.pop_front()?;
         let source=self.sources.iter().find(|s|s.id==id&&s.enabled)?.clone();
-        Some(Job{profile_id,query_id:progress.id,source,routes:q.routes.get(&id)?.clone()})
+        Some(Job{profile_id,query_id:progress.id,resource:progress.resource,source,routes:q.routes.get(&id)?.clone()})
     }
     #[cfg(any(windows,test))]
     pub(super) fn finish_stream_job(&mut self,job:JobResult){
@@ -60,7 +68,7 @@ impl Registry{
             Ok(rows)=>if let Some(id)=self.sequence.checked_add(1){
                 self.sequence=id;
                 let group=json!({"sourceId":job.source_id,"reviewId":id,"options":rows,"error":null});
-                self.stream_reviews.push(MediaReview{id,source_id:job.source_id,media_type:q.media_type.clone(),video_id:q.video_id.clone(),subtitles:false,rows,created:Instant::now()});
+                self.stream_reviews.push(MediaReview{id,source_id:job.source_id,media_type:q.media_type.clone(),video_id:q.video_id.clone(),subtitles:p.resource==ItemResource::Subtitles,rows,created:Instant::now()});
                 group
             }else{json!({"sourceId":job.source_id,"reviewId":null,"options":[],"error":"source-limit"})},
             Err(error)=>json!({"sourceId":job.source_id,"reviewId":null,"options":[],"error":error}),
@@ -127,7 +135,7 @@ impl Pool{
             let worker_cancelled=cancelled.clone();
             let (tx,rx)=mpsc::sync_channel(1);
             let spawned=thread::Builder::new().name("addon-stream".into()).spawn(move||{
-                let (selected,result)=resolve_job_routes(&job,&worker_cancelled,&|source,kind,video,timeout|source.endpoint.item_options_with_timeout(&source.manifest,ItemResource::Stream,kind,video,timeout));
+                let (selected,result)=resolve_job_routes(&job,&worker_cancelled,&|source,kind,video,timeout|source.endpoint.item_options_with_timeout(&source.manifest,job.resource,kind,video,timeout));
                 let _=tx.send(JobResult{profile_id,query_id,source_id,selected,result});
             });
             if spawned.is_ok(){self.running.push(Flight{profile_id,query_id,source_id,cancelled,rx});current+=1;}
@@ -165,7 +173,7 @@ mod tests{
         let mut registry=Registry::default();
         registry.sequence=10;registry.sources=vec![source(1)];
         let alternate=VideoRoute{media_type:"movie".into(),video_id:"tmdb:42".into()};
-        registry.begin_streams("movie","tt42",&[alternate]).unwrap();
+        registry.begin_item_options("movie","tt42",&[alternate],None).unwrap();
         let job=registry.next_stream_job(1).unwrap();
         assert_eq!(job.routes.len(),2);
         let cancelled=AtomicBool::new(false);
@@ -184,9 +192,40 @@ mod tests{
         assert_eq!(calls.get(),1);
     }
     #[test]
+    fn fast_subtitle_can_be_applied_before_slow_provider(){
+        let mut r=Registry::default();
+        r.sequence=10;
+        let manifest=Manifest::parse(br#"{"id":"sub","name":"Subtitles","version":"1.0.0","types":["movie"],"resources":["subtitles"]}"#).unwrap();
+        r.sources=vec![source(1),source(2),source(3)];
+        r.sources[0].manifest=manifest.clone();
+        r.sources[1].manifest=manifest;
+        assert!(r.begin_item_options("movie","tt123",&[],Some(&[2,2])).is_err());
+        let first=r.begin_item_options("movie","tt123",&[],Some(&[2,1,3])).unwrap();
+        assert_eq!(first["pendingSourceIds"],json!([2,1]));
+        assert_eq!(first["groups"][0]["error"],"unsupported-resource");
+        let query_id=first["queryId"].as_u64().unwrap() as u32;
+        let slow=r.next_stream_job(1).unwrap();
+        let fast=r.next_stream_job(1).unwrap();
+        assert_eq!(slow.source.id,2);
+        assert!(fast.resource==ItemResource::Subtitles);
+        let rows=vec![OptionSummary{name:"English subtitles".into(),detail:None,supported:true,reason:"direct-https",
+            url:Some("https://example.com/captions.srt".into()),language:Some("eng".into())}];
+        r.finish_stream_job(JobResult{profile_id:1,query_id,source_id:fast.source.id,selected:0,result:Ok(rows)});
+        let partial=r.stream_snapshot(query_id).unwrap();
+        assert_eq!(partial["pendingSourceIds"],json!([2]));
+        assert_eq!(partial["groups"][0]["sourceId"],1);
+        assert!(!partial.to_string().contains("https://example.com/captions.srt"));
+        let review=partial["groups"][0]["reviewId"].as_u64().unwrap() as u32;
+        let grant=r.execute(Action::PrepareMedia{review_id:review,option_index:0,start_ms:0}).unwrap();
+        assert_eq!(grant["subtitles"],true);
+        r.finish_stream_job(JobResult{profile_id:1,query_id,source_id:slow.source.id,selected:0,result:Ok(vec![])});
+        assert!(r.stream_snapshot(query_id).is_err());
+        assert!(r.stream_reviews.is_empty());
+    }
+    #[test]
     fn fast_result_is_selectable_before_slow_provider_and_stale_completion_is_ignored(){
         let mut r=Registry::default();r.sequence=10;r.sources=vec![source(1),source(2)];
-        let first=r.begin_streams("movie","tt123",&[]).unwrap();
+        let first=r.begin_item_options("movie","tt123",&[],None).unwrap();
         let id=first["queryId"].as_u64().unwrap() as u32;
         let slow=r.next_stream_job(1).unwrap();let fast=r.next_stream_job(1).unwrap();
         assert_eq!(fast.source.id,2);

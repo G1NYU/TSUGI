@@ -42,7 +42,12 @@ export async function verifyWatchSettingsOverlaysBrowser({browser,origin,install
         localStorage.setItem('tsugi-watch-appearance-v1:1',JSON.stringify({addons:false}));
         const f=window.__stremioFixture;
         f.profiles[0].watchSetup={tmdbConnected:true,accountProvider:'nuvio'};
+        f.holdSubtitleCompletion=true;
+        f.spanishDefault=true;
+        localStorage.setItem('tsugi-watch-playback-prefs-v1',JSON.stringify({SubtitleMode:'Always',SubtitleLanguages:['eng']}));
+
         f.profiles[0].sources=[{sourceId:3,enabled:true,manifest:{id:'org.fixture',name:'Original addon fixture',version:'1.0.0',resources:['catalog','stream','subtitles'],configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[{id:'search',mediaType:'movie',name:'Original films',extras:[{name:'search',required:true,options:[],optionsLimit:null}]}]}}];
+        f.profiles[0].sources.push({sourceId:44,enabled:true,manifest:{...f.profiles[0].sources[0].manifest,id:'slow.fixture',name:'Slow subtitle provider',resources:['subtitles'],catalogs:[]}});
       }.toString()+')();'});
       await page.goto(origin,{waitUntil:'domcontentloaded'});
       const watch=page.locator('[data-page="direct-watch"]');
@@ -118,7 +123,7 @@ export async function verifyWatchSettingsOverlaysBrowser({browser,origin,install
       await shot('home-customize');
       await homeAppearance.close();
       await watch.locator('[data-ui="watch-rail-actions"]').getByRole('button',{name:'Settings',exact:true}).click();
-      const catalogButton=watch.getByRole('button',{name:'Browse catalogues',exact:true});
+      const catalogButton=watch.getByRole('button',{name:'Browse catalogues',exact:true}).and(watch.locator(':enabled'));
       await catalogButton.click();
       const catalog=watch.locator('[data-ui="stremio-catalog"]');
       await catalog.getByLabel('Search',{exact:true}).fill('original');
@@ -130,11 +135,46 @@ export async function verifyWatchSettingsOverlaysBrowser({browser,origin,install
       await options.getByRole('button',{name:'Play',exact:true}).click();
       const player=watch.locator('[data-ui="direct-watch-player"]');
       await player.locator('[data-ui="player-controls"]:not([data-loading])').waitFor();
+      await page.waitForFunction(()=>window.__stremioFixture.mediaCalls.some(call=>call.type==='player-set'&&call.subtitle==='3'));
+      assert.equal(await page.evaluate(()=>window.__stremioFixture.calls.filter(call=>call.action?.kind==='begin-subtitle-options').length),0,
+        'Watch uses the global English preference over the stream Spanish default without fetching add-ons');
+
       await player.hover();
       const opener=player.getByRole('button',{name:'Subtitles',exact:true});
+      if(!baseline){
+        await opener.hover();
+        await page.waitForTimeout(300);
+        const chrome=await player.locator(':is([data-ui="player-button"],[data-ui="player-window-buttons"] button)').evaluateAll(buttons=>buttons.filter(x=>x.getClientRects().length).map(button=>{
+          const style=getComputedStyle(button);
+          return [style.backgroundImage,style.backdropFilter,button.hasAttribute('data-liquid-refracting')];
+        }));
+        assert.ok(chrome.length>=5&&chrome.every(([image,filter,refraction])=>image==='none'&&filter==='none'&&!refraction),
+          'player transport and window controls stay flat on hover: '+JSON.stringify(chrome));
+      }
+      await shot('flat-video-controls');
       await opener.click();
       const subtitles=page.locator('[data-ui="subtitle-selector-modal"]');
       await subtitles.getByText('English fixture',{exact:true}).waitFor();
+      if(!baseline){
+        const embedded=subtitles.locator('[data-ui="subtitle-result-row"]').filter({hasText:'Spanish subtitles'}).locator('.tsugi-subtitle-result-main');
+        await subtitles.getByRole('status').filter({hasText:'Finding subtitles'}).waitFor();
+        assert.equal(await subtitles.getByText('Second provider fixture',{exact:true}).count(),0,'fast provider is shown before the held provider');
+        assert.equal(await embedded.isEnabled(),true,'embedded subtitles can be picked before providers finish');
+        assert.equal(await subtitles.getByRole('button',{name:'Use Selected Subtitle',exact:true}).count(),0);
+        await shot('subtitle-provider-still-loading');
+        await embedded.click();
+        await subtitles.waitFor({state:'detached'});
+        await page.waitForFunction(()=>window.__stremioFixture.mediaCalls.some(call=>call.type==='player-set'&&call.subtitle==='4'));
+        await player.hover();await opener.click();
+        await page.evaluate(()=>{window.__stremioFixture.holdSubtitleCompletion=false;});
+        await subtitles.getByText('Second provider fixture',{exact:true}).waitFor();
+        assert.equal(await embedded.getAttribute('aria-pressed'),'true','new results do not override a manually applied subtitle');
+        const queries=await page.evaluate(()=>window.__stremioFixture.calls.filter(call=>call.action?.kind==='begin-subtitle-options').length);
+        await subtitles.getByRole('button',{name:'Close',exact:true}).click();
+        await opener.click();
+        await subtitles.getByText('Second provider fixture',{exact:true}).waitFor();
+        assert.equal(await page.evaluate(()=>window.__stremioFixture.calls.filter(call=>call.action?.kind==='begin-subtitle-options').length),queries,'reopening reuses the loaded results');
+      }
       await fit(subtitles);
       if(!baseline){
         const header=await subtitles.evaluate(modal=>{
@@ -178,8 +218,14 @@ export async function verifyWatchSettingsOverlaysBrowser({browser,origin,install
       await shot('subtitle-appearance-controls');
       await subtitles.getByRole('tab',{name:/Available/}).click();
       const selected=subtitles.locator('[data-ui="subtitle-result-row"]').filter({hasText:'English fixture'}).locator('.tsugi-subtitle-result-main');
+      if(!baseline){
+        await page.evaluate(()=>{window.__stremioFixture.holdSubtitleCompletion=true;});
+        await subtitles.getByRole('button',{name:'Refresh subtitles',exact:true}).click();
+        await subtitles.getByRole('status').filter({hasText:'Finding subtitles'}).waitFor();
+        await selected.waitFor();
+        assert.equal(await subtitles.getByText('Second provider fixture',{exact:true}).count(),0);
+      }
       await selected.click();
-      await subtitles.getByRole('button',{name:'Use Selected Subtitle',exact:true}).click();
       await subtitles.waitFor({state:'detached'});
       await player.hover();await opener.click();
       await subtitles.getByRole('button',{name:'Timing',exact:true}).click();
@@ -191,6 +237,19 @@ export async function verifyWatchSettingsOverlaysBrowser({browser,origin,install
       await page.keyboard.press('Escape');
       await subtitles.waitFor({state:'detached'});
       if(!baseline)await page.waitForFunction(el=>el===document.activeElement,await opener.elementHandle());
+      if(!baseline&&width===2048){
+        const before=await page.evaluate(()=>{
+          window.__stremioFixture.hideEnglishEmbedded=true;
+          return window.__stremioFixture.mediaCalls.filter(call=>call.type==='stremio-consume-grant'&&call.subtitles).length;
+        });
+        await player.getByRole('button',{name:'Back',exact:true}).click();
+        await player.waitFor({state:'detached'});
+        if(!await options.getByRole('button',{name:'Play',exact:true}).isVisible())await item.getByRole('button',{name:'Streams · Original addon fixture',exact:true}).click();
+        await options.getByRole('button',{name:'Play',exact:true}).click();
+        await player.locator('[data-ui="player-controls"]:not([data-loading])').waitFor();
+        await page.waitForFunction(n=>window.__stremioFixture.mediaCalls.filter(call=>call.type==='stremio-consume-grant'&&call.subtitles).length>n,before);
+        assert.equal(await subtitles.count(),0,'Watch adopts a preferred-language provider track without opening the selector');
+      }
       console.log((baseline?'BASELINE ':'PASS ')+'Watch settings overlays '+width+'px: Appearance, Home layout, subtitle selector, appearance, timing.');
     }catch(error){
       await shot('settings-diagnostic').catch(()=>{});

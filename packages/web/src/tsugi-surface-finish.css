@@ -37,7 +37,7 @@
     .tsugi-saved-filters button:is([aria-pressed='true'],:hover),
     .tsugi-home-collection-pin:not([aria-pressed='true']),
     .yomi-source-language-static
-  ) {
+  ):not(:where([data-no-liquid-glass], [data-no-liquid-glass] *)) {
     background-image:var(--tsugi-pill-finish)!important;
   }
 }
