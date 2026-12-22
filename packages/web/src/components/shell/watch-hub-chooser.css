@@ -162,6 +162,13 @@
   .tsugi-streaming-feature p {font-size:12px}
   .tsugi-streaming-feature::before {background:linear-gradient(90deg,color-mix(in srgb,var(--stream-art-shadow) 44%,transparent),transparent),linear-gradient(0deg,var(--stream-art-shadow) 1%,color-mix(in srgb,var(--stream-art-shadow) 77%,transparent) 34%,color-mix(in srgb,var(--stream-art-shadow) 18%,transparent) 77%)}
 }
+@media (max-width:755px) and (max-height:850px) {
+  /* Keep the actions within reach without shrinking the approved Bento cards. */
+  .tsugi-streaming-panel {overflow:clip}
+  .tsugi-streaming-desk .tsugi-watch-chooser-footer {
+    position:sticky;inset-block-end:0;z-index:1;background:var(--stream-panel);
+  }
+}
 @media (forced-colors:active) {
   .tsugi-streaming-panel,.tsugi-streaming-feature,.tsugi-watch-chooser-footer > button {border:1px solid ButtonText}
   .tsugi-streaming-art {display:none}

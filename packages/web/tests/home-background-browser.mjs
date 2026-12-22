@@ -1,6 +1,40 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 
+async function subtitleContrast(page, home) {
+  const subtitle = home.locator('.titlebar p');
+  const { color, clip } = await subtitle.evaluate(node => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const {x,y,width,height} = range.getBoundingClientRect();
+    return {color:getComputedStyle(node).color, clip:{x:Math.floor(x),y:Math.floor(y),width:Math.ceil(width),height:Math.ceil(height)}};
+  });
+  const clean = await page.addStyleTag({content:'.tsugi-home-desk .titlebar p{visibility:hidden}'});
+  try {
+    const image = (await page.screenshot({clip})).toString('base64');
+    return await page.evaluate(async ({color,image}) => {
+      const screenshot = new Image();
+      screenshot.src = 'data:image/png;base64,' + image;
+      await screenshot.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = screenshot.width;
+      canvas.height = screenshot.height;
+      const context = canvas.getContext('2d');
+      context.drawImage(screenshot,0,0);
+      const data = context.getImageData(0,0,canvas.width,canvas.height).data;
+      const linear = value => { const s = value / 255; return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4; };
+      const luminance = (r,g,b) => .2126 * linear(r) + .7152 * linear(g) + .0722 * linear(b);
+      const foreground = luminance(...color.match(/[\d.]+/g).slice(0,3).map(Number));
+      let lowest = Infinity;
+      for (let offset=0;offset<data.length;offset+=4) {
+        const background = luminance(data[offset],data[offset+1],data[offset+2]);
+        lowest = Math.min(lowest,(Math.max(background,foreground)+.05)/(Math.min(background,foreground)+.05));
+      }
+      return lowest;
+    },{color,image});
+  } finally { await clean.evaluate(node => node.remove()); }
+}
+
 export async function verifyHomeBackgroundBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
   for (const [width, height] of [[2560, 1440], [440, 800], [320, 700]]) {
     const page = await browser.newPage({ viewport: { width, height }, locale: 'en-GB', reducedMotion: 'reduce' });
@@ -96,6 +130,15 @@ export async function verifyHomeBackgroundBrowser({ browser, origin, installDesk
       assert.equal(await choose.evaluate(el=>document.activeElement===el),true);
       await page.reload();
       await waitWallpaper('ocean');
+      await page.evaluate(() => localStorage.setItem('aiokai-desktop-player-theme-v1','"dune"'));
+      await page.reload();
+      await page.locator(':root[data-tsugi-tone="light"]').waitFor();
+      await page.locator('#splash').waitFor({state:'hidden'});
+      await waitWallpaper('ocean');
+      await page.evaluate(() => document.fonts.ready);
+      const contrast = await subtitleContrast(page,home);
+      assert.ok(contrast>=4.5,'light Home subtitle remains legible over the actual wallpaper: '+contrast.toFixed(2));
+      await photo('light');
       assert.deepEqual(errors,[]);
       console.log('Home background at '+width+'px:',placement,'Home geometry:',baseline);
     } finally { await page.close(); }

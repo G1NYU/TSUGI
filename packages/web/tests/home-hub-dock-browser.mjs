@@ -18,7 +18,7 @@ const settleGeometry = (node) => new Promise(resolve => {
 
 export async function verifyHomeHubDockBrowser({ browser, origin, installDesktopFixture, screenshotDir, baseline = false }) {
   for (const width of [2560, 2048, 1440, 440, 320]) {
-    const page = await browser.newPage({ viewport: { width, height: width === 2560 ? 1440 : width === 2048 ? 1152 : 900 }, locale: 'en-GB' });
+    const page = await browser.newPage({ viewport: { width, height: width === 2560 ? 1440 : width === 2048 ? 1152 : width <= 440 ? 800 : 900 }, locale: 'en-GB' });
     page.setDefaultTimeout(12000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -106,6 +106,16 @@ export async function verifyHomeHubDockBrowser({ browser, origin, installDesktop
       await nav.waitFor();
       if (baseline) await photo('home-before');
       else {
+        if (width <= 440) {
+          const layout = await nav.evaluate(node => {
+            const desk = node.closest('.tsugi-home-desk');
+            const nav = node.getBoundingClientRect();
+            const hero = desk.querySelector('.scene').getBoundingClientRect();
+            const title = desk.querySelector('.titlebar').getBoundingClientRect();
+            return {dockAfterTitle:nav.top>=title.bottom, dockBeforeCards:nav.bottom<=hero.top, inFirstView:nav.bottom<=innerHeight};
+          });
+          assert.deepEqual(layout,{dockAfterTitle:true,dockBeforeCards:true,inFirstView:true},'compact Home hub navigation is visible without scrolling');
+        }
         assert.equal(await home.getByRole('heading', { name: 'Media hubs', exact: true }).count(), 0);
         assert.equal(await nav.locator('.tsugi-hub-dock-label').count(), 0);
         assert.equal(await home.getByRole('button', { name: 'Make it yours', exact: true }).count(), 0);
