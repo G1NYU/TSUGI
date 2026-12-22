@@ -17,10 +17,12 @@
 .tsugi-story-top .tsugi-story-tabs>button {min-height:44px}
 :root[data-host='desktop'] .yomi-workspace :is(.tsugi-story-top-actions,.tsugi-story-actions)>.tsugi-read-action {min-height:44px}
 .tsugi-story-quick {--ease:var(--tsugi-feedback-ease,ease);min-width:0}
+.tsugi-story-quick[data-open=true] {padding:3px 4px;border-radius:999px}
 .tsugi-story-quick-field {display:flex;align-items:center;min-width:0;inline-size:0;overflow:hidden;transition:inline-size .35s var(--ease)}
 .tsugi-story-quick[data-open=true] .tsugi-story-quick-field {inline-size:min(24vw,286px)}
-.tsugi-story-quick[data-open=true] .tsugi-story-quick-field input {flex:1;inline-size:100%;padding-inline:0 6px;font-size:14px}
+.tsugi-story-quick[data-open=true] .tsugi-story-quick-field input {flex:1;inline-size:100%;padding-inline:10px 6px;font-size:14px}
 .tsugi-story-quick button {display:grid;place-items:center;flex:none;inline-size:44px;block-size:44px;border-radius:var(--tsugi-radius-control,8px);color:var(--tsugi-ink)}
+.tsugi-story-quick[data-open=true] button {border-radius:50%}
 .tsugi-story-quick button svg {inline-size:20px;block-size:20px}
 .tsugi-story-quick button:hover:not(:disabled) {background:var(--tsugi-row-hover)}
 .tsugi-story-quick:focus-within[data-open=true] {outline:1px solid var(--tsugi-focus)}

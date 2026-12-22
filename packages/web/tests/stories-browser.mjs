@@ -124,6 +124,35 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     await search.press('Escape');
     assert.equal(await search.count(),0);
     assert.equal(await searchTrigger.evaluate(el=>document.activeElement===el),true,'Escape returns focus to the compact button');
+    const initialSize=page.viewportSize();
+    for(const viewport of [{width:2560,height:1440},{width:440,height:800},{width:390,height:650}]){
+      await page.setViewportSize(viewport);
+      await openSearch();
+      await searchTrigger.hover();
+      const spacing=await search.evaluate(input=>{
+        const form=input.form.getBoundingClientRect();
+        const trigger=input.form.querySelector('[data-ui="story-search-trigger"]');
+        const icon=trigger.getBoundingClientRect(),field=input.getBoundingClientRect();
+        const style=getComputedStyle(input);
+        const context=document.createElement('canvas').getContext('2d');
+        const left=parseFloat(style.paddingLeft),right=parseFloat(style.paddingRight);
+        context.font=[style.fontWeight,style.fontSize,style.fontFamily].join(' ');
+        return {
+          inset:Math.min(icon.left-form.left,icon.top-form.top,form.bottom-icon.bottom),
+          gap:field.left+left-icon.right,
+          hitSize:Math.min(icon.width,icon.height),
+          round:getComputedStyle(trigger).borderTopLeftRadius,
+          readable:field.width-left-right>=context.measureText(input.placeholder).width,
+          fits:form.right<=innerWidth+1,
+        };
+      });
+      assert.ok(spacing.inset>=3&&spacing.gap>=9&&spacing.hitSize>=44&&spacing.round==='50%'&&spacing.readable&&spacing.fits,
+        'the hovered search button fits inside the pill, clear of the full placeholder at '+viewport.width+': '+JSON.stringify(spacing));
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-stories-search-clearance-'+viewport.width+'.png'),animations:'disabled'});
+      await search.press('Escape');
+      assert.equal(await searchTrigger.evaluate(el=>document.activeElement===el),true);
+    }
+    await page.setViewportSize(initialSize);
     assert.equal(await searchCount(),0,'opening the enabled hub and expanding search do not perform a request');
     const overviewHero=stories.locator('[data-ui="story-overview-hero"]');
     await overviewHero.waitFor();
