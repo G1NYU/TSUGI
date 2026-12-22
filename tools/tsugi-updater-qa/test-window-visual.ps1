@@ -1,4 +1,4 @@
-param([string]$CandidateSetup, [switch]$FromPublic103)
+param([string]$CandidateSetup, [switch]$FromPublic103, [switch]$FromPublic104)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted') {
@@ -9,9 +9,13 @@ $previous = Join-Path $env:RUNNER_TEMP 'tsugi-window-starting-version.exe'
 $base = 'https://github.com/G1NYU/TSUGI/releases/download'
 $public102 = '50e7ae134fa4b9284cc87537679715eaa725dafb46403541ed48070906580c1f'
 if ($CandidateSetup) {
-    $fromTag = if ($FromPublic103) { 'v1.0.3' } else { 'v1.0.2' }
-    $fromHash = if ($FromPublic103) { '4f5d3501e097e0b0fb2057cce2090dc0b399c7a9562cc09c7573eec53cec3af5' } else { $public102 }
-    $expectedTag = if ($FromPublic103) { 'v1.0.4' } else { 'v1.0.3' }
+    $fromTag, $fromHash, $expectedTag = if ($FromPublic104) {
+        'v1.0.4', 'dfc0f8e78abbf0f9bae503c9a901bb5df3c3fd894084b36cc5a2cbb311b963dd', 'v1.0.5'
+    } elseif ($FromPublic103) {
+        'v1.0.3', '4f5d3501e097e0b0fb2057cce2090dc0b399c7a9562cc09c7573eec53cec3af5', 'v1.0.4'
+    } else {
+        'v1.0.2', $public102, 'v1.0.3'
+    }
     $setup = (Resolve-Path -LiteralPath $CandidateSetup).Path
     $info = Get-Content -LiteralPath (Join-Path (Split-Path -Parent $setup) 'INSTALLER-INFO.json') -Raw | ConvertFrom-Json
     if ($info.tag -cne $expectedTag -or $info.commit -cne $env:GITHUB_SHA -or $info.run_id -cne $env:GITHUB_RUN_ID) {
