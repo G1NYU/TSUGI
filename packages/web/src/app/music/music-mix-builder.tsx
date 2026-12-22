@@ -8,6 +8,7 @@ import { buildMoodMix, mixSearchSources, type MixTrack } from '@/lib/music/mood-
 import { MusicArtwork } from './music-artwork';
 import { providerFor } from '@/lib/music/providers';
 import { useNativeMusicDialog } from './use-native-music-dialog';
+import { MixPreviewButton } from './mix-preview-button';
 import { LOCAL_QUEUE_SOURCE } from '@/lib/music/queue-persistence';
 
 export type { MixTrack } from '@/lib/music/mood-mix';
@@ -168,7 +169,7 @@ export function MusicMixBuilder({ library, sources, onAppend, onPlay, onClose, i
         <input id={seedId} className="tsugi-library-input w-full min-w-0" maxLength={100} value={seed}
           placeholder={t`Artist or track name`} disabled={pending} onChange={event => { setSeed(event.currentTarget.value); clearPreview(); }} />
       </div>}
-      <button type="submit" className="tsugi-read-action justify-self-start" disabled={pending || !prompt.trim()}><Trans>Preview mix</Trans></button>
+      <MixPreviewButton available={!!prompt.trim()} pending={pending}/>
     </form>
     <div className="mt-3"><MediaPlannerKeyMenu disabled={pending}/></div>
     </>}

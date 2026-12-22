@@ -4,6 +4,8 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { readMalFile, reviewMalReimport, sameMalSnapshot, type MalReimportReview, type MalEntry, type MalKind, type MalStatus } from '@/lib/mal-collection';
 
+import './mal-drop-zone.css';
+
 type Props = {
   kind: MalKind; entries: MalEntry[]; busy: boolean; selectedId: number | null;
   run(work:()=>Promise<void>):Promise<void>;
@@ -12,6 +14,51 @@ type Props = {
   onSelect?(entry:MalEntry):void; renderArtwork?:(entry:MalEntry)=>React.ReactNode;
   onRemove(id:number):Promise<void>; isAssigned?:(entry:MalEntry)=>boolean; formatScope?:'movie'; animeLayout?:'list'|'import'; hideEntries?:boolean;
 };
+
+const isFileDrag=(transfer:DataTransfer|null)=>transfer?.types.includes('Files')===true;
+
+// Interaction reference: https://www.dqnamo.com/lab/magnetic-drop-zone
+function useMalDropMotion(enabled:boolean){
+  const zone=React.useRef<HTMLDivElement>(null);
+  React.useEffect(()=>{
+    const surface=zone.current;
+    if(!enabled||!surface)return;
+    const controller=new AbortController();
+    const options={signal:controller.signal};
+    const reset=()=>{
+      surface.style.removeProperty('--mal-drop-x');
+      surface.style.removeProperty('--mal-drop-y');
+      delete surface.dataset.approach;
+    };
+    const track=(event:DragEvent)=>{
+      if(!isFileDrag(event.dataTransfer))return;
+      const rect=surface.getBoundingClientRect();
+      if(!rect.width||!rect.height)return;
+      const x=event.clientX,y=event.clientY;
+      const edge=Math.hypot(Math.max(rect.left-x,x-rect.right,0),Math.max(rect.top-y,y-rect.bottom,0));
+      if(edge>=110){reset();return;}
+      const dx=x-(rect.left+rect.width/2),dy=y-(rect.top+rect.height/2);
+      const distance=Math.hypot(dx,dy)||1;
+      const pull=6*(1-edge/110);
+      surface.style.setProperty('--mal-drop-x',`${pull*dx/distance}px`);
+      surface.style.setProperty('--mal-drop-y',`${pull*dy/distance}px`);
+      surface.dataset.approach=edge===0?'over':'near';
+    };
+    window.addEventListener('dragover',track,{...options,passive:true});
+    window.addEventListener('dragend',reset,options);
+    window.addEventListener('drop',reset,options);
+    window.addEventListener('blur',reset,options);
+    window.addEventListener('keydown',event=>{if(event.key==='Escape')reset();},options);
+    window.addEventListener('dragleave',event=>{
+      if(!event.relatedTarget&&(event.clientX<=0||event.clientY<=0||event.clientX>=innerWidth||event.clientY>=innerHeight))reset();
+    },options);
+    return ()=>{
+      controller.abort();
+      reset();
+    };
+  },[enabled]);
+  return zone;
+}
 
 function statusLabel(kind:MalKind,status:MalStatus){
   switch(status){
@@ -42,6 +89,8 @@ export function MalCollectionPanel({kind,entries,busy,selectedId,run,onImport,on
   const fileInput=React.useRef<HTMLInputElement>(null);
   React.useEffect(()=>()=>{request.current++;},[]);
   const locked=busy||reading;
+  const zone=useMalDropMotion(animeLayout!=='list'&&!locked);
+  const dropState=reading?'reading':fileError?'error':preview?'ready':'idle';
   const effectiveFormat=formatScope??format;
   const filtered=entries.filter(row=>(!status||row.status===status)&&(!effectiveFormat||
     (effectiveFormat==='movie'?row.format.toLowerCase()==='movie':row.format.toLowerCase()!=='movie'))&&
@@ -87,10 +136,21 @@ export function MalCollectionPanel({kind,entries,busy,selectedId,run,onImport,on
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="min-w-0"><h2 className="text-xl font-semibold">{animeLayout==='import'?<Trans id="Choose MyAnimeList export">Choose MyAnimeList export</Trans>:animeLayout==='list'?<Trans id="Your anime list">Your anime list</Trans>:kind==='manga'?<Trans id="MyAnimeList manga">MyAnimeList manga</Trans>:<Trans id="Anime collection">Anime collection</Trans>}</h2>
         <p className="text-sm text-[--tsugi-muted]"><Trans id="Import a local MyAnimeList export. No account login or remote list changes are needed.">Import a local MyAnimeList export. No account login or remote list changes are needed.</Trans></p></div>
-      {animeLayout!=='list'&&<div className={animeLayout==='import'?'tsugi-anime-import-drop':'flex flex-wrap gap-2'} onDragOver={animeLayout==='import'?event=>event.preventDefault():undefined} onDrop={animeLayout==='import'?event=>{event.preventDefault();if(!locked)void chooseFile(event.dataTransfer.files[0]);}:undefined}>
-        {animeLayout==='import'&&<><strong>{fileName||t({id:"Drop your anime list here",message:"Drop your anime list here"})}</strong><small><Trans id="MyAnimeList XML or XML.GZ · up to 8 MiB and 3,000 titles">MyAnimeList XML or XML.GZ · up to 8 MiB and 3,000 titles</Trans></small></>}
-        <input ref={fileInput} type="file" className="sr-only" tabIndex={-1} accept=".xml,.xml.gz,application/xml,application/gzip" aria-label={t({ id: "Choose MyAnimeList export", message: "Choose MyAnimeList export" })} disabled={locked} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';void chooseFile(file);}}/>
-        <button type="button" className="tsugi-read-action" disabled={locked} onClick={()=>fileInput.current?.click()}>{animeLayout==='import'?<Trans id="Choose file">Choose file</Trans>:<Trans id="Import MAL list">Import MAL list</Trans>}</button>
+      {animeLayout!=='list'&&<div ref={zone} className={animeLayout==='import'?'tsugi-mal-drop tsugi-mal-drop-anime':'tsugi-mal-drop'} data-ui="mal-drop-zone" data-drop-state={dropState}
+        onDragOver={event=>{if(!isFileDrag(event.dataTransfer))return;event.preventDefault();event.dataTransfer.dropEffect=locked?'none':'copy';}}
+        onDrop={event=>{if(!isFileDrag(event.dataTransfer))return;event.preventDefault();if(!locked)void chooseFile(event.dataTransfer.files[0]);}}>
+        <div className="tsugi-mal-drop-content">
+          <div className="min-w-0">
+            <strong className="block truncate">
+              <span className="tsugi-mal-drop-default" title={fileName||undefined}>{fileName||(animeLayout==='import'?t({id:'Drop your anime list here',message:'Drop your anime list here'}):t({id:'Drop your MyAnimeList export here',message:'Drop your MyAnimeList export here'}))}</span>
+              <span className="tsugi-mal-drop-near"><Trans id="Bring the export closer">Bring the export closer</Trans></span>
+              <span className="tsugi-mal-drop-over"><Trans id="Drop export to review">Drop export to review</Trans></span>
+            </strong>
+            <small>{preview?<Trans id="Export ready for review">Export ready for review</Trans>:animeLayout==='import'?<Trans id="MyAnimeList XML or XML.GZ · up to 8 MiB and 3,000 titles">MyAnimeList XML or XML.GZ · up to 8 MiB and 3,000 titles</Trans>:<Trans id="MyAnimeList XML or XML.GZ · up to 8 MiB">MyAnimeList XML or XML.GZ · up to 8 MiB</Trans>}</small>
+          </div>
+          <input ref={fileInput} type="file" className="sr-only" tabIndex={-1} accept=".xml,.xml.gz,application/xml,application/gzip" aria-label={t({ id: "Choose MyAnimeList export", message: "Choose MyAnimeList export" })} disabled={locked} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';void chooseFile(file);}}/>
+          <button type="button" className="tsugi-read-action" disabled={locked} onClick={()=>fileInput.current?.click()}>{animeLayout==='import'?<Trans id="Choose file">Choose file</Trans>:<Trans id="Import MAL list">Import MAL list</Trans>}</button>
+        </div>
       </div>}
     </div>
     <p className="text-sm text-[--tsugi-muted]">{onReviewedImport?<Trans id="MAL snapshot reviewed reimport">Imported status, progress and scores are snapshots, not live tracking. Existing titles are kept unless you explicitly select a replacement after reviewing the changes. Source matches are never inferred from a title or MAL ID alone.</Trans>:<Trans id="Imported status, progress and scores are a snapshot, not live tracking. Existing entries are kept on reimport. Source matches are never inferred from a title or MAL ID alone.">Imported status, progress and scores are a snapshot, not live tracking. Existing entries are kept on reimport. Source matches are never inferred from a title or MAL ID alone.</Trans>}</p>

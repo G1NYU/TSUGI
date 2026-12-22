@@ -6,6 +6,7 @@ export async function verifyMusicMixBuilderBrowser({browser,origin,installDeskto
   const page = await browser.newPage({viewport:{width:1440,height:940},locale:'en-GB',reducedMotion:'reduce'});
   page.setDefaultTimeout(20_000);
   const errors = [], searchTerms = [], streams = [];
+  let previewGate;
   const host = 'https://mix-eclipse.test';
   const id = 'c0d20151-c3bb-45d0-889d-2f3dd33ec1b8';
   const localId = 'vault-audio:' + 'a'.repeat(64);
@@ -23,7 +24,7 @@ export async function verifyMusicMixBuilderBrowser({browser,origin,installDeskto
       'localStorage.setItem("tsugi.landscape.local-only","true");'+
       'localStorage.setItem("aiostreams-desktop-music-remember-v1","true");'+
       'localStorage.setItem("aiostreams-desktop-music-sources-v1",JSON.stringify('+JSON.stringify(sources)+'));'});
-    await page.route('**/*', route => {
+    await page.route('**/*', async route => {
       const url = new URL(route.request().url());
       if (url.origin === origin) return route.continue();
       if (url.origin !== host) return route.abort();
@@ -31,7 +32,9 @@ export async function verifyMusicMixBuilderBrowser({browser,origin,installDeskto
       if (url.pathname === '/manifest.json') return route.fulfill({headers,json:manifest});
       if (url.pathname === '/catalog/night') return route.fulfill({headers,json:{items:[catalogTrack]}});
       if (url.pathname === '/search') {
-        searchTerms.push(url.searchParams.get('q'));
+        const query = url.searchParams.get('q');
+        searchTerms.push(query);
+        if (query === 'Night River' && previewGate) await previewGate;
         return route.fulfill({headers,json:{tracks:[catalogTrack,{id:'remove-me',title:'Night Rehearsal',artist:'Fixture band'}]}});
       }
       if (url.pathname.startsWith('/stream/')) streams.push(url.pathname);
@@ -91,19 +94,84 @@ export async function verifyMusicMixBuilderBrowser({browser,origin,installDeskto
     assert.deepEqual(await currentQueue(),[]);
     await dialog.getByRole('textbox',{name:'What do you want to hear?',exact:true}).fill('Night songs for a quiet evening');
     await dialog.getByRole('textbox',{name:'Search Eclipse too (optional)',exact:true}).fill('Night River');
-    await dialog.getByRole('button',{name:'Preview mix',exact:true}).click();
+    const submit = dialog.locator('[data-ui="mix-preview-button"]');
     const preview = dialog.getByRole('list',{name:'Tracks in this mix',exact:true});
-    await preview.getByText('Night Train',{exact:true}).waitFor();
+    if (screenshotDir) await mkdir(screenshotDir,{recursive:true});
+    async function settledLabel() {
+      await page.waitForFunction(() => {
+        const button=document.querySelector('[data-ui="mix-preview-button"]');
+        const visual=button?.querySelector('[data-ui="mix-preview-button-label"]');
+        if(!visual) return !!button;
+        return visual.childElementCount===1
+          && Math.abs(visual.getBoundingClientRect().width-Math.ceil(button.lastElementChild.getBoundingClientRect().width))<1;
+      });
+    }
+    async function verifyPreviewMotion(width, reduced) {
+      await page.setViewportSize({width,height:width===2560?1440:800});
+      await page.emulateMedia({reducedMotion:reduced?'reduce':'no-preference'});
+      await dialog.getByRole('button',{name:'Preview mix',exact:true}).waitFor();
+      await submit.locator('[data-ui="mix-preview-button-label"]').waitFor({state:reduced?'hidden':'visible'});
+      await settledLabel();
+      await submit.focus();
+      const before = await submit.evaluate(button => {
+        const rect=button.getBoundingClientRect();
+        const form=button.form.getBoundingClientRect();
+        if (button.querySelector('[data-ui="mix-preview-button-label"]')) {
+          const samples=window.__mixButtonMotion=[];
+          const start=performance.now();
+          function sample(now) {
+            samples.push({width:button.getBoundingClientRect().width, layers:button.querySelectorAll('[data-ui="mix-preview-button-label"] > span').length});
+            if (now-start<600) requestAnimationFrame(sample);
+          }
+          requestAnimationFrame(sample);
+        }
+        return {width:rect.width, left:rect.left, formRight:form.right, icon:button.querySelector('svg')?.innerHTML};
+      });
+      const requests=searchTerms.length;
+      let release;
+      previewGate=new Promise(resolve=>{release=resolve;});
+      try {
+        await submit.press('Enter');
+        await dialog.getByRole('button',{name:'Finding tracks…',exact:true}).waitFor();
+        await page.waitForFunction(() => document.querySelector('[data-ui="mix-preview-button"]').getAttribute('aria-busy')==='true');
+        await submit.press('Enter'); // Pending is focusable, but a second activation is an existing no-op.
+        assert.equal(await submit.getAttribute('aria-disabled'),'true');
+        assert.equal(await submit.evaluate(button=>button===document.activeElement),true,'changing state does not unmount the focused button');
+        assert.equal(searchTerms.length,requests+1,'double activation never repeats the provider request');
+        await settledLabel();
+        const after=await submit.evaluate(button=>({
+          left:button.getBoundingClientRect().left, right:button.getBoundingClientRect().right, width:button.getBoundingClientRect().width,
+          icon:button.querySelector('svg')?.innerHTML, motionLayers:button.querySelectorAll('[data-ui="mix-preview-button-label"]').length,
+          samples:window.__mixButtonMotion,
+        }));
+        assert.notEqual(after.icon,before.icon,'the state shows a different icon as well as a different label');
+        assert.ok(after.width>before.width+10 && Math.abs(after.left-before.left)<=1 && after.right<=before.formRight+1,
+          'the real button grows without shifting its leading edge or overflowing the form');
+        if (reduced) assert.equal(after.motionLayers,0,'reduced motion uses one immediately visible label and icon');
+        else {
+          assert.ok(after.samples.some(row=>row.layers===2),'incoming and outgoing icon/label briefly coexist visually');
+          assert.ok(after.samples.some(row=>row.width>before.width+2 && row.width<after.width-2),'a real intermediate button width is painted');
+        }
+        if(screenshotDir&&!reduced) await page.screenshot({path:join(screenshotDir,'mix-preview-dynamic-active-'+width+'.png'),animations:'disabled'});
+        console.log('Mix Preview',width,reduced?'reduced motion':'crossfade',before.width,'→',after.width);
+      } finally { release(); previewGate=undefined; }
+      await preview.getByText('Night Train',{exact:true}).waitFor();
+      await dialog.getByRole('button',{name:'Preview mix',exact:true}).waitFor();
+    }
+    await verifyPreviewMotion(2560,false);
+    await verifyPreviewMotion(440,false);
+    await verifyPreviewMotion(440,true);
+
     await preview.getByText('Night River',{exact:true}).waitFor();
     const drop = preview.getByRole('checkbox',{name:/Night Rehearsal/});
     await drop.uncheck();
     assert.equal(await drop.isChecked(),false);
-    assert.deepEqual(searchTerms.slice(searchesBefore),['Night River'],'the freeform prompt never goes to the add-on');
+    assert.deepEqual(searchTerms.slice(searchesBefore),['Night River','Night River','Night River'],'the freeform prompt never goes to the add-on');
     assert.deepEqual(await currentQueue(),[],'previewing and editing do not change the queue');
     assert.equal(await currentLoads(),beforeLoads);
     assert.equal(streams.length,0,'previewing does not resolve a stream');
     if (screenshotDir) {
-      await mkdir(screenshotDir,{recursive:true});
+      await page.setViewportSize({width:1440,height:940});
       await page.screenshot({path:join(screenshotDir,'music-mix-preview-1440.png'),animations:'disabled'});
     }
     await page.setViewportSize({width:440,height:800});

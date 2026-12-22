@@ -1,4 +1,3 @@
-import { choosePlayerSetting, playerChoiceValue } from './player-setting-choice-browser.mjs';
 // Real Music settings UI with an in-process native-session fixture. No browser
 // profile, provider cookie, live account, or external YouTube request is used.
 import assert from 'node:assert/strict';
@@ -448,14 +447,57 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     const crossfadeSettings=music.getByRole('dialog',{name:'Player settings',exact:true});
     const openCrossfade=async()=>{
       await music.getByRole('button',{name:'Open player settings',exact:true}).click();
-      await crossfadeSettings.getByRole('combobox',{name:'Crossfade duration'}).waitFor();
+      await crossfadeSettings.getByRole('slider',{name:'Crossfade duration'}).waitFor();
     };
     const closeCrossfade=()=>crossfadeSettings.getByRole('button',{name:'Close',exact:true}).click();
     await openCrossfade();
-    const seconds=crossfadeSettings.getByRole('combobox',{name:'Crossfade duration'});
-    assert.equal(await playerChoiceValue(seconds),'0','crossfade is off by default');
-    await choosePlayerSetting(seconds, '3');
-    if(screenshotDir) await page.screenshot({path:join(screenshotDir,'music-crossfade-settings.png'),animations:'disabled'});
+    const seconds=crossfadeSettings.getByRole('slider',{name:'Crossfade duration'});
+    const knob=crossfadeSettings.locator('.tsugi-crossfade-knob');
+    await knob.scrollIntoViewIfNeeded();
+    assert.equal(await seconds.inputValue(),'0','crossfade is off by default');
+    assert.equal(await seconds.getAttribute('aria-valuetext'),'Off');
+    await knob.hover();
+    await page.mouse.wheel(0,-120);
+    assert.equal(await seconds.inputValue(),'0','scrolling past an unfocused knob does not change the setting');
+    await knob.scrollIntoViewIfNeeded();
+    await seconds.press('End');
+    assert.equal(await seconds.getAttribute('aria-valuetext'),'8 seconds');
+    await seconds.press('ArrowLeft');
+    assert.equal(await seconds.getAttribute('aria-valuetext'),'5 seconds');
+    await seconds.press('Home');
+    assert.equal(await seconds.inputValue(),'0');
+    assert.equal(await knob.locator('.tsugi-crossfade-cap').evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
+
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    assert.notEqual(await knob.locator('.tsugi-crossfade-cap').evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
+    const dialBox=await knob.boundingBox();
+    const cx=dialBox.x+dialBox.width/2, cy=dialBox.y+dialBox.height/2;
+    await page.mouse.move(cx-22,cy);
+    await page.mouse.down();
+    await page.mouse.move(cx-15,cy-16,{steps:5});
+    await page.mouse.move(cx,cy-22,{steps:5});
+    await page.mouse.up();
+    assert.equal(await seconds.getAttribute('aria-valuetext'),'3 seconds','clockwise drag lands on the next real detent');
+    assert.equal(await knob.locator('[data-active="true"]').count(),5);
+    assert.ok(await seconds.evaluate(input=>input===document.activeElement));
+    await page.mouse.wheel(0,-120);
+    await page.waitForFunction(()=>document.querySelector('[data-ui="crossfade-detent"] input')?.value==='2');
+    await seconds.press('ArrowLeft');
+    assert.equal(await seconds.inputValue(),'1');
+    if(screenshotDir) {
+      for (const [width,height] of [[2560,1440],[440,850]]) {
+        await page.setViewportSize({width,height});
+        await knob.scrollIntoViewIfNeeded();
+        const layout=await knob.evaluate(node=>{
+          const rect=node.getBoundingClientRect(), panel=node.closest('.tsugi-player-preferences').getBoundingClientRect();
+          return {size:rect.width,left:rect.left-panel.left,right:panel.right-rect.right,onscreen:rect.right<=innerWidth};
+        });
+        assert.ok(layout.size>=44&&layout.left>=12&&layout.right>=12&&layout.onscreen,JSON.stringify(layout));
+        await page.screenshot({path:join(screenshotDir,`music-crossfade-knob-${width}.png`),animations:'disabled'});
+      }
+      await page.setViewportSize({width:1440,height:1000});
+    }
+    await page.emulateMedia({reducedMotion:'reduce'});
     await closeCrossfade();
     await page.evaluate(()=>window.__youtubeSessionFixture.progress(177));
     const arm = async (after=0) => {
@@ -486,11 +528,11 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     await page.evaluate(()=>window.__youtubeSessionFixture.progress(177));
     const seekOffer=await arm(resumedOffer.fadeEpoch);
     await openCrossfade();
-    await choosePlayerSetting(seconds, '0');
+    await seconds.press('Home');
     await closeCrossfade();
     await sendOffer(event(seekOffer));
     assert.deepEqual(await loads(),beforeFade,'turning off revokes a queued offer');
-    await openCrossfade(); await choosePlayerSetting(seconds, '3'); await closeCrossfade();
+    await openCrossfade(); await seconds.press('Home'); await seconds.press('ArrowRight'); await closeCrossfade();
     const secondOffer=await arm(seekOffer.fadeEpoch);
     assert.ok(secondOffer.fadeEpoch>seekOffer.fadeEpoch);
     await sendOffer(event(firstOffer));
@@ -512,7 +554,7 @@ export async function verifyYouTubeSessionBrowser({ browser, origin, installDesk
     await sendOffer({type:'music-audio-state',request:priorityOffer.request,status:'ended',position:180,duration:180,error:null});
     await collection.locator('.tsugi-remote-track-play[aria-current="true"]').filter({hasText:'Collection track 3'}).waitFor();
     assert.equal((await loads()).length,beforeFade.length+1,'duplicate offers and stale EOF cannot advance twice');
-    await openCrossfade(); await choosePlayerSetting(seconds, '0'); await closeCrossfade();
+    await openCrossfade(); await seconds.press('Home'); await closeCrossfade();
     assert.ok(await page.evaluate(()=>window.__readerFixture.nativeMessages.some(m=>m.type==='music-audio-control'&&m.action==='fade-off')));
     assert.deepEqual(errors, []);
     // Exercise the detached entry point independently of the main router and engine.

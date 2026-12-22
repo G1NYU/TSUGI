@@ -24,7 +24,8 @@ import type { AudioBadgePreferences } from '@/lib/music/audio-badge-pack';
 import { AudioBadgeSettings } from './audio-badge-settings';
 import { ListeningMascotSettings, SeekBarSettings, type VisualSettingsState } from './player-visuals';
 import { TransportThemeSettings } from './transport-settings';
-import { nativeCrossfadeSeconds, type NativeCrossfadeSeconds } from '@/lib/music/youtube-music';
+import type { NativeCrossfadeSeconds } from '@/lib/music/youtube-music';
+import { CrossfadeDetent } from './crossfade-detent';
 
 function VisualizerPreview({mode,colors,accent}: {mode: MatrixMode;colors?:readonly string[];accent:string}) {
   const ref = React.useRef<HTMLCanvasElement>(null);
@@ -285,13 +286,7 @@ export function PlayerSettings({
 
         {crossfadeAvailable && <section className="tsugi-player-setting-group" aria-label={t`Playback transitions`}>
           <PlayerSettingHeading icon={LuAudioLines} title={t`Playback transitions`} />
-          <PlayerSettingChoice name={t`Crossfade duration`} label={t`Crossfade`} value={String(crossfadeSeconds)}
-            onValueChange={value=>onCrossfadeSeconds(nativeCrossfadeSeconds(Number(value)))}>
-              <option value="0">{t`Off`}</option>
-              <option value="3">{t`3 seconds`}</option>
-              <option value="5">{t`5 seconds`}</option>
-              <option value="8">{t`8 seconds`}</option>
-          </PlayerSettingChoice>
+          <CrossfadeDetent value={crossfadeSeconds} onChange={onCrossfadeSeconds} />
           <p className="mt-4 text-xs leading-5 text-[--tsugi-muted]"><Trans>Overlap consecutive YouTube Music tracks on Windows when the next track is ready. Applies to this session only. Shuffle and repeat-one use normal transitions.</Trans></p>
         </section>}
 
