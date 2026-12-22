@@ -50,6 +50,16 @@ export async function verifyWatchAutoplayBrowser({ browser, origin, installDeskt
       assert.equal(await trigger.evaluate(node=>document.activeElement===node),true,'keyboard selection returns focus to the control');
     };
     const capture=async (width)=>{
+      const clearance=await settings.evaluate(node=>{
+        for(let container=node.parentElement;container;container=container.parentElement)container.scrollTop=0;
+        const title=node.querySelector('[data-ui="settings-header"]').getBoundingClientRect();
+        const search=node.querySelector('[data-ui="settings-search"]').getBoundingClientRect();
+        const close=document.querySelector('[data-ui="window-controls"] button:last-child').getBoundingClientRect();
+        return {searchGap:title.top-search.bottom,closeGap:search.top-close.bottom,closeRight:innerWidth-close.right};
+      });
+      // The settings search is intentionally above the panel heading.
+      assert.ok(clearance.searchGap>=0&&clearance.closeGap>=0&&clearance.closeRight>=0,
+        `${width}px: header, search and window close need separate space: ${JSON.stringify(clearance)}`);
       await card.scrollIntoViewIfNeeded();
       const bounds=await card.evaluate(node=>{
         const area=node.getBoundingClientRect();
@@ -66,6 +76,36 @@ export async function verifyWatchAutoplayBrowser({ browser, origin, installDeskt
       assert.ok(Math.abs(bounds.fields[0].right-bounds.fields[1].right)<1,'control ends align');
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-autoplay-settings-'+width+'.png'),animations:'disabled'});
     };
+    const firstVersion=settings.getByRole('switch',{name:'Auto-play the first version',exact:true});
+    const measureSwitch=()=>firstVersion.evaluate(track=>{
+      const slot=track.getBoundingClientRect();
+      const knob=track.querySelector('.UI-Switch__thumb').getBoundingClientRect();
+      const on=track.getAttribute('aria-checked')==='true';
+      const rtl=getComputedStyle(track).direction==='rtl';
+      return {top:knob.top-slot.top,bottom:slot.bottom-knob.bottom,end:on!==rtl?slot.right-knob.right:knob.left-slot.left};
+    });
+    const checkSwitch=async(width)=>{
+      const assertCentered=async()=>{
+        const {top,bottom,end}=await measureSwitch();
+        assert.ok(top>=1&&Math.abs(top-bottom)<=0.1&&Math.abs(top-end)<=0.1,
+          `${width}px: switch thumb must be centered in the end cap (top ${top}, bottom ${bottom}, end ${end})`);
+      };
+      const checkEndpoints=async()=>{
+        await assertCentered();
+        await firstVersion.press('Space');
+        assert.equal(await firstVersion.evaluate(button=>button.matches(':focus-visible')),true);
+        assert.equal(await firstVersion.getAttribute('aria-checked'),'false');
+        await assertCentered();
+        await firstVersion.press('Space');
+        assert.equal(await firstVersion.getAttribute('aria-checked'),'true');
+      };
+      await firstVersion.hover();
+      await checkEndpoints();
+      await page.evaluate(()=>document.documentElement.dir='rtl');
+      await checkEndpoints();
+      await page.evaluate(()=>document.documentElement.removeAttribute('dir'));
+    };
+    await page.emulateMedia({reducedMotion:'reduce'});
     await openSettings();
     assert.equal((await resolution.textContent()).trim(),'Any resolution');
     assert.equal((await size.textContent()).trim(),'No size limit');
@@ -76,8 +116,10 @@ export async function verifyWatchAutoplayBrowser({ browser, origin, installDeskt
     await config.getByRole('button',{name:'Playback',exact:true}).click();
     assert.equal((await resolution.textContent()).trim(),'720p');
     assert.equal((await size.textContent()).trim(),'1 GB');
+    await checkSwitch(2560);
     await capture(2560);
     await page.setViewportSize({width:440,height:820});
+    await checkSwitch(440);
     await capture(440);
     await closeSettings();
 
