@@ -12,6 +12,7 @@ const poses = {
   answer: { yaw: -.04, pitch: -.035, spread: .015, intensity: 1.06 },
 } satisfies Record<TasteSignal, { yaw: number; pitch: number; spread: number; intensity: number }>;
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- GLSL source, not user-facing text.
 const vertexShader = `
   attribute float grain;
   uniform float spread;
@@ -30,6 +31,7 @@ const vertexShader = `
     front = smoothstep(-.49,.52,view.z + 7.7);
   }
 `;
+// eslint-disable-next-line lingui/no-unlocalized-strings -- GLSL source, not user-facing text.
 const fragmentShader = `
   uniform vec3 tone;
   uniform vec3 silver;

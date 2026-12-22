@@ -28,6 +28,12 @@ def gaussian(x, y, rx, ry):
 def add(x, y, z, intensity):
     points.append((x*.113, (y+2.4)*.121, (z-1.2)*.105, min(1,max(.02,intensity))))
 
+# Lift the mouth corners without changing the jaw or opening the lips.
+vertices = [
+    (x, y + .75 * gaussian(abs(x)-2.46, y+4.34, 1.15, 1.06), z)
+    for x, y, z in vertices
+]
+
 weights = []
 for face in faces:
     a,b,c = (vertices[i] for i in face)
@@ -45,7 +51,7 @@ for face in random.choices(faces,weights,k=3450):
     lips = gaussian(x,y+4.68,2.52,.47)
     bridge = gaussian(x,y+.04,1.13,3.6)
     cheeks = gaussian(abs(x)-4.5,y+.2,2.7,2.26)
-    intensity = .29 + .23*(x+7.7)/15.4 + .24*bridge + .21*cheeks - .56*socket - .24*lips
+    intensity = .29 + .23*(x+7.7)/15.4 + .24*bridge + .21*cheeks - .40*socket - .16*lips
     add(x,y,z,intensity+random.uniform(-.075,.095))
 
 def trace(ids, strength):
@@ -58,13 +64,12 @@ def trace(ids, strength):
 
 # Eyelids, brows and the lips read as anatomy, not as two UI lights.
 for contour in [[33,160,159,158,133],[362,385,386,387,263]]:
-    trace(contour,.70)
+    trace(contour,.60)
 for contour in [[33,144,145,153,154,133],[362,380,374,373,263]]:
-    trace(contour,.42)
+    trace(contour,.32)
 for contour in [[70,63,105,66,107],[336,296,334,293,300]]:
-    trace(contour,.64)
-trace([61,40,37,0,267,270,291],.49)
-trace([61,40,39,37,0,267,269,270,291],.41)
+    trace(contour,.52)
+trace([61,78,191,80,81,82,13,312,311,310,415,308,291],.43)
 
 # A swept, closed cranium behind the face rim. Deliberately no portrait hair
 # texture: the material is formed by grains, silhouettes and silver highlights.
