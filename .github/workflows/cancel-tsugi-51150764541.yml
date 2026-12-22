@@ -1,0 +1,27 @@
+name: Cancel TSUGI production run 51150764541
+on:
+  push:
+    branches: [ops/cancel-tsugi-51150764541]
+permissions:
+  actions: write
+jobs:
+  cancel:
+    if: github.repository == 'G1NYU/TSUGI'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Stop the exact production run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          endpoint="repos/G1NYU/TSUGI/actions/runs/51150764541"
+          gh api "$endpoint" | jq -e --arg sha "8035910a7b1e96cb506c3d8a58c37d0d9e05e51a" '
+            .head_sha == $sha and .name == "TSUGI 1.0.5 Windows production draft"
+          ' >/dev/null
+          status=$(gh api "$endpoint" --jq .status)
+          if [ "$status" = completed ]; then
+            gh api "$endpoint" --jq .conclusion
+            exit 0
+          fi
+          gh api -X POST "$endpoint/cancel"
