@@ -12,6 +12,35 @@
     min-block-size: 44px;
   }
 }
+/* Pills outside the common action component: put the finish on the actual
+ * capsule, not on its text, circular icons, or separate search input. A
+ * travelling selection owns the finish in segmented controls. */
+@media (forced-colors: none) {
+  :root[data-host='desktop'] :is(
+    button.rounded-full:not(.UI-IconButton__root,.UI-CloseButton__root,[aria-label]:empty,[role='switch']),
+    .UI-Badge__root.rounded-full,
+    [data-ui='pill-tab'],[data-ui='genre-pill'],[data-ui='season-pill'],
+    [data-ui='live-pill'],[data-ui='remote-pill'],
+    [data-ui='top-tabs'][data-style='pill'] .glass-surface,
+    [data-selection-glide='pill'] > .tsugi-selection-glide,
+    .watch-panel .seg > .glide,
+    .tsugi-global-appearance .tsugi-accent-options > button,
+    .tsugi-world-setup .tsugi-onboarding-actions button,
+    .tsugi-video-shell [data-ui='mobile-nav-item'][aria-current='page'],
+    .tsugi-source-health-compact-face,
+    .oto-reference-automix,
+    .oto-listen-workspace :is(.oto-listen-automix button,.oto-listen-record-actions > button:not(.oto-listen-play)),
+    .oto-anime-music :is(.screening-theme-slot,.screening-source-link,.program .provider-bar .dots-choice),
+    .oto-audio-badges[data-audio-pack-style='capsule'] > .audio-pack-badge:not([data-kind='detail']),
+    .tsugi-watch-search-trigger,.tsugi-watch-context-search,
+    .tsugi-saved-open,
+    .tsugi-saved-filters button:is([aria-pressed='true'],:hover),
+    .tsugi-home-collection-pin:not([aria-pressed='true']),
+    .yomi-source-language-static
+  ) {
+    background-image:var(--tsugi-pill-finish)!important;
+  }
+}
 @media (forced-colors: none) {
   [data-page] :is(button, span)[data-surface-finish="glass-pill"] {
     --pill-ink: var(--tsugi-ink, #edf0f7);

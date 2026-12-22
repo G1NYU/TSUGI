@@ -474,3 +474,10 @@ Additional annotated AIOStreams Home items:
 ## December 13 — Installed build follow-up
 
 Follow the [seven screenshot checks](design/2026-12-13-installed-feedback.md) for precise acceptance. Physical Windows timing remains its own gate; passing browser fixtures only establishes the tested UI and simulated actions.
+
+### Shared pill finish (2026-12-22)
+
+- One gradient, `--tsugi-pill-finish`, covers the existing switch tracks, action capsules, search shells and choice pills, travelling selections, pill-style filters and tabs, and capsule badges. Both native and shared-component controls retain their original semantics, keyboard focus, checked state, accent, and shape.
+- Only the visible capsule owns the finish in an enclosed control. Search text stays on a transparent input; moving selectors keep their finish on the selected layer rather than creating a second background on the active button.
+- Intentionally flat navigation, icon circles, toggles with square checkboxes, and slider/progress tracks are not capsules. Forced colors keep system styling and transparent artwork itself is not recolored.
+- Browser regression probes cover app settings on/off, the Music drawer’s search, choice and selection layer, Watch search, Reader toggles, and the Vault action and filter pills.

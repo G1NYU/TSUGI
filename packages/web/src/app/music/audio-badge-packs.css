@@ -57,9 +57,11 @@
   --badge-detail-base:#eeeae2;
   --badge-detail-ink:#11151a;
 }
+/* The capsule sheen layers over the readout's hue rather than replacing it. */
+.oto-audio-badges[data-audio-pack-style="capsule"] { --badge-capsule-finish:var(--tsugi-pill-finish); }
 .oto-audio-badges[data-audio-pack] > [data-kind=detail]:is(.audio-pack-badge,[data-tone]) {
   color:var(--badge-detail-ink);
-  background:linear-gradient(110deg,
+  background:var(--badge-capsule-finish,none),linear-gradient(110deg,
     color-mix(in srgb,var(--badge-hue) 27%,var(--badge-detail-base)),
     color-mix(in srgb,var(--badge-hue) 8%,var(--badge-detail-base)));
   border-color:transparent;

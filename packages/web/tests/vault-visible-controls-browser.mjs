@@ -237,6 +237,10 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     assert.equal(await row('vault-book-done').count(),0);
     assert.ok((await search.boundingBox()).width>=80,'filtering out the completed archive keeps the query input usable');
     const kinds=vault.getByRole('group',{name:'Download type',exact:true});
+    const selectedFilterPill=kinds.locator('.tsugi-selection-glide');
+    await selectedFilterPill.waitFor({state:'visible'});
+    assert.match(await selectedFilterPill.evaluate(el=>getComputedStyle(el).backgroundImage),/^linear-gradient\(168deg,/, 'Vault selection uses the same finish as its action pills');
+
     const musicFilter=kinds.getByRole('button',{name:'Music',exact:true});
     await musicFilter.click();
     for(const width of [2560,440]){

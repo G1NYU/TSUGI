@@ -101,7 +101,7 @@
 .tsugi-required-panel .tsugi-watch-key-form[data-illustrated]>button{
   position:relative;display:flex;align-items:center;justify-content:center;min-height:55px;margin-top:5px;
   padding:12px 48px;border-radius:var(--tsugi-action-radius,999px);font-weight:750;font-size:clamp(14px,1.2vw,18px);color:#18131c;white-space:normal;overflow-wrap:anywhere;
-  background:linear-gradient(150deg,color-mix(in srgb,var(--setup-highlight) 72%,white),var(--setup-highlight));
+  background:var(--tsugi-pill-finish),linear-gradient(150deg,color-mix(in srgb,var(--setup-highlight) 72%,white),var(--setup-highlight));
   box-shadow:0 8px 22px color-mix(in srgb,var(--setup-highlight) 22%,transparent);
 }
 .tsugi-required-panel .tsugi-watch-key-form[data-illustrated]>button svg{position:absolute;inset-inline-end:20px;width:22px;height:22px}

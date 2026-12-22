@@ -63,6 +63,8 @@ export async function verifyWatchSearchPalette({browser,origin,installDesktopFix
     };
     await trigger.waitFor();await trigger.focus();
     await page.keyboard.press('Control+k');await dialog.waitFor();
+    const searchPill=dialog.locator('.tsugi-watch-search-field[data-tsugi-search="compact"]');
+    assert.match(await searchPill.evaluate(el=>getComputedStyle(el).backgroundImage),/^linear-gradient\(168deg,/, 'search uses the shared capsule finish');
     assert.equal(await focused(input),true,'Ctrl+K focuses the real search field');
     await capture('search-idle-1440');
     if(verify){

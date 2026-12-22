@@ -294,6 +294,10 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     assert.equal(await playerChoiceValue(layout),'offcut','keyboard selection moves the same four-way control');
     await layout.getByRole('button',{name:'Offcut',exact:true}).press('ArrowLeft');
     assert.equal(await playerChoiceValue(layout),'nocturne');
+    const selectedPill=layout.locator('.tsugi-selection-glide');
+    await selectedPill.waitFor({state:'visible'});
+    assert.match(await selectedPill.evaluate(el=>getComputedStyle(el).backgroundImage),/^linear-gradient\(168deg,/, 'the travelling layout pill uses the shared finish');
+
     await settings.evaluate(node => { node.scrollTop = 0; });
     await page.mouse.move(110, 150);
     await layout.getByRole('button',{name:'Nocturne',exact:true}).blur();
@@ -304,7 +308,7 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
       return [header.backgroundColor, search.backgroundColor, search.backgroundImage, shell.backgroundImage, shell.borderRadius];
     });
     assert.ok(neutral[0] === 'rgba(0, 0, 0, 0)' && neutral[1] === 'rgba(0, 0, 0, 0)' && neutral[2]==='none' &&
-      neutral[3].startsWith('linear-gradient') && parseFloat(neutral[4])>=100,
+      neutral[3].startsWith('linear-gradient(168deg,') && parseFloat(neutral[4])>=100,
       'the translucent pill, not the input or header, supplies the search material: ' + JSON.stringify(neutral));
     const assertTitleSpacing=async()=>{
       const titleMetrics=await settings.evaluate(node=>{
@@ -422,6 +426,15 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
       await checkSwitch('Two-color gradient');
       await shot('TSUGI Player settings - gradient switch '+page.viewportSize().width);
       await choosePlayerSetting(colors,oldColors);
+      await find.fill('badge pack');
+      const badge= settings.getByRole('combobox',{name:'Audio badge pack',exact:true});
+      const oldBadge=await playerChoiceValue(badge);
+      await choosePlayerSetting(badge,'capsule');
+      const preview=settings.locator('[data-ui="audio-badge-preview"][data-audio-pack-style="capsule"]');
+      const badgePaint=await preview.locator('[data-kind="detail"]').first().evaluate(el=>getComputedStyle(el).backgroundImage);
+      assert.match(badgePaint,/^linear-gradient\(168deg,.*linear-gradient\(110deg,/, 'capsule badges keep their colored technical readouts under the common finish');
+      await shot('TSUGI Player settings - pill badge preview '+page.viewportSize().width);
+      await choosePlayerSetting(badge,oldBadge);
       await find.fill('');
     };
     await checkWheel();
@@ -443,6 +456,7 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     await find.fill('mércury');
     await transport.waitFor();
     assert.equal(await layout.isVisible(), false, 'search filters other sections and finds translated option text');
+    assert.match(await transport.evaluate(el=>getComputedStyle(el).backgroundImage),/^linear-gradient\(168deg,/, 'the choice pill uses the same finish');
     const triggerElement = await transport.elementHandle();
     await transport.press('Space');
     const menuId = await triggerElement.getAttribute('aria-controls');
