@@ -177,9 +177,13 @@ export async function verifyExplorerAudioBrowser({browser,origin,installDesktopF
       await drag.scrollIntoViewIfNeeded();
       const bounds=await drag.evaluate(node=>{
         const tool=node.getBoundingClientRect(),row=node.closest('.tsugi-collection-row').getBoundingClientRect();
-        return {width:tool.width,height:tool.height,inside:tool.left>=row.left&&tool.right<=row.right&&tool.top>=row.top&&tool.bottom<=row.bottom};
+        const focus=getComputedStyle(node);
+        return {width:tool.width,height:tool.height,inside:tool.left>=row.left&&tool.right<=row.right&&tool.top>=row.top&&tool.bottom<=row.bottom,
+          outline:focus.outlineColor,offset:focus.outlineOffset};
       });
       assert.ok(bounds.inside&&bounds.width>=36&&bounds.height>=40, 'Explorer action sits inside its Library row: '+JSON.stringify(bounds));
+      assert.notEqual(bounds.outline,'rgb(255, 255, 255)','Explorer action uses the app accent on keyboard focus');
+      assert.equal(bounds.offset,'-2px');
       if(screenshotDir)await page.screenshot({path:screenshotDir+'/explorer-audio-drag-'+width+'.png',animations:'disabled'});
     }
     const rect=await drag.boundingBox();

@@ -11,6 +11,7 @@ export function ExplorerOriginal({ token }: { token: string }) {
     type="button"
     data-ui="music-explorer-original"
     data-nav-native-activation=""
+    data-focus="own"
     className="tsugi-icon-action oto-library-explorer cursor-grab active:cursor-grabbing"
     aria-label={t`Show original in Explorer`}
     title={t`Show in Explorer or drag to copy`}
