@@ -1,3 +1,4 @@
+import { Artwork } from '@/components/media/cards';
 import { useAppearance } from '@/components/shell/watch-preferences';
 import React from 'react';
 import { Trans } from '@lingui/react/macro';
@@ -8,7 +9,7 @@ import type { WatchEntryPane } from '@/lib/desktop-area';
 import { StremioAddonSettings, type WatchBrowseLayout } from '@/components/shell/stremio-addon-settings';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { appEngine } from '@/lib/hosts/shell/player';
-import { consumeAddonMedia, beginAddonStreams, pollAddonStreams, cancelAddonStreams, retryAddonStreams, loadAllAddonSubtitles, prepareAddonMedia, saveWatchProgress, type AddonOptions, type AddonStreamGroup, type AddonVideo, type WatchPlayback, type WatchProgress } from '@/lib/hosts/shell/stremio';
+import { consumeAddonMedia, beginAddonStreams, pollAddonStreams, cancelAddonStreams, retryAddonStreams, loadAllAddonSubtitles, prepareAddonMedia, loadTmdbTitle, saveWatchProgress, type AddonOptions, type AddonStreamGroup, type AddonVideo, type WatchPlayback, type WatchPlaybackReturn, type WatchProgress, type TmdbTitle, type WatchCertification } from '@/lib/hosts/shell/stremio';
 import { useMediaPresence } from '@/lib/rich-presence';
 import { watchPresenceArtwork } from '@/lib/presence-artwork';
 import { usePlayerPage, PageSubtitle, PlayerStats } from '@/app/player/page';
@@ -22,9 +23,12 @@ import { PlayerControls } from '@/features/player/controls';
 import { WatchEpisodeSelector } from '@/features/player/watch-episode-selector';
 import { useTrailerCovers } from '@/features/trailers/preview';
 import { AddonVersionList,StreamBackdrop,StreamTitleStrip } from '@/features/versions/addon-versions';
+import { watchCountryFromLocales } from '@/lib/hosts/shell/watch-presentation';
+import { readWatchHomeLayout } from '@/lib/hosts/shell/watch-home-layout';
 import { watchImdbBackdrop } from '@/lib/hosts/shell/watch-artwork';
 import { FiRefreshCw } from 'react-icons/fi';
-import { chooseDirectNextVersion,choosePreferredVersion,readContinuityPreference } from '@/lib/hosts/shell/watch-version-preference';
+import { chooseDirectNextVersion,readContinuityPreference } from '@/lib/hosts/shell/watch-version-preference';
+import { chooseAutoplayVersion } from '@/lib/hosts/shell/watch-autoplay';
 import { reconcileProgressiveStreamGroups } from '@/lib/hosts/shell/watch-stream-progress';
 import { leaveFullscreen } from '@/lib/playback/fullscreen';
 import { usePlayer } from '@/lib/playback/use-player';
@@ -49,7 +53,7 @@ type Viewing={playback:WatchPlayback;viewingId:string};
 export function DirectWatchPage({openWelcome,openVideo,initialProfileId,initialPane='hubs',initialAnimeSearch,settingsOpen=false,onProfileSelected,onHubSelected,onVideoActive}:{openWelcome:()=>void;openVideo:()=>void;initialProfileId?:number;initialPane?:WatchEntryPane;initialAnimeSearch?:string;settingsOpen?:boolean;onProfileSelected?:(id:number|undefined)=>void;onHubSelected?:(pane:'home'|'anime')=>void;onVideoActive?:(active:boolean)=>void}){
   const [viewing,setViewing]=React.useState<Viewing|null>(null);
   const [historyError,setHistoryError]=React.useState(false);
-  const [returnedPlayback,setReturnedPlayback]=React.useState<WatchPlayback|null>(null);
+  const [returnedPlayback,setReturnedPlayback]=React.useState<WatchPlaybackReturn|null>(null);
   const [browseLayout,setBrowseLayout]=React.useState<WatchBrowseLayout>('profiles');
   const outerScrollRoot=React.useContext(ScrollRoot);
   const [browseScrollRoot,setBrowseScrollRoot]=React.useState<HTMLElement|null>(null);
@@ -73,9 +77,40 @@ export function DirectWatchPage({openWelcome,openVideo,initialProfileId,initialP
       </ScrollRoot.Provider>
     </div>
     {playing&&viewing&&<DirectPlayer key={playing.grantId??'review:'+playing.selection?.reviewId} playback={playing} viewingId={viewing.viewingId}
-      close={()=>{setReturnedPlayback(playing);setViewing(null);}} switchPlayback={playback=>setViewing({playback,viewingId:playback.videoId===playing.videoId?viewing.viewingId:newViewingId()})}
+      close={failed=>{setReturnedPlayback({playback:playing,failed});setViewing(null);}} switchPlayback={playback=>setViewing({playback,viewingId:playback.videoId===playing.videoId?viewing.viewingId:newViewingId()})}
       onHistoryError={setHistoryError}/>}
   </main>;
+}
+
+function WatchStartup({title,titleLogo,titlePoster}: Pick<WatchPlayback,'title'|'titleLogo'|'titlePoster'>){
+  return <div className="tsugi-watch-startup" role="status" aria-label={t({id:"Starting playback",message:"Starting playback"})}>
+    <div className="tsugi-watch-startup-mark" aria-hidden="true">
+      {titleLogo&&<Artwork eager highPriority src={titleLogo} alt="" className="tsugi-watch-startup-logo" standIn={<span hidden/>}/>}
+      {titlePoster&&<span className="tsugi-watch-startup-cover"><Artwork eager src={titlePoster} alt="" standIn={<span hidden/>}/></span>}
+      <span className="tsugi-watch-startup-title">{title}</span>
+    </div>
+    <span aria-hidden="true"><Trans id="Starting playback…">Starting playback…</Trans></span>
+  </div>;
+}
+
+const CONTENT_ADVISORY_MS=5500;
+function WatchContentAdvisory({certifications,profileId,started}: {
+  certifications:WatchCertification[];profileId:number;started:boolean;
+}){
+  const [closed,setClosed]=React.useState(false);
+  React.useEffect(()=>{
+    if(!started)return;
+    const timeout=setTimeout(()=>setClosed(true),CONTENT_ADVISORY_MS);
+    return ()=>clearTimeout(timeout);
+  },[started]);
+  if(!started||closed||!certifications.length)return null;
+  const region=readWatchHomeLayout(profileId).region??watchCountryFromLocales(navigator.languages);
+  const rating=certifications.find(entry=>entry.region===region)??certifications.find(entry=>entry.region==='US');
+  if(!rating)return null;
+  return <aside className="tsugi-watch-content-advisory" role="status" aria-label={t({id:"Content rating",message:"Content rating"})}>
+    <div><strong>{rating.rating}</strong> <span>{rating.region}</span></div>
+    {!!rating.descriptors?.length&&<p>{rating.descriptors.join(' · ')}</p>}
+  </aside>;
 }
 
 type Dialog='versions'|'subtitles'|'episodes';
@@ -84,7 +119,15 @@ type StreamRequest={queryId?:number;cancelled:boolean;direct:boolean;timer?:numb
 const DIRECT_LOOKUP_MS=6000;
 /** Provider adapter only. The native engine, state controller, track menus,
  * controls, styling, keyboard shortcuts and seek bar are the AIO player. */
-function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{playback:WatchPlayback;viewingId:string;close:()=>void;switchPlayback:(next:WatchPlayback)=>void;onHistoryError:(failed:boolean)=>void}){
+function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{playback:WatchPlayback;viewingId:string;close:(failed:boolean)=>void;switchPlayback:(next:WatchPlayback)=>void;onHistoryError:(failed:boolean)=>void}){
+  const [openingMetadata,setOpeningMetadata]=React.useState<TmdbTitle|null>(null);
+  const {profileId,mediaType,itemId}=playback;
+  React.useEffect(()=>{
+    if(playback.certifications)return;
+    let active=true;
+    void loadTmdbTitle(profileId,mediaType,itemId).then(title=>{if(active)setOpeningMetadata(title);},()=>{});
+    return ()=>{active=false;};
+  },[profileId,mediaType,itemId,playback.certifications]);
   const [appearance]=useAppearance(playback.profileId);
   const mounted=React.useRef(false),closing=React.useRef(false),completed=React.useRef(false);
   const current=React.useRef<PlayerController|null>(null);
@@ -112,6 +155,8 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
   const [lead]=useSetting(settings.next.lead);
   const [countdown]=useSetting(settings.next.countdown);
   const [fallbackFirst]=useSetting(settings.next.fallbackFirst);
+  const [maxQuality]=useSetting(settings.playback.watchAutoplayMaxQuality);
+  const [maxSizeGb]=useSetting(settings.playback.watchAutoplayMaxSizeGb);
   const [stillWatching]=useSetting(settings.next.stillWatching);
   const [chapterSkips]=useSetting(settings.playback.chapterSkips);
   const autoplay=prefs.EnableNextEpisodeAutoPlay!==false;
@@ -180,7 +225,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
     closing.current=true;stopVersions();setLeaving(true);
     if(current.current?.state.started)current.current.setPaused(true);
     await checkpoint(true);leaveFullscreen();
-    if(mounted.current)close();
+    if(mounted.current)close(!!current.current?.state.error||loadTimedOut);
   }
   const latestLeave=useLatest(leave);
   const latestCheckpoint=useLatest(checkpoint);
@@ -278,10 +323,10 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
           }
           if(snapshot.done){
             if(mode==='autoplay'&&video&&!flight.current){
-              const choices=sorted.flatMap(group=>group.options?group.options.rows.flatMap((row,index)=>row.supported?[{result:group.options!,index}]:[]):[]);
-              const chosen=preference?choosePreferredVersion(sorted,preference):(choices.length===1||fallbackFirst)?choices[0]:undefined;
-              if(chosen){stopVersions(false);await run(()=>switchTo(chosen.result,chosen.index,video,true));}
-              else if(preference)setNotice(t`Remembered stream is unavailable or ambiguous. Choose a stream.`);
+              const choice=chooseAutoplayVersion(sorted,preference,{maxQuality,maxSizeGb},fallbackFirst);
+              if(choice.kind==='play'){stopVersions(false);await run(()=>switchTo(choice.result,choice.index,video,true));}
+              else if(choice.kind==='filtered')setNotice(t({id:"No stream matches your autoplay filters. Choose a stream.",message:"No stream matches your autoplay filters. Choose a stream."}));
+              else if(choice.kind==='continuity')setNotice(t`Remembered stream is unavailable or ambiguous. Choose a stream.`);
             }
             break;
           }
@@ -319,7 +364,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
         profileId:playback.profileId,mediaType:playback.mediaType,itemId:playback.itemId,
         videoId:video?.id??playback.videoId,title:playback.title,
         episodeTitle:video?.name??playback.episodeTitle,startMs,anime:playback.anime,
-        titleArtwork:playback.titleArtwork,episodeArtwork:same?playback.episodeArtwork:undefined,
+        titleArtwork:playback.titleArtwork,titleLogo:playback.titleLogo,titlePoster:playback.titlePoster,certifications:playback.certifications,episodeArtwork:same?playback.episodeArtwork:undefined,
         videos:playback.videos,routes:same?playback.routes:video?.routes,refractTitleIds:playback.refractTitleIds,streamSources:playback.streamSources,subtitleSources:playback.subtitleSources,
         selection:{reviewId:result.reviewId,optionIndex:index}
       });
@@ -372,6 +417,8 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
   React.useEffect(()=>{if((counting&&leftMs===0)||(ended&&autoplay&&!dismissed&&!dialog&&!directLookup&&!busy&&!failure))advance.current();},[counting,leftMs,ended,autoplay,dismissed,dialog,directLookup,busy,failure,advance]);
   const nextItem:BaseItemDto|null=next?{Id:next.id,Name:next.name,Type:'Episode',SeriesName:playback.title,ParentIndexNumber:next.season??undefined,IndexNumber:next.episode??undefined}:null;
   return <section ref={playerSurface} className="fixed inset-0 text-white" data-page="player" data-ui="direct-watch-player" style={{'--watch-player-title':appearance.player+'px'} as React.CSSProperties} aria-label={playback.title}>
+    {!state.started&&!failure&&!leaving&&!ended&&<WatchStartup title={playback.title} titleLogo={playback.titleLogo??openingMetadata?.logo} titlePoster={playback.titlePoster??openingMetadata?.poster}/>}
+    {!failure&&!leaving&&!ended&&<WatchContentAdvisory profileId={profileId} certifications={playback.certifications??openingMetadata?.certifications??[]} started={state.started}/>}
     <PageSubtitle text={player.subtitleText} lift={player.subtitleLift} style={subtitleStyle}/>
     {player.stats&&<PlayerStats rows={player.stats.rows}/>}
     {asking&&nextItem?<StillWatching next={nextItem} title={nextItem.Name??''} loading={busy} onContinue={()=>{setAsking(false);openVersions(next!,'autoplay');}} onBack={()=>void leave()}/>:leaving||ended||failure?<div className="fixed inset-0 z-20 grid place-items-center bg-black/70 p-6">

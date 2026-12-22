@@ -6,6 +6,7 @@ import { WatchIcon, navigationIcon, settingsIcon } from './watch-icons';
 import { readWatchRatingFlags, writeWatchRatingFlag, WatchPosterCard, WatchRatingBadges, WatchRatingScope, type WatchRatingFlags } from './watch-rating-badges';
 import { discordShareActions } from '@/components/media/discord-share';
 import { watchShare } from '@/lib/discord-share-model';
+import { useLatest } from '@/hooks/use-latest';
 import { firstPublicPresenceArtwork } from '@/lib/presence-artwork';
 import { ProviderMark, ProviderRating, providerMarkId } from '@/components/provider-mark';
 import React from 'react';
@@ -56,7 +57,8 @@ import { settings, useSetting } from '@/lib/settings';
 import { amvsEnabledNow, useAmvsEnabled } from '@/lib/amv-preferences';
 import { WatchPlaybackSettings, isWatchPlaybackSection, type WatchPlaybackSection } from '@/app/settings/page';
 import { AddonVersionList,StreamBackdrop,StreamTitleStrip } from '@/features/versions/addon-versions';
-import { choosePreferredVersion,readContinuityPreference } from '@/lib/hosts/shell/watch-version-preference';
+import { chooseAutoplayVersion } from '@/lib/hosts/shell/watch-autoplay';
+import { readContinuityPreference } from '@/lib/hosts/shell/watch-version-preference';
 import { reconcileProgressiveStreamGroups } from '@/lib/hosts/shell/watch-stream-progress';
 import { isWatchMovie, titleIdentityRoutes, mergeAliasMetadata, watchVideoRoutes } from '@/lib/hosts/shell/watch-identities';
 import { refractTitleIds } from '@/lib/hosts/shell/refract-playback-identity';
@@ -65,7 +67,7 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { SourceHealthBadge, SourceHealthCheck } from './source-health';
 import { healthSource, readHealthFailure, sourceHealth } from '@/lib/source-health';
-import { AddonError, retryAddonImport, cancelAddonImport, type ImportResult, listAddons, reviewAddon, mutateAddon, cancelAddonReview, loadAddonCatalog, listAddonProfiles, mutateAddonProfile, type ProfileState, type ProfileMutation, type AddonSource, type AddonReview, type CatalogPage, type Mutation, loadAddonMetadata, loadAddonOptions, beginAddonStreams, pollAddonStreams, cancelAddonStreams, retryAddonStreams, type AddonStreamGroup, type AddonMetadata, type AddonVideo, type AddonOptions, listWatchHistory, completeWatch, removeWatchHistory, type WatchPlayback, type WatchProgress, type WatchHistoryEntry, loadTmdbTitle, loadTmdbIdentity, loadTmdbSeason, type TmdbTitle, type TmdbEpisode, type VideoRoute } from '@/lib/hosts/shell/stremio';
+import { AddonError, retryAddonImport, cancelAddonImport, type ImportResult, listAddons, reviewAddon, mutateAddon, cancelAddonReview, loadAddonCatalog, listAddonProfiles, mutateAddonProfile, type ProfileState, type ProfileMutation, type AddonSource, type AddonReview, type CatalogPage, type Mutation, loadAddonMetadata, loadAddonOptions, beginAddonStreams, pollAddonStreams, cancelAddonStreams, retryAddonStreams, type AddonStreamGroup, type AddonMetadata, type AddonVideo, type AddonOptions, listWatchHistory, completeWatch, removeWatchHistory, type WatchPlayback, type WatchPlaybackReturn, type WatchProgress, type WatchHistoryEntry, loadTmdbTitle, loadTmdbIdentity, loadTmdbSeason, type TmdbTitle, type TmdbEpisode, type VideoRoute } from '@/lib/hosts/shell/stremio';
 
 function feedback(reason: unknown) {
   const code=reason instanceof AddonError?reason.code:'request';
@@ -125,9 +127,11 @@ function watchHealthFailure(reason: unknown) {
 
 export type WatchBrowseLayout = 'profiles' | 'setup' | 'hubs' | 'rail';
 
-export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProfileId,onProfileSelected,onHubSelected,onPlay,returnedPlayback,historyActive=false,setupConnections=false,initialPane='addons',initialAnimeSearch='',openServer}:{onBrowseLayout?:(layout:WatchBrowseLayout)=>void;initialProfileId?:number;onProfileSelected?:(id:number|undefined)=>void;onHubSelected?:(pane:'home'|'anime')=>void;workspace?:boolean;openServer?:()=>void;onPlay?:(playback:WatchPlayback)=>void;returnedPlayback?:WatchPlayback|null;historyActive?:boolean;setupConnections?:boolean;initialPane?:WatchEntryPane;initialAnimeSearch?:string}={}){
+export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProfileId,onProfileSelected,onHubSelected,onPlay,returnedPlayback,historyActive=false,setupConnections=false,initialPane='addons',initialAnimeSearch='',openServer}:{onBrowseLayout?:(layout:WatchBrowseLayout)=>void;initialProfileId?:number;onProfileSelected?:(id:number|undefined)=>void;onHubSelected?:(pane:'home'|'anime')=>void;workspace?:boolean;openServer?:()=>void;onPlay?:(playback:WatchPlayback)=>void;returnedPlayback?:WatchPlaybackReturn|null;historyActive?:boolean;setupConnections?:boolean;initialPane?:WatchEntryPane;initialAnimeSearch?:string}={}){
   const desktopArea=useDesktopArea();
   const [autoPlayFirst]=useSetting(settings.playback.autoPlayFirst);
+  const [maxQuality]=useSetting(settings.playback.watchAutoplayMaxQuality);
+  const [maxSizeGb]=useSetting(settings.playback.watchAutoplayMaxSizeGb);
   const [autoTrailer,setAutoTrailer]=useSetting(settings.interface.watchTitleTrailer);
   const [manualTrailer,setManualTrailer]=React.useState(false);
   const [boardSearch,setBoardSearch]=React.useState('');
@@ -248,14 +252,13 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
   const [episodeFilter,setEpisodeFilter]=React.useState<'all'|'unwatched'|'watched'>('all');
   const [sourceOpen,setSourceOpen]=React.useState(false);
   const sourceTrigger=React.useRef<HTMLElement|null>(null);
-  const suppressSourceFocus=React.useRef(false);
   const streamRequest=React.useRef<{profileId:number;queryId?:number;cancelled:boolean}|null>(null);
   const [streamPending,setStreamPending]=React.useState<number|null>(null);
   const streamBack=React.useRef<HTMLButtonElement>(null);
   const streamDialog=React.useRef<HTMLElement>(null);
   const browseTrigger=React.useRef<HTMLElement|null>(null);
   const browseScroll=React.useRef<{element:Element;top:number;left:number}[]>([]);
-  const handledReturn=React.useRef<WatchPlayback|null>(null);
+  const handledReturn=React.useRef<WatchPlaybackReturn|null>(null);
   const [resumeEntry,setResumeEntry]=React.useState<WatchProgress|null>(null);
   const [options,setOptions]=React.useState<({sourceId:number;subtitles:boolean}&AddonOptions)|null>(null);
   const [streamGroups,setStreamGroups]=React.useState<AddonStreamGroup[]|null>(null);
@@ -301,14 +304,14 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
   const closeStreams=React.useCallback(()=>{
     if(flight.current)return;
     stopStreams();setSourceOpen(false);
-    if(!suppressSourceFocus.current)requestAnimationFrame(()=>{
+    requestAnimationFrame(()=>{
       const trigger=sourceTrigger.current;
       if(trigger?.isConnected&&trigger.getClientRects().length&&!trigger.closest('[hidden],[inert]')&&!trigger.matches(':disabled'))trigger.focus({preventScroll:true});
       else detailRef.current?.focus({preventScroll:true});
     });
   },[stopStreams]);
   React.useEffect(()=>{
-    if(!automatic||!sourceOpen)return;
+    if(!automatic||!sourceOpen||!historyActive)return;
     const dialog=streamDialog.current;
     if(!dialog)return;
     const focusBack=()=>{
@@ -347,7 +350,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
       window.removeEventListener('resize',resize);
       window.removeEventListener('keydown',keydown,true);
     };
-  },[automatic,sourceOpen,closeStreams]);
+  },[automatic,sourceOpen,historyActive,closeStreams]);
   function clearTitle(){followOrigin.current=null;setSeriesLinks(null);setManualTrailer(false);titleRequest.current=null;setTitleLoading(false);setTmdbSelectionId(undefined);stopStreams();setCinema(null);setSeasonArt(null);setTitle(null);setDetails(null);setVideoId('');setSeasonChoice(null);setDetailTab(null);setEpisodeFilter('all');setSourceOpen(false);setOptions(null);setResumeEntry(null);setStreamGroups(null);setAutomatic(false);}
   function rememberBrowse(opener?:HTMLElement){
     browseTrigger.current=opener??(document.activeElement instanceof HTMLElement?document.activeElement:null);
@@ -377,7 +380,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
   function seasonOf(video:AddonVideo){return video.season===null?'other':String(video.season);}
   function showSources(trigger:HTMLElement|null=document.activeElement instanceof HTMLElement?document.activeElement:null){
     sourceTrigger.current=trigger;
-    suppressSourceFocus.current=false;setSourceOpen(true);
+    setSourceOpen(true);
   }
   function clearPage(){setPage(null);seen.current.clear();clearTitle();}
   function choose(next:typeof selection){setSelection(next);setFilters(new Map());clearPage();}
@@ -606,13 +609,12 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
       titleCinema?.poster,metadata?.poster,item.poster,...(item.posterAlternatives??[]));
     rememberWatchArtwork(profileId,{mediaType:item.mediaType,itemId:item.id,videoId:video},still,played?.thumbnail,cinema?.background,metadata?.background,item.background,metadata?.poster,item.poster,...(item.posterAlternatives??[]));
     if(!mounted.current)return;
-    suppressSourceFocus.current=true;setSourceOpen(false);setOptions(null);setStreamGroups(null);
     // Like in-player version changes, prepare the grant only once the native
     // engine has mounted. A previous player-stop or passive UI read must not
     // destroy an already-issued capability before it can be consumed.
     onPlay({profileId,selection:{reviewId:picked.reviewId,optionIndex:index},mediaType:item.mediaType,itemId:item.id,videoId:video,title:metadata?.name??item.name,
       episodeTitle:isWatchMovie(item.mediaType)?null:metadata?.videos.find(v=>v.id===video)?.name??episodeTitle,
-      titleArtwork,episodeArtwork:episodeArtwork?{videoId:video,url:episodeArtwork}:undefined,
+      titleArtwork,certifications:titleCinema?.certifications,titleLogo:titleCinema?.logo,titlePoster:titleCinema?.poster??metadata?.poster??item.poster,episodeArtwork:episodeArtwork?{videoId:video,url:episodeArtwork}:undefined,
       startMs,anime:pane==='anime'||item.mediaType.startsWith('anime')||item.id.startsWith('kitsu:')||(pane==='taste'&&watchFollowScope(followOrigin.current??item,false)==='anime'),videos:metadata?.videos??[],routes:watchVideoRoutes(item,video,metadata),refractTitleIds:refractTitleIds(item,metadata,cinema),streamSources:sources.filter(s=>s.enabled&&s.manifest.resources.includes('stream')).map(s=>({sourceId:s.sourceId,name:s.manifest.name,logo:s.manifest.logo})),
       subtitleSources:sources.filter(s=>s.enabled&&s.manifest.resources.includes('subtitles')).map(s=>({sourceId:s.sourceId,name:s.manifest.name}))});
   }
@@ -640,12 +642,12 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
           }
           if(autoStart&&autoPlayFirst&&onPlay&&!flight.current){
             const preference=readContinuityPreference({profileId,mediaType:item.mediaType,itemId:item.id});
-            const first=groups.find(group=>group.options?.rows.some(row=>row.supported))?.options;
-            const chosen=preference?choosePreferredVersion(groups,preference):first?{result:first,index:first.rows.findIndex(row=>row.supported)}:undefined;
-            if(chosen){
+            const choice=chooseAutoplayVersion(groups,preference,{maxQuality,maxSizeGb},true);
+            if(choice.kind==='play'){
               const startMs=entry&&!entry.completed&&entry.positionMs<entry.durationMs?entry.positionMs:0;
-              await run(()=>launchStream(item,video,resolvedMetadata,chosen.result,chosen.index,startMs,entry?.episodeTitle??null));
-            }else if(preference)setNotice(t`Remembered stream is unavailable or ambiguous. Choose a stream.`);
+              await run(()=>launchStream(item,video,resolvedMetadata,choice.result,choice.index,startMs,entry?.episodeTitle??null));
+            }else if(choice.kind==='filtered')setNotice(t({id:"No stream matches your autoplay filters. Choose a stream.",message:"No stream matches your autoplay filters. Choose a stream."}));
+            else if(choice.kind==='continuity')setNotice(t`Remembered stream is unavailable or ambiguous. Choose a stream.`);
           }
           return;
         }
@@ -914,18 +916,29 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
     setVideoId(video);setResumeEntry(entry);setOptions(null);setStreamGroups(null);
     if(automatic&&title&&video){showSources();void fetchStreams(title,video,true,details,entry);}
   }
+  const returnedStreamContext=useLatest({fetchStreams,sourceOpen,videoId});
   React.useEffect(()=>{
-    if(!returnedPlayback||handledReturn.current===returnedPlayback||!title||returnedPlayback.profileId!==profileId||returnedPlayback.mediaType!==title.mediaType||returnedPlayback.itemId!==title.id)return;
+    if(!returnedPlayback||handledReturn.current===returnedPlayback||!title)return;
+    const {playback,failed}=returnedPlayback;
+    if(playback.profileId!==profileId||playback.mediaType!==title.mediaType||playback.itemId!==title.id)return;
     handledReturn.current=returnedPlayback;
-    const video=returnedPlayback.videos.find(v=>v.id===returnedPlayback.videoId);
-    setVideoId(returnedPlayback.videoId);setSeasonChoice(video?seasonOf(video):null);setResumeEntry(null);
-    detailRef.current?.focus({preventScroll:true});
+    const streamContext=returnedStreamContext.current;
+    const recoverSources=failed&&streamContext.sourceOpen&&streamContext.videoId===playback.videoId;
+    if(!recoverSources){
+      setSourceOpen(false);setOptions(null);setStreamGroups(null);
+      detailRef.current?.focus({preventScroll:true});
+    }else{
+      // The player consumed the old review. Fetch a fresh one without remounting filters.
+      void streamContext.fetchStreams(title,playback.videoId);
+    }
+    const video=playback.videos.find(v=>v.id===playback.videoId);
+    setVideoId(playback.videoId);setSeasonChoice(video?seasonOf(video):null);setResumeEntry(null);
     let current=true;
-    void listWatchHistory(returnedPlayback.profileId).then(rows=>{
-      if(current&&mounted.current)setResumeEntry(rows.find(({progress:p})=>p.mediaType===returnedPlayback.mediaType&&p.itemId===returnedPlayback.itemId&&p.videoId===returnedPlayback.videoId)?.progress??null);
+    void listWatchHistory(playback.profileId).then(rows=>{
+      if(current&&mounted.current)setResumeEntry(rows.find(({progress:p})=>p.mediaType===playback.mediaType&&p.itemId===playback.itemId&&p.videoId===playback.videoId)?.progress??null);
     }).catch(()=>{});
     return ()=>{current=false;};
-  },[returnedPlayback,profileId,title]);
+  },[returnedPlayback,profileId,title,returnedStreamContext]);
   function retryStream(sourceId:number){
     if(flight.current||streamPending!==null||profileId===undefined||!title||!videoId||!streamGroups?.some(group=>group.sourceId===sourceId))return;
     void run(async()=>{
@@ -1442,7 +1455,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
       <details className="tsugi-watch-provider-details"><summary><Trans>Metadata sources</Trans></summary><div className="flex flex-wrap gap-2">{sources.filter(s=>s.enabled&&s.manifest.resources.includes('meta')).map(s=><button key={s.sourceId} type="button" className="tsugi-read-action" disabled={busy||titleLoading} onClick={()=>void readMetadata(title,s.sourceId)}><Trans>Details</Trans> · {s.manifest.name}</button>)}</div></details>
       </aside>
       </div>
-      {automatic&&sourceOpen&&createPortal(<section ref={streamDialog} tabIndex={-1} className="tsugi-watch-stream-page" role="dialog" aria-modal="true" aria-label={t`Choose your stream`} onScroll={event=>{event.currentTarget.dataset.streamScrolled=event.currentTarget.scrollTop>8?'true':'false';}}>
+      {automatic&&sourceOpen&&createPortal(<section ref={streamDialog} tabIndex={-1} className="tsugi-watch-stream-page" hidden={!historyActive} inert={!historyActive} role="dialog" aria-modal={historyActive||undefined} aria-label={t`Choose your stream`} onScroll={event=>{event.currentTarget.dataset.streamScrolled=event.currentTarget.scrollTop>8?'true':'false';}}>
         <StreamBackdrop artwork={[seasonArt.find(e=>e.episode===selectedVideo?.episode&&String(selectedVideo?.season)===selectedSeason)?.thumbnail,selectedVideo?.thumbnail,cinema?.background,details?.background,title.background,details?.poster,title.poster,...(title.posterAlternatives??[])].filter((value):value is string=>!!value)}/>
         <div className="tsugi-watch-stream-inner" data-ui="watch-stream-groups">
           <header className="tsugi-watch-stream-header"><div className="tsugi-stream-header-left"><button ref={streamBack} type="button" className="tsugi-read-action" disabled={busy} onClick={closeStreams}><FiArrowLeft aria-hidden/><Trans>Back</Trans></button><TsugiBrand className="tsugi-stream-brand"/><span className="tsugi-watch-muted"><Trans>Movies &amp; TV</Trans> / <Trans>Streams</Trans></span></div><button type="button" className="tsugi-stream-refresh" disabled={busy} onClick={refreshStreams}><FiRefreshCw aria-hidden/><Trans>Refresh streams</Trans></button></header>

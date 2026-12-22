@@ -462,7 +462,8 @@ const tmdbCrewRoles=['director','writer','producer','cinematography','music','ed
 export type TmdbCrewRole=typeof tmdbCrewRoles[number];
 export type TmdbCrewCredit={role:TmdbCrewRole;names:string[]};
 export type TmdbTrailer={id:string;name?:string};
-export type TmdbTitle=MetadataItem&{trailers?:TmdbTrailer[];tmdbId:number;genres?:string[];cast?:string[];castMembers?:TmdbCastMember[];crewCredits?:TmdbCrewCredit[];related?:MetadataItem[];collectionId?:number;tagline?:string;runtime?:number;productionCountries?:string[]};
+export type WatchCertification={region:string;rating:string;descriptors?:string[]};
+export type TmdbTitle=MetadataItem&{certifications:WatchCertification[];trailers?:TmdbTrailer[];tmdbId:number;genres?:string[];cast?:string[];castMembers?:TmdbCastMember[];crewCredits?:TmdbCrewCredit[];related?:MetadataItem[];collectionId?:number;tagline?:string;runtime?:number;productionCountries?:string[]};
 function castMembers(value:unknown):TmdbCastMember[]|undefined{
   if(!Array.isArray(value))return undefined;
   const seen=new Set<number>();
@@ -556,11 +557,23 @@ function titleTrailers(value:unknown):TmdbTrailer[]{
   }
   return out;
 }
+function watchCertifications(value:unknown):WatchCertification[]{
+  if(!Array.isArray(value))return [];
+  const seen=new Set<string>();
+  return value.slice(0,250).flatMap(entry=>{
+    if(!entry||typeof entry!=='object'||Array.isArray(entry))return [];
+    const {region,rating,descriptors}=entry;
+    if(typeof region!=='string'||!/^[A-Z]{2}$/.test(region)||seen.has(region)||
+       typeof rating!=='string'||!/^[A-Za-z0-9 +/-]{1,20}$/.test(rating)||!/[A-Za-z0-9]/.test(rating))return [];
+    seen.add(region);
+    return [{region,rating,descriptors:optionalDisplayList(descriptors,4,48)}];
+  });
+}
 async function readTmdbTitle(profileId:number,mediaType:string,itemId:string):Promise<TmdbTitle>{
   const row=obj((await scoped(profileId,{kind:'tmdb-title',mediaType,itemId})).item),item=parseTmdbItem(row),tmdbId=integer(row.tmdbId,1,9999999999);
   if(Number(item.id.split(':').at(-1))!==tmdbId)return fail();
   const collectionId=item.mediaType==='movie'&&typeof row.collectionId==='number'&&Number.isSafeInteger(row.collectionId)&&row.collectionId>0&&row.collectionId<=9999999999?row.collectionId:undefined;
-  return {...item,tmdbId,collectionId,trailers:titleTrailers(row.trailers),genres:optionalDisplayList(row.genres,16,80),cast:optionalDisplayList(row.cast,12,128),castMembers:castMembers(row.castMembers),crewCredits:crewCredits(row.crewCredits),related:relatedTmdbItems(row.related,item),tagline:optionalDisplay(row.tagline,256),runtime:row.runtime==null?undefined:integer(row.runtime,1,1440),productionCountries:optionalDisplayList(row.productionCountries,16,2)?.filter(code=>/^[A-Z]{2}$/.test(code))};
+  return {...item,tmdbId,collectionId,certifications:watchCertifications(row.certifications),trailers:titleTrailers(row.trailers),genres:optionalDisplayList(row.genres,16,80),cast:optionalDisplayList(row.cast,12,128),castMembers:castMembers(row.castMembers),crewCredits:crewCredits(row.crewCredits),related:relatedTmdbItems(row.related,item),tagline:optionalDisplay(row.tagline,256),runtime:row.runtime==null?undefined:integer(row.runtime,1,1440),productionCountries:optionalDisplayList(row.productionCountries,16,2)?.filter(code=>/^[A-Z]{2}$/.test(code))};
 }
 // Read-only, exact-title metadata. These rows are never playable stream URLs.
 const availabilityModes=['flatrate','free','ads','rent','buy'] as const;
@@ -841,10 +854,11 @@ export async function removeWatchHistory(profileId:number,progress:Pick<WatchPro
 
 export type WatchPlayback={
   profileId:number;mediaType:string;itemId:string;videoId:string;title:string;episodeTitle:string|null;
-  titleArtwork?:string;episodeArtwork?:{videoId:string;url:string};
+  titleArtwork?:string;titleLogo?:string;titlePoster?:string;certifications?:WatchCertification[];episodeArtwork?:{videoId:string;url:string};
   startMs:number;anime?:boolean;videos:AddonVideo[];routes?:VideoRoute[];refractTitleIds?:string[];streamSources:{sourceId:number;name:string;logo?:string}[];
   subtitleSources:{sourceId:number;name:string}[];
 } & ({grantId:number;selection?:never}|{grantId?:never;selection:{reviewId:number;optionIndex:number}});
+export type WatchPlaybackReturn={playback:WatchPlayback;failed:boolean};
 export async function prepareAddonMedia(profileId:number,reviewId:number,optionIndex:number,subtitles:boolean,startMs=0){
   const v=await scoped(profileId,{kind:'prepare-media',reviewId,optionIndex,startMs});
   if(v.subtitles!==subtitles)return fail();

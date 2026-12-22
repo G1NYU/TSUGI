@@ -17,6 +17,10 @@ import {
   type SegmentType,
 } from '@/lib/settings';
 import { useFeature } from '@/lib/jellyfin/server-info';
+import {
+  WATCH_AUTOPLAY_MAX_QUALITIES,
+  WATCH_AUTOPLAY_MAX_SIZES_GB,
+} from '@/lib/hosts/shell/watch-autoplay';
 import { LocalWatchSettings, SettingsCard } from './_components/settings-card';
 import { FirstVersionSwitch, useDeviceFirstVersion } from './_components/first-version-switch';
 import { BadgesRow, QuickFiltersRow } from './_components/version-settings';
@@ -77,6 +81,8 @@ export function PlaybackSection() {
   const { prefs, update, locked } = usePlaybackPrefs();
   const deviceFirstVersion = useDeviceFirstVersion();
   const [preload, setPreload] = useSetting(settings.playback.preloadVersions);
+  const [maxQuality, setMaxQuality] = useSetting(settings.playback.watchAutoplayMaxQuality);
+  const [maxSizeGb, setMaxSizeGb] = useSetting(settings.playback.watchAutoplayMaxSizeGb);
   const [watchNext, setWatchNext] = useSetting(settings.next.watchDirectNext);
   const [nextPrompt, setNextPrompt] = useSetting(settings.next.prompt);
   const [nextLead, setNextLead] = useSetting(settings.next.lead);
@@ -118,6 +124,40 @@ export function PlaybackSection() {
         {!localWatch && <QuickFiltersRow />}
         {!localWatch && <BadgesRow />}
       </SettingsCard>
+      {deviceFirstVersion && <SettingsCard
+        name="autoplay-stream-filters"
+        title={t`Autoplay stream filters`}
+        description={t`Applies to Watch add-ons on this device when TSUGI picks a stream automatically. If no stream matches, you can still choose one yourself.`}
+      >
+        <Select
+          label={t`Maximum resolution`}
+          aria-label={t`Maximum resolution`}
+          help={t`With a limit set, skips streams without a known resolution.`}
+          options={WATCH_AUTOPLAY_MAX_QUALITIES.map((quality) => ({
+            value: quality,
+            label: quality === 'any' ? t`Any resolution` : quality,
+          }))}
+          value={maxQuality}
+          onValueChange={(value) => {
+            const quality = WATCH_AUTOPLAY_MAX_QUALITIES.find((option) => option === value);
+            if (quality) setMaxQuality(quality);
+          }}
+        />
+        <Select
+          label={t`Maximum file size`}
+          aria-label={t`Maximum file size`}
+          help={t`With a limit set, skips streams without a known file size.`}
+          options={WATCH_AUTOPLAY_MAX_SIZES_GB.map((size) => ({
+            value: String(size),
+            label: size ? t`${size} GB` : t`No size limit`,
+          }))}
+          value={String(maxSizeGb)}
+          onValueChange={(value) => {
+            const size = WATCH_AUTOPLAY_MAX_SIZES_GB.find((option) => String(option) === value);
+            if (size !== undefined) setMaxSizeGb(size);
+          }}
+        />
+      </SettingsCard>}
       <SettingsCard name="next-episode" title={t`Next episode`} holds="profile">
         {localWatch && <Switch
           side="right"

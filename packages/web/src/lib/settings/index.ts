@@ -1,6 +1,11 @@
 import { storage } from '@/lib/storage';
 import { CACHE_CATEGORIES } from '@/lib/cache/store';
 import { appBridge } from '@/lib/hosts/shell/bridge';
+import {
+  WATCH_AUTOPLAY_MAX_QUALITIES,
+  WATCH_AUTOPLAY_MAX_SIZES_GB,
+  type WatchAutoplayFilters,
+} from '@/lib/hosts/shell/watch-autoplay';
 import { readQuickFilters, type QuickFilter } from '@/lib/versions';
 import { readBadgeSettings, type BadgeSettings } from '@/lib/badges';
 import {
@@ -576,6 +581,12 @@ export const settings = {
       )),
       () => typeof window !== 'undefined' && !!appBridge()?.stremioAddons
     ),
+    watchAutoplayMaxQuality: local(device<WatchAutoplayFilters['maxQuality']>(
+      'tsugi-watch-autoplay-max-quality', 'any', WATCH_AUTOPLAY_MAX_QUALITIES
+    )),
+    watchAutoplayMaxSizeGb: local(device<WatchAutoplayFilters['maxSizeGb']>(
+      'tsugi-watch-autoplay-max-size-gb', 0, WATCH_AUTOPLAY_MAX_SIZES_GB
+    )),
     preloadVersions: syncedFlag('preloadVersions'),
     chapterSkips: syncedFlag('chapterSkips', true, [
       'aiostreams-desktop-chapter-skips',
