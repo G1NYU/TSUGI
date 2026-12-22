@@ -164,7 +164,7 @@ export function GlobalAppearanceSettings({illustrated=true}:{illustrated?:boolea
     carbon: t({ id: 'Carbon', message: 'Carbon' }),
     redwood: t({ id: 'Redwood', message: 'Redwood' }),
     mulberry: t({ id: 'Mulberry', message: 'Mulberry' }),
-    moss: t({ id: 'Moss', message: 'Moss' }),
+    moss: t({ id: 'Cassette Brown', message: 'Cassette Brown' }),
     'deep-tide': t({ id: 'Deep Tide', message: 'Deep Tide' }),
     'blue-hour': t({ id: 'Blue Hour', message: 'Blue Hour' }),
     dune: t({ id: 'Custard cream', message: 'Custard cream' }),

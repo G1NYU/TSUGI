@@ -324,12 +324,12 @@ const paletteAuditCases = [
   ['carbon', 'Carbon', '#0b0e0f', 'amber', 'Amber', '#e4ba87'],
   ['redwood', 'Redwood', '#201411', 'iris', 'Iris', '#b395fb'],
   ['mulberry', 'Mulberry', '#1d121c', 'citrus', 'Citrus', '#f0d36e'],
-  ['moss', 'Moss', '#181d14', 'chartreuse', 'Emerald', '#0f7657'],
+  ['moss', 'Cassette Brown', '#2a1a1b', 'chartreuse', 'Emerald', '#0f7657'],
   ['deep-tide', 'Deep Tide', '#102021', 'mint', 'Mint', '#7cdeb5'],
   ['blue-hour', 'Blue Hour', '#151d33', 'cyan', 'Cyan', '#77d8ea'],
   ['dune', 'Custard cream', '#fff5d9', 'apricot', 'White', '#ffffff'],
   ['matte', 'Matte black', '#08090b', 'crimson', 'Crimson', '#ae1627'],
-  ['moss', 'Moss', '#181d14', 'graphite', 'Graphite', '#28292e'],
+  ['moss', 'Cassette Brown', '#2a1a1b', 'graphite', 'Graphite', '#28292e'],
 ];
 const rgbPaletteColor = hex => 'rgb(' + [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(', ') + ')';
 
@@ -371,7 +371,7 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
     assert.equal(await accentButton.locator('i').evaluate(dot=>getComputedStyle(dot).backgroundColor), rgbPaletteColor(accentColor), theme + ': swatch matches fill');
     if(accent==='graphite') {
       assert.notEqual(actual.accent, actual.fill, theme + ': graphite foreground is lifted on dark surfaces');
-      assert.notEqual(actual.accent, '#eef0df', theme + ': graphite foreground retains a silver tone');
+      assert.notEqual(actual.accent, '#f6f3ed', theme + ': graphite foreground retains a silver tone');
     } else if (accent === 'crimson') {
       const [red, green, blue] = actual.accent.slice(1).match(/.{2}/g).map(x => parseInt(x, 16));
       assert.ok(red > green + 100 && green > blue, theme + ': readable crimson stays red rather than pink');
@@ -414,8 +414,9 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
   }
   // Keep a non-default palette through real media transitions. The same
   // global dialog and equivalent rail controls must not acquire local styles.
-  const alternate = paletteAuditCases.find(entry => entry[0] === 'deep-tide');
-  assert.ok(alternate, 'new shared palette fixture exists');
+  const cassette = paletteAuditCases.find(entry => entry[0] === 'moss');
+  assert.ok(cassette, 'Cassette Brown palette is available');
+  const alternate = [...cassette.slice(0, 3), ...paletteAuditCases[0].slice(3)];
   await choose(alternate);
   const reference = await signature();
   assert.ok(await page.evaluate(async () => (await document.fonts.load('500 14px Interface', 'App settings')).some(face => face.family === 'Interface' && face.status === 'loaded')), 'the settings Interface face is actually loaded');

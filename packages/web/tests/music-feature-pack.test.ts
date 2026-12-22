@@ -36,6 +36,15 @@ describe('Tsugi music theme pack', () => {
     expect(isPlayerTheme('https://elsewhere.test/skin.css')).toBe(false);
   });
 
+  it('keeps saved Moss profiles on the Cassette Brown replacement', () => {
+    const key = 'aiokai-desktop-player-theme-v1';
+    const setItem = vi.fn();
+    vi.stubGlobal('localStorage', { getItem: (at: string) => at === key ? JSON.stringify('moss') : null, setItem });
+    expect(readPlayerTheme()).toBe('moss');
+    expect(PLAYER_PALETTES[readPlayerTheme()].canvas).toBe('#2A1A1B');
+    expect(setItem).not.toHaveBeenCalled();
+  });
+
   it('maintains contrast across all 168 palette and accent combinations', () => {
     const luminance = (hex: string) => {
       const rgb = [1,3,5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255)
