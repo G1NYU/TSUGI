@@ -133,12 +133,24 @@ export async function verifyHomeBackgroundBrowser({ browser, origin, installDesk
       await page.evaluate(() => localStorage.setItem('aiokai-desktop-player-theme-v1','"dune"'));
       await page.reload();
       await page.locator(':root[data-tsugi-tone="light"]').waitFor();
-      await page.locator('#splash').waitFor({state:'hidden'});
-      await waitWallpaper('ocean');
-      await page.evaluate(() => document.fonts.ready);
-      const contrast = await subtitleContrast(page,home);
-      assert.ok(contrast>=4.5,'light Home subtitle remains legible over the actual wallpaper: '+contrast.toFixed(2));
+      const verifyLightSubtitle = async locale => {
+        await page.locator('#splash').waitFor({state:'hidden'});
+        await waitWallpaper('ocean');
+        await page.evaluate(() => document.fonts.ready);
+        const contrast = await subtitleContrast(page,home);
+        assert.ok(contrast>=4.5, 'light Home subtitle is legible over the ocean ('+locale+'): '+contrast.toFixed(2));
+        console.log('Light Home subtitle at '+page.viewportSize().width+'px ('+locale+'): '+contrast.toFixed(2)+':1');
+      };
+      await verifyLightSubtitle('en-GB');
       await photo('light');
+      if (width === 440) {
+        await page.setViewportSize({width:390,height:620});
+        await page.evaluate(() => localStorage.setItem('tsugi-app-language-v1','"fr"'));
+        await page.reload();
+        await page.waitForFunction(() => document.documentElement.lang === 'fr');
+        await verifyLightSubtitle('fr');
+        if (screenshotDir) await page.screenshot({path:join(screenshotDir,'home-wallpaper-light-fr-390.png')});
+      }
       assert.deepEqual(errors,[]);
       console.log('Home background at '+width+'px:',placement,'Home geometry:',baseline);
     } finally { await page.close(); }

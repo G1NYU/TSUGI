@@ -185,10 +185,16 @@
   .tsugi-home-desk :is(.mast,.shell) button:focus-visible{outline-color:Highlight}
 }
 
-/* Paper tones need a local wash over the blue wallpaper under Home's copy. */
+/* Keep the original blue glass backdrop; shade the title side rather than whitening the wallpaper. */
 :root[data-tsugi-tone='light'] .tsugi-home-desk[data-desk-wallpaper='ocean']::before {
-  --desk-ocean-title-scrim:radial-gradient(ellipse 500px 235px at 0 157px,
-    var(--bg) 26%,color-mix(in srgb,var(--bg) 92%,transparent) 46%,transparent 100%);
+  --desk-ocean-title-scrim:radial-gradient(ellipse 500px 142px at 0 174px,#0b172cb8 21%,#0b172c99 42%,#0b172c40 72%,transparent);
+}
+:root[data-tsugi-tone='light'] .tsugi-home-desk[data-desk-wallpaper='ocean'] .titlebar :is(h1,p) {color:var(--art-ink)}
+:root[data-tsugi-tone='light'] .tsugi-home-desk[data-desk-wallpaper='ocean'] .titlebar .dot {color:color-mix(in srgb,var(--accent) 45%,var(--art-ink))}
+@media(max-width:485px) {
+  :root[data-tsugi-tone='light'] .tsugi-home-desk[data-desk-wallpaper='ocean']::before {
+    --desk-ocean-title-scrim:radial-gradient(ellipse 445px 120px at 32px 177px,#0b172cd4 40%,#0b172caa 65%,#0b172c40 83%,transparent);
+  }
 }
 
 .tsugi-home-desk[data-desk-wallpaper='custom']::before {
