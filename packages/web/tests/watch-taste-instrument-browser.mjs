@@ -315,6 +315,26 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
     }
     const command=taste.getByRole('region',{name:'TSUGI Command'});
     const query=command.getByRole('searchbox',{name:'Search or ask'});
+    if (variant==='dither-release') {
+      assert.equal(await command.getByRole('heading',{name:'TSUGI Command',exact:true}).count(),0);
+      for (const [width,height] of [[2560,1440],[2048,1124],[440,900]]) {
+        await page.setViewportSize({width,height});
+        const [form,stage,settings]=await Promise.all([
+          command.locator('form').boundingBox(),
+          taste.locator('.tsugi-taste-core-stage').boundingBox(),
+          command.locator('summary').boundingBox(),
+        ]);
+        assert.ok(form&&stage&&settings,'Taste controls remain present');
+        assert.ok(settings.y+settings.height<=form.y&&settings.x+settings.width<=form.x+form.width+1,
+          'AI settings clears and right-aligns with the form at '+width);
+        if(width>440) assert.ok(Math.abs(form.y+form.height-stage.y-stage.height)<=1,
+          'Search and avatar stage share a baseline at '+width);
+        else assert.ok(form.y+form.height<=stage.y,'Search stays above the avatar in the compact layout');
+      }
+      await page.setViewportSize({width:2560,height:1440});
+      await top();
+      await page.screenshot({path:join(screenshotDir,'TSUGI-Taste-Command-Desktop.png'),animations:'disabled'});
+    }
     const core=taste.getByRole('button',{name:'Open TSUGI Command',exact:true});
     assert.equal(await command.getByText('Example commands',{exact:true}).count(),0);
     assert.equal(await taste.locator('.tsugi-taste-core-caption').count(),0);

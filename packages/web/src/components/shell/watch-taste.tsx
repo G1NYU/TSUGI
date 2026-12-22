@@ -404,17 +404,18 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
 
     <div className="tsugi-taste-command-deck">
       <section className="tsugi-taste-command" aria-label={t`TSUGI Command`}>
-      <header ref={tasteSettingsRef} className="tsugi-taste-section-head tsugi-taste-command-head">
-        <h2><Trans>TSUGI Command</Trans></h2>
-        <MediaPlannerKeyMenu disabled={busy} questions/>
-      </header>
-      <form className="tsugi-taste-command-form" onSubmit={event=>void runCommand(event)}>
-        <select aria-label={t`Search in`} value={commandScope} onChange={event=>setCommandScope(event.target.value as TasteCommandScope)}>
-          {scopeOptions.map(({scope,title,ready})=><option key={scope} value={scope} disabled={!ready}>{title}</option>)}
-        </select>
-        <input ref={commandInput} aria-label={t`Search or ask`} type="search" maxLength={200} value={commandQuery} placeholder={t`Search or ask`} onChange={event=>setCommandQuery(event.target.value)}/>
-        <button type="submit" className="tsugi-taste-link" disabled={busy||asking||!commandQuery.trim()}><FiSearch aria-hidden/><MorphingText text={asking ? t`Asking…` : commandIntent.kind==='question' ? t`Ask AI` : t`Search`}/></button>
-      </form>
+      <div className="tsugi-taste-command-controls">
+        <header ref={tasteSettingsRef} className="tsugi-taste-section-head tsugi-taste-command-head">
+          <MediaPlannerKeyMenu disabled={busy} questions/>
+        </header>
+        <form className="tsugi-taste-command-form" onSubmit={event=>void runCommand(event)}>
+          <select aria-label={t`Search in`} value={commandScope} onChange={event=>setCommandScope(event.target.value as TasteCommandScope)}>
+            {scopeOptions.map(({scope,title,ready})=><option key={scope} value={scope} disabled={!ready}>{title}</option>)}
+          </select>
+          <input ref={commandInput} aria-label={t`Search or ask`} type="search" maxLength={200} value={commandQuery} placeholder={t`Search or ask`} onChange={event=>setCommandQuery(event.target.value)}/>
+          <button type="submit" className="tsugi-taste-link" disabled={busy||asking||!commandQuery.trim()}><FiSearch aria-hidden/><MorphingText text={asking ? t`Asking…` : commandIntent.kind==='question' ? t`Ask AI` : t`Search`}/></button>
+        </form>
+      </div>
       {answer && <TasteAnswer answer={answer}/>}
       {commandStatus && <p className="tsugi-taste-muted" role="status">{commandStatus}</p>}
     </section>
