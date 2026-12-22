@@ -12,7 +12,8 @@ export type FloatingSnapshot = {
   shuffle: boolean; repeat: 'off' | 'all' | 'one'; palette: Omit<PlayerPalette, 'border'>;
 };
 export type FloatingUpdate = { snapshot: FloatingSnapshot | null; pinned: boolean };
-export type FloatingRequest = { type: 'ready' | 'close' } | { type: 'pin'; value: boolean }
+export type FloatingRequest = { type: 'ready' | 'close' | 'drag' | 'minimize' }
+  | { type: 'resize'; edge: 'n' | 'ne' | 'nw' } | { type: 'pin'; value: boolean }
   | { type: 'control'; epoch: number; command: FloatingAction };
 
 declare global {

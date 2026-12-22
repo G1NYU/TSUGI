@@ -1,55 +1,63 @@
 html[data-tsugi-floating="true"], html[data-tsugi-floating="true"] body, html[data-tsugi-floating="true"] #root {
   width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden;
 }
+html[data-tsugi-floating="true"] { scrollbar-gutter: auto; scrollbar-width: none; }
+/* One inset surface, with track identity in place of a separate caption. */
 .tsugi-floating-player {
-  min-height: 100%; height: 100%; width: 100%; display: flex; flex-direction: column;
-  padding: 14px 18px; gap: 12px; box-sizing: border-box; overflow: auto;
+  height: 100%; width: 100%; display: flex; flex-direction: column;
+  padding: 11px 15px 9px; gap: 8px; box-sizing: border-box; overflow: auto;
   font: inherit; font-size: 13px;
+  background: color-mix(in srgb,var(--tsugi-bg) 80%,#546080);
+  border: 1px solid color-mix(in srgb,var(--tsugi-ink) 18%,var(--tsugi-line));
 }
-.tsugi-floating-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.tsugi-floating-label { font-size: 11px; color: var(--tsugi-muted); letter-spacing: .05em; }
-.tsugi-floating-window-controls { display: flex; align-items: center; gap: 4px; }
-.tsugi-floating-window-controls button { display: grid; place-items: center; width: 30px; height: 30px; color: var(--tsugi-muted); border-radius: 6px; font-size: 16px; }
-.tsugi-floating-window-controls button:hover, .tsugi-floating-window-controls button[aria-pressed="true"] { color: var(--tsugi-accent); background: var(--tsugi-surface); }
-.tsugi-floating-track { display: flex; align-items: center; gap: 14px; min-width: 0; }
-.tsugi-floating-art { width: 84px; height: 84px; flex: 0 0 84px; background: var(--tsugi-surface); border: 1px solid var(--tsugi-line); border-radius: 10px; overflow: hidden; display: grid; place-items: center; }
-.tsugi-floating-art img { width: 100%; height: 100%; object-fit: cover; }
-.tsugi-floating-art > svg { width: 32px; height: 32px; color: var(--tsugi-muted); }
+.tsugi-floating-resize { position: fixed; inset: 0 0 auto; height: 4px; z-index: 1; cursor: ns-resize; display: flex; justify-content: space-between; }
+.tsugi-floating-resize span { width: 12px; }
+.tsugi-floating-resize span:first-child { cursor: nwse-resize; }
+.tsugi-floating-resize span:last-child { cursor: nesw-resize; }
+.tsugi-floating-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  min-width: 0; min-height: 48px; flex: none; user-select: none;
+}
+.tsugi-floating-track { display: flex; align-items: center; gap: 11px; min-width: 0; flex: 1; }
+.tsugi-floating-art {
+  width: 46px; height: 46px; flex: 0 0 46px;
+  background: var(--tsugi-surface); border: 1px solid var(--tsugi-line); border-radius: 9px;
+  overflow: hidden; display: grid; place-items: center;
+}
+.tsugi-floating-art img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.tsugi-floating-art > svg { width: 21px; height: 21px; color: var(--tsugi-muted); }
 .tsugi-floating-track-text { min-width: 0; flex: 1; }
 .tsugi-floating-track-text h1, .tsugi-floating-track-text p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin: 0; }
-.tsugi-floating-track-text h1 { font-size: 18px; font-weight: 600; line-height: 1.4; }
-.tsugi-floating-track-text p { font-size: 12px; color: var(--tsugi-muted); margin-top: 4px; }
-.tsugi-floating-controls { min-width: 0; margin: 0; border: 0; padding: 0; display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 6px; }
-.tsugi-floating-controls:disabled { opacity: .5; }
+.tsugi-floating-track-text h1 { font-size: 15px; font-weight: 650; line-height: 1.3; letter-spacing: -.015em; }
+.tsugi-floating-track-text p { font-size: 12px; color: var(--tsugi-muted); margin-top: 3px; }
+.tsugi-floating-track-text .tsugi-floating-byline { display: flex; align-items: baseline; gap: .35em; }
+.tsugi-floating-byline > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tsugi-floating-byline > [aria-hidden] { flex: none; }
+.tsugi-floating-window-controls { display: flex; flex: none; align-items: center; gap: 1px; }
+.tsugi-floating-window-controls button {
+  display: grid; place-items: center; width: 36px; height: 36px;
+  color: var(--tsugi-muted); border-radius: 7px; background: transparent;
+}
+.tsugi-floating-window-controls button svg { width: 15px; height: 15px; }
+.tsugi-floating-window-controls button:hover { color: var(--tsugi-ink); background: var(--tsugi-surface); }
+.tsugi-floating-window-controls button[aria-pressed="true"] { color: var(--tsugi-accent); }
+.tsugi-floating-window-controls button[data-window-action="close"]:hover { color: var(--tsugi-accent); }
+.tsugi-floating-controls {
+  min-width: 0; margin: 0; border: 0; padding: 5px 0 0; flex: 1;
+  display: flex; flex-direction: column; justify-content: center; gap: 4px;
+}
+.tsugi-floating-controls:disabled { opacity: .48; }
+.tsugi-floating-controls .oto-timeline { gap: 8px; }
+.tsugi-floating-controls .oto-timeline > span:last-child { text-align: end; }
 .tsugi-floating-volume { align-self: center; }
-.tsugi-floating-player button:focus-visible, .tsugi-floating-player input:focus-visible { outline: 2px solid var(--tsugi-accent); outline-offset: 3px; }
+.tsugi-floating-player :is(button,input):focus-visible { outline: 2px solid var(--tsugi-accent); outline-offset: -2px; }
 @media (max-width: 370px) {
-  .tsugi-floating-player { padding: 10px 12px; gap: 8px; }
-  .tsugi-floating-art { width: 68px; height: 68px; flex-basis: 68px; }
+  .tsugi-floating-player { padding-inline: 12px; }
+  .tsugi-floating-track { gap: 8px; }
+  .tsugi-floating-window-controls button { width: 34px; }
 }
-
-.tsugi-floating-track-text .tsugi-floating-byline { display:flex; align-items:baseline; gap:.35em; }
-.tsugi-floating-byline > * { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.tsugi-floating-byline > [aria-hidden] { flex:none; }
-.tsugi-floating-byline .tsugi-catalogue-link:focus-visible { outline-offset:-2px; }
-
-/* The native floating window is opaque. This is a polished rim inside its
- * WebView, not OS-level blur or an extra layer over the interactive labels. */
-.tsugi-floating-player {
-  background:var(--tsugi-bg);
-  border:1px solid color-mix(in srgb,var(--tsugi-ink) 24%,var(--tsugi-line));
-  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--tsugi-ink) 14%,transparent);
-}
-@media(prefers-reduced-transparency:no-preference) {
-  .tsugi-floating-player {
-    background:
-      linear-gradient(165deg,color-mix(in srgb,var(--tsugi-surface) 86%,var(--tsugi-ink)),transparent 56%),
-      var(--tsugi-bg);
-  }
-}
-@media(prefers-reduced-transparency:reduce),(forced-colors:active) {
-  .tsugi-floating-player {box-shadow:none}
-}
-@media(forced-colors:active) {
-  .tsugi-floating-player {border-color:CanvasText}
+@media (forced-colors: active) {
+  .tsugi-floating-player { background: Canvas; border-color: CanvasText; }
+  .tsugi-floating-player :is(button,input):focus-visible { outline-color: Highlight; }
+  .tsugi-floating-window-controls button[aria-pressed="true"] { color: Highlight; }
 }

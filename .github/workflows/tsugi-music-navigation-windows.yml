@@ -2,7 +2,7 @@ name: TSUGI Music Navigation Windows Checks
 
 on:
   push:
-    branches: ['research/app-wide-polish']
+    branches: ['research/app-wide-polish', 'research/tsugi-post-104-minor-tweaks']
     paths:
       - '.github/workflows/tsugi-music-navigation-windows.yml'
       - 'packages/desktop/app/src/bridge.js'

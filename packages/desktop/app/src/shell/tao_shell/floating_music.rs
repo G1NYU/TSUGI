@@ -46,8 +46,10 @@ impl FloatingMusic {
             .with_title("Tsugi - Music")
             .with_window_icon(platform::window_icon())
             .with_taskbar_icon(platform::window_icon())
-            .with_inner_size(LogicalSize::new(440.0, 320.0))
-            .with_min_inner_size(LogicalSize::new(340.0, 280.0))
+            .with_inner_size(LogicalSize::new(440.0, 234.0))
+            .with_min_inner_size(LogicalSize::new(340.0, 228.0))
+            .with_decorations(false)
+            .with_undecorated_shadow(true)
             .with_maximizable(false)
             .with_always_on_top(true)
             .with_visible(false)
@@ -94,6 +96,7 @@ impl FloatingMusic {
         let _ = self.webview.set_bounds(page_bounds(size));
     }
     pub fn focus(&self) {
+        if self.window.is_minimized() { self.window.set_minimized(false); }
         self.window.set_focus();
         let _ = self.webview.focus();
     }

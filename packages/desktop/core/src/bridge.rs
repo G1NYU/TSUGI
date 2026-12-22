@@ -159,7 +159,18 @@ pub enum MusicFloatingRequest {
     Ready,
     Close,
     Pin { value: bool },
+    Drag {},
+    Minimize {},
+    Resize { edge: MusicFloatingResizeEdge },
     Control { epoch: u64, command: MusicFloatingAction },
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MusicFloatingResizeEdge {
+    N,
+    Ne,
+    Nw,
 }
 
 /// Bumped when a message changes shape, so pages can tell shells apart.
@@ -1155,6 +1166,28 @@ pub fn origin(url: &str) -> Option<String> {
 mod floating_music_tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn frameless_floating_window_accepts_only_scoped_window_commands() {
+        for message in [
+            r#"{"type":"drag"}"#,
+            r#"{"type":"minimize"}"#,
+            r#"{"type":"resize","edge":"n"}"#,
+            r#"{"type":"resize","edge":"nw"}"#,
+            r#"{"type":"resize","edge":"ne"}"#,
+        ] {
+            assert!(serde_json::from_str::<MusicFloatingRequest>(message).is_ok(), "{message}");
+        }
+        for message in [
+            r#"{"type":"resize","edge":"south"}"#,
+            r#"{"type":"resize","edge":"n","window":"main"}"#,
+            r#"{"type":"drag","window":"main"}"#,
+            r#"{"type":"minimize","window":"main"}"#,
+            r#"{"type":"window-maximize"}"#,
+        ] {
+            assert!(serde_json::from_str::<MusicFloatingRequest>(message).is_err(), "{message}");
+        }
+    }
 
     #[test]
     fn taskbar_commands_are_epoch_bounded_and_transport_only(){

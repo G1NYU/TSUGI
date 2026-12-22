@@ -1125,6 +1125,17 @@ pub fn run(app: App) {
                     match request {
                         Ready => view.ready(),
                         Pin { value } => view.pin(value),
+                        Drag {} => { let _ = view.window.drag_window(); }
+                        Minimize {} => view.window.set_minimized(true),
+                        Resize { edge } => {
+                            use bridge::MusicFloatingResizeEdge;
+                            let edge = match edge {
+                                MusicFloatingResizeEdge::N => Edge::North,
+                                MusicFloatingResizeEdge::Ne => Edge::NorthEast,
+                                MusicFloatingResizeEdge::Nw => Edge::NorthWest,
+                            };
+                            let _ = view.window.drag_resize_window(direction(edge));
+                        }
                         Control { epoch, command } => {
                             if view.accepts(epoch, &command) {
                                 if matches!(command, bridge::MusicFloatingAction::OpenArtist {} | bridge::MusicFloatingAction::OpenAlbum {}) {

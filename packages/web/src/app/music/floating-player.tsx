@@ -1,7 +1,8 @@
 import React from 'react';
 import { t } from '@lingui/core/macro';
+import { LuPin } from 'react-icons/lu';
 import { Trans } from '@lingui/react/macro';
-import { BrushDisc, BrushClose, BrushBookmark } from '@/components/tsugi-icons';
+import { BrushDisc, BrushClose, BrushMinus } from '@/components/tsugi-icons';
 import { PLAYER_PALETTES, type PlayerPalette } from '@/lib/music/player-theme';
 import { floatingBridge, type FloatingAction, type FloatingUpdate } from '@/lib/music/floating-player';
 import { parseSeekColor, parseSeekTheme, parseTransportTheme, seekColorInk } from '@/lib/music/player-visuals';
@@ -31,8 +32,8 @@ export function FloatingPlayer() {
     if (enabled && snapshot) bridge?.send({ type: 'control', epoch: snapshot.epoch, command: value });
   };
   const controls = {
-    paused: snapshot?.paused ?? true, loading: !enabled, shuffle: snapshot?.shuffle ?? false,
-    repeat: snapshot?.repeat ?? 'off' as const, position: snapshot?.position ?? 0, duration: snapshot?.duration ?? 0,
+    paused: !snapshot?.available || snapshot.paused, loading: !enabled, shuffle: snapshot?.shuffle ?? false,
+    repeat: snapshot?.repeat ?? 'off' as const, position: snapshot?.available ? snapshot.position : 0, duration: snapshot?.available ? snapshot.duration : 0,
     onToggle: () => command({ action: 'toggle' }), onNext: () => command({ action: 'next' }),
     onPrevious: () => command({ action: 'previous' }), onShuffle: () => command({ action: 'shuffle' }),
     onRepeat: () => command({ action: 'repeat' }), onSeek: (value: number) => command({ action: 'seek', value }),
@@ -45,33 +46,47 @@ export function FloatingPlayer() {
       onKeyDown={event => {
         if (event.key === 'Escape') { event.preventDefault(); bridge?.send({ type: 'close' }); }
       }}>
-    <header className="tsugi-floating-header">
-      <span className="tsugi-floating-label"><Trans>Now playing</Trans></span>
+    <div className="tsugi-floating-resize" aria-hidden
+      onMouseDown={event => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        const edge = event.clientX <= 12 ? 'nw' : event.clientX >= window.innerWidth - 12 ? 'ne' : 'n';
+        bridge?.send({ type: 'resize', edge });
+      }}>
+      <span /><span />
+    </div>
+    <header className="tsugi-floating-header" onMouseDown={event => {
+      if (event.button !== 0 || (event.target as Element).closest('button')) return;
+      event.preventDefault();
+      bridge?.send({ type: 'drag' });
+    }}>
+      <div className="tsugi-floating-track">
+        <div className="tsugi-floating-art">
+          {snapshot?.artwork && failedArtwork !== snapshot.artwork
+            ? <img src={snapshot.artwork} alt="" draggable={false} referrerPolicy="no-referrer" crossOrigin="anonymous" onError={() => setFailedArtwork(snapshot.artwork)} />
+            : <BrushDisc aria-hidden />}
+        </div>
+        <div className="tsugi-floating-track-text">
+          <h1 title={snapshot?.title}>{snapshot?.title || t`Nothing playing`}</h1>
+          {(snapshot?.artist || catalogueArtist || catalogueAlbum) && <p className="tsugi-floating-byline" title={snapshot?.artist}>
+            {catalogueArtist ? <button type="button" className="tsugi-catalogue-link" disabled={!enabled}
+              title={catalogueArtist} aria-label={t`Go to artist: ${catalogueArtist}`} onClick={()=>command({action:'open-artist'})}>{catalogueArtist}</button> : <span>{snapshot?.artist}</span>}
+            {(snapshot?.artist || catalogueArtist) && catalogueAlbum && <span aria-hidden>·</span>}
+            {catalogueAlbum && <button type="button" className="tsugi-catalogue-link" disabled={!enabled}
+              title={catalogueAlbum} aria-label={t`Go to album: ${catalogueAlbum}`} onClick={()=>command({action:'open-album'})}>{catalogueAlbum}</button>}
+          </p>}
+          {snapshot?.loading && <p role="status"><Trans>Loading track…</Trans></p>}
+        </div>
+      </div>
       <div className="tsugi-floating-window-controls">
-        <button type="button" className="tsugi-control" title={t`Always on top`} aria-label={t`Always on top`} aria-pressed={update.pinned}
-          onClick={() => bridge?.send({ type: 'pin', value: !update.pinned })}><BrushBookmark aria-hidden /></button>
-        <button type="button" className="tsugi-control" title={t`Close floating player`} aria-label={t`Close floating player`}
+        <button type="button" className="tsugi-control" data-focus="own" title={t`Always on top`} aria-label={t`Always on top`} aria-pressed={update.pinned}
+          onClick={() => bridge?.send({ type: 'pin', value: !update.pinned })}><LuPin aria-hidden /></button>
+        <button type="button" className="tsugi-control" data-focus="own" title={t`Minimise player`} aria-label={t`Minimise player`}
+          onClick={() => bridge?.send({ type: 'minimize' })}><BrushMinus aria-hidden /></button>
+        <button type="button" className="tsugi-control" data-focus="own" data-window-action="close" title={t`Close floating player`} aria-label={t`Close floating player`}
           onClick={() => bridge?.send({ type: 'close' })}><BrushClose aria-hidden /></button>
       </div>
     </header>
-    <div className="tsugi-floating-track">
-      <div className="tsugi-floating-art">
-        {snapshot?.artwork && failedArtwork !== snapshot.artwork
-          ? <img src={snapshot.artwork} alt="" referrerPolicy="no-referrer" crossOrigin="anonymous" onError={() => setFailedArtwork(snapshot.artwork)} />
-          : <BrushDisc aria-hidden />}
-      </div>
-      <div className="tsugi-floating-track-text">
-        <h1 title={snapshot?.title}>{snapshot?.title || t`Nothing playing`}</h1>
-        {(snapshot?.artist || catalogueArtist || catalogueAlbum) && <p className="tsugi-floating-byline" title={snapshot?.artist}>
-          {catalogueArtist ? <button type="button" className="tsugi-catalogue-link" disabled={!enabled}
-            title={catalogueArtist} aria-label={t`Go to artist: ${catalogueArtist}`} onClick={()=>command({action:'open-artist'})}>{catalogueArtist}</button> : <span>{snapshot?.artist}</span>}
-          {(snapshot?.artist || catalogueArtist) && catalogueAlbum && <span aria-hidden>·</span>}
-          {catalogueAlbum && <button type="button" className="tsugi-catalogue-link" disabled={!enabled}
-            title={catalogueAlbum} aria-label={t`Go to album: ${catalogueAlbum}`} onClick={()=>command({action:'open-album'})}>{catalogueAlbum}</button>}
-        </p>}
-        {snapshot?.loading && <p role="status"><Trans>Loading track…</Trans></p>}
-      </div>
-    </div>
     <fieldset disabled={!enabled} className="tsugi-floating-controls" aria-label={t`Playback controls`}>
       <PlayerVisualsProvider value={{ prefs: { seekMotion: false, seekTheme: parseSeekTheme(snapshot?.seekTheme), seekColor: parseSeekColor(snapshot?.seekColor), transportTheme: parseTransportTheme(snapshot?.transportTheme), mascot: 'off' }, urls: null,
         transportAccent: transportAccent ? { accent: transportAccent, accentText: seekColorInk(transportAccent) } : undefined }}>
