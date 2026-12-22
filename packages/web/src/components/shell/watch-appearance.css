@@ -259,14 +259,9 @@
   border:1px solid #ffffff21;backdrop-filter:blur(16px);
 }
 .watch-hero-menu {
-  position:fixed;inset:auto;margin:0;width:min(230px,92vw);padding:6px;border:1px solid #ffffff20;
-  background:#23252dfc;border-radius:17px;transform-origin:22px top;color:#fafafe;
-  & button {display:flex;align-items:center;gap:9px;border-radius:10px;font-size:14px;font-weight:600;min-height:40px;padding:0 12px;width:100%}
-  & button:hover {background:#ffffff12}
+  position:fixed;inset:auto;margin:0;width:min(230px,92vw);
+  & button {display:flex;align-items:center;gap:9px;width:100%}
   & svg {width:17px;height:17px;flex:none}
-}
-@media(prefers-reduced-motion:no-preference) {
-  .watch-hero-menu:popover-open {animation:watch-pop .27s cubic-bezier(.2,.8,.2,1)}
 }
 
 .watch-settings-destinations{margin-block:3px 14px}

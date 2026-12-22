@@ -1,6 +1,8 @@
+import { assertDropdownDesign } from './dropdown-design-browser.mjs';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 
-export async function verifyReaderResumeBrowser({ browser, origin, installDesktopFixture }) {
+export async function verifyReaderResumeBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB' });
   page.setDefaultTimeout(20_000);
   const errors = [];
@@ -95,6 +97,8 @@ export async function verifyReaderReturnScrollBrowser({ browser, origin, install
     await trigger.click();
     const picker=reader.getByRole('complementary',{name:'Chapter list',exact:true});
     const search=picker.getByRole('textbox',{name:'Find a chapter',exact:true});
+    await assertDropdownDesign(picker,'.tsugi-reader-chapter-group button');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-chapter-picker.png'),animations:'disabled'});
     await search.fill('no matching title');
     assert.equal(await picker.locator('[aria-current="page"]').count(),0);
     await picker.getByRole('button',{name:'Jump to current',exact:true}).press('Enter');

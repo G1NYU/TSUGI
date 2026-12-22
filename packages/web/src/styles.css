@@ -1660,14 +1660,12 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 :root[data-host='desktop']:not(.playing) [data-ui='shell'] [data-ui='settings-tab']:hover svg { transform:none; }
 :root[data-host='desktop']:not(.playing) [data-ui='shell'] [data-ui='item-action'] { border-radius:var(--tsugi-radius-control); }
 :root[data-host='desktop']:not(.playing) [data-ui='shell'] [data-ui='item-poster'] { border-radius:var(--tsugi-radius-control); box-shadow:none; }
-:root[data-host='desktop']:not(.playing) :is(.UI-Select__content,.UI-DropdownMenu__root,.UI-DropdownMenu__subContent,.UI-Popover__root) {
+:root[data-host='desktop']:not(.playing) .UI-Popover__root:not(.UI-Combobox__popover) {
   background:var(--tsugi-panel);
   border-color:var(--tsugi-line);
   border-radius:var(--tsugi-radius-control);
   color:var(--tsugi-ink);
 }
-:root[data-host='desktop']:not(.playing) :is(.UI-Select__item,.UI-DropdownMenu__item,.UI-DropdownMenu__subTrigger) { border-radius:var(--tsugi-radius-control); }
-:root[data-host='desktop']:not(.playing) :is(.UI-Select__item[data-highlighted],.UI-DropdownMenu__item:focus,.UI-DropdownMenu__subTrigger:focus) { background:var(--tsugi-wash); }
 :root[data-host='desktop']:not(.playing) :is(.UI-Select__root,.UI-Textarea__root) { border-radius:var(--tsugi-radius-control); border-color:var(--tsugi-line); }
 :root[data-host='desktop']:not(.playing) :is(.UI-Select__root,.UI-Textarea__root,.tsugi-global-palettes button):focus-visible {
   outline:2px solid var(--tsugi-focus); outline-offset:2px;
@@ -2027,7 +2025,7 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 :root[data-host='desktop'] .tsugi-read-action.tsugi-series-primary { border-radius:var(--tsugi-radius-control); }
 :root[data-host='desktop']:not(.playing) [data-ui='shell'] [data-ui='item-poster'] { border-radius:var(--tsugi-radius-art); }
 :root[data-host='desktop']:not(.playing) [data-ui='shell'] :is([data-ui='settings-card-body'],[data-ui='settings-tab-group'],[data-ui='settings-panel']) { border-radius:var(--tsugi-radius-panel); }
-:root[data-host='desktop']:not(.playing) :is(.UI-Select__content,.UI-DropdownMenu__root,.UI-DropdownMenu__subContent,.UI-Popover__root) { border-radius:var(--tsugi-radius-panel); }
+:root[data-host='desktop']:not(.playing) .UI-Popover__root:not(.UI-Combobox__popover) { border-radius:var(--tsugi-radius-panel); }
 :root[data-host='desktop'] .tsugi-index-link { border-bottom-color:transparent; }
 :root[data-host='desktop'] .tsugi-index-link + .tsugi-index-link { margin-top:4px; }
 :root[data-host='desktop'] .tsugi-index-destinations { border-top:0; }

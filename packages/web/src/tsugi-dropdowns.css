@@ -47,25 +47,109 @@
   :root[data-host='desktop'] :is([data-ui-dropdown-indicator], .tsugi-dropdown-marker) { opacity:1; }
 }
 
-/* The option, not the chrome, carries the emphasis. Keep the existing popup
-   size, positioning, labels and keyboard behavior of each kind of picker. */
+/* One desktop option-sheet recipe. Keep each widget's anchoring, placement,
+   semantics and data. Reference: dqnamo's compact searchable model selector. */
 :root[data-host='desktop'] {
-  --tsugi-picker-row:color-mix(in srgb,var(--tsugi-ink,currentColor) 8%,transparent);
-  --tsugi-picker-selected:color-mix(in srgb,var(--tsugi-accent,currentColor) 15%,transparent);
+  --tsugi-picker-surface:var(--tsugi-panel);
+  --tsugi-picker-ink:var(--tsugi-ink);
+  --tsugi-picker-line:var(--tsugi-line);
+  --tsugi-picker-radius:12px;
+  --tsugi-picker-gutter:6px;
+  --tsugi-picker-row-radius:7px;
+  --tsugi-picker-row-height:36px;
+  --tsugi-picker-row-inset:10px;
+  --tsugi-picker-type:500 13px/1.45 var(--tsugi-font,system-ui);
+  --tsugi-picker-shadow:0 12px 32px rgb(0 0 0 / 32%);
+  --tsugi-picker-row:color-mix(in srgb,var(--tsugi-picker-ink) 8%,transparent);
+  --tsugi-picker-selected:color-mix(in srgb,var(--tsugi-accent) 15%,transparent);
 }
-:root[data-host='desktop'] :is(.UI-Select__item,.UI-Combobox__popover [cmdk-item],.UI-DropdownMenu__item,.tsugi-stream-provider-options button) {
-  border-radius:var(--tsugi-radius-control,8px);
+@media (pointer:coarse) {
+  :root[data-host='desktop'] { --tsugi-picker-row-height:44px; }
 }
-:root[data-host='desktop'] :is(.UI-Select__item,.UI-DropdownMenu__item)[data-highlighted],
-:root[data-host='desktop'] :is(.UI-Combobox__popover [cmdk-item][data-selected='true'],.tsugi-stream-provider-options button:hover) {
+@media (forced-colors:active) {
+  :root[data-host='desktop'] {
+    --tsugi-picker-surface:Canvas;
+    --tsugi-picker-ink:CanvasText;
+    --tsugi-picker-line:ButtonText;
+    --tsugi-picker-shadow:none;
+    --tsugi-picker-row:Highlight;
+    --tsugi-picker-selected:Highlight;
+  }
+}
+:root[data-host='desktop'] :is(.UI-Select__content,.UI-Combobox__popover,.UI-DropdownMenu__root,.UI-DropdownMenu__subContent,
+  .tsugi-stream-provider-popover,.watch-hero-menu,.yomi-chapter-reader .tsugi-reader-chapter-menu) {
+  background:var(--tsugi-picker-surface);
+  color:var(--tsugi-picker-ink);
+  border:1px solid var(--tsugi-picker-line);
+  border-radius:var(--tsugi-picker-radius);
+  box-shadow:var(--tsugi-picker-shadow);
+  padding:var(--tsugi-picker-gutter);
+  font:var(--tsugi-picker-type);
+  backdrop-filter:none;
+}
+:root[data-host='desktop'] :is(.UI-Select__viewport,.UI-Combobox__popover [cmdk-group]) { padding:0; }
+:root[data-host='desktop'] :is(.UI-Select__item,.UI-Combobox__popover [cmdk-item],.UI-DropdownMenu__item,.UI-DropdownMenu__subTrigger,
+  .tsugi-stream-provider-options button,.watch-hero-menu button,.yomi-chapter-reader .tsugi-reader-chapter-menu .tsugi-read-row) {
+  box-sizing:border-box;
+  min-block-size:var(--tsugi-picker-row-height);
+  padding:5px var(--tsugi-picker-row-inset);
+  border-radius:var(--tsugi-picker-row-radius);
+  font:var(--tsugi-picker-type);
+}
+:root[data-host='desktop'] :is(.UI-Select__item,.UI-DropdownMenu__item,.UI-DropdownMenu__subTrigger)[data-highlighted],
+:root[data-host='desktop'] :is(.UI-Combobox__popover [cmdk-item][data-selected='true'],.tsugi-stream-provider-options button:hover,.watch-hero-menu button:hover,
+  .yomi-chapter-reader .tsugi-reader-chapter-menu .tsugi-read-row:hover) {
   background:var(--tsugi-picker-row);
 }
 :root[data-host='desktop'] :is(.UI-Select__item,.UI-DropdownMenu__item)[data-state='checked'],
-:root[data-host='desktop'] .UI-DropdownMenu__item[aria-checked='true'],
-:root[data-host='desktop'] .tsugi-stream-provider-options button[aria-pressed='true'] {
+:root[data-host='desktop'] :is(.UI-DropdownMenu__item[aria-checked='true'],.UI-Combobox__popover [cmdk-item]:has(.UI-Combobox__checkIcon[data-selected='true']),
+  .tsugi-stream-provider-options button[aria-pressed='true'],.watch-hero-menu button[aria-pressed='true'],
+  .yomi-chapter-reader .tsugi-reader-chapter-menu .tsugi-read-row[aria-current='page']) {
   background:var(--tsugi-picker-selected);
 }
+:root[data-host='desktop'] :is(.UI-Select__item,.UI-DropdownMenu__item,.UI-DropdownMenu__subTrigger,.tsugi-stream-provider-options button,
+  .watch-hero-menu button,.yomi-chapter-reader .tsugi-reader-chapter-menu .tsugi-read-row):focus-visible {
+  outline:1px solid var(--tsugi-accent,Highlight);
+  outline-offset:-2px;
+}
+@media (forced-colors:active) {
+  :root[data-host='desktop'] :is(.UI-Select__item[data-highlighted],.UI-Select__item[data-state='checked'],.UI-DropdownMenu__item[data-highlighted],
+    .UI-DropdownMenu__item[aria-checked='true'],.UI-Combobox__popover [cmdk-item][data-selected='true']) {
+    color:HighlightText;
+    outline-color:HighlightText;
+  }
+}
+:root[data-host='desktop'] .UI-Select__item { padding-inline-end:calc(var(--tsugi-picker-row-inset) + 22px); }
+:root[data-host='desktop'] .UI-Select__checkIcon { inset-inline:auto var(--tsugi-picker-row-inset); }
+:root[data-host='desktop'] .UI-Combobox__popover [cmdk-item] .UI-Command__itemIconContainer { order:1;margin-inline:auto 0;padding-inline-start:6px;box-sizing:content-box; }
+:root[data-host='desktop'] :is(.UI-Select__checkIcon,.UI-Combobox__popover .UI-Combobox__checkIcon,.UI-DropdownMenu__item[aria-checked='true'] > svg:last-child,.tsugi-stream-provider-options button[aria-pressed='true'] > svg:last-child) { color:var(--tsugi-accent); }
 
+:root[data-host='desktop'] :is(.UI-Combobox__popover [cmdk-input-wrapper],.tsugi-stream-provider-search,.tsugi-reader-chapter-menu .tsugi-picker-search) {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-block-size:var(--tsugi-picker-row-height);
+  padding:0 var(--tsugi-picker-row-inset);
+  margin-block-end:4px;
+  border:0;
+  border-block-end:1px solid var(--tsugi-picker-line);
+  border-radius:0;
+  background:none;
+}
+:root[data-host='desktop'] :is(.UI-Combobox__popover [cmdk-input-wrapper],.tsugi-stream-provider-search,.tsugi-reader-chapter-menu .tsugi-picker-search) > svg {
+  order:1;width:15px;height:15px;flex:none;margin:0;color:var(--tsugi-muted);opacity:1;
+}
+:root[data-host='desktop'] :is(.UI-Combobox__popover [cmdk-input-wrapper],.tsugi-stream-provider-search,.tsugi-reader-chapter-menu .tsugi-picker-search) > input {
+  flex:1;min-width:0;padding:0;background:none;color:var(--tsugi-picker-ink);font:var(--tsugi-picker-type);
+}
+:root[data-host='desktop'] :is(.UI-Combobox__popover [cmdk-input-wrapper],.tsugi-stream-provider-search,.tsugi-reader-chapter-menu .tsugi-picker-search) > input::placeholder {
+  color:var(--tsugi-muted);
+  opacity:1;
+}
+/* Search is a header, not a second outlined box. */
+:root[data-host='desktop']:not([data-pointer-focus]) :is(.UI-Combobox__popover [cmdk-input-wrapper],.tsugi-stream-provider-search,.tsugi-reader-chapter-menu .tsugi-picker-search):has(> input:focus-visible) {
+  box-shadow:inset 0 -2px var(--tsugi-field-focus,Highlight);
+}
 :root[data-host='desktop'] :is(.UI-Select__content,.UI-Combobox__popover,.UI-DropdownMenu__root,.UI-DropdownMenu__subContent) {
   transform-origin:var(--radix-select-content-transform-origin,var(--radix-popover-content-transform-origin,var(--radix-dropdown-menu-content-transform-origin,center top)));
 }
@@ -99,25 +183,31 @@
     }
     :root[data-host='desktop'] select:not([aria-hidden='true'],[multiple],[size]:not([size='1']))::picker(select) {
       appearance:base-select;
-      margin-block:5px;
-      padding:4px;
+      margin-block:6px;
+      padding:var(--tsugi-picker-gutter);
       max-inline-size:calc(100vw - 16px);
       max-block-size:min(380px,60dvh);
       overflow:auto;
       overscroll-behavior:contain;
-      border:1px solid var(--tsugi-line,ButtonBorder);
-      border-radius:var(--tsugi-radius-control,8px);
-      background:var(--tsugi-panel,Canvas);
-      color:var(--tsugi-ink,CanvasText);
-      box-shadow:0 12px 32px #0005;
-      font:inherit;
+      border:1px solid var(--tsugi-picker-line);
+      border-radius:var(--tsugi-picker-radius);
+      background:var(--tsugi-picker-surface);
+      color:var(--tsugi-picker-ink);
+      box-shadow:var(--tsugi-picker-shadow);
+      font:var(--tsugi-picker-type);
     }
     :root[data-host='desktop'] select:not([aria-hidden='true'],[multiple],[size]:not([size='1'])) option {
-      min-block-size:32px;
-      padding:6px 9px;
-      border-radius:var(--tsugi-radius-control,8px);
+      min-block-size:var(--tsugi-picker-row-height);
+      padding:5px var(--tsugi-picker-row-inset);
+      border-radius:var(--tsugi-picker-row-radius);
+      font:var(--tsugi-picker-type);
       white-space:normal;
       background:transparent;
+    }
+    :root[data-host='desktop'] select:not([aria-hidden='true'],[multiple],[size]:not([size='1'])) option::checkmark {
+      order:1;
+      margin-inline-start:auto;
+      color:var(--tsugi-accent);
     }
     :root[data-host='desktop'] select:not([aria-hidden='true'],[multiple],[size]:not([size='1'])) option:checked {
       background:var(--tsugi-picker-selected);

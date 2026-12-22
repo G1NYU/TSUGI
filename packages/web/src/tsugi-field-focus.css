@@ -20,7 +20,7 @@
   input:not([type='range'],[type='checkbox'],[type='radio'],[type='color'],[type='file'],[type='hidden']),
   textarea,select,.UI-Select__root,.UI-Combobox__root,button[role='combobox'],
   [data-tsugi-search-action]
-):not(:where([data-tsugi-search] > input,[data-tsugi-search-entry] > input)):focus-visible {
+):not(:where([data-tsugi-search] > input,[data-tsugi-search-entry] > input,.UI-Combobox__popover [cmdk-input-wrapper] > input,.tsugi-stream-provider-search > input)):focus-visible {
   outline:2px solid var(--tsugi-field-focus)!important;
   outline-offset:-2px!important;
 }
@@ -34,7 +34,7 @@
   outline:none!important;
 }
 
-:root[data-host='desktop']:not([data-pointer-focus]) [data-tsugi-search]:has(> input:focus-visible,> [data-tsugi-search-entry] > input:focus-visible) {
+:root[data-host='desktop']:not([data-pointer-focus]) [data-tsugi-search]:not(.tsugi-picker-search):has(> input:focus-visible,> [data-tsugi-search-entry] > input:focus-visible) {
   outline:2px solid var(--tsugi-field-focus)!important;
   outline-offset:-2px!important;
 }

@@ -415,9 +415,8 @@
 }
 
 
-/* Desktop interaction: routine menus respond immediately to keys or pointers.
-   Keep motion on actual sheets, not on menus opened repeatedly during browsing. */
-:root[data-host='desktop'] :is(.UI-DropdownMenu__root:not(.tsugi-card-menu),.UI-DropdownMenu__subContent,.UI-Tooltip__root) {
+/* Tooltips should appear immediately; option sheets share their own motion. */
+:root[data-host='desktop'] .UI-Tooltip__root {
   animation:none;
 }
 :root[data-host='desktop'] .UI-Tooltip__root {

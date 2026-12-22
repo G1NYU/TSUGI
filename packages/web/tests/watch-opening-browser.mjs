@@ -1,3 +1,4 @@
+import { assertDropdownDesign, assertDropdownFilterFocus } from './dropdown-design-browser.mjs';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
@@ -55,6 +56,10 @@ async function verifyStreamToolbar(page,groups,viewport,screenshotDir){
   const picker=groups.getByRole('group',{name:'Source providers',exact:true});
   const providerSearch=picker.getByRole('searchbox',{name:'Search providers',exact:true});
   await providerSearch.waitFor();
+  await assertDropdownFilterFocus(providerSearch);
+  await assertDropdownDesign(picker,'[data-ui=stream-provider-option]');
+  assert.ok(await providerSearch.evaluate(input=>getComputedStyle(input.parentElement.querySelector('svg')).order==='1'),
+    'search icon sits at the trailing edge like the model selector');
   assert.ok(await providerSearch.evaluate(el=>document.activeElement===el),'searchable picker focuses its filter');
   assert.match(await picker.evaluate(el=>getComputedStyle(el).animationName),/tsugi-picker-open/);
   const selectedProvider=picker.getByRole('button',{pressed:true});

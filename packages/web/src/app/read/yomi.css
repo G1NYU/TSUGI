@@ -572,7 +572,7 @@
 .yomi-chapter-reader .tsugi-chapter-toolbar .tsugi-read-action[aria-pressed='true'] { background:var(--tsugi-row-active); color:var(--tsugi-accent); }
 .yomi-chapter-reader .tsugi-chapter-toolbar .tsugi-read-action:hover:not(:disabled) { background:var(--tsugi-row-hover); }
 :root[data-host='desktop'] .yomi-chapter-reader .tsugi-chapter-footer { min-height:58px; background:var(--tsugi-surface); }
-:root[data-host='desktop'] .yomi-chapter-reader .tsugi-chapter-settings { width:320px; padding:22px; background:var(--tsugi-surface); border:0; }
+:root[data-host='desktop'] .yomi-chapter-reader .tsugi-chapter-settings:not(.tsugi-reader-chapter-menu) { width:320px; padding:22px; background:var(--tsugi-surface); border:0; }
 .yomi-chapter-reader .tsugi-reader-settings-content { gap:18px; }
 .yomi-chapter-reader .tsugi-reader-settings-title h3 { font-size:16px; }
 .yomi-chapter-reader .tsugi-reader-setting-group { padding:14px 0; border:0; border-radius:0; background:transparent; }
@@ -582,8 +582,8 @@
 .yomi-chapter-reader .tsugi-read-subnav { border:0; gap:6px; }
 .yomi-chapter-reader .tsugi-read-subnav button { padding:8px 10px; border:0; border-radius:7px; font-size:11px; }
 .yomi-chapter-reader .tsugi-read-subnav button[aria-current='page'] { background:var(--tsugi-panel); color:var(--tsugi-ink); }
-.yomi-chapter-reader .tsugi-reader-chapter-menu .tsugi-read-row { padding:12px; margin:0 0 6px; border:0; border-radius:8px; }
-.yomi-chapter-reader .tsugi-reader-chapter-menu .tsugi-read-row[aria-current='page'] { background:var(--tsugi-panel); color:var(--tsugi-ink); opacity:1; }
+.yomi-chapter-reader .tsugi-reader-chapter-menu .tsugi-read-row { margin:0; border:0; }
+.yomi-chapter-reader .tsugi-reader-chapter-menu .tsugi-read-row[aria-current='page'] { color:var(--tsugi-ink); opacity:1; }
 .yomi-chapter-reader .tsugi-reader-chapter-menu .tsugi-read-row[aria-current='page'] > small { color:var(--tsugi-accent); }
 .yomi-chapter-reader .tsugi-chapter-jump { accent-color:var(--tsugi-accent); }
 .yomi-chapter-reader .tsugi-read-error { padding:14px 20px; border:0; background:var(--tsugi-row-active); font-size:12px; }
@@ -658,7 +658,8 @@
   .yomi-book-reader { --ebook-panel-start:90px; }
   .yomi-book-reader iframe { height:max(240px,calc(100dvh - 186px)); }
   :root[data-host='desktop'] .yomi-chapter-reader .tsugi-chapter-toolbar { gap:6px; padding:8px 10px; }
-  :root[data-host='desktop'] .yomi-chapter-reader .tsugi-chapter-settings { position:absolute; inset:74px 10px 74px auto; z-index:4; width:min(320px,calc(100vw - 20px)); max-height:calc(100% - 148px); border-radius:13px; padding:18px; box-shadow:0 18px 60px rgba(0,0,0,.35); }
+  :root[data-host='desktop'] .yomi-chapter-reader .tsugi-chapter-settings { position:absolute; inset:74px 10px 74px auto; z-index:4; width:min(320px,calc(100vw - 20px)); max-height:calc(100% - 148px); }
+  :root[data-host='desktop'] .yomi-chapter-reader .tsugi-chapter-settings:not(.tsugi-reader-chapter-menu) { border-radius:13px; padding:18px; box-shadow:0 18px 60px rgba(0,0,0,.35); }
 }
 @media(max-width:480px) {
   .yomi-repository-row { grid-template-columns:minmax(0,1fr); gap:12px; }
@@ -831,16 +832,14 @@
  * platform marks. The portal menu is not a child of the Reader workspace. */
 .yomi-transfer-menu.UI-DropdownMenu__root {
   width:340px; max-width:calc(100vw - 24px); max-height:var(--radix-dropdown-menu-content-available-height);
-  min-width:0; overflow:auto; padding:8px; border-radius:12px;
-  background:var(--tsugi-panel); color:var(--tsugi-ink); border-color:var(--tsugi-line);
+  min-width:0; overflow:auto;
 }
 .yomi-transfer-menu .UI-DropdownMenu__group + .UI-DropdownMenu__group { margin-block-start:8px; padding-block-start:4px; border-block-start:1px solid var(--tsugi-line); }
 .yomi-transfer-menu .UI-DropdownMenu__label { color:var(--tsugi-muted); font:600 12px/1.5 var(--tsugi-font); padding:4px 8px; }
-.yomi-transfer-menu .UI-DropdownMenu__item { display:flex; gap:8px; min-height:44px; padding:4px 8px; border-radius:6px; color:var(--tsugi-ink); background:transparent; }
+.yomi-transfer-menu .UI-DropdownMenu__item { display:flex; gap:8px; }
 .yomi-transfer-menu .yomi-transfer-mark { width:28px; height:28px; }
 .yomi-transfer-menu .yomi-transfer-copy { gap:2px; }
 .yomi-transfer-menu .yomi-transfer-copy small { font-size:12px; }
-.yomi-transfer-menu .UI-DropdownMenu__item[data-highlighted] { background:var(--tsugi-row-hover,var(--tsugi-surface)); }
 .yomi-transfer-mark { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; flex:none; }
 .yomi-transfer-mark img { width:100%; height:100%; object-fit:contain; filter:none; }
 .yomi-transfer-mark .tsugi-pictorial-mark { width:28px; height:28px; flex:none; }
@@ -1320,11 +1319,6 @@
   max-inline-size: min(18rem, var(--radix-dropdown-menu-content-available-width, 90vw));
   max-block-size: var(--radix-dropdown-menu-content-available-height, 50vh);
   overflow: auto;
-}
-.yomi-source-language-menu .UI-DropdownMenu__item { min-block-size: 44px; }
-.yomi-source-language-menu .UI-DropdownMenu__item:focus-visible {
-  outline: 1px solid var(--tsugi-accent);
-  outline-offset: -2px;
 }
 
 @media (max-width: 650px) {

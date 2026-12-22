@@ -87,11 +87,6 @@ button[data-ui=download-button][data-measured] {
   @keyframes tsugi-switch-on { 45% { scale: 1.36 .9; } }
   @keyframes tsugi-switch-off { 45% { scale: 1.36 .9; } }
 
-  :is(.UI-DropdownMenu__root:not(.tsugi-card-menu),.UI-DropdownMenu__subContent)[data-state=open] {
-    transform-origin: var(--radix-dropdown-menu-content-transform-origin,var(--radix-context-menu-content-transform-origin,center));
-    animation: tsugi-menu-arrive 185ms cubic-bezier(.2,.85,.25,1);
-  }
-  @keyframes tsugi-menu-arrive { from { scale: .86; opacity: 0; } }
   .oto-catalog-search-pill, [data-tsugi-search=compact] {
     animation: tsugi-unroll 320ms cubic-bezier(.2,.8,.2,1);
   }

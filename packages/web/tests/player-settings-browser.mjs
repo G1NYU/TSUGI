@@ -1,3 +1,4 @@
+import { assertDropdownDesign } from './dropdown-design-browser.mjs';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { choosePlayerSetting, playerChoiceValue } from './player-setting-choice-browser.mjs';
@@ -489,12 +490,7 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     const mercury = menu.getByRole('option', { name: 'Mercury', exact: true });
     await mercury.waitFor();
     assert.equal(await menu.locator('.UI-Select__viewport').evaluate(el=>getComputedStyle(el).getPropertyValue('--tsugi-fade-end').trim()),'0px','a short dropdown does not get a bottom fade');
-    const material = await menu.evaluate(node=>{
-      const css=getComputedStyle(node), idle=[...node.querySelectorAll('[role="option"]:not([data-highlighted],[data-state="checked"])')];
-      return { frost:css.backdropFilter, background:css.backgroundImage, idle:[...new Set(idle.map(el=>getComputedStyle(el).backgroundColor))] };
-    });
-    assert.ok(material.frost.includes('blur') && material.background.startsWith('linear-gradient') &&
-      material.idle.every(color=>color==='rgba(0, 0, 0, 0)'), 'glass popup without opaque zebra rows: '+JSON.stringify(material));
+    await assertDropdownDesign(menu,'.UI-Select__item');
     await menu.evaluate(async node=>{
       void getComputedStyle(node).animationName;
       await Promise.allSettled(node.getAnimations().map(animation=>animation.finished));

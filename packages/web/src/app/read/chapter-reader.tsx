@@ -687,7 +687,7 @@ export function ChapterReader({ title, identity, commentSeries, visible, onMusic
           </button>}
 
         <p className="text-xs tabular-nums text-[--tsugi-muted]">{chapterPosition>=0&&<>{chapterPosition+1} / </>}{allChapterGroups.length} <Trans id="chapters">chapters</Trans> · {index+1} / {count} <Trans id="pages">pages</Trans></p>
-        <CompactSearch ref={chapterSearch} value={chapterQuery} onChange={(event) => setChapterQuery(event.target.value)} placeholder={t({ id: "Find a chapter", message: "Find a chapter" })} aria-label={t({ id: "Find a chapter", message: "Find a chapter" })} />
+        <CompactSearch fieldClass="tsugi-picker-search" ref={chapterSearch} value={chapterQuery} onChange={(event) => setChapterQuery(event.target.value)} placeholder={t({ id: "Find a chapter", message: "Find a chapter" })} aria-label={t({ id: "Find a chapter", message: "Find a chapter" })} />
         <div className="flex flex-wrap items-center justify-between gap-2">
         <button className="tsugi-reader-link" onClick={() => setChapterDescending(!chapterDescending)}>{chapterDescending ? t({ id: "Newest first", message: "Newest first" }) : t({ id: "Oldest first", message: "Oldest first" })}</button>
           {chapterPosition>=0&&<button type="button" className="tsugi-reader-link" onClick={()=>{

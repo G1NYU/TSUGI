@@ -1,3 +1,4 @@
+import { assertDropdownDesign } from './dropdown-design-browser.mjs';
 // Original source/extension metadata against the real Reader UI. No provider
 // catalogues or executable extension mutations are needed to change filters.
 import assert from 'node:assert/strict';
@@ -377,9 +378,9 @@ async function verifyLongLanguageSettings(browser, origin, installDesktopFixture
 }
 
 export async function verifySourceLanguageGroupsBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
-  for (const width of [2048, 480]) {
+  for (const width of [2560, 480]) {
     await verifyLongLanguageSettings(browser, origin, installDesktopFixture, screenshotDir, width);
-    const page = await browser.newPage({ viewport: { width, height: width === 2048 ? 1124 : 800 }, locale: 'en-GB' });
+    const page = await browser.newPage({ viewport: { width, height: width === 2560 ? 1440 : 800 }, locale: 'en-GB' });
     const read = page.locator('[data-page="read"]');
     const rail = read.locator('.tsugi-reading-rail');
     const source = id => read.locator(`[data-source-id="${id}"]`);
@@ -483,8 +484,11 @@ export async function verifySourceLanguageGroupsBrowser({ browser, origin, insta
       }
       if (screenshotDir) { await row('78').scrollIntoViewIfNeeded(); await page.screenshot({ path: join(screenshotDir, `reader-slim-source-rows-${width}.png`), animations: 'disabled' }); }
       await source('78').click();
+      const pickerWidth=width===480?440:width;
+      await page.setViewportSize({width:pickerWidth,height:width===480?800:1440});
       await menuButton.focus(); await page.keyboard.press('Enter');
       await menu.waitFor();
+      await assertDropdownDesign(menu,'[role=menuitemradio]');
       const options = menu.getByRole('menuitemradio');
       assert.equal(await options.count(), 2);
       assert.equal(await menu.getByRole('menuitemradio', { name: 'French' }).count(), 0, 'unselected French is not offered');
@@ -492,14 +496,15 @@ export async function verifySourceLanguageGroupsBrowser({ browser, origin, insta
       assert.equal(await menu.getByRole('menuitemradio', { name: /Portuguese/ }).locator('img').getAttribute('src'), '/reader-marks/languages/BR.svg');
       const portuguese = menu.getByRole('menuitemradio', { name: /Portuguese/ });
       const menuBox = await menu.boundingBox();
-      assert.ok(menuBox.x >= 0 && menuBox.x + menuBox.width <= width + 1, JSON.stringify(menuBox));
+      assert.ok(menuBox.x >= 0 && menuBox.x + menuBox.width <= pickerWidth + 1, JSON.stringify(menuBox));
       const focus = await menu.locator('[role="menuitemradio"]:focus').evaluate(node => getComputedStyle(node).outlineWidth);
       assert.equal(focus, '1px', 'keyboard focus retains the Reader’s slim inset outline');
-      if (screenshotDir) await page.screenshot({ path: join(screenshotDir, `reader-source-language-menu-${width}.png`), animations: 'disabled' });
+      if (screenshotDir) await page.screenshot({ path: join(screenshotDir, `reader-source-language-menu-${pickerWidth}.png`), animations: 'disabled' });
       await page.keyboard.press('Escape');
       await menu.waitFor({ state: 'hidden' });
       assert.equal(await menuButton.evaluate(node => document.activeElement === node), true);
       await menuButton.click(); await portuguese.click();
+      if(pickerWidth!==width)await page.setViewportSize({width,height:800});
       await page.waitForFunction(() => window.__sourceMetadataFixture.calls.filter(action => action.kind === 'catalogue').at(-1)?.source === '77');
       await menuButton.filter({ hasText: /Portuguese/ }).waitFor();
       await read.locator('.tsugi-manga-title').filter({ hasText: /^Portuguese fixture title$/ }).waitFor();

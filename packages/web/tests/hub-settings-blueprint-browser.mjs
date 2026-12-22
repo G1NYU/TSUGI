@@ -1,3 +1,4 @@
+import { assertDropdownDesign, assertDropdownFilterFocus } from './dropdown-design-browser.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -99,12 +100,28 @@ export async function captureConnectedSettings({page,screenshotDir,baseline=fals
           const menu=page.getByRole('listbox');
           await menu.waitFor();
           assert.ok(await menu.getByRole('option').count()>1,'AIO field offers its original keyboard-selectable values');
+          await assertDropdownDesign(menu,'.UI-Select__item');
           await page.keyboard.press('Escape');
           await menu.waitFor({state:'hidden'});
           await page.waitForFunction(()=>document.activeElement?.matches('.UI-Select__root:focus-visible'));
           const ring=await field.evaluate(node=>{const style=getComputedStyle(node);return [style.outlineWidth,style.outlineOffset];});
           assert.deepEqual(ring,['2px','-2px'],'AIO select restores a single inset keyboard focus cue');
         }
+      }
+      if(!baseline&&id==='theme') {
+        const artwork=panel.locator('.UI-Combobox__root:visible').first();
+        await artwork.press('Enter');
+        const choices=page.locator('.UI-Combobox__popover:visible');
+        const filter=choices.locator('[cmdk-input]');
+        await filter.waitFor();
+        await assertDropdownFilterFocus(filter);
+        await assertDropdownDesign(choices,'[cmdk-item]');
+        await filter.fill('Title pages');
+        await choices.getByRole('option',{name:'Title pages',exact:true}).waitFor();
+        assert.equal(await choices.getByRole('option').count(),1,'search narrows the actual options');
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,'shared-searchable-settings-picker-'+size.width+'.png'),animations:'disabled'});
+        await filter.press('Escape');
+        await choices.waitFor({state:'hidden'});
       }
       if(!baseline&&id==='about') {
         const text=await panel.innerText();
@@ -304,6 +321,7 @@ export async function verifyHubSettingsBlueprintBrowser({browser,origin,installD
             }
             read();
           }));
+          await assertDropdownDesign(choice,'option',{native:true});
           if(screenshotDir) await vault.screenshot({path:join(screenshotDir,'vault-native-picker-'+size.width+'.png'),animations:'disabled'});
           await vault.keyboard.press('Escape');
           assert.ok(await choice.evaluate(el=>!el.matches(':open')&&document.activeElement===el),'Escape restores native trigger focus');

@@ -639,13 +639,10 @@
 .tsugi-stream-provider-picker button>span:not(.tsugi-addon-logo):not(.tsugi-stream-provider-check-space){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tsugi-stream-provider-picker svg{width:16px;height:16px;flex:none}
 .tsugi-stream-provider-picker .tsugi-addon-logo{width:20px;height:20px;flex:0 0 20px}
-.tsugi-stream-provider-popover{position:absolute;inset-block-start:calc(100% + 6px);inset-inline-start:0;width:min(360px,calc(100vw - 48px));max-width:max(100%,min(360px,calc(100vw - 48px)));padding:8px;z-index:50;background:var(--tsugi-panel);border:1px solid var(--tsugi-line);border-radius:var(--tsugi-radius-control,8px);box-shadow:0 12px 32px #0005}
-.tsugi-stream-provider-search{display:flex;align-items:center;gap:8px;padding:4px 8px;border:0;background:var(--cue-tone);border-radius:6px;min-height:40px;color:var(--tsugi-muted)}
+.tsugi-stream-provider-popover{position:absolute;inset-block-start:calc(100% + 6px);inset-inline-start:0;width:min(360px,calc(100vw - 48px));max-width:max(100%,min(360px,calc(100vw - 48px)));z-index:50}
 .tsugi-stream-provider-search input{flex:1;min-width:0;background:transparent;border:0;color:var(--tsugi-ink);outline:none}
-.tsugi-stream-provider-options{max-height:min(320px,50vh);overflow-y:auto;overscroll-behavior:contain;padding:4px 0}
-.tsugi-stream-provider-options button{display:flex;align-items:center;gap:8px;min-height:38px;width:100%;padding:6px 8px;border:0;border-radius:4px;text-align:start;background:transparent;color:var(--tsugi-ink)}
-.tsugi-stream-provider-options button:hover,.tsugi-stream-provider-options button:focus-visible{background:var(--tsugi-wash)}
-.tsugi-stream-provider-options button[aria-pressed="true"]{color:var(--tsugi-accent)}
+.tsugi-stream-provider-options{max-height:min(320px,50vh);overflow-y:auto;overscroll-behavior:contain}
+.tsugi-stream-provider-options button{display:flex;align-items:center;gap:8px;width:100%;border:0;text-align:start;background:transparent;color:inherit}
 .tsugi-stream-provider-check-space{width:16px;flex:none}
 .tsugi-stream-provider-options p{padding:12px 8px;color:var(--tsugi-muted)}
 
