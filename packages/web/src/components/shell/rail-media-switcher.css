@@ -162,7 +162,9 @@
 :root[data-host='desktop'] .tsugi-desktop-rail[data-expanded] .tsugi-rail-footer > .tsugi-rail-toggle:is(:hover,:focus-visible) {
   color:var(--tsugi-ink);background:transparent;
 }
-:root[data-host='desktop'] .tsugi-desktop-rail[data-expanded] .tsugi-rail-footer > .tsugi-rail-toggle > svg {width:15px;height:15px}
+@media (forced-colors:none) {
+  :root[data-host='desktop'] .tsugi-rail-footer > .tsugi-rail-toggle:not(:hover,:focus-visible) > svg {opacity:.85}
+}
 .tsugi-rail-tip {
   position:fixed;z-index:90;pointer-events:none;background:var(--tsugi-panel);
   color:var(--tsugi-ink);box-shadow:0 5px 25px #0007;border-radius:7px;padding:6px 12px;font-size:14px;

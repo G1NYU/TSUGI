@@ -58,6 +58,9 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
           const center=el=>{const r=el.getBoundingClientRect();return r.left+r.width/2;};
           const footer=node.querySelector('[data-ui=tsugi-shared-rail-footer]');
           const toggle=footer.querySelector('[data-ui=tsugi-rail-toggle]');
+          const toggleIcon=toggle.querySelector('svg');
+          const settingsIcon=footer.querySelector('svg[data-settings-scope=app]');
+          const size=icon=>{const box=icon.getBoundingClientRect();return [box.width,box.height];};
           const dock=node.querySelector('.tsugi-rail-media');
           const mark=node.querySelector('.tsugi-brand-wordmark');
           const context=node.querySelector('.tsugi-rail-context');
@@ -65,7 +68,8 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
             edge:[css.borderRightWidth,css.borderLeftWidth,css.boxShadow],
             capAligned:!paint||(Math.abs(parseFloat(paint.left)-box.right)<=1&&getComputedStyle(topbar).boxShadow==='none'),
             width:node.offsetWidth,dockInset:innerHeight-dock.getBoundingClientRect().bottom,
-            toggleWidth:toggle.offsetWidth,toggleHeight:toggle.offsetHeight,iconWidth:toggle.querySelector('svg').getBoundingClientRect().width,
+            toggleWidth:toggle.offsetWidth,toggleHeight:toggle.offsetHeight,
+            toggleIcon:size(toggleIcon),settingsIcon:size(settingsIcon),iconOpacity:Number(getComputedStyle(toggleIcon).opacity),
             footerAligned:Math.abs(center(footer.querySelector('[data-settings-scope=app]'))-center(toggle.querySelector('svg')))<=1,
             centers:[center(node),center(footer),center(footer.querySelector('[data-settings-scope=app]')),center(toggle.querySelector('svg'))],
             footerCss:[...footer.children].map(n=>{const s=getComputedStyle(n);return [n.className,s.display,s.justifyContent,s.position,n.offsetWidth,s.paddingInline];}),
@@ -88,7 +92,9 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
           assert.deepEqual(colours[0],colours[1],'the painted Reader sidebar colour is continuous across the former 36px cap');
         }
         assert.ok(compact.markAligned&&compact.footerAligned&&compact.last&&!compact.hasPictorial,JSON.stringify({key,width,compact}));
-        assert.deepEqual([compact.width,compact.toggleWidth,compact.toggleHeight,compact.iconWidth],[width<=760&&key!=='direct-watch'?58:72,32,32,15],key+' collapsed dimensions at '+width+'px');
+        assert.deepEqual([compact.width,compact.toggleWidth,compact.toggleHeight],[width<=760&&key!=='direct-watch'?58:72,32,32],key+' keeps its collapsed dimensions at '+width+'px');
+        assert.deepEqual(compact.toggleIcon,compact.settingsIcon,key+' toggle glyph matches Settings');
+        assert.ok(compact.iconOpacity>=.8&&compact.iconOpacity<1,key+' idle toggle is slightly muted');
         if(dockInset===undefined)dockInset=compact.dockInset;
         else assert.ok(Math.abs(compact.dockInset-dockInset)<=1,JSON.stringify({key,width,dockInset,compact}));
         if(key==='read') {
@@ -101,6 +107,9 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
           }),'the last Reader route scrolls fully into view and is not covered by the utility rows');
         }
         await screenshot(key,'collapsed');
+        if(screenshotDir&&key==='direct-watch'){
+          await rail.locator('.tsugi-rail-bottom').screenshot({path:join(screenshotDir,'sidebar-icons-'+width+'.png'),animations:'disabled'});
+        }
         await toggle.focus();
         await page.keyboard.press('Enter');
         assert.equal(await toggle.getAttribute('aria-expanded'),'true');
@@ -109,6 +118,8 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
         const expanded=await metrics();
         assert.deepEqual(expanded.edge,['0px','0px','none'],key+' expanded rail does not draw either edge');
         assert.equal(expanded.capAligned,true,key+' expanded rail reaches the top');
+        assert.deepEqual(expanded.toggleIcon,expanded.settingsIcon,key+' expanded toggle glyph matches Settings');
+        assert.equal(expanded.iconOpacity,1,key+' keyboard-focused toggle is fully visible');
         if(key==='vault') {
           const pending=rail.getByRole('button',{name:'Pending & failed',exact:true});
           assert.ok(await pending.evaluate(button=>{
