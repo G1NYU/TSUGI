@@ -39,7 +39,19 @@
   font:700 clamp(25px,3vw,48px)/1.14 var(--desk-display);
   letter-spacing:-.05em; overflow-wrap:anywhere; min-inline-size:0;
 }
-.tsugi-taste-hero[data-has-feature] .tsugi-taste-hero-masthead :is(h3,time) { color:inherit; }
+.tsugi-taste-hero[data-has-feature] .tsugi-taste-hero-masthead h3 { color:inherit; }
+.tsugi-taste-hero[data-has-feature] .tsugi-taste-hero-masthead .tsugi-taste-clock {
+  padding:5px 9px;
+  border-radius:var(--tsugi-radius-control,8px);
+  background:#10141ae8;
+  color:#f6f3ed;
+}
+@media (forced-colors:active) {
+  .tsugi-taste-hero[data-has-feature] .tsugi-taste-hero-masthead .tsugi-taste-clock {
+    background:Canvas;
+    color:CanvasText;
+  }
+}
 .tsugi-taste-desk .tsugi-taste-hero[data-has-feature] {
   --desk-hero-ink:#151218; color:#f6f3ed;
 }

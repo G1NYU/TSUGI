@@ -216,7 +216,7 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
         `});
         const whiteShot=await page.screenshot();
         await whiteArtwork.evaluate(el=>el.remove());
-        const contrast=await page.evaluate(async ({png,boxes})=>{
+        const shotContrast=(png,boxes)=>page.evaluate(async ({png,boxes})=>{
           const img=new Image(); img.src='data:image/png;base64,'+png; await img.decode();
           const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
           const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
@@ -228,8 +228,23 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
             const bg=ctx.getImageData(Math.round(x+width*part),Math.round(y+height/2),1,1).data;
             return (luminance([246,243,237])+.05)/(luminance(bg)+.05);
           })));
-        },{png:whiteShot.toString('base64'),boxes:[greeting,date,headline]});
+        },{png:png.toString('base64'),boxes});
+        const contrast=await shotContrast(whiteShot,[greeting,date,headline]);
         assert.ok(contrast.every(value=>value>=4.5),'hero text contrast on white artwork '+JSON.stringify({width,contrast}));
+        const label=await clock.locator(':scope > span').first().boundingBox();
+        assert.ok(label&&label.width&&label.x>=date.x+6&&label.x+label.width<=date.x+date.width-6,
+          'the date fits inside the clock backing at '+width);
+        const unshaded=await page.addStyleTag({content:`
+          .tsugi-taste-hero-art { background:white; }
+          .tsugi-taste-hero[data-taste-bleed] .tsugi-taste-hero-art::after { display:none; }
+          .tsugi-taste-hero-art img, .tsugi-taste-clock > * { visibility:hidden; }
+        `});
+        const swatch=await page.screenshot({clip:{x:Math.floor(label.x+label.width/2),y:Math.floor(label.y+label.height/2),width:1,height:1}});
+        await unshaded.evaluate(el=>el.remove());
+        const [standaloneContrast]=await shotContrast(swatch,[{x:0,y:0,width:0,height:0}]);
+        assert.ok(standaloneContrast>=7,'the date backing works without the hero scrim: '+standaloneContrast);
+        console.log('Taste date contrast without artwork scrim:',width,standaloneContrast.toFixed(2));
+
       }
       await page.setViewportSize({width:2560,height:1440});
     }
