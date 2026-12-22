@@ -114,7 +114,7 @@ export function installStremioFixture(initializeStartup=true){
     }
     if(message.type==='stremio-consume-grant'){
       const grant=f.mediaGrant;f.mediaGrant=null;f.mediaCalls.push({type:message.type,grantId:message.grantId,subtitles:grant?.subtitles});
-      queueMicrotask(()=>{
+      const consume=()=>{
         const result=grant?.id===message.grantId?{grantId:grant.id,accepted:true,subtitles:grant.subtitles}:null;
         for(const l of listeners)l({type:'stremio-result',request:message.request,data:result,error:result?null:'expired-review'});
         if(result&&!grant.subtitles){
@@ -126,7 +126,10 @@ export function installStremioFixture(initializeStartup=true){
           f.emitPlayer({type:'player-state',paused:false,positionMs:grant.startMs,durationMs:120000,volume:1,maxVolume:1,muted:false,speed:1,audio:'1',subtitle:f.spanishDefault?'4':null});
           f.emitPlayer({type:'player-event',name:'loaded'});f.emitPlayer({type:'player-event',name:'restart'});
         }
-      });return;
+      };
+      if(grant?.subtitles&&f.holdSubtitleApply)f.releaseSubtitleApply=consume;
+      else queueMicrotask(consume);
+      return;
     }
     if(message.type==='player-subtitle-index'){
       queueMicrotask(()=>f.emitPlayer({type:'player-subtitle-index',tracks:{'3':Array.from({length:36},(_,i)=>({startMs:i*2900+(i%7)*51,endMs:i*2900+(i%7)*51+900+(i%5)*93}))}}));return;

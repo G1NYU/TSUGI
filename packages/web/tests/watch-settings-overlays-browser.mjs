@@ -8,7 +8,7 @@ import { installStremioFixture } from './stremio-addons-browser.mjs';
 export async function verifyWatchSettingsOverlaysBrowser({browser,origin,installDesktopFixture,screenshotDir,baseline=false}) {
   const art=await readFile(new URL('../public/design/shared/hero-neon.webp',import.meta.url));
   if(screenshotDir)await mkdir(screenshotDir,{recursive:true});
-  for(const [width,height] of [[2048,1124],[440,850]]){
+  for(const [width,height] of [[2560,1440],[440,850]]){
     const page=await browser.newPage({viewport:{width,height},locale:'en-GB',reducedMotion:width<500?'reduce':'no-preference'});
     page.setDefaultTimeout(13_000);
     const shot=async label=>{
@@ -246,7 +246,29 @@ export async function verifyWatchSettingsOverlaysBrowser({browser,origin,install
         await selected.waitFor();
         assert.equal(await subtitles.getByText('Second provider fixture',{exact:true}).count(),0);
       }
+      if(!baseline)await page.evaluate(()=>{window.__stremioFixture.holdSubtitleApply=true;});
       await selected.click();
+      if(!baseline){
+        await page.waitForFunction(()=>typeof window.__stremioFixture.releaseSubtitleApply==='function');
+        assert.equal(await selected.isDisabled(),true,'pending native apply prevents a second selection');
+        const cursor=await selected.evaluate(button=>{
+          const {x,y,width,height}=button.getBoundingClientRect();
+          const target=document.elementFromPoint(x+width/2,y+height/2);
+          return target&&button.contains(target)?getComputedStyle(target).cursor:null;
+        });
+        if(process.env.TSUGI_SUBTITLE_CURSOR_BASELINE==='1')assert.equal(cursor,'not-allowed','old picker shows a forbidden cursor while the native apply is pending');
+        else{
+          assert.equal(cursor,'progress','slow apply shows progress, not the forbidden cursor');
+          await subtitles.getByRole('status').filter({hasText:'Applying subtitles'}).waitFor();
+        }
+        await shot('subtitle-apply-pending');
+        await page.evaluate(()=>{
+          const f=window.__stremioFixture;
+          f.holdSubtitleApply=false;
+          f.releaseSubtitleApply();
+          delete f.releaseSubtitleApply;
+        });
+      }
       await subtitles.waitFor({state:'detached'});
       await player.hover();await opener.click();
       await subtitles.getByRole('button',{name:'Timing',exact:true}).click();
@@ -258,7 +280,7 @@ export async function verifyWatchSettingsOverlaysBrowser({browser,origin,install
       await page.keyboard.press('Escape');
       await subtitles.waitFor({state:'detached'});
       if(!baseline)await page.waitForFunction(el=>el===document.activeElement,await opener.elementHandle());
-      if(!baseline&&width===2048){
+      if(!baseline&&width===2560){
         const before=await page.evaluate(()=>{
           window.__stremioFixture.hideEnglishEmbedded=true;
           return window.__stremioFixture.mediaCalls.filter(call=>call.type==='stremio-consume-grant'&&call.subtitles).length;

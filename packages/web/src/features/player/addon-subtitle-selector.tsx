@@ -87,6 +87,7 @@ export function SubtitleSelectorDialog({player,addon,onClose,onAddFile,onSyncByE
   const [previewKey,setPreviewKey]=React.useState<string|null>(null);
   const [expanded,setExpanded]=React.useState<string|null>(null);
   const [checking,setChecking]=React.useState<string|null>(null),[localBusy,setLocalBusy]=React.useState(false),[status,setStatus]=React.useState('');
+  const [applying,setApplying]=React.useState<string|null>(null);
   const [previewPosition,setPreviewPosition]=React.useState(()=>player.playhead.positionMs);
   const busy=localBusy||!!addon?.busy;
   const reference=React.useRef<Span[]|null|undefined>(undefined),alive=React.useRef(true),flight=React.useRef(false);
@@ -117,7 +118,11 @@ export function SubtitleSelectorDialog({player,addon,onClose,onAddFile,onSyncByE
   const readable=(row:Row)=>row.supported&&(!!row.addon||!!(row.trackId&&player.subtitleCues&&(player.canReadSubtitle?.(row.trackId)??true)));
   async function apply(row:Row){
     if(!row.supported||flight.current)return;
-    if(row.addon&&addon){await addon.onApply(row.addon.result,row.addon.index,row.addon.sourceId);}
+    if(row.addon&&addon){
+      setApplying(row.key);
+      try{await addon.onApply(row.addon.result,row.addon.index,row.addon.sourceId);}
+      finally{if(alive.current)setApplying(null);}
+    }
     else if(row.trackId){player.setSubtitle(row.trackId);onClose();}
   }
   async function compare(candidates:Row[],automatic=false){
@@ -151,7 +156,7 @@ export function SubtitleSelectorDialog({player,addon,onClose,onAddFile,onSyncByE
   const comparable=visible.filter(r=>r.origin!=='embedded'&&readable(r)&&!checked[r.key]).slice(0,8);
   const canSync=!!player.state.subtitle&&!!player.setSubtitleDelay;
   const checkLabels=[{key:'hi' as const,label:t`Hearing-impaired (HI)`},{key:'translated' as const,label:t`Translated`},{key:'forced' as const,label:t`Forced only`},{key:'optimized' as const,label:t`4K / HDR optimized`},{key:'verified' as const,label:t`Verified`}];
-  return <Modal open data-no-liquid-glass="" onOpenChange={open=>{if(!open&&!busy)onClose();}} data-ui="subtitle-selector-modal" data-settings-view={panel}
+  return <Modal open data-no-liquid-glass="" data-subtitle-applying={applying!==null||undefined} onOpenChange={open=>{if(!open&&!busy)onClose();}} data-ui="subtitle-selector-modal" data-settings-view={panel}
     overlayClass="tsugi-subtitle-overlay" contentClass="tsugi-subtitle-modal tsugi-settings-surface"
     title={panel==='results'?t`Subtitle Selector`:t`Subtitle settings`}
     description={panel==='results'?t`Find, compare, and choose the best subtitles for this title.`:panel==='appearance'?t`Preview changes as you make them.`:t`Adjust when subtitles appear.`}
@@ -200,13 +205,13 @@ export function SubtitleSelectorDialog({player,addon,onClose,onAddFile,onSyncByE
             <div className="tsugi-subtitle-result-heading-actions">{tab==='downloaded'&&player.subtitleFiles&&<button type="button" className="tsugi-subtitle-compare" disabled={busy} onClick={onAddFile}><Trans>Add a file…</Trans></button>}{addon&&<button type="button" className="tsugi-subtitle-icon" disabled={busy} aria-label={t`Refresh subtitles`} onClick={addon.onRefresh}><LuRefreshCw aria-hidden/></button>}<button type="button" className="tsugi-subtitle-compare" disabled={busy||!comparable.length} onClick={()=>void compare(comparable,true)}><Trans>Compare timing</Trans></button></div>
           </div>
           {tab==='downloaded'&&<p className="tsugi-subtitle-status"><Trans>External subtitle files already loaded for this playback session.</Trans></p>}
-          {addon?.loading&&<p role="status" className="tsugi-subtitle-status"><Trans>Finding subtitles from enabled providers…</Trans></p>}
+          {(applying||addon?.loading)&&<p role="status" className="tsugi-subtitle-status">{applying?t`Applying subtitles…`:t`Finding subtitles from enabled providers…`}</p>}
           {addon?.error&&<p role="alert" className="tsugi-subtitle-status"><Trans>Subtitle request failed. Refresh to try again.</Trans></p>}
           {!!groups?.some(g=>g.error)&&<p className="tsugi-subtitle-status"><Trans>Some providers did not return results.</Trans></p>}
           {!addon?.loading&&!visible.length&&<p className="tsugi-subtitle-status"><Trans>No matching subtitles. Change your filters or add a file.</Trans></p>}
           <div className="tsugi-subtitle-results" role="list" aria-label={t`Subtitle results`}>
             {visible.map(row=>{const active=!!row.trackId&&row.trackId===player.state.subtitle,entry=checked[row.key],offset=entry?.match?.delayMs??0,signedOffset=offset>0?'+'+offset:String(offset);return <div role="listitem" className="tsugi-subtitle-result" data-ui="subtitle-result-row" data-selected={active||undefined} key={row.key}>
-              <button type="button" className="tsugi-subtitle-result-main" aria-pressed={active} disabled={busy||!row.supported} onClick={()=>void apply(row)}>
+              <button type="button" className="tsugi-subtitle-result-main" aria-pressed={active} aria-busy={applying===row.key||undefined} data-supported={row.supported||undefined} disabled={busy||!row.supported} onClick={()=>void apply(row)}>
                 <span className="tsugi-subtitle-radio" aria-hidden="true"/>
                 <span className="tsugi-subtitle-provider"><span className="tsugi-subtitle-provider-mark" aria-hidden="true">{row.origin==='embedded'?<LuCaptions/>:row.origin==='external'?<LuFileText/>:initials(row.provider)}</span><span className="tsugi-subtitle-provider-name" title={row.provider}>{row.provider}</span></span>
                 <span className="tsugi-subtitle-result-copy"><strong title={row.name}>{row.name}</strong><small title={row.detail}>{[langLabel(row.language),row.detail].filter(Boolean).join(' · ')}</small></span>
