@@ -26,9 +26,9 @@ jobs:
       - name: Check Windows shell, including Explorer drag
         working-directory: packages/desktop
         run: cargo check --locked -p aiostreams-desktop --tests
-      - name: Test Windows Explorer drag
+      - name: Test Windows Music shell, including Explorer open and drag
         working-directory: packages/desktop
-        run: cargo test --locked -p aiostreams-desktop music_drag
+        run: cargo test --locked -p aiostreams-desktop music_
       - name: Test Music core and DLNA
         working-directory: packages/desktop
         run: |

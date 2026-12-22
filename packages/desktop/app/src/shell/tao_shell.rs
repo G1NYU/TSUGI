@@ -23,6 +23,8 @@ mod window_frame_guard;
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
+#[cfg(windows)]
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use aiostreams_desktop_core::bridge::{self, Outbound, origin};
@@ -192,7 +194,7 @@ pub fn run(app: App) {
         inbox.borrow_mut().receive(link);
     }
     #[cfg(windows)]
-    let music_inbox = Rc::new(RefCell::new(crate::music_launch::Inbox::default()));
+    let music_inbox = Arc::new(Mutex::new(crate::music_launch::Inbox::default()));
     #[cfg(windows)]
     platform::listen_links(&data_dir, {
         let proxy = proxy.clone();
@@ -313,8 +315,11 @@ pub fn run(app: App) {
     #[cfg(windows)]
     let music_open_allowed = backup_root.is_some();
     #[cfg(windows)]
-    if music_open_allowed && let Some(file) = args.music_file.as_deref() {
-        music_inbox.borrow_mut().receive(file);
+    if music_open_allowed
+        && let Some(file) = args.music_file.as_deref()
+        && let Ok(mut inbox) = music_inbox.lock()
+    {
+        inbox.receive(file);
     }
 
     #[cfg(windows)]
@@ -380,14 +385,14 @@ pub fn run(app: App) {
         .with_custom_protocol("aiostreams".into(), {
             let vault_downloads = downloads.as_ref().clone();
             #[cfg(windows)]
-            let (reading,music_inbox) = (reading.clone(),music_inbox.clone());
+            let (reading, music_inbox) = (reading.clone(), Arc::clone(&music_inbox));
             move |_, req: Request<Vec<u8>>| {
             #[cfg(windows)]
             if let Some(token) = req.uri().path().strip_prefix("/__tsugi_music/open/") {
                 if music_open_allowed && req.method() == wry::http::Method::GET && req.uri().query().is_none()
                     && req.headers().get("X-Tsugi-Music-Open").and_then(|v| v.to_str().ok()) == Some("1")
                     && token.len() == 32 && token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-                    let grant = music_inbox.borrow_mut().take(token);
+                    let grant = music_inbox.lock().ok().and_then(|mut inbox| inbox.take(token));
                     if let Some(((mime, body), original)) = grant.and_then(|(mime, file, original)|
                         crate::music_launch::read_grant(mime, file).map(|audio| (audio, original))) {
                         let mut response = Response::builder()
@@ -397,7 +402,7 @@ pub fn run(app: App) {
                             .header("Cache-Control", "no-store")
                             .header("X-Content-Type-Options", "nosniff")
                             .header("Content-Security-Policy", "default-src 'none'; sandbox");
-                        if let Some(drag) = original.and_then(|file| music_inbox.borrow_mut().remember_original(file)) {
+                        if let Some(drag) = original.and_then(|file| music_inbox.lock().ok()?.remember_original(file)) {
                             response = response.header("X-Tsugi-Music-Original", drag);
                         }
                         return response.body(Cow::Owned(body)).unwrap();
@@ -944,13 +949,15 @@ pub fn run(app: App) {
         .with_on_page_load_handler({
             let (player, external, inbox) = (player.clone(), external.clone(), inbox.clone());
             #[cfg(windows)]
-            let (pocket, music_inbox) = (pocket.clone(),music_inbox.clone());
+            let (pocket, music_inbox) = (pocket.clone(), Arc::clone(&music_inbox));
             let proxy = proxy.clone();
             move |event, _| {
                 if let PageLoadEvent::Started = event {
                     inbox.borrow_mut().page_loading();
                     #[cfg(windows)]
-                    music_inbox.borrow_mut().page_loading();
+                    if let Ok(mut inbox) = music_inbox.lock() {
+                        inbox.page_loading();
+                    }
                     #[cfg(windows)]
                     if let Some(desk) = &pocket { desk.cancel_all(); }
                     let _ = proxy.send_event(UserEvent::Pip(Some(false)));
@@ -1568,7 +1575,7 @@ pub fn run(app: App) {
             #[cfg(windows)]
             Event::UserEvent(UserEvent::MusicOriginal(token, action)) => {
                 if music_open_allowed {
-                    let original = music_inbox.borrow().original(&token);
+                    let original = music_inbox.lock().ok().and_then(|inbox| inbox.original(&token));
                     let owner = ::windows::Win32::Foundation::HWND(window.hwnd() as _);
                     if matches!(crate::music_drag::perform(owner, original, action), crate::music_drag::Outcome::Unavailable) {
                         emit(Outbound::MusicOriginalUnavailable);
@@ -1589,7 +1596,7 @@ pub fn run(app: App) {
                         }
                     }
                     platform::Launch::Music(path) if music_open_allowed => {
-                        let message = music_inbox.borrow_mut().receive(&path);
+                        let message = music_inbox.lock().ok().and_then(|mut inbox| inbox.receive(&path));
                         if let Some(message) = message { emit(message); }
                     }
                     platform::Launch::Music(_) => {}
@@ -1601,7 +1608,7 @@ pub fn run(app: App) {
                 }
                 #[cfg(windows)]
                 {
-                    let messages = music_inbox.borrow_mut().ready();
+                    let messages = music_inbox.lock().map(|mut inbox| inbox.ready()).unwrap_or_default();
                     for message in messages { emit(message); }
                 }
             }
