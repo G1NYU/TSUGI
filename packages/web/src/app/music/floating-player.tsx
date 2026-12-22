@@ -93,7 +93,7 @@ export function FloatingPlayer() {
         <Timeline p={controls} palette={palette} showDuration />
         <Transport p={controls} palette={palette} />
       </PlayerVisualsProvider>
-      <div className="tsugi-floating-volume"><VolumeControl compact value={snapshot?.volume ?? 0} onChange={value => command({ action: 'volume', value })} /></div>
+      <div className="tsugi-floating-volume"><VolumeControl compact quiet value={snapshot?.volume ?? 0} onChange={value => command({ action: 'volume', value })} /></div>
     </fieldset>
   </main>;
 }

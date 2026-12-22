@@ -50,7 +50,29 @@ html[data-tsugi-floating="true"] { scrollbar-gutter: auto; scrollbar-width: none
 .tsugi-floating-controls:disabled { opacity: .48; }
 .tsugi-floating-controls .oto-timeline { gap: 8px; }
 .tsugi-floating-controls .oto-timeline > span:last-child { text-align: end; }
-.tsugi-floating-volume { align-self: center; }
+/* Let transport keep the center. Volume is a quiet, always reachable utility. */
+.tsugi-floating-volume { align-self: flex-end; }
+.tsugi-floating-volume .tsugi-volume { gap: 4px; }
+.tsugi-floating-volume .tsugi-volume > button { width: 30px; background: transparent; border-radius: 6px; }
+.tsugi-floating-volume .tsugi-volume > button svg { width: 13px; height: 13px; }
+.tsugi-floating-volume .tsugi-volume-range {
+  width: 46px; height: 36px;
+  --tsugi-accent: var(--tsugi-muted);
+  --tsugi-line: color-mix(in srgb,var(--tsugi-muted) 59%,var(--tsugi-bg));
+}
+.tsugi-floating-volume .tsugi-volume-range::-webkit-slider-runnable-track {
+  height: 2px; background: linear-gradient(90deg,var(--tsugi-accent) var(--tsugi-level),var(--tsugi-line) var(--tsugi-level));
+}
+.tsugi-floating-volume .tsugi-volume-range:dir(rtl)::-webkit-slider-runnable-track {
+  background: linear-gradient(270deg,var(--tsugi-accent) var(--tsugi-level),var(--tsugi-line) var(--tsugi-level));
+}
+.tsugi-floating-volume .tsugi-volume-range::-webkit-slider-thumb {
+  width: 6px; height: 6px; margin-top: -2px; border: 0; box-shadow: none;
+}
+.tsugi-floating-volume .tsugi-volume-range::-moz-range-track,
+.tsugi-floating-volume .tsugi-volume-range::-moz-range-progress { height: 2px; }
+.tsugi-floating-volume .tsugi-volume-range::-moz-range-thumb { width: 6px; height: 6px; border: 0; }
+.tsugi-floating-volume .tsugi-volume-range:focus-visible { outline-color: var(--tsugi-muted); }
 .tsugi-floating-player :is(button,input):focus-visible { outline: 2px solid var(--tsugi-accent); outline-offset: -2px; }
 @media (max-width: 370px) {
   .tsugi-floating-player { padding-inline: 12px; }
@@ -59,6 +81,7 @@ html[data-tsugi-floating="true"] { scrollbar-gutter: auto; scrollbar-width: none
 }
 @media (forced-colors: active) {
   .tsugi-floating-player { background: Canvas; border-color: CanvasText; }
+  .tsugi-floating-volume .tsugi-volume-range { appearance: auto; }
   .tsugi-floating-player :is(button,input):focus-visible { outline-color: Highlight; }
   .tsugi-floating-window-controls button[aria-pressed="true"] { color: Highlight; }
 }

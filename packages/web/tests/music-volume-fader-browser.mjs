@@ -50,7 +50,7 @@ export async function verifyMusicVolumeFaderBrowser({browser,origin,screenshotDi
       const geometry=await panel.evaluate(el=>{
         const get=selector=>el.querySelector(selector).getBoundingClientRect();
         const head=get('header'), art=get('.tsugi-floating-art'), title=get('h1'), controls=get('.tsugi-floating-window-controls');
-        const end=get('.tsugi-floating-window-controls button:last-child'), vol=get('[data-ui="music-volume-fader"]');
+        const end=get('.tsugi-floating-window-controls button:last-child'), vol=get('[data-ui="music-volume-quiet"]');
         return {headTop:head.top, artLeft:art.left, titleLeft:title.left, titleRight:title.right, controlsLeft:controls.left,
           right:innerWidth-end.right, centerDelta:Math.abs(art.top+art.height/2-end.top-end.height/2), closeWidth:end.width, closeHeight:end.height, volumeBottom:vol.bottom,
           scrolls:el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1};
@@ -97,12 +97,30 @@ export async function verifyMusicVolumeFaderBrowser({browser,origin,screenshotDi
     ]);
     const slider=panel.getByRole('slider',{name:'Volume',exact:true});
     const paint=await slider.evaluate(node=>{
-      const rect=node.getBoundingClientRect(), style=getComputedStyle(node), thumb=getComputedStyle(node,'::-webkit-slider-thumb');
-      return {style:node.dataset.ui, width:rect.width,height:rect.height,bg:style.backgroundImage,thumbWidth:thumb.width, right:rect.right};
+      const rect=node.getBoundingClientRect(), style=getComputedStyle(node);
+      const mute=node.closest('[data-ui="tsugi-volume"]').querySelector('button').getBoundingClientRect();
+      return {style:node.dataset.ui, width:rect.width,height:rect.height,bg:style.backgroundImage,
+        right:innerWidth-rect.right,muteWidth:mute.width,muteHeight:mute.height};
     });
-    assert.equal(paint.style,'music-volume-fader');
-    assert.match(paint.bg,/repeating-linear-gradient/);
-    assert.ok(paint.width>=48&&paint.height>=36&&paint.right<=340);
+    assert.equal(paint.style,'music-volume-quiet');
+    assert.equal(paint.bg,'none','no synthesizer marks on the floating slider');
+    assert.ok(paint.width===46&&paint.height>=36&&paint.right===13&&paint.muteWidth>=30&&paint.muteHeight>=36);
+    // Chromium exposes the input's metrics for native range pseudos. Measure the painted rail and dot instead.
+    const sliderPng=await slider.screenshot();
+    const ink=await page.evaluate(async data=>{
+      const img=new Image();
+      img.src='data:image/png;base64,'+data;
+      await img.decode();
+      const canvas=document.createElement('canvas');
+      canvas.width=img.width;canvas.height=img.height;
+      const ctx=canvas.getContext('2d');
+      ctx.drawImage(img,0,0);
+      const {data:pixels}=ctx.getImageData(0,0,img.width,img.height);
+      const column=x=>Array.from({length:img.height},(_,y)=>pixels[(y*img.width+x)*4]>pixels[x*4]+24).filter(Boolean).length;
+      return {rail:column(5),thumb:Math.max(...Array.from({length:img.width},(_,x)=>column(x)))};
+    },sliderPng.toString('base64'));
+    assert.equal(ink.rail,2,'two painted pixels on the rail');
+    assert.ok(ink.thumb>=5&&ink.thumb<=7,JSON.stringify(ink));
     for(const theme of ['classic','trace','mercury','keys','halo','split','rocker','clutch','float','prism','inkline']){
       await page.evaluate(transportTheme=>window.__floatingVariant({transportTheme}),theme);
       const bank=panel.locator('.oto-transport[data-transport-theme="'+theme+'"]');
@@ -119,16 +137,20 @@ export async function verifyMusicVolumeFaderBrowser({browser,origin,screenshotDi
     assert.ok(await panel.getByRole('button',{name:'Pause',exact:true}).isDisabled());
     await page.evaluate(()=>window.__floatingPlaying());
     await panel.getByRole('heading',{name:title,exact:true}).waitFor();
-    await photo('hardware-fader');
+    await photo('discreet-volume');
     await slider.press('ArrowLeft');
     await page.waitForFunction(()=>window.__faderCommands.some(m=>m.epoch===7&&m.command?.action==='volume'&&m.command.value===.69));
     await panel.getByRole('button',{name:'Mute',exact:true}).click();
     await panel.getByRole('button',{name:'Unmute',exact:true}).click();
     assert.deepEqual(await page.evaluate(()=>window.__faderCommands.filter(m=>m.command?.action==='volume').map(m=>m.command.value)),[.69,0,.69]);
+    const sliderBox=await slider.boundingBox();
+    await slider.click({position:{x:sliderBox.width/2,y:sliderBox.height/2}});
+    await page.waitForFunction(()=>window.__faderCommands.some(m=>m.epoch===7&&m.command?.action==='volume'&&Math.abs(m.command.value-.5)<.03));
     assert.deepEqual(await page.evaluate(()=>window.__faderCommands.filter(m=>m.command?.action.startsWith('open-')).map(m=>m.command.action)),['open-artist','open-album']);
     await page.evaluate(()=>window.__floatingIdle());
     await panel.getByRole('heading',{name:'Nothing playing',exact:true}).waitFor();
     assert.ok(await panel.getByRole('button',{name:'Play',exact:true}).isDisabled());
+    assert.ok(await slider.isDisabled());
     assert.match(await panel.locator('.oto-timeline').innerText(),/^0:00\s+0:00$/);
     await photo('idle-340');
     await page.setViewportSize({width:440,height:234});
