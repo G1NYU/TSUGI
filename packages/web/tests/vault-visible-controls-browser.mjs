@@ -8,6 +8,7 @@ function installVaultControlsFixture(){
   localStorage.setItem('tsugi-startup-area-v1',JSON.stringify('vault'));
   localStorage.setItem('tsugi-onboarding-complete-v1','true');
   localStorage.setItem('tsugi.vault.intro','seen');
+  localStorage.setItem('tsugi.landscape.local-only','true');
   const app=window.aiostreamsApp,native=window.__readerFixture;
   const fixture=window.__vaultControlsFixture={clipboard:'',reads:0,clipboardDenied:false,commands:[]};
   Object.defineProperty(navigator,'clipboard',{value:{readText:async()=>{
@@ -99,8 +100,9 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     const title=vault.getByRole('heading',{name:'Vault',exact:true,level:1});
     const live=row('vault-audio-running');
     await live.waitFor();
-    for(const width of [2048,1440,390]){
-      await page.setViewportSize({width,height:1000});
+    await vault.locator('.kura-hero-art > img.tsugi-design-illustration').evaluate(img=>img.decode());
+    for(const width of [2560,2048,1440,390]){
+      await page.setViewportSize({width,height:width===2560?1440:1000});
       await page.mouse.move(width-2,2);
       await page.evaluate(async()=>{ await document.fonts.ready; window.scrollTo(0,0); });
       const measured=await vault.evaluate(el=>{
@@ -138,7 +140,23 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
           await live.screenshot({path:join(screenshotDir,'vault-transfer-after.png'),animations:'disabled'});
         }
       }
-      assert.ok(Math.abs(measured.artTop)<=1&&measured.artEnd>=width-1&&measured.closeHit,JSON.stringify(measured));
+      assert.ok(Math.abs(measured.artTop)<=1&&Math.abs(measured.artEnd-width)<=1&&measured.closeHit,JSON.stringify(measured));
+      if(width===2560||width===390){
+        // A full-width box can still paint an empty rim: sample the actual last pixel column.
+        const edge=await page.screenshot({clip:{x:width-1,y:112,width:1,height:84},animations:'disabled'});
+        const variation=await page.evaluate(async data=>{
+          const image=new Image();
+          image.src='data:image/png;base64,'+data;
+          await image.decode();
+          const canvas=document.createElement('canvas');
+          canvas.width=image.width; canvas.height=image.height;
+          const ctx=canvas.getContext('2d');
+          ctx.drawImage(image,0,0);
+          const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+          return Math.max(...pixels.filter((_,i)=>i%4===2))-Math.min(...pixels.filter((_,i)=>i%4===2));
+        },edge.toString('base64'));
+        assert.ok(variation>=12,'Vault paints artwork, not a flat strip, at the rightmost pixel at '+width+'px (variation: '+variation+')');
+      }
       assert.equal(measured.titlebarDivider,'none','Vault has no caption separator');
       assert.equal(measured.titlebarText,'','Vault has no duplicate titlebar label');
       assert.equal(await title.count(),1,'one Vault title names the workspace');
