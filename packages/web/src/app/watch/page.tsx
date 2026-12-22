@@ -9,7 +9,7 @@ import type { WatchEntryPane } from '@/lib/desktop-area';
 import { StremioAddonSettings, type WatchBrowseLayout } from '@/components/shell/stremio-addon-settings';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { appEngine } from '@/lib/hosts/shell/player';
-import { consumeAddonMedia, beginAddonStreams, pollAddonStreams, cancelAddonStreams, retryAddonStreams, loadAllAddonSubtitles, prepareAddonMedia, loadTmdbTitle, saveWatchProgress, type AddonOptions, type AddonStreamGroup, type AddonVideo, type WatchPlayback, type WatchPlaybackReturn, type WatchProgress, type TmdbTitle, type WatchCertification } from '@/lib/hosts/shell/stremio';
+import { consumeAddonMedia, beginAddonStreams, pollAddonStreams, cancelAddonStreams, retryAddonStreams, loadAllAddonSubtitles, prepareAddonMedia, loadTmdbTitle, saveWatchProgress, type AddonOptions, type AddonStreamGroup, type AddonVideo, type WatchPlayback, type WatchPlaybackReturn, type WatchProgress, type TmdbTitle } from '@/lib/hosts/shell/stremio';
 import { useMediaPresence } from '@/lib/rich-presence';
 import { watchPresenceArtwork } from '@/lib/presence-artwork';
 import { usePlayerPage, PageSubtitle, PlayerStats } from '@/app/player/page';
@@ -23,8 +23,7 @@ import { PlayerControls } from '@/features/player/controls';
 import { WatchEpisodeSelector } from '@/features/player/watch-episode-selector';
 import { useTrailerCovers } from '@/features/trailers/preview';
 import { AddonVersionList,StreamBackdrop,StreamTitleStrip } from '@/features/versions/addon-versions';
-import { watchCountryFromLocales } from '@/lib/hosts/shell/watch-presentation';
-import { readWatchHomeLayout } from '@/lib/hosts/shell/watch-home-layout';
+import { WatchContentAdvisory } from '@/features/player/watch-content-advisory';
 import { watchImdbBackdrop } from '@/lib/hosts/shell/watch-artwork';
 import { FiRefreshCw } from 'react-icons/fi';
 import { chooseDirectNextVersion,readContinuityPreference } from '@/lib/hosts/shell/watch-version-preference';
@@ -91,26 +90,6 @@ function WatchStartup({title,titleLogo,titlePoster}: Pick<WatchPlayback,'title'|
     </div>
     <span aria-hidden="true"><Trans id="Starting playback…">Starting playback…</Trans></span>
   </div>;
-}
-
-const CONTENT_ADVISORY_MS=5500;
-function WatchContentAdvisory({certifications,profileId,started}: {
-  certifications:WatchCertification[];profileId:number;started:boolean;
-}){
-  const [closed,setClosed]=React.useState(false);
-  React.useEffect(()=>{
-    if(!started)return;
-    const timeout=setTimeout(()=>setClosed(true),CONTENT_ADVISORY_MS);
-    return ()=>clearTimeout(timeout);
-  },[started]);
-  if(!started||closed||!certifications.length)return null;
-  const region=readWatchHomeLayout(profileId).region??watchCountryFromLocales(navigator.languages);
-  const rating=certifications.find(entry=>entry.region===region)??certifications.find(entry=>entry.region==='US');
-  if(!rating)return null;
-  return <aside className="tsugi-watch-content-advisory" role="status" aria-label={t({id:"Content rating",message:"Content rating"})}>
-    <div><strong>{rating.rating}</strong> <span>{rating.region}</span></div>
-    {!!rating.descriptors?.length&&<p>{rating.descriptors.join(' · ')}</p>}
-  </aside>;
 }
 
 type Dialog='versions'|'subtitles'|'episodes';
@@ -418,7 +397,7 @@ function DirectPlayer({playback,viewingId,close,switchPlayback,onHistoryError}:{
   const nextItem:BaseItemDto|null=next?{Id:next.id,Name:next.name,Type:'Episode',SeriesName:playback.title,ParentIndexNumber:next.season??undefined,IndexNumber:next.episode??undefined}:null;
   return <section ref={playerSurface} className="fixed inset-0 text-white" data-page="player" data-ui="direct-watch-player" style={{'--watch-player-title':appearance.player+'px'} as React.CSSProperties} aria-label={playback.title}>
     {!state.started&&!failure&&!leaving&&!ended&&<WatchStartup title={playback.title} titleLogo={playback.titleLogo??openingMetadata?.logo} titlePoster={playback.titlePoster??openingMetadata?.poster}/>}
-    {!failure&&!leaving&&!ended&&<WatchContentAdvisory profileId={profileId} certifications={playback.certifications??openingMetadata?.certifications??[]} started={state.started}/>}
+    {!failure&&!leaving&&!ended&&<WatchContentAdvisory profileId={profileId} titleKey={mediaType+':'+itemId} certifications={playback.certifications??openingMetadata?.certifications??[]} started={state.started}/>}
     <PageSubtitle text={player.subtitleText} lift={player.subtitleLift} style={subtitleStyle}/>
     {player.stats&&<PlayerStats rows={player.stats.rows}/>}
     {asking&&nextItem?<StillWatching next={nextItem} title={nextItem.Name??''} loading={busy} onContinue={()=>{setAsking(false);openVersions(next!,'autoplay');}} onBack={()=>void leave()}/>:leaving||ended||failure?<div className="fixed inset-0 z-20 grid place-items-center bg-black/70 p-6">

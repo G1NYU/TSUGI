@@ -35,8 +35,8 @@ export const SwitchAnatomy = defineStyleAnatomy({
     {
       variants: {
         size: {
-          sm: '[--switch-height:1.02rem] [--switch-width:2rem] [--switch-thumb:.75rem]',
-          md: '[--switch-height:1.3rem] [--switch-width:2.25rem] [--switch-thumb:1rem]',
+          sm: '[--switch-height:1rem] [--switch-width:2rem] [--switch-thumb:.75rem]',
+          md: '[--switch-height:1.25rem] [--switch-width:2.25rem] [--switch-thumb:1rem]',
           lg: '[--switch-height:1.75rem] [--switch-width:3.5rem] [--switch-thumb:1.25rem]',
         },
       },
@@ -58,7 +58,7 @@ export const SwitchAnatomy = defineStyleAnatomy({
   }),
   thumb: cva([
     'UI-Switch__thumb',
-    'pointer-events-none block size-[var(--switch-thumb)] shrink-0 rounded-full shadow-lg ring-0 transition-transform',
+    'pointer-events-none block size-[var(--switch-thumb)] shrink-0 rounded-full ring-0 transition-transform',
     'data-[state=unchecked]:bg-white/50 data-[state=checked]:bg-white',
     'data-[state=checked]:translate-x-[var(--switch-travel)] rtl:data-[state=checked]:-translate-x-[var(--switch-travel)]',
   ]),

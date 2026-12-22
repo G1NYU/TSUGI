@@ -28,7 +28,7 @@ export async function verifyWatchOpeningBrowser({browser,origin,installDesktopFi
             queueMicrotask(()=>f.emitPlayer({type:'stremio-result',request:message.request,error:null,data:{profileId:1,item:{
               id:'tmdb:movie:90001',tmdbId:90001,mediaType:'movie',name:'Fixture cinema film',imdbId:'tt90001',
               logo:'https://image.tmdb.org/t/p/w500/watch-opening-logo.png',tmdbRating:8.1,
-              certifications:[{region:'US',rating:'PG-13'},{region:'GB',rating:'12A',descriptors:['Moderate violence','Infrequent strong language']},{region:'bad',rating:'invalid'}],
+              certifications:[{region:'US',rating:'PG-13'},{region:'GB',rating:'12A',descriptors:['Moderate violence','Mild language']},{region:'bad',rating:'invalid'}],
             }}}));return;
           }
         }
@@ -67,7 +67,7 @@ export async function verifyWatchOpeningBrowser({browser,origin,installDesktopFi
     const before=await lookupCount();
     const player=watch.locator('[data-ui="direct-watch-player"]');
     const loader=player.locator('.tsugi-watch-startup');
-    const rating=player.getByRole('status',{name:'Content rating',exact:true});
+    const rating=player.getByRole('status',{name:'Content advisory',exact:true});
     const play=async()=>groups.locator('[data-ui="version"]').filter({hasText:'HD fixture'}).first().getByRole('button',{name:/^(Play|Resume)$/}).click();
     await play();
     await loader.locator('img.tsugi-watch-startup-logo.opacity-100').waitFor();
@@ -93,23 +93,46 @@ export async function verifyWatchOpeningBrowser({browser,origin,installDesktopFi
     await page.clock.install();
     await page.evaluate(()=>window.__stremioFixture.emitPlayer({type:'player-event',name:'restart'}));
     await rating.waitFor();
-    await rating.getByText("12A",{exact:true}).waitFor();
-    await rating.getByText(/Moderate violence.*Infrequent strong language/).waitFor();
+    await rating.getByText('12A',{exact:true}).waitFor();
+    assert.equal(await rating.getByText('GB',{exact:true}).count(),0,'no visible country suffix');
+    const violence=rating.getByRole('listitem').filter({hasText:'Violence & Gore'});
+    await violence.getByText('Moderate',{exact:true}).waitFor();
+    await rating.getByRole('listitem').filter({hasText:'Profanity'}).getByText('Mild',{exact:true}).waitFor();
+    assert.equal(await rating.locator('li svg').count(),2);
     await loader.waitFor({state:'hidden'});
-    const bounds=await rating.boundingBox();
-    assert.ok(bounds&&bounds.x>=10&&bounds.x<80&&bounds.x+bounds.width<=440-10&&bounds.y>=50&&bounds.y<130);
-    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-startup-rating-compact.png'),animations:'disabled'});
-    await page.clock.runFor(5700);
+    const captureAdvisory=async (width,height,name)=>{
+      await page.setViewportSize({width,height});
+      const box=await rating.evaluate(node=>{
+        const rect=node.getBoundingClientRect();
+        const style=getComputedStyle(node);
+        return {x:rect.x,y:node.offsetTop,width:rect.width,radius:style.borderRadius,background:style.backgroundColor,padding:style.padding};
+      });
+      assert.deepEqual(box,{x:24,y:80,width:280,radius:'4px',background:'rgba(0, 0, 0, 0.7)',padding:'10px 12px'});
+      assert.ok(box.x+box.width<=width-24);
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,name),animations:'disabled'});
+    };
+    await page.clock.runFor(250);
+    await captureAdvisory(440,820,'watch-harbor-advisory-compact.png');
+    await captureAdvisory(2560,1440,'watch-harbor-advisory-desktop.png');
+    if(screenshotDir)await rating.screenshot({path:join(screenshotDir,'watch-harbor-advisory-detail.png'),animations:'disabled'});
+    await rating.getByRole('button',{name:'Dismiss'}).focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await rating.getByRole('button',{name:'Dismiss'}).evaluate(el=>el.matches(':focus-visible')),true);
+    await page.clock.runFor(8500);
+    assert.ok(await rating.isVisible(),'does not dismiss while a keyboard user is on its controls');
+    await rating.getByRole('button',{name:'Dismiss'}).press('Enter');
+    await page.clock.runFor(180);
     await rating.waitFor({state:'hidden'});
     console.log('PASS: filtered failure recovery, title loader and region-certified first-frame advisory');
   } catch(error) {
-    console.error(await page.evaluate(()=>({
+    console.error(error,await page.evaluate(()=>({
       player:document.querySelector('[data-ui="direct-watch-player"]')?.innerText,
       loader:document.querySelector('.tsugi-watch-startup')?.innerHTML,
       stream:document.querySelector('.tsugi-watch-stream-page')?.hidden,
       calls:window.__stremioFixture?.mediaCalls.slice(-10),
-    })));
-    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-opening-failure.png')});
+    })).catch(()=>undefined));
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-opening-failure.png')}).catch(()=>undefined);
     throw error;
   } finally {await page.close();}
 }

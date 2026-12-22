@@ -84,6 +84,40 @@ export async function verifyWatchAutoplayBrowser({ browser, origin, installDeskt
       const rtl=getComputedStyle(track).direction==='rtl';
       return {top:knob.top-slot.top,bottom:slot.bottom-knob.bottom,end:on!==rtl?slot.right-knob.right:knob.left-slot.left};
     });
+    const paintedRims=[];
+    const capturePaintedSwitch=async(width)=>{
+      const x=await firstVersion.evaluate(track=>{
+        const slot=track.getBoundingClientRect();
+        const knob=track.querySelector('.UI-Switch__thumb').getBoundingClientRect();
+        return Math.floor((knob.left+knob.right)/2-Math.floor(slot.left));
+      });
+      const png=await firstVersion.screenshot({
+        path:screenshotDir?join(screenshotDir,'watch-autoplay-switch-'+width+'.png'):undefined,
+        animations:'disabled',scale:'css',
+      });
+      const rim=await page.evaluate(async({png,x})=>{
+        const img=new Image();
+        img.src='data:image/png;base64,'+png;
+        await img.decode();
+        const canvas=document.createElement('canvas');
+        canvas.width=img.width;
+        canvas.height=img.height;
+        const ctx=canvas.getContext('2d');
+        ctx.drawImage(img,0,0);
+        const {data}=ctx.getImageData(x-1,0,3,img.height);
+        let top=0,bottom=0;
+        for(let y=0;y<img.height;y++){
+          for(let offset=y*12;offset<y*12+12;offset+=4){
+            // The coral track has high red/green contrast; the white knob and dark row don't.
+            const coral=Math.max(0,data[offset]-data[offset+1]-12)/3;
+            if(y<img.height/2)top+=coral;
+            else bottom+=coral;
+          }
+        }
+        return {top,bottom};
+      },{png:png.toString('base64'),x});
+      paintedRims.push({width,...rim});
+    };
     const checkSwitch=async(width)=>{
       const assertCentered=async()=>{
         const {top,bottom,end}=await measureSwitch();
@@ -100,6 +134,7 @@ export async function verifyWatchAutoplayBrowser({ browser, origin, installDeskt
         assert.equal(await firstVersion.getAttribute('aria-checked'),'true');
       };
       await firstVersion.hover();
+      await capturePaintedSwitch(width);
       await checkEndpoints();
       await page.evaluate(()=>document.documentElement.dir='rtl');
       await checkEndpoints();
@@ -121,6 +156,11 @@ export async function verifyWatchAutoplayBrowser({ browser, origin, installDeskt
     await page.setViewportSize({width:440,height:820});
     await checkSwitch(440);
     await capture(440);
+    for(const rim of paintedRims){
+      const imbalance=Math.abs(rim.top-rim.bottom)/Math.max(rim.top,rim.bottom);
+      assert.ok(Math.min(rim.top,rim.bottom)>45&&imbalance<0.24,
+        'painted coral rim is centered around the white thumb: '+JSON.stringify(paintedRims));
+    }
     await closeSettings();
 
     const player=watch.locator('[data-ui="direct-watch-player"]');
