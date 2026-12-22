@@ -44,7 +44,6 @@ export async function verifyWatchSettingsOverlaysBrowser({browser,origin,install
         f.profiles[0].watchSetup={tmdbConnected:true,accountProvider:'nuvio'};
         f.holdSubtitleCompletion=true;
         f.spanishDefault=true;
-        localStorage.setItem('tsugi-watch-playback-prefs-v1',JSON.stringify({SubtitleMode:'Always',SubtitleLanguages:['eng']}));
 
         f.profiles[0].sources=[{sourceId:3,enabled:true,manifest:{id:'org.fixture',name:'Original addon fixture',version:'1.0.0',resources:['catalog','stream','subtitles'],configurable:false,configurationRequired:false,p2p:false,adult:false,catalogs:[{id:'search',mediaType:'movie',name:'Original films',extras:[{name:'search',required:true,options:[],optionsLimit:null}]}]}}];
         f.profiles[0].sources.push({sourceId:44,enabled:true,manifest:{...f.profiles[0].sources[0].manifest,id:'slow.fixture',name:'Slow subtitle provider',resources:['subtitles'],catalogs:[]}});
@@ -123,6 +122,28 @@ export async function verifyWatchSettingsOverlaysBrowser({browser,origin,install
       await shot('home-customize');
       await homeAppearance.close();
       await watch.locator('[data-ui="watch-rail-actions"]').getByRole('button',{name:'Settings',exact:true}).click();
+      if(!baseline){
+        const settingsNav=watch.locator('[data-ui="watch-settings-navigation"]');
+        const section=async(label,id)=>{
+          const desktop=settingsNav.getByRole('button',{name:label,exact:true});
+          if(await desktop.isVisible())await desktop.click();
+          else await settingsNav.getByRole('combobox',{name:'Settings section',exact:true}).selectOption(id);
+        };
+        await section('Subtitles','subtitles');
+        const settings=watch.locator('[data-ui="watch-playback-settings"] [data-ui="subtitle-studio"]');
+        await settings.locator('[data-ui="settings-card-title"]').getByText('Default subtitles',{exact:true}).waitFor();
+        assert.equal(await page.locator('[data-ui="direct-watch-player"]').count(),0,'subtitle defaults are configured outside the player');
+        const language=settings.locator('[data-ui="settings-card"][data-name="language"]');
+        await language.getByText('Add a language',{exact:true}).click();
+        await page.getByRole('option',{name:'English',exact:true}).click();
+        await language.locator('[data-ui="language-list"]').getByText('English',{exact:true}).waitFor();
+        await page.waitForFunction(()=>{
+          const prefs=JSON.parse(localStorage.getItem('tsugi-watch-playback-prefs-v1')??'{}');
+          return prefs.SubtitleMode==='Always'&&/^(en|eng)$/.test(prefs.SubtitleLanguages?.[0]??'');
+        });
+        await shot('settings-subtitles-global-default');
+        await section('Your addons','addons');
+      }
       const catalogButton=watch.getByRole('button',{name:'Browse catalogues',exact:true}).and(watch.locator(':enabled'));
       await catalogButton.click();
       const catalog=watch.locator('[data-ui="stremio-catalog"]');

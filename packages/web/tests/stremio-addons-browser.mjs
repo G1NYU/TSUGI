@@ -4627,6 +4627,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await watch.getByRole('heading',{name:'Connect Nuvio',exact:true}).waitFor();
     await watchSetting('Subtitles');
     const subtitleSettings=watch.locator('[data-ui="watch-playback-settings"] [data-ui="subtitle-studio"]');
+    await subtitleSettings.getByRole('tab',{name:'Appearance',exact:true}).click();
     const settingsViewport=firstLaunch.viewportSize();
     for(const width of [1440,390]){
       await firstLaunch.setViewportSize({width,height:900});

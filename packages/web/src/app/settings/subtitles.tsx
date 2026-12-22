@@ -59,7 +59,7 @@ function Behavior(){
   return <div className="space-y-5">
       <SettingsCard
         name="language"
-        title={t`Language`}
+        title={localWatch?t({id:"Default subtitles",message:"Default subtitles"}):t`Language`}
         holds="server"
         locked={locked}
       >
@@ -143,7 +143,8 @@ function Sources({scope}:{scope:NonNullable<React.ContextType<typeof WatchSubtit
 export function SubtitlesSection(){
   const scope=React.useContext(WatchSubtitleScope);
   const words=React.useContext(SettingsSearch);
-  const [tab,setTab]=React.useState<'appearance'|'behavior'|'sources'>('appearance');
+  const localWatch=React.useContext(LocalWatchSettings);
+  const [tab,setTab]=React.useState<'appearance'|'behavior'|'sources'>(localWatch?'behavior':'appearance');
   const tabs=[{id:'appearance' as const,label:t`Appearance`},{id:'behavior' as const,label:t`Behavior`},...(scope?[{id:'sources' as const,label:t`Sources`}]:[])];
   return <div data-ui="subtitle-studio">
     {!words.length&&<div className="tsugi-subtitle-tabs" role="tablist" aria-label={t`Subtitle settings`}>{tabs.map(v=><button type="button" role="tab" aria-selected={tab===v.id} key={v.id} onClick={()=>setTab(v.id)}>{v.label}</button>)}</div>}
