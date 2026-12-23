@@ -145,7 +145,7 @@ public static class WizardStyleProbe {
     $null = Wait-Visible { Find-Control $window '^(Select Additional Tasks|Create a desktop shortcut)$' } 'tasks-page'
     Capture $window '02-additional-tasks'
     $instruction = Wait-Visible { Find-Control $window '^Select the additional tasks you would like Setup to perform' } 'tasks-instructions'
-    $task = Wait-Visible { Find-Control $window '^Create a desktop shortcut$' } 'desktop-shortcut'
+    $task = Wait-Visible { $window.FindAll($desc, $all) | Where-Object { $_.Current.ClassName -eq 'TNewCheckListBox' -and -not $_.Current.IsOffscreen } | Select-Object -First 1 } 'desktop-shortcut-list'
     $instructionBounds = $instruction.Current.BoundingRectangle
     $taskBounds = $task.Current.BoundingRectangle
     # Inno reserves extra height for the page-description label, even for one
