@@ -145,14 +145,16 @@ public static class WizardStyleProbe {
     $null = Wait-Visible { Find-Control $window '^(Select Additional Tasks|Create a desktop shortcut)$' } 'tasks-page'
     Capture $window '02-additional-tasks'
     $instruction = Wait-Visible { Find-Control $window '^Select the additional tasks you would like Setup to perform' } 'tasks-instructions'
-    $description = Wait-Visible { Find-Control $window '^Which additional tasks should be performed' } 'tasks-description'
+    $task = Wait-Visible { Find-Control $window '^Create a desktop shortcut$' } 'desktop-shortcut'
     $instructionBounds = $instruction.Current.BoundingRectangle
-    $descriptionBounds = $description.Current.BoundingRectangle
-    # The compact 105%-width fixture wraps the instruction into two lines.
-    if ($instructionBounds.Height -lt (2 * $descriptionBounds.Height - 2)) {
-        throw 'The compact tasks instruction is too short to show both text lines.'
+    $taskBounds = $task.Current.BoundingRectangle
+    # Inno reserves extra height for the page-description label, even for one
+    # line. Compare the wrapped label to actual checkbox geometry instead.
+    Write-Host ('Wrapped instruction bounds {0}; task bounds {1}.' -f $instructionBounds, $taskBounds)
+    if ($instructionBounds.Height -lt 26 -or $instructionBounds.Bottom -gt $taskBounds.Top - 2) {
+        throw 'The compact tasks instruction is clipped or overlaps the checklist.'
     }
-    Write-Host ('PASS: wrapped task instruction height {0}px; one-line description {1}px.' -f $instructionBounds.Height, $descriptionBounds.Height)
+    Write-Host 'PASS: wrapped task instruction clears the desktop shortcut control.'
     Press-Button (Wait-Visible { Find-Control $window '^(<\s*)?&?Back' $true } 'back-button')
     $null = Wait-Visible { Find-Control $window '^Select Destination Location$' } 'destination-page'
     Capture $window '03-back-to-folder'
