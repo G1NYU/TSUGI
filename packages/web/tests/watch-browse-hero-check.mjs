@@ -44,8 +44,22 @@ export async function verifyWatchBrowseHero({page,artSelector,screenshotDir,tag}
       const before=await button.evaluate(el=>getComputedStyle(el).color);
       await button.hover();
       if(await button.getAttribute('data-ui')==='detail-back'){
-        assert.equal(await button.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)','the back chevron remains flat on hover');
-        assert.notEqual(await button.evaluate(el=>getComputedStyle(el).color),before,'hover gives a visible colour cue');
+        // Playwright's hover can resolve before the first painted frame of
+        // the colour transition. Observe real frames until the cue appears;
+        // still fail if the hover never changes the glyph or paints a box.
+        const hover=await button.evaluate(async (el,original)=>{
+          const deadline=performance.now()+1500;
+          let flat=true;
+          do {
+            await new Promise(resolve=>requestAnimationFrame(resolve));
+            const css=getComputedStyle(el);
+            flat&&=css.backgroundColor==='rgba(0, 0, 0, 0)'&&css.backgroundImage==='none'&&css.boxShadow==='none';
+            if(el.matches(':hover')&&css.color!==original)return {flat,changed:true,color:css.color};
+          } while(performance.now()<deadline);
+          return {flat,changed:false,color:getComputedStyle(el).color};
+        },before);
+        assert.ok(hover.flat,'the back chevron remains flat on hover');
+        assert.ok(hover.changed,'hover gives a visible colour cue: '+JSON.stringify({before,...hover}));
       }else{
         assert.notEqual(await button.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)','settings hover restores a visible affordance');
       }
