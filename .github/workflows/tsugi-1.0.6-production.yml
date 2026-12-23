@@ -23,7 +23,7 @@ jobs:
           set -euo pipefail
           base=85347b553f573b4786c0d35fa61707d74a1a2601
           original_approved=c402cd106870fe05a9b26ecdf1ccd599a2dca6aa
-          approved=d6e97ac20a4d8cdb9077b5666f96a55ba9aa2f8d
+          approved=0c75df393f476dde799557e21500127ddc57102b
           [[ "$approved" =~ ^[0-9a-f]{40}$ ]]
           git merge-base --is-ancestor "$base" "$approved"
           git merge-base --is-ancestor "$original_approved" "$approved"
