@@ -22,9 +22,11 @@ jobs:
         run: |
           set -euo pipefail
           base=85347b553f573b4786c0d35fa61707d74a1a2601
-          approved=c402cd106870fe05a9b26ecdf1ccd599a2dca6aa
+          original_approved=c402cd106870fe05a9b26ecdf1ccd599a2dca6aa
+          approved=d6e97ac20a4d8cdb9077b5666f96a55ba9aa2f8d
           [[ "$approved" =~ ^[0-9a-f]{40}$ ]]
           git merge-base --is-ancestor "$base" "$approved"
+          git merge-base --is-ancestor "$original_approved" "$approved"
           git merge-base --is-ancestor "$approved" HEAD^
           test "$(git rev-list --parents -n1 HEAD | wc -w)" -eq 2
           git diff --exit-code HEAD^ HEAD
