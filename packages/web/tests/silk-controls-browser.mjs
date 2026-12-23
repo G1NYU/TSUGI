@@ -16,10 +16,12 @@ export async function verifySilkControlsBrowser({browser,origin,installDesktopFi
   const coverage=[];
   const baseline=process.env.TSUGI_SILK_REFERENCE==='1';
   const sourceId='eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
+  const annotatedWidths=new Set(['music-anime-music','music-library','watch-anime-hub','watch-settings']);
   const capture=async (name,owner)=>{
     await owner.waitFor();
-    for(const [width,height] of [[2560,1440],[390,850]]) {
+    for(const [width,height] of annotatedWidths.has(name)?[[2560,1440],[2048,1152],[390,850]]:[[2560,1440],[390,850]]) {
       await page.setViewportSize({width,height});
+      await page.mouse.move(width-2,height-2);
       await page.evaluate(()=>document.fonts.ready);
       const measured=await owner.evaluate(node=>{
         const visible=e=>e.getClientRects().length&&e.offsetWidth>0&&e.offsetHeight>0&&getComputedStyle(e).visibility==='visible';
@@ -60,7 +62,7 @@ export async function verifySilkControlsBrowser({browser,origin,installDesktopFi
           const active=list.querySelector('[data-tabs-active=true]'),indicator=list.querySelector('[data-tabs-indicator]');
           const marker=indicator?.getBoundingClientRect(),target=active?.getBoundingClientRect();
           return {label:list.getAttribute('aria-label'),choices:list.querySelectorAll('[data-tabs-value]').length,markers:list.querySelectorAll('[data-tabs-indicator]').length,
-            radius:indicator&&getComputedStyle(indicator).borderRadius,align:!!marker&&!!target&&Math.abs(marker.x-target.x)<=2&&Math.abs(marker.y-target.y)<=2&&Math.abs(marker.width-target.width)<=2&&Math.abs(marker.height-target.height)<=2,
+            trackClear:[list,list.closest('.tsugi-beui-track')].every(e=>e&&getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(e).backgroundImage==='none'),radius:indicator&&getComputedStyle(indicator).borderRadius,align:!!marker&&!!target&&Math.abs(marker.x-target.x)<=2&&Math.abs(marker.y-target.y)<=2&&Math.abs(marker.width-target.width)<=2&&Math.abs(marker.height-target.height)<=2,
             arrows:[...list.parentElement.parentElement.querySelectorAll('button[aria-controls]:not([data-tabs-value])')].filter(visible).every(button=>button.disabled||!!button.querySelector('svg')?.getClientRects().length),flat:[...list.querySelectorAll('[data-tabs-value]')].every(b=>flatten(b).paint==='rgba(0, 0, 0, 0) none none')};
         });
         const focusedSelectors={
@@ -93,15 +95,34 @@ export async function verifySilkControlsBrowser({browser,origin,installDesktopFi
           focused={left:body.left-left,right:contentRight-body.right,headerLeft:header.left,bodyLeft:body.left,headerRight:header.right,bodyRight:body.right,bodyWidth:body.width,calendar:true};
 
         }
+        // Annotated surfaces: no opaque header behind tabs, one square target per
+        // adjacent hero control, and concentric capsule selection curves.
+        const animeNav=[...node.querySelectorAll('.tsugi-anime-hub[data-anime-overview] > .tsugi-anime-nav')].filter(visible).map(nav=>({paint:flatten(nav).paint,blur:getComputedStyle(nav).backdropFilter}));
+        const heroGroups=[...node.querySelectorAll('.tsugi-anime-hero-tools,.tsugi-home-featured .tsugi-watch-featured-nav,.oto-anime-music .carousel-tools')].filter(visible).map(group=>{
+          const controls=[...group.querySelectorAll('.tsugi-anime-hero-controls > button,.tsugi-anime-blur-trigger,:scope > button,.carousel > button')].filter(visible);
+          return {group:group.className,controls:controls.map(button=>{const b=button.getBoundingClientRect();return {w:b.width,h:b.height,y:b.y+b.height/2};})};
+        });
+        const capsules=groups.filter(g=>g.getAttribute('data-selection-glide')==='pill').flatMap(g=>{
+          const marker=g.querySelector(':scope > .tsugi-selection-glide[data-ready]:not([hidden])');
+          const rect=g.getBoundingClientRect(),radius=parseFloat(getComputedStyle(g).borderTopLeftRadius);
+          if(!marker||!visible(marker)||radius<rect.height/2-1)return [];
+          const b=marker.getBoundingClientRect();return [{label:g.getAttribute('aria-label')||g.className,outer:radius,inner:parseFloat(getComputedStyle(marker).borderTopLeftRadius),h:b.height}];
+        });
         const bounds=node.getBoundingClientRect();
         const oversized=silk.filter(b=>b.scrollWidth>b.clientWidth+3&&b.getBoundingClientRect().width>0).map(b=>b.innerText.trim()).slice(0,10);
-        return {total:all.length,silk:silk.length,plates,unchanged,oversized,controls,flatViolations,beui,focused,nested,dropdowns:dropdowns.length,viewport:document.documentElement.scrollWidth-innerWidth,bounds:[bounds.left,bounds.right]};
+        return {total:all.length,silk:silk.length,plates,unchanged,oversized,controls,flatViolations,beui,focused,animeNav,heroGroups,capsules,nested,dropdowns:dropdowns.length,viewport:document.documentElement.scrollWidth-innerWidth,bounds:[bounds.left,bounds.right]};
       });
       coverage.push({name,width,...measured});
       if(!baseline){
         assert.deepEqual(measured.nested,[],name+' dropdowns are not nested in a painted selection rail');
         assert.deepEqual(measured.flatViolations,[],name+' originally flat action controls remain unboxed');
-        for (const strip of measured.beui) assert.ok(strip.choices>=3&&strip.markers===1&&parseFloat(strip.radius)>=100&&strip.align&&strip.flat&&strip.arrows,name+' BeUI marker and flat labels: '+JSON.stringify(strip));
+        for (const strip of measured.beui) assert.ok(strip.choices>=3&&strip.markers===1&&parseFloat(strip.radius)>=100&&strip.align&&strip.flat&&strip.arrows&&strip.trackClear,name+' BeUI marker and flat labels: '+JSON.stringify(strip));
+        for(const nav of measured.animeNav)assert.ok(nav.paint==='rgba(0, 0, 0, 0) none none'&&nav.blur==='none',name+' no hero navigation band: '+JSON.stringify(nav));
+        for(const group of measured.heroGroups){
+          const expected=width<=760?44:34;
+          for(const control of group.controls)assert.ok(Math.abs(control.w-expected)<=1&&Math.abs(control.h-expected)<=1,name+' same square hero button targets: '+JSON.stringify(group));
+        }
+        for(const group of measured.capsules)assert.ok(group.inner>=group.h/2-1,name+' rounded inner indicator matches capsule: '+JSON.stringify(group));
         if(measured.focused){
           const m=measured.focused;
           assert.ok(Math.abs(m.left-m.right)<=3&&Math.abs(m.headerLeft-m.bodyLeft)<=3&&Math.abs(m.headerRight-m.bodyRight)<=3,name+' balanced header and body: '+JSON.stringify(m));
@@ -223,7 +244,7 @@ export async function verifySilkControlsBrowser({browser,origin,installDesktopFi
 
     const names=new Set(coverage.map(row=>row.name));
     assert.ok(names.size>=33,'all 33 previously verified real screen states remain covered');
-    for (const name of names) assert.deepEqual(coverage.filter(row=>row.name===name).map(row=>row.width),[2560,390],name+' checked at both widths');
+    for (const name of names) assert.deepEqual(coverage.filter(row=>row.name===name).map(row=>row.width),annotatedWidths.has(name)?[2560,2048,390]:[2560,390],name+' checked at the required widths');
     assert.deepEqual(errors,[]);
   } finally {await page.close();}
 }

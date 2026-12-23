@@ -76,7 +76,27 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     const poster=hero.locator('.tsugi-anime-feature-poster img[src]');
     await poster.waitFor();
     await verifyWatchBrowseHero({page,artSelector:'.tsugi-anime-hero',screenshotDir,tag:'anime'});
+    for(const [width,height] of [[2048,1152],[390,850]]){
+      await page.setViewportSize({width,height});
+      const geometry=await hero.evaluate(el=>{
+        const nav=el.parentElement.querySelector('.tsugi-anime-nav'),tabs=nav.querySelector('.tsugi-beui-track');
+        const controls=[...el.querySelectorAll('.tsugi-anime-hero-tools button')].map(button=>{const b=button.getBoundingClientRect();return {w:b.width,h:b.height,y:b.y+b.height/2,hit:button.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))};});
+        return {nav:getComputedStyle(nav).backgroundColor,track:getComputedStyle(tabs).backgroundColor,controls};
+      });
+      const expected=width<=760?44:34;
+      assert.ok(geometry.nav==='rgba(0, 0, 0, 0)'&&geometry.track==='rgba(0, 0, 0, 0)'&&geometry.controls.length>=3&&geometry.controls.every(b=>Math.abs(b.w-expected)<=1&&Math.abs(b.h-expected)<=1&&Math.abs(b.y-geometry.controls[0].y)<=1&&b.hit),'annotated featured hero geometry '+width+': '+JSON.stringify(geometry));
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-featured-controls-'+width+'.png'),animations:'disabled'});
+    }
     await page.setViewportSize({width:1440,height:940});
+    // Geometry captures can take longer than the carousel's rotation timer.
+    // Return to the first slide through the real keyboard control before
+    // testing the full wraparound sequence.
+    await previous.focus();
+    const counter=hero.locator('.tsugi-anime-hero-controls > span');
+    const start=Number((await counter.textContent())?.split('/')[0]);
+    assert.ok(start>=1&&start<=15);
+    for(let i=1;i<start;i++)await previous.press('Enter');
+    assert.match(await counter.textContent(),/^1\s*\/\s*15$/);
     const posterBefore=await poster.getAttribute('src');
     await blurTrigger.waitFor();
     assert.equal(await heroBlur.count(),0,'the slider is closed at rest');
@@ -189,7 +209,7 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
       const poster=el.querySelector('.tsugi-anime-feature-poster').getBoundingClientRect();
       const sameRow=Math.abs(blur.top+blur.height/2-carousel.top-carousel.height/2)<2;
       return blur.top>=copy.bottom&&blur.top>=poster.bottom&&blur.right<=innerWidth&&blur.left>=0
-        &&blur.width>=40&&blur.height>=40&&carousel.right<=innerWidth
+        &&Math.abs(blur.width-(innerWidth<=760?44:34))<=1&&Math.abs(blur.height-blur.width)<=1&&carousel.right<=innerWidth
         &&(!sameRow||carousel.right<=blur.left+1)&&(innerWidth<761||sameRow);
     });
     assert.ok(await assertBlurGeometry(),'the blur icon is clear of copy, carousel and poster at 390px');

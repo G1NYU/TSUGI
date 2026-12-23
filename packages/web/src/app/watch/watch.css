@@ -200,7 +200,7 @@
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-anime-hub[data-anime-overview]:not([hidden])>.tsugi-anime-nav {
   /* Scroll with the cinematic composition, not across the title/poster. */
   position:relative;top:auto;min-block-size:var(--anime-nav-height);box-sizing:border-box;margin-block:0;
-  background:color-mix(in srgb,var(--tsugi-canvas) 72%,transparent);backdrop-filter:none;
+  background:transparent;backdrop-filter:none;
 }
 :root[data-host='desktop'] .tsugi-direct-watch .tsugi-anime-hub[data-anime-overview]:not([hidden])>.tsugi-watch-board[data-search-only] {
   position:absolute;top:0;left:0;width:0;height:0;min-height:0;padding:0;margin:0;

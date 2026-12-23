@@ -105,9 +105,25 @@
     border-radius:var(--tsugi-silk-radius)!important;
   }
 }
-/* Anime Music already had a painted two-choice switch. Its real marker now
- * replaces the old pseudo-element without affecting the other text filters. */
+/* Encased switches must retain concentric curves; a capsule is not a
+ * squared-off Silk plate. Leave unboxed text filters and rectangular groups
+ * alone. On narrower controls the capsule radius follows its own height. */
+:root[data-host='desktop'] body :is(.oto-anime-music .tabs,.tsugi-saved-filters,.kura-page .tsugi-dashboard-filters)[data-selection-glide='pill'] {
+  --tsugi-silk-radius:999px;
+}
+:root[data-host='desktop'] body .oto-anime-music .tabs[data-selection-glide='pill'] {
+  border-radius:999px;
+}
+:root[data-host='desktop'] body .oto-anime-music .tabs[data-selection-glide='pill'] > button {
+  border-radius:999px;
+}
 :root[data-host='desktop'] body .oto-anime-music .tabs[data-selection-glide]::before { content:none; }
+:root[data-host='desktop'] body .tsugi-player-layout-switcher[data-selection-glide='pill'] {
+  --tsugi-silk-radius:14px;
+}
+:root[data-host='desktop'] body .tsugi-taste-library-controls > [data-selection-glide='pill'] {
+  --tsugi-silk-radius:max(0px,calc(var(--tsugi-radius-control,8px) - 4px));
+}
 /* A compact field must not sit in a second navigation surface. */
 @container reader-settings-nav (max-width:600px) {
   :root[data-host='desktop'] body .yomi-settings-nav[data-selection-glide] {
@@ -145,4 +161,53 @@
   display:block;
   padding:0;
   overflow:visible;
+}
+
+
+/* Navigation over artwork (and the equivalent BeUI rows on plain pages)
+   has no enclosing bar. Only the moving, translucent selection is painted. */
+:root[data-host='desktop'] :is(.tsugi-beui-track,.tsugi-beui-list) {
+  background:transparent!important;
+  box-shadow:none;
+}
+:root[data-host='desktop'] .tsugi-beui-list [data-tabs-indicator] {
+  background-color:color-mix(in srgb,var(--tsugi-accent-solid) 86%,transparent);
+}
+:root[data-host='desktop'] .tsugi-anime-hub[data-anime-overview] .tsugi-beui-trigger:not(:hover) {
+  color:#f3ebe0;
+}
+:root[data-host='desktop'] .tsugi-anime-hub[data-anime-overview] :is(.tsugi-anime-nav-name,.tsugi-beui-trigger:not([data-tabs-active=true])) {
+  text-shadow:0 1px 5px #000b;
+}
+:root[data-host='desktop'] .tsugi-anime-hub[data-anime-overview] .tsugi-beui-trigger [data-tabs-label] {
+  text-shadow:none;
+}
+@media (prefers-reduced-transparency:reduce),(forced-colors:active) {
+  :root[data-host='desktop'] .tsugi-beui-list [data-tabs-indicator] {
+    background-color:var(--tsugi-accent-solid);
+  }
+}
+
+/* One square target size for adjacent cinematic carousel controls. The dot
+   indicators retain their smaller visual marks and separate semantic role. */
+:root[data-host='desktop'] { --tsugi-hero-control-size:34px; }
+@media (max-width:760px),(pointer:coarse) {
+  :root[data-host='desktop'] { --tsugi-hero-control-size:44px; }
+}
+:root[data-host='desktop'] :is(
+  .tsugi-anime-hero-tools .tsugi-anime-blur-trigger,
+  .tsugi-anime-hero-controls > button,
+  .tsugi-home-featured .tsugi-watch-featured-nav > button,
+  .oto-anime-music .carousel-tools .carousel-rotation,
+  .oto-anime-music .carousel-tools .carousel > button
+) {
+  box-sizing:border-box;
+  width:var(--tsugi-hero-control-size);
+  height:var(--tsugi-hero-control-size);
+  min-width:var(--tsugi-hero-control-size);
+  min-height:var(--tsugi-hero-control-size);
+  padding:0;
+  display:grid;
+  place-items:center;
+  line-height:1;
 }

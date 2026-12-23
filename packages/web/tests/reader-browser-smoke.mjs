@@ -851,6 +851,7 @@ readerSmoke: try {
     ['verifyMusicSearchHistoryBrowser', browser => verifyMusicSearchHistoryBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicSearchSourceBrowser', browser => verifyMusicSearchSourceBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicFollowingBrowser', browser => verifyMusicFollowingBrowser({ browser, origin, installDesktopFixture })],
+    ['verifyAnimeFeaturedBrowser', browser => verifyAnimeFeaturedBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAnimeMusicBrowser', browser => verifyAnimeMusicBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyAnimeMusicShowcaseBrowser', browser => verifyAnimeMusicShowcaseBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
     ['verifyMusicMiniMascotBrowser', browser => verifyMusicMiniMascotBrowser({ browser, origin, installDesktopFixture, screenshotDir })],
@@ -1195,7 +1196,7 @@ readerSmoke: try {
   await verifySharedPalette({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyAnimeThemeCommand({ browser, origin, installDesktopFixture, screenshotDir });
   if(!attemptedVerifiers.has("verifyMyAiringBrowser"))await verifyMyAiringBrowser({ browser, origin, installDesktopFixture, screenshotDir });
-  await verifyAnimeFeaturedBrowser({ browser, origin, installDesktopFixture, screenshotDir });
+  if(!attemptedVerifiers.has('verifyAnimeFeaturedBrowser'))await verifyAnimeFeaturedBrowser({ browser, origin, installDesktopFixture, screenshotDir });
   await verifyPortableCataloguesBrowser({ browser, origin, installDesktopFixture });
   // A genuinely empty profile still has a useful Home-to-Watch path.
   const emptyHome = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-GB' });

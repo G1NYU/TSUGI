@@ -15,7 +15,7 @@ export function BeuiNavigation<T extends string>({
 }) {
   return <Tabs value={value} onValueChange={onChange} variant="pill" className={className}
     labels={{scrollLeft:t({id:"Scroll tabs left",message:"Scroll tabs left"}),scrollRight:t({id:"Scroll tabs right",message:"Scroll tabs right"})}}>
-    <TabsList aria-label={label} role="group" data-ui="beui-navigation" className="tsugi-beui-list">
+    <TabsList aria-label={label} role="group" data-ui="beui-navigation" className="tsugi-beui-list" wrapperClassName="tsugi-beui-track">
       {choices.map(choice=><TabsTrigger key={choice.value} value={choice.value} icon={choice.icon}
         role="button" aria-pressed={value===choice.value} disabled={choice.disabled} aria-label={choice.label} aria-current={value===choice.value?'page':undefined}
         className="tsugi-beui-trigger">{choice.label}{choice.suffix}</TabsTrigger>)}

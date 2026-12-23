@@ -124,6 +124,7 @@ export async function verifyLightNovelShelfBrowser({ browser, origin, installDes
     for(const width of [2560,440]){
       await page.setViewportSize({width,height:width===2560?1440:820});
       await assertPendingReaderArt(pending,width);
+      assert.equal(await shelf.locator('[data-read-hero=novels] .tsugi-novel-destinations').evaluate(nav=>getComputedStyle(nav).backgroundColor),'rgba(0, 0, 0, 0)','novel navigation does not paint a strip over the hero');
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'reader-light-novels-before-art-'+width+'.png')});
     }
     await page.setViewportSize({width:1440,height:900});

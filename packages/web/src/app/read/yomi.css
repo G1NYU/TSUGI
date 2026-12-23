@@ -1450,7 +1450,7 @@
   max-inline-size:100%;
   margin:0;
   padding:4px;
-  background:color-mix(in srgb,var(--tsugi-canvas) 86%,transparent);
+  background:transparent;
   border-radius:var(--tsugi-radius-control,8px);
 }
 :root[data-host='desktop'] .yomi-workspace .tsugi-reading-hero-header .tsugi-novel-destinations button { min-block-size:44px; }
