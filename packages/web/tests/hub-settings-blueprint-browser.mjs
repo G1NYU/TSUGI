@@ -33,6 +33,19 @@ async function assertSurface(surface, name) {
   assert.ok(shape.spill<=1&&shape.left>=-1&&shape.right<=shape.viewport+1,
     `${name} does not clip horizontally: ${JSON.stringify(shape)}`);
 }
+async function assertSingleSelector(nav,name){
+  const shape=await nav.evaluate(node=>{
+    const css=getComputedStyle(node), box=node.getBoundingClientRect();
+    const field=node.querySelector('select'), r=field.getBoundingClientRect();
+    return {fill:css.backgroundColor,image:css.backgroundImage,shadow:css.boxShadow,rim:parseFloat(css.borderTopWidth),
+      left:r.left-box.left,height:r.height,overflow:r.right-box.right};
+  });
+  assert.equal(shape.fill,'rgba(0, 0, 0, 0)',name+' has no outer painted panel');
+  assert.equal(shape.image,'none',name+' has no outer gradient');
+  assert.equal(shape.shadow,'none',name+' has no outer recess');
+  assert.equal(shape.rim,0,name+' has no outer border');
+  assert.ok(Math.abs(shape.left)<=1&&shape.height>=44&&shape.overflow<=1,name+' retains a flush usable dropdown: '+JSON.stringify(shape));
+}
 async function assertField(field,label){
   const shape=await field.evaluate(node=>{
     const s=getComputedStyle(node),r=node.getBoundingClientRect();
@@ -193,6 +206,7 @@ export async function verifyHubSettingsBlueprintBrowser({browser,origin,installD
         await assertSurface(card,'Watch installed add-ons');
         const measures=await Promise.all([nav.boundingBox(),card.boundingBox()]);
         const [index,content]=measures;
+        if(narrow)await assertSingleSelector(nav,'Watch settings section');
         assert.ok(index&&content&&Math.abs(content.x-index.x)<=1&&
           Math.abs(content.x+content.width-index.x-index.width)<=1,
           `Watch settings index and installed add-ons share their edges: ${JSON.stringify(measures)}`);
@@ -239,6 +253,7 @@ export async function verifyHubSettingsBlueprintBrowser({browser,origin,installD
       await root.getByRole('button',{name:/Reader Set the default reading layout/}).click();
       const panel=root.locator('[data-ui="reader-settings"]');
       const sectionNav=root.locator('.yomi-settings-nav');
+      if(!baseline&&narrow)await assertSingleSelector(sectionNav,'Reader settings section');
       for(const name of ['Pages','Appearance','Page filters','Controls']){
         const section=panel.getByRole('navigation',{name:'Reader settings sections'});
         await section.getByRole('button',{name,exact:true}).click();

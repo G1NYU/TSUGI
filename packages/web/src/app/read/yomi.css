@@ -451,7 +451,7 @@
 :root[data-host='desktop'] .yomi-workspace .tsugi-read-settings { max-width:1100px; container:reader-settings-nav / inline-size; }
 @container reader-settings-nav (max-width:600px) {
   .yomi-settings-nav > button { display:none; }
-  .yomi-settings-compact { display:grid; gap:8px; width:min(100%,260px); min-width:0; color:var(--tsugi-accent); font:550 .82rem/1.35 var(--tsugi-font); }
+  .yomi-settings-compact { display:grid; gap:8px; width:min(100%,360px); min-width:0; color:var(--tsugi-accent); font:550 .82rem/1.35 var(--tsugi-font); }
   .yomi-settings-compact > select { min-width:0; min-height:44px; padding-inline:12px; color:var(--tsugi-ink); font:500 .9rem/1.4 var(--tsugi-font); }
 }
 :root[data-host='desktop'] .yomi-workspace .tsugi-reading-settings-index { gap:0; }

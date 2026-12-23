@@ -23,7 +23,7 @@ export async function verifySilkControlsBrowser({browser,origin,installDesktopFi
       const measured=await owner.evaluate(node=>{
         const visible=e=>e.getClientRects().length&&e.offsetWidth>0&&e.offsetHeight>0&&getComputedStyle(e).visibility==='visible';
         const selected='[aria-pressed=true],[aria-current=page],[aria-current=location],[aria-selected=true]';
-        const all=[...node.querySelectorAll('button')].filter(visible);
+        const all=[...node.querySelectorAll('button,a[role=button]')].filter(visible);
         const silk=all.filter(b=>getComputedStyle(b).getPropertyValue('--tsugi-silk-control').trim()==='1');
         const groups=[...node.querySelectorAll('[data-selection-glide]')].filter(e=>visible(e)&&!e.closest('.tsugi-rail-media,.tsugi-hub-dock'));
         const plates=groups.flatMap(g=>{
@@ -35,13 +35,28 @@ export async function verifySilkControlsBrowser({browser,origin,installDesktopFi
         });
         // Report other capsules with visible text. Do not treat artwork,
         // table rows, palette swatches, icon actions or window chrome as tabs.
-        const unchanged=all.filter(b=>!b.matches('.top-search,.tsugi-watch-search-trigger,[data-tsugi-search-action],[data-anime-theme-search]')&&b.innerText.trim()&&b.innerText.trim().length<55&&parseFloat(getComputedStyle(b).borderRadius)>20&&!silk.includes(b)&&!b.closest('.tsugi-desktop-rail,[data-ui=player-controls],.tsugi-player-controls,[data-ui=window-controls]')).map(b=>({label:b.innerText.trim(),classes:b.className,group:b.parentElement?.className})).slice(0,35);
+        const unchanged=all.filter(b=>!b.matches('.top-search,.tsugi-watch-search-trigger,[data-tsugi-search-action],[data-anime-theme-search]')&&b.innerText.trim()&&b.innerText.trim().length<55&&parseFloat(getComputedStyle(b).borderRadius)>20&&!b.closest('.tsugi-desktop-rail,[data-ui=player-controls],.tsugi-player-controls,[data-ui=window-controls]')).map(b=>({label:b.innerText.trim(),classes:b.className,group:b.parentElement?.className})).slice(0,35);
+        // A visible dropdown must never sit inside a painted selection rail.
+        // Real settings cards may contain fields; their section surface is not
+        // a second control. Check actual paint, not inherited custom properties.
+        const dropdowns=[...node.querySelectorAll('select:not([multiple]),[role=combobox]')].filter(visible);
+        const nested=dropdowns.flatMap(field=>{
+          const parents=[];
+          for(let wrapper=field.parentElement;wrapper&&wrapper!==node;wrapper=wrapper.parentElement){
+            if(!wrapper.matches('[data-selection-glide],.yomi-settings-nav,.tsugi-watch-settings-nav,[data-ui=pill-tabs],.UI-Tabs__list'))continue;
+            const css=getComputedStyle(wrapper);
+            if(css.backgroundColor!=='rgba(0, 0, 0, 0)'||css.backgroundImage!=='none'||css.boxShadow!=='none'||parseFloat(css.borderTopWidth)>0)
+              parents.push({field:field.getAttribute('aria-label')||field.name||field.className,wrapper:wrapper.className,background:css.backgroundColor,shadow:css.boxShadow});
+          }
+          return parents;
+        });
         const bounds=node.getBoundingClientRect();
         const oversized=silk.filter(b=>b.scrollWidth>b.clientWidth+3&&b.getBoundingClientRect().width>0).map(b=>b.innerText.trim()).slice(0,10);
-        return {total:all.length,silk:silk.length,plates,unchanged,oversized,viewport:document.documentElement.scrollWidth-innerWidth,bounds:[bounds.left,bounds.right]};
+        return {total:all.length,silk:silk.length,plates,unchanged,oversized,nested,dropdowns:dropdowns.length,viewport:document.documentElement.scrollWidth-innerWidth,bounds:[bounds.left,bounds.right]};
       });
       coverage.push({name,width,...measured});
       assert.deepEqual(measured.unchanged,[], name+' has no leftover conventional capsule controls');
+      assert.deepEqual(measured.nested,[],name+' dropdowns are not nested in a painted selection rail');
       assert.ok(measured.viewport<=1,name+' does not widen viewport at '+width);
       for(const plate of measured.plates) {
         assert.equal(plate.radius,'12px',name+' '+plate.label+' uses the approved radius');
@@ -134,7 +149,9 @@ export async function verifySilkControlsBrowser({browser,origin,installDesktopFi
       await entry.click();await capture('watch-'+label.toLowerCase().replaceAll(' ','-'),watch);
     }
     await button(rail(watch),'Settings').click();await capture('watch-settings',watch);
-    assert.ok(coverage.length>=30,'at least ten distinct real screens were walked');
+    const names=new Set(coverage.map(row=>row.name));
+    assert.ok(names.size>=33,'all 33 previously verified real screen states remain covered');
+    for (const name of names) assert.deepEqual(coverage.filter(row=>row.name===name).map(row=>row.width),[2560,390],name+' checked at both widths');
     assert.deepEqual(errors,[]);
   } finally {await page.close();}
 }

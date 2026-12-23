@@ -389,6 +389,20 @@
 @media (min-width:761px) and (forced-colors:none) {
   :root[data-host='desktop'] body .yomi-settings-nav { inline-size:fit-content; max-inline-size:100%; }
 }
+/* At the same container breakpoint that replaces the buttons with a select,
+ * remove the segment rail itself. A dropdown is a single field, not a tab. */
+@container reader-settings-nav (max-width:600px) {
+  :root[data-host='desktop'] body .yomi-settings-nav[data-selection-glide] {
+    --tsugi-silk-control:0;
+    background:transparent!important;
+    box-shadow:none!important;
+    border:0!important;
+    border-radius:0!important;
+    padding:0;
+    inline-size:100%;
+  }
+}
+
 @media (forced-colors:none) {
   :root[data-host='desktop'] body :is([data-selection-glide],[data-ui='pill-tabs'],.UI-Tabs__list) > button:focus-visible {
     outline-color:var(--tsugi-field-focus,var(--tsugi-accent))!important;

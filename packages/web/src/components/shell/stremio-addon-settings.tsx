@@ -1196,7 +1196,7 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
       </nav>
     </TsugiRail>}
     <div ref={workspaceContent} className={workspace?inSettings?'tsugi-watch-content tsugi-settings-surface tsugi-hub-settings':'tsugi-watch-content':'contents'} data-watch-settings={workspace&&inSettings||undefined} hidden={hubChooser}>
-    {workspace&&(!onPlay||inSettings)&&<nav className="tsugi-watch-settings-nav tsugi-settings-section" aria-label={t`Watch settings`} data-ui="watch-settings-navigation">
+    {workspace&&(!onPlay||inSettings)&&<nav className="tsugi-watch-settings-nav" aria-label={t`Watch settings`} data-ui="watch-settings-navigation">
       <label className="tsugi-watch-settings-compact">
         <span><Trans>Settings section</Trans></span>
         <select className="tsugi-menu-select" value={settingChoices.some(([id])=>id===pane)?pane:'addons'} disabled={busy}

@@ -96,15 +96,18 @@
   background:var(--tsugi-settings-control);
 }
 
-/* Watch at desktop width: use a navigation block and one workspace column,
-   instead of a line of raw tabs stretching to the opposite side of the window. */
+/* Watch: keep navigation groups and compact dropdown directly on the surface;
+   only the actual controls get a finish. */
 :root[data-host='desktop'] .tsugi-hub-settings[data-watch-settings] > .tsugi-watch-settings-nav {
   inline-size:min(100%,1280px);
   align-self:flex-start;
   align-items:flex-start;
   gap:12px 20px;
-  padding:var(--tsugi-settings-inset);
-  border:1px solid var(--tsugi-settings-rim);
+  padding:0;
+  border:0;
+  background:transparent;
+  box-shadow:none;
+  border-radius:0;
 }
 :root[data-host='desktop'] .tsugi-hub-settings .tsugi-watch-settings-nav .tsugi-watch-nav-item[aria-pressed='true'] {
   color:var(--tsugi-accent);
