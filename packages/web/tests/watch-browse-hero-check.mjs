@@ -1,3 +1,4 @@
+import { assertFlatDetailBack } from './flat-hero-icon-check.mjs';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 
@@ -5,6 +6,7 @@ export async function verifyWatchBrowseHero({page,artSelector,screenshotDir,tag}
   const toolbar=page.locator('.tsugi-discover-topbar');
   const controls=toolbar.getByRole('button');
   assert.equal(await controls.count(),2,'browse chrome retains Back and Settings');
+  await assertFlatDetailBack(toolbar.getByRole('button',{name:'Back to Movies & TV',exact:true}),tag+' top-left');
   for(const [width,height] of [[2560,1440],[440,900]]){
     await page.setViewportSize({width,height});
     await page.mouse.move(0,0);
@@ -39,8 +41,14 @@ export async function verifyWatchBrowseHero({page,artSelector,screenshotDir,tag}
     assert.ok(geometry.closeHit&&geometry.closeRight<width,JSON.stringify(geometry));
     assert.ok(geometry.controls.every(control=>control.width>=44&&control.height>=44&&control.top>=geometry.closeBottom&&control.background==='rgba(0, 0, 0, 0)'),JSON.stringify(geometry));
     for(const button of await controls.all()){
+      const before=await button.evaluate(el=>getComputedStyle(el).color);
       await button.hover();
-      assert.notEqual(await button.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)','hover restores a visible affordance');
+      if(await button.getAttribute('data-ui')==='detail-back'){
+        assert.equal(await button.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)','the back chevron remains flat on hover');
+        assert.notEqual(await button.evaluate(el=>getComputedStyle(el).color),before,'hover gives a visible colour cue');
+      }else{
+        assert.notEqual(await button.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)','settings hover restores a visible affordance');
+      }
     }
     await page.mouse.move(0,0);
     await controls.first().focus();

@@ -1,5 +1,6 @@
+import { DetailBackButton } from '@/components/detail-back-button';
 import { CompactSearch } from '@/components/shell/search-controls';
-import { BrushBack as FiArrowLeft, BrushLeft as FiChevronLeft, BrushRight as FiChevronRight, BrushMinus as FiMinus, BrushPlus as FiPlus, BrushExpand as FiMaximize, BrushShrink as FiMinimize, BrushList as FiList, BrushClose as FiX, TsugiAppSettingsIcon, TsugiWorkspaceSettingsIcon } from '@/components/tsugi-icons';
+import { BrushLeft as FiChevronLeft, BrushRight as FiChevronRight, BrushMinus as FiMinus, BrushPlus as FiPlus, BrushExpand as FiMaximize, BrushShrink as FiMinimize, BrushList as FiList, BrushClose as FiX, TsugiAppSettingsIcon, TsugiWorkspaceSettingsIcon } from '@/components/tsugi-icons';
 import React from 'react';
 import { FiMessageSquare } from 'react-icons/fi';
 import { useMediaPresence } from '@/lib/rich-presence';
@@ -616,7 +617,7 @@ export function ChapterReader({ title, identity, commentSeries, visible, onMusic
     }}>
 
     <header className="tsugi-chapter-toolbar">
-      <button className="tsugi-read-action tsugi-reader-exit" disabled={closing} onClick={() => leave(onClose)} aria-label={t({ id: "Chapters", message: "Chapters" })}><FiArrowLeft aria-hidden /><span><Trans id="Chapters">Chapters</Trans></span></button>
+      <DetailBackButton className="tsugi-reader-exit" disabled={closing} onClick={() => leave(onClose)} label={t({ id: "Chapters", message: "Chapters" })}/>
       <div className="tsugi-reader-title min-w-0 flex-1"><h2 className="truncate font-semibold">{title}</h2><p className="truncate text-xs text-[--tsugi-muted]">{chapter.name}{chapter.scanlator ? ' · ' + chapter.scanlator : ''}</p></div>
       <button ref={chapterTrigger} className="tsugi-read-action" aria-keyshortcuts={bindings.chapters} aria-label={t({ id: "Chapter list", message: "Chapter list" })} aria-expanded={chapterMenu} onClick={() => { setBoundary(null); setChapterMenu(!chapterMenu); setSettings(false); }}><FiList aria-hidden /><span className="tsugi-reader-chapter-label">{chapter.name}</span></button>
       <button className="tsugi-read-action" aria-label={t({ id: "Previous chapter", message: "Previous chapter" })} aria-keyshortcuts={bindings.previousChapter} title={previous?.name} disabled={closing || !previous} onClick={() => previous && leave(() => onChapter(previous))}><FiChevronLeft aria-hidden /></button>

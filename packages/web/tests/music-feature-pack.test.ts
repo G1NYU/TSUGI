@@ -27,7 +27,7 @@ describe('Tsugi music theme pack', () => {
   it('only accepts bundled, validated theme names', () => {
     expect(DEFAULT_PLAYER_THEME).toBe('sumi');
     expect(Object.keys(PLAYER_PALETTES).sort()).toEqual(['aio-dark', 'blue-hour', 'carbon', 'deep-tide', 'dune', 'matte', 'mocha', 'moss', 'mulberry', 'nightfall', 'redwood', 'sumi']);
-    expect(Object.keys(PLAYER_ACCENTS).sort()).toEqual(['amber', 'apricot', 'blue', 'chartreuse', 'citrus', 'coral', 'crimson', 'cyan', 'graphite', 'iris', 'lavender', 'mint', 'rose', 'soft-red']);
+    expect(Object.keys(PLAYER_ACCENTS).sort()).toEqual(['amber', 'apricot', 'blue', 'chartreuse', 'citrus', 'coral', 'crimson', 'cyan', 'graphite', 'iris', 'lavender', 'mint', 'rose', 'smoke', 'soft-red']);
     expect(isPlayerTheme('sumi')).toBe(true);
     expect(isPlayerTheme('mocha')).toBe(true);
     expect(isPlayerTheme('matte')).toBe(true);
@@ -45,7 +45,7 @@ describe('Tsugi music theme pack', () => {
     expect(setItem).not.toHaveBeenCalled();
   });
 
-  it('maintains contrast across all 168 palette and accent combinations', () => {
+  it('maintains contrast across all 180 palette and accent combinations', () => {
     const luminance = (hex: string) => {
       const rgb = [1,3,5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255)
         .map((x) => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
@@ -223,7 +223,7 @@ describe('Independent accents and expanded album artwork', () => {
         expect(result.surface).toBe(palette.surface);
         expect(result.panel).toBe(palette.panel);
         if (palette===PLAYER_PALETTES.dune) continue;
-        if (id === 'graphite' || id === 'crimson' || id === 'blue' || id === 'chartreuse') expect(result.accent).not.toBe(PLAYER_ACCENTS[id]);
+        if (id === 'graphite' || id === 'crimson' || id === 'blue' || id === 'chartreuse' || id === 'smoke') expect(result.accent).not.toBe(PLAYER_ACCENTS[id]);
         else if (id !== 'soft-red') expect(result.accent).toBe(PLAYER_ACCENTS[id]);
       }
     }

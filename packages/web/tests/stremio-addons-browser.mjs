@@ -1,3 +1,4 @@
+import { assertFlatHeroIcons } from './flat-hero-icon-check.mjs';
 import { chooseAnimeSection, assertAnimeMoreMenu } from './anime-navigation-browser.mjs';
 import { watchHomeAppearance } from './watch-home-appearance-test.mjs';
 import assert from 'node:assert/strict';
@@ -1166,7 +1167,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     assert.equal(await hero.locator('.tsugi-watch-featured-copy>small,.tsugi-watch-featured-index').count(),0,'Home hero removes duplicate source label and carousel counter');
     const heroActions=hero.locator('.tsugi-watch-featured-actions>button');
     assert.equal(await heroActions.count(),3,'Home hero includes the favorite action');
-    assert.ok(await heroActions.evaluateAll(nodes=>nodes.every(node=>{const b=node.getBoundingClientRect(),first=nodes[0].getBoundingClientRect();return Math.abs(b.height-first.height)<=1&&Math.abs(b.top-first.top)<=1&&getComputedStyle(node).borderRadius===getComputedStyle(nodes[0]).borderRadius;})),'Home hero action rectangles align at top, bottom and corners');
+    assert.ok(await heroActions.evaluateAll(nodes=>nodes.every(node=>{const b=node.getBoundingClientRect(),first=nodes[0].getBoundingClientRect();return Math.abs(b.height-first.height)<=1&&Math.abs(b.top-first.top)<=1&&(node===nodes[0]||(getComputedStyle(node).backgroundColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(node).borderTopWidth==='0px'&&getComputedStyle(node).backdropFilter==='none'));})),'Home hero actions align vertically; icon-only actions are flat');
     assert.equal(await watch.locator('.tsugi-watch-home-topbar .tsugi-watch-heading-copy h3').innerText(),'Movies & TV / Home');
     const leadResume=board.locator('[data-home-resume] .tsugi-home-resume-lead');
     await leadResume.waitFor();
@@ -1412,11 +1413,11 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     async function assertDetailHero(label){
       const hero=watch.locator('[data-ui="watch-detail-hero"][data-has-backdrop]');
       await hero.waitFor();
-      const close=hero.locator('.tsugi-watch-title-actions').getByRole('button',{name:'Close title',exact:true});
+      const close=watch.locator('.tsugi-watch-hub>header').getByRole('button',{name:'Close title',exact:true});
       await close.waitFor({state:'visible'});
-      await page.waitForFunction(()=>{const node=document.querySelector('[data-ui="watch-detail-hero"] .tsugi-watch-title-actions .tsugi-watch-close-title');return node&&!node.disabled;});
+      await page.waitForFunction(()=>{const node=document.querySelector(' .tsugi-watch-hub>header .tsugi-watch-close-title');return node&&!node.disabled;});
       assert.equal(await watch.locator('.tsugi-watch-shared-rail .tsugi-watch-close-title').count(),0,label+' no sidebar close control');
-      assert.equal(await close.evaluate(el=>el.parentElement.lastElementChild===el&&!['absolute','fixed'].includes(getComputedStyle(el).position)),true,label+' close follows title actions in normal flow');
+      assert.equal(await close.evaluate(el=>el.parentElement.firstElementChild===el&&!['absolute','fixed'].includes(getComputedStyle(el).position)),true,label+' back leads the detail masthead in normal flow');
       assert.equal(await watch.getByRole('button',{name:'Close title',exact:true}).count(),1,label+' one close action');
       await close.scrollIntoViewIfNeeded();
       await hero.evaluate(async node=>{
@@ -1426,13 +1427,13 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
       const layout=await hero.evaluate(node=>{
         const r=node.getBoundingClientRect(),root=node.closest('.tsugi-direct-watch'),rail=root.querySelector('.tsugi-watch-shared-rail');
         const bounds=root.getBoundingClientRect(),side=rail.getBoundingClientRect(),header=root.querySelector('.tsugi-watch-hub>header');
-        const close=node.querySelector('.tsugi-watch-title-actions .tsugi-watch-close-title'),copy=node.querySelector('.tsugi-watch-title-copy');
+        const close=header.querySelector('.tsugi-watch-close-title'),copy=node.querySelector('.tsugi-watch-title-copy');
         const c=close.getBoundingClientRect(),h=header.getBoundingClientRect(),b=copy.getBoundingClientRect();
         const hit=document.elementFromPoint(c.x+c.width/2,c.y+c.height/2);
         return {left:r.left,railRight:side.right,right:r.right,rootRight:bounds.left+root.clientLeft+root.clientWidth,
           top:r.top,rootTop:bounds.top+root.clientTop,rootScroll:root.scrollTop,headerTop:h.top,headerBottom:h.bottom,strip:parseFloat(getComputedStyle(root).borderTopWidth),closeTop:c.top,closeBottom:c.bottom,
           copyTop:b.top,hit:hit?.outerHTML.slice(0,200),closeReachable:close.contains(hit),
-          closeLeft:c.left,closeRight:c.right,closeInCopy:copy.contains(close),
+          closeLeft:c.left,closeRight:c.right,closeInHeader:header.contains(close),closeWidth:c.width,closeHeight:c.height,flat:getComputedStyle(close).backgroundColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(close).backgroundImage==='none'&&getComputedStyle(close).boxShadow==='none'&&getComputedStyle(close).borderTopWidth==='0px',iconOnly:close.textContent.trim()===''&&close.querySelector('svg path')?.getAttribute('d')==='m15 5-7 7 7 7',
           radius:getComputedStyle(node).borderRadius,blur:getComputedStyle(node.querySelector('.tsugi-watch-title-blur-layer img')).filter,backdropBlur:getComputedStyle(node.querySelector('.tsugi-watch-title-backdrop'),'::before').backdropFilter};
       });
       console.log('DETAIL HERO '+label+' '+JSON.stringify(layout));
@@ -1443,11 +1444,11 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
       assert.ok(Math.abs(layout.top)<=3&&layout.strip===0&&layout.headerTop>=40,label+' cinematic hero begins at actual window top, with masthead below the drag strip: '+JSON.stringify(layout));
       assert.equal(await watch.locator('[data-ui="tsugi-workspace-titlebar"]').isVisible(),false,label+' detail artwork is not covered by the generic titlebar');
       assert.ok(layout.headerBottom<=layout.copyTop,label+' masthead and title copy remain separate: '+JSON.stringify(layout));
-      assert.ok(layout.closeInCopy&&layout.closeLeft>=layout.left&&layout.closeRight<=layout.right+1&&layout.closeReachable,label+' close is reachable beside title actions: '+JSON.stringify(layout));
+      assert.ok(layout.closeInHeader&&layout.closeWidth>=44&&layout.closeHeight>=44&&layout.closeLeft>=layout.left&&layout.closeRight<=layout.right+1&&layout.closeReachable&&layout.flat&&layout.iconOnly&&layout.closeBottom<=layout.copyTop,label+' flat back chevron is reachable above title copy: '+JSON.stringify(layout));
       assert.equal(layout.blur,'blur(12px)',label+' bottom blur is applied directly to the art');
       assert.equal(layout.backdropBlur,'none',label+' no live backdrop sampling at scroll seam');
       const header=watch.locator('.tsugi-watch-hub>header');
-      assert.equal(await header.locator('button,.tsugi-watch-header-search').count(),0,label+' detail artwork has no header actions');
+      assert.equal(await header.locator('button,.tsugi-watch-header-search').count(),1,label+' detail masthead has only the back chevron');
       assert.equal(await header.locator('.tsugi-watch-heading-copy>p').count(),1,label+' only profile context remains');
       const actions=watch.locator('.tsugi-watch-shared-rail [data-ui="watch-rail-actions"]');
       assert.equal(await actions.getByRole('button',{name:'Streaming hubs',exact:true}).count(),1);
@@ -1762,6 +1763,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     const groups=page.locator('[data-ui="watch-stream-groups"]');
     await item.locator('[data-ui="watch-play-title"]').waitFor();
     const moreTitle=item.getByRole('button',{name:'More title actions',exact:true});
+    await assertFlatHeroIcons(moreTitle,'Watch title detail');
     await moreTitle.focus();await page.keyboard.press('Enter');
     const titleActions=page.locator('[data-ui="watch-title-menu"]');
     await titleActions.getByRole('menuitem',{name:'Add to favorites',exact:true}).waitFor();
@@ -2476,7 +2478,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     const fastMoviePlay=item.locator('[data-ui="watch-play-title"]');
     await page.waitForFunction(()=>document.querySelector('[data-ui="watch-play-title"]')?.disabled===false);
     assert.equal(await item.getByText('Slow optional cast',{exact:true}).count(),0);
-    assert.ok(await item.getByRole('button',{name:'Close title',exact:true}).isEnabled(),'optional TMDB details do not disable navigation');
+    assert.ok(await watch.getByRole('button',{name:'Close title',exact:true}).isEnabled(),'optional TMDB details do not disable navigation');
     await fastMoviePlay.click();
     await groups.getByRole('button',{name:'Play',exact:true}).first().waitFor();
     assert.ok(await page.evaluate(()=>window.__stremioFixture.calls.some(a=>a.kind==='profile-request'&&a.action.kind==='begin-stream-options'&&a.action.videoId==='tt90060'&&a.action.alternatives?.some(r=>r.mediaType==='movie'&&r.videoId==='tmdb:movie:90060'))),'verified movie identity retains its exact alternate route before optional credits');

@@ -28,7 +28,6 @@
     .tsugi-world-setup .tsugi-onboarding-actions button,
     .tsugi-video-shell [data-ui='mobile-nav-item'][aria-current='page'],
     .tsugi-source-health-compact-face,
-    .oto-reference-automix,
     .oto-listen-workspace :is(.oto-listen-automix button,.oto-listen-record-actions > button:not(.oto-listen-play)),
     .oto-anime-music :is(.screening-theme-slot,.screening-source-link,.program .provider-bar .dots-choice),
     .oto-audio-badges[data-audio-pack-style='capsule'] > .audio-pack-badge:not([data-kind='detail']),

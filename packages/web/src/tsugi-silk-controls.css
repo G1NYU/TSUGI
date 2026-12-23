@@ -212,3 +212,47 @@
   place-items:center;
   line-height:1;
 }
+
+/* Artwork-facing actions are glyphs, not additional glass bubbles.
+   Scope the rule to icon-only hero actions; leave text CTAs, filter tabs,
+   artwork-credit buttons and carousel position indicators untouched. */
+:root[data-host='desktop'] body :is(
+  .tsugi-home-featured .tsugi-watch-featured-actions > button:is(.watch-heart,.watch-options),
+  .tsugi-home-featured .tsugi-watch-featured-nav > button,
+  .tsugi-watch-title-hero .tsugi-watch-title-menu-trigger,
+  .tsugi-discover-hero .tsugi-discover-actions > .tsugi-discover-icon,
+  .tsugi-drama-hero .tsugi-drama-bookmark,
+  .tsugi-anime-hero-tools .tsugi-anime-blur-trigger,
+  .tsugi-anime-hero-controls > button,
+  .oto-discover-hero-actions > .tsugi-icon-action,
+  .oto-anime-music .carousel-rotation,
+  .tsugi-music-detail-hero .oto-reference-collection-icon,
+  .tsugi-reading-hero-header .tsugi-reading-hero-search-close
+) {
+  background:transparent!important;
+  border:0!important;
+  box-shadow:none!important;
+  backdrop-filter:none!important;
+}
+:root[data-host='desktop'] body :is(
+  .tsugi-watch-title-hero .tsugi-watch-title-menu-trigger,
+  .tsugi-discover-hero .tsugi-discover-actions > .tsugi-discover-icon,
+  .tsugi-drama-hero .tsugi-drama-bookmark,
+  .tsugi-anime-hero-tools .tsugi-anime-blur-trigger,
+  .tsugi-anime-hero-controls > button,
+  .oto-discover-hero-actions > .tsugi-icon-action,
+  .oto-anime-music .carousel-rotation
+):is(:hover:not(:disabled),[aria-expanded=true],[aria-pressed=true]) {
+  color:var(--tsugi-accent);
+}
+
+/* Smoke is a neutral dark material, independent from its readable text
+   tint. Keep it confined to existing selected/filled pills. */
+:root[data-host='desktop'][data-tsugi-accent='smoke'][data-tsugi-tone='dark'] {
+  --tsugi-silk-selection:color-mix(in srgb,var(--tsugi-accent-solid) 82%,var(--tsugi-panel));
+}
+@media (forced-colors:none) {
+  :root[data-host='desktop'][data-tsugi-accent='smoke'][data-tsugi-tone='dark'] body [data-selection-glide]:not(:where(.tsugi-rail-media,.tsugi-hub-dock,.tsugi-player-controls *,[data-ui='player-controls'] *,.tsugi-app-settings-index)):has(> .tsugi-selection-glide[data-ready]:not([hidden])) > button:is([aria-pressed='true'],[aria-current='page'],[aria-current='location'],[aria-selected='true']) {
+    color:var(--tsugi-ink)!important;
+  }
+}

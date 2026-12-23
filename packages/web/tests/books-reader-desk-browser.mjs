@@ -1,3 +1,4 @@
+import { assertFlatDetailBack } from './flat-hero-icon-check.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -214,6 +215,7 @@ export async function verifyBooksReaderDeskBrowser({browser,origin,installDeskto
     assert.equal(await nav.count(),0,'focus keeps reader panes out of the accessibility tree');
     await reader.locator('.rd-topbar').getByRole('button',{name:'Exit focus mode',exact:true}).click();
     assert.equal(await desk.getAttribute('data-focus'),'false');
+    await assertFlatDetailBack(reader.getByRole('button',{name:'Back to books',exact:true}),'Book reading desk');
     await reader.getByRole('button',{name:'Back to books',exact:true}).click();
     await land();
     const resumeHero=books.locator('.tsugi-landscape-spotlight[data-artwork-mode="featured"]');

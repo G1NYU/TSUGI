@@ -2,7 +2,7 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import React from 'react';
 import { BiArrowBack, BiLinkExternal } from 'react-icons/bi';
-import { LuArrowLeft, LuSkipBack, LuSkipForward } from 'react-icons/lu';
+import { LuChevronLeft, LuSkipBack, LuSkipForward } from 'react-icons/lu';
 import { Button, IconButton } from '@aiostreams/ui/button';
 import { cn } from '@aiostreams/ui/core/styling';
 import { useSession } from '@/lib/jellyfin/session';
@@ -220,7 +220,7 @@ function EmbeddedTrailer({
         {button(
           'exit',
           t`Back`,
-          <LuArrowLeft className="rtl:-scale-x-100" />,
+          <LuChevronLeft className="rtl:-scale-x-100" />,
           onBack
         )}
         <div className="min-w-0 flex-1">

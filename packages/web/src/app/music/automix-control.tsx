@@ -25,6 +25,7 @@ export function AutoMixControl({state, variant='standard'}:{
   const reserve=[on,off,waiting].reduce((longest,label)=>label.length>longest.length?label:longest);
   const toggle=<button type="button" className={variant==='header'?'oto-reference-automix':variant==='hero'?'oto-discover-secondary oto-discover-automix':'tsugi-read-action oto-automix-toggle'}
     data-surface-finish={variant==='hero'?'glass-pill':undefined}
+    data-no-liquid-glass={variant==='header'||undefined}
     data-automix-state={standby?'standby':state.enabled?'on':'off'}
     aria-pressed={state.enabled} aria-label={t`Automix`} aria-description={description} title={description}
     onClick={()=>state.onChange(!state.enabled)}><span className="oto-automix-caption"><Trans>Automix</Trans><span className="oto-automix-state" aria-hidden="true"> · <MorphingText text={status} reserve={variant==='hero'?undefined:reserve}/></span></span></button>;

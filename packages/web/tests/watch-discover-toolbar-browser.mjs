@@ -1,3 +1,4 @@
+import { assertFlatHeroIcons } from './flat-hero-icon-check.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -49,6 +50,8 @@ export async function verifyDiscoverToolbar({browser,origin,installDesktopFixtur
       await page.setViewportSize({width,height});
       await page.mouse.move(0,0);
       await watch.evaluate(node=>node.scrollTo({top:0,behavior:'instant'}));
+      await assertFlatHeroIcons(discovery.locator('.tsugi-discover-hero .tsugi-discover-save'),'Discover '+width);
+      await page.mouse.move(0,0);
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-discover-flat-'+width+'.png'),animations:'disabled'});
       const rows=await Promise.all(flatControls.map(control=>control.evaluate(node=>{
         const {left,right,top,bottom,width,height}=node.getBoundingClientRect();

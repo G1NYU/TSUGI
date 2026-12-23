@@ -1,3 +1,4 @@
+import { DetailBackButton } from '@/components/detail-back-button';
 import { CompactSearch } from '@/components/shell/search-controls';
 import { discordShareActions } from '@/components/media/discord-share';
 import { musicShare } from '@/lib/discord-share-model';
@@ -590,12 +591,8 @@ export function MusicCollection({
           <MusicArtwork source={providerCover} target={384} projection className="oto-collection-ambience"/>
         </div>}
         <div className="oto-reference-crumb">
-          <button type="button" onClick={goBack} aria-label={nested ? previousVisit?.item.type === 'artist' ? t`Back to artist` : t`Back to collection` : t`Back to music`}
-            className="tsugi-music-detail-back">
-            <Trans>Music</Trans>
-          </button>
+          <DetailBackButton onClick={goBack} label={nested ? previousVisit?.item.type === 'artist' ? t`Back to artist` : t`Back to collection` : t`Back to music`}/>
           {(history.visits.length > 1 || rootCanForward) && <button type="button" className="tsugi-icon-action" aria-label={t`Forward`} title={t`Forward`} disabled={!canForward && !rootCanForward} onClick={goForward}><FiChevronRight aria-hidden/></button>}
-          <FiChevronRight aria-hidden />
           <span>{current.type === 'artist' ? <Trans>Artist</Trans> : current.type === 'album' ? <Trans>Album</Trans> : <Trans>Playlist</Trans>}</span>
           {(metadata || source.kind === 'youtube-music') && <button type="button" className="tsugi-read-action" disabled={loading||!!matchProgress}
             onClick={() => { refreshDetail.current = {source, item: current}; setDetailRevision(value => value + 1); }}>

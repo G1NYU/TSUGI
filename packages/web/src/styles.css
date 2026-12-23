@@ -3729,7 +3729,7 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 :root[data-host='desktop'] .tsugi-global-appearance > p {margin:0;font-size:12px;line-height:1.5;overflow-wrap:anywhere;}
 :root[data-host='desktop'] .tsugi-global-appearance > .tsugi-accent-heading {margin-top:16px;}
 :root[data-host='desktop'] .tsugi-global-appearance > .tsugi-accent-options {
-  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px 5px;margin:0;
+  display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:7px 5px;margin:0;
 }
 
 :root[data-host='desktop'] .tsugi-global-appearance .tsugi-global-palettes {
@@ -3931,3 +3931,5 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 .tsugi-home-background-actions .tsugi-read-action { min-height:44px; }
 .tsugi-home-background-actions button[aria-disabled=true] { opacity:.55; cursor:wait; }
 .tsugi-home-background-status:empty { position:absolute; }
+
+:root[data-host='desktop'] .tsugi-player-back-chevron {background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;}

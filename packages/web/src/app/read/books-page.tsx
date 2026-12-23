@@ -1,3 +1,4 @@
+import { DetailBackButton } from '@/components/detail-back-button';
 import { magneticAction } from '@/components/interaction-motion';
 import { WatchIcon } from '@/components/shell/watch-icons';
 import { SelectionGlide } from '@/components/shell/selection-glide';
@@ -11,7 +12,7 @@ import { t } from '@lingui/core/macro';
 import { toast } from 'sonner';
 import { Trans } from '@lingui/react/macro';
 import { TsugiRail } from '@/components/shell/tsugi-rail';
-import { BrushBook, BrushPlus, BrushSearch, BrushRefresh, BrushGrid, BrushRight, BrushBack, BrushSliders, BrushClose } from '@/components/tsugi-icons';
+import { BrushBook, BrushPlus, BrushSearch, BrushRefresh, BrushGrid, BrushRight, BrushSliders, BrushClose } from '@/components/tsugi-icons';
 import { LandscapeSpotlight } from '@/components/landscape-spotlight';
 import { useDesktopArea } from '@/lib/desktop-area';
 import { getBookFile, importBook, listBooks, removeBook, type BookEntry } from './book-library';
@@ -166,7 +167,7 @@ export function BooksPage({shelf='books',seriesSearch,onSeriesSearchOpened}:{she
         <button type="button" title={t`Books`} aria-label={t`Books`} disabled={busy} aria-current={shelf === 'books' ? 'page' : undefined} onClick={shelf==='books'?()=>selectBooks('all'):actions?.openBooks}><WatchIcon name="BookOpen"/><Trans>Books</Trans></button>
         <button type="button" title={t`Light Novels`} aria-label={t`Light Novels`} disabled={busy} aria-current={shelf === 'novels' ? 'page' : undefined} onClick={shelf==='novels'?()=>selectNovelView('shelf'):actions?.openLightNovels}><WatchIcon name="Novel"/><Trans>Light Novels</Trans></button>
         {actions?.openStories && <button type="button" disabled={busy || !!active} onClick={actions.openStories} title={t({ id: "AI Slop Stories", message: "AI Slop Stories" })}><WatchIcon name="Stories"/><Trans id="AI Slop Stories">AI Slop Stories</Trans></button>}
-        
+
         <span className="tsugi-rail-label"><Trans>Collection</Trans></span>
         {shelf==='novels'?<>
           <button type="button" disabled={busy} aria-current={novelView==='shelf'?'page':undefined} onClick={()=>selectNovelView('shelf')}><WatchIcon name="Library"/><Trans>Library</Trans></button>
@@ -236,9 +237,10 @@ export function BooksPage({shelf='books',seriesSearch,onSeriesSearchOpened}:{she
         {error && <p role="alert" className="tsugi-read-error">{error}</p>}
         {details ? <section className="book-detail-page" aria-labelledby="book-detail-title">
           <div className="book-detail-scene">
+            <DetailBackButton className="book-detail-back" label={t`Back`} onClick={library}/>
             <BookCover book={details} ambient/>
             <div className="book-detail-lead">
-              <button type="button" className="tsugi-read-action book-detail-back" onClick={library}><BrushBack aria-hidden/><Trans>Back</Trans></button>
+
               <p className="book-detail-kind"><Trans>In your library</Trans><span aria-hidden="true"> · </span>{details.format.toUpperCase()}</p>
               <h2 id="book-detail-title" tabIndex={-1} ref={detailTitle}>{bookDisplayTitle(details)}</h2>
               {!!detailMetadata?.authors.length && <p className="book-detail-authors">{detailMetadata.authors.join(', ')}</p>}

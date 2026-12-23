@@ -1,3 +1,4 @@
+import { assertFlatDetailBack } from './flat-hero-icon-check.mjs';
 import assert from 'node:assert/strict';
 
 export async function verifyMusicFollowingBrowser({ browser, origin, installDesktopFixture }) {
@@ -52,6 +53,7 @@ export async function verifyMusicFollowingBrowser({ browser, origin, installDesk
     await following.getByRole('button', { name: title + ' YouTube Music', exact: true }).click();
     await detail.getByRole('heading', { name: title, exact: true }).waitFor();
     await detail.getByRole('button', { name: 'Unfollow artist', exact: true }).waitFor();
+    await assertFlatDetailBack(detail.getByRole('button', { name: 'Back to music', exact: true }),'Music collection');
     await detail.getByRole('button', { name: 'Back to music', exact: true }).click();
     await following.getByRole('button', { name: 'Unfollow ' + title, exact: true }).click();
     await following.waitFor({ state: 'detached' });

@@ -121,6 +121,7 @@ export const PLAYER_ACCENTS = {
   iris: '#B395FB',
   crimson: '#AE1627',
   graphite: '#28292E',
+  smoke: '#44454A',
 } as const;
 export type PlayerAccentId = keyof typeof PLAYER_ACCENTS;
 const ACCENT_KEY = 'tsugi-global-accent-v1';
@@ -186,7 +187,7 @@ function crimsonForeground(palette: PlayerPalette) {
 
 /** Paint is exact for swatches and fills. On a dark canvas, tint text and
  * small controls only as much as the three built-in surfaces require. */
-function tintedForeground(palette: PlayerPalette, id: 'blue' | 'soft-red' | 'chartreuse') {
+function tintedForeground(palette: PlayerPalette, id: 'blue' | 'soft-red' | 'chartreuse' | 'smoke') {
   const backgrounds = [palette.canvas, palette.surface, palette.panel].map(color => luminance(color) ?? 0);
   const readable = (color: string) => backgrounds.every(bg => contrast(bg, luminance(color) ?? 0) >= 4.5);
   const candidate = PLAYER_ACCENTS[id];
@@ -210,12 +211,12 @@ export function withPlayerAccent(palette: PlayerPalette, id: PlayerAccentId): Pl
   // Imported light layouts must remain readable. Fall back to the derived
   // contrasting text rather than painting a pale control on a pale canvas.
   const accent = id === 'graphite' ? graphiteForeground(palette) : id === 'crimson' ? crimsonForeground(palette)
-    : id === 'blue' || id === 'soft-red' || id === 'chartreuse' ? tintedForeground(palette, id)
+    : id === 'blue' || id === 'soft-red' || id === 'chartreuse' || id === 'smoke' ? tintedForeground(palette, id)
     : canvas > .5 && !readableAcrossLightSurfaces(light)
       ? (readableAcrossLightSurfaces(luminance(palette.accent) ?? 1) ? palette.accent : palette.foreground)
     : ratio >= 3 ? candidate : palette.foreground;
   const accentLight = luminance(accent) ?? 1;
-  const accentText = id === 'graphite' || id === 'crimson' || id === 'soft-red' || id === 'chartreuse'
+  const accentText = id === 'graphite' || id === 'crimson' || id === 'soft-red' || id === 'chartreuse' || id === 'smoke'
     ? (contrast(accentLight, 0) >= 4.5 ? '#000000' : '#FFFFFF')
     : (accentLight > .179 ? '#101214' : '#FFFFFF');
   return { ...palette, accent, accentText };

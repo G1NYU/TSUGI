@@ -1,7 +1,7 @@
+import { DetailBackButton } from '@/components/detail-back-button';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { BrushBack as FiArrowLeft } from '@/components/tsugi-icons';
 import { BrushHeading } from '@/components/brush-heading';
 import { importedSnapshot, importedSourceEntry, type ImportedLibraryTitle, type ImportedSnapshot } from './library-items';
 import type { CatalogueCollection } from '@/lib/backup/mal-manga';
@@ -32,7 +32,7 @@ export function ImportedMangaDetail({entry,collection,categories,onShelves,visib
   const shelfNames=entry.categoryNames??[];
   const savedChapterCount=entry.deferred?.backup?.chapters.length??0;
   return <section data-ui="imported-manga-detail" data-imported-mal-id={entry.mal?.malId} data-imported-anilist-id={entry.anilist?.anilistId} data-imported-deferred-id={entry.deferred?.id}>
-    <button type="button" className="tsugi-read-action mb-6" disabled={busy} onClick={onBack}><FiArrowLeft aria-hidden/><Trans id="Back">Back</Trans></button>
+    <DetailBackButton className="mb-6" label={t({id:"Back",message:"Back"})} disabled={busy} onClick={onBack}/>
     <div className="tsugi-manga-detail yomi-series-hero reader-edition-hero">
       <SeriesBackdrop identity={{title:entry.title,author:metadata?.author}} cover={heroCover} active={visible}/>
       <ImportedMangaCover entry={entry} active={visible} metadata={metadata} onHeroCover={setHeroCover}/>

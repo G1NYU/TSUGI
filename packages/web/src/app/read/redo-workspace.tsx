@@ -1,10 +1,11 @@
+import { DetailBackButton } from '@/components/detail-back-button';
 import { ExtensionHealthBadge } from '@/components/shell/source-health';
 import { readerLanguageMatches } from './source-metadata';
 import React from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { CompactSearch } from '@/components/shell/search-controls';
-import { BrushBack, BrushBook, BrushRight } from '@/components/tsugi-icons';
+import { BrushBook, BrushRight } from '@/components/tsugi-icons';
 import { readEngineRequest, readEngineCover, readEnginePage, type ReadAction } from '@/lib/hosts/shell/reading';
 import type { EngineCatalogue, EngineChapter, EngineDetails, EngineOpenChapter, EngineProgress,
   EngineReadRequest, EngineSaved, EngineSource, EngineSourceInventory, ReaderEngineCapabilities, ReaderIdentity, RedoRepositorySnapshot } from '@/lib/hosts/shell/reader-engines';
@@ -390,7 +391,7 @@ export function RedoBrowser({ workspace: w, visible, onManage, enabledLanguages 
     {w.busy && <p role="status" className="yomi-loading"><Trans id="Loading…">Loading…</Trans></p>}
     {w.view === 'repositories' ? <RedoRepositoryPane workspace={w} onManage={onManage} enabledLanguages={enabledLanguages}/> : w.view === 'catalogue' && w.source ? <section data-ui="redo-catalogue">
       <div className="mb-5 flex flex-wrap items-center gap-3">
-        <button className="tsugi-read-action" disabled={w.busy} onClick={w.showCatalogueOrigin}><BrushBack aria-hidden/><Trans id="Back">Back</Trans></button>
+        <DetailBackButton disabled={w.busy} onClick={w.showCatalogueOrigin} label={t({id:"Back",message:"Back"})}/>
         <div className="mr-auto min-w-0">
           <h3 className="text-xl font-semibold">{w.source.name}</h3>
           {w.repositories?.selected && <ReaderRepositoryOrigin index={w.repositories.selected.summary.url}/>}
@@ -407,7 +408,7 @@ export function RedoBrowser({ workspace: w, visible, onManage, enabledLanguages 
       {w.catalogue && !w.catalogue.result.items.length && <p className="py-6 text-[--tsugi-muted]"><Trans id="No manga found.">No manga found.</Trans></p>}
       {w.catalogue?.result.nextPage && <button className="tsugi-read-action mt-4" disabled={w.busy} onClick={() => void w.browse(w.source!,w.catalogue!.mode,w.catalogue!.query,true)}><Trans id="More results">More results</Trans></button>}
     </section> : w.view === 'details' && w.details ? <section data-ui="redo-details">
-      <button className="tsugi-read-action mb-5" disabled={w.busy} onClick={w.back}><BrushBack aria-hidden/><Trans id="Back">Back</Trans></button>
+      <DetailBackButton className="mb-5" disabled={w.busy} onClick={w.back} label={t({id:"Back",message:"Back"})}/>
       <div className="mb-6 flex flex-wrap items-start gap-6"><div className="w-[156px] max-w-full shrink-0"><EngineCover identity={w.details.title.identity} title={w.details.title.title} visible={visible}/></div>
         <div className="min-w-0 flex-1"><p className="mb-2 text-sm text-[--tsugi-muted]"><Trans id="Kotatsu Redo">Kotatsu Redo</Trans>{detailsSourceId && <> · {detailsSource || detailsSourceId}</>}</p><h3 className="mb-2 text-2xl font-semibold break-words">{w.details.title.title}</h3>
           <p className="mb-4 text-sm text-[--tsugi-muted]">{w.details.title.authors.join(' · ')}</p>

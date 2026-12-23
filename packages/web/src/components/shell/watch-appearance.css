@@ -162,7 +162,7 @@
   .watch-panel .seg button,.watch-panel .setting,.watch-panel .range input {min-height:44px}
 }
 
-.watch-tools .glass,.watch-panel .watch-heart,.tsugi-home-featured .watch-heart {
+.watch-tools .glass,.watch-panel .watch-heart {
   background:#10121888;backdrop-filter:blur(16px);border:1px solid #ffffff21;border-radius:30px;
 }
 .watch-panel .watch-heart,.tsugi-home-featured .tsugi-watch-featured-actions>.watch-heart {
@@ -252,8 +252,27 @@
 }
 .tsugi-watch-board[data-effect="2"] :is([data-ui=poster-card-image],.tsugi-watch-search-result-art) [data-ui=artwork] {transition-property:transform}
 .tsugi-watch-featured-actions .watch-options {
-  width:44px;display:grid;place-items:center;flex:none;padding:0;background:#10121888;
-  border:1px solid #ffffff21;backdrop-filter:blur(16px);
+  width:44px;display:grid;place-items:center;flex:none;padding:0;
+}
+/* The two icon-only hero actions are deliberately flat, not glass capsules.
+   Keep their generous invisible hit areas, the liquid heart and keyboard cue. */
+:root[data-host=desktop] .tsugi-home-featured .tsugi-watch-featured-actions > button:is(.watch-heart,.watch-options) {
+  width:44px;height:44px;min-width:44px;min-height:44px;
+  background:transparent;border:0;border-radius:8px;box-shadow:none;backdrop-filter:none;
+  color:var(--tsugi-ink);
+}
+:root[data-host=desktop] .tsugi-home-featured .tsugi-watch-featured-actions > button:is(.watch-heart,.watch-options) > svg {
+  width:20px;height:20px;filter:drop-shadow(0 1px 3px #0009);
+}
+:root[data-host=desktop] .tsugi-home-featured .tsugi-watch-featured-actions > button:is(.watch-heart,.watch-options):hover:not(:disabled) {
+  background:transparent;color:var(--tsugi-accent);box-shadow:none;
+}
+:root[data-host=desktop] .tsugi-home-featured .tsugi-watch-featured-actions > button.watch-heart[aria-pressed=true] {color:#ff849d;}
+:root[data-host=desktop] .tsugi-home-featured .tsugi-watch-featured-actions > button:is(.watch-heart,.watch-options):focus-visible {
+  outline:2px solid var(--tsugi-accent);outline-offset:2px;
+}
+@media (forced-colors:active) {
+  :root[data-host=desktop] .tsugi-home-featured .tsugi-watch-featured-actions > button:is(.watch-heart,.watch-options):focus-visible {outline-color:Highlight;}
 }
 .watch-hero-menu {
   position:fixed;inset:auto;margin:0;width:min(230px,92vw);

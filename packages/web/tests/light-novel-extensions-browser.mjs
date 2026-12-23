@@ -1,3 +1,4 @@
+import { assertFlatDetailBack } from './flat-hero-icon-check.mjs';
 import { novelCardMenu } from './light-novel-browser.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -308,6 +309,7 @@ export async function verifyLightNovelExtensionsBrowser({browser,origin,installD
     const beforeEditionArt=artworkLookups();
     await edition2.getByRole('button',{name:'View chapters for Pride and Prejudice',exact:true}).click();
     await picker.getByText('Edition 42671',{exact:true}).waitFor();
+    await assertFlatDetailBack(picker.getByRole('button',{name:'Back to results',exact:true}),'Light novel detail');
     await picker.getByRole('button',{name:'Back to results',exact:true}).click();
     assert.equal(await box.inputValue(),'Pride and Prejudice');
     await page.waitForFunction(()=>document.activeElement?.closest('[data-source-edition]')?.getAttribute('data-source-edition')==='/novel/42671');

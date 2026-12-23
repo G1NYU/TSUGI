@@ -1,3 +1,4 @@
+import { assertFlatHeroIcons as checkHeroGlyphs } from './flat-hero-icon-check.mjs';
 import { assertNestedSelectionRail } from './nested-selection-rail-browser.mjs';
 import { assertDropdownDesign } from './dropdown-design-browser.mjs';
 import assert from 'node:assert/strict';
@@ -94,6 +95,31 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
     }
     await mini.getByRole('button', { name: 'Expand player', exact: true }).click();
     const expanded = music.getByRole('dialog', { name: 'Now playing', exact: true });
+    // Expanded header is text only, not a glass pill. Verify both visible
+    // states at the reported and compact widths, then restore the preference.
+    const headerAutomix=expanded.locator('.tsugi-player-hud').getByRole('button',{name:'Automix',exact:true});
+    await headerAutomix.waitFor();
+    const beforeAutomix=await headerAutomix.getAttribute('aria-pressed');
+    const beforeAudio=await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length);
+    for(const [width,height] of [[2560,1440],[1207,787],[440,900]]){
+      await page.setViewportSize({width,height});
+      for(const enabled of [false,true]){
+        if(await headerAutomix.getAttribute('aria-pressed')!==String(enabled))await headerAutomix.click();
+        await headerAutomix.and(expanded.locator('[aria-pressed="'+enabled+'"]')).waitFor();
+        await checkHeroGlyphs(headerAutomix,'Expanded Automix '+width+' '+(enabled?'on':'off'));
+        await page.mouse.move(0,0);
+        const measure=await headerAutomix.evaluate(node=>{
+          const b=node.getBoundingClientRect(),s=getComputedStyle(node);
+          return {width:b.width,height:b.height,color:s.color,right:b.right,left:b.left};
+        });
+        assert.ok(measure.height>=40&&measure.left>=0&&measure.right<=width,'flat Automix remains usable: '+JSON.stringify(measure));
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,'expanded-automix-flat-'+width+'-'+(enabled?'on':'off')+'.png'),animations:'disabled'});
+        console.log('AUTOMIX_FLAT '+width+' '+JSON.stringify({enabled,...measure}));
+      }
+    }
+    if(await headerAutomix.getAttribute('aria-pressed')!==beforeAutomix)await headerAutomix.click();
+    assert.equal(await page.evaluate(()=>window.__readerFixture.nativeMessages.filter(msg=>msg.type==='music-audio-load').length),beforeAudio,'toggle styling does not change audio ownership');
+    await page.setViewportSize({width:2048,height:1124});
     if (glassOnly) {
       const backdrop = expanded.locator('[data-ui="tsugi-album-backdrop"]');
       const cover = expanded.locator('[data-ui="gallery-current-sleeve"]');

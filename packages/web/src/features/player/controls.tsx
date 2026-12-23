@@ -2,7 +2,7 @@ import { plural, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import React from 'react';
 import {
-  LuArrowLeft,
+  LuChevronLeft,
   LuCaptions,
   LuChevronDown,
   LuLoaderCircle,
@@ -501,8 +501,8 @@ export function PlayerControls({
         {!tv && (
           // Late, so a quick start never flashes it.
           <div className="absolute start-[max(0.75rem,env(safe-area-inset-left))] top-[calc(0.75rem+env(safe-area-inset-top))] [animation:fade-in_300ms_ease-out_1.5s_both] sm:start-[max(1.25rem,env(safe-area-inset-left))] sm:top-[calc(1.25rem+env(safe-area-inset-top))]">
-            <ControlButton name="exit" label={t`Back`} onClick={onBack}>
-              <LuArrowLeft className="rtl:-scale-x-100" />
+            <ControlButton name="exit" label={t`Back`} onClick={onBack} className="tsugi-player-back-chevron">
+              <LuChevronLeft className="rtl:-scale-x-100" />
             </ControlButton>
           </div>
         )}
@@ -530,8 +530,8 @@ export function PlayerControls({
           barFade
         )}
       >
-        <ControlButton name="exit" label={t`Back`} onClick={onBack}>
-          <LuArrowLeft className="rtl:-scale-x-100" />
+        <ControlButton name="exit" label={t`Back`} onClick={onBack} className="tsugi-player-back-chevron">
+          <LuChevronLeft className="rtl:-scale-x-100" />
         </ControlButton>
         <div
           data-ui="player-title"

@@ -1,3 +1,4 @@
+import { assertFlatHeroIcons } from './flat-hero-icon-check.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -86,6 +87,7 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     assert.equal(await collection.locator('.tsugi-drama-mast p').count(),0);
     if(screenshotDir)await page.waitForFunction(()=>{const art=document.querySelector('.tsugi-drama-hero-art img');return art?.complete&&art.naturalWidth>0&&Number(getComputedStyle(art).opacity)>.98;});
     await verifyWatchBrowseHero({page,artSelector:'.tsugi-drama-hero-art',screenshotDir,tag:'asian-drama'});
+    await assertFlatHeroIcons(hero.locator('.tsugi-drama-bookmark'),'Asian Drama');
     await page.setViewportSize({width:1440,height:900});
     const stage = collection.locator('.tsugi-drama-premiere');
     const stageHeight = (await stage.boundingBox()).height;

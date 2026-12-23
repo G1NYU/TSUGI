@@ -1,3 +1,4 @@
+import { DetailBackButton } from '@/components/detail-back-button';
 import { motion } from 'motion/react';
 import { useAnimatedList } from '@/components/animated-list';
 import type { WorkspaceSettingTarget } from '@/lib/workspace-settings-search';
@@ -1261,7 +1262,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
     {busy && <p className="mb-4 text-sm text-[--tsugi-muted]" role="status"><Trans id="Working…">Working…</Trans></p>}
     {error && <div role="alert" className="tsugi-read-error mb-4">{error}</div>}
     {importedEntry ? <ImportedMangaDetail key={importedEntry.key} entry={importedEntry} collection={malCollection} categories={categories} onShelves={async names=>{saveImportedShelves(importedTitleKeys(importedEntry),names);}} visible={visible} busy={busy} run={run} onBack={closeImportedManga} onRemove={()=>removeImportedManga(importedEntry)} onOpen={async manga=>{await loadLibrary();await showManga(manga,true);}} openExtensions={()=>switchBrowse('extensions')}/> : previewManga ? <section aria-label={t({id:"Opening manga",message:"Opening manga"})}>
-      <button type="button" className="tsugi-read-action mb-6" onClick={()=>{clearPreview();setError('');}}><FiArrowLeft aria-hidden/><Trans id="Back">Back</Trans></button>
+      <DetailBackButton className="mb-6" label={t({id:"Back",message:"Back"})} onClick={()=>{clearPreview();setError('');}}/>
       <div className="tsugi-manga-detail yomi-series-hero">
         <MangaCover manga={previewManga} imported={catalogueEntry(previewManga)} visible={visible}/>
         <div className="min-w-0">
@@ -1270,7 +1271,7 @@ export function ReadPage({ visible, releaseChapter = false, seriesSearch, onSeri
         </div>
       </div>
     </section> : details ? <section>
-      <button className="tsugi-read-action mb-6" disabled={busy} onClick={() => { setDetails(null); setError(''); if (tab === 'library') void run(loadLibrary); else if (tab === 'history') void run(loadHistory); else if (tab === 'updates') void run(loadUpdates); content.current?.scrollTo(0, 0); }}><FiArrowLeft aria-hidden /><Trans id="Back">Back</Trans></button>
+      <DetailBackButton className="mb-6" label={t({id:"Back",message:"Back"})} disabled={busy} onClick={() => { setDetails(null); setError(''); if (tab === 'library') void run(loadLibrary); else if (tab === 'history') void run(loadHistory); else if (tab === 'updates') void run(loadUpdates); content.current?.scrollTo(0, 0); }}/>
       {details.refreshWarning && <div className="tsugi-read-error mb-4 flex flex-wrap items-center justify-between gap-3" role="status" data-ui="reader-refresh-warning">
         <div><p>{details.refreshWarning}</p><p className="text-xs"><Trans id="Showing saved title details. The issue list may be incomplete.">Showing saved title details. The issue list may be incomplete.</Trans></p></div>
         <button type="button" className="tsugi-read-action" disabled={busy} onClick={() => void run(async () => { await showManga(details.manga); })}><FiRefreshCw aria-hidden/><Trans id="Retry refresh">Retry refresh</Trans></button>

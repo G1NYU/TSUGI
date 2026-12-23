@@ -7,6 +7,17 @@ import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { assertMusicRailPlayerSeam } from './music-player-seam.mjs';
 
+async function assertFlatAutomixHeader(dialog,layout){
+  const button=dialog.locator('.tsugi-player-hud .oto-reference-automix');
+  await button.waitFor();
+  const rendered=await button.evaluate(node=>{
+    const css=getComputedStyle(node),b=node.getBoundingClientRect();
+    return {flat:css.backgroundColor==='rgba(0, 0, 0, 0)'&&css.backgroundImage==='none'&&css.boxShadow==='none'&&css.backdropFilter==='none'&&css.borderTopWidth==='0px',height:b.height};
+  });
+  assert.ok(rendered.flat&&rendered.height>=40,layout+' expanded AutoMix remains flat: '+JSON.stringify(rendered));
+  console.log('AUTOMIX_LAYOUT '+layout+' '+JSON.stringify(rendered));
+}
+
 async function assertTransportIdentity(surface, label, expectedActions = ['shuffle','previous','toggle','next','repeat']) {
   const transport = surface.locator('.oto-transport');
   assert.equal(await transport.count(), 1, label + ': exactly one transport');
@@ -251,6 +262,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       await page.setViewportSize({width:2560,height:1440});
       await expandEntry.click();
       await pick('tape');
+      await assertFlatAutomixHeader(dialog,'tape');
       const deck = dialog.locator('[data-ui="tape-deck"]');
       const seek = deck.getByRole('slider',{name:'Seek position',exact:true});
       const play = deck.locator('[data-transport-action="toggle"]');
@@ -977,6 +989,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       await settings.getByRole('button', { name: 'Close', exact: true }).click();
       await stage.locator('.tsugi-junction-art').waitFor();
       await page.waitForFunction(layout => document.querySelector('.oto-player [data-ui="tsugi-junction"]')?.dataset.layout === layout, layout);
+      await assertFlatAutomixHeader(expanded,layout);
     };
     const activeAudio = await page.locator('[data-ui="tsugi-audio-engine"]').elementHandle();
     assert.ok(activeAudio, 'An active Eclipse audio element exists before changing layouts');

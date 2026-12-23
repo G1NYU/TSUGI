@@ -47,12 +47,32 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
       await page.waitForFunction(()=>{const row=document.querySelector('[data-ui="beui-navigation"]');const a=row?.querySelector('[data-tabs-active=true]'),m=row?.querySelector('[data-tabs-indicator]');return !!a&&!!m&&Math.abs(a.getBoundingClientRect().x-m.getBoundingClientRect().x)<1;});
       await check();
       const first=choices.first(),second=choices.nth(1);
-      const old=await marker.evaluate(m=>m.getBoundingClientRect().x);
+      // Sample actual rendered positions before the key event; a remote
+      // Playwright round trip can otherwise miss the entire short glide.
+      const row=await beui.elementHandle();
+      const old=await row.evaluate(node=>{
+        const trace={positions:[],frame:0};
+        node.__tsugiGlideTrace=trace;
+        const start=performance.now();
+        const sample=()=>{
+          const marker=node.querySelector('[data-tabs-indicator]');
+          if(marker)trace.positions.push(marker.getBoundingClientRect().x);
+          if(performance.now()-start<3000)trace.frame=requestAnimationFrame(sample);
+        };
+        sample();
+        return trace.positions[0];
+      });
       await first.press('ArrowRight');
       assert.equal(await second.getAttribute('aria-pressed'),'true');
       assert.ok(await second.evaluate(el=>document.activeElement===el),'BeUI keyboard navigation owns real focus');
       const target=await second.evaluate(el=>el.getBoundingClientRect().x);
-      await page.waitForFunction(({old,target})=>{const m=document.querySelector('[data-ui="beui-navigation"] [data-tabs-indicator]');const x=m?.getBoundingClientRect().x;return typeof x==='number'&&x>Math.min(old,target)+2&&x<Math.max(old,target)-2;},{old,target});
+      try {
+        await page.waitForFunction(({node,old,target})=>node.__tsugiGlideTrace.positions.some(x=>x>Math.min(old,target)+2&&x<Math.max(old,target)-2),{node:row,old,target});
+      } finally {
+        console.log('BEUI_GLIDE '+label+' '+JSON.stringify({old,target,positions:await row.evaluate(node=>node.__tsugiGlideTrace.positions)}));
+        await row.evaluate(node=>{cancelAnimationFrame(node.__tsugiGlideTrace.frame);delete node.__tsugiGlideTrace;});
+        await row.dispose();
+      }
       await first.press('Enter');
       await page.waitForFunction(()=>{const row=document.querySelector('[data-ui="beui-navigation"]');const a=row?.querySelector('[data-tabs-active=true]'),m=row?.querySelector('[data-tabs-indicator]');return !!a&&!!m&&Math.abs(a.getBoundingClientRect().x-m.getBoundingClientRect().x)<1;});
       assert.equal(await first.getAttribute('aria-pressed'),'true');

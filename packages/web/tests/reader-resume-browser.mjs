@@ -1,3 +1,4 @@
+import { assertFlatDetailBack } from './flat-hero-icon-check.mjs';
 import { assertDropdownDesign } from './dropdown-design-browser.mjs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -318,6 +319,7 @@ export async function verifyReaderHeroBrowser({browser,origin,installDesktopFixt
         const status=await read.getByRole('combobox',{name:'Chapter status',exact:true}).boundingBox();
         assert.ok(search.width>=200&&search.y+search.height<=status.y+1,'compact chapter search is readable and sits above status and sort');
       }
+      await assertFlatDetailBack(read.getByRole('button',{name:'Back',exact:true}),'Manga detail '+width);
       if(screenshotDir)await page.screenshot({path:screenshotDir+'/reader-edition-'+width+'.png'});
     }
     const filter=read.getByRole('textbox',{name:'Find a chapter',exact:true});

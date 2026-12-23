@@ -1,3 +1,4 @@
+import { DetailBackButton } from '@/components/detail-back-button';
 import { MorphingText } from '@/components/morphing-text';
 import { magneticAction } from '@/components/interaction-motion';
 import { CompactSearch } from '@/components/shell/search-controls';
@@ -1311,7 +1312,7 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
     </>}
 
     {detail&&!reading&&<div className="tsugi-novel-edition">
-      <div className="tsugi-lnreader-actions tsugi-novel-detail-back"><button type="button" className="tsugi-read-action" disabled={!!busy} onClick={()=>{setDetail(null);setProblem('');setMessage('');}}><FiArrowLeft aria-hidden/>{results.length?<Trans>Back to results</Trans>:target?<Trans>Back to source search</Trans>:<Trans>Back to sources</Trans>}</button></div>
+      <div className="tsugi-lnreader-actions tsugi-novel-detail-back"><DetailBackButton label={results.length?t`Back to results`:target?t`Back to source search`:t`Back to sources`} disabled={!!busy} onClick={()=>{setDetail(null);setProblem('');setMessage('');}}/></div>
       <div className="tsugi-series-layout">
         <aside className="tsugi-manga-detail yomi-series-hero tsugi-novel-series-hero reader-edition-hero" data-long-title={detail.edition.name.length>80||/\S{29,}/u.test(detail.edition.name)||undefined}>
           <NovelEditionCover key={resultKey(detail)+':'+detail.edition.cover} source={detail.source} edition={detail.edition} active={active} catalogueId={detail.shelfId&&detail.shelfId===target?.id?target.catalogueId:undefined}/>
@@ -1457,8 +1458,8 @@ export function LightNovelExtensions({active,tab,onTabChange,target,clearTarget,
         onHome={home?goHome:undefined} homeDisabled={!!busy||goingHome}
         onDismissPanels={()=>{if(settingsOpen)closeSettings();else closeDeskNav();}}
         topStart={<>
-          <button type="button" className="rd-icon-button novel-desk-back" disabled={!!busy} onClick={returnToEdition}
-            aria-label={detail?t`Chapter list`:t`Back to downloads`} title={detail?t`Back to novel details`:t`Back to downloads`}><FiArrowLeft aria-hidden/></button>
+          <DetailBackButton className="rd-icon-button novel-desk-back" disabled={!!busy} onClick={returnToEdition}
+            label={detail?t`Chapter list`:t`Back to downloads`} title={detail?t`Back to novel details`:t`Back to downloads`}/>
           <button type="button" className="rd-icon-button novel-desk-contents" ref={navButton} onMouseDown={preserveSelectedText} aria-label={t`Contents`} title={t`Contents`} aria-expanded={deskNav}
             aria-keyshortcuts="c" onClick={()=>deskNav?closeDeskNav():switchDeskTab('contents')}><FiList aria-hidden/></button>
         </>}

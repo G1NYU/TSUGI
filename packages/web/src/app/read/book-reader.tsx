@@ -1,8 +1,9 @@
+import { DetailBackButton } from '@/components/detail-back-button';
 import { CompactSearch } from '@/components/shell/search-controls';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { BrushBack, BrushLeft, BrushRight, BrushExpand, BrushShrink, BrushList, BrushSliders, BrushClose, BrushBookmark, BrushSearch, BrushBook, BrushFolder, BrushLyrics, BrushPrevious, BrushNext, BrushRefresh, BrushCheck, BrushTrash, BrushFile } from '@/components/tsugi-icons';
+import { BrushLeft, BrushRight, BrushExpand, BrushShrink, BrushList, BrushSliders, BrushClose, BrushBookmark, BrushSearch, BrushBook, BrushFolder, BrushLyrics, BrushPrevious, BrushNext, BrushRefresh, BrushCheck, BrushTrash, BrushFile } from '@/components/tsugi-icons';
 import { FiCrosshair, FiChevronsDown } from 'react-icons/fi';
 import { appBridge } from '@/lib/hosts/shell/bridge';
 import { useMediaPresence } from '@/lib/rich-presence';
@@ -500,7 +501,7 @@ export function BookReader({ entry, file, onClose, onOpenFile, fromNovels = fals
     <ReaderDeskFrame title={headerTitle} subtitle={volume+' · '+format} navOpen={navOpen} settingsOpen={settingsOpen} focusMode={focusMode}
       onDismissPanels={dismissPanels}
       topStart={<>
-        <button type="button" className="rd-icon-button" aria-label={fromNovels?t`Back to Light Novels`:t`Back to books`} title={fromNovels?t`Back to Light Novels`:t`Back to books`} disabled={closing} onClick={()=>void close()}><BrushBack aria-hidden/></button>
+        <DetailBackButton className="rd-icon-button" label={fromNovels?t`Back to Light Novels`:t`Back to books`} disabled={closing} onClick={()=>void close()}/>
         {(outlineVisible||entry.format==='pdf')&&<button type="button" ref={openContents} className="rd-icon-button" aria-label={outlineVisible?t`Contents`:t`Reading navigation`} title={outlineVisible?t`Contents`:t`Reading navigation`} aria-expanded={navOpen&&!focusMode}
           onClick={()=>toggleNavigation()}><BrushList aria-hidden/></button>}
       </>}

@@ -360,3 +360,7 @@
 @media (prefers-reduced-motion:reduce) {
   .tsugi-watch-content-advisory[data-phase='collapsing'] { opacity:0; }
 }
+
+/* Keep the detail return above the heading, clear of native drag controls. */
+:root[data-host='desktop'] .tsugi-watch-heading-copy > .tsugi-watch-masthead-back {margin-block-start:-28px;margin-inline-start:-20px;}
+@media (min-width:1024px) { :root[data-host='desktop'] .tsugi-watch-heading-copy > .tsugi-watch-masthead-back {margin-block-start:-36px;} }

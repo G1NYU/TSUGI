@@ -2,6 +2,36 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
+import { assertFlatDetailBack, assertFlatHeroIcons as checkHeroGlyphs } from './flat-hero-icon-check.mjs';
+
+async function assertFlatHeroIcons(page,hero,{exercise=false}={}){
+  const icons=hero.locator('.tsugi-watch-featured-actions > button:is(.watch-heart,.watch-options)');
+  await icons.nth(1).waitFor();
+  assert.equal(await icons.count(),2);
+  const read=()=>icons.evaluateAll(nodes=>nodes.map(node=>{
+    const s=getComputedStyle(node),b=node.getBoundingClientRect(),g=node.querySelector('svg').getBoundingClientRect();
+    return {bg:s.backgroundColor,image:s.backgroundImage,border:parseFloat(s.borderTopWidth),blur:s.backdropFilter,shadow:s.boxShadow,
+      width:b.width,height:b.height,center:Math.max(Math.abs(b.left+b.right-g.left-g.right),Math.abs(b.top+b.bottom-g.top-g.bottom))/2,
+      focus:node.matches(':focus-visible'),outline:parseFloat(s.outlineWidth)};
+  }));
+  const flat=rows=>assert.ok(rows.every(r=>r.bg==='rgba(0, 0, 0, 0)'&&r.image==='none'&&r.border===0&&r.blur==='none'&&r.shadow==='none'&&r.width>=43.99&&r.height>=43.99&&r.center<1),'Hero icon-only actions are flat, centered 44px targets: '+JSON.stringify(rows));
+  await page.mouse.move(0,0);
+  flat(await read());
+  if(exercise){
+    const heart=icons.first(),more=icons.last();
+    await heart.hover();flat(await read());
+    await more.hover();flat(await read());
+    const before=await heart.getAttribute('aria-pressed');
+    await heart.click();await heart.and(hero.locator('[aria-pressed="'+(before==='true'?'false':'true')+'"]')).waitFor();
+    await heart.click();await heart.and(hero.locator('[aria-pressed="'+before+'"]')).waitFor();
+    await more.click();await hero.locator('.watch-hero-menu:popover-open').waitFor();
+    await page.keyboard.press('Escape');await hero.locator('.watch-hero-menu:popover-open').waitFor({state:'hidden'});
+    await heart.focus();await page.keyboard.press('Tab');
+    const focused=await read();flat(focused);
+    assert.ok(focused[1].focus&&focused[1].outline>=2,'More retains a visible keyboard focus cue');
+    await page.mouse.move(0,0);await more.blur();
+  }
+}
 
 async function assertFallbackHeadlineFits(hero,{wide=false}={}){
   const heading=hero.locator('[data-hero-title-state="text"][aria-label="Fixture franchise sequel"]');
@@ -250,6 +280,7 @@ export async function verifyWatchHeroHandoffBrowser({browser,origin,installDeskt
     assert.equal(await selector('front').evaluate(image=>getComputedStyle(image).transitionDuration),'0s');
     assert.equal(await selector('back').count(),0);
     await assertFallbackHeadlineFits(hero);
+    await assertFlatHeroIcons(page,hero);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'movies-home-440.png'),animations:'disabled'});
     console.log('Hero ambient compact:',await assertHeroAmbient(page,hero,false));
     if(screenshotDir) {
@@ -265,5 +296,40 @@ export async function verifyWatchHeroHandoffBrowser({browser,origin,installDeskt
 
     }
     console.log('PASS: Movies retains the previous frame during a delayed backdrop load, fades decoded artwork, honors reduced motion, and shows either the settled logo or text without a fallback flash.');
+    // Run the independently requested icon interactions after the timing-
+    // sensitive handoff checks so resizing/clicking cannot change their setup.
+    for(const [width,height] of [[1207,787],[2560,1440],[440,900]]){
+      await page.setViewportSize({width,height});
+      await hero.evaluate(node=>node.scrollIntoView({block:'start',behavior:'instant'}));
+      await assertFlatHeroIcons(page,hero,{exercise:width===1207});
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,`movies-home-flat-icons-${width}.png`),animations:'disabled'});
+    }
+    console.log('PASS: both Movies Home hero icons are flat, aligned 44px targets at 1207, 2560 and 440; favourite toggles, More opens/closes, and focus remains visible.');
+    await page.evaluate(()=>{window.__stremioFixture.holdTitleIds=[];});
+    await page.setViewportSize({width:1207,height:787});
+    await hero.getByRole('button',{name:'More options',exact:true}).click();
+    await hero.locator('.watch-hero-menu:popover-open').getByRole('button',{name:'View title',exact:true}).click();
+    const detail=watch.locator('[data-ui="watch-detail-hero"]');
+    const detailMore=detail.getByRole('button',{name:'More title actions',exact:true});
+    await detailMore.waitFor();
+    for(const [width,height] of [[1207,787],[440,900]]){
+      await page.setViewportSize({width,height});
+      await checkHeroGlyphs(detailMore,'Watch title detail '+width);
+      const back=watch.getByRole('button',{name:'Close title',exact:true});
+      await assertFlatDetailBack(back,'Watch top-left '+width);
+      const backGeometry=await back.evaluate(node=>{
+        const b=node.getBoundingClientRect(),h=node.parentElement.querySelector('p').getBoundingClientRect(),copy=document.querySelector('[data-ui="watch-detail-hero"] .tsugi-watch-title-copy').getBoundingClientRect();
+        return {top:b.top,bottom:b.bottom,headingTop:h.top,copyTop:copy.top,axis:Math.abs(b.x+b.width/2-h.x)};
+      });
+      assert.ok(backGeometry.top>=36&&backGeometry.bottom<=backGeometry.headingTop+1&&backGeometry.bottom<=backGeometry.copyTop&&backGeometry.axis<=14,'back is above the header and clear of drag strip: '+JSON.stringify(backGeometry));
+
+      await page.mouse.move(0,0);
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-detail-flat-icon-'+width+'.png'),animations:'disabled'});
+    }
+    await watch.getByRole('button',{name:'Close title',exact:true}).click();
+    await detail.waitFor({state:'hidden'});
+    await hero.waitFor({state:'visible'});
+
+
   }catch(error){console.error((await page.locator('body').innerText({timeout:2000}).catch(()=>'')).slice(0,1800));throw error;}finally{release();releaseLogo();await page.close();}
 }

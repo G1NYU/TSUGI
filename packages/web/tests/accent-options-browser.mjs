@@ -19,7 +19,7 @@ export async function verifyAccentOptionsBrowser({browser,origin,installDesktopF
       const coral=accents.getByRole('button',{name:'Coral',exact:true});
       const red=accents.getByRole('button',{name:'Soft red',exact:true});
       assert.equal(await accents.getByRole('button',{name:'Silver',exact:true}).count(),0);
-      assert.equal(await accents.getByRole('button').count(),14);
+      assert.equal(await accents.getByRole('button').count(),15);
       assert.equal(await coral.getAttribute('aria-pressed'),'true','legacy Silver safely reads the default Coral');
       assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("tsugi-global-accent-v1"))),'silver','reading legacy accents does not overwrite a preference');
       await red.press('Tab');
@@ -34,6 +34,35 @@ export async function verifyAccentOptionsBrowser({browser,origin,installDesktopF
       });
       assert.deepEqual(redPaint.slice(0,2),['#c44b51','#ffffff'],'solid Soft red stays a muted red with a readable white label');
       assert.notEqual(redPaint[0],redPaint[2],'the darker swatch is not used as unreadable text');
+      const smoke=accents.getByRole('button',{name:'Smoke',exact:true});
+      if(touch)await smoke.tap();else await smoke.press('Enter');
+      await page.waitForFunction(()=>document.documentElement.dataset.tsugiAccent==='smoke');
+      const smokePaint=await page.evaluate(()=>{
+        const css=getComputedStyle(document.documentElement);
+        return ['--tsugi-accent-solid','--tsugi-on-accent-solid','--tsugi-accent','--tsugi-silk-selection'].map(k=>css.getPropertyValue(k).trim().toLowerCase());
+      });
+      assert.deepEqual(smokePaint.slice(0,2),['#44454a','#ffffff'],'Smoke uses a neutral dark gray fill and white labels');
+      assert.notEqual(smokePaint[0],smokePaint[2],'Smoke text remains legible independently of fill');
+      assert.match(smokePaint[3],/color-mix/);
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'tsugi-smoke-accent-'+width+'.png'),animations:'disabled'});
+      await dialog.getByRole('button',{name:'Close',exact:true}).click();
+      const music=page.locator('[data-page="music"]');
+      await music.getByRole('navigation',{name:'Music sections'}).getByRole('button',{name:'Library',exact:true}).click();
+      const library=music.getByRole('navigation',{name:'Music collection'});
+      const selected=library.locator('[data-tabs-active=true]');
+      await selected.waitFor();
+      const indicator=library.locator('[data-tabs-indicator]');
+      await indicator.waitFor();
+      const material=await indicator.evaluate(node=>{
+        const s=getComputedStyle(node);return {background:s.backgroundColor,radius:s.borderRadius,width:node.getBoundingClientRect().width};
+      });
+      assert.notEqual(material.background,'rgba(0, 0, 0, 0)','actual BeUI selection remains painted in Smoke');
+      assert.ok(parseFloat(material.radius)>=100&&material.width>0,'Smoke does not change the selected pill geometry');
+      console.log('SMOKE_PILL '+width+' '+JSON.stringify(material));
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'tsugi-smoke-pill-'+width+'.png'),animations:'disabled'});
+      await settings.press('Enter');
+      await accents.scrollIntoViewIfNeeded();
+      if(touch)await red.tap();else await red.press('Enter');
       const blue=accents.getByRole('button',{name:'Royal blue',exact:true});
       const rose=accents.getByRole('button',{name:'Rose',exact:true});
       const emerald=accents.getByRole('button',{name:'Emerald',exact:true});
@@ -126,5 +155,5 @@ export async function verifyAccentOptionsBrowser({browser,origin,installDesktopF
       assert.equal(await emerald.getAttribute('aria-pressed'),'true','the saved old ID selects Emerald after reload');
     } finally {await page.close();}
   }
-  console.log('PASS: fourteen accent presets in two desktop rows, compact touch/focus targets, Soft red, White and Emerald persistence, Custard cream contrast, legacy preference IDs.');
+  console.log('PASS: fifteen accent presets in two desktop rows, compact touch/focus targets, Soft red, White and Emerald persistence, Custard cream contrast, legacy preference IDs.');
 }

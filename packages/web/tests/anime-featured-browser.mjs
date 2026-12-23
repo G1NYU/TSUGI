@@ -1,3 +1,4 @@
+import { assertFlatHeroIcons } from './flat-hero-icon-check.mjs';
 import { chooseAnimeSection, assertAnimeMoreMenu } from './anime-navigation-browser.mjs';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -261,6 +262,8 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
         &&(!sameRow||carousel.right<=blur.left+1)&&(innerWidth<761||sameRow);
     });
     assert.ok(await assertBlurGeometry(),'the blur icon is clear of copy, carousel and poster at 390px');
+    await assertFlatHeroIcons(hero.locator('.tsugi-anime-hero-tools button'),'Anime 390');
+    await page.mouse.move(0,0);
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-featured-carousel-compact.png'),animations:'disabled'});
     await openBlur();
     const cardBox=await blurStrip.boundingBox();

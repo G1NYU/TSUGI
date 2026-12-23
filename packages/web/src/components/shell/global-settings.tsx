@@ -91,7 +91,7 @@ export function applyGlobalAppearance(root = document.documentElement) {
   const focus = light || useImported ? a.foreground : '#D5D5DC';
   const accentId = readPlayerAccent();
   root.dataset.tsugiAccent = accentId;
-  const solidAccent = accentId === 'apricot' || accentId === 'graphite' || accentId === 'crimson' || accentId === 'blue' || accentId === 'soft-red' || accentId === 'chartreuse';
+  const solidAccent = accentId === 'apricot' || accentId === 'graphite' || accentId === 'crimson' || accentId === 'blue' || accentId === 'soft-red' || accentId === 'chartreuse' || accentId === 'smoke';
   const vars = { ...themeVariables({ background: a.canvas, accent: a.accent, foreground: light ? a.foreground : undefined }),
     '--background': a.canvas, '--foreground': a.foreground, '--paper': a.panel, '--brand': a.accent,
     '--ring': focus, '--tsugi-focus': focus, '--tsugi-on-accent': a.accentText, '--border': border, '--muted': a.muted,
@@ -184,6 +184,7 @@ export function GlobalAppearanceSettings({illustrated=true}:{illustrated?:boolea
     iris: t({ id: 'Iris', message: 'Iris' }),
     crimson: t`Crimson`,
     graphite: t`Graphite`,
+    smoke: t`Smoke`,
   };
   return <section className="tsugi-global-appearance">
     <h3>{illustrated&&<FiMonitor aria-hidden/>}<Trans id="Appearance">Appearance</Trans></h3>

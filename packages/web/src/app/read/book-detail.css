@@ -39,7 +39,7 @@
   pointer-events:none;
 }
 .book-detail-lead { min-inline-size:0; max-inline-size:min(100%,870px); }
-.book-detail-back { margin-block-end:clamp(20px,3vw,50px); }
+.book-detail-back {position:absolute;inset-block-start:12px;inset-inline-start:calc(var(--book-detail-inset) - 12px);z-index:2;}
 .book-detail-kind {
   color:var(--tsugi-accent);
   font-weight:650;
