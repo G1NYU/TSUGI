@@ -1,3 +1,4 @@
+import { chooseAnimeSection, assertAnimeMoreMenu } from './anime-navigation-browser.mjs';
 import assert from 'node:assert/strict';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 
@@ -32,7 +33,7 @@ export async function verifyMyAiringBrowser({browser,origin,installDesktopFixtur
     async function enter(){
       await page.goto(origin,{waitUntil:'domcontentloaded'});
       const anime=page.getByRole('navigation',{name:'Anime Hub sections'});
-      await anime.getByRole('button',{name:'Schedule',exact:true}).click();
+      await chooseAnimeSection(anime,'Schedule');
       const section=page.locator('[data-ui="anime-public-discovery"]').filter({has:page.getByRole('heading',{name:'Airing schedule',exact:true})});
       await section.getByRole('combobox',{name:'Broadcast day'}).selectOption('sunday');
       await section.getByRole('button',{name:title,exact:true}).waitFor();
@@ -78,13 +79,13 @@ export async function verifyMyAiringBrowser({browser,origin,installDesktopFixtur
     const animeList=page.locator('[data-ui="anime-following"]');
     await animeList.getByRole('button',{name:title,exact:true}).waitFor();
     const compactTabs=animeNav.locator('.tsugi-anime-nav-tabs [data-tabs-value]');
-    assert.equal(await compactTabs.count(),7);
+    assert.equal(await compactTabs.count(),2);
     assert.ok(await compactTabs.evaluateAll(nodes=>nodes.every(node=>node.getBoundingClientRect().height>=44)),'compact BeUI tabs retain 44px targets');
     for(const tab of await compactTabs.all()){
       await tab.focus();
       await page.waitForFunction(()=>{const active=document.activeElement,viewport=active?.closest('[data-beui-list]')?.parentElement;if(!active||!viewport)return false;const b=active.getBoundingClientRect(),r=viewport.getBoundingClientRect();return b.left>=r.left-2&&b.right<=r.right+2;});
     }
-    await compactTabs.filter({hasText:'Followed anime'}).focus();
+    await assertAnimeMoreMenu(animeNav);
     await animeList.getByRole('button',{name:title,exact:true}).press('Shift+F10');
     await page.getByRole('menuitem',{name:'Unfollow',exact:true}).waitFor();
     await page.keyboard.press('Escape');
@@ -113,7 +114,7 @@ export async function verifyMyAiringBrowser({browser,origin,installDesktopFixtur
     await regular.getByRole('button',{name:'All',exact:true}).click();
     if(screenshotDir)await page.screenshot({path:screenshotDir+'/watch-followed-movies-and-tv.png',animations:'disabled'});
     await watchNav.getByRole('button',{name:'Anime Hub',exact:true}).click();
-    await animeNav.getByRole('button',{name:'Followed anime',exact:true}).click();
+    await chooseAnimeSection(animeNav,'Followed anime');
     await animeList.getByRole('button',{name:title,exact:true}).waitFor();
     assert.equal(await animeList.getByRole('button',{name:'Follow film fixture',exact:true}).count(),0,'regular movies are not in the anime shelf');
     const reloaded=await enter();
@@ -123,7 +124,7 @@ export async function verifyMyAiringBrowser({browser,origin,installDesktopFixtur
     await reloaded.getByRole('button',{name:'All broadcasts',exact:true}).click();
     await reloaded.getByRole('button',{name:'Other fixture',exact:true}).click({button:'right'});
     await page.getByRole('menuitem',{name:'Follow',exact:true}).click();
-    await animeNav.getByRole('button',{name:'Followed anime',exact:true}).click();
+    await chooseAnimeSection(animeNav,'Followed anime');
     await animeList.getByRole('button',{name:'Other fixture',exact:true}).waitFor();
     await animeList.getByRole('button',{name:'Other fixture',exact:true}).click({button:'right'});
     await page.getByRole('menuitem',{name:'Unfollow',exact:true}).click();

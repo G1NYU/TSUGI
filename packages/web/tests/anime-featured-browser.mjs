@@ -1,3 +1,4 @@
+import { chooseAnimeSection, assertAnimeMoreMenu } from './anime-navigation-browser.mjs';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
@@ -224,7 +225,7 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     assert.match(await artworkFilter(),new RegExp(`blur\\(${pointerBlur}px\\)`));
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-featured-blur-compact.png'),animations:'disabled'});
     const tabs=page.getByRole('navigation',{name:'Anime Hub sections',exact:true});
-    await tabs.getByRole('button',{name:'Seasonal',exact:true}).click();
+    await chooseAnimeSection(tabs,'Seasonal');
     await hero.waitFor({state:'detached'});
     await blurStrip.waitFor({state:'detached'});
     await tabs.getByRole('button',{name:'Overview',exact:true}).click();
@@ -232,10 +233,10 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     assert.notEqual(await current(),visited[2],'a fresh Overview visit avoids reopening on the title just shown');
     assert.equal(seasonRequests.length,1,'expanding, rotating and revisiting the hero reuse the cached season');
     assert.equal(await page.evaluate(()=>window.__animeSeasonStarts),1,'a discarded effect must not start a seasonal fetch even if the request aborts before routing');
-    const settings=tabs.getByRole('button',{name:'Settings',exact:true});
+    const settings=()=>chooseAnimeSection(tabs,'Settings');
     await page.setViewportSize({width:1440,height:940});
     assert.ok(await assertBlurGeometry(),'the blur icon sits on the existing rotation row below the copy and poster at 1440px');
-    await settings.click();
+    await settings();
     const blur=page.getByRole('slider',{name:'Featured background blur',exact:true});
     assert.equal(await blur.inputValue(),String(pointerBlur),'Artwork settings reflect the value set on the banner');
     await blur.press('Home');
@@ -244,7 +245,7 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     assert.equal(await heroBlur.inputValue(),'0','the hero reflects changes made in Artwork settings');
     await closeBlur();
     assert.match(await artworkFilter(),/blur\(0px\)/,'the settings slider can turn off featured artwork blur');
-    await settings.click();
+    await settings();
     await blur.press('End');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-featured-blur-setting.png'),animations:'disabled'});
     await page.emulateMedia({reducedMotion:'reduce'});

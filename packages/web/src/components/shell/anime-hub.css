@@ -320,3 +320,27 @@
     min-block-size:44px; max-inline-size:100%; overflow-wrap:anywhere; white-space:normal;
   }
 }
+
+/* Two direct destinations plus the shared option sheet. The menu is a sibling
+   of the BeUI list, not a second control recessed inside its track. */
+.tsugi-anime-primary-tabs {flex:0 1 auto;min-inline-size:0;}
+:root[data-host='desktop'] .tsugi-anime-more-wrap {flex:0 1 auto;min-inline-size:0;max-inline-size:min(40%,14rem);}
+:root[data-host='desktop'] .tsugi-anime-more {
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-inline-size:0;max-inline-size:100%;
+  min-block-size:40px;padding:0 14px;border:0;border-radius:999px;
+  background:transparent;color:var(--tsugi-ink);font:500 14px/1.35 var(--tsugi-font);
+}
+:root[data-host='desktop'] .tsugi-anime-more > span {
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-inline-size:0;
+}
+:root[data-host='desktop'] .tsugi-anime-more > svg {flex:none;opacity:.8;}
+:root[data-host='desktop'] .tsugi-anime-more:is(:hover,[aria-expanded=true]) {background:var(--tsugi-picker-row);}
+:root[data-host='desktop'] .tsugi-anime-more[data-active=true] {
+  background:color-mix(in srgb,var(--tsugi-accent-solid) 86%,transparent);color:var(--tsugi-on-accent-solid);
+}
+:root[data-host='desktop'] .tsugi-anime-more-menu [aria-current=page] {background:var(--tsugi-picker-selected);}
+@media (max-width:760px),(pointer:coarse) {
+  :root[data-host='desktop'] .tsugi-anime-more {min-block-size:44px;padding-inline:10px;font-size:12px;}
+  :root[data-host='desktop'] .tsugi-anime-primary-tabs .tsugi-beui-trigger {padding-inline:10px;font-size:12px;}
+}

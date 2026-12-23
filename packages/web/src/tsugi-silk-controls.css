@@ -69,8 +69,11 @@
   :root[data-host='desktop'] body .UI-Tabs__trigger > [data-silk-tab-indicator] {
     background:var(--tsugi-silk-shine),var(--tsugi-silk-selection)!important;
     border:1px solid color-mix(in srgb,var(--tsugi-accent) 42%,transparent)!important;
-    border-radius:var(--tsugi-silk-radius)!important;
+    border-radius:var(--tsugi-glide-radius,var(--tsugi-silk-radius))!important;
     box-shadow:var(--tsugi-silk-lip)!important;
+  }
+  :root[data-host='desktop'] body .UI-Tabs__trigger > [data-silk-tab-indicator] {
+    border-radius:inherit!important;
   }
   :root[data-host='desktop'] body [data-selection-glide]:not(:where(
     .tsugi-rail-media,.tsugi-hub-dock,.tsugi-player-controls *,[data-ui='player-controls'] *,
@@ -118,12 +121,6 @@
   border-radius:999px;
 }
 :root[data-host='desktop'] body .oto-anime-music .tabs[data-selection-glide]::before { content:none; }
-:root[data-host='desktop'] body .tsugi-player-layout-switcher[data-selection-glide='pill'] {
-  --tsugi-silk-radius:14px;
-}
-:root[data-host='desktop'] body .tsugi-taste-library-controls > [data-selection-glide='pill'] {
-  --tsugi-silk-radius:max(0px,calc(var(--tsugi-radius-control,8px) - 4px));
-}
 /* A compact field must not sit in a second navigation surface. */
 @container reader-settings-nav (max-width:600px) {
   :root[data-host='desktop'] body .yomi-settings-nav[data-selection-glide] {
@@ -158,10 +155,11 @@
 :root[data-host='desktop'] .tsugi-oto .oto-library-tabs,
 :root[data-host='desktop'] .tsugi-anime-hub .tsugi-anime-nav-tabs {
   min-inline-size:0;
-  display:block;
   padding:0;
   overflow:visible;
 }
+:root[data-host='desktop'] .tsugi-oto .oto-library-tabs {display:block;}
+:root[data-host='desktop'] .tsugi-anime-hub .tsugi-anime-nav-tabs {display:flex;flex-wrap:nowrap;}
 
 
 /* Navigation over artwork (and the equivalent BeUI rows on plain pages)

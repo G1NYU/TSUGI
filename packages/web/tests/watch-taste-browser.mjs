@@ -1,3 +1,4 @@
+import { assertNestedSelectionRail } from './nested-selection-rail-browser.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -373,6 +374,7 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
         const box=rail.getBoundingClientRect();
         return {left:stats(left),right:stats(right),leftEdge:box.left,rightEdge:box.right};
       });
+      for(const rail of await mediaLibrary.locator('.tsugi-taste-library-controls > [data-selection-glide]').all())await assertNestedSelectionRail(rail,{painted:false});
       assert.equal(boundsForRails.left.radius,boundsForRails.right.radius,'both unboxed groups use the same geometry');
       assert.equal(boundsForRails.left.bg,boundsForRails.right.bg);
       assert.ok(boundsForRails.left.max<=1&&boundsForRails.right.max<=1);

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { assertAnimeMoreMenu } from './anime-navigation-browser.mjs';
 import { join } from 'node:path';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 
@@ -108,21 +109,34 @@ export async function verifySilkControlsBrowser({browser,origin,installDesktopFi
           if(!marker||!visible(marker)||radius<rect.height/2-1)return [];
           const b=marker.getBoundingClientRect();return [{label:g.getAttribute('aria-label')||g.className,outer:radius,inner:parseFloat(getComputedStyle(marker).borderTopLeftRadius),h:b.height}];
         });
+        const nestedShapes=groups.flatMap(g=>{
+          const marker=g.querySelector(':scope > .tsugi-selection-glide[data-ready]:not([hidden])');
+          const css=getComputedStyle(g),radius=parseFloat(css.borderTopLeftRadius);
+          const paint=css.backgroundColor!=='rgba(0, 0, 0, 0)'||css.backgroundImage!=='none'||css.boxShadow!=='none'||parseFloat(css.borderTopWidth)>0;
+          if(!marker||!visible(marker)||!paint||!(radius>0))return [];
+          const n=g.getBoundingClientRect(),m=marker.getBoundingClientRect();
+          const outer=Math.min(radius,n.width/2,n.height/2);
+          const padding=Math.min(...['Top','Right','Bottom','Left'].map(edge=>parseFloat(css['padding'+edge])+parseFloat(css['border'+edge+'Width'])))+1;
+          const expected=radius>=Math.min(n.width,n.height)/2?Math.min(m.width,m.height)/2:Math.min(m.width/2,m.height/2,Math.max(0,outer-padding));
+          const inner=Math.min(parseFloat(getComputedStyle(marker).borderTopLeftRadius),m.width/2,m.height/2);
+          return [{label:g.getAttribute('aria-label')||g.className,outer,inner,expected,padding}];
+        });
         const bounds=node.getBoundingClientRect();
         const oversized=silk.filter(b=>b.scrollWidth>b.clientWidth+3&&b.getBoundingClientRect().width>0).map(b=>b.innerText.trim()).slice(0,10);
-        return {total:all.length,silk:silk.length,plates,unchanged,oversized,controls,flatViolations,beui,focused,animeNav,heroGroups,capsules,nested,dropdowns:dropdowns.length,viewport:document.documentElement.scrollWidth-innerWidth,bounds:[bounds.left,bounds.right]};
+        return {total:all.length,silk:silk.length,plates,unchanged,oversized,controls,flatViolations,beui,focused,animeNav,heroGroups,capsules,nestedShapes,nested,dropdowns:dropdowns.length,viewport:document.documentElement.scrollWidth-innerWidth,bounds:[bounds.left,bounds.right]};
       });
       coverage.push({name,width,...measured});
       if(!baseline){
         assert.deepEqual(measured.nested,[],name+' dropdowns are not nested in a painted selection rail');
         assert.deepEqual(measured.flatViolations,[],name+' originally flat action controls remain unboxed');
-        for (const strip of measured.beui) assert.ok(strip.choices>=3&&strip.markers===1&&parseFloat(strip.radius)>=100&&strip.align&&strip.flat&&strip.arrows&&strip.trackClear,name+' BeUI marker and flat labels: '+JSON.stringify(strip));
+        for (const strip of measured.beui) assert.ok(strip.choices>=2&&strip.markers===1&&parseFloat(strip.radius)>=100&&strip.align&&strip.flat&&strip.arrows&&strip.trackClear,name+' BeUI marker and flat labels: '+JSON.stringify(strip));
         for(const nav of measured.animeNav)assert.ok(nav.paint==='rgba(0, 0, 0, 0) none none'&&nav.blur==='none',name+' no hero navigation band: '+JSON.stringify(nav));
         for(const group of measured.heroGroups){
           const expected=width<=760?44:34;
           for(const control of group.controls)assert.ok(Math.abs(control.w-expected)<=1&&Math.abs(control.h-expected)<=1,name+' same square hero button targets: '+JSON.stringify(group));
         }
         for(const group of measured.capsules)assert.ok(group.inner>=group.h/2-1,name+' rounded inner indicator matches capsule: '+JSON.stringify(group));
+        for(const shape of measured.nestedShapes)assert.ok(Math.abs(shape.inner-shape.expected)<=1.5,name+' nested track and indicator curvature: '+JSON.stringify(shape));
         if(measured.focused){
           const m=measured.focused;
           assert.ok(Math.abs(m.left-m.right)<=3&&Math.abs(m.headerLeft-m.bodyLeft)<=3&&Math.abs(m.headerRight-m.bodyRight)<=3,name+' balanced header and body: '+JSON.stringify(m));
@@ -216,6 +230,20 @@ export async function verifySilkControlsBrowser({browser,origin,installDesktopFi
       const entry=button(nav,label);
       if(!await entry.count())continue;
       await entry.click();await capture('watch-'+label.toLowerCase().replaceAll(' ','-'),watch);
+      if(label==='Anime Hub'&&!baseline){
+        const anime=watch.getByRole('navigation',{name:'Anime Hub sections',exact:true});
+        for(const [width,height] of [[2048,1152],[390,850]]){
+          await page.setViewportSize({width,height});
+          await assertAnimeMoreMenu(anime);
+          await anime.locator('[data-ui=anime-more]').click();
+          const menu=page.locator('[data-ui=anime-more-menu]');
+          await menu.waitFor();
+          if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-more-open-'+width+'.png'),animations:'disabled'});
+          await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
+        }
+        await page.setViewportSize({width:2560,height:1440});
+      }
+
     }
     await button(rail(watch),'Settings').click();await capture('watch-settings',watch);
     const watchSettings=watch.locator('[data-ui=watch-settings-navigation]');
@@ -226,10 +254,10 @@ export async function verifySilkControlsBrowser({browser,origin,installDesktopFi
       const strip=watchSettings.locator('[data-ui=beui-navigation]');
       await strip.waitFor();
       const right=watchSettings.getByRole('button',{name:'Scroll tabs right'});
-      await right.waitFor();assert.equal(await right.isEnabled(),true);
+      await watchSettings.locator('button[aria-label="Scroll tabs right"]:enabled').waitFor();assert.equal(await right.isEnabled(),true);
       await right.click();
       const left=watchSettings.getByRole('button',{name:'Scroll tabs left'});
-      await left.waitFor();assert.equal(await left.isEnabled(),true);
+      await watchSettings.locator('button[aria-label="Scroll tabs left"]:enabled').waitFor();assert.equal(await left.isEnabled(),true);
       await strip.locator('[data-tabs-value=profile]').focus();
       await page.keyboard.press('Enter');
       await watch.locator('[data-ui=stremio-profile-management]').waitFor();

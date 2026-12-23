@@ -1,3 +1,4 @@
+import { chooseAnimeSection, assertAnimeMoreMenu } from './anime-navigation-browser.mjs';
 import { watchHomeAppearance } from './watch-home-appearance-test.mjs';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
@@ -3070,7 +3071,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-anime-populated.png'),animations:'disabled'});
     const animeSections=watch.getByRole('navigation',{name:'Anime Hub sections',exact:true});
     const primaryAnimeNav=animeSections.locator('.tsugi-anime-nav-tabs');
-    assert.deepEqual(await primaryAnimeNav.locator('[data-tabs-value]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))),['Overview','Discover','Seasonal','Schedule','Followed anime','My library','Settings'],'approved Following tab is primary; secondary MAL, import and films stay out of primary navigation');
+    await assertAnimeMoreMenu(animeSections);
     assert.equal(await publicAnime.getByRole('heading',{name:'Airing now',exact:true}).count(),0);
     const japanDay=new Intl.DateTimeFormat('en-US',{weekday:'long',timeZone:'Asia/Tokyo'}).format(new Date()).toLowerCase();
     const broadcastLabel=day=>day[0].toUpperCase()+day.slice(1)+'s · 23:00 · Asia/Tokyo';
@@ -3105,7 +3106,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     assert.ok(await animeSections.locator('.tsugi-anime-nav-tabs [data-tabs-active=true]').evaluate(node=>{const s=getComputedStyle(node),indicator=node.parentElement.querySelector('[data-tabs-indicator]');return s.borderBottomWidth==='0px'&&s.boxShadow==='none'&&s.backgroundColor==='rgba(0, 0, 0, 0)'&&indicator&&parseFloat(getComputedStyle(indicator).borderRadius)>=100;}),'Anime uses a single BeUI indicator with flat label controls');
     await publicPoster.click({button:'right'});
     await animeMenu.getByRole('menuitem',{name:'Add to queue',exact:true}).click();
-    await animeSections.getByRole('button',{name:'My library',exact:true}).click();
+    await chooseAnimeSection(animeSections,'My library');
     const savedAnime=watch.locator('.tsugi-anime-catalogue').getByRole('button',{name:'Public anime discovery fixture',exact:true});
     await savedAnime.waitFor();
     await savedAnime.click({button:'right'});
@@ -3169,7 +3170,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     }
     console.log('PASS: Anime Discover catalogue groups filter/layout controls away from mood artwork at 1600px, 720px and 390px.');
     await page.setViewportSize({width:1600,height:900});
-    await animeSections.getByRole('button',{name:'Seasonal',exact:true}).click();
+    await chooseAnimeSection(animeSections,'Seasonal');
     await publicAnime.getByRole('heading',{name:'Fall 2026',exact:true}).waitFor();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-anime-seasonal.png'),animations:'disabled'});
     const upcomingSeason=publicAnime.getByRole('group',{name:'Anime season',exact:true}).getByRole('button',{name:'Upcoming season',exact:true});
@@ -3178,7 +3179,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await upcomingSeason.and(page.locator('[aria-pressed="true"]')).waitFor();
     await publicAnime.getByRole('heading',{name:'Upcoming season',exact:true}).waitFor();
     await publicAnime.getByRole('button',{name:'Upcoming anime fixture',exact:true}).waitFor();
-    await animeSections.getByRole('button',{name:'Schedule',exact:true}).click();
+    await chooseAnimeSection(animeSections,'Schedule');
     await publicAnime.locator('[data-ui="anime-schedule-rows"]').getByText(broadcastLabel(japanDay),{exact:true}).waitFor();
     assert.equal(await publicAnime.locator('[data-ui="anime-schedule-preview"]').count(),0);
     assert.equal(await publicAnime.locator('[data-ui="anime-schedule-rows"]').getByText('Completed seasonal fixture',{exact:true}).count(),0);
@@ -4338,7 +4339,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await settingsAnime.locator('div[data-mal-id="700"]').waitFor();
     await watch.locator('.tsugi-watch-nav').getByRole('button',{name:'Anime Hub',exact:true}).click();
     const settingsHubNav=watch.getByRole('navigation',{name:'Anime Hub sections',exact:true});
-    await settingsHubNav.getByRole('button',{name:'My library',exact:true}).click();
+    await chooseAnimeSection(settingsHubNav,'My library');
     await settingsHubNav.getByRole('button',{name:'MyAnimeList',exact:true}).click();
     await watch.locator('[data-ui="mal-anime-library"] button[data-mal-id="700"]').waitFor();
     await watchSetting('MyAnimeList XML');
@@ -4358,7 +4359,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     const animePanel=anime.locator('[data-ui="mal-collection"]');
     const hubNav=anime.getByRole('navigation',{name:'Anime Hub sections',exact:true});
     const openMal=async()=>{
-      await hubNav.getByRole('button',{name:'My library',exact:true}).click();
+      await chooseAnimeSection(hubNav,'My library');
       await hubNav.getByRole('button',{name:'MyAnimeList',exact:true}).click();
       await anime.getByRole('heading',{name:'Your anime list',exact:true}).waitFor();
     };
@@ -4426,7 +4427,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
       return route.fulfill({json:{data:{mal_id:id,rating:'PG-13 - Teens 13 or older',images:{jpg:{image_url:'https://cdn.myanimelist.net/images/anime/1/'+id+'.jpg'}}}},headers:{'access-control-allow-origin':'*'}});
     });
     await firstLaunch.route('https://cdn.myanimelist.net/images/anime/1/*.jpg',route=>route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a4uUAAAAASUVORK5CYII=','base64')}));
-    await hubNav.getByRole('button',{name:'Settings',exact:true}).click();
+    await chooseAnimeSection(hubNav,'Settings');
     const connections=anime.locator('[data-ui="anime-connections"]');
     await connections.getByLabel('Refract API key',{exact:true}).waitFor();
     assert.deepEqual(await connections.getByRole('heading',{level:2}).allTextContents(),['Artwork','Library','Tracking','Playback sources']);
@@ -4443,7 +4444,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await animeFilm.scrollIntoViewIfNeeded();
     await animeFilm.locator('img[src="'+coverUrl+'"]').waitFor({state:'attached'});
     assert.ok(coverRequests>0);
-    await hubNav.getByRole('button',{name:'Settings',exact:true}).click();
+    await chooseAnimeSection(hubNav,'Settings');
     await connections.getByRole('checkbox',{name:'Fetch anime covers',exact:true}).uncheck();
     await openMal();
     assert.equal(await animePanel.locator('[data-ui="anime-cover"]').count(),0);
@@ -4841,7 +4842,7 @@ export async function verifyStremioAddonsBrowser({browser,origin,installDesktopF
     await animeSource.getByRole('button',{name:'Open saved anime source',exact:true}).click();
     await watch.locator('[data-ui="watch-item-details"]').getByRole('heading',{name:'First original film',exact:true}).waitFor();
     await watch.getByRole('button',{name:'Close title',exact:true}).click();
-    await hubNav.getByRole('button',{name:'My library',exact:true}).click();
+    await chooseAnimeSection(hubNav,'My library');
     await hubNav.getByRole('button',{name:'History',exact:true}).click();
     await anime.locator('[data-ui="anime-history"]').getByRole('button',{name:/First original film/}).waitFor();
     await openMal();

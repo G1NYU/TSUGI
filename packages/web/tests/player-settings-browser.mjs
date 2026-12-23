@@ -1,3 +1,4 @@
+import { assertNestedSelectionRail } from './nested-selection-rail-browser.mjs';
 import { assertDropdownDesign } from './dropdown-design-browser.mjs';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -210,6 +211,7 @@ export async function verifyPlayerSettingsDrawer({ browser, origin, installDeskt
       await page.screenshot({ path: join(screenshotDir, name + '.png'), animations });
     };
     const assertDefaults = async () => {
+      await assertNestedSelectionRail(layout);
       assert.equal(await layout.getByRole('button',{name:'Gallery',exact:true}).getAttribute('aria-pressed'),'true');
       assert.equal(await settings.getByRole('checkbox',{name:'Show player header',exact:true}).isChecked(),true);
       for (const [label,value] of [

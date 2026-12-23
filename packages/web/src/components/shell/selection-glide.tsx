@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { ownDirectionalKeys } from '@/lib/input/dispatch';
+import { selectionTrackRadius } from './selection-track-radius';
 
 // eslint-disable-next-line lingui/no-unlocalized-strings -- DOM selectors and KeyboardEvent.key values.
 const choiceSelector = ':scope > button:not(:disabled,[aria-disabled=true],[hidden],[data-glide-action])';
@@ -53,6 +54,28 @@ export function SelectionGlide({ kind, selection, keyboard = false }: { kind: 'b
       const inset = 1;
       const left = button.offsetLeft + inset;
       const top = button.offsetTop + inset;
+      // Use the track's real curvature, including its padding and border.
+      // Unboxed groups keep their authored selection style.
+      if (document.documentElement.dataset.host === 'desktop') {
+        const style = getComputedStyle(host);
+        const shortEdge = Math.min(host.offsetWidth, host.offsetHeight);
+        const rawRadius = style.borderTopLeftRadius;
+        const radius = parseFloat(rawRadius) * (rawRadius.endsWith('%') ? shortEdge / 100 : 1);
+        const visibleColor = (color: string) => color !== 'rgba(0, 0, 0, 0)' && color !== 'transparent';
+        const rim = parseFloat(style.borderTopWidth) > 0 && visibleColor(style.borderTopColor);
+        const painted = visibleColor(style.backgroundColor) || style.backgroundImage !== 'none' || style.boxShadow !== 'none' || rim;
+        if (painted && radius > 0 && shortEdge > 0) {
+          const trackInset = Math.min(
+            parseFloat(style.paddingTop) + parseFloat(style.borderTopWidth),
+            parseFloat(style.paddingRight) + parseFloat(style.borderRightWidth),
+            parseFloat(style.paddingBottom) + parseFloat(style.borderBottomWidth),
+            parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth),
+          ) + inset;
+          marker.style.setProperty('--tsugi-glide-radius', `${selectionTrackRadius(radius, shortEdge, trackInset)}px`);
+        } else {
+          marker.style.removeProperty('--tsugi-glide-radius');
+        }
+      }
       const previous = last.current;
       last.current = { selection, left, top };
       if (previous && previous.selection !== selection) {

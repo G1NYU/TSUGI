@@ -1,3 +1,4 @@
+import { assertNestedSelectionRail } from './nested-selection-rail-browser.mjs';
 // Exercise the actual connected-server page with original, local fixture data.
 // This covers UI/dock geometry, not a real provider or a Windows compositor.
 import assert from 'node:assert/strict';
@@ -137,6 +138,7 @@ export async function verifyLiveTvWorkspaceBrowser({ browser, origin, installDes
       const selected = getComputedStyle(body), rest = getComputedStyle(inactive);
       return selected.borderInlineStartWidth === '0px' && selected.backgroundColor !== rest.backgroundColor && offset <= 2;
     });
+    for(const rail of await workspace().locator('[data-ui=pill-tabs]:visible').all())await assertNestedSelectionRail(rail);
     await capture('86-live-tv-wide-programme');
 
     await getDirectory().focus();
@@ -206,6 +208,7 @@ export async function verifyLiveTvWorkspaceBrowser({ browser, origin, installDes
     await workspace().getByRole('heading', { name: 'Coming up' }).waitFor();
     await workspace().locator('.tsugi-live-programme-more summary').click();
     await page.getByText("You'll be reminded at 12:55", { exact: true }).waitFor({ state: 'hidden', timeout: 8_000 });
+    for(const rail of await workspace().locator('[data-ui=pill-tabs]:visible').all())await assertNestedSelectionRail(rail);
     await capture('89-live-tv-narrow');
     await page.setViewportSize({ width: 1180, height: 620 });
     await boxIs('Short desktop keeps full-width artwork and visible watch action', root => {
