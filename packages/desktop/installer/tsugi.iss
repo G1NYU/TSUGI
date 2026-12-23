@@ -162,15 +162,18 @@ end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
-  if Assigned(SetupClose) then
+  if Assigned(SetupClose) then begin
     SetupClose.Enabled := WizardForm.CancelButton.Visible and WizardForm.CancelButton.Enabled;
+    if CurPageID = wpSelectDir then
+      WizardForm.ActiveControl := WizardForm.DirEdit;
+  end;
 end;
 
 procedure AddSetupWindowControls;
 var
   ControlsWidth, ButtonTop: Integer;
 begin
-  ControlsWidth := ScaleX(72 + 58 + 12);
+  ControlsWidth := ScaleX(72 + 58 + 18);
   ButtonTop := (WizardForm.MainPanel.ClientHeight - ScaleY(27)) div 2;
   WizardForm.WizardSmallBitmapImage.Left := WizardForm.WizardSmallBitmapImage.Left - ControlsWidth;
   WizardForm.PageNameLabel.Width := WizardForm.PageNameLabel.Width - ControlsWidth;
@@ -178,12 +181,12 @@ begin
   SetupMinimize := TNewButton.Create(WizardForm);
   SetupMinimize.Parent := WizardForm.MainPanel;
   SetupMinimize.Caption := 'Minimize';
-  SetupMinimize.SetBounds(WizardForm.MainPanel.ClientWidth - ScaleX(72 + 58 + 8), ButtonTop, ScaleX(72), ScaleY(27));
+  SetupMinimize.SetBounds(WizardForm.MainPanel.ClientWidth - ScaleX(72 + 58 + 14), ButtonTop, ScaleX(72), ScaleY(27));
   SetupMinimize.OnClick := @MinimizeSetup;
   SetupClose := TNewButton.Create(WizardForm);
   SetupClose.Parent := WizardForm.MainPanel;
   SetupClose.Caption := '× Close';
-  SetupClose.SetBounds(WizardForm.MainPanel.ClientWidth - ScaleX(58 + 4), ButtonTop, ScaleX(58), ScaleY(27));
+  SetupClose.SetBounds(WizardForm.MainPanel.ClientWidth - ScaleX(58 + 10), ButtonTop, ScaleX(58), ScaleY(27));
   SetupClose.OnClick := @CloseSetup;
 end;
 

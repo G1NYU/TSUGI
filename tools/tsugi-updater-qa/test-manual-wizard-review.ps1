@@ -144,6 +144,7 @@ public static class WizardStyleProbe {
         Press-Button (Wait-Visible { Find-Control $window '^&?Next' $true } 'next-button')
     }
     $null = Wait-Visible { Find-Control $window '^Select Destination Location$' } 'destination-page'
+    $null = Wait-Visible { $window.FindAll($desc, $all) | Where-Object { $_.Current.ClassName -eq 'TNewPathEdit' -and $_.Current.HasKeyboardFocus } | Select-Object -First 1 } 'initial-folder-keyboard-focus'
     $minimize = Wait-Visible { Find-Control $window '^Minimize$' $true } 'minimize-button'
     $close = Wait-Visible { Find-Control $window '^× Close$' $true } 'close-button'
     $heading = Find-Control $window '^Select Destination Location$'
@@ -151,7 +152,7 @@ public static class WizardStyleProbe {
     $rectClose = $close.Current.BoundingRectangle
     $rectHead = $heading.Current.BoundingRectangle
     if ($rectMin.Left -lt $rectHead.Right -or $rectMin.Right -gt $rectClose.Left -or
-        [Math]::Abs($rectMin.Top - $rectClose.Top) -gt 1 -or $rectClose.Right -gt $window.Current.BoundingRectangle.Right - 2) {
+        [Math]::Abs($rectMin.Top - $rectClose.Top) -gt 1 -or $rectClose.Right -gt $window.Current.BoundingRectangle.Right - 8) {
         throw 'Setup window buttons overlap or escape the header.'
     }
     Capture $window '01-folder'
