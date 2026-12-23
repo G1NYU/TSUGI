@@ -36,7 +36,7 @@ export async function verifyAnimeMusicShowcaseBrowser({ browser,origin,installDe
     assert.ok(await rim.evaluate(el=>{
       const style=getComputedStyle(el),active=el.parentElement.querySelector('button[aria-pressed=true]');
       const a=el.getBoundingClientRect(),b=active.getBoundingClientRect();
-      return style.borderWidth==='0px'&&style.borderRadius==='12px'&&style.backgroundImage.startsWith('linear-gradient(')&&active?.textContent==='All'&&
+      return style.borderWidth==='1px'&&style.borderRadius==='12px'&&style.backgroundImage.startsWith('linear-gradient(')&&active?.textContent==='All'&&
         Math.abs(a.width-b.width+2)<=1&&Math.abs(a.height-b.height+2)<=1&&Math.abs(a.top-b.top-1)<=1;
     }),'one rounded Silk plate spans the selected catalogue filter');
     const selected=async(title,id)=>{

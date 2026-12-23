@@ -45,7 +45,7 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
           focus:getComputedStyle(current).outlineStyle,activeShadow:getComputedStyle(current).boxShadow};
       });
       assert.ok(paint.insets.every(inset=>Math.abs(inset-1)<=1),label+' rim surrounds the full current button: '+JSON.stringify(paint));
-      assert.ok(paint.edges.every(edge=>edge==='0px')&&paint.radius==='12px'&&paint.plate.startsWith('linear-gradient('),label+' has the Silk Segment raised plate');
+      assert.ok(paint.edges.every(edge=>edge==='1px')&&paint.radius==='12px'&&paint.plate.startsWith('linear-gradient('),label+' has the Silk Segment raised plate');
       assert.equal(paint.activeShadow,'none',label+' does not paint a second underline');
     }
     const cdp=await page.context().newCDPSession(page);

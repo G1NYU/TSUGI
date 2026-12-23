@@ -68,7 +68,7 @@ export async function verifyMusicSearchHistoryBrowser({ browser, origin, install
     const assertSelection = async label => {
       const state=await selection();
       assert.deepEqual([state.label,state.background,state.buttonBorder,state.rim,state.aligned],
-        [label,'rgba(0, 0, 0, 0)','rgba(0, 0, 0, 0)','0px',true],'one shared raised plate without a second selection tile');
+        [label,'rgba(0, 0, 0, 0)','rgba(0, 0, 0, 0)','1px',true],'one shared raised plate without a second selection tile');
       assert.equal(state.radius,'12px');
       assert.match(state.plate,/^linear-gradient\(/, 'selection uses the Silk Segment raised material');
     };

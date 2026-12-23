@@ -96,6 +96,12 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     assert.match(await railAdd.evaluate(el=>getComputedStyle(el).backgroundImage),/^linear-gradient\(168deg,/, 'the separate rail shortcut retains its icon treatment');
     assert.deepEqual(await heroAdd.evaluate(el=>{const s=getComputedStyle(el);return [s.borderRadius,s.backgroundImage.startsWith('linear-gradient(')];}),['11px',true],'hero action uses the Silk primary material');
     assert.match(await heroAdd.getAttribute('class'),/\btsugi-series-primary\b/,'hero action keeps the primary treatment');
+    const toolbar=vault.getByRole('group',{name:'Vault controls'});
+    const flat=await toolbar.locator('.kura-control-group > button').evaluateAll(nodes=>nodes.map(node=>{
+      const s=getComputedStyle(node);return {label:node.textContent.trim(),background:s.backgroundColor,image:s.backgroundImage,shadow:s.boxShadow};
+    }));
+    assert.equal(flat.length,7,'all original toolbar commands are present');
+    assert.ok(flat.every(c=>c.background==='rgba(0, 0, 0, 0)'&&c.image==='none'&&c.shadow==='none'),'originally flat Vault controls stay flat: '+JSON.stringify(flat));
     const hero=vault.locator('[data-ui="kura-hero"]');
     const title=vault.getByRole('heading',{name:'Vault',exact:true,level:1});
     const live=row('vault-audio-running');
@@ -512,8 +518,8 @@ export async function verifyVaultVisibleControlsBrowser({browser,origin,installD
     assert.equal(await art.evaluate(img=>img.decode().then(()=>img.naturalWidth)),240);
     const add=empty.getByRole('button',{name:'Add your first link',exact:true});
     const glass=await add.evaluate(node=>{const style=getComputedStyle(node);return [style.backgroundImage,style.backdropFilter,style.borderTopLeftRadius];});
-    assert.equal(glass[0],'none');
-    assert.equal(glass[1],'none');
+    assert.match(glass[0],/^linear-gradient/);
+    assert.match(glass[1],/blur\(9px\)/);
     assert.equal(glass[2],'11px');
     for(const width of [1440,390]){
       await page.setViewportSize({width,height:900});

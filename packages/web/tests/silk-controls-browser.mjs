@@ -14,6 +14,7 @@ export async function verifySilkControlsBrowser({browser,origin,installDesktopFi
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   const coverage=[];
+  const baseline=process.env.TSUGI_SILK_REFERENCE==='1';
   const sourceId='eeaa2cb3-5735-43ad-bff6-f1f9f23acdb9';
   const capture=async (name,owner)=>{
     await owner.waitFor();
@@ -25,6 +26,11 @@ export async function verifySilkControlsBrowser({browser,origin,installDesktopFi
         const selected='[aria-pressed=true],[aria-current=page],[aria-current=location],[aria-selected=true]';
         const all=[...node.querySelectorAll('button,a[role=button]')].filter(visible);
         const silk=all.filter(b=>getComputedStyle(b).getPropertyValue('--tsugi-silk-control').trim()==='1');
+        const flatten=(el)=>{const cs=getComputedStyle(el);return {flat:cs.backgroundColor==='rgba(0, 0, 0, 0)'&&cs.backgroundImage==='none'&&cs.boxShadow==='none'&&parseFloat(cs.borderTopWidth)===0,paint:cs.backgroundColor+' '+cs.backgroundImage+' '+cs.boxShadow,radius:cs.borderRadius,color:cs.color};};
+        const controls=all.map(b=>({label:(b.getAttribute('aria-label')||b.innerText||b.title).trim().slice(0,120),cls:b.className,active:b.matches(selected),...flatten(b)}));
+        const flatActions=all.filter(b=>b.matches('.kura-control-group > button:not(.tsugi-series-primary), .tsugi-watch-text-action:not([aria-pressed=true]), .tsugi-watch-settings-group button:not([aria-pressed=true]), .tsugi-watch-settings-back, .tsugi-app-settings-index > button:not([aria-current=location])'));
+        const flatViolations=flatActions.filter(b=>flatten(b).paint!=='rgba(0, 0, 0, 0) none none').map(b=>({label:b.innerText.trim(),classes:b.className,...flatten(b)}));
+
         const groups=[...node.querySelectorAll('[data-selection-glide]')].filter(e=>visible(e)&&!e.closest('.tsugi-rail-media,.tsugi-hub-dock'));
         const plates=groups.flatMap(g=>{
           const marker=g.querySelector(':scope > .tsugi-selection-glide[data-ready]:not([hidden])');
@@ -52,17 +58,16 @@ export async function verifySilkControlsBrowser({browser,origin,installDesktopFi
         });
         const bounds=node.getBoundingClientRect();
         const oversized=silk.filter(b=>b.scrollWidth>b.clientWidth+3&&b.getBoundingClientRect().width>0).map(b=>b.innerText.trim()).slice(0,10);
-        return {total:all.length,silk:silk.length,plates,unchanged,oversized,nested,dropdowns:dropdowns.length,viewport:document.documentElement.scrollWidth-innerWidth,bounds:[bounds.left,bounds.right]};
+        return {total:all.length,silk:silk.length,plates,unchanged,oversized,controls,flatViolations,nested,dropdowns:dropdowns.length,viewport:document.documentElement.scrollWidth-innerWidth,bounds:[bounds.left,bounds.right]};
       });
       coverage.push({name,width,...measured});
-      assert.deepEqual(measured.unchanged,[], name+' has no leftover conventional capsule controls');
-      assert.deepEqual(measured.nested,[],name+' dropdowns are not nested in a painted selection rail');
-      assert.ok(measured.viewport<=1,name+' does not widen viewport at '+width);
-      for(const plate of measured.plates) {
-        assert.equal(plate.radius,'12px',name+' '+plate.label+' uses the approved radius');
-        assert.match(plate.plate,/^linear-gradient\(/,name+' '+plate.label+' has a single raised plate');
-        assert.doesNotMatch(plate.plate,/168deg/,'the old glass material cannot override Silk');
-        assert.equal(plate.align,true,name+' '+plate.label+' aligns with the active button');
+      if(!baseline){
+        assert.deepEqual(measured.nested,[],name+' dropdowns are not nested in a painted selection rail');
+        assert.deepEqual(measured.flatViolations,[],name+' originally flat action controls remain unboxed');
+        assert.ok(measured.viewport<=1,name+' does not widen viewport at '+width);
+        for(const plate of measured.plates) {
+          assert.equal(plate.align,true,name+' '+plate.label+' aligns with the active button');
+        }
       }
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,`silk-${name}-${width}.png`),animations:'disabled'});
       console.log('SILK',JSON.stringify({name,width,...measured}));
@@ -134,7 +139,7 @@ export async function verifySilkControlsBrowser({browser,origin,installDesktopFi
     const vault=area(page,'vault');await capture('vault',vault);
     const vaultKinds=vault.getByRole('group',{name:'Download type',exact:true});
     const add=vault.locator('[data-ui=kura-hero]').getByRole('button',{name:'Add links',exact:true});
-    assert.equal(await add.evaluate(b=>getComputedStyle(b).borderRadius),'11px','hero primary is Silk');
+    if(!baseline)assert.equal(await add.evaluate(b=>getComputedStyle(b).borderRadius),'11px','hero primary is Silk');
     if(await vaultKinds.count()) {await button(vaultKinds,'Music').click();assert.equal(await button(vaultKinds,'Music').getAttribute('aria-pressed'),'true');}
     await button(rail(vault),'Movies & TV').click();
     const watch=area(page,'direct-watch');

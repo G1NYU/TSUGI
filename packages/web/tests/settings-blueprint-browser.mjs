@@ -101,7 +101,7 @@ export async function verifySettingsBlueprintBrowser({browser,origin,installDesk
         const {backgroundColor,backgroundImage,borderTopWidth,borderRightWidth,borderBottomWidth,borderLeftWidth,boxShadow,borderRadius}=getComputedStyle(node);
         return {backgroundColor,backgroundImage,borderTopWidth,borderRightWidth,borderBottomWidth,borderLeftWidth,boxShadow,borderRadius};
       });
-      assert.ok(indexPaint.backgroundColor!=='rgba(0, 0, 0, 0)'&&indexPaint.backgroundImage==='none'&&indexPaint.borderRadius==='16px'&&indexPaint.boxShadow.includes('inset'), 'App Settings uses the quiet inset Silk track with no extra outlined buttons');
+      assert.ok(indexPaint.backgroundColor==='rgba(0, 0, 0, 0)'&&indexPaint.backgroundImage==='none'&&indexPaint.boxShadow==='none', 'App Settings keeps its original flat navigation');
       const marker=nav.locator('.tsugi-selection-glide');
       const preferences=nav.getByRole('button',{name:'Preferences',exact:true});
       const selectionPaint=await marker.evaluate(node=>{

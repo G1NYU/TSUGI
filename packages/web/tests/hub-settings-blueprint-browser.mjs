@@ -289,7 +289,7 @@ export async function verifyHubSettingsBlueprintBrowser({browser,origin,installD
           });
           return {width:epub.width,height:epub.height,gap:pdf.left-epub.right,below:surface.top-node.getBoundingClientRect().bottom,left:Math.abs(surface.left-node.getBoundingClientRect().left),inset:Math.abs(epub.left-node.getBoundingClientRect().left),centers};
         });
-        assert.ok(geometry.width>=64&&geometry.height>=44&&geometry.gap>=12&&geometry.below>=14&&geometry.left<=1&&Math.abs(geometry.inset-4)<=1&&geometry.centers.every(offset=>offset<=1),
+        assert.ok(geometry.width>=64&&geometry.height>=44&&geometry.gap>=12&&geometry.below>=14&&geometry.left<=1&&Math.abs(geometry.inset)<=1&&geometry.centers.every(offset=>offset<=1),
           'Books format shortcuts have clearance and align with the settings surface: '+JSON.stringify(geometry));
         await nav.getByRole('button',{name:'EPUB',exact:true}).press('ArrowRight');
         assert.equal(await nav.getByRole('button',{name:'PDF',exact:true}).getAttribute('aria-pressed'),'true');

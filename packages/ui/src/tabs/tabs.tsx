@@ -208,7 +208,7 @@ export const TabsTrigger = React.forwardRef<
       {children}
       {animated && isMarked && (
         <motion.span
-          data-silk-tab-indicator=""
+          data-silk-tab-indicator={variant === 'pill' ? '' : undefined}
           layoutId={layoutId}
           transition={{ type: 'spring', stiffness: 500, damping: 38 }}
           className={cn(

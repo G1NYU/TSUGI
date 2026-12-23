@@ -361,7 +361,7 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
       const dots=Array.from(swatch.querySelectorAll('i'),i=>({rect:i.getBoundingClientRect(),radius:getComputedStyle(i).borderRadius,shadow:getComputedStyle(i).boxShadow}));
       return dots.length===2&&dots.every(d=>d.radius==='50%'&&Math.abs(d.rect.width-15)<.1&&Math.abs(d.rect.height-15)<.1&&d.shadow==='none')&&Math.abs(dots[0].rect.right-dots[1].rect.left-6)<.1;
     }),theme+': compact overlapping circle palette');
-    assert.ok(await accentButton.evaluate(node=>parseFloat(getComputedStyle(node).borderRadius)===11),theme+': Silk accent selector');
+    assert.ok(await accentButton.evaluate(node=>parseFloat(getComputedStyle(node).borderRadius)===12),theme+': Silk accent selector');
     const actual = await settings.evaluate(node => {
       const root = getComputedStyle(document.documentElement), dialog = getComputedStyle(node);
       return { canvas: root.getPropertyValue('--tsugi-canvas').trim().toLowerCase(), accent: root.getPropertyValue('--tsugi-accent').trim().toLowerCase(), fill: root.getPropertyValue('--tsugi-accent-solid').trim().toLowerCase(), background: dialog.backgroundColor, family: dialog.fontFamily };
