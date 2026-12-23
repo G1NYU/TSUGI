@@ -1,27 +1,60 @@
-/* One dock in the existing rail, not a second toolbar over the content.
-   Pill movement keeps the project’s existing SelectionGlide material. */
+/* Soft Touch: one recessed track and a travelling, flat selection.
+   Keep the existing vertical/horizontal geometry and SelectionGlide handoff. */
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill'] {
   --tsugi-media-dock-end-inset: 6px;
+  --tsugi-media-dock-skin: color-mix(in srgb,var(--tsugi-surface) 70%,var(--tsugi-panel));
+  --tsugi-pill-finish: none;
+  --tsugi-media-dock-selection: color-mix(in srgb,var(--tsugi-ink) 8%,var(--tsugi-media-dock-skin));
   padding-block:var(--tsugi-media-dock-end-inset);
-  border-radius:999px;
-  background:var(--tsugi-surface);
-  box-shadow:inset 0 0 0 1px var(--tsugi-line);
+  border-radius:16px;
+  background:var(--tsugi-media-dock-skin);
+  box-shadow:inset 2px 3px 5px #0007,inset -2px -2px 5px #ffffff07,0 1px 0 #ffffff08;
+}
+:root[data-host='desktop'] .tsugi-desktop-rail[data-expanded='true'] .tsugi-rail-media[data-selection-glide='pill'] {
+  border-radius:18px;
 }
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill'] > button {
-  border-radius:999px;
+  border-radius:12px;
+  padding-block-end:4px;
 }
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill'] > button:hover:not(:disabled) {
   color:var(--tsugi-ink);
-  background:color-mix(in srgb,var(--tsugi-ink) 11%,transparent);
+  background:color-mix(in srgb,var(--tsugi-ink) 7%,transparent);
+}
+:root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill'] > button[aria-current='page'] {
+  background:var(--tsugi-media-dock-selection);
+  box-shadow:none;
+  color:var(--tsugi-accent);
 }
 @media (forced-colors:none) {
-  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill']:has(> .tsugi-selection-glide[data-ready]:not([hidden])) > button[aria-current='page']:not(:hover) {
+  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill'] > button[aria-current='page'] > svg {
+    color:var(--tsugi-accent);
+  }
+  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill'] > button[aria-current='page']::after {
+    content:'';
+    position:absolute;
+    inset-inline-start:calc(50% - 2px);
+    inset-block-end:4px;
+    inline-size:4px;
+    block-size:4px;
+    border-radius:50%;
+    background:var(--tsugi-accent);
+    box-shadow:0 0 6px var(--tsugi-accent);
+    pointer-events:none;
+  }
+  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill']:has(> .tsugi-selection-glide[data-ready]:not([hidden])) > button[aria-current='page'] {
     background:transparent;
+    box-shadow:none;
+  }
+  :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill']:has(> .tsugi-selection-glide[data-ready]:not([hidden])) > button[aria-current='page']:hover:not(:disabled) {
+    color:var(--tsugi-accent);
+    background:color-mix(in srgb,var(--tsugi-ink) 4%,transparent);
   }
 }
 :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill'] > .tsugi-selection-glide {
-  background:color-mix(in srgb,var(--tsugi-accent) 15%,var(--tsugi-panel));
-  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tsugi-accent) 27%,var(--tsugi-line));
+  border-radius:11px;
+  background:var(--tsugi-media-dock-selection);
+  box-shadow:none;
 }
 @media (forced-colors:active) {
   :root[data-host='desktop'] .tsugi-desktop-rail .tsugi-rail-media[data-selection-glide='pill'] > .tsugi-selection-glide { display:none; }

@@ -168,8 +168,23 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     const command=taste.getByRole('region',{name:'TSUGI Command'});
     const query=command.getByRole('searchbox',{name:'Search or ask'});
     const wave=taste.getByRole('button',{name:'Open TSUGI Command',exact:true});
+    const crtTime=command.locator('.tsugi-taste-crt-top time');
+    assert.match(await crtTime.textContent(),/^\d{2}:\d{2}:\d{2} UTC$/);
+    assert.equal((await crtTime.getAttribute('datetime')).slice(11,19),(await crtTime.textContent()).slice(0,8),'CRT clock is actual UTC time');
     assert.equal(await wave.getAttribute('data-signal-state'),'standby');
     await feature.getByRole('heading',{name:'A film still in progress',exact:true}).waitFor();
+    if(screenshotDir) {
+      for(const [width,height] of [[2560,1440],[2048,1124],[1440,900],[440,900],[390,850]]){
+        await page.setViewportSize({width,height});
+        await taste.evaluate(el=>el.closest('main').scrollTo({top:0,behavior:'instant'}));
+        await page.evaluate(()=>document.fonts.ready);
+        await taste.locator('.tsugi-taste-hero-art img').first().evaluate(img=>img.decode());
+        await page.screenshot({path:join(screenshotDir,'taste-crt-idle-'+width+'.png'),animations:'disabled'});
+      }
+      await page.setViewportSize({width:1440,height:900});
+    }
+    if(process.env.TASTE_CRT_VISUAL_ONLY==='1')return;
+
     await showStats.press('Enter');
     assert.deepEqual(await statsCounts.allTextContents(),['11','10','1']);
     assert.deepEqual(await statsBreakdown.allTextContents(),['5','5','1']);
@@ -251,6 +266,32 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     assert.equal(await page.evaluate(()=>window.__stremioFixture.plannerRequests),0);
     await keyToggle.press('Enter');
     const scope=command.getByRole('combobox',{name:'Search in'});
+    // The supplied terminal commands remain local, and normal media titles stay searchable.
+    await scope.selectOption('terminal');
+    const runLocal=async value=>{await query.fill(value);await query.press('Enter');};
+    const log=command.getByRole('log',{name:'Terminal output'});
+    await runLocal('help');await log.getByText('Available commands',{exact:true}).waitFor();
+    await runLocal('whoami');await log.getByText('Active profile: Alex',{exact:true}).waitFor();
+    await runLocal('status');await log.getByText('AI provider configured for this session.',{exact:true}).waitFor();
+    await runLocal('scan');await log.getByText('Simulated port scan · No network access',{exact:true}).waitFor();
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await runLocal('matrix');
+    const rain=command.locator('.tsugi-taste-crt-matrix');
+    await rain.locator('xpath=self::*[@data-running]').waitFor();
+    await page.waitForFunction(()=>{const canvas=document.querySelector('.tsugi-taste-crt-matrix');return canvas?.getContext('2d')?.getImageData(0,0,canvas.width,canvas.height).data.some((value,index)=>index%4===1&&value>100);});
+    assert.ok(await rain.isVisible());
+    if(screenshotDir){await taste.evaluate(el=>el.closest('main').scrollTo(0,0));await page.screenshot({path:join(screenshotDir,'taste-crt-matrix.png'),animations:'allow'});}
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await rain.isVisible(),false,'reduced motion disables Matrix rendering');
+    await runLocal('matrix');await log.getByText('Matrix effect off',{exact:true}).waitFor();
+    await runLocal('clear');assert.equal(await log.count(),0);
+    await scope.selectOption('library');
+    await runLocal('/help');await log.getByText('Available commands',{exact:true}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.mediaQuestions),[],'local commands never call an AI provider');
+    await query.fill('Matrix');await query.press('Enter');
+    const matrixTitle=page.getByRole('dialog',{name:'My Library',exact:true});await matrixTitle.waitFor();
+    assert.equal(await matrixTitle.getByRole('searchbox',{name:'Search My Library'}).inputValue(),'Matrix');
+    await page.keyboard.press('Escape');await matrixTitle.waitFor({state:'hidden'});
     await query.fill('Inception');
     await query.press('Enter');
     const titleSearch=page.getByRole('dialog',{name:'My Library',exact:true});
@@ -259,14 +300,53 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.mediaQuestions),[],'a plain title is never sent to AI');
     await page.keyboard.press('Escape');
     await titleSearch.waitFor({state:'hidden'});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    if(screenshotDir){await page.setViewportSize({width:2560,height:1440});await taste.evaluate(el=>el.closest('main').scrollTo(0,0));await page.waitForTimeout(500);await page.screenshot({path:join(screenshotDir,'taste-crt-live-2560.png'),animations:'allow'});await page.setViewportSize({width:1440,height:900});}
     await query.fill('Who directed Inception?');
     await command.getByRole('button',{name:'Ask AI',exact:true}).waitFor();
     await query.press('Enter');
     await wave.locator('xpath=self::*[@data-signal-state="asking"]').waitFor();
+    const terminalAnswer=command.locator('.tsugi-taste-answer');
+    const answerText=terminalAnswer.locator('.tsugi-taste-answer-text');
+    const screen=command.locator('[data-ui="taste-crt-screen"]');
+    await terminalAnswer.locator('xpath=self::*[@data-answer-state="processing"]').waitFor();
+    assert.equal(await answerText.count(),0,'the terminal does not invent an answer while waiting');
+    assert.equal(await terminalAnswer.getByRole('status').textContent(),'Asking…');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'taste-crt-processing.png'),animations:'allow'});
+    const pendingPower=command.getByRole('button',{name:'Monitor power'});
+    const requestCount=await page.evaluate(()=>window.__stremioFixture.mediaQuestions.length);
+    await pendingPower.press('Enter');
+    assert.equal(await screen.locator('.tsugi-taste-crt-content').evaluate(el=>el.inert),true,'power-off during pending answers disables all hidden controls');
+    assert.ok(await pendingPower.evaluate(el=>document.activeElement===el),'power-off keeps keyboard focus on the visible hardware control');
     await page.evaluate(()=>window.__stremioFixture.finishQuestion());
+    await terminalAnswer.locator('xpath=self::*[@data-answer-state="complete"]').waitFor({state:'attached'});
+    await pendingPower.press('Enter');
+    await page.waitForFunction(()=>document.activeElement?.matches('.tsugi-taste-command-form input'));
+    assert.equal(await page.evaluate(()=>window.__stremioFixture.mediaQuestions.length),requestCount,'powering back on does not submit a second AI request');
+    await terminalAnswer.locator('xpath=self::*[@data-answer-state="complete"]').waitFor();
     await command.getByRole('status').getByText('Christopher Nolan directed Inception.',{exact:true}).waitFor();
     assert.equal(await command.getByRole('button',{name:'Expand answer'}).count(),0,'a short answer has no disclosure');
-    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'taste-enter-inception.png'),animations:'disabled'});
+    assert.ok(await answerText.evaluate(el=>el.closest('[data-ui="taste-crt-screen"]')!==null),'answer appears inside the real CRT glass');
+    assert.equal(await command.locator('[class*="receipt"],[class*="printer"]').count(),0,'no receipt printer remains');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'taste-crt-inception.png'),animations:'disabled'});
+    const power=command.getByRole('button',{name:'Monitor power'});
+    const brightness=command.getByRole('button',{name:'Adjust monitor brightness'});
+    const contrast=command.getByRole('button',{name:'Adjust monitor contrast'});
+    for(const [control,variable] of [[brightness,'--taste-crt-brightness'],[contrast,'--taste-crt-contrast']]){
+      const previous=await screen.evaluate((el,v)=>el.style.getPropertyValue(v),variable);
+      await control.press('Enter');
+      assert.notEqual(await screen.evaluate((el,v)=>el.style.getPropertyValue(v),variable),previous,'hardware dial changes actual CRT filter');
+    }
+    await power.press('Enter');
+    assert.equal(await power.getAttribute('aria-pressed'),'false');
+    assert.equal(await screen.locator('.tsugi-taste-crt-content').evaluate(el=>el.inert),true,'powered-off glass cannot submit or focus hidden controls');
+    await power.press('Enter');
+    assert.equal(await power.getAttribute('aria-pressed'),'true');
+    assert.equal(await screen.locator('.tsugi-taste-crt-content').evaluate(el=>el.inert),false);
+    await page.waitForFunction(()=>document.activeElement?.matches('.tsugi-taste-command-form input'));
+    assert.ok(await query.evaluate(el=>getComputedStyle(el).outlineColor==='rgb(51, 255, 102)'),'CRT keyboard focus is phosphor green');
+    await command.getByRole('status').getByText('Christopher Nolan directed Inception.',{exact:true}).waitFor();
+    await page.emulateMedia({reducedMotion:'reduce'});
     await scope.selectOption('movie');
     await query.fill('What is an original score?');
     await query.press('Enter');
@@ -274,6 +354,7 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     await page.evaluate(()=>window.__stremioFixture.finishQuestion());
     await command.getByRole('status').getByText('An original score is composed for the film.').waitFor();
     assert.equal(await wave.getAttribute('data-signal-state'),'answer');
+    assert.equal(await answerText.evaluate(el=>getComputedStyle(el).animationName),'none','reduced motion presents the full answer immediately');
     assert.deepEqual(await page.evaluate(()=>window.__stremioFixture.mediaQuestions),[
       {provider:'gemini',kind:'media-question',domain:'media',prompt:'Who directed Inception?'},
       {provider:'gemini',kind:'media-question',domain:'movies',prompt:'What is an original score?'},
@@ -294,6 +375,7 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
       assert.equal(await answerBody.textContent(),summary,category+' starts with the short preview');
       assert.equal(await disclosure.getAttribute('aria-expanded'),'false');
       assert.equal(await disclosure.getAttribute('aria-controls'),await answerBody.getAttribute('id'));
+      assert.ok(await answerText.evaluate(el=>el.clientWidth<=el.parentElement.clientWidth&&el.scrollWidth<=el.clientWidth+1),'the terminal answer fits both desktop and compact command lanes');
       const measured=await disclosure.boundingBox();
       assert.ok(measured&&measured.height>=44&&measured.x>=0&&measured.x+measured.width<=width);
       const requests=await page.evaluate(()=>window.__stremioFixture.mediaQuestions.length);
@@ -464,16 +546,17 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
       assert.ok(controls&&controls.x>=0&&controls.x+controls.width<=width&&headingBox.y>=controls.y+controls.height,JSON.stringify({headingBox,closeButton:controls,width}));
       const spacing = await command.evaluate(el=>{
         const search=el.querySelector('input').getBoundingClientRect();
-        const panel=el.getBoundingClientRect(), header=el.querySelector('header').getBoundingClientRect();
-        const form=el.querySelector('form').getBoundingClientRect();
-        return { searchInset:Math.round(search.left-panel.left),formInset:Math.round(form.left-panel.left),
-          headerInset:Math.round(header.left-panel.left), controlGap:Math.round(form.top-header.bottom) };
+        const panel=el.getBoundingClientRect(), glass=el.querySelector('[data-ui="taste-crt-screen"]').getBoundingClientRect();
+        const form=el.querySelector('form').getBoundingClientRect(), avatar=el.querySelector('.tsugi-taste-core').getBoundingClientRect();
+        const heroNode=el.closest('.tsugi-taste-hero'),hero=heroNode.getBoundingClientRect(),heroStyle=getComputedStyle(heroNode),featured=el.closest('.tsugi-taste-hero').querySelector('.tsugi-taste-hero-copy').getBoundingClientRect();
+        const contains=r=>r.left>=glass.left&&r.right<=glass.right+1&&r.top>=glass.top&&r.bottom<=glass.bottom+1;
+        return { searchInset:Math.round(search.left-glass.left),formInset:Math.round(form.left-glass.left),
+          rightInset:Math.round(glass.right-form.right),centerDelta:Math.abs((panel.left+panel.right-hero.left-hero.right-parseFloat(heroStyle.paddingLeft)+parseFloat(heroStyle.paddingRight))/2),
+          searchInside:contains(form)&&contains(search),avatarInside:contains(avatar),beforeFeature:panel.bottom<=featured.top+1,avatarToSearch:form.top-avatar.bottom };
       });
-      assert.ok(spacing.formInset===0&&spacing.formInset===spacing.headerInset&&spacing.searchInset>=0);
-      assert.ok(spacing.controlGap>=5&&spacing.controlGap<=12,JSON.stringify(spacing));
+      assert.ok(spacing.searchInside&&spacing.avatarInside&&spacing.beforeFeature&&spacing.centerDelta<=3&&Math.abs(spacing.formInset-spacing.rightInset)<=2&&spacing.avatarToSearch>=0,JSON.stringify(spacing));
       console.log('Taste layout',width,{workspaceLeft:content.x,workspaceRight:width-content.x-content.width,closeClearance:controls ? Math.round(headingBox.y-controls.y-controls.height) : null,...spacing});
-      await taste.evaluate(el=>el.closest('main').scrollTo(0,0));
-      await taste.locator('.tsugi-taste-hero').evaluate(el=>el.scrollIntoView({block:'nearest'}));
+      await taste.evaluate(el=>el.closest('main').scrollTo({top:0,behavior:'instant'}));
       if(screenshotDir){
         await page.screenshot({path:join(screenshotDir,'watch-your-taste-'+width+'.png'),animations:'disabled'});
         if([2560,2048,1707,440].includes(width)){
@@ -541,7 +624,9 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
       await provider.selectOption('gemini');
       await input.scrollIntoViewIfNeeded();
       const bounds=await input.boundingBox();
-      assert.ok(bounds && bounds.height>=44 && Math.abs(bounds.x-headingBox.x)<=1 && bounds.x+bounds.width<=width+1,'settings field shares the title gutter and has a usable target');
+      const bezelSettings=await settings.locator(':scope > div').boundingBox();
+      const peer=await provider.boundingBox();
+      assert.ok(bounds&&bezelSettings&&peer&&bounds.height>=44&&Math.abs(bounds.x-peer.x)<=1&&Math.abs(bounds.width-peer.width)<=1&&bounds.x>=bezelSettings.x-1&&bounds.x+bounds.width<=bezelSettings.x+bezelSettings.width+1&&bounds.x+bounds.width<=width+1,'CRT settings fields align within the expanded bezel and have usable targets');
       if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-taste-ai-settings-'+width+'.png'),animations:'disabled'});
       await provider.selectOption('none');
       await keyToggle.click();

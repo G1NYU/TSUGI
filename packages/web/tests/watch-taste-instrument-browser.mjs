@@ -289,12 +289,12 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
           const {clipPath,fontSize}=getComputedStyle(el);
           return {
             mask:clipPath,font:parseFloat(fontSize),
-            heroGap:rect(command).top-frame.bottom,activityGap:rect(journal).top-rect(command).bottom,
+            heroGap:rect(command).top-rect(hero.querySelector('.tsugi-taste-hero-masthead')).bottom,activityGap:rect(journal).top-frame.bottom,
             libraryGap:rect(library).top-rect(journal).bottom,
             eyebrowGap:type.top-rect(copy.querySelector('.tsugi-taste-eyebrow')).bottom,
             typeInside:lines.every(line=>line.left>=frame.left+8 && line.right<=frame.right-8 && line.top>=frame.top+8 && line.bottom<=frame.bottom-8),
-            settingsToSearch:rect(input).top-rect(settings).bottom,
-            leftEdges:[rect(hero.querySelector('.tsugi-taste-hero-masthead h3')).left,rect(input).left,rect(journal).left,rect(library).left],
+            settingsToSearch:rect(settings).top-rect(input).bottom,
+            leftEdges:[rect(hero.querySelector('.tsugi-taste-hero-masthead h3')).left,rect(journal).left,rect(library).left], monitorBeforeFeature:rect(command).bottom<=rect(copy).top+1,
             fullWidth:document.documentElement.scrollWidth,
             hasArt:!!artwork,
           };
@@ -311,10 +311,10 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
         }
         assert.equal(layout.mask,'none','headline animation must not leave the glyphs masked');
         assert.ok(layout.typeInside && layout.hasArt && layout.fullWidth<=width+1,JSON.stringify(layout));
-        assert.ok(layout.font>=(width===440?35:85),'preserve oversized display type');
-        assert.ok(layout.eyebrowGap>=8 && layout.settingsToSearch>=5,'keep breathing room around titles');
+        assert.ok(layout.font>=(width===440?28:40)&&layout.monitorBeforeFeature,'the featured title follows the monitor centerpiece');
+        assert.ok(layout.eyebrowGap>=8 && layout.settingsToSearch>=0,'keep breathing room around titles and bezel');
         assert.ok(Math.max(...layout.leftEdges)-Math.min(...layout.leftEdges)<=1,'section headings share a left edge');
-        assert.ok(layout.heroGap>=12 && layout.heroGap<=24 && layout.activityGap>=20 && layout.libraryGap>=22,
+        assert.ok(layout.heroGap>=8 && layout.activityGap>=0 && layout.libraryGap>=22,
           'the command deck is tight without crowding adjacent sections');
         await hero.locator('.tsugi-taste-hero-queue button').nth(1).hover();
         await hero.getByRole('button',{name:'Resume watching',exact:true}).focus();
@@ -389,14 +389,12 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
           command.locator('summary').boundingBox(),
         ]);
         assert.ok(form&&stage&&settings,'Taste controls remain present');
-        assert.ok(settings.y+settings.height<=form.y&&settings.x+settings.width<=form.x+form.width+1,
-          'AI settings clears and right-aligns with the form at '+width);
+        assert.ok(settings.y>=form.y+form.height,'AI settings lives in the bezel below the screen at '+width);
         const activityBar=await taste.locator('.tsugi-taste-timeline-cell i').first().boundingBox();
         const activityCell=await taste.locator('.tsugi-taste-timeline-cell').first().boundingBox();
         assert.ok(activityBar&&activityBar.height>=34&&activityCell&&activityCell.height>=38,'activity track and count lane retain usable geometry at '+width);
-        if(width>440) assert.ok(form.y+form.height<stage.y+stage.height-8&&form.y-stage.y<100,
-          'Search is raised toward the top of the command deck at '+width);
-        else assert.ok(form.y+form.height<=stage.y,'Search stays above the avatar in the compact layout');
+        const glass=await command.locator('[data-ui="taste-crt-screen"]').boundingBox();
+        assert.ok(glass&&form.y>=stage.y+stage.height&&[form,stage].every(r=>r.x>=glass.x&&r.x+r.width<=glass.x+glass.width+1&&r.y>=glass.y&&r.y+r.height<=glass.y+glass.height+1),'Search and avatar stay inside the CRT glass at '+width);
       }
       await page.setViewportSize({width:2560,height:1440});
       await top();
@@ -430,15 +428,15 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
         const ctx=canvas.getContext('2d');
         ctx.drawImage(image,0,0);
         const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data;
-        let cool=0,other=0;
+        let phosphor=0,other=0;
         for(let i=0;i<rgba.length;i+=4) {
           const r=rgba[i],g=rgba[i+1],b=rgba[i+2];
-          if (b>r+16&&b>=g+5&&b>89) cool++;
-          if (r>g+18&&r>b+14 || g>r+15&&g>b+14) other++;
+          if (g>r+15&&g>b+14&&g>89) phosphor++;
+          if (r>g+18&&r>b+14 || b>r+16&&b>=g+5&&b>89) other++;
         }
-        return {cool,other};
+        return {phosphor,other};
       },shot.toString('base64'));
-      assert.ok(colors.cool>130 && colors.cool>colors.other*4,JSON.stringify(colors));
+      assert.ok(colors.phosphor>130 && colors.phosphor>colors.other*4,JSON.stringify(colors));
       console.log('Taste particle portrait',state,colors);
     };
 
@@ -489,7 +487,7 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
       await fallback.waitFor();
       await page.emulateMedia({reducedMotion:'reduce'});
       await fallback.waitFor();
-      assert.equal(await fallback.evaluate(el=>getComputedStyle(el).color),'rgb(173, 200, 235)');
+      assert.equal(await fallback.evaluate(el=>getComputedStyle(el).color),'rgb(118, 255, 154)');
       assert.equal(await core.locator('.tsugi-taste-core-stage > canvas').isVisible(),false);
       const bounds=await fallback.boundingBox();
       assert.ok(bounds.width<=440&&bounds.height>=100);
@@ -503,7 +501,7 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
         probe.remove();
         return matches;
       }),'forced colors use the system button foreground');
-      console.log('PASS silver-blue WebGL portrait states, no stage shadow and compact static portrait');
+      console.log('PASS phosphor-green WebGL portrait states, no stage shadow and compact static portrait');
       return;
     }
     await query.fill('Inception');

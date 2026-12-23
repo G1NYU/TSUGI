@@ -1369,21 +1369,14 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await watchNavigation.getByRole('button',{name:'Release calendar',exact:true}).click();
     await watch.locator('[data-watch-pane="calendar"]').waitFor();
     const calendar=board.locator('[data-ui="series-discovery"][data-calendar]');
-    await calendar.locator('[data-feed="streaming-today"]').getByRole('button',{name:/Family Guy/}).waitFor();
+    await calendar.locator('[data-feed="streaming-today"]').getByRole('button',{name:/View series: Family Guy/}).waitFor();
     assert.equal(await calendar.locator('[data-ui="series-discovery-category"]').count(),0);
     await page.mouse.move(0,0);
-    assert.ok(await calendar.locator('.tsugi-watch-calendar-list').first().evaluate(node=>{
-      const probe=document.createElement('span');
-      node.append(probe);
-      probe.style.background='var(--tsugi-row)';const base=getComputedStyle(probe).backgroundColor;
-      probe.style.background='var(--tsugi-row-alt)';const alternate=getComputedStyle(probe).backgroundColor;probe.remove();
-      const rows=[...node.querySelectorAll('.tsugi-watch-calendar-row')];
-      return rows.length>=2&&base!==alternate&&rows.every((row,i)=>getComputedStyle(row).backgroundColor===(i%2?alternate:base));
-    }),'calendar rows use the same alternating palette tokens as Music');
-    assert.ok(await calendar.locator('.tsugi-watch-calendar-list').first().evaluate(node=>{
-      const rule=getComputedStyle(node,'::before'),rows=[...node.querySelectorAll('.tsugi-watch-calendar-row')];
-      return rule.width==='1px'&&rule.position==='absolute'&&rule.pointerEvents==='none'&&rule.content!=='none'&&rows.length>0&&rows.every((row,i)=>getComputedStyle(row).borderBottomWidth===(i===rows.length-1?'0px':'1px'));
-    }),'calendar has a center rule and subtle horizontal item separators');
+    const calendarSizes=await calendar.locator('[data-feed="streaming-today"] [data-ui="release-calendar-card"]').first().evaluate(card=>{
+      const c=card.getBoundingClientRect(),p=card.querySelector('.tsugi-watch-calendar-art').getBoundingClientRect();
+      return {landscape:c.width>c.height,portrait:Math.abs(p.width/p.height-2/3)<0.02};
+    });
+    assert.ok(calendarSizes.landscape&&calendarSizes.portrait,'release shelf cards use the compact landscape/portrait composition');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-redesign-calendar.png'),animations:'disabled'});
     await watchNavigation.getByRole('button',{name:'Home',exact:true}).click();
     await film.waitFor();
@@ -3082,7 +3075,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     assert.equal(await previewRows.getByText('Wrong weekday fixture',{exact:true}).count(),0);
     assert.equal(await publicAnime.locator('[data-ui="anime-schedule-preview"]').getByText('Completed seasonal fixture',{exact:true}).count(),0);
     const genreLinks=publicAnime.locator('[data-ui="anime-genre-discovery"]');
-    assert.equal(await genreLinks.getByRole('button').count(),12);
+    assert.equal(await genreLinks.locator('[data-tabs-value]').count(),12);
     assert.equal(await publicAnime.getByRole('heading',{name:'Romance anime',exact:true}).count(),0);
     assert.deepEqual(animeGenreRequests,[],'no isolated romance feed or eager genre fan-out');
     const extendedHero=await featuredHero.evaluate(hero=>{

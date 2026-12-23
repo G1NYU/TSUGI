@@ -5,7 +5,15 @@ type Item=CatalogPage['items'][number];
 export type SeriesFeed='streaming-today'|'streaming-tomorrow'|'broadcast-us'|'broadcast-gb'|'broadcast-ca'|'broadcast-au';
 export const seriesCategories=['korean-dramas','drama','crime','thriller','comedy','science-fiction','fantasy','romance','action','mystery','documentaries'] as const;
 export type SeriesCategory=typeof seriesCategories[number];
-type ShowRow={item:Item;genres:string[];country:string;language:string;kind:string;rating:number;status?:TvmazeStatus};
+export type TvmazeEpisode={id?:number;name?:string;season?:number;number?:number;airtime?:string;airstamp?:string;runtime?:number;network?:string;timezone?:string};
+export type TvmazeScheduleItem=Item&{episode?:TvmazeEpisode};
+// A rendering identity only. All playback, queue and tracking use the mapped show ID.
+export function tvmazeScheduleKey(item:Pick<TvmazeScheduleItem,'id'|'episode'>):string{
+  const ep=item.episode;
+  if(!ep)return item.id;
+  return JSON.stringify([item.id,ep.id??null,ep.id?null:[ep.season,ep.number,ep.airstamp,ep.name]]);
+}
+type ShowRow={item:Item;episode?:TvmazeEpisode;genres:string[];country:string;language:string;kind:string;rating:number;status?:TvmazeStatus};
 export type TvmazeStatus='Running'|'Ended'|'To Be Determined'|'In Development';
 export type TvmazeGenreInfo={rating:number;status?:TvmazeStatus;genres:string[]};
 type CategoryRows=Record<SeriesCategory,Item[]>;
@@ -29,28 +37,41 @@ function plainSummary(value:unknown):string|undefined{
 }
 /** Preserve real external IDs. A TVmaze show or episode number is NOT an
  * addon playback identity. Only shows with an explicit IMDb mapping enter Watch. */
-function parseRows(value:unknown):ShowRow[]{
+function parseRows(value:unknown, preserveEpisodes=false):ShowRow[]{
   if(!Array.isArray(value)||value.length>10000)throw new Error('tvmaze-response');
   const seen=new Set<string>(),items:ShowRow[]=[];
   for(const entry of value){
     const row=object(entry),show=object(row.show??object(row._embedded).show??row),external=object(show.externals);
     const id=external.imdb,name=clean(show.name,512);
-    if(typeof id!=='string'||!/^tt[0-9]{1,12}$/.test(id)||!name||seen.has(id))continue;
+    if(typeof id!=='string'||!/^tt[0-9]{1,12}$/.test(id)||!name)continue;
     if(show.type==='Animation'&&Array.isArray(show.genres)&&show.genres.includes('Anime'))continue;
     if(Array.isArray(show.genres)&&show.genres.some(g=>g==='Anime'||g==='Adult'))continue;
     if(show.type!=='Scripted'&&show.type!=='Animation'&&show.type!=='Documentary')continue;
     const images=object(show.image),art=poster(images.medium)??poster(images.original);
     const premiered=typeof show.premiered==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(show.premiered)?show.premiered:undefined;
-    seen.add(id);
     const network=object(show.network),channel=object(show.webChannel);
     const country=clean(object(network.country).code??object(channel.country).code,2)??'';
+    const scheduling=!!(row.show||object(row._embedded).show);
+    // Episode identities and metadata accompany the explicit IMDb-mapped show;
+    // index/search rows must not accidentally present a show name as an episode.
+    const provider=object(row._embedded).show?channel:network;
+    const integer=(value:unknown,min:number,max:number)=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=min&&value<=max?value:undefined;
+    const stamp=typeof row.airstamp==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/.test(row.airstamp)&&Number.isFinite(Date.parse(row.airstamp))?row.airstamp:undefined;
+    const airtime=typeof row.airtime==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(row.airtime)?row.airtime:undefined;
+    const episode:TvmazeEpisode|undefined=scheduling?{
+      ...(integer(row.id,1,Number.MAX_SAFE_INTEGER)!==undefined?{id:integer(row.id,1,Number.MAX_SAFE_INTEGER)}:{}),name:clean(row.name,256),season:integer(row.season,0,9999),number:integer(row.number,0,99999),airtime,airstamp:stamp,runtime:integer(row.runtime,1,10080),
+      network:clean(provider.name,100),timezone:clean(object(provider.country).timezone,100)
+    }:undefined;
+    const key=preserveEpisodes&&episode?tvmazeScheduleKey({id,episode}):id;
+    if(seen.has(key))continue;
+    seen.add(key);
     const language=clean(show.language,64)??'';
     const genres=Array.isArray(show.genres)?show.genres.filter((g):g is string=>typeof g==='string'&&g.length<=64):[];
     const score=object(show.rating).average;
     const rating=typeof score==='number'&&Number.isFinite(score)&&score>=0&&score<=10?score:0;
     const status:TvmazeStatus|undefined=show.status==='Running'||show.status==='Ended'||show.status==='To Be Determined'||show.status==='In Development'?show.status:undefined;
     const description=plainSummary(show.summary);
-    items.push({item:{id,imdbId:id,mediaType:'series',name,poster:art,releaseInfo:premiered,...(description?{description}:{})},genres,country,language,kind:show.type,rating,status});
+    items.push({item:{id,imdbId:id,mediaType:'series',name,poster:art,releaseInfo:premiered,...(description?{description}:{})},episode,genres,country,language,kind:show.type,rating,status});
   }
   return items;
 }
@@ -130,7 +151,7 @@ async function request(path:string,signal:AbortSignal):Promise<ShowRow[]>{
   try{
     for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>limit)throw new Error('tvmaze-response');raw+=decoder.decode(value,{stream:true});}
     raw+=decoder.decode();
-    return parseRows(JSON.parse(raw));
+    return parseRows(JSON.parse(raw),path.startsWith('/schedule'));
   }finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
 }
 async function cachedRows(path:string,signal:AbortSignal):Promise<ShowRow[]>{
@@ -143,8 +164,15 @@ async function cachedRows(path:string,signal:AbortSignal):Promise<ShowRow[]>{
   }
   return rows;
 }
-export async function loadTvmazeFeed(feed:SeriesFeed,signal:AbortSignal):Promise<Item[]>{
-  return (await cachedRows(tvmazeFeedPath(feed),signal)).slice(0,40).map(row=>row.item);
+export async function loadTvmazeFeed(feed:SeriesFeed,signal:AbortSignal,includeEpisodes=false):Promise<TvmazeScheduleItem[]>{
+  const rows=await cachedRows(tvmazeFeedPath(feed),signal);
+  const seen=new Set<string>();
+  const selected=includeEpisodes?rows:rows.filter(({item})=>{
+    if(seen.has(item.id))return false;
+    seen.add(item.id);
+    return true;
+  });
+  return selected.slice(0,40).map(({item,episode})=>episode?{...item,episode}:item);
 }
 // Share one bounded sample of the TVmaze show index across every genre shelf.
 // The public API pages by show ID, not popularity. Spaced pages include older

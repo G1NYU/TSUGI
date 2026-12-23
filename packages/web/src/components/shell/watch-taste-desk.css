@@ -93,17 +93,6 @@
 .tsugi-taste-desk .tsugi-taste-hero-queue { max-inline-size:348px; inline-size:100%; align-self:end; justify-self:end; gap:7px; }
 .tsugi-taste-desk .tsugi-taste-hero-queue button { padding:2px; min-block-size:44px; }
 .tsugi-taste-desk .tsugi-taste-hero .tsugi-taste-signal { max-inline-size:230px; inline-size:100%; }
-.tsugi-taste-desk .tsugi-taste-command-deck {
-  --taste-core-stage-height:clamp(128px,8cqi,164px);
-  display:grid; grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);
-  align-items:start; column-gap:clamp(18px,3cqi,72px); margin-block:clamp(12px,1.15cqi,24px) clamp(20px,1.35cqi,32px);
-}
-.tsugi-taste-desk .tsugi-taste-command { display:grid; align-content:start; margin:0; gap:10px; min-inline-size:0; }
-.tsugi-taste-desk .tsugi-taste-command-controls {
-  display:grid; align-content:center; gap:6px; min-block-size:var(--taste-core-stage-height);
-}
-.tsugi-taste-desk .tsugi-taste-command-head { justify-content:flex-end; padding-block-end:0; }
-.tsugi-taste-desk .tsugi-taste-command :is(h2,h3) { font-family:var(--desk-display); }
 .tsugi-taste-desk .tsugi-taste-command h2.tsugi-taste-instrument-title,
 .tsugi-taste-desk .tsugi-taste-section-head h2 {
   font:var(--tsugi-type-header);
@@ -113,21 +102,6 @@
   font:650 clamp(16px,1cqi,22px)/1.25 var(--taste-instrument-font);
   letter-spacing:.01em;
 }
-.tsugi-taste-desk .tsugi-taste-command-form { grid-template-columns:minmax(122px,.27fr) minmax(0,1fr) auto; gap:0; padding:4px;
-  background:color-mix(in srgb,var(--tsugi-surface) 94%,var(--desk-accent));
-  border-radius:var(--tsugi-radius-control,8px);
-  box-shadow:inset 0 0 0 1px var(--tsugi-line);
-}
-.tsugi-taste-desk .tsugi-taste-command-form :is(select,input) {
-  border:0; background:transparent; min-block-size:48px;
-}
-.tsugi-taste-desk .tsugi-taste-command-form select { color:var(--desk-muted); font-weight:550; display:flex; align-items:center; justify-content:flex-start; text-align:start; text-align-last:start; line-height:normal; padding-block:0; padding-inline-start:10px; }
-.tsugi-taste-desk .tsugi-taste-command-form select option { color:var(--tsugi-ink); background:var(--tsugi-canvas); }
-.tsugi-taste-desk .tsugi-taste-command-form > button {
-  background:color-mix(in srgb,var(--desk-accent) 15%,var(--tsugi-surface)); padding-inline:clamp(10px,1.3cqi,21px); white-space:nowrap;
-}
-.tsugi-taste-desk .tsugi-taste-answer { padding-block-start:5px; align-self:start; }
-.tsugi-taste-desk .tsugi-taste-answer p { font-size:16px; }
 .tsugi-taste-desk .tsugi-taste-core {
   position:relative; display:grid; grid-template-columns:minmax(0,1fr); gap:3px; align-self:start;
   inline-size:100%; min-inline-size:0; min-block-size:0; padding:0;
@@ -226,9 +200,7 @@
 .tsugi-taste-desk .tsugi-taste-mission-actions > button { background:none; box-shadow:none; }
 @media(prefers-reduced-motion:no-preference) {
   .tsugi-taste-desk .tsugi-taste-hero-copy h2 { animation:desk-headline-in 510ms cubic-bezier(.22,1,.36,1) both; }
-  .tsugi-taste-desk .tsugi-taste-answer { animation:desk-answer-in 180ms ease-out both; }
   @keyframes desk-headline-in { from{opacity:0; transform:translateY(6px)} to{opacity:1; transform:none} }
-  @keyframes desk-answer-in { from{opacity:0; transform:translateY(4px)} to{opacity:1; transform:none} }
 }
 @container taste-journal (max-width:760px) {
   .tsugi-taste-desk .tsugi-taste-hero { grid-template-columns:minmax(0,1fr); padding:15px; gap:12px; }
@@ -239,9 +211,6 @@
   .tsugi-taste-hero-masthead { align-items:flex-start; flex-direction:column; }
   .tsugi-taste-hero-masthead .tsugi-taste-clock { flex:none; margin-inline-start:0; }
   .tsugi-taste-desk .tsugi-taste-hero-queue { justify-self:start; max-inline-size:265px; }
-  .tsugi-taste-desk .tsugi-taste-command-deck { --taste-core-stage-height:138px; grid-template-columns:minmax(0,1fr); gap:10px; }
-  .tsugi-taste-desk .tsugi-taste-command-controls { min-block-size:0; }
-  .tsugi-taste-desk .tsugi-taste-command-form { grid-template-columns:minmax(0,1fr) auto; }
   .tsugi-taste-timeline-date { display:grid; justify-items:center; align-content:center; gap:0; font-size:10px; white-space:normal; }
   .tsugi-taste-timeline-labels > span { font-size:11px; gap:4px; }
   .tsugi-taste-timeline-labels svg { inline-size:12px; block-size:12px; }

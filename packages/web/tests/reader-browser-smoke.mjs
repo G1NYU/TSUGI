@@ -10,6 +10,7 @@ import { verifyWatchHeroHandoffBrowser } from './watch-hero-handoff-browser.mjs'
 import { verifyWatchPreparedReentryBrowser } from './watch-prepared-reentry-browser.mjs';
 import { verifyWatchHomeLauncherOrderBrowser } from './watch-home-launcher-order-browser.mjs';
 import { verifyCarouselMotionBrowser } from './carousel-motion-browser.mjs';
+import { verifyReleaseCalendarBrowser } from './release-calendar-browser.mjs';
 import { verifyWatchCollectionResultArrowsBrowser } from './watch-collection-result-arrows-browser.mjs';
 import { verifyWatchAioHomeLifecycleBrowser } from './watch-aio-home-lifecycle-browser.mjs';
 import { verifyVideoTextBrowser } from './video-text-browser.mjs';
@@ -877,6 +878,7 @@ readerSmoke: try {
     ['verifyWatchHomeLauncherOrderBrowser', browser => verifyWatchHomeLauncherOrderBrowser({ browser, origin, installDesktopFixture })],
     ['verifyWatchCustomPosterBrowser', browser => verifyWatchCustomPosterBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyWatchSpotlightArtworkBrowser', browser => verifyWatchSpotlightArtworkBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
+    ['verifyReleaseCalendarBrowser', browser => verifyReleaseCalendarBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyWatchCollectionResultArrowsBrowser', browser => verifyWatchCollectionResultArrowsBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyWatchAioHomeLifecycleBrowser', browser => verifyWatchAioHomeLifecycleBrowser({ browser, origin, installDesktopFixture })],
     ['verifyWatchProviderCataloguesBrowser', browser => verifyWatchProviderCataloguesBrowser({ browser, origin, installDesktopFixture, screenshotDir })],

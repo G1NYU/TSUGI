@@ -30,14 +30,19 @@ export function TasteAnswer({ answer }: { answer: string }) {
       ? sentence
       : (space > boundary / 2 ? prefix.slice(0, space) : prefix).trimEnd() + '…';
   }
-  return <div className="tsugi-taste-answer">
-    <div role="status">
-      <small><Trans>AI answer · Not checked against your library or catalogue</Trans></small>
-      <p id={id} dir="auto" data-expanded={expanded || undefined} tabIndex={expanded ? 0 : undefined} data-focus="own">{expanded || !canExpand ? answer : preview}</p>
+  return <div className="tsugi-taste-answer" data-answer-state={answer ? 'complete' : 'processing'}>
+    <div className="tsugi-taste-crt-status" role={answer ? undefined : 'status'}>
+      <i aria-hidden="true"/>{answer ? t`Answer ready` : t`Asking…`}
     </div>
-    {canExpand && <button type="button" ref={disclosure} className="tsugi-taste-link" data-focus="own" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(value => !value)}>
-      {expanded ? t`Collapse answer` : t`Expand answer`}
-    </button>}
+    {!!answer && <article className="tsugi-taste-answer-text">
+      <div role="status">
+        <small><Trans>AI answer · Not checked against your library or catalogue</Trans></small>
+        <p id={id} dir="auto" data-expanded={expanded || undefined} tabIndex={expanded ? 0 : undefined} data-focus="own">{expanded || !canExpand ? answer : preview}</p>
+      </div>
+      {canExpand && <button type="button" ref={disclosure} className="tsugi-taste-link" data-focus="own" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(value => !value)}>
+        {expanded ? t`Collapse answer` : t`Expand answer`}
+      </button>}
+    </article>}
   </div>;
 }
 

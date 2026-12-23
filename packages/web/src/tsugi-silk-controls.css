@@ -144,6 +144,9 @@
   box-shadow:none!important;
   white-space:nowrap;
 }
+/* Edge controls must not paint over a visible label when disabled, even
+   inside hubs that assign their own generic disabled-button opacity. */
+:root[data-host='desktop'] .tsugi-beui-track > button[aria-controls]:disabled {visibility:hidden;pointer-events:none;}
 .tsugi-beui-trigger svg {width:17px;height:17px;flex:none;}
 .tsugi-beui-trigger [data-count-badge] {margin-inline-start:4px;}
 @media (pointer:coarse), (max-width:760px) {

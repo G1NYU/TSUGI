@@ -196,12 +196,7 @@
 .tsugi-watch-discover-tools{display:grid;gap:16px;min-width:0}
 .tsugi-watch-filter-row,.tsugi-watch-filter-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .tsugi-watch-discover-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,154px),1fr));gap:24px 16px;align-items:start;min-width:0}
-.tsugi-watch-calendar-heading{margin-block-end:12px}
-.tsugi-watch-calendar-list{display:grid;gap:10px;min-width:0}
-.tsugi-watch-calendar-row{display:grid;grid-template-columns:56px minmax(0,1fr) auto;align-items:center;gap:16px;min-width:0;padding:5px 0;text-align:start;background:transparent;color:var(--tsugi-ink);border:0}
-.tsugi-watch-calendar-art{position:relative;display:block;aspect-ratio:2/3;overflow:hidden;border-radius:var(--tsugi-radius-art);background:var(--tsugi-canvas)}
-.tsugi-watch-calendar-row strong,.tsugi-watch-calendar-row small{display:block;overflow-wrap:anywhere}
-.tsugi-watch-calendar-row:hover strong{color:var(--tsugi-accent)}
+
 .tsugi-watch-featured-index{font-size:12px;font-variant-numeric:tabular-nums;color:var(--tsugi-muted)}
 .tsugi-watch-featured{flex-direction:column;align-items:stretch;justify-content:flex-end;gap:16px}
 .tsugi-watch-featured-nav{align-self:flex-end;justify-content:flex-end;position:relative;z-index:1}
@@ -209,7 +204,7 @@
 .tsugi-watch-featured-copy>small{font-weight:650;letter-spacing:.12em;text-transform:uppercase}
 .tsugi-watch-featured-copy h2{font-size:clamp(32px,4.5vw,66px);font-weight:750;line-height:1.05;letter-spacing:-.045em}
 .tsugi-watch-featured-copy>p{max-width:58ch;line-height:1.65}
-@media(max-width:760px){.tsugi-watch-text-tabs{gap:6px}.tsugi-watch-featured-nav{align-self:flex-start;justify-content:flex-start}.tsugi-watch-discover-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,108px),1fr))}.tsugi-watch-calendar-row{gap:10px;grid-template-columns:44px minmax(0,1fr) auto}}
+@media(max-width:760px){.tsugi-watch-text-tabs{gap:6px}.tsugi-watch-featured-nav{align-self:flex-start;justify-content:flex-start}.tsugi-watch-discover-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,108px),1fr))}}
 
 .tsugi-watch-featured-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;min-width:0}
 .tsugi-watch-featured-actions .tsugi-watch-text-action{color:var(--tsugi-ink)}
@@ -542,27 +537,64 @@
 .tsugi-watch-catalogue-refresh{display:inline-flex;align-items:center;gap:6px;min-height:32px;font-size:12px;white-space:nowrap;}
 .tsugi-watch-catalogue-refresh svg{width:16px;height:16px;flex:none;}
 
-/* Calendar-only separators: preserve schedule order, keep posters/titles
- * together to the left and the action to the right. Compact widths keep
- * horizontal rules but drop the center rule so long titles can wrap. */
-:root[data-host='desktop'] .tsugi-watch-calendar-list{position:relative;gap:4px}
-:root[data-host='desktop'] .tsugi-watch-calendar-row{
-  padding:10px 12px;border-radius:9px;background:var(--tsugi-row);border-bottom:1px solid var(--tsugi-line);
+/* Regional release shelves use the existing Watch carousel and theme. */
+.tsugi-release-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;flex-wrap:wrap}
+.tsugi-release-toolbar .tsugi-watch-catalogue-tools{margin:0;margin-inline-start:auto;gap:6px}
+.tsugi-watch-board:has(>[data-calendar]){gap:16px}
+[data-calendar]{--tsugi-release-card-height:clamp(108px,6vw,150px);display:grid;gap:18px}
+[data-calendar]>:not([hidden])~:not([hidden]){margin-block:0}
+:root[data-host="desktop"] .tsugi-release-shelf [data-ui="media-row"]{padding-block:0}
+.tsugi-release-day{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.tsugi-release-day h2{font-size:clamp(20px,1.5vw,25px);line-height:1.2;font-weight:650;margin:0}
+.tsugi-release-day>span{display:inline-flex;padding:5px 10px;border-radius:20px;background:var(--tsugi-surface);color:var(--tsugi-muted);font-size:12px}
+.tsugi-release-shelf{display:grid;gap:8px;min-width:0;max-width:100%}
+.tsugi-release-region{display:flex;align-items:center;gap:9px;min-width:0}
+.tsugi-release-region img{width:28px;height:28px;object-fit:cover;border-radius:50%;flex:none}
+.tsugi-release-global{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--tsugi-surface);color:var(--tsugi-muted)}
+.tsugi-release-global svg{width:16px;height:16px}
+.tsugi-release-region h3{margin:0;color:var(--tsugi-ink);font-size:16px;font-weight:650;line-height:1.2}
+.tsugi-release-region small{display:block;color:var(--tsugi-muted);font-size:11px;line-height:1.4;margin-top:3px}
+.tsugi-release-shelf [data-ui='media-row']{position:relative;min-width:0}
+.tsugi-release-shelf [data-ui='media-row-item'].tsugi-release-slide{flex:0 0 clamp(280px,calc((100% - 44px)/4.12),416px);max-width:100%;min-width:0}
+.tsugi-release-card{position:relative;min-width:0}
+.tsugi-release-card-open{display:grid;grid-template-columns:auto minmax(0,1fr);height:var(--tsugi-release-card-height);width:100%;padding:10px;gap:12px;min-width:0;border:1px solid var(--tsugi-line);border-radius:11px;background:var(--tsugi-panel,var(--tsugi-surface));color:var(--tsugi-ink);text-align:start}
+.tsugi-release-card-open:hover{background:var(--tsugi-row-hover,var(--tsugi-surface));border-color:color-mix(in srgb,var(--tsugi-line) 60%,var(--tsugi-ink) 40%)}
+.tsugi-watch-board .tsugi-release-card-open:focus-visible{outline-offset:-2px}
+.tsugi-watch-calendar-art{position:relative;display:block;aspect-ratio:2/3;height:100%;width:auto;overflow:hidden;border-radius:7px;background:var(--tsugi-canvas)}
+.tsugi-release-card-copy{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;min-width:0;height:100%;gap:5px}
+.tsugi-release-card-title{display:flex;align-items:flex-start;gap:6px;min-width:0;width:100%}
+.tsugi-release-card-title strong{min-width:0;font-size:clamp(14px,1vw,17px);line-height:1.25;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.tsugi-release-network{flex:0 1 auto;min-width:0;max-width:10ch;margin-inline-start:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:4px;padding:2px 6px;font-size:10px;line-height:1.4;color:var(--tsugi-muted);background:var(--tsugi-surface)}
+.tsugi-release-episode{width:100%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--tsugi-muted);font-size:12px}
+.tsugi-release-clock{display:flex;align-items:center;max-width:calc(100% - 32px);font-size:12px;font-weight:650;color:var(--tsugi-ink);background:color-mix(in srgb,var(--tsugi-accent) 15%,transparent);padding:3px 7px;border-radius:5px;line-height:1.2;white-space:nowrap}
+.tsugi-release-card-bottom{width:100%;display:flex;align-items:center;justify-content:space-between;gap:5px;margin-top:auto;min-width:0;color:var(--tsugi-muted)}
+.tsugi-release-card-bottom small,.tsugi-release-view{display:flex;align-items:center;gap:4px;white-space:nowrap;font-size:11px;line-height:1.4}
+.tsugi-release-card-bottom svg{width:13px;height:13px;flex:none}
+.tsugi-release-view{margin-inline-start:auto;color:var(--tsugi-ink);padding:4px 7px;border-radius:5px;background:var(--tsugi-surface)}
+.tsugi-release-card-open:hover .tsugi-release-view{color:var(--tsugi-accent)}
+.tsugi-release-queue{position:absolute;inset-inline-end:10px;inset-block-end:36px;display:grid;place-items:center;width:30px;height:30px;border-radius:7px;border:0;background:transparent;color:var(--tsugi-muted)}
+.tsugi-release-queue svg{width:16px;height:16px}
+.tsugi-release-queue:is(:hover,[aria-pressed='true']){color:var(--tsugi-accent);background:var(--tsugi-surface)}
+.tsugi-release-shelf [data-ui='media-row-nav']{position:absolute;inset-inline:-6px;inset-block-end:calc((var(--tsugi-release-card-height) - 36px)/2);height:36px;justify-content:space-between;pointer-events:none;z-index:3}
+.tsugi-release-shelf [data-ui='media-row-nav'] button{width:36px;height:36px;pointer-events:auto;background:var(--tsugi-surface);border:1px solid var(--tsugi-line);border-radius:50%;box-shadow:0 3px 10px #0005}
+.tsugi-release-shelf [data-ui='media-row-nav'] button:disabled{opacity:0;visibility:hidden;pointer-events:none}
+@media(min-width:761px) and (max-width:1600px){
+  .tsugi-release-card-open{padding:8px;gap:8px}
+  .tsugi-release-card-copy{gap:3px}
+  .tsugi-release-card-title strong{-webkit-line-clamp:1}
+  .tsugi-release-queue{inset-block-end:29px;inset-inline-end:7px;width:25px;height:25px}
 }
-:root[data-host='desktop'] .tsugi-watch-calendar-row:nth-child(even){background:var(--tsugi-row-alt)}
-:root[data-host='desktop'] .tsugi-watch-calendar-row:is(:hover,:focus-visible):not(:disabled){background:var(--tsugi-row-hover)}
-:root[data-host='desktop'] .tsugi-watch-calendar-row:last-child{border-bottom:0}
-@media(min-width:1001px){
-  :root[data-host='desktop'] .tsugi-watch-calendar-list::before{
-    content:'';position:absolute;inset-block:0;inset-inline-start:50%;width:1px;
-    background:var(--tsugi-line);pointer-events:none;z-index:1
-  }
-  :root[data-host='desktop'] .tsugi-watch-calendar-row{
-    grid-template-columns:56px minmax(0,calc(50% - 80px)) minmax(0,1fr)
-  }
-  :root[data-host='desktop'] .tsugi-watch-calendar-row>.tsugi-watch-text-action{justify-self:end}
+@media(max-width:760px){
+  [data-calendar]{--tsugi-release-card-height:138px;gap:16px}
+  .tsugi-release-shelf [data-ui='media-row-item'].tsugi-release-slide{flex-basis:min(100%,320px)}
+  .tsugi-release-card-open{padding:9px;gap:8px}
+  .tsugi-release-card-title strong{font-size:14px}
+  .tsugi-release-network{max-width:8ch}
+  .tsugi-release-shelf [data-ui='media-row-nav']{position:static;height:auto;gap:5px}
+  .tsugi-release-shelf [data-ui='media-row-nav'] button{width:32px;height:32px}
+  .tsugi-release-queue{inset-inline-end:10px}
+  .tsugi-release-toolbar{gap:8px}
 }
-
 .tsugi-featured-autoplay{display:inline-grid;place-items:center;background:transparent;border:0;color:var(--tsugi-muted);border-radius:50%;box-shadow:none}
 .tsugi-featured-autoplay svg{width:16px;height:16px}
 .tsugi-featured-autoplay:is(:hover,[aria-pressed='true']){color:var(--tsugi-accent)}

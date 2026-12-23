@@ -72,12 +72,12 @@ function portraitGeometry() {
 }
 
 /** The caller owns visibility. State changes settle to one still frame. */
-export function createTasteCore(canvas: HTMLCanvasElement, onLost: () => void) {
+export function createTasteCore(canvas: HTMLCanvasElement, onLost: () => void, phosphor=false) {
   const renderer=new WebGLRenderer({canvas,alpha:true,antialias:false,powerPreference:'low-power'});
   const pixelRatio=Math.min(window.devicePixelRatio || 1,1.5);
   renderer.setPixelRatio(pixelRatio);
   const scene=new Scene();
-  const camera=new PerspectiveCamera(31,1,.1,30);
+  const camera=new PerspectiveCamera(phosphor?24:31,1,.1,30);
   camera.position.set(0,0,7.7);
   const geometry=portraitGeometry();
   const uniforms={
@@ -98,8 +98,8 @@ export function createTasteCore(canvas: HTMLCanvasElement, onLost: () => void) {
   let state:TasteSignal='standby',previous=poses.standby,target=previous;
   function color(){
     const light=document.documentElement.dataset.tsugiTone==='light';
-    uniforms.tone.value.set(light ? '#325175' : tasteSignalColor(state));
-    uniforms.silver.value.set(light ? '#162634' : '#f2f6ff');
+    uniforms.tone.value.set(phosphor ? tasteSignalColor(state,true) : light ? '#325175' : tasteSignalColor(state));
+    uniforms.silver.value.set(phosphor ? '#d9ffdb' : light ? '#162634' : '#f2f6ff');
   }
   function paint(now:number,mix:number,settled=false) {
     const t=settled ? 1 : Math.min(Math.max(0,now-started)/duration(),1);
@@ -130,7 +130,7 @@ export function createTasteCore(canvas: HTMLCanvasElement, onLost: () => void) {
   }
   function locate(clientX:number,clientY:number){
     const bounds=canvas.getBoundingClientRect();
-    const scale=4.2/Math.max(1,bounds.height);
+    const scale=(phosphor?3.27:4.2)/Math.max(1,bounds.height);
     return new Vector2((clientX-bounds.left-bounds.width/2)*scale,
       (bounds.top+bounds.height/2-clientY)*scale);
   }

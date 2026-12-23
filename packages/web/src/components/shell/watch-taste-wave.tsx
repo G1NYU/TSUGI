@@ -6,7 +6,7 @@ import type { createTasteCore } from './watch-taste-core-3d';
 import { tasteSignalColor, type TasteSignal } from './watch-taste-signal';
 import still from './watch-taste-portrait-still.json';
 
-export function WatchTasteWave({state, active, onOpen}: {state:TasteSignal; active:boolean; onOpen():void}) {
+export function WatchTasteWave({state, active, onOpen, phosphor=false}: {state:TasteSignal; active:boolean; onOpen():void; phosphor?:boolean}) {
   const root=useRef<HTMLButtonElement>(null);
   const canvas=useRef<HTMLCanvasElement>(null);
   const current=useRef(state);
@@ -38,7 +38,7 @@ export function WatchTasteWave({state, active, onOpen}: {state:TasteSignal; acti
         scene.current=createTasteCore(target,()=>{
           failed=true;
           scene.current?.dispose();scene.current=null;setWebgl(false);
-        });
+        },phosphor);
         scene.current.setState(current.current);
         scene.current.setVisible(true);
         setWebgl(true);
@@ -60,12 +60,12 @@ export function WatchTasteWave({state, active, onOpen}: {state:TasteSignal; acti
       scene.current=null;
       setWebgl(false);
     };
-  },[active]);
+  },[active,phosphor]);
   const status=state==='asking'?t`Asking…`:state==='answer'?t`Answer ready`:state==='ready'?t`Ready`:t`Standby`;
   return <button ref={root} type="button" className="tsugi-taste-core" aria-label={t`Open TSUGI Command`}
     aria-description={status}
-    style={{'--taste-core-tone':tasteSignalColor(state)} as CSSProperties}
-    data-signal-state={state} data-core-webgl={webgl||undefined}
+    style={{'--taste-core-tone':tasteSignalColor(state,phosphor)} as CSSProperties}
+    data-signal-state={state} data-phosphor={phosphor||undefined} data-core-webgl={webgl||undefined}
     onPointerMove={event=>{if(webgl&&event.pointerType!=='touch')scene.current?.trackPointer(event.clientX,event.clientY);}}
     onPointerLeave={()=>scene.current?.trackPointer()}
     onClick={event=>{
@@ -75,7 +75,7 @@ export function WatchTasteWave({state, active, onOpen}: {state:TasteSignal; acti
     <span className="tsugi-taste-core-stage" aria-hidden="true">
       <Dither active={active} processing={state==='asking'}/>
       <canvas ref={canvas}/>
-      <svg data-core-fallback viewBox="0 0 160 174" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth=".87">
+      <svg data-core-fallback viewBox={phosphor?"34 10 92 137":"0 0 160 174"} fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth=".87">
         {still.map((path,index)=><path key={index} d={path} opacity={[.94,.56,.27][index]}/>)}
       </svg>
     </span>

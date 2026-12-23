@@ -1,6 +1,7 @@
 import { chooseAnimeSection, assertAnimeMoreMenu } from './anime-navigation-browser.mjs';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { installStremioFixture } from './stremio-addons-browser.mjs';
 import { verifyWatchBrowseHero } from './watch-browse-hero-check.mjs';
 
@@ -9,6 +10,9 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
   page.setDefaultTimeout(18000);
   const seasonRequests=[];
   let hasSeason=true;
+  const proofOnly=process.env.TSUGI_ANIME_ILLUSTRATED_PROOF_ONLY==='1';
+  let visualProof=proofOnly;
+  const artById=new Map();
   const titles=Array.from({length:15},(_,index)=>({mal_id:56000+index,title:`Seasonal fixture ${index+1}`,type:'TV',year:2026,season:'fall',
     rating:'PG-13 - Teens 13 or older',airing:true,score:8.5,genres:[{name:'Fantasy'}],synopsis:'Reference catalogue synopsis.',
     images:{jpg:{image_url:`https://cdn.myanimelist.net/images/anime/7/${56000+index}.jpg`}}}));
@@ -37,17 +41,59 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
       };
       Object.defineProperty(document,'hidden',{configurable:true,get:()=>window.__animeFixtureHidden});
     `});
-    await page.route('**/*',route=>{
+    await page.route('**/*',async route=>{
       const url=new URL(route.request().url()),headers={'access-control-allow-origin':'*'};
       if(url.origin===origin)return route.continue();
       if(url.hostname==='api.tenrai.org'){
         const seasonal=url.pathname.endsWith('/seasons/now');
         if(seasonal)seasonRequests.push(url.search);
         const fillers=[{...base,mal_id:56900,title:'Completed fixture',airing:false},{...base,mal_id:56901,title:'Unknown status fixture',airing:undefined},{...base,mal_id:56902,title:'Out of scope fixture',rating:'Rx - Hentai'}];
-        return route.fulfill({headers,json:{data:seasonal&&hasSeason?[...titles,base,...fillers]:[],pagination:{has_next_page:seasonal&&hasSeason}}});
+        const popular=url.searchParams.get('filter')==='bypopularity';
+        const upcoming=url.pathname.endsWith('/seasons/upcoming');
+        const genre=url.searchParams.get('genres');
+        const variant=(id,title,genre)=>({...base,mal_id:id,title,genres:[{name:genre}],airing:false,images:{jpg:{image_url:`https://cdn.myanimelist.net/images/anime/7/${id}.jpg`}}});
+        const film=url.searchParams.get('type')==='movie';
+        const proofItem=(id,title,genre,art,type='TV')=>{
+          artById.set(id,art);
+          return {...variant(id,title+' · fixture',genre),type};
+        };
+        const proofPopular=()=>[
+          proofItem(57500,'Night Courier','Action','anime/art-neon.webp'),
+          proofItem(56501,'Red Shrine','Fantasy','anime/art-torii.webp'),
+          proofItem(56502,'Kingdom Beyond','Adventure','stories/themes/kingdom-building.webp'),
+          proofItem(56503,'Last Bell','Drama','watch/desk-anime.webp'),
+          proofItem(56504,'The Gate','Mystery','stories/themes/system-progression.webp')
+        ];
+        const proofUpcoming=()=>[
+          proofItem(57600,'Midnight Express','Drama','anime/art-train.webp'),
+          proofItem(56601,'Lost City','Adventure','stories/themes/reincarnation.webp'),
+          proofItem(56602,'Summer Passage','Fantasy','stories/themes/apocalypse.webp'),
+          proofItem(56603,'The Red Tide','Action','anime/hero-kagezora.webp'),
+          proofItem(56604,'After Sunset','Drama','watch/desk-anime.webp')
+        ];
+        const proofFilm=()=>[
+          proofItem(56400,'Paper Lanterns','Fantasy','anime/art-torii.webp','Movie'),
+          proofItem(56401,'The Crossing','Drama','stories/themes/apocalypse.webp','Movie'),
+          proofItem(56402,'High Castle','Fantasy','stories/themes/system-progression.webp','Movie'),
+          proofItem(56403,'Quiet Morning','Drama','stories/themes/reincarnation.webp','Movie'),
+          proofItem(56404,'Ancient Horizon','Adventure','stories/themes/stone-age.webp','Movie')
+        ];
+        const proofGenre=()=>[
+          proofItem(56801,'The Hidden Stair','Mystery','stories/themes/system-progression.webp'),
+          proofItem(56802,'Under the Red Moon','Mystery','anime/hero-kagezora.webp'),
+          proofItem(56803,'Untold Journey','Mystery','stories/themes/reincarnation.webp'),
+          proofItem(56804,'The Dark Shrine','Mystery','anime/art-torii.webp')
+        ];
+        const proofSeason=()=>titles.map((item,index)=>({...item,mal_id:57000+index,images:{jpg:{image_url:`https://cdn.myanimelist.net/images/anime/7/${57000+index}.jpg`}}}));
+        const data=!hasSeason?[]:seasonal?(visualProof?proofSeason():[...titles,base,...fillers]):popular?(visualProof?proofPopular():[variant(56500,'Popular fixture','Action')]):upcoming?(visualProof?proofUpcoming():[variant(56600,'Upcoming fixture','Drama')]):film&&visualProof?proofFilm():genre==='4'?[variant(56700,'Comedy fixture','Comedy')]:genre==='7'?[variant(56800,'Mystery fixture','Mystery'),...(visualProof?proofGenre():[])]:[];
+        return route.fulfill({headers,json:{data,pagination:{has_next_page:seasonal&&hasSeason}}});
       }
       if(url.hostname==='cdn.myanimelist.net'){
-        const color=Number(url.pathname.match(/(\d+)\.jpg$/)?.[1]??0)%360;
+        const id=Number(url.pathname.match(/(\d+)\.jpg$/)?.[1]??0);
+        const seasonArt=['anime/hero-kagezora.webp','anime/art-train.webp','anime/art-neon.webp','anime/art-torii.webp'];
+        const previewArt=visualProof&&(artById.get(id)??(id>=57000&&id<57015?seasonArt[(id-57000)%seasonArt.length]:id===56700?'anime/art-train.webp':id===56800?'anime/art-neon.webp':undefined));
+        if(previewArt)return route.fulfill({headers,contentType:'image/webp',body:await readFile(new URL('../public/design/'+previewArt,import.meta.url))});
+        const color=id%360;
         return route.fulfill({headers,contentType:'image/svg+xml',body:`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="400" height="600" fill="hsl(${color},38%,33%)"/><circle cx="300" cy="150" r="120" fill="#dfb38c"/><path d="M0 500 190 190 400 420V600H0Z" fill="#16171c"/></svg>`});
       }
       return route.abort();
@@ -74,6 +120,7 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     const heroBlur=blurStrip.getByRole('slider',{name:'Background blur',exact:true});
     const auto=blurStrip.getByRole('button',{name:'Auto background blur',exact:true});
     const artworkFilter=()=>hero.locator('.tsugi-anime-title-art').evaluate(el=>getComputedStyle(el).filter);
+    if(!proofOnly){
     const poster=hero.locator('.tsugi-anime-feature-poster img[src]');
     await poster.waitFor();
     await verifyWatchBrowseHero({page,artSelector:'.tsugi-anime-hero',screenshotDir,tag:'anime'});
@@ -305,6 +352,105 @@ export async function verifyAnimeFeaturedBrowser({browser,origin,installDesktopF
     assert.deepEqual(crimsonFace,['rgb(174, 22, 39)','rgb(255, 243, 240)'],'Crimson uses deep red, not the old pink fill');
     await openBlur();
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-featured-crimson.png'),animations:'disabled'});
-    console.log('PASS: Anime featured blur, compact layout, saved and legacy settings, no-repeat carousel, reduced motion, and graphite and crimson fills.');
+    await closeBlur();
+    }
+    // Additional visual-proof fixture: all geometry tests above use the
+    // original deterministic synthetic data. This separate catalogue view
+    // uses bundled TSUGI illustrations and explicitly invented fixture names.
+    visualProof=true;
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    if(!proofOnly)await page.reload({waitUntil:'domcontentloaded'});
+    await currentHeading().filter({hasText:/^Seasonal fixture \d+$/}).waitFor();
+    const explore=page.locator('.tsugi-anime-editorial-grid');
+    const card=explore.locator('[data-magic-card]').first();
+    // The local provider fixture supplies exactly three distinct editorial
+    // titles. There is deliberately no assertion about live artwork quality.
+    await explore.locator('[data-magic-card]').nth(2).waitFor();
+    await explore.getByRole('button',{name:'Midnight Express · fixture',exact:true}).waitFor();
+    assert.equal(await page.locator('.tsugi-anime-rank-card').count(),5,'visual fixture fills the ranked shelf');
+    await page.getByText('Paper Lanterns · fixture',{exact:true}).first().waitFor();
+    assert.equal(await explore.locator('[data-magic-card]').count(),3);
+    const art=card.locator('.tsugi-discover-art img');
+    const light=card.locator('.tsugi-magic-card-light');
+    await art.waitFor();
+    await page.waitForFunction(()=>[...document.querySelectorAll('.tsugi-anime-editorial-grid img,.tsugi-anime-rank-card img')].every(img=>img.complete&&img.naturalWidth>0));
+    assert.ok(await explore.locator('img').evaluateAll(imgs=>imgs.length===3&&imgs.every(img=>img.naturalWidth>400)),'the cards use the larger bundled illustrations, not the earlier geometric fixtures');
+    for(const [width,height] of [[2560,1440],[2048,1152],[390,900]]){
+      await page.setViewportSize({width,height});
+      await page.evaluate(()=>document.activeElement?.blur());
+      await card.evaluate(node=>node.scrollIntoView({block:'center',behavior:'instant'}));
+      const box=await card.boundingBox(), image=await art.boundingBox();
+      assert.ok(box&&image&&box.x>=0&&box.x+box.width<=width&&box.y>=0&&box.y+box.height<=height,'Explore card is fully reachable at '+width);
+      for(const fraction of [.16,.8]){
+        const x=box.x+box.width*fraction,y=box.y+box.height*.38;
+        await page.mouse.move(x,y);
+        await page.waitForFunction(([expectedX,expectedY])=>{
+          const node=document.querySelector('.tsugi-anime-editorial-grid [data-magic-card]');
+          const [x,y]=node.style.getPropertyValue('--magic-card-at').split(' ').map(value=>parseFloat(value));
+          const light=node.querySelector('.tsugi-magic-card-light');
+          return node.dataset.magicHover==='tracking'&&Math.abs(x-expectedX)<2&&Math.abs(y-expectedY)<2&&Number(getComputedStyle(light).opacity)>.95;
+        },[x-box.x,y-box.y]);
+        assert.equal(await light.evaluate(node=>getComputedStyle(node).pointerEvents),'none','spotlight cannot intercept clicks');
+        assert.ok(await card.locator('.tsugi-discover-feature-hit').evaluate((node,[x,y])=>node.contains(document.elementFromPoint(x,y)),[x,y]),'existing detail hit target stays clickable');
+        assert.ok(await art.evaluate(node=>new DOMMatrixReadOnly(getComputedStyle(node).transform==='none'?undefined:getComputedStyle(node).transform).isIdentity),'artwork stays stationary');
+        assert.deepEqual(await card.boundingBox(),box,'spotlight does not change hit geometry');
+        assert.deepEqual(await art.boundingBox(),image,'spotlight does not move artwork');
+        if(screenshotDir)await page.screenshot({path:join(screenshotDir,`anime-explore-magic-${fraction<.5?'left':'right'}-${width}.png`),animations:'allow'});
+      }
+    }
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await light.evaluate(node=>getComputedStyle(node).display),'none','reduced motion disables pointer light');
+    const ranks=page.locator('.tsugi-anime-rank-grid[data-count="5"]');
+    if(await ranks.count()){
+      const geometry=await ranks.evaluate(node=>({columns:getComputedStyle(node).gridTemplateColumns.split(' ').length,widths:[...node.querySelectorAll('.tsugi-anime-rank-card')].map(card=>card.getBoundingClientRect().width)}));
+      assert.equal(geometry.columns,2,'compact ranking uses two columns, not three cramped columns');
+      assert.ok(geometry.widths[0]>geometry.widths[1]&&geometry.widths.slice(1).every(width=>width>=120),'ranked titles have meaningful reading width: '+JSON.stringify(geometry));
+      if(screenshotDir){await ranks.scrollIntoViewIfNeeded();await page.screenshot({path:join(screenshotDir,'anime-ranking-compact-390.png'),animations:'disabled'});}
+    }
+    const overviewGenres=page.getByRole('group',{name:'Browse by genre',exact:true});
+    await overviewGenres.scrollIntoViewIfNeeded();
+    assert.equal(await overviewGenres.locator('[data-tabs-value]').count(),13);
+    const allGenres=overviewGenres.getByRole('button',{name:'All genres',exact:true});
+    assert.equal(await allGenres.getAttribute('aria-pressed'),'true');
+    const aligned=await allGenres.evaluate(node=>{const r=node.getBoundingClientRect(),pill=node.closest('[data-ui="beui-navigation"]').querySelector('[data-tabs-indicator]');if(!pill)return false;const b=pill.getBoundingClientRect();return Math.abs(b.x-r.x)<2&&Math.abs(b.width-r.width)<2;});
+    assert.ok(aligned,'Overview uses the same visible BeUI selection marker as Discover');
+    const leftEdge=page.locator('[data-ui="anime-genre-discovery"] button[aria-label="Scroll tabs left"]');
+    assert.equal(await leftEdge.evaluate(el=>getComputedStyle(el).visibility),'hidden','disabled left chevron cannot paint over the first label');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-explore-genre-selected-390.png'),animations:'disabled'});
+    const genreSection=page.locator('[data-ui="anime-genre-discovery"]');
+    await genreSection.getByRole('button',{name:'Scroll tabs right',exact:true}).click();
+    await page.waitForFunction(()=>[...document.querySelectorAll('[data-ui="anime-genre-discovery"] *')].some(node=>node.scrollLeft>0));
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-explore-genre-rail-390.png'),animations:'disabled'});
+    await page.setViewportSize({width:2560,height:1440});
+    await overviewGenres.scrollIntoViewIfNeeded();
+    await page.mouse.move(0,0);
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-explore-genre-selected-2560.png'),animations:'disabled'});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await overviewGenres.getByRole('button',{name:'Comedy',exact:true}).click();
+    const discoverGenres=page.getByRole('navigation',{name:'Anime genres',exact:true});
+    const comedy=discoverGenres.getByRole('button',{name:'Comedy',exact:true});
+    await comedy.waitFor();
+    assert.equal(await comedy.getAttribute('aria-pressed'),'true','Overview genre keeps the existing navigation and filter');
+    await page.getByText('Comedy fixture',{exact:true}).first().waitFor();
+    const mystery=discoverGenres.getByRole('button',{name:'Mystery',exact:true});
+    await mystery.evaluate(node=>{const list=node.closest('[data-ui="beui-navigation"]');window.__genreGlideX=[];node.addEventListener('click',()=>{let frames=0;const sample=()=>{const marker=list.querySelector('[data-tabs-indicator]');if(marker)window.__genreGlideX.push(marker.getBoundingClientRect().x);if(++frames<45)requestAnimationFrame(sample);};requestAnimationFrame(sample);},{once:true});});
+    await mystery.click();
+    assert.equal(await mystery.getAttribute('aria-pressed'),'true','selection moves to the clicked genre');
+    await page.getByText('Mystery fixture',{exact:true}).first().waitFor();
+    await page.setViewportSize({width:2560,height:1440});
+    await discoverGenres.scrollIntoViewIfNeeded();
+    await page.waitForFunction(()=>window.__genreGlideX?.length>=35);
+    const positions=await page.evaluate(()=>window.__genreGlideX);
+    assert.ok(new Set(positions.map(x=>Math.round(x))).size>=3,'BeUI indicator visibly glides between genres');
+    await page.waitForFunction(()=>{const node=document.querySelector('[aria-label="Anime genres"] [data-tabs-active="true"]');const pill=node?.closest('[data-ui="beui-navigation"]')?.querySelector('[data-tabs-indicator]');const a=node?.getBoundingClientRect(),b=pill?.getBoundingClientRect();return a&&b&&Math.abs(a.x-b.x)<2&&Math.abs(a.width-b.width)<2;});
+    const matched=await mystery.evaluate(node=>{
+      const indicator=node.closest('[data-ui="beui-navigation"]').querySelector('[data-tabs-indicator]');
+      if(!indicator)return false;
+      const active=node.getBoundingClientRect(),pill=indicator.getBoundingClientRect();
+      return Math.abs(active.x-pill.x)<2&&Math.abs(active.width-pill.width)<2;
+    });
+    assert.ok(matched,'BeUI indicator matches the selected genre width and x position');
+    if(screenshotDir)await page.screenshot({path:join(screenshotDir,'anime-discover-genre-rail-2560.png'),animations:'disabled'});
+    console.log(proofOnly?'PASS: Illustrated fixture only: Explore spotlight geometry and shared genre navigation.':'PASS: Anime featured blur, compact layout, saved and legacy settings, no-repeat carousel, reduced motion, graphite and crimson fills, Explore spotlight geometry and shared genre navigation.');
   }finally{await page.close();}
 }

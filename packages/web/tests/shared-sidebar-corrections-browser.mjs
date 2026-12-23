@@ -52,6 +52,49 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
             await Promise.allSettled(widthTransitions.map(animation=>animation.finished));
           } while(node.isConnected);
         });
+        const verifySoftTouch=async()=>{
+          const dock=rail.locator('.tsugi-rail-media');
+          await dock.locator('.tsugi-selection-glide[data-ready]:not([hidden])').waitFor();
+          await page.waitForFunction(node=>{
+            const button=node.querySelector('button[aria-current=page]').getBoundingClientRect();
+            const marker=node.querySelector('.tsugi-selection-glide');
+            const tile=marker.getBoundingClientRect();
+            return !marker.getAnimations().length&&[tile.left-button.left,tile.top-button.top,button.right-tile.right,button.bottom-tile.bottom].every(inset=>Math.abs(inset-1)<=1);
+          },await dock.elementHandle());
+          await dock.locator('button[aria-current=page]').hover();
+          const paint=await dock.evaluate(node=>{
+            const track=getComputedStyle(node),mark=node.querySelector('.tsugi-selection-glide');
+            const selection=getComputedStyle(mark);
+            const buttons=[...node.querySelectorAll('button')],active=buttons.find(button=>button.getAttribute('aria-current')==='page');
+            const dot=getComputedStyle(active,'::after'),box=active.getBoundingClientRect(),icon=active.querySelector('svg').getBoundingClientRect();
+            const tile=mark.getBoundingClientRect(),outer=node.getBoundingClientRect();
+            const expanded=node.closest('.tsugi-desktop-rail').dataset.expanded==='true';
+            const reference=document.createElement('span');
+            reference.style.cssText='position:absolute;visibility:hidden;color:var(--tsugi-accent)';node.append(reference);
+            const accent=getComputedStyle(reference).color;reference.remove();
+            return {
+              expanded,trackRadius:track.borderRadius,trackDepth:track.boxShadow,
+              trackInset:expanded?Math.min(tile.top-outer.top,outer.bottom-tile.bottom):Math.min(tile.left-outer.left,outer.right-tile.right),
+              dotColor:dot.backgroundColor,iconColor:getComputedStyle(active.querySelector('svg')).color,accent,
+              markerRadius:selection.borderRadius,markerDepth:selection.boxShadow,markerPaint:selection.backgroundImage,
+              insets:[tile.left-box.left,tile.top-box.top,box.right-tile.right,box.bottom-tile.bottom],
+              selectedCount:buttons.filter(button=>button.getAttribute('aria-current')==='page').length,
+              litDots:buttons.filter(button=>getComputedStyle(button,'::after').content!== 'none').length,
+              dotSize:[dot.width,dot.height],dotClearance:box.bottom-parseFloat(dot.bottom)-parseFloat(dot.height)-icon.bottom,
+              hitTargets:buttons.every(button=>{const target=button.getBoundingClientRect();return button.contains(document.elementFromPoint(target.left+target.width/2,target.top+target.height/2));}),
+            };
+          });
+          assert.equal(paint.trackRadius,paint.expanded?'18px':'16px',key+': Soft Touch rounded track');
+          assert.ok(Math.abs(parseFloat(paint.trackRadius)-paint.trackInset-parseFloat(paint.markerRadius))<=1,key+': concentric selection corners '+JSON.stringify(paint));
+          assert.deepEqual([paint.dotColor,paint.iconColor],[paint.accent,paint.accent],key+': active icon and status dot use the current theme accent');
+          console.log('Soft Touch geometry', key, width, paint.expanded?'expanded':'collapsed',JSON.stringify({trackRadius:paint.trackRadius,trackInset:paint.trackInset,markerRadius:paint.markerRadius,accent:paint.accent}));
+          assert.ok(paint.trackDepth.includes('inset')&&paint.markerDepth==='none'&&paint.markerPaint==='none',key+': recessed track and flat selection');
+          assert.equal(paint.markerRadius,'11px',key+': rounded flat marker');
+          assert.ok(paint.insets.every(inset=>Math.abs(inset-1)<=1),key+': selection plate stays aligned '+JSON.stringify(paint));
+          assert.deepEqual([paint.selectedCount,paint.litDots,paint.dotSize],[1,1,['4px','4px']],key+': one illuminated current-state dot');
+          assert.ok(paint.dotClearance>=0&&paint.hitTargets,key+': dot clears icon and targets remain clickable '+JSON.stringify(paint));
+          await page.mouse.move(width-2,height-2);
+        };
         const metrics=()=>rail.evaluate(node=>{
           const box=node.getBoundingClientRect(), css=getComputedStyle(node);
           const topbar=node.parentElement.querySelector('.tsugi-workspace-titlebar');
@@ -80,6 +123,7 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
         });
         await settleRailWidth();
         const compact=await metrics();
+        await verifySoftTouch();
         assert.deepEqual(compact.edge,['0px','0px','none'],key+' does not draw either edge');
         assert.equal(compact.capAligned,true,key+' does not cap the rail');
         if(key==='read') {
@@ -149,6 +193,7 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
         await page.waitForFunction(key=>[...document.querySelectorAll(`[data-page="${key}"] [data-ui=tsugi-desktop-rail]`)].some(node=>node.getBoundingClientRect().width>Math.min(220,innerWidth*.52-2)),key);
         await settleRailWidth();
         const expanded=await metrics();
+        await verifySoftTouch();
         const openingFrames=await opening();
         const intermediate=openingFrames.filter(([frame])=>frame>compact.width+3&&frame<expanded.width-3);
         assert.ok(reducedMotion==='reduce'?intermediate.length===0:intermediate.length>=2,JSON.stringify({key,width,reducedMotion,openingFrames}));

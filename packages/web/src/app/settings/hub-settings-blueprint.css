@@ -368,10 +368,3 @@
 :root[data-host='desktop'] .yomi-workspace[data-read-view='book-settings'] .tsugi-books-settings {
   max-width:var(--tsugi-focused-workspace);
 }
-/* Release schedules are lists, not an artwork canvas. Bound long rows to
-   the same reading width instead of putting dates at the far-right edge. */
-:root[data-host='desktop'] .tsugi-watch-hub[data-watch-pane='calendar'] > :is(.tsugi-watch-hub-header,.tsugi-watch-content) {
-  inline-size:100%;
-  max-inline-size:var(--tsugi-focused-workspace);
-  justify-self:center;
-}

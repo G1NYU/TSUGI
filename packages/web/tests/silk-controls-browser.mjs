@@ -62,9 +62,9 @@ export async function verifySilkControlsBrowser({browser,origin,installDesktopFi
         const beui=[...node.querySelectorAll('[data-ui=beui-navigation]')].filter(visible).map(list=>{
           const active=list.querySelector('[data-tabs-active=true]'),indicator=list.querySelector('[data-tabs-indicator]');
           const marker=indicator?.getBoundingClientRect(),target=active?.getBoundingClientRect();
-          return {label:list.getAttribute('aria-label'),choices:list.querySelectorAll('[data-tabs-value]').length,markers:list.querySelectorAll('[data-tabs-indicator]').length,
+          return {label:list.getAttribute('aria-label'),choices:list.querySelectorAll('[data-tabs-value]').length,markers:list.querySelectorAll('[data-tabs-indicator]').length,active:!!active,
             trackClear:[list,list.closest('.tsugi-beui-track')].every(e=>e&&getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(e).backgroundImage==='none'),radius:indicator&&getComputedStyle(indicator).borderRadius,align:!!marker&&!!target&&Math.abs(marker.x-target.x)<=2&&Math.abs(marker.y-target.y)<=2&&Math.abs(marker.width-target.width)<=2&&Math.abs(marker.height-target.height)<=2,
-            arrows:[...list.parentElement.parentElement.querySelectorAll('button[aria-controls]:not([data-tabs-value])')].filter(visible).every(button=>button.disabled||!!button.querySelector('svg')?.getClientRects().length),flat:[...list.querySelectorAll('[data-tabs-value]')].every(b=>flatten(b).paint==='rgba(0, 0, 0, 0) none none')};
+            arrows:[...list.parentElement.parentElement.querySelectorAll('button[aria-controls]:not([data-tabs-value])')].filter(visible).every(button=>!button.disabled&&!!button.querySelector('svg')?.getClientRects().length),disabledArrowsClear:[...list.parentElement.parentElement.querySelectorAll('button[aria-controls]:disabled:not([data-tabs-value])')].every(button=>getComputedStyle(button).visibility==='hidden'),flat:[...list.querySelectorAll('[data-tabs-value]')].every(b=>flatten(b).paint==='rgba(0, 0, 0, 0) none none')};
         });
         const focusedSelectors={
           'reader-settings-index':['.tsugi-reading-content','.tsugi-reading-header','.tsugi-hub-settings'],
@@ -129,7 +129,10 @@ export async function verifySilkControlsBrowser({browser,origin,installDesktopFi
       if(!baseline){
         assert.deepEqual(measured.nested,[],name+' dropdowns are not nested in a painted selection rail');
         assert.deepEqual(measured.flatViolations,[],name+' originally flat action controls remain unboxed');
-        for (const strip of measured.beui) assert.ok(strip.choices>=2&&strip.markers===1&&parseFloat(strip.radius)>=100&&strip.align&&strip.flat&&strip.arrows&&strip.trackClear,name+' BeUI marker and flat labels: '+JSON.stringify(strip));
+        for (const strip of measured.beui) {
+          const selection=strip.active&&strip.markers===1&&parseFloat(strip.radius)>=100&&strip.align;
+          assert.ok(strip.choices>=2&&selection&&strip.flat&&strip.arrows&&strip.disabledArrowsClear&&strip.trackClear,name+' BeUI marker and flat labels: '+JSON.stringify(strip));
+        }
         for(const nav of measured.animeNav)assert.ok(nav.paint==='rgba(0, 0, 0, 0) none none'&&nav.blur==='none',name+' no hero navigation band: '+JSON.stringify(nav));
         for(const group of measured.heroGroups){
           const expected=width<=760?44:34;
@@ -140,7 +143,7 @@ export async function verifySilkControlsBrowser({browser,origin,installDesktopFi
         if(measured.focused){
           const m=measured.focused;
           assert.ok(Math.abs(m.left-m.right)<=3&&Math.abs(m.headerLeft-m.bodyLeft)<=3&&Math.abs(m.headerRight-m.bodyRight)<=3,name+' balanced header and body: '+JSON.stringify(m));
-          assert.ok(m.bodyWidth<=1281&&m.left>=-2&&m.right>=-2,name+' bounded working column');
+          assert.ok((m.calendar||m.bodyWidth<=1281)&&m.left>=-2&&m.right>=-2,name+' aligned working column');
         }
         assert.ok(measured.viewport<=1,name+' does not widen viewport at '+width);
         for(const plate of measured.plates) {

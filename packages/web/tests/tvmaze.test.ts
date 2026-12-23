@@ -1,5 +1,5 @@
-import {describe,expect,it} from 'vitest';
-import {parseTvmaze,tvmazeFeedPath,groupTvmazeShows,diversifyTvmazeCategories,tvmazeHighlights,seriesCategories} from '../src/lib/hosts/shell/tvmaze';
+import {describe,expect,it,vi} from 'vitest';
+import {loadTvmazeFeed,tvmazeScheduleKey,parseTvmaze,tvmazeFeedPath,groupTvmazeShows,diversifyTvmazeCategories,tvmazeHighlights,seriesCategories} from '../src/lib/hosts/shell/tvmaze';
 
 describe('TVmaze discovery',()=>{
   const image='https://static.tvmaze.com/uploads/images/medium_portrait/1/123.jpg';
@@ -50,6 +50,38 @@ describe('TVmaze discovery',()=>{
     expect(parseTvmaze([one])[0].description).toBe('First & foremost A mystery.');
     expect(tvmazeHighlights(rows,info).map(row=>[row.kind,row.item.id])).toEqual([['spotlight','tt123'],['new','tt456'],['late','tt789']]);
     expect(tvmazeHighlights(groupTvmazeShows([one]),info).map(row=>row.item.id)).toEqual(['tt123']);
+  });
+  it('preserves bounded provider episode data alongside the existing IMDb playback identity',async()=>{
+    const valid={name:'A new episode',season:2,number:4,airtime:'20:05',airstamp:'2026-12-23T20:05:00+00:00',runtime:48};
+    const channel={name:'Fixture channel',country:{timezone:'Europe/London'}};
+    const broadcast={...valid,show:{...show,network:channel}};
+    const streaming={...valid,_embedded:{show:{...show,webChannel:channel}}};
+    const invalid={...broadcast,show:{...show,externals:{imdb:'tt456'},network:{name:'bad\x01channel'}},name:'bad\x02episode',number:-1,season:NaN,airtime:'27:30',airstamp:'garbage',runtime:-1};
+    vi.stubGlobal('fetch',vi.fn(async (url:string)=>new Response(JSON.stringify(url.includes('/web')?[streaming]:[broadcast,invalid]))));
+    try{
+      const [air,bad]=await loadTvmazeFeed('broadcast-ca',new AbortController().signal);
+      const [web]=await loadTvmazeFeed('streaming-tomorrow',new AbortController().signal);
+      const episode={...valid,network:channel.name,timezone:channel.country.timezone};
+      expect(air.id).toBe('tt123');
+      expect(air.episode).toEqual(episode);
+      expect(web.episode).toEqual(episode);
+      expect(Object.values(bad.episode??{}).every(value=>value===undefined)).toBe(true);
+      expect(parseTvmaze([broadcast])[0]).not.toHaveProperty('episode');
+    }finally{vi.unstubAllGlobals();}
+  });
+  it('preserves consecutive releases of one mapped show only in the calendar',async()=>{
+    const network={name:'Fixture',country:{timezone:'Europe/Brussels'}};
+    const a={id:178001,name:'First episode',season:2,number:4,airstamp:'2026-12-23T23:30:00Z',show:{...show,network}};
+    const b={...a,id:178002,number:5,name:'Second episode',airstamp:'2026-12-24T00:15:00Z'};
+    vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify([a,a,b]))));
+    try{
+      const calendar=await loadTvmazeFeed('broadcast-au',new AbortController().signal,true);
+      expect(calendar.map(item=>item.id)).toEqual(['tt123','tt123']);
+      expect(calendar.map(item=>item.episode?.number)).toEqual([4,5]);
+      expect(new Set(calendar.map(tvmazeScheduleKey)).size).toBe(2);
+      expect(new Intl.DateTimeFormat('en-GB',{timeZone:calendar[0].episode?.timezone,day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(calendar[0].episode!.airstamp!))).toContain('00:30');
+      expect(await loadTvmazeFeed('broadcast-au',new AbortController().signal)).toHaveLength(1);
+    }finally{vi.unstubAllGlobals();}
   });
   it('uses fixed schedule endpoints and crosses dates correctly',()=>{
     const date=new Date(2024,11,31,12);

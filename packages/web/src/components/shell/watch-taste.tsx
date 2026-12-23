@@ -21,11 +21,13 @@ import { WatchHype } from './watch-hype';
 import { SelectionGlide } from './selection-glide';
 import { WatchTasteWave } from './watch-taste-wave';
 import { TasteAnswer, TasteMission } from './watch-taste-mission';
+import { TasteMonitor } from './watch-taste-monitor';
 import { TasteClock, TasteGreeting, TasteWatchStats } from './watch-taste-instruments';
 import { parseTasteCommand, type TasteCommandScope } from './watch-taste-command';
 import { TasteTimeline, tasteMedia as media, tasteMediumLabel as mediumLabel, type TasteMedium as Medium } from './watch-taste-timeline';
 import './watch-taste.css';
 import './watch-taste-desk.css';
+import './watch-taste-monitor.css';
 
 type Shelf = { items: TasteTitle[]; seed?: string; failed?: boolean };
 type Filter = TasteKind | 'all';
@@ -92,6 +94,9 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
   const [featuredKey, setFeaturedKey] = React.useState('');
   const [commandScope, setCommandScope] = React.useState<TasteCommandScope>('library');
   const [commandQuery, setCommandQuery] = React.useState('');
+  const [terminalMode,setTerminalMode]=React.useState(false);
+  const [terminalLog,setTerminalLog]=React.useState<string[]>([]);
+  const [matrix,setMatrix]=React.useState(false);
   const preference = useMediaPlannerPreference();
   const [asking, setAsking] = React.useState(false);
   const [answer, setAnswer] = React.useState('');
@@ -99,8 +104,10 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
   const [commandShelf, setCommandShelf] = React.useState<Shelf & {kind:TasteKind}>();
   const commandFlight = React.useRef<AbortController|null>(null);
   const commandInput = React.useRef<HTMLInputElement>(null);
+  const terminalLogRef=React.useRef<HTMLDivElement>(null);
+  const focusCommandInput=React.useCallback(()=>commandInput.current?.focus({preventScroll:true}),[]);
+  React.useLayoutEffect(()=>{const node=terminalLogRef.current;if(node)node.scrollTop=node.scrollHeight;},[terminalLog]);
   const plannerRef = React.useRef<HTMLDivElement>(null);
-  const tasteSettingsRef = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     if (!active || hidden) commandFlight.current?.abort();
     return () => commandFlight.current?.abort();
@@ -255,6 +262,25 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
     {scope:'light-novels',title:t`Light Novels`,ready:!!desktop?.openNovelSeriesSearch},
   ];
   const commandIntent = parseTasteCommand(commandQuery,commandScope);
+  const terminalCommand=terminalMode||commandQuery.trim().startsWith('/');
+  const telemetry=media.map(kind=>({label:mediumLabel(kind),count:metricReady(kind)?days.reduce((sum,date)=>sum+date.entries.filter(row=>row.medium===kind).length,0):null}));
+  function runTerminal(raw:string){
+    const command=raw.trim().replace(/^\//,'').toLowerCase();
+    const profile=masthead?.name?.trim()||t`Current profile`;
+    if(command==='clear'){setTerminalLog([]);return;}
+    let lines:string[];
+    switch(command){
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- terminal command names are literal input.
+      case 'help': lines=[t`Available commands`, 'help  ·  status  ·  whoami', 'scan  ·  matrix  ·  clear',t`Use / before a command when searching media.`];break;
+      case 'status': lines=[t`TSUGI media terminal`,preference.key?t`AI provider configured for this session.`:t`AI questions require a key.`,...telemetry.map(metric=>`${metric.label}: ${metric.count??'–'}`)];break;
+      case 'whoami': lines=[t`Active profile: ${profile}`];break;
+      case 'matrix': setMatrix(value=>!value);lines=[matrix?t`Matrix effect off`:t`Matrix effect on`];break;
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- simulated protocol labels; no network I/O.
+      case 'scan': lines=[t`Simulated port scan · No network access`, '22/TCP  SSH  [DEMO]', '80/TCP  HTTP [DEMO]', '443/TCP TLS  [DEMO]', t`Demonstration complete.`];break;
+      default: lines=[t`Command not found. Type help.`];
+    }
+    setTerminalLog(previous=>[...previous,`> ${raw.trim()}`,...lines].slice(-30));
+  }
   async function ask(question: string) {
     if (!supportsMediaPlanner()) { setCommandStatus(t`AI questions aren’t available in this build. You can still search for a title.`); return; }
     if (!preference.key) { setCommandStatus(t`Add an AI key in AI settings to answer questions. Title search doesn’t need a key.`); return; }
@@ -277,6 +303,8 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
     const intent = commandIntent;
     commandFlight.current?.abort();
     setCommandStatus(''); setAnswer('');
+    if(terminalCommand){runTerminal(commandQuery);setCommandQuery('');return;}
+    setTerminalLog([]);
     if (intent.kind==='question') { await ask(intent.question); return; }
     if (intent.kind==='continue') { openContinue(); return; }
     if (intent.kind==='library' && desktop?.openLibrarySearch) { desktop.openLibrarySearch(); return; }
@@ -385,6 +413,22 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
         <h3 id={headingId}><TasteGreeting name={masthead.name} active={active}/></h3>
         <TasteClock active={active}/>
       </header>}
+      <TasteMonitor active={active&&!hidden} matrix={matrix} telemetry={telemetry} focusPrompt={focusCommandInput}
+        settings={<MediaPlannerKeyMenu disabled={busy} questions/>}
+        output={<>{(asking || answer) ? <TasteAnswer key={answer} answer={answer}/> : terminalLog.length ? <div ref={terminalLogRef} className="tsugi-taste-crt-log" role="log" aria-label={t`Terminal output`} tabIndex={0}>{terminalLog.map((line,index)=><p key={index}>{line}</p>)}</div> : <div className="tsugi-taste-crt-idle">
+          <span aria-hidden="true">&gt;_</span>
+          <p><Trans>Search your library or ask a media question.</Trans></p>
+          <small>{preference.key ? t`AI questions are enabled for this session.` : t`Title search works without an AI key.`}</small><small><Trans>Terminal: type /help for commands.</Trans></small>
+        </div>}{commandStatus && <p className="tsugi-taste-crt-message" role="status">{commandStatus}</p>}</>}
+        avatar={powered=><WatchTasteWave phosphor state={asking?'asking':answer?'answer':preference.key?'ready':'standby'} active={active&&!hidden&&powered} onOpen={focusCommandInput}/>}
+        prompt={<form className="tsugi-taste-command-form" onSubmit={event=>void runCommand(event)}>
+          <select aria-label={t`Search in`} value={terminalMode?"terminal":commandScope} onChange={event=>{const value=event.target.value;setTerminalMode(value==="terminal");if(value!=="terminal")setCommandScope(value as TasteCommandScope);}}>
+            {scopeOptions.map(({scope,title,ready})=><option key={scope} value={scope} disabled={!ready}>{title}</option>)}
+            <option value="terminal"><Trans>Terminal</Trans></option>
+          </select>
+          <input ref={commandInput} aria-label={t`Search or ask`} type="search" maxLength={200} value={commandQuery} placeholder={terminalMode?t`Type help…`:t`Search or ask`} onChange={event=>setCommandQuery(event.target.value)}/>
+          <button type="submit" className="tsugi-taste-link" disabled={busy||asking||!commandQuery.trim()}><FiSearch aria-hidden/><MorphingText text={asking ? t`Asking…` : terminalCommand?t`Run`:commandIntent.kind==='question' ? t`Ask AI` : t`Search`}/></button>
+        </form>}/>
       <div className="tsugi-taste-hero-copy" key={featured?.key ?? 'empty'} data-taste-stage>
         <p className="tsugi-taste-eyebrow"><Trans>Featured from your history</Trans></p>
         <h2 data-long-title={((featured?.item.name.length ?? 0) > 46)||undefined}>{featured?.item.name ?? t`Your viewing journal`}</h2>
@@ -407,26 +451,6 @@ export function WatchTaste({ profileId, active, hidden, busy, headingId, posterP
       </div>}
     </section>
 
-    <div className="tsugi-taste-command-deck">
-      <section className="tsugi-taste-command" aria-label={t`TSUGI Command`}>
-      <div className="tsugi-taste-command-controls">
-        <header ref={tasteSettingsRef} className="tsugi-taste-section-head tsugi-taste-command-head">
-          <MediaPlannerKeyMenu disabled={busy} questions/>
-        </header>
-        <form className="tsugi-taste-command-form" onSubmit={event=>void runCommand(event)}>
-          <select aria-label={t`Search in`} value={commandScope} onChange={event=>setCommandScope(event.target.value as TasteCommandScope)}>
-            {scopeOptions.map(({scope,title,ready})=><option key={scope} value={scope} disabled={!ready}>{title}</option>)}
-          </select>
-          <input ref={commandInput} aria-label={t`Search or ask`} type="search" maxLength={200} value={commandQuery} placeholder={t`Search or ask`} onChange={event=>setCommandQuery(event.target.value)}/>
-          <button type="submit" className="tsugi-taste-link" disabled={busy||asking||!commandQuery.trim()}><FiSearch aria-hidden/><MorphingText text={asking ? t`Asking…` : commandIntent.kind==='question' ? t`Ask AI` : t`Search`}/></button>
-        </form>
-      </div>
-      {answer && <TasteAnswer answer={answer}/>}
-      {commandStatus && <p className="tsugi-taste-muted" role="status">{commandStatus}</p>}
-    </section>
-      <WatchTasteWave state={asking?'asking':answer?'answer':preference.key?'ready':'standby'}
-        active={active&&!hidden} onOpen={()=>jump(commandInput.current)}/>
-    </div>
 
     <section className="tsugi-taste-journal" aria-label={t`This week`}>
       <header className="tsugi-taste-section-head tsugi-taste-timeline-heading">
