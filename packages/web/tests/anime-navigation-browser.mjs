@@ -24,10 +24,25 @@ export async function assertAnimeMoreMenu(nav) {
   await menu.waitFor();
   assert.deepEqual((await menu.getByRole('menuitem').allTextContents()).map(s=>s.trim()),animeMoreLabels);
   await assertDropdownDesign(menu,'.UI-DropdownMenu__item');
+  const current=menu.locator('[aria-current=page]');
+  if(await current.count()) {
+    await current.evaluate(async row=>{
+      const sample=document.createElement('span');
+      sample.style.backgroundColor='var(--tsugi-picker-selected)';
+      row.parentElement.append(sample);
+      const selected=getComputedStyle(sample).backgroundColor;
+      sample.remove();
+      await Promise.allSettled(row.getAnimations().map(animation=>animation.finished));
+      if(getComputedStyle(row).backgroundColor!==selected)throw new Error('Current Anime option must use the shared selected color');
+    });
+    assert.equal(await current.locator('svg').count(),1,'Active destination has its checkmark');
+  }
   assert.ok(await menu.evaluate(node=>{const b=node.getBoundingClientRect();return b.left>=11&&b.right<=innerWidth-11&&b.top>=11&&b.bottom<=innerHeight-11;}),'More menu remains at least 12px inside the viewport');
   const first=menu.getByRole('menuitem',{name:'Seasonal',exact:true});
-  await first.press('End');
-  assert.ok(await menu.getByRole('menuitem',{name:'Settings',exact:true}).evaluate(node=>node===document.activeElement));
+  await first.focus();
+  await nav.page().waitForFunction(()=>document.activeElement?.textContent?.trim()==='Seasonal');
+  await nav.page().keyboard.press('End');
+  await nav.page().waitForFunction(()=>document.activeElement?.textContent?.trim()==='Settings');
   await nav.page().keyboard.press('Escape');
   await menu.waitFor({state:'hidden'});
   await nav.page().waitForFunction(()=>document.activeElement?.matches('[data-ui=anime-more]'));

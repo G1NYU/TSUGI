@@ -232,7 +232,7 @@ export async function verifySilkControlsBrowser({browser,origin,installDesktopFi
       await entry.click();await capture('watch-'+label.toLowerCase().replaceAll(' ','-'),watch);
       if(label==='Anime Hub'&&!baseline){
         const anime=watch.getByRole('navigation',{name:'Anime Hub sections',exact:true});
-        for(const [width,height] of [[2048,1152],[390,850]]){
+        for(const [width,height] of [[2560,1440],[2048,1152],[390,850]]){
           await page.setViewportSize({width,height});
           await assertAnimeMoreMenu(anime);
           await anime.locator('[data-ui=anime-more]').click();

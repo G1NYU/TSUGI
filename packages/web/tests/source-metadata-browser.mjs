@@ -177,7 +177,17 @@ export async function verifySourceMetadataBrowser({ browser, origin, installDesk
     assert.match(await sourceRow('12345').innerText(), /1\.6\.4/);
     const inventoryCalls = (await calls('source-inventory')).length;
 
-    await sourceContent().focus(); await page.keyboard.press('Home'); await page.keyboard.press('ArrowDown');
+    const chooseNotFlagged = async control => {
+      await control.focus();
+      const modern=await control.evaluate(node=>getComputedStyle(node).appearance==='base-select');
+      if(modern) {
+        await page.keyboard.press('Space');
+        await page.waitForFunction(()=>document.querySelector('select:open')!==null);
+      }
+      await page.keyboard.press('Home'); await page.keyboard.press('ArrowDown');
+      if(modern)await page.keyboard.press('Enter');
+    };
+    await chooseNotFlagged(sourceContent());
     assert.equal(await sourceContent().inputValue(), 'SAFE', 'keyboard selection chooses the declared Not flagged filter');
     assert.deepEqual(await sourceIds(), ['12345'], 'missing metadata is not admitted by Not flagged');
     await sourceContent().selectOption('NSFW');
@@ -224,7 +234,7 @@ export async function verifySourceMetadataBrowser({ browser, origin, installDesk
     await extensions.getByRole('button', { name: 'Next', exact: true }).click(); await extensionIdle();
     assert.equal((await lastExtensionRequest()).offset, 100);
     assert.equal((await extensionIds()).length, 6);
-    await extensionContent().focus(); await page.keyboard.press('Home'); await page.keyboard.press('ArrowDown'); await extensionIdle();
+    await chooseNotFlagged(extensionContent()); await extensionIdle();
     assert.equal(await extensionContent().inputValue(), 'SAFE');
     assert.equal((await lastExtensionRequest()).contentWarning, 'SAFE');
     assert.equal((await lastExtensionRequest()).offset, 0, 'content changes reset native pagination');

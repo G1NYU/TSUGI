@@ -339,7 +339,6 @@
 :root[data-host='desktop'] .tsugi-anime-more[data-active=true] {
   background:color-mix(in srgb,var(--tsugi-accent-solid) 86%,transparent);color:var(--tsugi-on-accent-solid);
 }
-:root[data-host='desktop'] .tsugi-anime-more-menu [aria-current=page] {background:var(--tsugi-picker-selected);}
 @media (max-width:760px),(pointer:coarse) {
   :root[data-host='desktop'] .tsugi-anime-more {min-block-size:44px;padding-inline:10px;font-size:12px;}
   :root[data-host='desktop'] .tsugi-anime-primary-tabs .tsugi-beui-trigger {padding-inline:10px;font-size:12px;}

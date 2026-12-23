@@ -1,3 +1,4 @@
+import { assertDropdownDesign } from './dropdown-design-browser.mjs';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 
@@ -73,6 +74,8 @@ export async function verifyMusicSearchSourceBrowser({ browser, origin, installD
     await capture('music-search-source-keyboard-focus');
     await music.getByRole('button', { name: 'Search', exact: true }).last().click();
     await list.waitFor();
+    await assertDropdownDesign(list,'.UI-Select__item');
+    await capture('music-search-source-popup-2048');
     assert.equal(await nativeSearches(), 0, 'first Search opens the source chooser without submitting');
     await page.keyboard.press('Escape');
     await list.waitFor({state:'hidden'});
@@ -132,6 +135,7 @@ export async function verifyMusicSearchSourceBrowser({ browser, origin, installD
     await page.keyboard.press('Enter');
     const longest = list.getByRole('option', { name: nameB, exact: true });
     await longest.waitFor();
+    await assertDropdownDesign(list,'.UI-Select__item');
     assert.ok(await list.evaluate((popup, label) => {
       const rect=popup.getBoundingClientRect(), longest=[...popup.querySelectorAll('[role=option] > span')]
         .find(node=>node.textContent===label);

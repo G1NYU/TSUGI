@@ -3273,7 +3273,7 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 :root[data-host='desktop'] .tsugi-hub-feature::after { content:none; }
 :root[data-host='desktop'] :is(.tsugi-hub-columns,.tsugi-hub-remote-columns) { border-bottom-width:0!important; }
 
-/* Rows share the same palette in Music, Reader, Vault, Movies and menus.
+/* Data rows share the same palette in Music, Reader, Vault and Movies.
    Reader chapter and Music Search bands own their stripe, including the
    action cells. Their nested open/play buttons are not independent rows. */
 :root[data-host='desktop'] :is(
@@ -3292,9 +3292,8 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
   [data-ui='episode-list-item'],[data-ui='search-suggestion'],[data-ui='search-history-item'],
   [data-ui='history-entry'],[data-ui='history-table'] tbody > tr,
   [data-ui='calendar-entry'],[data-ui='trailer'],
-  .UI-Select__item,.UI-DropdownMenu__item,.UI-DropdownMenu__subTrigger,
-  .UI-ContextMenu__item,.UI-Command__item,.UI-VerticalMenu__item
-):not(.tsugi-player-choice-item):not(:where(.tsugi-card-menu [role='menuitem'])) {
+  .UI-ContextMenu__item,.UI-Command__item:not(:where(.UI-Combobox__popover *)),.UI-VerticalMenu__item
+):not(.tsugi-player-choice-item):not(:where(.tsugi-card-menu [role='menuitem'],.tsugi-reader-chapter-menu .tsugi-read-row)) {
   border-width:0!important;
   background:var(--tsugi-row);
   &:nth-child(even) { background:var(--tsugi-row-alt); }

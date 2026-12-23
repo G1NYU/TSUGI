@@ -91,6 +91,7 @@
 :root[data-host='desktop'] :is(.UI-Select__item,.UI-Combobox__popover [cmdk-item],.UI-DropdownMenu__item,.UI-DropdownMenu__subTrigger,
   .tsugi-stream-provider-options button,.watch-hero-menu button,.yomi-chapter-reader .tsugi-reader-chapter-menu .tsugi-read-row) {
   box-sizing:border-box;
+  background:transparent;
   min-block-size:var(--tsugi-picker-row-height);
   padding:5px var(--tsugi-picker-row-inset);
   border-radius:var(--tsugi-picker-row-radius);
@@ -102,7 +103,7 @@
   background:var(--tsugi-picker-row);
 }
 :root[data-host='desktop'] :is(.UI-Select__item,.UI-DropdownMenu__item)[data-state='checked'],
-:root[data-host='desktop'] :is(.UI-DropdownMenu__item[aria-checked='true'],.UI-Combobox__popover [cmdk-item]:has(.UI-Combobox__checkIcon[data-selected='true']),
+:root[data-host='desktop'] :is(.UI-DropdownMenu__item[aria-checked='true'],.UI-DropdownMenu__item[aria-current='page'],.UI-Combobox__popover [cmdk-item]:has(.UI-Combobox__checkIcon[data-selected='true']),
   .tsugi-stream-provider-options button[aria-pressed='true'],.watch-hero-menu button[aria-pressed='true'],
   .yomi-chapter-reader .tsugi-reader-chapter-menu .tsugi-read-row[aria-current='page']) {
   background:var(--tsugi-picker-selected);
