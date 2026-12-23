@@ -37,7 +37,14 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\current\Tsugi.exe
 SetupIconFile=..\app\icons\tsugi.ico
-WizardStyle=modern dark
+; Use the native 100%-height wizard instead of its default 120% expansion.
+; The 6.7.4 background hook is automatically disabled in High Contrast or /NOSTYLE.
+WizardStyle=modern dark hidebevels
+WizardSizePercent=105,100
+WizardKeepAspectRatio=no
+WizardBackColor=#181C23
+WizardImageBackColor=#181C23
+WizardSmallImageBackColor=#181C23
 WizardSmallImageFile=setup-mark.bmp
 WizardImageFile=setup-side.bmp
 Compression=lzma2

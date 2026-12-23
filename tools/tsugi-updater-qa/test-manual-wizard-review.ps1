@@ -50,6 +50,8 @@ public static class WizardStyleProbe {
     [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")]
     public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")]
     public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extraInfo);
@@ -130,6 +132,7 @@ public static class WizardStyleProbe {
     }
     $process = Start-Process -FilePath $setup -PassThru -ArgumentList ('/CURRENTUSER /SP- /NORESTART /DIR="' + $target + '" /LOG="' + $log + '"')
     $window = Wait-Visible { Find-Wizard } 'wizard-window'
+    $wizardProcessId = $window.Current.ProcessId
     if (([WizardStyleProbe]::GetWindowLong([IntPtr]$window.Current.NativeWindowHandle, -16) -band 0x00C00000) -ne 0) {
         throw 'Interactive Setup still has a native title bar.'
     }
@@ -145,22 +148,50 @@ public static class WizardStyleProbe {
     $null = Wait-Visible { Find-Control $window '^Select Destination Location$' } 'destination-page'
     Capture $window '03-back-to-folder'
     Press-Button (Wait-Visible { Find-Control $window '^&?Cancel$' $true } 'cancel-button')
-    $yes = $null
-    $deadline = [DateTime]::UtcNow.AddSeconds(10)
+    # Exit Setup is a styled owned dialog, not necessarily a desktop-root
+    # window whose UIA name literally says Exit Setup. Tie confirmation to
+    # the actual wizard child process and the exact logged cancellation prompt.
+    $confirmed = $false
+    $deadline = [DateTime]::UtcNow.AddSeconds(15)
     do {
-        foreach ($dialog in $desktop.FindAll($children, $all)) {
-            if ($dialog.Current.Name -match 'Exit Setup' -and -not $dialog.Current.IsOffscreen) {
-                $yes = Find-Control $dialog '^&?Yes$' $true
-                if ($yes) { break }
+        $cancelLog = Get-Content -LiteralPath $log -Raw -ErrorAction SilentlyContinue
+        if ($cancelLog -match 'Setup is not complete\. If you exit now, the program will not be installed\.') {
+            $candidates = @()
+            try {
+                $active = [Windows.Automation.AutomationElement]::FromHandle([WizardStyleProbe]::GetForegroundWindow())
+                if ($active) { $candidates += $active }
+            } catch [Windows.Automation.ElementNotAvailableException] { }
+            $candidates += @($desktop.FindAll($children, $all))
+            foreach ($dialog in $candidates) {
+                try {
+                    if ($dialog.Current.ProcessId -ne $wizardProcessId -or $dialog.Current.IsOffscreen) { continue }
+                    $yes = Find-Control $dialog '^&?Yes$' $true
+                    if ($yes) {
+                        Capture $dialog '04-cancel-confirmation'
+                        Press-Button $yes
+                        $confirmed = $true
+                        break
+                    }
+                } catch [Windows.Automation.ElementNotAvailableException] { }
             }
         }
-        if ($yes) { Press-Button $yes; break }
-        if (-not (Find-Wizard)) { break }
+        if ($confirmed -or -not (Get-Process -Id $wizardProcessId -ErrorAction SilentlyContinue)) { break }
         Start-Sleep -Milliseconds 100
     } while ([DateTime]::UtcNow -lt $deadline)
-    $deadline = [DateTime]::UtcNow.AddSeconds(10)
-    while ((Find-Wizard) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 100 }
-    if ((Find-Wizard) -or (Test-Path -LiteralPath (Join-Path $target 'current/Tsugi.exe'))) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(15)
+    while ((Get-Process -Id $wizardProcessId -ErrorAction SilentlyContinue) -and [DateTime]::UtcNow -lt $deadline) {
+        Start-Sleep -Milliseconds 100
+    }
+    if ((Get-Process -Id $wizardProcessId -ErrorAction SilentlyContinue) -or
+        (Test-Path -LiteralPath (Join-Path $target 'current/Tsugi.exe'))) {
+        foreach ($candidate in $desktop.FindAll($children, $all)) {
+            if ($candidate.Current.ProcessId -eq $wizardProcessId) {
+                Capture $candidate ('timeout-cancel-' + $candidate.Current.NativeWindowHandle)
+                $candidate.FindAll($desc, $all) | ForEach-Object {
+                    Write-Host ('  Cancel UIA [{0}] name=[{1}] enabled={2} offscreen={3}' -f $_.Current.ClassName, $_.Current.Name, $_.Current.IsEnabled, $_.Current.IsOffscreen)
+                }
+            }
+        }
         throw 'The review fixture failed to cancel without installing.'
     }
     $logText = Get-Content -LiteralPath $log -Raw
