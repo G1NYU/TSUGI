@@ -17,7 +17,7 @@
     button.oto-discover-primary,button.oto-listen-primary,button.tsugi-discover-primary,
     button.tsugi-drama-primary,button.tsugi-home-hero-primary,button.tsugi-notebook-primary,
     button.tsugi-subtitle-apply,button.rd-primary,button.tsugi-search-submit,
-    button.tsugi-watch-chooser-continue,button.oto-reference-collection-play,
+    button.tsugi-watch-chooser-continue,
     .oto-anime-music :is(button.button.primary,button.feature-primary),
     .tsugi-home-desk button.primary, .tsugi-world-actions > button.primary
   ):not(:where([data-selection-glide]>button,[role='tab'],[role='switch'],[data-ui='player-controls'] *,

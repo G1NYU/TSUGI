@@ -8,7 +8,15 @@ export async function verifyWatchBrowseHero({page,artSelector,screenshotDir,tag}
   for(const [width,height] of [[2560,1440],[440,900]]){
     await page.setViewportSize({width,height});
     await page.mouse.move(0,0);
-    await page.locator(artSelector).filter({visible:true}).first().waitFor();
+    const art=page.locator(artSelector).filter({visible:true}).first();
+    await art.waitFor();
+    // Route-entry scaling and the real rail-width transition can still be
+    // settling when the artwork first becomes visible. Measure the final UI.
+    await art.evaluate(async node=>{
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const animations=[];for(let el=node;el;el=el.parentElement) animations.push(...el.getAnimations());
+      await Promise.all(animations.filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished.catch(()=>{})));
+    });
     const geometry=await page.evaluate(selector=>{
       const area=document.querySelector('[data-page="direct-watch"]');
       area.scrollTop=0;

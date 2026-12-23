@@ -692,7 +692,31 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
         (innerWidth>900?Math.abs(metrics.top-save.top)<=1:save.top>=metrics.bottom);
     }),'Vault Save to aligns with metrics at wide widths, stacks at compact widths');
     await assertVaultBaseline();
-    await assertQuietTabs(vault,'.tsugi-vault-tabs:visible > button:visible, .tsugi-dashboard-filters:visible > button:visible','Vault');
+    // Three short filters use TSUGI's one shared sliding marker, not the
+    // BeUI overflow component reserved for long navigation rows.
+    const vaultFilters=vault.getByRole('group',{name:'Download type',exact:true});
+    const assertVaultFilters=async name=>{
+      const button=vaultFilters.getByRole('button',{name,exact:true});
+      await button.and(vaultFilters.locator('[aria-pressed="true"]')).waitFor();
+      const paint=await vaultFilters.evaluate(group=>{
+        const buttons=[...group.querySelectorAll(':scope > button')];
+        const selected=buttons.filter(b=>b.getAttribute('aria-pressed')==='true');
+        const marker=group.querySelector('.tsugi-selection-glide[data-ready]:not([hidden])');
+        if(selected.length!==1||!marker)return null;
+        const target=selected[0].getBoundingClientRect(),box=marker.getBoundingClientRect();
+        return {count:buttons.length,markerColor:getComputedStyle(marker).backgroundColor,
+          insets:[box.left-target.left,target.right-box.right,box.top-target.top,target.bottom-box.bottom],
+          rows:buttons.map(b=>{const style=getComputedStyle(b);return {background:style.backgroundColor,shadow:style.boxShadow,height:b.getBoundingClientRect().height};})};
+      });
+      assert.ok(paint&&paint.count===3&&paint.markerColor!=='rgba(0, 0, 0, 0)'&&paint.insets.every(inset=>Math.abs(inset-1)<=1)&&
+        paint.rows.every(row=>row.background==='rgba(0, 0, 0, 0)'&&row.shadow==='none'&&row.height>=36),
+        'Vault short filters retain one aligned selection marker and flat buttons: '+JSON.stringify(paint));
+    };
+    await assertVaultFilters('All');
+    await vaultFilters.getByRole('button',{name:'All',exact:true}).press('ArrowRight');
+    await assertVaultFilters('Music');
+    await vaultFilters.getByRole('button',{name:'Music',exact:true}).press('Home');
+    await assertVaultFilters('All');
     const vaultAppSettings = vault.getByRole('button', { name: 'Open app settings', exact: true });
     await assertSettingsGlyph(vaultAppSettings, 'app', 'Vault titlebar');
     await vaultAppSettings.click();
