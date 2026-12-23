@@ -85,7 +85,7 @@
   /* These native selections already had a painted accent state. Inactive
    * elements remain exactly as authored; the selected state alone changes. */
   :root[data-host='desktop'] body :is(
-    .tsugi-watch-settings-group button,.tsugi-accent-options > button,
+    .tsugi-accent-options > button,
     .tsugi-vault-destinations > button,.tsugi-reader-choice > button,
     .tsugi-reader-layout-options > button,.tsugi-amv-facet-button,
     .tsugi-stream-filter-rail button,.tsugi-subtitle-preset
@@ -118,4 +118,31 @@
     padding:0;
     inline-size:100%;
   }
+}
+
+/* BeUI's own pill/overflow component is reserved for long navigation rows. */
+:root[data-host='desktop'] body .tsugi-beui-list .tsugi-beui-trigger {
+  --tsugi-pill-finish:none;
+  min-block-size:40px;
+  gap:4px;
+  border:0;
+  background:transparent!important;
+  background-image:none!important;
+  box-shadow:none!important;
+  white-space:nowrap;
+}
+.tsugi-beui-trigger svg {width:17px;height:17px;flex:none;}
+.tsugi-beui-trigger [data-count-badge] {margin-inline-start:4px;}
+@media (pointer:coarse), (max-width:760px) {
+  :root[data-host='desktop'] body .tsugi-beui-list .tsugi-beui-trigger {min-block-size:44px;}
+}
+@media (forced-colors:active) {
+  .tsugi-beui-list [data-tabs-active=true] {outline:1px solid Highlight;outline-offset:-2px;}
+}
+:root[data-host='desktop'] .tsugi-oto .oto-library-tabs,
+:root[data-host='desktop'] .tsugi-anime-hub .tsugi-anime-nav-tabs {
+  min-inline-size:0;
+  display:block;
+  padding:0;
+  overflow:visible;
 }

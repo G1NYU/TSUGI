@@ -133,7 +133,7 @@ export async function verifyWorkspacePolishBrowser({browser,origin,installDeskto
     const nav=watch.locator('[data-ui="watch-settings-navigation"]');
     const compact=nav.getByRole('combobox',{name:'Settings section',exact:true});
     const wide=button(nav,'Your addons');
-    const sections=await nav.locator('.tsugi-watch-settings-group button').allTextContents();
+    const sections=await nav.locator('.tsugi-watch-settings-group [data-tabs-value]').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('aria-label')));
     for(const [width,height] of windows) {
       await page.setViewportSize({width,height});
       const g=await nav.evaluate(el=>{

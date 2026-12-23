@@ -23922,3 +23922,12 @@ msgstr "Фон главного экрана обновлён."
 #: src/components/shell/home-background-setting.tsx
 msgid "Restore default background"
 msgstr "Восстановить стандартный фон"
+
+msgid "Scroll tabs left"
+msgstr "Прокрутить вкладки влево"
+
+msgid "Scroll tabs right"
+msgstr "Прокрутить вкладки вправо"
+
+msgid "Watch settings sections"
+msgstr "Разделы настроек видео"

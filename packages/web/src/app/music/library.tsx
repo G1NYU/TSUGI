@@ -1,4 +1,4 @@
-import { SelectionGlide } from '@/components/shell/selection-glide';
+import { BeuiNavigation } from '@/components/beui/navigation';
 import cassetteArt from '@/assets/design/resume/music-orange-blue-cassette.webp';
 import { discordShareActions } from '@/components/media/discord-share';
 import { musicShare } from '@/lib/discord-share-model';
@@ -456,7 +456,8 @@ export function MusicLibrary({
       <input ref={localInputRef} type="file" multiple accept="audio/*,.mp3,.m4a,.flac,.wav,.ogg" aria-label={t`Open local audio`} className="sr-only" onChange={event=>{const files=Array.from(event.target.files??[]);event.target.value='';onImportLocal(files);}}/>
     </header>
     {error&&<p role="alert" className="text-sm text-amber-200">{error}</p>}{notice&&<p role="status" className="text-sm text-[--tsugi-muted]">{notice}</p>}
-    <nav className="oto-library-tabs" data-selection-glide="border" aria-label={t`Music collection`}>{navItems.map(item=><button type="button" key={item.id} aria-current={selected===item.id?'page':undefined} onClick={()=>choose(item.id)}><item.icon aria-hidden/><span>{item.label}</span>{item.count!==undefined&&<small data-count-badge="compact">{item.count}</small>}</button>)}<SelectionGlide kind="border" selection={selected} keyboard/></nav>
+    <nav className="oto-library-tabs" aria-label={t`Music collection`}><BeuiNavigation label={t`Music collection`} value={selected} onChange={choose}
+      choices={navItems.map(item=>({value:item.id,label:item.label,icon:<item.icon aria-hidden/>,suffix:item.count!==undefined?<small data-count-badge="compact">{item.count}</small>:undefined}))}/></nav>
     <div className="tsugi-library-shell">
       <aside className="tsugi-library-sidebar">
         <div className="tsugi-library-sidebar-head"><h2><Trans>Playlists</Trans></h2><button type="button" className="tsugi-icon-action" title={t`New playlist`} aria-label={t`New playlist`} onClick={()=>document.getElementById('tsugi-new-playlist')?.focus()}><FiPlus aria-hidden/></button></div>

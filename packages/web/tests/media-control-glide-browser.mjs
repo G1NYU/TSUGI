@@ -35,6 +35,30 @@ export async function verifyMediaControlGlideBrowser({browser,origin,installDesk
   }
   async function checkGroup(label,group) {
     const page=group.page();
+    const beui=group.locator('[data-ui="beui-navigation"]');
+    if(await beui.count()){
+      const marker=beui.locator('[data-tabs-indicator]'),choices=beui.locator('[data-tabs-value]');
+      await marker.waitFor();
+      const active=()=>beui.locator('[data-tabs-active=true]');
+      const check=async()=>{
+        const box=await beui.evaluate(row=>{const m=row.querySelector('[data-tabs-indicator]'),a=row.querySelector('[data-tabs-active=true]');const r=m.getBoundingClientRect(),b=a.getBoundingClientRect(),s=getComputedStyle(m);return {radius:s.borderRadius,dx:Math.abs(r.x-b.x),dy:Math.abs(r.y-b.y),dw:Math.abs(r.width-b.width),dh:Math.abs(r.height-b.height),clip:!!a.querySelector('[data-tabs-label]')};});
+        assert.ok(parseFloat(box.radius)>=100&&box.dx<=2&&box.dy<=2&&box.dw<=2&&box.dh<=2&&box.clip,label+' uses the actual BeUI indicator: '+JSON.stringify(box));
+      };
+      await page.waitForFunction(()=>{const row=document.querySelector('[data-ui="beui-navigation"]');const a=row?.querySelector('[data-tabs-active=true]'),m=row?.querySelector('[data-tabs-indicator]');return !!a&&!!m&&Math.abs(a.getBoundingClientRect().x-m.getBoundingClientRect().x)<1;});
+      await check();
+      const first=choices.first(),second=choices.nth(1);
+      const old=await marker.evaluate(m=>m.getBoundingClientRect().x);
+      await first.press('ArrowRight');
+      assert.equal(await second.getAttribute('aria-pressed'),'true');
+      assert.ok(await second.evaluate(el=>document.activeElement===el),'BeUI keyboard navigation owns real focus');
+      const target=await second.evaluate(el=>el.getBoundingClientRect().x);
+      await page.waitForFunction(({old,target})=>{const m=document.querySelector('[data-ui="beui-navigation"] [data-tabs-indicator]');const x=m?.getBoundingClientRect().x;return typeof x==='number'&&x>Math.min(old,target)+2&&x<Math.max(old,target)-2;},{old,target});
+      await first.press('Enter');
+      await page.waitForFunction(()=>{const row=document.querySelector('[data-ui="beui-navigation"]');const a=row?.querySelector('[data-tabs-active=true]'),m=row?.querySelector('[data-tabs-indicator]');return !!a&&!!m&&Math.abs(a.getBoundingClientRect().x-m.getBoundingClientRect().x)<1;});
+      assert.equal(await first.getAttribute('aria-pressed'),'true');
+      await check();
+      return;
+    }
     const marker=group.locator('.tsugi-selection-glide[data-ready]:not([hidden])');
     if(await group.getAttribute('data-selection-glide')==='border'){
       const paint=await marker.evaluate(point=>{

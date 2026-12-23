@@ -476,7 +476,7 @@
 :root[data-host='desktop'] .tsugi-watch-settings-group-label{
   color:var(--tsugi-muted);font:500 var(--tsugi-meta-size,12px)/1.5 var(--tsugi-font);letter-spacing:0;text-transform:none;padding-inline:8px
 }
-:root[data-host='desktop'] .tsugi-watch-settings-group>div{display:flex;flex-wrap:wrap;align-items:center;gap:2px 5px;min-width:0}
+:root[data-host='desktop'] .tsugi-watch-settings-group>div{min-width:0}
 :root[data-host='desktop'] .tsugi-watch-settings-nav .tsugi-watch-nav-item{
   min-height:38px;gap:8px;padding:8px 9px;border:0;border-radius:6px;white-space:nowrap;
   color:var(--tsugi-muted);font:500 13px/1.35 var(--tsugi-font);background:transparent;

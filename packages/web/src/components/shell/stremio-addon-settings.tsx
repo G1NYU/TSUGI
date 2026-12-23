@@ -1,3 +1,4 @@
+import { BeuiNavigation } from '@/components/beui/navigation';
 import { useAction } from '@/lib/input';
 import { SelectionGlide } from './selection-glide';
 import { HoldConfirm, magneticAction } from '@/components/interaction-motion';
@@ -1204,7 +1205,10 @@ export function StremioAddonSettings({workspace=false,onBrowseLayout,initialProf
           {settingGroups.map(({label,tabs})=><optgroup key={label} label={label}>{tabs.map(([id,name])=><option key={id} value={id}>{name}</option>)}</optgroup>)}
         </select>
       </label>
-      {settingGroups.map(({label,tabs})=><div className="tsugi-watch-settings-group" key={label}><span className="tsugi-watch-settings-group-label">{label}</span><div>{tabs.map(([id,name,icon])=>{const symbol=settingsIcon(id);return <button key={id} type="button" className="tsugi-watch-nav-item" aria-pressed={pane===id} disabled={busy} onClick={()=>void selectPane(id)}>{!isWatchPlaybackSection(id)&&(id==='trakt'?<TraktIcon/>:providerMarkId(id)?<ProviderMark provider={id}/>:symbol?<WatchIcon name={symbol}/>:<MovieGlyph name={icon}/>)}<span>{name}</span></button>;})}</div></div>)}
+      <BeuiNavigation className="tsugi-watch-settings-group" label={t({id:"Watch settings sections",message:"Watch settings sections"})} value={pane}
+        onChange={next=>void selectPane(next)} choices={settingGroups.flatMap(({tabs})=>tabs.map(([id,name,icon])=>{const symbol=settingsIcon(id);return {
+          value:id,label:name,disabled:busy,icon:!isWatchPlaybackSection(id)&&(id==='trakt'?<TraktIcon/>:providerMarkId(id)?<ProviderMark provider={id}/>:symbol?<WatchIcon name={symbol}/>:<MovieGlyph name={icon}/>)
+        };}))}/>
       {onPlay&&<button type="button" className="tsugi-watch-settings-back tsugi-watch-nav-item" disabled={busy} onClick={()=>void selectPane(settingsReturnPane.current)}><WatchIcon name="Back"/><span><Trans>Back to streaming hub</Trans></span></button>}
     </nav>}
     {!workspace&&<h3 id={titleId}><Trans>Stremio addons</Trans></h3>}

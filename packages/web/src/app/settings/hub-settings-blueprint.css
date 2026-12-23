@@ -329,3 +329,49 @@
     box-shadow:none;
   }
 }
+
+/* Shared cap for focused, non-hero workspaces. Leave artwork, libraries and
+   full-width browsing grids untouched. */
+:root[data-host='desktop'] { --tsugi-focused-workspace:1280px; }
+
+/* BeUI long settings strip, with a separate flat back action. Center the
+   working column in the space beside the rail, not against the far left. */
+:root[data-host='desktop'] .tsugi-watch-hub:has(>.tsugi-watch-content[data-watch-settings]) > :is(.tsugi-watch-workspace-banner,.tsugi-watch-content[data-watch-settings]) {
+  inline-size:100%;
+  max-inline-size:var(--tsugi-focused-workspace);
+  justify-self:center;
+}
+:root[data-host='desktop'] .tsugi-watch-settings-nav > .tsugi-watch-settings-group {
+  flex:1 1 100%;
+  min-inline-size:0;
+  inline-size:100%;
+}
+:root[data-host='desktop'] .tsugi-watch-settings-nav > .tsugi-watch-settings-back {
+  margin-inline-start:0;
+}
+@container watch-settings-nav (max-width:720px) {
+  :root[data-host='desktop'] .tsugi-watch-settings-nav > .tsugi-watch-settings-group {display:none}
+}
+
+/* The title, search and working surface share one centered column. A form
+   should never use one gutter while its page heading uses another. */
+:root[data-host='desktop'] .yomi-workspace:is([data-read-view='settings'],[data-read-view='book-settings']) .tsugi-reading-content > :is(.tsugi-reading-header,.tsugi-hub-settings),
+:root[data-host='desktop'] .tsugi-novel-view:is([data-novel-view='catalogue'],[data-novel-view='sources'],[data-novel-view='settings']) > :is(.tsugi-novel-header,.tsugi-novel-discovery):not([hidden]) {
+  inline-size:100%;
+  max-inline-size:var(--tsugi-focused-workspace);
+  margin-inline:auto;
+}
+:root[data-host='desktop'] .yomi-workspace[data-read-view='settings'] .tsugi-hub-settings,
+:root[data-host='desktop'] .yomi-workspace[data-read-view='settings'] .yomi-repository-settings {
+  max-width:var(--tsugi-focused-workspace);
+}
+:root[data-host='desktop'] .yomi-workspace[data-read-view='book-settings'] .tsugi-books-settings {
+  max-width:var(--tsugi-focused-workspace);
+}
+/* Release schedules are lists, not an artwork canvas. Bound long rows to
+   the same reading width instead of putting dates at the far-right edge. */
+:root[data-host='desktop'] .tsugi-watch-hub[data-watch-pane='calendar'] > :is(.tsugi-watch-hub-header,.tsugi-watch-content) {
+  inline-size:100%;
+  max-inline-size:var(--tsugi-focused-workspace);
+  justify-self:center;
+}

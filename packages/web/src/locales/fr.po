@@ -23805,3 +23805,12 @@ msgstr "Fond de l’accueil mis à jour."
 #: src/components/shell/home-background-setting.tsx
 msgid "Restore default background"
 msgstr "Rétablir le fond par défaut"
+
+msgid "Scroll tabs left"
+msgstr "Faire défiler les onglets vers la gauche"
+
+msgid "Scroll tabs right"
+msgstr "Faire défiler les onglets vers la droite"
+
+msgid "Watch settings sections"
+msgstr "Sections des paramètres vidéo"

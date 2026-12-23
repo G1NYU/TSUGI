@@ -23800,3 +23800,12 @@ msgstr "Latar Beranda diperbarui."
 #: src/components/shell/home-background-setting.tsx
 msgid "Restore default background"
 msgstr "Pulihkan latar bawaan"
+
+msgid "Scroll tabs left"
+msgstr "Gulir tab ke kiri"
+
+msgid "Scroll tabs right"
+msgstr "Gulir tab ke kanan"
+
+msgid "Watch settings sections"
+msgstr "Bagian pengaturan video"

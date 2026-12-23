@@ -28,7 +28,7 @@ export async function verifySilkControlsBrowser({browser,origin,installDesktopFi
         const silk=all.filter(b=>getComputedStyle(b).getPropertyValue('--tsugi-silk-control').trim()==='1');
         const flatten=(el)=>{const cs=getComputedStyle(el);return {flat:cs.backgroundColor==='rgba(0, 0, 0, 0)'&&cs.backgroundImage==='none'&&cs.boxShadow==='none'&&parseFloat(cs.borderTopWidth)===0,paint:cs.backgroundColor+' '+cs.backgroundImage+' '+cs.boxShadow,radius:cs.borderRadius,color:cs.color};};
         const controls=all.map(b=>({label:(b.getAttribute('aria-label')||b.innerText||b.title).trim().slice(0,120),cls:b.className,active:b.matches(selected),...flatten(b)}));
-        const flatActions=all.filter(b=>b.matches('.kura-control-group > button:not(.tsugi-series-primary), .tsugi-watch-text-action:not([aria-pressed=true]), .tsugi-watch-settings-group button:not([aria-pressed=true]), .tsugi-watch-settings-back, .tsugi-app-settings-index > button:not([aria-current=location])'));
+        const flatActions=all.filter(b=>b.matches('.kura-control-group > button:not(.tsugi-series-primary), .tsugi-watch-text-action:not([aria-pressed=true]), .tsugi-watch-settings-group [data-tabs-value]:not([aria-pressed=true]), .tsugi-watch-settings-back, .tsugi-app-settings-index > button:not([aria-current=location])'));
         const flatViolations=flatActions.filter(b=>flatten(b).paint!=='rgba(0, 0, 0, 0) none none').map(b=>({label:b.innerText.trim(),classes:b.className,...flatten(b)}));
 
         const groups=[...node.querySelectorAll('[data-selection-glide]')].filter(e=>visible(e)&&!e.closest('.tsugi-rail-media,.tsugi-hub-dock'));
@@ -56,14 +56,57 @@ export async function verifySilkControlsBrowser({browser,origin,installDesktopFi
           }
           return parents;
         });
+        const beui=[...node.querySelectorAll('[data-ui=beui-navigation]')].filter(visible).map(list=>{
+          const active=list.querySelector('[data-tabs-active=true]'),indicator=list.querySelector('[data-tabs-indicator]');
+          const marker=indicator?.getBoundingClientRect(),target=active?.getBoundingClientRect();
+          return {label:list.getAttribute('aria-label'),choices:list.querySelectorAll('[data-tabs-value]').length,markers:list.querySelectorAll('[data-tabs-indicator]').length,
+            radius:indicator&&getComputedStyle(indicator).borderRadius,align:!!marker&&!!target&&Math.abs(marker.x-target.x)<=2&&Math.abs(marker.y-target.y)<=2&&Math.abs(marker.width-target.width)<=2&&Math.abs(marker.height-target.height)<=2,
+            arrows:[...list.parentElement.parentElement.querySelectorAll('button[aria-controls]:not([data-tabs-value])')].filter(visible).every(button=>button.disabled||!!button.querySelector('svg')?.getClientRects().length),flat:[...list.querySelectorAll('[data-tabs-value]')].every(b=>flatten(b).paint==='rgba(0, 0, 0, 0) none none')};
+        });
+        const focusedSelectors={
+          'reader-settings-index':['.tsugi-reading-content','.tsugi-reading-header','.tsugi-hub-settings'],
+          'reader-repositories':['.tsugi-reading-content','.tsugi-reading-header','.tsugi-hub-settings'],
+          'books-settings':['.tsugi-reading-content','.tsugi-reading-header','.tsugi-hub-settings'],
+          'light-novel-search':['.tsugi-novel-view','.tsugi-novel-header','.tsugi-novel-discovery:not([hidden])'],
+          'light-novel-sources':['.tsugi-novel-view','.tsugi-novel-header','.tsugi-novel-discovery:not([hidden])'],
+        };
+        // Same optical center & leading edge for both header and actual form.
+        const selectors=focusedSelectors[node.getAttribute('data-read-view')==='settings'?
+          (node.querySelector('.yomi-repository-settings')?'reader-repositories':'reader-settings-index'):
+          node.getAttribute('data-read-view')==='book-settings'?'books-settings':
+          node.querySelector('[data-novel-view=catalogue]')?'light-novel-search':
+          node.querySelector('[data-novel-view=sources]')?'light-novel-sources':''];
+        let focused=null;
+        if(selectors){
+          const [frame,header,body]=selectors.map(selector=>node.querySelector(selector));
+          if(frame&&header&&body){
+            const f=frame.getBoundingClientRect(),h=header.getBoundingClientRect(),b=body.getBoundingClientRect(),css=getComputedStyle(frame);
+            const left=f.left+parseFloat(css.paddingLeft),right=f.right-parseFloat(css.paddingRight);
+            focused={left:b.left-left,right:right-b.right,headerLeft:h.left,bodyLeft:b.left,headerRight:h.right,bodyRight:b.right,bodyWidth:b.width};
+          }
+        }
+        const calendar=node.querySelector('.tsugi-watch-hub[data-watch-pane=calendar]');
+        if(calendar){
+          const frame=calendar.getBoundingClientRect(),header=calendar.querySelector(':scope > header').getBoundingClientRect(),body=calendar.querySelector(':scope > .tsugi-watch-content').getBoundingClientRect(),css=getComputedStyle(calendar);
+          const columns=css.gridTemplateColumns.split(' ').map(parseFloat),contentLeft=frame.left+parseFloat(css.paddingLeft),contentRight=frame.right-parseFloat(css.paddingRight);
+          const left=contentLeft+columns.slice(0,-1).reduce((sum,width)=>sum+width,0)+Math.max(0,columns.length-1)*parseFloat(css.columnGap);
+          focused={left:body.left-left,right:contentRight-body.right,headerLeft:header.left,bodyLeft:body.left,headerRight:header.right,bodyRight:body.right,bodyWidth:body.width,calendar:true};
+
+        }
         const bounds=node.getBoundingClientRect();
         const oversized=silk.filter(b=>b.scrollWidth>b.clientWidth+3&&b.getBoundingClientRect().width>0).map(b=>b.innerText.trim()).slice(0,10);
-        return {total:all.length,silk:silk.length,plates,unchanged,oversized,controls,flatViolations,nested,dropdowns:dropdowns.length,viewport:document.documentElement.scrollWidth-innerWidth,bounds:[bounds.left,bounds.right]};
+        return {total:all.length,silk:silk.length,plates,unchanged,oversized,controls,flatViolations,beui,focused,nested,dropdowns:dropdowns.length,viewport:document.documentElement.scrollWidth-innerWidth,bounds:[bounds.left,bounds.right]};
       });
       coverage.push({name,width,...measured});
       if(!baseline){
         assert.deepEqual(measured.nested,[],name+' dropdowns are not nested in a painted selection rail');
         assert.deepEqual(measured.flatViolations,[],name+' originally flat action controls remain unboxed');
+        for (const strip of measured.beui) assert.ok(strip.choices>=3&&strip.markers===1&&parseFloat(strip.radius)>=100&&strip.align&&strip.flat&&strip.arrows,name+' BeUI marker and flat labels: '+JSON.stringify(strip));
+        if(measured.focused){
+          const m=measured.focused;
+          assert.ok(Math.abs(m.left-m.right)<=3&&Math.abs(m.headerLeft-m.bodyLeft)<=3&&Math.abs(m.headerRight-m.bodyRight)<=3,name+' balanced header and body: '+JSON.stringify(m));
+          assert.ok(m.bodyWidth<=1281&&m.left>=-2&&m.right>=-2,name+' bounded working column');
+        }
         assert.ok(measured.viewport<=1,name+' does not widen viewport at '+width);
         for(const plate of measured.plates) {
           assert.equal(plate.align,true,name+' '+plate.label+' aligns with the active button');
@@ -154,6 +197,30 @@ export async function verifySilkControlsBrowser({browser,origin,installDesktopFi
       await entry.click();await capture('watch-'+label.toLowerCase().replaceAll(' ','-'),watch);
     }
     await button(rail(watch),'Settings').click();await capture('watch-settings',watch);
+    const watchSettings=watch.locator('[data-ui=watch-settings-navigation]');
+    if(!baseline){
+      const measure=await watchSettings.evaluate(nav=>{const parent=nav.closest('[data-watch-settings]'),header=parent.previousElementSibling,frame=parent.parentElement.getBoundingClientRect(),r=parent.getBoundingClientRect();return {left:r.left-frame.left,right:frame.right-r.right,header:header?.getBoundingClientRect().left,nav:nav.getBoundingClientRect().left};});
+      assert.ok(Math.abs(measure.right-(measure.left-72))<70,'Watch settings-centered work column: '+JSON.stringify(measure));
+      await page.setViewportSize({width:1024,height:850});
+      const strip=watchSettings.locator('[data-ui=beui-navigation]');
+      await strip.waitFor();
+      const right=watchSettings.getByRole('button',{name:'Scroll tabs right'});
+      await right.waitFor();assert.equal(await right.isEnabled(),true);
+      await right.click();
+      const left=watchSettings.getByRole('button',{name:'Scroll tabs left'});
+      await left.waitFor();assert.equal(await left.isEnabled(),true);
+      await strip.locator('[data-tabs-value=profile]').focus();
+      await page.keyboard.press('Enter');
+      await watch.locator('[data-ui=stremio-profile-management]').waitFor();
+      assert.equal(await strip.locator('[data-tabs-value=profile]').getAttribute('aria-pressed'),'true');
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'beui-watch-overflow-1024.png'),animations:'disabled'});
+      await page.setViewportSize({width:390,height:850});
+      const picker=watchSettings.getByRole('combobox',{name:'Settings section'});
+      assert.equal(await picker.inputValue(),'profile');await picker.selectOption('addons');
+      await watch.locator('[data-ui=watch-installed-addons]').waitFor();
+
+    }
+
     const names=new Set(coverage.map(row=>row.name));
     assert.ok(names.size>=33,'all 33 previously verified real screen states remain covered');
     for (const name of names) assert.deepEqual(coverage.filter(row=>row.name===name).map(row=>row.width),[2560,390],name+' checked at both widths');

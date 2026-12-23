@@ -165,10 +165,10 @@
 :root[data-host='desktop'] .tsugi-oto .tsugi-collection-header h1 { font:var(--tsugi-type-title-2); letter-spacing:var(--tsugi-tracking-display);word-spacing:var(--tsugi-word-spacing-display); }
 :root[data-host='desktop'] .tsugi-oto .tsugi-vault-overline { color:var(--tsugi-accent); font-size:9px; letter-spacing:.18em; margin-bottom:9px; line-height:1.6; }
 .tsugi-oto .oto-library-tabs { display:flex; flex-wrap:wrap; gap:6px; padding:0; margin:0 0 22px; }
-.tsugi-oto .oto-library-tabs button { display:inline-flex; align-items:center; gap:8px; min-height:36px; padding:9px 12px; border-radius:8px; background:transparent; color:var(--tsugi-muted); font-size:11px; }
-.tsugi-oto .oto-library-tabs button:hover { background:var(--tsugi-surface); color:var(--tsugi-ink); }
-.tsugi-oto .oto-library-tabs button[aria-current='page'] { background:var(--tsugi-panel); color:var(--tsugi-ink); }
-.tsugi-oto .oto-library-tabs button svg { width:14px; height:14px; }
+.tsugi-oto .oto-library-tabs > button { display:inline-flex; align-items:center; gap:8px; min-height:36px; padding:9px 12px; border-radius:8px; background:transparent; color:var(--tsugi-muted); font-size:11px; }
+.tsugi-oto .oto-library-tabs > button:hover { background:var(--tsugi-surface); color:var(--tsugi-ink); }
+.tsugi-oto .oto-library-tabs > button[aria-current='page'] { background:var(--tsugi-panel); color:var(--tsugi-ink); }
+.tsugi-oto .oto-library-tabs > button svg { width:14px; height:14px; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-library-shell { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:28px; min-height:0; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-library-main { grid-column:1/-1; order:0; padding:0; width:100%; min-width:0; }
 :root[data-host='desktop'] .tsugi-oto .tsugi-library-sidebar { grid-column:auto; order:1; background:var(--tsugi-surface); border:0; border-radius:14px; padding:24px; min-width:0; }
@@ -512,8 +512,8 @@
   :root[data-host='desktop'] .tsugi-oto .tsugi-library-metrics { gap:12px; }
   :root[data-host='desktop'] .tsugi-oto .tsugi-library-metrics span { flex-direction:column; align-items:start; gap:2px; }
   :root[data-host='desktop'] .tsugi-oto .tsugi-library-detail-head > .tsugi-library-cover { width:100px; }
-  .tsugi-oto .oto-library-tabs button { padding:8px 10px; gap:6px; }
-  .tsugi-oto .oto-library-tabs button svg { display:none; }
+  .tsugi-oto .oto-library-tabs > button { padding:8px 10px; gap:6px; }
+  .tsugi-oto .oto-library-tabs > button svg { display:none; }
   :root[data-host='desktop'] .tsugi-oto .tsugi-music-hub .tsugi-collection-row .tsugi-collection-play { grid-template-columns:minmax(0,1fr) 36px; gap:9px; padding:10px; }
   :root[data-host='desktop'] .tsugi-oto .tsugi-collection-columns.tsugi-hub-columns { display:none; }
   :root[data-host='desktop'] .tsugi-oto .tsugi-hub-track-number,:root[data-host='desktop'] .tsugi-oto .tsugi-collection-play-icon { display:none; }

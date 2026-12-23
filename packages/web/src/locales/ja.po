@@ -22349,3 +22349,12 @@ msgstr "ホーム画面の背景を更新しました。"
 #: src/components/shell/home-background-setting.tsx
 msgid "Restore default background"
 msgstr "既定の背景に戻す"
+
+msgid "Scroll tabs left"
+msgstr "タブを左にスクロール"
+
+msgid "Scroll tabs right"
+msgstr "タブを右にスクロール"
+
+msgid "Watch settings sections"
+msgstr "動画設定のセクション"

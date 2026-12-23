@@ -23788,3 +23788,12 @@ msgstr "Se actualizó el fondo de inicio."
 #: src/components/shell/home-background-setting.tsx
 msgid "Restore default background"
 msgstr "Restaurar fondo predeterminado"
+
+msgid "Scroll tabs left"
+msgstr "Desplazar pestañas a la izquierda"
+
+msgid "Scroll tabs right"
+msgstr "Desplazar pestañas a la derecha"
+
+msgid "Watch settings sections"
+msgstr "Secciones de ajustes de vídeo"

@@ -23805,3 +23805,12 @@ msgstr "Fundo do ecrã inicial atualizado."
 #: src/components/shell/home-background-setting.tsx
 msgid "Restore default background"
 msgstr "Repor o fundo predefinido"
+
+msgid "Scroll tabs left"
+msgstr "Deslocar separadores para a esquerda"
+
+msgid "Scroll tabs right"
+msgstr "Deslocar separadores para a direita"
+
+msgid "Watch settings sections"
+msgstr "Secções das definições de vídeo"

@@ -315,7 +315,7 @@ export function LightNovels({ view, setView, books, booksLoading, busy, localErr
       </nav>
     </div>;
   const novelHero=view==='shelf'&&!draft&&!query.trim()&&filter==='all'&&featured;
-  return <section data-ui="tsugi-light-novels" aria-label={t`Light novel shelf`} className="tsugi-novel-view space-y-5">
+  return <section data-ui="tsugi-light-novels" data-novel-view={view} aria-label={t`Light novel shelf`} className="tsugi-novel-view space-y-5">
     {novelHero?<LandscapeSpotlight
         designArea="read" readingHeader={{area:'novels',content:novelHeader}} featuredKey={featured.id}
         title={featured.title} eyebrow={featuredLink?.chapter?t`Continue reading`:t`From your shelf`}

@@ -22349,3 +22349,12 @@ msgstr "홈 배경을 변경했습니다."
 #: src/components/shell/home-background-setting.tsx
 msgid "Restore default background"
 msgstr "기본 배경 복원"
+
+msgid "Scroll tabs left"
+msgstr "탭을 왼쪽으로 스크롤"
+
+msgid "Scroll tabs right"
+msgstr "탭을 오른쪽으로 스크롤"
+
+msgid "Watch settings sections"
+msgstr "동영상 설정 섹션"

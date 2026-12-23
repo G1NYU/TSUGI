@@ -6946,3 +6946,12 @@ msgstr "Home background updated."
 #: src/components/shell/home-background-setting.tsx
 msgid "Restore default background"
 msgstr "Restore default background"
+
+msgid "Scroll tabs left"
+msgstr "Scroll tabs left"
+
+msgid "Scroll tabs right"
+msgstr "Scroll tabs right"
+
+msgid "Watch settings sections"
+msgstr "Watch settings sections"

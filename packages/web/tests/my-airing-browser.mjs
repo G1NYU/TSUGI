@@ -77,14 +77,14 @@ export async function verifyMyAiringBrowser({browser,origin,installDesktopFixtur
     await schedule.getByRole('button',{name:'View all followed anime',exact:true}).click();
     const animeList=page.locator('[data-ui="anime-following"]');
     await animeList.getByRole('button',{name:title,exact:true}).waitFor();
-    const compactTabs=await animeNav.locator('.tsugi-anime-nav-tabs').evaluate(nav=>{
-      const bounds=nav.getBoundingClientRect();
-      return Array.from(nav.querySelectorAll('button')).map(button=>{
-        const box=button.getBoundingClientRect();
-        return {name:button.textContent,height:box.height,fits:box.left>=bounds.left-1&&box.right<=bounds.right+1};
-      });
-    });
-    assert.ok(compactTabs.length>=7&&compactTabs.every(tab=>tab.fits&&tab.height>=44),'every Anime tab is visible and reachable at compact width: '+JSON.stringify(compactTabs));
+    const compactTabs=animeNav.locator('.tsugi-anime-nav-tabs [data-tabs-value]');
+    assert.equal(await compactTabs.count(),7);
+    assert.ok(await compactTabs.evaluateAll(nodes=>nodes.every(node=>node.getBoundingClientRect().height>=44)),'compact BeUI tabs retain 44px targets');
+    for(const tab of await compactTabs.all()){
+      await tab.focus();
+      await page.waitForFunction(()=>{const active=document.activeElement,viewport=active?.closest('[data-beui-list]')?.parentElement;if(!active||!viewport)return false;const b=active.getBoundingClientRect(),r=viewport.getBoundingClientRect();return b.left>=r.left-2&&b.right<=r.right+2;});
+    }
+    await compactTabs.filter({hasText:'Followed anime'}).focus();
     await animeList.getByRole('button',{name:title,exact:true}).press('Shift+F10');
     await page.getByRole('menuitem',{name:'Unfollow',exact:true}).waitFor();
     await page.keyboard.press('Escape');

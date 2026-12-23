@@ -3070,7 +3070,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-anime-populated.png'),animations:'disabled'});
     const animeSections=watch.getByRole('navigation',{name:'Anime Hub sections',exact:true});
     const primaryAnimeNav=animeSections.locator('.tsugi-anime-nav-tabs');
-    assert.deepEqual(await primaryAnimeNav.getByRole('button').allTextContents(),['Overview','Discover','Seasonal','Schedule','Followed anime','My library','Settings'],'approved Following tab is primary; secondary MAL, import and films stay out of primary navigation');
+    assert.deepEqual(await primaryAnimeNav.locator('[data-tabs-value]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))),['Overview','Discover','Seasonal','Schedule','Followed anime','My library','Settings'],'approved Following tab is primary; secondary MAL, import and films stay out of primary navigation');
     assert.equal(await publicAnime.getByRole('heading',{name:'Airing now',exact:true}).count(),0);
     const japanDay=new Intl.DateTimeFormat('en-US',{weekday:'long',timeZone:'Asia/Tokyo'}).format(new Date()).toLowerCase();
     const broadcastLabel=day=>day[0].toUpperCase()+day.slice(1)+'s · 23:00 · Asia/Tokyo';
@@ -3102,7 +3102,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'watch-anime-hero-scroll.png'),animations:'disabled'});
     await watch.evaluate(node=>node.scrollTo({top:0,left:0,behavior:'instant'}));
     assert.ok(await animeSections.evaluate(node=>{const bar=node.getBoundingClientRect(),rail=document.querySelector('.tsugi-watch-shared-rail')?.getBoundingClientRect(),root=node.closest('.tsugi-direct-watch');return !!rail&&!!root&&Math.abs(bar.left-rail.right)<=2&&Math.abs(bar.right-(root.getBoundingClientRect().left+root.clientWidth))<=2;}),'Anime navigation reaches both workspace edges');
-    assert.ok(await animeSections.locator('.tsugi-anime-nav-tabs button[aria-current="page"]').evaluate(node=>{const s=getComputedStyle(node),probe=document.createElement('span');probe.style.color='var(--tsugi-accent)';node.append(probe);const accent=getComputedStyle(probe).color;probe.remove();return s.borderBottomWidth==='0px'&&s.boxShadow==='none'&&s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.color===accent;}),'Anime section selection uses the shared accent with no tile or underline');
+    assert.ok(await animeSections.locator('.tsugi-anime-nav-tabs [data-tabs-active=true]').evaluate(node=>{const s=getComputedStyle(node),indicator=node.parentElement.querySelector('[data-tabs-indicator]');return s.borderBottomWidth==='0px'&&s.boxShadow==='none'&&s.backgroundColor==='rgba(0, 0, 0, 0)'&&indicator&&parseFloat(getComputedStyle(indicator).borderRadius)>=100;}),'Anime uses a single BeUI indicator with flat label controls');
     await publicPoster.click({button:'right'});
     await animeMenu.getByRole('menuitem',{name:'Add to queue',exact:true}).click();
     await animeSections.getByRole('button',{name:'My library',exact:true}).click();

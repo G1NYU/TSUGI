@@ -641,10 +641,10 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     const assertQuietTabs=async (scope,selector,label)=>{
       const tabs=scope.locator(selector);
       await tabs.evaluateAll(async nodes=>{await Promise.all(nodes.flatMap(node=>node.getAnimations().map(a=>a.finished.catch(()=>{}))));});
-      const states=await tabs.evaluateAll(nodes=>nodes.map(node=>{const probe=document.createElement('span');probe.style.color='var(--tsugi-accent)';node.append(probe);const accent=getComputedStyle(probe).color;probe.remove();const s=getComputedStyle(node);return {active:node.matches('[aria-current="page"],[aria-pressed="true"],[aria-selected="true"]'),bg:s.backgroundColor,shadow:s.boxShadow,ink:s.color,accent,height:node.getBoundingClientRect().height};}));
-      assert.ok(states.every(s=>s.bg==='rgba(0, 0, 0, 0)'&&s.shadow==='none'&&s.height>=36&&(!s.active||s.ink===s.accent)),label+' secondary navigation: '+JSON.stringify(states));
+      const states=await tabs.evaluateAll(nodes=>nodes.map(node=>{const s=getComputedStyle(node),active=node.getAttribute('data-tabs-active')==='true',indicator=node.parentElement.querySelector('[data-tabs-indicator]');return {active,bg:s.backgroundColor,shadow:s.boxShadow,height:node.getBoundingClientRect().height,indicator:!!indicator&&parseFloat(getComputedStyle(indicator).borderRadius)>=100};}));
+      assert.ok(states.length>0&&states.filter(s=>s.active).length===1&&states.every(s=>s.bg==='rgba(0, 0, 0, 0)'&&s.shadow==='none'&&s.height>=36&&s.active===s.indicator),label+' BeUI navigation: '+JSON.stringify(states));
     };
-    await assertQuietTabs(music,'.oto-library-tabs:visible > button:visible','Music library');
+    await assertQuietTabs(music,'.oto-library-tabs [data-tabs-value]:visible','Music library');
     if (screenshotDir) await page.screenshot({ path: join(screenshotDir, '45-library-overview-unframed.png'), animations: 'disabled' });
 
     // Distinguish the shared filled sidebar tile from secondary tabs.
