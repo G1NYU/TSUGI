@@ -1,4 +1,4 @@
-param([string]$CandidateSetup, [switch]$FromPublic103, [switch]$FromPublic104)
+param([string]$CandidateSetup, [switch]$FromPublic103, [switch]$FromPublic104, [switch]$ReviewPublic104To105)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 if ($env:GITHUB_REPOSITORY -cne 'G1NYU/TSUGI' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted') {
@@ -8,7 +8,20 @@ $root = Join-Path $env:RUNNER_TEMP 'tsugi-window-visual-install'
 $previous = Join-Path $env:RUNNER_TEMP 'tsugi-window-starting-version.exe'
 $base = 'https://github.com/G1NYU/TSUGI/releases/download'
 $public102 = '50e7ae134fa4b9284cc87537679715eaa725dafb46403541ed48070906580c1f'
-if ($CandidateSetup) {
+if ($ReviewPublic104To105) {
+    if ($CandidateSetup -or $FromPublic103 -or $FromPublic104 -or
+        $env:GITHUB_REF -cne 'refs/heads/review/tsugi-native-installer-design') {
+        throw 'Public installer review must run only on the dedicated review branch.'
+    }
+    $fromTag = 'v1.0.4'
+    $fromHash = 'dfc0f8e78abbf0f9bae503c9a901bb5df3c3fd894084b36cc5a2cbb311b963dd'
+    $tag = 'v1.0.5'
+    $commit = '85347b553f573b4786c0d35fa61707d74a1a2601'
+    $sha = '471ccddde8ef1a7dc217db986c9d4af2d455f408e189fc0efeedb46c66e068f9'
+    $setup = Join-Path $env:RUNNER_TEMP 'tsugi-visual-public-1.0.5.exe'
+    Invoke-WebRequest -UseBasicParsing -Uri "$base/$tag/Tsugi-windows-x64-setup.exe" -OutFile $setup
+    Write-Host 'REVIEW ONLY: public v1.0.4 to public v1.0.5; candidate handoff script, not a new installer or payload.'
+} elseif ($CandidateSetup) {
     $fromTag, $fromHash, $expectedTag = if ($FromPublic104) {
         'v1.0.4', 'dfc0f8e78abbf0f9bae503c9a901bb5df3c3fd894084b36cc5a2cbb311b963dd', 'v1.0.5'
     } elseif ($FromPublic103) {
@@ -43,8 +56,26 @@ if ($install.ExitCode -ne 0 -or (Get-Content -LiteralPath $stamp -Raw | ConvertF
     throw 'Wrong starting install.'
 }
 
+if ($ReviewPublic104To105) {
+    # The old, verified installer predates the new faces. Supply only these
+    # QA assets to its disposable install so the candidate helper can use them.
+    $fontSource = Resolve-Path (Join-Path $PSScriptRoot '../../packages/web/public/native-fonts')
+    $fontTarget = New-Item -ItemType Directory -Force (Join-Path $root 'current/web/native-fonts')
+    foreach ($font in @('Onest-Regular.ttf', 'Outfit-SemiBold.ttf')) {
+        Copy-Item -LiteralPath (Join-Path $fontSource $font) -Destination (Join-Path $fontTarget.FullName $font)
+    }
+}
+
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName System.Windows.Forms
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class TsugiWindowStyleProbe {
+    [DllImport("user32.dll", EntryPoint="GetWindowLongW")]
+    public static extern int GetWindowLong(IntPtr hwnd, int index);
+}
+'@
 Add-Type -AssemblyName WindowsBase
 Add-Type -AssemblyName UIAutomationTypes
 Add-Type -AssemblyName UIAutomationClient
@@ -141,6 +172,9 @@ try {
     if ($window.Current.Name -cne 'Updating TSUGI' -or $window.Current.IsOffscreen -or $app.HasExited) {
         throw 'Progress was not visible before the old TSUGI window closed.'
     }
+    if (([TsugiWindowStyleProbe]::GetWindowLong($preview.MainWindowHandle, -16) -band 0x00C00000) -ne 0) {
+        throw 'The handoff still has a native title bar.'
+    }
     Save-NativeWindow $window '01-before-app-exit'
 
     $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -161,7 +195,7 @@ try {
         if ($app.HasExited -and (Find-Label $window 'Installing the update')) {
             if ($window.Current.IsOffscreen) { throw 'Progress disappeared during Setup.' }
             $bounds = $window.Current.BoundingRectangle
-            foreach ($label in @($tag, 'Installing the update', 'Leave this window open. TSUGI will reopen on its own.')) {
+            foreach ($label in @($tag, 'Installing the update', 'Leave this window open. TSUGI will reopen on its own.', 'Step 4 of 5')) {
                 $control = Find-Label $window $label
                 if (-not $control -or $control.Current.IsOffscreen -or -not $bounds.Contains($control.Current.BoundingRectangle)) {
                     throw "Installer label is invisible or clipped: $label"
@@ -196,7 +230,15 @@ try {
     if ($current.commit -cne $commit -or $running.Count -eq 0 -or [IO.File]::ReadAllText($probe) -cne $marker) {
         throw 'The exact target did not reopen automatically with the original profile marker.'
     }
-    Write-Host ('PASS: installed {0} and reopened without a click in {1:F2}s from install permit (download excluded).' -f $tag, $clock.Elapsed.TotalSeconds)
+    $elapsed = $clock.Elapsed.TotalSeconds
+    Write-Host ('PASS: installed {0} and reopened without a click in {1:F2}s from install permit (download excluded).' -f $tag, $elapsed)
+    if ($ReviewPublic104To105) {
+        @{ purpose='candidate handoff on public installers only'; helperCommit=$env:GITHUB_SHA;
+           previous=$fromTag; installed=$tag; installedCommit=$commit; permitToVisibleProcessSeconds=$elapsed;
+           profileMarkerPreserved=$true; previousInstallerSha256=$fromHash; installedInstallerSha256=$sha } |
+            ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'public-payload-review.json') -Encoding utf8
+        if ($elapsed -ge 15) { throw 'Public-payload helper review exceeded 15 seconds from permit to reopened window.' }
+    }
     if (-not $preview.WaitForExit(10000) -or $preview.ExitCode -ne 0) { throw 'The update window did not finish normally.' }
 } finally {
     try { $preview.StandardInput.Close() } catch { }
