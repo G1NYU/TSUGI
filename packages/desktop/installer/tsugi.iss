@@ -95,9 +95,9 @@ var
   OnestRegistered, OutfitRegistered: Boolean;
   OnestPath, OutfitPath: String;
 
-function AddPrivateFont(const Path: String; Flags: Cardinal; Reserved: NativeInt): Integer;
+function AddPrivateFont(const Path: String; Flags: Cardinal; Reserved: Integer): Integer;
   external 'AddFontResourceExW@gdi32.dll stdcall';
-function RemovePrivateFont(const Path: String; Flags: Cardinal; Reserved: NativeInt): Integer;
+function RemovePrivateFont(const Path: String; Flags: Cardinal; Reserved: Integer): Integer;
   external 'RemoveFontResourceExW@gdi32.dll stdcall';
 
 function SetDwmWindowAttribute(Window: HWND; Attribute: Cardinal; var Value: Integer; Size: Cardinal): Integer;
