@@ -52,6 +52,10 @@ public static class WizardStyleProbe {
     [DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")]
+    public static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")]
+    public static extern bool ShowWindow(IntPtr hwnd, int command);
+    [DllImport("user32.dll")]
     public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")]
     public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extraInfo);
@@ -99,7 +103,7 @@ public static class WizardStyleProbe {
         # receiving its synthetic click. Click the center of the verified visible
         # button on this disposable interactive desktop, like a person would.
         if (-not $button.Current.IsEnabled -or $button.Current.IsOffscreen -or
-            $button.Current.Name -notmatch '^(<\s*)?&?(Next|Back|Cancel|Yes)(\s*>)?$') {
+            $button.Current.Name -notmatch '^(<\s*)?&?(Next|Back|Cancel|Yes|Minimize|× Close)(\s*>)?$') {
             throw 'Refusing to click an unverified or non-navigation control.'
         }
         $owner = $button
@@ -140,7 +144,26 @@ public static class WizardStyleProbe {
         Press-Button (Wait-Visible { Find-Control $window '^&?Next' $true } 'next-button')
     }
     $null = Wait-Visible { Find-Control $window '^Select Destination Location$' } 'destination-page'
+    $minimize = Wait-Visible { Find-Control $window '^Minimize$' $true } 'minimize-button'
+    $close = Wait-Visible { Find-Control $window '^× Close$' $true } 'close-button'
+    $heading = Find-Control $window '^Select Destination Location$'
+    $rectMin = $minimize.Current.BoundingRectangle
+    $rectClose = $close.Current.BoundingRectangle
+    $rectHead = $heading.Current.BoundingRectangle
+    if ($rectMin.Left -lt $rectHead.Right -or $rectMin.Right -gt $rectClose.Left -or
+        [Math]::Abs($rectMin.Top - $rectClose.Top) -gt 1 -or $rectClose.Right -gt $window.Current.BoundingRectangle.Right - 2) {
+        throw 'Setup window buttons overlap or escape the header.'
+    }
     Capture $window '01-folder'
+    $wizardHandle = [IntPtr]$window.Current.NativeWindowHandle
+    Press-Button $minimize
+    $null = Wait-Visible { if ([WizardStyleProbe]::IsIconic($wizardHandle)) { $true } } 'minimized-window'
+    [void][WizardStyleProbe]::ShowWindow($wizardHandle, 9)
+    $window = Wait-Visible { Find-Wizard } 'restored-window'
+    $null = Wait-Visible { Find-Control $window '^Select Destination Location$' } 'restored-destination'
+    if ([WizardStyleProbe]::IsIconic($wizardHandle)) { throw 'Setup failed to restore.' }
+    Capture $window '01b-restored'
+    Write-Host 'PASS: minimize and restore preserve the current Setup page.'
     Press-Button (Wait-Visible { Find-Control $window '^&?Next' $true } 'next-button')
     $null = Wait-Visible { Find-Control $window '^(Select Additional Tasks|Create a desktop shortcut)$' } 'tasks-page'
     Capture $window '02-additional-tasks'
@@ -158,7 +181,7 @@ public static class WizardStyleProbe {
     Press-Button (Wait-Visible { Find-Control $window '^(<\s*)?&?Back' $true } 'back-button')
     $null = Wait-Visible { Find-Control $window '^Select Destination Location$' } 'destination-page'
     Capture $window '03-back-to-folder'
-    Press-Button (Wait-Visible { Find-Control $window '^&?Cancel$' $true } 'cancel-button')
+    Press-Button (Wait-Visible { Find-Control $window '^× Close$' $true } 'header-close-button')
     # Exit Setup is a styled owned dialog, not necessarily a desktop-root
     # window whose UIA name literally says Exit Setup. Tie confirmation to
     # the actual wizard child process and the exact logged cancellation prompt.
