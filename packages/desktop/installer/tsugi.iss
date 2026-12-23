@@ -111,6 +111,9 @@ function RemovePrivateFont(const Path: String; Flags: Cardinal; Reserved: Intege
 function SetDwmWindowAttribute(Window: HWND; Attribute: Cardinal; var Value: Integer; Size: Cardinal): Integer;
   external 'DwmSetWindowAttribute@dwmapi.dll stdcall';
 
+function ShowSetupWindow(Window: HWND; Command: Integer): Integer;
+  external 'ShowWindow@user32.dll stdcall';
+
 function WinFileAttributes(const Path: String): Cardinal;
   external 'GetFileAttributesW@kernel32.dll stdcall';
 function WinFileInfo(Handle: THandle; var Info: TBundleFileInfo): Integer;
@@ -147,7 +150,7 @@ end;
 
 procedure MinimizeSetup(Sender: TObject);
 begin
-  WizardForm.WindowState := wsMinimized;
+  ShowSetupWindow(WizardForm.Handle, 6);  { SW_MINIMIZE }
 end;
 
 procedure CloseSetup(Sender: TObject);
