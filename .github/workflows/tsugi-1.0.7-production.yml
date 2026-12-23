@@ -1,0 +1,286 @@
+name: TSUGI 1.0.7 Windows public release
+on:
+  push:
+    branches: [research/tsugi-1.0.7-production]
+permissions:
+  contents: read
+concurrency:
+  group: tsugi-1.0.7-production
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    if: github.repository == 'G1NYU/TSUGI' && github.event.head_commit.message == 'Build TSUGI v1.0.7 Windows production release [package tsugi]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require the audited source and a separate zero-file marker
+        run: |
+          set -euo pipefail
+          base=8ca8a09a354574e90c5a817ed98cbbc9f31491f4
+          approved=5f8c150548af17059a6795a20181335a37ea7a10
+          [[ "$approved" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$base" "$approved"
+          git merge-base --is-ancestor "$approved" HEAD^
+          test "$(git rev-list --parents -n1 HEAD | wc -w)" -eq 2
+          git diff --exit-code HEAD^ HEAD
+          git diff --exit-code "$approved" HEAD -- . ':(exclude).github/workflows/tsugi-1.0.7-production.yml'
+
+  web:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F @aiostreams/core build
+      - run: pnpm -F @aiostreams/web lint
+      - run: pnpm -F @aiostreams/web typecheck
+      - run: pnpm exec vitest run packages/web/tests --exclude '**/lnreader-worker-runtime.test.mjs' --exclude '**/watch-standard-resize-benchmark.test.mjs' --maxWorkers=4
+      - run: pnpm -F @aiostreams/web build:standalone
+      - name: Exercise the exact bundled renderer at desktop and compact sizes
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/tsugi-browser" --no-audit --no-fund --no-save playwright@1.58.2
+          "$RUNNER_TEMP/tsugi-browser/node_modules/.bin/playwright" install chromium
+          python3 -m http.server 4179 --bind 127.0.0.1 --directory packages/web/dist-standalone > "$RUNNER_TEMP/tsugi-web.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export TSUGI_READER_PLAYWRIGHT="$RUNNER_TEMP/tsugi-browser/node_modules/playwright/index.mjs"
+          export TSUGI_DESIGN_SCREENSHOTS="$RUNNER_TEMP/tsugi-release-previews"
+          export TSUGI_BROWSER_VERIFIERS=verifyStartupSplashBrowser,verifyLandscapeDecorationBrowser,verifyWatchHeroHandoffBrowser,verifyAppSeparatorsBrowser,verifyBooksReaderDeskBrowser,verifyLightNovelShelfBrowser,verifyLightNovelExtensionsBrowser,verifyStoriesBrowser,verifyTasteDitherRelease,verifyHomeBackgroundBrowser,verifySharedSidebarCorrectionsBrowser,verifyTsugiAppLanguagesBrowser,verifyMusicDiscoverEntryBrowser,verifyMusicDiscoverLowerBrowser,verifyEclipseCatalogueBrowser,verifyDiscoverSuggestionFallbackBrowser,verifyMusicVolumeFaderBrowser,verifyProviderBadgeLayoutsBrowser,verifyMusicPlayerLayoutBrowser,verifyWatchOpeningBrowser,verifyWatchSettingsOverlaysBrowser,verifyDiscoverToolbar,verifyAsianDramaBrowser,verifyReaderHeroBrowser,verifyReaderResumeBrowser,verifySourceLanguageGroupsBrowser,verifyPlayerSettingsDrawer,verifyConnectedSettingsBlueprintBrowser,verifyHubSettingsBlueprintBrowser,verifyMusicMixBuilderBrowser,verifyMalMangaBrowser,verifyYouTubeSessionBrowser,verifyVaultVisibleControlsBrowser,verifyTsugiUpdaterBrowser,verifySilkControlsBrowser,verifyWatchTasteBrowser,verifyWatchTasteAnswerBreakBrowser,verifyReleaseCalendarBrowser,verifyAnimeFeaturedBrowser,verifyHomeHubDockBrowser,verifyMusicSearchSourceBrowser,verifyTypographyBrowser,verifyMediaControlGlideBrowser,verifyAppearancePickerBrowser,verifyAccentOptionsBrowser,verifyFilePickerDesignBrowser,verifyMusicFileActionsBrowser,verifyHomePointerGlowBrowser,verifyWatchPreparedReentryBrowser,verifyWatchPauseSynopsisBrowser,verifyWatchDetailControlsBrowser,verifyReaderDownloadsBrowser,verifyMusicSettingsDrawerDensityBrowser
+          node packages/web/tests/reader-browser-smoke.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-1.0.7-validated-renderer
+          path: packages/web/dist-standalone/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-1.0.7-browser-evidence
+          path: ${{ runner.temp }}/tsugi-release-previews/
+          if-no-files-found: warn
+          retention-days: 14
+
+  native:
+    needs: gate
+    runs-on: windows-latest
+    timeout-minutes: 50
+    outputs:
+      sha256: ${{ steps.native.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+      - name: Fetch pinned libmpv for x64
+        shell: pwsh
+        run: ./packages/desktop/scripts/fetch-libs.ps1 -Arch x86_64
+      - name: Compile the candidate shell and verify updater invariants
+        working-directory: packages/desktop
+        env:
+          TSUGI_READER_WEBVIEW_TRIAL: '1'
+          TSUGI_MEDIA_PLANNER_PREVIEW: '1'
+          TSUGI_TRAKT_REFRESH_URI: ${{ vars.TSUGI_TRAKT_REFRESH_URI || 'https://g1nyu.github.io/TSUGI/trakt-device.html' }}
+          TSUGI_TRAKT_CLIENT_ID: ${{ vars.TSUGI_TRAKT_CLIENT_ID || 'La7Lrok_5H9YZuItFJNL1py05owg8PcpoFFHOX-8Bac' }}
+          TSUGI_GISCUS_CONFIG: ${{ vars.TSUGI_GISCUS_CONFIG }}
+          # Match the verified Reader sidecars in the pinned portable base below.
+          TSUGI_REDO_PACKAGE_MANIFEST: '{"revision":"d036a84e907d3a01751ba5cfd1606d65b163d703","files":[{"path":"tsugi-redo-gate.jar","bytes":2583,"sha256":"928d5c167412269f14fb4f68d809910ce42df36161586d6ebe924c837d5cdaef"},{"path":"jars/annotation-jvm-1.9.1.jar","bytes":60577,"sha256":"1e343917ebf27ba96fe4dc52b1cad7fd32b738fbc6355bb6cd5b3b305d7212d0"},{"path":"jars/annotations-23.0.0.jar","bytes":29371,"sha256":"7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05"},{"path":"jars/collection-jvm-1.5.0.jar","bytes":877998,"sha256":"70b35924e4babcdffa37d0e575ee039c56a2d97123342624c48b603233704341"},{"path":"jars/json-20240303.jar","bytes":78332,"sha256":"3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed"},{"path":"jars/jsoup-1.21.2.jar","bytes":500363,"sha256":"f05496e255734759f0d4b5632da7b24f81313147c78c69e90ad045d096191344"},{"path":"jars/kotatsu-parsers-1.0.jar","bytes":10543514,"sha256":"852f35f5fdb3be614e120ee74ff78ded78e81f7a421b7450181956fcd31a24f8"},{"path":"jars/kotlin-stdlib-2.2.10.jar","bytes":1750374,"sha256":"9c67cc79efd6b9215b49d2a4308f5f3433537376c7c88e89bdd6729bd096e61a"},{"path":"jars/kotlinx-coroutines-core-jvm-1.10.2.jar","bytes":1479317,"sha256":"5ca175b38df331fd64155b35cd8cae1251fa9ee369709b36d42e0a288ccce3fd"},{"path":"jars/okhttp-jvm-5.1.0.jar","bytes":859817,"sha256":"a6aac7f15d3c2c3cbd2af7ecf56f97407164a604b2db879529950e31cea699b2"},{"path":"jars/okio-jvm-3.16.0.jar","bytes":382591,"sha256":"c737c035ca675187bf11a67ddb9581954bf0d5ca9f3e048e838b3267cf32b5c3"},{"path":"jars/tsugi-redo-inventory.jar","bytes":3214,"sha256":"85b0be00d4edd136ee95a9b6b0a2131272bd13bd3606f7542a121a46fe2880c9"}]}'
+          TSUGI_REDO_SESSION_PACKAGE: '1'
+        shell: pwsh
+        run: |
+          if (-not $env:TSUGI_GISCUS_CONFIG) { $env:TSUGI_GISCUS_CONFIG = Get-Content ../../tools/tsugi-updater-qa/giscus-community.json -Raw }
+          cargo build --locked --release -p aiostreams-desktop
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($filter in @('release_', 'floating_music_tests', 'asian_drama', 'stream_progress', 'discord::tests', 'calendar_dates_are_optional_and_bounded')) {
+            cargo test --locked --release -p aiostreams-desktop-core --lib $filter
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Record the native executable digest
+        id: native
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash -LiteralPath packages/desktop/target/release/aiostreams-desktop.exe).Hash.ToLowerInvariant()
+          "sha256=$hash" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsugi-1.0.7-exact-native
+          path: packages/desktop/target/release/aiostreams-desktop.exe
+          if-no-files-found: error
+
+  windows:
+    needs: [web, native]
+    runs-on: windows-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      setup-id: ${{ steps.setup.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: tsugi-1.0.7-validated-renderer
+          path: renderer
+      - uses: actions/download-artifact@v5
+        with:
+          name: tsugi-1.0.7-exact-native
+          path: native
+      # Reuse only pinned distribution tools and sidecars. The packaging script
+      # replaces the native shell and the entire renderer with this run's builds.
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: 17414982851
+          run-id: 50745399161
+          github-token: ${{ github.token }}
+          path: base
+      - name: Build exact Windows installer and verify both installation scopes
+        id: package
+        shell: pwsh
+        env:
+          NATIVE_SHA256: ${{ needs.native.outputs.sha256 }}
+        run: ./tools/tsugi-updater-qa/build-motion-release.ps1 -PreviousPayload base/Tsugi-windows-x64-test.zip -NativeShell native/aiostreams-desktop.exe -WebRoot renderer -ReleaseVersion 1.0.7 -NativeSha256 $env:NATIVE_SHA256
+      - name: Verify the exact candidate interactive Setup without installing
+        shell: pwsh
+        run: ./tools/tsugi-updater-qa/test-manual-wizard-review.ps1 -CandidateSetup installer-output/Tsugi-windows-x64-setup.exe
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-1.0.7-native-setup-visual-evidence
+          path: ${{ runner.temp }}/tsugi-manual-wizard-review/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Observe public v1.0.6 upgrade window and automatic reopen
+        shell: pwsh
+        run: ./tools/tsugi-updater-qa/test-window-visual.ps1 -CandidateSetup installer-output/Tsugi-windows-x64-setup.exe -FromPublic106
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tsugi-1.0.7-native-upgrade-evidence
+          path: ${{ runner.temp }}/tsugi-window-visual/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.package.outcome == 'success'
+        id: setup
+        with:
+          name: Tsugi-1.0.7-Windows-x64-Setup
+          path: installer-output/
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ needs.windows.outputs.setup-id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          path: accepted
+      - name: Verify the exact tested bytes and publish the public release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd accepted
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          installer = Path('Tsugi-windows-x64-setup.exe')
+          info = json.loads(Path('INSTALLER-INFO.json').read_text(encoding='utf-8-sig'))
+          assert info['tag'] == 'v1.0.7' and info['architecture'] == 'windows-x64'
+          assert info['repository'] == os.environ['GITHUB_REPOSITORY']
+          assert info['commit'] == os.environ['GITHUB_SHA'] and str(info['run_id']) == os.environ['GITHUB_RUN_ID']
+          assert str(info['run_attempt']) == os.environ['GITHUB_RUN_ATTEMPT']
+          with installer.open('rb') as exe:
+              assert exe.read(2) == b'MZ'
+              exe.seek(0)
+              digest = hashlib.file_digest(exe, 'sha256').hexdigest()
+          assert info['installer_sha256'] == digest
+          assert Path('SHA256SUMS.txt').read_text(encoding='utf-8-sig').strip() == digest + '  ' + installer.name
+          PY
+          tag=v1.0.7
+
+          assert_public_base() {
+            gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '
+              .tag_name == "v1.0.6" and (.draft | not) and (.prerelease | not)
+            ' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.0.6" | jq -e '
+              .object.type == "commit" and .object.sha == "8ca8a09a354574e90c5a817ed98cbbc9f31491f4"
+            ' >/dev/null
+          }
+          list_releases() {
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100"
+          }
+          assert_no_public_tag() {
+            gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" |
+              jq -e --arg tag "refs/tags/$tag" 'all(.[]; .ref != $tag)' >/dev/null
+          }
+          assert_public_base
+          list_releases | jq -e --arg tag "$tag" 'all(.[][]; .tag_name != $tag)' >/dev/null
+          assert_no_public_tag
+          gh release create "$tag" Tsugi-windows-x64-setup.exe SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "TSUGI $tag" \
+            --notes-file ../docs/releases/v1.0.7.md --draft
+
+          draft=$(list_releases | jq -ce --arg tag "$tag" '
+            [.[][] | select(.tag_name == $tag)] |
+            if length == 1 then .[0] else error("Expected one staged draft") end')
+          installer="sha256:$(sha256sum Tsugi-windows-x64-setup.exe | cut -d' ' -f1)"
+          checksums="sha256:$(sha256sum SHA256SUMS.txt | cut -d' ' -f1)"
+          jq -e --arg commit "$GITHUB_SHA" --arg exe "$installer" --arg sha "$checksums" '
+            .draft and (.prerelease | not) and .published_at == null and .target_commitish == $commit and
+            (.assets | length == 2) and all(.assets[]; .state == "uploaded") and
+            any(.assets[]; .name == "Tsugi-windows-x64-setup.exe" and .digest == $exe) and
+            any(.assets[]; .name == "SHA256SUMS.txt" and .digest == $sha)
+          ' <<<"$draft" >/dev/null
+          assert_no_public_tag
+          assert_public_base
+          # The maintainer approved public launch once the validation gates pass.
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --arg tag "$tag" --arg commit "$GITHUB_SHA" --arg exe "$installer" --arg sha "$checksums" '
+            .tag_name == $tag and (.draft | not) and (.prerelease | not) and .target_commitish == $commit and
+            any(.assets[]; .name == "Tsugi-windows-x64-setup.exe" and .digest == $exe) and
+            any(.assets[]; .name == "SHA256SUMS.txt" and .digest == $sha)
+          ' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" | jq -e --arg commit "$GITHUB_SHA" '.object.type == "commit" and .object.sha == $commit' >/dev/null
+          printf 'Verified public release: %s\n' "$tag"
+
+  announce:
+    needs: publish
+    permissions:
+      contents: read
+    uses: ./.github/workflows/tsugi-discord-release.yml
+    with:
+      tag: v1.0.7
+      commit: ${{ github.sha }}
+    secrets:
+      TSUGI_DISCORD_RELEASE_WEBHOOK: ${{ secrets.TSUGI_DISCORD_RELEASE_WEBHOOK }}
