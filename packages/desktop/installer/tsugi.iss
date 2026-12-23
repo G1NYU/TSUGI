@@ -165,7 +165,9 @@ begin
   if Assigned(SetupClose) then begin
     SetupClose.Enabled := WizardForm.CancelButton.Visible and WizardForm.CancelButton.Enabled;
     if CurPageID = wpSelectDir then
-      WizardForm.ActiveControl := WizardForm.DirEdit;
+      WizardForm.ActiveControl := WizardForm.DirEdit
+    else if CurPageID = wpSelectTasks then
+      WizardForm.ActiveControl := WizardForm.TasksList;
   end;
 end;
 

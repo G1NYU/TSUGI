@@ -167,6 +167,7 @@ public static class WizardStyleProbe {
     Write-Host 'PASS: minimize and restore preserve the current Setup page.'
     Press-Button (Wait-Visible { Find-Control $window '^&?Next' $true } 'next-button')
     $null = Wait-Visible { Find-Control $window '^(Select Additional Tasks|Create a desktop shortcut)$' } 'tasks-page'
+    $null = Wait-Visible { $window.FindAll($desc, $all) | Where-Object { $_.Current.ClassName -eq 'TNewCheckListBox' -and $_.Current.HasKeyboardFocus } | Select-Object -First 1 } 'tasks-keyboard-focus'
     Capture $window '02-additional-tasks'
     $instruction = Wait-Visible { Find-Control $window '^Select the additional tasks you would like Setup to perform' } 'tasks-instructions'
     $task = Wait-Visible { $window.FindAll($desc, $all) | Where-Object { $_.Current.ClassName -eq 'TNewCheckListBox' -and -not $_.Current.IsOffscreen } | Select-Object -First 1 } 'desktop-shortcut-list'
