@@ -113,7 +113,7 @@
   position:absolute;
   inset-inline-end:4px;
   inset-block-end:4px;
-  font:700 9px/1 Inter,sans-serif;
+  font:700 9px/1 var(--tsugi-font);
   color:var(--study-accent);
 }
 
@@ -297,7 +297,7 @@
 }
 [data-transport-theme='split'] [data-transport-action='next'] { margin-inline-end:calc(7px * var(--study-scale)); }
 [data-transport-theme='split'] .tsugi-transport-key-label {
-  font-family:var(--offcut-reference-font,"Inter Display",Inter,sans-serif);
+  font-family:var(--offcut-reference-font,var(--tsugi-display,Inter,sans-serif));
   font-size:calc(16px * var(--study-scale));
   font-weight:700;
   letter-spacing:-.04em;

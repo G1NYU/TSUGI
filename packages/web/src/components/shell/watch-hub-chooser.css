@@ -17,7 +17,7 @@
   --stream-art-ink:#f6f3ef;
   --stream-art-muted:#e0dcd7;
   --stream-gutter:clamp(20px,4.1vw,64px);
-  --stream-display:"Inter Display",Inter,system-ui,sans-serif;
+  --stream-display:var(--tsugi-display,Inter,system-ui,sans-serif);
   --stream-ease:cubic-bezier(.2,.8,.2,1);
   grid-column:1/-1;
   min-height:100dvh;
@@ -36,7 +36,7 @@
 .tsugi-streaming-desk .tsugi-watch-chooser-back:hover:not(:disabled) {background:var(--stream-hover);color:var(--stream-ink)}
 .tsugi-streaming-shell {width:100%;padding:clamp(16px,2.1vw,30px) var(--stream-gutter) 22px}
 .tsugi-streaming-titlebar {display:flex;align-items:flex-end;justify-content:space-between;gap:15px 20px;margin-block-end:18px}
-:root .tsugi-streaming-desk[data-ui='watch-hub-picker'] .tsugi-streaming-titlebar h1 {font:700 clamp(43px,5vw,68px)/.98 var(--stream-display);letter-spacing:-.065em}
+:root .tsugi-streaming-desk[data-ui='watch-hub-picker'] .tsugi-streaming-titlebar h1 {font:var(--tsugi-type-title-1);letter-spacing:var(--tsugi-tracking-display);word-spacing:var(--tsugi-word-spacing-display)}
 .tsugi-streaming-period {color:var(--stream-accent)}
 .tsugi-streaming-profile {
   display:flex;align-items:center;gap:10px;width:max-content;max-width:min(100%,240px);min-height:44px;
@@ -92,11 +92,11 @@
 }
 /* The lead TV glyph aligns its painted start edge with the M, not its center. */
 .tsugi-streaming-bento-card:first-child .tsugi-bento-icon {
-  margin-inline-start:calc(.05em - var(--bento-icon-size) * .0875);
+  margin-inline-start:calc(.05em - var(--bento-icon-size) * .0875 + 1px);
 }
 .tsugi-bento-icon svg {width:100%;height:100%}
 :root .tsugi-streaming-desk[data-ui='watch-hub-picker'] .tsugi-streaming-feature h2 {
-  color:var(--stream-art-ink);font:700 var(--bento-title-size)/1.01 var(--stream-display);letter-spacing:-.05em;overflow-wrap:anywhere;margin-block-end:9px;
+  color:var(--stream-art-ink);font:var(--tsugi-type-title-2);font-size:var(--bento-title-size);letter-spacing:var(--tsugi-tracking-display);word-spacing:var(--tsugi-word-spacing-display);overflow-wrap:anywhere;margin-block-end:9px;
 }
 .tsugi-streaming-feature p {color:var(--stream-art-muted);font-size:14px;max-width:42ch}
 .tsugi-streaming-desk .tsugi-watch-destination {

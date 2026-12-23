@@ -228,7 +228,7 @@ export async function verifyMusicLyricsBrowser({browser,origin,installDesktopFix
       const title=expanded.locator('.tsugi-track-title');
       assert.ok(await title.evaluate(node=>{
         const style=getComputedStyle(node);
-        return style.fontFamily.startsWith('"Inter Display"')&&style.fontStretch==='100%'&&style.fontWeight==='850';
+        return style.fontFamily.startsWith('Outfit')&&style.fontStretch==='100%'&&style.fontWeight==='850';
       }),layout+' uses the exact playlist face, never the retired compressed font');
       assert.equal(await page.evaluate(()=>window.__lyricsFixture.request),beforeLayoutRequest,layout+' preserves the playback request');
     }

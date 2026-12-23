@@ -141,7 +141,7 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     const nav=watch.getByRole('navigation',{name:'Watch navigation'});
     await nav.getByRole('button',{name:'Your Taste',exact:true}).press('Enter');
     const taste=watch.locator('[data-ui="watch-taste"]');
-    const greeting=watch.locator('.tsugi-watch-heading-copy > h3');
+    const greeting=taste.locator('.tsugi-taste-hero-masthead > h3');
     await watch.getByRole('heading',{name:'Good evening, Alex',exact:true}).waitFor();
     assert.equal(await taste.locator('.tsugi-taste-topline').getByRole('button',{name:/^(Daily|Hype)$/}).count(),0);
     assert.equal(await taste.getByRole('navigation',{name:'Journal sections'}).count(),0);
@@ -378,7 +378,19 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
       assert.ok(boundsForRails.left.max<=1&&boundsForRails.right.max<=1);
       if(width>=1440)assert.ok(Math.abs(boundsForRails.left.y-boundsForRails.right.y)<2 && boundsForRails.right.left>=boundsForRails.left.right
         && Math.abs(boundsForRails.right.right-boundsForRails.rightEdge)<2 && Math.abs(boundsForRails.left.left-boundsForRails.leftEdge)<2);
-      assert.ok(await taste.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'whole dashboard has no horizontal clipping');
+      const dashboardOverflow=await taste.evaluate(el=>{
+        const edge=el.getBoundingClientRect().right;
+        const bleed=el.querySelector('.tsugi-taste-hero[data-taste-bleed]');
+        const bleedEdge=bleed?.getBoundingClientRect().right??edge;
+        const over=[...el.querySelectorAll('*')].filter(n=>{
+          const box=n.getBoundingClientRect();
+          return box.width>0&&box.right>edge+1&&!(n.closest('details:not([open])')&&!n.closest('summary'))&&!(bleed?.contains(n)&&box.right<=innerWidth+1);
+        }).slice(0,12).map(n=>({tag:n.tagName,cls:String(n.className),right:Math.round(n.getBoundingClientRect().right)}));
+        return {extra:el.scrollWidth-el.clientWidth,allowed:Math.max(0,bleedEdge-edge),bleedEdge,viewport:innerWidth,over};
+      });
+      // The approved full-bleed hero deliberately reaches the window edge.
+      // No other part of the journal may escape its content gutter.
+      assert.ok(dashboardOverflow.extra<=dashboardOverflow.allowed+1&&dashboardOverflow.bleedEdge<=dashboardOverflow.viewport+1&&dashboardOverflow.over.length===0,'whole dashboard has no horizontal clipping '+JSON.stringify({width,...dashboardOverflow}));
       const shelf=await mediaLibrary.boundingBox();
       const journalBoxForLayout=await weekRegion.boundingBox();
       const timelineBox=await timeline.boundingBox();
@@ -392,14 +404,12 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
       const pane=watch.locator('[data-watch-layout="rail"]');
       const [content,header,journalBox]=await Promise.all([
         pane.locator(':scope > .tsugi-watch-content').boundingBox(),
-        pane.locator(':scope > header').boundingBox(),
+        taste.locator('.tsugi-taste-hero-masthead').boundingBox(),
         taste.boundingBox(),
       ]);
       assert.ok(content&&header&&journalBox,'Taste and Watch content are visible');
-      for(const [part,box] of [['heading',header],['content',journalBox]]){
-        assert.ok(Math.abs(box.x-content.x)<=1&&Math.abs(box.width-content.width)<=1,
-          'Taste '+part+' fills the Watch workspace at '+width+': '+JSON.stringify({content,box}));
-      }
+      assert.ok(header.x>=content.x-1&&header.x+header.width<=content.x+content.width+1,'hero masthead fits the Watch content gutter');
+      assert.ok(Math.abs(journalBox.x-content.x)<=1&&Math.abs(journalBox.width-content.width)<=1,'Taste journal fills the Watch workspace');
       const heroArt=taste.locator('.tsugi-taste-hero-art img').first();
       await heroArt.evaluate(img=>img.decode());
       assert.equal(await heroArt.evaluate(el=>getComputedStyle(el).filter),'none');
@@ -412,17 +422,18 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
       const headingBox=await heading.boundingBox(), nativeControls=page.locator('button[data-name="close"]:visible');
       const controls=await nativeControls.count()?await nativeControls.first().boundingBox():null;
       assert.ok(headingBox?.height,'Taste title remains visible');
-      const type=await heading.evaluate(el=>({font:getComputedStyle(el).fontFamily,size:parseFloat(getComputedStyle(el).fontSize),loaded:document.fonts.check('700 36px Inter')}));
-      assert.ok(type.font.startsWith('Inter')&&type.loaded&&type.size>=(width>=1440?42:25),'Taste uses the larger, loaded Inter display type');
+      const type=await heading.evaluate(el=>({font:getComputedStyle(el).fontFamily,size:parseFloat(getComputedStyle(el).fontSize),loaded:document.fonts.check('700 36px Outfit')}));
+      assert.ok(type.font.startsWith('Outfit')&&type.loaded&&type.size>=(width>=1440?42:25),'Taste uses the larger, loaded Outfit display type');
       assert.ok(controls&&controls.x>=0&&controls.x+controls.width<=width&&headingBox.y>=controls.y+controls.height,JSON.stringify({headingBox,closeButton:controls,width}));
       const spacing = await command.evaluate(el=>{
-        const title=el.querySelector('h2').getBoundingClientRect(), search=el.querySelector('input').getBoundingClientRect();
+        const search=el.querySelector('input').getBoundingClientRect();
         const panel=el.getBoundingClientRect(), header=el.querySelector('header').getBoundingClientRect();
-        return { titleToSearch:Math.round(search.top-title.bottom), panelTitleInset:Math.round(title.left-panel.left),
-          headerInset:Math.round(header.left-panel.left), controlGap:Math.round(el.querySelector('form').getBoundingClientRect().top-header.bottom) };
+        const form=el.querySelector('form').getBoundingClientRect();
+        return { searchInset:Math.round(search.left-panel.left),formInset:Math.round(form.left-panel.left),
+          headerInset:Math.round(header.left-panel.left), controlGap:Math.round(form.top-header.bottom) };
       });
-      assert.ok(spacing.panelTitleInset===0&&spacing.panelTitleInset===spacing.headerInset);
-      assert.ok(spacing.controlGap>=5&&spacing.controlGap<=12&&spacing.titleToSearch>=spacing.controlGap&&spacing.titleToSearch<=(width<=440?120:32),JSON.stringify(spacing));
+      assert.ok(spacing.formInset===0&&spacing.formInset===spacing.headerInset&&spacing.searchInset>=0);
+      assert.ok(spacing.controlGap>=5&&spacing.controlGap<=12,JSON.stringify(spacing));
       console.log('Taste layout',width,{workspaceLeft:content.x,workspaceRight:width-content.x-content.width,closeClearance:controls ? Math.round(headingBox.y-controls.y-controls.height) : null,...spacing});
       await taste.evaluate(el=>el.closest('main').scrollTo(0,0));
       await taste.locator('.tsugi-taste-hero').evaluate(el=>el.scrollIntoView({block:'nearest'}));
@@ -555,7 +566,7 @@ export async function verifyWatchTasteBrowser({browser,origin,installDesktopFixt
     }
     await page.emulateMedia({reducedMotion:'reduce'});
     await wave.scrollIntoViewIfNeeded();
-    assert.equal(await wave.locator('[data-core-fallback] ellipse').first().evaluate(el=>getComputedStyle(el).animationName),'none');
+    assert.equal(await wave.locator('[data-core-fallback] path').first().evaluate(el=>getComputedStyle(el).animationName),'none','reduced motion stops the current point-cloud portrait');
     const chooseRecent=hype.getByRole('combobox',{name:'Recently finished title'});
     await chooseRecent.selectOption({label:'The City After Dark · Series'});
     await community.getByText(/cover the entire series/).waitFor();

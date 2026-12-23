@@ -3,7 +3,7 @@
 /* YOMI: an illustrated reading room over the existing Reader and local Books.
    Layout and chrome are scoped here; palette and navigation belong to the shell. */
 :root[data-host='desktop'] :is(.tsugi-read-root,.tsugi-chapter-reader) {
-  --tsugi-feature-font:var(--tsugi-font);
+  --tsugi-feature-font:var(--tsugi-display);
 }
 :root[data-host='desktop'] .yomi-workspace .tsugi-reading-content {
   --yomi-reading-gutter:var(--tsugi-page-gap,32px);
@@ -124,9 +124,9 @@
   max-width:13ch;
   font-family:var(--tsugi-feature-font,var(--tsugi-font));
   font-size:clamp(44px,5.1vw,82px);
-  font-weight:400;
-  line-height:1.28;
-  letter-spacing:-.025em;
+  font-weight:650;
+  line-height:1.14;
+  letter-spacing:var(--tsugi-tracking-display);word-spacing:var(--tsugi-word-spacing-display);
   margin-block-start:28px;
 }
 :root[data-host='desktop'] .yomi-workspace .tsugi-spotlight-copy > p:not(.tsugi-feature-kicker) {
@@ -911,8 +911,8 @@
 :root[data-host='desktop'] .yomi-workspace .reader-edition-hero h2,
 :root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight[data-design-area='read'][data-artwork-mode='featured'] .tsugi-spotlight-copy h2 {
   max-width:15ch;
-  font:760 clamp(44px,6.25vw,100px)/1.01 var(--offcut-reference-font,var(--tsugi-font));
-  letter-spacing:-.043em;
+  font:var(--tsugi-type-hero);
+  letter-spacing:var(--tsugi-tracking-display);word-spacing:var(--tsugi-word-spacing-display);
   overflow-wrap:anywhere;
   text-wrap:balance;
 }
@@ -926,8 +926,8 @@
   filter:brightness(.84); transform:none; object-position:67% 31%;
 }
 .yomi-workspace .tsugi-series-chapters .tsugi-reading-list-header h3 {
-  font:680 clamp(22px,2.1vw,30px)/1.14 var(--offcut-reference-font,var(--tsugi-font));
-  letter-spacing:-.035em;
+  font:var(--tsugi-type-header);
+  letter-spacing:var(--tsugi-tracking-header);
 }
 :root[data-host='desktop'] .yomi-workspace .tsugi-series-chapters :is(.tsugi-chapter-list-item,.tsugi-chapter-versions) {
   margin:0;
@@ -1417,7 +1417,7 @@
   overflow-wrap:anywhere;
 }
 :root[data-host='desktop'] .yomi-workspace .tsugi-landscape-spotlight[data-read-hero] .tsugi-spotlight-copy h2 {
-  line-height:1.04;
+  line-height:1.10;
   margin-block:14px 12px;
 }
 :root[data-host='desktop'] .yomi-workspace :is([dir='rtl'] .tsugi-landscape-spotlight[data-read-hero],.tsugi-landscape-spotlight[data-read-hero]:dir(rtl)) { --yomi-hero-shade:270deg; }

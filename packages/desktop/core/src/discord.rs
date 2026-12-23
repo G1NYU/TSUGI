@@ -22,23 +22,27 @@ const TSUGI_SMALL_MARK: &str = concat!(
     "https://raw.githubusercontent.com/G1NYU/TSUGI/4576da4a5fa4ae487399d1ade9fe81f95303c790/",
     "branding/discord/tsugi-small-mark.png"
 );
-// Fixed public art from the approved Up Next designs. These links do not
-// depend on user files, artwork URLs, addon credentials or the active title.
+// Immutable first-party Midnight Objects loops. Keep this asset commit reachable
+// from the candidate branch before publishing; Discord cannot read local files.
+const VIDEO_FALLBACK_ART: &str = concat!(
+    "https://raw.githubusercontent.com/G1NYU/TSUGI/575578e684e5ee2c67031db799650865dcc4fc21/",
+    "branding/discord/midnight-objects/watch.webp"
+);
 const MUSIC_FALLBACK_ART: &str = concat!(
-    "https://raw.githubusercontent.com/G1NYU/TSUGI/921f7241f7d0a653760e8e12c1edc8d06bc8429a/",
-    "packages/web/src/assets/design/resume/up-next-music-scene.webp"
+    "https://raw.githubusercontent.com/G1NYU/TSUGI/575578e684e5ee2c67031db799650865dcc4fc21/",
+    "branding/discord/midnight-objects/music.webp"
 );
 const MANGA_FALLBACK_ART: &str = concat!(
-    "https://raw.githubusercontent.com/G1NYU/TSUGI/921f7241f7d0a653760e8e12c1edc8d06bc8429a/",
-    "packages/web/src/assets/design/resume/up-next-manga-scene.webp"
+    "https://raw.githubusercontent.com/G1NYU/TSUGI/575578e684e5ee2c67031db799650865dcc4fc21/",
+    "branding/discord/midnight-objects/manga.webp"
 );
 const READING_FALLBACK_ART: &str = concat!(
-    "https://raw.githubusercontent.com/G1NYU/TSUGI/921f7241f7d0a653760e8e12c1edc8d06bc8429a/",
-    "packages/web/src/assets/design/resume/up-next-book-scene.webp"
+    "https://raw.githubusercontent.com/G1NYU/TSUGI/575578e684e5ee2c67031db799650865dcc4fc21/",
+    "branding/discord/midnight-objects/books.webp"
 );
 const LIGHT_NOVEL_FALLBACK_ART: &str = concat!(
-    "https://raw.githubusercontent.com/G1NYU/TSUGI/d2923cbfb62679e91fd8073fac636f898a0940ab/",
-    "packages/web/src/assets/design/resume/light-novel-presence.webp"
+    "https://raw.githubusercontent.com/G1NYU/TSUGI/575578e684e5ee2c67031db799650865dcc4fc21/",
+    "branding/discord/midnight-objects/light-novel.webp"
 );
 const RETRY: Duration = Duration::from_secs(30);
 /// Discord allows five activity updates in twenty seconds. Privacy clears bypass this gap.
@@ -413,23 +417,27 @@ fn activity(p: &Presence) -> Value {
         result["details_url"] = json!(format!("https://www.imdb.com/title/{id}/"));
     }
     if !p.browsing {
-        let artwork = p.artwork.as_deref().and_then(|art| presence_artwork(p.media, art)).map(str::to_owned)
-            .or_else(|| imdb.map(|id| format!("https://images.metahub.space/poster/medium/{id}/img")))
-            .or_else(|| match p.media {
-                Media::Music => Some(MUSIC_FALLBACK_ART.to_owned()),
-                Media::Books if p.light_novel => Some(LIGHT_NOVEL_FALLBACK_ART.to_owned()),
-                Media::Manga => Some(MANGA_FALLBACK_ART.to_owned()),
-                Media::Books => Some(READING_FALLBACK_ART.to_owned()),
-                Media::Video => None,
-            });
-        if let Some(artwork) = artwork {
-            result["assets"] = json!({
-                "large_image": artwork,
-                "large_text": clip(&p.title),
-                "small_image": TSUGI_SMALL_MARK,
-                "small_text": "TSUGI",
-            });
-        }
+        let activity_art = match p.media {
+            Media::Video => VIDEO_FALLBACK_ART,
+            Media::Music => MUSIC_FALLBACK_ART,
+            Media::Manga => MANGA_FALLBACK_ART,
+            Media::Books if p.light_novel => LIGHT_NOVEL_FALLBACK_ART,
+            Media::Books => READING_FALLBACK_ART,
+        };
+        let cover = p.artwork.as_deref().and_then(|art| presence_artwork(p.media, art)).map(str::to_owned)
+            .or_else(|| imdb.map(|id| format!("https://images.metahub.space/poster/medium/{id}/img")));
+        // Keep exact media covers when available and show the activity loop in
+        // the secondary image; when the loop is primary retain the TSUGI mark.
+        let (large, small) = match cover {
+            Some(cover) => (cover, activity_art),
+            None => (activity_art.to_owned(), TSUGI_SMALL_MARK),
+        };
+        result["assets"] = json!({
+            "large_image": large,
+            "large_text": clip(&p.title),
+            "small_image": small,
+            "small_text": "TSUGI",
+        });
     }
     if media && !p.paused && !p.browsing {
         if let Some(d) = duration {
@@ -647,7 +655,7 @@ mod tests {
                 Media::Books => READING_FALLBACK_ART,
             };
             assert_eq!(a["assets"]["large_image"], expected_art);
-            assert_eq!(a["assets"]["small_image"], TSUGI_SMALL_MARK);
+            assert_eq!(a["assets"]["small_image"], if media == Media::Video { VIDEO_FALLBACK_ART } else { TSUGI_SMALL_MARK });
             assert_eq!(a["assets"]["small_text"], "TSUGI");
             assert!(!a.to_string().contains("AIOStreams"));
             assert_eq!(a["buttons"], json!([
@@ -676,6 +684,7 @@ mod tests {
         let still = "https://image.tmdb.org/t/p/w500/episode-3.jpg";
         p.artwork = Some(still.into());
         assert_eq!(activity(&p)["assets"]["large_image"], still);
+        assert_eq!(activity(&p)["assets"]["small_image"], VIDEO_FALLBACK_ART);
         assert_eq!(activity(&p)["assets"]["large_text"], "A title");
         p.browsing = true;
         assert!(activity(&p).get("assets").is_none());
@@ -693,7 +702,7 @@ mod tests {
             p.artwork = Some(art.into());
             let assets = &activity(&p)["assets"];
             assert_eq!(assets["large_image"], art);
-            assert_eq!(assets["small_image"], TSUGI_SMALL_MARK);
+            assert_eq!(assets["small_image"], MUSIC_FALLBACK_ART);
         }
         p.media = Media::Manga;
         assert_eq!(activity(&p)["assets"]["large_image"], MANGA_FALLBACK_ART);
@@ -714,7 +723,8 @@ mod tests {
         p.browsing = false;
         p.media = Media::Video;
         p.imdb = None;
-        assert!(activity(&p).get("assets").is_none());
+        assert_eq!(activity(&p)["assets"]["large_image"], VIDEO_FALLBACK_ART);
+        assert_eq!(activity(&p)["assets"]["small_image"], TSUGI_SMALL_MARK);
     }
     #[test]
     fn manga_activity_uses_dedicated_manga_art_without_changing_details() {

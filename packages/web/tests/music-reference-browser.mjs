@@ -115,9 +115,8 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
         // old OFFCUT page label. The remaining workspaces retain OFFCUT type.
         const editorial=destination==='Discover';
         const title=editorial?'Start listening':label;
-        const family=editorial?'Interface':'Inter Display';
-        const weight=editorial?'700':'850';
-        const faceName=editorial?'OpenAISans-Semibold':'InterDisplay-ExtraBold';
+        const family='Outfit';
+        const weight='700';
         const heading=editorial?music.getByRole('region',{name:'Featured music',exact:true}).getByRole('heading',{name:title,exact:true,level:2}):
           music.getByRole('heading',{name:title,exact:true,level:1});
         await heading.waitFor();
@@ -130,7 +129,7 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
         const selector=editorial?'[data-ui="discover-editorial-hero"] h2':destination==='Library'?'.tsugi-collection-header h1':'.tsugi-music-section-header h1';
         const {nodeId}=await fontSession.send('DOM.querySelector',{nodeId:root.nodeId,selector});
         const {fonts}=await fontSession.send('CSS.getPlatformFontsForNode',{nodeId});
-        assert.ok(fonts.some(face=>face.isCustomFont&&face.postScriptName===faceName&&face.glyphCount>0),label+' must paint the exact approved face: '+JSON.stringify(fonts));
+        assert.ok(fonts.some(face=>face.isCustomFont&&/^Outfit(?:-|$)/.test(face.postScriptName)&&face.glyphCount>0),label+' must paint the exact approved face: '+JSON.stringify(fonts));
         if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-offcut-heading-'+destination.toLowerCase()+'.png'),animations:'disabled'});
       }
     } finally {await fontSession.detach();}
@@ -358,7 +357,7 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
         closeTo(parseFloat(actual.title.fontSize),50,1,'Gallery sleeve title size');
         assert.ok(await expanded.locator('.oto-reference-meta .tsugi-track-title').evaluate(node=>{
           const style=getComputedStyle(node);
-          return style.fontFamily.includes('Inter Display')&&style.fontWeight==='850'&&style.fontStretch==='100%';
+          return style.fontFamily.includes('Outfit')&&style.fontWeight==='850'&&style.fontStretch==='100%';
         }),'Gallery uses the approved playlist typeface and normal width');
         assert.ok(await expanded.locator('.oto-gallery-neighbor[data-offset="1"]').count()>0,'Gallery exposes actual queued artwork');
         assert.ok(await expanded.locator('[data-ui="gallery-glass-transport"]').evaluate(node=>{const style=getComputedStyle(node);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.backgroundImage==='none'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none';}),'Gallery transport is unframed');
@@ -391,7 +390,7 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
         assert.ok(Math.abs(actual.art.width-actual.art.height)<1&&focus.centerDelta<=2&&focus.titleBelow,'square sleeve with centered metadata underneath');
         closeTo(parseFloat(actual.title.fontSize),28,1,'Lyrics reference title size');
         assert.ok(await expanded.locator('.oto-reference-meta .tsugi-track-title').evaluate(node=>{
-          const style=getComputedStyle(node);return style.fontFamily.includes('Inter Display')&&style.fontWeight==='650';
+          const style=getComputedStyle(node);return style.fontFamily.includes('Outfit')&&style.fontWeight==='650';
         }),'Lyrics view uses the approved restrained typography');
         const glass=expanded.locator('[data-ui="junction-glass-desk"]');
         assert.ok(await glass.evaluate(node=>{const style=getComputedStyle(node);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.backgroundImage==='none'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none';}),'Junction lyric desk is unframed');
@@ -404,7 +403,7 @@ export async function verifyMusicReferenceBrowser({ browser, origin, installDesk
         closeTo(parseFloat(actual.title.fontSize),72,1,label+' sleeve title size');
         assert.ok(await expanded.locator('.oto-reference-meta .tsugi-track-title').evaluate(node=>{
           const style=getComputedStyle(node);
-          return style.fontFamily.includes('Inter Display')&&style.fontWeight==='850'&&style.fontStretch==='100%';
+          return style.fontFamily.includes('Outfit')&&style.fontWeight==='850'&&style.fontStretch==='100%';
         }),label+': shares the approved playlist face and normal width');
         const dock=expanded.locator('[data-ui="native-listening-dock"]');
         assert.ok(await dock.evaluate(node=>{

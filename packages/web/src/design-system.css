@@ -1,15 +1,11 @@
 /* Shared production tokens adapted from the supplied design references.
    Section styles consume these roles; saved palettes still come from appearance. */
-@font-face { font-family:Interface; src:url('./assets/design/interface-regular.woff2') format('woff2'); font-style:normal; font-weight:400; font-display:swap; }
-@font-face { font-family:Interface; src:url('./assets/design/interface-medium.woff2') format('woff2'); font-style:normal; font-weight:500; font-display:swap; }
-@font-face { font-family:Interface; src:url('./assets/design/interface-semibold.woff2') format('woff2'); font-style:normal; font-weight:600 900; font-display:swap; }
-@font-face { font-family:Amanojaku; src:url('./assets/design/amanojaku.otf') format('opentype'); font-style:normal; font-weight:400; font-display:swap; }
 @font-face { font-family:'Tsugi Japanese'; src:url('./assets/design/noto-jp.otf') format('opentype'); font-style:normal; font-weight:400; font-display:swap; }
 
 :root[data-host='desktop'] {
-  --tsugi-font:Interface,Inter,'Segoe UI',Arial,sans-serif;
-  --tsugi-display:var(--tsugi-font);
-  --tsugi-feature-font:Amanojaku,Interface,sans-serif;
+  --tsugi-font:Onest,Inter,'Segoe UI','Yu Gothic UI','Malgun Gothic','Microsoft YaHei UI',sans-serif;
+  --tsugi-display:Outfit,var(--tsugi-font);
+  --tsugi-feature-font:var(--tsugi-display);
   --tsugi-japanese:'Tsugi Japanese','Yu Gothic',sans-serif;
   --tsugi-sage:#afc4ac;
   --tsugi-rail-width:270px;
@@ -26,6 +22,11 @@
   color:var(--tsugi-ink);
   background:var(--tsugi-canvas);
 }
+
+/* Preserve localised CJK glyph shapes; Windows and Linux platform fonts work offline. */
+:root[data-host='desktop']:lang(ja),:root[data-host='desktop'] [lang|='ja'] { --tsugi-font:Onest,Inter,'Yu Gothic UI','Meiryo','Noto Sans CJK JP','Tsugi Japanese',sans-serif; --tsugi-display:Outfit,var(--tsugi-font); }
+:root[data-host='desktop']:lang(ko),:root[data-host='desktop'] [lang|='ko'] { --tsugi-font:Onest,Inter,'Malgun Gothic','Noto Sans CJK KR',sans-serif; --tsugi-display:Outfit,var(--tsugi-font); }
+:root[data-host='desktop']:lang(zh),:root[data-host='desktop'] [lang|='zh'] { --tsugi-font:Onest,Inter,'Microsoft YaHei UI','Noto Sans CJK SC',sans-serif; --tsugi-display:Outfit,var(--tsugi-font); }
 
 :root[data-host='desktop'] :is(body,button,input,select,textarea,[data-ui='shell'],.tsugi-vault-root,.tsugi-music-root,.tsugi-read-root,.tsugi-chapter-reader,.tsugi-book-reader,.tsugi-global-settings,.tsugi-settings-sheet,.tsugi-player-dialog) {
   font-family:var(--tsugi-font);
@@ -188,7 +189,7 @@
 :root[data-host='desktop'] .tsugi-design-spotlight .tsugi-design-illustration { object-position:center; }
 :root[data-host='desktop'] .tsugi-design-spotlight .tsugi-spotlight-copy { max-width:min(72%,780px); }
 :root[data-host='desktop'] .tsugi-design-spotlight .tsugi-spotlight-copy h2 {
-  font:400 clamp(42px,5vw,78px)/.98 var(--tsugi-feature-font);
+  font:650 clamp(42px,5vw,78px)/1.12 var(--tsugi-feature-font);
   letter-spacing:0;
   text-wrap:balance;
   margin:16px 0;

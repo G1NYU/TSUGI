@@ -34,7 +34,7 @@
 .tsugi-home-collection-tile[data-collection-tile='top-movies'] {--collection-upper:#415f83;--collection-lower:#252b4c}
 .tsugi-home-collection-tile[data-collection-tile='top-series'] {--collection-upper:#76523f;--collection-lower:#3b2826}
 .tsugi-collection-cover-label {position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;padding:12px;color:#fff;text-align:center;pointer-events:none;text-shadow:0 2px 7px #000b}
-.tsugi-collection-cover-label strong {max-inline-size:100%;font-family:'Inter Display',Inter,var(--tsugi-font),sans-serif;font-size:clamp(14px,10.6cqi,31px);font-weight:850;line-height:1.04;letter-spacing:.075em;text-transform:uppercase;text-wrap:balance;overflow-wrap:anywhere}
+.tsugi-collection-cover-label strong {max-inline-size:100%;font-family:var(--tsugi-display,Inter,sans-serif);font-size:clamp(14px,10.6cqi,31px);font-weight:850;line-height:1.04;letter-spacing:.075em;text-transform:uppercase;text-wrap:balance;overflow-wrap:anywhere}
 .tsugi-home-collection-tile[data-collection-art='discover'] .tsugi-collection-cover-label {padding:8%;text-shadow:none}
 .tsugi-home-collection-tile[data-collection-art='discover'] .tsugi-collection-cover-label strong {font-size:clamp(14px,7.8cqi,27px);font-weight:780;line-height:1.08;letter-spacing:.045em}
 /* Match the baseline and scale of the retained genre artwork without any color strip. */

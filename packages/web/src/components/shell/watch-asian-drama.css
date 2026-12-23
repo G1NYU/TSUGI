@@ -80,7 +80,7 @@
 .tsugi-drama-hero-art :is(img,canvas){object-position:50% 40%}
 .tsugi-drama-hero-copy{width:min(55%,630px);padding:24px clamp(22px,3.8vw,60px) 29px;min-width:0}
 .tsugi-drama-hero h2{
-  font-size:clamp(38px,5.25vw,80px);letter-spacing:-.05em;line-height:1;
+  font:700 clamp(38px,5.25vw,80px)/1.10 var(--tsugi-display);letter-spacing:var(--tsugi-tracking-display);word-spacing:var(--tsugi-word-spacing-display);
   margin-block:8px 0;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;
   -webkit-line-clamp:2;overflow:hidden;padding-block-end:.12em
 }
@@ -195,7 +195,7 @@
   .tsugi-drama-mast{gap:7px}
   .tsugi-drama-mast .tsugi-drama-button{width:44px;padding:0}
   .tsugi-drama-mast .tsugi-drama-button span{display:none}
-  .tsugi-drama-jump{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.24fr) minmax(0,.78fr) minmax(0,1.02fr);gap:2px}
+  .tsugi-drama-jump{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr) minmax(0,.78fr) minmax(0,1.02fr);gap:2px}
   .tsugi-drama-jump :is(button,select){width:100%;max-inline-size:none;min-height:44px;padding-inline:3px;font-size:11px;white-space:normal}
   .tsugi-drama-hero{min-height:393px}
   .tsugi-drama-country-jump select{--tsugi-select-inline-end:13px}

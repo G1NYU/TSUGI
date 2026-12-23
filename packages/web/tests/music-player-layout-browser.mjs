@@ -771,7 +771,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     assert.ok(appearanceGeometry.centers.length===2&&appearanceGeometry.centers.every(y=>y<=1)&&appearanceGeometry.palettes.every(h=>h>=64)&&appearanceGeometry.scroll<=appearanceGeometry.client+1,'player appearance headings and controls remain aligned');
     assert.ok(await accentSettings.getByRole('heading',{name:'Player settings',exact:true}).evaluate(node=>{
       const style=getComputedStyle(node);
-      return style.fontFamily.includes('Inter Display')&&style.fontWeight==='600'&&style.fontSize==='22px'&&style.fontStretch==='100%';
+      return style.fontFamily.includes('Outfit')&&style.fontWeight==='600'&&style.fontSize==='22px'&&style.fontStretch==='100%';
     }),'settings use the approved playlist family and real Semibold panel scale');
     assert.ok(await accentSettings.evaluate(node=>{
       const controls=node.querySelector('.tsugi-player-settings-controls');
@@ -936,7 +936,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     const titleSpacing = async (selector = '.tsugi-track-title') => {
       const ink = await stage.locator(selector).evaluate(async node => {
         const lyricFocus=node.closest('[data-lyrics-focus="true"]')!==null;
-        const family='Inter Display';
+        const family='Outfit';
         const expectedWeight=lyricFocus?650:850;
         await document.fonts.load(expectedWeight+' 32px "'+family+'"', 'Where Is The Horizon');
         const style = getComputedStyle(node), range = document.createRange();
@@ -958,8 +958,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         const {root}=await fontSession.send('DOM.getDocument');
         const {nodeId}=await fontSession.send('DOM.querySelector',{nodeId:root.nodeId,selector:'.oto-player [data-ui="tsugi-junction"] '+selector});
         const {fonts}=await fontSession.send('CSS.getPlatformFontsForNode',{nodeId});
-        const expected=ink.expectedWeight===850?'InterDisplay-ExtraBold':'InterDisplay-Bold';
-        assert.ok(fonts.some(face=>face.isCustomFont&&face.postScriptName===expected&&face.glyphCount>0),'painted track title uses the exact approved Inter cut: '+JSON.stringify(fonts));
+        assert.ok(fonts.some(face=>face.isCustomFont&&/^Outfit(?:-|$)/.test(face.postScriptName)&&face.glyphCount>0),'painted track title uses the bundled Outfit variable face: '+JSON.stringify(fonts));
         assert.ok(!fonts.some(face=>/Bricolage|Archivo/i.test(face.familyName+' '+face.postScriptName)),'retired font must not paint any title');
       } finally {await fontSession.detach();}
       return ink;
@@ -1042,7 +1041,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         const lyricsIdentity=await stage.locator('.oto-lyric-line').evaluateAll(lines=>lines.map(line=>{
           const style=getComputedStyle(line);return {family:style.fontFamily,weight:Number(style.fontWeight),lineHeight:style.lineHeight};
         }));
-        assert.ok(lyricsIdentity.length>1&&lyricsIdentity.every(line=>line.family.includes('Inter Display')&&line.weight===500&&line.lineHeight===lyricsIdentity[0].lineHeight),'lyrics use reference typography with stable active-line metrics');
+        assert.ok(lyricsIdentity.length>1&&lyricsIdentity.every(line=>line.family.includes('Outfit')&&line.weight===500&&line.lineHeight===lyricsIdentity[0].lineHeight),'lyrics use reference typography with stable active-line metrics');
         await stage.getByRole('button',{name:'Queue desk',exact:true}).click();
         await stage.getByRole('region',{name:'Playback queue',exact:true}).waitFor();
         await stage.getByRole('button',{name:'Lyrics desk',exact:true}).click();
@@ -1091,7 +1090,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
           else assert.ok(box.desk.y>=box.art.bottom,'narrow lyrics sit below the compact sleeve');
           const line=stage.locator('.oto-lyric-line').first();
           await line.waitFor();
-          assert.ok(await line.evaluate(node=>{const style=getComputedStyle(node);return style.fontFamily.includes('Inter Display')&&style.fontWeight==='500'&&parseFloat(style.fontSize)>=18&&parseFloat(style.fontSize)<=22;}),'lyrics retain the approved reference type scale');
+          assert.ok(await line.evaluate(node=>{const style=getComputedStyle(node);return style.fontFamily.includes('Outfit')&&style.fontWeight==='500'&&parseFloat(style.fontSize)>=18&&parseFloat(style.fontSize)<=22;}),'lyrics retain the approved reference type scale');
         }else{
           assert.ok(await stage.locator('[data-ui="native-listening-dock"]').evaluate(node=>{const style=getComputedStyle(node);return style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.backgroundImage==='none'&&style.borderTopWidth==='0px'&&style.borderTopLeftRadius==='0px'&&style.boxShadow==='none'&&style.backdropFilter==='none';}),'Nocturne transport is unframed');
           if(width>620)assert.ok(box.copy.right+16<=box.art.x+1,'Nocturne metadata and artwork remain distinct');
@@ -1116,7 +1115,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     const running=stage.getByRole('region',{name:'Running order',exact:true});
     await running.waitFor();
     await stage.locator('.oto-offcut-content .tsugi-track-title').evaluate(async node=>{
-      await document.fonts.load('850 82.8px "Inter Display"',node.textContent);
+      await document.fonts.load('850 82.8px "Outfit"',node.textContent);
       await document.fonts.ready;
     });
     // CSS fontFamily is not proof of the face that Chromium actually painted.
@@ -1126,7 +1125,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
       const {root}=await fontSession.send('DOM.getDocument');
       const {nodeId}=await fontSession.send('DOM.querySelector',{nodeId:root.nodeId,selector:'.oto-offcut-content .tsugi-track-title span'});
       const {fonts}=await fontSession.send('CSS.getPlatformFontsForNode',{nodeId});
-      assert.ok(fonts.some(face=>face.isCustomFont&&face.postScriptName==='InterDisplay-ExtraBold'&&face.glyphCount>0),'OFFCUT must paint the reference face, not a platform fallback: '+JSON.stringify(fonts));
+      assert.ok(fonts.some(face=>face.isCustomFont&&/^Outfit(?:-|$)/.test(face.postScriptName)&&face.glyphCount>0),'OFFCUT must paint the reference face, not a platform fallback: '+JSON.stringify(fonts));
     } finally {await fontSession.detach();}
     assert.deepEqual(await running.locator('.oto-offcut-track-title').allTextContents(),tracks.map(track=>track.title),'Offcut displays the actual running order');
     assert.equal(await running.locator('[aria-current="true"]').count(),1);
@@ -1173,7 +1172,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
         return {art:r('.oto-reference-cover'),content:r('.oto-offcut-content'),caption:r('.oto-offcut-caption'),footer:r('.oto-offcut-footer'),footnote:r('.oto-offcut-footnote'),transport:r('.oto-transport'),matrix:r('.oto-transport-matrix'),width:node.scrollWidth,flat:style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.borderTopWidth==='0px',font:title.fontFamily,weight:title.fontWeight,artRadius:getComputedStyle(node.querySelector('.oto-reference-cover')).borderRadius,marker:marker.content,ruler:ruler.height};
       });
       assert.ok(Math.abs(box.art.width-box.art.height)<=1&&box.width<=width+1&&box.footer.bottom<=height+1&&box.transport.right<=width+1,'Offcut square artwork and fixed transport fit the viewport: '+JSON.stringify(box));
-      assert.ok(box.flat&&box.font.includes('Inter Display')&&box.weight==='850'&&box.artRadius==='0px','Offcut preserves the HTML type stack, weight, square sleeve and unframed rows: '+JSON.stringify(box));
+      assert.ok(box.flat&&box.font.includes('Outfit')&&box.weight==='850'&&box.artRadius==='0px','Offcut preserves the HTML type stack, weight, square sleeve and unframed rows: '+JSON.stringify(box));
       assert.ok(box.marker==='none'||box.marker==='normal','no decorative playback slash');
       assert.ok(box.ruler==='24px'&&box.caption.y>=box.art.bottom&&Math.abs(box.caption.x-box.art.x)<=1&&box.footnote.y>=box.transport.bottom,'reference sleeve caption, approved Wave hit area and lower footer');
       assert.ok(Math.abs((box.transport.x+box.transport.width/2)-width/2)<=2,'the three central playback buttons are centered on the window: '+JSON.stringify(box));
@@ -1439,7 +1438,7 @@ export async function verifyMusicPlayerLayoutBrowser({ browser, origin, installD
     await titleSpacing('.oto-lyrics-track h2');
     await capture('60-lyrics-title-deep-descender');
     await stage.getByRole('button', { name: 'Close lyrics', exact: true }).click();
-    console.log('PASS: lyrics title ink clears its source and artist on desktop, short and narrow windows; Gallery uses the same bundled Inter Display face as the playlist.');
+    console.log('PASS: lyrics title ink clears its source and artist on desktop, short and narrow windows; Gallery uses the same bundled Outfit face as the playlist.');
     // The imported Studio overlay uses the same editable source-owned queue.
     await stage.getByRole('button',{name:'Queue',exact:true}).click();
     const nativeQueue=stage.getByRole('region',{name:'Playback queue',exact:true});

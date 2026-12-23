@@ -392,7 +392,8 @@ export async function verifyWatchTasteInstrument({browser,origin,installDesktopF
         assert.ok(settings.y+settings.height<=form.y&&settings.x+settings.width<=form.x+form.width+1,
           'AI settings clears and right-aligns with the form at '+width);
         const activityBar=await taste.locator('.tsugi-taste-timeline-cell i').first().boundingBox();
-        assert.ok(activityBar&&activityBar.height>=(width>440?34:24),'activity fill has more usable height at '+width);
+        const activityCell=await taste.locator('.tsugi-taste-timeline-cell').first().boundingBox();
+        assert.ok(activityBar&&activityBar.height>=34&&activityCell&&activityCell.height>=38,'activity track and count lane retain usable geometry at '+width);
         if(width>440) assert.ok(form.y+form.height<stage.y+stage.height-8&&form.y-stage.y<100,
           'Search is raised toward the top of the command deck at '+width);
         else assert.ok(form.y+form.height<=stage.y,'Search stays above the avatar in the compact layout');

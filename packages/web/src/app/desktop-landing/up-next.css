@@ -30,7 +30,7 @@ dialog.tsugi-global-settings.tsugi-up-next[data-ui] > .un-header{
 }
 .tsugi-up-next .un-header-icon svg{inline-size:23px;block-size:23px}
 .tsugi-up-next .un-heading{min-inline-size:0}
-.tsugi-up-next .un-heading h2{margin:0;font:760 clamp(25px,4vw,34px)/1.05 var(--desk-display,"Inter Display"),Inter,sans-serif;letter-spacing:-.043em;overflow-wrap:anywhere}
+.tsugi-up-next .un-heading h2{margin:0;font:var(--tsugi-type-title-2);font-size:clamp(25px,4vw,34px);letter-spacing:var(--tsugi-tracking-display);word-spacing:var(--tsugi-word-spacing-display);overflow-wrap:anywhere}
 .tsugi-up-next[data-ui] > .un-header p{margin-block:5px 0;font-size:13px;overflow-wrap:anywhere}
 .tsugi-up-next[data-ui] .tsugi-up-next-tools{
   display:flex;align-items:center;justify-content:space-between;gap:3px 8px;

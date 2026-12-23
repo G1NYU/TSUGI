@@ -593,11 +593,11 @@ export async function verifyMusicAudioBrowser({ badgeLayoutsOnly = false, watchC
     await assertListenAlignment();
     await assertQueueTools();
     const listenType=await listenDesk.locator('[data-ui="listen-signal-value"]').evaluate(async node=>{
-      const loaded=await document.fonts.load('850 48px "Inter Display"',node.textContent);
+      const loaded=await document.fonts.load('850 48px "Outfit"',node.textContent);
       const style=getComputedStyle(node);
       return {family:style.fontFamily,weight:style.fontWeight,stretch:style.fontStretch,loaded:loaded.some(face=>face.status==='loaded')};
     });
-    assert.ok(listenType.family.includes('Inter Display')&&listenType.weight==='850'&&listenType.stretch==='100%'&&listenType.loaded,'LISTEN uses the actual bundled OFFCUT display face');
+    assert.ok(listenType.family.includes('Outfit')&&listenType.weight==='850'&&listenType.stretch==='100%'&&listenType.loaded,'LISTEN uses the actual bundled OFFCUT display face');
     assert.equal(await audio.getAttribute('data-audio-request'),firstRequest,'LISTEN keeps the same playback request');
     if(screenshotDir)await page.screenshot({path:join(screenshotDir,'music-listen-spectrum.png'),animations:'disabled'});
     const listenViewport=page.viewportSize();

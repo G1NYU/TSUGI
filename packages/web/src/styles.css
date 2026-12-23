@@ -697,7 +697,7 @@ html[data-blur-spoilers]:not([data-tv])
   --tsugi-glass: rgb(24 29 30 / 85%);
 }
 :root[data-host='desktop']:not(.playing) body {
-  font-family: Inter, 'Helvetica Neue', Arial, sans-serif;
+  font-family:var(--tsugi-font,Inter, sans-serif);
   -webkit-font-smoothing: antialiased;
   background: var(--tsugi-canvas);
 }
@@ -725,7 +725,7 @@ html[data-blur-spoilers]:not([data-tv])
 .tsugi-landing {
   isolation:isolate;
   background:var(--tsugi-canvas) !important;
-  font-family:'Segoe UI Variable Text','Segoe UI',Inter,'Helvetica Neue',Arial,sans-serif;
+  font-family:var(--tsugi-font,Inter,sans-serif);
 }
 .tsugi-entry-stage {
   display:flex;
@@ -761,7 +761,7 @@ html[data-blur-spoilers]:not([data-tv])
   height:clamp(104px,10vw,148px);
 }
 .tsugi-landing .tsugi-entry-wordmark {
-  font-family:'Avenir Next','Segoe UI Variable Display',Inter,sans-serif;
+  font-family:var(--tsugi-display,Inter,sans-serif);
   font-size:clamp(3.75rem,6vw,5.75rem);
   font-style:italic;
   font-weight:610;
@@ -906,13 +906,13 @@ html[data-blur-spoilers]:not([data-tv])
 .tsugi-music-root {
   background:var(--tsugi-canvas) !important;
   color:var(--tsugi-ink) !important;
-  font-family:'Segoe UI Variable Text','Segoe UI',Inter,'Helvetica Neue',Arial,sans-serif;
+  font-family:var(--tsugi-font,Inter,sans-serif);
   font-size:1rem;
   line-height:1.55;
 }
 .tsugi-music-root :where(button,input,select) { font-family:inherit; }
 .tsugi-music-root :where(h1,h2,h3) {
-  font-family:'Segoe UI Variable Display','Segoe UI',Inter,'Helvetica Neue',Arial,sans-serif;
+  font-family:var(--tsugi-display,Inter,sans-serif);
   letter-spacing:-.025em;
 }
 .tsugi-music-root [data-ui='music-track-row'] { font-size:1rem; }
@@ -1129,12 +1129,12 @@ html[data-blur-spoilers]:not([data-tv])
   mask-image:linear-gradient(90deg,black,transparent 64%);
 }
 .tsugi-track-title {
-  font-family: 'Avenir Next','Segoe UI Variable Display',Inter,'Helvetica Neue',sans-serif;
+  font-family:var(--tsugi-display,Inter,sans-serif);
   letter-spacing: -.045em;
   font-weight: 680;
 }
 .tsugi-brand-wordmark {
-  font-family: 'Avenir Next','Segoe UI Variable Display',Inter,sans-serif;
+  font-family:var(--tsugi-display,Inter,sans-serif);
   font-weight: 640;
   font-style: italic;
   letter-spacing: -.035em;
@@ -1437,8 +1437,6 @@ body:has(.tsugi-chapter-reader) .tsugi-reading-music-open { display:none; }
 /* Shared desktop appearance, not a second theme engine.
    Keep video surfaces, player timelines and avatars out of the flat-form rules. */
 :root[data-host='desktop'] {
-  --tsugi-font: 'Segoe UI Variable Text','Segoe UI',Inter,'Helvetica Neue',Arial,sans-serif;
-  --tsugi-display: 'Segoe UI Variable Display','Segoe UI',Inter,'Helvetica Neue',Arial,sans-serif;
   --tsugi-focus: #D5D5DC;
   --tsugi-radius-small: 6px;
   --tsugi-radius-control: 8px;
@@ -2378,11 +2376,8 @@ html[data-host='desktop']:has(.tsugi-chapter-reader[data-active='true'][data-foc
 .tsugi-batch-row select { max-width:55%; }
 @media(max-width:760px) { .tsugi-transfer-form { grid-template-columns:minmax(0,1fr); } .tsugi-batch-row { flex-wrap:wrap; } .tsugi-batch-row select { max-width:100%; width:100%; } }
 
-/* Shared desktop identity. Inter is already bundled by main.tsx, so all three
-   areas use the same face independent of the installed Windows fonts. */
+/* Shared desktop identity. The type roles are owned by design-system.css. */
 :root[data-host='desktop'] {
-  --tsugi-font: Inter,'Segoe UI',Arial,sans-serif;
-  --tsugi-display: Inter,'Segoe UI',Arial,sans-serif;
   --tsugi-rail-width:80px;
   --tsugi-rail-control:44px;
   --tsugi-rail-icon:22px;

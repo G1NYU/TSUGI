@@ -124,6 +124,30 @@ export async function verifyHomeHubDockBrowser({ browser, origin, installDesktop
           const center = el => { const r = el.getBoundingClientRect(); return (r.left + r.right) / 2; };
           return Math.abs(center(node) - center(node.querySelector('.tsugi-hub-dock'))) <= 1;
         }), 'Home dock stays centered without the flanking controls');
+        const glow=nav.locator('[data-ui="home-pointer-light"]');
+        if(width===2560){
+          await page.mouse.move(100,160);
+          const dockBox=await nav.locator('.tsugi-hub-dock').boundingBox();
+          await page.waitForFunction(()=>new DOMMatrixReadOnly(getComputedStyle(document.querySelector('[data-ui="home-pointer-light"]')).transform).m41<-310);
+          assert.equal(await glow.evaluate(node=>getComputedStyle(node).pointerEvents),'none');
+          await photo('home-pointer-left');
+          await page.mouse.move(width-100,160);
+          await page.waitForFunction(()=>new DOMMatrixReadOnly(getComputedStyle(document.querySelector('[data-ui="home-pointer-light"]')).transform).m41>310);
+          await photo('home-pointer-right');
+          assert.deepEqual(await nav.locator('.tsugi-hub-dock').boundingBox(),dockBox,'pointer-follow illumination preserves dock geometry');
+          await page.mouse.move(-5,400);
+          await page.waitForFunction(()=>Math.abs(new DOMMatrixReadOnly(getComputedStyle(document.querySelector('[data-ui="home-pointer-light"]')).transform).m41)<1);
+          await page.emulateMedia({reducedMotion:'reduce'});
+          await page.mouse.move(100,160);
+          assert.equal(await glow.evaluate(node=>getComputedStyle(node).display),'none');
+          await page.waitForFunction(()=>new DOMMatrixReadOnly(getComputedStyle(document.querySelector('[data-ui="home-pointer-light"]')).transform).m41===0);
+          await page.emulateMedia({reducedMotion:'no-preference',forcedColors:'active'});
+          assert.equal(await glow.evaluate(node=>getComputedStyle(node).display),'none');
+          await page.emulateMedia({forcedColors:'none'});
+          await page.mouse.move(100,160);
+        } else if(width<=440) {
+          assert.equal(await glow.evaluate(node=>getComputedStyle(node).display),'none','compact Home has no pointer light');
+        }
         await testDock(nav, 'home');
       }
       const video = nav.getByRole('button', { name: 'Movies & TV', exact: true });

@@ -70,8 +70,8 @@ body:has([data-ui='reading-music-controls']) .tsugi-taste {
 .tsugi-taste-hero-art img { display:block; inline-size:100%; block-size:100%; object-fit:cover; object-position:center 45%; }
 .tsugi-taste-hero-copy { position:relative; display:grid; justify-items:start; gap:8px; min-inline-size:0; }
 .tsugi-taste-hero-copy h2 {
-  max-inline-size:23ch; font:780 clamp(33px,4.2cqi,64px)/1.04 var(--tsugi-font,sans-serif);
-  letter-spacing:-.05em; text-wrap:balance; overflow-wrap:anywhere;
+  max-inline-size:23ch; font:700 clamp(33px,4.2cqi,64px)/1.10 var(--tsugi-display);
+  letter-spacing:var(--tsugi-tracking-display);word-spacing:var(--tsugi-word-spacing-display); text-wrap:balance; overflow-wrap:anywhere;
 }
 .tsugi-taste-hero-copy > p:not(:is(.tsugi-taste-kicker,.tsugi-taste-eyebrow)) { max-inline-size:57ch; color:#e1e2e5; }
 .tsugi-taste-eyebrow { font-size:11px; font-weight:700; letter-spacing:.075em; text-transform:uppercase; }
@@ -296,7 +296,7 @@ body:has([data-ui='reading-music-controls']) .tsugi-taste {
 .tsugi-taste-pick-art { position: relative; aspect-ratio: 1.65; overflow: hidden; border-radius: 10px; background: var(--tsugi-surface); }
 .tsugi-taste-pick-copy { min-inline-size: 0; overflow-wrap: anywhere; }
 .tsugi-taste-kicker { color: var(--taste-series-color); font-size: 13px; font-weight: 690; }
-.tsugi-taste-pick h3 { font: 740 clamp(24px,3cqi,44px)/1.04 var(--tsugi-font,sans-serif); letter-spacing: -.05em; margin-block: 5px 9px; }
+.tsugi-taste-pick h3 { font:650 clamp(24px,3cqi,44px)/1.14 var(--tsugi-display); letter-spacing:var(--tsugi-tracking-display);word-spacing:var(--tsugi-word-spacing-display); margin-block: 5px 9px; }
 .tsugi-taste-pick h3 button { color: inherit; font: inherit; letter-spacing: inherit; text-align: start; }
 .tsugi-taste .tsugi-taste-reason { font-size: clamp(15px,2.1cqi,21px); color: var(--tsugi-ink); margin-block: 4px 8px; }
 .tsugi-taste-description { font-size: 14px; line-height: 1.5; color: var(--taste-muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -406,7 +406,7 @@ body:has([data-ui='reading-music-controls']) .tsugi-taste {
 }
 .tsugi-taste-row-art > svg { width:20px; height:20px; }
 :root[data-host=desktop] .tsugi-watch-hub[data-watch-pane=taste]:has(.tsugi-taste:not([hidden])) > .tsugi-watch-hub-header h3 {
-  font:700 clamp(34px,4.4vw,64px)/1.07 Inter,sans-serif; letter-spacing:-.055em; overflow-wrap:anywhere;
+  font:700 clamp(34px,4.4vw,64px)/1.10 var(--tsugi-display); letter-spacing:var(--tsugi-tracking-display);word-spacing:var(--tsugi-word-spacing-display); overflow-wrap:anywhere;
 }
 .tsugi-taste-topline > details > summary { padding-inline:0; }
 :root[data-host=desktop] .tsugi-taste-hero-art img { filter:none; }
@@ -434,8 +434,8 @@ body:has([data-ui='reading-music-controls']) .tsugi-taste {
 .tsugi-hype-title { display:grid; align-content:end; gap:8px; min-block-size:clamp(170px,23cqi,310px); padding-block:24px; }
 .tsugi-hype-hero:not(:has(.tsugi-hype-scene)) .tsugi-hype-title { min-block-size:0; }
 .tsugi-hype-title h2 {
-  max-inline-size:17ch; font:780 clamp(33px,6.2cqi,82px)/1 var(--tsugi-font,sans-serif);
-  letter-spacing:-.06em; overflow-wrap:anywhere; text-wrap:balance;
+  max-inline-size:17ch; font:700 clamp(33px,6.2cqi,82px)/1.10 var(--tsugi-display);
+  letter-spacing:var(--tsugi-tracking-display);word-spacing:var(--tsugi-word-spacing-display); overflow-wrap:anywhere; text-wrap:balance;
 }
 .tsugi-hype-recent, .tsugi-hype-reviews { display:grid; gap:8px; list-style:none; padding:0; margin:4px 0 0; }
 .tsugi-hype-recent { grid-template-columns:repeat(3,minmax(0,1fr)); }
@@ -446,7 +446,7 @@ body:has([data-ui='reading-music-controls']) .tsugi-taste {
 .tsugi-hype-recent :is(b,small) { display:block; overflow-wrap:anywhere; }
 .tsugi-hype-recent small { color:var(--taste-muted); }
 .tsugi-hype-discussion { margin-block-start:28px; inline-size:min(100%,760px); }
-.tsugi-hype-discussion h3 { font:730 clamp(21px,3cqi,29px)/1.07 var(--tsugi-font,sans-serif); letter-spacing:-.04em; margin-block-end:12px; }
+.tsugi-hype-discussion h3 { font:650 clamp(21px,3cqi,29px)/1.30 var(--tsugi-font); letter-spacing:var(--tsugi-tracking-header); margin-block-end:12px; }
 .tsugi-hype-discussion > .tsugi-taste-muted { margin-block-start:12px; }
 .tsugi-hype-reviews li { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; min-block-size:44px; }
 .tsugi-hype-reviews time { margin-inline-start:10px; }

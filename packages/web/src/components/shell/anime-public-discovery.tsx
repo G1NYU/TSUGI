@@ -183,6 +183,7 @@ function AiringRows({items,preview=false,canFollow=false,followed,onFollow,broad
     const title=item.name, follows=followed?.has(item.id)??false;
     const row=<CardContextMenu title={title} actions={shared.cardActions?.(item)} disabled={shared.busy}>
       <button className="tsugi-anime-air-row" type="button" aria-label={title} aria-description={t`Scheduled broadcast`} disabled={shared.busy} onClick={()=>shared.openTitle(item)}>
+        {preview&&<span className="tsugi-anime-air-strip" aria-hidden="true"><Artwork eager src={watchPosterSources(item,shared.posterPattern)} alt=""/></span>}
         <span className="tsugi-anime-air-art"><Artwork eager src={watchPosterSources(item,shared.posterPattern)} alt=""/></span>
         <span className="tsugi-anime-row-copy"><strong>{title}</strong><small>{local??(item.broadcast?[item.broadcast.day,item.broadcast.time,item.broadcast.timezone].join(' · '):t`Schedule not available`)}</small></span>
         <span data-ui="anime-airing-status" className="tsugi-anime-air-badge"><Trans>Scheduled</Trans></span>

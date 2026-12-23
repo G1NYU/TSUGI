@@ -55,9 +55,12 @@ export function TasteTimeline({ days, selected, known, locale, onSelect }: {
         <span className="tsugi-taste-timeline-date" aria-hidden="true">{formatDay.format(date)} <b>{date.getDate().toLocaleString(locale)}</b></span>
         {tasteMedia.map((kind, lane) => {
           const n = counts[i][lane];
-          return <span className="tsugi-taste-timeline-cell" data-kind={kind} key={kind} aria-hidden="true">
-            {n > 0 && <i style={{inlineSize: Math.max(13, n / max * 100) + '%'}}/>}
-            <span>{n ? n.toLocaleString(locale) : '–'}</span>
+          const available = n > 0 || known(kind);
+          return <span className="tsugi-taste-timeline-cell" data-kind={kind} data-available={available} key={kind} aria-hidden="true">
+            <span>{available ? n.toLocaleString(locale) : '–'}</span>
+            <span className="tsugi-taste-timeline-track">
+              {n > 0 && <i style={{inlineSize: Math.max(8, n / max * 100) + '%'}}/>}
+            </span>
           </span>;
         })}
       </button>)}

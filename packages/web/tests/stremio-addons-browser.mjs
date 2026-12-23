@@ -1079,15 +1079,15 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     assert.equal(await cachedResume.count(),1,'other resume entry preserved');
     console.log('PASS: scoped Watch card collection and confirmed history actions');
     const shelfFont=await board.locator('[data-ui="media-row-title"]').first().evaluate(el=>({family:getComputedStyle(el).fontFamily,weight:Number(getComputedStyle(el).fontWeight)}));
-    assert.match(shelfFont.family,/^Interface(?:,|$)/);
-    assert.ok(await page.evaluate(async()=>{const faces=await document.fonts.load('600 18px Interface','Popular films');return faces.some(face=>face.family==='Interface'&&face.status==='loaded');}));
+    assert.match(shelfFont.family,/^Onest(?:,|$)/);
+    assert.ok(await page.evaluate(async()=>{const faces=await document.fonts.load('600 18px Onest','Popular films');return faces.some(face=>face.family==='Onest'&&face.status==='loaded');}));
     assert.ok(shelfFont.weight>=600&&shelfFont.weight<=750);
     const heroFont=await board.locator('[data-ui="hero"] h2').evaluate(el=>({
       logo:!!el.querySelector('.tsugi-watch-featured-logo'),family:getComputedStyle(el).fontFamily,
       weight:Number(getComputedStyle(el).fontWeight),style:getComputedStyle(el).fontStyle,
     }));
     if(heroFont.logo){
-      assert.match(heroFont.family,/^Interface(?:,|$)/);
+      assert.match(heroFont.family,/^Onest(?:,|$)/);
       assert.ok(heroFont.weight>=600&&heroFont.weight<=750);
     }else{
       assert.match(heroFont.family,/^Arial/);
@@ -1977,7 +1977,7 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     const cue=groups.locator('[data-ui="stream-playback-cue"]');
     const strip=groups.locator('[data-ui="stream-title-strip"]');
     const hierarchy=await groups.evaluate(node=>{const title=getComputedStyle(node.querySelector('.tsugi-watch-stream-intro h2')),heading=getComputedStyle(node.querySelector('.tsugi-stream-heading h3'));return {title:parseFloat(title.fontSize),heading:parseFloat(heading.fontSize),weight:Number(title.fontWeight),family:title.fontFamily};});
-    assert.ok(hierarchy.title>hierarchy.heading&&hierarchy.heading<=22&&hierarchy.weight===800&&hierarchy.family.includes('Inter Display'),'programme title dominates the stream section heading');
+    assert.ok(hierarchy.title>hierarchy.heading&&hierarchy.heading<=22&&hierarchy.weight===800&&hierarchy.family.includes('Outfit'),'programme title dominates the stream section heading');
     await cue.getByRole('button',{name:'Play highlighted stream',exact:true}).waitFor();
     assert.ok(await groups.evaluate(node=>{
       const rail=node.querySelector('.tsugi-stream-filter-rail').getBoundingClientRect(),results=node.querySelector('.tsugi-stream-results').getBoundingClientRect(),strip=node.querySelector('[data-ui="stream-title-strip"]').getBoundingClientRect(),footer=node.querySelector('[data-ui="stream-playback-cue"]').getBoundingClientRect();
@@ -3024,9 +3024,9 @@ export async function verifyContentFirstWatch({browser,origin,installDesktopFixt
     await animeMenu.getByRole('menuitem',{name:'Remove from queue',exact:true}).click();
     assert.ok(missingDiscoveryArtRequests>0&&discoveryArtRequests>0,'Tenrai failed large poster falls back to the same title’s valid MAL poster');
     await publicAnime.locator('[data-ui="poster-card-title"]').first().waitFor();
-    const animeFonts=await watch.locator('.tsugi-anime-hub').locator('.tsugi-anime-heading,[data-ui="media-row-title"],[data-ui="poster-card-title"]').evaluateAll(nodes=>nodes.map(el=>({family:getComputedStyle(el).fontFamily,weight:Number(getComputedStyle(el).fontWeight)})));
+    const animeFonts=await watch.locator('.tsugi-anime-hub').locator('.tsugi-anime-heading,[data-ui="media-row-title"],[data-ui="poster-card-title"]').evaluateAll(nodes=>nodes.map(el=>({display:el.matches('.tsugi-anime-heading'),family:getComputedStyle(el).fontFamily,weight:Number(getComputedStyle(el).fontWeight)})));
     assert.ok(animeFonts.length>=3);
-    assert.ok(animeFonts.every(font=>/^Interface(?:,|$)/.test(font.family)&&font.weight>=600&&font.weight<=750),'Anime Hub uses the same Interface font as Movies & TV: '+JSON.stringify(animeFonts));
+    assert.ok(animeFonts.every(font=>font.family.startsWith(font.display?'Outfit':'Onest')&&font.weight>=600&&font.weight<=750),'Anime Hub uses the shared display and interface type roles: '+JSON.stringify(animeFonts));
     const featuredHero=watch.locator('.tsugi-anime-hero[data-feature-id="mal:90004"]');
     await featuredHero.waitFor();
     await publicPoster.locator('[data-ui="poster-card-badge"]').filter({hasText:'MAL 8.6'}).waitFor();

@@ -1,10 +1,17 @@
 $ErrorActionPreference = 'Stop'
 # Load the Windows UI and compile the lock probe before the installer is supplied.
 try {
-    Add-Type -TypeDefinition @'
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    Add-Type -ReferencedAssemblies System.dll, System.Core.dll, System.Windows.Forms.dll, System.Drawing.dll -TypeDefinition @'
 using System;
 using System.ComponentModel;
+using System.Collections.Generic;
+using System.IO;
 using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.Windows.Forms;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -16,9 +23,86 @@ public static class TsugiHandoffWindow {
     }
     [DllImport("user32.dll")]
     static extern bool SystemParametersInfo(uint action, uint param, out int value, uint flags);
+    [DllImport("user32.dll")]
+    static extern bool ReleaseCapture();
+    [DllImport("user32.dll")]
+    static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wparam, IntPtr lparam);
+    [DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+    public static void Move(Form form) {
+        ReleaseCapture();
+        SendMessage(form.Handle, 0xA1, (IntPtr)2, IntPtr.Zero);
+    }
+    public static void RoundWindow(Form form) {
+        int preference = 2;
+        DwmSetWindowAttribute(form.Handle, 33, ref preference, sizeof(int));
+    }
     public static bool AllowAnimation() {
         int value;
         return SystemParametersInfo(0x1042, 0, out value, 0) && value != 0;
+    }
+}
+public sealed class TsugiPrivateFont : IDisposable {
+    private readonly PrivateFontCollection collection = new PrivateFontCollection();
+    private readonly List<Font> fonts = new List<Font>();
+    private GCHandle bytes;
+    public TsugiPrivateFont(string file) {
+        try {
+            // Read into pinned memory: the installer can replace every old file during Setup.
+            var data = File.ReadAllBytes(file);
+            bytes = GCHandle.Alloc(data, GCHandleType.Pinned);
+            collection.AddMemoryFont(bytes.AddrOfPinnedObject(), data.Length);
+        } catch { Dispose(); throw; }
+    }
+    public Font Create(float size) {
+        var font = new Font(collection.Families[0], size, FontStyle.Regular);
+        fonts.Add(font);
+        return font;
+    }
+    public void Dispose() {
+        foreach (var font in fonts) font.Dispose();
+        fonts.Clear();
+        collection.Dispose();
+        if (bytes.IsAllocated) bytes.Free();
+    }
+}
+public sealed class TsugiStageTrack : Control {
+    public Color TrackColor { get; set; }
+    public Color AccentColor { get; set; }
+    public double Pulse { get; set; }
+    public int Stage { get; set; }
+    public TsugiStageTrack() {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+            ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        AccessibleRole = AccessibleRole.ProgressBar;
+        AccessibleName = "Update stage";
+        TabStop = false;
+    }
+    private static void FillPill(Graphics g, Color color, float x, float y, float w, float h) {
+        float radius = Math.Min(w, h);
+        if (radius <= 0) return;
+        using (var path = new GraphicsPath()) {
+            path.AddArc(x, y, radius, radius, 90, 180);
+            path.AddArc(x+w-radius, y, radius, radius, 270, 180);
+            path.CloseFigure();
+            using (var brush = new SolidBrush(color)) g.FillPath(brush, path);
+        }
+    }
+    protected override void OnPaint(PaintEventArgs e) {
+        base.OnPaint(e);
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        // Five equal segments denote real completed stages, not work percentages.
+        float gap = Height * 0.75f;
+        float width = (Width - 4 * gap) / 5f;
+        if (width <= 0) return;
+        for (int i = 0; i < 5; i++) {
+            float x = i * (width + gap);
+            FillPill(e.Graphics, i < Stage ? AccentColor : TrackColor, x, 0, width, Height);
+            if (i == Stage) {
+                float segment = width * .38f;
+                FillPill(e.Graphics, AccentColor, x+(width-segment)*(float)Pulse, 0, segment, Height);
+            }
+        }
     }
 }
 public static class TsugiFileLocks {
@@ -51,16 +135,16 @@ public static class TsugiFileLocks {
     }
 }
 '@
-    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
     $progress = New-Object Windows.Forms.Form
     $progress.Text = 'Updating TSUGI'
-    $progress.ClientSize = [Drawing.Size]::new(440, 196)
+    $progress.ClientSize = [Drawing.Size]::new(440, 204)
     $progress.StartPosition = 'Manual'
-    $progress.FormBorderStyle = 'FixedDialog'
+    $progress.FormBorderStyle = 'None'
     $progress.ControlBox = $false
     $progress.AutoScaleDimensions = [Drawing.SizeF]::new(96, 96)
     $progress.AutoScaleMode = 'Dpi'
     $progress.Font = [Drawing.SystemFonts]::MessageBoxFont
+    $progress.Add_FormClosing({ if ($_.CloseReason -eq [Windows.Forms.CloseReason]::UserClosing) { $_.Cancel = $true } })
     $progress.TopMost = $true
 
     $contrast = [Windows.Forms.SystemInformation]::HighContrast
@@ -71,11 +155,11 @@ public static class TsugiFileLocks {
         $accent = [Drawing.SystemColors]::Highlight
         $track = [Drawing.SystemColors]::Control
     } else {
-        $progress.BackColor = [Drawing.ColorTranslator]::FromHtml('#111219')
+        $progress.BackColor = [Drawing.ColorTranslator]::FromHtml('#181C23')
         $progress.ForeColor = [Drawing.ColorTranslator]::FromHtml('#F5E7CF')
-        $muted = [Drawing.ColorTranslator]::FromHtml('#C1B9B0')
+        $muted = [Drawing.ColorTranslator]::FromHtml('#B4BCC7')
         $accent = [Drawing.ColorTranslator]::FromHtml('#FF6B5E')
-        $track = [Drawing.ColorTranslator]::FromHtml('#34343F')
+        $track = [Drawing.ColorTranslator]::FromHtml('#363D48')
     }
 
     $art = New-Object Windows.Forms.PictureBox
@@ -85,9 +169,11 @@ public static class TsugiFileLocks {
     $art.TabStop = $false
 
     $brand = New-Object Windows.Forms.Label
-    $brand.Text = 'TSUGI  /  DESKTOP UPDATE'
+    $brand.Text = 'TSUGI Update'
     $brand.AutoSize = $true
     $brand.Location = [Drawing.Point]::new(65, 28)
+    $brandFont = [Drawing.Font]::new($progress.Font.FontFamily, 11, [Drawing.FontStyle]::Bold)
+    $brand.Font = $brandFont
     $brand.ForeColor = $muted
 
     $version = New-Object Windows.Forms.Label
@@ -99,7 +185,7 @@ public static class TsugiFileLocks {
     $message = New-Object Windows.Forms.Label
     $message.AutoSize = $true
     $message.Location = [Drawing.Point]::new(24, 68)
-    $titleFont = [Drawing.Font]::new($progress.Font.FontFamily, 18, [Drawing.FontStyle]::Bold)
+    $titleFont = [Drawing.Font]::new($progress.Font.FontFamily, 17, [Drawing.FontStyle]::Bold)
     $message.Font = $titleFont
     $message.Text = 'Preparing the update'
 
@@ -109,23 +195,30 @@ public static class TsugiFileLocks {
     $detail.ForeColor = $muted
     $detail.Text = 'Getting ready to close TSUGI safely.'
 
-    $bar = New-Object Windows.Forms.Panel
-    $bar.Location = [Drawing.Point]::new(24, 162)
+    $bar = New-Object TsugiStageTrack
+    $bar.Location = [Drawing.Point]::new(24, 158)
     $bar.Size = [Drawing.Size]::new(392, 6)
-    $bar.BackColor = $track
-    $segment = New-Object Windows.Forms.Panel
-    $segment.Size = [Drawing.Size]::new(86, $bar.Height)
-    $segment.BackColor = $accent
-    $bar.Controls.Add($segment)
-    $progress.Controls.AddRange(@($art, $brand, $version, $message, $detail, $bar))
+    $bar.TrackColor = $track
+    $bar.AccentColor = $accent
+    $bar.Stage = -1
+    $bar.Pulse = 0.5
 
+    $stage = New-Object Windows.Forms.Label
+    $stage.Location = [Drawing.Point]::new(24, 176)
+    $stage.Size = [Drawing.Size]::new(392, 18)
+    $stage.Text = 'Preparing'
+    $stage.ForeColor = $muted
+    $progress.Controls.AddRange(@($art, $brand, $version, $message, $detail, $bar, $stage))
+    foreach ($dragTarget in @($progress, $art, $brand, $version)) {
+        $dragTarget.Add_MouseDown({ if ($_.Button -eq [Windows.Forms.MouseButtons]::Left) { [TsugiHandoffWindow]::Move($progress) } })
+    }
     $pulse = New-Object Windows.Forms.Timer
     $pulse.Interval = 30
     $pulseClock = [Diagnostics.Stopwatch]::new()
     $pulse.Add_Tick({
-        $travel = [Math]::Max(0, $bar.ClientSize.Width - $segment.Width)
         $cycle = ($pulseClock.Elapsed.TotalSeconds % 2.4) / 2.4
-        $segment.Left = [int]($travel * (0.5 - 0.5 * [Math]::Cos(2 * [Math]::PI * $cycle)))
+        $bar.Pulse = (0.5 - 0.5 * [Math]::Cos(2 * [Math]::PI * $cycle))
+        $bar.Invalidate()
     })
 } catch { exit 1 }
 function InstalledScope {
@@ -148,6 +241,11 @@ function InstalledScope {
 }
 
 function Set-UpdatePhase([string]$phase) {
+    $phasesInOrder = @('closing', 'verifying', 'checking-locks', 'installing', 'reopening')
+    $bar.Stage = [Array]::IndexOf($phasesInOrder, $phase)
+    $stage.Text = 'Step ' + ($bar.Stage + 1) + ' of ' + $phasesInOrder.Count
+    $bar.AccessibleDescription = $stage.Text
+    $bar.Invalidate()
     switch ($phase) {
         'closing' { $message.Text = 'Closing TSUGI'; $detail.Text = 'Finishing up safely before Setup starts.' }
         'verifying' { $message.Text = 'Checking the installer'; $detail.Text = 'Verifying the downloaded update before opening it.' }
@@ -157,6 +255,8 @@ function Set-UpdatePhase([string]$phase) {
     }
 }
 
+$bodyFace = $null
+$headingFace = $null
 $payload = [Console]::In.ReadLine()
 if ([string]::IsNullOrEmpty($payload)) { $progress.Dispose(); exit 0 }
 try {
@@ -172,6 +272,22 @@ try {
     $before = (Get-Content -LiteralPath (Join-Path $root 'BUILD-INFO.json') -Raw | ConvertFrom-Json).commit
     if ($before -cnotmatch '^[0-9a-f]{40}$') { throw 'The installed build could not be verified.' }
     $version.Text = [string]$config.tag
+    if (-not $contrast) {
+        try {
+            $fontRoot = Join-Path $root 'current\web\native-fonts'
+            $bodyFace = [TsugiPrivateFont]::new((Join-Path $fontRoot 'Onest-Regular.ttf'))
+            $headingFace = [TsugiPrivateFont]::new((Join-Path $fontRoot 'Outfit-SemiBold.ttf'))
+            $body = $bodyFace.Create($progress.Font.Size)
+            $heading = $headingFace.Create(17)
+            $brandHeading = $headingFace.Create(11)
+            foreach ($label in @($brand, $version, $message, $detail, $stage)) { $label.UseCompatibleTextRendering = $true }
+            $brand.Font = $brandHeading
+            $version.Font = $body
+            $message.Font = $heading
+            $detail.Font = $body
+            $stage.Font = $body
+        } catch { }
+    }
     try {
         $badgeIcon = [Drawing.Icon]::ExtractAssociatedIcon($currentExe)
         if ($badgeIcon) { $art.Image = $badgeIcon.ToBitmap(); $badgeIcon.Dispose() }
@@ -181,6 +297,7 @@ try {
         ($workArea.X + [Math]::Max(0, ($workArea.Width - $progress.Width) / 2)),
         ($workArea.Y + [Math]::Max(0, ($workArea.Height - $progress.Height) / 2)))
     $progress.Show()
+    if (-not $contrast) { [TsugiHandoffWindow]::RoundWindow($progress) }
     $progress.Refresh()
     [Windows.Forms.Application]::DoEvents()
     if (-not $contrast -and [TsugiHandoffWindow]::AllowAnimation()) {
@@ -262,6 +379,7 @@ try {
     }
 } catch {
     $pulse.Stop()
+    $stage.Text = 'Update stopped'
     $message.Text = $(if ($installed) { 'Update installed' } else { 'Update interrupted' })
     $detail.Text = $(if ($installed) { 'TSUGI could not reopen automatically.' } else { 'Setup could not finish this update.' })
     [void][Windows.Forms.MessageBox]::Show($progress, $_.Exception.Message, 'TSUGI update')
@@ -272,6 +390,9 @@ try {
 } finally {
     $pulse.Dispose()
     if ($art.Image) { $art.Image.Dispose() }
+    $brandFont.Dispose()
     $titleFont.Dispose()
     $progress.Dispose()
+    if ($headingFace) { $headingFace.Dispose() }
+    if ($bodyFace) { $bodyFace.Dispose() }
 }

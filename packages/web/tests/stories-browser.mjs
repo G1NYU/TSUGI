@@ -104,10 +104,10 @@ export async function verifyStoriesBrowser({browser,origin,installDesktopFixture
     const title=storyHeader.getByRole('heading',{name:'AI Slop Stories',level:1,exact:true});
     const titleStyle=await title.evaluate(async node=>{
       const {fontFamily,fontSize,fontWeight}=getComputedStyle(node);
-      const loaded=await document.fonts.load(`${fontWeight} ${fontSize} "Inter Display"`,node.textContent);
+      const loaded=await document.fonts.load(`${fontWeight} ${fontSize} "Outfit"`,node.textContent);
       return {fontFamily,fontWeight,loaded:loaded.some(face=>face.status==='loaded')};
     });
-    assert.ok(titleStyle.fontFamily.includes('Inter Display')&&titleStyle.fontWeight==='700'&&titleStyle.loaded,'Stories uses the actual bundled Inter Display Bold face');
+    assert.ok(titleStyle.fontFamily.includes('Outfit')&&titleStyle.fontWeight==='700'&&titleStyle.loaded,'Stories uses the actual bundled Outfit Bold face');
     assert.equal(await storyHeader.getByText('Your reading space',{exact:true}).count(),0,'Stories no longer shows the generic Reader eyebrow');
     assert.equal(await storyHeader.getByText(/^Reader\s*\//).count(),0,'no breadcrumb before the Stories title');
     const searchTrigger=storyHeader.locator('[data-ui="story-search-trigger"]');

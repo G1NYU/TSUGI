@@ -59,9 +59,9 @@
 
 /* Match the shared Movies & TV row and card typography. */
 .tsugi-watch-featured-copy h2{font-family:var(--tsugi-font);font-weight:650;letter-spacing:-.035em;line-height:1.15;}
-:root[data-host='desktop'] .tsugi-watch-board [data-ui='media-row-title']{font-family:var(--tsugi-font);font-size:clamp(17px,1.5vw,21px);font-weight:650;letter-spacing:-.025em;line-height:1.4;}
-:root[data-host='desktop'] .tsugi-watch-board :is([data-ui='poster-card-title'],[data-ui='wide-card-title']){font-family:var(--tsugi-font);font-size:14px;line-height:1.4;font-weight:600;}
-:root[data-host='desktop'] .tsugi-watch-board :is([data-ui='poster-card-subtitle'],[data-ui='wide-card-subtitle']){font-family:var(--tsugi-font);font-size:12px;line-height:1.4;}
+:root[data-host='desktop'] .tsugi-watch-board [data-ui='media-row-title']{font:var(--tsugi-type-header);font-size:clamp(17px,1.5vw,21px);letter-spacing:var(--tsugi-tracking-header);}
+:root[data-host='desktop'] .tsugi-watch-board :is([data-ui='poster-card-title'],[data-ui='wide-card-title']){font:var(--tsugi-type-control);}
+:root[data-host='desktop'] .tsugi-watch-board :is([data-ui='poster-card-subtitle'],[data-ui='wide-card-subtitle']){font:var(--tsugi-type-sub-2);}
 .tsugi-watch-stream-group ul{display:grid;gap:8px;}
 .tsugi-watch-stream-row{width:100%;background:transparent;}
 
@@ -245,7 +245,7 @@
 .tsugi-discover-feature-hit{position:absolute;inset:0;z-index:0;width:100%;border:0;border-radius:inherit;background:transparent}
 .tsugi-discover-feature-hit:focus-visible{outline-offset:-4px!important}
 .tsugi-discover-feature-copy{position:absolute;inset:auto 0 0;padding:18px 22px;pointer-events:none;min-width:0}
-.tsugi-discover-feature-copy h2{font-size:clamp(22px,2.4vw,35px)!important;font-weight:750!important;line-height:1.04;letter-spacing:-.045em!important;margin:8px 0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tsugi-discover-feature-copy h2{font-size:clamp(22px,2.4vw,35px)!important;font-family:var(--tsugi-display);font-weight:650!important;line-height:1.14;letter-spacing:var(--tsugi-tracking-display)!important;word-spacing:var(--tsugi-word-spacing-display);margin:8px 0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .tsugi-discover-feature-copy p{max-width:58ch;color:#e4dfe1;font-size:13px;line-height:1.65;margin:10px 0 16px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .tsugi-discover-feature-copy .tsugi-discover-actions{pointer-events:auto}
 [data-ui='watch-discover-bento'] .tsugi-discover-feature:not([data-lead]) .tsugi-discover-feature-copy{padding:16px 20px}
@@ -343,8 +343,8 @@
 }
 .tsugi-discover-hero .tsugi-discover-feature-copy{position:relative;inset:auto;max-width:min(100%,555px);padding:16px 0 0}
 .tsugi-discover-hero .tsugi-discover-feature-copy h2{
-  font-size:clamp(35px,5vw,82px)!important;letter-spacing:-.06em!important;
-  text-wrap:balance;line-height:1.04;display:block;overflow:visible;
+  font-size:clamp(35px,5vw,82px)!important;letter-spacing:var(--tsugi-tracking-display)!important;
+  text-wrap:balance;line-height:1.10;display:block;overflow:visible;
 }
 .tsugi-discover-hero .tsugi-discover-edition{
   position:static;display:inline-block;margin-bottom:10px;font-size:10px;

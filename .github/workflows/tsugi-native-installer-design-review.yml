@@ -1,0 +1,62 @@
+name: Review native TSUGI installer design
+on:
+  push:
+    branches: [review/tsugi-native-installer-design]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  handoff:
+    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/review/tsugi-native-installer-design'
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Review candidate handoff using only pinned public v1.0.4 and v1.0.5 installers
+        shell: pwsh
+        run: ./tools/tsugi-updater-qa/test-window-visual.ps1 -ReviewPublic104To105
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: handoff-public-payload-review-evidence
+          path: |
+            ${{ runner.temp }}/tsugi-window-visual/*.png
+            ${{ runner.temp }}/tsugi-window-visual/public-payload-review.json
+          if-no-files-found: warn
+          retention-days: 7
+  manual-wizard:
+    if: github.repository == 'G1NYU/TSUGI' && github.ref == 'refs/heads/review/tsugi-native-installer-design'
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install pinned official Inno Setup compiler
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $file = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
+          $dir = Join-Path $env:RUNNER_TEMP 'inno-6.7.4'
+          Invoke-WebRequest -UseBasicParsing 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -OutFile $file
+          $expected = 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c'
+          if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expected) { throw 'Inno Setup checksum mismatch' }
+          $arguments = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="' + $dir + '"'
+          $result = Start-Process -FilePath $file -ArgumentList $arguments -Wait -PassThru
+          if ($result.ExitCode -ne 0 -or -not (Test-Path (Join-Path $dir 'ISCC.exe'))) { throw 'Inno Setup compiler installation failed' }
+          "TSUGI_ISCC=$(Join-Path $dir 'ISCC.exe')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Compile inert fixture and verify actual wizard navigation, never install
+        shell: pwsh
+        run: ./tools/tsugi-updater-qa/test-manual-wizard-review.ps1 -Compiler $env:TSUGI_ISCC
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: manual-wizard-review-evidence
+          path: |
+            ${{ runner.temp }}/tsugi-manual-wizard-review/*.png
+            ${{ runner.temp }}/tsugi-manual-wizard-review/*.log
+          if-no-files-found: warn
+          retention-days: 7

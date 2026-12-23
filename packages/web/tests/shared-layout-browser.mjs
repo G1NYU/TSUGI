@@ -83,23 +83,23 @@ async function assertSettingsPanels(sections, name, minimum=1) {
     name+': one bounded surface per task without clipped controls: '+JSON.stringify(layouts));
 }
 
-async function assertOffcutRenderedFace(page, selector, weight, postScriptName) {
+async function assertOffcutRenderedFace(page, selector, weight) {
   const title=page.locator(selector);
   assert.equal(await title.count(),1,selector+': one visible heading');
   const actual=await title.evaluate(async (node,expectedWeight)=>{
-    await document.fonts.load(`${expectedWeight} 32px "Inter Display"`,node.textContent);
+    await document.fonts.load(`${expectedWeight} 32px "Outfit"`,node.textContent);
     await document.fonts.ready;
     const style=getComputedStyle(node);
     return {family:style.fontFamily,weight:Number(style.fontWeight),stretch:style.fontStretch};
   },weight);
-  assert.ok(actual.family.includes('Inter Display')&&actual.weight===weight&&actual.stretch==='100%',selector+': approved OFFCUT type role: '+JSON.stringify(actual));
+  assert.ok(actual.family.includes('Outfit')&&actual.weight===weight&&actual.stretch==='100%',selector+': approved OFFCUT type role: '+JSON.stringify(actual));
   const session=await page.context().newCDPSession(page);
   try {
     await session.send('DOM.enable');await session.send('CSS.enable');
     const {root}=await session.send('DOM.getDocument');
     const {nodeId}=await session.send('DOM.querySelector',{nodeId:root.nodeId,selector});
     const {fonts}=await session.send('CSS.getPlatformFontsForNode',{nodeId});
-    assert.ok(fonts.some(font=>font.isCustomFont&&font.postScriptName===postScriptName&&font.glyphCount>0),selector+': actual reference face '+postScriptName+': '+JSON.stringify(fonts));
+    assert.ok(fonts.some(font=>font.isCustomFont&&/^Outfit(?:-|$)/.test(font.postScriptName)&&font.glyphCount>0),selector+': actual bundled Outfit face: '+JSON.stringify(fonts));
   } finally {await session.detach();}
 }
 
@@ -115,8 +115,8 @@ async function assertEditorialLibrary(page) {
       wrapper:wrapper.backgroundColor,radius:wrapper.borderTopLeftRadius,image:wrapper.backgroundImage,
       counts,scrollWidth:node.scrollWidth,clientWidth:node.clientWidth};
   });
-  await assertOffcutRenderedFace(page,'.tsugi-library-intro h2',650,'InterDisplay-Bold');
-  assert.ok(metrics.family.includes('Inter Display')&&metrics.weight==='650','Library overview uses the approved OFFCUT type role');
+  await assertOffcutRenderedFace(page,'.tsugi-library-intro h2',650);
+  assert.ok(metrics.family.includes('Outfit')&&metrics.weight==='650','Library overview uses the approved OFFCUT type role');
   assert.equal(metrics.wrapper,'rgba(0, 0, 0, 0)');
   assert.equal(metrics.radius,'0px');
   assert.equal(metrics.image,'none');
@@ -402,7 +402,7 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
     const expectedRail = theme==='nightfall' ? '#110f16' : railPaint.surface;
     assert.equal(railPaint.color,rgbPaletteColor(expectedRail),theme+': sidebar paints the theme surface');
     assert.equal(railPaint.image,'none',theme+': no overlay replaces the sidebar color');
-    assert.match(actual.family, /^Interface(?:,|$)/, theme + ': consistent settings typography');
+    assert.match(actual.family, /^Onest(?:,|$)/, theme + ': consistent settings typography');
     await assertSettingsPanels(settings.locator(':scope > .tsugi-intro-content > :is(.tsugi-app-general,.tsugi-global-appearance,.tsugi-app-about)'), theme+': settings panels',3);
     await assertFitsViewport(page, theme + ': settings');
   };
@@ -430,7 +430,7 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
   const alternate = [...cassette.slice(0, 3), ...paletteAuditCases[0].slice(3)];
   await choose(alternate);
   const reference = await signature();
-  assert.ok(await page.evaluate(async () => (await document.fonts.load('500 14px Interface', 'App settings')).some(face => face.family === 'Interface' && face.status === 'loaded')), 'the settings Interface face is actually loaded');
+  assert.ok(await page.evaluate(async () => (await document.fonts.load('500 14px Onest', 'App settings')).some(face => face.family === 'Onest' && face.status === 'loaded')), 'the settings Onest face is actually loaded');
   await closeSettings();
   const railReference = await rail.evaluate(node => getComputedStyle(node).backgroundColor);
   const chromeSignature=rail=>rail.evaluate(node=>{
@@ -471,7 +471,7 @@ async function verifySharedPaletteBrowser(page, screenshotDir) {
   assert.ok(savedTheme && savedAccent, 'fixture has supported saved palette and accent');
   await choose([...savedTheme.slice(0, 3), ...savedAccent.slice(3)]);
   await closeSettings();
-  console.log('PASS: all twelve palettes paint their sidebar color; fourteen accents, shared rail across Read, Vault and Music, loaded Interface and narrow settings verified.');
+  console.log('PASS: all twelve palettes paint their sidebar color; fourteen accents, shared rail across Read, Vault and Music, loaded Onest and narrow settings verified.');
 }
 
 export async function verifySharedLayoutBrowser({ browser, origin, installDesktopFixture, screenshotDir }) {
@@ -514,7 +514,7 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     const settings = page.getByRole('dialog', { name: 'App settings', exact: true });
     await assertSettingsPanels(settings.locator(':scope > .tsugi-intro-content > :is(.tsugi-app-general,.tsugi-global-appearance,.tsugi-app-about)'), 'App Settings sections',3);
     const selectStyles=await settings.locator('.tsugi-app-general select:not([multiple],[size])').evaluateAll(nodes=>nodes.map(node=>{const s=getComputedStyle(node);return {appearance:s.appearance,image:s.backgroundImage,size:s.backgroundSize,position:s.backgroundPositionX,padding:s.paddingInlineEnd,border:parseFloat(s.borderTopWidth),height:node.getBoundingClientRect().height,font:s.fontFamily};}));
-    assert.ok(selectStyles.length>=3&&selectStyles.every(s=>['base-select','none'].includes(s.appearance)&&(s.image.match(/radial-gradient/g)??[]).length===3&&s.size==='3px 4px, 3px 4px, 3px 4px, 100% 100%'&&s.position==='calc(100% - 12px), calc(100% - 17px), calc(100% - 22px), 50%'&&s.padding==='35px'&&s.border===1&&s.height>=44&&/^Interface(?:,|$)/.test(s.font)),'global settings selects have the shared three-dot cue without losing their field treatment: '+JSON.stringify(selectStyles));
+    assert.ok(selectStyles.length>=3&&selectStyles.every(s=>['base-select','none'].includes(s.appearance)&&(s.image.match(/radial-gradient/g)??[]).length===3&&s.size==='3px 4px, 3px 4px, 3px 4px, 100% 100%'&&s.position==='calc(100% - 12px), calc(100% - 17px), calc(100% - 22px), 50%'&&s.padding==='35px'&&s.border===1&&s.height>=44&&/^Onest(?:,|$)/.test(s.font)),'global settings selects have the shared three-dot cue without losing their field treatment: '+JSON.stringify(selectStyles));
     const startupSelect = settings.getByRole('combobox', {name:'Open on startup', exact:true});
     const startupValue = await startupSelect.inputValue();
     const nextKey = await startupSelect.evaluate(node => node.selectedIndex === node.options.length - 1 ? 'ArrowUp' : 'ArrowDown');
@@ -597,7 +597,7 @@ export async function verifySharedLayoutBrowser({ browser, origin, installDeskto
     const collection = page.getByRole('region', { name: 'Music collection', exact: true });
     await collection.getByRole('heading', { name: 'Fixture playlist', exact: true }).waitFor();
     await assertUnframedGroups(collection.locator('.tsugi-music-detail-hero'), 'Collection artwork header');
-    await assertOffcutRenderedFace(page,'.tsugi-music-detail-hero h1',850,'InterDisplay-ExtraBold');
+    await assertOffcutRenderedFace(page,'.tsugi-music-detail-hero h1',700);
     assert.ok(await collection.locator('.tsugi-music-detail-hero h1').evaluate(node=>{
       const r=node.getBoundingClientRect();return node.scrollWidth<=node.clientWidth+1&&r.right<=innerWidth+1;
     }),'Collection uses the bold editorial title without clipping');

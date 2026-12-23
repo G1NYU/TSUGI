@@ -49,8 +49,8 @@
 }
 .book-detail-lead h2 {
   margin:0;
-  font:750 clamp(32px,4.8vw,78px)/1.02 'Inter Display',var(--tsugi-font);
-  letter-spacing:-.05em;
+  font:700 clamp(32px,4.8vw,78px)/1.10 var(--tsugi-display);
+  letter-spacing:var(--tsugi-tracking-display);word-spacing:var(--tsugi-word-spacing-display);
   text-wrap:balance;
   overflow-wrap:anywhere;
 }

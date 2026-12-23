@@ -27,7 +27,7 @@
 .oto-anime-music .locator{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted);min-width:0}.oto-anime-music .locator svg{width:16px;height:16px;color:var(--accent)}
 .oto-anime-music .locator strong{color:var(--ink);font-weight:600}.oto-anime-music .locator i{display:block;width:4px;height:4px;border-radius:50%;background:var(--quiet)}
 .oto-anime-music .mast{display:flex;align-items:end;justify-content:space-between;gap:24px;padding-top:29px;padding-bottom:24px}
-.oto-anime-music .mast h1{font-size:clamp(34px,4vw,54px);line-height:1.04;letter-spacing:-.065em;font-weight:600}.oto-anime-music .mast p{margin-top:7px;color:var(--muted);font-size:14px}
+.oto-anime-music .mast h1{font-size:clamp(34px,4vw,54px);line-height:1.04;letter-spacing:var(--tsugi-tracking-display);word-spacing:var(--tsugi-word-spacing-display);font-weight:600}.oto-anime-music .mast p{margin-top:7px;color:var(--muted);font-size:14px}
 .oto-anime-music .tabs{display:grid;grid-template-columns:repeat(2,minmax(96px,1fr));position:relative;padding:4px;border:1px solid var(--line);border-radius:11px;background:var(--left);flex:none}
 .oto-anime-music .tabs::before{content:"";position:absolute;inset:4px auto 4px 4px;width:calc(50% - 4px);border-radius:7px;background:var(--raised);box-shadow:inset 0 1px 0 #ffffff10;transform:translateX(0);transition:transform 220ms var(--ease);pointer-events:none}
 .oto-anime-music .tabs button{position:relative;background:none;border:0;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 12px;color:var(--muted);font-weight:600;white-space:nowrap;border-radius:7px}
@@ -65,7 +65,7 @@
 .oto-anime-music .record::after{content:"";position:absolute;inset:37%;border-radius:50%;border:4px solid var(--edge);background:var(--music-cine-tint);box-shadow:0 0 0 1px #0009}
 .oto-anime-music .sleeve img{width:100%;height:100%;object-fit:cover;outline:1px solid #fff3;outline-offset:-1px;border-radius:5px;box-shadow:0 10px 30px #000a;position:absolute;inset:0}
 .oto-anime-music .deck-copy{padding:18px 19px 14px}.oto-anime-music .deck-copy .source-text,.oto-anime-music .source-text{font-size:12px;font-weight:600;color:var(--accent);line-height:1.5;margin:0 0 6px}
-.oto-anime-music .deck-copy h3{font-size:clamp(28px,3.1vw,44px);line-height:1.07;letter-spacing:-.055em;font-weight:600;text-wrap:pretty}
+.oto-anime-music .deck-copy h3{font-size:clamp(28px,3.1vw,44px);line-height:1.07;letter-spacing:var(--tsugi-tracking-display);word-spacing:var(--tsugi-word-spacing-display);font-weight:600;text-wrap:pretty}
 .oto-anime-music .deck-copy p{color:var(--muted);margin:7px 0 13px;font-size:13px}
 .oto-anime-music .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .oto-anime-music .deck-bottom{min-height:47px;border-top:1px solid #fff2;font-size:11px;color:var(--muted);white-space:normal;line-height:1.35;padding:9px 16px}
@@ -148,7 +148,7 @@
 .oto-anime-music .top-saved{display:inline-flex;align-items:center;gap:7px;background:var(--music-cine-glass);border:1px solid #fff3;min-height:38px;border-radius:22px;padding:0 13px;color:var(--music-cine-ink);font-size:12px;transition:background .18s ease}
 .oto-anime-music .top-saved svg{width:15px;height:15px}.oto-anime-music .top-saved:hover,.oto-anime-music .top-saved[aria-pressed=true]{background:var(--music-cine-glaze);color:var(--accent)}
 .oto-anime-music .mast{position:relative;z-index:3;align-items:center;padding-top:0;padding-bottom:0}
-.oto-anime-music .mast h1{font-size:clamp(28px,3.4vw,47px);letter-spacing:-.06em}
+.oto-anime-music .mast h1{font-size:clamp(28px,3.4vw,47px);letter-spacing:var(--tsugi-tracking-display);word-spacing:var(--tsugi-word-spacing-display)}
 .oto-anime-music .tabs{grid-template-columns:repeat(2,minmax(96px,1fr));border-radius:24px;background:var(--music-cine-glass);border-color:#fff2;backdrop-filter:blur(16px)}
 .oto-anime-music .tabs::before{border-radius:19px;background:var(--music-cine-glaze)}
 .oto-anime-music .tabs button{min-height:36px;border-radius:19px;padding:0 13px}
@@ -163,7 +163,7 @@
 .oto-anime-music .feature-copy{min-width:0;max-width:760px}
 .oto-anime-music .feature-kicker{display:flex;align-items:center;gap:9px;color:var(--music-cine-muted);font-size:11px;font-weight:650;letter-spacing:.13em;text-transform:uppercase}
 .oto-anime-music .feature-kicker span{width:7px;height:7px;border-radius:50%;background:var(--accent)}
-.oto-anime-music .feature h2{overflow-wrap:anywhere;color:var(--music-cine-ink);margin:11px 0 13px;font-size:clamp(52px,6.6vw,106px);letter-spacing:-.078em;font-weight:720;line-height:.96;text-wrap:balance;text-shadow:0 5px 25px #0002}
+.oto-anime-music .feature h2{overflow-wrap:anywhere;color:var(--music-cine-ink);margin:11px 0 13px;font-size:clamp(52px,6.6vw,106px);letter-spacing:var(--tsugi-tracking-display);word-spacing:var(--tsugi-word-spacing-display);font-weight:720;line-height:.96;text-wrap:balance;text-shadow:0 5px 25px #0002}
 .oto-anime-music .feature-song{display:flex;align-items:center;flex-wrap:wrap;gap:9px;color:var(--music-cine-ink);font-size:14px;font-weight:500;line-height:1.55}.oto-anime-music .feature-song>span:first-child{color:var(--music-cine-ink);font-family:ui-monospace,monospace;font-size:11px;letter-spacing:.07em;padding:3px 6px;border:1px solid var(--music-cine-line);border-radius:5px;background:var(--music-cine-glass)}.oto-anime-music .feature-song i{font-style:normal;color:var(--music-cine-muted)}
 .oto-anime-music .feature-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:22px}
 .oto-anime-music .feature-actions button{min-height:44px;border-radius:23px;border:1px solid transparent;padding:0 15px;display:inline-flex;gap:8px;align-items:center;font-size:13px;font-weight:650;transition:background .16s ease,color .16s ease,transform .16s var(--ease)}
@@ -436,7 +436,7 @@ html:has(.screening[data-native-full=true]) :is(.tsugi-workspace-titlebar,[data-
   align-items:end;column-gap:24px;row-gap:16px;padding-block:clamp(12px,2.1vw,30px) 25px
 }
 .oto-anime-music .screening-heading h1{
-  font-size:clamp(31px,3.8vw,52px);line-height:1.04;letter-spacing:-.06em;font-weight:650
+  font:650 clamp(31px,3.8vw,52px)/1.14 var(--tsugi-display);letter-spacing:var(--tsugi-tracking-display);word-spacing:var(--tsugi-word-spacing-display)
 }
 .oto-anime-music .screening-heading p{margin-block-start:7px;color:var(--muted);font-size:13px}
 .oto-anime-music[data-mode=video] .program .headingline{align-items:center;padding-top:0;gap:4px 10px}

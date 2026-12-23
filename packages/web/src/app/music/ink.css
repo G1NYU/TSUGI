@@ -94,7 +94,7 @@
   align-items:end;column-gap:18px;row-gap:12px;
 }
 .oto-ink-mast-title { min-width:0; }
-.oto-ink-mast-title h1 { font-family:var(--offcut-reference-font);letter-spacing:-.05em; }
+.oto-ink-mast-title h1 { font-family:var(--offcut-reference-font);letter-spacing:var(--tsugi-tracking-display);word-spacing:var(--tsugi-word-spacing-display); }
 .oto-ink-mast-title p { margin:6px 0 0;color:var(--tsugi-muted);font-size:13px;line-height:1.4; }
 .oto-ink-search-heading > .screening-search { grid-column:2;min-inline-size:0;inline-size:100%; }
 .oto-ink-search-input::-webkit-search-cancel-button { display:none; }

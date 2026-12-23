@@ -17,6 +17,7 @@ import './home-desk.css';
 import { deskOceanArt, deskOceanStyle } from '@/components/shell/ocean-desk';
 import { TsugiReleaseShortcut } from '@/components/shell/tsugi-release-settings';
 import { HomeMediaDesk } from './home-media-desk';
+import { HomePointerLight } from './home-pointer-light';
 import { useHomeResumeLibrary } from './home-resume-library';
 import { shellDownloads } from '@/lib/hosts/shell/downloads';
 
@@ -54,6 +55,7 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
   const [startup,setStartup]=React.useState(readStartupArea);
   const [downloadCount,setDownloadCount]=React.useState<number>();
   const hubsNav=React.useRef<HTMLElement>(null);
+  const desk=React.useRef<HTMLElement>(null);
   const library=useHomeResumeLibrary(!welcome||upNextOpen,introProfile);
   const openUpNext=()=>{library.refresh();setUpNextOpen(true);};
   React.useEffect(()=>{
@@ -99,6 +101,7 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
     <p><Trans>Set up your streaming connections to watch movies and anime. Other services can be configured whenever you are ready.</Trans></p>
   </section>;
   const dock = <nav ref={hubsNav} className="dock" aria-label={t({id:'Media sections',message:'Media sections'})}>
+        {!welcome&&<HomePointerLight desk={desk} still={preferences.stillArtwork}/>}
         <HubDock still={preferences.stillArtwork}>
           {worlds.flatMap(({id,label,detail,open},index)=>[
             id==='vault'&&index>0&&index===worlds.length-1?<span key="vault-divider" className="tsugi-hub-dock-divider" aria-hidden/>:null,
@@ -111,7 +114,7 @@ export function DesktopLandingPage({ openVideo, openWatch, openMusic, openRead, 
         </HubDock>
       </nav>;
   const enterMovies=()=>enter(()=>openWatch?openWatch(introProfile):openVideo());
-  return <main data-page="desktop-landing" data-view={welcome?'welcome':'home'} data-motion={preferences.stillArtwork?'still':undefined} className="tsugi-home-desk tsugi-ocean-desk"
+  return <main ref={desk} data-page="desktop-landing" data-view={welcome?'welcome':'home'} data-motion={preferences.stillArtwork?'still':undefined} className="tsugi-home-desk tsugi-ocean-desk"
     data-desk-wallpaper={welcome?undefined:background?'custom':'ocean'}
     style={welcome?undefined:background?{'--home-ocean-art':`url("${background}")`} as React.CSSProperties:deskOceanStyle}>
     {openVault&&<FirstBootAppearance manual revisit={introRevisit} onProfileSelected={setIntroProfile} onFinished={()=>setWelcome(false)} appearanceExtra={personalization} stillArtwork={preferences.stillArtwork}/>}

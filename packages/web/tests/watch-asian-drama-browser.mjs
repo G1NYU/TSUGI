@@ -81,7 +81,7 @@ export async function verifyAsianDramaBrowser({browser,origin,installDesktopFixt
     const japanHeading=collection.locator('#tsugi-drama-JP');
     await page.evaluate(()=>document.fonts.ready);
     assert.ok(await dramaTitle.evaluate(el=>el.classList.contains('sr-only')&&el.getBoundingClientRect().width<=1),'the duplicate visible hero heading is removed without losing the accessible name');
-    assert.ok(await japanHeading.evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].replace(/["']/g,'')==='Amanojaku'&&document.fonts.check('400 28px Amanojaku')),'country headings keep the loaded Amanojaku face');
+    assert.ok(await japanHeading.evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].replace(/["']/g,'')==='Outfit'&&document.fonts.check('400 28px Outfit')),'country headings use the bundled Outfit face');
     assert.equal(await collection.getByText(/Featured screening|Five screening rooms|The program|Your screening room/).count(),0,'catalogue does not label its visual treatment');
     assert.equal(await collection.locator('.tsugi-drama-mast p').count(),0);
     if(screenshotDir)await page.waitForFunction(()=>{const art=document.querySelector('.tsugi-drama-hero-art img');return art?.complete&&art.naturalWidth>0&&Number(getComputedStyle(art).opacity)>.98;});

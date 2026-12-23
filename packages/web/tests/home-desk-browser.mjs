@@ -69,7 +69,7 @@ export async function verifyHomeDeskBrowser({ browser,origin,installDesktopFixtu
           titleGap:title.top-top.bottom,lifts:box.bottom-actions.bottom,laidOut:title.top>top.bottom&&title.bottom<actions.top&&actions.bottom<box.bottom,
           thumbnailFilter:getComputedStyle(document.querySelector('.queue [data-ui="resume-fallback-art"][data-kind="music"]')).filter};
       });
-      assert.match(ink.family,/Inter Display/);
+      assert.match(ink.family,/Outfit/);
       assert.ok(ink.descender>0&&ink.clearance>=1,'Clamped Again heading clears rather than clips the real descender at '+width+'px: '+JSON.stringify(ink));
       assert.ok(ink.laidOut&&ink.lifts>=(width===1638?65:38),'Title and buttons are raised and clear of the header at '+width+'px: '+JSON.stringify(ink));
       assert.ok(ink.titleGap>=18&&ink.titleGap<=36,'Title stays close to Continue listening instead of sinking when the card stretches: '+width+'px '+JSON.stringify(ink));

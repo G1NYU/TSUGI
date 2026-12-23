@@ -1,3 +1,5 @@
+import { verifyTypographyBrowser } from './typography-browser.mjs';
+import { verifyAiringTastePolish } from './watch-airing-taste-polish-browser.mjs';
 import { verifyWatchAutoplayBrowser } from './watch-autoplay-browser.mjs';
 import { verifyWatchOpeningBrowser, verifyWatchAutoplayNextBrowser } from "./watch-opening-browser.mjs";
 import { verifyTsugiAppLanguagesBrowser } from './tsugi-app-languages-browser.mjs';
@@ -807,6 +809,8 @@ readerSmoke: try {
   const independentFailures = [];
   const attemptedVerifiers = new Set();
   const independentVerifiers = [
+    ['verifyTypographyBrowser', browser => verifyTypographyBrowser({browser,origin,installDesktopFixture,screenshotDir})],
+    ['verifyAiringTastePolish', browser => verifyAiringTastePolish({browser,origin,installDesktopFixture,screenshotDir,baseline:process.env.TSUGI_AIRING_TASTE_BASELINE==='1'})],
     ["verifyDiscoverToolbar", browser => verifyDiscoverToolbar({browser,origin,installDesktopFixture,screenshotDir})],
     ['verifyWatchAutoplayBrowser', browser => verifyWatchAutoplayBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
     ['verifyWatchOpeningBrowser', browser => verifyWatchOpeningBrowser({ browser,origin,installDesktopFixture,screenshotDir })],
@@ -1640,8 +1644,8 @@ readerSmoke: try {
       const rect=card.getBoundingClientRect(),first=cards[0].getBoundingClientRect(),parent=card.parentElement.getBoundingClientRect(),copy=card.querySelector('.tsugi-world-card-copy').getBoundingClientRect();
       const previous=i>0?cards[i-1].getBoundingClientRect():null;
       const font=getComputedStyle(card.querySelector('strong')).fontFamily;
-      return Math.abs(rect.y-first.y)<2&&Math.abs(rect.width-first.width)<2&&rect.left>=parent.left&&rect.right<=parent.right&&(!previous||rect.left>=previous.right-1)&&copy.right<=rect.right&&font.includes('Inter Display');
-    })),'all four equally sized destinations fit one baseline and use Inter Display');
+      return Math.abs(rect.y-first.y)<2&&Math.abs(rect.width-first.width)<2&&rect.left>=parent.left&&rect.right<=parent.right&&(!previous||rect.left>=previous.right-1)&&copy.right<=rect.right&&font.includes('Outfit');
+    })),'all four equally sized destinations fit one baseline and use Outfit');
     assert.ok(await landing.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'launcher has no horizontal overflow');
   };
   const assertReferenceWordmark = async rail => {
@@ -1906,7 +1910,7 @@ readerSmoke: try {
   const readRailGeometry = await railGeometry(rail);
   assert.equal(readRailGeometry.width, 270,'expanded Reader keeps the approved labelled rail width');
   assert.equal(readRailGeometry.border, '0px','Reader uses colour instead of a sidebar hairline');
-  assert.ok(readRailGeometry.font.startsWith('Interface'));
+  assert.ok(readRailGeometry.font.startsWith('Onest'));
   assert.equal(readRailGeometry.separatorsHidden, true, 'navigation groups use spacing without separator lines');
   assert.equal(await rail.locator('.tsugi-rail-context').textContent(),'Read');
   assert.equal(await rail.locator('.tsugi-rail-signature .tsugi-brand-wordmark').count(),1,'sidebar keeps the established TSUGI signature');
@@ -2475,7 +2479,7 @@ readerSmoke: try {
   const musicRailGeometry = await railGeometry(music.locator('[data-ui="tsugi-desktop-rail"]'));
   assert.equal(musicRailGeometry.width,readRailGeometry.width,'Music and Reader share the labelled desktop rail width');
   assert.equal(musicRailGeometry.top,readRailGeometry.top,'Music retains the shared top edge');
-  assert.equal(musicRailGeometry.font,readRailGeometry.font,'Music retains shared Interface typography');
+  assert.equal(musicRailGeometry.font,readRailGeometry.font,'Music retains shared Onest typography');
   assert.equal(musicRailGeometry.border,'0px','Music uses colour instead of a sidebar hairline');
   assert.ok(musicRailGeometry.controls.length===4&&musicRailGeometry.controls.every(([x,width,height],i,controls)=>x>=0&&x+width<=musicRailGeometry.width&&width>0&&Math.abs(width-controls[0][1])<=1&&Math.abs(height-34)<=1&&(i===0||x>=controls[i-1][0]+controls[i-1][1])),'Music uses four equal, non-overlapping shared media controls: '+JSON.stringify(musicRailGeometry.controls));
   assert.deepEqual(musicRailGeometry.controls,readRailGeometry.controls,'Music and Reader share the same desktop media-switcher geometry');
@@ -2697,7 +2701,7 @@ readerSmoke: try {
   const discoveryShelf=music.locator('.tsugi-catalog-lane').filter({ hasText: 'Fixture recommendations' }).filter({hasText:'Native fixture track'});
   await discoveryShelf.waitFor();
   const discoveryFontRoles = [
-    [discoveryShelf.getByRole('heading',{name:'Fixture recommendations',exact:true}),650,'InterDisplay-Bold'],
+    [discoveryShelf.getByRole('heading',{name:'Fixture recommendations',exact:true}),650,'Outfit'],
   ];
   const discoveryFontSession=await page.context().newCDPSession(page);
   try {
@@ -2706,7 +2710,7 @@ readerSmoke: try {
     const {root}=await discoveryFontSession.send('DOM.getDocument');
     for(const [heading,weight,face] of discoveryFontRoles){
       const identity=await heading.evaluate(async (node,expectedWeight)=>{
-        await document.fonts.load(`${expectedWeight} 32px "Inter Display"`,node.textContent);
+        await document.fonts.load(`${expectedWeight} 32px "Outfit"`,node.textContent);
         await document.fonts.ready;
         const style=getComputedStyle(node),parts=[];
         for(let element=node;element.parentElement;element=element.parentElement){
@@ -2714,10 +2718,10 @@ readerSmoke: try {
         }
         return {selector:['html',...parts].join(' > '),family:style.fontFamily,weight:Number(style.fontWeight),stretch:style.fontStretch,overflow:node.scrollWidth>node.clientWidth+1};
       },weight);
-      assert.ok(identity.family.includes('Inter Display')&&identity.weight===weight&&identity.stretch==='100%'&&!identity.overflow,'Discover reference typography and containment: '+JSON.stringify(identity));
+      assert.ok(identity.family.includes('Outfit')&&identity.weight===weight&&identity.stretch==='100%'&&!identity.overflow,'Discover reference typography and containment: '+JSON.stringify(identity));
       const {nodeId}=await discoveryFontSession.send('DOM.querySelector',{nodeId:root.nodeId,selector:identity.selector});
       const {fonts}=await discoveryFontSession.send('CSS.getPlatformFontsForNode',{nodeId});
-      assert.ok(fonts.some(font=>font.isCustomFont&&font.postScriptName===face&&font.glyphCount>0),'Discover must paint '+face+', not a system fallback: '+JSON.stringify(fonts));
+      assert.ok(fonts.some(font=>font.isCustomFont&&font.postScriptName.startsWith(face)&&font.glyphCount>0),'Discover must paint '+face+', not a system fallback: '+JSON.stringify(fonts));
     }
   } finally {await discoveryFontSession.detach();}
   const feature=music.getByRole('region',{name:'Featured music',exact:true});

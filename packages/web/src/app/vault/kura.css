@@ -53,8 +53,8 @@
 .kura-hero-copy { min-width:0; max-width:min(100%,610px); }
 .kura-page .kura-hero .kura-eyebrow { display:flex; align-items:center; gap:9px; color:var(--tsugi-ink); font-size:11px; font-weight:650; letter-spacing:.13em; text-transform:uppercase; }
 .kura-page .kura-hero .kura-eyebrow::before { content:''; width:7px; height:7px; flex:none; border-radius:50%; background:var(--tsugi-accent); }
-.kura-hero h1 { margin:8px 0 9px; font:700 clamp(46px,6.1vw,94px)/1.06 var(--tsugi-font); letter-spacing:-.068em; overflow-wrap:anywhere; }
-.kura-hero-description { max-width:48ch; color:var(--tsugi-ink); font-size:14px; line-height:1.55; }
+.kura-hero h1 { margin:8px 0 9px; font:var(--tsugi-type-hero); letter-spacing:var(--tsugi-tracking-display);word-spacing:var(--tsugi-word-spacing-display); overflow-wrap:anywhere; }
+.kura-hero-description { max-width:48ch; color:var(--tsugi-ink); font:var(--tsugi-type-main); }
 .kura-hero-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:17px; }
 .kura-page .kura-hero-actions .tsugi-read-action { min-height:44px; padding-inline:15px; border:1px solid var(--tsugi-line); border-radius:999px; font-size:13px; font-weight:650; }
 .kura-page .kura-hero-actions .tsugi-series-primary { color:var(--tsugi-canvas); background-color:var(--tsugi-ink); border-color:transparent; }
@@ -84,7 +84,7 @@
 .kura-page .tsugi-dashboard-center .tsugi-vault-onboarding { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:14px 20px; padding:21px 22px; border:0; border-radius:var(--kura-radius); background:var(--tsugi-surface); }
 .kura-page .tsugi-vault-onboarding > div:first-child { grid-column:1/-1; }
 .kura-page .tsugi-vault-onboarding .tsugi-vault-overline { color:var(--tsugi-muted); font-size:var(--tsugi-meta-size,12px); font-weight:500; letter-spacing:0; margin-bottom:8px; }
-.kura-page .tsugi-dashboard-center .tsugi-vault-onboarding h2 { font-family:var(--tsugi-font); font-size:21px; font-weight:500; line-height:1.3; letter-spacing:-.025em; }
+.kura-page .tsugi-dashboard-center .tsugi-vault-onboarding h2 { font:var(--tsugi-type-header); letter-spacing:var(--tsugi-tracking-header); }
 .kura-page .tsugi-vault-onboarding p:not(.tsugi-vault-overline) { font-size:11px; line-height:1.7; margin-top:7px; }
 .kura-page .tsugi-dashboard-center .tsugi-vault-onboarding-steps { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
 .kura-page .tsugi-dashboard-center .tsugi-vault-onboarding-steps span { font-size:10px; }
@@ -93,7 +93,7 @@
 .kura-page .tsugi-dashboard-center .tsugi-vault-composer { gap:20px; padding:22px; border:0; border-radius:var(--kura-radius); background:var(--tsugi-surface); scroll-margin-top:58px; }
 .kura-page .tsugi-vault-commandbar { gap:12px; }
 .kura-page .tsugi-vault-commandbar .kura-eyebrow { margin-bottom:4px; }
-.kura-page .tsugi-dashboard-center .tsugi-vault-commandbar h2 { font-family:var(--tsugi-font); font-size:21px; font-weight:500; line-height:1.4; letter-spacing:-.025em; }
+.kura-page .tsugi-dashboard-center .tsugi-vault-commandbar h2 { font:var(--tsugi-type-header); letter-spacing:var(--tsugi-tracking-header); }
 .kura-page .tsugi-vault-quiet { font-size:var(--tsugi-meta-size,12px); font-weight:400; }
 .kura-page .tsugi-vault-quiet[aria-pressed='true'] { color:var(--tsugi-accent); }
 .kura-page .tsugi-vault-form { gap:16px; min-width:0; }

@@ -75,7 +75,7 @@
   /* Reserve descender room for the Interface face inside the two-line clip.
      Take the padding from the existing title-to-metadata gap. */
   margin:11px 0 max(0px,calc(13px - .1em));padding-block-end:.1em;
-  font:700 clamp(46px,6.6vw,106px)/1.04 var(--tsugi-font);letter-spacing:-.078em;
+  font:var(--tsugi-type-hero);letter-spacing:var(--tsugi-tracking-display);word-spacing:var(--tsugi-word-spacing-display);
   text-wrap:balance;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
 }
 .oto-discover-byline{display:flex;align-items:center;flex-wrap:wrap;gap:9px;font-size:14px;line-height:1.55}

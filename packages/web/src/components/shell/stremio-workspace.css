@@ -191,7 +191,7 @@
 .tsugi-watch-title-backdrop img{width:100%;height:100%;object-fit:cover;object-position:center 30%}
 .tsugi-watch-title-backdrop::after{background:linear-gradient(90deg,var(--tsugi-canvas) 0%,color-mix(in srgb,var(--tsugi-canvas) 84%,transparent) 26%,transparent 100%),linear-gradient(0deg,var(--tsugi-canvas),transparent 75%)}
 .tsugi-watch-title-copy{max-width:min(700px,88%);gap:18px}
-.tsugi-watch-title-name{font-family:var(--tsugi-font);font-size:clamp(32px,4vw,56px)!important;line-height:1.08;font-weight:750;letter-spacing:-.045em}
+.tsugi-watch-title-name{font-family:var(--tsugi-display);font-size:clamp(32px,4vw,56px)!important;line-height:1.08;font-weight:750;letter-spacing:-.045em}
 .tsugi-watch-title-logo{max-width:min(360px,70vw);max-height:110px;object-fit:contain;object-position:left center}
 .tsugi-watch-title-copy>p{line-height:1.6}
 .tsugi-watch-episode-list{gap:12px}
@@ -586,7 +586,7 @@
 .tsugi-stream-selector{--cue-rail:clamp(244px,19vw,286px);--cue-tone:var(--tsugi-surface);--cue-band:var(--tsugi-wash);--cue-selection:color-mix(in srgb,var(--tsugi-accent) 8%,transparent);display:flex;flex-direction:column;align-items:stretch;min-width:0;gap:0;flex:1;color:var(--tsugi-ink);font-family:var(--tsugi-font)}
 .tsugi-watch-stream-intro{display:grid;grid-template-columns:clamp(140px,14vw,200px) minmax(0,1fr) minmax(180px,36ch);align-items:center;gap:24px;min-width:0;padding:18px 0 24px;border:0;background:transparent;border-radius:0}
 .tsugi-stream-programme{min-width:0;display:grid;gap:8px}
-.tsugi-watch-stream-intro h2{margin:0;font-size:clamp(24px,2.5vw,40px);line-height:1.12;font-family:'Inter Display',var(--tsugi-font);font-weight:800;letter-spacing:-.025em;overflow-wrap:anywhere;text-wrap:pretty}
+.tsugi-watch-stream-intro h2{margin:0;font-size:clamp(24px,2.5vw,40px);line-height:1.12;font-family:var(--tsugi-display,Inter,sans-serif);font-weight:800;letter-spacing:-.025em;overflow-wrap:anywhere;text-wrap:pretty}
 .tsugi-watch-stream-intro p{font-size:13px;overflow-wrap:anywhere}
 .tsugi-stream-series{display:flex;flex-wrap:wrap;gap:8px 12px;color:var(--tsugi-muted);line-height:1.5}
 .tsugi-stream-series>span+span{color:var(--tsugi-ink)}

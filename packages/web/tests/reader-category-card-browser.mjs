@@ -28,7 +28,7 @@ export async function verifyReaderCategoryCardBrowser({ browser, origin, install
     const long = categoryList.getByRole('button', { name: /^JourneysAcrossFrontiers/ });
     const hero = read.locator('.yomi-banner h2');
     await category.waitFor();
-    assert.ok(await page.evaluate(async () => (await document.fonts.load('800 48px "Inter Display"')).some(font => font.status === 'loaded')), 'the bundled Inter Display cut loaded');
+    assert.ok(await page.evaluate(async () => (await document.fonts.load('800 48px "Outfit"')).some(font => font.status === 'loaded')), 'the bundled Outfit cut loaded');
     const layout = node => node.evaluate(card => {
       const copy = card.querySelector('.yomi-category-copy');
       const heading = copy.querySelector('strong');
@@ -46,10 +46,10 @@ export async function verifyReaderCategoryCardBrowser({ browser, origin, install
       };
     });
     const wide = await layout(category);
-    assert.match(wide.family, /Inter Display/);
+    assert.match(wide.family, /Outfit/);
     assert.ok(wide.size >= 44 && wide.weight >= 700 && wide.centerError < 1.5 && wide.insideCard);
     assert.equal(await category.locator('img.yomi-category-art').getAttribute('src'), '/design/shared/hero-neon.webp');
-    assert.doesNotMatch(await hero.evaluate(node => getComputedStyle(node).fontFamily), /Inter Display/, 'only category cards switch type');
+    assert.doesNotMatch(await hero.evaluate(node => getComputedStyle(node).fontFamily), /Outfit/, 'only category cards switch type');
     if (screenshotDir) await category.screenshot({ path: join(screenshotDir, 'reader-category-card-wide.png'), animations: 'disabled' });
 
     await page.setViewportSize({ width: 390, height: 870 });
@@ -69,6 +69,6 @@ export async function verifyReaderCategoryCardBrowser({ browser, origin, install
     await read.getByRole('button', { name: 'Open shelf', exact: true }).click();
     await read.getByRole('button', { name: /^Tsugi Original Fixture/ }).waitFor();
     assert.deepEqual(errors, []);
-    console.log('PASS: Category cards center their loaded Inter Display titles, wrap long names at 390px, preserve artwork and keep the keyboard shelf flow.');
+    console.log('PASS: Category cards center their loaded Outfit titles, wrap long names at 390px, preserve artwork and keep the keyboard shelf flow.');
   } finally { await page.close(); }
 }

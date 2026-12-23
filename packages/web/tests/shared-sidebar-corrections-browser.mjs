@@ -4,7 +4,7 @@ import { installStremioFixture } from './stremio-addons-browser.mjs';
 
 /** Verify the desktop controls on all four actual routes, not a component mock. */
 export async function verifySharedSidebarCorrectionsBrowser({browser,origin,installDesktopFixture,screenshotDir}) {
-  for (const [width,height,reducedMotion] of [[2048,1124,'no-preference'],[390,844,'reduce'],[390,844,'no-preference']]) {
+  for (const [width,height,reducedMotion] of [[2560,1440,'no-preference'],[440,844,'no-preference'],[440,844,'reduce'],[390,844,'no-preference'],[390,844,'reduce']]) {
     const page=await browser.newPage({viewport:{width,height},locale:'en-GB',reducedMotion});
     page.setDefaultTimeout(15000);
     try {
@@ -45,8 +45,9 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
           do {
             await frame();
             node.getBoundingClientRect(); // Flush style before looking up CSS transitions.
-            const widthTransitions=node.getAnimations().filter(animation=>
-              animation.transitionProperty==='width'&&(animation.pending||animation.playState==='running'));
+            const ancestors=[]; for(let cursor=node;cursor;cursor=cursor.parentElement) ancestors.push(cursor);
+            const widthTransitions=ancestors.flatMap(el=>el.getAnimations()).filter(animation=>
+              ['width','--tsugi-rail-motion-width'].includes(animation.transitionProperty)&&(animation.pending||animation.playState==='running'));
             if(!widthTransitions.length) return;
             await Promise.allSettled(widthTransitions.map(animation=>animation.finished));
           } while(node.isConnected);
@@ -111,11 +112,49 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
           await rail.locator('.tsugi-rail-bottom').screenshot({path:join(screenshotDir,'sidebar-icons-'+width+'.png'),animations:'disabled'});
         }
         await toggle.focus();
+        // Read actual CSS transition interpolation at fixed timeline positions.
+        // This is deterministic even when CI is too busy to sample every frame.
+        const sampleRailMotion=async()=>{
+          await rail.evaluate(node=>{node.__railMotionSample=new Promise(resolve=>{
+          const observer=new MutationObserver(()=>{
+            observer.disconnect();
+            node.getBoundingClientRect();
+            const ancestors=[]; for(let cursor=node;cursor;cursor=cursor.parentElement) ancestors.push(cursor);
+            const motion=ancestors.flatMap(el=>el.getAnimations()).find(animation=>animation.transitionProperty==='--tsugi-rail-motion-width');
+            const metrics=()=>{
+              const box=node.getBoundingClientRect();
+              const topbar=node.parentElement.querySelector('.tsugi-workspace-titlebar');
+              const cap=topbar?.getClientRects().length?parseFloat(getComputedStyle(topbar,'::before').left):box.right;
+              return [box.width,cap];
+            };
+            if(!motion){resolve([metrics()]);return;}
+            const original=motion.currentTime;
+            motion.pause();
+            const duration=Number(motion.effect.getTiming().duration);
+            const widths=[0,.25,.5,.75,1].map(fraction=>{
+              motion.currentTime=duration*fraction;
+              return metrics();
+            });
+            motion.currentTime=original;
+            motion.play();
+            resolve(widths);
+          });
+          observer.observe(node,{attributes:true,attributeFilter:['data-expanded']});
+          });});
+          return ()=>rail.evaluate(node=>node.__railMotionSample);
+        };
+        const opening=await sampleRailMotion();
         await page.keyboard.press('Enter');
         assert.equal(await toggle.getAttribute('aria-expanded'),'true');
         await page.waitForFunction(key=>[...document.querySelectorAll(`[data-page="${key}"] [data-ui=tsugi-desktop-rail]`)].some(node=>node.getBoundingClientRect().width>Math.min(220,innerWidth*.52-2)),key);
         await settleRailWidth();
         const expanded=await metrics();
+        const openingFrames=await opening();
+        const intermediate=openingFrames.filter(([frame])=>frame>compact.width+3&&frame<expanded.width-3);
+        assert.ok(reducedMotion==='reduce'?intermediate.length===0:intermediate.length>=2,JSON.stringify({key,width,reducedMotion,openingFrames}));
+        assert.ok(openingFrames.every(([rail,cap])=>Math.abs(cap-rail)<=1),key+' titlebar stays flush throughout the width transition');
+        assert.equal(await toggle.evaluate(node=>document.activeElement===node),true,key+' maintains keyboard focus during the transition');
+        console.log('Rail opening',key,width,reducedMotion,JSON.stringify(openingFrames.map(([w])=>Math.round(w))));
         assert.deepEqual(expanded.edge,['0px','0px','none'],key+' expanded rail does not draw either edge');
         assert.equal(expanded.capAligned,true,key+' expanded rail reaches the top');
         assert.deepEqual(expanded.toggleIcon,expanded.settingsIcon,key+' expanded toggle glyph matches Settings');
@@ -147,10 +186,17 @@ export async function verifySharedSidebarCorrectionsBrowser({browser,origin,inst
           }
         }
         assert.ok(expanded.markAligned&&expanded.labelAligned&&!expanded.hasPictorial&&expanded.last,JSON.stringify({key,width,expanded}));
+        if(key==='music'&&width<=760) assert.ok(await rail.getByRole('button',{name:'Discover',exact:true}).evaluate(button=>parseFloat(getComputedStyle(button).fontSize)>=11),'expanded compact Music exposes legible navigation labels');
         await screenshot(key,'expanded');
+        const closing=await sampleRailMotion();
         await toggle.press('Enter');
         assert.equal(await toggle.getAttribute('aria-expanded'),'false');
         await page.waitForFunction(key=>[...document.querySelectorAll(`[data-page="${key}"] [data-ui=tsugi-desktop-rail]`)].some(node=>Math.abs(node.getBoundingClientRect().width-(innerWidth<=760&&key!=='direct-watch'?58:72))<=1),key);
+        const closingFrames=await closing();
+        const intermediateClosing=closingFrames.filter(([frame])=>frame>compact.width+3&&frame<expanded.width-3);
+        assert.ok(reducedMotion==='reduce'?intermediateClosing.length===0:intermediateClosing.length>=2,JSON.stringify({key,width,reducedMotion,closingFrames}));
+        assert.ok(closingFrames.every(([rail,cap])=>Math.abs(cap-rail)<=1),key+' titlebar stays flush when collapsed');
+        console.log('Rail closing',key,width,reducedMotion,JSON.stringify(closingFrames.map(([w])=>Math.round(w))));
         if(dest)await navigate(rail,dest);
         else {
           assert.equal(await screen(key).locator('.tsugi-watch-home-topbar .tsugi-watch-header-brand').count(),0);

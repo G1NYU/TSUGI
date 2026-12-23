@@ -1,4 +1,6 @@
 import './styles.css';
+import './tsugi-typefaces.css';
+import './tsugi-type-scale.css';
 import './design-system.css';
 import './tsugi-count-badge.css';
 import './tsugi-dropdowns.css';

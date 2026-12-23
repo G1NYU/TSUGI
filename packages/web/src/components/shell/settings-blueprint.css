@@ -31,6 +31,8 @@
   gap:9px;
   color:var(--tsugi-ink);
   text-wrap:balance;
+  font:var(--tsugi-type-subheader);
+  letter-spacing:var(--tsugi-tracking-header);
 }
 :root[data-host='desktop'] .tsugi-settings-surface .tsugi-settings-section-header > svg {
   flex:none;

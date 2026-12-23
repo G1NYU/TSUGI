@@ -35,7 +35,8 @@
 
 /* Streaming pages retain the bundled desktop sans face; do not change brand artwork. */
 :root[data-host='desktop'] :is(.tsugi-direct-watch,.tsugi-direct-player){font-family:var(--tsugi-font);}
-:root[data-host='desktop'] :is(.tsugi-direct-watch,.tsugi-direct-player) :is(h1,h2,h3,h4,h5){font-family:var(--tsugi-font);font-weight:650;letter-spacing:-.025em;}
+:root[data-host='desktop'] :where(.tsugi-direct-watch,.tsugi-direct-player) :where(h1,h2,h3,h4,h5){font-family:var(--tsugi-font);font-weight:650;letter-spacing:-.025em;}
+:root[data-host='desktop'] :where(.tsugi-direct-watch,.tsugi-direct-player) :where(h1,h2){font-family:var(--tsugi-display);}
 :root[data-host='desktop'] .tsugi-direct-watch :is(button,input,select,textarea){font-family:var(--tsugi-font);}
 
 /* The home masthead overlays the full-bleed featured artwork, but the native

@@ -1,15 +1,12 @@
 :root[data-host=desktop] .tsugi-direct-watch[data-watch-layout=rail] {
-  --tsugi-rail-width:72px;
+  --tsugi-rail-motion-width:72px;
+  --tsugi-rail-width:var(--tsugi-rail-motion-width);
   --watch-ease:cubic-bezier(.2,.8,.2,1);
 }
-:root[data-host=desktop] .tsugi-direct-watch:has(.tsugi-watch-shared-rail[data-expanded=true]) {--tsugi-rail-width:min(221px,52vw)}
-:root[data-host=desktop] .tsugi-watch-hub[data-watch-layout=rail] {
-  transition:grid-template-columns .34s var(--watch-ease);
-}
+:root[data-host=desktop] .tsugi-direct-watch:has(.tsugi-watch-shared-rail[data-expanded=true]) {--tsugi-rail-motion-width:min(221px,52vw)}
 :root[data-host=desktop] .tsugi-direct-watch .tsugi-watch-shared-rail[data-expanded] {
   width:var(--tsugi-rail-width); min-width:0; padding:max(17px,var(--tsugi-window-strip,0px)) 12px 20px;
   background:#101116;gap:12px;
-  transition:width .34s var(--watch-ease);
   & .tsugi-rail-body {padding:0 0 3px;gap:16px;min-height:0;overflow-y:auto;scrollbar-width:none;width:100%}
   & .tsugi-watch-nav {gap:4px}
   & .tsugi-watch-rail-search {margin-block-end:4px}

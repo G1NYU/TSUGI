@@ -37,7 +37,16 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\current\Tsugi.exe
 SetupIconFile=..\app\icons\tsugi.ico
-WizardStyle=modern dynamic
+; Use the native 100%-height wizard instead of its default 120% expansion.
+; The 6.7.4 background hook is automatically disabled in High Contrast or /NOSTYLE.
+WizardStyle=modern dark hidebevels
+WizardSizePercent=105,100
+WizardKeepAspectRatio=no
+WizardBackColor=#181C23
+WizardImageBackColor=#181C23
+WizardSmallImageBackColor=#181C23
+WizardSmallImageFile=setup-mark.bmp
+WizardImageFile=setup-side.bmp
 Compression=lzma2
 SolidCompression=yes
 OutputDir={#OutputDir}
@@ -46,10 +55,18 @@ CloseApplications=yes
 RestartApplications=no
 SetupLogging=yes
 
+[LangOptions]
+DialogFontName=Segoe UI
+DialogFontSize=9
+
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
 [Files]
+; Private process-local fonts for the interactive Setup wizard only. Keep the
+; small entries first so ExtractTemporaryFile never decompresses the payload.
+Source: "{#StageDir}\current\web\native-fonts\Onest-Regular.ttf"; Flags: dontcopy skipifsourcedoesntexist
+Source: "{#StageDir}\current\web\native-fonts\Outfit-SemiBold.ttf"; Flags: dontcopy skipifsourcedoesntexist
 Source: "{#StageDir}\current\*"; DestDir: "{app}\current"; Excludes: "\music-tools\*,\vault-tools\*,\media-tools\*,\reader-redo\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#StageDir}\BUILD-INFO.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
@@ -81,6 +98,17 @@ type
 var
   PinnedBundleFiles: array of TFileStream;
   BundleDecision: array[0..3] of Integer;
+  SetupProgress: TNewStaticText;
+  OnestRegistered, OutfitRegistered: Boolean;
+  OnestPath, OutfitPath: String;
+
+function AddPrivateFont(const Path: String; Flags: Cardinal; Reserved: Integer): Integer;
+  external 'AddFontResourceExW@gdi32.dll stdcall';
+function RemovePrivateFont(const Path: String; Flags: Cardinal; Reserved: Integer): Integer;
+  external 'RemoveFontResourceExW@gdi32.dll stdcall';
+
+function SetDwmWindowAttribute(Window: HWND; Attribute: Cardinal; var Value: Integer; Size: Cardinal): Integer;
+  external 'DwmSetWindowAttribute@dwmapi.dll stdcall';
 
 function WinFileAttributes(const Path: String): Cardinal;
   external 'GetFileAttributesW@kernel32.dll stdcall';
@@ -90,6 +118,71 @@ function WinFileInfo(Handle: THandle; var Info: TBundleFileInfo): Integer;
 function LaunchedManually: Boolean;
 begin
   Result := ExpandConstant('{param:TSUGIUPDATER|0}') <> '1';
+end;
+
+procedure LoadSetupFonts;
+begin
+  { FR_PRIVATE scopes registration to Setup's process, never Windows or users. }
+  try
+    ExtractTemporaryFile('Onest-Regular.ttf');
+    OnestPath := ExpandConstant('{tmp}\Onest-Regular.ttf');
+    OnestRegistered := AddPrivateFont(OnestPath, $10, 0) > 0;
+    if OnestRegistered then begin
+      WizardForm.Font.Name := 'Onest';
+      Log('TSUGI private font selected: Onest');
+    end;
+    ExtractTemporaryFile('Outfit-SemiBold.ttf');
+    OutfitPath := ExpandConstant('{tmp}\Outfit-SemiBold.ttf');
+    OutfitRegistered := AddPrivateFont(OutfitPath, $10, 0) > 0;
+    if OutfitRegistered then begin
+      WizardForm.PageNameLabel.Font.Name := 'Outfit SemiBold';
+      WizardForm.PageNameLabel.Font.Style := [];
+      Log('TSUGI private font selected: Outfit SemiBold');
+    end;
+  except
+    Log('Optional TSUGI Setup fonts could not load; retaining the native font.');
+  end;
+end;
+
+procedure InitializeWizard;
+var
+  CornerPreference, InitialTasksHeight, Delta: Integer;
+begin
+  { Keep Inno's ordinary folder, scope, navigation, Cancel and Finish controls. }
+  if WizardSilent then Exit;
+  WizardForm.BorderStyle := bsNone;
+  CornerPreference := 2;  { Windows 11 rounded window corners; older Windows ignores this attribute. }
+  SetDwmWindowAttribute(WizardForm.Handle, 33, CornerPreference, 4);
+  WizardForm.PageNameLabel.Font.Style := [fsBold];
+  LoadSetupFonts;
+  { Inno measures this label before our private fonts are applied. Reflow it
+    with the actual font and preserve the list's bottom, just as Inno does. }
+  InitialTasksHeight := WizardForm.SelectTasksLabel.Height;
+  WizardForm.SelectTasksLabel.WordWrap := True;
+  WizardForm.SelectTasksLabel.AdjustHeight;
+  if WizardForm.SelectTasksLabel.Height < InitialTasksHeight then
+    WizardForm.SelectTasksLabel.Height := InitialTasksHeight;
+  WizardForm.SelectTasksLabel.Height := WizardForm.SelectTasksLabel.Height + ScaleY(4);
+  Delta := WizardForm.SelectTasksLabel.Height - InitialTasksHeight;
+  WizardForm.TasksList.SetBounds(WizardForm.TasksList.Left, WizardForm.TasksList.Top + Delta,
+    WizardForm.TasksList.Width, WizardForm.TasksList.Height - Delta);
+  WizardForm.Bevel.Visible := False;
+  WizardForm.Bevel1.Visible := False;
+  WizardForm.ProgressGauge.Height := ScaleY(8);
+  SetupProgress := TNewStaticText.Create(WizardForm);
+  SetupProgress.Parent := WizardForm.InstallingPage;
+  SetupProgress.AutoSize := False;
+  SetupProgress.Alignment := taRightJustify;
+  if OnestRegistered then SetupProgress.Font.Name := 'Onest';
+  SetupProgress.SetBounds(WizardForm.ProgressGauge.Left,
+    WizardForm.ProgressGauge.Top + WizardForm.ProgressGauge.Height + ScaleY(8),
+    WizardForm.ProgressGauge.Width, ScaleY(18));
+end;
+
+procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
+begin
+  if Assigned(SetupProgress) and (MaxProgress > 0) then
+    SetupProgress.Caption := IntToStr(Round(100.0 * CurProgress / MaxProgress)) + '%';
 end;
 
 function ContainsFiles(Directory: String): Boolean;
@@ -239,6 +332,8 @@ end;
 procedure DeinitializeSetup;
 begin
   ReleaseBundleFiles(0);
+  if OutfitRegistered then RemovePrivateFont(OutfitPath, $10, 0);
+  if OnestRegistered then RemovePrivateFont(OnestPath, $10, 0);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
