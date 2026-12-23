@@ -47,6 +47,12 @@ using System.Runtime.InteropServices;
 public static class WizardStyleProbe {
     [DllImport("user32.dll", EntryPoint="GetWindowLongW")]
     public static extern int GetWindowLong(IntPtr hwnd, int index);
+    [DllImport("user32.dll")]
+    public static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")]
+    public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")]
+    public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extraInfo);
 }
 '@
     $desktop = [Windows.Automation.AutomationElement]::RootElement
@@ -62,25 +68,56 @@ public static class WizardStyleProbe {
     function Find-Control($window, [string]$name, [bool]$button = $false) {
         foreach ($control in $window.FindAll($desc, $all)) {
             if ($control.Current.Name -match $name -and -not $control.Current.IsOffscreen -and
-                (-not $button -or ($control.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and $control.Current.IsEnabled))) {
+                (-not $button -or (($control.Current.ControlType -eq [Windows.Automation.ControlType]::Button -or $control.Current.ClassName -match 'Button$') -and $control.Current.IsEnabled))) {
                 return $control
             }
         }
     }
-    function Wait-Visible([scriptblock]$probe) {
+    function Wait-Visible([scriptblock]$probe, [string]$what = 'wizard-control') {
         $deadline = [DateTime]::UtcNow.AddSeconds(15)
         do {
             try { $item = & $probe; if ($item) { return $item } } catch [Windows.Automation.ElementNotAvailableException] { }
             Start-Sleep -Milliseconds 100
         } while ([DateTime]::UtcNow -lt $deadline)
-        throw 'Expected manual Setup control did not appear.'
+        $visible = Find-Wizard
+        if ($visible) {
+            Capture $visible ('timeout-' + $what)
+            $visible.FindAll($desc, $all) | ForEach-Object {
+                Write-Host ('  UIA [{0}] name=[{1}] enabled={2} offscreen={3}' -f $_.Current.ClassName, $_.Current.Name, $_.Current.IsEnabled, $_.Current.IsOffscreen)
+            }
+        } else {
+            $desktop.FindAll($children, $all) | ForEach-Object {
+                Write-Host ('  Window [{0}] name=[{1}] offscreen={2}' -f $_.Current.ClassName, $_.Current.Name, $_.Current.IsOffscreen)
+            }
+        }
+        throw "Expected manual Setup control did not appear: $what"
     }
     function Press-Button($button) {
-        $invoke = $null
-        if (-not $button.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)) {
-            throw 'Cannot invoke the visible wizard control.'
+        # VCL styled buttons may expose the UIA Invoke pattern without actually
+        # receiving its synthetic click. Click the center of the verified visible
+        # button on this disposable interactive desktop, like a person would.
+        if (-not $button.Current.IsEnabled -or $button.Current.IsOffscreen -or
+            $button.Current.Name -notmatch '^(<\s*)?&?(Next|Back|Cancel|Yes)(\s*>)?$') {
+            throw 'Refusing to click an unverified or non-navigation control.'
         }
-        $invoke.Invoke()
+        $owner = $button
+        $walker = [Windows.Automation.TreeWalker]::ControlViewWalker
+        while ($owner.Current.ControlType -ne [Windows.Automation.ControlType]::Window) {
+            $owner = $walker.GetParent($owner)
+            if (-not $owner) { throw 'Cannot identify the button window.' }
+        }
+        [void][WizardStyleProbe]::SetForegroundWindow([IntPtr]$owner.Current.NativeWindowHandle)
+        $bounds = $button.Current.BoundingRectangle
+        $x = [int]($bounds.Left + $bounds.Width / 2)
+        $y = [int]($bounds.Top + $bounds.Height / 2)
+        if ($bounds.IsEmpty -or $bounds.Width -lt 8 -or $bounds.Height -lt 8) { throw 'Invalid button bounds.' }
+        if (-not [WizardStyleProbe]::SetCursorPos($x, $y)) { throw 'Cannot move to the verified button.' }
+        Start-Sleep -Milliseconds 100
+        $underPointer = [Windows.Automation.AutomationElement]::FromPoint([Windows.Point]::new($x,$y))
+        if ($underPointer.Current.ProcessId -ne $button.Current.ProcessId) { throw 'The verified Setup button is obscured.' }
+        Write-Host ('Clicking visible Setup button: ' + $button.Current.Name)
+        [WizardStyleProbe]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+        [WizardStyleProbe]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
     }
     function Capture($window, [string]$name) {
         $bounds = $window.Current.BoundingRectangle
@@ -92,22 +129,22 @@ public static class WizardStyleProbe {
         } finally { $graphics.Dispose(); $bitmap.Dispose() }
     }
     $process = Start-Process -FilePath $setup -PassThru -ArgumentList ('/CURRENTUSER /SP- /NORESTART /DIR="' + $target + '" /LOG="' + $log + '"')
-    $window = Wait-Visible { Find-Wizard }
+    $window = Wait-Visible { Find-Wizard } 'wizard-window'
     if (([WizardStyleProbe]::GetWindowLong([IntPtr]$window.Current.NativeWindowHandle, -16) -band 0x00C00000) -ne 0) {
         throw 'Interactive Setup still has a native title bar.'
     }
     if (Find-Control $window '^Welcome') {
-        Press-Button (Wait-Visible { Find-Control $window '^&?Next' $true })
+        Press-Button (Wait-Visible { Find-Control $window '^&?Next' $true } 'next-button')
     }
-    $null = Wait-Visible { Find-Control $window '^Select Destination Location$' }
+    $null = Wait-Visible { Find-Control $window '^Select Destination Location$' } 'destination-page'
     Capture $window '01-folder'
-    Press-Button (Wait-Visible { Find-Control $window '^&?Next' $true })
-    $null = Wait-Visible { Find-Control $window '^Select Additional Tasks$' }
+    Press-Button (Wait-Visible { Find-Control $window '^&?Next' $true } 'next-button')
+    $null = Wait-Visible { Find-Control $window '^(Select Additional Tasks|Create a desktop shortcut)$' } 'tasks-page'
     Capture $window '02-additional-tasks'
-    Press-Button (Wait-Visible { Find-Control $window '^(<\s*)?&?Back' $true })
-    $null = Wait-Visible { Find-Control $window '^Select Destination Location$' }
+    Press-Button (Wait-Visible { Find-Control $window '^(<\s*)?&?Back' $true } 'back-button')
+    $null = Wait-Visible { Find-Control $window '^Select Destination Location$' } 'destination-page'
     Capture $window '03-back-to-folder'
-    Press-Button (Wait-Visible { Find-Control $window '^&?Cancel$' $true })
+    Press-Button (Wait-Visible { Find-Control $window '^&?Cancel$' $true } 'cancel-button')
     $yes = $null
     $deadline = [DateTime]::UtcNow.AddSeconds(10)
     do {
